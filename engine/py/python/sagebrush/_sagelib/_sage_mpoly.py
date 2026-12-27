@@ -309,7 +309,8 @@ class _Dom:
         if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber") and x._gen is None:
             return _F(x._q())
         if self.base is not _sa().ZZ and (type(x) is float or hasattr(x, "exact_rational") or type(x).__name__ == "RealDoubleElement"):
-            return _F(_sa().QQ(x))  # (0.1 is 1/10 in QQ[x, y], as in QQ)
+            q = _sa()._short_rational(x)
+            return _F(_sa().QQ(x)) if q is None else _F(*q)  # (0.1 is 1/10 in QQ[x, y], as in QQ)
         try:
             return _F(x)
         except (TypeError, ValueError):
@@ -1322,11 +1323,48 @@ def _map_vars(f, R, convert=False):
     return MPolynomial(R, _integral(R, d))
 
 
-def _eval_string(R, s, expression=False):
+def _plain_terms(R, s):
+    """The polynomial over ZZ or QQ of a string like 2/3*x^2*y - x/2 + 1, a sum of products of numbers and powers of
+    the variables; None for any other string.
+
+    EXAMPLES::
+
+        sage: R = QQ['x,y']; R('-2/3*x^2*y - x/2 + 3*4*x/6 + 1'), R('x - x'), R('2^3*x'), R('x**2*x')
+        (-2/3*x^2*y + 3/2*x + 1, 0, 8*x, x^3)
+    """
+    import re
+    if re.search(r"[^\w\s*^/+-]|\w\s+\w|\*\s+\*|[*^/+-]\s*[+-]|[*^/+-]\s*$", s) or not s.strip():
+        return None
+    d, zero = {}, (0,) * R._n
+    for t in re.findall(r"[+-]?[^+-]+", re.sub(r"\s", "", s).replace("**", "^")):
+        c, e, q = 1, list(zero), 1
+        if t[0] in "+-":
+            c, t = -1 if t[0] == "-" else 1, t[1:]
+        for f in t.split("*"):
+            m = re.fullmatch(r"(?:([0-9]+)|([^\W0-9]\w*)(?:\^([0-9]{1,4}))?)(?:/([0-9]+))?", f)
+            if m is None or m[2] and m[2] not in R._names or m[4] and not int(m[4]):
+                return None
+            if m[1]:
+                c *= int(m[1])
+            else:
+                e[R._names.index(m[2])] += int(m[3] or 1)
+            q *= int(m[4] or 1)
+        c, e = _F(c, q), tuple(e)
+        d[e] = d[e] + c if e in d else c
+    if R._base is _sa().ZZ and any(c.denominator != 1 for c in d.values()):
+        return None
+    return MPolynomial(R, d)
+
+
+_DECIMAL_QUOTIENT = __import__("re").compile(r"/\s*[\d_]*\.|\.[\d_]*\s*/\s*\d").search
+
+
+def _eval_string(R, s, expression=False, F=None):
     """The polynomial a string writes, its integers constants of R: 1/3 is
     exact, and in x^2/2 the power comes before the quotient.  The generators
     of the base ring have their names too.  A decimal is read over real and
-    complex fields only, and in an expression.
+    complex fields, over SR and in an expression.  With F, the field of
+    fractions of R, the string is computed there.
 
     EXAMPLES::
 
@@ -1339,10 +1377,18 @@ def _eval_string(R, s, expression=False):
         ....:     except TypeError: print('TypeError')
         TypeError
         TypeError
+        sage: R('1_000*x + 0x10'), SR['x,y']('0.5*x'), Frac(ZZ['x,y'])('x/2 + 1/y')
+        (1000*x + 16, 0.500000000000000*x, (x*y + 2)/(2*y))
     """
+    if F is None and (R._base is _sa().ZZ or R._base is _sa().QQ):
+        f = _plain_terms(R, s)
+        if f is not None:
+            return f
     from _sage_ff import _eval_str
     B, kind = R._base, _ring_kind(R._base)
     nested = _nested(B)
+    if F is not None and B is _sa().ZZ and _DECIMAL_QUOTIENT(s):
+        raise TypeError("unable to convert %r into %r" % (s, F))  # (1/3.0 is no integer, as Sage)
     if nested:
         names = {n: R(g) for n, g in zip(_own_names(nested[0]), B.gens())}
     elif kind in ("nf", "ff"):
@@ -1350,13 +1396,16 @@ def _eval_string(R, s, expression=False):
     else:
         names = {}
     names.update(zip(R._names, R.gens()))
-    decimals = "exact" if kind in ("real", "complex") else expression or bool(nested)
+    decimals = "exact" if kind in ("real", "complex") else "real" if B is _sa().SR else expression or bool(nested) and not nested[1]
+    T, const = R if F is None else F, R if F is None else lambda c: F(R(c))
+    if F is not None:
+        names, decimals = {n: F(g) for n, g in names.items()}, decimals or B is _sa().ZZ or B is _sa().QQ
     try:
-        return R(_eval_str(s, R._names[0], R.gen(0), R, names, decimals=decimals))
+        return T(_eval_str(s, R._names[0], T(R.gen(0)), const, names, decimals=decimals, python=True))
     except (MemoryError, ZeroDivisionError):
         raise
     except Exception:
-        raise TypeError("unable to convert %r into %r" % (s, R)) from None
+        raise TypeError("unable to convert %r into %r" % (s, T)) from None
 
 
 # ------------------------------------------------------------------ common parents
@@ -6486,6 +6535,9 @@ class _FractionField:
         if den is not None and (_is_fraction(num) or _is_fraction(den)):
             return self(num) / self(den)
         named = False
+        if type(num) is str and den is None:
+            # (x//2 and x%2 are those of the polynomials)
+            return self(R(num)) if "%" in num or "//" in num else _eval_string(R, num, F=self)
         if den is None and _is_fraction(num):
             # (converted from another field: 1/(5*x) has no image over GF(5))
             if num.parent() == self and isinstance(num, MFraction):

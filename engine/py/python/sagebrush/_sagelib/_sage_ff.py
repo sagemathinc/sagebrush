@@ -2057,14 +2057,15 @@ def _mod_int_str(x):
 _DEC_EXP_MAX = 10**6
 
 
-def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
+def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False, python=False):
     """Evaluate a string in the generator `name`, with its integer literals
     made constants of the target ring by `const` (exponents excepted): plain
     eval returned Python ints and floats for '5' and '1/2' (the second
     review's R2-POL-F4).  A small tokenizer of its own: the browser runtime
     has no tokenize module (Astra's review).  `names` adds other names (the
     base field's generator); `name` wins over them when they share one.
-    With `modn` the values are _ModnTerm's, exponents too."""
+    With `modn` the values are _ModnTerm's, exponents too; with `python`
+    1_000 and 0x10 are numbers too, as Python writes them."""
     src = x.replace("^", "**")
     toks = []  # (kind, text): "num", "name", "op", "sp"
     k = 0
@@ -2110,11 +2111,27 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
             raise _memguard.memory_guard("Reading the decimal %s exactly" % t[:40], 1 << 40,
                                          _DEC_EXP_MAX // 2, "a decimal in a polynomial string", fixed=True)
         S = _sa()
+        if decimals == "real":
+            return S.RR(t)  # (over SR)
         if decimals == "exact":
             # (over RealField(100): 0.1 and 1.5e30 as written, for the base to round)
             from fractions import Fraction
             return S.QQ(Fraction(t))
         return S.QQ(S.RR(t))
+
+    def plain(t):
+        # (Python's other literals: 0x10 is an int, 1_0.5 is '10.5'; any other t is itself)
+        if python and (t[0] == "0" and t[1:2].isalpha() or "_" in t):
+            try:
+                return int(t, 0)
+            except ValueError:
+                pass
+            try:
+                float(t)
+                return t.replace("_", "")
+            except ValueError:
+                pass
+        return t
 
     def lit(t):
         # (a literal's value, as Sage reads it: '001' is 1 (Codex's review of
@@ -2123,6 +2140,9 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
         # field, as Sage), else Sage's TypeError (QQ['x']('x+0.25'))
         if t.isdigit():
             return int(t)
+        t = plain(t)
+        if type(t) is int:
+            return t
         if decimals:
             return dec(t)
         raise TypeError("unable to convert %r: %r is not an integer" % (x, t))
@@ -2132,7 +2152,8 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
         # one as above, so that x^2.0 is x^2 and x^1e1 is x^10, as Sage)
         if t.isdigit():
             return _sa().Rational(int(t))
-        return dec(t)
+        t = plain(t)
+        return _sa().Rational(t) if type(t) is int else dec(t)
 
     def conv(kind, t, exponent):
         if kind != "num":
