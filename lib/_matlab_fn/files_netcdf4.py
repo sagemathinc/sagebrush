@@ -23,7 +23,8 @@ import numpy as np
 from _matlab import Char, _err, _prod
 from _matlab_fn import bi, bs
 from _matlab_fn.files_netcdf import (
-    BYTE, CHAR, DOUBLE, FLOAT, INT, INT64, SHORT, STRING, TYPES, UBYTE, UINT, UINT64, USHORT, Att, Dim, Disk, Grp, NcFile, Var,
+    BYTE, CHAR, DOUBLE, FLOAT, INT, INT64, NONCOORD as _NONCOORD, SHORT, STRING, TYPES, UBYTE, UINT, UINT64, USHORT, Att, Dim, Disk, Grp,
+    NcFile, Var,
     _corrupt, fail, read_block, swapped, whole, write_block, write_fill)
 
 UNDEF = 0xffffffffffffffff
@@ -33,7 +34,6 @@ _MAGIC = b"SGBRNC4\n"
 _NODIM = "This is a netCDF dimension but not a netCDF variable."
 _HIDDEN = ("CLASS", "NAME", "REFERENCE_LIST", "DIMENSION_LIST", "_Netcdf4Dimid", "_Netcdf4Coordinates", "_nc3_strict",
            "_NCProperties")
-_NONCOORD = "_nc4_non_coord_"
 
 
 def lookup3(data):
@@ -723,6 +723,10 @@ class Nc4(NcFile):
                 special[name] = (dt, shared, space, data)
                 if name == "_nc3_strict" and obj is self.root:
                     self.fmt = "netcdf4_classic"
+                if name in ("CLASS", "NAME") and (type(obj) is Grp or not any(
+                        a[0] == "CLASS" and a[4].startswith(b"DIMENSION_SCALE") for a in atts)):
+                    # (hidden, and it would be lost)
+                    self.unwritable = "it has an attribute '%s', a name that netCDF-4 files use for themselves" % name
                 continue
             try:
                 obj.atts.append(self.h5.attribute(name, dt, shared, space, data))

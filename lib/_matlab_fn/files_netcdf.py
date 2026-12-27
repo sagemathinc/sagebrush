@@ -39,6 +39,11 @@ _RANGE = {BYTE: (-128, 127), SHORT: (-32768, 32767), INT: (-2 ** 31, 2 ** 31 - 1
 # (the library's default fill values, NC_FILL_BYTE to NC_FILL_UINT64)
 DEFAULT_FILL = {BYTE: -127, CHAR: 0, SHORT: -32767, INT: -2147483647, FLOAT: 9.969209968386869e+36, DOUBLE: 9.969209968386869e+36,
                 UBYTE: 255, USHORT: 65535, UINT: 4294967295, INT64: -9223372036854775806, UINT64: 18446744073709551614}
+# (names of attributes that netCDF-4 files have for themselves: the library lets nobody write them)
+RESERVED = ("CLASS", "NAME", "DIMENSION_LIST", "REFERENCE_LIST", "_Format", "_Netcdf4Dimid", "_Netcdf4Coordinates", "_nc3_strict",
+            "_NCProperties", "_IsNetcdf4", "_SuperblockVersion", "_Codecs", "_ARRAY_DIMENSIONS")
+# (what a netCDF-4 file puts before the name of a variable that has a dimension's name and isn't its coordinate variable)
+NONCOORD = "_nc4_non_coord_"
 CLASSIC_TYPES = (BYTE, CHAR, SHORT, INT, FLOAT, DOUBLE)
 CLASSIC_FORMATS = ("classic", "64bit", "64bit_data")
 
@@ -191,6 +196,24 @@ class NcFile:
             raise fail("NC_EBADNAME")
         return name
 
+    def att_name(self, name):
+        """an attribute's name, before it is written"""
+        self._name(name)
+        if self.fmt not in CLASSIC_FORMATS and name in RESERVED:
+            raise fail("NC_ENAMEINUSE")
+
+    def var_name(self, name):
+        self._name(name)
+        if self.fmt not in CLASSIC_FORMATS and name.startswith(NONCOORD):
+            raise _err("Sagebrush does not write variables whose names begin with '%s' to netCDF-4 files, which use it for themselves." % NONCOORD)
+
+    def dim_name(self, grp, name):
+        self._name(name)
+        # (a dimension of a netCDF-4 file is stored under its name in the group, as the groups in it are)
+        if any(d.name == name for d in grp.dims) or grp.grp(name):
+            raise fail("NC_ENAMEINUSE")
+
+
     def touch(self):
         """before a change of the structure"""
         if not self.writable:
@@ -200,9 +223,7 @@ class NcFile:
         self.dirty = True
 
     def add_dim(self, grp, name, size, unlim):
-        self._name(name)
-        if any(d.name == name for d in grp.dims):
-            raise fail("NC_ENAMEINUSE")
+        self.dim_name(grp, name)
         if unlim and self.fmt != "netcdf4" and any(d.unlim for d in self.root.dims):
             raise fail("NC_EUNLIMIT")
         self.touch()
@@ -215,7 +236,7 @@ class NcFile:
         if self.fmt != "netcdf4":
             raise fail("NC_ESTRICTNC3" if self.fmt == "netcdf4_classic" else "NC_ENOTNC4")
         self._name(name)
-        if parent.grp(name) or parent.var(name):
+        if parent.grp(name) or parent.var(name) or any(d.name == name for d in parent.dims):
             raise fail("NC_ENAMEINUSE")
         self.touch()
         g = Grp(self, parent, name)
@@ -223,7 +244,7 @@ class NcFile:
         return g
 
     def add_var(self, grp, name, typ, dims):
-        self._name(name)
+        self.var_name(name)
         self.check_type(typ)
         if grp.var(name) or grp.grp(name):
             raise fail("NC_ENAMEINUSE")
@@ -244,7 +265,7 @@ class NcFile:
             raise fail("NC_ESTRICTNC3" if self.fmt == "netcdf4_classic" else "NC_EBADTYPE")
 
     def put_att(self, obj, att):
-        self._name(att.name)
+        self.att_name(att.name)
         self.check_type(att.type)
         if att.name == "_FillValue" and type(obj) is Var:
             if att.type != obj.type:

@@ -422,7 +422,6 @@ def _renaming(f, old, new):
         raise fail("NC_EPERM")
     if not f.define and f.fmt != "netcdf4" and len(new.encode("utf-8")) > len(old.encode("utf-8")):
         raise fail("NC_ENOTINDEFINE")
-    f._name(new)
 
 
 @bi("netcdf.renameDim")
@@ -431,8 +430,7 @@ def renamedim_(nargout, ncid, dimid, newName):
     f, g = _group(ncid, "netcdf.renameDim")
     d = _dim(g, dimid, "netcdf.renameDim")
     new = text(newName, "the new name", "netcdf.renameDim")
-    if any(x.name == new for x in d.grp.dims):
-        raise fail("NC_ENAMEINUSE")
+    f.dim_name(d.grp, new)
     _renaming(f, d.name, new)
     f.touch()
     d.name = new
@@ -486,6 +484,7 @@ def renamevar_(nargout, ncid, varid, newName):
     new = text(newName, "the new name", "netcdf.renameVar")
     if g.var(new) or g.grp(new):
         raise fail("NC_ENAMEINUSE")
+    f.var_name(new)
     _renaming(f, v.name, new)
     f.touch()
     v.name = new
@@ -772,6 +771,7 @@ def renameatt_(nargout, ncid, varid, oldName, newName):
         raise fail("NC_ENAMEINUSE")
     if "_FillValue" in (a.name, new) and type(obj) is Var:
         raise _err("netcdf.renameAtt: Sagebrush does not rename an attribute from or to _FillValue.")
+    f.att_name(new)
     _renaming(f, a.name, new)
     f.touch()
     a.name = new

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -9,9 +9,10 @@ import { gunzipSync } from "node:zlib";
 // netCDF files (lib/_matlab_fn/files_netcdf*.py). What the files hold was also read back with the netCDF C library and
 // with HDF5; LIB below is a file that the C library (4.9.3) wrote.
 const CLI = __dirname + "/../src/cli.js";
-const matlab = (lines: string[], files: Record<string, Uint8Array> = {}, after?: (dir: string) => void) => {
+const matlab = (lines: string[], files: Record<string, Uint8Array> = {}, after?: (dir: string) => void, before?: (dir: string) => void) => {
   const dir = mkdtempSync(join(tmpdir(), "nc-"));
   try {
+    before?.(dir);
     for (const [name, data] of Object.entries(files)) writeFileSync(join(dir, name), data);
     const r = spawnSync(process.execPath, [CLI, "--matlab"], { input: lines.join("\n") + "\n", cwd: dir, encoding: "utf8", timeout: 120000 });
     assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -177,3 +178,22 @@ test("netCDF: a file that is cut off or has a wrong checksum is refused", () => 
   assert.equal(out.trim().split("\n").length, 3, out);
   assert.doesNotMatch(out, /x =|Traceback/);
 });
+
+// what the library does below is netCDF-C 4.10.1's answer to the same calls, made from outside
+const CDF = (name: string) => `nccreate('${name}', 'v', 'Dimensions', {'t', Inf}, 'Format', 'classic'), ncwrite('${name}', 'v', [7 8])`;
+let classic: Uint8Array | undefined;
+const made = () => (classic ??= (() => { let b!: Uint8Array; matlab([CDF("t.nc")], {}, (d) => { b = readFileSync(join(d, "t.nc")); }); return b; })());
+
+test("netCDF-4: a group and a dimension can't share a name, and the format's own names are refused", () => {
+  const used = "NetCDF: String match to name in use (NC_ENAMEINUSE)\n";
+  assert.equal(matlab([
+    "nccreate('g.nc', 'a', 'Dimensions', {'x', 3}, 'Format', 'netcdf4'), ncwrite('g.nc', 'a', [1 2 3])", message("nccreate('g.nc', '/x/b', 'Dimensions', {'y', 3})"),
+    "nccreate('g.nc', '/k/x', 'Dimensions', {'y', 3})", message("nccreate('g.nc', 'z', 'Dimensions', {'k', 3})"), "nccreate('g.nc', '/k/x2/b', 'Dimensions', {'x'})",
+    "w = netcdf.open('g.nc', 'WRITE');", message("netcdf.renameDim(w, 0, 'k')"), message("netcdf.defGrp(w, 'x')"), "netcdf.putAtt(w, 0, 'ok', 'v')", message("netcdf.renameAtt(w, 0, 'ok', 'CLASS')"), "netcdf.close(w)",
+    ...["NAME", "CLASS", "DIMENSION_LIST", "_NCProperties"].map((n) => message(`ncwriteatt('g.nc', 'a', '${n}', 'q')`)), message("ncwriteatt('g.nc', '/', 'NAME', 'q')"),
+    "ncwriteatt('g.nc', 'a', 'name', 'q'), disp([ncreadatt('g.nc', 'a', 'name') ncreadatt('g.nc', 'a', 'ok')]), disp(ncread('g.nc', 'a')'), i = ncinfo_('g.nc');",
+    "ncwriteatt('t.nc', 'v', 'NAME', 'classic'), disp(ncreadatt('t.nc', 'v', 'NAME'))", message("nccreate('g.nc', '_nc4_non_coord_x')"),
+  ].map((l) => l.replace(", i = ncinfo_('g.nc');", "")), { "t.nc": made() }), used.repeat(10) + "qv\n     1     2     3\nclassic\n"
+    + "Sagebrush does not write variables whose names begin with '_nc4_non_coord_' to netCDF-4 files, which use it for themselves.\n");
+});
+
