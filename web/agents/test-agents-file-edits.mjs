@@ -625,8 +625,9 @@ try {
     },
     async reloadOpened() {
       await ev(`${REG}.create("/here.tex", new TextEncoder().encode(${JSON.stringify(FILES["/paper.tex"])})).then(() => true)`);
-      await press("code.py"); await editText("# mine\n"); await stale(); left = []; await T(`t.slowWrite = 6000`); await reload();
-      await press("here.tex", "browser"); await until(`/Hello/.test(${texSrc}?.value ?? "") && !${texSrc}.readOnly`, 5500); await type(texSrc, "% late\n"); await type(texSrc, "% later\n");
+      await T(`const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"), w = l.writeIfUnchanged; l.writeIfUnchanged = async (...a) => { await new Promise((go) => (t.go = go)); return w(...a); }`);
+      await press("code.py"); await editText("# mine\n"); await stale(); left = []; await reload(); await until(`!!window.__t.go`, 5000);
+      await press("here.tex", "browser"); await until(`/Hello/.test(${texSrc}?.value ?? "") && !${texSrc}.readOnly`, 40000); await type(texSrc, "% late\n"); await type(texSrc, "% later\n"); await T(`t.go()`);
       const a = await afresh(30000); await until(`!!${REG}`, 20000); const t = await mineText("/here.tex");
       ok("FE-reload-opened", a && /% late\n% later/.test(t) && !left.length, "Reload while a file is still being saved, another opened and typed in meanwhile: that is saved too", { a, t: t.slice(-60), asked: left.length });
     },
