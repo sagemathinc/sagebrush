@@ -19,6 +19,11 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+// (a suite run in a terminal or by an agent of a host has what that host's service and starter set for it: a host of the
+//  suite's own would take itself for theirs, and restart or update as they do)
+delete process.env.SB_HOST_SERVICE;
+delete process.env.SB_HOST_STARTER;
+
 export function check(name, { atOnce = 8, limitMs = 300_000 } = {}) {
   let n = 0, failed = 0, quiet = PART !== null;
   const ok = (cond, what, detail) => {
