@@ -290,6 +290,12 @@ const approved = (ss, chat, spec) => { const p = ss.propose(chat, spec); if (!p.
     close(a);
   }
   wall = Date.parse("2026-12-21T10:37Z");
+  const fresh = open("first-slot");
+  const noon = approved(fresh.ss, "c", { kind: "prompt", title: "noon", prompt: "noon", schedule: { kind: "daily", timezone: "UTC", times: ["12:00"] } });
+  fresh.ss.tick(); wall -= 24 * H; fresh.ss.tick();
+  ok(noon.next === wall + 83 * M, "a correction before the first daily run finds noon on the corrected date");
+  close(fresh);
+
   const grid = open("grid");
   const id = approved(grid.ss, "c", { kind: "prompt", title: "hour", prompt: "hourly", schedule: { kind: "interval", minutes: 60 } }).id;
   wall -= 2 * H; await due(grid.ss);

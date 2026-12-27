@@ -16,16 +16,13 @@ const format: StateFormat<{ clock?: Stamp }> = {
 export function openClock(dir: string, { wall = Date.now, steady = () => performance.now(), log = (_: string) => {} } = {}) {
   const start = steady(), initial = wall(), file = join(dir, "state/clock.json");
   let last = readState(file, format).clock;
-  function restore(s?: Stamp) {
-    if (valid(s) && (!last || s.h > last.h || s.h === last.h && s.n > last.n)) last = s;
-  }
+  function restore(s?: Stamp) { if (valid(s) && (!last || s.h > last.h || s.h === last.h && s.n > last.n)) last = s; }
   // The owners read and validate their files as usual, including their own recovery on error.
   for (const name of ["messages/agents", "messages/rates", "jobs/jobs", "watches/watches", "watches/budget", "sensors/sensors"]) {
     try { restore(JSON.parse(readFileSync(join(dir, name + ".json"), "utf8")).data?.clock); } catch {}
   }
-  // Chats contribute the last complete event of each log before the first call, even if a
-  // receipt was the only durable write since a correction. Anchor once, before any repairs.
-  let base: number | undefined, offset = 0, n = 0, gap = 0, fixed: { h: number; w: number } | undefined;
+  // Each chat contributes its last complete event before the first read, ahead of any repairs.
+  let base: number | undefined, offset = 0, changes = 0, n = 0, gap = 0, fixed: { h: number; w: number } | undefined;
   function read() {
     if (fixed) return fixed;
     const w = wall(), t = steady();
@@ -39,17 +36,18 @@ export function openClock(dir: string, { wall = Date.now, steady = () => perform
     const h = base + Math.floor(t - start);
     if (Math.abs(w - h - offset) >= 1000) {
       log(`[clock] wall clock changed by ${w - h - offset} ms. Timers continue by elapsed time. Calendar schedules follow the wall and may be delayed.`);
-      offset = w - h;
+      offset = w - h; changes++;
     }
     return { h, w };
   }
   const sample = (): Stamp => ({ ...read(), n: ++n, ...(gap ? { gap } : {}) });
-  function checkpoint() {
-    try { writeState(file, format, { clock: sample() }); }
-    catch (e) { log(`[clock] couldn't save the time: ${(e as Error).message}`); }
-  }
   return {
-    restore, sample, checkpoint, steady, now: () => read().h, wall: () => read().w,
+    restore, sample, steady, now: () => read().h, wall: () => read().w,
+    checkpoint() {
+      try { writeState(file, format, { clock: sample() }); }
+      catch (e) { log(`[clock] couldn't save the time: ${(e as Error).message}`); }
+    },
+    changes() { read(); return changes; },
     date(t: number) { const { h, w } = read(); return t + (w - h); },
     uncertain(state: object) { read(); return gap > 0 && ((state as { clock?: Stamp }).clock?.n ?? 0) <= gap; },
     // A durable edit is applied to a copy and then to objects held by live polls.

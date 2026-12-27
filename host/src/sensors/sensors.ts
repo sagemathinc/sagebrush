@@ -39,7 +39,7 @@ import { isBusy, placeFor } from "../share.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { INSTRUCTIONS_MAX, type Fresh } from "../agents/fresh.ts";
 import type { WakeSource, Watches } from "../watches/watches.ts";
-import { checkSchedule, describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextAllowed, nextRun, type Schedule } from "./schedule.ts";
+import { checkSchedule, describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextAllowed, type Schedule } from "./schedule.ts";
 
 const LINES = /\r\n|[\n\r\u0085\u2028\u2029]/;
 export const LIMITS = { script: 32_000, prompt: 8_000, title: 100, purpose: 1_000, summary: 500, data: 16_000, stdout: 256 << 10, stderr: 16 << 10, keepRuns: 50, concurrent: 4, failWake: 3, failPause: 10, timeout: 300, proposals: 50, proposalsPerDay: 100, keepEnded: 200, graceMs: 500 };
@@ -445,14 +445,22 @@ export function openSensors(o: SensorsOptions) {
   /** The next run from now on, for one that starts again (resumed, or a new version approved): as far from the last one
    *  as any other. */
   const nextFrom = (s: Sensor) => nextAllowed(s.approved!, s.slot, time(s));
+  let observed: number | undefined;
   /** Sensors due now are owed a run (once, however many were missed), their next set, both saved before they wait for
    *  a slot (if that can't be saved, the run waits for the next tick: never run twice). Not while paused. */
   function tick() {
     if (stopped || o.watches.isPaused()) return;
+    const changes = o.clock?.changes(), calendar = changes !== observed;
+    observed = changes;
     for (const s of st.sensors) {
       if (s.state !== "active" || !s.approved || s.due) continue; // an owed prompt keeps its delivery key
       const t = time(s);
-      if (s.next === null) { s.next = nextRun(s.approved.schedule, t); saveSoon(); continue; }
+      // A correction can bring an earlier civil slot into view. Never rewind the consumed slot.
+      if (s.next === null || calendar && !interval(s.approved.schedule) && t < s.next) {
+        const next = nextAllowed(s.approved, s.slot, t);
+        if (next !== null && (s.next === null || next < s.next)) { s.next = next; saveSoon(); }
+        continue;
+      }
       if (t < s.next) continue;
       const slot = s.next, next = nextAllowed(s.approved, slot, t);
       try { apply((x) => { const y = x.sensors.find((z) => z.id === s.id)!; y.next = next; y.slot = slot; y.due = true; }); }

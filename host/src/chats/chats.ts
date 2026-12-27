@@ -319,14 +319,9 @@ export class Chats {
     });
     this.openModels = o.open ? new OpenModelDriver({ ...o.open, tools: ofChat(o.open.tools), onTrim: notFresh(o.open.onTrim), dir: (key) => (chatOf(key) === key ? join(o.dir, key) : this.freshDir(chatOf(key))), opts: ofChat((chat) => this.optsOf(chat)) }) : null;
     const logs: ConversationLog[] = [];
-    for (const name of readdirSync(o.dir)) {
-      if (!CHAT_ID_RE.test(name)) continue;
+    for (const name of readdirSync(o.dir)) if (CHAT_ID_RE.test(name)) {
       try { logs.push(new ConversationLog(join(o.dir, name), undefined, o.clock)); }
       catch (e) { o.log?.(`[chats] ${name}: not opened: ${(e as Error).message}`); }
-    }
-    for (const l of logs) if (l.last) {
-      try { o.clock?.restore(l.pick([l.last])[0].clock); }
-      catch (e) { o.log?.(`[clock] ${l.meta.id}: last time unknown: ${(e as Error).message}`); }
     }
     for (const l of logs) {
       try { this.open(l); }

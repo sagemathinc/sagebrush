@@ -183,6 +183,7 @@ export class ConversationLog {
       const t = this.live.at(-1)?.t;
       if (Number.isSafeInteger(t) && t! > this.meta.updated) this.meta.updated = t!;
     }
+    if (this.last && clock) clock.restore(this.pick([this.last])[0].clock);
   }
 
   /** Write the meta (or `next`, which becomes the meta only once it's on disk). */

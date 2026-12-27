@@ -384,17 +384,13 @@ export function openMessages(o: MessagesOptions) {
       if (m.host) { keep.push(m); continue; }
       // (each message's deadline checked as it's reached: delivering the ones before takes time)
       const t = now();
-      if (m.unknown) {
-        // A previous delivery may have reached the log just before a crash.
-        if (!o.chats.messageState(m.toConversation, m.id)) {
+      if (m.unknown || m.expires && m.expires < t) {
+        if (m.unknown && !o.chats.messageState(m.toConversation, m.id)) try {
           const why = `The clock changed while this host was down. The age of your timed message to @${m.to} is unknown. It won't be sent again.`;
-          log(`[messages] ${m.id}: ${why}`);
-          try { if (o.alert?.(m.fromConversation, why, m.id, true) === false) { keep.push(m); continue; } }
-          catch { keep.push(m); continue; }
-        }
-        discarded++; continue;
+          if (o.alert?.(m.fromConversation, why, m.id, true) === false) { keep.push(m); continue; }
+        } catch { keep.push(m); continue; }
+        discarded++; log(`[messages] discarded ${m.unknown ? "with unknown age" : "at its deadline"}: ${m.id} from @${m.from} to @${m.to}`); continue;
       }
-      if (m.expires && m.expires < t) { discarded++; log(`[messages] discarded at its deadline: ${m.id} from @${m.from} to @${m.to}`); continue; }
       if (!mayWrite(m.fromConversation, m.toConversation, m.from, m.to)) { discarded++; log(`[messages] discarded: @${m.from} may no longer write to @${m.to} (${m.id})`); continue; }
       // (none passes one before it)
       if (isPair1(m)) { keep.push(m); continue; }
