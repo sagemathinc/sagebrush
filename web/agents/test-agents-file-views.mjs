@@ -555,15 +555,20 @@ try {
   const asked = await ev(`(() => { const l = performance.getEntriesByType("resource").map((e) => [new URL(e.name).pathname.split("/").at(-1), e.startTime, e.responseEnd]), of = (n) => l.find((e) => e[0] === n); return ["sagebrush-math.js", "katex.min.css", "KaTeX_Main-Regular.woff2", "KaTeX_Math-Italic.woff2", "KaTeX_Size1-Regular.woff2", "KaTeX_Size2-Regular.woff2"].map(of); })()`);
   ok("FV-md-fonts-early", asked.every((e) => e && e[1] < asked[0]?.[2]), "…its styles and fonts asked for with the formulas' script, not after it", asked);
   await send("Fetch.disable"); cdp.onmessage = paused;
-  // (read, Edit, read, at each size of a screen's pixels; 1.1: the browser's zoom at 110%)
+  // (read, Edit, read, at each size of a screen's pixels; 1.1: the browser's zoom at 110%. Each measured as it's painted: a
+  //  window of another size has its panes' new widths from its next frame on (layout.ts), and on a busy machine that frame
+  //  comes long after the size does, so the text would be measured once at the last window's width and once at its own)
+  const painted = async () => { await sleep(200); await ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`); };
   const reads = `!!${shown}.querySelector('.place-view .katex-display') && !!${shown}.querySelector('.place-view img')?.naturalWidth`, edits = `!!${shown}.querySelector('.me-c .katex-display') && !!${shown}.querySelector('.me-c img')?.naturalWidth`;
   const off = [];
   for (const scale of [1.25, 2, 1.1, 1]) {
-    await send("Emulation.setDeviceMetricsOverride", { width: Math.round(1440 / (scale === 1.1 ? 1.1 : 1)), height: Math.round(900 / (scale === 1.1 ? 1.1 : 1)), deviceScaleFactor: scale, mobile: false }); await sleep(200);
-    const read = await where(); await press(toggle); await until(edits, 5000); await sleep(200);
+    const width = Math.round(1440 / (scale === 1.1 ? 1.1 : 1));
+    await send("Emulation.setDeviceMetricsOverride", { width, height: Math.round(900 / (scale === 1.1 ? 1.1 : 1)), deviceScaleFactor: scale, mobile: false });
+    await until(`innerWidth === ${width} && Math.abs(devicePixelRatio - ${scale}) < .01`, 5000); await painted();
+    const read = await where(); await press(toggle); await until(edits, 5000); await painted();
     const edit = await where(); off.push(...moved(read, edit).map((x) => [scale, "Edit", ...x]));
     if (scale === 1) break;
-    await press(toggle); await until(reads, 5000); await sleep(200);
+    await press(toggle); await until(reads, 5000); await painted();
     off.push(...moved(read, await where()).map((x) => [scale, "back", ...x]));
   }
   ok("FV-md-blocks", !off.length, "✎ Edit: every kind of block and its words where they were, and as large, to a tenth of a pixel, and so again as it's read", off.slice(0, 6));
