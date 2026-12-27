@@ -111,7 +111,8 @@ export function seenIn(all: Iterable<Kept>, now: number, keyOf: (to: string) => 
   for (const r of l) { const d = by.get(r.device.id); if (d) d.items.push(...r.items); else by.set(r.device.id, { device: r.device, items: [...r.items] }); }
   for (const { device, items } of by.values()) {
     const lines = new Set<string>();
-    for (const x of items.filter((x) => x.kind !== GONE && !gone(x)).sort(newest)) if (!lines.has(lineOf(x))) { lines.add(lineOf(x)); out.push({ ...x, at: Math.min(now, x.at), device }); }
+    for (const x of items.filter((x) => x.kind !== GONE && !gone(x)).sort(newest)) if (!lines.has(lineOf(x))) { lines.add(lineOf(x)); out.push({ ...x, device }); }
   }
-  return out.sort((a, b) => newest(a, b) || text(a.device.id, b.device.id));
+  // (one from a clock that is ahead is as of now, and still in its place)
+  return out.sort((a, b) => newest(a, b) || text(a.device.id, b.device.id)).map((x) => ({ ...x, at: Math.min(now, x.at) }));
 }
