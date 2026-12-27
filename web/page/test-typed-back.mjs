@@ -163,6 +163,14 @@ try {
       const good = got.filter((g) => g === "good").length;
       ok(good === REP, `${name}, ${how} at once after the last key: the cell's text is back, and in the file (${good} of ${REP})`, got.find((g) => g !== "good"));
     }
+    // (another account's: not shown, and still kept)
+    {
+      const [f, ref] = await make(), P = await B.tab();
+      await A.ev(`localStorage.setItem(${J(KEPT)} + JSON.stringify(["browser", ${J(`notebook:${ref}`)}, "gone"]), JSON.stringify({ text: ${J(J({ cells: [{ id: "c1", code: "another's" }], was: [{ id: "c1", code: "first" }] }))}, base: null, as: "notebook", of: "another", at: Date.now() - 1000 }))`);
+      await show(P, f, ref); await P.until(`/first/.test(${CELLS(page)}[0])`, 20_000); await sleep(3000);
+      ok(J(await P.ev(CELLS(page))) === J(["first", "second"]) && J(await cellsOf(f)) === J(["first", "second"]) && (await keptNb(ref)) === 1, `${name}: what another account typed isn't shown, isn't written, and stays kept for that account`, [await P.ev(CELLS(page)), await cellsOf(f), await keptNb(ref)]);
+      await P.send("Page.close").catch(() => {});
+    }
     // (the same cell changed elsewhere before it's opened again: both texts are in the notebook)
     {
       const [f, ref] = await make();

@@ -65,7 +65,10 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
   nb.on("saved", (t: unknown, of?: { left?: boolean }) => { if (!of?.left && on && o.shown()) { if (!/^not saved/.test(String(t))) sent = undefined; keep(); } });
   void (async () => {
     await settling();
-    if (!on || !o.shown() || nb.readOnly || !mayBeLeft(k)) return;
+    if (!on || !mayBeLeft(k)) return;
+    // (shown before it can be written, or while another tab writes it: once it can)
+    await new Promise<void>((ok) => { const look = () => { if (!nb.readOnly) ok(); }; nb.on("readonly", look); look(); });
+    if (!on || !o.shown()) return;
     const left = await takeLeft(k, "notebook");
     if (!left) return;
     let t: Typed | null = null;
