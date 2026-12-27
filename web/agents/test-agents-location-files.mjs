@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=22 runner=bun chrome
+// ci: web-artifacts-files.1 order=22 runner=bun chrome
 // The Agents page's next UI (?ui=next), page landing S4 (the tree itself since N3: web/workspace/files-tree.ts): the Files
 // tree beside the chat for every Files location
 // (web/workspace/locations.ts), here the mock Cloud (?cloud=mock: web/cloud-volume/mock-demo.ts). A location's folders

@@ -1,0 +1,142 @@
+x^3 + 2*x
+
+>> f - true;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: RngUPolElt[FldFin], BoolElt
+
+x^4 + 2*x^2 + x
+
+>> f*y;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]
+
+x^4 + 2*x^2 + x
+
+>> r *:= y;
+     ^
+Runtime error in '*:=': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin] ~, RngUPolElt[FldFin]
+
+0
+
+>> f mod 7;
+     ^
+Runtime error in 'mod': Division by zero
+
+4*x^3 + x + 4
+
+>> f + E!2;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: RngUPolElt[FldFin], FldFinElt
+
+4*x^3 + x + 4
+
+>> f/E.1;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin], FldFinElt
+
+0
+
+>> f/(R!0);
+    ^
+Runtime error in '/': Division by zero
+
+4
+
+>> r := f; r ^:= -1;
+             ^
+Runtime error in '^:=': Argument 1 is not invertible
+
+1
+
+>> (R!2)^(2^30);
+        ^
+Runtime error in '^': Argument 1 (1073741824) is too large
+
+x^6 + 4*x^4 + 2*x^3 + 4*x^2 + 4*x + 1
+
+>> f^-2;
+    ^
+Runtime error in '^': Argument 2 (-2) should be >= 0
+
+x^3 + 2*x + 1
+
+>> 2^f;
+    ^
+Runtime error in '^': Bad argument types
+Argument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]
+
+4*x^3 + x + 4
+
+>> r /:= x;
+     ^
+Runtime error in '/:=': Argument 1 is not invertible
+
+x^3 + 6*x + 1
+
+>> f + q/7;
+     ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin], RngUPolElt[FldRat]
+
+x^3 + 2*x + 6
+
+>> r -:= 3/14;
+     ^
+Runtime error in '-:=': Bad argument types
+Argument types given: RngUPolElt[FldFin] ~, FldRatElt
+
+2*x^3 + 4*x + 2
+
+>> 2.0*f;
+      ^
+Runtime error in '*': Bad argument types
+Argument types given: FldReElt, RngUPolElt[FldFin]
+
+4*x^3 + x + 4
+
+>> f/2.0;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin], FldReElt
+
+x^3 + 2*x + 1
+
+>> f + R;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: RngUPolElt[FldFin], RngUPol[FldFin]
+
+x^3 + 2*x
+
+>> r -:= "a";
+     ^
+Runtime error in '-:=': Bad argument types
+
+x^3 + 2*x + 1
+
+>> f/(F!0);
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+-z - 1
+
+>> (3*z + 7) mod 0;
+             ^
+Runtime error in 'mod': Division by zero
+
+
+>> f + 1/7;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: RngUPolElt[FldFin], FldRatElt
+
+
+>> Division0 := (3*z + 7); Division0 div 0;
+                                     ^
+Runtime error in 'div': Division by zero
+

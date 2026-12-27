@@ -181,10 +181,28 @@ try {
   await ev(`(document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 1)`);
   await until(`!document.querySelector(".sbfopen")`, 5000);
 
-  // ---- Sign out
+  // ---- Sign out: asked first, with what stays and what this browser forgets
   await ev(`window.__before = 1, 1`);
-  await ev(`document.querySelector("${SLOT} .sbacct-btn").click()`);
-  await ev(`[...document.querySelectorAll("${SLOT} .sbacct-menu button")].find((b) => b.textContent === "Sign out").click()`);
+  const ASK = `document.querySelector("${SLOT} dialog.sbacct-ask[open]")`;
+  const askOut = async () => {
+    await ev(`document.querySelector("${SLOT} .sbacct-btn").click()`);
+    await ev(`[...document.querySelectorAll("${SLOT} .sbacct-menu button")].find((b) => b.textContent === "Sign out").click()`);
+    return ev(`(() => { const d = ${ASK}; return d && { title: d.querySelector("h2").textContent, says: [...d.querySelectorAll("p")].map((p) => p.textContent), buttons: [...d.querySelectorAll("button")].map((b) => b.textContent), on: document.activeElement.textContent }; })()`);
+  };
+  const plain = await askOut();
+  await shot("notebook-sign-out");
+  check(J(plain) === J({ title: "Sign out?", says: ["Your files and chats stay."], buttons: ["Cancel", "Sign out"], on: "Cancel" }), "Sign out asks first, Cancel focused", plain);
+  await press("Escape", "Escape", 27);
+  await sleep(500);
+  check(await ev(`!${ASK} && window.__before === 1 && document.activeElement === document.querySelector("${SLOT} .sbacct-btn")`) && !logouts.length, "…Escape: still signed in, the focus back on the account's button", logouts);
+  await ev(`localStorage.setItem("sb-hosts-v1", JSON.stringify([{ id: "a" }, { id: "b" }]))`);
+  const two = await askOut();
+  check(/^This browser forgets its 2 hosts, .*Pair them again/.test(two?.says[1] ?? ""), "…with hosts paired: that they're forgotten", two);
+  await ev(`${ASK}.querySelector(".sbacct-foot button").click()`);
+  await sleep(500);
+  check(await ev(`!${ASK} && window.__before === 1 && localStorage.getItem("sb-hosts-v1") !== null`) && !logouts.length, "…Cancel: still signed in, the hosts still there", logouts);
+  await askOut();
+  await ev(`[...${ASK}.querySelectorAll("button")].find((b) => b.textContent === "Sign out").click()`);
   check(await until(`!window.__before && document.readyState === "complete"`, 15000), "Sign out asks the server to sign out, then reloads the page");
   check(J(logouts) === J(["POST"]), "…after the site's sign-out (POST /auth/logout)", logouts);
   check(await until(`document.querySelector("${SLOT} a")?.textContent === "Sign in"`, 15000), "…and the page is signed out: \"Sign in\"");

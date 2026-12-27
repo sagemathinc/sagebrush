@@ -3,6 +3,9 @@
 //                            in the person's list of what waits for them, each open until it's answered or dismissed,
 //                            and an answer comes to the agent as a message.
 //   withdraw_question {id}   take back one that's settled otherwise (the person said it in an ordinary message).
+//   turn_meta {subject?, priority?}   what the running turn is about, for the person's list of turns: an event of that
+//                            turn, never of one that ended; the last call wins.
+import { TURN_PRIORITIES, TURN_SUBJECT_MAX, turnSubject } from "../../../web/workspace/agent-chat/events.ts";
 import type { Chats } from "../chats/chats.ts";
 import { askedOf, MAX_ASK, MAX_ASK_CALL, MAX_ASK_TITLE, MAX_OPTIONS, QUESTION_ID_RE } from "../chats/questions.ts";
 import type { ToolTable } from "./table.ts";
@@ -54,6 +57,19 @@ export function registerChatTools(t: ToolTable, chats: Chats) {
       if (QUESTION_ID_RE.test(id) && chats.dismiss(chat, id, "agent")) return `${id} is withdrawn.`;
       const open = chats.openQuestions(chat).map((q) => q.id);
       return { text: `${id.slice(0, 20)} isn't an open question of yours (${open.length ? `open: ${open.join(", ")}` : "none is open"}).`, isError: true };
+    },
+  });
+  t.register({
+    name: "turn_meta",
+    description: `Say what this turn is about, for the person's list of turns. subject: one line on what it did or asks, plain text, at most ${TURN_SUBJECT_MAX} characters ("" clears it). priority: high when it needs the person (a decision, results they asked for), normal, or low (for the record). Call it as often as you like while the turn runs, best near its end, when you know what came of it: the last call wins. Without a subject the list shows your reply's first line; without a priority, a turn the person started is normal and any other low. A question asked with ask_person is high by itself.`,
+    inputSchema: { type: "object", properties: { subject: { type: "string" }, priority: { type: "string", enum: [...TURN_PRIORITIES] } }, additionalProperties: false },
+    uses: [],
+    handler: (chat, a) => {
+      if (a.subject === undefined && a.priority === undefined) return { text: "Give a subject, a priority, or both.", isError: true };
+      if (a.priority !== undefined && !(TURN_PRIORITIES as readonly unknown[]).includes(a.priority)) return { text: `priority is one of ${TURN_PRIORITIES.join(", ")}.`, isError: true };
+      const said = { ...(a.subject === undefined ? {} : { subject: turnSubject(a.subject as string) }), ...(a.priority === undefined ? {} : { priority: a.priority }) };
+      if (!chats.inTurn(chat, { type: "turn_meta", ...said })) return { text: "Only while your turn runs.", isError: true };
+      return [said.subject === undefined ? "" : said.subject ? `The list says: ${said.subject}` : "The list shows your reply's first line.", said.priority === undefined ? "" : `Priority: ${said.priority}.`].filter(Boolean).join("\n");
     },
   });
 }

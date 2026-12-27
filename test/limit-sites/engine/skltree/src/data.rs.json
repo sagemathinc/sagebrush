@@ -7,10 +7,23 @@
   "owner": "decision-tree kernel",
   "reason": "the kernel's ABI returns a dataset handle as a positive i32 (2^31 - 1 datasets per instance, never reused); a protocol bound, not a cap on any computation"
  },
+ "engine/skltree/src/data.rs :: create :: let whole = |a: u32, b: u32, size: u64| (a as u64 * b as u64).checked_mul(size).is_some_and(|x| x <= isize::MAX as u64); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "decision-tree kernel",
+  "reason": "one buffer of a wasm32 module has at most isize::MAX bytes (Rust's and the format's bound); the host refuses such a dataset before, with an explained MemoryError"
+ },
  "engine/skltree/src/data.rs :: shapes_are_checked_before_anything_is_allocated :: assert_eq!(t.create(1, 1, usize::MAX / 8 + 1, false), Err(Error::Shape)); #0": {
   "class": "none",
   "owner": "decision-tree kernel",
   "reason": "test inputs past usize's byte counts, and the exactness bound of the retired debt's sum; refuse nothing themselves"
+ },
+ "engine/skltree/src/data.rs :: shapes_are_checked_before_anything_is_allocated :: assert_eq!(t.create(u32::MAX as usize, u32::MAX as usize, 1, false), Err(Error::Shape)); #0": {
+  "class": "none",
+  "owner": "decision-tree kernel",
+  "reason": "test inputs past the sizes a block can name; refuse nothing themselves"
  },
  "engine/skltree/src/data.rs :: shapes_are_checked_before_anything_is_allocated :: assert_eq!(t.create(usize::MAX / 2, 3, 1, false), Err(Error::Shape)); #0": {
   "class": "none",

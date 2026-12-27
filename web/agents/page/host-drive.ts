@@ -55,6 +55,8 @@ function askSite(again = false): Promise<Site | null | undefined> {
     return Array.isArray(s?.hosts) ? s : undefined;
   }).catch(() => undefined).then((s) => { if (s === undefined) site = null; else has = s; tell(); return s; }));
 }
+// (another account's hosts may be here next: what the site has of them is asked anew)
+if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () => { site = has = null; folders.clear(); states.clear(); keptFor.clear(); });
 const SILENT = "The site didn't answer. Try again.";
 async function post(what: string, host: string, more: { grant?: string } = {}): Promise<any> {
   onlyOwner();
@@ -125,7 +127,7 @@ export function followDrive(record: HostRecord): () => void {
 
 const WHY: Record<string, string> = {
   gone: "the folder isn't there", empty: "the folder is empty now", many: "too many files", "other-host": "another host saves there", password: "its key doesn't open the copy",
-  restore: "the rest of its copy isn't back in the folder yet", broken: "the copy can't be read", ended: "it was turned off on this site", full: "Cloud is full", error: "it didn't work; trying again",
+  restore: "the rest of its copy isn't back in the folder yet", broken: "the copy can't be read", ended: "it was turned off on this site", full: "Cloud is full", room: "the host's disk is full", error: "it didn't work; trying again",
 };
 const WHY_BACK: Record<string, string> = {
   gone: "that folder can't be used", many: "too many files", password: "its key doesn't open the copy", broken: "the copy can't be read", room: "there isn't enough room on the disk",
