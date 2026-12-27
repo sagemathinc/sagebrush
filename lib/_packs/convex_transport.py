@@ -6,7 +6,6 @@ scipy.optimize.linear_sum_assignment.
 What is computed, and how exactly: engine/algo-convex-transport/SPEC.md.
 """
 
-import math
 import warnings
 
 import numpy as np
@@ -106,10 +105,12 @@ def energy_distance(u_values, v_values, u_weights, v_weights):
 
 
 def _balanced(a, n, b, m):
-    """the weights of n and of m points (None: equal ones) with one sum, unrounded if they are whole numbers or have that already"""
-    a, b = (np.ones(k) if w is None else w * 2.0 ** -math.frexp(float(w.max()))[1] for w, k in ((a, n), (b, m)))
-    p, q = math.fsum(a), math.fsum(b)
-    return (a, b) if p == q else (a * q, b * p)
+    """the weights of n and of m points (None: equal ones) with one sum: whole numbers unrounded, others as shares of their sum"""
+    a, b = (np.ones(k) if w is None else w for w, k in ((a, n), (b, m)))
+    p, q = float(a.sum()), float(b.sum())
+    if p == q or p * q <= 2.0 ** 53 and all((w == np.floor(w)).all() for w in (a, b)):
+        return (a, b) if p == q else (a * q, b * p)
+    return a / p, b / q
 
 
 def wasserstein_distance_nd(u_values, v_values, u_weights, v_weights):
