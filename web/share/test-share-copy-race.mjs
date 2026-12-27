@@ -65,12 +65,12 @@ async function run(competitor, o = {}) {
   // (the collection's file server: the data file's bytes, held until the test lets them through)
   const fetchStub = async () => { fetching(); await held; return new Response(served); };
   const remembered = [];
-  const CopyStore = new Function("MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "fetch", "fileUrl", "hex", "remember", "yours", "textOf", "$", "keyOf", "gh", code)(
+  const CopyStore = new Function("MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "fetch", "fileUrl", "hex", "remember", "yours", "textOf", "$", "keyOf", "gh", "copies", "store", code)(
     MemoryStore, async () => ws, folderOf, c, /\.ipynb$/i, fetchStub, (f) => "https://files.example/" + f.sha256, hex,
     (k, at) => remembered.push([k, at]), () => {},
     (d) => JSON.stringify(d.cells.map((x) => x.code)), () => status, (f) => f.path,
-    // (a shared collection's page: no GitHub repository)
-    null,
+    // (a shared collection's page: no GitHub repository; no copy from before; the store isn't the page's own)
+    null, () => ({}), null,
   );
   const store = new CopyStore(doc("the book's"), { path: "ch.ipynb" }, null, true);
   const first = store.save(o.first ?? doc("first edit"));
