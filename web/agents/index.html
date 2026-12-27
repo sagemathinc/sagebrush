@@ -440,6 +440,7 @@
   .who { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
   .who-info { font-size: 12px; color: var(--muted); margin: -4px 0 6px 31px; }
   span.who-info { margin: 0; font-weight: 400; min-width: 0; overflow-wrap: anywhere; } body.ui-next .who { flex-wrap: wrap; } /* (a long id on a phone) */
+  body.ui-next .turn:has(> .copy-msg) > .who { padding-right: 84px; } body.ui-next .turn:has(> .link-msg) > .who { padding-right: 154px; } /* (room for its Copy, bookmark and Copy link, which lie over this line) */
   .avatar { color: var(--accent); font-size: 16px; }
   .demo { font-weight: 400; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
   .msg { margin: 6px 0 10px; }
