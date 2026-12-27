@@ -186,6 +186,12 @@ try {
   const opened = await maybe(`!!document.querySelector('#artifacts [data-tab="/notes/plan.md"].on, #artifacts .tab.on[data-tab="/notes/plan.md"]')`, 10000);
   ok("OPEN-browser", opened, "a click on an agent's chip: its file opened beside the chat, the tab shown", await ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab + (t.classList.contains('on') ? ' (on)' : ''))`));
   ok("OPEN-recent", (await ev(`JSON.parse(localStorage.getItem('sb-files-recent-v1') ?? '[]')[0]`)) === "browser:/notes/plan.md", "…and it's the first of the recent files");
+  // (offline, with a saved copy of another home folder: refused, saying why, and no tab or recent file is left)
+  await ev(`(() => { const L = ${REG}.get('machine:test'); window.__was = L.list; L.copied = () => ({ time: 1 }); L.list = async () => { throw Object.assign(new Error('testbox has another home folder now'), { code: 'home_moved' }); }; window.__testbox('offline'); return true; })()`);
+  await click(`(document.querySelector('#log .turn .msg .sb-chip[data-addr="testbox:/home/u/fit.py"]'))`);
+  const movedSaid = await maybe(`[...document.body.querySelectorAll('*')].some((x) => !x.children.length && /^Can't open testbox:.*another home folder now$/.test(x.textContent))`, 5000);
+  ok("OPEN-moved-copy", movedSaid && await ev(`!document.querySelector('#artifacts [data-tab="loc:machine:test:/home/u/fit.py"]') && !(localStorage.getItem('sb-files-recent-v1') ?? '').includes('fit.py')`), "a machine away whose saved copy is of another home folder: the click is refused, with no tab and no recent file", movedSaid);
+  await ev(`(() => { const L = ${REG}.get('machine:test'); L.list = window.__was; delete L.copied; window.__testbox('online'); return true; })()`);
   await ev(`(document.querySelector('#log .turn .msg .sb-chip[data-addr="testbox:/home/u/fit.py"]').focus(), true)`);
   await key("Enter", 0, "Enter", 13);
   const mopened = await maybe(`!!document.querySelector('#artifacts .tab.on[data-tab="loc:machine:test:/home/u/fit.py"]')`, 10000);
