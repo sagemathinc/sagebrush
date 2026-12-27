@@ -73,8 +73,11 @@ export function folderOf(g: Pick<Got, "as" | "dir">): string {
 }
 /** Start the program of a folder, on its own: it goes on after this command. */
 function start(dir: string) {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const log = openSync(join(dir, "program.log"), "a", 0o600), [cmd, args] = selfRun("run", "--dir", dir);
+  // (begun in a tool's sandbox it would go on in that, with no way out, for every command after)
+  let log: number;
+  try { if (process.env.CODEX_SANDBOX_NETWORK_DISABLED) throw new Error("no network here"); mkdirSync(dir, { recursive: true, mode: 0o700 }); log = openSync(join(dir, "program.log"), "a", 0o600); }
+  catch (e) { throw new Say(`its program can't be started (${(e as Error).message}). If your tool runs commands in a sandbox, run this one outside it: it needs the network and ${dir}`); }
+  const [cmd, args] = selfRun("run", "--dir", dir);
   try { spawn(cmd, args, { stdio: ["ignore", log, log], detached: true, cwd: "/", env: { ...process.env } }).unref(); } finally { closeSync(log); }
 }
 /** Ask the program, started if it isn't running; asked again if it's killed before it answers (each command may be). */

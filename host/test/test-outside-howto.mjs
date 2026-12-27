@@ -4,7 +4,7 @@
 //   bun host/test/test-outside-howto.mjs
 // ci: checks.1 order=62 runner=bun
 import "../../web/own-home.mjs";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { answerTo, typed, whoOf } from "../src/outside/howto.ts";
 import { readAsking } from "../src/outside/link.ts";
@@ -108,6 +108,12 @@ let told;
   ok(h.code === 0 && /^ {2}sagebrush-outside connect NAME/m.test(h.out) && r.code === 0 && /^> four$/m.test(r.out), "help has the same lines, for the agent that is here", [h.out, r]);
   const none = await sh(`SAGEBRUSH_OUTSIDE_HOME='${home}/nobody' sagebrush-outside help`).over;
   ok(none.code === 0 && linesIn(none.out).length === 4 && linesIn(none.out).every((l) => l.endsWith("--as NAME")), "…and where there's none yet, or several, it says where its name goes", linesIn(none.out));
+}
+{ // ================= in a tool's sandbox: no network, or no way to write its folder
+  await go("sagebrush-outside stop"); const dir = join(home, "agents", "sagebrush");
+  const net = await go("sagebrush-outside inbox", { ...CODEX, CODEX_SANDBOX_NETWORK_DISABLED: "1" }); chmodSync(join(dir, "program.log"), 0o400);
+  const disk = await go("sagebrush-outside inbox", CLAUDE); chmodSync(join(dir, "program.log"), 0o600); const out = await go("sagebrush-outside inbox", CODEX);
+  ok([net, disk].every((r) => r.code === 1 && /in a sandbox, run this one outside it/.test(r.out) && r.out.length < 600) && out.code === 0, "it's said, and no program is left that can't reach anybody", [net, disk, out]);
 }
 { // ================= whom to answer, in a line that's to be run
   const to = [["docs@studio"], ["docs@studio", "docs@studio"], ["docs@studio", "tests@studio"], ["$(id)@studio"], ["docs;id@studio"], []].map(answerTo);
