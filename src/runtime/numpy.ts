@@ -3453,7 +3453,7 @@ function indexIntp(x: any): bigint {
   let b: bigint;
   if (typeof v === "boolean" || scalarDt(Obj.typeOf(x)) === D.bool) raise(T.TypeError, "an integer is required");
   // (an array's __index__ only where it has no dimensions, as NumPy's)
-  if (x instanceof NDArray && x.ndim !== 0) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
+  if ((x instanceof NDArray && x.ndim !== 0) || (v !== null && typeof v === "object" && isMatrix(v))) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
   if (typeof v === "number" && Number.isInteger(v)) b = BigInt(v);
   else if (typeof v === "bigint") b = v;
   else if (v !== null && typeof v === "object" && v.$npscalar !== undefined && v.$npscalar !== v) return indexIntp(v.$npscalar);

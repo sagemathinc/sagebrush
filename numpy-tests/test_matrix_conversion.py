@@ -122,3 +122,5 @@ run("asfortranarray of a list has the order's strides on axes of length 1 too",
     "np.asfortranarray([[1, 2]], like=m).strides", *["np.asfortranarray(%s).strides" % a for a in ("[[1, 2]]", "[[1], [2]]", "[[[1, 2]]]", "[[1.5, 2]], int", "[['a', 'b']]", "[[None, 1]]", "[1, 2]", "[]", "[[]]", "range(3)",
     "[[1, 2], [3, 4]]", "((1, 2), (3, 4))", "[[[1], [2]], [[3], [4]]]", "np.array([[1, 2]])", "np.arange(6).reshape(2, 3)", "n")],
     "np.asfortranarray(1)", "np.asfortranarray(m)", "np.asfortranarray(A())", "np.asfortranarray([[1, 2], [3, 4]], float)", "np.asfortranarray([[1, 2], [3, 4]]).flags.owndata", "np.asfortranarray([[1, 2], [3, 4]]).base")
+
+run("a matrix is no shape", *["np.%s" % a for a in ("zeros(m, like=m)", "zeros(m)", "ones(m)", "empty(m)", "full(m, 1)", "zeros((2, m))", "zeros((m, 2))", "zeros(np.matrix([2, 3]))", "zeros(n)", "zeros(np.array([[1]]))")], message=True)
