@@ -13,7 +13,8 @@ import { closeSync, existsSync, lstatSync, openSync, readSync, readdirSync, stat
 import { join } from "node:path";
 import { BackupError, encrypt, newId, sealRecord, type BackupRecord, type BackupSource } from "./archive.ts";
 import { restoreMarkers } from "./markers.ts";
-import { openDatabase, readRecord } from "../disk-gate.ts";
+import { onlyItsLog, openDatabase, readRecord } from "../disk-gate.ts";
+import { ONLY_ITS_LOG, storeCounts, storeLost } from "../store-check.ts";
 import type { Store } from "./store.ts";
 import { END, header, padding, tarSize, type TarEntry } from "./tar.ts";
 
@@ -163,6 +164,8 @@ export interface BackupResult {
   record: BackupRecord;
   files: number;
   databases: number;
+  /** files that the site itself has lost, or that have another size than they were stored with: missing here too */
+  without: number;
 }
 
 /** The backup itself; the caller holds the server and init locks for its whole length */
@@ -180,6 +183,12 @@ export async function runBackup(dir: string, opts: { recipient: string; macKey: 
   let migrations: string[] = [];
   const share = join(dir, "data", "share.sqlite");
   if (!existsSync(share)) throw new BackupError("no database here yet (data/share.sqlite): nothing to back up");
+  if (onlyItsLog(share)) throw new BackupError(ONLY_ITS_LOG(share));
+  // (a copy without the site's files would pass for a whole one)
+  const lost = storeLost(share, join(dir, "bucket"));
+  if (lost) throw new BackupError(`${lost}: a backup would be without them`);
+  // (some of them: the rest is worth a copy, and the command says so)
+  const counts = storeCounts(share, join(dir, "bucket"));
   const databases = checkpointAll(dir);
   {
     const db = new Database(share, { readonly: true });
@@ -198,5 +207,5 @@ export async function runBackup(dir: string, opts: { recipient: string; macKey: 
   if (put.bytes !== size) throw new BackupError(`the archive came to ${put.bytes} bytes, not the ${size} expected`);
   const record = sealRecord({ v: 1, id, created, source, bytes: put.bytes, sha256: put.sha256, drill: opts.store.drill }, opts.macKey);
   await opts.store.putRecord(id, JSON.stringify(record, null, 1) + "\n");
-  return { record, files: rows.filter((r) => r.type === "file").length, databases };
+  return { record, files: rows.filter((r) => r.type === "file").length, databases, without: counts.missing + counts.damaged };
 }
