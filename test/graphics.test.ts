@@ -527,8 +527,22 @@ for i in (9, 25):
             if n != pieces:
                 wrong.append((i, k, pieces, n))
 print(wrong)
+# each branch stays on its side of the pole: no step from one side to the other, no sample at the pole itself
+for f, lo, hi in ((tan(x), 0, pi), (1/cos(x), 0, pi), (cot(x), -pi/2, pi/2), (1/x, -1, 1), (lambda t: 1/(t-1), -4, 4), (lambda t: 1/(t-1)^2, -4, 4), (sec(x), 0, 2*pi)):
+    G = plot(f, (lo, hi), detect_poles=True, randomize=False)
+    print([("-" if p.ydata[0] < 0 else "+") + ("-" if p.ydata[-1] < 0 else "+") for p in G], all(abs(y) < 1e6 for p in G for y in p.ydata),
+          max(sum(1 for u, v in zip(p.ydata, p.ydata[1:]) if u*v < 0 and abs(u - v) > 10) for p in G))
 `);
-  assert.equal(out, "[]\n");
+  assert.deepEqual(out.trim().split("\n"), [
+    "[]",
+    "['++', '--'] True 0",
+    "['++', '--'] True 0",
+    "['--', '++'] True 0",
+    "['--', '++'] True 0",
+    "['--', '++'] True 0",
+    "['++', '++'] True 0",
+    "['++', '--', '++'] True 0",
+  ]);
 });
 
 test("a colorbar of a norm that clips has only the ticks inside its scale, not those outside at its ends", () => {

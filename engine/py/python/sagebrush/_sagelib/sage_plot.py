@@ -1139,6 +1139,11 @@ def _sampled(f, a, b, p, log=False):
             good.append((x, *v))
         else:
             good.append((x, x, v))
+    for pole in [c for c in cuts if isinstance(c, _Asymptote)]:
+        # (tan(x) at the double next to pi/2 is 1.6e16: which side of the pole such a sample is on, and so its sign, is a
+        # matter of rounding, and on the wrong side the curve would cross the pole)
+        near = 2.0 ** -30 * (abs(pole) if log else b - a)
+        good = [point for point in good if abs(point[0] - pole) > near]
     if cuts and good and scalar and depth > 0 and not log and not sites:
         from bisect import bisect_left
         starts = [t for t, _, _ in good]
