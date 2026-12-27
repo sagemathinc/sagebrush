@@ -256,11 +256,12 @@ const FOLDERS = {
 };
 /** A folder that is an account's copy of its My files (my-files-ws.ts, as the sync sees it): files that aren't the
  *  volume's (`held`), changes another account made to its files (`theirs`, each its own, forgotten once a sync that began
- *  after it is done; `under`: what the account had there), contents it can't read (they begin with `later`) and a name it refuses. A file a sync makes is the volume's only
+ *  after it is done; `under`: what the account had there; `turns`: the times another account was in, forgotten likewise, and
+ *  `trashed`: the last removal at a name, with the turn it was made in), contents it can't read (they begin with `later`) and a name it refuses. A file a sync makes is the volume's only
  *  a moment after it's there (write's `between`). Each file has an identity (`id`), kept when it is edited or renamed; one
  *  that isn't the account's and has the bytes of one that is, is in `twins`, by it. */
 FOLDERS.mine = (later) => {
-  const f = memFiles(), held = new Set(), theirs = new Map(), under = new Map(), ids = new Map(), twins = new Set(), let_go = new Set(), went = new Set(), brought = new Set();
+  const f = memFiles(), held = new Set(), theirs = new Map(), under = new Map(), ids = new Map(), twins = new Set(), let_go = new Set(), turns = new Set(), trashed = new Map();
   let made = 0, yes = 0;
   const id = (p) => ids.get(p), fresh = () => "file-" + ++made;
   const sync = { ...f,
@@ -279,8 +280,14 @@ FOLDERS.mine = (later) => {
     // (as the real one: known by its identity, but one let go before stays so)
     async adopt(p, idents) { if (!f.files.has(p) || !idents.includes(id(p))) return null; if (!let_go.has(id(p))) held.delete(p); return id(p); },
     async which(p, idents) { return f.files.has(p) && idents.includes(id(p)) ? id(p) : null; },
-    // (nor is it known who took one away that isn't in Trash either, as one renamed isn't, once another account was in)
-    foreign: async (p) => theirs.has(p) || (theirs.size > 0 && went.has(p) && !f.files.has(p) && !!brought.add(p)),
+    // (one that's gone: as Trash says of the last one removed under that name; else, as with one renamed, it isn't known when
+    //  it went, and so whose doing it was, once another account was in)
+    async foreign(p) {
+      if (f.files.has(p)) return theirs.has(p);
+      const other = turns.size > 0 && (!trashed.has(p) || turns.has(trashed.get(p)));
+      if (other) sync.onBack?.(p);
+      return other;
+    },
     async disown(p, sha) { const is = f.files.get(p), same = !!is && (await sha256(is)) === sha && f.files.get(p) === is; if (same) { held.add(p); let_go.add(id(p)); } return same; },
     // (as the workspace's: asked in the read itself)
     async read(p) { if (held.has(p)) throw new Error(p + " isn't the account's"); return f.read(p); },
@@ -302,7 +309,7 @@ FOLDERS.mine = (later) => {
     async remove(p, expect) {
       if (held.has(p)) return false;
       const done = await f.remove(p, expect);
-      if (done) { theirs.delete(p); ids.delete(p); }
+      if (done) { theirs.delete(p); ids.delete(p); trashed.set(p, null); }
       return done;
     },
     async rename(a, b, expect) {
@@ -311,13 +318,16 @@ FOLDERS.mine = (later) => {
       if (out === "done") { if (held.delete(a)) held.add(b); theirs.delete(a); theirs.delete(b); ids.set(b, id(a)); ids.delete(a); }
       return out;
     } };
-  return { ...f, sync, held, theirs, under, twins, went, brought, id, before: f.before, set onList(g) { f.afterList = g; },
+  return { ...f, sync, held, theirs, under, twins, turns, id, before: f.before, set onList(g) { f.afterList = g; },
     // (another file there; `edit`: the one that is, changed, and whose it is stays as it was)
     put(p, text, as = fresh()) { f.put(p, text); ids.set(p, as); held.delete(p); theirs.delete(p); },
     edit(p, text) { f.put(p, text); theirs.delete(p); },
     // (one that isn't the account's)
     keep(p, text, as) { this.put(p, text, as); held.add(p); },
-    del(p) { f.del(p); ids.delete(p); held.delete(p); theirs.delete(p); went.delete(p); } };
+    // (`turn`: the other account's, if it was that one's doing)
+    del(p, turn = null) { this.leave(p); trashed.set(p, turn); },
+    // (renamed: not in Trash)
+    leave(p) { f.del(p); ids.delete(p); held.delete(p); theirs.delete(p); } };
 };
 const memStore = () => {
   const m = new Map();
@@ -373,7 +383,7 @@ async function races(seed, count, mine = false) {
   const chance = (p) => random() < p, pick = (l) => l[Math.floor(random() * l.length)];
   const PATHS = ["x", "x/y", "x/y/deep", "x/z", "k", "d/b", ...(mine ? (chance(0.3) ? ["refused"] : []) : chance(0.3) ? ["n.ipynb", "d/n.ipynb", "x/n.ipynb"] : []), ...(chance(0.3) ? ["\u00e9", "e\u0301", "\u00e9/q", "e\u0301/q"] : [])];
   const edits = pick([0.01, 0.04, 0.15]), others = pick([0, 0.02, 0.08]), faults = pick([0, 0, 0.02]), closes = pick([0, 0.01, 0.03]), most = pick([0, 1, 2]), lates = pick([0, 0, 0.15]), fulls = pick([0, 0, 0.03]);
-  const written = new Map(), dropped = new Set(), kept = new Set(), unsure = new Set(), notebooks = new Set(), renamed = new Set(), log = [];
+  const written = new Map(), dropped = new Set(), kept = new Set(), unsure = new Set(), notebooks = new Set(), renamed = new Set(), backs = new Set(), log = [];
   // (`left`: events still to come during syncs. Without an end to them, a push of one file at a time never catches up)
   // (`flying`: commits whose client was told they failed, and which land later)
   const flying = [];
@@ -395,6 +405,7 @@ async function races(seed, count, mine = false) {
     // (one with another's bytes: that one is as it was)
     if (!twin(d, p)) {
       dropped.add(text);
+      backs.delete(shaNow(text));
       if (d.unsure) unsure.add(text); else d.recent.set(text, p);
     }
     over(d, p);
@@ -425,6 +436,8 @@ async function races(seed, count, mine = false) {
     // (one a sync is just making is the account's, before it's said to be)
     const own = was !== undefined && !twin(d, p) && (!d.f.held.has(p) || !secret(was));
     untold(d, p);
+    const turn = {};
+    d.f.turns.add(turn);
     // (its own file changed, the bytes another's or not: still not the account's)
     if (was !== undefined && !own && chance(0.4)) {
       const text = `held ${++texts} by ${d.name}`;
@@ -443,13 +456,13 @@ async function races(seed, count, mine = false) {
       unsaid(d, p);
     }
     if (own && chance(0.7)) {
-      if (chance(0.4)) { count.taken_out++; log.push(`another account removes ${p} on ${d.name} (${was})`); d.f.del(p); d.f.theirs.set(p, {}); return; }
+      if (chance(0.4)) { count.taken_out++; log.push(`another account removes ${p} on ${d.name} (${was})`); d.f.del(p, turn); return; }
       const text = `theirs ${++texts} by ${d.name}`;
       count.theirs++;
       log.push(`another account writes ${p} on ${d.name}: ${text} (was ${was})`);
       written.set(text, p);
       d.f.put(p, text);
-      d.f.theirs.set(p, {});
+      d.f.theirs.set(p, turn);
       return;
     }
     // (…with the bytes the account's own file has there, on this device or the other)
@@ -484,7 +497,7 @@ async function races(seed, count, mine = false) {
     const id = d.f.id?.(from), strange = twin(d, from) || (going !== undefined && secret(going));
     // (written in place, now and then: the same file still. Not where another account has been, whose then it would be)
     const here1 = mine && from === p && here.includes(p) && !strange && !d.f.theirs.has(p) && chance(0.5);
-    if (from !== p) { unsaid(d, from); over(d, from); d.f.del(from); here.splice(here.indexOf(from), 1); }
+    if (from !== p) { unsaid(d, from); over(d, from); (d.f.leave ?? d.f.del)(from); here.splice(here.indexOf(from), 1); }
     if (!here1) for (const q of here) if (q === p || inWay(q, p, !!d.f.ws) !== null) drop(d, q);
     if (d.f.ws) for (const [q, e] of [...d.f.ws.entries]) if (q.startsWith(at) && (q === at + p || (inWay(q.slice(7), p, true) !== null && !(e.kind === "folder" && (at + p).startsWith(q + "/"))))) d.f.ws.entries.delete(q);
     if (d.f.ws && p.endsWith(".ipynb")) {
@@ -497,7 +510,6 @@ async function races(seed, count, mine = false) {
       count.renames++;
       log.push(`${d.name} renames ${from} to ${p} (${going})`);
       renamed.add(going);
-      if (mine) d.f.went.add(from);
       if (!here.includes(p)) d.came.set(p, ++clock);
       d.f.put(p, going, id);
       // (it stays whose it was. In place of the account's own, that one's back: whoever put it there, as far as can be told)
@@ -618,7 +630,7 @@ async function races(seed, count, mine = false) {
     if (mine) t.sync.setRepo(repo);
     // (another account's turn is forgotten once a sync that began after it is done, and none that began before it runs on:
     // one tab of My files syncs at a time)
-    if (mine) { let before = new Map(); t.sync.onState((s) => { if (s.state === "pulling") before = new Map(d.f.theirs); else if (s.state === "idle" && d.tabs.every((x) => x === t || !x.running)) for (const [p, turn] of before) if (d.f.theirs.get(p) === turn) d.f.theirs.delete(p); }); }
+    if (mine) { let before = []; t.sync.onState((s) => { if (s.state === "pulling") before = [...d.f.turns]; else if (s.state === "idle" && d.tabs.every((x) => x === t || !x.running)) for (const turn of before) { d.f.turns.delete(turn); for (const [p, of] of d.f.theirs) if (of === turn) d.f.theirs.delete(p); } }); }
     return t;
   };
   const go = async (t) => {
@@ -667,6 +679,8 @@ async function races(seed, count, mine = false) {
       set(k, v);
     };
     for (let n = chance(0.3) ? 2 : 1; n > 0; n--) d.tabs.push(await tab(d));
+    // (what Cloud has of one that went while another account was in is back)
+    if (mine) d.f.sync.onBack = (p) => { const was = agreed(d, p); if (was) backs.add(was); };
     devices.push(d);
   }
 
@@ -719,8 +733,8 @@ async function races(seed, count, mine = false) {
   for (const t of written.keys()) if (!dropped.has(t) && !live.has(t)) return fail(`"${t}" (${written.get(t)}) is gone, and nobody replaced or deleted it`);
   for (const d of devices) for (const t of [...d.tabs, d.closed]) for (const c of t.made) if (d.f.text(c) !== undefined) return fail(`${d.name}'s conflict copy ${c} was never reported`);
   // (a file whose name a notebook took wasn't deleted, whatever the person meant)
-  // (nor was one deleted that was renamed while another account's change was there: Cloud's is back beside it)
-  const beside = (t) => mine && devices.some((d) => d.f.brought.has(written.get(t)));
+  // (nor was what Cloud had of one that went while another account was in, till the person drops that very version again)
+  const beside = (t) => backs.has(shaNow(t));
   const covered = (t) => [...notebooks].some((q) => q === written.get(t) || inWay(q, written.get(t), true) !== null);
   for (const t of live) if (dropped.has(t) && !unsure.has(t) && !renamed.has(t) && !covered(t) && !beside(t) && !kept.has(await sha256(enc.encode(t)))) return fail(`"${t}" is back, though it was replaced or deleted`);
   count.back += [...live].filter((t) => dropped.has(t)).length;
@@ -3688,8 +3702,9 @@ try {
     const s = await a.sync();
     await a.sync();
     await (await open(other, client, "dev-c", memStore())).sync();
-    ok(sent.state === (lost ? "error" : "idle") && s.state === "idle" && other.paths().map((p) => p + "=" + other.text(p)).join() === "deep=mine" && dec.decode(ws.entries.get("/notes").bytes) === "theirs",
-      `My files: renamed and back, then edited by another account${lost ? ", the rename's reply lost" : ""}: Cloud keeps what it had, and the other's isn't sent: ` + JSON.stringify([s.state, other.paths()]));
+    const here = [...ws.entries.values()].filter((e) => e.kind === "file" && !e.trashed).map((e) => e.path + "=" + dec.decode(e.bytes)).sort().join(" ");
+    ok(sent.state === (lost ? "error" : "idle") && s.state === "idle" && other.paths().map((p) => p + "=" + other.text(p)).join() === "deep=mine" && here === "/deep=mine /notes=theirs",
+      `My files: renamed and back, then edited by another account${lost ? ", the rename's reply lost" : ""}: Cloud keeps what it had, and the other's isn't sent, and both are here: ` + JSON.stringify([s.state, other.paths(), here]));
   }
 
   // ---- what agents of one page were given (given.ts): one number, one file
