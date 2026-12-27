@@ -600,7 +600,8 @@ try {
   await ev(`window.__sbChatStore.flush()`);
   await send("Page.navigate", { url: `${origin}/agents/?ui=next&chat=nb2` });
   await sleep(300);
-  await until(`!!document.querySelector('#artifacts .runb')`, 60000);
+  // (shown: until its cells are all there they're hidden, and nothing of them can be clicked)
+  await until(`!!document.querySelector('#artifacts .runb') && !document.querySelector('#artifacts .nb-opening')`, 60000);
   // (the running mark is a dot on the icon: neither the tab nor the notebook under it moves as a cell starts)
   const boxes = () => ev(`[...document.querySelectorAll("#artifacts .tab-wrap, #artifacts .tab, #artifacts .sbnb .cell")].map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.width].map((n) => Math.round(n * 10) / 10).join(); }).join(" ")`);
   const idle = await boxes();
