@@ -173,7 +173,7 @@ export function createEditor(o: EditorOpts) {
       restartedAt = t.rev; startWorker(); request();
     }, patience(src.value.length));
     // (the page shown stays as it is till then; when that takes a moment, a quiet sign beside it: dark.ts)
-    signal ??= setTimeout(() => { if (!wait) right.dataset.redraw = "1"; }, 700);
+    signal ??= setTimeout(() => { if (!wait) right.dataset.redraw ??= "1"; }, 700);
     mark("tex-request", { rev: t.rev });
     const inputs = o.inputs && o.inputs.version !== inputsSent ? { docPath: o.inputs.docPath, known: [...o.inputs.known], version: o.inputs.version } : undefined;
     if (o.inputs) inputsSent = o.inputs.version;
