@@ -100,7 +100,7 @@ const NO = { message: "it isn't one it reads", agent: "no agent of that name the
 const oneOf = (l: Record<string, string>, k: string) => (Object.hasOwn(l, k) ? l[k] : undefined);
 type No = keyof typeof NO; type Later = keyof typeof LATER;
 /** what messages need of the conversations (Chats) */
-type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "titleOf" | "took"> & Partial<Pick<Chats, "resolveSenders">>;
+type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "titleOf" | "took"> & Partial<Pick<Chats, "resolveSenders" | "paused">>;
 /** …and of the person's other hosts that work with this one: place, this one's name (address.ts placeOf). */
 type Others = { place: string; list(): { id: string; name: string; connected: boolean }[]; call(id: string, method: string, params: unknown, within?: number): Promise<{ result?: any; error?: { code: number; message: string } }> };
 export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number; retryMs?: number;
@@ -255,7 +255,7 @@ export function openMessages(o: MessagesOptions) {
     return true;
   };
   /** Give a message to its recipient's conversation, and remember it, so the same one sent again is known. */
-  function deliver(held: Held): { ok: true } | { ok: false; why: string } {
+  function deliver(held: Held): { ok: true; /** it's read after the host's update */ later?: true } | { ok: false; why: string } {
     try {
       const m = mask(held);
       const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from, ...(m.fromConversation ? { fromConversation: m.fromConversation } : {}) });
@@ -263,7 +263,7 @@ export function openMessages(o: MessagesOptions) {
       const was = r === "duplicate" ? o.chats.messageState(m.toConversation, m.id) : null;
       const queued = r === "queued" || was?.state === "queued";
       sends.set(keyOf(m), { id: m.id, to: m.toConversation, at: was?.at ?? now(), state: queued ? "queued" : "delivered", n: 0 });
-      return { ok: true };
+      return { ok: true, ...(queued && o.chats.paused ? { later: true as const } : {}) };
     }
     catch (e) { return { ok: false, why: (e as Error).message.slice(0, 200) }; }
   }
@@ -341,7 +341,7 @@ export function openMessages(o: MessagesOptions) {
     const r = deliver(m);
     if (r.ok) count();
     if (r.ok && again) return `Sent again to @${them.handle}. The first one may have been read too.${told}`;
-    return r.ok ? `Delivered to @${them.handle}.${told}` : `Not delivered: ${r.why}.`;
+    return r.ok ? `Delivered to @${them.handle}.${r.later ? " This host is about to update: it's read once that's done. Don't send it again." : ""}${told}` : `Not delivered: ${r.why}.`;
   }
 
   /** Deliver what's held (not paused): each only if its sender and recipient are still the same agents and still share a
