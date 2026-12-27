@@ -1115,7 +1115,7 @@ class ComplexDoubleElement:
             return _parents.complex_order(self, o, _parents._op.eq)
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
-        if getattr(o, "_is_ffmatrix", False):
+        if getattr(o, "_is_ffmatrix", False) or type(o).__name__ == "Matrix":
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
             return NotImplemented
@@ -1138,7 +1138,13 @@ class ComplexDoubleElement:
             return m.equals_inexact(o, self)  # (by the exact values: CDF(1/3) == AA(1/3) is False, as RR's)
         if type(o).__name__ in ("ComplexNumberMP", "RealNumberMP") and o.prec() < 53:
             return o == self._z  # (in the coarser field)
-        v = self._c(o)
+        try:
+            v = self._c(o)
+        except OverflowError:
+            # (a rational or an integer past the doubles is an infinity in CDF)
+            v = complex(float("inf") if o > 0 else float("-inf"))
+        if v is None and type(o).__name__ in ("Polynomial", "MPolynomial", "PolynomialInexact"):
+            return NotImplemented  # (a constant polynomial: it compares, CDF(1) == R(1))
         return v is not None and v == self._z
 
     def __ne__(self, o):
@@ -1418,6 +1424,8 @@ def _det(M):
     n = M.nrows()
     if n == 0:
         return M._base.one()
+    if not np.isfinite(_array(M)).all():
+        raise ValueError("array must not contain infs or NaNs")
     if n <= 3:
         # small matrices: by the cofactor formula, as Sage
         a = M._rows

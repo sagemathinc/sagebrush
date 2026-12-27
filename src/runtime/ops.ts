@@ -6,6 +6,7 @@ import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
   dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, isNumericKey, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
+  type Hash, bucketOf,
 } from "./object";
 import { raiseCtrlC } from "./ctrlc";
 import { glibcPow } from "./libm";
@@ -128,7 +129,7 @@ function f64Arg(x: any, self: boolean): number | undefined {
 }
 // The two doubles when a or b is an np.float64 (the other one too, or a Python float or small int), else undefined
 function f64Pair(a: any, b: any): [number, number] | undefined {
-  if (f64Cls === null || f64Cls.$ver !== f64Ver) return undefined;
+  if (f64Cls === null || f64Cls.$ver !== f64Ver || fpWatching.on) return undefined;
   const aSelf = a !== null && typeof a === "object" && a.constructor === f64Ctor;
   const bSelf = b !== null && typeof b === "object" && b.constructor === f64Ctor;
   if (!aSelf && !bSelf) return undefined;
@@ -144,9 +145,13 @@ export function f64Scalar(x: any): number | undefined {
 }
 // (src/jit/rt.ts: whether np.float64's operator fast path holds, its class registered and unchanged; its True and
 // False; its class)
-export const f64FastOk = (): boolean => f64Cls !== null && f64Cls.$ver === f64Ver;
+export const f64FastOk = (): boolean => f64Cls !== null && f64Cls.$ver === f64Ver && !fpWatching.on;
+// (whether np.errstate asks for more than NumPy's default warnings: np.float64's operators go through NumPy's, which
+// report the errors, and a function marked for compiling is interpreted, src/jit/dispatch.ts)
+export const fpWatching = { on: false };
 export const f64Bools = (): [any, any] => [f64True, f64False];
 export const f64Class = (): any => f64Ctor;
+export const f64Type = (): any => f64Cls;
 export function f64Make(r: number): any {
   const o = new f64Ctor();
   o.$v = mkfloat(r);
@@ -1829,7 +1834,7 @@ export function lengthHint(x: any): void {
 const HASH_MOD = (1n << 61n) - 1n;
 
 // (for dict and set buckets: a double doesn't hold 64 bits, and hashes that follow each other would share a bucket)
-const bucketHash = (b: bigint): number => b >= -9007199254740991n && b <= 9007199254740991n ? Number(b) : Number(BigInt.asIntN(53, b ^ (b >> 53n)));
+const bucketHash = (b: bigint): number => b >= -9007199254740991n && b <= 9007199254740991n ? Number(b) : bucketOf(b);
 
 function hashInt(x: number | bigint): number {
   if (typeof x === "number" && x >= -1073741824 && x < 1073741824) return x === -1 ? -2 : x;
@@ -1885,7 +1890,7 @@ export function hashExact(x: any): any {
     }
   }
   if (Array.isArray(x) && (x as any).$cls === undefined && (x as any).$t === true) return normBig(hashTupleExact(x));
-  return hashAny(x);
+  return x !== null && typeof x === "object" && !Array.isArray(x) ? hashObject(x) : hashAny(x);
 }
 
 // CPython's _Py_HashDouble.
@@ -1962,6 +1967,10 @@ export function hashAny(x: any): number {
     if ((x as any).$t !== true) raise(T.TypeError, "unhashable type: 'list'");
     return hashTuple(x);
   }
+  return bucketOf(hashObject(x));
+}
+// (the hash of an object with a type's __hash__, exact)
+function hashObject(x: any): Hash {
   const f = hashSlot(x, typeOf(x));
   if (f !== undefined && f !== objectHash) {
     if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeName(x)}'`);
@@ -1970,7 +1979,7 @@ export function hashAny(x: any): number {
     // (-1 made -2, as hash() gives it: a set or dict finds the key by the same hash)
     if (typeof r === "number" && isInt(r)) return r === -1 ? -2 : r;
     if (typeof r === "boolean") return +r;
-    if (typeof r === "bigint") return inHash64(r) ? (r === -1n ? -2 : bucketHash(r)) : hashInt(r);
+    if (typeof r === "bigint") return normBig(inHash64(r) ? (r === -1n ? -2n : r) : hashIntExact(r));
     raise(T.TypeError, "__hash__ method should return an integer");
   }
   return id(x) / 32;
@@ -2116,7 +2125,15 @@ export const objectNe = markPy(function __ne__(self: any, other: any) {
   return r === NotImplemented ? r : !truth(r);
 }, "__ne__");
 
-hooks.hash = hashAny;
+// A dict key's hash (a set element's): hash()'s own value, a number where it is a safe integer, so that two keys meet
+// only if their hashes are the same
+export function hashKey(x: any): Hash {
+  if (typeof x === "string") return hashStr(x);
+  if (typeof x === "number" && x >= -1073741824 && x < 1073741824 && isInt(x)) return x === -1 ? -2 : x;
+  if (Array.isArray(x) && (x as any).$cls === undefined && (x as any).$t !== true) return hashAny(x); // (its TypeError)
+  return hashExact(x);
+}
+hooks.hash = hashKey;
 hooks.special = special;
 hooks.eq = keyEq;
 
@@ -2174,18 +2191,32 @@ export class StrIter {
 const ENDED = new PyDict();
 const ENDED_META = dictMeta(ENDED);
 const NOTHING: Iterator<any> = [][Symbol.iterator]();
+// The number of entries the dict has more than when the iterator began (or this was last asked), if they are names that
+// a first use loaded (Sage mode's globals(), where Sage has them from the start); any other change of its size is an error
+function onlyLoads(it: DictIter | DictRevIter): number {
+  const n = it.d.$m.size - it.size;
+  if (n <= 0 || n !== it.x.loads - it.loads) {
+    it.size = -1;
+    raise(T.RuntimeError, "dictionary changed size during iteration");
+  }
+  it.size += n;
+  it.loads += n;
+  return n;
+}
 export class DictIter {
   it: Iterator<any>;
   size: number;
   left: number;
   x: DictMeta;
   clears: number;
+  loads: number;
   constructor(public d: PyDict, public kind: number = 0) {
     const m = d.$m;
     this.it = kind === 1 ? m.values() : kind === 0 ? m.keys() : m.entries();
     this.size = this.left = m.size;
     this.x = dictMeta(d);
     this.clears = this.x.clears;
+    this.loads = this.x.loads;
   }
   // (each kind's $next has the checks written out: the hot path)
   $next(): any {
@@ -2229,8 +2260,8 @@ export class DictIter {
   changed(): void {
     const d = this.d, m = d.$m;
     if (m.size !== this.size) {
-      this.size = -1;
-      raise(T.RuntimeError, "dictionary changed size during iteration");
+      this.left += onlyLoads(this);
+      if (this.x.clears === this.clears) return;
     }
     // (cleared: on in the new entries, from the position it had reached)
     this.clears = this.x.clears;
@@ -2330,6 +2361,7 @@ export class DictRevIter {
   clears: number;
   ver: number;
   live: boolean;
+  loads: number;
   constructor(public d: PyDict, public kind: number) {
     const m = d.$m;
     const x = (this.x = dictMeta(d));
@@ -2337,6 +2369,7 @@ export class DictRevIter {
     this.i = m.size - 1;
     this.clears = x.clears;
     this.ver = x.ver;
+    this.loads = x.loads;
     this.live = m.constructor !== Map || x.shared;
     if (kind === 1 && !this.live) {
       this.keys = null;
@@ -2378,8 +2411,8 @@ export class DictRevIter {
   changed(): void {
     const d = this.d, x = this.x;
     if (d.$m.size !== this.size) {
-      this.size = -1;
-      raise(T.RuntimeError, "dictionary changed size during iteration");
+      onlyLoads(this);
+      if (x.ver === this.ver) return;
     }
     this.ver = x.ver;
     if (x.rev?.deref() === this) x.rev = null;
@@ -2871,7 +2904,7 @@ export function setAdd(s: PySet, v: any) {
 // Containment, discard, and remove retry an unhashable mutable set as a frozenset, as CPython's set_contains and
 // set_discard_key. Insertion still requires a hashable element.
 export function setLookup(s: PySet, key: any, remove = false): boolean {
-  let h: number | undefined;
+  let h: Hash | undefined;
   if (key instanceof PySet && !key.$frozen) {
     try {
       h = dictKeyHash(s.$d, key);
@@ -2914,8 +2947,8 @@ export function setCopy(s: PySet, frozen = s.$frozen): PySet {
   return r;
 }
 // (the stored members of s, each with its stored hash where it has one: [key, hash | undefined])
-export function setEntries(s: PySet): [any, number | undefined][] {
-  const out: [any, number | undefined][] = [];
+export function setEntries(s: PySet): [any, Hash | undefined][] {
+  const out: [any, Hash | undefined][] = [];
   for (const mk of s.$d.$m.keys()) out.push(mk !== null && typeof mk === "object" ? [mk.k, mk.h] : [dictKeyOf(s.$d, mk), undefined]);
   return out;
 }
@@ -3050,8 +3083,9 @@ export function dictCopy(d: PyDict): PyDict {
       // buckets stay apart)
       const e = { k: k.k, h: k.h };
       buckets ??= new Map();
-      const list = buckets.get(e.h);
-      if (list === undefined) buckets.set(e.h, [e]);
+      const b = bucketOf(e.h);
+      const list = buckets.get(b);
+      if (list === undefined) buckets.set(b, [e]);
       else list.push(e);
       m.set(e, v);
     } else m.set(k, v);

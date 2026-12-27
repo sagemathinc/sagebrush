@@ -104,11 +104,6 @@
   "owner": "series rings",
   "reason": "the list of all square roots over a ring with zero divisors: not available, as in Sage (an unsupported feature, not a cap)"
  },
- "lib/_sage_series.py :: Series.sqrt :: raise NotImplementedError(\"sqrt of a Laurent series with extend or all\") #0": {
-  "class": "coverage",
-  "owner": "series rings",
-  "reason": "Sage's extension by a square root, or the list of roots of a Laurent series: not available yet (an unsupported feature, not a cap)"
- },
  "lib/_sage_series.py :: Series.sqrt :: raise NotImplementedError(\"the extension of %s by a square root\" % (self._R,)) from None #0": {
   "class": "coverage",
   "owner": "series rings",
