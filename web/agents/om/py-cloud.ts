@@ -75,7 +75,7 @@ export class PyCloud {
       const h = m.fileReq;
       if (this.over) throw new FsError("EBADF", "that run of Python is over");
       if (!h || typeof h.op !== "string" || !headerOk(h as any)) throw new FsError("EINVAL", "not a file operation");
-      for (const p of [h.args.path, h.args.from, h.args.to]) if (p !== undefined && !under(p, CLOUD_ROOT)) throw new FsError("EACCES", `${p} isn't below ${CLOUD_ROOT}`);
+      for (const p of [h.args.path, h.args.from, h.args.to]) if (p !== undefined && !(under(p, CLOUD_ROOT) && p.slice(1).split("/").every((x: string) => x !== "" && x !== "." && x !== ".."))) throw new FsError("EACCES", `${p} isn't below ${CLOUD_ROOT}`);
       const v = await this.op(h.op, h.args, m.body ?? new Uint8Array(0));
       if (v instanceof Uint8Array) writeAnswer(m.buffer, RELAY_STATUS.BYTES, v); else json(RELAY_STATUS.JSON, v);
     } catch (e) {

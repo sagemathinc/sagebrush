@@ -16,13 +16,21 @@
 //   - a listing or a file is read again once anything in My files changed (fresh()).
 import type { LocationEntry } from "../../workspace/locations";
 import { freePath, kindOf, splitExt } from "../../workspace/paths";
-import { CLOUD_ROOT } from "../../workspace/cloud-at";
+import { CLOUD_ROOT, MY_FILES_AT } from "../../workspace/cloud-at";
 import { FsError, nameOf, parentOf, PyCloud, same, type Kept, type PyCloudOptions } from "./py-cloud";
 
 export type LinuxAnswer = { value: unknown } | { bytes: Uint8Array } | { code: string; message: string };
 type Handle = { path: string; write: boolean; wrote: boolean; /** the version it began to read */ sha?: string; /** removed, or replaced, since: what it had */ gone?: Uint8Array };
 /** How long after its last writer closed a file it is saved. */
 const SETTLE_MS = 400;
+/** As many files beside one file, in a turn: a program that writes it over and over goes on in the last of them. */
+const BESIDE_MAX = 20;
+/** Whether `now` has all that `old` has: it goes on from it, or every line of it is there (any bytes: a letter each). */
+const holds = (now: Uint8Array, old: Uint8Array) => {
+  if (old.every((x, i) => x === now[i])) return true;
+  const lines = (b: Uint8Array) => new TextDecoder("latin1").decode(b).split("\n"), all = new Set(lines(now));
+  return lines(old).every((l) => all.has(l));
+};
 const sha256 = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource))].map((x) => x.toString(16).padStart(2, "0")).join("");
 // (never one an earlier turn had: what Linux left open since then is no longer that file)
 let handleIds = 0;
@@ -35,8 +43,8 @@ export class LinuxCloud extends PyCloud {
   private times = new Map<string, { seen: number; at: number }>();
   /** the version of a file that programs last read, or wrote: one written anew goes over that one only */
   private seen = new Map<string, string>();
-  /** where what couldn't be saved over a file went, and the sha256 it was saved with */
-  private asides = new Map<string, { as: string; sha: string }>();
+  /** where what couldn't be saved over a file went last, as it was saved there, and how many such files there are */
+  private asides = new Map<string, { as: string; bytes: Uint8Array; sha: string; n: number }>();
   /** files that were open to write while a turn was being stopped: they may be half written */
   private doubt = new Set<string>();
   private cutting = false;
@@ -74,8 +82,11 @@ export class LinuxCloud extends PyCloud {
   fresh() { this.listings.clear(); this.got.clear(); }
   /** What programs have written and closed, saved. */
   async flush(): Promise<void> {
-    for (const p of [...this.due.keys()]) void this.saved(p);
-    await this.line;
+    // (again for what was written on while it was saved beside its file)
+    for (let i = 0; i < 3 && (i === 0 || this.due.size); i++) {
+      for (const p of [...this.due.keys()]) void this.saved(p);
+      await this.line;
+    }
   }
   /** Whether a turn is being stopped now, others going on: what is open to write meanwhile may be ended in the middle. */
   stopping(on: boolean) {
@@ -94,7 +105,9 @@ export class LinuxCloud extends PyCloud {
   private async look1(h: Handle) {
     const p = h.path, g = await this.now(p);
     // (one that changed while it is read counts as the version it was at first: what comes of it isn't of the new one)
-    if (g.sha256) this.seen.set(p, (h.sha ??= g.sha256));
+    // (what a program here wrote, not saved yet, has none: `beside` says which it came from, if it can't be saved)
+    h.sha ??= g.sha256;
+    if (h.sha) this.seen.set(p, h.sha);
     return g.bytes;
   }
   // (read again as it is now, whenever it changed)
@@ -217,21 +230,44 @@ export class LinuxCloud extends PyCloud {
   }
   /** What was written of a file that couldn't be saved over the one that is there now: a file of its own. */
   private async beside(p: string, k: Kept, why: string, half = false): Promise<void> {
+    // (written on since it was to be saved: that too)
+    k = this.kept.get(p) ?? k;
+    const writing = [...this.handles.values()].filter((h) => h.write && !h.gone && h.path === p);
     this.cut(p);
     this.fresh();
+    // (programs that read what was written know the version it came from, not the one that is there now)
+    this.seen.set(p, k.was?.sha256 ?? "");
     const q = this.there(p), dir = parentOf(q), [base, ext] = splitExt(nameOf(q));
     let as: string | undefined;
-    // (written again and again without a look at what is there now: one file beside it, not one each time)
-    const had = this.asides.get(p), sha = await sha256(k.bytes);
-    if (had && (await this.o.save(had.as, k.bytes, had.sha).catch(() => ({ ok: false }))).ok) { had.sha = sha; return this.fresh(); }
-    try {
+    // (written again with all that is in the file beside it already: that one, not one more each time)
+    const had = this.asides.get(p), sha = await sha256(k.bytes), over = !!had && (had.n >= BESIDE_MAX || holds(k.bytes, had.bytes)) && (await this.o.save(had.as, k.bytes, had.sha).catch(() => ({ ok: false }))).ok;
+    if (over) as = had!.as;
+    else try {
       const names = new Set((await this.o.location()!.list(dir)).map((e) => e.path));
       as = freePath(dir, `${base} (from Linux)`, ext, (x) => names.has(x));
       if (as && !(await this.o.save(as, k.bytes, null)).ok) as = undefined;
     } catch { as = undefined; }
-    if (as) this.asides.set(p, { as, sha });
+    if (as) {
+      this.asides.set(p, { as, bytes: k.bytes, sha, n: (had?.n ?? 0) + (over ? 0 : 1) });
+      this.goOn(writing, MY_FILES_AT + as, k.bytes, sha);
+    }
     this.fresh();
+    if (over) return;
     this.told(as && half ? `${nameOf(q)} is as it was: a turn was stopped while it was being written. What was written, maybe not all of it, is ${nameOf(as)}.` : as ? `${nameOf(q)} was changed while the agent wrote it: that is kept, and what the agent wrote is ${nameOf(as)}.` : `What the agent wrote to ${nameOf(q)} isn't saved: ${why}.`);
+  }
+
+  /** Programs still writing a file that went beside, as `bytes`, go on writing that one, with what they wrote meanwhile. */
+  private goOn(writing: Handle[], p: string, bytes: Uint8Array, sha: string) {
+    const was = { bytes, sha256: sha };
+    for (const h of writing) {
+      const now = h.gone!, open = [...this.handles.values()].includes(h);
+      if (now === bytes && !open) continue;
+      h.gone = undefined;
+      h.path = p;
+      if (!this.kept.has(p)) this.kept.set(p, { bytes, rev: 1, dirty: false, was, at: Date.now() });
+      if (now !== bytes) this.keep(p, now, was);
+    }
+    if (this.kept.has(p)) { if (this.kept.get(p)!.dirty) this.wait(p, !this.writers(p)); else this.drop(p); }
   }
 
   // ---- folders, and names

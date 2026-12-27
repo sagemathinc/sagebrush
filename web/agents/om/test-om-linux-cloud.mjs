@@ -222,6 +222,40 @@ try {
     await over("/two.txt", "xxxxxyyyyy");
     ok(B.now("/two.txt") === "y".repeat(10), "…but what is made of the two isn't written over it", B.now("/two.txt"));
   }
+  { // ---- what went beside a file: the version it came from, and never written over by another text
+    const B = files({ "/notes.txt": "one\n" }), { c, op, put, cat, told } = open(B), over = async (t) => { await op("create", { path: `${M}/notes.txt.tmp` }).then(async ({ h }) => { await op("write", { h, pos: 0 }, enc.encode(t)); await op("close", { h }); }); return op("rename", { from: `${M}/notes.txt.tmp`, to: `${M}/notes.txt` }); };
+    B.onChange(() => c.fresh());
+    const add = async (t) => { const { h } = await op("open", { path: `${M}/notes.txt`, write: true, trunc: false }), { size } = await op("fstat", { h }); await op("write", { h, pos: size }, enc.encode(t)); await op("close", { h }); };
+    await add("agent 1\n");
+    const read = await cat("/notes.txt");
+    B.theirs("/notes.txt", "one\nperson 1\n");
+    await c.flush();
+    ok(read === "one\nagent 1\n" && B.now("/notes (from Linux).txt") === read, "what a program wrote and another read is saved beside the person's change", B.now("/notes (from Linux).txt"));
+    await over(read + "agent 2\n");
+    await c.flush();
+    ok(B.now("/notes.txt") === "one\nperson 1\n" && B.now("/notes (from Linux).txt") === "one\nagent 1\nagent 2\n", "a program's text kept beside the person's keeps the version it came from: what the other made of it goes there too", [B.now("/notes.txt"), B.now("/notes (from Linux).txt")]);
+    const next = await cat("/notes.txt");
+    B.theirs("/notes.txt", "one\nperson 1\nperson 2\n");
+    await over(next + "agent 3\n");
+    await c.flush();
+    ok(B.now("/notes.txt") === "one\nperson 1\nperson 2\n" && B.now("/notes (from Linux).txt") === "one\nagent 1\nagent 2\n" && B.now("/notes (from Linux) (2).txt") === "one\nperson 1\nagent 3\n" && told.length === 2, "another text to be kept beside it: a file of its own, the first as it was", (await B.list("/")).map((e) => [e.path, B.now(e.path)]));
+
+    // (closed by one program, open in another as it is saved)
+    await cat("/notes.txt");
+    await add("agent 4\n");
+    const { h } = await op("open", { path: `${M}/notes.txt`, write: true, trunc: false });
+    B.theirs("/notes.txt", "person 3\n");
+    await c.flush();
+    const { size } = await op("fstat", { h });
+    await op("write", { h, pos: size }, enc.encode("agent 5\n"));
+    await op("close", { h });
+    await c.flush();
+    ok(B.now("/notes.txt") === "person 3\n" && B.now("/notes (from Linux) (3).txt") === "one\nperson 1\nperson 2\nagent 4\nagent 5\n", "a program that has it open meanwhile writes on in the file beside it", (await B.list("/")).map((e) => [e.path, B.now(e.path)]));
+
+    for (let i = 0; i < 25; i++) { const x = await op("open", { path: `${M}/notes.txt`, write: true, trunc: true }); await op("write", { h: x.h, pos: 0 }, enc.encode(`round ${i};`)); await op("close", { h: x.h }); await c.flush(); }
+    const beside = (await B.list("/")).filter((e) => /from Linux/.test(e.path));
+    ok(B.now("/notes.txt") === "person 3\n" && beside.length === 20 && beside.some((e) => B.now(e.path) === "round 24;") && beside.some((e) => /agent 1/.test(B.now(e.path))), "written over and over, never read again: twenty files at most, the last text in the last", beside.length);
+  }
   { // ---- names
     const B = files(START), { op, put, c } = open(B);
     const r = [await op("remove", { path: M + "/old.txt" }), await op("rename", { from: M + "/old.txt", to: M + "/moved.txt" }), await op("remove", { path: M + "/data" })];

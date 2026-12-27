@@ -19,6 +19,7 @@ const { KEPT_MAX, PyCloud, PY_READ_MAX, READ_KEPT } = await import("./py-cloud.t
 const { CLOUD_ROOT, MY_FILES_AT } = await import("../../workspace/cloud-at.ts");
 const { fileTools } = await import("./file-tools.ts");
 const { PAGE_READ_MAX } = await import("./read-format.ts");
+const { RELAY_HEADER, RELAY_STATUS } = await import("../../file-relay.ts");
 
 let fails = 0, checks = 0;
 const ok = (c, what, detail) => { checks++; if (!c) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail)?.slice(0, 900) : "")); } else console.log("ok   " + what); };
@@ -152,6 +153,17 @@ const M = MY_FILES_AT;
   shut = {};
   r = await run(`print(why(() => read("${M}/Trash/gone.txt"))); print(why(() => fs.writeFileSync("${M}/Trash/t.txt", "x"))); print(why(() => fs.writeFileSync("${M}/Cloud/v1/m.txt", "x"))); print(why(() => fs.writeFileSync("${CLOUD_ROOT}/x.txt", "x"))); print(why(() => fs.writeFileSync("${CLOUD_ROOT}/Other/x.txt", "x"))); print(why(() => read("${M}/../..${CLOUD_ROOT}/Other/x.txt")));`);
   ok(/^ENOENT/.test(r.lines[0]) && r.lines.slice(1, 5).every((l) => /^E(NOENT|ACCES)/.test(l)) && /^ENOENT/.test(r.lines[5]) && B.now("/Cloud/v1/m.txt") === "mounted\n" && !r.saved.length, "the Trash isn't there; a mounted volume isn't changed; nothing is outside My files", r.lines);
+  {
+    // (a request as the worker posts it, its path as given)
+    const c = folder.cloud(), n = B.reads.length, asked = [];
+    for (const path of [`${M}/data/../shut/s.txt`, `${M}/../../etc/x`, `${M}/./notes.md`, `${M}//notes.md`, `${M}/notes.md`]) {
+      const buffer = new SharedArrayBuffer(RELAY_HEADER + 4096), i32 = new Int32Array(buffer);
+      await c.answer({ fileReq: { op: "stat", args: { path } }, buffer });
+      const [, status, length] = i32, v = JSON.parse(dec.decode(new Uint8Array(buffer, RELAY_HEADER, length).slice()));
+      asked.push(status === RELAY_STATUS.ERROR ? v.code : v.kind);
+    }
+    ok(asked.join() === "EACCES,EACCES,EACCES,EACCES,file" && B.reads.length === n, "a path that isn't a plain one is refused by the page too", asked);
+  }
   r = await run(`print(why(() => read("${M}/Agents/c 1/mine.txt"))); print(why(() => fs.writeFileSync("${M}/Agents/c 1/n.txt", "x"))); print(read("${M}/Agents/d 2/theirs.txt"));`);
   ok(/^EACCES.*relative path there \("mine.txt"\)/.test(r.lines[0]) && /^EACCES.*working folder/.test(r.lines[1]) && r.lines[2] === "another chat's", "its own working folder is by relative path only", r.lines);
   // (changed by the person while the run goes on: from the next operation)
