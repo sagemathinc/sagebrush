@@ -33,13 +33,13 @@ Every line of test_matrix_groups.out is Sage 10.10's output and Sagebrush's. The
 - Groups over ZZ, QQ and other infinite rings are refused.
 - `GL(2,Zmod(4))`, `GL(2,Zmod(6))` and `MatrixGroup(matrix(Zmod(9),[[1,1],[0,1]]))` are refused. Beside a matrix over GF(3), one over Z/6 or Z/9 is reduced, as in Sage.
 - `is_nilpotent`, `centralizer`, `intersection`, `structure_description`, `as_permutation_group`, `as_matrix_group`, `word_problem`, `gap`, `category` and `hom`; the keywords `check=`, `sparse=` and `invariant_form=`; `+g` and `pow(g, 2, 3)`.
-- `G.is_isomorphic(X)` wants a matrix or permutation group X, else it is a TypeError; Sage's is an AttributeError. `is_isomorphic` of groups with the same order above 5040 and different generators is refused.
+- `G.is_isomorphic(X)` wants a matrix or permutation group X, else it is a TypeError; Sage's is an AttributeError.
 - `g < h` is refused for prime fields with p > 2^31, where Sage has another order than the residues', and for a row of more than 64 bits in characteristic 2, where Sage's order was not compared. For more than 2^16 elements over a proper extension it is a TypeError in Sage and a NotImplementedError here.
 - `x in G` for x from a group over GF(q) and a `MatrixGroup` G over another extension is refused if x has entries outside the prime field and one of the two fields isn't given by its Conway polynomial.
 
 ## Limits
 
-- `exponent` goes through all elements, 7 s for SL(2,43), and is refused for more than 100000. `is_solvable`, `is_perfect`, `is_isomorphic`, and `is_simple` of a `MatrixGroup`, use the action on at most 5000 rows. `MatrixGroup(SL(2,4).gens()).is_simple()` is a NotImplementedError; `SL(2,4).is_simple()` is True.
+- `is_solvable`, `is_perfect`, `is_simple` and `exponent` of GL, SL and Sp come from n and q, for every size; also of a `MatrixGroup` or subgroup that is all of GL or SL, which its order shows: 4 s for `MatrixGroup(GL(8,2).gens())`, 20 s for GL(7,3), 2 minutes for GL(8,3). For other groups they are computed, with no limit on the size: `exponent` goes through all elements, about 0.1 ms each, `is_solvable` and `is_perfect` use commutators. `is_simple` of a perfect group without a center uses the permutations of the rows that the group moves, and `is_isomorphic` keeps every element: for a very large group these can end in an error that the memory is not enough, and a search for an isomorphism can take very long.
 - `SL(2,3) is SL(2,3)`, and the same for GL and Sp, holds for recently used groups: at least the last 2000. A group made again after more than that is equal to the first one but not identical to it.
 - Keeping every element of a group that is too large stops with a MemoryError when three quarters of the memory is in use.
 - `list(SL(2,503))`, with 127 million elements, did not end in 25 minutes. The center of `MatrixGroup(GL(2,101).gens())` runs through all 103 million elements and takes minutes; `GL(2,101).center()` is immediate.
