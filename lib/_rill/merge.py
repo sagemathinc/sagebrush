@@ -33,7 +33,7 @@ import itertools
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RVector, sym
+from .values import MISSING, NULL, Lang, RVector, plain, sym
 
 _RANK = {"logical": 0, "integer": 1, "double": 2}
 # a name's bytes per character (UCS-4, the widest storage of a string)
@@ -73,7 +73,7 @@ def _error(message, call, frames):
 def _flag(v, what, default):
     if v is MISSING:
         return default
-    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and not v.attrs:
+    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and plain(v):
         return v.data[0]
     raise NotSupported("merge(%s =) other than TRUE or FALSE" % what)
 

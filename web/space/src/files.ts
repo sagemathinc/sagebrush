@@ -2,17 +2,23 @@
 // A chat's frame writes through its parent, which alone knows the workspace, path and current revision.
 import { checkSpace, LIMITS } from "./read.ts";
 import type { Entry, Workspace } from "../../workspace/api.ts";
+import { seenAtLoad } from "../../workspace/seen-at-load.ts";
 
 let workspace: Promise<Workspace> | undefined;
+// The save under way, and why nothing is saved any more: another account, or nobody, is signed in here since.
+let saving: Promise<unknown> | undefined, gone = "";
 function files() {
+  if (gone) return Promise.reject(new Error(gone));
   return workspace ??= import(new URL("/sagebrush-share-copy.js", location.href).href)
-    .then((m) => m.openWorkspace()).catch((e) => { workspace = undefined; throw e; });
+    .then((m) => m.openWorkspace({ seen: seenAtLoad, flush: () => saving, close: (why: string) => { gone = why; } })).catch((e) => { workspace = undefined; throw e; });
 }
 
 export type WriteSpace = (space: unknown) => Promise<void>;
 function writer(ws: Workspace, path: string, entry: Entry): WriteSpace {
   return async (space) => {
-    const result = await ws.write(path, JSON.stringify(checkSpace(space)), { base: entry.rev, fid: entry.fid });
+    const write = ws.write(path, JSON.stringify(checkSpace(space)), { base: entry.rev, fid: entry.fid });
+    saving = write.catch(() => {});
+    const result = await write;
     entry = { ...result.entry, rev: result.rev };
   };
 }

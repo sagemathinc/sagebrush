@@ -204,7 +204,14 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (187,420 / 68,606: Dec 26 2026, the page kept for use without a network (web/keep-offline.ts), asked for by the page
 //  module: 187,356 / 68,542 measured by CI on the shipped build of the merge with master, + 64 each)
 // Dec 27 2026, a draft's recovery and an open file's checks in the LaTeX page: 187,441 / 68,532, and #25477's 168 / 62, + 64 each
-const AGG_RAW = 187673, AGG_GZIP = 68658;
+// Dec 27 2026, the LaTeX page: closing waits for a save under way, and a draft found on opening is kept until its text is
+// in the file or a version: 188,349 / 68,887 on the shipped build, + 64 each
+// Dec 27 2026, the LaTeX editor in a page of its own beside a chat (#25282): the page module finds its stylesheet and worker
+// from its own address, its style on a narrow page, and Run's code can be handed its loader: +167 / +39 and +16 / +6 over
+// master 99d26920's 188,357 / 68,890: 188,540 / 68,934 on the shipped build, + 64 each
+// Dec 27 2026, Run refuses code whose part of the preview didn't load: 188,561 / 68,964 on the shipped build, + 64 each
+// (and both together: 188,744 / 69,011 on the shipped build, + 64 each)
+const AGG_RAW = 188808, AGG_GZIP = 69075;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

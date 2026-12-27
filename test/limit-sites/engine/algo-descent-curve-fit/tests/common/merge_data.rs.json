@@ -1,0 +1,22 @@
+{
+ "engine/algo-descent-curve-fit/tests/common/merge_data.rs ::  :: pub const LIMITS90_ABS: [f64; 4] = [5.386219756829989, 6.270214943872244, 0.11351816812643852, 0.1459344217428107]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/merge_data.rs ::  :: pub const LIMITS90_REL: [f64; 4] = [5.13142637157079, 6.525008329131443, 0.10417485142358249, 0.15527773844566675]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/merge_data.rs ::  :: pub const ODR_LIMITS90_ABS: [f64; 4] = [5.429186550643625, 6.367726367164207, 0.11536239744042726, 0.15106938606958595]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/merge_data.rs ::  :: pub const ODR_LIMITS90_REL: [f64; 4] = [5.20737126256645, 6.5895416552413835, 0.10692337777420981, 0.1595084057358034]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

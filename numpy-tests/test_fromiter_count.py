@@ -322,3 +322,6 @@ class FloatHint:
 
 
 show("length hint float", lambda: np.fromiter(FloatHint(), int))
+# eval by map: the caller is the code that calls fromiter, C code in NumPy
+xx = 42
+print(np.fromiter(map(eval, ["xx", "xx + 1"]), float).tolist())

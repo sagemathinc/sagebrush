@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-partition-kmeans-variants"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Mini-batch, bisecting and spherical k-means from given draws"
+
+[lib]
+name = "kmeans_variants"
+
+[dev-dependencies]
+kmeans_variants_check = { path = "../algo-partition-kmeans-variants-check", package = "sagebrush-algos-partition-kmeans-variants-check" }
+
+[lints]
+workspace = true

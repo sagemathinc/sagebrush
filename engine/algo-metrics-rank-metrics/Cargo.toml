@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-metrics-rank-metrics"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Scoring metrics from ranks and probabilities: ROC, AUC, precision-recall, average precision, log loss, NDCG"
+
+[lib]
+name = "rank_metrics"
+
+[lints]
+workspace = true

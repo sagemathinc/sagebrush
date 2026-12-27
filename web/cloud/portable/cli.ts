@@ -40,7 +40,7 @@ import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
-import { DiskGate, freshSite, siteBegun, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
+import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -248,6 +248,7 @@ async function openDb(dir: string): Promise<Database> {
   mkdirSync(p.data, { recursive: true, mode: 0o700 });
   const db = openDatabase(join(p.data, "share.sqlite"));
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000");
+  syncNew(join(p.data, "share.sqlite"));
   migrate(db, [{ prefix: "share", files: await migrationsOf("share") }, { prefix: "selfhost", files: await migrationsOf("selfhost") }, { prefix: "site", files: await migrationsOf("site") }]);
   return db;
 }
@@ -740,6 +741,13 @@ async function check(argv: string[]) {
   if (relayBad) say(false, relayBad);
   else console.log(c.relay ? `note the relay for people's hosts is on, for ${relayFor(c.relay)}` : "note the relay for people's hosts is off");
   console.log(c.backup_recipient ? `note backups are encrypted to ${c.backup_recipient.slice(0, 12)}…; its key file isn't checked here (keep it off this machine too)` : "note no backup key: run sagebrush-server backup-key before the first backup");
+  let lost: string | null;
+  try {
+    lost = indexLost(paths(dir).bucket, diskGood);
+  } catch (e) {
+    lost = `${join(paths(dir).bucket, "index.sqlite")}: ${(e as Error).message}`;
+  }
+  if (lost) say(false, `${lost}: restore the site from a backup (RUNBOOK.md)`);
   const dbFile = join(paths(dir).data, "share.sqlite");
   if (!diskGood) console.log("note the databases weren't read: the disk-state record isn't clean (above). If this site's init was cut short, run the same init again");
   // (an init cut short can leave any of the tables out: nothing more of the database is read then)
@@ -849,6 +857,10 @@ function setUp(dir: string, email?: string): boolean {
     const has = (t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
     if (!has("selfhost_meta") || !has("selfhost_accounts") || !db.query("SELECT 1 FROM selfhost_meta WHERE k = 'bootstrapped'").get()) return false;
     return email === undefined || byEmail(db, email)?.role === "admin";
+  } catch (e) {
+    // (init killed in the database's first write, before anything was in it)
+    if (halfMade(f, e)) return false;
+    throw e;
   } finally {
     db.close();
   }

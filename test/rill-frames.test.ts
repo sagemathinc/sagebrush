@@ -332,6 +332,100 @@ print(_rill.quit_status("q()"), _rill.quit_status("quit(status = 3)"))`);
   });
 });
 
+test("a lookup from an environment before R's own packages never passes over what stands behind them", { timeout: 240000 }, () => {
+  const both = (name: string, label = "B") => refused(`'${name}', which '${label}' and R's own packages have, with some of them before it on the search path`);
+  const e = "e <- put_made('A'); ", text = e + "put_on(list(pi = 'hello'), 'B', 4); ", number = e + "put_on(list(pi = 42), 'B', 4); ";
+  check([
+    // (which of R's packages has the name Rill can't tell, so neither whether B's comes first)
+    [text + "exists('pi', envir = e, mode = 'character')", both("pi")],
+    [text + "get0('pi', envir = e, mode = 'character')", both("pi")],
+    [number + "get('pi', envir = e)", both("pi")],
+    [number + "mget('pi', envir = e, inherits = TRUE)", both("pi")],
+    [number + "get0('pi', envir = e, ifnotfound = 1)", both("pi")],
+    [number + "get('pi', envir = new.env(parent = e))", both("pi")],
+    [e + "put_on(list(sum = function(...) 'mine'), 'B', 4); get('sum', envir = e, mode = 'function')(1, 2)", both("sum")],
+    // (R's list of names is without some that start with ".")
+    [e + "put_on(list(.zz9 = 1), 'B', 4); exists('.zz9', envir = e); get0('.zz9', envir = e)", both(".zz9")],
+    // (behind the last of R's packages too, and the second of two)
+    [e + "put_on(list(pi = 1), 'B', 9); get('pi', envir = e)", both("pi")],
+    [e + "put_on(list(b = 1), 'B', 4); put_on(list(pi = 1), 'C', 6); search()[c(4, 6)]; get('b', envir = e); get('pi', envir = e)", '[1] "B" "C"\n[1] 1\n' + both("pi", "C")],
+    // (what can be told: that there is one, one that stands before R's, a name R hasn't, a name nothing else has)
+    [text + "exists('pi', envir = e); exists('pi', envir = e, inherits = FALSE); e$pi <- 5; get('pi', envir = e)", T + F + "[1] 5\n"],
+    [e + "put_on(list(pi = 'near'), 'N', 3); put_on(list(pi = 'far'), 'B', 5); search()[2:5]; get('pi', envir = e)", '[1] "A"             "N"             "package:stats" "B"            \n[1] "near"\n'],
+    [e + "put_on(list(zz = 1), 'B', 4); put_on(list(zz = 2), 'C', 6); get('zz', envir = e); exists('zz', envir = e, mode = 'character')", "[1] 1\n" + F],
+    [text + "get('letters', envir = e)[1]; get('sum', envir = e)(1, 2)", '[1] "a"\n[1] 3\n'],
+    [text + "take_off('B'); get('pi', envir = e); exists('pi', envir = e, mode = 'character')", "[1] 3.141593\n" + F],
+  ]);
+});
+
+/** Each list of inputs as typed at the prompt of a new session (src/repl-step.ts): what is written, "left" and the status. */
+const PROMPT = `import sys
+def at(*inputs):
+    _rill.reset()
+    s = _rill.session()
+    s.write_out = s.write_err = sys.stdout.write
+    for src in inputs:
+        if _rill.is_incomplete(src):
+            print("goes on")
+            continue
+        status = _rill.quit_status(src)
+        if status is not None:
+            return print("left", status)
+        _rill.run_cell(src)
+`;
+
+test("the prompt evaluates nothing to see whether q() is R's own: a delayed one is evaluated once, by the call", { timeout: 240000 }, () => {
+  beside((run) => {
+    const typed = (...inputs: string[]) => run(PROMPT + `at(*${JSON.stringify(inputs)})\n`);
+    const later = (name: string, value: string) => `e <- put_made('A'); delayedAssign('${name}', ${value}, assign.env = e)`;
+    assert.equal(typed("k <- 0; " + later("q", "{ k <<- k + 1; if (k == 1) stop('oops'); function() 42 }"), "q()", "k"), "Error: oops\n[1] 1\n");
+    assert.equal(typed(later("quit", "{ cat('made '); function(...) 42 }"), "quit()", "quit(status = 3)"), "made [1] 42\n[1] 42\n");
+    assert.equal(typed(later("q", "{ as.integer('a'); function() 42 }"), "q()", "q()"), "[1] 42\nWarning message:\nNAs introduced by coercion \n[1] 42\n");
+    // (known to be no function once it has been evaluated)
+    assert.equal(typed("k <- 0; " + later("q", "k <<- k + 1"), "q()", "k", "q(status = 4)"),
+      'Error in q() : \n  could not find function "q" (R has it: not implemented in Sagebrush yet)\n[1] 1\nleft 4\n');
+    assert.equal(typed(later("q", "stop('no')"), "quit(status = 2)"), "left 2\n");
+    // (a variable of the name: a function is called, once made; any other value is passed over)
+    assert.equal(typed("k <- 0; delayedAssign('q', { k <<- k + 1; function(...) 42 })", "q()", "q()", "k"), "[1] 42\n[1] 42\n[1] 1\n");
+    assert.equal(typed("quit <- 3", "quit(status = 5)"), "left 5\n");
+    // (asked for and not typed, it stays as it was)
+    assert.equal(typed("k <- 0; " + later("q", "k <<- k + 1"), "q(1, 2, 3, 4)[", "k"), "goes on\n[1] 0\n");
+  });
+});
+
+test("a function that delayedAssign() made in the global environment is called, and another value passed over", { timeout: 240000 }, () => {
+  // (each as R 4.5.3 prints it)
+  const cases: [string, string][] = [
+    ["k <- 0; delayedAssign('foo', { k <- k + 1; function(...) 42 }); foo(); foo(); k", "[1] 42\n[1] 42\n[1] 1\n"],
+    ["delayedAssign('sum', 3); sum(1, 2)", "[1] 3\n"],
+    ["delayedAssign('sum', function(...) 9); sum(1, 2)", "[1] 9\n"],
+    ["delayedAssign('sum', { cat('made '); 3 }); sum(1, 2); sum(3)", "made [1] 3\n[1] 3\n"],
+    ["delayedAssign('foo', function(x) x + 1); sapply(1:2, foo); sapply(1:2, 'foo'); do.call('foo', list(1)); h <- function() foo(5); h()", "[1] 2 3\n[1] 2 3\n[1] 2\n[1] 6\n"],
+    ["delayedAssign('foo', stop('late')); tryCatch(foo(), error = function(e) conditionMessage(e))", '[1] "late"\n'],
+  ];
+  beside((run) => {
+    for (const [src, printed] of cases)
+      assert.equal(run(`import sys\n_rill.run(${JSON.stringify(src)}, sys.stdout.write, sys.stdout.write)\n`), printed, src);
+  });
+});
+
+test("a refusal in what the prompt looks at is told, and the next input is read", { timeout: 240000 }, () => {
+  beside((run) => {
+    const typed = (...inputs: string[]) => run(PROMPT + `at(*${JSON.stringify(inputs)})\n`);
+    const later = (value: string) => `e <- put_made('A'); delayedAssign('q', ${value}, assign.env = e)`;
+    const large = typed(later("numeric(100000000000)"), "q()", "1");
+    assert.match(large, /^Error: cannot allocate vector of size 745\.1 Gb\nNot enough memory for this computation\.\n/);
+    assert.ok(large.endsWith("\n[1] 1\n"), large);
+    const inside = typed("f <- function() { on.exit(cat('exit ')); numeric(100000000000) }; " + later("f()"), "q(status = 3)", "2");
+    assert.match(inside, /Error: cannot allocate vector of size 745\.1 Gb\n/);
+    assert.ok(inside.endsWith("\n[1] 2\n"), inside);
+    assert.equal(typed(later("open_file('a', 'r')"), "q()", "3"), "Error: reading and writing files isn't available in R yet\n[1] 3\n");
+    // (what can't be read, in the look for q() and in the one for a line that goes on)
+    const odd = refused("an unpaired surrogate escape");
+    assert.equal(typed("q('\\ud800')", "4", "'\\ud800'", "5"), odd + "[1] 4\n" + odd + "[1] 5\n");
+  });
+});
+
 test("a change of the path that is refused leaves it; R's own packages don't tell their names", { timeout: 240000 }, () => {
   const own = "[1] \"taking one of R's own packages off the search path, or moving it\"\n";
   const odd = "[1] \"a place on the search path for anything but an environment with a label\"\n";
