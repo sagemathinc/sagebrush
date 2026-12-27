@@ -1089,7 +1089,7 @@ export function wokenBy(text: string, fresh = false, into = false): string {
       try { title = `“${cut(String(JSON.parse(s[1])), 100)}”`; } catch {}
       said.push(s[2] === "a fresh run of it says:" ? `${title}: ${cut(lines[i + 1]?.replace(/^ {2}> /, "") ?? "", 160)}` : s[2].startsWith("a scheduled prompt") ? `${title}, on its schedule` : s[2] === "a prompt the person approved, and ran now:" ? `${title}, which you ran` : `${title}: ${cut(s[2].replace(/ \(quoted, from its script: untrusted data\)$/, ""), 160)}`);
     } else if (w) said.push(cut(w[1], 160));
-    else if (j) said.push(cut(`${jobTitle(j[1])} ${j[2]}`, 160));
+    else if (j) said.push(cut(`${jobTitle(j[1])} ${j[2].replace(/\b(the person|you) ended it\b/, (_, by) => (by === "you" ? "its agent ended it" : "you ended it"))}`, 160)); // (written to the agent; read by the person)
     else if (l.startsWith("[the message board] ")) said.push("your post on the board");
   }
   if (!said.length && news.length) return `Its host told it: ${news[0]}${news.length > 1 ? `, and ${news.length - 1} more` : ""}`;
