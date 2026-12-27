@@ -102,6 +102,20 @@ try {
   const set = await ev(`(() => { const d = document.querySelector("${SET}"); return { modal: d?.matches(":modal"), title: d?.querySelector("h2").textContent, first: d?.querySelector("section h3").textContent, of: [...(d?.querySelector("section").querySelectorAll("label") ?? [])].map((l) => l.textContent + (l.querySelector("input").checked ? "*" : "")).join() }; })()`);
   ok("ST-modal", set.modal && set.title === "Settings" && set.first === "Appearance" && set.of === "Light,Dark,System*", "a modal, Appearance first: light, dark, or as the system is, which it is till said otherwise", set);
 
+  // A storage write can fail even while reads still work.
+  const full = (key) => ev(`(() => {
+    const put = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(k, v) { if (k === ${JSON.stringify(key)}) throw new DOMException("Full", "QuotaExceededError"); return put.call(this, k, v); };
+    window.restoreStorage = () => { Storage.prototype.setItem = put; };
+    return true;
+  })()`);
+  await full("sagebrush-theme");
+  await choose("Appearance", "dark");
+  ok("ST-full", (await dark()) && await ev(`document.querySelector('${SET} [aria-label="Appearance"] input:checked').value === "dark"`), "when storage is full the selected appearance still agrees with the page");
+  await ev("window.restoreStorage()");
+  await choose("Appearance", "light");
+  await choose("Appearance", "system");
+
   // ---- at once, here and in the frames
   ok("ST-light", !(await dark()), "a light system: the page is light");
   await choose("Appearance", "dark");
