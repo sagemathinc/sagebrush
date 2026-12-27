@@ -38,6 +38,9 @@ import { ChatIndex } from "./chats/search-index.ts";
 import { registerChatTools } from "./tools/chat-tools.ts";
 import { registerCheckTools, type CheckTools } from "./tools/check-tools.ts";
 import { registerFileTools } from "./tools/file-tools.ts";
+import { Histories } from "./history/history.ts";
+import { everywhereOn } from "../../web/workspace/tt-on.ts";
+import { registerHistoryVerbs } from "./verbs/history.ts";
 import { Place } from "./files/place.ts";
 import { registerFsVerbs } from "./verbs/fs.ts";
 import { Terms } from "./term/terms.ts";
@@ -373,7 +376,10 @@ export function startHost(o: HostOptions) {
     registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex);
     registerAccountVerbs(verbs, accounts, log, (ctx) => (transport ? devicesFor(transport.sessions, ctx) : { devices: [] }));
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
-    place = new Place({ home, dir: o.dir });
+    // (and their versions, for TimeTravel in each of the person's browsers: only in the host's own folder)
+    const history = everywhereOn() ? new Histories({ dir: o.dir, log }) : null;
+    place = new Place({ home, dir: o.dir, told: history === null ? undefined : (what, path, to) => (what === "wrote" || what === "made" ? history[what](path) : history[what](path, to!)) });
+    if (history) registerHistoryVerbs(verbs, { history, place, name: (key) => transport?.sessions.list().devices.find((d) => d.key === key)?.name ?? "" });
     const placeName = () => placeOf(o.name);
     files = registerFsVerbs(verbs, { place, placeName, log, moved: (from, to) => kernels?.moved(from, to) });
     const fileTools = registerFileTools(tools, { place, placeName });

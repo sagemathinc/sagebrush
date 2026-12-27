@@ -18,6 +18,7 @@
     "web/board/text-imports.d.ts",
     "web/agents/page.ts",
     "web/timetravel/everywhere.ts",
+    "web/workspace/tt-host.ts",
     "web/agents/chats-early.js",
     "web/agents/first-paint.js",
     "web/agents/md-editor.ts",

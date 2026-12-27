@@ -23,7 +23,11 @@ const THREAD_FILE = /^t[0-9a-f]{10}\.json$|^\.t[0-9a-f]{10}\.json\.[0-9a-f]{12}\
 /** In global/records/: a record, also half written. */
 const RECORD_FILE = /^\.?[0-9a-f]{40}\.json(\.[0-9a-f]{12}\.tmp)?$/;
 /** Its folders, and what of theirs is the host's. */
+/** In history/doc/, history/names/ and history/snap/ (src/history), some folders down: packed files, also half written. */
+const HISTORY_FILE = /^[0-9a-f]{32}\.\d{1,15}\.jsonl\.gz$|^[0-9a-f]{64}\.big\.gz$|^\d{1,15}\.\d{1,15}\.\d{1,15}\.[0-9a-z]{11}\.[0-9a-f]{32}\.snap\.gz$|^\.[0-9a-f]{12}\.part$/;
+const packed = (p: string, deep: number): boolean => isRealFolder(p) && every(p, (c) => (HISTORY_FILE.test(c) ? isFile(join(p, c)) : deep > 0 && /^([0-9a-f]{1,64}|[hps]|moves)$/.test(c) && packed(join(p, c), deep - 1)));
 const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
+  history: (n, p) => (/^\.?(state\.json|(last|given)\.jsonl)(\.[0-9a-f]{12}\.tmp)?$/.test(n) && isFile(p)) || (/^(doc|names|snap)$/.test(n) && packed(p, 4)),
   versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && every(p, (c) => VERSION_FILE.test(c) && isFile(join(p, c))) && manifestIsOurs(p, n),
   bin: (n, p) => (/^(current|previous)(\.tmp-[0-9a-f]+)?$/.test(n) && linkVersion(p) !== null) || (/^start(\.tmp-[0-9a-f]{8})?$|^\.start\.tmp-[0-9a-f]{8}\.[0-9a-f]{12}\.tmp$/.test(n) && starterIsOurs(p)),
   state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "board-seq.json", "release-keys.json", "release-keys.sig", KEPT)(n, p) || (/^admin-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)) || (/^(before|newer)-/.test(n) && isRealFolder(p) && allKept(dirname(dirname(p)), n)),
