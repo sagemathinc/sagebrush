@@ -85,14 +85,17 @@ export function openAgentFiles(o: {
     },
     put(id: string | null, offset: number, data: Uint8Array) {
       if (id === null) room(data.length);
-      const h = id === null ? place("up") : { id, path: at(id, true) }, fd = openSync(h.path, "a", 0o600);
+      const h = id === null ? place("up") : { id, path: at(id, true) };
       try {
-        const { size } = fstatSync(fd);
-        if (size !== offset) throw new Error("a piece of the file is missing: start again");
-        if (size + data.length > LIMITS.file) throw new Error(`the file is too large: at most ${LIMITS.file / MB} MB can be read`);
-        for (let n = 0; n < data.length;) n += writeSync(fd, data, n);
-        return { id: h.id, size: size + data.length };
-      } catch (e) { if (id === null) drop(h.id); throw e; } finally { closeSync(fd); }
+        const fd = openSync(h.path, "a", 0o600);
+        try {
+          const { size } = fstatSync(fd);
+          if (size !== offset) throw new Error("a piece of the file is missing: start again");
+          if (size + data.length > LIMITS.file) throw new Error(`the file is too large: at most ${LIMITS.file / MB} MB can be read`);
+          for (let n = 0; n < data.length;) n += writeSync(fd, data, n);
+          return { id: h.id, size: size + data.length };
+        } finally { closeSync(fd); }
+      } catch (e) { if (id === null) drop(h.id); throw e; }
     },
     async lookAt(id: string) {
       const path = at(id, true), h = held.get(id)!;

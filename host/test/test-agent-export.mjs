@@ -4,7 +4,7 @@
 // the same chat. Another person's words are never the person's, and their agent asks before it does anything.
 //   bun host/test/test-agent-export.mjs
 // ci: checks.1 order=99 runner=bun
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { open } from "../../web/zip/read.ts";
@@ -152,6 +152,15 @@ try {
   ok(im.handle === "mallorys" && H.chats.get(im.conversation).meta.mode === "default" && !readdirSync(join(dir, "incoming")).some((f) => f.startsWith("up-")), "…then it is, with the name given, and the file is gone", im);
   const bad = [await call("agentfile.read", { id: "../../etc/passwd", offset: 0 }), await call("agentfile.look", { id: x.id }), await call("agentfile.export", { conversation: A, out: "/x" })];
   ok(bad.every((b) => b.code === -32602 || b.error), "an id that isn't one of these, or a field there isn't: refused", bad);
+  // A temporarily unwritable staging folder must not use up the four transfer slots.
+  const incoming = join(dir, "incoming"), put = () => call("agentfile.put", { offset: 0, data: "YQ==" });
+  chmodSync(incoming, 0o500);
+  const refused = [];
+  try { for (let i = 0; i < 4; i++) refused.push(await put()); } finally { chmodSync(incoming, 0o700); }
+  const retry = await put();
+  ok(refused.every((r) => r.error) && retry.id, "after upload creation fails, a new upload works as soon as the folder is writable", retry);
+  if (retry.id) await call("agentfile.drop", { id: retry.id });
+
   const held = []; for (let i = 0; i < 5; i++) held.push(await call("agentfile.put", { offset: 0, data: "AAAA" }));
   ok(held.slice(0, 4).every((h) => h.id) && /other agents' files are on their way/.test(held[4].error) && ownEntries(dir).other.length === 0, "at most four at once; uninstall knows them for the host's", [held, ownEntries(dir).other]);
   H.stop(); H = start(); client = await pair(H);
