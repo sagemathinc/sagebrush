@@ -66,7 +66,7 @@ const PRINT_LEVELS = new Set(["Default", "Minimal", "Maximal", "Magma", "Hex", "
 const RESERVED_NAMES = new Set(("adj assert2 assert3 catch default exists forall fprintf freeze iload import load notadj " +
   "random read readi requirege requirerange restore save try vprintf vtime").split(" "));
 // The statements among them that Sagebrush doesn't have
-const STATEMENT_WORDS = new Set("assert2 assert3 fprintf freeze iload import requirege requirerange restore save vprintf vtime".split(" "));
+const STATEMENT_WORDS = new Set("assert2 assert3 fprintf freeze iload import requirege requirerange restore save".split(" "));
 
 // What needs a value after it, and what begins none
 const BINARY = new Set("if elif while until not # , := +:= -:= *:= /:= ^:= + - * / ^ = @ @@ and or xor eq ne lt le gt ge in notin subset notsubset cat div mod join meet diff sdiff cmpeq cmpne is".split(" "));
@@ -273,9 +273,11 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("Alt Append Center ChangeRing CharacteristicPolynomial Coefficient Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
-  "Exp FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
-  "NthPrime Pi Precision PrimesInInterval PrimesUpTo " +
+export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose " +
+  "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
+  "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
+  "NthPrime PrimesInInterval PrimesUpTo " +
+  "Coefficient Exp Pi Precision " +
   "Abs DivisorSigma Floor Gamma0 IsPrime Seqint " +
   "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
@@ -315,6 +317,7 @@ interface Fn {
   refs: string[]; // reference (~) parameters, returned by a procedure
   procedure: boolean;
   depth: number; // the scope depth (capturing) of its body, outside the rules and func< >s in it
+  timers?: number; // the time and vtime statements in its body that the parser is in (timed)
 }
 
 /** The deepest bracket nesting of generated Python code, outside its string literals. */
@@ -579,7 +582,7 @@ class Parser {
   // (break, or continue).  `escapes`: the targets outside a loop that a jump
   // inside it is going to; `target`: whether a jump goes to this loop (it
   // then starts with _mlb = None); `goesOn`: whether a plain continue goes on with it.
-  loops: { v: string | null; id: number; mark: number; ind: string; escapes: Set<number>; target: boolean; goesOn: boolean }[] = [];
+  loops: { v: string | null; id: number; mark: number; ind: string; escapes: Set<number>; target: boolean; goesOn: boolean; timers: number }[] = [];
   loopIds = 0;
   // The variables of the for loops whose bodies are being parsed (enterBody), innermost last (a function's body
   // starts its own), each with its Python name: a loop's variable is the loop's own, so that a parameter, a reference
@@ -602,7 +605,7 @@ class Parser {
   }
   // (after: emitted once the loop is left, before a jump to a loop around it goes on)
   loop(v: string | null, emitHead: () => void, body: () => void, after?: () => void) {
-    const L = { v, id: ++this.loopIds, mark: this.out.length, ind: this.ind, escapes: new Set<number>(), target: false, goesOn: false };
+    const L = { v, id: ++this.loopIds, mark: this.out.length, ind: this.ind, escapes: new Set<number>(), target: false, goesOn: false, timers: 0 };
     emitHead();
     this.loops.push(L);
     try {
@@ -617,12 +620,12 @@ class Parser {
       for (const [k, word] of [[0, "break"], [1, "continue"]] as [number, string][]) {
         if (!L.escapes.has(P.id)) break;
         this.emit(`if _mlb == (${P.id}, ${k}):`);
-        this.block(() => { this.emit("_mlb = None"); this.emit(word); });
+        this.block(() => { this.emit("_mlb = None"); this.leaveTimers(P); this.emit(word); });
       }
       const further = [...L.escapes].filter((t) => t !== P.id);
       if (further.length) {
         this.emit("if _mlb is not None:");
-        this.block(() => this.emit("break"));
+        this.block(() => { this.leaveTimers(P); this.emit("break"); });
         for (const t of further) P.escapes.add(t);
       }
     }
@@ -637,6 +640,7 @@ class Parser {
       if (!this.loops.length) this.reject(w, `A '${word}' can only be used inside a loop`);
       else {
         if (word === "continue") this.loops[this.loops.length - 1].goesOn = true;
+        this.leaveTimers(this.loops[this.loops.length - 1]);
         this.emit(word);
       }
       return;
@@ -657,6 +661,7 @@ class Parser {
       return;
     }
     if (j === this.loops.length - 1) {
+      this.leaveTimers(this.loops[j]);
       this.emit(word);
       return;
     }
@@ -664,7 +669,25 @@ class Parser {
     T.target = true;
     this.loops[this.loops.length - 1].escapes.add(T.id);
     this.emit(`_mlb = (${T.id}, ${word === "break" ? 0 : 1})`);
+    this.leaveTimers(this.loops[this.loops.length - 1]);
     this.emit("break");
+  }
+
+  /** Before a jump out of the body of the loop L, or on to its next round: the time and vtime statements there that it
+   * leaves end, and print their times, as in Magma (so does a return: returnStmt; an error ends them without). */
+  leaveTimers(L: { timers: number }) {
+    for (let k = 0; k < L.timers; k++) this.emit("_m._time_end()");
+  }
+
+  /** The statement of a time or vtime, whose start is emitted. */
+  timed() {
+    const L = this.loops[this.loops.length - 1], fn = this.fns[this.fns.length - 1];
+    if (L) L.timers++;
+    if (fn) fn.timers = (fn.timers ?? 0) + 1;
+    this.deeper(() => this.stmt());
+    if (L) L.timers--;
+    if (fn) fn.timers!--;
+    this.emit("_m._time_end()");
   }
 
   // -------- output
@@ -1212,6 +1235,8 @@ class Parser {
     if (this.eat(";")) return;
     // Even when its first statement starts with "(" (otherwise a call of try).
     if (this.atWord("try")) return this.tryStmt();
+    if (this.atWord("vprintf")) return this.verbose(() => this.printfArgs());
+    if (this.atWord("vtime")) return this.vtimeStmt();
     if (this.atWord("catch")) this.fail("unexpected 'catch'", this.next());
     if (t.t === "kw") {
       switch (t.v) {
@@ -1227,7 +1252,7 @@ class Parser {
         case "return": return this.returnStmt();
         case "print": return this.printStmt();
         case "printf": return this.printfStmt();
-        case "vprint": this.next(); this.ident(); if (this.eat(",")) { this.expr(); } this.expect(":"); return this.printList("vprint");
+        case "vprint": return this.verbose(() => this.printList("vprint"));
         case "error": return this.errorStmt();
         case "assert": { this.next(); const e = this.expr(); this.expect(";"); this.emit(`_m._assert(${e})`); return; }
         case "function": case "procedure": return this.namedFunction();
@@ -1313,7 +1338,7 @@ class Parser {
         // (its ; required in a session and a file, as any statement's: quit then print 2; on the next line is
         // bad syntax at print in Magma 2.18)
         case "quit": case "exit": this.next(); if (this.recover === null) this.eat(";"); else this.expect(";"); this.emit("_m._quit()"); return;
-        case "time": { this.next(); this.emit("_m._time_start()"); this.deeper(() => this.stmt()); this.emit("_m._time_end()"); return; }
+        case "time": { this.next(); this.emit("_m._time_start()"); this.timed(); return; }
       }
     }
     // assignment, op-assignment, procedure call or expression
@@ -1865,9 +1890,8 @@ class Parser {
     this.returned = true;
     if (!fn) return;
     if (fn.procedure === vals.length > 0) this.reject(t, fn.procedure ? "procedures cannot return a value" : "functions must return a value");
-    if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
-    else if (vals.length === 1) this.emit(`return ${this.all(vals[0])}`);
-    else this.emit(`return _m.Multi([${vals.join(", ")}])`);
+    const value = fn.procedure ? this.procReturn(fn) : vals.length === 1 ? this.all(vals[0]) : `_m.Multi([${vals.join(", ")}])`;
+    this.emit(`return ${fn.timers ? `_m._time_left(${fn.timers}, ${value})` : value}`);
   }
 
   procReturn(fn: Fn) {
@@ -1898,8 +1922,32 @@ class Parser {
     this.printList("print");
   }
 
+  /** The flag, and the level, of a vprint, vprintf or vtime statement, whose word is next: a test of whether the flag
+   * is at that level now. */
+  verboseTest() {
+    const word = this.next().v, flag = this.ident(), level = this.eat(",") ? `, ${this.expr()}` : "";
+    this.expect(":");
+    return `_m._verbose(${JSON.stringify(word)}, ${JSON.stringify(flag)}${level})`;
+  }
+
+  /** vprint and vprintf: what they print is evaluated only when it is printed. */
+  verbose(print: () => void) {
+    this.emit(`if ${this.verboseTest()}:`);
+    this.block(print);
+  }
+
+  /** vtime: the statement is run anyway, its time printed only when the flag is set. */
+  vtimeStmt() {
+    this.emit(`_m._time_start(${this.verboseTest()})`);
+    this.timed();
+  }
+
   printfStmt() {
     this.expect("printf");
+    this.printfArgs();
+  }
+
+  printfArgs() {
     const args: string[] = [], list = this.listStart(args);
     do args.push(this.expr(list));
     while (this.eat(","));

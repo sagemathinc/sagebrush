@@ -144,6 +144,7 @@ _LOST = set()  # the top-level variables that had a value in the running stateme
 def _here(line, col):
     global _cat_credit
     _pos[0], _pos[1] = line, col
+    del _pos[2:]  # (the time statements that an error ended)
     # (each top-level statement starts outside any permutation group's context: one an interrupt (Ctrl-C, not an
     # Exception, so not _report's) left during the last statement doesn't make a later bare (1, 2) a cycle)
     del _CYCLE_CTX[:]
@@ -9507,15 +9508,44 @@ def _printf(fmt, *args):
     _sys.stdout.write(_sprintf(fmt, *args))
 
 
-def _time_start():
+def _time_start(shown=True):
     import time
-    _pos.append(time.time())
+    _pos.append(time.time() if shown else None)
 
 
 def _time_end():
     import time
-    t = time.time() - _pos.pop()
-    _sys.stdout.write("Time: %.3f\n" % t)
+    start = _pos.pop()
+    if start is not None:
+        _sys.stdout.write("Time: %.3f\n" % (time.time() - start))
+
+
+def _time_left(n, value):
+    """The value of a return inside n time or vtime statements of its function, which end with it."""
+    for _ in range(n):
+        _time_end()
+    return value
+
+
+def _verbose(word, flag, level=1):
+    """Whether vprint, vprintf or vtime (the word) prints: whether the flag's level is at least this one."""
+    import _magma_verbose
+    return _magma_verbose.shown(word, flag, level)
+
+
+def SetVerbose(*args):
+    import _magma_verbose
+    return _magma_verbose.SetVerbose(*args)
+
+
+def GetVerbose(*args):
+    import _magma_verbose
+    return _magma_verbose.GetVerbose(*args)
+
+
+def IsVerbose(*args):
+    import _magma_verbose
+    return _magma_verbose.IsVerbose(*args)
 
 
 # ------------------------------------------------------------------ structures
@@ -13058,9 +13088,11 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
-    "Alt Append Center ChangeRing CharacteristicPolynomial Coefficient Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
-    "Exp FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
-    "NthPrime Pi Precision PrimesInInterval PrimesUpTo "
+    "SetVerbose GetVerbose IsVerbose "
+    "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
+    "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
+    "NthPrime PrimesInInterval PrimesUpTo "
+    "Coefficient Exp Pi Precision "
     "Abs DivisorSigma Floor Gamma0 IsPrime Seqint "
     "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
@@ -13086,6 +13118,7 @@ def _call(*args, **kw):
     # function's can meet a parameter of the call's, f(1 : line := 6))
     pos, f, args = (args[0], args[1]), args[2], args[3:]
     bare, _BARE[0] = _BARE[0], False
+    _BARE[1] = bare
     if isinstance(f, _KwBound):
         f, kw = f.f, {**f.kw, **kw}
     if kw and (bare or not getattr(_program_of(f), "_mproc", False)):  # (a procedure where a value is needed: said first)
@@ -13154,7 +13187,7 @@ def _call_bare(*args, **kw):
 
 
 _PARAM_ERRORS = ("Parameter '", "No parameters are possible", "Number of arguments (", "No return statement", "Argument ")
-_BARE = [False]  # whether the call that _call is about to make is a whole statement (_call_bare)
+_BARE = [False, False]  # whether the call that _call is about to make is a whole statement (_call_bare); and the last one it made
 
 
 def _program_call(f, n, pos, bare):
@@ -19893,7 +19926,7 @@ def _identity(G):
 # intrinsics have no signature for them: every intrinsic refuses a string
 # or a boolean argument with Magma's error, except in the positions listed
 # here (None: any position).  Checked against Magma.
-_STR_ARGS = {"Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
+_STR_ARGS = {"Error": None, "SetVerbose": None, "GetVerbose": None, "IsVerbose": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
@@ -19904,7 +19937,7 @@ _STR_ARGS = {"Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Pare
 _INT_ARGS = {"Factorial": {0}, "Binomial": {0, 1}, "IsEven": {0}, "IsOdd": {0}, "Factorization": {0}, "Factorisation": {0},
              "Divisors": {0}, "PrimeDivisors": {0}, "NumberOfDivisors": {0}, "NextPrime": {0},
              "PreviousPrime": {0}, "IsProbablePrime": {0}, "Isqrt": {0}, "Fibonacci": {0}, "PrimesUpTo": {0}}
-_BOOL_ARGS = {"Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None,
+_BOOL_ARGS = {"SetVerbose": {1}, "Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None,
               "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2}, "Index": {1}, "Position": {1}}
 
 
