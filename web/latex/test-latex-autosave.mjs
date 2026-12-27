@@ -264,6 +264,19 @@ for (const keep of [false, true]) {
   check("undo-without-draft-during-" + (keep ? "keep-mine" : "save"), !safe && e.saver.failed && !e.draft() && f.text === "changed again", { safe, state: e.saver.state });
 }
 
+// A switch just after Undo must wait for the older write and save the undo against its result.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let finish; f.hold = new Promise((yes) => { finish = yes; });
+  e.type("mine"); const writing = e.saver.flush();
+  d.putFail = new Error("full"); e.type("start");
+  let left = false;
+  const closing = e.saver.dispose().then((ok) => { left = true; return ok; });
+  await tick(); const early = left;
+  finish(); await writing; const ok = await closing;
+  check("switch-waits-for-undo", !early && ok && f.text === "start" && f.writes === 2 && !e.saver.failed, { early, ok, file: f.text, writes: f.writes });
+}
+
 // Undo to the saved file, with no room left for another draft. Reopening must respect the undo.
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);

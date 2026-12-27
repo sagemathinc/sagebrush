@@ -85,6 +85,8 @@ export class AutoSaver {
     if (this.draftError && (s.k === "blocked" || s.k === "readonly" || s.k === "edited")) s = { k: "failed", why: this.draftError };
     this.state = s; if (!this.disposed) this.ui.state(s);
   }
+  /** Leaving must also wait when an undo matches a baseline that is about to change. */
+  get pending(): boolean { return !!this.writing || this.gen !== this.savedGen || this.ui.dirty(); }
   get failed(): boolean { return this.state.k === "failed" || !!this.draftError; }
   private fail(why: string) { this.show({ k: "failed", why }); }
   private schedule() {
@@ -210,9 +212,9 @@ export class AutoSaver {
   async settle(): Promise<boolean> {
     for (;;) {
       const g = this.gen;
-      if (this.ui.dirty() && !this.ui.blocked()) await this.flush();
+      if (this.pending && !this.ui.blocked()) await this.flush();
       if (this.gen !== g) continue;
-      if (!this.ui.dirty()) return true;
+      if (!this.pending) return true;
       const durable = await this.putting;
       if (this.gen !== g) continue;
       return durable;
