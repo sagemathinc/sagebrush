@@ -15470,10 +15470,6 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             if name in ("Include", "Exclude") or isinstance(s, MSet) and name in ("Index", "Position"):
                 raise MagmaError("Illegal coercion", "'%s'" % name, False, _located(name))
             raise MagmaError(cannot, "'%s'" % name)
-    if _is_point(x) and (len(s) or _fixed_universe(s) is not None):
-        # (a point beside elements of another kind)
-        into_set = isinstance(s, MSet) and name in ("Include", "Exclude")
-        raise MagmaError("Illegal coercion" if into_set else cannot, "'%s'" % name, not into_set)
     if isinstance(s, MSeq) and isinstance(s.universe, _MMRing) and name in ("Append", "Insert", "Include"):
         s.universe.admit_length(len(s) + 1)
     if _groups_in(s):
@@ -15484,6 +15480,10 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
         if x is _NOCOERCE:
             raise MagmaError("Object is not in the set" if isinstance(s, MSet) else cannot, "'%s'" % name, True, _located(name))
         return x
+    if _is_point(x) and (len(s) or _fixed_universe(s) is not None):
+        # (a point beside elements of another kind)
+        into_set = isinstance(s, MSet) and name in ("Include", "Exclude")
+        raise MagmaError("Illegal coercion" if into_set else cannot, "'%s'" % name, not into_set)
     w = _universe(s, True)
     if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MMRing, _MResRing, _MPairUniverse, _MFunRat, _AbGroup, _MPolyQuotient)) or _is_perm_group(getattr(s, "universe", None)):
         # (declared, and known to _coerce_struct: Integers(5) too, so that 7
