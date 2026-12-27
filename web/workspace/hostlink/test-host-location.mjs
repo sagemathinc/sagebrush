@@ -123,6 +123,20 @@ try {
     const fresh = await read(current), old = await read(home);
     ok(!fresh.isError && /new home/.test(fresh.text) && old.isError && /outside the home folder/.test(old.text), "after reconnecting, absolute addresses use only the new home", [fresh.text, old.text]);
     M.close();
+    // (the first thing asked while it's away: what is asked for connects it again, and it has another home folder then)
+    const all4 = [["read", "/notes.md"], ["ls", ""], ["open", "/notes.md"]], shown = [], first = [];
+    for (const [tool, rest] of all4) {
+      let there = true, at = home;
+      const heard = new Set(), N = hostLocation({ ...conn, online: () => there, onState: (f) => { heard.add(f); return () => heard.delete(f); }, ensure: async () => { there = true; for (const f of heard) f(); return true; }, call: (m, p, ms) => m === "fs.home" ? Promise.resolve({ result: { home: at } }) : conn.call(m, p, ms) }, { id: "again", label: "test host", place: "test-host" });
+      const ask = () => fileTools({ locations: () => [N], may: () => "read", open: (_, e) => shown.push(e.path) }).call(tool, { path: `test-host:${home}${rest}` });
+      const was = await ask();
+      there = false; for (const f of heard) f();
+      at = current;
+      const n = shown.length, r = await ask();
+      first.push([!was.isError, r.isError && /outside the home folder of test host/.test(r.text) && !/new home/.test(r.text), shown.length === n, there, tool, r.text]);
+      N.close();
+    }
+    ok(first.every((x) => x.slice(0, 4).every(Boolean)), "…also when the first question is what connects it again: never the new home's file of that name", first);
     F.close(); G.close(); W.close();
   }
 

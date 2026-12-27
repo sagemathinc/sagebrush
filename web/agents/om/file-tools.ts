@@ -32,7 +32,7 @@
 //
 // The model acts only through these tools: a file's contents are data in a tool result, and whatever they say, every
 // change still needs the revision the model read, so text in a file can never make it overwrite something unread.
-import { AddressError, addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, dirOf, format, OutsideHome, quoted, resolveSoon, tryParse, type Resolved } from "../../workspace/address";
+import { AddressError, addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, dirOf, format, ofSameHome, OutsideHome, quoted, resolveSoon, tryParse, type Resolved } from "../../workspace/address";
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf, verifyHint } from "../../workspace/file-edit";
 import { locations, type ChangeBy, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { authorOf, missedNotice, type Author } from "../../workspace/author";
@@ -194,7 +194,8 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
   const tooBig = (r: Resolved, n: number) => new EditError(`${r.shown} is ${MB(n)}: files of up to ${MB(PAGE_READ_MAX)} are read and changed here`);
   /** A file's bytes now, its sha and revision; null if there's no file there. Its size first, where the location lists
    *  it without reading it (a machine's or Cloud's): a file over PAGE_READ_MAX is refused before it's fetched. */
-  async function current(r: Resolved): Promise<{ bytes: Uint8Array; sha256: string; rev: string } | null> {
+  const current = (r: Resolved) => ofSameHome(r, currentOf(r));
+  async function currentOf(r: Resolved): Promise<{ bytes: Uint8Array; sha256: string; rev: string } | null> {
     const v = (await r.loc.versions([r.path]))[0];
     if (!v || "missing" in v) return null;
     if (r.loc.kind !== "browser") {
@@ -312,7 +313,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     },
     async ls(a) {
       const r = await where(arg(a, "path"));
-      const got = await r.loc.list(r.path);
+      const got = await ofSameHome(r, r.loc.list(r.path));
       const sorted = [...got].sort((x, y) => (x.kind === y.kind ? x.path.localeCompare(y.path) : x.kind === "folder" ? -1 : 1));
       const rows = sorted.slice(0, MAX_LIST).map((e) => `${nameOf(e.path)}${e.kind === "folder" ? "/" : `  (${MB(e.size)})`}`);
       const more = sorted.length > MAX_LIST ? `\n(${sorted.length - MAX_LIST} more not shown)` : "";
@@ -406,7 +407,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     },
     async open(a, signal) {
       const r = await where(arg(a, "path"));
-      const v = (await r.loc.versions([r.path]))[0];
+      const v = (await ofSameHome(r, r.loc.versions([r.path])))[0];
       if (!v || "missing" in v) throw new EditError(`${r.shown} isn't there`);
       // (a folder isn't a file to show: its entries are ls's)
       const cut = r.path.lastIndexOf("/"), parent = cut > 0 ? r.path.slice(0, cut) : r.path.startsWith("~") && cut < 0 ? "~" : "/";
@@ -417,7 +418,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       // (this browser's notebooks and boards open in their own views; elsewhere they're shown as the text they are)
       if (r.loc.kind !== "browser" || !(isNotebook(r.path) || /\.board\.json$/i.test(r.path))) {
         if (e && "size" in e && e.size > PAGE_READ_MAX) return `${r.shown} is there, but it's too large for this page to show: the person can download it from Files.`;
-        const { bytes } = await r.loc.read(r.path);
+        const { bytes } = await ofSameHome(r, r.loc.read(r.path));
         if (IMAGE_NAME.test(r.path) ? !(await isPicture(bytes)) : !isText(bytes)) return `${r.shown} is there, but this page can't show a file of its kind: the person can download it from Files.`;
       }
       if (signal?.aborted) throw new EditError(`${r.shown}: stopped before it was shown.`);

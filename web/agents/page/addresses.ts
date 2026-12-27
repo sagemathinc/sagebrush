@@ -5,8 +5,8 @@
 // registered Files locations (locations.ts) and the address is production's (web/workspace/address.ts: the host's
 // parser): an address whose place isn't one of them stays plain text. It registers itself through page/hooks.ts; in
 // the classic UI nothing here runs.
-import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, format, homeOf, HomeUnknown, isHomePath, names, OutsideHome, placeNames, resolve, resolveSoon, tryParse, type Address } from "../../workspace/address";
-import { locations, onLocations, type FileLocation } from "../../workspace/locations";
+import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, format, homeOf, HomeUnknown, isHomePath, names, ofSameHome, OutsideHome, placeNames, resolve, resolveSoon, tryParse, type Address } from "../../workspace/address";
+import { locations, onLocations, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { changeRecent, noteRecent, recentFiles } from "../../workspace/files-tree";
 import { highlightMarkdown } from "../../notebook/highlight.js";
 import { chipify, chipHtml, chipQuoted, folderText, installChipCopy, markAddresses, paintChips, type ChipPlaces } from "../chips";
@@ -54,10 +54,11 @@ export async function openAddress(text: string): Promise<void> {
   if (!a) return;
   const into = openInto();
   let r: ReturnType<typeof resolve>;
-  try { r = await resolveSoon(a); } catch (e) {
+  const refused = (e: unknown) => {
     if (e instanceof HomeUnknown && e.loc.status() !== "online") { void e.loc.reach?.(); toast(`${e.loc.label} is offline: its files open when it's back`, 4000); return; }
-    toast(e instanceof OutsideHome ? `Can't open it: ${e.message}` : `Can't open ${text}: ${(e as Error).message}`, 5000); return;
-  }
+    toast(e instanceof OutsideHome ? `Can't open it: ${e.message}` : `Can't open ${text}: ${(e as Error).message}`, 5000);
+  };
+  try { r = await resolveSoon(a); } catch (e) { return refused(e); }
   const { loc, path, shown } = r, there = () => { if (r.a.lines) wantLines(into.id, loc.id, path, r.a.lines); };
   // (among the recent files by its own address, whichever of its lines was asked for)
   const note = () => noteRecent(addressOf(loc, path) ?? shown);
@@ -84,7 +85,8 @@ export async function openAddress(text: string): Promise<void> {
   // (another place's: its entry as its folder lists it, so a folder isn't opened as a file; where the listing can't be
   //  had, the file is opened as one and its view says what it finds)
   const parent = path.replace(/\/[^/]*$/, "") || (path.startsWith("~") ? "~" : "/");
-  const entry = await loc.list(parent, path).then((es) => es.find((x) => x.path === path) ?? null, () => undefined);
+  let entry: LocationEntry | null | undefined;
+  try { entry = await ofSameHome(r, loc.list(parent, path).then((es) => es.find((x) => x.path === path) ?? null, () => undefined)); } catch (e) { return refused(e); }
   if (entry === null) { toast(`${shown} isn't there`, 4000); return; }
   if (entry?.kind === "folder") { toast(`${shown} is a folder`, 3000); return; }
   if (!stillThere(into)) return;

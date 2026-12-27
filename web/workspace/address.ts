@@ -27,9 +27,11 @@ export const homeOf = (path: string, homes: readonly string[]): string | null =>
 export class HomeUnknown extends AddressError { constructor(message: string, readonly loc: FileLocation) { super(message); } }
 /** A machine's file outside its home folder, which is all that Files shows of it. */
 export class OutsideHome extends AddressError {}
+const unsaid = (given: string, loc: FileLocation) => new HomeUnknown(`"${given}": ${loc.label} ${loc.status() === "online" ? "hasn't said" : "isn't connected, and hasn't said"} where its home folder is, which is all that Files shows of it`, loc);
+const outside = (given: string, loc: FileLocation) => new OutsideHome(`${given} is outside the home folder of ${loc.label}, which is all that Files shows of it`);
 
 /** Where an address points among the registered locations: the location, the path in it, and the address as shown. */
-export type Resolved = { loc: FileLocation; path: string; a: Address; shown: string };
+export type Resolved = { loc: FileLocation; path: string; a: Address; shown: string; /** given by its whole path on a machine: that, and the home folder it was read by */ by?: { given: string; home: string } };
 
 /** The dir a location's place covers: "" for the whole place, null unless it's a clean absolute path as it is ("/a/b":
  *  never "/a/.", "//a" or "/b/../a", which normalising would move, or "/." which it would widen to the whole place);
@@ -116,15 +118,16 @@ export function resolve(input: unknown, locs: FileLocation[] = locations()): Res
     const dirs = named.map((x) => x.dir).filter(Boolean);
     throw new AddressError(`"${format(a)}" isn't in any of ${a.place}'s folders${dirs.length ? ` (${dirs.map((d) => `${a.place}:${d}`).join(", ")})` : ""}${hiddenWords}`);
   }
-  let path = best.dir ? a.path.slice(best.dir.length) || "/" : a.path;
+  let path = best.dir ? a.path.slice(best.dir.length) || "/" : a.path, by: Resolved["by"];
   if (best.loc.homes) {
     const homes = best.loc.homes(), home = homeOf(a.path, homes);
-    if (!homes.length) throw new HomeUnknown(`"${format(a)}": ${best.loc.label} ${best.loc.status() === "online" ? "hasn't said" : "isn't connected, and hasn't said"} where its home folder is, which is all that Files shows of it`, best.loc);
-    if (home === null) throw new OutsideHome(`${format(a)} is outside the home folder of ${best.loc.label}, which is all that Files shows of it`);
+    if (!homes.length) throw unsaid(format(a), best.loc);
+    if (home === null) throw outside(format(a), best.loc);
+    by = { given: format(a), home };
     path = home === "/" ? a.path : a.path.slice(home.length) || "/";
     a = { ...a, path: path === "/" ? "~" : "~" + path };
   }
-  return { loc: best.loc, path, a, shown: readBack(a) };
+  return { loc: best.loc, path, a, shown: readBack(a), ...(by ? { by } : {}) };
 }
 /** `a` as shown, which must read back as this one: a name ending ":10" (from a link's %3A10) would be read as line 10 of
  *  another file. Refused, as addressOf leaves such a name unaddressed. */
@@ -139,6 +142,14 @@ export async function resolveSoon(input: unknown, locs: FileLocation[] = locatio
     if (!(e instanceof HomeUnknown)) throw e;
     await e.loc.homesSoon?.();
     return resolve(input, locs);
+  }
+}
+/** What `asked` of `r`'s file came to, unless `r` was given by its whole path and its machine, which may have been connected
+ *  again only to answer, has another home folder now: the file at that path of it is another one, so this one is refused. */
+export async function ofSameHome<T>(r: Resolved, asked: Promise<T>): Promise<T> {
+  try { return await asked; } finally {
+    const homes = r.by ? (await r.loc.homesSoon?.()) ?? [] : [];
+    if (r.by && !homes.includes(r.by.home)) throw homes.length ? outside(r.by.given, r.loc) : unsaid(r.by.given, r.loc);
   }
 }
 /** Whether an address names a file of a place here, as far as is known now. */

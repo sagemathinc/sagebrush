@@ -26,18 +26,18 @@ import { hostPlace } from "./host-kernel";
 import type { NotebookHost } from "../notebook-artifact";
 import { esc, toast, toastKept } from "./dom";
 import { hooks } from "./hooks";
-import { closeTab, type Host, hostKey, kernelChanged, ranOrStopped, saveDownload, renderBar, shownHost, leavingThread } from "./pane";
+import { closedOf, closeTab, goesOn, type Host, hostKey, kernelChanged, ranOrStopped, renderArtifacts, saveDownload, renderBar, shownHost, leavingThread } from "./pane";
 import { copyText, md, typeset } from "./render";
 import { picturesOf } from "./pictures";
 import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { save, session, state } from "./session";
 import { lineView } from "./to-line";
-import { FILES, paneOf, saveHome } from "./home";
+import { FILES, homeRenamed, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
 import { filesLocked } from "../../workspace/signed-in";
 import { hereName, whyClosed } from "./my-files";
-import { hosts, workspace } from "./state";
-import { addTab, type OpenInto, placeFor, type TabHow, pinTab, threadOfKey } from "./tabs";
+import { hosts, openArtifact, setHeadKey, setOpenArtifact, workspace } from "./state";
+import { addTab, type OpenInto, placeFor, type TabArt, type TabHow, pinTab, threadOfKey } from "./tabs";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { drawTooLarge, mountPlaceBoard, mountPlaceTexFrame, mountShownFile, placeAddress, placeHead, tooLargeOver } from "./place-views";
@@ -109,22 +109,55 @@ export function placeArtifact(place: string, path: string): Artifact {
  *  shown while it isn't known whose the hosts are (index.html, hosts-ask). */
 export const atHost = (a: Artifact) => !!a.location?.startsWith("machine:");
 
-/** Earlier tabs could store the address as written instead of the path within the location.
- *  Keep the tab id (also used for selection and closed tabs). A path from the tree could itself
- *  start with the name of the home folder: leave an existing file or unsaved text there alone. */
-function restoreHostPath(a: Artifact, loc: FileLocation): Promise<void> | undefined {
-  const p = a.path;
-  if (!p || a.location !== loc.id || !atHost(a) || a.id !== locationArtifactId(loc.id, p)) return;
-  if (p.startsWith("~/")) { a.path = p.slice(1); return; }
+/** A host's tab kept under the address as it was written ("~/x", or its whole path there) is made the tab of that file of
+ *  the home folder, as Files opens it; always a moment later, for its view may be being drawn. A path from the tree could
+ *  itself start with the name of the home folder: a file that's there is left alone. */
+function restoreHostPath(t: Thread, a: Artifact, loc: FileLocation): Promise<void> | undefined {
+  const p = a.path, own = locationArtifactId(loc.id, "");
+  if (!p || a.location !== loc.id || !atHost(a) || !a.id.startsWith(own)) return;
+  // (version 48 put such a tab's path right, and left its id)
+  const written = a.id.slice(own.length), put = written.startsWith("~/") && p === written.slice(1);
+  if (p !== written && !put) return;
+  if (written.startsWith("~/")) return Promise.resolve().then(() => makeTabOf(t, a, p, written.slice(1)));
   const home = homeOf(p, loc.homes?.() ?? []);
   if (!home || home === "/" || p === home || loc.status() !== "online") return;
   return loc.versions([p]).then(([v]) => {
-    if (v && "missing" in v && a.path === p && a.location === loc.id && loc.homes?.().includes(home) && !hasUnsaved(loc.id, p)) a.path = p.slice(home.length);
+    if (v && "missing" in v && loc.homes?.().includes(home)) makeTabOf(t, a, p, p.slice(home.length));
   }, () => {}); // (couldn't tell: keep the original tab)
+}
+/** `a`, a tab of `t` for the path `was`, made the tab of its place's file at `path`: its id, and its view, which was made for
+ *  the old path; where that file has a tab already, that one is it. One with something of the person's in it stays. */
+function makeTabOf(t: Thread, a: Artifact, was: string, path: string) {
+  const from = a.id, h = hosts.get(hostKey(t.id, from)), id = locationArtifactId(a.location!, path), same = was === path;
+  const there = t.artifacts.find((x) => x.id === id) as TabArt | undefined;
+  if (a.path !== was || a === there || !t.artifacts.includes(a)) return;
+  // (a view of the file itself goes on as it is; and two of one file share what's kept of it, so neither goes then)
+  if ((!same || there) && (hasUnsaved(a.location!, was) || (h && (h.unsaved?.() || goesOn(h) || (same && h.dispose))))) return;
+  if (h) {
+    hosts.delete(h.key);
+    if (same && !there) { h.key = hostKey(t.id, id); hosts.set(h.key, h); }
+    else { h.el.remove(); void h.dispose?.(); }
+  }
+  const shut = closedOf(t), open = !shut.delete(from);
+  if (there) {
+    t.artifacts = t.artifacts.filter((x) => x !== a);
+    if (open) { shut.delete(id); if (!(a as TabArt).preview) delete there.preview; }
+  } else {
+    a.id = id;
+    a.path = path;
+    if (!open) shut.add(id);
+  }
+  if (Array.isArray(t.closed)) t.closed = [...shut];
+  const shown = t === paneOf();
+  if (shown && openArtifact === from) setOpenArtifact(id);
+  if (t === FILES) { homeRenamed(from, id); saveHome(); } else save();
+  if (shown) { setHeadKey(""); renderArtifacts(); }
 }
 /** Once a host has said where its home is, include the tabs behind the one shown. */
 export function restoreHostTabs(loc: FileLocation) {
-  for (const t of [FILES, ...state.threads]) for (const a of t.artifacts) void restoreHostPath(a, loc);
+  const all = new Set([FILES, ...state.threads]);
+  for (const k of hosts.keys()) { const t = threadOfKey(k); if (t) all.add(t); }
+  for (const t of all) for (const a of [...t.artifacts]) void restoreHostPath(t, a, loc);
 }
 
 /** A place that isn't connected in this page now, as a FileLocation: everything asked of it says so. */
@@ -160,15 +193,10 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
   const its = async (t: Thread) => {
     const id = art.location ? art.id : await oneTab(t, e.path);
     if (loc.homes) {
-      const paths = new Set(["~" + e.path, ...loc.homes().map((h) => h + e.path)]);
-      await Promise.all(t.artifacts.filter((a) => a.path && paths.has(a.path)).map((a) => restoreHostPath(a, loc)));
+      const ids = new Set(["~", ...loc.homes()].map((h) => locationArtifactId(loc.id, h + e.path)));
+      await Promise.all(t.artifacts.filter((a) => ids.has(a.id)).map((a) => restoreHostPath(t, a, loc)));
     }
-    const sameId = t.artifacts.find((a) => a.id === id);
-    if (sameId && (!loc.homes || sameId.path === art.path)) return sameId;
-    const sameFile = art.location && t.artifacts.find((a) => a.location === art.location && a.path === art.path);
-    if (sameFile) return sameFile;
-    // An absolute address kept as a tab id can also name another file within the home folder.
-    return sameId ? { ...art, id: locationArtifactId(loc.id, "~" + e.path) } : art;
+    return t.artifacts.find((a) => a.id === id) ?? art;
   };
   // (the person's: through addTab, which leaves the chat shown as it is where that isn't the one it was opened in)
   if (threadId === undefined) return placeFor(into).then(async (t) => { if (t) await addTab(t, await its(t), how); });
@@ -425,8 +453,9 @@ const askFor = (a: Artifact) => void locations().find((l) => l.id === a.location
 function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = null, checked = false) {
   const loc = locations().find((l) => l.id === a.location), here = a.location === "browser";
   if (!checked && loc && atHost(a) && !carry) {
+    const t = threadOfKey(h.key);
     const wait = !loc.homes?.().length && loc.status() === "online" && loc.homesSoon
-      ? loc.homesSoon().then(() => restoreHostPath(a, loc)) : restoreHostPath(a, loc);
+      ? loc.homesSoon().then(() => (t ? restoreHostPath(t, a, loc) : undefined)) : t && restoreHostPath(t, a, loc);
     if (wait) {
       h.el.textContent = "Loading…";
       void wait.then(() => { if (hosts.get(h.key) === h) mount(threadId, a, h, carry, true); });

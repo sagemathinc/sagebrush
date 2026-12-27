@@ -47,6 +47,7 @@ writeFileSync(join(home, "proj", "long.py"), LONG);
 writeFileSync(join(home, "proj", "a b.log"), "spaced out\n");
 writeFileSync(join(home, "proj", "old.txt"), "an old recent one\n");
 const empty = LONG.replace(/^line_500 = .*$/m, "");
+for (const name of ["twice", "put", "first", "late"]) writeFileSync(join(home, "proj", name + ".txt"), `restored ${name}`);
 for (const name of ["empty.py", "empty.txt"]) writeFileSync(join(home, "proj", name), empty);
 writeFileSync(join(home, "proj", "other.py"), LONG);
 writeFileSync(join(home, "proj", "middle.txt"), "restored background");
@@ -62,6 +63,7 @@ const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 let H = startHost({ ...hostOpts, port: 0 });
+const hostPort = H.transport.loopbackPort;
 const LOC = `machine:${H.transport.keys.id}`;
 
 let code = 1;
@@ -109,7 +111,7 @@ try {
   const turn = (id, text, tools) => ({ kind: "turn", turn_id: id, state: "completed", outcome: "completed", parts: [{ kind: "message", id: `m${id}`, revision: 1, text, truncated: false }, ...Object.keys(tools).map((call) => ({ kind: "tool", call }))], tools, attention: {}, usage: null, error: "", notices: [], started: 1, ended: 2 });
   const woke = (path) => ({ kind: "user", id: `w${path.length}`, mode: "note", time: 3, marker: "woken", text: wokenBy(`[watch w0123abcd] 1 new line in ${JSON.stringify(path)}\n  (quoted, untrusted) "x"`) });
   const savedTab = (path) => ({ id: `loc:${LOC}:${path}`, title: path.split("/").pop(), path, location: LOC, body: "", turn_id: "", kind: "code", lang: "txt" });
-  const kept = { current: "c1", threads: [{ id: "c1", title: "Links", applied_seq: 4, artifacts: [savedTab("~/proj/middle.txt"), savedTab(`${home}/proj/whole.txt`), savedTab("~/proj/old.txt")], entries: [
+  const kept = { current: "c1", threads: [{ id: "c1", title: "Links", applied_seq: 4, artifacts: [savedTab("~/proj/middle.txt"), savedTab(`${home}/proj/whole.txt`), savedTab("~/proj/old.txt"), savedTab("/proj/twice.txt"), savedTab("~/proj/twice.txt"), { ...savedTab("~/proj/put.txt"), path: "/proj/put.txt" }, savedTab(`${home}/proj/first.txt`)], entries: [
     { kind: "user", id: "u1", text: `See lab-box:~/proj/fit.py:2 and lab-box:~/proj/long.py:500 and browser:/mine.py:700-702 and lab-box:/etc/hosts and lab-box:~/.bell and lab-box:~/proj/middle.txt and lab-box:~/proj/whole.txt and lab-box:~${home}/proj/whole.txt and lab-box:~/proj/empty.py:500 and lab-box:~/proj/empty.txt:498-500 and lab-box:~/many/${last} and lab-box:~/proj/other.py:500`, mode: "sent", time: 1 },
     turn("T1", `I read \`lab-box:${home}/proj/fit.py\`, then \`lab-box:${real}/proj/a b.log\` and \`lab-box:~/proj/long.py:300-302\`.`, { c1: { call: "c1", tool: "file", name: "Read", summary: `lab-box:~/.bell/codex-1`, status: "ok", output: "x" } }),
     woke("lab-box:~/.bell/codex-1"), woke("lab-box:~/proj/a b.log"), woke("lab-box:~/proj/a b" + "x".repeat(170)),
@@ -138,6 +140,15 @@ try {
   // ---- the line that says what woke the agent
   const lines = await ev(`[...document.querySelectorAll("#log .marker")].map((m) => { const c = m.querySelector(".sb-chip"), s = m.firstElementChild, t = c?.previousSibling, r = document.createRange(); if (t) r.selectNodeContents(t); return { boxes: m.children.length, before: t?.nodeValue, after: c?.nextSibling?.nodeValue ?? "", addr: c?.dataset.addr, gap: t && c.getBoundingClientRect().left - r.getBoundingClientRect().right }; })`);
   ok("HL-woken", lines.length === 3 && lines.slice(0, 2).every((l) => l.boxes === 1 && l.before === "Woken by 1 new line in " && l.after === "" && l.gap < 8) && lines[0].addr === "lab-box:~/.bell/codex-1" && lines[1].addr === "lab-box:~/proj/a b.log", "Woken by 1 new line in [chip]: no quotation marks, no gaps, a name with a space in it too", lines);
+
+  // ---- the tabs as they were kept: the one shown, as the page starts with it, is the file's own; and each file has one
+  const copies = `[...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.querySelector(".place-copy")?.title`;
+  ok("HL-first", await seen(`${on("/proj/first.txt")} && /restored first/.test(${pane}) && ${copies} === "lab-box:~/proj/first.txt"`), "a tab kept by its whole path, shown as the page starts: its file, and Copy address has it under the home folder", [await tabs(), await ev(pane), await ev(copies)]);
+  await press(row("proj/")); await press(row("first.txt"));
+  ok("HL-first-tree", await seen(`${on("/proj/first.txt")} && /restored first/.test(${pane})`) && await count("first.txt") === 1, "…opened from Files: that tab", [await tabs(), await ev(pane)]);
+  await press(row("proj/"));
+  ok("HL-twice", await seen(`[...document.querySelectorAll("#artifacts [data-tab]")].filter((t) => t.dataset.tab.endsWith("/twice.txt")).map((t) => t.dataset.tab).join() === ${JSON.stringify(`loc:${LOC}:/proj/twice.txt`)}`), "a file kept in two tabs, from Files and from a link, has one", await tabs());
+  ok("HL-put", await seen(`!!document.querySelector(${JSON.stringify(`#artifacts [data-tab="loc:${LOC}:/proj/put.txt"]`)})`) && await count("put.txt") === 1, "a tab whose path was put right before is known by it", await tabs());
 
   ok("HL-short", !lines[2]?.addr && await ev(`[...document.querySelectorAll("#log .marker")][2].innerText.includes("…")`), "a shortened quotation never links to a shorter filename", lines[2]);
   await press(chip("#log .user", "middle.txt"));
@@ -170,7 +181,6 @@ try {
   await press(chip("#log .marker", "codex-1")); await until(on("/.bell/codex-1"), 5000).catch(notYet);
   await press(row("proj/")); await press(row("fit.py"));
   ok("HL-tree", await seen(on("/proj/fit.py")) && (await count("fit.py")) === 1, "and opened from the Files tree: that tab again", await tabs());
-  const copies = `[...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.querySelector(".place-copy")?.title`;
   ok("HL-copy", await seen(`${copies} === "lab-box:~/proj/fit.py"`), "its Copy address has the file under the home folder", await ev(copies));
   ok("HL-one-address", (await seen(`[...new Set([...document.querySelectorAll("#log .sb-chip")].filter((c) => c.querySelector(".chip-name").textContent === "fit.py").map((c) => c.querySelector(".chip-dir").textContent))].join() === "~/proj" && ![...document.querySelectorAll("#log .sb-chip")].some((c) => c.dataset.addr.startsWith("lab-box:/") && c.dataset.addr.includes("sb-agents-host"))`)), "both chips say the same folder, and copy the same address", await ev(`[...document.querySelectorAll("#log .sb-chip")].map((c) => c.innerText)`));
 
@@ -205,7 +215,7 @@ try {
   ok("HL-folder", await seen(`/lab-box:~\\/\\.bell is a folder/.test(${toasted})`, 5000), "a folder: said so", await ev(toasted));
 
   // ---- a tab version 47 made of such a chip, which showed only an error, is its file now
-  await press(`[...document.querySelectorAll("#artifacts [data-tab]")].find((t) => t.dataset.tab.endsWith("~/proj/old.txt"))`);
+  await press(`[...document.querySelectorAll("#artifacts [data-tab]")].find((t) => t.dataset.tab.endsWith("/proj/old.txt"))`);
   ok("HL-old-tab", await seen(`/an old recent one/.test(${pane})`), "a tab kept from such a click before this: its file is shown", [await tabs(), await ev(pane)]);
 
   // ---- the @ menu: a host's file as its agent reads it; the recent ones as they're written now
@@ -253,6 +263,19 @@ try {
   await until(`!!${chip("#log .marker", "codex-1")}?.classList.contains("offline")`, 10000);
   await press(chip("#log .turn .msg", "fit.py"));
   ok("HL-away", await seen(`/lab box is offline/.test(${toasted}) || ${on("/proj/fit.py")}`, 5000) && (await count("fit.py")) === 1, "the host away: that it's offline, or what this browser keeps of the file, never another tab", [await ev(toasted), await tabs()]);
+
+  // ---- the page starts with such a tab shown, its host away: it's the file's own once the host is back
+  await send("Page.navigate", { url: `${origin}/agents/build.json` });
+  await until(`location.pathname === "/agents/build.json" && document.readyState === "complete"`);
+  await ev(`(() => { const k = "sagebrush-agents-preview-v1", v = JSON.parse(localStorage.getItem(k)); v.current = "c3"; v.threads.push(${JSON.stringify({ id: "c3", title: "Late", applied_seq: 1, artifacts: [savedTab(`${home}/proj/late.txt`)], entries: [{ kind: "user", id: "u3", text: "hello", mode: "sent", time: 3 }] })}); localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
+  await go(`${origin}/agents/?speed=20&chat=c3`);
+  const awayFirst = await seen(`${shownHost}?.querySelector(".file-path, .place-head, .file-body") && !/restored late/.test(${pane})`);
+  await sleep(1000);
+  H = startHost({ ...hostOpts, port: hostPort });
+  ok("HL-late", awayFirst && await seen(`/restored late/.test(${pane}) && ${copies} === "lab-box:~/proj/late.txt"`, 60000), "a tab kept by its whole path, shown before its host is back: then its file, and its Copy address", [awayFirst, await ev(pane), await ev(copies)]);
+  await press(`${row("late.txt")} ? null : ${row("proj/")}`).catch(notYet);
+  await press(row("late.txt"));
+  ok("HL-late-tree", await seen(`/restored late/.test(${pane})`) && await count("late.txt") === 1, "…opened from Files: that tab, with its file", [await tabs(), await ev(pane)]);
   ok("HL-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
