@@ -199,3 +199,73 @@ test("fits: an integer the column's type can't hold is an error; long text under
     "Writing the keyword NAXIS1, which says how the data are stored (not supported in Sagebrush).\nWriting the keyword BITPIX, which says how the data are stored (not supported in Sagebrush).\n" +
     "Deleting the keyword NAXIS1, which says how the data are stored (not supported in Sagebrush).\nHIERARCH ABC = 1. / [m] c\n1 2");
 }));
+
+// (the numbers are what CFITSIO 4.3.1 gives for the same calls)
+test("fits: every way of leaving an HDU finishes it, and a search by name that finds nothing leaves it too", () => inFolder((run) => {
+  const made = (n: number, then: string) => `f = fits.createFile('!m.fits'); for k = 1:${n}, fits.createImg(f, 'int16', [2 2]); fits.writeKey(f, 'EXTNAME', sprintf('E%d', k)); end\n` +
+    `try, ${then}; catch, end, disp([fits.getNumHDUs(f) fits.getHDUnum(f)]); fits.closeFile(f)`;
+  const scaled = (n: number, at: number, then: string) => `copyfile s${n}.fits t.fits, f = fits.openFile('t.fits', 'readwrite'); fits.movAbsHDU(f, ${at}); fits.setBscale(f, 2, 0);\n` +
+    `try, ${then}; catch, end, a = fits.readImg(f); disp([a(1) fits.getHDUnum(f)]); fits.closeFile(f)`;
+  const name = (n: string) => `fits.movNamHDU(f, 'ANY_HDU', '${n}', 0)`;
+  assert.equal(run([
+    "import matlab.io.*",
+    made(3, "1"), made(3, name("E2")), made(3, name("E3")), made(3, name("NO")), made(3, "fits.movAbsHDU(f, 3)"), made(3, "fits.movRelHDU(f, 0)"),
+    made(3, "fits.movRelHDU(f, 1)"), made(3, "fits.movAbsHDU(f, 1)"), made(1, "1"), made(1, name("NO")), made(1, name("E1")),
+    "for n = [1 3], f = fits.createFile(sprintf('s%d.fits', n)); for k = 1:n, fits.createImg(f, 'double_img', [2 2]); fits.writeKey(f, 'EXTNAME', sprintf('E%d', k)); fits.writeImg(f, 3 * ones(2)); fits.writeKey(f, 'BSCALE', 3); end, fits.closeFile(f); end",
+    scaled(1, 1, name("NO")), scaled(3, 1, name("NO")), scaled(3, 2, name("NO")), scaled(3, 3, name("NO")), scaled(3, 1, name("E1")), scaled(3, 2, name("E2")),
+    scaled(3, 2, "fits.movAbsHDU(f, 2)"), scaled(3, 3, "fits.movAbsHDU(f, 9)"),
+  ]), "2 3\n3 2\n3 3\n3 3\n2 3\n2 3\n3 3\n3 1\n0 1\n1 1\n1 1\n" + "6 1\n9 1\n9 2\n9 3\n6 1\n9 2\n6 2\n6 3");
+}));
+
+test("fits: a refused call leaves the file as it was, byte for byte", () => inFolder((run, dir) => {
+  const long = "K".repeat(66);
+  run([
+    "import matlab.io.*",
+    `f = fits.createFile('a.fits'); fits.createImg(f, 'int16', [2 2]); fits.writeImg(f, [1 2; 3 4]); fits.writeKey(f, '${long}', 1); fits.writeKey(f, 'WHO', repmat('w', 1, 100), 'c');`,
+    "fits.createTbl(f, 'binary', 2, {'x', 's', 'v'}, {'1D', '3A', '1PJ'}); fits.writeCol(f, 1, 1, [1; 2]); fits.writeCol(f, 2, 1, ['abc'; 'def']); fits.writeCol(f, 3, 1, {[1 2 3], 4});",
+    "fits.createTbl(f, 'ascii', 2, {'n'}, {'I4'}); fits.writeCol(f, 1, 1, [5; 6]); fits.closeFile(f)",
+  ]);
+  // (each header's END one record later than Sagebrush writes it, as other programs' may be: a file written again shows it)
+  const b = readFileSync(join(dir, "a.fits"));
+  let moved = 0;
+  for (let at = 0; at + 160 <= b.length; at += 80)
+    if (b.toString("latin1", at, at + 80) === "END".padEnd(80) && (at + 80) % 2880 !== 0) {
+      b.write("".padEnd(80) + "END".padEnd(80), at, "latin1");
+      at += 80;
+      moved++;
+    }
+  assert.equal(moved, 3);
+  writeFileSync(join(dir, "a.fits"), b);
+  // the HDU, and the call
+  const refused: [number, string][] = [
+    [1, `writeKey(f, '${long}', 'text')`], [1, `writeKey(f, '${long}', 123456)`], [1, `writeKey(f, '${"N".repeat(70)}', 'text')`], [1, "writeKey(f, 'NAXIS1', 1)"],
+    [1, "writeKey(f, 'WHO', NaN)"], [1, "writeKey(f, 'WHO', [1 2])"], [1, "writeKey(f, 'WHO', char(233))"], [1, "writeKey(f, 'WHO', 1, 'c', -1)"], [1, "writeKey(f, 'WHO', 1, char(9))"],
+    [1, "writeComment(f, 1)"], [1, "writeComment(f, char(10))"], [1, "writeHistory(f, char(10))"],
+    [1, "writeKeyUnit(f, 'NOKEY', 'm')"], [1, "writeKeyUnit(f, 'WHO', repmat('m', 1, 46))"],
+    [1, "deleteKey(f, 'NOKEY')"], [1, "deleteKey(f, 'BITPIX')"], [2, "deleteKey(f, 'TFORM1')"], [1, "deleteRecord(f, 999)"], [1, "deleteRecord(f, 1)"],
+    [1, "createImg(f, 'nope', [1 1])"], [1, "insertImg(f, 'int16', [-1 1])"], [1, "writeImg(f, ones(3))"], [1, "writeImg(f, NaN(2))"], [1, "writeImg(f, 40000 * ones(2))"], [2, "writeImg(f, 1)"],
+    [1, "setBscale(f, 0, 1)"], [1, "setBscale(f, 2, NaN)"], [2, "setTscale(f, 1, 0, 1)"], [2, "setTscale(f, 9, 2, 1)"],
+    [1, "setCompressionType(f, 'plio')"], [1, "setCompressionType(f, 'nope')"], [1, "setTileDim(f, 0)"], [1, "setHCompScale(f, 1)"],
+    [1, "createTbl(f, 'binary', 1, {'a'}, {'1D', '1D'})"], [1, "createTbl(f, 'binary', 1, {'a'}, {'nope'})"], [1, "createTbl(f, 'ascii', 1, {'a'}, {'I0'})"],
+    [2, "insertBTbl(f, 1, {'a'}, {'nope'}, {}, 'n', 0)"], [2, "insertATbl(f, 1, 1, {'a'}, 1, {'I4'}, {}, 'n')"],
+    [2, "insertRows(f, 9, 1)"], [2, "deleteRows(f, 2, 2)"], [1, "insertRows(f, 1, 1)"], [2, "deleteCol(f, 9)"], [2, "insertCol(f, 1, 'a', 'nope')"], [3, "insertCol(f, 1, 'a', 'I0')"],
+    [2, "writeCol(f, 1, 5, [1 2])"], [2, "writeCol(f, 1, 1, 'a')"], [2, "writeCol(f, 2, 5, 1)"], [2, "writeCol(f, 2, 5, char(233))"], [2, "writeCol(f, 3, 5, {1, ones(2)})"], [2, "writeCol(f, 3, 5, {NaN})"],
+    [3, "writeCol(f, 1, 5, 12345)"], [3, "writeCol(f, 1, 5, NaN)"], [3, "writeCol(f, 1, 1, 1 + 2i)"], [2, "writeCol(f, 1, 1, 1 + 2i)"],
+    [1, "copyHDU(f, f)"], [1, "imgCompress(f, f)"], [1, "movAbsHDU(f, 9)"], [1, "movNamHDU(f, 'ANY_HDU', 'NO', 0)"],
+  ];
+  const each = (first: string) => refused.map(([k, c]) => [`copyfile a.fits w.fits, f = fits.openFile('w.fits', 'readwrite'); ${first}fits.movAbsHDU(f, ${k});`,
+    `try, fits.${c}; disp(${JSON.stringify(c)} + " isn't refused"), catch, end, fits.closeFile(f); if ~isequal(bytes('w.fits'), want), disp(${JSON.stringify(c)} + " changed the file"), end`]).flat();
+  const bytes = "function b = bytes(n), h = fopen(n); b = fread(h, Inf, 'uint8=>uint8'); fclose(h); end";
+  const note = "fits.writeKey(f, 'NOTE', 7); ";
+  assert.equal(run(["import matlab.io.*", "want = bytes('a.fits');", ...each(""), "disp(numel(want))", bytes]), String(b.length));
+  // (what was changed before the refused call stays)
+  assert.equal(run(["import matlab.io.*", `copyfile a.fits n.fits, f = fits.openFile('n.fits', 'readwrite'); ${note}fits.closeFile(f); want = bytes('n.fits');`, ...each(note), "disp(isequal(want, bytes('a.fits')))", bytes]), "0");
+  // a copy whose data can't be read adds nothing to the other file, and a refused compressed image nothing to its own
+  writeFileSync(join(dir, "cut.fits"), b.subarray(0, 2880 * 3));
+  assert.equal(run([
+    "import matlab.io.*",
+    "f = fits.openFile('cut.fits'); fits.movAbsHDU(f, 2); g = fits.createFile('g.fits');", fails("fits.copyHDU(f, g)"),
+    "disp(fits.getNumHDUs(g)); fits.setCompressionType(g, 'rice');", fails("fits.createImg(g, 'double_img', [2 2])"),
+    "disp(fits.getNumHDUs(g)); fits.createImg(g, 'int16', [2 2]); fits.closeFile(g); fits.closeFile(f)",
+  ]), "The FITS file ends before the data its header describes.\n0\nCompressing FITS images of 64-bit integers or of real numbers (not supported in Sagebrush).\n0");
+}));
