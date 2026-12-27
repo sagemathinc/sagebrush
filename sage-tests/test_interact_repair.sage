@@ -232,7 +232,7 @@ case('G','default',lambda: Color())
 
 def options_kind(values):
     if local:
-        c=ui._sage_control('z',values)
+        c=ui._si()._sage_control('z',values)
         kind=c.kind
     else:
         c=sage_interactive.widget_from_abbrev(values)
@@ -278,5 +278,11 @@ def full_manual():
         result.append(list(seen))
     return result
 case(18,'full',full_manual)
+# (a color control with a label starts at the parameter's own default where that is a color)
+for i,v in enumerate(['blue','#00ff00','#0f0','lime','rebeccapurple','automatic','nosuch','','#FF00aa','#f008','#ff000080',
+                      'rgb(0,0,255)','transparent','DARKBLUE','Blue','#12345','grey',(0,1,0),Color('blue'),5,None,[0,1,0]]):
+    case('C',i,lambda: call(('col',color_selector((1,0,0))),v))
+    case('C','color'+str(i),lambda: call(('col',Color('red')),v))
+    case('C','plain'+str(i),lambda: call(color_selector((1,0,0)),v))
 if local:
     builtins.__pyjs_host__=original

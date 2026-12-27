@@ -203,7 +203,7 @@ for bad in [lambda: slider([]), lambda: slider([1,2],4), lambda: slider([1,2],st
             lambda: selector([1,2],default=9), lambda: selector([(1,"a"),2]),
             lambda: input_box("4",type=7),
             lambda: color_selector("no-such"), lambda: text_control(3),
-            lambda: ui._sage_control("bad",(1,2,3,4))]:
+            lambda: ui._si()._sage_control("bad",(1,2,3,4))]:
     try:
         bad()
     except (TypeError, ValueError, NotImplementedError):
@@ -233,10 +233,10 @@ for a,b,field in [(RR(1),RDF(4),RR),(RDF(1),RR(4),RDF),(float(1),RR(4),RR),
 assert slider(0,1,1/3,0.6666666666666666)._initial() == 1/3
 assert range_slider(-10,-1).convert([-7,-3]) == (-7,-3)
 assert slider(2^60+1,2^60+8,3,2^60+2).convert(1) == 2^60+2
-assert ui._snap(2^60+8,2^60+1,3,2^60+10) == 2^60+7
+assert ui._si()._snap(2^60+8,2^60+1,3,2^60+10) == 2^60+7
 assert slider(0,10^25,default=10^24+1)._initial() == 10^24+1
 assert slider(0,2^60).convert(2.0^59) == 2^59
-assert parent(ui._sage_control("x",(0,2^60))._initial()) is ZZ
+assert parent(ui._si()._sage_control("x",(0,2^60))._initial()) is ZZ
 assert slider({"A":7,"B":8}).convert(1) == "B" and slider({("a",7):1,"b":2})._initial() == ("a",7)
 
 import ipywidgets as iw

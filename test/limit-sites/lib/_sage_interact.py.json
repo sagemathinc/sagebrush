@@ -1,0 +1,47 @@
+{
+ "lib/_sage_interact.py :: _sage_slider :: _Slider.__init__(c, vmin, vmax, step_size, default, label, display_value) #0": {
+  "class": "none",
+  "owner": "interact",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/_sage_interact.py :: _sage_slider :: a, b, step = map(sa.QQ, (vmin, vmax, step_size)) #0": {
+  "class": "none",
+  "owner": "interact",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/_sage_interact.py :: _sage_slider :: c.field = _field((vmin, vmax, step_size)) #0": {
+  "class": "none",
+  "owner": "interact",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/_sage_interact.py :: _sage_slider :: def _sage_slider(c, vmin, vmax, step_size, default, label, display_value): #0": {
+  "class": "none",
+  "owner": "interact",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/_sage_interact.py :: _sage_slider :: if vmax is None or step_size is None: #0": {
+  "class": "none",
+  "owner": "interact",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/_sage_interact.py :: _sage_slider :: if vmax is not None or step_size is not None: #0": {
+  "class": "none",
+  "owner": "interact",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/_sage_interact.py :: _sage_slider :: raise NotImplementedError(\"a range control requires numeric bounds\") #0": {
+  "class": "coverage",
+  "owner": "interact",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
+ "lib/_sage_interact.py :: _sage_slider :: raise NotImplementedError(\"a rational range needs two separate sliders\") #0": {
+  "class": "coverage",
+  "owner": "interact",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
+ "lib/_sage_interact.py :: _sage_slider :: vmax = float(100 if vmax is None else vmax) #0": {
+  "class": "none",
+  "owner": "interact",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ }
+}
