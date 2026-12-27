@@ -120,13 +120,13 @@ export function checkDone(x: unknown): Done {
   if (a.ok !== true) return { ok: false, error: plain(a.error) || "no reason given" };
   return { ok: true, ...(a.to === undefined ? {} : { to: version(a.to) }), ...(a.waiting === undefined ? {} : { waiting: int(a.waiting, "number of turns") }), ...(a.notebooks === undefined ? {} : { notebooks: int(a.notebooks, "number of notebooks") }) };
 }
-export type PairedBrowser = { code: string; name: string; kind: string; added: number; lastUsed: number };
+export type PairedBrowser = { code: string; name: string; kind: string; added: number; lastUsed: number; /** signed out, since then */ out?: number; /** let go, as it wasn't used */ idle?: true };
 export const CODE_RE = /^[A-Z2-7]{4}(?:-[A-Z2-7]{4}){3}$/;
 export function checkBrowsers(x: unknown): PairedBrowser[] {
   const l = map(x).browsers;
   return (Array.isArray(l) ? l : bad("browsers")).map((v) => {
     const b = map(v);
-    return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), added: int(b.added, "time"), lastUsed: int(b.lastUsed, "time") };
+    return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), added: int(b.added, "time"), lastUsed: int(b.lastUsed, "time"), ...(b.out === undefined ? {} : { out: int(b.out, "time") }), ...(b.idle === true ? { idle: true as const } : {}) };
   });
 }
 const CHECKS = { browsers: checkBrowsers, remove: checkDone, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
