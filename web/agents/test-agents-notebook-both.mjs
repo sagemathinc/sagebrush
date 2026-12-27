@@ -8,7 +8,7 @@ import "../own-home.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { VerbTable } from "../../host/src/verbs.ts";
-import { CODE, file, notebook, ok, openPage, sleep, suite } from "./notebook-behind-rig.mjs";
+import { CODE, file, H, notebook, ok, openPage, sleep, suite } from "./notebook-behind-rig.mjs";
 
 const wait = async (f, ms = 20000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) { const r = await Promise.resolve().then(f).catch(() => null); if (r) return r; } return null; };
 const disk = (f = file) => JSON.parse(readFileSync(f, "utf8")).cells.map((c) => [].concat(c.source).join("")), inFile = (words, f = file) => wait(() => disk(f).join("\n").includes(words));
@@ -43,12 +43,15 @@ const back = async (P, k) => {
 };
 // (what the host is asked while `hold.of` has its name waits, till free())
 const hold = { of: null, waits: [] }, free = () => { hold.of = null; for (const go of hold.waits.splice(0)) go(); }, call = VerbTable.prototype.call;
-let slow = 0, any = null;
+let slow = 0, any = null, lateRead = 0;
 VerbTable.prototype.call = async function (name, ...a) {
   if (name === "fs.write" && slow) await sleep(slow);
   if (any && /^fs\.(read|write)$/.test(name)) await sleep(any() * LAG);
   if (name === hold.of) await new Promise((go) => hold.waits.push(go));
-  return call.call(this, name, ...a);
+  const r = await call.call(this, name, ...a);
+  // (…or the answer comes late: the file as it was)
+  if (name === "fs.read" && (lateRead || any)) await sleep(lateRead || any() * LAG);
+  return r;
 };
 /** A notebook of its own for a row, open in the pages; what's changed in it by a program. */
 const other = (name) => join(dirname(file), `${name}.ipynb`), cells = (first, second = CODE.after) => [first, second];
@@ -56,7 +59,7 @@ const v4 = (codes, ids = ["first", "after"]) => JSON.stringify({ ...JSON.parse(n
 const v3 = (codes) => JSON.stringify({ metadata: { name: "" }, nbformat: 3, nbformat_minor: 0, worksheets: [{ metadata: {}, cells: codes.map((input) => ({ cell_type: "code", collapsed: false, input, language: "python", metadata: {}, outputs: [] })) }] });
 const shut = (P) => P.press(`${tt}.querySelector('[aria-label="Close TimeTravel"]')`);
 
-for (const n of ["late", "ids", "once", "mine", "counts", "typing", "closed", "theirs"]) writeFileSync(other(n), v4(cells(CODE.first)));
+for (const n of ["late", "ids", "once", "mine", "counts", "typing", "closed", "theirs", "back", "backclosed", "onway", "onwayclosed", "alone", "results", "closing"]) writeFileSync(other(n), v4(cells(CODE.first)));
 const SEEDS = (process.env.SEEDS ?? "1,2,3").split(",").map(Number), [STEPS, GAP, LAG] = (process.env.ANY ?? "14,400,600").split(",").map(Number);
 for (const n of SEEDS) writeFileSync(other(`any${n}`), v4(cells("a = 1", "b = 2")));
 writeFileSync(other("opened"), v4(cells(CODE.first), null));
@@ -199,8 +202,52 @@ await suite(async (A) => {
   const opened = [await versions(A), await versions(D)]; await shut(A); await shut(D);
   ok("NB-opened", opened.every((l) => same(l, whole(CODE.first), ["# new", CODE.first, CODE.after].join("\n"))), "a notebook without ids for its cells, opened in one more tab: no version of its own", opened.map(codes));
 
+  // ---- a text that comes back: put in and taken out again in one tab, while the other still reads it with the first; each
+  // version once, and nothing "changed elsewhere", for nobody else wrote anything
+  const [O, ONE, LOCAL] = [whole(CODE.first), whole(CODE.first, `# one\n${CODE.after}`), L], ours = (l) => !l.some((v) => /elsewhere/.test(v.line));
+  const leave = async (P) => { await P.send("Page.navigate", { url: "about:blank" }); await sleep(500); };
+  for (const name of ["back", "backclosed"]) {
+    const T = name === "back" ? D : await openPage("tab"), f = other(name);
+    await A.show(`${name}.ipynb`); await T.show(`${name}.ipynb`); await sleep(1000);
+    lateRead = 900; slow = 1400; await type(A, "# one\n"); await inFile("# one", f); await type(A, "", 6);
+    const had = await shows(T, "# one"); if (T !== D) await leave(T);
+    await wait(() => !disk(f).join().includes("# one")); await sleep(2500); lateRead = slow = 0;
+    const l = [await versions(A), ...(T === D ? [await versions(D)] : [])]; await shut(A); if (T === D) await shut(D);
+    ok(`NB-${name}`, had && l.every((v) => same(v, O, ONE, O) && ours(v)), `a line put in and taken out again, which the other tab${T === D ? "" : ", closed then,"} reads late: three versions, all typed here`, l.map((v) => v.map((x) => [x.line, x.code.split("\n")[2]])));
+  }
+  // ---- a tab opened while what's typed in the first is on its way to the file: that is no change made elsewhere
+  for (const name of ["onway", "onwayclosed"]) {
+    const T = name === "onway" ? D : await openPage("tab"), f = other(name);
+    await A.show(`${name}.ipynb`); await sleep(1000);
+    hold.of = "fs.write"; await type(A, "# local\n"); await wait(() => hold.waits.length); await sleep(500);
+    await T.show(`${name}.ipynb`); await sleep(1500); if (T !== D) await leave(T);
+    free(); await inFile("# local", f); if (T === D) await shows(D, "# local"); await sleep(1500);
+    const l = [await versions(A), ...(T === D ? [await versions(D)] : [])]; await shut(A); if (T === D) await shut(D);
+    ok(`NB-${name}`, l.every((v) => same(v, O, LOCAL) && ours(v)), `another tab opened${T === D ? "" : ", and closed again,"} while a save is on its way: what was typed is one version, the newest`, l.map((v) => v.map((x) => [x.line, x.code.split("\n")[2]])));
+  }
+  // ---- one tab: a program writes in the cell typed in before that is saved
+  f2 = other("alone"); await A.show("alone.ipynb"); await sleep(1000);
+  hold.of = "fs.write"; await type(A, "# local\n"); await wait(() => hold.waits.length); writeFileSync(f2, v4(cells(CODE.first, `# external\n${CODE.after}`))); free();
+  const askedAlone = await A.seen(`!!${mine}`, 10000); if (askedAlone) await A.press(mine); await inFile("# local", f2); await sleep(1500);
+  const alone = await versions(A); await shut(A);
+  ok("NB-alone", askedAlone && same(alone, O, L, E, L) && /elsewhere/.test(alone[1].line), "one tab, and mine kept over what a program wrote: that is a version too", alone.map((x) => [x.line, x.code.split("\n")[2]]));
+  // ---- closed as what was typed last still waits for its turn: another tab is at the notebook's history, and the save before it waits
+  f2 = other("closing"); await A.show("closing.ipynb"); await sleep(1000);
+  const lock = JSON.stringify(`sagebrush-history-read:place:machine:${H.transport.keys.id}:${await A.ev(`${A.row("closing.ipynb")}.dataset.path`)}`), waits = (what) => `navigator.locks.query().then((l) => l.${what}.some((x) => x.name === ${lock}))`;
+  await D.ev(`(void navigator.locks.request(${lock}, () => new Promise((go) => { window.__leave = go; })), true)`); await D.until(waits("held"), 5000);
+  await type(A, "# local\n"); const queued = await wait(() => D.ev(waits("pending")), 5000);
+  await type(A, "# more\n"); await sleep(300); await A.press(`document.querySelector("#artifacts .tab-wrap.on [data-close]")`); await inFile("# more", f2); await sleep(1000); await D.ev(`(__leave(), true)`);
+  await A.show("closing.ipynb"); await A.until(`!!${cell}`, 10000); await sleep(1000);
+  const closing = await versions(A); await shut(A);
+  ok("NB-closing", queued && same(closing, O, LOCAL, whole(CODE.first, `# more\n# local\n${CODE.after}`)) && ours(closing), "a notebook closed as what was typed waits to be kept: it's kept, as typed here", { queued, v: closing.map((x) => [x.line, x.code.split("\n")[2]]) });
+  // ---- only results change, more than once
+  f2 = other("results"); await A.show("results.ipynb"); await sleep(1000);
+  for (const n of [1, 2, 3]) { const x = JSON.parse(v4(cells(CODE.first))); Object.assign(x.cells[0], { execution_count: n, outputs: [{ output_type: "stream", name: "stdout", text: [`${n}\n`] }] }); writeFileSync(f2, JSON.stringify(x)); await sleep(700); }
+  const results = await versions(A); await shut(A);
+  ok("NB-results", same(results, O), "a program writes other results, and the same cells: no version", codes(results));
+
   // ---- anything, anywhere: lines typed and taken out in two tabs and another browser, and a program's, up to 0.4 s apart,
-  // each read and write of the file taking its time: every version is a notebook that was somewhere, and the newest one,
+  // few different ones, so that what was comes back, and each read, its answer, and each write of the file taking its time: every version is a notebook that was somewhere, and the newest one,
   // 2.5 s after the last of it, the notebook
   for (const seed of SEEDS) {
     let r = seed * 7919; const rnd = () => ((r = (r * 48271) % 2147483647) / 2147483647), pick = (l) => l[Math.floor(rnd() * l.length)];
@@ -212,7 +259,7 @@ await suite(async (A) => {
     }
     await sleep(1000); let n = 0; r = seed; any = Math.random;
     const step = async (k) => {
-      const [name, P] = pick(Object.entries(pages)), at = rnd(), i = pick([0, 1]), what = rnd(), line = `# ${name}${++n}`;
+      const [name, P] = pick(Object.entries(pages)), at = rnd(), i = pick([0, 1]), what = rnd(), line = `# ${name}${pick([1, 2, 3])}`; n++;
       log.push(`${k}: ${what < 0.12 ? "program" : what < 0.27 ? `${name} takes out` : `${name} types`} ${n}`);
       if (what < 0.12) { const d = JSON.parse(readFileSync(f, "utf8")), c = d.cells[i]; c.source = `${[].concat(c.source).join("")}\n# p${n}`; writeFileSync(f, JSON.stringify(d)); was.add(text(disk(f))); return; }
       await P.ev(`(() => { const t = ${area}[${i}]; if (!t) return; const l = t.value.split("\\n"), to = Math.floor(${at} * (l.length + 1)), pos = l.slice(0, to).join("\\n").length + (to && to <= l.length ? 1 : 0); t.focus(); if (${what} < 0.27 && to < l.length) t.setSelectionRange(pos, Math.min(t.value.length, pos + l[to].length + 1)); else t.setSelectionRange(Math.min(pos, t.value.length), Math.min(pos, t.value.length)); return true; })()`);

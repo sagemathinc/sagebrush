@@ -291,6 +291,9 @@ export function mountPlaceNotebook(o: {
       merged = text === null ? null : { text, there };
       return text;
     },
+    // (TimeTravel's: which version of the file is whose)
+    reading: (since, current) => { const heard = chrome.reading(since, current); return (t, version) => { const d = mod ? notebookOf(t) : undefined; heard(() => (d === undefined ? notebookOf(t) : d), t, version); }; },
+    writing: (t, on) => chrome.writing(notebookOf(t), t, on),
   });
   if (o.kept) { void doc.restore(o.kept.text, o.kept.base, o.kept.sent ?? null); const f = first! as (t: string) => void; first = null; f(doc.text()); }
 
@@ -315,6 +318,7 @@ export function mountPlaceNotebook(o: {
     for (const c of d.cells) if (!c.type) { c.metadata = mod.withMark(c.metadata, "hostOutputs", true); c.ms ??= null; }
     return d;
   }
+  const notebookOf = (text: string) => { try { return docOf(text); } catch { return null; } };
   /** The file changed where it is, and nothing of the person's was unsaved in the doc: shown in place (an agent's edit
    *  refreshes live); after Reload theirs, shown as it is. */
   function theirs(text: string) {
@@ -339,16 +343,16 @@ export function mountPlaceNotebook(o: {
     // (merged with it: the doc has it, and saves it)
     const both = text === merged?.text ? merged : null, more = !reloading && !both && now() !== shownText;
     merged = null;
-    // (TimeTravel: the file as it was read is a version of its own; so is the notebook here then, if more was typed in it)
-    try { chrome.recordFile(both ? docOf(both.there) : d, reloading ? null : docOf(good)); } catch (e) { console.warn("history:", e); }
-    if (reloading) { reloading = false; comp.adopt({ ...d, rev: ++rev }); }
+    const shown = both ? docOf(both.there) : structuredClone(d);
+    if (reloading) { reloading = false; chrome.recordTaken(shown); comp.adopt({ ...d, rev: ++rev }); }
     else remote?.({ ...d, rev: ++rev });
     shownText = now();
     dirty = more && shownText !== text;
     if (dirty) shownText = MORE;
     fileText = good = text;
     shows++; asShown = comp.snapshot();
-    chrome.record(asShown);
+    // (TimeTravel: the notebook here then is a version of its own, if more was typed in it than the file has)
+    chrome.record(asShown, shown);
     chrome.mode();
     chrome.saved("Updated from the file");
     o.edited?.(dirty);
@@ -524,7 +528,7 @@ export function mountPlaceNotebook(o: {
     let back = 0, changedSince = false;
     comp.on("dirty", () => { if (closing) return; o.touched?.(); queueMicrotask(() => { if (alive && comp && !dirty && now() !== shownText) { dirty = true; o.edited?.(true); } }); if (["clean", "saving", "failed"].includes(doc.state().kind) && !away()) chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
     comp.on("change", (dd: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd); });
-    chrome.startHistory();
+    chrome.startHistory(!!o.kept);
     comp.on("saved", (t: unknown) => { if (!away() && typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
     if (host) comp.on("running", (on: boolean) => {
       if (!on) setTimeout(saveRan);
@@ -657,7 +661,6 @@ export function mountPlaceNotebook(o: {
     keepMine: async () => {
       owed = true;
       await doc.keepMine();
-      if (alive && comp) chrome.record(comp.snapshot(), true);
       caughtUp();
     },
     // (Reload theirs: the file as it is now, the person's unsaved edits dropped by their choice)

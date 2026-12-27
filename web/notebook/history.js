@@ -163,7 +163,9 @@ export function textHash(s) {
 // (exact: two versions have one key only when their records are the same, character for character)
 const keyOfRecords = (records) => textHash(records.map(canon).join("\n"));
 // (what a notebook says, whatever its cells' ids: one written by a program may have none, and get others in each tab)
-const contentKey = (doc) => keyOfRecords(recordsOf({ ...doc, cells: (doc.cells ?? []).map((c, i) => ({ ...c, id: `${i}` })) }));
+const contentKey = (doc) => keyOfRecords([{ kernel: KERNEL[doc.mode] ?? "python3" }, ...(doc.cells ?? []).map((c, i) => cellRecord({ ...c, id: i }, i))]);
+// (a page says by a lock of this name that the versions made here with that client id are of a notebook it still has open)
+const OPEN = "sagebrush-history-open:";
 // (the content key of the last version an agent's change kept for a notebook, in this browser, any tab: S6's
 // "before" not kept again when another tab's history hasn't merged that version yet)
 const KEPT = "sb-tt-kept:";
@@ -197,6 +199,7 @@ export class NotebookHistory extends PatchHistory {
   close() {
     opened.delete(this);
     this.shut = true;
+    this.leave?.();
     // The page has switched notebooks. Detach its UI now, but keep the old
     // graph for the autosaves already waiting for the authored patch.
     // (a Clear under way: closed once it has ended, and what was typed meanwhile is a version)
@@ -213,7 +216,7 @@ export class NotebookHistory extends PatchHistory {
   async takeStored() {
     await this.store.appending;
     const latest = await this.store.latestVersionTime();
-    if (!latest || !this.session || this.editTimes().includes(latest)) return;
+    if (!latest || !this.session || (this.editTimes().includes(latest) && !this.partly())) return;
     const { patches } = await this.store.loadInitial();
     this.session?.applyRemoteBatch(patches);
   }
@@ -312,39 +315,210 @@ export class NotebookHistory extends PatchHistory {
   }
   // A notebook that is a file somewhere, open in several tabs, browsers and programs at once: each of its versions is a
   // notebook that was somewhere, the file as read or an editor as typed, and never one put together here.
-  /** The editor's notebook, as it is now: a version if it isn't what was read or typed here last. */
-  typed(doc) {
+  // Whether what is read from the file is news is told by the file's own version, never by its text, which may come back:
+  // this browser keeps a list of the file's versions it knows, in the order the file had them, and enters a save there before
+  // it is sent. So what a page reads that another one read or wrote before, however late, is known; and what isn't known has
+  // its place in that order.
+  //   seen: {v (the file's version), k (what it said), t (the TimeTravel version that is), on (the one it was written over,
+  //          where a page here wrote it), read (t was made as it was read), id (its save's)}
+  //   out:  {id, sum (the text's hash), k, t, on, past (what was known after that one)}, what is being written
+  //   back: the TimeTravel version made last that isn't the file's newest: as a page took the file's text in place of what was
+  //         typed in it, or of a read whose place nothing told
+  /** The editor's notebook, as it is now: a version if it isn't what was typed here last, nor the file as `shown` in it now. */
+  typed(doc, shown) {
     const now = contentKey(doc);
     if (!this.session || now === this.lastHere) return null;
+    // (what was typed here gave way to the file's: that's the notebook again)
+    if (shown && contentKey(shown) === now) return this.chosen(doc);
     this.lastHere = now;
-    return this.keepAsIs(doc);
+    const env = this.keepAsIs(doc, now);
+    if (env) this.mine = env.time;
+    return env;
   }
-  /** Its file as read, `was` before that: a version, but for one that another tab typed, or read there too, after `was`.
-   * `was` null: what was here before doesn't matter, only whether the newest version is this. */
-  async read(doc, was, meta) {
-    const now = contentKey(doc), before = was && contentKey(was);
-    // (only its results changed: what was typed here meanwhile is what it was)
-    if (now === before) return;
-    this.lastHere = now;
+  /** The file taken in place of what was typed here: a version again after that, if there's none. */
+  chosen(doc) {
+    const k = (this.lastHere = contentKey(doc));
+    return this.withFile((file) => {
+      const l = this.editTimes(), i = l.indexOf(this.mine), same = i < 0 ? null : l.slice(i).findLast((t) => this.keyAt(t) === k);
+      this.mine = i < 0 || same ? null : this.keepBefore(l[i + 1] ?? null, this.mine, doc);
+      file.back = this.mine ?? same ?? file.back;
+    });
+  }
+  /** The file as it is opened here: the newest version, but where that is another open page's, which may be on its way to the
+   * file, or where the file is known to have changed since. */
+  opened(doc) {
+    const k = (this.lastHere = contentKey(doc));
+    this.begun = true;
+    return this.withFile(async ({ seen }) => {
+      const t = this.head();
+      if (!t || (this.keyAt(t) !== k && (seen.at(-1)?.k ?? k) === k && !(await this.isOpen(t)))) this.keepAsIs(doc, k);
+      for (const s of seen) if (!s.t && s.k === k) s.t = this.head();
+    });
+  }
+  /** The file was read: its version `v` is `text`, the notebook `doc`. A version of its own, if no page here knows that one.
+   * As the read was asked: `since`, the file's version this page had, and `asked`, the TimeTravel versions known here.
+   * `current()`: the file's version now. */
+  read(doc, text, v, since, asked, current) {
+    const k = contentKey(doc), sum = textHash(text);
+    return this.withFile(async (file) => {
+      const { seen, out } = file;
+      let s = seen.find((x) => x.v === v);
+      if (!s) {
+        const mine = out.find((x) => x.sum === sum);
+        if (mine) s = this.landed(file, mine, v);
+        // (the first that's known of it: opened() sees to it; or it has another name now, and says the same)
+        else if (this.at ? k === this.at.k && !seen.some((x) => x.v === this.at.v) : !seen.length && !this.begun) seen.push((s = { v, k, t: this.at?.t ?? null }));
+        else s = await this.news(file, { v, k, t: null }, doc, since, asked, current);
+      }
+      // (this page had `since` before it: one of the two was put in a wrong place, when nothing said which came first)
+      const i = seen.indexOf(s), j = seen.findIndex((x) => x.v === since);
+      if (i < j) seen.splice(j, 0, ...seen.splice(i, 1));
+      this.reached(seen, s);
+    });
+  }
+  /** `doc`, as `text`, is about to be written over the file's version `on`. Resolves, once every page here can know, with
+   * what's to be told of the answer: the file's version then, or null where nothing was written. */
+  async saving(doc, text, on) {
+    const k = contentKey(doc), mine = { k, sum: textHash(text), on, t: null, id: makeClientId() };
+    await this.withFile(({ seen, out }) => {
+      // (typed after what it goes over; else it's put back over that now, or over something nobody here has read)
+      const over = seen.find((x) => x.v === on), from = (over ? over.t : this.head()) ?? "", l = this.editTimes();
+      for (let i = l.length - 1; i >= 0 && l[i] >= from && !mine.t; i--) if (this.keyAt(l[i]) === k) mine.t = l[i];
+      mine.t ??= this.mine = this.keepAsIs(doc, k)?.time ?? this.head();
+      if (over) mine.past = seen.slice(seen.indexOf(over) + 1).map((x) => x.v);
+      out.push(mine);
+    });
+    return (v) => this.withFile((file) => {
+      const i = file.out.findIndex((x) => x.id === mine.id), taken = file.seen.find((x) => x.id === mine.id && x.v !== v);
+      if (i >= 0) file.out.splice(i, 1);
+      // (another's of the very same text was taken for it)
+      if (taken) delete taken.on;
+      if (v) this.reached(file.seen, file.seen.find((x) => x.v === v) ?? this.landed(file, mine, v));
+    });
+  }
+  // (what was sent is the file's version `v`: right after the one it was written over, where nothing else can be written now)
+  landed(file, { k, t, on, id, past }, v) {
+    const s = { v, k, t, on, id };
+    // (and what was known as it was sent is older than that one, wherever it was put. Its TimeTravel version stays there)
+    for (const x of file.seen.filter((x) => past?.includes(x.v))) {
+      if (x.t === this.head()) file.back = x.t;
+      x.t = null;
+      file.seen.splice(file.seen.indexOf(x), 1);
+      file.seen.splice(file.seen.findIndex((y) => y.v === on), 0, x);
+    }
+    const i = file.seen.findIndex((x) => x.v === on);
+    file.seen.splice(i < 0 ? file.seen.length : i + 1, 0, s);
+    file.out = file.out.filter((x) => x.on !== on);
+    return s;
+  }
+  // (the newest of the file's versions this page has had)
+  reached(seen, s) { if (!this.at || seen.indexOf(s) >= seen.findIndex((x) => x.v === this.at.v)) this.at = s; }
+  /** A version of the file nobody here knew: put in its place in `seen`, and kept, unless it says what the one before says. */
+  async news({ seen, out }, s, doc, since, asked, current) {
+    // (it's after what this page had, and what was known, as it was asked; and never between a version and the one
+    //  written over that)
+    let lo = seen.findIndex((x) => x.v === since), hi = seen.length;
+    seen.forEach((x, i) => { if (x.read && asked.includes(x.t)) lo = Math.max(lo, i); });
+    while (lo >= 0 && lo + 1 < hi && seen[lo + 1].on === seen[lo].v) lo++;
+    const over = seen.findIndex((x) => x.on === s.v);
+    if (over >= 0) hi = over;
+    else if (lo + 1 < hi) {
+      // (more was read here meanwhile: it's newer than all that only if the file is still so)
+      const now = await current().catch(() => null);
+      if (now !== s.v) {
+        const i = seen.findIndex((x) => x.v === now);
+        // (changed once more: nothing says which came first. Before what was read since it was asked, but where that isn't known)
+        if (i >= 0 || lo >= 0) hi = Math.max(i, lo + 1);
+        while (hi > lo + 1 && hi < seen.length && seen[hi].on === seen[hi - 1].v) hi--;
+      }
+    }
+    const before = seen[hi - 1], from = before?.t ?? "", known = this.editTimes(), newest = this.head(), meta = newest ? { elsewhere: true } : undefined;
+    // (what is being written over it comes after it, too)
+    const mine = out.filter((x) => x.t > from), after = seen[hi] ?? mine.filter((x) => x.on === s.v).sort((a, b) => (a.t < b.t ? -1 : 1))[0];
+    // (it says the same as one beside it, or as what's being written here, which may be the one before it)
+    const like = [before, after, !after && mine.find((x) => x.k === s.k)].find((x) => x && x.k === s.k);
+    if (like) s.t = like.t;
+    else if (!after && newest && this.keyAt(newest) === s.k) s.t = newest;
+    else { s.t = this.keepBefore(!after ? null : after.t === before?.t ? this.after(after.t) : after.t, from, doc, meta); s.read = !known.includes(s.t); }
+    seen.splice(hi, 0, s);
+    return s;
+  }
+  // (TimeTravel has the file's versions in the order the file had them: one that is found to come after another is a version
+  //  again after that; so is the newest, after one that a page took meanwhile)
+  inOrder({ seen, back }) {
+    const l = this.editTimes();
+    let last = null;
+    for (const s of seen) {
+      if (!s.t || !l.includes(s.t)) continue;
+      if (last && s.t < last.t) {
+        const next = this.after(last.t);
+        s.t = s.k === last.k ? last.t : next && this.keyAt(next) === s.k ? next
+          : this.keepBefore(next, last.t, this.docAt(s.t), s.on === undefined ? { elsewhere: true } : undefined) ?? s.t;
+      }
+      last = s;
+    }
+    const newest = this.head();
+    if (last && last === seen.at(-1) && back === newest && last.t < newest && this.keyAt(newest) !== last.k) last.t = this.keepAsIs(this.docAt(last.t), last.k)?.time ?? last.t;
+  }
+  after(t) { return this.editTimes().find((x) => x > t) ?? null; }
+  // (one page at a time, with every version the others have stored)
+  async withFile(f) {
     const run = async () => {
       await this.takeStored();
       if (!this.session) return;
-      // (the newest hundred: `was` is among them, but in a tab that wasn't told of a hundred versions)
-      for (const t of this.editTimes().slice(-100).reverse()) {
-        const k = contentKey(this.docAt(t));
-        if (k === now) return;
-        if (!was || k === before) break;
-      }
-      this.keepAsIs(doc, meta);
+      const file = (await this.store.file()) ?? { seen: [], out: [] }, was = JSON.stringify(file);
+      await f(file);
+      this.inOrder(file);
       await this.store.appending;
+      file.seen = file.seen.slice(-200); file.out = file.out.slice(-20);
+      if (JSON.stringify(file) !== was) await this.store.file(file);
     };
     const locks = globalThis.navigator?.locks;
     await (locks ? locks.request("sagebrush-history-read:" + this.store.id, run) : run());
   }
-  keepAsIs(doc, meta) {
+  // (what a version says. One that is told here before those it's made from isn't known yet)
+  keyAt(t) {
+    const keys = (this.keys ??= new Map());
+    if (!keys.has(t)) { if (this.partly()) return null; keys.set(t, contentKey(this.docAt(t))); }
+    return keys.get(t);
+  }
+  partly() { return this.session.needsMoreHistory(); }
+  keepAsIs(doc, k, meta) {
     const newest = this.head();
-    if (newest && contentKey(this.docAt(newest)) === contentKey(doc)) return null;
-    return this.commit(this.withRecords(recordsOf(doc)), meta, true);
+    if (newest && this.keyAt(newest) === k) return null;
+    const env = this.commit(this.withRecords(recordsOf(doc)), meta, true);
+    if (env) this.sayOpen(decodePatchId(env.time).clientId);
+    return env;
+  }
+  /** `doc`, read only now, as a version between two others: right before `next` (null: the newest), or else as near to it
+   * as can be, after `from`. The one there, if that says the same. Its id, or null. */
+  keepBefore(next, from, doc, meta) {
+    const l = this.editTimes(), beside = l[l.indexOf(next) - 1];
+    if (beside >= from && this.keyAt(beside) === contentKey(doc)) return beside;
+    if (!next) return this.keepAsIs(doc, contentKey(doc), meta)?.time ?? null;
+    if (this.paused || this.tail) return null;
+    for (let i = l.indexOf(next); i >= 0 && l[i] > from; i--) {
+      const was = l[i - 1], { timeMs } = decodePatchId(l[i]);
+      const time = [encodePatchId(timeMs - 1, makeClientId()), encodePatchId(timeMs, "-")].find((t) => t < l[i] && (!was || t > was));
+      if (!time) continue;
+      const base = was ? this.valueAt(was) : codec.fromString("");
+      const env = { time, wall: Date.now(), patch: codec.makePatch(base, this.withRecords(recordsOf(doc), base)), parents: was ? [was] : [], userId: 0, version: i + 1, ...(meta ? { meta } : {}) };
+      if (this.store.append(env) === false) return null;
+      this.session.applyRemote(env);
+      return time;
+    }
+    return null;
+  }
+  sayOpen(client) {
+    const locks = globalThis.navigator?.locks;
+    if (!locks || this.said === client || this.shut) return;
+    this.said = client;
+    this.gone ??= new Promise((go) => { this.leave = go; });
+    void locks.request(OPEN + client, { mode: "shared" }, () => this.gone).catch(() => {});
+  }
+  async isOpen(time) {
+    const name = OPEN + decodePatchId(time).clientId, all = await globalThis.navigator?.locks?.query().catch(() => null);
+    return !!all?.held.some((l) => l.name === name);
   }
   /** The head with what `doc` changed from `base` merged in (record's version, before it is committed). */
   mergedWith(doc, base) {
@@ -355,9 +529,9 @@ export class NotebookHistory extends PatchHistory {
     // version whatever it was made from)
     return this.withRecords(exactRecords3(base?.noVersions || !head.length ? [] : recordsOf(base), head, recordsOf(doc)));
   }
-  /** What's committed with `want` as its settings and cells. */
-  withRecords(want) {
-    const cur = this.committed(), head = [...cur.get({ type: "settings" }), ...cur.get({ type: "cell" })];
+  /** `cur` (what's committed) with `want` as its settings and cells. */
+  withRecords(want, cur = this.committed()) {
+    const head = [...cur.get({ type: "settings" }), ...cur.get({ type: "cell" })];
     let next = cur;
     const kept = new Set(want.map((r) => canon({ type: r.type, id: r.id })));
     for (const r of head) if (!kept.has(canon({ type: r.type, id: r.id }))) next = next.delete({ type: r.type, id: r.id });

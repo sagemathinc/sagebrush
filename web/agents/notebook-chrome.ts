@@ -58,6 +58,11 @@ async function renamedIn(from: At, to: At, open: Set<string>) {
 export const historyOf = (place: string, path: string) => `place:${place}:${path}`;
 // (first, those that a page before didn't get to)
 let histories: Promise<void> = finish("histories", (from, to) => renamedIn(from, to, new Set())).catch(() => {});
+/** the page is being left: a save that waits for its entry in TimeTravel's list goes out now, or never */
+let left: Promise<unknown>;
+const staying = () => { left = new Promise((ok) => addEventListener("pagehide", ok, { once: true })); };
+staying();
+addEventListener("pageshow", (e) => { if (e.persisted) staying(); });
 /** the open notebooks that are taking theirs along */
 const taking = new Set<Promise<void>>();
 
@@ -83,13 +88,15 @@ export type NotebookChrome = {
   wire(): void;
   /** the file has another name now (`history`: the key its TimeTravel is kept under then) */
   renamed(path: string, address: string | null, history: string | null): void;
-  /** TimeTravel: the notebook as it is here now, a version if something was changed (`kept`: chosen over what another has
-   *  written since, so also if nothing was); */
-  record(doc: unknown, kept?: boolean): void;
-  /** …its file as read, `was` before that (null: taken in place of what was here), a version if no tab has kept it yet; */
-  recordFile(doc: unknown, was: unknown): void;
-  /** …and the history opened (after wire) */
-  startHistory(): void;
+  /** TimeTravel: the notebook as it is here now: a version, if something was typed (`shown`: the file's, just put in it); */
+  record(doc: unknown, shown?: unknown): void;
+  /** …the file taken in place of what was typed here; */
+  recordTaken(doc: unknown): void;
+  /** …what a LocationDoc reads and writes of its file (DocEvents; `doc()`: the notebook a text is, null: it isn't one); */
+  reading(since: string | null, current: () => Promise<string | null>): (doc: () => unknown, text: string, version: string) => void;
+  writing(doc: unknown, text: string, on: string): Promise<(version: string | null) => void>;
+  /** …and the history opened (after wire); `typed`: with text put back from before, which the file may not have */
+  startHistory(typed?: boolean): void;
   /** Python's files: a message of the kernel's (true when it was one) and the files given to a new interpreter */
   pyFileMessage(m: any): boolean;
   pyFilesNow(): [string, Uint8Array][];
@@ -439,17 +446,18 @@ export function notebookChrome(o: {
     sec.append(head, el("p", "muted hnb-ttnote", "The cells as they were, version by version, kept in this browser (outputs are not kept). Reverting adds a new version, so it can be undone here too."), viewEl);
     top.append(sec);
     let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<void> | null = null;
-    // (what isn't kept yet, in order: the history isn't open, or the file's version before it is being looked for)
-    const queue: { doc: any; file?: { was: any; meta?: { elsewhere: true } } }[] = [];
+    // (what isn't kept yet, in order: the history isn't open, or what was read or written before it is being looked for)
+    const queue: { f: (h: any) => unknown; typed?: true }[] = [];
     let keeping = false;
     async function keep() {
       if (keeping) return;
       keeping = true;
-      for (let x; h && (x = queue.shift()); ) {
-        try { if (x.file) await h.read(x.doc, x.file.was, x.file.meta); else h.typed(x.doc); } catch (e) { console.warn("history:", e); }
-      }
+      for (let x; h?.session && (x = queue.shift()); ) try { const p = x.f(h) as any; if (p?.then) await p; } catch (e) { console.warn("history:", e); }
       keeping = false;
     }
+    const later = (f: (h: any) => unknown, typed?: true) => { if (why) return; queue.push({ f, typed }); void keep(); };
+    // (what is kept of a notebook, as it is now)
+    const bare = (d: any) => d && { mode: d.mode, cells: d.cells.map(({ id, type, code, attachments }: any) => ({ id, type, code, attachments })) };
     const versions = () => h?.versions() ?? [];
     function draw(toEnd = false) {
       const vs = versions(), atEnd = +slider.value === +slider.max;
@@ -499,11 +507,11 @@ export function notebookChrome(o: {
       get shown() { return !sec.hidden; },
       show,
       /** the history opened (this notebook's, in this browser's history database), from the document as it opened */
-      start() { return (begun = this.open()); },
-      async open() {
+      start(typed = false) { return (begun = this.open(typed)); },
+      async open(typed: boolean) {
         const at = key;
-        const comp = o.comp(), mod = o.mod();
-        queue.unshift({ doc: comp.snapshot(), file: { was: null } });
+        const mod = o.mod(), first = bare(o.comp().snapshot());
+        later((h) => (typed ? h.typed(first) : h.opened(first)));
         try {
           const [hmod, db] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href), mod.openHistoryDb()]);
           await histories;
@@ -514,7 +522,7 @@ export function notebookChrome(o: {
           if (!alive) return hh.close();
           h = hh;
           await keep();
-          h.on(() => { if (!sec.hidden) draw(false); });
+          h.on(() => { void keep(); if (!sec.hidden) draw(false); });
           if (!sec.hidden) draw(true);
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
       },
@@ -524,8 +532,21 @@ export function notebookChrome(o: {
         const p: Promise<void> = Promise.resolve(begun).then(() => store?.renameTo(now)).catch((e: unknown) => console.warn("history:", e)).finally(() => taking.delete(p));
         taking.add(p);
       },
-      record(doc: any, file?: { was: any; meta?: { elsewhere: true } }) { queue.push({ doc, file }); void keep(); },
-      close() { try { for (const x of queue.splice(0)) if (!x.file) h?.typed(x.doc); h?.close(); } catch {} h = null; try { view?.destroy?.(); } catch {} },
+      record(doc: any, shown?: any) { const now = bare(doc), was = bare(shown); later((h) => h.typed(now, was), true); },
+      taken(doc: any) { const now = bare(doc); later((h) => h.chosen(now)); },
+      reading(since: string | null, current: () => Promise<string | null>) {
+        const known = h?.editTimes() ?? [];
+        return (doc: () => unknown, text: string, version: string) => later((h) => { const d = bare(doc()); return d && h.read(d, text, version, since, known, current); });
+      },
+      /** (waited for a second at most, and only while the page is there: a save doesn't hang on TimeTravel) */
+      async writing(it: any, text: string, on: string) {
+        const doc = bare(it);
+        let told: ((v: string | null) => unknown) | null = null;
+        const noted = new Promise<void>((ok) => later(async (h) => { try { told = doc && (await h.saving(doc, text, on)); } finally { ok(); } }));
+        if (begun && !why) await Promise.race([noted, left, new Promise((ok) => setTimeout(ok, 1000))]);
+        return (v: string | null) => later(() => told?.(v));
+      },
+      close() { try { for (const x of queue.splice(0)) if (x.typed) x.f(h); h?.close(); } catch {} h = null; try { view?.destroy?.(); } catch {} },
     };
   }
   const keys = item("Keyboard shortcuts", "Keyboard shortcuts (H in command mode)", "H");
@@ -572,9 +593,11 @@ export function notebookChrome(o: {
       if (!kpop.hidden) drawPop();
       if (history) tt?.renamed(history);
     },
-    record: (doc, kept) => tt?.record(doc, kept ? { was: null } : undefined),
-    recordFile: (doc, was) => tt?.record(doc, { was, meta: { elsewhere: true } }),
-    startHistory: () => void tt?.start(),
+    record: (doc, shown) => tt?.record(doc, shown),
+    recordTaken: (doc) => tt?.taken(doc),
+    reading: (since, current) => tt?.reading(since, current) ?? (() => {}),
+    writing: async (doc, text, on) => (await tt?.writing(doc, text, on)) ?? (() => {}),
+    startHistory: (typed) => void tt?.start(typed),
     pyFileMessage,
     pyFilesNow: () => [...pyFiles],
     dispose() {
