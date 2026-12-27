@@ -277,7 +277,7 @@ class MPointSet:
     def _magma_coerce(self, x):
         E = self._over("points")
         bad = lambda: MagmaError("Illegal coercion", "'!'", False)
-        if type(x) is int and x == 0:
+        if (type(x) is int or isinstance(x, _m._Fraction)) and x == 0 or _m._is_ff(x) and x.parent() is E.F.K and not x:
             return MPointFF(E, None)
         if isinstance(x, MPointFF):
             if x.E == E:
@@ -409,9 +409,9 @@ def member(x, s, P, op, pos):
 def together(a, b, op, pos):
     """The universe of a and b, two sequences or sets with points among them, for the operation op.  Of points of one curve
     E, it is E when both have E itself for their universe, {E | P}, or one of them is a {} without a universe; else E's set of
-    points.  Points of two curves over one field meet in the projective plane, which Sagebrush doesn't have: they are
-    compared by their coordinates, diff and meet give those of a, and other operations are refused; but points in {E | P}
-    don't meet those of {R}, as Magma."""
+    points.  Points of two curves over the rationals are the plane's by now (_m._in_plane), or are compared by their
+    coordinates; those of two curves over one finite field are compared so too, diff and meet give those of a, and other
+    operations are refused; but points in {E | P} don't meet those of {R}, as Magma."""
     multi = [isinstance(s, MSet) and s.kind == "multi" for s in (a, b)]
     if not isinstance(a, (MSet, MSeq, MRange)) or not isinstance(b, MSet if isinstance(a, MSet) else (MSeq, MRange)) or multi[0] != multi[1] and op not in ("subset", "notsubset"):
         return None  # (refused by the operation)
@@ -425,7 +425,7 @@ def together(a, b, op, pos):
     P, Q = _m._points_space(a), _m._points_space(b)
     whole = [getattr(s, "universe", None) for s in (a, b)]  # (E itself, or None)
     whole = [u if isinstance(u, (MCurveFF, _m._ECurveQ)) else None for u in whole]
-    fields = [p and (p.F if isinstance(p, MPointSetQ) else p.E.F) for p in (P, Q)]
+    fields = [p and (p.E.F if isinstance(p, MPointSet) else p.F) for p in (P, Q)]
     if P is None or Q is None:
         s, u = (b, whole[0] or P) if Q is None else (a, whole[1] or Q)
         if not isinstance(s, MRange) and not len(s) and _m._fixed_universe(s) is None and getattr(s, "_wit", None) is None:
@@ -472,10 +472,10 @@ class MPointSetQ:
     def _magma_coerce(self, x):
         """The point with the coordinates x, or 0; Magma's error where that is no point of the curve."""
         E, bad = self.E, MagmaError("Illegal coercion", "'!'", False)
-        if type(x) is int and x == 0:
+        if (type(x) is int or isinstance(x, _m._Fraction)) and x == 0:
             return E(0)
-        if isinstance(x, _m._ECPointQ):
-            if x.curve() == E:
+        if _m._is_rational_point(x):
+            if isinstance(x, _m._ECPointQ) and x.curve() == E:
                 return x
             v = [x[i] for i in range(3)]
         elif isinstance(x, (MSeq, MRange)):
@@ -504,9 +504,90 @@ class MPointSetQ:
             return None
 
     def _magma_contains(self, x):
-        if not isinstance(x, (_m._ECPointQ, MSeq, MRange)):
+        if not isinstance(x, (_m._ECPointQ, MPlanePoint, MSeq, MRange)):
             raise MagmaError("Bad argument types", "'in'")
         return self._map_element(x) is not None
+
+
+class MPlanePoint:
+    """A point (x : y : z) of the projective plane over the rationals (Pt), which a point of a curve becomes beside those of
+    other curves: Magma's knows no curve, so that it isn't added or multiplied."""
+
+    _lazy_magma_type = "Pt"
+    _lazy_ext_type = "Pt[FldRat]"
+    _plane = True
+    _own_intrinsics = {}
+    __slots__ = ("v",)
+
+    def __init__(self, v):
+        self.v = tuple(v)
+
+    def __getitem__(self, i):
+        return self.v[i]
+
+    def _magma_index(self, i):
+        if not _m._int_index(i):
+            raise MagmaError("Bad argument types", "'[]'", True)
+        if not 1 <= i <= 3:
+            raise MagmaError("Index 1 (%d) should be in the range [1 .. 3]" % i, "'[]'", True)
+        return _m._qelt(self.v[i - 1])
+
+    def __repr__(self):
+        return "(%s : %s : %s)" % tuple(map(_m._str, self.v))
+
+    def __eq__(self, other):
+        return _m._is_rational_point(other) and _m._key(self) == _m._key(other)
+
+    def __hash__(self):
+        return hash(_m._key(self))
+
+    def _magma_parent(self):
+        return PLANE
+
+
+class MPlane:
+    """The points of the projective plane over the rationals (SetPt): the universe of points of several curves."""
+
+    _lazy_magma_type = "SetPt"
+    _lazy_ext_type = "SetPt[FldRat]"
+    _collects = _points = True
+    E, F = None, _m._QQ
+
+    def __repr__(self):
+        return ("Set of points of Projective Space of dimension 2 over Rational Field\n"
+                "Variables: $.1, $.2, $.3 with coordinates in Rational Field")
+
+    def _magma_card(self):
+        raise MagmaError("the number of points of the plane is not supported yet", "'#'")
+
+    def __iter__(self):
+        raise MagmaError("listing the points of the plane is not supported yet", "for")
+
+    def _magma_coerce(self, x):
+        if isinstance(x, MPlanePoint):
+            return x
+        if isinstance(x, _m._ECPointQ):
+            return MPlanePoint(x[i] for i in range(3))
+        if isinstance(x, (MSeq, MRange)):
+            raise MagmaError("a point of the plane from its coordinates is not supported yet", "'!'")
+        raise MagmaError("Illegal coercion", "'!'", False)
+
+    def _map_element(self, x):
+        return self._magma_coerce(x) if _m._is_rational_point(x) else None
+
+    def _magma_contains(self, x):
+        if not _m._is_rational_point(x):
+            raise MagmaError("membership of this in the plane is not supported yet", "'in'")
+        return True
+
+
+PLANE = MPlane()
+
+
+def in_plane(s):
+    """The sequence or set s of points, as points of the plane."""
+    items = [x if x is _m._UNDEF else PLANE._magma_coerce(x) for x in (s if isinstance(s, MSeq) or s.kind == "multi" else s.items)]
+    return MSeq(items, PLANE) if isinstance(s, MSeq) else MSet(items, s.kind, PLANE)
 
 
 def _ordered(F):
@@ -973,6 +1054,8 @@ def cInvariants(*args):
 
 
 def _of_point(name, args):
+    if len(args) == 1 and isinstance(args[0], MPlanePoint):
+        raise MagmaError("No appropriate curve found", "'%s'" % name)
     if len(args) == 1 and isinstance(args[0], _m._ECPointQ):
         return args[0].curve()
     if len(args) != 1 or not isinstance(args[0], (MPointFF, MPointSet)):
@@ -1259,6 +1342,10 @@ def WeilPairing(*args):
     return -f / g if n & 1 else f / g
 
 
+def _no_law(name, args):
+    raise _bad_types(name, args, _m._call_pos(name))  # (a point of the plane is in no group)
+
+
 def _entries(P):
     return MSeq([P[0], P[1], P[2]], P.E.F)
 
@@ -1310,5 +1397,8 @@ for _n in ("IsZero", "IsId", "IsIdentity"):
     MPointFF._own_intrinsics[_n] = _one(_n, lambda P: P.xy is None)
 for _n in ("Eltseq", "ElementToSequence"):
     MPointFF._own_intrinsics[_n] = _one(_n, _entries)
+    MPlanePoint._own_intrinsics[_n] = _one(_n, lambda P: MSeq(P.v, _m._QQ))
+for _n in ("Order", "IsZero"):
+    MPlanePoint._own_intrinsics[_n] = lambda *args, _n=_n: _no_law(_n, args)
 MPointFF._own_intrinsics.update({"Order": _one("Order", MPointFF.order), "Log": _log})
 del _n
