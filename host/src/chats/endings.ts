@@ -108,6 +108,8 @@ export class Endings {
   wasCut(turn: string) { return this.last?.turn === turn && !!this.last.cut; }
   /** What `agent`'s next turn begins with ("" if its last wasn't cut off, or it knows). */
   line(agent: string, person: boolean) { const c = this.cuts.get(agent); return c ? cutLine(c, person) : ""; }
+  /** Whether `agent` has yet to hear that this turn of its was cut off, and not by the person: none has done anything since. */
+  goesOn(agent: string, turn: string) { const c = this.cuts.get(agent); return !this.now && c?.turn === turn && c.by !== "person"; }
   /** The conversation's last turn, if it was cut off and none has run since, and who did it: for the person, who can say
    *  that it isn't to go on (chat.interrupt with it). */
   cut(): { turn: string; by: Cut["by"]; why?: Ended["why"] } | null { const l = this.now ? null : this.last; return l?.cut ? { turn: l.turn, by: l.cut.by, ...(l.cut.why ? { why: l.cut.why } : {}) } : null; }
