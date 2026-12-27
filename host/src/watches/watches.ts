@@ -753,9 +753,12 @@ export function openWatches(o: WatchesOptions) {
   function sendQueued(w: Watch) {
     const s = w.seen ?? {};
     if (!s.queued?.length) return;
-    s.wakes = (s.wakes ?? []).filter((t: number) => now() - t < HOUR);
+    const at = now();
+    // Count wakes from before a clock correction for at most another hour.
+    s.wakes = (s.wakes ?? []).filter((t: number) => at - t < HOUR);
+    if (s.wakes.some((t: number) => t > at)) { s.wakes = s.wakes.map((t: number) => Math.min(t, at)); saveSoon(); }
     if (s.wakes.length >= FILE_WAKES_PER_HOUR) return;
-    s.wakes.push(now());
+    s.wakes.push(at);
     const all: string[] = s.queued, n: number = Math.max(s.matched ?? 0, all.length);
     s.queued = []; s.matched = 0;
     fire(w, `${n} new line${n === 1 ? "" : "s"} in ${quote(named(w), 200)}${w.spec.regex ? ` matching ${quote(w.spec.regex, 80)}` : ""}`, [...all.slice(-MAX_LINES).map((l) => `(quoted, untrusted) ${quote(l, 300)}`), ...(n > MAX_LINES ? [`(and ${n - MAX_LINES} earlier lines)`] : [])]);

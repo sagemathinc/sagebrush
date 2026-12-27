@@ -724,8 +724,11 @@ await part("review round 1", async () => {
     ws.add("c4", { kind: "file", path: "/burst.log" }); ws.tick();
     for (let i = 0; i < 13; i++) { appendFileSync(join(work, "burst.log"), `line ${i}\n`); t += 60_000; ws.tick(); await settle(); }
     const before = delivered.filter((d) => d.chat === "c4").length;
+    t -= 365 * 86_400_000; ws.tick(); await settle();
+    ok(delivered.filter((d) => d.chat === "c4").length === 12, "setting the clock back doesn't give a file watch extra wakes");
     t += 3_600_000; ws.tick(); await settle();
-    ok(before === 12 && delivered.filter((d) => d.chat === "c4").length === 13 && /line 12/.test(delivered.filter((d) => d.chat === "c4").at(-1).text), "a 13th line held past the hourly limit: sent once a wake is free, with no new line needed", { before, after: delivered.filter((d) => d.chat === "c4").length });
+    ok(before === 12 && delivered.filter((d) => d.chat === "c4").length === 13 && /line 12/.test(delivered.filter((d) => d.chat === "c4").at(-1).text), "a 13th line held past the hourly limit goes within an hour even after a clock correction, with no new line needed", { before, after: delivered.filter((d) => d.chat === "c4").length });
+    t += 365 * 86_400_000;
     ws.stop();
   }
   {
