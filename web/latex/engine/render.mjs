@@ -643,6 +643,8 @@ class Renderer {
   // (natbib's \citetalias{k}: each key's alias, a group after it, typeset; the last one's index)
   aliases(nodes, i, ctx) { const n = nodes[i]; n.html = []; while (n.html.length < n.as && nodes[i + 1]?.t === "g") { const k = ++i; n.html.push(n.al ? ["", []] : this.captured(() => this.inline(nodes[k].kids, ctx))); } return i; }
   label(key) { if (this.inShort || this.target.none) return; if (!this.labels.has(key)) { this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); this.labelKeys.push(key); } }
+  // (a title made: the label name from here on, and of the labels in it, from the `had`th on, made before it was whole)
+  titled(h, had) { this.labelName = noHt(h); for (const k of this.labelKeys.slice(had)) Object.assign(this.labels.get(k) ?? {}, { name: this.labelName }); }
   refPh(n) { n.names = this.nm; this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
   journal(name, flow, st) {
     const f = JOURNAL_NAMES.has(name) && journalFamily(this.cls);
@@ -1271,8 +1273,8 @@ class Renderer {
     if (!num) this.target = { ...this.target, id, auto: n.cmd === "chapter" ? "chapter" : "section" };
     else if (this.appendix && n.cmd === (this.book ? "chapter" : "section")) this.target.auto = "appendix";
     if (hide) num = "";   // (amsbook's chapter past secnumdepth: counted, not printed)
-    const [sh, title] = this.listed(n.star && !/^(ams(art|proc|book)$|revtex4)/.test(this.cls) ? null : this.cites.toc, this.listLevel(n.cmd), n, ctx);
-    this.labelName = noHt(title);
+    const had = this.labelKeys.length, [sh, title] = this.listed(n.star && !/^(ams(art|proc|book)$|revtex4)/.test(this.cls) ? null : this.cites.toc, this.listLevel(n.cmd), n, ctx);
+    this.titled(title, had);
     // (an unstarred part says "Part" with its numeral, which TeX leaves empty at 0 or less)
     if (n.cmd === "part") flow.block('<h1 class="part" id="' + id + '">' + (!n.star ? '<div class="partnum">' + this.name(n, "part", "Part", " ") + num + "</div>" : "") + title + "</h1>");
     // (KOMA's chapter: its number alone, beside the title, without chapterprefix or an appendix's appendixprefix; so
@@ -1406,8 +1408,8 @@ class Renderer {
       num = fl === "algorithm" ? String(this.ctr[fl]) : this.ctrText(fl);
       this.setTarget(num, id, fl, true);
     }
-    const [sh, h] = this.listed(n.star ? null : this.cites[fl] ?? [], this.listLevel(), n, ctx), text = (n.star && !bare ? "* " : "") + h;
-    if (!bare) { this.labelName = noHt(text); if (!this.inSub) this.floatLine(fl, num, sh ?? text, id); }
+    const had = this.labelKeys.length, [sh, h] = this.listed(n.star ? null : this.cites[fl] ?? [], this.listLevel(), n, ctx), text = (n.star && !bare ? "* " : "") + h;
+    if (!bare) { this.titled(text, had); if (!this.inSub) this.floatLine(fl, num, sh ?? text, id); }
     flow.block('<div class="caption" id="' + id + '">' + (bare ? "" : '<span class="capnum">' + (CAPS[fl] && fl !== "table" ? CAPS[fl] + " " : this.name(n, fl === "table" ? fl : "figure", fl === "table" ? "Table" : "Figure", " ")) + this.numHtml(num) + (docNames?.sep(this) ?? ":") + "</span> ") + text + "</div>");
   }
   // (a line of the list of figures or of tables, drawn where \listoffigures and \listoftables are)
@@ -2584,7 +2586,9 @@ export function* renderSteps(events, intern, opts) {
     const again = function* () { const R2 = new Renderer({ ...opts, last: null }); R2.prior = { labels: R.labels, bib: R.bib, refs: R.refs }; R2.fromPrior = []; chunks = yield* R2.run(events, intern); return R2; }, was = R;
     R = yield* again();
     // (a \tag whose own \ref or \cite was ahead is right in the second run's labels: a third, as LaTeX's)
-    for (const [k, L] of R.labels) if (L.tex !== was.labels.get(k)?.tex) { R = yield* again(); break; }
+    //  (and so is a title a \nameref in math names, one that itself has a reference in math that was ahead)
+    const named = was.mathAhead.some((n) => n.cmd === "nameref");
+    for (const [k, L] of R.labels) if (L.tex !== was.labels.get(k)?.tex || (named && L.name !== was.labels.get(k)?.name)) { R = yield* again(); break; }
   }
   // (hyperref's targets: the first of each name in the page kept, later ones dropped, as a link goes to one place)
   const seen = new Set();
