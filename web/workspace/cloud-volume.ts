@@ -2603,7 +2603,7 @@ export class VolumeSync {
   }
 
   /** The file at `p` in any snapshot, whose folders may not all be there. */
-  private async there(snap: Snapshot, p: string): Promise<Node | undefined> {
+  private async fileAt(snap: Snapshot, p: string): Promise<Node | undefined> {
     for (let dir = "", from = 0; ; ) {
       const to = p.indexOf("/", from), name = p.slice(from, to < 0 ? undefined : to), n = (await this.repo!.list(snap, dir, this.fetch)).find((x) => x.name === name);
       if (to < 0) return n?.type === "file" ? n : undefined;
@@ -2625,7 +2625,7 @@ export class VolumeSync {
         if (!snap) return false;
         line.push(snap);
       }
-      const n = await this.there(line[i], p).catch(noLonger), is = n ? `${n.size} ${n.mtime_ms}` : "";
+      const n = await this.fileAt(line[i], p).catch(noLonger), is = n ? `${n.size} ${n.mtime_ms}` : "";
       if (!is) return false;
       if (is !== last) {
         if (n!.size === bytes.length && (await this.repo!.holds(line[i], p, bytes, this.fetch).catch(noLonger))) return true;
