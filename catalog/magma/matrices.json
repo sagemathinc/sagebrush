@@ -419,15 +419,19 @@
     "name": "CharacteristicPolynomial",
     "kind": "function",
     "signature": "(<MtrxS> X) -> RngUPolElt",
-    "summary": "The characteristic polynomial of a square matrix, in a new polynomial ring.",
+    "summary": "The characteristic polynomial of a square matrix, over the matrix's own ring.",
     "examples": [
       {
         "code": "CharacteristicPolynomial(Matrix(GF(5), 2, 2, [1, 2, 3, 4]));",
         "expected": "$.1^2 + 3\n"
+      },
+      {
+        "code": "P<x> := PolynomialRing(Integers()); CharacteristicPolynomial(Matrix(2, 2, [1, 2, 3, 4]));",
+        "expected": "x^2 - 5*x - 2\n"
       }
     ],
     "differs": [
-      "Matrices over finite fields only: over the integers and the rationals it is refused.",
+      "Matrices over the integers, the rationals and finite fields; over other rings it is refused in words.",
       "Over a finite field, eliminations of more than 2*10^6 entry products (about 125 rows) are refused, as are products and powers past that work."
     ],
     "status": "partial",
@@ -780,6 +784,31 @@
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "MinimalPolynomial",
+    "kind": "function",
+    "signature": "(<MtrxS> X) -> RngUPolElt",
+    "summary": "The monic polynomial of least degree that has the square matrix X as a root.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); MinimalPolynomial(Matrix(3, 3, [2, 0, 0, 0, 2, 0, 0, 0, 2]));",
+        "expected": "x - 2\n"
+      },
+      {
+        "code": "P<x> := PolynomialRing(GF(5)); MinimalPolynomial(Matrix(GF(5), 2, 2, [1, 1, 0, 1]));",
+        "expected": "x^2 + 3*x + 1\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields; over other rings it is refused in words.",
+      "Over an extension field of a finite field, a matrix whose characteristic polynomial is refused is refused here too."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
     "tags": [
       "matrices"
     ]

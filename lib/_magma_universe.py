@@ -764,8 +764,19 @@ def ring_element(x):
     return _num(x) or isinstance(x, (MReal, _MResElt, _MFunRatElt, _sp.Polynomial, _NFElt, _smat.Matrix)) or _is_ff(x)
 
 
+def _fun_constant_over(x):
+    """x, a rational function, has a constant numerator over a denominator that isn't: Magma's error then names no types."""
+    if len(x.v._num._c) == 1 and len(x.v._den._c) > 1:
+        raise MagmaError("Illegal coercion", "'!'", False)
+
+
 def integer_of(x):
     """The number that x is, for Integers()!x."""
+    if isinstance(x, _MFunRatElt):
+        _fun_constant_over(x)
+        c = _m._fun_constant(x)
+        if c is not None:
+            return int(c)
     if isinstance(x, MReal):
         v = real_int(x)
     elif isinstance(x, (MSeq, MRange)) and size(x) == 1 and x[0] is not _UNDEF:
@@ -847,6 +858,10 @@ def rational_of(x):
         if v[1] == 0:
             raise MagmaError("Division by zero\nLHS: FldRat\nRHS: %s" % rhs, "'!'", False)
         return _qelt(_Fraction(v[0], v[1]))
+    if isinstance(x, _MFunRatElt):
+        _fun_constant_over(x)
+        if _m._fun_constant(x) is not None:
+            raise MagmaError("Illegal coercion", "'!'", False)
     v = constant(x)
     if v is None or isinstance(v, (MReal, _MResElt, MSet, MTuple)) or _is_ff(v):
         raise lift_error("FldRat", x)

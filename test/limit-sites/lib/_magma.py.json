@@ -1,5 +1,5 @@
 {
- "lib/_magma.py ::  :: \" MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition\").split()) #0": {
+ "lib/_magma.py ::  :: \" MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition \" #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"

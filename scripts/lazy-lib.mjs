@@ -22,7 +22,8 @@ export function isLazyLib(p) {
 export const LAZY_FAMILIES = {
   // (the packs' Python files, imported by the functions that use them)
   packs: ["_packs/"],
-  "magma-more": ["_magma_coeffpoly.py", "_magma_constructors.py", "_magma_ffmore.py", "_magma_matrix.py", "_magma_mpoly.py", "_magma_series.py"],
+  "magma-more": ["_magma_coeffpoly.py", "_magma_constructors.py", "_magma_ffmore.py", "_magma_matrix.py", "_magma_mpoly.py", "_magma_polyfamilies.py", "_magma_polyparts.py",
+    "_magma_ratfun.py", "_magma_series.py"],
   "magma-universe": ["_magma_universe.py"],
   "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py", "_rill/packed.py"],
   "rill-dplyr": ["_rill/dplyr/", "_rill/tibble.py"],

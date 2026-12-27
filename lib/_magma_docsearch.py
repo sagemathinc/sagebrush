@@ -120,7 +120,7 @@ TABLE = {
     "Binomial": (["integers"], "The binomial coefficient n choose k."),
     "Factorial": (["integers"], "The factorial n! = 1 * 2 * ... * n of a non-negative integer n."),
     "Fibonacci": (["integers"], "The n-th Fibonacci number."),
-    "IsSquare": (["integers", "rationals and reals"], "Whether a number is a square (and a square root)."),
+    "IsSquare": (["integers", "rationals and reals", "polynomials"], "Whether a number, a polynomial or a rational function is a square (and a square root)."),
     "Isqrt": (["integers"], "The integer part of the square root of n."),
     "IsEven": (["integers"], "Whether an integer is even."),
     "IsOdd": (["integers"], "Whether an integer is odd."),
@@ -140,8 +140,8 @@ TABLE = {
     "Ceiling": (["rationals and reals"], "The least integer at least x."),
     "Round": (["rationals and reals"], "The nearest integer to x."),
     "Truncate": (["rationals and reals"], "The integer part of x, rounded toward zero."),
-    "Numerator": (["rationals and reals"], "The numerator of a rational number."),
-    "Denominator": (["rationals and reals"], "The denominator of a rational number."),
+    "Numerator": (["rationals and reals", "polynomials", "function fields"], "The numerator of a rational number or a rational function."),
+    "Denominator": (["rationals and reals", "polynomials", "function fields"], "The denominator of a rational number or a rational function."),
     "Sqrt": (["rationals and reals"], "The square root of a real number."),
     "Exp": (["rationals and reals", "power and Laurent series"], "The exponential of a real number or of a truncated series with positive valuation."),
     "Log": (["rationals and reals"], "The natural logarithm, or the logarithm to a given base."),
@@ -183,15 +183,43 @@ TABLE = {
     "Polynomial": (["polynomials"], "A univariate polynomial from its coefficients, constant term first."),
     "PolynomialRing": (["polynomials"], "A polynomial ring in one variable or in n variables with lexicographic order."),
     "TotalDegree": (["polynomials"], "The largest total degree of a term in the multivariate polynomial f."),
-    "Terms": (["polynomials"], "The nonzero terms of f in descending lexicographic order."),
-    "Monomials": (["polynomials"], "The monomials of f in descending lexicographic order, each with coefficient one."),
+    "Terms": (["polynomials"], "The nonzero terms of f: in several variables in descending lexicographic order, in one variable from the constant one up."),
+    "Monomials": (["polynomials"], "The monomials of f in descending lexicographic order, each with coefficient one; in one variable all powers up to the degree."),
+    "LeadingMonomial": (["polynomials"], "The first monomial of a nonzero polynomial in several variables, with coefficient one."),
+    "Content": (["polynomials"], "The greatest common divisor of the coefficients over the integers; over a field 1, and 0 for the zero polynomial."),
+    "PrimitivePart": (["polynomials"], "The polynomial divided by its content; over a field the polynomial itself."),
+    "ContentAndPrimitivePart": (["polynomials"], "The content of a polynomial and the polynomial divided by it."),
+    "Contpp": (["polynomials"], "The same as ContentAndPrimitivePart."),
+    "HasRoot": (["polynomials"], "Whether the polynomial f has a root in R (without R, in its coefficient ring), and one if so: over the integers and the rationals the least."),
+    "IsMonic": (["polynomials"], "Whether the leading coefficient of a polynomial in one variable is 1."),
+    "Reductum": (["polynomials"], "The polynomial without its leading term."),
+    "TrailingTerm": (["polynomials"], "The last term of a polynomial that isn't 0, the one of least degree in one variable."),
+    "TrailingCoefficient": (["polynomials"], "The coefficient of the last term."),
+    "Exponents": (["polynomials"], "In one variable the exponents from the lowest one with a nonzero coefficient to the degree; the exponents of a term in several variables."),
+    "Support": (["polynomials"], "In one variable the exponents with a nonzero coefficient; for a term in several variables the numbers of the variables in it."),
+    "SquarefreePart": (["polynomials"], "The product of the different irreducible factors of f; f itself if it has no factor twice."),
+    "IsDivisibleBy": (["polynomials"], "Whether b divides a in their ring, and the quotient if so."),
+    "Interpolation": (["polynomials"], "The polynomial of degree less than #I with the value V[i] at I[i], over the rationals or a finite field."),
+    "ChebyshevT": (["polynomials"], "The Chebyshev polynomial of the first kind of degree n, with the value cos(n*t) at cos(t)."),
+    "ChebyshevFirst": (["polynomials"], "The same as ChebyshevT."),
+    "ChebyshevU": (["polynomials"], "The Chebyshev polynomial of the second kind of degree n - 1, with the value sin(n*t)/sin(t) at cos(t)."),
+    "ChebyshevSecond": (["polynomials"], "The same as ChebyshevU."),
+    "HermitePolynomial": (["polynomials"], "The Hermite polynomial of degree n, orthogonal for exp(-x^2), with leading coefficient 2^n."),
+    "LegendrePolynomial": (["polynomials"], "The Legendre polynomial of degree n, with the value 1 at 1."),
+    "BernoulliPolynomial": (["polynomials"], "The Bernoulli polynomial of degree n."),
+    "CyclotomicPolynomial": (["polynomials"], "The polynomial whose roots are the primitive n-th roots of unity."),
+    "SwinnertonDyerPolynomial": (["polynomials"], "The minimal polynomial of the sum of the square roots of the first n primes."),
+    "LaguerrePolynomial": (["polynomials"], "The Laguerre polynomial of degree n with parameter a, 0 if it is left out."),
+    "GegenbauerPolynomial": (["polynomials"], "The Gegenbauer (ultraspherical) polynomial of degree n with parameter a."),
+    "DicksonFirst": (["polynomials"], "The Dickson polynomial of the first kind of degree n, with the value u^n + (a/u)^n at u + a/u."),
+    "DicksonSecond": (["polynomials"], "The Dickson polynomial of the second kind of degree n, with parameter a."),
     "LeadingTerm": (["polynomials"], "The first term of a nonzero multivariate polynomial in lexicographic order, including its coefficient."),
     "GroebnerBasis": (["polynomials"], "The reduced lexicographic Gröbner basis of the polynomial ideal I."),
     "Degree": (["polynomials", "finite fields"], "The degree of a polynomial (total degree in several variables) or field. Degree(E, k) gives the degree over the subfield k."),
     "Coefficients": (["polynomials"], "The coefficients in ascending degree for one variable, or nonzero coefficients in descending lexicographic order for several variables."),
     "Coefficient": (["polynomials", "power and Laurent series"], "The coefficient of x^i in a polynomial or series."),
     "LeadingCoefficient": (["polynomials"], "The coefficient of the highest power."),
-    "Evaluate": (["polynomials"], "A polynomial's value at a point."),
+    "Evaluate": (["polynomials", "function fields"], "The value of a polynomial or a rational function at a point; in several variables also Evaluate(f, v, x), with x put for the variable v."),
     "Derivative": (["polynomials"], "The derivative of a polynomial, or its partial derivative with respect to a generator."),
     "Integral": (["polynomials"], "The integral of a polynomial over the rationals, with constant term 0."),
     "Normalize": (["polynomials"], "A polynomial over the rationals divided by its leading coefficient (monic)."),
@@ -272,7 +300,7 @@ TABLE = {
     "RamificationIndex": (["number fields"], "How many times a prime ideal divides the rational prime below it."),
     "Norm": (["number fields", "finite fields"], "The norm of an element of a number field, or of a finite field (optionally over a subfield)."),
     "Trace": (["number fields", "matrices"], "The trace of an element or of a square matrix, by the type of its argument."),
-    "MinimalPolynomial": (["number fields", "finite fields"], "The minimal polynomial of an algebraic number, or of a finite field element (optionally over a subfield)."),
+    "MinimalPolynomial": (["number fields", "finite fields", "matrices"], "The minimal polynomial of an algebraic number, of a finite field element (optionally over a subfield), or of a square matrix."),
     # matrices
     "Matrix": (["matrices"], "A matrix from rows or from a size and entries."),
     "HermiteForm": (["matrices"], "The Hermite normal form of an integer matrix."),
@@ -925,6 +953,95 @@ y^5 + 1""",
     x*y^2,
     1
 ]""",
+    "LeadingMonomial": """\
+> P<x,y> := PolynomialRing(Rationals(), 2); LeadingMonomial(3*x*y^2 - 5*x);
+x*y^2""",
+    "Content": """\
+> P<x> := PolynomialRing(Integers()); Content(6*x^2 - 9*x + 3);
+3""",
+    "PrimitivePart": """\
+> P<x> := PolynomialRing(Integers()); PrimitivePart(-6*x^2 + 9*x - 3);
+-2*x^2 + 3*x - 1""",
+    "ContentAndPrimitivePart": """\
+> P<x> := PolynomialRing(Integers()); ContentAndPrimitivePart(6*x^2 - 9*x + 3);
+3 2*x^2 - 3*x + 1""",
+    "Contpp": """\
+> P<x> := PolynomialRing(Integers()); Contpp(10*x - 4);
+2 5*x - 2""",
+    "HasRoot": """\
+> P<x> := PolynomialRing(Rationals()); HasRoot(x^2 - 1/4); HasRoot(x^2 + 1);
+true -1/2
+false""",
+    "IsMonic": """\
+> P<x> := PolynomialRing(Integers()); IsMonic(x^2 - 3), IsMonic(2*x);
+true false""",
+    "Reductum": """\
+> P<x> := PolynomialRing(Integers()); Reductum(3*x^4 - x + 5);
+-x + 5""",
+    "TrailingTerm": """\
+> P<x> := PolynomialRing(Integers()); TrailingTerm(3*x^4 - 2*x);
+-2*x""",
+    "TrailingCoefficient": """\
+> P<x> := PolynomialRing(Integers()); TrailingCoefficient(3*x^4 - 2*x);
+-2""",
+    "Exponents": """\
+> P<x> := PolynomialRing(Integers()); Exponents(x^5 + 2*x^3);
+[ 3 .. 5 ]""",
+    "Support": """\
+> P<x> := PolynomialRing(Integers()); Support(x^5 + 2*x^3);
+[ 3, 5 ]""",
+    "SquarefreePart": """\
+> P<x> := PolynomialRing(Integers()); SquarefreePart((x - 1)^3*(2*x + 1)^2); SquarefreePart(4*x^2 - 4);
+2*x^2 - x - 1
+4*x^2 - 4""",
+    "IsDivisibleBy": """\
+> P<x> := PolynomialRing(Integers()); IsDivisibleBy(x^3 - 1, x - 1); IsDivisibleBy(x^2 + 1, x - 1);
+true x^2 + x + 1
+false""",
+    "Interpolation": """\
+> P<x> := PolynomialRing(Rationals()); Interpolation([Rationals() | 1, 2, 3], [Rationals() | 1, 4, 9]);
+x^2""",
+    "ChebyshevT": """\
+> P<x> := PolynomialRing(Integers()); ChebyshevT(5);
+16*x^5 - 20*x^3 + 5*x""",
+    "ChebyshevFirst": """\
+> P<x> := PolynomialRing(Integers()); ChebyshevFirst(3);
+4*x^3 - 3*x""",
+    "ChebyshevU": """\
+> P<x> := PolynomialRing(Integers()); ChebyshevU(5);
+16*x^4 - 12*x^2 + 1""",
+    "ChebyshevSecond": """\
+> P<x> := PolynomialRing(Integers()); ChebyshevSecond(3);
+4*x^2 - 1""",
+    "HermitePolynomial": """\
+> P<x> := PolynomialRing(Integers()); HermitePolynomial(4);
+16*x^4 - 48*x^2 + 12""",
+    "LegendrePolynomial": """\
+> P<x> := PolynomialRing(Rationals()); LegendrePolynomial(4);
+35/8*x^4 - 15/4*x^2 + 3/8""",
+    "BernoulliPolynomial": """\
+> P<x> := PolynomialRing(Rationals()); BernoulliPolynomial(4);
+x^4 - 2*x^3 + x^2 - 1/30""",
+    "CyclotomicPolynomial": """\
+> P<x> := PolynomialRing(Integers()); CyclotomicPolynomial(12);
+x^4 - x^2 + 1""",
+    "SwinnertonDyerPolynomial": """\
+> P<x> := PolynomialRing(Integers()); SwinnertonDyerPolynomial(3);
+x^8 - 40*x^6 + 352*x^4 - 960*x^2 + 576""",
+    "LaguerrePolynomial": """\
+> P<x> := PolynomialRing(Rationals()); LaguerrePolynomial(3); LaguerrePolynomial(2, 1/2);
+-1/6*x^3 + 3/2*x^2 - 3*x + 1
+1/2*x^2 - 5/2*x + 15/8""",
+    "GegenbauerPolynomial": """\
+> P<x> := PolynomialRing(Rationals()); GegenbauerPolynomial(3, 1/2); GegenbauerPolynomial(2, 3);
+5/2*x^3 - 3/2*x
+24*x^2 - 3""",
+    "DicksonFirst": """\
+> P<x> := PolynomialRing(Integers()); DicksonFirst(4, 3);
+x^4 - 12*x^2 + 18""",
+    "DicksonSecond": """\
+> P<x> := PolynomialRing(Integers()); DicksonSecond(4, 3);
+x^4 - 9*x^2 + 9""",
     "LeadingTerm": """\
 > P<x,y> := PolynomialRing(Rationals(), 2);
 > f := x^2*y + 3*x*y^2 - 1;
