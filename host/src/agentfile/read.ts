@@ -11,8 +11,8 @@ import { endOf } from "../xchat/xchat.ts";
 import { asSeen, checkManifest, type Event, eventOf, FILE_REF, known, LIMITS, line, type Manifest, Settle } from "./format.ts";
 
 const dec = new TextDecoder();
-export type Opened = { zip: ZipArchive; manifest: Manifest; bytes: number };
-export async function openFile(path: string): Promise<Opened> {
+export type Opened = { zip: ZipArchive; digest: string; manifest: Manifest; bytes: number };
+export async function openFile(path: string, expected?: string): Promise<Opened> {
   const st = statSync(path);
   if (!st.isFile()) throw new Error("that isn't a file");
   if (st.size > LIMITS.file) throw new Error(`the file is ${Math.round(st.size / 1e6)} MB: at most ${LIMITS.file / 1e6} MB can be read`);
@@ -21,11 +21,14 @@ export async function openFile(path: string): Promise<Opened> {
   let zip: ZipArchive;
   try { zip = open(bytes, { accept: known, caps: { entries: LIMITS.entries, perEntry: (n) => (n === "manifest.json" ? LIMITS.manifest : LIMITS.one), total: LIMITS.unpacked }, required: ["manifest.json", "log.jsonl"] }); }
   catch (e) { throw new Error(e instanceof ZipError ? `it can't be read as an agent's file: ${e.message}` : (e as Error).message); }
-  let x: unknown;
-  try { x = JSON.parse(dec.decode(await zip.read("manifest.json"))); } catch { throw new Error("its manifest can't be read"); }
+  // Each worker reopens the path. The manifest describes the agent and identifies every member by its digest.
+  let x: unknown, text: string;
+  try { text = dec.decode(await zip.read("manifest.json")); x = JSON.parse(text); } catch { throw new Error("its manifest can't be read"); }
+  const digest = createHash("sha256").update(text).digest("hex");
+  if (expected !== undefined && digest !== expected) throw new Error("the agent's file changed while it was being read: start again");
   const manifest = checkManifest(x), names = zip.entries.map((e) => e.name).filter((n) => n !== "manifest.json"), lacks = Object.keys(manifest.files).filter((n) => !zip.has(n)), odd = names.filter((n) => !Object.hasOwn(manifest.files, n));
   if (lacks.length || odd.length) throw new Error(`it isn't whole: ${lacks.length ? `${JSON.stringify(line(lacks[0], 80))} is missing` : `${JSON.stringify(line(odd[0], 80))} isn't one its manifest names`}`);
-  return { zip, manifest, bytes: zip.entries.reduce((n, e) => n + e.size, 0) };
+  return { zip, digest, manifest, bytes: zip.entries.reduce((n, e) => n + e.size, 0) };
 }
 async function member(o: Opened, name: string): Promise<Uint8Array> {
   const b = await o.zip.read(name).catch((e) => { throw new Error(`${JSON.stringify(line(name, 80))} in it can't be read: ${e.message}`); }), want = o.manifest.files[name];
@@ -48,7 +51,7 @@ async function events(o: Opened, now: number): Promise<{ all: Event[]; dropped: 
   return { all, dropped: n - all.length };
 }
 
-export type Look = { manifest: Manifest; bytes: number; messages: number; first: string; last: string; /** its context: how many messages, and whether it starts at a summary */ context: { messages: number; compacted: boolean } | null };
+export type Look = { digest: string; manifest: Manifest; bytes: number; messages: number; first: string; last: string; /** its context: how many messages, and whether it starts at a summary */ context: { messages: number; compacted: boolean } | null };
 export async function look(o: Opened, now = Date.now()): Promise<Look> {
   // (every part of it, also those only for people)
   for (const n of Object.keys(o.manifest.files)) await member(o, n);
@@ -56,7 +59,7 @@ export async function look(o: Opened, now = Date.now()): Promise<Look> {
   const { events: log, unsent } = asSeen((await events(o, now)).all);
   for (const e of log) if (e.method === "chat.message") { messages++; if (e.params.author === "person" && !unsent.has(e.params.id as string)) { last = line(String(e.params.text).replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => `(a picture${alt ? `: ${alt}` : ""})`), 160); first ||= last; } }
   const c = `context/${o.manifest.agent.program}.jsonl`, x = o.zip.has(c) ? contextOf(o.manifest.agent.program, await lines(o, c), { id: "x", cwd: "/", now }) : null;
-  return { manifest: o.manifest, bytes: o.bytes, messages, first, last, context: x && { messages: x.messages, compacted: x.compacted } };
+  return { digest: o.digest, manifest: o.manifest, bytes: o.bytes, messages, first, last, context: x && { messages: x.messages, compacted: x.compacted } };
 }
 
 const pad = (n: number) => String(n).padStart(12, "0"), CHUNK = 500;

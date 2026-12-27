@@ -15,7 +15,7 @@ import { type Import, sourceOf, type Taken } from "./take.ts";
 import { inWorker } from "./worker.ts";
 
 /** What the person says of a file: whose it is, and how its agent goes on. */
-export type How = { mine: boolean; moved?: boolean; asMine?: boolean; name?: string; again?: boolean };
+export type How = { expected?: string; mine: boolean; moved?: boolean; asMine?: boolean; name?: string; again?: boolean };
 export type Here = { title: string; handle?: string; at: number };
 export type Seen = Look & { here: Here[] };
 export type TakenIn = Taken & { messages: number; files: number; dropped: number };
@@ -32,7 +32,7 @@ export function openAgentFiles(o: {
   /** the folder with the files attached to the chats here, and the values never to be in a file */
   attachments: string; known: () => string[]; log: (s: string) => void;
 }) {
-  const root = join(o.dir, "incoming"), held = new Map<string, { path: string; up: boolean; timer?: ReturnType<typeof setTimeout> }>();
+  const root = join(o.dir, "incoming"), held = new Map<string, { path: string; up: boolean; preview?: string; timer?: ReturnType<typeof setTimeout> }>();
   const drop = (id: string) => { const h = held.get(id); if (!h) return; clearTimeout(h.timer); held.delete(id); for (const p of [h.path, `${h.path}.part`]) rmSync(p, { force: true }); };
   const keep = (id: string) => { const h = held.get(id)!; clearTimeout(h.timer); h.timer = setTimeout(() => drop(id), HOUR); h.timer.unref?.(); };
   const place = (kind: "up" | "out") => {
@@ -61,13 +61,13 @@ export function openAgentFiles(o: {
     o.log(`[export] ${chat}: ${made!.messages} messages, ${made!.files} files${w.other ? ", for someone else" : ""}`);
     return made!;
   }
-  async function look(path: string): Promise<Seen> { const l = (await inWorker({ look: path })).look!; return { ...l, here: o.imports.here(sourceOf(l.manifest)) }; }
+  async function look(path: string, expected?: string): Promise<Seen> { const l = (await inWorker({ look: path, expected })).look!; return { ...l, here: o.imports.here(sourceOf(l.manifest)) }; }
   async function take(path: string, how: How): Promise<TakenIn> {
-    const l = await look(path), m = l.manifest, a = m.agent;
+    const l = await look(path, how.expected), m = l.manifest, a = m.agent;
     room(l.bytes * 2);
     const p = o.imports.begin({ program: a.program, title: a.title, name: a.name ?? "", ...(how.name ? { handle: how.name } : {}), moved: !!how.moved, theirs: !how.mine, asMine: !!how.asMine, source: sourceOf(m), again: !!how.again, model: a.model, effort: a.effort, from: placeOf(m.from), made: m.made, kind: m.from.kind });
     try {
-      const u = (await inWorker({ unpack: path, place: p, known: o.known() })).unpacked!;
+      const u = (await inWorker({ unpack: path, expected: l.digest, place: p, known: o.known() })).unpacked!;
       return { ...(await o.imports.finish(p.conversation, u)), messages: u.messages, files: u.files, dropped: u.dropped };
     } catch (e) { o.imports.cancel(p.conversation); throw e; }
   }
@@ -94,8 +94,13 @@ export function openAgentFiles(o: {
         return { id: h.id, size: size + data.length };
       } catch (e) { if (id === null) drop(h.id); throw e; } finally { closeSync(fd); }
     },
-    lookAt: (id: string) => look(at(id, true)),
-    async takeIn(id: string, how: How) { const t = await take(at(id, true), how); drop(id); return t; },
+    async lookAt(id: string) {
+      const path = at(id, true), h = held.get(id)!;
+      const { digest, ...seen } = await look(path, h.preview);
+      h.preview = digest;
+      return seen;
+    },
+    async takeIn(id: string, how: How) { const t = await take(at(id, true), { ...how, expected: held.get(id)?.preview }); drop(id); return t; },
     format: FORMAT_VERSION,
   };
 }

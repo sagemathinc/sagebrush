@@ -126,6 +126,29 @@ try {
     ok(refused && readFileSync(path, "utf8") === "other window" && !existsSync(path + ".part"), "an export leaves a new file at its destination untouched and removes its temporary copy");
   }
 
+  // A sync client replaces the source after inspection and before the import worker opens it.
+  {
+    const original = craft("Original", good), replacement = craft("Replacement", [msg("p3", "A different conversation")]);
+    const { openAgentFiles } = await import("../src/agentfile/files.ts");
+    const { openImport } = await import("../src/agentfile/take.ts");
+    const scratch = tempHome("sb-replaced-"), opts = { dir: scratch, work, attachments: join(scratch, "Attachments"), chats: H.chats, messages: H.messages, host: "attic", log: () => {} };
+    const imports = openImport(opts), begin = imports.begin;
+    imports.begin = (a) => { const place = begin(a); cpSync(replacement, original); return place; };
+    const files = openAgentFiles({ ...opts, imports, known: () => [] });
+    let reason = "";
+    try { await files.take(original, { mine: true }); } catch (e) { reason = e.message; }
+    ok(/changed|replaced/.test(reason) && !newest("Original") && !newest("Replacement") && !list(join(scratch, "incoming")).length, "a file changed after inspection never imports one chat under another's title", [reason, newest("Original")]);
+
+    imports.begin = begin;
+    const uploaded = files.put(null, 0, readFileSync(craft("Preview", good)));
+    await files.lookAt(uploaded.id);
+    cpSync(replacement, join(scratch, "incoming", `up-${uploaded.id}.sbagent`));
+    reason = "";
+    try { await files.takeIn(uploaded.id, { mine: true }); } catch (e) { reason = e.message; }
+    files.drop(uploaded.id);
+    ok(/changed|replaced/.test(reason) && !newest("Replacement"), "an upload replaced after the preview asks for a fresh start", reason);
+  }
+
   // ================= a host that stops in the middle
   const src = craft("Crash", [msg("p1", "See ![](agentfile:files/a.png)"), ...answer("t1", ["p1"], "Yes, I SAW IT")], { name: "wombat", parts: { "files/a.png": "PNG" } });
   const shot = (to) => cpSync(home, to, { recursive: true, filter: (p) => p !== to && !lstatSync(p).isSocket() }), homes = [tempHome("sbaf1-"), tempHome("sbaf2-")], adopt = H.chats.adopt;
