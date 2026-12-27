@@ -156,10 +156,13 @@ try {
   ok(has(l, "one", "from c", "back again"), "deleted and put back: its history is there, and goes on", l);
 
   // ---- no room for them in the drive: the files go all the same
-  await a.ev(`(() => { const d = mf.versions.drive, plan = d.plan, was = window.fetch; let had = false;
-    d.plan = async (...x) => { const l = await plan.apply(d, x); had = l.length > 0; return l; };
-    window.fetch = async (u, o) => { if (had && /commit$/.test(String(u?.url ?? u))) { had = false; window.refused = (window.refused ?? 0) + 1; return new Response(JSON.stringify({ error: "over your storage limit" }), { status: 413, headers: { "content-type": "application/json" } }); } return was(u, o); };
-    window.room = () => { delete d.plan; window.fetch = was; return true; }; return true; })()`);
+  // (each commit with some of them in it is refused, by its snapshot: a push of files and one of the versions' own may be under
+  //  way at once)
+  await a.ev(`(async () => { const repos = [await mf.versions.drive.repo, m.whole(mf.sync.repo)].filter((x, i, l) => x && l.indexOf(x) === i), had = repos.map((x) => x.edit), full = new Set(), was = window.fetch;
+    repos.forEach((x, i) => { x.edit = async (base, changes, ...o) => { const l = await had[i].call(x, base, changes, ...o); if (changes.some((c) => c.path.startsWith(".sagebrush/history/"))) full.add(l.snapshot); return l; }; });
+    window.refused = 0;
+    window.fetch = async (u, o) => { if (/commit$/.test(String(u?.url ?? u)) && full.has(JSON.parse(o.body).snapshot)) { window.refused++; return new Response(JSON.stringify({ error: "over your storage limit" }), { status: 413, headers: { "content-type": "application/json" } }); } return was(u, o); };
+    window.room = () => { repos.forEach((x, i) => { x.edit = had[i]; }); window.fetch = was; return true; }; return repos.length; })()`);
   await a.ev(`edit("/texts/full.md", "no room")`);
   for (let i = 0; i < 4; i++) await a.ev(`mf.flush(3000)`);
   await pull(c);
