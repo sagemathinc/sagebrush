@@ -35,6 +35,7 @@ import { locations, onLocations, registerLocation, type FileLocation, type Locat
 import { CLOUD_PLACE } from "../../workspace/address";
 import { browserLocation } from "../../workspace/location-browser";
 import { openVersions } from "./host-versions";
+import { downloadAll } from "./download-all";
 import { agoWords } from "../../workspace/copied";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { openGallery } from "../../examples/open";
@@ -738,9 +739,13 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     // (a folder of one of the person's hosts: a shell there, page/host-term.ts)
     terminalIn: (place) => place.startsWith("machine:"),
     terminal: (a) => openShellIn(a.place, a.path),
-    // (a host, or a folder of one while none is saved: its saving in Cloud, page/host-drive.ts; a file in the saved
-    //  folder: as it was before, page/host-versions.ts)
+    // (this browser's files: all of them as one .zip, page/download-all.ts; a host, or a folder of one while none is
+    //  saved: its saving in Cloud, page/host-drive.ts; a file in the saved folder: as it was before, page/host-versions.ts)
     acts: (a, kind) => {
+      if (a.place === "browser") return kind !== "place" ? [] : [{ label: "Download everything…", ext: ".zip", run: () => downloadAll(ws, async () => {
+        const open = [...hosts.entries()].flatMap(([key, h]) => { const f = fileOfHost(key); return f?.place === "browser" && f.path ? [{ h, path: f.path }] : []; });
+        return (await Promise.all(open.map(async ({ h, path }) => { try { await h.flush?.(); return h.unsaved?.() ? path : ""; } catch { return path; } }))).filter(Boolean);
+      }) }];
       const id = a.place.startsWith("machine:") ? a.place.slice("machine:".length) : "", rec = id && hostRecords().find((r) => r.id === id);
       if (rec && kind === "file") { const abs = driveHas(id, a.path); return abs ? [{ label: "Earlier versions…", run: () => openVersions(id, abs) }] : []; }
       if (!rec || !driveHere(id) || (kind === "folder" && (driveOn(id) || locations().some((l) => l.id === a.place && l.status() !== "online")))) return [];

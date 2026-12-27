@@ -62,7 +62,7 @@ export interface TreeHooks {
   terminal?(a: TreeAddr): void;
   terminalIn?(place: string): boolean;
   /** more to do with a place (its top), a folder or a file, in its menu */
-  acts?(a: TreeAddr, kind: "place" | "folder" | "file"): { label: string; run: () => void }[];
+  acts?(a: TreeAddr, kind: "place" | "folder" | "file"): { label: string; run: () => void; ext?: string }[];
   examples?(): void;
   /** New is near (its menu opened): what it opens with, loaded now */
   warm?(): void;
@@ -1738,7 +1738,7 @@ export function createFiles(hooks: TreeHooks) {
       ...(dir3d ? [["3D view", () => v3!(addrOf(r), "folder"), "", false, "", "This folder's files and notebooks as a space in 3D, to walk or fly through"] as Item, null] : []),
       ...newItems(r),
       ...((r.kind === "dir" || r.kind === "place") && !!r.path && !r.off && hooks.terminalIn?.(r.place) ? [["Terminal here", () => hooks.terminal!(addrOf(r)), "", false, "", "A shell on that computer, in this folder"] as Item] : []),
-      ...((r.kind === "dir" || r.kind === "place") && !!r.path ? (hooks.acts?.(addrOf(r), r.kind === "place" ? "place" : "folder") ?? []).map((a) => [a.label, a.run] as Item) : []),
+      ...((r.kind === "dir" || r.kind === "place") && !!r.path ? (hooks.acts?.(addrOf(r), r.kind === "place" ? "place" : "folder") ?? []).map((a) => [a.label, a.run, "", false, a.ext ?? ""] as Item) : []),
       null,
       ...(isItem ? [["Cut", () => setClip(true, sel), `${mod}X`, ro] as Item, ["Copy", () => setClip(false, sel), `${mod}C`] as Item] : []),
       ["Paste", () => void paste(r), `${mod}V`, !clip || ro],
