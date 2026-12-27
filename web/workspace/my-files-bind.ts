@@ -99,3 +99,26 @@ export function updateMyFiles(w: Pick<Workspace, "ws">, f: (cur: MyFilesBinding 
     tx.onerror = tx.onabort = () => no(tx.error);
   });
 }
+
+/** "myfiles-past:<vid>": other accounts' turns in this browser (signed-in.ts) that ended before all of this copy's changes
+ *  were in `vid`: kept with the copy itself, so it says nothing about another copy in the same browser. */
+const PAST = "myfiles-past:";
+export function readPast(w: Pick<Workspace, "ws">, vid: string): Promise<string[]> {
+  return new Promise((ok, no) => {
+    const r = w.ws.transaction("meta", "readonly").objectStore("meta").get(PAST + vid);
+    r.onsuccess = () => ok(strings(r.result) ? r.result : []);
+    r.onerror = () => no(r.error);
+  });
+}
+/** The note as `next` makes it of what it was; as it was, nothing is written. */
+export function notePast(w: Pick<Workspace, "ws">, vid: string, next: (was: string[]) => string[]): Promise<void> {
+  return new Promise((ok, no) => {
+    const tx = w.ws.transaction("meta", "readwrite"), st = tx.objectStore("meta"), r = st.get(PAST + vid);
+    r.onsuccess = () => {
+      const was = strings(r.result) ? r.result : [], now = next(was);
+      if (now.length !== was.length || now.some((x) => !was.includes(x))) st.put(now, PAST + vid);
+    };
+    tx.oncomplete = () => ok();
+    tx.onerror = tx.onabort = () => no(tx.error);
+  });
+}

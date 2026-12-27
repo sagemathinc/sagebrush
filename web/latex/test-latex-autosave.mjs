@@ -502,6 +502,36 @@ for (const large of [false, true]) {
   }
 }
 
+// ---- another account signed in since the file was opened (shut): no draft of what is typed then, small or large, and the
+// one from before stays as it is, also as the page's bar settles and the editor closes
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  e.type("own");
+  e.page.io.shut = () => "another account";
+  const write = e.page.io.write;
+  e.page.io.write = async () => { throw new Error("another account"); };
+  e.type("others'");
+  const now = { draft: e.draft()?.text, st: e.saver.state, timers: t.q.length };
+  e.saver.settled(); d.putAsync = Promise.resolve(); e.type("others', large"); await settle();
+  const closed = await e.saver.dispose();
+  check("shut: nothing typed then is a draft, it says why, and the one from before stays", now.draft === "own" && now.st.k === "failed" && now.st.why === "another account" && e.draft()?.text === "own" && closed === false, { now, after: e.draft()?.text, closed });
+  // (the next page of the files' own account)
+  d.putAsync = null; e.page.io.write = write; delete e.page.io.shut;
+  const n = editor(f, d, t); await n.saver.recover(f.text); t.fire(); await settle();
+  check("shut: ...which the next page recovers and writes", f.text === "own", f.text);
+}
+
+// ---- the same as drafts are recovered: one, several, or one as the file has it: all of them stay, and no version is made
+{
+  for (const texts of [["one"], ["one", "two"], ["start"]]) {
+    const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
+    texts.forEach((text, i) => { const x = editor(f, d, t); x.type(text); x.saver.disposed = true; });
+    const n = d.m.size, e = editor(f, d, t); e.page.io.shut = () => "another account";
+    const r = await e.saver.recover(f.text); await settle();
+    check(`shut: ${texts.length} draft${texts.length > 1 ? "s" : ""} (${texts}) not recovered, kept as they are`, r.recovered === 0 && r.kept === 0 && d.m.size === n && f.versions.length === 0 && e.text === f.text, { r, v: f.versions, n: d.m.size, was: n });
+  }
+}
+
 const failed = results.filter(([, ok]) => !ok);
 console.log(`${results.length - failed.length}/${results.length} autosave checks passed`);
 if (failed.length) process.exit(1);

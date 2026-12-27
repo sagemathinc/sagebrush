@@ -36,8 +36,8 @@ import { DriveHistory, type Deleted, type Version } from "./cloud-history";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
 import { myFilesFiles, identOf, DRIVE_FOLDER, NOT_OURS, type Copy } from "./my-files-ws";
-import { readMyFiles, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
-import { accountStill, awayFrom, forgetAway, setFilesBound, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
+import { notePast, readMyFiles, readPast, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
+import { accountStill, awayFrom, awayPast, setFilesBound, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
 import { WS_DB } from "./db";
 import { TRASH, freePath, kindOf, nameOf as fileName, parentOf, splitExt, within } from "./paths";
 import { gatherPresence } from "../shell/presence";
@@ -299,6 +299,8 @@ export class MyFiles {
   private countAgain = false;
   /** when the sync now running started */
   private askedAt = 0;
+  /** what pastNow noted last, and for which volume */
+  private past = "";
   /** when a sync last ended well, and the volume's generation then */
   private lookedAt = 0;
   private at = 0;
@@ -543,6 +545,12 @@ export class MyFiles {
     const { ws } = this.h;
     for (const e of await this.everything()) if (e.kind === "file" && !e.fid) await ws.locked(() => ws.migrateOne(e));
   }
+  /** Everything changed here before `before` is in Cloud: what other accounts' turns that ended by then changed has been seen
+   *  to. (Not written, they count on: only more is held back.) */
+  private pastNow(before: number) {
+    const { ws } = this.h, vid = this.sync?.vid, past = awayPast(this.me, before).join("\n"), noted = `${vid}\n${past}`;
+    if (vid && past && noted !== this.past) void notePast(ws, vid, (was) => awayPast(this.me, before, was)).then(() => { this.past = noted; }, () => {});
+  }
   /** Every entry here, Trash's too. */
   private async everything(): Promise<Entry[]> {
     const { ws } = this.h;
@@ -749,7 +757,7 @@ export class MyFiles {
   // ---- the sync, this tab's or another's
   private volume(vid: string, repo: Repo | null): { sync: VolumeSync; files: Copy } {
     const { ws } = this.h;
-    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: async (e) => { await this.versions?.pulled(e); await this.adopt(e); }, away: (at) => awayFrom(this.me, at), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
+    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: async (e) => { await this.versions?.pulled(e); await this.adopt(e); }, away: async (at) => awayFrom(this.me, at) && awayFrom(this.me, at, await readPast(ws, vid)), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
     // (what a pull wrote here was read from Cloud)
     const write = files.write;
     files.write = async (path, bytes, ...how) => {
@@ -1024,7 +1032,7 @@ export class MyFiles {
         this.set({ state: "saved", message: undefined, quota: undefined, unread: said(s.unread), nameTaken: apartFrom(said(s.name_taken), s.too_long), tooLong: s.too_long });
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
         // (once the past versions that aren't its own are noted as such)
-        { const { me, askedAt } = this; void (this.versions?.others() ?? Promise.resolve()).then(() => forgetAway(me, askedAt)).catch((e) => console.warn("my files: turns", e)); }
+        { const { askedAt } = this; void (this.versions?.others() ?? Promise.resolve()).then(() => this.pastNow(askedAt)).catch((e) => console.warn("my files: turns", e)); }
         if (accountStill(this.me, this.askedAt)) this.kick(0);
         this.read?.keep(s.generation);
         this.readSoon();

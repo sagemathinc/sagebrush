@@ -113,7 +113,7 @@ export class MyVersions {
     } catch (e) { this.behind = true; throw e; } finally { this.catching = false; }
   }
   /** What was kept while another account was signed in here is noted as not to go: nothing else will tell it apart, once the
-   *  others' turns are forgotten (signed-in.ts forgetAway). */
+   *  others' turns are forgotten (my-files-bind.ts notePast). */
   async others(): Promise<void> { if (awayFrom(this.o.account, null)) await this.sender.leave((k) => !!ownKey(k)); }
   /** A file made here by the sync, from the drive's. */
   pulled(e: Entry) { return this.drive.pulled(identOf(e), relOf(e)); }

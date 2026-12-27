@@ -116,6 +116,8 @@ export interface BoardTimeTravel {
   close?(): void;
 }
 export interface BoardHost {
+  /** Whether what is typed now is no version of this board either (its files are another account's). */
+  noVersions?(): boolean;
   store?: BoardStore;
   /** View or Edit as the board opens, and the person's own toggles, to keep (web/doc-mode.ts: documents open in View,
    * except one made here or last left in Edit); none: View, nothing kept */
@@ -1554,6 +1556,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         // (and a version of it: recorded before the history is closed, CORR-54B-2)
         const kept = cleanDoc(d);
         try { host.store?.save(kept); } catch {}
+        if (host.noVersions?.()) return;
         if (!remembered && prev && prev !== replaced) toRecord.push(prev);
         remembered = true;
         toRecord.push(kept);
@@ -2742,6 +2745,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     recordedFrom = d;
   };
   function remember(prev?: BoardDoc | null) {
+    if (host.noVersions?.()) return;
     if (!remembered && prev && prev !== replaced) toRecord.push(prev);
     remembered = true;
     if (doc) toRecord.push(doc);
@@ -2776,8 +2780,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (g !== historyGen || destroyed) return;
     if (!h || !doc) { fail(new Error("TimeTravel is not available here (it keeps its history in this browser's storage)")); return; }
     drawer?.close();
-    recordOne(h, doc);
-    remembered = true;
+    // (not on a page that keeps nothing: its versions are looked at, what is on it now is none)
+    if (!host.noVersions?.()) { recordOne(h, doc); remembered = true; }
     editor.setOn(false);
     $("tour").hidden = true;
     $("tt").hidden = false;
