@@ -4,6 +4,7 @@
 // (loaded again, copied, closed, crashed); one sent or deleted in another tab stays away; the latest 50 are kept, in
 // 256 KiB; and what's typed for a host goes with it when it's forgotten, and all of it at a sign-out.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-new.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
