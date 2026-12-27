@@ -82,6 +82,29 @@ test("globals and persistent variables that a function called from the text chan
   )), lines("    11", "    11", "    22", "     3", "     1     2     3     4", "     7", "     1     5", "     7     5", "     1     5", "     2", "     3", "     3"));
 });
 
+test("a persistent variable's value, after a call of the function itself, in eval, evalin, assignin, who, whos, exist, save, load and clear", () => {
+  const start = "persistent n; if isempty(n), n = 0; end;";
+  assert.equal(run(lines(
+    "disp([f() f() f()]); disp([around() around()]); saved(3); savednested(3); disp([told() told()]); disp([kept() kept()]); disp([wiped() wiped()])",
+    `function r = f(), ${start} eval('n = n + 1;'); r = n; end`,
+    // (text in a function that contains a nested one, which changes the variable too; in the nested one text is refused, see "anonymous and nested functions")
+    `function r = around(), ${start} eval('n = n + 1;'); up(); eval('n = n + 1;'); up(); r = eval('n'); function up(), n = n + 10; end, end`,
+    `function saved(k), ${start} n = n + 1; if k > 0, saved(k - 1); end; if k == 3, save('n1.mat', 'n'); s = load('n1.mat'); disp([s.n exist('n')]); whos n`,
+    "  try, load('n1.mat'), catch e, disp(e.message), end, end, end",
+    `function savednested(k), ${start} n = n + 1; in(); function in(), if k > 0, savednested(k - 1); end; if k == 3, save('n2.mat', 'n'); s = load('n2.mat'); disp([s.n exist('n') n]); end, end, end`,
+    // (another function changes it: assignin and evalin)
+    `function r = told(), ${start} tell(); r = n; end`,
+    "function tell(), assignin('caller', 'n', evalin('caller', 'n') + 5); evalin('caller', 'n = n + 1;'); end",
+    // (clear n is refused, here as in the text; clear all in a function called keeps those of a running one)
+    `function r = kept(), ${start} n = n + 1; ` + message("clear n") + "; " + message("eval('clear all')") + "; r = n; end",
+    `function r = wiped(), ${start} eval('n = n + 1; wipe();'); wipe(); r = eval('n'); end`,
+    "function wipe(), clear all, end",
+  )), lines("     1     2     3", "    22    44", "     4     1",
+    "  Name      Size            Bytes  Class     Attributes", "", "  n         1x1                 8  double    persistent", "",
+    "load can only create variables in a script or the Command Window here: use S = load(...) in a function.", "     4     1     4",
+    "     6    12", ...Array(4).fill("Clearing the global or persistent variable 'n' inside a function is not supported."), "     1     2", "     1     2"));
+});
+
 test("eval and global variables the code declares", () => {
   assert.equal(run(lines(
     "global G", "G = 1; eval('G = G + 1;'); disp([G look()]); up(); disp(G)",
