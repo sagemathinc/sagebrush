@@ -613,6 +613,8 @@ def _ziv_eval(R, fn, extra=40, limit=None, overflow=False, exact=None):
     unproved rounding.  (c stays a pair: 2^ce is never formed.)"""
     p = R._prec
     checked = False
+    if p + extra == 53:
+        extra += 1  # (RealField(53) is RR, whose elements have no _special, _m and _e)
     while True:
         v = fn(RealField(p + extra))
         if overflow and v._special in ("+inf", "-inf"):
@@ -1575,6 +1577,8 @@ def _to_real(R, x, base=10):
         return RealNumberMP(R, m, e, None, x._neg)
     if type(x).__name__ == "mpf" and hasattr(x, "_mpf_"):
         return _from_mpf(R, x._mpf_)
+    if isinstance(x, RealIntervalElement):
+        return _to_real(R, x._toward(rnd))
     if isinstance(x, bool):
         x = int(x)
     if isinstance(x, int):
@@ -1789,16 +1793,20 @@ class RealNumberMP:
         return from_man_exp(self._m, self._e)
 
     def zeta(self):
-        """Riemann zeta at this field's precision.
+        """Riemann zeta at this field's precision, correctly rounded.
 
         EXAMPLES::
 
             sage: RealField(80)(0).zeta()
             -0.50000000000000000000000
+            sage: RR(53).zeta() - 1, (RealField(64, rnd='RNDU')(63).zeta() - 1) * 2^63
+            (2.22044604925031e-16, 2.00000000000000000)
         """
+        from mpmath.libmp import mpf_zeta
         if self == 1:
             return self._R("+inf")
-        from mpmath.libmp import mpf_zeta
+        if not self._m:
+            return self._R(_F(-1, 2)) if not self._special else _from_mpf(self._R, mpf_zeta(self._mpf_, self._R._prec, "n"))
         raw = self._mpf_
         if self._m < 0 and raw[2] > 0:
             # A negative even integer, possibly far too large to expand.
@@ -1814,7 +1822,8 @@ class RealNumberMP:
             sticky = -1 if self._m > 0 else 1
             m, e = _round_int(-(1 << (p + 3)) + sticky, -p - 4, p, self._R._rnd)
             return RealNumberMP(self._R, m, e)
-        return _from_mpf(self._R, mpf_zeta(raw, p + 20, "n"))
+        # (zeta(s) is no dyadic number but at 0, so more bits always decide the rounding)
+        return _ziv_eval(self._R, lambda F: _from_mpf(F, mpf_zeta(raw, F._prec + 10, "n")))
 
     def _signbit(self):
         """Whether the sign is negative, a zero's (-0) and a NaN's included."""
@@ -2008,24 +2017,29 @@ class RealNumberMP:
     def __repr__(self):
         if self._special:
             return {"+inf": "+infinity", "-inf": "-infinity", "nan": "NaN"}[self._special]
-        rnd = _DEC_RND[self._R._rnd]
-        if self._m < 0 and self._R._rnd in ("RNDZ", "RNDA"):
-            # toward zero is up for a negative number, away from it down
-            rnd = "U" if self._R._rnd == "RNDZ" else "D"
+        rnd = self._digits_rounding()
         if self._m and _huge(self._m, self._e):
             return _format_big(self._m, self._e, _digits(self._R._prec), rnd=rnd)
         return ("-" if self._neg else "") + _format(self._q(), _digits(self._R._prec), rnd=rnd)
 
     __str__ = __repr__
 
+    def _digits_rounding(self):
+        """The rounding of printed digits, as _format takes it: this field's own."""
+        rnd = self._R._rnd
+        if self._m < 0 and rnd in ("RNDZ", "RNDA"):
+            # toward zero is up for a negative number, away from it down
+            return "U" if rnd == "RNDZ" else "D"
+        return _DEC_RND[rnd]
+
     def str(self, base=10, digits=0, *args, no_sci=None, e=None, truncate=False, skip_zeroes=False):
         """The binary or decimal string: all the digits needed to read the number back
-        (1 + ceil(prec log10 2)), or digits digits.
+        (1 + ceil(prec log10 2)), or digits digits, rounded as the field rounds.
 
         EXAMPLES::
 
-            sage: RealField(100)(1/3).str(), RealField(100)(1/3).str(digits=5)
-            ('0.33333333333333333333333333333346', '0.33333')
+            sage: RealField(100)(1/3).str(), RealField(100)(1/3).str(digits=5), RealField(8, rnd='RNDU')(1/3).str(digits=2)
+            ('0.33333333333333333333333333333346', '0.33333', '0.34')
         """
         if base == 2 and not args:
             if truncate:
@@ -2041,8 +2055,8 @@ class RealNumberMP:
         if truncate and not digits:
             D = _digits(self._R._prec)
         if self._m and _huge(self._m, self._e):
-            return _format_big(self._m, self._e, D, no_sci)
-        return ("-" if self._neg else "") + _format(self._q(), D, no_sci)
+            return _format_big(self._m, self._e, D, no_sci, self._digits_rounding())
+        return ("-" if self._neg else "") + _format(self._q(), D, no_sci, self._digits_rounding())
 
     def _binary_str(self, digits, no_sci, e, skip_zeroes):
         """Round the dyadic mantissa directly, even for very large exponents."""
@@ -2222,8 +2236,13 @@ class RealNumberMP:
     def _uses_double(self, o):
         return self._R._prec > 53 and isinstance(o, float) and (type(o) is float or type(o).__name__ == "RealDoubleElement")
 
+    def _in_rr(self, o, rev):
+        """Whether o op self, for an o of RR or RDF and self of another field of 53 bits, is in o's field: the left one's
+        rounding mode counts."""
+        return rev and self._R._prec == 53 and isinstance(o, float) and type(o) is not float and hasattr(o, "parent")
+
     def _binop(self, o, op, rev=False):
-        if self._uses_double(o):
+        if self._uses_double(o) or self._in_rr(o, rev) and type(o).__name__ == "RealDoubleElement":
             # (a double against a finer field: the double's arithmetic, a
             # Python float or RDF's, as Sage: RealField(100)(2) + 0.5r is
             # the float 2.5)
@@ -2233,6 +2252,8 @@ class RealNumberMP:
         b, R = self._other(o)
         if b is None:
             return NotImplemented
+        if self._in_rr(o, rev):
+            R = RealField_(53, "RNDN")
         # (each operand is first rounded into the result's field, as Sage
         # converts it, CORR-2F5-1: a 53-bit RR number added in RealField(30)
         # is its 30-bit value)
@@ -2290,6 +2311,8 @@ class RealNumberMP:
         b, R = self._other(o)
         if b is None:
             return NotImplemented
+        if self._in_rr(o, rev):
+            R = RealField_(53, "RNDN")
         if op == "//":
             raise TypeError("unsupported operand parent(s) for //: '%s' and '%s'" % (R, R))
         a = self if self._R is R else _to_real(R, self)
@@ -5050,7 +5073,7 @@ class ComplexNumberMP:
             return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
-        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "MPolynomial"):
+        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "MPolynomial", "PolynomialInexact"):
             return NotImplemented  # the polynomial compares its constant
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
@@ -6685,6 +6708,26 @@ class RealIntervalElement:
         """
         return RealField(self._F_._prec)((self._lo + self._hi) / 2)
 
+    def _toward(self, rnd):
+        """The interval as one number for a real field, as in Sage: its upper end for a field that rounds up, its lower
+        end for one that rounds down, its number nearest 0 for one that rounds to 0, its end farthest from 0 (the upper
+        one of two) for one that rounds away from 0, else its midpoint.  "-0" is a 0 with a minus sign.
+
+        EXAMPLES::
+
+            sage: [RealField(24, rnd=r)(RIF(1, 2)) for r in ('RNDN', 'RNDU', 'RNDD', 'RNDZ')], RealField(80)(RIF(2^-1100)) == 0
+            ([1.50000, 2.00000, 1.00000, 1.00000], False)
+            sage: A = RealField(24, rnd='RNDA'); A(RIF(-3, 2)), A(RIF(-2, 2)), RealField(24, rnd='RNDD')(RIF('[-0..1]'))
+            (-3.00000, 2.00000, -0.000000)
+        """
+        lo, hi = self._lo, self._hi
+        low, high = "-0" if not lo and self._z & 2 else lo, hi if hi or self._z & 1 else "-0"
+        if rnd == "RNDZ":
+            return lo if lo > 0 else hi if hi < 0 else _F(0) if lo <= 0 <= hi else lo
+        if rnd == "RNDA":
+            return low if abs(lo) > abs(hi) else high
+        return high if rnd == "RNDU" else low if rnd == "RNDD" or low == high == "-0" else (lo + hi) / 2
+
     def _diameter(self, kind):
         """The diameter of this kind (a name in _sage_interval) in RealField(prec)."""
         import _sage_interval
@@ -6852,16 +6895,19 @@ class RealIntervalElement:
 
         EXAMPLES::
 
-            sage: RIF(2).sqrt()
-            1.414213562373095?
+            sage: RIF(2).sqrt(), RIF(4).sqrt(), RIF(10^-50).sqrt()
+            (1.414213562373095?, 2, 1.0000000000000000?e-25)
         """
         self._finite()
-        p = self._F_._prec + 20
-        R = RealField(p)
-        lo = R(self._lo).sqrt()._q() if self._lo > 0 else _F(0)
-        hi = R(self._hi).sqrt()._q()
-        u = _F(1, 2 ** p) * (1 + abs(hi))
-        return self._F_._mk(lo - u, hi + u)
+        if self._lo < 0:
+            raise ValueError("%s is not a nonnegative interval: its square root is not real" % self)
+        if not self._hi:
+            return self  # (0, with the signs of its ends)
+        p = self._F_._prec
+        r = self._F_._mk(*(RealField_(p, rnd)(q).sqrt()._q() for q, rnd in ((self._lo, "RNDD"), (self._hi, "RNDU"))))
+        if not self._lo:
+            r._z = self._z & 2  # (a lower end -0 stays -0)
+        return r
 
     def _common(self, o):
         """o as an interval to compare with by == and !=, or None if there is no field for both, as in Sage: floats,
