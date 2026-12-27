@@ -297,15 +297,17 @@ async function lagging() {
 
 // 11. What is typed while TimeTravel's Clear runs: a version each, after the Clear's own, in order; also when the Clear
 // fails, when the notebook is left meanwhile, and with a second Clear asked for; nothing from before the Clear is back.
-for (const how of ["cleared", "refused", "left", "twice"]) {
+for (const how of ["cleared", "refused", "left", "twice", "both refused"]) {
   const store = new MemoryPatchStore(), h = await new NotebookHistory(store).init(), docs = [1, 2, 3, 4].map((n) => nb([["c1", `x = ${n}`], ["c2", n > 2 ? "y" : ""]]));
   let go;
   const held = new Promise((r) => { go = r; });
-  store.clear = async () => { await held; if (how === "refused") throw new Error("not done"); store.patches.length = 0; };
+  store.clear = async () => { await held; if (how.endsWith("refused")) throw new Error("not done"); store.patches.length = 0; };
   h.record(docs[0], NO_VERSIONS);
-  const before = h.versions().map((v) => v.time), clearing = h.clear(docs[0]).then(() => "cleared", (e) => e.message), again = how === "twice" ? h.clear(docs[0]) : null;
+  const before = h.versions().map((v) => v.time), clearing = h.clear(docs[0]).then(() => "cleared", (e) => e.message), twice = how === "twice" || how === "both refused";
   await tick();
   h.record(docs[1], docs[0]);
+  // (asked for again with that waiting, by the page as it is now: that is the first version then)
+  const again = twice ? h.clear(docs[1]).catch(() => {}) : null;
   h.record(docs[2], docs[1]);
   const waited = h.waiting?.(), early = store.patches.length;
   if (how === "left") h.close();
@@ -315,8 +317,8 @@ for (const how of ["cleared", "refused", "left", "twice"]) {
   const back = await new NotebookHistory(store).init();
   if (how !== "left") h.record(docs[3], docs[2]);
   const after = await new NotebookHistory(store).init(), values = after.versions().map((v) => fromRecords(after.valueAt(v.time)).cells.map((c) => c.code).join());
-  const want = ["x = 1,", "x = 2,", "x = 3,y", ...(how === "left" ? [] : ["x = 4,y"])];
-  check(said === (how === "refused" ? "not done" : "cleared") && waited && early === before.length && !h.waiting?.() && J(values) === J(want) && (how === "refused") === back.versions().some((v) => before.includes(v.time)) && (how !== "left" || !h.session),
+  const want = [...(how === "twice" ? [] : ["x = 1,"]), "x = 2,", "x = 3,y", ...(how === "left" ? [] : ["x = 4,y"])];
+  check(said === (how.endsWith("refused") ? "not done" : "cleared") && waited && early === before.length && !h.waiting?.() && J(values) === J(want) && how.endsWith("refused") === back.versions().some((v) => before.includes(v.time)) && (how !== "left" || !h.session),
     `11. typed while a Clear runs (${how}): ${J([said, waited, early, values])}`);
 }
 

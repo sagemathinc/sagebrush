@@ -756,9 +756,10 @@ export function tellHistory(id, env) {
 }
 // (TimeTravel's Clear, told in this tab too: a copy of the versions held elsewhere, a sign-out's say, goes with them)
 const clearedHere = new Set();
-/** `f(id)` when a history is cleared, in any tab. Returns off(). */
+/** `f(id, at)` when a history is cleared, in any tab, or when that is found at an append. `at`: the version it starts again
+ * from, by which what was made before it and after it is told apart; undefined: not known. Returns off(). */
 export function onHistoryCleared(f) {
-  const g = (m) => { if (m.clear) f(m.id); };
+  const g = (m) => { if (m.clear) f(m.id, m.at); };
   getHistoryChannel();
   historySubs.add(g); clearedHere.add(g);
   return () => { historySubs.delete(g); clearedHere.delete(g); };
@@ -810,7 +811,7 @@ export class IdbPatchStore {
     this.db = db; this.id = admitId(id); this.owned = !db || ownedByWorkspace(db.name, id);
     this.journal = opts.journal ?? null; this.t1s = new Map();
     // (the versions not kept, their history having been cleared meanwhile; `lost`: told of each)
-    this.late = new Set(); this.lost = null;
+    this.lost = null;
     // (`opts.owner()`: the {project, account} a version made now is to be saved for, null for none: UNSAVED above)
     this.owner = opts.owner ?? null;
     // (`opts.followPhase`, for a writer whose saves are the same before and after the journal's activation (boards'
@@ -1017,7 +1018,11 @@ export class IdbPatchStore {
             let left = env.parents?.length ?? 0;
             if (!left) return write();
             for (const p of env.parents) st.getKey([this.id, p]).onsuccess = (e) => {
-              if (e.target.result === undefined) out = { refused: "the history was cleared meanwhile", cleared: true };
+              if (e.target.result === undefined && !out) {
+                out = { refused: "the history was cleared meanwhile", cleared: true };
+                // (what it started again from: its first version)
+                st.openKeyCursor(this.range()).onsuccess = (e) => { out.at = e.target.result?.primaryKey[1]; };
+              }
               if (!--left && !out) write();
             };
           };
@@ -1043,9 +1048,9 @@ export class IdbPatchStore {
           };
         };
         tx.oncomplete = () => {
-          if (out?.cleared) this.late.add(env.time);
           t.settle(out ?? { refused: "that version wasn't kept" });
-          if (out?.cleared) this.lost?.();
+          // (its versions from before are nobody's to save now, whether or not the other tab's word has come yet)
+          if (out?.cleared) { for (const f of clearedHere) f({ id: this.id, clear: true, at: out.at }); this.lost?.(out.at); }
           ok(undefined);
           // A subscriber can immediately base its next edit on this patch.
           if (out?.kept) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
@@ -1103,12 +1108,14 @@ export class IdbPatchStore {
   }
   /** Called when another tab clears this notebook's history. */
   onClear(f) {
-    const g = (m) => { if (m.id === this.id && m.clear) f(); };
+    const g = (m) => { if (m.id === this.id && m.clear) f(m.at); };
     getHistoryChannel();
     historySubs.add(g);
     return () => historySubs.delete(g);
   }
-  /** `opts.lockHeld`: the caller holds the workspace's lock already. */
+  /** `opts.lockHeld`: the caller holds the workspace's lock already. `opts.first(last)`: the version the history starts
+   * again from, made and stored in the deletion's own transaction (`last`: the last id deleted, or null), so that no
+   * version of anyone's is there before it. */
   clear(opts = {}) {
     return this.deleteQueued(opts, true);
   }
@@ -1160,9 +1167,10 @@ export class IdbPatchStore {
     const turn = this.queue(async () => {
       if (d?.ctl.signal.aborted) return;
       if (notWriter()) throw new Error(NOT);
-      const released = await this.deleteAllowed(opts, d ?? false, dropping);
+      const began = {};
+      const released = await this.deleteAllowed(opts, d ?? false, dropping, began);
       if (tell) {
-        const m = { from: tabId, id: this.id, clear: true };
+        const m = { from: tabId, id: this.id, clear: true, at: began.at };
         getHistoryChannel()?.postMessage(m);
         for (const f of clearedHere) f(m);
       }
@@ -1178,16 +1186,16 @@ export class IdbPatchStore {
     return Promise.race([turn, expired]).finally(() => clearTimeout(d.timer));
   }
   // (asked first, without the lock; then the workspace's word again and the deletion, in one hold of it)
-  async deleteAllowed(opts, wait, dropping) {
+  async deleteAllowed(opts, wait, dropping, began = {}) {
     await this.allowed();
     return underLock(opts.lockHeld || !this.owned, async () => {
       const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
       if (why) throw new Error(`not done: ${why}`);
-      return this.deleteChecked(dropping);
+      return this.deleteChecked(dropping, opts.first, began);
     }, wait).catch((e) => { throw e?.busy ? new Error(`not done: ${BUSY_DELETE}`) : e; });
   }
   // (the rows deleted only if the fence, read in the same transaction, still allows it)
-  async deleteChecked(dropping) {
+  async deleteChecked(dropping, first, began = {}) {
     if (!this.db) return;
     let released = false;
     const why = await new Promise((ok, no) => {
@@ -1196,8 +1204,17 @@ export class IdbPatchStore {
       f.onsuccess = () => {
         refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
         if (refused) return;
-        st.delete(this.range());
-        st.delete(this.range(UNSAVED + this.id));
+        const start = first && ((last) => {
+          const plain = inertJson(first(last), Math.floor((HISTORY_BACKLOG.bytes - ENTRY_OVERHEAD) / 2));
+          if (!plain.ok) return; // (too large for one: none, as any other version of that size)
+          const env = JSON.parse(writeJson(plain.snap)), owner = this.owner?.() ?? null;
+          st.put({ nb: this.id, time: env.time, env });
+          if (owner) st.put({ nb: UNSAVED + this.id, time: env.time, owner });
+          began.at = env.time;
+        });
+        const remove = () => { st.delete(this.range()); st.delete(this.range(UNSAVED + this.id)); };
+        if (!start) remove();
+        else st.openKeyCursor(this.range(), "prev").onsuccess = (e) => { const last = e.target.result?.primaryKey[1] ?? null; remove(); start(last); };
         // (a journal store's drop takes the document's journal rows with it, charges and all, or nothing goes; a clear
         // keeps them: its jseq only ever rises)
         if (this.journal && dropping) this.journal.drop(st).then((freed) => { released = freed; }, (e) => {

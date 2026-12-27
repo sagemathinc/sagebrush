@@ -147,7 +147,7 @@ export class PatchHistory {
     this.edits = null;
     this.session.on("change", () => { this.edits = null; this.emit(); });
     this.unclear?.();
-    this.unclear = this.store.onClear?.(() => this.clearedElsewhere());
+    this.unclear = this.store.onClear?.((at) => this.clearedElsewhere(at));
     return this;
   }
   on(f) { this.listeners.add(f); return () => this.listeners.delete(f); }
