@@ -102,10 +102,12 @@ def _coordinate(c):
     """A coordinate over QQ: a real number is the rational number QQ(c) (0.1
     is 1/10, not its binary fraction).  What QQ refuses comes back as it is,
     for the space to judge."""
-    if c is None or isinstance(c, (int, str, _Fr)):
-        return c
+    if c is None or isinstance(c, (int, str, tuple, list, _Fr)):
+        return c  # (QQ((1, 2)) is 1/2, but a pair is no coordinate)
     from sage_all import RR, _literal_digits
     lit = getattr(c, "_lit", None) or getattr(c, "_lit_ambiguous", None)
+    if isinstance(c, float) and lit is not None and float(c) in (0.0, float("inf"), float("-inf")):
+        return c  # (1e400 and 1e-400 are in RR, but not in a double: read from their digits)
     if isinstance(c, float) and (lit is None or _literal_digits(str(lit)) <= 15):
         c = RR(float(c))  # (Sage reads the coordinates as elements of RR, not as literals)
     elif lit is not None:
@@ -118,8 +120,11 @@ def _coordinate(c):
 
 def _to_qq(x):
     """QQ(x), also for a decimal after x + 0 or x * 1, which QQ refuses,
-    when the two ways Sage may read it agree (0.25 * 1 is 1/4)."""
+    when the two ways Sage may read it agree (0.25 * 1 is 1/4), and for a
+    symbolic constant, SR(0.1)."""
     from sage_all import QQ
+    if hasattr(x, "pyobject"):
+        x = x.pyobject()
     try:
         return QQ(x)
     except NotImplementedError:
@@ -363,10 +368,11 @@ def _field_order(chi):
 
 def _character_ring(chi):
     if chi is not None and chi.parent()._finite:
-        # (the least field with the values, as Sage's)
-        F = chi.parent().base_ring()
+        # (as Sage's: the prime field if the values are in it, unless the group was made with a root of unity that isn't)
+        G = chi.parent()
+        F = G.base_ring()
         p = int(F.characteristic())
-        if F.order() == p or (p - 1) % chi.order():
+        if F.order() == p or (p - 1) % chi.order() or G._explicit_root and (p - 1) % G._lam:
             return F
         from sage_all import Zmod
         return Zmod(p)
@@ -2628,6 +2634,8 @@ class ModularForms(_QSpace):
             sage: ModularForms(11, 2).base_ring() is QQ
             True
         """
+        if self._chi is not None and self._chi.parent()._finite:
+            raise NotImplementedError("modular forms with a character over a finite field")
         return _character_ring(self._chi)
 
     def _key(self):
@@ -4958,6 +4966,8 @@ class EllipticCurveModularSymbol:
         this map's value divided by the number of components of E(R)."""
         from fractions import Fraction
         from _sage_modsym import _Cusp
+        if isinstance(r, list) or isinstance(r, tuple) and len(r) == 2 and r[1] == 0:
+            raise (TypeError if isinstance(r, list) else ValueError)("unable to convert %r to a cusp" % (r,))
         c = _Cusp(r)
         if c.is_infinity():
             return Fraction(0)

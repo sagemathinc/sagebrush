@@ -52,3 +52,20 @@
 (13, 12, Cyclotomic Field of order 12 and degree 4, True, x^4 + (-3*zeta12^3 + 2*zeta12^2 + 5*zeta12 - 5)*x^3 + (9*zeta12^3 - 3*zeta12^2 - 9*zeta12 + 6)*x^2 + (8*zeta12^3 - 21*zeta12^2 - 21*zeta12 + 8)*x - 18*zeta12^3 - 22*zeta12^2 + 9*zeta12 + 22)
 Modular Symbols space of dimension 2 and level 5, weight 3, character [zeta12^3], sign 0, over Cyclotomic Field of order 12 and degree 4
 (4, False, False)
+Finite Field in a of size 3^2 | Ring of integers modulo 3 | False
+Finite Field in c of size 3^4
+Finite Field in c of size 3^4
+Finite Field in c of size 3^4
+Ring of integers modulo 3
+Finite Field in b of size 5^2
+Finite Field in b of size 5^2
+Ring of integers modulo 5
+Ring of integers modulo 5
+NotImplementedError
+False True
+99999999999999991611392 1/10
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+1/10 1/4 3 -4/5
+['TypeError', -4/5, 'ValueError', 'ValueError', 'TypeError', 'TypeError', 1/5, 0]
+['TypeError', 'TypeError', 3/2, 3, 1/3]
+['TypeError', 1/4, 'TypeError', 0, 'TypeError']

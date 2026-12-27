@@ -47,3 +47,24 @@ for N, z in [(5, K.gen()), (5, K.gen()^3), (7, K.gen()), (7, K.gen()^2), (13, K.
 c, d = DirichletGroup(5, K, zeta=K.gen()).gen(), DirichletGroup(5).gen()
 print(ModularSymbols(c, 3))
 print((ModularSymbols(c, 3).base_ring().degree(), ModularSymbols(c, 3) == ModularSymbols(d, 3), CuspForms(c, 3) == CuspForms(d, 3)))
+def kind(f):
+    try:
+        return f()
+    except (TypeError, ValueError, NotImplementedError) as e:
+        return type(e).__name__
+F = GF(9, 'a'); u = F.multiplicative_generator(); S = CuspForms(11); f = EllipticCurve('11a1').modular_symbol()
+A = ModularSymbols(DirichletGroup(3, F, zeta=u).gen(), 3); B = ModularSymbols(DirichletGroup(3, F).gen(), 3)
+print(A.base_ring(), "|", B.base_ring(), "|", A == B)
+F = GF(81, 'c'); u = F.multiplicative_generator()
+for z in (u, u^10, u^20, u^40): print(ModularSymbols(DirichletGroup(3, F, zeta=z).gen(), 3).base_ring())
+F = GF(25, 'b'); u = F.multiplicative_generator()
+for z in (u, u^4, u^6, u^12): print(ModularSymbols(DirichletGroup(3, F, zeta=z).gen(), 3).base_ring())
+print(kind(lambda: ModularForms(DirichletGroup(5, GF(5)).gen(), 3).base_ring()))
+print(S.linear_combination_of_basis([1e-400])[1] == 0, S.linear_combination_of_basis([1e400])[1] == QQ(1e400))
+print(S.linear_combination_of_basis([1e23])[1], S.linear_combination_of_basis([SR(0.1)])[1])
+print([kind(lambda: S.linear_combination_of_basis([c])) for c in ((1, 2), [1, 2], GF(7)(3), GF(9, 'a')(2), SR(pi))])
+print(Cusp(SR(0.1)), Cusp(SR(1/2), 2), Gamma0(12).cusp_width(SR(0.1)), f(SR(1/2)))
+print([kind(lambda: f(c)) for c in ([1, 2], (1, 2), (1, 0), (0, 0), (1/2, 2), GF(9, 'a')(2), GF(7)(3), oo)])
+x = GF(9, 'a')(2)
+print([kind(lambda: Cusp(*c)) for c in ((x,), (x, 2), (GF(7)(3), 2), (Mod(3, 8),), (1, GF(7)(3)))])
+print([kind(lambda: Cusp(*c)) for c in ((1/2, Cusp(oo)), (1/2, Cusp(2)), (1/2, Cusp(1/2)), (1/2, oo), (oo, oo))])

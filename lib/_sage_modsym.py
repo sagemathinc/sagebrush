@@ -1564,10 +1564,18 @@ def _cusp_fraction(a, b=None):
         try:
             x = _to_qq(a)
         except TypeError:
-            x = ZZ(a)  # (a residue class is its least representative, as in Sage)
+            # (a residue class is its least representative, as in Sage; an element of GF(9) is no cusp, not even 2)
+            P = a.parent() if callable(getattr(a, "parent", None)) else None
+            if callable(getattr(P, "order", None)) and P.order() != P.characteristic():
+                raise
+            x = ZZ(a)
         p, q = int(x.numerator()), int(x.denominator())
     if b is None:
         return p, q
+    if isinstance(b, _Cusp):
+        if b._b != 1:
+            raise TypeError("unable to convert (%r, %r) to a cusp" % (a, b))
+        b = b._a
     if _is_infinite(b):
         if q == 0:
             raise TypeError("unable to convert (%r, %r) to a cusp" % (a, b))
