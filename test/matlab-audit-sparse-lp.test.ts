@@ -1,0 +1,125 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+// Sparse constructors and sums, linprog with coefficients of very different sizes and expm of independent blocks
+// (audits B4349 and B4352). The expected values follow from the functions' pages and from arithmetic: each is worked
+// out in the row's comment.
+
+const cli = join(__dirname, "..", "src", "cli.js");
+
+function run(lines: string[]) {
+  const dir = mkdtempSync(join(tmpdir(), "sb-audit-"));
+  writeFileSync(join(dir, "main.m"), lines.join("\n") + "\n");
+  const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  return r.stdout.trim().split("\n");
+}
+
+test("sprandsym: the condition number, the eigenvalues, positive definiteness and the pattern asked for", () => {
+  const out = run([
+    "bad = 0;",
+    "for n = [1 2 7 40], for rc = [1 .5 1e-3], for kind = 0:2, for d = [0 .1 .5 1]",
+    "  rng(n + kind);",
+    "  if kind == 0, A = sprandsym(n, d, rc); else, A = sprandsym(n, d, rc, kind); end",
+    "  w = eig(full(A)); a = abs(w); want = rc; if n == 1, want = 1; end",
+    // (symmetric; the reciprocal condition number; entries within 1; no negative eigenvalue with a kind)
+    "  ok = issparse(A) && isequal(A, A') && abs(min(a) / max(a) - want) < 1e-10 && max(abs(A(:))) <= 1 + 1e-12 && (kind == 0 || min(w) > 0);",
+    "  bad = bad + ~ok;",
+    "end, end, end, end",
+    "disp(bad)",
+    "rng(1); fprintf('%.10f ', sort(eig(full(sprandsym(5, .8, [1 .2 .3 .9 .5]))))); fprintf('\\n')",
+    // (kind 3: S's places, and the diagonal)
+    "S = sprandsym(30, .1); T = sprandsym(S, [], .25, 3); fprintf('%d %.8f\\n', nnz(xor(T ~= 0, S ~= 0 | speye(30) ~= 0)), cond(full(T)))",
+    "fprintf('%.2f\\n', nnz(sprandsym(200, .05, .1)) / 200^2)",
+    "disp(class(sprandsym(4, .5, 'single')))",
+    "try, sprandsym(3, .5, 2), catch e, disp(e.message), end",
+    "try, sprandsym(3, .5, .5, 4), catch e, disp(e.message), end",
+    // (above 500 too, within the 10% that the page's "approximate" is read as here)
+    "rng(1); A = sprandsym(501, .05, 1e-2, 2); w = eig(full(A)); r = max(w) / min(w); fprintf('%d %d\\n', min(w) > 0, abs(r / 100 - 1) < .1)",
+    // (kind 3 takes a matrix, kinds 1 and 2 a size and a density; rc is a scalar or a vector)
+    "f = {@() sprandsym(4, .5, .25, 3), @() sprandsym(speye(4), [], .25, 1), @() sprandsym(4, .5, [.1 .2; .3 .4])};",
+    "for k = 1:3, try, f{k}(); fprintf('%d accepted\\n', k); catch, fprintf('.'); end, end, fprintf('\\n')",
+  ]);
+  assert.deepEqual(out.map((l) => l.trim()), ["0", "0.2000000000 0.3000000000 0.5000000000 0.9000000000 1.0000000000",
+    "0 4.00000000", "0.05", "single", "sprandsym: rc must lie between 0 and 1.", "sprandsym: kind must be 1, 2 or 3.", "1 1", "..."]);
+});
+
+test("sparse single values: spfun, sum and complex", () => {
+  const out = run([
+    // (4097^2 = 16785409 lies between the singles 16785408 and 16785410, and rounds to the even one)
+    "F = spfun(@(x) x .* x, sparse(single(4097))); fprintf('%s %.0f\\n', class(F), full(F))",
+    "disp(class(spfun(@exp, sparse(single(100)))))",
+    "disp(class(spfun(@(x) x, sparse(2))))",
+    "disp(class(spfun(@uint8, sparse(single([1 2]))))), disp(class(spfun(@isfinite, sparse(single([1 2])))))",
+    // (added in double and rounded once: the single nearest to the exact sum, here 0 and .1 + .2 + .9 of singles)
+    "fprintf('%g %.10f %s\\n', full(sum(sparse(single([1e8 1 -1e8 -1 0 0 0 0])))), full(sum(sparse(single([.1 .2 .9])))), class(sum(sparse(single(1)))))",
+    "Z = complex(sparse(single(0)), sparse(1e-50)); fprintf('%d %d %d %d\\n', nnz(Z), numel(find(Z)), full(any(Z)), isreal(Z))",
+  ]);
+  assert.deepEqual(out.map((l) => l.trim().replace(/ +/g, " ")), ["single 16785408", "single", "double", "single", "single",
+    "0 1.1999999285 single", "0 0 0 0"]);
+});
+
+test("sparse: sizes, dimensions and conversions that a full matrix refuses are refused", () => {
+  const out = run([
+    "f = {@() sparse(1, 1, [2 3]), @() speye(1, [1 2]), @() spalloc([1 2], 1, 1), @() reshape(sparse(7), 1.5, 1), @() reshape(sparse(7), [], []), ...",
+    "  @() repmat(sparse(7), 1.5, 1), @() diag(sparse(7), .5), @() tril(sparse(7), .5), @() sum(speye(2), 1 + 1i), @() mean(speye(2), 1i), ...",
+    "  @() any(speye(2), 1i), @() reshape(sparse(7), 1 + 1i, 1), @() repmat(sparse(7), 1 + 1i), @() repmat(sparse(7), [1 1i]), @() cast(sparse(1i), 'like', sparse(false)), @() spdiags(NaN, 0, sparse(false))};",
+    "for k = 1:numel(f), try, f{k}(); fprintf('%d accepted\\n', k); catch, fprintf('.'); end, end, fprintf('\\n')",
+    "disp(full([reshape(sparse(1:4), [], 2), repmat(sparse([1; 2]), 1, 2), cast(sparse([0; 2]), 'like', sparse(true))]))",
+  ]);
+  assert.equal(out[0], "................");
+  assert.deepEqual(out.slice(1).map((l) => l.trim().replace(/ +/g, " ")), ["1 3 1 1 0", "2 4 2 2 1"]);
+});
+
+test("condest of values near the ends of the range", () => {
+  // (the 1-norm condition number of [1 1;0 1] is 2 * 2)
+  const out = run(["for s = [1 1e308 1e-308 1e-200], fprintf('%.6f ', condest(s * sparse([1 1; 0 1]))); end",
+    "fprintf('%.6f\\n', condest(sparse(1e-310)))"]);
+  assert.equal(out[0], "4.000000 4.000000 4.000000 4.000000 1.000000");
+});
+
+test("linprog: rows, columns and costs of very different sizes", () => {
+  const out = run([
+    "o = optimoptions('linprog', 'Display', 'none');",
+    "p = @(x, f, g) fprintf('%g|%g|%d\\n', x, f, g);",
+    "[x, f, g] = linprog(1, 1e12, 1e12, [], [], 0, [], o); p(x, f, g)", // min x, x >= 0
+    "[x, f, g] = linprog(-1, 1, 1e12, 1e-12, 1e-12, 0, [], o); p(x, f, g)", // 1e-12 x = 1e-12
+    "[x, f, g] = linprog(-1, 1e-12, 1, [], [], 0, [], o); p(x, f, g)", // x <= 1e12
+    "[x, f, g] = linprog(-1e-11, 1, 1, [], [], 0, [], o); p(x, f, g)", // x <= 1, a small cost
+    "[x, f, g] = linprog(-1, 1e-12, -1, [], [], 0, [], o); disp([isempty(x) g])", // 1e-12 x <= -1, x >= 0
+    "[x, f, g] = linprog(-1, -1e-12, 1, [], [], 0, [], o); disp([isempty(x) g])", // no upper bound
+    // costs and columns of very different sizes whose optimum the plain method finds
+    "[x, f, g] = linprog([1; 1], [1 1e-10], 1, [], [], [0; 0], [], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    "[x, f, g] = linprog([1e12; -1], [], [], [], [], [0; 0], [], o); disp([isempty(x) g])",
+    "[x, f, g] = linprog([1e12; 1], [], [], [], [], [0; 0], [1; 1], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    "[x, f, g] = linprog([1; -1e-11], [], [], [], [], [0; 0], [1; 1], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    // (x >= 1 and x <= .5)
+    "[x, f, g] = linprog(1, -1e-13, -1e-13, [], [], 0, .5, o); disp([isempty(x) g])",
+    // the same problem in other units: x = diag(q) z, rows times r, the cost times k
+    "c = [-3; -5]; A = [1 0; 0 2; 3 2]; b = [4; 12; 18]; [x0, f0, g0, ~, l0] = linprog(c, A, b, [], [], [0; 0], [], o); fprintf('%g %g %g %d\\n', x0, f0, g0);",
+    "r = [1e9; 1e-9; 1e4]; q = [1e-5; 1e6]; k = 1e-8;",
+    "[x, f, g, ~, l] = linprog(k * c .* q, A .* r .* q', b .* r, [], [], [0; 0], [], o);",
+    "fprintf('%d %d %d %d\\n', g, norm(x .* q - x0) < 1e-9, abs(f / k - f0) < 1e-9, norm(l.ineqlin .* r / k - l0.ineqlin) < 1e-9)",
+  ]);
+  assert.deepEqual(out.map((l) => l.trim().replace(/ +/g, " ")), ["0|0|1", "1|-1|1", "1e+12|-1e+12|1", "1|-1e-11|1", "1 -2", "1 -3",
+    "0 0 0 1", "1 -3", "0 0 0 1", "0 1 -1e-11 1", "1 -2",
+    "2 6 -36 1", "1 1 1 1"]);
+});
+
+test("expm: a large independent block leaves the others' digits alone", () => {
+  // (exp([1 1; 1 1]) is [e^2 + 1, e^2 - 1; e^2 - 1, e^2 + 1] / 2)
+  const out = run([
+    "W = [exp(2) + 1, exp(2) - 1; exp(2) - 1, exp(2) + 1] / 2; bad = 0;",
+    "for s = [10 1e4 1e8 1e16 1e20], E = expm([1 1 0; 1 1 0; 0 0 -s]); bad = bad + ~(norm(E(1:2, 1:2) - W) < 1e-13) + ~(abs(E(3, 3) - exp(-s)) < 1e-18); end",
+    "p = [3 1 4 2]; A = blkdiag([1 1; 1 1], 1e10 * [-2 1; 1 -2]); E = expm(A(p, p)); q(p) = 1:4; E = E(q, q);",
+    "bad = bad + ~(norm(E(1:2, 1:2) - W) < 1e-13) + any(any(E(3:4, :))); disp(bad)",
+    // (a triangular one, whose blocks are not next to each other)
+    "E = expm([700 0 1e-304; 0 -1e20 0; 0 0 700]); fprintf('%.10f\\n', E(1, 3) / (exp(700) * 1e-304))",
+    "disp(isequal(expm(diag([1 -1e5 3])), diag(exp([1 -1e5 3]))))",
+  ]);
+  assert.deepEqual(out.map((l) => l.trim()), ["0", "1.0000000000", "1"]);
+});
