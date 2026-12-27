@@ -1,4 +1,5 @@
-//! Optimization: the kernels of the area's wasm module (engine/algo-host says what a row of the table is).
+//! The kernels for global and combinatorial optimization: the area's wasm module (engine/algo-host says what a row of the table is).
+//! Written by scripts/packs.mjs sync, from the files beside this one.
 #![cfg(target_arch = "wasm32")]
 
 mod diffevol;
