@@ -122,6 +122,28 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("one-write-at-a-time", f.maxInFlight === 1 && f.text === "ab" && f.writes === 2 && r.every(Boolean) && !e.draft(), { max: f.maxInFlight, f: f.text, w: f.writes, r });
 }
 
+// ---- 4b. a held write, the text back to the last one saved meanwhile: something
+//  is still pending, so a close, a switch and a settle wait
+for (const [how, go] of [["dispose", (e) => e.saver.dispose()], ["settle", (e) => e.saver.settle()], ["leave", (e) => { const cur = { settle: () => e.saver.settle(), dirty: () => e.saver.failed, hold() {} }; return leaver(() => cur, () => false).leaveOk(); }]]) {
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let release, done = false; f.hold = new Promise((r) => (release = r));
+  e.type("B"); t.fire(); await tick();
+  e.type("A");
+  const pending = e.saver.pending, p = go(e).then((r) => { done = true; return r; });
+  await settle(); const early = done;
+  release(); f.hold = null;
+  const r = await p; await settle();
+  check("back-during-write-" + how, pending && !early && r === true && f.text === "A" && f.writes === 2 && !e.draft() && !e.saver.pending, { pending, early, r, f: f.text, w: f.writes, d: e.draft() });
+}
+// (the same, the held write refused: the text shown is the file's, nothing to write, the refusal's draft gone at the next open)
+{
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let release; f.hold = new Promise((r) => (release = r));
+  e.type("B"); t.fire(); await tick(); e.type("A");
+  f.failNext = new Error("full"); const p = e.saver.dispose(); release(); f.hold = null;
+  check("back-during-refused-write", (await p) === true && f.text === "A" && f.writes === 0, { f: f.text, w: f.writes });
+}
+
 // ---- 5. #599's bar: the file changed elsewhere before the write: nothing written, "blocked"; edits made while it
 // asks are durable in the draft, and nothing is scheduled
 {

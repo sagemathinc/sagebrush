@@ -71,6 +71,8 @@ export class AutoSaver {
     private ui: SaverUI, private timers: Timers, private now: () => number = Date.now) {}
 
   private show(s: SaveState) { this.state = s; if (!this.disposed) this.ui.state(s); }
+  /** Something still to write, or being written */
+  get pending(): boolean { return !!this.writing || this.ui.dirty(); }
   get failed(): boolean { return this.state.k === "failed"; }
   private fail(why: string) { this.show({ k: "failed", why }); }
   private schedule() {
@@ -178,7 +180,8 @@ export class AutoSaver {
   async settle(): Promise<boolean> {
     for (;;) {
       const g = this.gen;
-      if (this.ui.dirty() && !this.ui.blocked()) await this.flush();
+      // (a write under way counts too)
+      if (this.writing || (this.ui.dirty() && !this.ui.blocked())) await this.flush();
       if (this.gen !== g) continue;
       if (!this.ui.dirty()) return true;
       const durable = await this.putting;
