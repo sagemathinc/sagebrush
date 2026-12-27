@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
-import { absOf, FsError, realish, under } from "../files/place.ts";
+import { absOf, FsError, realish, settleFolder, under } from "../files/place.ts";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { FolderWatch } from "./folder-watch.ts";
 import type { Creds } from "./s3.ts";
@@ -73,6 +73,8 @@ export type DriveOptions = {
   times?: Partial<Times>;
   /** the most a copy is put back at, bytes a second (default RESTORE_RATE) */
   restoreRate?: number;
+  /** tests only: before the host's own folder is flushed; it may throw, as the disk would */
+  disk?: (dir: string) => void;
   /** the saving process's command (default: this program's own) */
   saver?: { command: string; args: string[] };
 };
@@ -126,7 +128,8 @@ export class Drive {
   private get active() { return !!this.kept?.on && !this.kept.paused && !!this.kept.grant; }
   /** This copy isn't whole yet in the folder that's saved, or in one that has it or is in it. */
   private get held() { const k = this.kept, at = k?.back?.length ? realpathSafe(k.folder) : ""; return !!at && k!.back!.some((b) => { const r = realpathSafe(b); return under(r, at) || under(at, r); }); }
-  private write(k: Kept | null) { mkdirSync(this.state, { recursive: true, mode: 0o700 }); writeState(this.file, FORMAT, { drive: k }); this.kept = k; }
+  /** (written once it's on the disk for certain. Else it throws, and which of the two is there then isn't known) */
+  private write(k: Kept | null) { mkdirSync(this.state, { recursive: true, mode: 0o700 }); writeState(this.file, FORMAT, { drive: k }, (dir) => settleFolder(dir, this.o.disk)); this.kept = k; }
 
   // ---- what the person sees
   status(): Status {
@@ -269,7 +272,8 @@ export class Drive {
     // (this host's own copy, by whatever address its site is reached: until it's whole there, that folder isn't saved.
     //  Kept, so also after a restart)
     const k = this.kept, own = !!k && k.volume === o.volume;
-    if (own && !k.back?.includes(abs)) this.write({ ...k, back: [...(k.back ?? []), abs] });
+    // (written again also when it's known here: the end of the wait before may have got to the disk, and failed after that)
+    if (own) this.write({ ...k, back: [...new Set([...(k.back ?? []), abs])] });
     if (this.held) this.endSave();
     this.putting = { folder: abs, state: "running" };
     let mine: ChildProcess | null = null;
@@ -360,7 +364,7 @@ export class Drive {
     let mine: ChildProcess | null = null;
     // (whatever goes wrong here is said, and tried again: nothing waits for this)
     let r: { done: unknown } | { failed: Refusal };
-    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied, ...(k.saved?.generation ? { generation: k.saved.generation } : {}) }, volume: k.volume, rate: k.rate }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } } }); } catch (e) { r = wrong(e); }
+    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied }, volume: k.volume, rate: k.rate }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } } }); } catch (e) { r = wrong(e); }
     // (it was ended for another: what it says is of no use)
     if (this.child !== mine || this.closed) return;
     this.child = null; this.progress = undefined; this.lastEnd = Date.now();

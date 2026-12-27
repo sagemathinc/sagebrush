@@ -7,6 +7,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { plainName, restore } from "../../../host/src/drive/restore.ts";
+import { withoutHardLinks } from "../../../host/src/files/place.ts";
 import { settings } from "../../../host/src/drive/settings.ts";
 import { check } from "../../../host/test/kit.mjs";
 import { workshop } from "./drive-kit.mjs";
@@ -74,6 +75,37 @@ const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(r
     const has = async (n, free) => { const F = join(root, `has-${n}`), e = await restore({ folder: F, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(v, "ro"), core, free: () => ({ bavail: 1e6, bsize: 4096, files: 1000, ffree: 1000, ...free }) }).catch((x) => ({ error: x })); return [e.error?.code ?? e.files, readdirSync(F).length > 0].join(); };
     const looks = [await has(1, { bavail: 10 }), await has(2, { ffree: 11 }), await has(3, { ffree: 12 }), await has(4, { files: 0, ffree: 0 })];
     ok(looks.join(" ") === "room,false room,false 8,true 8,true", "too few bytes, or too few names left for its files and folders: said before the first is made", looks);
+    {
+      // (only what can be put there takes room: not what a file, a link or a folder that can't be written is in the way of)
+      const vp = await store.volume(), S = join(root, "room-src"), got = [];
+      put(S, "a", "a\n"); put(S, "sub/b", "b\n"); put(S, "sub/in/c", Buffer.alloc(9000)); await saveIn(vp, S);
+      const ways = { file: (p) => writeFileSync(p, "a file\n"), link: (p) => symlinkSync(root, p), ...(process.getuid?.() !== 0 ? { shut: (p) => mkdirSync(p, { mode: 0o555 }) } : {}) };
+      for (const [n, make] of Object.entries(ways)) {
+        const F = join(root, `room-${n}`); mkdirSync(F); make(join(F, "sub"));
+        const e = await restore({ folder: F, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(vp, "ro"), core, free: () => ({ bavail: 1, bsize: 4096, files: 1000, ffree: 2 }) }).catch((x) => ({ error: x }));
+        got.push(e.error?.code ?? `${e.files} ${e.missing} ${existsSync(join(F, "a"))}`);
+      }
+      ok(got.every((x) => x === "1 2 true"), "little room, and most of the copy behind something in its way: the rest is put back, and that is counted as missing", got);
+    }
+    {
+      // the disk fails as it's looked at, or its room is asked for: that isn't known then, so it stops, till another time
+      const vr = await store.volume(), S = join(root, "look-src"), got = [], T2 = join(root, "deep", "er", "still"), D2 = join(root, "look");
+      put(S, "a", "a\n"); put(S, "b", "b\n"); await saveIn(vr, S);
+      const go = async (folder, o) => { const r = await restore({ folder, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(vr, "ro"), core, ...o }).catch((x) => ({ error: x })); return r.error?.code ?? `${r.files} ${r.had} ${r.missing} ${r.kept}`; };
+      const fail = (what, code, on = "") => ({ disk: (w, p) => { if (w === what && p.endsWith(on)) throw Object.assign(new Error(code), { code }); } });
+      await go(D2, {}); rmSync(join(D2, "b"));
+      for (const o of [fail("read", "EIO", "a"), fail("look", "EIO", "a"), { free: () => { throw Object.assign(new Error("EIO"), { code: "EIO" }); } }]) got.push(await go(D2, o), existsSync(join(D2, "b")));
+      ok(got.join() === "EIO,false,EIO,false,EIO,false" && (await go(D2, {})) === "1 1 0 0", "a file that the disk can't read, or look at, or its room that can't be asked for: it stops and says so, and nothing is taken for back or for another file", got);
+      // (a folder on the way that wasn't written out, however often it's tried)
+      const s = [await go(T2, fail("sync", "EIO", "deep")), await go(T2, fail("sync", "EIO", "deep")), await go(T2, fail("sync", "ENOSPC", "er")), await go(T2, {})];
+      ok(s.join() === "EIO,EIO,room,0 2 0 0", "the folders on the way couldn't be written out: tried again each time, and not done before", s);
+      // (a disk without hard links, asked what it can do as it fills up)
+      withoutHardLinks(true);
+      const p = [];
+      for (const nth of [1, 2]) for (const code of ["ENOSPC", "EIO"]) { const F = join(root, `probe-${nth}-${code}`); let n = 0; p.push(await go(F, { disk: (w) => { if (w === "probe" && ++n === nth) throw Object.assign(new Error(code), { code }); } }), readdirSync(F).length, await go(F, {})); }
+      withoutHardLinks(false);
+      ok(p.join() === "room,0,2 0 0 0,EIO,0,2 0 0 0,room,0,2 0 0 0,EIO,0,2 0 0 0", "a disk without hard links that fails as it's asked for another way: it stops there, leaves nothing, and another time brings all of it", p);
+    }
     // (what's put back is on the disk before it's said to be: each folder, after the last file)
     const T2 = join(root, "new", "deep", "back"), did = [];
     await restore({ folder: T2, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(v, "ro"), core, disk: (w, p) => did.push([w, p]) });

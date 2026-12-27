@@ -12,14 +12,18 @@
 //   - What can't be read, or is too big, keeps what was saved of it; when it has another name now (known by which file it
 //     is), under the old one. Where the list doesn't say which one it was, what's gone and may be it is kept.
 //   - A host's disk with no room for that list (or the cache) doesn't keep the folder from being saved: the list is made
-//     from HEAD in memory then, for this one save.
-//   - Where this host has saved before, a HEAD that isn't there is no new volume: nothing is begun over its versions.
+//     from HEAD in memory then, for this one save, and the one on the disk is taken away before: what it knows (which
+//     folder is which) would be older than the version saved.
+//   - Versions without a HEAD are no new place: nothing is written there. Only a first save that was cut off leaves that by
+//     itself, and it's known by start.json, kept from before anything is stored until HEAD is there, with the HEAD that's
+//     to be sent as soon as it is: the next save sends that very one, and goes on from it.
 //   - A file written so lately that a second write could have the same time isn't trusted: it's read again next time.
 import { Database } from "bun:sqlite";
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { partsOf, type Change, type Core, type Repo, type Snapshot } from "../../../web/workspace/cloud-core.ts";
-import { under } from "../files/place.ts";
+import { settleFolder, under } from "../files/place.ts";
+import { isThere, writeFileAtomic } from "../state-file.ts";
 import { CACHED } from "./cached.ts";
 import { mergeIndexes, RepoKey } from "./repo-key.ts";
 import type { VolumeStore } from "./s3.ts";
@@ -57,8 +61,6 @@ export type SaveJob = {
   state: string;
   /** an empty folder is meant: everything in it was removed on purpose */
   emptied?: boolean;
-  /** the last version this host saved there, by HEAD's number, if any */
-  generation?: number;
 };
 export type Saved = { snapshot: string | null; generation: number; time: number; /** the last version's own time, inside it: each one's is later than that of the one before */ at: number; files: number; bytes: number; left: Left; /** files that changed while they were read, or too lately to be sure: look again soon */ again: boolean; /** the folders walked, for the host's watch (null: more than FOLDERS_TOLD) */ folders: string[] | null; steps: number };
 export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void; step?: { bytes?: number; files?: number; tied?: number; index?: number; cache?: number }; now?: () => number };
@@ -99,6 +101,18 @@ class Cache {
 }
 
 const unb64 = (s: string) => new Uint8Array(Buffer.from(s, "base64"));
+/** A first save under way (start.json): the config and the key file it made, and the HEAD it was about to send, if it came to
+ *  that. No version after the first is ever made while it's there. */
+type Start = { key?: string; config?: string; head?: string };
+const startAt = (state: string) => join(state, "start.json");
+/** null: none. (One that can't be read isn't none: that's thrown) */
+function readStart(state: string): Start | null {
+  if (!isThere(startAt(state))) return null;
+  const text = readFileSync(startAt(state), "utf8");
+  try { const s = JSON.parse(text) as Start; return s && typeof s === "object" ? s : null; } catch { return null; }
+}
+const keepStart = (state: string, s: Start) => writeFileAtomic(startAt(state), JSON.stringify(s), settleFolder);
+const endStart = (state: string) => { rmSync(startAt(state), { force: true }); settleFolder(state); };
 /** The volume's config and key file: opened with the password; made first when there's no repository yet. */
 async function openRepo(store: VolumeStore, core: Core, password: string, state: string): Promise<{ repo: Repo; key: () => RepoKey }> {
   for (let made = false; ; made = true) {
@@ -117,18 +131,16 @@ async function openRepo(store: VolumeStore, core: Core, password: string, state:
     // (the key file first: a config is only there with a key that opens it. The two are kept here till the config is
     //  stored, and a save that was stopped between them goes on with the same: another key file beside the config's own
     //  would open nothing, and a reader that tries only the first would be told the password is wrong)
-    const begun = join(state, "start.json");
-    let start: { key: string; config: string };
-    try { start = JSON.parse(readFileSync(begun, "utf8")); await core.open(unb64(start.config), unb64(start.key), password); }
+    let start = readStart(state);
+    try { await core.open(unb64(start!.config!), unb64(start!.key!), password); }
     catch {
       const config = await core.createConfig(), key = await core.createKey(password);
       start = { key: Buffer.from(key).toString("base64"), config: Buffer.from(config).toString("base64") };
-      writeFileSync(begun + ".part", JSON.stringify(start), { mode: 0o600 }); renameSync(begun + ".part", begun);
+      keepStart(state, start);
     }
-    const key = unb64(start.key);
+    const key = unb64(start!.key!);
     await store.create(`repo/keys/${new Bun.CryptoHasher("sha256").update(key).digest("hex")}`, key);
-    await store.create("repo/config", unb64(start.config));
-    rmSync(begun, { force: true });
+    await store.create("repo/config", unb64(start!.config!));
   }
 }
 
@@ -212,8 +224,30 @@ function inOrder(tied: number, files: Found[], saved: Map<string, Row>, inWay: (
 }
 
 export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
-  try { return await saveWith(job, o, join(job.state, "saved.sqlite")); }
-  catch (e) { if (!noList(e)) throw e; return saveWith(job, o, ":memory:"); }
+  const list = join(job.state, "saved.sqlite");
+  try { return await saveWith(job, o, list); }
+  catch (e) {
+    if (!noList(e)) throw e;
+    try { for (const x of ["", "-wal", "-shm"]) rmSync(list + x, { force: true }); settleFolder(job.state); } catch { throw e; }
+    return saveWith(job, o, ":memory:");
+  }
+}
+/** HEAD, or null in a place where nothing was ever saved; nothing is written there but the HEAD of a first save that was
+ *  cut off as it sent it. */
+async function readHead(store: VolumeStore, state: string) {
+  const start = readStart(state);
+  let read = await store.get("HEAD");
+  if (!read) {
+    const there = await store.names("repo/snapshots/"), first = start?.head ? enc.encode(start.head) : null;
+    if (there.length && (!start || !(await store.get("repo/config")) || (first && !there.includes(parseHead(first).snapshot)))) throw new SaveError("broken", "the saved copy's HEAD isn't there");
+    if (there.length && first) {
+      await store.swap("HEAD", first, null);
+      read = await store.get("HEAD");
+      if (!read) throw new SaveError("broken", "the saved copy's HEAD isn't there");
+    }
+  }
+  if (read && start) endStart(state);
+  return read;
 }
 async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Saved> {
   const { store } = o, stepBytes = o.step?.bytes ?? STEP_BYTES, tied = o.step?.tied ?? TIED_MAX, now = o.now ?? Date.now;
@@ -230,10 +264,9 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
   mkdirSync(job.state, { recursive: true, mode: 0o700 });
   const db = openList(list), cache = new Cache(join(job.state, "cache"));
   try {
-    const { repo, key } = await openRepo(store, o.core, job.password, job.state);
-    const read = await store.get("HEAD");
+    // (before anything is written)
+    const read = await readHead(store, job.state), { repo, key } = await openRepo(store, o.core, job.password, job.state);
     let head = read ? parseHead(read.body) : null, etag = read?.etag ?? null;
-    if (!head && job.generation && (await store.names("repo/snapshots/")).length) throw new SaveError("broken", "the saved copy's HEAD isn't there");
     if (head && head.host !== job.host) throw new SaveError("other-host", "another host saves there");
     const staged = new Map<string, Uint8Array>();
     const fetch = partsOf(async (k: string) => {
@@ -319,6 +352,8 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
     /** HEAD moved to these, from the version this save goes on from */
     const moveHead = async (snapshot: string, index: string[]) => {
       const h: Head = { snapshot, generation: (head?.generation ?? 0) + 1, host: job.host, time: Math.floor(now() / 1000), index };
+      const first = !head;
+      if (first) keepStart(job.state, { ...readStart(job.state), head: JSON.stringify(h) });
       let e: string | null = null, x: unknown = new SaveError("moved", "something else saved there meanwhile");
       try { e = await store.swap("HEAD", enc.encode(JSON.stringify(h)), etag); } catch (y) { x = y; }
       if (e === null) {
@@ -328,6 +363,7 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
         e = r!.etag;
       }
       head = h; etag = e;
+      if (first) endStart(job.state);
     };
     const fewer = async () => {
       if (!head || head.index.length <= (o.step?.index ?? INDEX_MANY)) return;
@@ -348,6 +384,7 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
       for (const b of s.objects) staged.set(b.key, b.bytes);
       const next = await repo.snapshot(s.snapshot, fetch);
       if (!base || next.tree !== base.tree) {
+        if (!head && !readStart(job.state)) keepStart(job.state, {});
         for (const role of ["data", "index", "snapshot"]) for (const b of s.objects) if (b.role === role) await store.create(`repo/${b.key}`, b.bytes);
         // (the last data object has this step's trees, which the next one reads)
         const trees = s.objects.filter((b) => b.role === "data").at(-1);
