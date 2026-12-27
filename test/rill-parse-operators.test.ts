@@ -55,3 +55,17 @@ test("the pipe refuses an operator, an index or a keyword on its right side, and
   assert.deepEqual(run(["5 |> `-`(e2 = _, 7)\n", "5 |> (function(x) x + 1)()\n", "5 |> sum(2) == 7\n"]).map((r) => r[0] + r[1]),
     ["[1] -2\n", "[1] 6\n", "[1] TRUE\n"]);
 });
+
+test("a syntax error whose quoted text would be cut inside a character leaves the prompt running", { timeout: 300000 }, () => {
+  // (the error quotes the last 256 bytes of the statement, 192 of a line: 96 and 130 two-byte letters put a cut inside one)
+  for (const [n, more] of [[95, " == 1 == 2"], [96, " == 1 == 2"], [130, " == 1 == 2"], [130, " 5"], [96, " )"]] as [number, string][]) {
+    const r = spawnSync(process.execPath, [CLI, "--r", "-i", "-q"],
+      { input: `"${"é".repeat(n)}"${more}\nprint(42)\nq(status = 3)\n`, encoding: "utf8", timeout: 240000 });
+    assert.match(r.stdout, /\[1\] 42/, n + more + ": " + r.stderr);
+    assert.match(r.stdout + r.stderr, /Error: /, n + more);
+    assert.equal(r.status, 3, n + more + ": " + r.stderr);
+  }
+  const text = JSON.stringify(`"${"é".repeat(130)}" == 1 == 2`);
+  const r = spawnSync(process.execPath, [CLI, "-"], { input: `import _rill\nprint(_rill.is_incomplete(${text}), _rill.quit_status(${text}))\n`, encoding: "utf8" });
+  assert.equal(r.stdout, "False None\n", r.stderr);
+});

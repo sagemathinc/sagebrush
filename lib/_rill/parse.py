@@ -538,10 +538,12 @@ def parse(src):
 
 def is_incomplete(src):
     """Whether src ends inside a statement (the REPL then reads another line)."""
+    from .eval import NotSupported
     try:
         parse(src)
     except Incomplete:
         return True
-    except ParseError:
+    except (ParseError, NotSupported):
+        # (NotSupported: an error whose quoted text would be cut inside a character; running src reports it)
         return False
     return False
