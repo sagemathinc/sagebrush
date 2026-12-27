@@ -215,6 +215,8 @@ def _opts_ok(f, names, pos, nargs):
     """f, about to be called directly (a program's function by its name) with `nargs` arguments and the parameters
     `names` (Python's), inside an expression: _kw_check's checks, at the call's "(", before anything of the call is
     evaluated.  (A direct call, not through _call: a recursion takes no more stack than before.)"""
+    if getattr(f, "_mproc", False):
+        raise MagmaError("Attempt to call user procedure as a function", None, True, pos)
     _kw_check(f, nargs, dict.fromkeys(names), pos, False)
     return f
 
@@ -603,7 +605,13 @@ class RefK:
 
 
 def _first(v):
+    if v is None or type(v) in _REFS:
+        # (a procedure called through a name that wasn't known to be one: _call says it before the call)
+        raise MagmaError("Attempt to call user procedure as a function")
     return v[0] if isinstance(v, Multi) else v
+
+
+_REFS = (Ref1, RefK)
 
 
 class _NoValue:
@@ -863,6 +871,9 @@ class _CellCall:
         return repr(self.cell)
 
 
+_UNRESOLVED = "Illegal call of unresolved forward declared user program"
+
+
 class _Cell:
     """forward f: the cell a function made before f's definition reads f
     from when it is called.  Each execution of the forward statement makes
@@ -876,30 +887,46 @@ class _Cell:
     def get(self):
         """The function, from inside a function's body."""
         if self.value is None:
-            raise MagmaError("Illegal call of unresolved forward declared user program")
+            raise MagmaError(_UNRESOLVED)
         return self.value
 
     def set(self, f):
         self.value = f
 
+    def fill(self, v, pos=None):
+        """The value v of an assignment to the name, in the forward's scope: a program resolves it, anything else is
+        Magma's error, and the name stays unresolved."""
+        if self.value is None:
+            v = _program_of(v)  # (another forward, resolved since it was captured)
+            if not _user_fn(v):
+                raise MagmaError("Forward declared variable must be resolved to a user program", ":=", False, pos)
+            self.value = v
+        return v
+
     def __call__(self, *args, **kw):
         # called through the name (also from a function made in a later
         # input, which captured the cell as the name's value)
         if self.value is None:
-            raise MagmaError("Illegal call of unresolved forward declared user program", "procedure call")
+            raise MagmaError(_UNRESOLVED, "procedure call")
         return self.value(*args, **kw)
 
     def __repr__(self):
-        return "Unresolved forward declared user program %s" % self.name
+        return "Unresolved user program"
 
 
-def _define_top(g, name, f):
-    """A top-level definition of f fills the unresolved forward the name
-    holds, if it holds one (from a forward in this input or an earlier
-    one); a local definition never does."""
-    c = g.get(name)
-    if isinstance(c, _Cell) and c.value is None:
+def _define_in(names, name, f):
+    """A function definition of name in a scope, whose variables are names (globals() or locals()): fills the cell the
+    name holds, an unresolved forward's (in this input or an earlier one), so that functions made before the
+    definition call f."""
+    c = names.get(name)
+    if type(c) is _Cell and c.value is None:
         c.value = f
+
+
+def _fill_in(names, name, v, pos=None):
+    """The value v of an assignment to name, declared by forward in that scope: _Cell.fill where it is unresolved."""
+    c = names.get(name)
+    return c.fill(v, pos) if type(c) is _Cell else v
 
 
 # ------------------------------------------------------------------ collections
@@ -7319,10 +7346,16 @@ _CAT_SLOT_BYTES = 6 * _FIELD_REF_BYTES
 # 96 MB live). A loop of cat:= whose results are saved goes on filling the
 # heap after the reading, so it leaves these last megabytes free.
 _CAT_RESERVE = 4 << 20
+# What an element that a growing cat:= converts takes, kept in the result:
+# 280 to 490 bytes measured in GF(4), GF(3^10) and GF(2^20), 60 in GF(p).
+_CAT_MADE_BYTES = 512
 _cat_credit = None
 
 
-def _admit_field_cat(n, replacing=0):
+# A cat of n entries, of which made are new elements. replacing: the length
+# of the sequence that a cat:= grows (0 for an empty one or a range), None
+# for an ordinary cat.
+def _admit_field_cat(n, replacing=None, made=0):
     global _cat_credit
     need = n * _CAT_SLOT_BYTES
     allow = _COLLECT_MAX * _COLLECT_COST
@@ -7339,21 +7372,31 @@ def _admit_field_cat(n, replacing=0):
     # when the need more than doubles or the remaining space runs out.
     # In a growing cat:= the previous result is replaced: keep its peak
     # reserved and charge the new elements, not all the old slots again.
+    reserve = 0 if replacing is None else _CAT_RESERVE
+    last_n = 0 if replacing is None else n
     if _cat_credit is not None:
         twice, left, last, saved = _cat_credit
         growth = replacing and replacing == last and n > last
-        charge = (n - last) * _COLLECT_COST if growth else need
-        if need <= twice and charge <= left:
-            _cat_credit = twice, left - charge, n if replacing else 0, saved if growth else None
+        # (a cat:= that promotes the field makes the old entries again)
+        if growth:
+            charge = max((n - last) * _COLLECT_COST, made * _CAT_MADE_BYTES)
+        else:
+            charge = need if replacing is None else need + made * _CAT_MADE_BYTES
+        if need <= twice and charge + reserve <= left:
+            _cat_credit = twice, left - charge, last_n, saved if growth else None
             return
-    reserve = _CAT_RESERVE if replacing else 0
     free = _heap_admit(need + reserve, what)
     if free is not None:
-        free -= reserve
-        # A replacing cat keeps the result itself. Its peak includes
-        # one set of slots for a copy, charged by _own only if saved.
-        left = free - need + (n * _FIELD_REF_BYTES if replacing else 0)
-        _cat_credit = 2 * need, left, n if replacing else 0, None
+        left = free - need
+        if replacing is not None:
+            # A replacing cat keeps the result itself. Its peak includes
+            # one set of slots for a copy, charged by _own only if saved.
+            # The elements made stay too. Only half of the space above the
+            # reserve is given out: saved copies were measured to take up to
+            # twice their charge, and the next reading, one for each half
+            # used, sees what they took.
+            left = _CAT_RESERVE + (left - _CAT_RESERVE) // 2 + n * _FIELD_REF_BYTES - made * _CAT_MADE_BYTES
+        _cat_credit = 2 * need, left, last_n, None
 
 
 def _groups_in(s):
@@ -7436,7 +7479,7 @@ def _cat(a, b, pos=None, replacing=False):
                     items = other if v is u else _into_universe(other, u, "seq")
                     left, right = (s, items) if s is a else (items, s)
                     return _carry(MSeq(_itertools.chain(left, right), u), a, b)
-        old = len(a) if replacing and isinstance(a, MSeq) else 0
+        old = None if not replacing else len(a) if isinstance(a, MSeq) else 0
         # S cat:= [F!i] needs no coercions or scan of S: its declared
         # universe is enforced on every write. Keep the operands intact.
         if isinstance(a, MSeq) and isinstance(a.universe, _MFinField) and isinstance(b, MSeq):
@@ -7453,11 +7496,11 @@ def _cat(a, b, pos=None, replacing=False):
             # going into U, refused as a comprehension's are, before any is
             # made, when there are more than _COLLECT_MAX; U's own elements
             # are kept as they are, and undefined entries stay undefined)
-            if sum(s.size() if isinstance(s, MRange) else
-                   sum(1 for x in s if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K))
-                   for s in (a, b)) > _COLLECT_MAX:
+            made = sum(s.size() if isinstance(s, MRange) else
+                       sum(1 for x in s if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K)) for s in (a, b))
+            if made > _COLLECT_MAX:
                 raise _collect_refusal()
-            _admit_field_cat(len(a) + len(b))
+            _admit_field_cat(len(a) + len(b), old, made)
             # (only the entries made here go through the coercion, put back
             # in place: a cat of U's own elements copies no more than before)
             items = list(a) + list(b)
@@ -7540,7 +7583,7 @@ def _cat(a, b, pos=None, replacing=False):
     raise _bad_types("cat", (a, b), pos)
 
 
-def _cat_field(a, b, pos, old=0):
+def _cat_field(a, b, pos, old=None):
     """The finite field a cat b is over, as Magma 2.18-5's: the smallest
     field containing both sides' fields (a side's universe, or its
     elements'), the integers going in ([GF(4) | ] cat [1, 2] is [ 1, 0 ],
@@ -8573,7 +8616,7 @@ def _container(v):
 
 
 def _atomic(v):
-    if isinstance(v, (bool, int, str, _Fraction, MReal, _MResElt)) or _is_ff(v) or _user_fn(v):
+    if isinstance(v, (bool, int, str, _Fraction, MReal, _MResElt)) or _is_ff(v) or _user_fn(v) or type(v) is _Cell:
         return True
     if isinstance(v, _MNFElt) and v.parent()._quadratic:
         # (a quadratic field's, as Magma prints them: [ 1, K.1 ]; another
@@ -12877,6 +12920,9 @@ _CALL_POS_NAMES = frozenset((
 _CALLPOS = []
 
 
+_BARE = [False]  # (_call_bare is about to call _call: a procedure may be called)
+
+
 def _call(*args, **kw):
     """f(*args, **kw), made at (line, col), the "(" of the call in the
     source (two arguments, not a tuple: the translation of nested calls
@@ -12891,10 +12937,15 @@ def _call(*args, **kw):
     # (the position and the callee taken from args, so that no name of this
     # function's can meet a parameter of the call's, f(1 : line := 6))
     pos, f, args = (args[0], args[1]), args[2], args[3:]
+    bare, _BARE[0] = _BARE[0], False
     if isinstance(f, _KwBound):
         f, kw = f.f, {**f.kw, **kw}
     if kw:
         _kw_check(f, len(args), kw, pos, False)
+    if not bare and getattr(_program_of(f) if type(f) in (_Cell, _CellCall) else f, "_mproc", False):
+        raise MagmaError("Attempt to call user procedure as a function", None, True, pos)
+    if type(f) is _Cell and f.value is None:
+        raise MagmaError(_UNRESOLVED, None, True, pos)
     if isinstance(f, _IsoNotModelled):
         f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):
@@ -12938,13 +12989,14 @@ def _call_bare(*args, **kw):
     "Runtime error in procedure call: Attempting to call something that is
     not callable" (inside anything else, no name)."""
     pos = (args[0], args[1])
+    _BARE[0] = True
     try:
         return _call(*args, **kw)
     except MagmaError as e:
         if e.pos == pos and e.where is None:
             if str(e).startswith("Bad argument types"):
                 e.where = "'@'"
-            elif str(e) == "Attempting to call something that is not callable" or str(e).startswith(_PARAM_ERRORS):
+            elif str(e) in ("Attempting to call something that is not callable", _UNRESOLVED) or str(e).startswith(_PARAM_ERRORS):
                 # (with no empty line after it, as Magma's; a parameter's or the arguments' count, _kw_check, too)
                 e.where, e.blank = "procedure call", False
         raise
