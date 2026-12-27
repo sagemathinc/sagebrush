@@ -192,7 +192,7 @@ export function createEditor(o: EditorOpts) {
     // (a long document's first pages, while the rest of it is drawn: nothing but what is seen, no places in the source yet)
     if (r.first) {
       if (wait) came();
-      right.dataset.redraw = "1"; part = true;
+      right.dataset.redraw = "first"; part = true;
       V!.change(r.diff, null, false); version = r.rev as number;
       return V!.patch(() => mark("tex-first", { rev: r.rev }));
     }

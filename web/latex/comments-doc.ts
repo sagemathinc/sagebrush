@@ -381,7 +381,7 @@ export function attachDocComments(ed: View, o: DocCommentsOpts) {
     b.style.top = rr.bottom - b0.top + right.scrollTop + 4 + "px";
     b.style.left = Math.max(0, Math.min(right.clientWidth - 90, rr.left - b0.left)) + "px";
     b.onmousedown = (ev) => ev.preventDefault();
-    b.onclick = (ev) => { ev.stopPropagation(); const a = fromPreview(); if (a) compose(a.s, a.e, a.shown); };
+    b.onclick = (ev) => { ev.stopPropagation(); const a = fromPreview(); if (a) compose(a.s, a.e, a.shown); else b.textContent = "Not yet: the preview is still on its way"; };
     over.appendChild(b); go = b;
   };
   const onUp = () => setTimeout(offer, 0);

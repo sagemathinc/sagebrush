@@ -76,7 +76,7 @@ try {
   await t.ev(`(localStorage.setItem("sagebrush-tex-view", JSON.stringify({ last: "pdf" })), 1)`);
   // (long: over 100 KB of HTML; about 300 KB of it kept drawn. Each worker the page starts is kept for the rows below)
   const START = `window.__sbTexDraw = { all: 1e5, keep: 3e5 }; window.__workers = []; { const W = Worker; window.Worker = class extends W { constructor(...a) { super(...a); if (/latex-worker/.test(String(a[0]))) window.__workers.push(this); } }; }
-    new MutationObserver(() => { const cs = window.__firstSeen ? [] : [...document.querySelectorAll(".tex-preview > .ch:not([hidden])")]; if (cs.length) window.__firstSeen = { n: cs.length, el: cs.find((c) => /Paragraph 5 /.test(c.textContent)) }; }).observe(document, { childList: true, subtree: true });`;
+    new MutationObserver(() => { const cs = window.__firstSeen ? [] : [...document.querySelectorAll(".tex-preview > .ch:not([hidden])")]; if (cs.length) window.__firstSeen = { n: cs.length, sign: document.querySelector(".tex-right").dataset.redraw, el: cs.find((c) => /Paragraph 5 /.test(c.textContent)) }; }).observe(document, { childList: true, subtree: true });`;
   const openDoc = async (f = fid) => { const x = await open("about:blank"); await x.send("Page.enable"); await x.send("Page.addScriptToEvaluateOnNewDocument", { source: START }); await x.goto(`${site}?tex=${encodeURIComponent(f)}`); return x; };
   const other = t;
   t = await openDoc();
@@ -84,8 +84,8 @@ try {
   await sleep(1500);
   let r = await t.ev(`({ all: ${list}.length, drawn: ${drawnOf}.length, stop: /stops here/.test(${P}.textContent), req: ${marks("tex-request")}, contents: ${inView("Contents")} })`);
   check(r.all > N && r.drawn > 3 && r.drawn < 200 && !r.stop && r.contents, `...all its chunks there, those near the window drawn, no note that it stops (${JSON.stringify(r)})`);
-  const first = await t.ev(`({ n: window.__firstSeen.n, stays: !!window.__firstSeen.el?.isConnected && window.__firstSeen.el.querySelector(".pc") !== null, sign: ${RIGHT}.dataset.redraw ?? null })`);
-  check(first.n > 5 && first.n < N && first.stays && first.sign === null, `its first pages are shown before the rest is drawn, and stay as they are when it comes (${JSON.stringify(first)})`);
+  const first = await t.ev(`({ n: window.__firstSeen.n, then: window.__firstSeen.sign, stays: !!window.__firstSeen.el?.isConnected && window.__firstSeen.el.querySelector(".pc") !== null, sign: ${RIGHT}.dataset.redraw ?? null })`);
+  check(first.n > 5 && first.n < N && first.stays && first.then === "first" && first.sign === null, `its first pages are shown before the rest is drawn, and stay as they are when it comes (${JSON.stringify(first)})`);
   check(r.req === 1, `opened with one render, its class and its \\input file read first (${r.req})`);
 
   // ---- to its end, and through it

@@ -48,12 +48,16 @@ function keepSelection(cs: Chunk[]) {
   if (changed) return () => s.setBaseAndExtent(...a(), ...b());
 }
 
+const SIGN_CSS = `/* (a long document's first pages alone: what a reference to a later part is isn't known yet, not missing) */
+.tex-page .tex-right[data-redraw="first"] .missing { color: inherit; font-weight: inherit; opacity: .5; }`;
+
 export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
   /** the page's one pass over the renderer's HTML (safe-preview.ts safePreviewHtml): nothing goes in without it */
   safe(html: string): string;
   /** more was drawn, or put away, with no change of the document */
   drew(): void }) {
   const { right, preview } = o;
+  if (!document.getElementById("sb-tex-sign")) document.head.append(Object.assign(document.createElement("style"), { id: "sb-tex-sign", textContent: SIGN_CSS }));
   const limit = () => (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__ ? (globalThis as any).__sbTexDraw : 0) || DRAW;
   let list: Chunk[] = [], shown: Chunk[] = [];   // the last reply's chunks; those in the page now
   const of = new WeakMap<Element, Chunk>();
