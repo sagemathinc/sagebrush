@@ -13,11 +13,12 @@
 // one runs, each message is appended to a file beside it (agent/openmodel-steps.jsonl), so a turn that its host's end cuts
 // off is remembered too, by the next turn and by what the host asks after a restart (given.ts). A session that can't be read or written is
 // said in the turn (turn_error persist), and the turn still ends.
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { toolBody, type Emit, type Turn } from "../turn.ts";
+import { PLACES } from "../../chats/log.ts";
+import { GONE, toolBody, type Emit, type Spot, type Turn, type WentBack } from "../turn.ts";
 import { type Line, linesAfter, type Mark, markOf, settled, short } from "../given.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
@@ -60,6 +61,7 @@ export type OpenModelOptions = {
 export const MAX_STEPS = 0;
 
 const SESSION_FORMAT = 1;
+const linkOrCopy = (from: string, to: string) => { try { linkSync(from, to); } catch { copyFileSync(from, to); } };
 type Session = { v: number; model: string; messages: AgentMessage[] };
 /** A turn's steps as they come, a line each. The first: whose they are, and which kept session they follow (its sum; "": none,
  *  or another model's); then what the turn was given (`said`, as it was given, and `m`, as the model has it), that the model
@@ -148,7 +150,7 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
 /** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
 /** a message sent into a running turn; read: told once the model has it (turn.ts) */
 type Steer = { text: string; read?: () => void; /** the person's words; null: they say themselves whose they are */ person: boolean | null };
-type TurnState = { ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; /** the person stops it: what its requests had is the session's, answered or not */ stopped?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
+type TurnState = { ended: boolean; dropped: boolean; /** its session, as it ended, can be gone back to */ kept?: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; /** the person stops it: what its requests had is the session's, answered or not */ stopped?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
 /** How much of a message's text is held back while it streams: a key split across two pieces is still scrubbed whole. */
 const HOLD = 256;
 /** What a long turn used so far is logged this often: the page says it, and a host killed outright loses no more than that of it. */
@@ -247,7 +249,30 @@ export class OpenModelDriver {
     for (const t of [...this.unwinding]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); }
     for (const t of [...this.live]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
     this.taken.delete(chat);
-    for (const f of [this.file(chat), this.stepsFile(chat)]) try { rmSync(f, { force: true }); } catch {}
+    for (const f of [this.file(chat), this.stepsFile(chat), ...this.placesOf(chat)]) try { rmSync(f, { force: true }); } catch {}
+  }
+  /** The session as it was at the end of its last turns that ended well, each a name of the same file (that's never written
+   *  in: a later one is put in its place). The latest first. */
+  private place(chat: string, turn: string) { return join(this.o.dir(chat), "agent", `openmodel-after-${turn}.json`); }
+  private placesOf(chat: string): string[] {
+    const d = join(this.o.dir(chat), "agent");
+    try { return readdirSync(d).filter((n) => /^openmodel-after-[\w-]+\.json$/.test(n)).map((n) => ({ f: join(d, n), at: statSync(join(d, n)).mtimeMs })).sort((a, b) => b.at - a.at).map((x) => x.f); } catch { return []; }
+  }
+  private keepPlace(chat: string, turn: string): boolean {
+    try { const f = this.place(chat, turn); rmSync(f, { force: true }); linkOrCopy(this.file(chat), f); for (const x of this.placesOf(chat).slice(PLACES)) rmSync(x, { force: true }); return true; } catch { return false; }
+  }
+  /** The conversation goes on with its session as it was at the end of that turn. */
+  async back(chat: string, from: Spot): Promise<WentBack> {
+    // (its last turn may still be unwinding)
+    await this.last.get(chat);
+    if (this.running(chat)) return { no: "a turn is running" };
+    const f = this.place(chat, from.id), tmp = `${this.file(chat)}.${process.pid}.part`;
+    if (!/^[\w-]+$/.test(from.id) || !existsSync(f)) return { no: GONE, cant: true };
+    rmSync(tmp, { force: true }); linkOrCopy(f, tmp); renameSync(tmp, this.file(chat));
+    // (rename leaves two names of one file as they are)
+    rmSync(tmp, { force: true }); rmSync(this.stepsFile(chat), { force: true });
+    this.taken.delete(chat);
+    return { in: "open" };
   }
   /** Every turn, running or waiting, ends interrupted, and nothing is delivered after (the host is stopping). */
   stopAll() {
@@ -277,7 +302,7 @@ export class OpenModelDriver {
         //  has wholly unwound (below), so the next turn never overlaps it, nor its session's last write)
         if (!began) { if (before) void before.then(freeSlot, freeSlot); else freeSlot(); }
         if (outcome === "error") emit0({ type: "turn_error", code: code ?? "open_model", message: this.scrub(String(message ?? "The model's turn failed.")).slice(0, 2000), kind: openEnd(code ?? "open_model", message) });
-        emit0({ type: "turn_finished", outcome });
+        emit0({ type: "turn_finished", outcome, ...(outcome === "completed" && t.kept ? { place: { in: "open", id: turnId } satisfies Spot } : {}) });
         finish(outcome);
       },
     };
@@ -426,7 +451,7 @@ export class OpenModelDriver {
         // (the session is kept whatever the outcome (what the model did is the next turn's to know), but never for a
         //  conversation dropped or removed meanwhile, nor once the host is stopping)
         if (!t.dropped) {
-          try { this.keepSession(chat, model, r.session); }
+          try { this.keepSession(chat, model, r.session); if (r.stop !== "aborted" && r.stop !== "error") t.kept = this.keepPlace(chat, turnId); }
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");

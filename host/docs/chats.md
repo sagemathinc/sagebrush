@@ -195,9 +195,10 @@ chat.dismiss {conversation, question}                       -> {dismissed}
 chat.interrupt {conversation, turn?}                        -> {interrupted}   (turn: the one the person saw; a later one goes on)
 chat.retry {conversation, turn}                             -> {retried}         the last turn, whose agent's program couldn't be installed
 chat.folder {folder}                                         -> {folder}
-chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}
+chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, goBack?, agent?} -> {conversation}
 chat.clear {conversation, stop?}                            -> {cleared}
 chat.afresh {conversation, turn, again?}                    -> {cleared}
+chat.back {conversation, turn}                              -> {back}
 chat.remove {conversation}                                  -> {removed}
 ```
 
@@ -210,7 +211,7 @@ agent's own look back at its conversation (`find_message`, `chat_read`, `chat_se
 address of a message there still opens.
 
 `stopped`, in the list, is how the last turn ended, if not well nor by the person's Stop, until another turn begins (while one is to go on by itself, that one, also after a command):
-`{turn, kind, at, says?, twice?, stuck?, again?}`. `kind` is one of `web/workspace/agent-chat/turn-end.ts`, `says` the provider's
+`{turn, kind, at, says?, twice?, stuck?, again?, back?}`. `kind` is one of `web/workspace/agent-chat/turn-end.ts`, `says` the provider's
 own sentence. `twice`: the provider's filter stopped its last two turns, so the person is asked to look. `stuck`: it was
 refused at once both times (or couldn't even be compacted), so something earlier in its context sets the filter off and
 every message will be refused; what would wake the agent waits. The host never retries such a turn, changes its words or
@@ -221,6 +222,26 @@ has, and the agent is told by the host why, its name, its projects and to go on 
 of its last turn may have run; with `again: true` also, quoted and whole, what that turn had, and its last steps (`work: {turn, from}` in
 that message: the turn, and where in the text that begins). What the person or other agents wrote and still waits there isn't
 dropped: it runs after that.
+
+**Going back to before a refusal** (`goBack` in `src/chats/chats.ts`). A refused message can stay in what an agent's program
+sends its provider, and then every later one is refused too. As each turn ends well the host notes where the agent's own
+record stands (`places` in the chat's meta, the last eight). After a turn the filter stopped, `back` in `stopped` says which
+of them the agent can go back to: `{turn, at, further?}`. `chat.back` does that; after two refused turns in a row it's done by
+itself, unless that is turned off for the chat (`goBack: false` in `chat.set`; `chat.list` says which).
+
+- The agent goes on in a new session of its program with what the old one had at the end of that turn: Codex's
+  `thread/fork` with `lastTurnId` (checked: the new thread ends at that turn), Claude Code's `--resume … --resume-session-at …
+  --fork-session`, an open model's session as it was kept then. The program's old session stays as it was.
+- The log keeps everything, with a `chat.back` event: `{to, at, refused, auto?, times?}` (the turn it went back to, when that
+  ended, the first turn refused, and whether it was done by itself, after how many). Files the agent changed since aren't undone.
+- Nothing that was refused is sent again. What waits goes on. Before the next message the agent is told that a message (the
+  person's, if so) was refused, that this and what came after isn't in its context, and that it may be sent again in other
+  words: nothing of its text, which could set the filter off once more.
+- By itself it's done once: refused twice more with no turn that ended well between, it's stuck as above, and `back` is then
+  the turn before the one it went back to (`further`), for the person.
+- Never to before a Clear, nor to a place of another agent of the chat, or of a session its program lost.
+- A version of a program that can't do it says so in the chat, everything is as it was, and `chat.afresh` is the way on.
+- A host put back to an older version just after Claude Code's agent went back, before its next message, begins that session empty.
 
 **A turn that a passing fault cut short goes on by itself** (`src/chats/goes-on.ts`): after `overloaded` and `network`,
 about 30 seconds later, then 2, 8, 20 and 60 minutes, at most five tries in a row; after `limit`, once a sign-in it can use

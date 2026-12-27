@@ -76,7 +76,7 @@ import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driv
 import { NOT_SIGNED_IN, type Account, type Emit, type Ended, type Turn } from "../agents/turn.ts";
 import { ASKS_NOTHING } from "../board/words.ts";
 import { b32lower } from "../relay/wire.ts";
-import { AWAY_ID, CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, validSteps, validTemperature, type ChatMeta, type LogEvent } from "./log.ts";
+import { AWAY_ID, CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, PLACES, validSteps, validTemperature, type ChatMeta, type LogEvent, type Place, type Spot } from "./log.ts";
 import { scrubCredentials } from "../secrets.ts";
 import { Endings, LATE_STOP } from "./endings.ts";
 import { givenAgain, LOOK, stepLines } from "./given-again.ts";
@@ -153,6 +153,8 @@ export type ChatsOptions = {
    *  was given counts as not given. A throw: it isn't cleared */
   /** `by`: another agent had it cleared */
   onClear?: (chat: string, by?: ClearedBy) => void;
+  /** its agent's context was put back to an earlier turn's end (goBack): what it was given counts as not given */
+  onBack?: (chat: string) => void;
   /** an agent's program no longer has a conversation's session (called with it as it was): the host's copy of that isn't
    *  put back any more, and what it was given counts as not given */
   onLost?: (chat: string, agent: ChatAgent) => void;
@@ -287,7 +289,7 @@ const newTurnId = () => `t${Date.now().toString(36)}${randomBytes(3).toString("h
 /** The agent a saved model is one of: Claude's lines and the open models have names of their own; any other is Codex's. */
 const agentOf = (model: string): ChatAgent => (claudeLine(model) || /claude|anthropic/i.test(model) ? "claude" : OPEN_MODEL_ID_RE.test(model) ? "open" : "codex");
 const modelOf = (meta: Pick<ChatMeta, "agent" | "model">) => (meta.agent === "claude" ? claudeModel(meta.model) : meta.model);
-const shown = ({ others: _, ...meta }: ChatMeta): ChatMeta => (meta.agent === "claude" ? { ...meta, model: modelOf(meta) } : meta);
+const shown = ({ others: _, places: _p, back: _b, from: _f, noBack: _n, ...meta }: ChatMeta): ChatMeta => (meta.agent === "claude" ? { ...meta, model: modelOf(meta) } : meta);
 
 /** A new conversation's id, one that `had` says no to. */
 export function chatId(had: (id: string) => boolean): string { for (;;) { const id = b32lower(randomBytes(10)).slice(0, 16); if (!had(id)) return id; } }
@@ -414,7 +416,7 @@ export class Chats {
     this.claude = new ClaudeDriver({
       ...c, mcp: ofChat(c.mcp), ...(c.settings ? { settings: ofChat(c.settings) } : {}), ...(c.env ? { env: ofChat(c.env) } : {}), system: typeof c.system === "function" ? ofChat(c.system) : c.system,
       onTranscript: notFresh(c.onTranscript), onCompact: notFresh(c.onCompact), onLost: notFresh((chat) => this.lost(chat, "claude")),
-      session: (key) => { const f = own(key), m = meta(chatOf(key))!; return { id: f ?? m.session, started: !f && m.started }; },
+      session: (key) => { const f = own(key), m = meta(chatOf(key))!; return { id: f ?? m.session, started: !f && m.started, ...(!f && m.from ? { from: m.from } : {}) }; },
       onOwn: (key, account) => { if (chatOf(key) === key) this.wentOn(key, account); },
       started: (key) => { const l = this.logs.get(key); if (l && !l.meta.started) { l.meta.started = true; l.saveMeta(); } },
       opts: ofChat((chat) => this.optsOf(chat)),
@@ -850,8 +852,8 @@ export class Chats {
   isSoon(end: TurnEnd): boolean { return !!end.again && end.again.at - end.at < this.times.soon; }
   /** The start of what its agent wrote last. */
   lastReply(chat: string): string { const l = this.logs.get(chat); return (l && this.activity.get(l)?.lastReply) || ""; }
-  /** Whether its provider refuses whatever it's asked (turnends.ts). */
-  isStuck(chat: string): boolean { return this.turnEnds.get(chat)?.stuck === true; }
+  /** Whether its provider refuses whatever it's asked (turnends.ts), and it isn't put back to before that by itself. */
+  isStuck(chat: string): boolean { const l = this.logs.get(chat); return this.turnEnds.get(chat)?.stuck === true && !(l && this.goesBack(l)); }
   /** What its agent does now: works (since), waits for the person (since: an answer, or something to allow), stopped by
    *  itself (an end that isn't well, but for the person's Stop), or is idle. */
   stateOf(chat: string): AgentState | null {
@@ -859,7 +861,7 @@ export class Chats {
     if (!l) return null;
     const since = this.activity.get(l)!.activeSince, turns = this.turnEnds.get(chat)!, end = turns.lastEnd(), asks = this.openApprovals(chat)[0], n = this.queued.get(chat)?.length, more = n ? { queued: n } : {};
     if (this.running.has(chat)) return { ...(asks ? { is: "person", at: asks.at } : { is: "working", at: since }), ...more };
-    if (end?.kind && end.kind !== "stopped") return { is: "ended", at: end.at, kind: end.kind, ...(turns.stuck ? { stuck: true as const } : {}), ...(turns.goesOn && !this.o.wakesPaused?.() ? { again: turns.goesOn.again.at } : {}), ...more };
+    if (end?.kind && end.kind !== "stopped") return { is: "ended", at: end.at, kind: end.kind, ...(this.isStuck(chat) ? { stuck: true as const } : {}), ...(turns.goesOn && !this.o.wakesPaused?.() ? { again: turns.goesOn.again.at } : {}), ...more };
     const q = this.questions.get(chat)!.open().at(-1);
     return { ...(q ? { is: "person", at: q.at } : { is: "idle", at: since }), ...(end ? { last: end.kind ? "stopped" as const : "well" as const } : {}), ...more };
   }
@@ -1110,7 +1112,7 @@ export class Chats {
       const { activeSince, lastReply } = this.activity.get(l)!;
       return {
         activeSince, ...(lastReply ? { lastReply } : {}),
-        ...this.shown(l), ...this.o.agentOf?.(l.meta.id), last: l.last, running: !!now, ...(now ? { turn: now.id } : {}), queued: this.queued.get(l.meta.id)?.length ?? 0,
+        ...this.shown(l), goBack: !l.meta.noBack, ...this.o.agentOf?.(l.meta.id), last: l.last, running: !!now, ...(now ? { turn: now.id } : {}), queued: this.queued.get(l.meta.id)?.length ?? 0,
         ...(open.length ? { asking: open.at(-1)!.text, questions: open.map((q) => ({ id: q.id, ...(q.title ? { title: q.title } : {}), text: cut(q.text, LIST_ASK), at: q.at })) } : {}),
         ...(waits.length ? { approvals: waits.map((a) => ({ id: a.id, text: cut(`${a.what}: ${a.text.trim().split("\n")[0]}`, LIST_ASK), at: a.at })) } : {}),
         ...(off ? { cut: off } : {}), ...(now ? {} : this.stoppedOf(l.meta.id)),
@@ -1120,8 +1122,8 @@ export class Chats {
   }
   /** How its last turn ended, for the person's list, if not well, nor by their own Stop; till another turn begins. */
   private stoppedOf(chat: string) {
-    const t = this.turnEnds.get(chat)!, e = t.lastEnd();
-    return e?.kind && e.kind !== "stopped" ? { stopped: { turn: e.turn, kind: e.kind, at: e.at, ...(e.says ? { says: e.says } : {}), ...(t.twice || t.stuck ? { twice: true as const } : {}), ...(t.stuck ? { stuck: true as const } : {}), ...(t.goesOn && !this.o.wakesPaused?.() ? { again: t.goesOn.again.at } : {}) } } : {};
+    const t = this.turnEnds.get(chat)!, e = t.lastEnd(), back = this.backs.has(chat) ? null : this.placeFor(this.logs.get(chat)!);
+    return e?.kind && e.kind !== "stopped" ? { stopped: { turn: e.turn, kind: e.kind, at: e.at, ...(e.says ? { says: e.says } : {}), ...(t.twice || t.stuck ? { twice: true as const } : {}), ...(t.stuck ? { stuck: true as const } : {}), ...(t.goesOn && !this.o.wakesPaused?.() ? { again: t.goesOn.again.at } : {}), ...(back ? { back: { turn: back.place.turn, at: back.place.at, ...(back.further ? { further: true as const } : {}) } } : {}) } } : {};
   }
   /** A conversation's open questions, whole, in the order asked. */
   openQuestions(id: string): Question[] { return this.questions.get(id)?.open() ?? []; }
@@ -1143,7 +1145,7 @@ export class Chats {
    *  Claude line is refused. `from`: the mode the person was shown as they chose another: if it's no longer that one
    *  (changed in another browser), nothing is changed. `folder`: where it works on such a mode, checked now and at each start.
    *  `temperature`, `maxSteps`: an open model's, kept whichever agent it's on. */
-  set(id: string, c: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; temperature?: number; maxSteps?: number; agent?: ChatAgent; /** (a clone: held back as that one is, on each program) */ like?: ChatMeta }) {
+  set(id: string, c: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; temperature?: number; maxSteps?: number; /** its agent is put back by itself where its provider keeps refusing (goBack) */ goBack?: boolean; agent?: ChatAgent; /** (a clone: held back as that one is, on each program) */ like?: ChatMeta }) {
     if (c.agent === "open" && !this.openModels) throw new Error("this host has no open models");
     const l = this.logs.get(id);
     if (!l) return false;
@@ -1166,6 +1168,7 @@ export class Chats {
     const folder = c.folder ? this.o.folders!.check(c.folder) : undefined;
     // (there must be a folder to keep it to)
     if (mode) { if (!this.o.folders) throw new Error("mode: this host has no folder to keep an agent to"); this.o.folders.at(folder ?? (c.folder === "" ? undefined : l.meta.folder)); }
+    if (swap && this.backs.has(id)) throw new Error("its agent is just going back to an earlier turn: try again in a moment");
     if (swap && this.running.has(id)) throw new Error("a turn is running: interrupt it, or wait, before changing the agent");
     const next: ChatMeta = { ...l.meta };
     // (a model or a thinking level is one agent's: it stays with that agent, and the new one has its own as it was last
@@ -1196,6 +1199,7 @@ export class Chats {
     }
     for (const k of ["temperature", "maxSteps"] as const) { const v = c[k] ?? c.like?.[k]; if (v !== undefined) next[k] = v; }
     if (c.mode !== undefined) { if (mode) next.mode = mode; else delete next.mode; }
+    if (c.goBack !== undefined) { if (c.goBack) delete next.noBack; else next.noBack = true; }
     if (c.folder !== undefined) { if (folder) next.folder = folder; else delete next.folder; }
     if (c.like) {
       if (c.like.held) next.held = true;
@@ -1329,8 +1333,8 @@ export class Chats {
   /** A logged message (`text`: what the agent is given) into the running turn, its queue, or a turn of its own
    *  (`turnId`, the turn its line names). */
   private queueOrStart(l: ConversationLog, chat: string, m: Msg, how: { steer?: boolean; turnId?: string } = {}): SendResult {
-    const text = m.text, t = this.running.get(chat);
-    if (!t && !this.why) {
+    const text = m.text, t = this.running.get(chat), back = !t && !m.fresh && (this.backs.has(chat) || this.backByItself(l));
+    if (!t && !this.why && !back) {
       // (with no turn running, anything still waiting goes first, and this one with it, or after it: a command, and what
       //  comes after one, has another turn)
       const q = this.ahead(chat, m), [now, later] = nextTurn(q), own = now.includes(m);
@@ -1369,7 +1373,7 @@ export class Chats {
     // (queued only once its receipt is on disk: a restart finds it waiting by that receipt alone; a steer the agent
     //  refused (it never had it) is queued too, or, if that can't be written, isn't taken and can be sent again)
     // (while an update waits: for the next start, whether a turn runs here or not)
-    const why = this.why ? "update" : how.steer && !this.waiting(chat) && !this.freshRuns.has(chat) ? "no_steer" : undefined;
+    const why = this.why ? "update" : how.steer && !back && !this.waiting(chat) && !this.freshRuns.has(chat) ? "no_steer" : undefined;
     this.accept(l, { id: m.id, state: "queued", ...(why ? { reason: why } : {}) }, m.context);
     if (why === "no_steer") m.unsteered = true;
     if (this.why) { m.update = true; if (!t) this.held.add(chat); }
@@ -1483,9 +1487,10 @@ export class Chats {
     // (what a turn whose program couldn't be installed was for waits too: for the person, never for a wake. A fresh run's
     //  has a turn of its own, so nothing goes with it either)
     const u = this.ungiven.get(chat);
+    if (!m.fresh && !this.running.has(chat) && (this.backs.has(chat) || this.backByItself(l))) return "busy";
     // (its provider refuses whatever it's asked, till its context is cleared: held till then, and said once)
     if (!m.fresh && this.isStuck(chat)) {
-      if (!this.turnEnds.get(chat)!.toldHeld && !this.payOwed(l)) l.append("chat.notice", { held: true, text: "Something earlier in this chat sets off the provider's filter, so it refuses every message. What its watches, sensors and schedules saw waits here until its context is cleared." }, true);
+      if (!this.turnEnds.get(chat)!.toldHeld && !this.payOwed(l)) l.append("chat.notice", { held: true, text: "Something earlier in this chat sets off the provider's filter, so it refuses every message. What its watches, sensors and schedules saw waits here until its agent goes back to before that, or its context is cleared." }, true);
       return "busy";
     }
     if (this.running.has(chat) || this.queued.get(chat)?.length || this.turnEnds.get(chat)!.goesOn || u && (!u.failed || u.msgs.some((x) => !x.host && !x.answers || x.fresh || m.fresh))) return "busy";
@@ -1724,7 +1729,7 @@ export class Chats {
       for (const x of msgs) { this.fate(chat, x.id, "started"); if (x.id !== own && !again) this.receipt(l, { id: x.id, state: "started", turn_id: turnId }); }
     };
     // (true: it was written)
-    const emit = (event: Record<string, unknown>): boolean => {
+    const emit = ({ place, ...event }: Record<string, unknown>): boolean => {
       const starts = event.type === "turn_started";
       // (who ended it, if it didn't complete: whoever did it here, or, as its driver says, its program's own end)
       if (event.type === "turn_finished") {
@@ -1756,6 +1761,7 @@ export class Chats {
         if (starts && waitingOpen) started();
         if (event.type === "turn_finished" || woke?.given && !BEGUN.has(String(event.type))) this.begun.delete(chat);
         if (event.type !== "turn_finished") this.feedSoon(chat);
+        else if (!fresh) this.keepPlace(l, turnId, event, place as Spot | undefined);
         return true;
       } catch (e) {
         // (how a turn ended is kept, once it can be: else a restart would say that the host was killed in it.
@@ -1834,7 +1840,7 @@ export class Chats {
       const cut = this.endings.get(chat)?.line(agent, person) || (left?.kind && !this.goesOnWith.has(turnId) ? leftLine({ kind: left.kind, at: left.at }, person) : "");
       this.cutSaid.set(turnId, { line: cut, person });
       const plain = msgs.map((x) => this.withNote(l, x.text, x.context)).join("\n\n");
-      const head = this.lostHead(l, agent, new Set([...msgs, ...this.toCome(chat)].map((x) => x.id)));
+      const head = this.lostHead(l, agent, new Set([...msgs, ...this.toCome(chat)].map((x) => x.id))) || this.backHead(l, agent);
       caught = !!head;
       if (!this.o.augment) return cut + head + plain + tell;
       try { return cut + head + this.o.augment(l.meta, text, plain) + tell; } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); return cut + head + plain + tell; }
@@ -1937,6 +1943,7 @@ export class Chats {
         return this.o.onList?.();
       }
       if (cut) return this.goOn([chat]);
+      if (!lost && this.backByItself(l)) return this.o.onList?.();
       const q = this.queued.get(chat);
       this.queued.delete(chat);
       // (what waited runs next; but if this turn's events couldn't be written, the log isn't taking them, and what
@@ -1983,11 +1990,17 @@ export class Chats {
     }
     for (const [chat, q] of [...this.queued]) {
       if (this.running.has(chat) || this.ungiven.has(chat)) continue;
-      const l = this.logs.get(chat)!, [now, later] = nextTurn(q);
-      if (later.length) this.queued.set(chat, later); else this.queued.delete(chat);
-      try { this.start(l, now); }
-      catch (e) { this.queued.delete(chat); this.o.log?.(`[chats] ${chat}: the messages that waited didn't start (${(e as Error).message})`); this.drop(l, q, "not_started"); }
+      if (!this.backs.has(chat) && !this.backByItself(this.logs.get(chat)!)) this.runWaiting(chat);
     }
+  }
+  /** What waits for a turn begins one, if none runs. */
+  private runWaiting(chat: string) {
+    const l = this.logs.get(chat), q = this.queued.get(chat);
+    if (!l || !q?.length || this.running.has(chat) || this.ungiven.has(chat) || this.stopping || this.why) return;
+    const [now, later] = nextTurn(q);
+    if (later.length) this.queued.set(chat, later); else this.queued.delete(chat);
+    try { this.start(l, now); }
+    catch (e) { this.queued.delete(chat); this.o.log?.(`[chats] ${chat}: the messages that waited didn't start (${(e as Error).message})`); this.drop(l, q, "not_started"); }
   }
   /** A turn that an update cut off goes on, as a turn of its own that the host begins (its first line says who cut it off:
    *  endings.ts), before anything else that waits. If that can't be written now, at the next start. */
@@ -2128,6 +2141,8 @@ export class Chats {
    *  waits is then kept, and runs after what that begins. false: no such conversation. */
   async clear(chat: string, stop = false, o: { by?: ClearedBy; then?: () => void } = {}): Promise<boolean> {
     if (this.paused) throw new Error(this.paused);
+    const going = this.backs.get(chat);
+    if (going) await going;
     const l = this.logs.get(chat), t = this.running.get(chat);
     if (!l) return false;
     if (t) {
@@ -2143,7 +2158,7 @@ export class Chats {
     this.o.onClear?.(chat, o.by);
     // (forgotten first, then said: never said and not done. If it can't be said, it goes on as it was)
     const was = l.meta, next: ChatMeta = { ...was, session: randomUUID(), started: false, cleared: l.last + 1 };
-    delete next.thread; delete next.lost;
+    delete next.thread; delete next.lost; delete next.places; delete next.back; delete next.from;
     l.saveMeta(next);
     try { l.append("chat.cleared", { ...o.by }, true); }
     catch (e) { try { l.saveMeta(was); } catch {} throw new Error(`not cleared: the conversation's log can't be written (${(e as Error).message})`); }
@@ -2176,11 +2191,11 @@ export class Chats {
     this.marks.delete(chat);
     // (its program had begun it, and the host went before anything was done there: there's nothing it no longer has)
     if (!l.meta.lost && !l.after(l.meta.cleared ?? 0, Number.MAX_SAFE_INTEGER).some((e) => e.method === "turn.event" && WORK.has(String((e.params.event as { type?: unknown } | undefined)?.type)))) {
-      if (agent === "claude") l.saveMeta({ ...l.meta, session: randomUUID(), started: false });
+      if (agent === "claude") l.saveMeta({ ...l.meta, session: randomUUID(), started: false, from: undefined });
       return;
     }
     // (first that it's so, then said: a host that stops between the two says it as the next turn is made)
-    l.saveMeta({ ...l.meta, ...(agent === "claude" ? { session: randomUUID(), started: false } : {}), lost: l.meta.lost?.agent === agent ? l.meta.lost : { at: l.last + 1, agent } });
+    l.saveMeta({ ...l.meta, ...(agent === "claude" ? { session: randomUUID(), started: false, from: undefined } : {}), back: undefined, lost: l.meta.lost?.agent === agent ? l.meta.lost : { at: l.last + 1, agent } });
     this.saysLost(l);
   }
   private saysLost(l: ConversationLog) {
@@ -2204,9 +2219,110 @@ export class Chats {
   }
   /** The new session has done something with that message: it knows. */
   private caughtUp(l: ConversationLog) {
-    if (!l.meta.lost) return;
+    if (!l.meta.lost && !l.meta.back) return;
     const { lost: _, ...next } = l.meta;
+    if (next.back?.told && !l.meta.lost) return;
+    if (next.back) next.back = { ...next.back, told: true };
     try { l.saveMeta(next); } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: its agent is given the end of the chat once more (${(e as Error).message})`); }
+  }
+
+  // ---- its provider refused something, and its agent goes on without that
+  /** Where its agent's context stood as this turn ended well. */
+  private keepPlace(l: ConversationLog, turn: string, event: Record<string, unknown>, spot?: Spot) {
+    const m = l.meta;
+    if (event.outcome !== "completed" || !spot) return;
+    // (another agent's, which the chat may be given back to, stands)
+    const rest = { ...m };
+    if (m.agent === "claude") delete rest.from;
+    if (m.back?.agent === m.agent) delete rest.back;
+    l.meta = { ...rest, places: [...(m.places ?? []), { ...spot, turn, at: Date.now(), agent: m.agent }].slice(-PLACES) };
+  }
+  /** the conversations whose agents are being put back now: nothing begins there till that's done */
+  private backs = new Map<string, Promise<string | null>>();
+  /** …and the last turn after which that failed: not tried again by itself till another ended so */
+  private noWay = new Map<string, string>();
+  /** The place its agent can go back to: the end of the last turn that ended well before its provider refused; `further`: of
+   *  the one before that, as it was put back there already and is refused all the same. null: nothing was refused, or there's
+   *  no such place in the session it has. */
+  private placeFor(l: ConversationLog): { place: Place; further: boolean } | null {
+    const t = this.turnEnds.get(l.meta.id), m = l.meta;
+    if (!t || !t.refusals.length || t.lastEnd()?.kind !== "filter") return null;
+    const now = m.agent === "claude" ? m.session : m.agent === "codex" ? m.thread : "open", all = (m.places ?? []).filter((p) => p.agent === m.agent && p.in === now), further = t.wentBack && t.refusals.length > 1, place = all.at(further ? -2 : -1);
+    return place ? { place, further } : null;
+  }
+  /** Whether it's put back by itself: the filter stopped two turns in a row, and that's the first such try since a turn
+   *  ended well. (Once a message is refused it can stay in what its agent sends, and each turn after it is refused too.) */
+  private goesBack(l: ConversationLog): boolean {
+    const t = this.turnEnds.get(l.meta.id)!;
+    return this.backs.has(l.meta.id) || !l.meta.noBack && t.refusals.length > 1 && !t.wentBack && this.noWay.get(l.meta.id) !== t.refusals.at(-1) && !!this.placeFor(l);
+  }
+  /** …begins to be, if so: what waits goes on once that's over, however it ends. */
+  private backByItself(l: ConversationLog): boolean {
+    if (this.paused || this.stopping || this.hurried || this.backs.has(l.meta.id) || this.running.has(l.meta.id) || !this.goesBack(l)) return false;
+    void this.goBack(l, true);
+    return true;
+  }
+  /** The person has the agent of a refused turn (`turn`: the one they saw) go back to before that. false: it's no longer so
+   *  (done already, from another browser say). Throws why it can't. */
+  async backTo(chat: string, turn: string): Promise<boolean> {
+    if (this.paused) throw new Error(this.paused);
+    const l = this.logs.get(chat);
+    if (!l || this.running.has(chat) || this.backs.has(chat) || this.turnEnds.get(chat)!.lastEnd()?.turn !== turn || !this.placeFor(l)) return false;
+    const no = await this.goBack(l, false);
+    if (no !== null) throw new Error(no);
+    return true;
+  }
+  /** Its agent's context is that of an earlier turn's end from now on, in a session of its own; the log keeps everything, and
+   *  says where (chat.back). Nothing that was refused is sent again. Null, or why not: then all is as it was. */
+  private goBack(l: ConversationLog, byItself: boolean): Promise<string | null> {
+    const chat = l.meta.id, agent = l.meta.agent, t = this.turnEnds.get(chat)!, refusals = [...t.refusals], { place } = this.placeFor(l)!;
+    const go = async (): Promise<string | null> => {
+      const owing = this.payOwed(l);
+      if (owing) return `the conversation's log can't be written (${owing.message})`;
+      const r = await this.driver(agent).back(chat, { in: place.in, id: place.id }, randomUUID(), this.o.account?.(l.meta) ?? { id: "default" });
+      if (this.logs.get(chat) !== l || this.stopping) return "this host stopped, or the chat was removed";
+      const was = l.meta, all = was.places ?? [];
+      // (that place is no good: the next one, or none, is what there is)
+      if ("no" in r) { if (r.cant) l.saveMeta({ ...was, places: all.filter((p) => p.agent !== agent) }); return r.no; }
+      const { from: _, lost: _l, ...rest } = was;
+      l.saveMeta({
+        ...rest, ...(agent === "claude" ? { session: r.in, started: false, from: { in: place.in, id: place.id } } : agent === "codex" ? { thread: r.in } : {}),
+        places: all.slice(0, all.indexOf(place) + 1).map((p) => (p.agent === agent && p.in === place.in ? { ...p, in: r.in } : p)),
+        back: { at: l.last + 1, agent, ...(this.personsOnly(l, refusals[0]) ? { person: true as const } : {}) },
+      });
+      try { l.append("chat.back", { to: place.turn, at: place.at, refused: refusals[0], ...(byItself ? { auto: true, times: refusals.length } : {}) }, true); }
+      catch (e) { l.saveMeta(was); throw e; }
+      try { this.o.onBack?.(chat); } catch (e) { this.o.log?.(`[chats] ${chat}: ${(e as Error).message}`); }
+      return null;
+    };
+    const p = go().catch((e) => String((e as Error)?.message ?? e)).then((no) => {
+      this.backs.delete(chat);
+      if (no !== null && this.logs.get(chat) === l && !this.stopping) {
+        this.noWay.set(chat, refusals.at(-1)!);
+        this.o.log?.(`[chats] ${chat}: its agent didn't go back (${no})`);
+        // (its session is as it was)
+        try { this.driver(agent).drop(chat); } catch {}
+        if (byItself) try { this.notice(chat, `The provider's filter refused ${refusals.length} turns in a row, and the agent couldn't go back to before that: ${no}. Clear its context to go on.`); } catch {}
+      }
+      if (this.why && this.queued.get(chat)?.length) this.held.add(chat);
+      queueMicrotask(() => { this.runWaiting(chat); this.o.onList?.(); });
+      return no;
+    });
+    this.backs.set(chat, p);
+    this.o.onList?.();
+    return p;
+  }
+  /** Whether what this turn was given is the person's alone. */
+  private personsOnly(l: ConversationLog, turn: string): boolean {
+    const all = l.after(0, Number.MAX_SAFE_INTEGER), ids = all.find((e) => e.method === "turn.event" && e.params.turn_id === turn && (e.params.event as { type?: unknown } | undefined)?.type === "turn_started")?.params.messages;
+    const given = Array.isArray(ids) ? all.filter((e) => e.method === "chat.message" && ids.includes(e.params.id)) : [];
+    return given.length > 0 && given.every((e) => e.params.author === "person");
+  }
+  /** What its agent is told of that, before its next message, till it has done something with it. Nothing of
+   *  the refused message's text: that can set the filter off again. */
+  private backHead(l: ConversationLog, agent: ChatAgent): string {
+    const b = l.meta.back;
+    return b?.agent !== agent || b.told ? "" : `[From this host (Sagebrush): your provider's filter refused a message${b.person ? " of the person's" : ""} after your last turn here, so that and what came after it aren't in your context, though files changed since are as they were left. ${b.person ? "The person may send it again" : "It may be sent again"} in other words.]\n\n`;
   }
 
   /** The person has an agent whose last turn the provider's filter stopped, or whose chat is too long for its model, start
@@ -2282,7 +2398,7 @@ export class Chats {
     this.ungiven.delete(chat);
     this.questions.delete(chat);
     this.endings.delete(chat); this.theirs.delete(chat);
-    this.turnEnds.delete(chat);
+    this.turnEnds.delete(chat); this.noWay.delete(chat);
     clearTimeout(this.timers.get(chat)?.t); this.timers.delete(chat); this.looks.delete(chat);
     l.onEvent = null;
     this.queued.delete(chat);

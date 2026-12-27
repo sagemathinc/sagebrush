@@ -21,7 +21,7 @@ import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts"
 import { shownFile } from "./shown.ts";
 import { claudeModeArgs } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
-import { agentEnv, copyRecord, endOf, limitEnds, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
+import { agentEnv, BACK_MS, copyRecord, endOf, GONE, limitEnds, notSignedIn, noWayBack, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Spot, type Turn, type WentBack } from "./turn.ts";
 import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { ClaudeMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
 import { claudeEnd, type EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
@@ -68,6 +68,8 @@ export function findTranscript(session: string, configDir?: string, cwd?: string
 const canList = (configDir?: string) => { try { readdirSync(join(configBase(configDir), "projects")); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT"; } };
 /** What Claude Code says, and nothing else, when it's to go on with a session it has no transcript of. */
 const NO_SESSION_RE = /No conversation found with session ID/;
+/** …and where that has no message at which it's to go on, and of an option it doesn't know. */
+const NO_PLACE_RE = /No message found with message\.uuid/, NO_OPTION_RE = /unknown option/i;
 /** Claude Code removes its transcripts that are older than this many days (30, where nothing says another number), as one
  *  of its sessions begins: also of a chat that nobody wrote in for that long. Nearly never, for what the host starts; but
  *  the person's own number stays, in whichever settings file of theirs it is (the host's would go before it). */
@@ -141,6 +143,10 @@ type Proc = {
   meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, (r: any) => void>; /** when it was started, and when it first said anything */ born: number; heard?: number; /** get_usage, while it's unanswered: its id, when it was asked, and whether that was as its session went on */ usage?: { id: string; at: number; start: boolean };
   /** when it was last asked how much of its subscription is used */
   limitsAt?: number; limitsIn?: ReturnType<typeof setTimeout>;
+  /** the last message of its own agent's: where its session stands */
+  spot?: string;
+  /** once it has ended: the last it said on its error output */
+  ended?: Promise<string>;
   /** it has said anything yet but what we asked it of itself: before that, nothing of the turn has been done */
   said: boolean;
   /** what earlier turns left running, as this one began (null: not known) */
@@ -171,7 +177,7 @@ export type ClaudeOptions = {
   env?: (chat: string) => Record<string, string>;
   system: string | ((chat: string) => string);
   /** the conversation's session id, and whether Claude Code has started it; started() is called when it has */
-  session: (chat: string) => { id: string; started: boolean };
+  session: (chat: string) => { id: string; started: boolean; /** it goes on from there, and hasn't begun yet (back) */ from?: Spot };
   started: (chat: string) => void;
   /** Claude Code no longer has the session it had started: from when this returns, `session` is a new one */
   onLost?: (chat: string) => void;
@@ -283,24 +289,30 @@ export class ClaudeDriver {
     if (have) this.drop(chat);
     // (one this host doesn't know throws: nothing starts)
     const mode = claudeModeArgs(o.mode, this.o.quiet ?? []);
-    let s = this.o.session(chat);
+    let s = this.going.get(chat) ?? this.o.session(chat);
     // (the newest there is: the host's copy; or Claude Code's own, which is in another place when it last ran in another
     //  folder, and has more than the copy after a turn that was cut short, or that a host was killed in; or another
     //  account's, when that ran it last)
-    const from: { f: string; at: number }[] = [], may = (f: string | null) => { try { if (f) from.push({ f, at: statSync(f).mtimeMs }); } catch {} };
-    if (s.started && this.o.kept) may(this.o.kept(chat));
-    // (also of a session the host was killed before it could note: it's begun, and may be in another folder)
-    const its = this.o.kept ? findTranscript(s.id, account.configDir, cwd) : null;
-    if (s.started || hasBegun(its)) may(its);
-    for (const d of new Set((this.o.configDirs?.() ?? []).map((c) => configBase(c)))) {
-      const f = d === configBase(account.configDir) ? null : findTranscript(s.id, d, cwd);
-      if (f && (s.started || hasBegun(f))) may(f);
-    }
-    from.sort((a, b) => b.at - a.at).some((x) => placeTranscript(x.f, cwd, s.id, account.configDir));
+    const bring = (id: string, started: boolean) => {
+      const from: { f: string; at: number }[] = [], may = (f: string | null) => { try { if (f) from.push({ f, at: statSync(f).mtimeMs }); } catch {} };
+      if (started && this.o.kept) may(this.o.kept(chat));
+      // (also of a session the host was killed before it could note: it's begun, and may be in another folder)
+      const its = this.o.kept ? findTranscript(id, account.configDir, cwd) : null;
+      if (started || hasBegun(its)) may(its);
+      for (const d of new Set((this.o.configDirs?.() ?? []).map((c) => configBase(c)))) {
+        const f = d === configBase(account.configDir) ? null : findTranscript(id, d, cwd);
+        if (f && (started || hasBegun(f))) may(f);
+      }
+      from.sort((a, b) => b.at - a.at).some((x) => placeTranscript(x.f, cwd, id, account.configDir));
+    };
+    bring(s.id, s.started && !s.from);
     // (the host may have been killed before it could note that Claude Code began the session: it goes on, for the same id
     //  can't begin another; or before Claude Code wrote anything of it: there's nothing to go on with, and it begins again)
-    const file = findTranscript(s.id, account.configDir, cwd), began = s.started ? !!file || !canList(account.configDir) : hasBegun(file);
-    if (s.started && !began) { this.lost(chat); s = this.o.session(chat); }
+    const file = findTranscript(s.id, account.configDir, cwd), began = s.started && !s.from ? !!file || !canList(account.configDir) : hasBegun(file);
+    // (it goes on from another one: Claude Code copies that, up to there, as its first message comes)
+    let spot = began ? undefined : s.from;
+    if (spot) { bring(spot.in, true); if (!findTranscript(spot.in, account.configDir, cwd) && canList(account.configDir)) { if (this.going.has(chat)) throw new Error(GONE); spot = undefined; } }
+    if ((s.started || s.from) && !began && !spot) { this.lost(chat); s = this.o.session(chat); }
     const settings = JSON.stringify({ ...keepsRecords(account.configDir, cwd), ...(this.o.settings ? JSON.parse(this.o.settings(chat)) : {}) });
     const args = [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", ...mode,
@@ -310,7 +322,7 @@ export class ClaudeDriver {
       //  until it's compacted. Where nothing changed the request is the same, and its cache holds)
       "--append-system-prompt-file", this.privateFile(chat, "system.txt", system), "--system-prompt-snapshot", "off",
       ...(this.o.dirs ?? []).flatMap((d) => ["--add-dir", d]),
-      ...(began ? ["--resume", s.id] : ["--session-id", s.id]),
+      ...(began ? ["--resume", s.id] : [...(spot ? ["--resume", spot.in, "--resume-session-at", spot.id, "--fork-session"] : []), "--session-id", s.id]),
       "--model", model, ...(o.effort ? ["--effort", o.effort] : []),
     ];
     mkdirSync(cwd, { recursive: true });
@@ -328,15 +340,16 @@ export class ClaudeDriver {
     let p: Proc["p"];
     try { p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); } catch (e) { place.over(); throw e; }
     void p.exited.then(() => place.over());
-    const me: Proc = { p, place, session: s.id, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: programNow(p.pid), live: null, asks: new Asks(this.o.approve, chat), born: Date.now(), meter: new ClaudeMeter(began), effort: null, paid: null, asked: new Map() };
+    const me: Proc = { p, place, session: s.id, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: programNow(p.pid), live: null, asks: new Asks(this.o.approve, chat), born: Date.now(), meter: new ClaudeMeter(began || !!spot), effort: null, paid: null, asked: new Map() };
     this.procs.set(chat, me);
     this.all.add(me); this.living.add(me);
     this.o.onProcess?.(p.pid, true);
     void p.exited.then(() => { this.living.delete(me); this.o.onProcess?.(p.pid, false); });
     // (a session going on: how much it had used already, before anything more is)
-    if (began) this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => { me.meter.totals(r?.session?.model_usage); this.limits(me, r); });
+    if (began || spot) this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => { me.meter.totals(r?.session?.model_usage); this.limits(me, r); });
     let errTail = "";
     const errDone = (async () => { for await (const b of p.stderr) errTail = (errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
+    me.ended = p.exited.then(() => Promise.race([errDone, Bun.sleep(500)])).then(() => errTail);
     (async () => {
       const dec = new TextDecoder();
       let buf = "";
@@ -371,7 +384,7 @@ export class ClaudeDriver {
       if (!me.said && (isBusy(errTail) || place.noRoom()) && t.again?.()) return;
       // (one that never said anything, and wasn't ended by a signal, couldn't start: it never had the message)
       const ended = endOf(p);
-      if (NO_SESSION_RE.test(errTail) && t.anew?.()) return;
+      if ((NO_SESSION_RE.test(errTail) || NO_PLACE_RE.test(errTail)) && t.anew?.()) return;
       t.end("error", tailOf(errTail, "Claude Code stopped."), me.said || ended.why === "signal" ? ended : undefined);
     })().catch(() => {});
     return me;
@@ -434,7 +447,7 @@ export class ClaudeDriver {
     me.heard ??= Date.now();
     if (m.type === "control_response") { const id = String(m.response?.request_id), f = me.asked.get(id); if (me.usage?.id === id) this.usageTook(me); me.asked.delete(id); if (f && m.response?.subtype === "success") f(m.response.response); return; }
     // (the only thing it says then, and it ends: nothing was done)
-    if (m.type === "result" && m.is_error && (m.startup_failure_reason === "resume_target_not_found" || Array.isArray(m.errors) && m.errors.some((e: unknown) => NO_SESSION_RE.test(String(e)))) && me.owner?.anew?.()) return;
+    if (m.type === "result" && m.is_error && (m.startup_failure_reason === "resume_target_not_found" || Array.isArray(m.errors) && m.errors.some((e: unknown) => NO_SESSION_RE.test(String(e)) || NO_PLACE_RE.test(String(e)))) && me.owner?.anew?.()) return;
     if (!again) me.meter.note(m);
     if (m.type === "rate_limit_event") {
       me.paid = m.rate_limit_info?.isUsingOverage === true ? "extra" : "plan";
@@ -485,6 +498,7 @@ export class ClaudeDriver {
     if (m.type === "assistant" && Array.isArray(m.message?.content)) {
       t.out = false;
       t.fault = typeof m.error === "string" ? m.error : undefined;
+      if (typeof m.uuid === "string" && !m.parent_tool_use_id && !m.error) me.spot = m.uuid;
       t.reads.work();
       this.flush(me);
       const L = me.live && me.live.id === String(m.message.id) ? me.live : null;
@@ -654,6 +668,29 @@ export class ClaudeDriver {
     return this.begin(chat, turnId, null, emit, account, undefined, me);
   }
 
+  /** where conversations are being put back to, and the session they'll have */
+  private going = new Map<string, { id: string; started: boolean; from: Spot }>();
+  /** The conversation goes on from an earlier place of its session, in a new one: `to`. That's looked at now, with no message
+   *  sent (its program ends at once where it has no such place, or no way to do that); nothing is written of it till the next turn. */
+  async back(chat: string, from: Spot, to: string, account: Account): Promise<WentBack> {
+    this.drop(chat);
+    this.going.set(chat, { id: to, started: false, from });
+    let me: Proc;
+    try { me = this.ensure(chat, account); }
+    catch (e) { const no = String((e as Error)?.message ?? e); return { no, ...(no === GONE ? { cant: true } : {}) }; }
+    finally { this.going.delete(chat); }
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const said = await Promise.race([
+      new Promise<true>((r) => this.query(me, { subtype: "get_settings" }, () => r(true))),
+      me.ended!,
+      new Promise<null>((r) => { late = setTimeout(() => r(null), BACK_MS); }),
+    ]).finally(() => clearTimeout(late));
+    if (said === true && !me.dead) return { in: to };
+    this.drop(chat);
+    if (typeof said !== "string" || me.dead) return { no: "Claude Code didn't answer" };
+    return NO_OPTION_RE.test(said) ? { no: noWayBack("claude"), cant: true } : NO_PLACE_RE.test(said) || NO_SESSION_RE.test(said) ? { no: GONE, cant: true } : { no: tailOf(said, "Claude Code stopped.") };
+  }
+
   /** `prompt` null: the reply `own` has begun by itself. */
   private begin(chat: string, turnId: string, prompt: string | null, emit: Emit, account: Account, handing?: (text: string) => string, own?: Proc, anew?: () => string): Turn {
     emit = thoughtsApart(emit);
@@ -675,7 +712,7 @@ export class ClaudeDriver {
         if (began || !before) freeSlot(); else void before.then(freeSlot, freeSlot);
         if (outcome === "error" && t.out) emit(notSignedIn("claude", account.id));
         else if (outcome === "error") emit({ type: "turn_error", code: "claude", message: String(message ?? "Claude Code's turn failed.").slice(0, 2000), kind: t.kind ?? "program", ...t.ends });
-        emit({ type: "turn_finished", outcome, ...(ended ? { ended } : {}) });
+        emit({ type: "turn_finished", outcome, ...(ended ? { ended } : {}), ...(outcome === "completed" && began && me?.spot ? { place: { in: me.session, id: me.spot } satisfies Spot } : {}) });
         finish(outcome);
       },
     };

@@ -198,7 +198,8 @@ await part("a chat whose provider refuses everything", async () => {
   await kinds(y, "do:compact"); ok(H.chats.isStuck(y), "its context couldn't even be made shorter: at once"); await kinds(y, "hello"); ok(!H.chats.isStuck(y), "…till a turn goes well");
   // ---- as the person's list has it, and their way on
   const z = agent(H, "relay", ["work"], "codex"), row = (chat = z) => stoppedOf(H.chats.list().find((c) => c.id === chat)), start_ = () => log(H, z).filter((e) => e.params.author === "host" && e.params.text.includes("the person cleared your context"));
-  await kinds(z, "do:filter one"); const one = row();
+  // (its agent isn't to go back to before that by itself here, as it else does: test-goes-back.mjs)
+  H.chats.set(z, { goBack: false }); await kinds(z, "do:filter one"); const one = row();
   ok(one.kind === "filter" && /^This content was flagged/.test(one.says) && !one.twice && !one.stuck && one.turn === log(H, z).at(-1).params.turn_id, "the list says how its last turn ended, and what the provider said", one);
   await kinds(z, "do:step,filter two"); ok(row().twice && !row().stuck, "twice in a row for what it does: the person is asked to look", row());
   await kinds(z, "do:filter three\nof mine"); const at = row();
@@ -340,7 +341,8 @@ await part("a project's coordinator", async () => {
   await send(W.A, a, "lead", "do:filter please"); await until(() => ends(W.A, lead).at(-1).kind === "filter", 10_000); const d = await settled(W.A, a, 1); await sleep(900);
   ok(d.length === 1 && /@lead's turn was cut short: flagged by the provider/.test(d[0]) && lines(W.A, lead).length === k, "the coordinator's own turn ended: its sender hears, and it isn't told of itself", [d, lines(W.A, lead).slice(k)]);
   // ---- one that's refused whatever it's asked: the coordinator has it start afresh
-  const refuse = async (H, chat) => { for (const t of ["do:filter x", "do:filter y"]) { const k = ends(H, chat).length; person(H, chat, t); await until(() => ends(H, chat).length > k); await idle(H, chat); } }, clear = (H, chat, to) => tool(H, chat, "clear_agent", { to, text: "Say hello" });
+  // (and doesn't go back to before that by itself: test-goes-back.mjs)
+  const refuse = async (H, chat) => { H.chats.set(chat, { goBack: false }); for (const t of ["do:filter x", "do:filter y"]) { const k = ends(H, chat).length; person(H, chat, t); await until(() => ends(H, chat).length > k); await idle(H, chat); } }, clear = (H, chat, to) => tool(H, chat, "clear_agent", { to, text: "Say hello" });
   const aide = agent(W.B, "lead2", [P, "elsewhere"]);
   ok(/^Not cleared: its provider doesn't refuse/.test(await clear(W.A, lead, "tests@big-server")), "an agent that isn't refused so isn't cleared"); await refuse(W.B, b); await refuse(W.B, other); await refuse(W.A, a);
   ok(/^Not cleared: you aren't/.test(await clear(W.B, aide, "tests")) && /^Not cleared: you aren't/.test(await clear(W.A, a, "tests@big-server")) && (await W.A.peers.call(W.B.transport.keys.id, "peer.clear", { project: P, from: "docs", to: "tests" })).result?.no === "coordinator" && W.B.chats.isStuck(b), "nor by any other agent of the project");

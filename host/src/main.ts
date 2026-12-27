@@ -430,7 +430,7 @@ export function startHost(o: HostOptions) {
       },
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta), signedInNow: (meta) => accounts.signedInNow(meta), freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn,
-      onEvent: (e) => { if (e.method === "chat.receipt" && e.params.state === "read") watches?.readOn(String(e.params.conversation)); lists?.happened(String(e.params.conversation), e); chatIndex?.added(e); usage?.added(e); if (e.method === "chat.receipt" || e.method === "chat.stop" || e.method === "chat.cleared" || OF_TURNS.has(String((e.params.event as { type?: unknown } | undefined)?.type))) messages?.outside.happened(String(e.params.conversation)); },
+      onEvent: (e) => { if (e.method === "chat.receipt" && e.params.state === "read") watches?.readOn(String(e.params.conversation)); lists?.happened(String(e.params.conversation), e); chatIndex?.added(e); usage?.added(e); if (e.method === "chat.receipt" || e.method === "chat.stop" || e.method === "chat.cleared" || e.method === "chat.back" || OF_TURNS.has(String((e.params.event as { type?: unknown } | undefined)?.type))) messages?.outside.happened(String(e.params.conversation)); },
       onList: tellList,
       onNamed: (id) => { try { messages?.named(id); } catch (e) { log(`[messages] ${id} has no name for messages yet: ${(e as Error).message}`); } },
       augment, standing: (meta) => (meta.agent === "codex" ? standingNotes(notesFor(meta.id)) : ""),
@@ -455,6 +455,8 @@ export function startHost(o: HostOptions) {
         if (by) putAside(chat, "cleared", its, by);
         for (const f of its) rmSync(join(keptDir(chat), f), { force: true });
         clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
+      // (its program's own copy stays: that's what it goes back in)
+      onBack: (chat) => compacted(chat),
       onEnded: (chat) => ends?.ended(chat),
       onRemoving: (chat, had) => messages?.keepHad(chat, had),
       onRemove: (chat) => { ends?.forget(chat); chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); tell.forget(chat); standing.forget(chat); runsSaid.delete(chat); runsGiven.delete(chat); coordination.forget(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); jobs?.forget(chat); boards?.forget(chat); },

@@ -62,14 +62,21 @@ export type ChatSummary = {
   cut?: { turn: string; by: string; why?: string };
   /** how that turn ended, if not well, nor by the person's Stop (host/docs/chats.md; a host from before says nothing).
    *  Read with stoppedOf. */
-  stopped?: { turn: string; kind: string; at: number; says?: string; twice?: boolean; stuck?: boolean; /** when it goes on by itself (host/src/chats/goes-on.ts) */ again?: number };
+  stopped?: { turn: string; kind: string; at: number; says?: string; twice?: boolean; stuck?: boolean; /** when it goes on by itself (host/src/chats/goes-on.ts) */ again?: number; /** its agent can go back to the end of that turn, which ended at `at` (chat.back); further: the one before the place it went back to already */ back?: { turn: string; at: number; further?: boolean } };
+  /** whether its agent goes back by itself after two such refusals (a host from before that says nothing) */
+  goBack?: boolean;
 };
-export type Stopped = { turn: string; kind: EndKind; at: number; says: string; twice: boolean; stuck: boolean; again?: number };
+const isTime = (n: unknown): n is number => typeof n === "number" && n > 0 && n < 8e15;
+/** A time as a line across the chat has it: with its day, if that isn't `now`'s. */
+const timeOf = (at: number, now: number) => new Date(at).toLocaleString("en-US", { hour: "numeric", minute: "2-digit", ...(new Date(at).toDateString() === new Date(now).toDateString() ? {} : { month: "short", day: "numeric" }) });
+/** The line where an agent's context went back. */
+export const wentBack = (at: number, now: number, times?: number) => `${times ? `Refused ${times === 2 ? "twice" : `${times} times`} in a row. ` : ""}The agent's context is back to ${timeOf(at, now)}: it doesn't know what came after. Files are as they were left.`;
+export type Stopped = { turn: string; kind: EndKind; at: number; says: string; twice: boolean; stuck: boolean; again?: number; back?: { turn: string; at: number; further: boolean } };
 /** …as it's shown: a kind this page doesn't know is an unknown one. null: it goes on, or ended well. */
 export function stoppedOf(c: Pick<ChatSummary, "stopped" | "running"> | null | undefined): Stopped | null {
   const s = c?.stopped;
   if (!s || typeof s !== "object" || c.running || typeof s.turn !== "string") return null;
-  return { turn: s.turn, kind: isEndKind(s.kind) ? s.kind : "unknown", at: Number.isFinite(s.at) ? s.at : 0, says: sentence(s.says), twice: s.twice === true || s.stuck === true, stuck: s.stuck === true, ...(typeof s.again === "number" && s.again > 0 && s.again < 8e15 ? { again: s.again } : {}) };
+  return { turn: s.turn, kind: isEndKind(s.kind) ? s.kind : "unknown", at: Number.isFinite(s.at) ? s.at : 0, says: sentence(s.says), twice: s.twice === true || s.stuck === true, stuck: s.stuck === true, ...(typeof s.again === "number" && s.again > 0 && s.again < 8e15 ? { again: s.again } : {}), ...(typeof s.back?.turn === "string" && isTime(s.back.at) ? { back: { turn: s.back.turn, at: s.back.at, further: s.back.further === true } } : {}) };
 }
 /** The chats of a host's list that this browser keeps, the latest first: 500 of them, and no more than this many characters. */
 export const LIST_KEPT = 400_000;
@@ -1129,12 +1136,12 @@ export class HostChats {
 
   /** `from`: the mode the person changed it from: not changed if it's another by now. `folder`: "" the usual one. A message
    *  sent before this runs under what was set then, also if it was lost and goes again. */
-  async set(conversation: string, change: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; temperature?: number; maxSteps?: number; agent?: AgentKind }): Promise<string | null> {
+  async set(conversation: string, change: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; temperature?: number; maxSteps?: number; goBack?: boolean; agent?: AgentKind }): Promise<string | null> {
     const r = await this.change(conversation, "chat.set", change, { till: Object.keys(change).join() === "title" ? "gone" : "kept" });
     if (!r.result) { if (change.from !== undefined) await this.refresh(); return why(r); }
     // (as the host has it now, though the list doesn't come)
     const now = (r.result as { conversation?: ChatSummary }).conversation;
-    if (now) this.chats = this.chats.map((c) => (c.id === conversation ? { ...c, agent: now.agent ?? c.agent, model: now.model, effort: now.effort, mode: now.mode, folder: now.folder, temperature: now.temperature, maxSteps: now.maxSteps } : c));
+    if (now) this.chats = this.chats.map((c) => (c.id === conversation ? { ...c, agent: now.agent ?? c.agent, model: now.model, effort: now.effort, mode: now.mode, folder: now.folder, temperature: now.temperature, maxSteps: now.maxSteps, ...(typeof now.goBack === "boolean" ? { goBack: now.goBack } : {}) } : c));
     await this.refresh();
     // (a host from before modes takes no notice of one: never taken for done)
     if (change.mode !== undefined && ((r.result as { conversation?: { mode?: unknown } }).conversation?.mode ?? "") !== change.mode) return "this host is too old for that: update it first";
@@ -1153,6 +1160,13 @@ export class HostChats {
     const r = await this.change(conversation, "chat.afresh", { turn, again }, { till: "known" });
     if (!r.result) return why(r);
     return (r.result as { cleared?: unknown }).cleared === true ? null : "it isn't in that state any more";
+  }
+
+  /** …or goes back to the end of its last turn before what was refused (`turn`: the refused one). */
+  async back(conversation: string, turn: string): Promise<string | null> {
+    const r = await this.change(conversation, "chat.back", { turn });
+    if (!r.result) return why(r);
+    return (r.result as { back?: unknown }).back === true ? null : "it isn't in that state any more";
   }
 
   async remove(conversation: string): Promise<string | null> {
@@ -1236,6 +1250,7 @@ export class HostChats {
       }
       // (its agent knows nothing of what's above)
       case "chat.cleared": t.entries.push({ kind: "user", id: `cleared-${e.seq}`, text: `Context cleared${typeof p.by === "string" ? ` by @${p.by.slice(0, 80)}` : ""} · ${new Date(e.t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`, mode: "note", time: e.t, marker: "context-cleared" }); break;
+      case "chat.back": t.entries.push({ kind: "user", id: `back-${e.seq}`, text: wentBack(isTime(p.at) ? p.at : e.t, e.t, typeof p.times === "number" && p.auto === true ? p.times : undefined), mode: "note", time: e.t, marker: "context-back" }); break;
       // (what the host tells the person here: a wake it gave up, its agent's messages stopped)
       case "chat.notice":
         if (typeof p.text === "string" && p.text.trim()) t.entries.push({ kind: "user", id: `notice-${e.seq}`, text: p.text, mode: "note", time: e.t, marker: "notice" });

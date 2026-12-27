@@ -71,17 +71,23 @@
 //                                                             or it was already)
 //   chat.folder {folder}                                    -> {folder}   (a folder an agent that may not do everything
 //                                                             could work in, "~/proj": its whole path, or why not)
-//   chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, temperature?, maxSteps?, agent?} -> {conversation}   (from: the mode
+//   chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, temperature?, maxSteps?, goBack?, agent?} -> {conversation}   (from: the mode
 //                                                             it had as the person chose: refused if it's another by
 //                                                             now; folder: as chat.folder, "" the host's own again; a Claude conversation's model: kept as
 //                                                             its line's exact id, "opus" or an older id as its line's;
-//                                                             temperature, maxSteps: an open model's, 0 steps for no limit)
+//                                                             temperature, maxSteps: an open model's, 0 steps for no limit; goBack: whether its
+//                                                             agent goes back by itself (chat.back) once its provider's
+//                                                             filter stopped two turns in a row, as it does unless this is
+//                                                             false; chat.list says which)
 //   chat.clear {conversation, stop?}                       -> {cleared}   (its agent starts afresh at the next message;
 //                                                             the log stays, with a chat.cleared event; stop: a running
 //                                                             turn is stopped first, else it's refused while one runs)
 //   chat.afresh {conversation, turn, again?}               -> {cleared}   (one whose last turn, `turn`, the provider's filter
 //                                                             stopped, or whose chat is too long for its model: cleared, and its agent told by the host
 //                                                             who it is and to go on; again: with what that turn had)
+//   chat.back {conversation, turn}                         -> {back}   (one whose last turn, `turn`, the provider's filter stopped,
+//                                                             and whose list entry says it can (stopped.back): its agent's context is
+//                                                             that of its last turn that ended well again. The log stays, with a chat.back event)
 //   chat.remove {conversation}                             -> {removed}
 //   chat.models {}                                         -> what chat.set may choose, per agent (agents/models.ts)
 // Notifications to every paired client: chat.event {event} (each new event, as chat.events gives it) and chat.list
@@ -115,6 +121,10 @@ const convOf = (o: Record<string, unknown>) => {
   const c = str(o, "conversation", { max: 16 });
   if (!CHAT_ID_RE.test(c)) throw new VerbError(ERR.BAD_PARAMS, "conversation: a conversation's id");
   return c;
+};
+const flag = (o: Record<string, unknown>, k: string): boolean | undefined => {
+  if (o[k] !== undefined && typeof o[k] !== "boolean") throw new VerbError(ERR.BAD_PARAMS, `${k}: true or false`);
+  return o[k] as boolean | undefined;
 };
 const num = (o: Record<string, unknown>, k: string): number | undefined => {
   if (o[k] !== undefined && typeof o[k] !== "number") throw new VerbError(ERR.BAD_PARAMS, `${k}: a number`);
@@ -300,7 +310,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
         mode: o.mode === undefined ? undefined : str(o, "mode", { max: 64 }),
         from: o.from === undefined ? undefined : str(o, "from", { max: 64 }),
         folder: o.folder === undefined ? undefined : str(o, "folder", { max: 1024 }),
-        temperature: num(o, "temperature"), maxSteps: num(o, "maxSteps"),
+        temperature: num(o, "temperature"), maxSteps: num(o, "maxSteps"), goBack: flag(o, "goBack"),
         agent: o.agent === undefined ? undefined : agentOf(o.agent),
       };
     },
@@ -334,6 +344,14 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     handler: async (p) => {
       known(p.conversation);
       try { return { cleared: await chats.clearAndGoOn(p.conversation, p.turn, p.again) }; } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
+    },
+  });
+  t.register({
+    name: "chat.back",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: str(o, "turn", { max: 64 }) }; },
+    handler: async (p) => {
+      known(p.conversation);
+      try { return { back: await chats.backTo(p.conversation, p.turn) }; } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
     },
   });
   t.register({

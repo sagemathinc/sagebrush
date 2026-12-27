@@ -52,7 +52,7 @@ await rig("agents-turn-ended", async (K) => {
   ok(await seen(`/^The provider's filter stopped it twice in a row\\. Look at its chat\\./.test(${inbox}) && document.querySelector("#threads .asks-n").textContent === "1"`), "TE-twice: twice in a row: it's among those that wait for the person", await P.ev(inbox));
   await K.shot("te-twice");
   await say(H1, relay, "do:filter a hello of mine");
-  await P.ev(`(document.querySelector('#threads .asks-row').click(), true)`);
+  await seen(`!!${mark(relay)} && !!document.querySelector('#threads .asks-row')`); await P.ev(`(document.querySelector('#threads .asks-row').click(), true)`);
   const stuck = `${last}?.querySelector(".turn-stuck")`;
   ok(await seen(`/^Something earlier in this chat sets off the provider's filter, so it will refuse every message\\./.test(${stuck}?.innerText ?? "") && ${buttons} === "Clear context and go on" && !${stuck}.querySelector("input").checked`), "TE-stuck: refused at once: every message will be, said in the chat, with the one way on; no Retry", await P.ev(`${last}?.innerText`));
   await K.shot("te-stuck");
@@ -61,10 +61,35 @@ await rig("agents-turn-ended", async (K) => {
   await click(`#log [data-afresh]`);
   ok(await until(() => texts(H1, relay, "host").length === 1, 5000) && /You're @relay-tests, in project "?Sagebrush"?\./.test(texts(H1, relay, "host")[0]) && !/a hello of mine/.test(texts(H1, relay, "host")[0]), "TE-afresh: pressed: its context is cleared, and it's told who it is, without what was refused", texts(H1, relay, "host"));
   ok(await seen(`${mark(relay)} === "" && !document.querySelector("#threads .asks-h") && /Test the relay[^]*Context cleared[^]*Its host told it/.test(document.querySelector("#log").innerText) && /Its host told it to start afresh and go on/.test(document.querySelector("#log").innerText) && /Test the relay/.test(document.querySelector("#log").innerText)`), "…nothing says stopped any more, and all that was said is still there", await P.ev(`document.querySelector("#log").innerText.slice(-600)`));
+  H1.chats.set(relay, { goBack: false }); // (else it goes back by itself: TE-back)
   await say(H1, relay, "do:filter one"); await say(H1, relay, "do:filter two of mine");
   ok(await seen(`!!${stuck}`), "…refused at once twice, again so");
-  await click(`#log .turn-stuck label input`); await click(`#log .turn-stuck [data-afresh]`);
+  await click(`#log .turn-stuck summary`); await click(`#log .turn-stuck label input`); await click(`#log .turn-stuck [data-afresh]`);
   ok(await until(() => texts(H1, relay, "host").length === 2, 5000) && /^> do:filter two of mine$/m.test(texts(H1, relay, "host")[1]), "…ticked: with the message that was refused, as it was", texts(H1, relay, "host")[1]);
+
+  // ---- one that did something before: its agent goes back to that
+  { const notes = K.chat(H1, "Field notes"), entry = `(document.querySelector("#log")?.innerText ?? "")`;
+    await say(H1, notes, "remember pear"); await say(H1, notes, "poison the well of examples"); await seen(`!!${row(notes)}`); await shown(notes);
+    ok(await seen(`${stuck}?.querySelector("[data-go-back]")?.textContent === "Go back to before this" && /The agent forgets what came after\\. The chat stays here for you, and files stay as they are\\./.test(${stuck}.innerText) && !${stuck}.querySelector("details").open && !${stuck}.querySelector("[data-afresh]").checkVisibility()`), "TE-back: flagged once, in a chat that went well before: going back is the first way, clearing is behind a line", await P.ev(`${stuck}?.innerText`));
+    await K.shot("te-back"); await click(`#log .turn-stuck summary`);
+    ok(await seen(`${stuck}.querySelector("[data-afresh]").checkVisibility()`), "…which opens"); await click(`#log .turn-stuck summary`);
+    await P.ev(`(document.querySelector("[data-go-back]").click(), true)`); await new Promise((r) => setTimeout(r, 500));
+    ok(!H1.chats.get(notes).after(0, 1e6).some((e) => e.method === "chat.back"), "…only by the person's own press");
+    await click(`#log [data-go-back]`);
+    ok(await seen(`/poison the well[^]*The agent's context is back to \\d+:\\d\\d [AP]M: it doesn't know what came after\\. Files are as they were left\\./.test(${entry}) && !${stuck} && ${mark(notes)} === ""`), "TE-back-done: pressed: a line says to when, all that was said is still there, and nothing asks for anything", await P.ev(entry));
+    await say(H1, notes, "what fruit"); ok(await seen(`/what fruit: pear/.test(${last}?.innerText ?? "") && !/its context|From this host/.test(${last}.innerText)`), "…and its agent goes on from there", await P.ev(`${last}?.innerText`));
+    await K.shot("te-back-done");
+    await say(H1, notes, "poison the second well"); await say(H1, notes, "And the tables?");
+    ok(await seen(`/Refused twice in a row\\. The agent's context is back to /.test(${entry}) && ${mark(notes)} === ""`), "TE-back-auto: flagged twice in a row: it went back by itself, and the chat says so", await P.ev(entry));
+    await K.shot("te-back-auto"); await K.size(390, 844, true); await K.shot("te-back-phone"); await K.size(1280, 900);
+    const pick = `document.querySelector('dialog.host-chat-dlg[open] [data-k="After 2 refusals"]')`; await click("#who");
+    ok(await seen(`${pick}?.value === "1" && ${pick}.selectedOptions[0].textContent === "Go back to before them"`), "TE-back-set: that it does is among its settings, on", await P.ev(`document.querySelector("dialog.host-chat-dlg")?.innerText`));
+    await K.shot("te-back-set"); await P.ev(`(${pick}.value = "", ${pick}.dispatchEvent(new Event("change", { bubbles: true })), true)`); await click("dialog.host-chat-dlg .primary");
+    ok(await until(() => H1.chats.list().find((c) => c.id === notes).goBack === false, 5000), "…turned off there");
+    await say(H1, notes, "poison the third well"); await say(H1, notes, "And now?");
+    ok(await seen(`/^Something earlier in this chat/.test(${stuck}?.innerText ?? "") && !!${stuck}.querySelector("[data-go-back]")`) && H1.chats.get(notes).after(0, 1e6).filter((e) => e.method === "chat.back").length === 2, "…then it stays, and the person can still have it go back", await P.ev(`${stuck}?.innerText`));
+    await K.shot("te-back-off"); await shown(relay);
+  }
 
   // ---- a chat too long for its model
   await say(H1, relay, "do:full the long log");
