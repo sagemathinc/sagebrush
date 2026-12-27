@@ -207,6 +207,16 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   t += 120_000;
   const n0 = lines.length, much = []; for (let i = 0; i < PER_MINUTE + 20; i++) much.push(M.receive("c".repeat(26), { id: `m${i}`, from: "much", tags: [xOf("c".repeat(26))], to: "me1", text: `much ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i % 7}` }));
   ok(much.filter((r) => r.state).length === PER_MINUTE && much.at(-1).later === "rate" && lines.slice(n0).filter((l) => /stopped @much/.test(l)).length === 1, "one agent's more than it may send: said once in the log", lines.slice(n0));
+  const deliveredAt = t;
+  chats.messageState = () => ({ state: "started", at: deliveredAt });
+  t += 90_000;
+  const age = () => M.became("c".repeat(26), { id: "m0", to: "me1" });
+  const known = age();
+  t -= 3_600_000;
+  const corrected = age();
+  ok(known?.ago === 90_000 && corrected?.state === "started" && corrected.ago === undefined, "a clock put back at the recipient: a delivery is still known, but it isn't said to be new", [known, corrected]);
+  chats.messageState = () => null;
+  t = deliveredAt;
   // (this host's clock is put back a year: what it counted before isn't from a day that hasn't been)
   for (let i = 0; i < HOST_MINUTE; i++) M.receive("a".repeat(26), { id: `r${i}`, from: `who-${i}`, tags: [xOf("a".repeat(26))], to: "me1", text: `t${i}` });
   const full = M.receive("a".repeat(26), { id: "r-a", from: "who", tags: [xOf("a".repeat(26))], to: "me1", text: "t" }); t -= 365 * 86_400_000;

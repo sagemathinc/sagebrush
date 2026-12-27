@@ -338,7 +338,9 @@ export function openAway(c: Core, others: Others | undefined) {
     if (x === undefined) return { state: "unknown" };
     if (x !== "had") return { state: x };
     const t = at && chats.messageState(at, idHere(host, m.id))?.at;
-    return { state: "started", ...(typeof t === "number" ? { ago: Math.max(0, now() - t) } : {}) };
+    // A clock put back can't say how long ago this was. Saying zero would suppress a fresh send.
+    const ago = typeof t === "number" ? now() - t : undefined;
+    return { state: "started", ...(ago !== undefined && ago >= 0 ? { ago } : {}) };
   }
   function receive(host: string, p: { id: string; from: string; tags: string[]; to: string; text: string; after?: string }): Received {
     const place = placeNow(host) ?? "a host that's gone";
