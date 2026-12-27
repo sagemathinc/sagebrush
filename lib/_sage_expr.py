@@ -9249,15 +9249,11 @@ def _in_ring(e, ring):
         return _in_ring(e.lhs(), ring) - _in_ring(e.rhs(), ring)
     import _sage_poly
     B, name = ring.base_ring(), ring.variable_name()
-    most = _sage_poly._MAX_DENSE_COEFFS
     kind = type(B).__name__
     algebraic = kind.startswith(("NumberField", "_Algebraic"))
 
     def guard(d):
-        if d >= most:
-            import _memguard
-            raise _memguard.memory_guard("Converting an expression of degree %d to a dense polynomial" % d, (d + 1) * 8,
-                                         most * 8, "one polynomial", fixed=True)
+        _sage_poly._admit_terms(d + 1, "Converting an expression of degree %d to a dense polynomial" % d)
 
     def monomial(e):
         """(c, k) for e = c*x^k with an integer k >= 0 and a number c in B, else None."""
