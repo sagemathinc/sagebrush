@@ -2,7 +2,7 @@
 // itself never does for a file. look() says what's in it and writes nothing; unpack() checks each file against the
 // manifest and writes the chat as this host keeps one, into a folder of the host's that no conversation is in yet.
 import { createHash } from "node:crypto";
-import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { open, ZipError, type ZipArchive } from "../../../web/zip/read.ts";
 import { attachmentName } from "./attachment.ts";
@@ -67,7 +67,14 @@ const pad = (n: number) => String(n).padStart(12, "0"), CHUNK = 500;
 export type Place = { conversation: string; session: string; chat: string; cwd: string; files: string; provider?: string; /** another person made it: their messages are never taken for this one's */ theirs?: boolean; /** its context isn't to be gone on with, only quoted */ quoted?: boolean };
 export type Unpacked = { events: number; messages: number; dropped: number; files: number; context: boolean; /** where its agent last started afresh */ cleared?: number; /** the summary its context began with, where that is only quoted */ summary?: string; /** the end of the chat, quoted (xchat.ts), for an agent that begins without that context */ end?: string };
 export async function unpack(o: Opened, to: Place, known: readonly string[] = [], now = Date.now()): Promise<Unpacked> {
-  const put = (p: string, b: string | Uint8Array) => { mkdirSync(dirname(p), { recursive: true, mode: 0o700 }); const fd = openSync(p, "wx", 0o600); try { writeFileSync(fd, b); fsyncSync(fd); } finally { closeSync(fd); } };
+  // The host owns the staging folder. Make only its immediate children, so a cancelled
+  // import cannot come back even if the host stopped between two writes.
+  const put = (p: string, b: string | Uint8Array) => {
+    const dir = dirname(p);
+    if (!existsSync(dir)) mkdirSync(dir, { mode: 0o700 });
+    const fd = openSync(p, "wx", 0o600);
+    try { writeFileSync(fd, b); fsyncSync(fd); } finally { closeSync(fd); }
+  };
   // (each under a name nothing else there has: all of one chat's begin the same)
   const names = new Map<string, string>(), used = new Set<string>();
   for (const n of Object.keys(o.manifest.files)) if (n.startsWith("files/")) {

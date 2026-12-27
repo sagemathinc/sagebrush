@@ -150,6 +150,27 @@ try {
       ok(/you are a copy of @wombat/.test(told()) && told().includes("You are now @numbat on") && told().includes("I SAW IT"), "…and its agent is told what it is and what it knew", told());
     } finally { h.stop(); } }
 
+  // ---- one worker left behind, and a folder an older worker restored after this host started
+  const stale = "a".repeat(16), leftover = join(dir, "incoming", stale);
+  const ended = Bun.spawn([process.execPath, "--version"], { stdout: "ignore" });
+  await ended.exited;
+  const late = async (parent) => {
+    const child = Bun.spawn([process.execPath, new URL("../src/agentfile/worker.ts", import.meta.url).pathname], { stdin: "pipe", stdout: "pipe" });
+    child.stdin.write(JSON.stringify({ parent, unpack: src, known: [], place: { chat: leftover, files: att, conversation: stale, session: crypto.randomUUID(), cwd: work } }));
+    await child.stdin.end();
+    return child.exited;
+  };
+  ok(await late(ended.pid) !== 0 && !existsSync(leftover), "a worker whose host has exited stops before it can recreate the import folder");
+  await late(process.pid);
+  ok(!existsSync(leftover), "even with its host still running, unpacking cannot restore a cancelled import folder");
+  const leave = () => { mkdirSync(leftover, { recursive: true }); writeFileSync(join(leftover, "left"), "old"); };
+  leave();
+  await out(A);
+  ok(!existsSync(leftover), "the next export clears a late worker's leftover folder");
+  leave();
+  const retry = await cli(home, "import", src, "--mine", "--copy", "--again");
+  ok(!retry.code && !existsSync(leftover), "the next import also clears a late folder and can finish", retry);
+
   // ---- what can't be written
   const removed = () => list(join(dir, "chats", ".removed")).length, r0 = removed(), chats = H.chats.list().length;
   const block = async (f) => { const p = cli(home, "import", f, "--mine", "--copy"); let id; await until(() => (id = list(join(dir, "incoming")).find((x) => /^[a-z2-7]{16}$/.test(x))), 10_000, 1); mkdirSync(join(dir, "incoming", `brief-${id}.json`, "x"), { recursive: true }); return [await p, id]; };

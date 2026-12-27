@@ -72,14 +72,19 @@ export function openImport(o: {
     try { write(chat, rest); } catch (e) { o.log(`[import] ${chat}: ${(e as Error).message}`); }
     return r.ok ? undefined : r.why;
   }
-  // (what a host that stopped in between left; nothing else that may be there)
-  for (const n of existsSync(root) ? readdirSync(root) : []) {
-    const b = /^brief-(.{16})\.json$/.exec(n)?.[1];
-    if (!INCOMING.test(n)) continue;
-    // (what can't be cleared away now stays: the host starts all the same)
-    try { if (!b) rmSync(join(root, n), { recursive: true, force: true }); else if (o.chats.exists(b)) name(b); else undo(b); }
-    catch (e) { o.log(`[import] ${n}: ${(e as Error).message}`); }
+  // On startup, finish or undo interrupted imports. An older worker can still recreate
+  // its staging folder later. Only folders with no pending import are disposable then.
+  function clean(starting = false) {
+    for (const entry of existsSync(root) ? readdirSync(root, { withFileTypes: true }) : []) {
+      const n = entry.name;
+      if (!INCOMING.test(n) || (!starting && (!entry.isDirectory() || !/^[a-z2-7]{16}$/.test(n) || pending.has(n)))) continue;
+      const b = /^brief-(.{16})\.json$/.exec(n)?.[1];
+      // (what can't be cleared away now stays: the host starts all the same)
+      try { if (!b) rmSync(join(root, n), { recursive: true, force: true }); else if (o.chats.exists(b)) name(b); else undo(b); }
+      catch (e) { o.log(`[import] ${n}: ${(e as Error).message}`); }
+    }
   }
+  clean(true);
   const drop = (id: string) => { const p = pending.get(id); if (!p) return; clearTimeout(p.timer); pending.delete(id); rmSync(join(root, id), { recursive: true, force: true }); };
   const taken = (h: string) => !HANDLE_RE.test(h) || !o.messages.handleFree(h, []) || o.messages.directory().some((x) => x.handle === h);
   /** The name asked for, or the next free one after it (support, support-2). */
@@ -95,6 +100,7 @@ export function openImport(o: {
   const here = (source: string) => o.chats.list().filter((c) => c.came === source).map((c) => ({ title: line(c.title, 80), handle: o.messages.handleOf(c.id), at: c.created })).sort((a, b) => a.at - b.at);
   return {
     here,
+    clean: () => clean(),
     begin(a: Asked): Place {
       if (o.chats.paused) throw new Error(o.chats.paused);
       if (a.theirs && a.moved) throw new Error("another person's agent can't be moved here, only started from");
