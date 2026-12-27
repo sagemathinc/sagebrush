@@ -118,11 +118,15 @@ export function parseNotebook(text: string): any {
     for (const o of Array.isArray(c.outputs) ? c.outputs : []) if (object(o)) take(o, ["data", "metadata"]);
   }
   // (one anywhere else, where a notebook has no such number: its value alone)
-  if (some) for (const todo: any[] = [j]; todo.length;) {
+  if (some) values(j);
+  return j;
+}
+/** Each marked number still in `j` made its value. */
+function values(j: any): void {
+  for (const todo: any[] = [j]; todo.length;) {
     const o = todo.pop();
     for (const k of Object.keys(o)) if (isMark(o[k])) o[k] = valueOf(o[k]); else if (object(o[k])) todo.push(o[k]);
   }
-  return j;
 }
 
 /** Each number marked in `want` put at its place in o[k], where that still has the value it was read as (a list of
@@ -173,6 +177,21 @@ export function withAttachmentNotes(c: any, metadata: any = null): any {
   const fits = plain(sb) && Object.keys(sb).length > 0, had = fits && plain(sb.numbers) ? sb.numbers : {};
   const others = Object.fromEntries(Object.entries(had).filter(([k]) => !k.startsWith('["attachments"')));
   return { ...cell, metadata: { ...md, sagebrush: { ...(fits ? sb : {}), numbers: { ...(sb === undefined || fits ? {} : { [SB]: stringifyExact(sb) }), ...others, ...numbers } } } };
+}
+
+/** A copy of a cell's attachments with each number noted of them marked, for withAttachments to put in another cell (a
+ * number's note is in its own cell's metadata, which doesn't go with them); null for none. */
+export function exactAttachments(cell: any): any {
+  const a = cell.attachments && putNumbers({ metadata: cell.metadata, attachments: cell.attachments }).attachments;
+  return a && Object.keys(a).length ? structuredClone(a) : null;
+}
+/** A cell's metadata and attachments with `attachments` (exactAttachments') in place of its own: their numbers noted, the
+ * metadata's own notes kept.  Neither argument is changed. */
+export function withAttachments(metadata: any, attachments: any): { metadata: any; attachments: any } {
+  const c = structuredClone({ ...putNumbers({ metadata: metadata ?? undefined }), attachments });
+  takeNumbers(c, ["metadata", "attachments"]);
+  values(c);
+  return { metadata: c.metadata ?? null, attachments: c.attachments ?? null };
 }
 
 /** A notebook's document (web/notebook/types.ts's, or nbformat's) with each number noted in it marked, for unmark. */

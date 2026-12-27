@@ -341,7 +341,7 @@ window.runClipboard = async () => {
   await nb6.attach(st6);
   const el6 = [...host6.querySelectorAll(".cell")][0];
   el6.focus(); el6.dispatchEvent(new KeyboardEvent("keydown", { key: "m", shiftKey: true, bubbles: true }));
-  const wantText = "upper ![one](attachment:image.png) ![three](attachment:image\\(1\\).png)\n" +
+  const wantText = "upper ![one](attachment:image.png) ![three](attachment:image\\(1\\).png)\n\n" +
     "lower ![two](attachment:image-2.png) and ![four](attachment:image\\(1\\)-2.png)\n\n" +
     "code `attachment:image.png`, prose attachment:image.png\n\n```\n![x](attachment:image.png)\n```";
   const wantAtt = { "image.png": Q1, "image(1).png": Q3, "image-2.png": Q2, "image(1)-2.png": Q4 };
@@ -391,7 +391,7 @@ window.runClipboard = async () => {
     const low = "- ![](attachment:image.png)\n- ![](attachment:image.png)\n\n" +
       "| a | b |\n|---|---|\n| ![](attachment:image.png) | ![](attachment:image.png) |\n\n" +
       "| code | image |\n|---|---|\n| `![](attachment:image.png)` | ![](attachment:image.png) |";
-    const want = "upper ![](attachment:image.png)\n" + low.replaceAll("![](attachment:image.png)", "![](attachment:image-2.png)")
+    const want = "upper ![](attachment:image.png)\n\n" + low.replaceAll("![](attachment:image.png)", "![](attachment:image-2.png)")
       .replace("`![](attachment:image-2.png)`", "`![](attachment:image.png)`");
     const att = { "image.png": Q1, "image-2.png": Q2 };
     const r = await mergeTwo("/clipboard-md-places.ipynb", { type: "markdown", code: "upper ![](attachment:image.png)", attachments: { "image.png": Q1 } },
@@ -415,7 +415,7 @@ window.runClipboard = async () => {
   // (9) a Markdown cell over a raw cell whose attachments don't clash: merged, the raw text kept exactly, both kept
   {
     const raw = "raw ![](attachment:other.png) `attachment:other.png`";
-    const want = "upper ![](attachment:image.png)\n" + raw;
+    const want = "upper ![](attachment:image.png)\n\n" + raw;
     const att = { "image.png": Q1, "other.png": Q2 };
     const r = await mergeTwo("/clipboard-md-raw-ok.ipynb", { type: "markdown", code: "upper ![](attachment:image.png)", attachments: { "image.png": Q1 } },
       { type: "raw", code: raw, attachments: { "other.png": Q2 } });
@@ -426,7 +426,7 @@ window.runClipboard = async () => {
 };
 // Attachments merged by name with what arrives before the autosave, the exact numbers of a version's attachments, and
 // attachments whose names are only in another order.
-window.runMerge = async () => {
+window.runArriving = async () => {
   const J = JSON.stringify, out = {}, T = (t) => ({ "text/plain": t });
   const kernel = new WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
   kernel.start();
@@ -535,6 +535,73 @@ window.runMerge = async () => {
   return out;
 };
 const quiet = (said) => ({ saved() {}, bar: (b) => b && (said.push(b.text), (said.actions = b.actions)), agentName: () => "", running() {}, notice: (t) => said.push(t) });
+// Shift+M shows what the two cells showed, or is refused with both as they were: each case's two cells, drawn, merged
+// and exported (their images by the attachment's own bytes; `files`: images kept as this notebook's workspace files).
+window.runMerges = async () => {
+  const img = (w) => { const u = new Uint8Array(64); u.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, w, 0, 0, 0, 1]); return u; };
+  const b64 = (u) => btoa(String.fromCharCode(...u)), png = (w) => ({ "image/png": b64(img(w)) });
+  const folder = "/Attachments/nb-merges", files = new Map([1, 2, 3].map((n) => [`${folder}/${n}.png`, img(n === 3 ? 1 : n)])), file = (n) => ({ "sagebrush/file": `${folder}/${n}.png` });
+  const kernel = new WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
+  kernel.start();
+  const until = async (f, ms = 8000) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { if (await f()) return true; await new Promise((r) => setTimeout(r, 20)); } return false; };
+  const A = png(1), B = png(2), a = (x) => ({ a: x }), out = {};
+  const one = async (what, upper, lower, o = {}) => {
+    const cell = (c, id) => ({ id, type: c.type ?? "markdown", code: c.code, ...(c.att ? { attachments: c.att } : {}) });
+    const doc = { name: "merges", mode: "python", cells: [cell(upper, "u"), cell(lower, "l")], ...(o.myst ? { metadata: { sagebrush: { myst: {} } } } : {}) };
+    const said = [], host = document.body.appendChild(document.createElement("div"));
+    const nb = createNotebook(host, { kernel, reactive: false, images: { read: async (p) => files.get(p) ?? null, save: async () => ({ refused: "other" }), say: (t) => said.push(t), folder: () => folder } });
+    nb.load(structuredClone(doc));
+    const els = () => [...host.querySelectorAll(".cell")];
+    // (each image by its width: a workspace file's address is a blob's)
+    const shown = async () => { await until(() => [...host.querySelectorAll(".mdout img")].every((i) => i.complete)); return Promise.all([...host.querySelectorAll(".mdout img")].map(async (i) => new Uint8Array(await (await fetch(i.src)).arrayBuffer())[19])); };
+    if (o.myst) await until(() => host.querySelector("figure, aside"));
+    if (o.wait) await until(() => host.querySelectorAll(".mdout img").length === o.wait);
+    const key = (i, k) => { els()[i].focus(); els()[i].dispatchEvent(new KeyboardEvent("keydown", { key: k, shiftKey: true, bubbles: true })); };
+    const before = await shown();
+    if (o.first) await o.first(nb, els);
+    key(0, "m");
+    if (o.wait) await until(() => host.querySelectorAll(".mdout img").length === o.wait);
+    const after = await shown(), snap = nb.snapshot(), n = els().length;
+    await nb.imagesReady();
+    const r = nb.embedImages(snap);
+    out[what] = { merged: n === 1, said, before, after, text: snap.cells[0].code, names: Object.keys(snap.cells[0].attachments ?? {}), asWas: JSON.stringify(snap.cells) === JSON.stringify(doc.cells),
+      missing: r.missing, exported: JSON.parse(toIpynb(r.doc)).cells[0].attachments ?? null, codes: host.querySelectorAll(".mdout pre").length };
+    nb.destroy(); host.remove();
+  };
+  const see = "![](attachment:a)", ref = "![i]\n\n[i]: attachment:a";
+  await one("definition", { code: see, att: a(A) }, { code: "[i]: attachment:a\n\n![i]", att: a(A) });
+  await one("indented", { code: "text", att: a(A) }, { code: `    ${see}`, att: a(A) });
+  await one("openFence", { code: "```\nx", att: a(A) }, { code: see, att: a(A) });
+  await one("indentedAfterList", { code: "- x" }, { code: `    ${see}`, att: a(A) });
+  await one("openTag", { code: "<details>\n\nx" }, { code: "y" });
+  await one("rawRule", { code: `${see}\n\ntext`, att: a(A) }, { type: "raw", code: "---" });
+  await one("rawInFence", { code: "~~~\nx" }, { type: "raw", code: "y" });
+  await one("rawLabel", { code: "[i]" }, { type: "raw", code: "[i]: /x" });
+  await one("sameLabel", { code: ref + "\n", att: a(A) }, { code: ref, att: a(B) });
+  await one("sameLabelSameImage", { code: ref + "\n", att: a(A) }, { code: ref, att: a(A) });
+  await one("ownLabels", { code: ref, att: a(A) }, { code: "![j]\n\n[j]: attachment:a", att: a(B) });
+  await one("list", { code: "- x" }, { code: `- ${see}`, att: a(A) });
+  await one("looseList", { code: "- x\n- y" }, { code: "- z\n\n- w" });
+  await one("numbered", { code: "1. x" }, { code: "1. y" });
+  await one("splitAgain", { code: see, att: a(A) }, { code: see });
+  for (const [k, code] of [["figure", "```{figure} attachment:a\n```"], ["colonFigure", ":::{figure} attachment:a\ncaption\n:::"], ["note", `\`\`\`{note}\n${see}\n\`\`\``]]) await one(k, { code: see, att: a(A) }, { code, att: a(B) }, { myst: true });
+  await one("figureCode", { code: see, att: a(A) }, { code: "```{figure} attachment:a\n```\n\n`attachment:a`", att: a(B) }, { myst: true });
+  // (the same image in both: as an import keeps them, a Markdown cell's in a file and a raw cell's in the notebook)
+  await one("fileOverRaw", { code: see, att: a(file(1)) }, { type: "raw", code: "r", att: a(A) }, { wait: 1 });
+  await one("rawOverFile", { type: "raw", code: "r", att: a(A) }, { code: see, att: a(file(1)) }, { first: (nb, els) => until(() => els()[1]?.querySelector("img")) });
+  await one("twoFiles", { code: see, att: a(file(1)) }, { code: see, att: a(file(3)) }, { wait: 2 });
+  await one("otherFiles", { code: see, att: a(file(1)) }, { code: see, att: a(file(2)) }, { wait: 2 });
+  const lines = A["image/png"].replace(/.{20}/g, "$&\n");
+  await one("keyOrder", { code: see, att: a({ ...A, "text/plain": "p" }) }, { type: "raw", code: "r", att: a({ "text/plain": ["p"], ...A }) });
+  await one("lines", { code: see, att: a(A) }, { type: "raw", code: "r", att: a({ "image/png": lines }) });
+  await one("lineList", { type: "raw", code: "r", att: a({ "image/png": lines.split(/(?<=\n)/) }) }, { code: see, att: a(A) });
+  await one("otherJson", { code: see, att: a({ "application/json": ["x", "y"] }) }, { type: "raw", code: "r", att: a({ "application/json": "xy" }) });
+  // (a Markdown cell's file image taken by a raw cell: exported with its bytes)
+  await one("rawTakesFile", { type: "raw", code: "r" }, { code: see, att: a(file(2)) });
+  await one("rawSpace", { type: "raw", code: "x", att: { x: A } }, { type: "raw", code: " ", att: { y: B } });
+  await one("rawEmpty", { type: "raw", code: "x" }, { type: "raw", code: "" });
+  return { ...out, A, B };
+};
 // (a notebook made in `w` at `path`, mounted in the pane, changed (its saves refused unless `refuse` is false: a page's
 // tests hook), and closed: what was said, its files and copy, and its record)
 const closeOnce = (w, extras) => async (path, change, content, refuse = true) => {

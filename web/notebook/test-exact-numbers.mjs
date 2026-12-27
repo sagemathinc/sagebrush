@@ -4,7 +4,7 @@
 //   bun web/notebook/test-exact-numbers.mjs
 import { fromFile, toIpynb } from "./ipynb.js";
 import { fromNbformat } from "./nbformat.js";
-import { NOTES_MAX, exactNotebook, parseExact, parseNotebook, stringifyExact, unmark, withMark } from "../../src/exact-json.ts";
+import { NOTES_MAX, exactAttachments, exactNotebook, parseExact, parseNotebook, stringifyExact, unmark, withAttachments, withMark } from "../../src/exact-json.ts";
 import { Counter, notebookBytes, notebookSlices, sizes } from "../workspace/export/stream";
 import { published } from "../share-client/versions";
 import { ipynbObject } from "../workspace/file-bytes";
@@ -270,6 +270,15 @@ for (const sb of [MANY, ...LIKE, '{"replaced":"3","a":1}', '{"replaced":"{\\"a\\
 }
 // (Sagebrush's own note of a runtime goes with it)
 same("sagebrush" in JSON.parse(toIpynb(open('{"cells":[],"metadata":{"sagebrush":{"mode":"cpython"},"kernelspec":{"name":"python3","language":"python"}},"nbformat":4,"nbformat_minor":5}').mode === "cpython" ? { mode: "python", cells: [], metadata: { sagebrush: { mode: "cpython" } } } : { cells: [] })).metadata, false, "no runtime left: no note");
+// a cell's attachments put in another cell: their numbers with them, that cell's own metadata as it was, neither changed
+for (const [n, md] of [["9007199254740993", '{"k":1e400}'], ["NaN", '{"sagebrush":"x"}'], ["9007199254740993", '{"sagebrush":{"a":NaN},"t":1}'], ["1", "{}"], ["1e400", "[1]"]]) for (const count of [1, NOTES_MAX + 1]) {
+  const file = (m, a) => `{"cells":[{"cell_type":"raw","id":"a","metadata":${m},"source":[]${a}}],"metadata":{},"nbformat":4,"nbformat_minor":5}`, att = `{"a":{"application/json":{"v":[${Array(count).fill(n)}]}}}`;
+  const from = open(file('{"w":NaN}', `,"attachments":${att}`)).cells[0], to = open(file(md, "")).cells[0], was = J([from, to]);
+  const got = { id: "a", type: "raw", code: "", ...withAttachments(to.metadata, exactAttachments(from)) }, t = stringifyExact(parseExact(toIpynb({ mode: "python", cells: [clone(got)] })).cells[0]);
+  const plainMd = md === "[1]"; // (metadata that can't hold a note: the values alone)
+  check(t.includes(`"metadata":${md}`) && t.includes(`"attachments":${plainMd ? att.replaceAll(n, "null") : att}`) && !J(got).includes("sagebrush-number-") && J([from, to]) === was, `attachments with ${count} of ${n} put beside ${md}`, t);
+}
+same(exactAttachments({ attachments: {} }), null, "no attachments: none");
 // the Share dialog's "what changed", from a published file with such numbers
 {
   const t = file("NaN"), bytes = (s) => new TextEncoder().encode(s), was = globalThis.fetch;

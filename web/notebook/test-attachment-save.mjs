@@ -42,9 +42,12 @@ try {
   if (!b.success) throw new Error(String(b.logs));
   copyFileSync(join(here, "test-attachment-save.page.js"), join(site, "page.js"));
   writeFileSync(join(site, "index.html"), '<script type="module" src="/page.js"></script>');
+  // (a MyST notebook's directives, its own asset, as web/build.ts makes it)
+  const my = await Bun.build({ entrypoints: [join(web, "myst/index.ts")], outdir: site, naming: "sagebrush-myst.js", target: "browser", format: "esm" });
+  if (!my.success) throw new Error(String(my.logs));
   // (the pane loads these two of the site's bundles by name: here the same modules, so one copy of the stores)
   for (const f of ["sagebrush-notebook.js", "sagebrush-history.js"]) writeFileSync(join(site, f), 'export * from "/all.js";');
-  const files = { "/": "index.html", "/all.js": "all.js", "/page.js": "page.js", "/sagebrush-notebook.js": "sagebrush-notebook.js", "/sagebrush-history.js": "sagebrush-history.js" };
+  const files = { "/": "index.html", "/all.js": "all.js", "/page.js": "page.js", "/sagebrush-myst.js": "sagebrush-myst.js", "/sagebrush-notebook.js": "sagebrush-notebook.js", "/sagebrush-history.js": "sagebrush-history.js" };
   server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
     const f = files[new URL(req.url).pathname];
     return f ? new Response(Bun.file(join(site, f)), { headers: { "content-type": f.endsWith(".html") ? "text/html" : "text/javascript" } }) : new Response(null, { status: 404 });
@@ -108,7 +111,7 @@ try {
   check(re?.lag?.saved === true && re?.lag?.kept === true, "a lagging editor's save of another cell keeps the journal's newer raw attachment", re?.lag);
   check(re?.lag?.reloaded === true, "a lagging editor's save: a new store's load holds the heading and the newer attachment", re?.lag);
   // (merged by name with what arrives, and the versions of a notebook)
-  const mg = await ev("window.runMerge()", 120000);
+  const mg = await ev("window.runArriving()", 120000);
   check(J(mg?.both?.merged) === J([["a\nb", { y: { "text/plain": "y" } }, []]]), "two raw cells merged, the lower one's attachment kept", mg?.both);
   check(J(mg?.both?.shown?.map((c) => [c[0], Object.keys(c[1] ?? {}).sort()])) === J([["a\nb", ["x", "y"]]]) && J(mg.both.saved.map((c) => [c[0], Object.keys(c[1] ?? {}).sort()])) === J([["a\nb", ["x", "y"]]]), "an attachment added elsewhere to the upper cell before that is saved: both attachments shown and saved", mg?.both);
   for (const [what, r] of Object.entries(mg?.names ?? {})) check(r.ok && (!r.saved || J(r.saved) === J(r.shown)), `a cell's attachments, ${what}: merged by name`, r);
@@ -139,6 +142,43 @@ try {
   }
   check(cb?.mixedOk?.text === true && cb.mixedOk.attachments === true && cb.mixedOk.reloaded === true, "Shift+M, a Markdown cell over a raw cell with no clashing names: merged, the raw text kept exactly, both attachments kept and reloaded", cb?.mixedOk);
   check(cb?.stepBack?.found === true && cb.stepBack.saved === true && cb.stepBack.kept === true && cb.stepBack.reloaded === true, "a TimeTravel step back over the merge: both cells, each with its own image, saved and reloaded", cb?.stepBack);
+  // (what Shift+M shows, exports and refuses)
+  const ms = await ev("window.runMerges()", 120000), { A, B } = ms ?? {};
+  const merged = (k, text, shown, what, more = () => true) => check(ms?.[k]?.merged && ms[k].text === text && J(ms[k].before) === J(shown) && J(ms[k].after) === J(shown) && !ms[k].said.length && more(ms[k]), `Shift+M, ${what}`, ms?.[k]);
+  const refused = (k, what) => check(ms?.[k]?.merged === false && ms[k].asWas && J(ms[k].before) === J(ms[k].after) && ms[k].said.length === 1 && ms[k].said[0].startsWith("Not merged: "), `Shift+M refused, said on the page, both cells as they were: ${what}`, ms?.[k]);
+  const see = "![](attachment:a)", ref = "![i]\n\n[i]: attachment:a";
+  merged("definition", `${see}\n\n[i]: attachment:a\n\n![i]`, [1, 1], "a definition first in the lower cell stays one");
+  merged("indented", `text\n\n    ${see}`, [], "indented code first in the lower cell stays code", (r) => r.codes === 1);
+  merged("rawRule", `${see}\n\ntext\n\n---`, [1], "a raw line of dashes doesn't make the text above a heading");
+  merged("sameLabelSameImage", `${ref}\n\n\n${ref}`, [1, 1], "one label in both cells for the same image");
+  merged("ownLabels", `${ref}\n\n![j]\n\n[j]: attachment:a-2`, [1, 2], "labels of their own, their images sharing a name: each its own image");
+  merged("list", `- x\n- ${see}`, [1], "a list that goes on in the lower cell: one list, as close as it was");
+  merged("looseList", "- x\n- y\n- z\n\n- w", [], "a close list and a spaced one: one list");
+  merged("numbered", "1. x\n1. y", [], "a numbered list that goes on: one list");
+  // (the second part of a split cell has no attachments of its own: its image is there again)
+  check(ms?.splitAgain?.merged && J(ms.splitAgain.after) === J([1, 1]), "Shift+M, a cell split and merged again: both images", ms?.splitAgain);
+  refused("openFence", "a fence left open above an image");
+  refused("indentedAfterList", "indented code that would be a list item's text");
+  refused("openTag", "an element left open in the upper cell");
+  refused("rawInFence", "a raw text that would be in the upper cell's open fence");
+  refused("rawLabel", "a raw text that would define the upper cell's label");
+  refused("sameLabel", "one label in both cells for different images");
+  merged("figure", `${see}\n\n\`\`\`{figure} attachment:a-2\n\`\`\``, [1, 2], "a MyST figure's renamed image");
+  merged("colonFigure", `${see}\n\n:::{figure} attachment:a-2\ncaption\n:::`, [1, 2], "a MyST figure between colons, its renamed image");
+  merged("note", `${see}\n\n\`\`\`{note}\n![](attachment:a-2)\n\`\`\``, [1, 2], "a renamed image in a MyST note");
+  refused("figureCode", "a MyST figure's image to rename beside code with the same address");
+  const once = (r) => J(r.names) === J(["a"]) && J(r.exported) === J({ a: A }) && !r.missing.length;
+  merged("fileOverRaw", `${see}\n\nr`, [1], "an image in a file over the same one in a raw cell: kept once", once);
+  check(ms?.rawOverFile?.merged && ms.rawOverFile.text === `r\n${see}` && once(ms.rawOverFile), "Shift+M, a raw cell over a Markdown cell with the same image in a file: kept once", ms?.rawOverFile);
+  merged("twoFiles", `${see}\n\n${see}`, [1, 1], "two files with the same image: kept once", once);
+  merged("otherFiles", `${see}\n\n![](attachment:a-2)`, [1, 2], "two files with different images: both kept", (r) => J(r.exported) === J({ a: A, "a-2": B }));
+  merged("keyOrder", `${see}\n\nr`, [1], "the same types in another order, a text as a list of its lines: kept once", (r) => r.names.length === 1);
+  merged("lines", `${see}\n\nr`, [1], "the same image, its base64 in lines: kept once", once);
+  check(ms?.lineList?.merged && ms.lineList.names.length === 1, "Shift+M, the same image, its base64 a list of lines: kept once", ms?.lineList);
+  refused("otherJson", "a JSON list and a JSON text, which aren't the same");
+  check(ms?.rawTakesFile?.merged && J(ms.rawTakesFile.exported) === J({ a: B }) && !ms.rawTakesFile.missing.length, "a Markdown cell's image merged into a raw cell: exported with its bytes", ms?.rawTakesFile);
+  check(ms?.rawSpace?.merged && ms.rawSpace.text === "x\n ", "Shift+M, a raw cell of one space below: the space kept", ms?.rawSpace);
+  check(ms?.rawEmpty?.merged && ms.rawEmpty.text === "x", "Shift+M, an empty raw cell below: nothing added", ms?.rawEmpty);
   // (opened in the artifact pane and closed unchanged, #21920)
   const cl = await ev("window.runClose()", 120000);
   for (const [k, what] of [["written", "a raw PNG written directly"], ["fresh", "a notebook made with a raw PNG, its first journal open"]]) {

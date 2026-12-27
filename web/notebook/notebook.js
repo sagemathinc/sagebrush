@@ -21,13 +21,13 @@ import { cocalcBlobUrl, loadRemotePicture, safeHtml, safeImage } from "../safe-h
 import { fetchEditor, mdWanted } from "../mdedit/option.ts";
 import { closePickerWithin, openColorPicker, openPicker, parseColor, toHex } from "../color-picker.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
-import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
+import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, filePathOf, imageType, isFileEntry, referencedPaths, toBase64 } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
 import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
 import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./output-frames.js";
 import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
-import { withAttachmentNotes, withMark } from "../../src/exact-json.ts";
+import { exactAttachments, withAttachmentNotes, withAttachments, withMark } from "../../src/exact-json.ts";
 export { safeSvg };
 import { fallbackOf } from "./fallback-kernel.js";
 import { cellId } from "./ipynb.js";
@@ -3292,46 +3292,109 @@ export function createNotebook(root, opts = {}) {
     announce("Cell split");
   }
   // (a Markdown or raw cell's attachments are its content: the clipboard and a merge carry them, as deep copies, so two
-  //  pasted cells never share one; a code cell has none, #21932 #21933)
+  //  pasted cells never share one; a code cell has none, #21932 #21933. With their numbers that JSON doesn't keep, whose
+  //  notes are in the cell's metadata: marked while they are carried, noted again in the cell they are put in)
   const keepsAttachments = (type) => type === "markdown" || type === "raw";
-  const copyAttachments = (a) => (a && Object.keys(a).length ? JSON.parse(JSON.stringify(a)) : null);
-  // The lower cell's attachments added to the upper's: a name both hold with the same content is kept once; with other
-  // content, the lower's is renamed (image.png -> image-2.png, the first number free in both). -> {attachments, renames}
+  const copyOf = (cell) => ({ type: cell.type, code: cell.ta.value, attachments: keepsAttachments(cell.type) ? exactAttachments(cell) : null });
+  function putAttachments(cell, attachments) { Object.assign(cell, withAttachments(cell.metadata, attachments)); }
+  // An attachment as a text to compare: the order of its types has no meaning, nor have the line ends of an image's
+  // base64 or a text's being a list of its lines; one kept as a workspace file is that file's image, once loaded.
+  function attachmentKey(a) {
+    if (!isObject(a)) return sortedJSON(a);
+    const path = filePathOf(a, fileFolder);
+    if (path) void imageUrls?.load(path);
+    const bytes = path && imageUrls?.bytes(path);
+    if (bytes) a = { [imageType(bytes).mime]: toBase64(bytes) };
+    const text = (v) => (Array.isArray(v) && v.every((x) => typeof x === "string") ? v.join("") : v);
+    return sortedJSON(Object.fromEntries(Object.entries(a).map(([mime, v]) => {
+      if (/^application\/(?:.*\+)?json$/.test(mime)) return [mime, v];
+      v = text(v);
+      return [mime, /^image\/(?!svg)/.test(mime) && typeof v === "string" ? v.replace(/\s+/g, "") : v];
+    })));
+  }
+  // The lower cell's attachments added to the upper's (both exactAttachments'): a name both hold with the same content is
+  // kept once; with other content, the lower's is renamed (image.png -> image-2.png, the first number free in both).
+  // -> {attachments, renames}
   function mergeAttachments(upper, lower) {
-    const out = copyAttachments(upper) ?? {}, add = copyAttachments(lower) ?? {}, renames = {};
-    for (const [name, value] of Object.entries(add)) {
-      if (!(name in out)) { out[name] = value; continue; }
-      if (JSON.stringify(out[name]) === JSON.stringify(value)) continue;
+    const out = new Map(Object.entries(upper ?? {})), add = new Map(Object.entries(lower ?? {})), renames = new Map();
+    for (const [name, value] of add) {
+      if (!out.has(name)) { out.set(name, value); continue; }
+      if (attachmentKey(out.get(name)) === attachmentKey(value)) continue;
       const dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
       let k = 2, fresh = `${stem}-${k}${ext}`;
-      while (fresh in out || fresh in add) fresh = `${stem}-${++k}${ext}`;
-      out[fresh] = value;
-      renames[name] = fresh;
+      while (out.has(fresh) || add.has(fresh)) fresh = `${stem}-${++k}${ext}`;
+      out.set(fresh, value);
+      renames.set(name, fresh);
     }
-    return { attachments: Object.keys(out).length ? out : null, renames };
+    return { attachments: out.size ? Object.fromEntries(out) : null, renames: Object.fromEntries(renames) };
+  }
+  // The text of a Markdown cell merged with the one below, showing what the two show, image by image; null if none does.
+  // The boundary is a blank line, as in Jupyter: with less, the lower text could go on the upper's last paragraph. That
+  // isn't enough for every text (a fence left open, a [label] both define, an indented line after a list), so each text
+  // is drawn and compared with the two cells'. Only a list that goes on in the lower cell may become one list.
+  // (`lower`'s other type, `asText`: its text wasn't shown as Markdown, so only what the upper shows is compared)
+  function mergedMarkdown(upper, lower, { attachments, renames }, own, theirs, asText) {
+    // (each attachment by its place in the merged cell, drawn as an address of its own. An image a cell names but doesn't
+    //  have is the other's, as when a cell is split and merged again)
+    const directives = meta.metadata?.sagebrush?.myst ? myst : null;
+    const folder = "/Attachments/merge", names = Object.keys(attachments ?? {});
+    const file = (name) => ({ [FILE_KEY]: `${folder}/${names.indexOf(name)}.png` });
+    const as = (list, to = {}) => Object.fromEntries(list.map((n) => [n, file(Object.hasOwn(to, n) ? to[n] : n)]));
+    const up = as(own), low = as(theirs, renames);
+    const drawn = (text, attachments) => {
+      if (!text.trim()) return ""; // (nothing of its own, as in renderMd)
+      const t = document.createElement("template");
+      t.innerHTML = renderMarkdown(text, { attachments, fileFolder: folder, fileImage: (p) => ({ url: `blob:${p}`, w: 1, h: 1 }), cocalcBlobs, myst: directives?.plainHook() });
+      return t.innerHTML.replace(/\s+(?=<)|(?<=>)\s+/g, "");
+    };
+    const u = drawn(upper, { ...low, ...up }), l = asText ? null : drawn(lower, { ...up, ...low });
+    const same = (got, u, l) => (l === null ? got.startsWith(u) : got === u + l);
+    // (one list: the upper's end and the lower's start gone, and its items spaced alike)
+    const list = /<\/([ou]l)>$/.exec(u)?.[1], rest = l?.replace(new RegExp(`^<${list}(?: [^>]*)?>`), "") ?? null;
+    const items = (s) => s?.replace(/<\/?p>/g, " ").replace(/\s+/g, " ").replace(/ ?(<[^>]*>) ?/g, "$1") ?? null;
+    const oneList = (got) => !!list && (l === null || rest !== l) && same(items(got), items(u.slice(0, -5)), items(rest));
+    // (a renamed image's references: those the page resolves, and in a MyST notebook a directive's too, which are
+    //  written out in what is code to Markdown: every one with that name, right only if all else is shown as it was)
+    const changed = Object.keys(renames).sort((a, b) => b.length - a.length), texts = [lower];
+    if (changed.length) {
+      texts[0] = renameAttachmentRefs(lower, renames);
+      const any = changed.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+      if (directives) texts.push(lower.replace(new RegExp(`attachment:(${any})(?![\\w.-])`, "g"), (_, n) => `attachment:${renames[n]}`));
+    }
+    const all = as(names), join = (text, by) => [upper, text].filter((s) => s.trim()).join(by);
+    for (const text of texts) {
+      if (text === null) continue;
+      const apart = join(text, "\n\n"), close = join(text, "\n"), got = drawn(apart, all);
+      if (same(got, u, l)) return apart;
+      if (oneList(drawn(close, all))) return close;
+      if (oneList(got)) return apart;
+    }
+    return null;
   }
   // Merge with the cell below (Shift+M in command mode).
   function merge(cell) {
     const below = nextCell(cell);
     if (!below) return;
-    let lowerText = below.ta.value;
-    if (keepsAttachments(cell.type) && keepsAttachments(below.type) && below.attachments) {
-      const m = mergeAttachments(cell.attachments, below.attachments);
-      // (a Markdown cell and a raw cell whose attachments clash: refused, nothing changed. The merged cell takes the
-      //  upper's type, so the raw text's reference would show the other cell's image once rendered as Markdown, and
-      //  a raw text is never rewritten)
-      if (cell.type !== below.type && Object.keys(m.renames).length) { announce("Not merged: a Markdown cell and a raw cell whose images share a name"); return; }
-      // (two Markdown cells: the lower text's references to a renamed attachment follow it, only the images the page
-      //  resolves (markdown.ts renameAttachmentRefs), never code or prose; one that can't be placed exactly refuses
-      //  the merge, nothing changed. Two raw cells: the texts have no references, kept as they are)
-      if (below.type === "markdown" && cell.type === "markdown" && Object.keys(m.renames).length) {
-        const text = renameAttachmentRefs(lowerText, m.renames);
-        if (text === null) { announce("Not merged: an image in the cell below couldn't be renamed safely"); return; }
-        lowerText = text;
-      }
-      cell.attachments = m.attachments;
+    // (nothing changed, and why: shown too where the page has a place for it)
+    const refuse = (why) => { announce(`Not merged: ${why}`); images?.say(`Not merged: ${why}`); };
+    const both = keepsAttachments(cell.type) && keepsAttachments(below.type), own = both ? exactAttachments(cell) : null, theirs = both ? exactAttachments(below) : null;
+    const m = mergeAttachments(own, theirs), clash = Object.keys(m.renames).length > 0;
+    // (a Markdown cell and a raw cell whose attachments clash: refused. The merged cell takes the upper's type, so the
+    //  raw text's reference would show the other cell's image once rendered as Markdown, and a raw text is never
+    //  rewritten. Two raw cells: the texts have no references, kept as they are)
+    if (cell.type !== below.type && clash) return refuse("a Markdown cell and a raw cell whose images share a name");
+    let text;
+    if (cell.type === "markdown") {
+      if (clash && meta.metadata?.sagebrush?.myst && !myst) return refuse("this notebook's figures are still loading");
+      text = mergedMarkdown(cell.ta.value, below.ta.value, m, Object.keys(own ?? {}), Object.keys(theirs ?? {}), below.type !== "markdown");
+      if (text === null) return refuse("as one cell, their text or images would be shown differently");
+    } else {
+      // (a raw text is content whatever it is, spaces too)
+      const raw = cell.type === "raw" || below.type === "raw";
+      text = [cell.ta.value, below.ta.value].filter((s) => (raw ? s : s.trim())).join("\n");
     }
-    setText(cell, [cell.ta.value, lowerText].filter((s) => s.trim()).join("\n"));
+    if (theirs) putAttachments(cell, m.attachments);
+    setText(cell, text);
     below.el.remove();
     forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = "";
     autosize(cell.ta); paint(cell); relabel();
@@ -3457,7 +3520,7 @@ export function createNotebook(root, opts = {}) {
     let at = cell, first = null;
     for (const c of above ? [...clip].reverse() : clip) {
       const n = addCell(c.code, above ? { before: (first ?? at).el } : { after: at.el }, false, c.type);
-      if (keepsAttachments(n.type)) n.attachments = copyAttachments(c.attachments);
+      if (c.attachments) putAttachments(n, c.attachments);
       store?.inputJournal?.pasteCell(e, n.id, n.ta.value);
       if (n.type === "markdown") renderMd(n);
       if (above) first = n; else at = n;
@@ -3488,7 +3551,7 @@ export function createNotebook(root, opts = {}) {
       case "Enter": if (ro) return; if (cell.el.classList.contains("rendered")) editMd(cell); else edit(cell); break;
       case "ArrowUp": case "k": select(prevCell(cell) ?? cell); break;
       case "ArrowDown": case "j": select(nextCell(cell) ?? cell); break;
-      case "c": clip = [{ type: cell.type, code: cell.ta.value, attachments: copyAttachments(cell.attachments) }]; announce("Cell copied"); break;
+      case "c": clip = [copyOf(cell)]; announce("Cell copied"); break;
       case "i": if (twice("i")) interrupt(); break;
       case "0": if (twice("0")) api.restart(); break;
       case "h": keysDlg.showModal(); break;
@@ -3499,7 +3562,7 @@ export function createNotebook(root, opts = {}) {
           case "b": select(addCell("", { after: cell.el })); break;
           case "d": if (twice("d")) remove(cell, true); break;
           case "z": undelete(); break;
-          case "x": clip = [{ type: cell.type, code: cell.ta.value, attachments: copyAttachments(cell.attachments) }]; remove(cell, true); break;
+          case "x": clip = [copyOf(cell)]; remove(cell, true); break;
           case "v": paste(cell, e.shiftKey, e); break;
           case "m": if (e.shiftKey) merge(cell); else if (cell.type !== "markdown") { setType(cell, "markdown"); schedule(); select(cell); } break;
           case "y": if (cell.type !== "code") { setType(cell, "code"); schedule(); select(cell); } break;
@@ -5090,7 +5153,7 @@ export function createNotebook(root, opts = {}) {
         continue;
       }
       mine.delete(rc.id);
-      const L = textOf(c); // (before its type changes: a raw cell's own line ends)
+      const localMeta = c.metadata, L = textOf(c); // (before its type changes: a raw cell's own line ends)
       // type and metadata: a change here only is kept
       if (cellType(rc) !== c.type) {
         if (b && b.type === cellType(rc)) dirty = true;
@@ -5158,7 +5221,7 @@ export function createNotebook(root, opts = {}) {
       }
       const Rt = rc.code ?? "";
       let textChanged = false, conflictText = null, text = Rt, sel = null;
-      const attached = keepsAttachments(c.type) ? c.attachments : null;
+      const attached = { attachments: keepsAttachments(c.type) ? c.attachments : null, metadata: localMeta };
       if (L !== Rt) {
         if (b && b.code === Rt) dirty = true; // changed here only: kept
         else if (b && b.code !== L) { // changed on both sides
@@ -5231,8 +5294,8 @@ export function createNotebook(root, opts = {}) {
       prev = c.el;
       if (conflictText !== null) {
         const k = addCell(conflictText, { after: c.el }, false, c.type);
-        if (keepsAttachments(c.type)) k.attachments = copyAttachments(attached);
         k.metadata = { ...(fitSource(c.metadata, conflictText) ?? {}), tags: [...(c.metadata?.tags ?? []), "conflict"] };
+        if (attached.attachments) putAttachments(k, exactAttachments(attached)); // (this side's, with its own numbers)
         emit("conflict", { id: c.id, copy: k.id });
         prev = k.el;
       }

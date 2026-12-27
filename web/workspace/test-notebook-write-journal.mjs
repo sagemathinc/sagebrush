@@ -331,7 +331,7 @@ try {
     const r = await read(A, p);
     // (the second asks to be the notebook's writer while the first is it, and about to load it)
     const both = await A.ev(`(async () => {
-      const put = (base, actor) => window.__sbTestWs.asAgent({ ...${J(AUTHOR)}, actor, label: actor }).write(${J(p)}, ${J(nbJson(["h = 1"]))}, { base }).then(() => "written", (e) => e.code ?? e.message);
+      const put = (base, actor) => window.__sbTestWs.asAgent({ ...${J(AUTHOR)}, actor, label: actor }).write(${J(p)}, ${J({ cells: [{ ...nbJson(["h = 1"]).cells[0], id: "h" }] })}, { base }).then(() => "written", (e) => e.code ?? e.message);
       let second = null, asks = false;
       window.__sbTestHeadless = async (s) => {
         if (s === "acquire" && second) asks = true;
