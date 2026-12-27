@@ -10895,6 +10895,11 @@ def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None, descending=Non
     self[...] = sort(self, axis, kind, order, stable=stable, descending=descending)
 
 
+def _m_tofile(self, fid, sep="", format="%s"):
+    from numpy._npyio import _tofile
+    return _tofile(self, fid, sep, format)
+
+
 def _m_put(self, indices, values, mode="raise"):
     from numpy._manip import _put
     return _put(self, indices, values, mode)
@@ -11979,8 +11984,9 @@ class poly1d:
 
 # (functions few programs call, by the module of numpy they are in: it is imported at the first use of one)
 _ON_DEMAND = {
-    "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt", "load", "loadtxt", "save", "savetxt"),
+    "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt", "load", "save"),
     "_manip": ("argpartition", "array_split", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split", "vsplit"),
+    "_npyio": ("fromfile", "fromstring", "loadtxt", "savetxt"),
     "_nanfunctions": ("nan_to_num", "nanargmax", "nanargmin", "nancumprod", "nancumsum", "nanmax", "nanmean", "nanmedian",
                       "nanmin", "nanpercentile", "nanprod", "nanquantile", "nanstd", "nansum", "nanvar"),
 }
