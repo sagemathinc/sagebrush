@@ -525,9 +525,10 @@ class interp1d(_Interpolator1D):
         x_hi = self.x[hi]
         y_lo = self._y[lo]
         y_hi = self._y[hi]
-        d_lo = x_new - x_lo
-        dx = x_hi - x_lo
-        d_hi = x_hi - x_new
+        with np.errstate(over='ignore'):
+            d_lo = x_new - x_lo
+            dx = x_hi - x_lo
+            d_hi = x_hi - x_new
         # (SciPy's four subtractions, x_new - x_lo and x_hi - x_lo, then x_hi - x_new and x_hi - x_lo again: each one
         # that overflows reported as NumPy's subtract reports it, by the over error mode)
         dx_over = _sub_overflows(dx, x_hi, x_lo)

@@ -4437,6 +4437,17 @@ class _SymbolicRing:
         """
         return True
 
+    def is_field(self, proof=True):
+        """Whether SR is a field.
+
+        EXAMPLES::
+
+            sage: a = SR.var('a'); q = SR[['q']].gen(); N = matrix([[1 + a*q + O(q^3), q^0], [0*q, q^0]])^-1
+            sage: SR.is_field(), N.det(), N.rank(), (N*matrix([[q, 0], [0, 1]])).is_invertible()
+            (True, 1 - a*q + a^2*q^2 + O(q^3), 2, True)
+        """
+        return True
+
     def characteristic(self):
         """The characteristic, 0.
 
@@ -9210,15 +9221,11 @@ def _in_ring(e, ring):
         return _in_ring(e.lhs(), ring) - _in_ring(e.rhs(), ring)
     import _sage_poly
     B, name = ring.base_ring(), ring.variable_name()
-    most = _sage_poly._MAX_DENSE_COEFFS
     kind = type(B).__name__
     algebraic = kind.startswith(("NumberField", "_Algebraic"))
 
     def guard(d):
-        if d >= most:
-            import _memguard
-            raise _memguard.memory_guard("Converting an expression of degree %d to a dense polynomial" % d, (d + 1) * 8,
-                                         most * 8, "one polynomial", fixed=True)
+        _sage_poly._admit_terms(d + 1, "Converting an expression of degree %d to a dense polynomial" % d)
 
     def monomial(e):
         """(c, k) for e = c*x^k with an integer k >= 0 and a number c in B, else None."""

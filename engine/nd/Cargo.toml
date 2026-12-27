@@ -12,6 +12,9 @@ crate-type = ["rlib", "cdylib"]
 sagebrush-par = { path = "../par", optional = true }
 
 [features]
+# for the packs' kernels (engine/algo-*), which are linked into wasm modules with exports and a panic handler of their
+# own: this crate without its own (src/wasm.rs). Native builds are the same with it and without
+library = []
 # native threads through engine/par (rayon); without it, every entry runs on the calling thread (and in
 # browser Wasm the host drives one worker per thread through `wasm::gemm_part`)
 parallel = ["dep:sagebrush-par", "sagebrush-par/parallel"]
