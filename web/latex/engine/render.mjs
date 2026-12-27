@@ -1599,8 +1599,8 @@ class Renderer {
     if (base === "equation" || base === "displaymath") return;
     if (row.tag || (num && !row.nonum)) { if (k) this.label(k); return; }
     if (base === "gather") {
-      // (its text the section's, its link and type the display's)
-      this.target = Object.assign({}, before, { text: start.text, id, kind: "equation", ckind: start.ckind ?? start.kind });
+      // (its text the section's, its link and type the display's when a row of it has a number or a \tag, else the section's too)
+      this.target = row.own ? start : Object.assign({}, before, { text: start.text, id, kind: "equation", ckind: start.ckind ?? start.kind });
       if (k) this.label(k);
       for (const key of own) this.labels.set(key, Object.assign({}, this.labels.get(key), this.target));
     } else { for (const key of own) this.labels.delete(key); this.labelKeys.length = had; this.carried = own[own.length - 1] ?? k; }
@@ -1646,9 +1646,10 @@ class Renderer {
     const rows = [[]];
     for (const k of n.kids) { if (this.csName(k) === "\\") rows.push([]); else rows[rows.length - 1].push(k); }
     const id = this.nid("eq");
-    const parts = [], start = this.target;
+    const parts = [], start = this.target, has = (r, re) => r.some((k) => re.test(this.csName(k)));
+    const own = base === "gather" && !rows.some((r) => has(r, /^tag$/) || (numbered && !has(r, /^(notag|nonumber)$/)));
     for (const r of rows) {
-      const row = {};
+      const row = { own };
       let num = null;
       // (a row with nothing in it, after a \\ before \end{align}, is numbered too)
       const empty = rows.length < 2 && r.every((x) => this.isSp(x));

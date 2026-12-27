@@ -3222,6 +3222,11 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const calc = (p, xs) => N("\\documentclass{article}" + p + "\\newcounter{n}\\newcounter{m}\\setcounter{m}{5}\\begin{document}" + xs.map((x) => "\\setcounter{n}{" + x + "}\\arabic{n}").join(",") + "\\end{document}");
     const c1 = calc("\\usepackage{calc}", ["3*4+1", "(1+2)*(3-5)", "\\value{m}*2-1", "-7/2", "7*\\real{1.5}", "10*\\ratio{3pt}{2pt}", " 2 + 3 * 4 ", "2-(3-(4-1))", "7*\\real{-0.5}", "-3*-2", "\\maxof{3}{4}+1", "10*\\real{0.7}", "100*\\real{1.1}", "10/\\real{0.3}", "10*\\ratio{1pt}{3pt}*3", "100*\\real{0.29}", "24/4/3", "\\minof{3}{2*4}", "-\\value{m}+1", "\\them+1", "10*\\ratio{2cm}{1cm}"]);
     check("num-calc-expressions", c1 === "13,-6,9,-3,10,15,14,2,-3,6,5,6,110,33,9,28,2,3,-4,6,20", c1);
+    // (pdflatex's roundings: a ratio to the nearest 65536th, a division by \real by its rounded inverse; lengths of one unit)
+    const c4 = calc("\\usepackage{calc}", ["1*\\ratio{1em}{1em}", "1*\\ratio{\\linewidth}{\\textwidth}", "3*\\ratio{2pt}{3pt}", "3/\\real{0.75}", "10*\\ratio{2\\textwidth}{\\textwidth}", "10*\\ratio{1in}{1cm}", "10/\\ratio{1pt}{3pt}", "7/\\real{2.5}", "-7/\\real{2}", "7/\\ratio{1pt}{9pt}", "14847/\\real{0.75}"]);
+    check("num-calc-ratios", c4 === "1,1,2,3,20,25,30,2,-3,63,19795", c4);
+    const cs = new Engine().update("\\documentclass{article}\\usepackage{calc}\\begin{document}\\setcounter{section}{3*\\ratio{1em}{1cm}}\\end{document}", { cold: true }).problems.map((p) => p.name);
+    check("num-calc-a-ratio-not-known-is-said", cs.includes("ratio"), cs);
     const c2 = calc("", ["\\value{m}", "-\\value{m}", "3*4+1"]), c3 = calc("\\usepackage{calc}", ["(".repeat(5000) + "1", "7/0", "2)3", "(1"]);
     check("num-calc-only-when-loaded-and-bounded", c2 === "5,-5,*4+13" && /^0,7,2,1$/.test(c3), [c2, c3]);
     // (\value of a counter the renderer steps is followed: known in an expression and a test too; a page's isn't, and said)

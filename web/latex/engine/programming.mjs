@@ -95,8 +95,11 @@ const defined = (m, t) => {
   if (t === undefined || !isCs(t)) return false;
   const n = m.intern.name(t), x = m.mean(t);
   // (\chapter: this machine has it for every class)
-  if (n === "chapter" && !/^l?macro$/.test(x?.type)) return BOOKS.test(m.getS("sb:cls") ?? "");
-  if (/^(ref|bib)name$/.test(n) && x === undefined && BOOKS.test(m.getS("sb:cls") ?? "") === (n[0] === "b")) return true;
+  if (/^(the|c@)?chapter$/.test(n) && (!/^l?macro$/.test(x?.type) || x === m.getS("fmtbase:" + n))) return BOOKS.test(m.getS("sb:cls") ?? "");
+  // (the AMS classes and beamer have both names, a letter neither)
+  const cls = m.getS("sb:cls") ?? "", both = /^(ams(art|book|proc)|beamer)$/.test(cls);
+  if (/^(ref|bib)name$/.test(n) && x === undefined && cls !== "letter" && (both || BOOKS.test(cls) === (n[0] === "b"))) return true;
+  if (x === undefined && (n === "chaptermark" && BOOKS.test(cls) || n === "chaptername" && (cls === "beamer" || cls === "amsbook"))) return true;
   if (x !== undefined) return true;
   const env = n.startsWith("end") ? n.slice(3) : n;
   if (env !== n && /^(matrix|pmatrix|cases)$/.test(env)) return m.loaded("pkg", "amsmath");   // (plain TeX's, no environments)
@@ -104,7 +107,8 @@ const defined = (m, t) => {
   return KERNEL.has(env) || m.getS("thm:" + env) !== undefined || (!OWN.has(n) && !COLOR.test(n) && m.extMean(t) !== undefined);
 };
 // (LaTeX's \empty, a name this machine leaves to KaTeX, whose sign it is: nothing, in a test)
-const isEmpty = (m, t) => nameOf(m, t) === "empty" && m.mean(t) === undefined;
+// (or a name \let to it)
+const isEmpty = (m, t) => { const x = isCs(t) ? m.mean(t) : null; return x === undefined ? nameOf(m, t) === "empty" : x?.type === "ext" && nameOf(m, x.tok) === "empty"; };
 const trim = (l) => { let a = 0, b = l.length; while (a < b && l[a] === SPACE_TOK) a++; while (b > a && l[b - 1] === SPACE_TOK) b--; return l.slice(a, b); };
 const same = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
 // (a character's other case: one character for one, as TeX's \uccode; \MakeUppercase's ß is SS)
@@ -122,7 +126,7 @@ const KEPT = new Set(["ref", "eqref", "pageref", "autoref", "cref", "Cref", "lab
 // (commands whose argument is text, in a formula too: how many arguments come before it)
 const TEXT = new Map([..."mbox makebox fbox framebox hbox vbox vcenter shortstack makecell thead reflectbox llap rlap clap emph intertext shortintertext tag text textrm textbf textit textsf texttt textsc textup textmd textsl textnormal textsuperscript textsubscript"
   .split(" ").map((n) => [n, 0]), ..."parbox raisebox colorbox scalebox rotatebox".split(" ").map((n) => [n, 1]), ["fcolorbox", 2], ["resizebox", 2]]);
-const ENSURE = new Map([["ensuremath", 0]]);
+const ENSURE = new Map([["ensuremath", 0]]), SUBSTACK = new Map([["substack", 0]]), RULES = /^([hc]line|(top|mid|bottom)rule|hdashline)$/;
 const MATH_ENV = /^((display)?math|IEEEeqnarray|equation|x+alignat|multline)\*?$/;
 // (what takes the \ensuremath after it whole, as LaTeX's macros do; TeX's own \hat and ^ take its first token; a group is 0)
 const ARG_DUE = /\\(sqrt *(\[[^\]]*\])?|overline|underline|(over|under)(brace|left(right)?arrow|rightarrow)|[hv]?phantom|smash|boxed|boldsymbol|pmb|bm|math(bf|rm|cal|bb|frak|sf|it|tt|scr)|([dtc]?frac|[dt]?binom|overset|underset|stackrel)( *(\w|\\[A-Za-z]+))?) *$/;
@@ -139,6 +143,28 @@ function mathMode(M) {
     if (g.env === "minipage" || g.env === "tikzpicture") return false;
     return MATH_ENV.test(g.env) && this.getS("m:" + g.env) === undefined ? true : undefined;
   };
+  // (at the very start of a cell or a row TeX expands what comes before it puts the formula in, looking for \omit: \ifmmode is
+  //  false there, until something that doesn't expand, a protected command among it, or one with an optional argument (cellIn))
+  M.cellStart = function () {
+    const g = this.groups.at(-1), sub = g?.kind === "brace" && this.argOwner(g, SUBSTACK), lines = /^multline\*?$/.test(g?.env), first = !lines && g?.kind === "cell" || sub;
+    if (!first && !lines) return false;
+    let i = this.ev.length - 1; const skip = () => { while (i >= 0 && (this.ev[i] === SPACE_TOK || /pos$/.test(this.ev[i]?.k))) i--; };
+    skip(); if (this.cellIn?.g === g && this.cellIn.n > i) return false;
+    const e = this.ev[i];
+    if (typeof e === "number" && (isCs(e) ? RULES.test(nameOf(this, e)) : catOf(e) === CAT.ALIGN)) return true;
+    // (after \\, its * and its [2pt])
+    let k = i; if (this.ev[k] === RB) { while (k > 0 && this.ev[k] !== LB) k--; k--; } if (this.ev[k] === other("*")) k--;
+    if (typeof this.ev[k] === "number" && nameOf(this, this.ev[k]) === "\\") return true;
+    if (!first) return false;
+    // (the first cell: nothing but the environment's own arguments before it)
+    if (sub) return this.ev[i]?.k === "o";
+    let args = { alignat: 1, xalignat: 1, alignedat: 1, array: 1, subarray: 1 }[g.env.replace(/\*$/, "")] ?? 0;
+    i = g.at; const to = this.ev.length, pass = () => { while (i < to && (this.ev[i] === SPACE_TOK || /pos$/.test(this.ev[i]?.k))) i++; };
+    pass(); if (this.ev[i] === LB) { while (i < to && this.ev[i] !== RB) i++; i++; pass(); }
+    for (; args-- && i < to; pass()) if (this.ev[i]?.k === "o") { let d = 0; do { const x = this.ev[i++]; d += x?.k === "o" ? 1 : x?.k === "c" ? -1 : 0; } while (i < to && d); }
+    return i >= to;
+  };
+  for (const f of ["callMacro", "callLMacro"]) { const call = M[f]; M[f] = function (cs, m) { if (m.prot || m.robust || m.dflt != null) this.cellIn = { g: this.groups.at(-1), n: this.ev.length }; return call.call(this, cs, m); }; }
   // (\tag*{...}: the star is no argument)
   M.starTag = function (g) { const { e, i, n } = this.argsBefore(g); return e === other("*") && !n && nameOf(this, this.ev[i - 1] ?? null) === "tag"; };
   M.inMath = function (k = this.groups.length) {
@@ -168,7 +194,7 @@ function mathPrims(P) {
   for (const n of ["item", "bibitem"]) P.mathToks.set(P.csTok(n), "close");
   P.mathToks.set(P.csTok("hyperref"), "label");
   for (const [n, k] of TEXT) if (!k && !/^([hv]|reflect)box$|stack|cell|head/.test(n)) P.mathToks.set(P.csTok(n), "text");
-  P.xprim("ifmmode", function () { this.condResult(this.inMath()); }, true);
+  P.xprim("ifmmode", function () { this.condResult(this.inMath() && !this.cellStart()); }, true);
   // \ensuremath: in a formula, its argument alone, in braces where it is a command's; in text, a formula (the spaces: no
   // $$ with a $ of the argument's). Half typed, no } before the paragraph's end: as it stands, for the renderer
   P.prim("ensuremath", function (t) {
@@ -317,7 +343,22 @@ export function install(M) {
   };
 }
 
-const isTrue = (m, n) => n === "mmode" ? m.inMath() : m.sameMeaning(m.csTok("if" + n), m.csTok("iftrue"));
+// (the class's own flags, \boolean{@twocolumn}: its options', as pdflatex has them; undefined for one the class doesn't have, or
+//  a class not listed)
+const classFlag = (m, n) => {
+  const cls = m.getS("sb:cls") ?? "", koma = /^scr(artcl|reprt|book)$/.test(cls), book = /^(book|amsbook|scrbook|memoir)$/.test(cls), o = (m.getS("opt:cls")?.data ?? []).map((x) => m.toks2str(x).trim());
+  const pick = (on, off, dflt, last) => { const a = o.lastIndexOf(on), b = o.lastIndexOf(off); return a < 0 && b < 0 ? dflt : last || (cls === "letter" && b >= 0) ? a > b && cls !== "letter" : a >= 0; };
+  if (!koma && !/^(article|report|book|ams(art|book|proc)|memoir|letter|IEEEtran|revtex4-[12]|exam|beamer)$/.test(cls)) return undefined;
+  if (n === "@twocolumn") return !/^(letter|revtex|beamer)/.test(cls) && pick("twocolumn", "onecolumn", cls === "IEEEtran", koma || cls === "memoir");
+  if (n === "@twoside") return pick("twoside", "oneside", book || /^ams/.test(cls), koma || cls === "memoir");
+  if (n === "@titlepage" && !/^(letter|revtex|beamer|memoir)/.test(cls)) return cls !== "IEEEtran" && pick("titlepage", "notitlepage", /^(report|book|scrreprt|scrbook)$/.test(cls), koma);
+  if (n === "@openright" && (book || /rep/.test(cls))) return pick("openright", "openany", book, koma || cls === "memoir");
+};
+const isTrue = (m, n) => {
+  if (n === "mmode") return m.inMath();
+  if (m.getS("m:if" + n) !== undefined) return m.sameMeaning(m.csTok("if" + n), m.csTok("iftrue"));
+  return classFlag(m, n) ?? !!m.said("if" + n);
+};
 const newFlag = function () { const n = this.nameArg(); if (this.getS("m:if" + n) === undefined) this.pushList([this.csTok("newif"), this.csTok("if" + n)]); };
 const tests = {
   ifthenelse() { this.cut = false; const t = this.argCut(); if (this.cut) { this.pushList(t); return; } this.choose(this.ifthenTest(t)); },
@@ -360,7 +401,7 @@ cond("ifstrempty", function () { return !this.readArgRaw().length; });
 cond("ifblank", function () { return !trim(this.readArgRaw()).length; });
 cond("notblank", function () { return !!trim(this.readArgRaw()).length; });
 // (a name's meaning: the machine's, {} for one only the renderer knows, undefined)
-const has = (m, t) => (defined(m, t) ? m.mean(t) ?? (isEmpty(m, t) ? macro([]) : {}) : undefined);
+const has = (m, t) => (t !== undefined && isEmpty(m, t) ? macro([]) : defined(m, t) ? m.mean(t) ?? {} : undefined);
 const argMeaning = (m) => has(m, trim(m.readArgRaw())[0]), csMeaning = (m) => has(m, m.csTok(m.nameArg()));
 const relax = (x) => x?.type === "prim" && x.name === "relax";
 for (const [p, get] of [["ifdef", argMeaning], ["ifcs", csMeaning]]) {

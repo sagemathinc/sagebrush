@@ -453,7 +453,12 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
   M.calcInt = function (d = 0) {
     const end = this.csTok("sb@calcend"), NAME = (t) => (t !== null && isCs(t) ? this.intern.name(t) : ""), cut = (v) => Math.max(-2147483647, Math.min(2147483647, Math.trunc(v) || 0));
     const is = (t, ch) => t === mkChar(CAT.OTHER, ch.charCodeAt(0));
-    const len = () => { const m = /^\s*([+-]?\d*\.?\d+)\s*([a-z]{2})\s*$/.exec(this.toks2str(this.readArgRaw())), u = m && { pt: 1, bp: 1.00375, in: 72.27, cm: 28.45274, mm: 2.845274, pc: 12, sp: 1 / 65536 }[m[2]]; return u ? m[1] * u : 0; };
+    // (a length: [its number, its unit], \linewidth and its like one unit where they are the same: in one column, outside every environment)
+    const wide = () => !this.groups.some((g) => g.env && g.env !== "document" || g.kind === "arg" || g.kind === "cell") && !this.getS("opt:cls")?.data.some((o) => this.toks2str(o).trim() === "twocolumn");
+    const len = () => { const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+))?\s*([a-z]{2}|\\[A-Za-z]+)\s*$/.exec(this.toks2str(this.readArgRaw())), u = m && { pt: 65536, bp: 65781.76, in: 4736286.72, cm: 1864679.811, mm: 186467.9811, pc: 786432, sp: 1 }[m[2]]; return !m || (!m[1] && m[2][0] !== "\\") ? null : u ? [Math.trunc(m[1] * u), ""] : [+(m[1] ?? 1), /^\\(line|text|column)width$|^\\hsize$/.test(m[2]) && wide() ? "w" : m[2]]; };
+    // (a factor in 65536ths, to the nearest one; to divide by a ratio is to multiply by the other way round, and by \real by its inverse,
+    //  so rounded too. A ratio of lengths of two kinds, 2em to 1cm, isn't known here: said, and left out)
+    const ratio = (by) => { const a = len(), b = len(); if (!a || !b || a[1] !== b[1] || !a[0] || !b[0]) { if (!(a && b && b[0] && !a[0] && !by)) { this.mark({ k: "own", kind: "command", name: "ratio" }); return 65536; } } return Math.round(by ? (b[0] / a[0]) * 65536 : (a[0] / b[0]) * 65536); };
     const one = (k) => {
       const t = this.skipSpacesX(), n = NAME(t);
       if (is(t, "(") && k < 100) { const v = sum(k + 1), c = this.skipSpacesX(); if (c !== null && !is(c, ")")) this.back(c); return v; }
@@ -467,9 +472,11 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
         if (!by && !is(op, "*")) { if (op !== null) this.back(op); return v; }
         const t = this.skipSpacesX(), n = NAME(t);
         let q;
-        if (n === "real") q = Math.round(parseFloat(this.readArgString()) * 65536) / 65536;
-        else if (n === "ratio") { const a = len(); q = Math.trunc((a / len()) * 65536 + 1e-6) / 65536; }
-        else { if (t !== null) this.back(t); q = one(k); }
+        if (n === "real" || n === "ratio") {
+          if (n === "ratio") q = ratio(by); else { q = Math.round(parseFloat(this.readArgString()) * 65536); if (by && q) q = Math.round(2 ** 32 / q); }
+          v = cut((v * q) / 65536); continue;
+        }
+        if (t !== null) this.back(t); q = one(k);
         if (q || !by) v = cut(by ? v / q : v * q);
       }
     };
