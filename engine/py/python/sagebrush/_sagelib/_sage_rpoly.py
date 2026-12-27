@@ -1002,6 +1002,11 @@ class PolynomialInexact:
             P = _inexact_parent(other)
             return self._in(S)._scale(_conv(F, _inverse(P, _conv(P, other))))
         c = F(0, 1) if s == "I" else _conv(F, other)
+        if S._complex and not self._ring._complex and s not in ("I", "exact") and c and _inexact_parent(other) is not F:
+            # (a polynomial over the reals by a complex number of another field: its inverse is rounded once)
+            x, y = (_sa()._real_qq(v) for v in (c.real(), c.imag()))
+            n = x * x + y * y
+            return self._in(S)._scale(F(x / n, -y / n))
         return self._in(S)._divide(c)
 
     def _complex_divides(self):
@@ -1028,8 +1033,10 @@ class PolynomialInexact:
         r = self.list()
         n = len(divisor._c)
         q = [None] * (len(r) - n + 1)
+        # (by the inverse of the leading coefficient, as / does)
+        inverse = _inverse(self._ring._base, divisor._c[-1])
         for i in reversed(range(len(q))):
-            q[i] = r.pop() / divisor._c[-1]
+            q[i] = r.pop() * inverse
             for j in range(n - 1):
                 r[i+j] -= q[i] * divisor._c[j]
         return PolynomialInexact(self._ring, q), PolynomialInexact(self._ring, r)
@@ -1075,11 +1082,21 @@ class PolynomialInexact:
 
     def _divided(self, other, rev, sym):
         """(q, r) of the division by other (rev: of other by self); NotImplemented for what is no such operand."""
-        if type(other).__name__ == "Expression":
+        if type(other).__name__ == "Expression" and _scalar(other) != "I":
             return NotImplemented
         p = self._operands(other, rev, sym)
         if p is None:
             return NotImplemented
+        double, cplx, _ = _info(self._ring._base)
+        if sym == "//" and not rev and (double or cplx) and _scalar(other) is not None:
+            # (as Sage: over RDF, CDF and the complex fields the quotient by a number stays in the dividend's ring,
+            # whatever the number's precision is; over RDF and CDF each coefficient is divided)
+            if _scalar(other) == "I" and not cplx:
+                return NotImplemented
+            c = p[1]._c[0] if _scalar(other) == "I" else self._ring._base(other)
+            if double and c:
+                return PolynomialInexact(self._ring, [x / c for x in self._c]), self._ring(0)
+            p = self, self._ring(c)
         if not p[1]:
             raise ZeroDivisionError("other must be nonzero")
         return p[0]._quo_rem(p[1])
