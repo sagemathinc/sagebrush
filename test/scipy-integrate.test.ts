@@ -571,8 +571,8 @@ test("solve_ivp events: master's event handling where SciPy differs (backlog)", 
 
 // CPython 3.14.10, NumPy 2.5.1 (X86_V3), SciPy 1.18.1. Compare tuple
 // reprs verbatim, including estimates much smaller than the tolerance.
-// (Three weighted rows differ from SciPy's in the last digits of the value or in the estimate:
-// engine/algo-transforms-oscillatory-weighted/SPEC.md, differences 2, 3 and 14.)
+// (The value of "oscillatory epsilon" differs from SciPy's in its last two digits:
+// engine/algo-transforms-oscillatory-weighted/SPEC.md, difference 14.)
 test("quad: integrate guide and QUADPACK rules, estimates and diagnostics", () => {
   assert.equal(py(`
 import sys
@@ -681,11 +681,11 @@ oscillatory epsilon (0.015945332318743923, 8.65085780787922e-13)
 neval 355 last 10
 4 [9, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 reuse (0.015945332318743923, 8.65085780787922e-13)
-fourier cos (0.10000000000000005, 5.60966534416865e-10)
+fourier cos (0.10000000000000005, 5.609665345410465e-10)
 neval 175 lst 5
 fourier sin (0.6467611227365522, 9.457582360675755e-09)
 neval 440 lst 12
-fourier root (0.8862269254303535, 7.252515588085373e-09)
+fourier root (0.8862269254303535, 7.252517808531422e-09)
 neval 580 lst 14
 cycle limit (0.5168022791068951, 0.14514694191837757)
 neval 185 lst 3

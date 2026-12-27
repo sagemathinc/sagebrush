@@ -1,7 +1,7 @@
 //! Integrals with a weight (engine/algo-transforms-oscillatory-weighted), for lib/_packs/transforms_oscillatory_weighted.py.
 
 use algohost::*;
-use quad_oscillatory_weighted::{qawc, qawf, qawo, qaws, Error, FourierOptions, Log, Options, Ray, Trig};
+use quad_oscillatory_weighted::{qawc, qawo, qaws, Error, Log, Options, Trig};
 
 fn code(e: Error<()>) -> i32 {
     match e {
@@ -33,8 +33,7 @@ fn lists(limit: f64) -> f64 {
 }
 
 /// What doesn't depend on the limits: the moments of up to 60 levels (the phase is at most 2^60 and halves at each), 216
-/// bytes each, in a list that doubles, and copied twice at the end; the up to 1,030 pieces of a long first cycle; the
-/// numbers of the result.
+/// bytes each, in a list that doubles, and copied twice at the end; the numbers of the result.
 const FIXED: f64 = 98304.0;
 
 /// f(x) times a weight over [a, b], a < b, both finite.  Numbers: the weight (0 cos(u x), 1 sin(u x), 2 1/(x - u), 3 to 6
@@ -75,32 +74,5 @@ pub const FINITE: Kernel = Kernel {
         call.give(Array::U32(r.level), &[levels])?;
         let rows = r.moments.len();
         call.give(Array::F64(r.moments.concat()), &[rows, 25])
-    },
-};
-
-/// f(x) cos(omega x) or f(x) sin(omega x) over an infinite range.  Numbers: 1 for sin, 1 for a range from minus infinity,
-/// its finite end, omega, epsabs, the limit of subintervals in a cycle, that of cycles.  Function: f at a point.
-/// Results: [integral, error, evaluations, status], and each cycle's integral, error and status (uint32).
-pub const FOURIER: Kernel = Kernel {
-    name: "oscillatory-weighted-fourier",
-    what: "A Fourier integral",
-    // (a cycle's lists are gone before the next one's.  For each cycle three doubles and a byte, in lists that double, like
-    // those they grew out of; the statuses as numbers, twice.  The places where a first cycle is cut: 8 bytes for each of twice
-    // `limit` and 1,100; and 4,096 values of f in a cycle with their places, 65,536 bytes)
-    need: |x, _| {
-        let &[.., limit, cycles] = x else { return Need::default() };
-        let cycles = cycles.max(8.0);
-        Need { work: lists(limit) + 16.0 * limit + 104.0 * cycles + FIXED + 81920.0, largest: 16.0 * limit.max(cycles) + FIXED, results: 20.0 * cycles + FIXED }
-    },
-    run: |call| {
-        let [sine, below, end, omega, epsabs, limit, limlst] = call.numbers()?;
-        let range = if below != 0.0 { Ray::Below(end) } else { Ray::Above(end) };
-        let trig = if sine != 0.0 { Trig::Sin } else { Trig::Cos };
-        let o = FourierOptions { epsabs, limit: limit as usize, limlst: limlst as usize };
-        let r = qawf(integrand, range, omega, trig, &o, &stop).map_err(code)?;
-        call.give_f64s(vec![r.value, r.abserr, r.neval as f64, f64::from(r.status.code())])?;
-        call.give_f64s(r.rslst)?;
-        call.give_f64s(r.erlst)?;
-        call.give_u32s(r.ierlst.iter().map(|s| s.code() as usize).collect())
     },
 };

@@ -17,21 +17,16 @@ fn near(x: f64, y: f64, e: f64) {
 fn std() -> Options {
     Options::default()
 }
-fn fo(epsabs: f64) -> FourierOptions {
-    FourierOptions { epsabs, ..Default::default() }
-}
 
 #[test]
 fn defaults_and_codes() {
     assert_eq!((std().epsabs, std().epsrel, std().limit), (1.49e-8, 1.49e-8, 50));
-    let f = FourierOptions::default();
-    assert_eq!((f.epsabs, f.limit, f.limlst), (1.49e-8, 50, 50));
-    let all = [Status::Converged, Status::Limit, Status::Roundoff, Status::BadIntegrand, Status::NoConvergence, Status::Divergent, Status::BadCycle];
-    assert_eq!(all.map(|s| s.code()), [0, 1, 2, 3, 4, 5, 7]);
-    assert_eq!((PHASE_MAX, FOURIER_PHASE_MAX, LIMIT_MAX), (2f64.powi(60), 2f64.powi(50), 2147483647));
+    let all = [Status::Converged, Status::Limit, Status::Roundoff, Status::BadIntegrand, Status::NoConvergence, Status::Divergent];
+    assert_eq!(all.map(|s| s.code()), [0, 1, 2, 3, 4, 5]);
+    assert_eq!((PHASE_MAX, LIMIT_MAX), (2f64.powi(60), 2147483647));
 }
 
-/// SLATEC's quick checks cdqawo.f, cdqawf.f, cdqawc.f, cdqaws.f: published values (EXACT0) and the allowed codes.
+/// SLATEC's quick checks cdqawo.f, cdqawc.f, cdqaws.f: published values (EXACT0) and the allowed codes.
 #[test]
 fn slatec() {
     let rel = tol(0.0, f64::EPSILON.sqrt(), 200);
@@ -45,11 +40,6 @@ fn slatec() {
     assert!([1, 2, 3, 4].contains(&qawo(f1o, 0.0, 5.0, 0.0, Trig::Cos, &tiny(200), &never).unwrap().status.code()));
     let f2o = |x: f64| -> R { Ok(if x == 0.0 { 0.0 } else { 1.0 / (x * x * x.sqrt()) }) };
     assert_eq!(qawo(f2o, 0.0, 1.0, 0.0, Trig::Cos, &rel, &never).unwrap().status, Status::Divergent);
-    let f0f = |x: f64| -> R { Ok(if x == 0.0 { 0.0 } else { (50.0 * x).sin() / (x * x.sqrt()) }) };
-    let o = FourierOptions { epsabs: 1e-3, limit: 200, limlst: 50 };
-    let r = qawf(f0f, Ray::Above(0.0), 8.0, Trig::Sin, &o, &never).unwrap();
-    assert!(r.status == Status::Converged && (r.value - 1.422552162575912).abs() <= r.abserr && r.abserr <= 1e-3);
-    assert_eq!(qawf(f0f, Ray::Above(0.0), 8.0, Trig::Sin, &FourierOptions { limlst: 3, ..o }, &never).unwrap().status, Status::Limit);
     let f0c = |x: f64| -> R { Ok(1.0 / (x * x + 1e-4)) };
     pass(&qawc(f0c, -1.0, 1.0, 0.5, &rel, &never).unwrap(), -628.4617285065624);
     assert_eq!(qawc(f0c, -1.0, 1.0, 0.5, &Options { limit: 1, ..rel }, &never).unwrap().status, Status::Limit);
@@ -61,89 +51,6 @@ fn slatec() {
     assert_eq!(qaws(f0s, 0.0, 1.0, -0.5, -0.5, Log::None, &Options { limit: 2, ..rel }, &never).unwrap().status, Status::Limit);
     let f1s = |x: f64| -> R { Ok(if x == 0.33 { 0.0 } else { (x - 0.33).abs().powf(-0.999) }) };
     assert_eq!(qaws(f1s, 0.0, 1.0, -0.5, -0.5, Log::None, &rel, &never).unwrap().status, Status::BadIntegrand);
-}
-
-/// SPEC.md, difference 1.
-#[test]
-fn a_ray_with_omega_0() {
-    let r = qawf(|x| R::Ok((-x).exp()), Ray::Above(1.0), 0.0, Trig::Cos, &fo(1e-10), &never).unwrap();
-    near(r.value, 0.36787944117144232, 1e-10);
-    assert!(r.status == Status::Converged && r.cycle == 0.0 && r.neval > 0 && r.neval % 15 == 0);
-    assert_eq!((r.rslst.as_slice(), r.erlst.as_slice(), r.ierlst.as_slice()), ([r.value].as_slice(), [r.abserr].as_slice(), [Status::Converged].as_slice()));
-    let r = qawf(|x| R::Ok(1.0 / (1.0 + x * x)), Ray::Below(-1.0), 0.0, Trig::Cos, &fo(1e-10), &never).unwrap();
-    near(r.value, 0.78539816339744831, 1e-10);
-    let r = qawf(|_| Err(()), Ray::Below(-1.0), 0.0, Trig::Sin, &fo(1e-10), &never).unwrap();
-    assert!(r.value == 0.0 && r.abserr == 0.0 && r.neval == 0 && r.status == Status::Converged && r.rslst == [0.0]);
-    let bad = |limit, f: fn(f64) -> R| qawf(f, Ray::Above(0.0), 0.0, Trig::Cos, &FourierOptions { limit, ..fo(1e-12) }, &never).unwrap();
-    assert_eq!(bad(1, |x| Ok((-x).exp())).status, Status::Limit);
-    assert_eq!(bad(50, |x| Ok(1.0 / (1.0 + x).sqrt())).status, Status::Divergent);
-    let r = bad(50, |x| Ok(if x < 1.0 { f64::NAN } else { 0.0 }));
-    assert!(r.nonfinite > 0);
-    assert_eq!(qawf(|_| Err(7), Ray::Above(0.0), 0.0, Trig::Cos, &fo(1.0), &never), Err(Error::Integrand(7)));
-    assert_eq!(qawf(|_| R::Ok(0.0), Ray::Above(0.0), 0.0, Trig::Cos, &fo(1.0), &|| true), Err(Error::Cancelled));
-}
-
-/// Differences 2 and 3: a sum of cycles near 0, and one that doesn't change any more.
-#[test]
-fn sums_of_cycles() {
-    let far = |a: f64, w: f64, t, e| qawf(|x| R::Ok(1.0 / (1.0 + x)), Ray::Above(a), w, t, &fo(e), &never).unwrap();
-    let r = far(1e8, 1.0, Trig::Sin, 1e-15);
-    near(r.value, -3.6338507640544954e-9, 1e-15);
-    // (six cycles are enough when the shifted table has the right terms)
-    assert!(r.status == Status::Converged && r.extrapolated && r.rslst.len() == 6);
-    let r = far(1e6, 37.3, Trig::Cos, 1e-14);
-    near(r.value, -1.8677993820796357e-8, 1e-14);
-    assert_eq!(r.status, Status::Converged);
-    // the fifth sum is 1e-6, the cycles about 1e-3: the new table gets all sums before it. (Ten cycles' entry of the epsilon table
-    // is -0.00032946184785951862, with an error of 1.2e-8; f faded out over 20 cycles comes nearer.) mpmath's quadosc
-    let r = qawf(|x: f64| R::Ok(6.0 / (36.0 + (x - 19.65625).powi(2))), Ray::Above(0.0), 2.0, Trig::Cos, &fo(1e-5), &never).unwrap();
-    assert!(r.extrapolated && r.rslst.len() == 10 && r.status == Status::Converged);
-    near(r.value, -0.00032945003154892510, 1e-10);
-    // a step: the cycles after the first are 0
-    let r = qawf(|x| R::Ok(if x < 1.5 { 1.0 } else { 0.0 }), Ray::Above(0.5), 1.0, Trig::Cos, &FourierOptions { limit: 1, ..fo(1e-8) }, &never).unwrap();
-    assert!(r.value.abs() < 10.0 && r.status == Status::BadCycle && r.ierlst[0] == Status::Limit);
-    assert_eq!(r.value, r.rslst[0]);
-    let r = qawf(|x| R::Ok(if x < 1.5 { 1.0 } else { 0.0 }), Ray::Above(0.5), 1.0, Trig::Cos, &fo(1e-8), &never).unwrap();
-    near(r.value, 0.51806944799985143, 1e-7);
-    // cycles: an odd number of half periods
-    assert_eq!([far(0.0, 0.5, Trig::Cos, 1e-6).cycle, far(0.0, 3.7, Trig::Cos, 1e-6).cycle], [2.0 * PI, 7.0 * PI / 3.7]);
-}
-
-/// Difference 18: from omega = 1 on the first cycle is one piece, below it isn't.
-#[test]
-fn a_long_first_cycle() {
-    let q = |p: f64, w| qawf(|x: f64| R::Ok((-p * x).exp()), Ray::Above(0.0), w, Trig::Cos, &FourierOptions::default(), &never).unwrap();
-    // p/(p^2 + omega^2)
-    for (p, w) in [(1.0, 1e-3), (1.0, 2e-4), (1.0, 1e-4), (1.0, 1e-6), (10.0, 5e-3), (1000.0, 0.7), (1.0, 1e-300)] {
-        let r = q(p, w);
-        near(r.value, p / (p * p + w * w), 1.49e-8);
-        assert_eq!(r.status, Status::Converged);
-    }
-    let first = |w| {
-        let calls = Cell::new(0);
-        let _ = qawf(|_| { calls.set(calls.get() + 1); R::Ok(0.0) }, Ray::Above(0.0), w, Trig::Sin, &FourierOptions { limlst: 3, ..fo(1.0) }, &never);
-        calls.get()
-    };
-    // cycles of 25 calls; [0, 1], [1, 2] and [2, pi] have 15 each, and so has [0, pi] as a whole. Then f is looked for
-    assert_eq!([first(1.0), first(1f64.next_down())], [3 * 25 + 256, 15 + 3 * 15 + 2 * 15 + 256]);
-    // far out a + 1 is a: six pieces from a + 256 on, and the whole cycle; the doubles are 256 apart
-    let r = qawf(|_| R::Ok(1.0), Ray::Above(2f64.powi(60)), 1.0 / 2048.0, Trig::Cos, &FourierOptions { limlst: 3, ..fo(1.0) }, &never).unwrap();
-    near(r.rslst[0], -1018.9861634158799, 1e-9);
-    assert_eq!(r.neval, (1 + 6 + 2) * 15);
-    // a warning in one piece is that of the cycle
-    let r = qawf(|x: f64| R::Ok(if x > 0.0 && x < 1.0 { x.powf(-1.5) } else { 0.0 }), Ray::Above(0.0), 0.01, Trig::Cos, &fo(1e-8), &never).unwrap();
-    assert!(r.status == Status::BadCycle && r.ierlst[0] != Status::Converged && r.ierlst[1] == Status::Converged);
-    // each piece is finite, their sum isn't
-    let r = qawf(|x: f64| R::Ok(if x < 4.0 { 8e307 } else { 0.0 }), Ray::Above(0.0), 0.1, Trig::Cos, &fo(1e-8), &never).unwrap();
-    assert!(r.rslst[0] == f64::INFINITY && r.erlst[0] == f64::INFINITY && r.ierlst[0] != Status::Converged && r.abserr == f64::INFINITY);
-    // NaN in one piece is counted
-    let r = qawf(|x: f64| R::Ok(if x == 0.5 { f64::NAN } else { (-x).exp() }), Ray::Above(0.0), 0.01, Trig::Cos, &fo(1e-8), &never).unwrap();
-    assert!(r.nonfinite == 1 && r.status == Status::Converged);
-    near(r.value, 1.0 / 1.0001, 1e-8);
-    // f lives between the end and the first node
-    let r = q(1e5, 0.5);
-    near(r.value, 1e-5, 1.49e-8);
-    assert_eq!(r.status, Status::Converged);
 }
 
 /// Difference 4.
@@ -365,56 +272,6 @@ fn overflow() {
     bad(qawc(|_| Ok(1e308), 0.0, 1.0, -1e-3, &o, &never));
     bad(qaws(|_| Ok(1e308), 0.0, 1.0, -0.95, 0.0, Log::None, &o, &never));
     bad(qaws(|_| Ok(1.0), 0.0, 1.2, 1e5, 0.0, Log::None, &o, &never));
-    // infinite cycles of both signs; and omega = 0 with NaN
-    let r = qawf(|x| R::Ok(x), Ray::Above(0.0), 7e-157, Trig::Cos, &FourierOptions { limit: 1, limlst: 3, ..fo(1.0) }, &never).unwrap();
-    assert!(r.value.is_nan() && r.abserr == f64::INFINITY && r.status == Status::Limit, "{r:?}");
-    let r = qawf(|_| R::Ok(f64::NAN), Ray::Above(0.0), 0.0, Trig::Cos, &fo(1.0), &never).unwrap();
-    assert!(r.value.is_nan() && r.abserr == f64::INFINITY && r.erlst == [f64::INFINITY] && r.status != Status::Converged && r.nonfinite > 0);
-    let far = |x: f64| R::Ok(1e308 * (-x / 100.0).exp());
-    for (omega, status) in [(0.0, Status::Roundoff), (1e-3, Status::BadCycle)] {
-        let r = qawf(far, Ray::Above(0.0), omega, Trig::Cos, &fo(1e-8), &never).unwrap();
-        assert!(!r.value.is_finite() && r.abserr == f64::INFINITY && r.status == status && r.ierlst[0] != Status::Converged, "{r:?}");
-    }
-}
-
-/// Difference 19: an f that oscillates itself. QUADPACK's estimate is below 1.49e-8 with the errors 8.3e-6, 5.9e-7 and so on. The
-/// values are made from the closed form of the integral of e^(iqx)/(1+x), e^(-iq) E1(-iq), and by two calls with cos(px) in
-/// the weight.
-#[test]
-fn an_oscillating_f() {
-    let q = |p: f64, w, t| qawf(|x: f64| R::Ok((p * x).cos() / (1.0 + x)), Ray::Above(0.0), w, t, &FourierOptions::default(), &never).unwrap();
-    for (p, w, t, exact) in [(6.5, 0.5, Trig::Sin, -0.010657279092691917), (1.5, 0.5, Trig::Cos, 0.24396163229687973), (7.5, 0.5, Trig::Cos, 0.016490315259689556)] {
-        let r = q(p, w, t);
-        near(r.value, exact, 1.49e-8);
-        assert!(r.status == Status::Converged && r.abserr < 2.0 * 1.49e-8 && r.extrapolated);
-        near((q(0.0, w + p, t).value + q(0.0, w - p, t).value) / 2.0, exact, 1.49e-8);
-    }
-    // cycles which pass through 0: QUADPACK stops there, with the errors 5.7e-7 and 2.1e-7
-    let q = |p: f64, w, t| qawf(|x: f64| R::Ok((p * x).cos() / (1.0 + x * x)), Ray::Above(0.0), w, t, &FourierOptions::default(), &never).unwrap().value;
-    near(q(5.278, 0.1279, Trig::Cos), 0.0080808332019519091711, 1.49e-8);
-    near(q(0.5309, 16.03, Trig::Cos), 1.9629415573091445077e-7, 1.49e-8);
-}
-
-/// Differences 18 and 20: peaks that the first rules miss. The closed form has erfc, here 2, with real arguments beyond 6.
-#[test]
-fn peaks() {
-    let peak = |c: f64, s: f64, w: f64, t| {
-        let r = qawf(|x: f64| R::Ok((-((x - c) / s).powi(2)).exp()), Ray::Above(0.0), w, t, &FourierOptions::default(), &never).unwrap();
-        let size = s * PI.sqrt() * (-(s * w / 2.0).powi(2)).exp();
-        near(r.value, size * if t == Trig::Cos { (w * c).cos() } else { (w * c).sin() }, 1.49e-8);
-        assert_eq!(r.status, Status::Converged);
-    };
-    // in the middle of the first cycle, where only the rule for the whole cycle has a node
-    peak(10.0, 0.05, 0.157, Trig::Sin);
-    // beyond the cycles that are enough for 0; between the nodes; and where the sums are 0 for a while
-    peak(31.0, 1.0, 0.5, Trig::Cos);
-    peak(30.31, 1.303, 0.8473, Trig::Cos);
-    peak(12.0, 0.2, 3.0, Trig::Sin);
-    peak(38.22, 1.117, 2.045, Trig::Cos);
-    peak(29.85, 0.8044, 4.791, Trig::Cos);
-    // and an f that lives near the end
-    let r = qawf(|x: f64| R::Ok((-1280.0 * x).exp()), Ray::Above(0.0), 1.0, Trig::Sin, &FourierOptions::default(), &never).unwrap();
-    near(r.value, 6.1035118997119753e-7, 1.49e-8);
 }
 
 #[test]
@@ -429,15 +286,6 @@ fn directions() {
     assert_eq!(qawc(f, 2.0, 0.5, 1.0, &o, &never).unwrap().value, -qawc(f, 0.5, 2.0, 1.0, &o, &never).unwrap().value);
     // alpha stays with the smaller end
     assert_eq!(qaws(f, 2.0, 0.5, 0.3, 1.5, Log::Lower, &o, &never).unwrap().value, -qaws(f, 0.5, 2.0, 0.3, 1.5, Log::Lower, &o, &never).unwrap().value);
-    let g = |x: f64| R::Ok(1.0 / (3.0 - x));
-    let ray = |r, w, t| qawf(f, r, w, t, &fo(1e-9), &never).unwrap();
-    let back = |r, w, t| qawf(g, r, w, t, &fo(1e-9), &never).unwrap();
-    let v = ray(Ray::Above(0.5), 2.0, Trig::Sin);
-    let u = ray(Ray::Above(0.5), -2.0, Trig::Sin);
-    assert_eq!((u.value, u.rslst[0], u.erlst[0]), (-v.value, -v.rslst[0], v.erlst[0]));
-    assert_eq!([back(Ray::Below(-0.5), 2.0, Trig::Sin).value, back(Ray::Below(-0.5), -2.0, Trig::Sin).value], [-v.value, v.value]);
-    let v = ray(Ray::Above(0.5), 2.0, Trig::Cos).value;
-    assert_eq!([ray(Ray::Above(0.5), -2.0, Trig::Cos).value, back(Ray::Below(-0.5), 2.0, Trig::Cos).value], [v, v]);
     for r in [qawo(f, 1.0, 1.0, 1.0, Trig::Cos, &o, &never), qawc(f, 1.0, 1.0, 2.0, &o, &never), qaws(f, 1.0, 1.0, 1.0, 1.0, Log::Both, &o, &never)] {
         let r = r.unwrap();
         assert!(r.value == 0.0 && r.abserr == 0.0 && r.neval == 0 && r.last() == 0 && r.status == Status::Converged);
@@ -470,26 +318,20 @@ fn errors() {
     let o = |a, b, w, o: &Options| qawo(f, a, b, w, Trig::Cos, o, &never).map(|_| ());
     let c = |a, b, w, o: &Options| qawc(f, a, b, w, o, &never).map(|_| ());
     let s = |a, b, u, v, o: &Options| qaws(f, a, b, u, v, Log::None, o, &never).map(|_| ());
-    let r = |a, w, e, limit, limlst| qawf(f, Ray::Above(a), w, Trig::Cos, &FourierOptions { epsabs: e, limit, limlst }, &never).map(|_| ());
     for bad in [tol(0.0, 1.1e-14, 50), tol(-1.0, 0.0, 50), tol(nan, 1.0, 50), tol(1.0, nan, 50)] {
         assert_eq!([o(0.0, 1.0, 1.0, &bad), c(0.0, 1.0, 0.5, &bad), s(0.0, 1.0, 0.0, 0.0, &bad)], [Err(Error::Tolerance); 3]);
     }
     assert_eq!([o(0.0, 1.0, 1.0, &tol(0.0, 1.2e-14, 50)), c(0.0, 1.0, 0.5, &tol(0.0, 1.2e-14, 50)), s(0.0, 1.0, 0.0, 0.0, &tol(0.0, 1.2e-14, 50))], [Ok(()); 3]);
     for limit in [0, LIMIT_MAX + 1] {
         let bad = tol(1.0, 1.0, limit);
-        assert_eq!([o(0.0, 1.0, 1.0, &bad), c(0.0, 1.0, 0.5, &bad), s(0.0, 1.0, 0.0, 0.0, &bad), r(0.0, 1.0, 1.0, limit, 50)], [Err(Error::BadLimit); 4]);
+        assert_eq!([o(0.0, 1.0, 1.0, &bad), c(0.0, 1.0, 0.5, &bad), s(0.0, 1.0, 0.0, 0.0, &bad)], [Err(Error::BadLimit); 3]);
     }
     assert_eq!([o(0.0, 1.0, 1.0, &tol(1.0, 1.0, 1)), c(0.0, 1.0, 0.5, &tol(1.0, 1.0, LIMIT_MAX)), s(0.0, 1.0, 0.0, 0.0, &tol(1.0, 1.0, 1))], [Ok(()), Ok(()), Err(Error::BadLimit)]);
     for (a, b) in [(nan, 1.0), (0.0, nan), (0.0, inf), (-inf, 1.0)] {
         assert_eq!([o(a, b, 1.0, &ok), c(a, b, 0.5, &ok), s(a, b, 0.0, 0.0, &ok)], [Err(Error::Bound); 3]);
     }
-    assert_eq!([r(nan, 1.0, 1.0, 50, 50), r(inf, 1.0, 1.0, 50, 50)], [Err(Error::Bound); 2]);
-    assert_eq!([r(0.0, 1.0, 0.0, 50, 50), r(0.0, 1.0, nan, 50, 50)], [Err(Error::Tolerance); 2]);
-    assert_eq!([r(0.0, 1.0, 1.0, 50, 2), r(0.0, 1.0, 1.0, 50, LIMIT_MAX + 1), r(0.0, 1.0, 1.0, 50, 3)], [Err(Error::BadLimit), Err(Error::BadLimit), Ok(())]);
     assert_eq!([o(0.0, 1.0, nan, &ok), o(0.0, 1.0, inf, &ok), o(-2.0, 1.0, PHASE_MAX, &ok), o(0.0, 0.0, inf, &ok)], [Err(Error::Omega); 4]);
     assert_eq!(o(-1.0, 1.0, PHASE_MAX, &ok), Ok(()));
-    // the last: a cycle isn't finite
-    assert_eq!([r(0.0, nan, 1.0, 50, 50), r(0.0, inf, 1.0, 50, 50), r(-2f64.powi(51), 1.0, 1.0, 50, 50), r(1e308, 1e-307, 1.0, 50, 50), r(0.0, 1e-308, 1.0, 50, 50)], [Err(Error::Omega); 5]);
     assert_eq!([c(0.0, 1.0, 0.0, &ok), c(0.0, 1.0, 1.0, &ok), c(0.0, 1.0, nan, &ok), c(0.0, 1.0, inf, &ok), c(1.0, 1.0, 1.0, &ok)], [Err(Error::Pole); 5]);
     for bad in [-1.0, -1.5, nan, inf] {
         assert_eq!([s(0.0, 1.0, bad, 0.0, &ok), s(0.0, 1.0, 0.0, bad, &ok)], [Err(Error::Exponent); 2]);
@@ -512,11 +354,10 @@ fn stops() {
         match kind {
             0 => qawo(f, 0.0, 1.0, 9.0, Trig::Cos, &o, &cancel).map(|r| (r.neval, r.last())),
             1 => qawc(f, 0.0, 1.0, 0.6, &o, &cancel).map(|r| (r.neval, r.last())),
-            2 => qaws(f, 0.0, 1.0, 0.5, 0.5, Log::Both, &o, &cancel).map(|r| (r.neval, r.last())),
-            _ => qawf(f, Ray::Above(0.0), 2.0, Trig::Sin, &fo(1e-6), &cancel).map(|r| (r.neval, r.rslst.len())),
+            _ => qaws(f, 0.0, 1.0, 0.5, 0.5, Log::Both, &o, &cancel).map(|r| (r.neval, r.last())),
         }
     };
-    for kind in 0..4 {
+    for kind in 0..3 {
         last.set(u32::MAX);
         let count = Cell::new(0u64);
         let (neval, n) = run(kind, &|x| { count.set(count.get() + 1); f(x) }).unwrap();
@@ -525,8 +366,7 @@ fn stops() {
         // the number of rules: 2 last - 1, and 2 last - 2 for QAWS, which starts with two pieces
         match kind {
             0 | 1 => assert_eq!(rules as usize, 2 * n - 1),
-            2 => assert_eq!(rules as usize, 2 * n - 2),
-            _ => assert!(rules as usize >= n),
+            _ => assert_eq!(rules as usize, 2 * n - 2),
         }
         assert!(neval >= 15 * rules as u64 && neval <= 25 * rules as u64 && rules > 4);
         for k in 0..rules {
@@ -567,26 +407,4 @@ fn limits_of_the_rules() {
     integral(qawc(kink(1.3639235446344053), -1.1109739239340355, 1.9244964124597248, 0.7991323058583202, &tol(1e-10, 0.0, 200), &never).unwrap(), -2.991869304310184, 7e-6);
     integral(qaws(kink(0.4995579881966261), 0.0, 1.0, 0.5, -0.0921104029682861, Log::None, &tol(1e-10, 0.0, 200), &never).unwrap(), 0.1893378217687693, 1e-7);
     integral(qawo(kink(0.37108361241525306), 0.0, 1.8065392092778607, 1610.3933655999645, Trig::Sin, &std(), &never).unwrap(), -0.00065454147200244446, 4e-7);
-    // a second bump away from the end
-    let ray = |f: fn(f64) -> R, w, t| qawf(f, Ray::Above(0.0), w, t, &FourierOptions::default(), &never).unwrap();
-    let r = ray(|x| Ok((-x).exp() + (-(x - 38.67) * (x - 38.67)).exp()), 1.81, Trig::Cos);
-    lost(r.value, r.abserr, r.status, 0.7331388114089371, 0.49);
-    // no integral at all: the epsilon algorithm sums the cycles as Abel does, p/(p^2 + 1) for e^(-px) cos x also at p = -0.1
-    let r = ray(|x| Ok(x * x), 1.0, Trig::Sin);
-    near(r.value, -2.0, 1e-10);
-    assert_eq!(r.status, Status::Converged);
-}
-
-/// Cycles that grow like e^x: f has not begun yet, or the integral doesn't exist. The epsilon algorithm gives these a limit too,
-/// that of the geometric series (SciPy 1.18.1 for the four: -2.9e-18, -7.0e-20, 1.9e-46 and -0.0990099, without a warning).
-#[test]
-fn rising_cycles_have_no_limit() {
-    let ray = |f: &dyn Fn(f64) -> f64, w| qawf(|x: f64| R::Ok(f(x)), Ray::Above(0.0), w, Trig::Cos, &FourierOptions::default(), &never).unwrap();
-    for (c, s, w) in [(40.0_f64, 1.0_f64, 0.7_f64), (39.3, 0.9, 0.7), (100.0, 1.0, 1.5)] {
-        let r = ray(&|x| (-(x - c).abs() / s).exp(), w);
-        let exact = s * (2.0 * (w * c).cos() - (-c / s).exp()) / (1.0 + w * w * s * s);
-        assert!(r.status == Status::Converged && (r.value - exact).abs() < 1.49e-8, "{c} {s} {w}: {} {exact}", r.value);
-    }
-    let r = ray(&|x| (x / 10.0).exp(), 1.0);
-    assert!(r.status != Status::Converged, "{} {} {:?}", r.value, r.abserr, r.status);
 }

@@ -2414,7 +2414,7 @@ text:
 
 transforms:
 - `engine/algo-transforms-hankel-abel`: `_bs_three_point` of PyAbel 0.9.1's `abel/dasch.py` (MIT): the closed forms of its cell integrals, in `src/abel.rs`.
-- `engine/algo-transforms-oscillatory-weighted`: The weighted integration rules and their adaptive loops (`dqawoe`, `dqawfe`, `dqawce`, `dqawse`, `dqc25f`, `dqc25c`,
+- `engine/algo-transforms-oscillatory-weighted`: The weighted integration rules and their adaptive loops (`dqawoe`, `dqawce`, `dqawse`, `dqc25f`, `dqc25c`,
   `dqc25s`, `dqmomo`, `dqk15w`, `dqcheb`, `dqpsrt`) of QUADPACK (public domain), rewritten in Rust after SciPy 1.18.1's
   `scipy/integrate/__quadpack.c` (BSD-3-Clause, `LICENSE-SCIPY.txt` beside the source); tests with the integrands of
   SLATEC's quick checks (public domain).

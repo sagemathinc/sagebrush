@@ -3013,7 +3013,8 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
     subintervals; otherwise it warns (IntegrationWarning).  With
     full_output=True it also returns an infodict (neval, last, alist, blist,
     rlist, elist, iord).  complex_func=True integrates the real and imaginary
-    parts.  points gives interior breakpoints.  weight selects 'cos', 'sin',
+    parts; from b < a it gives the integral from b to a, without the change
+    of sign, as in SciPy.  points gives interior breakpoints.  weight selects 'cos', 'sin',
     'alg' (also 'alg-loga', 'alg-logb', 'alg-log') or 'cauchy', with wvar
     giving the frequency, endpoint exponents or pole respectively.
     Where very large values of func have spoiled QUADPACK's running sums the
