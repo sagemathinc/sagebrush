@@ -35,6 +35,7 @@ import { EPOCH_ID, SEALED_VOLUME_KEY, VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_GENE
 import { CLOUD_CHALLENGE, cloudTokenMessage } from "../workspace/e2e/cloud-token.mjs";
 import { CLI_CHALLENGE, cliTokenMessage } from "../workspace/e2e/cli-token.mjs";
 import { CLI_ACCESS, cliAccessHash } from "../workspace/e2e/cli-join.mjs";
+import { accountRecordHash, accountRecordMessage, RECORD_KINDS, RECORD_SIZES } from "../workspace/e2e/account-record.mjs";
 import { verifyStrict } from "../workspace/e2e/core/sealed-prims.mjs";
 
 export const E2E = Object.freeze({
@@ -80,6 +81,10 @@ export const E2E = Object.freeze({
   volumeKeys: 4096,
   /** volume-key writes a minute, per account: each one replays the chain (cached) and checks a signature */
   volumeKeyPutsPerMinute: 60,
+  /** writes of the account's own record a minute, per account: each one checks a signature and replaces up to 256 KiB */
+  recordPutsPerMinute: 30,
+  /** how far a version of it may be after the stored one: so many that no device gets there, and too few to use up the numbers */
+  recordAhead: 1_000_000,
   /** devices' proofs for a cloud token a minute, per account: each one checks a signature (a token lasts 15 minutes) */
   cloudProofsPerMinute: 120,
   /** a command-line device's tokens in cliUsedMs, per device: counted once its signature is good, so nobody else can use
@@ -120,13 +125,16 @@ export const E2E_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS e2e_times (seq INTEGER PRIMARY KEY, at INTEGER NOT NULL)",
   // (volumes deleted lately: a key's PUT that found its volume before the deletion is refused after it)
   "CREATE TABLE IF NOT EXISTS e2e_volumes_gone (vid TEXT PRIMARY KEY, at INTEGER NOT NULL)",
+  // (the account's own record (account-record.mjs): its newest version, whole, with what its signature covers, so that a
+  // device can check who wrote it and when in the key chain's life)
+  "CREATE TABLE IF NOT EXISTS e2e_record (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL, generation TEXT NOT NULL, head TEXT NOT NULL, epoch INTEGER NOT NULL, signer TEXT NOT NULL, sealed BLOB NOT NULL, sig TEXT NOT NULL)",
 ];
 
 /** The entries that need a sign-in confirmed recently: the first, and each that changes who opens the account's files. */
 const FRESH_OPS = new Set(["genesis", "add", "remove", "replace-recovery", "recover", "reset"]);
 
 /** The tables a sync-data purge keeps (the account's identity); the mailbox isn't one of them. */
-export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_cli_used", "e2e_volumes_gone", "e2e_times"]);
+export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_cli_used", "e2e_volumes_gone", "e2e_times", "e2e_record"]);
 /** How long an expired enrollment session's rows stay, refusing its reuse, before they are swept; and a deleted volume's
  * mark, far longer than any PUT of its key can take. */
 const TOMBSTONE_MS = 24 * 3600_000;
@@ -648,6 +656,63 @@ export class E2EStore {
     if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_volume_wraps'").toArray().length === 0) return { volumes: [] };
     const rows = this.sql.exec("SELECT vid, MAX(CAST(recipient_id AS INTEGER)) AS epoch FROM e2e_volume_wraps WHERE recipient_kind = 'account-epoch' GROUP BY vid ORDER BY vid").toArray() as Row[];
     return { volumes: rows.map((r) => ({ vid: String(r.vid), epoch: Number(r.epoch) })) };
+  }
+
+  /**
+   * Write the account's own record: the version after the stored one, which it names by its hash. The server can't open
+   * it; what it checks is its size, that it is made for the key chain as it stands (its head, so its epoch too), and the
+   * signature, by a browser or an app current there. The same write again is answered as stored; one that names another
+   * version than the stored one is refused with which that is, for the device to read it, merge and try again. Its number is
+   * the next one, or later where the device has seen a later one than this server has, though not by more than recordAhead;
+   * and where none is stored, whatever version comes is the first here.
+   */
+  async recordPut(b: Record<string, unknown>): Promise<{ version: number; hash: string; stored: "new" | "same" }> {
+    const { version, prev, head, epoch, signer } = b, hash43 = /^[A-Za-z0-9_-]{43}$/;
+    if (!Number.isSafeInteger(version) || (version as number) < 1) throw new SyncError("invalid", "a version is an integer from 1 on");
+    if (typeof prev !== "string" || !(version === 1 ? prev === "" : hash43.test(prev))) throw new SyncError("invalid", "prev is the hash of the version before, and empty for the first");
+    if (typeof head !== "string" || !hash43.test(head) || !Number.isSafeInteger(epoch)) throw new SyncError("invalid", "head and epoch are the key chain's");
+    if (typeof signer !== "string" || !ID.test(signer)) throw new SyncError("invalid", "the signer is a device id");
+    if (typeof b.sealed !== "string" || typeof b.sig !== "string") throw new SyncError("invalid", "sealed and sig are base64url");
+    const sealed = unb64(b.sealed), sig = unb64(b.sig);
+    if (!RECORD_SIZES.includes(sealed.length) || b64(sealed) !== b.sealed) throw new SyncError("invalid", `a sealed record is ${RECORD_SIZES.join(" or ")} bytes, base64url`);
+    if (sig.length !== 64 || b64(sig) !== b.sig) throw new SyncError("invalid", "a signature is 64 bytes, base64url");
+    ready();
+    const st = await this.state();
+    if (!st) throw new SyncError("missing", "this account has no key chain");
+    if (head !== st.head) this.stale();
+    if (epoch !== st.epoch.n) throw new SyncError("invalid", "not the key chain's epoch there", { epoch: st.epoch.n });
+    const d = st.devices.get(signer) as { removed: number | null; kind?: unknown; sign?: unknown } | undefined;
+    const msg = await accountRecordMessage({ aud: this.ctx.aud, account: this.ctx.account, generation: st.generation, head, epoch: st.epoch.n, version: version as number, prev, sealed, signer });
+    if (!d || d.removed !== null || !RECORD_KINDS.includes(d.kind as string) || !(d.sign instanceof Uint8Array) || !(await verifyStrict(d.sign, msg, sig)))
+      throw new SyncError("forbidden", "a record not signed by one of this account's browsers", { signer });
+    const hash = await accountRecordHash(msg);
+    await this.pause();
+    return this.transaction(() => {
+      for (const s of E2E_SCHEMA) this.sql.exec(s);
+      // (the signer removed, or a new epoch, since the check: this write is for a chain that is over)
+      if (this.storedSeq() !== st.seq) this.stale();
+      const had = this.sql.exec("SELECT version, hash FROM e2e_record").toArray()[0] as Row | undefined;
+      if (had && had.hash === hash) return { version: version as number, hash, stored: "same" as const };
+      if (had && ((version as number) <= Number(had.version) || (version as number) > Number(had.version) + E2E.recordAhead || prev !== had.hash)) throw new SyncError("conflict", "another version of the record was written first", { reason: "record_moved", version: Number(had.version), hash: had.hash });
+      this.sql.exec("INSERT OR REPLACE INTO e2e_record (id, version, prev, hash, generation, head, epoch, signer, sealed, sig) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)", version, prev, hash, st.generation, head, epoch, signer, sealed, b.sig);
+      return { version: version as number, hash, stored: "new" as const };
+    });
+  }
+  /** The account's record as last written, whole; without its bytes for a device that has that very version (`seen`, its
+   * hash); null: none was written. */
+  record(seen?: string | null): { record: { version: number; prev: string; hash: string; generation: string; head: string; epoch: number; signer: string; sig: string; sealed?: string } | null } {
+    if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_record'").toArray().length === 0) return { record: null };
+    const r = this.sql.exec("SELECT version, prev, hash, generation, head, epoch, signer, sig, CASE WHEN hash = ? THEN NULL ELSE sealed END AS sealed FROM e2e_record", seen ?? "").toArray()[0] as Row | undefined;
+    if (!r) return { record: null };
+    return { record: {
+      version: Number(r.version), prev: r.prev as string, hash: r.hash as string, generation: r.generation as string, head: r.head as string, epoch: Number(r.epoch), signer: r.signer as string, sig: r.sig as string,
+      ...(r.sealed !== null ? { sealed: b64(new Uint8Array(r.sealed as ArrayBuffer)) } : {}),
+    } };
+  }
+  /** Its version, 0 when there is none. */
+  recordVersion(): number {
+    if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_record'").toArray().length === 0) return 0;
+    return Number((this.sql.exec("SELECT version FROM e2e_record").toArray()[0] as Row | undefined)?.version ?? 0);
   }
 
   /** Whether `sig` is device `id`'s signature of a cloud challenge (cloud-token.mjs), and `id` a current device at the

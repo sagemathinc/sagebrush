@@ -529,12 +529,33 @@ class _TowerPolynomial:
         return "".join(parts) or "0"
 
     def _pair(self, other, op="+"):
+        """_paired, and for polynomials and fractions that no rule there has a ring for, _by_names.
+
+        EXAMPLES::
+
+            sage: t = QQ['s']['x'].gen(); z = QQ['s','x']['y','z'].gen(1); t - 1/(z + 1), (z + z)/t, t*z/t == z
+            ((x*z + (x - 1))/(z + 1), 2*z/x, True)
+        """
+        try:
+            t = self._paired(other, op)
+        except (TypeError, ValueError):
+            t = _frac._met(self, other, op)
+            if t is None:
+                raise
+            return t
+        if t[0] is not self and getattr(t[0], "_ring", None) is not self._ring and _multi._twice(t[0]):
+            t = _frac._met(self, other, op) or t
+        return t
+
+    def _paired(self, other, op="+"):
         """Choose the common parent before converting either operand.
 
         Explicit univariate conversion can rename generators. Arithmetic
         requires compatible variables and a common coefficient domain.
         """
         R = self._ring
+        if _parents.in_no_ring(other):
+            raise TypeError("no arithmetic of %r with %r" % (R, other))
         if _is_series(other):
             import _sage_series_poly
             if not _sage_series_poly.meets(self, other):
@@ -648,8 +669,30 @@ class _TowerPolynomial:
             for c in self:
                 d = c.denominator()
                 if d != 1:
-                    den = den.lcm(d)
+                    den = den.lcm(d) if hasattr(den, "lcm") else den * (d // den.gcd(d))  # (nested ones have a gcd)
         return (self if den == 1 else self * den), den
+
+    def denominator(self):
+        """The least common multiple of the coefficients' denominators, 1 if they are polynomials.
+
+        EXAMPLES::
+
+            sage: X = QQ['s']['x,y'].gen(); z = QQ['s,x,y,z'].gen(3); f = (1/X + z)*z + 1/(X + 1); f.denominator(), f.numerator()
+            (x^2 + x, (x^2 + x)*z^2 + (x + 1)*z + x)
+            sage: y = Frac(ZZ['x'])['y'].gen(); h = y/(2*ZZ['x'].gen()) + 1/3; h.denominator(), h.numerator(), y.denominator()
+            (6*x, 3*y + 2*x, 1)
+        """
+        return self._clear_denominators()[1]
+
+    def numerator(self):
+        """The polynomial times its denominator, in the same ring.
+
+        EXAMPLES::
+
+            sage: y = QQ['x']['y'].gen(); (y/2 + 1).numerator(), (y/QQ['x'].gen() + 1).numerator()
+            (1/2*y + 1, y + x)
+        """
+        return self._clear_denominators()[0]
 
     def _flat_value(self):
         F = self._ring._flat_ring()
@@ -670,6 +713,8 @@ class _TowerPolynomial:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
+        if _parents.in_no_ring(other):
+            return NotImplemented
         if other is None:
             return False
         if type(other).__name__ == "Expression" and not self._ring._symbolic and not self._ring.characteristic() or (

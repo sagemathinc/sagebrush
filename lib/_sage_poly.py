@@ -2851,6 +2851,8 @@ class Polynomial:
             sage: R.<x> = ZZ[]
             sage: (x^2 + 3*x + 5).change_ring(QQ)
             x^2 + 3*x + 5
+            sage: x.change_ring(QQ['z']), x.change_ring(QQ['z']).parent()
+            (x, Univariate Polynomial Ring in x over Univariate Polynomial Ring in z over Rational Field)
         """
         import _sage_ffsub as S
         refuse = lambda: NotImplementedError("change_ring of a polynomial of degree %d to %r is not supported yet (work)" % (self.degree(), R))
@@ -2864,7 +2866,7 @@ class Polynomial:
                 raise TypeError("no conversion of this rational to integer")
             return self._ring.change_ring(R)([int(a) for a in self._c])
         if isinstance(R, PolynomialRing_):
-            return R(self._c)
+            return _sa().PolynomialRing(R, self._ring._name, _internal=True)([R(c) for c in self.list()])
         import _sage_ff
         if isinstance(R, (_sage_ff.IntegerModRing_, _sage_ff.FiniteField_ext)):
             # (each coefficient reduced, by the shared core: its work, from
@@ -2879,7 +2881,7 @@ class Polynomial:
         if _sage_nfpoly.is_number_field(R):
             return _sage_nfpoly.PolynomialRing_nf(R, self._ring._name)(self._c)
         if isinstance(R, _sage_nfpoly.PolynomialRing_nf_):
-            return R(self._c)
+            return _sa().PolynomialRing(R, self._ring._name, _internal=True)([R(c) for c in self.list()])
         from _sage_padic import _is_padic_ring
         if _is_padic_ring(R):
             return R[self._ring._name](self)

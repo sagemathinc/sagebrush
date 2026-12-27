@@ -101,7 +101,7 @@ async function ask(ms: number, behind = false) {
  *  just opened, which is for whoever is here, signed in or not. */
 function closeAll(link = false) {
   for (const d of document.querySelectorAll("dialog")) { if (link && d.querySelector("#sb-pair-t")) continue; if (d.open) d.close(); if (!d.id) d.remove(); }
-  for (const m of document.querySelectorAll(".tmenu, .ft-menu, .ht-menu, .new-menu")) m.remove();
+  for (const m of document.querySelectorAll(".tmenu, .ft-menu, .ft-trash, .ht-menu, .new-menu")) m.remove();
   dispatchEvent(new Event(CLOSE_MENUS));
   hushToasts(HUSH_MS);
 }

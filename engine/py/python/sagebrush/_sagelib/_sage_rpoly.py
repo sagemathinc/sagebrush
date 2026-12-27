@@ -193,13 +193,24 @@ def _embedded(B):
 
 
 def _quadratic_embedding(K, F):
-    """Coefficient map for a QuadraticField with its standard embedding."""
+    """Coefficient map for a QuadraticField, by its embedding: the square root of either sign.
+
+    EXAMPLES::
+
+        sage: h = QuadraticField(2, 'h', embedding=-1).gen(); (polygen(h.parent(), 't') + h)(RDF(0))
+        -1.414213562373095
+        sage: i = QuadraticField(-2, 'i', embedding=CC(0, -1)).gen(); (polygen(RDF, 's') + 1)(i)
+        1.0 - 1.4142135623730951*I
+    """
     if (not _number_field(K) or not K._emb or K._n != 2 or K._f[1]
             or not is_inexact_field(F)):
         return None
     d = -K._f[0]
     double, complex_field, prec = _info(F)
-    if d < 0 and not complex_field:
+    if not complex_field and not K._real_embedding():
+        if d > 0:
+            # (a real number, but the field was embedded in the complex numbers)
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (K, F))
         F = _field(double, True, prec)
     root = F(d).sqrt()
     if prec == 53:
@@ -214,6 +225,9 @@ def _quadratic_embedding(K, F):
                 if math.isfinite(s):
                     mid = (_F(r) + _F(s))/2
                     root = F(0, mid) if d < 0 else F(mid)
+    from _sage_nf_more import _side
+    if _side(K) < 0:
+        root = -root
     return lambda c: F(c._c[0]) + F(c._c[1])*root
 
 
@@ -1450,7 +1464,9 @@ class PolynomialInexact:
             # including exact zeroes, after rounding, not before solving.
             import numpy as np
             counts = {}
-            for z in np.roots([complex(c) for c in reversed(self._c)]).tolist():
+            # (Sagebrush's np.roots refines the roots; another NumPy's, under CPython, gives the eigenvalues itself)
+            companion = getattr(np, "_companion_roots", np.roots)
+            for z in companion([complex(c) for c in reversed(self._c)]).tolist():
                 z = complex(z)
                 counts[z] = counts.get(z, 0) + 1
             order = sorted(counts, key=lambda z: (bool(z.imag), z.real, z.imag))
@@ -1818,6 +1834,9 @@ def lift(p, other):
         P = t.parent(other)
         if not _known(type(P), _LIFT_FIELDS):
             return None
+        if _rounding(P) != "RNDN":
+            # (a field that rounds up, down or to zero rounds the coefficients so too)
+            return PolynomialRing_inexact(P, p.variable_name())(p)
         s = _info(P)
     else:
         return None
