@@ -100,7 +100,7 @@ def elements(G):
             for g in moves:
                 b = g[a - 1]
                 if b not in reps:
-                    _g._admit_points((len(orbit) + 1) * n)
+                    _g._admit_points(_slots(len(orbit) + 1, n))
                     reps[b] = _product(reps[a], g)
                     orbit.append(b)
         us = [reps[b] for b in orbit]
@@ -124,11 +124,17 @@ def iterate(G):
         yield _MPerm(G, x)
 
 
+def _slots(count, n):
+    """What count permutations of n points take, in elements of a collection: one has some 8n + 200 bytes, as one element up to
+    n = 105."""
+    return max(count, count * (n + 25) // 130)
+
+
 def Set(*args):
     _want("Set", args, "G")
     G = args[0]
     size = _g.order(G)
-    _g._admit_points(max(size, size * (G._n + 25) // 130))  # (an element of degree n takes some 8n + 200 bytes, as one of a collection up to n = 105)
+    _g._admit_points(_slots(size, G._n))
     return MSet(iterate(G), universe=G)
 
 

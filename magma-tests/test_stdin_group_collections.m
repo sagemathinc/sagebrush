@@ -39,3 +39,5 @@ G9 := Sym(9); U := {@ i : i in [1..9] @}; #Orbit(G9,U);
 Orbit(G,{@1,2@}); Orbit(G,{@{1,2},{3}@}); Orbit(G,[{@1,2@}]); #Orbit(G9,{@1,2,3@}), #Orbit(G9,[1,2,3]);
 // the elements of larger groups
 #Set(Sym(9)), #Set(Alt(9));
+// groups of many points
+#Set(CyclicGroup(1001)), #Set(DihedralGroup(1000)), #{Order(g) : g in CyclicGroup(1200)};

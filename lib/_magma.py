@@ -7943,6 +7943,8 @@ def _multi_counts(a, b, count):
 def _meet(a, b, pos=None):
     if _MADE and (isinstance(a, _MADE) or isinstance(b, _MADE)):
         return _made().meet(a, b, pos)
+    if _is_perm_group(a) and _is_perm_group(b):
+        raise MagmaError("the intersection of permutation groups is not supported yet", "'meet'", True, pos)
     _points_pair(a, b, "meet", pos)
     a, b, A, B, w = _set_operands("meet", a, b, pos, "No valid universe containing all elements")
     if a.kind == b.kind == "multi":
@@ -19600,6 +19602,8 @@ class _MPerm:
         _groups().show_points(self)
         if isinstance(i, int) and not isinstance(i, bool) and 1 <= i <= self.G.n:
             return self.images[i - 1]
+        if _is_perm_group(i):
+            raise MagmaError("the conjugate of a permutation group is not supported yet", "'^'", True)
         raise MagmaError("Cannot apply permutation to this object", "'^'", True)
 
     def _order(self):
