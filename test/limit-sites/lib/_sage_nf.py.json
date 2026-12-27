@@ -189,5 +189,10 @@
   "class": "none",
   "owner": "number fields",
   "reason": "_real_to_q passes QQ's own refusals through unchanged (its precision bound is QQ's class-3 site, row inv-15); the doctest line shows that refusal, and the except clauses only re-raise it or fall back to the previous conversion"
+ },
+ "lib/_sage_nf.py :: _residue_ring :: except (AttributeError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "An object without a ring of coefficients is over no ring of residues; nothing is limited."
  }
 }

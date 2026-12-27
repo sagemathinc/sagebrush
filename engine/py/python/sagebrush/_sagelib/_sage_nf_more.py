@@ -219,9 +219,31 @@ def _power(x, e):
     if _is_expression(e):
         return _sa().SR(x) ** e if _nf_embedded(x._K) else None
     if x._is_rational():
-        r = _sa().QQ(x._c[0]) ** _sa().QQ(e)
+        q, e = _F(x._c[0]), _F(e)
+        c = _rational_root(-q) if q < 0 and e.denominator == 2 else None
+        i = _imaginary_unit(x._K) if c is not None else None
+        if i is not None:
+            return (i * x._K(c)) ** e.numerator  # (in the field, as Sage: C(-1)^(1/2) is zeta8^2)
+        r = _sa().QQ(q) ** _sa().QQ(e)
         return x._K(r) if isinstance(r, (int, _F)) else r
     return _sa().SR(x) ** e if _nf_embedded(x._K) else None
+
+
+def _imaginary_unit(K):
+    """The element of the field K that is I by its embedding, or None.
+
+    EXAMPLES::
+
+        sage: C = CyclotomicField(8); C(-1)^(1/2), C(-4)^C(3/2), QuadraticField(-1, 'i')(-1)^(1/2), CyclotomicField(5)(-1)^(1/2)
+        (zeta8^2, -8*zeta8^2, i, I)
+    """
+    n = _cyclo_order(K)
+    if n is not None:
+        return K.gen() ** (n // 4) if n % 4 == 0 else None
+    if not _nf_embedded(K) or K._n % 2 or _nf_real(K):
+        return None
+    r = K(-1).is_square(root=True)[1]
+    return r if r is None or _algebraic(r).imag() > 0 else -r
 
 
 def _nf_real(K):
@@ -1268,7 +1290,9 @@ class ElementMethods:
     def _principal(self, r):
         """r or -r, the one that sqrt takes."""
         if self._K._n > 2 and _cyclo_order(self._K) is not None or self._K._n > 2 and not _nf_embedded(self._K):
-            return r if next(c for c in reversed(r._c) if c) > 0 else -r
+            # (by the last coordinate on the powers of the root of the polynomial with a positive leading coefficient)
+            i, c = next((i, c) for i, c in reversed(list(enumerate(r._c))) if c)
+            return -r if (c < 0) != (i % 2 == 1 and self._K._uf[-1] < 0) else r
         if not _nf_embedded(self._K):
             from _sage_nfpoly import _element_key
             return r if _element_key(self._K)(r, self._K(0)) > 0 else -r

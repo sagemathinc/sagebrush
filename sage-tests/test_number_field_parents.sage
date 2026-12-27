@@ -85,3 +85,23 @@ T = NumberField([x^2 - 2, x^2 - 3], 'e,f'); TA = T.absolute_field('q'); H = Numb
 show("absolute_field", lambda: H(HA.gen() + 1), lambda: HA(3*H.gen() + 1/2), lambda: T(TA.gen()), lambda: TA(T.gen()), lambda: TA(T.gen(1)), lambda: T(TA(T.gen()*T.gen(1) + 1)), lambda: HA.gen() in H, lambda: HA.gen() == H.gen())
 show("residues", *[lambda e=e: K(e) for e in (GF(5)(3), Mod(5, 6), K.prime_above(7).residue_field()(4), [GF(5)(2), 1], GF(25, 'j')(2), GF(5)['t'](2))]); show("no coercion", lambda: K.coerce(GF(5)(3)), lambda: K(3) == GF(5)(3), lambda: GF(5)(3) in K, lambda: K(1) + GF(5)(3))
 show("powers", lambda: a^K(0), lambda: a^K(3), lambda: K(4)^K(1/2), lambda: c^N(2), lambda: c^c, lambda: 2^K(3)); show("T.gen", *[lambda i=i: T.gen(i) for i in (0, 1, 2, -1)])
+print()
+# polynomials over quotients of rings of residues
+P = GF(5)['t']; t = P.gen(); S = P.quotient(t^2 + t + 1, 'q'); q = S.gen(); v = S['v'].gen(); E = GF(3)['t'].quotient(GF(3)['t'].gen()^2, 'e'); w = E['w'].gen()
+show("over a quotient", lambda: v + q, lambda: v*q, lambda: q*v, lambda: v/GF(5)(2), lambda: GF(5)(2)*v, lambda: v.parent()(q).monic(), lambda: v/q, lambda: (v + q)^2, lambda: v + t, lambda: (v^2 - q)(q), lambda: v == q, lambda: (w + E.gen())^2)
+L = []; L.append(L)
+show("lists of generators", lambda: K.ideal([[2, 4]]), lambda: K.ideal([[[2, 4]]]), lambda: K.ideal([[]]), lambda: K.ideal(L))
+show("pairs", lambda: C5((ZZ(1), ZZ(2))), lambda: C5((int(-4), ZZ(6))), lambda: C5.ideal((ZZ(1), ZZ(2)), 3).norm(), lambda: C5((1, 0)), lambda: C5((1/2, 3)))
+# the root that sqrt takes without an embedding, for polynomials with a negative leading coefficient
+for f in (-x^3 + 2, -x^4 + 2, -2*x^3 + x + 5, x^3 - 2, 2*x^3 - 3, -x^6 + 3):
+    n = NumberField(f, 'n').gen()
+    show("sqrt, %s" % f, lambda: (n^2).sqrt(), lambda: (n^2).sqrt(all=True), lambda: ((n - 1)^2).sqrt(), lambda: ((2*n^2 + n)^2).sqrt(), lambda: ((3 - n^2)^2).sqrt(), lambda: (1/n^2).sqrt())
+C8 = CyclotomicField(8)
+for F in (U, C8, N, QuadraticField(-1, 'i')):
+    show("half exponents", *[lambda b=b, e=e: F(b)^F(e) for b in (-1, -4, 4, 2, 0) for e in (1/2, 3/2)])
+show("half exponents", lambda: C8(-1)^K(1/2), lambda: C8(-1)^(1/2), lambda: (C8(-1)^(1/2)).parent() is C8, lambda: CyclotomicField(5)(-1)^(1/2))
+# three levels, and the polynomial's own variable
+T = NumberField([x^2 - 2, x^2 - 3, x^2 - 5], 'e,f,g'); A = T.absolute_field('r')
+show("absolute_field of three levels", lambda: T(A.gen()), lambda: [T(A(g)) == g for g in T.gens()], lambda: A(T(A.gen())) == A.gen(), lambda: T(A.gen()^2 + 1), lambda: T(A(3)))
+L = K.extension(y^2 - 3, 'b'); t = L['t'].gen(); M = NumberField(t^2 - 5, 'w')
+show("defining polynomials", lambda: M.defining_polynomial(), lambda: M.defining_polynomial() == t^2 - 5, lambda: M, lambda: L.extension(x^2 - 5, 'w').defining_polynomial(), lambda: T.defining_polynomial(), lambda: (lambda p: p.loads(p.dumps(M)) is M)(__import__("pickle")), lambda: M.gen()^2)

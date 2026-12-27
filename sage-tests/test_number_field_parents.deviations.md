@@ -24,3 +24,5 @@ Beside this file:
 - `RR(h)` and the values of real polynomials at elements of a number field can differ in the last digit from Sage's, which is often the neighbor of the nearest number.
 - `O(2) == K.order(2*a)(2)` is `True`, and the sum of elements of two orders is in the field; in Sage they are unequal and don't add.
 - `lcm` and `gcd` in a maximal order are determined up to a unit; the unit can be another than Sage's.
+- `K.ideal(L)` for a list `L` that contains itself: the zero ideal in Sage, a ValueError here.
+- `CyclotomicField(5)(-1)^(1/2)`: a ValueError in Sage, which looks for I in the field. The number is I, in the symbolic ring, here.

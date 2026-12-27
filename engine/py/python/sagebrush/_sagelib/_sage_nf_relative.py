@@ -449,13 +449,14 @@ class _TowerField(NumberField_relative):
             c = [_sa().QQ(t) for t in (polynomial if isinstance(polynomial, list) else polynomial.list())]
         except (TypeError, AttributeError):
             raise NotImplementedError("extensions of a tower by a polynomial with irrational coefficients") from None
-        key = ("tower", self, tuple(c), name)
+        var = polynomial.variable_name() if hasattr(polynomial, "variable_name") else "x"
+        key = ("tower", self, tuple(c), var, name)
         from _sage_nf import _FIELDS
         if key not in _FIELDS:
             # (irreducible over this field exactly when over its absolute field)
             if not self.absolute_field("z")["t"](c).is_irreducible():
-                raise ValueError("defining polynomial (%s) must be irreducible" % self["x"](c))
-            R = self["x"]
+                raise ValueError("defining polynomial (%s) must be irreducible" % self[var](c))
+            R = self[var]
             _FIELDS[key] = _TowerOverTower(R, R(c), name)
         return _FIELDS[key]
 
@@ -671,6 +672,8 @@ class _TowerOverTower(_TowerField):
 
     def __call__(self, x=0):
         from _sage_nf import NumberFieldElement
+        if type(x) is NumberFieldElement and x._K._source is self:
+            return x._K.structure()[0](x)  # (the absolute_field of this one)
         if isinstance(x, (_RelativeElement, NumberFieldElement)) and x.parent() is not self:
             # (an element lower in the tower: through the base field)
             x = self._R([self.base_field()(x)])
@@ -714,7 +717,8 @@ class _TowerOverTower(_TowerField):
         raise NotImplementedError("relative discriminants over a relative base field")
 
     def __reduce__(self):
-        return _TowerField.extension, (self.base_field(), [c._rational_() for c in self._f.list()], self._name)
+        from _sage_nf import _sa
+        return _TowerField.extension, (self.base_field(), _sa().QQ[self._f.variable_name()]([c._rational_() for c in self._f.list()]), self._name)
 
 
 def _evaluate_user(coeffs, image, target):
