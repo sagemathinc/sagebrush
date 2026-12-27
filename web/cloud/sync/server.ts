@@ -36,7 +36,7 @@ import { parseRange } from "../../share/files.ts";
 import { openBlobToken } from "./blob-token.ts";
 import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, NO_RELEASE, URL_MS, SyncError, type Release, type Result } from "../../sync-protocol/protocol.ts";
 import { FloorCache, admitted, floorWire, isStaleBuild, served } from "./floors.ts";
-import { freshCovers, freshRefusal } from "../auth/fresh.ts";
+import { E2E_CHAIN_CHANGE, freshCovers, freshRefusal, requireFresh } from "../auth/sensitive.ts";
 import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
 import { joinOn, type CliEnv } from "./cli-on.ts";
 import type { SyncAccount as CloudAccount } from "./account.ts";
@@ -258,6 +258,11 @@ onAccountPurgeWaits(volumesLeft);
 
 /** The sync API's response to req, or null if req is not for it.  With `ctx`, an authenticated sync request counts
  * toward the account's last_active (admin-visibility-plan r1d §5; sign-out's revoke doesn't). */
+/** Whether a path is of a feature this deployment has off: keys for cloud volumes, or codes for command-line devices. */
+const offHere = (env: Env, p: string): boolean =>
+  (p.startsWith("/api/sync/v1/e2e/volume-key/") && ((env as VolumeEnv).CLOUD_VOLUMES !== "1" || !(env as VolumeEnv).SYNC_VOLUME)) ||
+  ((p === "/api/sync/v1/e2e/enroll-cli" || p.startsWith("/api/sync/v1/e2e/enroll-cli/")) && !joinOn(env));
+
 export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Response | null> {
   const url = new URL(req.url);
   const p = url.pathname;
@@ -317,7 +322,12 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
   // then the account's own ingress, keyed by the account of this request's session (never one the request names),
   // before any object: every request of every device of the account, status included; the account object's own
   // limits (ops, batches, tickets, reads, uploads at once) still apply after it
-  if (!(await env.SYNC_ACCOUNT_INGRESS.limit({ key: await accountHash(who.id) })).success) return limited("account_ingress_per_minute");
+  const own = await accountHash(who.id);
+  if (!(await env.SYNC_ACCOUNT_INGRESS.limit({ key: own })).success) return limited("account_ingress_per_minute");
+  // (a sensitive action needs a sign-in confirmed recently, before any object is asked; one whose feature is off here is
+  // refused below as not there, so nobody signs in again for that)
+  const stale = offHere(env, p) ? null : requireFresh(req, p, { ...who, accounts: [who.id, own] }, Date.now());
+  if (stale) return stale;
   // the page's question, whether this account may turn sync on and how it is: it never creates or
   // registers anything.  Off the allowlist it is answered here, before any object is asked (the page
   // hides its switch then: the reason is for the page's logic, not to show)
@@ -452,8 +462,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       }
       // (beginning the chain, and changing its devices or its recovery code, needs a sign-in confirmed recently: the store
       // says which entry does)
-      const r = await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: freshCovers(who.reauthMs) });
-      if ("error" in r && r.error.detail?.reason === FRESH_AUTH) return freshRefusal();
+      const r = await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: freshCovers(who, Date.now()) });
+      if ("error" in r && r.error.detail?.reason === FRESH_AUTH) return freshRefusal(E2E_CHAIN_CHANGE);
       return answer(r, (v) => json(v, 201));
     }
     if (p === "/api/sync/v1/e2e/wrapper" && m === "GET") {
@@ -464,14 +474,13 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     if (kr && m === "GET") return answer(await stub.e2eKeyring({ account: who.id, bind, epoch: Number(kr[1]) }), json);
     if (p === "/api/sync/v1/e2e/volume-key" && m === "GET") return answer(await (stub as unknown as Pick<CloudAccount, "e2eVolumesSealed">).e2eVolumesSealed({ account: who.id, bind }), json);
     // a storage volume's wrapped master keys (volume-key.mjs): stored only with a device's signature, and from a session
-    // whose sign-in was confirmed recently (fresh auth); read with the session alone
+    // whose sign-in was confirmed recently (requireFresh above: e2e.volume_key_put); read with the session alone
     const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26})$/);
     if (vk && m === "GET") return answer(await stub.e2eVolumeKeys({ account: who.id, bind, volume: vk[1] }), json);
     if (vk && m === "PUT") {
       // (where cloud volumes are off there are none to keep keys for)
-      const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
-      if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME) return err(404, "missing", { message: "no such volume" });
-      if (!freshCovers(who.reauthMs)) return freshRefusal();
+      const { SYNC_VOLUME } = env as VolumeEnv;
+      if (offHere(env, p) || !SYNC_VOLUME) return err(404, "missing", { message: "no such volume" });
       if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
       const text = await readBounded(req, 4 << 10);
       if (text === null) return err(413, "limit", { limit: "body_bytes", max: 4 << 10 });
@@ -491,15 +500,14 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       return answer(put, (v) => json(v, v.stored === "new" ? 201 : 200));
     }
     // a one-time code for a command-line device to join with (cli-join.mjs; its side is cloud-cli.ts), from a session whose
-    // sign-in was confirmed recently; cancelled from any of the person's sessions
+    // sign-in was confirmed recently (requireFresh above: e2e.cli_code); cancelled from any of the person's sessions
     if (p === "/api/sync/v1/e2e/enroll-cli" || p.startsWith("/api/sync/v1/e2e/enroll-cli/")) {
       // (whether it is offered here at all, and the account a code is for: the page checks that it is its own)
       if (joinOn(env) && m === "GET" && p === "/api/sync/v1/e2e/enroll-cli") return json({ account: who.id });
       const cancel = p.match(/^\/api\/sync\/v1\/e2e\/enroll-cli\/([a-z2-7]{25}[aeimquy4])\/cancel$/);
-      if (!joinOn(env) || m !== "POST" || !(cancel || p === "/api/sync/v1/e2e/enroll-cli")) return err(404, "not found");
+      if (offHere(env, p) || m !== "POST" || !(cancel || p === "/api/sync/v1/e2e/enroll-cli")) return err(404, "not found");
       const codes = stub as unknown as Pick<CloudAccount, "cliOpen" | "cliCancel">;
       if (cancel) return answer(await codes.cliCancel({ account: who.id, bind, session: cancel[1] }), json);
-      if (!freshCovers(who.reauthMs)) return freshRefusal();
       if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
       const text = await readBounded(req, 1 << 10);
       if (text === null) return err(413, "limit", { limit: "body_bytes", max: 1 << 10 });

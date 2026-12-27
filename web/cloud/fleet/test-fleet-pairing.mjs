@@ -457,14 +457,14 @@ let happy;
   ok(P.APPROVE_BODY_MAX === 2 * 65536 + 1024, "A-1b: the approval's body cap is 132,096 bytes", P.APPROVE_BODY_MAX);
   ok(errorOf(await call("/api/fleet/v1/pairings/approve", { body: padTo(P.APPROVE_BODY_MAX) })) === "unauthenticated", "A-1b: a body of exactly APPROVE_BODY_MAX is read");
   ok(errorOf(await call("/api/fleet/v1/pairings/approve", { body: padTo(P.APPROVE_BODY_MAX + 1) })) === "limit", "A-1b: APPROVE_BODY_MAX + 1: limit");
-  const full = await call("/api/fleet/v1/pairings/approve", { body: padTo(P.APPROVE_BODY_MAX), headers: { "x-test-account": "acct-nofleet" } });
+  const full = await call("/api/fleet/v1/pairings/approve", { body: padTo(P.APPROVE_BODY_MAX), headers: { "x-test-account": "acct-nofleet", "x-test-reauth-ms": String(NOW) } });
   ok(errorOf(full) === "no_fleet", "A-1b: with a session, the full-size body is parsed (no_fleet)", full);
   ok(errorOf(await approveAs({ account: "acct-nofleet" }, { pairing: g.pairing, approval: "{}", cert: "{}" })) === "no_fleet", "A-2: an account with no fleet: no_fleet");
   ok(errorOf(await approveAs(f2, { pairing: g.pairing, approval: await approvalOf(f2, g.h, g.pairing), cert })) === "not_granted", "A-3: a cert for another account's fleet: not_granted");
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, core.newId()), cert })) === "approval_mismatch", "A-4: an approval for another pairing: approval_mismatch");
   const swapped = { ...subjectOf(g.h), name: "evil-box" };
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { subject: swapped }), cert })) === "approval_mismatch", "A-5: an approval naming other than the stored host: approval_mismatch");
-  ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth: NOW - 900_001 }), cert })) === "stale_auth", "A-6: a sign-in older than 15 minutes: stale_auth");
+  ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth: NOW - 900_001 }), cert })) === "fresh_auth_required", "A-6: a sign-in older than 15 minutes: fresh_auth_required");
   const otherH = await hostOf();
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: await certOf(f, otherH) })) === "approval_mismatch", "A-7: a cert naming other keys: approval_mismatch");
   // (an approval spent on a claim whose pairHost failed is never accepted again)
@@ -617,13 +617,13 @@ for (const order of ["B-first", "A-first"]) {
   const wt = await go({ at: NOW - 300_000, auth: NOW }, 299_999);
   ok(wt.r.status === 200, "T-3: its twin: certified", wt.r.json);
   const a = await go({ at: NOW, auth: NOW - 899_999 }, 2);
-  ok(a.r.status === 401 && a.r.json?.error === "stale_auth" && (await certs(a.g.h)) === 0, "T-4: the sign-in passes 15 minutes old before the claim: stale_auth", a.r.json);
+  ok(a.r.status === 401 && a.r.json?.error === "fresh_auth_required" && (await certs(a.g.h)) === 0, "T-4: the sign-in passes 15 minutes old before the claim: fresh_auth_required", a.r.json);
   const at = await go({ at: NOW, auth: NOW - 899_999 }, 1);
   ok(at.r.status === 200, "T-4: its twin: certified", at.r.json);
   // (the checks' own sample still decides first: a sign-in time more than the 5-minute skew ahead at the checks is refused
   // there, though it would be within it at the later claim)
   const ahead = await go({ at: NOW, auth: NOW + 300_001 }, 2);
-  ok(ahead.r.status === 401 && ahead.r.json?.error === "stale_auth" && (await certs(ahead.g.h)) === 0, "T-4: a sign-in time 5 min + 1 ms ahead at the checks (the skew, not the 15-minute age): stale_auth, before the claim", ahead.r.json);
+  ok(ahead.r.status === 401 && ahead.r.json?.error === "fresh_auth_required" && (await certs(ahead.g.h)) === 0, "T-4: a sign-in time 5 min + 1 ms ahead at the checks (the skew, not the 15-minute age): fresh_auth_required, before the claim", ahead.r.json);
   // (fresh auth 1a, the security review's pairing rulings: the approving session's own grant, as stored, at the claim;
   //  and an approval is claimed promptly, whatever the grant. A long grant (8 h) doesn't stretch an approval's life)
   {
@@ -638,11 +638,11 @@ for (const order of ["B-first", "A-first"]) {
     const late = await goF({ at: NOW, auth: NOW }, 15 * 60_000 + 1, { fresh: NOW + 8 * H });
     ok(late.r.status === 403 && late.r.json?.error === "approval_stale" && (await certs(late.g.h)) === 0, "FA-P2: claimed more than 15 minutes after the approval, under an 8-hour grant: approval_stale, no certificate", late.r.json);
     const ended = await goF({ at: NOW, auth: NOW }, 1, { fresh: "null" });
-    ok(ended.r.status === 401 && ended.r.json?.error === "stale_auth" && (await certs(ended.g.h)) === 0, "FA-P3: the approving session's grant ended (End now: fresh_until NULL): stale_auth, no certificate", ended.r.json);
+    ok(ended.r.status === 401 && ended.r.json?.error === "fresh_auth_required" && (await certs(ended.g.h)) === 0, "FA-P3: the approving session's grant ended (End now: fresh_until NULL): fresh_auth_required, no certificate", ended.r.json);
     const gone = await goF({ at: NOW, auth: NOW }, 1, { session: "none" });
     ok(gone.r.status === 401 && (await certs(gone.g.h)) === 0, "FA-P4: the approving session signed out: refused, no certificate", gone.r.json);
     const past = await goF({ at: NOW, auth: NOW - 2 * H }, 1, { reauth: NOW - 2 * H, fresh: NOW - 1 });
-    ok(past.r.status === 401 && past.r.json?.error === "stale_auth" && (await certs(past.g.h)) === 0, "FA-P5: the grant ended a millisecond before the checks: stale_auth, no certificate", past.r.json);
+    ok(past.r.status === 401 && past.r.json?.error === "fresh_auth_required" && (await certs(past.g.h)) === 0, "FA-P5: the grant ended a millisecond before the checks: fresh_auth_required, no certificate", past.r.json);
   }
   const d = await go({}, 1000, "die-after-claim");
   const held = (await all("SELECT claim_until_ms FROM fleet_pairings WHERE pairing = ?1", d.g.pairing))[0];
@@ -726,7 +726,7 @@ for (const order of ["B-first", "A-first"]) {
 
 // ---- RA: the approval's signed sign-in is the request session's own re-authentication (person.ts reauthCovers, at the
 // claim's sample): a session never re-authenticated, a stale one, or one whose re-authentication is earlier than the
-// signed time is stale_auth, with no certificate and the approval not spent; the boundary is certified
+// signed time is fresh_auth_required, with no certificate and the approval not spent; the boundary is certified
 {
   const spentOf = async (g) => (await all("SELECT approval FROM fleet_pairing_approvals WHERE pairing = ?1", g.pairing)).length;
   const certsOf = async (g) => (await all("SELECT host FROM fleet_host_certs WHERE host = ?1", g.h.host)).length;
@@ -738,18 +738,18 @@ for (const order of ["B-first", "A-first"]) {
     return { r, certs: await certsOf(g), spent: await spentOf(g), none: (await certsOf(g)) === 0 && (await spentOf(g)) === 0 && claimed === null && hosts === 0 };
   };
   let t = await tryWith(NOW, "none");
-  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-1: a session never re-authenticated (another session of the account, say): stale_auth, and no approval, claim, certificate or host written", t.r.json);
+  ok(t.r.status === 401 && t.r.json?.error === "fresh_auth_required" && t.none, "RA-1: a session never re-authenticated (another session of the account, say): fresh_auth_required, and no approval, claim, certificate or host written", t.r.json);
   t = await tryWith(NOW, NOW - 1_000_000);
-  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-2: a re-authentication older than 15 minutes under an approval signed now: stale_auth", t.r.json);
+  ok(t.r.status === 401 && t.r.json?.error === "fresh_auth_required" && t.none, "RA-2: a re-authentication older than 15 minutes under an approval signed now: fresh_auth_required", t.r.json);
   t = await tryWith(NOW - 1000, NOW - 1001);
-  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-3: auth_time_ms = reauth_ms + 1: stale_auth", t.r.json);
+  ok(t.r.status === 401 && t.r.json?.error === "fresh_auth_required" && t.none, "RA-3: auth_time_ms = reauth_ms + 1: fresh_auth_required", t.r.json);
   // (another session of the same account: the approving request carries its OWN session's value, here never
   // re-authenticated, while the account's other session re-authenticated at the signed time; it is the request's that counts)
   {
     const f = await fleetOf(), g = await asked();
     await approveAs(f, { pairing: core.newId(), approval: "{}", cert: "{}" }, { reauth: NOW });
     const r = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth: NOW }), cert: await certOf(f, g.h) }, { reauth: "none" });
-    ok(r.status === 401 && r.json?.error === "stale_auth" && (await certsOf(g)) === 0 && (await spentOf(g)) === 0, "RA-1b: the account's other session re-authenticated, this request's session didn't: stale_auth", r.json);
+    ok(r.status === 401 && r.json?.error === "fresh_auth_required" && (await certsOf(g)) === 0 && (await spentOf(g)) === 0, "RA-1b: the account's other session re-authenticated, this request's session didn't: fresh_auth_required", r.json);
   }
   t = await tryWith(NOW - 1000, NOW - 1000);
   ok(t.r.status === 200 && t.certs === 1 && t.spent === 1, "RA-4: auth_time_ms exactly the session's reauth_ms: certified", t.r.json);

@@ -89,7 +89,7 @@ const T = {
   entryNo: "Entry",
   signed: "Signed",
   done: (seq: number) => `Submitted: it is entry ${seq} of your fleet's device list.`,
-  mayExpire: "This entry is close to its time limit (5 minutes after it was made, 15 minutes after your login), so it may expire before it reaches the service. Submit it now. If the service refuses it, make a new one in the desktop app.",
+  mayExpire: "This entry is close to its time limit (5 minutes after it was made, or when your login stops counting as recent), so it may expire before it reaches the service. Submit it now. If the service refuses it, make a new one in the desktop app.",
   why: {
     bad_line: "That isn't a line from the desktop app: it starts with “entry ” and goes on as one long word.",
     not_submittable: "This page submits only a new fleet or a lease key.",
@@ -98,7 +98,7 @@ const T = {
     no_fleet: "You have no fleet yet: create it first.",
     another_fleet: "This entry is for another fleet.",
     entry_time: "This entry was made more than 5 minutes ago (or its time is ahead of the service's clock), so it can't be submitted. Make it again in the desktop app.",
-    stale_auth: "This entry's login was more than 15 minutes ago, so it can't be submitted. Confirm it's you, then make the entry again in the desktop app.",
+    stale_auth: "This entry's login no longer counts as recent, so it can't be submitted. Confirm it's you, then make the entry again in the desktop app.",
     device_tier: "Only the desktop app, a signed build, can pin a lease key.",
   } as Record<string, string>,
   notVerified: (code: string) => `This entry didn't verify (${code}). Nothing was sent.`,
@@ -379,9 +379,6 @@ async function readSession(): Promise<{ sess: Session | null; clock: () => numbe
   const t1 = Date.now(), at = sess.nowMs;
   return { sess: { ...sess, nowMs: at + (t1 - t0) }, clock: () => at + (Date.now() - t0), ageClock: () => at + (Date.now() - t1) };
 }
-/** How long the service accepts an entry's auth_time (the fleet core's AUTH_MAX_AGE_MS: 15 minutes); its at_ms has
- *  the service's tighter ENTRY_SKEW_MS (5 minutes, fleet-verify.ts). */
-const ENTRY_AGE_MS = 15 * 60_000;
 /** Said once by the next Submit view drawn (after the view was read again for another account). */
 let flash: string | null = null;
 
@@ -415,7 +412,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
     // (another account than the one this view was read for: its fleet isn't this one, so the view is read again)
     if (sess && sess.account !== viewSess?.account) { loaded = null; flash = T.accountChanged; return void route(); }
     let s: Submittable;
-    try { s = await checkEntry(readLine(text), aud, submitted ? await chainNow() : mineOf(l), ageClock(), clock()); } catch (e) { return current() ? say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn") : undefined; }
+    try { s = await checkEntry(readLine(text), aud, submitted ? await chainNow() : mineOf(l), ageClock(), clock(), sess?.freshMs); } catch (e) { return current() ? say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn") : undefined; }
     if (!current()) return;
     // (an entry goes only to the account and login it was made for: anything else is refused here, and the service
     //  compares the same two with the session of the posting request itself)
@@ -424,7 +421,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
     // (refused above only when too old on the lenient clock (from the answer's arrival); too old on the cautious one
     //  (from the read's start) is shown but warned: a slow answer can't be placed before or after the service's
     //  sample, and the service judges the age itself at POST)
-    if (clock() - s.authTime > ENTRY_AGE_MS || clock() - s.madeAt > ENTRY_SKEW_MS) say(T.mayExpire, "warn");
+    if (clock() - s.authTime > sess.freshMs || clock() - s.madeAt > ENTRY_SKEW_MS) say(T.mayExpire, "warn");
     else say("");
     const send = el("button", { type: "button", id: "entry-send", textContent: T.send });
     send.onclick = async () => {
@@ -434,7 +431,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
         //  is now)
         // (the chain only: hosts and grants aren't read again, so a Submit costs a few requests, not two per host)
         loaded = null;
-        const again = await checkEntry(s.bytes, aud, await chainNow(), ageClock(), clock());
+        const again = await checkEntry(s.bytes, aud, await chainNow(), ageClock(), clock(), sess.freshMs);
         if (again.op !== s.op || (again.op === "lease-key" && s.op === "lease-key" && again.seq !== s.seq)) throw new NotSubmittable("changed");
         // (the login isn't read again here: the post names the account and login it was checked for, and the service
         //  compares them with the posting request's own session, refusing with session_changed. One request fewer)
@@ -444,7 +441,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
         out.replaceChildren(); box.value = ""; check.disabled = false;
         say(T.done(r.seq));
       } catch (e) {
-        say(e instanceof ServiceError ? (e.code === "stale_auth" ? T.why.stale_auth : e.code === "session_changed" ? T.serviceLoginChanged : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : whyText(codeOf(e)), "warn");
+        say(e instanceof ServiceError ? (e.code === "fresh_auth_required" || e.code === "stale_auth" ? T.why.stale_auth : e.code === "session_changed" ? T.serviceLoginChanged : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : whyText(codeOf(e)), "warn");
         send.disabled = check.disabled = false;
       }
     };

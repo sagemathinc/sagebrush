@@ -782,7 +782,7 @@ try {
   {
     // (its session as one of an hour ago)
     const cookie = await h.signIn(OLD), db = await h.mf.getD1Database("SHARE_DB", "sync");
-    await db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(createHash("sha256").update(cookie.split("=")[1]).digest("hex"), Date.now() - 3600_000).run();
+    await db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(createHash("sha256").update(cookie.split("=")[1]).digest("hex"), Date.now() - 3600_000).run();
     origins[3].session(cookie);
     const d = await tab(3);
     await title(d, "My files");

@@ -81,7 +81,7 @@ try {
   const db = await h.mf.getD1Database("SHARE_DB", "sync");
   const objects = await h.mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync"), object = (a) => objects.get(objects.idFromName("acct:" + hashOf(a)));
   const seam = (a, v) => object(a).testE2E(v);
-  const signedIn = (a, ago) => db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(sha(cookies[a].split("=")[1]), ago === null ? null : Date.now() - ago).run();
+  const signedIn = (a, ago) => db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(sha(cookies[a].split("=")[1]), ago === null ? null : Date.now() - ago).run();
 
   // ---- a browser with its account's key chain
   const device = async (name, kind) => {
