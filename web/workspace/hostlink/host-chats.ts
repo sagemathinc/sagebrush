@@ -740,12 +740,15 @@ export class HostChats {
       // (or its conversation is gone, and the host says so)
       : r.error || r.unsent ? { failed: why(r), id } : { state: "withdrawn", id };
     // (taken back here meanwhile: what the host says to that counts)
-    if (p.at === undefined) return { state: "withdrawn", id };
+    if (p.at === undefined) { this.goOn(conversation); return { state: "withdrawn", id }; }
     if (state === "withdrawn") {
       this.forget(p, "back");
       this.unshow(p);
       // (these are words from the box, whose first sending was taken back elsewhere: a message of their own)
-      return had && had !== p ? this.send(conversation, text, { steer: o.steer, turn: o.turn, mark: o.mark, context: p.context }) : { state, id };
+      if (had && had !== p) return this.send(conversation, text, { steer: o.steer, turn: o.turn, mark: o.mark, context: p.context });
+      // (it was all that those written after it waited for)
+      this.goOn(conversation);
+      return { state, id };
     }
     if (state) {
       this.landed(p);
