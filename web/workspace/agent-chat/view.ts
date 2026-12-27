@@ -2,7 +2,7 @@
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { messageKey } from "./preface";
-import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, limitLine, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 import { isDollars } from "./long-turn";
 import { subscriptionHtml, useBox, usdWords } from "./use-box";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
@@ -210,7 +210,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   if (older) parts.push(`<div class="model-prep">${older} is being installed on this host. Send your message again in a minute.</div>`);
   else if (install === "failed") { if (!h.next && prep?.kind === "prep") parts.push(prepHtml(prep)); }
   else if (turn.error?.signIn) parts.push(`<div class="turn-error${answeredSince(thread, turn) ? " past" : ""}">${turn.error.signIn.agent === "codex" ? "Codex" : "Claude Code"} isn't signed in ${esc(h.place ?? "on its host")}.${turn.error.waits && rt ? " Your message waits until it is." : ""}</div>`);
-  else if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
+  else if (h.next && turn.error?.until) parts.push(`<div class="turn-error" title="${esc(turn.error.message)}">${esc(limitLine(turn.error.code, turn.error.until))}</div>`);
+  // (red says that it's an error; "Error: " is for who can't see it)
+  else if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message, !!h.next)).replace(/^Error: /, h.next ? `<span class="sr-only">$&</span>` : "$&")}</div>`);
   // (an agent may end a turn in error and say no more: never drawn as one that went well)
   else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);
   const status =
@@ -231,7 +233,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
           : "";
   const goesOn = turn.outcome ? h.dontGoOn?.(turn) ?? null : null;
   const goesOnLine = goesOn ? `<div class="retry-row"><button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button></div>` : "";
-  const retryLine = goesOnLine + (!failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row">${turn.error?.signIn && h.signIn ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "");
+  const retryLine = goesOnLine + (!failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row">${turn.error?.signIn && h.signIn ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">${turn.error?.until ? "Use another model…" : "Retry with another model…"}</button>` : ""}</div>` : "");
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
   const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;

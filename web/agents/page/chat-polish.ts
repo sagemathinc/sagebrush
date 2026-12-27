@@ -64,7 +64,7 @@ export function retryableOf(t: Thread, turn: Turn): { other: boolean; words?: st
   if (!e || !(onHost ? !e.answers && hostAgents!.mayResend(t.id) : session.canRetry(t))) return null;
   const i = t.entries.indexOf(turn);
   if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || asks(e))) return null;
-  return { other: !onHost && hasOpenModel(t.id) };
+  return { other: onHost ? !!turn.error?.until : hasOpenModel(t.id) };
 }
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. A host keeps its
  *  chats' logs: there it's a message like any other, below. */
@@ -72,6 +72,8 @@ export async function retryTurn(t: Thread, turn: Turn, other: boolean) {
   if (hostAgents?.has(t.id) && kept(turn)) return hostAgents.retry(t.id, turn.turn_id);
   const e = messageOf(t, turn);
   if (!e || !retryableOf(t, turn)) return;
+  // (its limit reached: the models it may use instead, chosen first; Retry then sends it)
+  if (other && hostAgents?.has(t.id)) return hostAgents.models(t.id);
   if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, e.text, turn.error?.code === "host_stopped");
   if (other) {
     const was = (t as OMThread).openModel;

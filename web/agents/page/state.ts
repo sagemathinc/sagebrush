@@ -111,6 +111,8 @@ export type HostAgents = {
   /** whether a message there can be sent again now (its host connected, nothing running in the chat); and it sent */
   mayResend(id: string): boolean;
   resend(id: string, text: string, cutOff: boolean): Promise<void>;
+  /** the menu of its models, opened at the line under the message box */
+  models(id: string): void;
   /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
   use(id: string): import("./plus-menu").HostUse | null;
   /** its host's sign-in for its agent, opened in a terminal there; what waited for it runs by itself after */

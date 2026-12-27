@@ -47,6 +47,25 @@ await hostPage("agents-first-look", { ms: 5 }, async (K) => {
   await seen(`/stub reply to/.test(document.querySelector("#log").innerText)`, 15000);
   ok("FL-signin-past", await seen(`!!document.querySelector("#log .turn-error.past")`, 3000) && !(await warm("#log .turn-error")), "…once a later message was answered it's no longer red", await ev(`document.querySelector("#log .turn-error").outerHTML`));
 
+  // ---- a turn that failed, and a usage limit reached
+  const f = await K.chat(H);
+  H.chats.send(f, { id: "f1", text: "fail" });
+  await until(`!!document.querySelector("#log .turn-error")`);
+  // (as it is seen: what only a screen reader has is a pixel wide)
+  const err = await ev(`(() => { const e = document.querySelector("#log .turn-error"), h = e.querySelector(".sr-only"); return { all: e.textContent, hidden: h && h.getBoundingClientRect().width <= 1 ? h.textContent : "" }; })()`);
+  ok("FL-error", err.all === "Error: stub failure" && err.hidden === "Error: ", "a turn that failed: why, without \"Error:\" before it, which a screen reader still says", err);
+  const u = await K.chat(H), ends = Math.floor(Date.now() / 1000) + 3 * 86400;
+  H.chats.send(u, { id: "u1", text: `limit ${ends}` });
+  await seen(`/usage limit is reached/.test(document.querySelector("#log").innerText)`);
+  const limit = (await ev(`document.querySelector("#log .turn-error").textContent`)).replace(/\s/g, " "), when = await ev(`new Date(${ends * 1000}).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })`);
+  ok("FL-limit", limit === `Claude Code's usage limit is reached. It resets ${when.replace(/\s/g, " ")}.`, "a usage limit reached: until when", { limit, when });
+  await shot("limit");
+  // (a real press: the page takes no other)
+  const [x, y] = await ev(`(() => { const b = document.querySelector('#log [data-retry="other"]'); b?.scrollIntoView({ block: "center" }); const r = b?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : [0, 0]; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await K.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  ok("FL-limit-models", await seen(`!!document.querySelector(".om-menu [role=menuitemradio]")`, 3000), "…and its other models to choose from", await ev(`document.querySelector("#log .retry-row").innerText`));
+  await ev(`(document.querySelector(".om-menu")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
+
   // ---- a question, its host there and offline
   const c = await K.chat(H);
   H.chats.set(c, { mode: "default" });
@@ -64,4 +83,7 @@ await hostPage("agents-first-look", { ms: 5 }, async (K) => {
   ok("FL-asks-says", /You can answer when lab box is back\./.test(await ev(`document.querySelector("#threads .asks-row").title`)), "…and says when it can be answered", await ev(`document.querySelector("#threads .asks-row").title`));
   ok("FL-asks-still", (await top()) === was, "…with nothing in the list moved", [was, await top()]);
   await shot("asked-offline");
+  await ev(`(document.querySelector("#threads .thost .thost-name").click(), true)`);
+  await seen(`!!document.querySelector("dialog.host-page-dlg[open] .hp-now")`); await sleep(500);
+  await shot("window-offline");
 });

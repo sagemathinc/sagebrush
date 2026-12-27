@@ -53,7 +53,8 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   | { type: "turn_meta"; subject?: string; priority?: string }
   // (`agent`, `account`, `waits`: a host's program that isn't signed in there, which sign-in, and that it had nothing of its
   //  message yet)
-  | { type: "turn_error"; code: string; message: string; agent?: string; account?: string; waits?: boolean }
+  // (`until`: its usage limit is reached, and ends then (ms), as its program said)
+  | { type: "turn_error"; code: string; message: string; agent?: string; account?: string; waits?: boolean; until?: number }
   | { type: "turn_finished"; outcome: TurnOutcome; code?: string }
 );
 export type PrepState = "download" | "load" | "shaders" | "ready" | "failed";
@@ -197,7 +198,7 @@ export interface Turn {
   outcome?: TurnOutcome;
   /** `signIn`: the sign-in that isn't good on its host; `waits`: its agent had nothing of its message, which the host keeps
    *  for it */
-  error?: { code: string; message: string; signIn?: { agent: "claude" | "codex"; id: string }; waits?: true };
+  error?: { code: string; message: string; signIn?: { agent: "claude" | "codex"; id: string }; waits?: true; /** its usage limit is reached, and ends then (ms) */ until?: number };
   /** (a chat on one of the person's hosts) who ended a turn that was cut off, as the host's log says: the person (Stop), the
    *  host, the agent's program, or nobody (the host was killed); `why` for the middle two */
   cut?: { by: "person" | "host" | "program" | "nobody"; why?: string };
@@ -438,6 +439,11 @@ const SIGN_IN_WORDS: Readonly<Record<string, string>> = Object.freeze({
   claude_login_expired: "Your Claude sign-in expired. On the computer running your agent, run `claude auth login` in a terminal, then send your message again.",
   claude_not_signed_in: "Claude Code isn't signed in on the computer running your agent. There, run `claude auth login` in a terminal, then send your message again.",
 });
+/** A usage limit that is reached, in the page's words: which agent's, and when it ends. */
+export const limitLine = (code: string, until: number, now = Date.now()): string => {
+  const day = new Date(until).toDateString() === new Date(now).toDateString() ? {} : Math.abs(until - now) < 6 * 86_400_000 ? { weekday: "short" as const } : { month: "short" as const, day: "numeric" as const };
+  return `${code === "codex" ? "Codex" : "Claude Code"}'s usage limit is reached. It resets ${Object.keys(day).length ? "" : "at "}${new Date(until).toLocaleString("en-US", { ...day, hour: "numeric", minute: "2-digit" })}.`;
+};
 /** A turn's error as the page says it: a sign-in reason in the page's words alone; with `next` (the next UI), a key's
  *  credit used up or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
  *  what to do), and a reply cut off by its host's stop, as they are; any other as "Error: " and its text. */
@@ -597,6 +603,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
     case "turn_error":
       turn.error = { code: e.code, message: e.message };
       if (e.code === "host_not_signed_in" && (e.agent === "claude" || e.agent === "codex") && typeof e.account === "string" && e.account.length <= 128) Object.assign(turn.error, { signIn: { agent: e.agent, id: e.account } }, e.waits === true ? { waits: true } : {});
+      if ((e.code === "claude" || e.code === "codex") && typeof e.until === "number" && e.until > 0 && e.until < 8.64e15) turn.error.until = e.until;
       break;
     case "turn_finished":
       turn.outcome = OUTCOMES.includes(e.outcome) ? e.outcome : "error";

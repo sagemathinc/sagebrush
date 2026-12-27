@@ -149,7 +149,7 @@ async function handle(given) {
   if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
   const rest = text.replace(/^slow(er)?\s*/, "");
   if (rest.startsWith("limit")) {
-    out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1800000000 } });
+    out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: Number(rest.slice(6)) || 1800000000 } });
     result({ type: "result", subtype: "error", is_error: true, result: "usage limit reached" });
     return;
   }

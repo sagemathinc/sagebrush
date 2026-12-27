@@ -1530,7 +1530,7 @@ const hostAgents: import("./state").HostAgents = {
       toast(no === null ? "Stopped: its agent won't go on with this unless you ask." : `Not stopped: ${no}.`, 5000);
     };
   },
-  mayResend, resend, clear, clearable: (id) => clearable(nowId(id)),
+  mayResend, resend, models: (id) => lineMenuOf(id), clear, clearable: (id) => clearable(nowId(id)),
   settings: (id, at) => settings(id, at),
   use(chat) {
     const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id), agent = dr ? dr.choice.agent : summaryOf(id)?.agent, modes = agent && l?.chats.modes[agent];

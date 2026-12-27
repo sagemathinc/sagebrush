@@ -194,8 +194,9 @@ async function runTurn(id, given) {
     await sleep(1000);
   }
   if (t.interrupted) return;
-  if (text === "ratelimited") {
-    note("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 100, resetsAt: 1800000000 } } });
+  if (/^ratelimited\b/.test(text)) {
+    const [, first, second] = text.split(" ").map(Number);
+    note("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 100, resetsAt: first || 1800000000 }, ...(second ? { secondary: { usedPercent: 100, resetsAt: second } } : {}) } });
     note("error", { turnId: id, willRetry: false, error: { message: "Too many requests", codexErrorInfo: "rateLimitExceeded" } });
     note("turn/completed", { turn: { id, status: "failed", error: { message: "Too many requests", codexErrorInfo: "rateLimitExceeded" } } });
     t.done = true; return;

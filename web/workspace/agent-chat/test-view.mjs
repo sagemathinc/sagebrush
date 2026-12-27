@@ -5,7 +5,7 @@
 //   bun web/workspace/agent-chat/test-view.mjs
 const fakeEl = (tagName) => { const e = { tagName, className: "", innerHTML: "", children: [], append: (...x) => void e.children.push(...x), querySelectorAll: () => [] }; return e; };
 globalThis.document = { createElement: fakeEl };
-const { apply, newThread, errorLine, codeLine, dropWithheldInputs, withoutWithheld, TOOL_INPUT_MAX } = await import("./events.ts");
+const { apply, newThread, errorLine, limitLine, codeLine, dropWithheldInputs, withoutWithheld, TOOL_INPUT_MAX } = await import("./events.ts");
 const { turnNode, userNode, toolHtml, artifactLabel, liveWords, prepHtml, keepDetails, forgetDetails } = await import("./view.ts");
 const { modelWords } = await import("./use-box.ts");
 
@@ -619,6 +619,18 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   t.agent = "Claude";
   check(!/pi-mark/.test(next()), "Claude: ✳, never Pi's mark");
   check(html.includes("Your OpenRouter key is out of credit") && !html.includes("Error: Your OpenRouter") && errorLine("no_provider", "No provider", true) === "No provider" && errorLine("model", "x", true) === "Error: x" && errorLine("connection", "It was cut off", true) === "It was cut off", "a key's used-up credit and no provider: in their own words, not \"Error: \"");
+  {
+    const at = (h, m, day = 0) => { const d = new Date(); d.setDate(d.getDate() + day); d.setHours(h, m, 0, 0); return d.getTime(); }, now = at(9, 0);
+    check(limitLine("claude", at(15, 15), now).replace(/\s/g, " ") === "Claude Code's usage limit is reached. It resets at 3:15 PM." && /^Codex's usage limit is reached\. It resets (Sun|Mon|Tue|Wed|Thu|Fri|Sat) 3:15\sPM\.$/.test(limitLine("codex", at(15, 15, 2), now)), "a usage limit: whose, and when it resets, with its day unless that is today", [limitLine("claude", at(15, 15), now), limitLine("codex", at(15, 15, 2), now)]);
+    const l = newThread("t-l", "T"); let ls = 0; const le = (x) => apply(l, { seq: ++ls, turn_id: "l", ...x }, 1000);
+    le({ type: "turn_started" }); le({ type: "turn_error", code: "claude", message: "raw <words>", until: at(23, 59, 1) }); le({ type: "turn_finished", outcome: "error" });
+    const turn = l.entries.find((e) => e.kind === "turn"), drawn = turnNode(l, turn, { ...hooks, next: true, retryable: () => ({ other: true }) }).innerHTML;
+    check(/class="turn-error" title="raw &lt;words&gt;">Claude Code(&#39;|')s usage limit is reached\./.test(drawn) && /Use another model…</.test(drawn), "…in the page's words, the agent's own in its title, with other models to use", drawn);
+    const w = newThread("t-w", "T"); let ws = 0; const we = (x) => apply(w, { seq: ++ws, turn_id: "w", ...x }, 1000);
+    we({ type: "turn_started" }); we({ type: "turn_error", code: "claude", message: "stub failure", until: "soon" }); we({ type: "turn_finished", outcome: "error" });
+    const plain = turnNode(w, w.entries.find((e) => e.kind === "turn"), { ...hooks, next: true }).innerHTML;
+    check(plain.includes('<div class="turn-error"><span class="sr-only">Error: </span>stub failure</div>'), "any other error: red says so, \"Error: \" only to a screen reader", plain);
+  }
   check(turnNode(th, t, hooks).innerHTML.includes("Error: Your OpenRouter key is out of credit") && errorLine("no_provider", "No provider") === "Error: No provider", "classic: both said as before, after \"Error: \"", turnNode(th, t, hooks).innerHTML);
   // (an open model's "seems stuck" question: its own buttons' words, and what it says once answered)
   const q = newThread("t-q", "T"); let qs = 0; const qe = (x) => apply(q, { seq: ++qs, turn_id: "q", ...x }, 1000);
