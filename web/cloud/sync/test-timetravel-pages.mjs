@@ -5,6 +5,7 @@
 // And: nothing of it is fetched before TimeTravel is shown; a page alone, with no Agents page open, says that the others'
 // versions aren't shown; and after a sign-in as somebody else none of them is shown any more.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium node web/cloud/sync/test-timetravel-pages.mjs     (SHOTS=folder: pictures)
+import "../../workspace/tt-on-suites.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checks, PLACE, rig } from "./my-files-rig.mjs";

@@ -1,4 +1,5 @@
 // The menu of a text file's ⋯ (text-history.ts moreButton): TimeTravel.
+import { everywhereOn } from "../workspace/tt-on";
 import type { MenuLook, TextHistory } from "./text-history";
 
 let open: { b: HTMLButtonElement; close(): void } | null = null;
@@ -13,7 +14,7 @@ export function moreMenu(b: HTMLButtonElement, h: Pick<TextHistory, "shown" | "s
   const key = (e: KeyboardEvent) => { if (e.key === "Escape" || e.key === "Tab") { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); } close(); b.focus(); } };
   menu.setAttribute("role", "menu");
   if (cls.css) menu.style.cssText = cls.css;
-  const it = Object.assign(document.createElement("button"), { type: "button", textContent: "TimeTravel", title: "Every past version of this file: look at one, or go back to it" });
+  const it = Object.assign(document.createElement("button"), { type: "button", textContent: "TimeTravel", title: `Every past version of this file${everywhereOn() ? "" : " edited here (kept in this browser)"}: look at one, or go back to it` });
   it.setAttribute("role", "menuitem"); it.setAttribute("aria-pressed", String(h.shown)); it.dataset.f = "timetravel";
   it.onclick = () => { close(); void h.show(!h.shown); };
   menu.append(it);

@@ -681,7 +681,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
       <button id="ttclose" aria-label="Close TimeTravel" title="Back to the notebook">✕</button>
     </div>
     <div id="ttmarks" aria-hidden="true"></div>
-    <p class="ttnote">The cells as they were, version by version (outputs are not kept). Reverting adds a new version, so it can be undone here too. The marks are the versions where code ran. <label id="ttreprolabel" title="Random numbers (random, numpy, os.urandom) come from a seed kept in the history, so that a session can be recreated exactly; anyone with the history can then reproduce them. Takes effect when the interpreter restarts."><input type="checkbox" id="ttrepro" checked> Reproducible randomness</label></p>
+    <p class="ttnote">The cells as they were, version by version<span id="tthere">, kept in this browser</span> (outputs are not kept). Reverting adds a new version, so it can be undone here too. The marks are the versions where code ran. <label id="ttreprolabel" title="Random numbers (random, numpy, os.urandom) come from a seed kept in the history, so that a session can be recreated exactly; anyone with the history can then reproduce them. Takes effect when the interpreter restarts."><input type="checkbox" id="ttrepro" checked> Reproducible randomness</label></p>
     <div id="ttview"></div>
   </section>
   <div id="printhead"><h1 id="printname"></h1><p id="printinfo"></p></div>
@@ -2314,6 +2314,7 @@ async function ttEverywhere() {
   try {
     const [tt, hist] = await Promise.all([import(new URL("sagebrush-tt.js", location.href).href), loadHistory()]);
     if (ttEl.hidden || ttAll) return;
+    $("#tthere").hidden = tt.everywhereOn();
     ttAll = tt.everywhere({ key: () => nbHistory?.store?.id ?? current.id, kind: "notebook", local: () => nbHistory, doc: hist.docOfRecords, changed: () => { if (!ttEl.hidden) ttRefresh(); } });
     ttRefresh();
   } catch (e) { console.warn("history:", e); }

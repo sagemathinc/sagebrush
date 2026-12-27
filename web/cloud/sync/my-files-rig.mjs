@@ -125,6 +125,8 @@ export async function rig({ account, n = 2, built = false, more = {}, code = [] 
       h, bucket, origins, devices, close,
       async tab(i) {
         const P = await devices[i].tab();
+        // (web/workspace/tt-on.ts)
+        if (globalThis.sbHistories) await P.send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.sbHistories = true" });
         if (!built) { await open(P, origins[i].origin + "/"); return P; }
         await P.send("Page.navigate", { url: origins[i].origin + "/agents/?ui=next&chat&speed=20" });
         await P.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);

@@ -5,6 +5,7 @@
 //   (build web/dist first: SAGEBRUSH_AGENTS=1 bun web/build.ts)
 //   CHROME=google-chrome bun web/agents/test-agents-host-timetravel.mjs        (SHOTS=folder: pictures)
 import "../own-home.mjs";
+import "../workspace/tt-on-suites.mjs";
 import { existsSync, readdirSync } from "node:fs";
 import { hostAgain, ok, openPage, sleep, suite } from "./notebook-behind-rig.mjs";
 import { HOST, on, proj, put, store } from "./host-timetravel-rig.mjs";
