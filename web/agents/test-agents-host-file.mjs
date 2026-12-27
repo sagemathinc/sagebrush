@@ -107,7 +107,7 @@ try {
   const menuOf = async (id) => { await ev(`(document.querySelector(".tmenu")?.remove(), document.querySelector('#threads .thread[data-thread="${id}"]').parentElement.querySelector(".thread-more").click(), true)`); return ev(`[...document.querySelectorAll(".tmenu button")].map((b) => b.textContent)`); };
   const showChat = async (id) => { await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`); await until(`document.querySelector('#threads .thread.on')?.dataset.thread === "${id}"`, 8000); };
   const give = async (path) => { const { root } = await send("DOM.getDocument", { depth: 0 }), { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: `${dlg} input[type=file]` }); await send("DOM.setFileInputFiles", { files: [path], nodeId }); };
-  const landed = async () => { for (let i = 0; i < 200; i++) { const f = readdirSync(down).filter((x) => x.endsWith(".sbagent")); if (f.length) return join(down, f[0]); await sleep(50); } return null; };
+  const landed = async () => { for (let i = 0; i < 200; i++) { const f = readdirSync(down).filter((x) => x.endsWith(".sbagent.zip")); if (f.length) return join(down, f[0]); await sleep(50); } return null; };
   const unzip = async (f) => { const z = open(new Uint8Array(readFileSync(f)), { accept: () => true, caps: { entries: 100, perEntry: () => 1e7, total: 1e8 } }), o = {}; for (const e of z.entries) o[e.name] = Buffer.from(await z.read(e.name)); return o; };
   const incoming = () => { const d = join(home, ".sagebrush-host", "incoming"); return existsSync(d) ? readdirSync(d).filter((f) => /^(up|out)-/.test(f)) : []; };
   const nothingLeft = async () => { for (let i = 0; i < 100 && incoming().length; i++) await sleep(50); return incoming().length === 0; };
@@ -123,10 +123,10 @@ try {
   await shot("1-dialog");
   await press("Export"); await until(`/Downloaded /.test(${D})`);
   const mine = await landed(), z = mine && await unzip(mine);
-  ok("AF-export-me", mine?.endsWith("Numbat-support.sbagent") && /ONLY IN ITS CONTEXT/.test(z["context/claude.jsonl"]) && /made\.txt/.test(z["log.jsonl"]) && z["files/map.png"]?.equals(PNG), "for oneself: a file named after the chat lands in Downloads, with all of it", [mine, z && Object.keys(z)]);
+  ok("AF-export-me", mine?.endsWith("Numbat-support.sbagent.zip") && /ONLY IN ITS CONTEXT/.test(z["context/claude.jsonl"]) && /made\.txt/.test(z["log.jsonl"]) && z["files/map.png"]?.equals(PNG), "for oneself: a file named after the chat lands in Downloads, with all of it", [mine, z && Object.keys(z)]);
   ok("AF-export-said", /3 messages, 1 file\./.test(await ev(D)) && /Whoever has the file can read all of it/.test(await ev(D)) && /What's not in it/.test(await ev(D)) && await nothingLeft(), "what's in it is said, and the host keeps none of it", [await ev(D), incoming()]);
   await shot("2-done");
-  await press("Close"); rmSync(join(home, "mine.sbagent"), { force: true }); writeFileSync(join(home, "mine.sbagent"), readFileSync(mine)); rmSync(mine);
+  await press("Close"); rmSync(join(home, "mine.sbagent.zip"), { force: true }); writeFileSync(join(home, "mine.sbagent.zip"), readFileSync(mine)); rmSync(mine);
   await menuOf(A); await press("Export…", ".tmenu"); await until(`!!document.querySelector("${dlg}")`); await tick("For someone else");
   ok("AF-export-knows", JSON.stringify(await on("Also what the agent knows")) === "[false,false]", "for someone else, what the agent knows only if it's ticked");
   await press("Export"); await until(`/Downloaded /.test(${D})`);
@@ -171,7 +171,7 @@ try {
   ok("AF-again", /It's here already: @helpdesk-2, since .*This makes one more/.test(await ev(D)), "one that's here already: said before anything", await ev(D));
   await shot("6-again");
   await press("Cancel"); ok("AF-cancel", await nothingLeft() && titled("CoCalc support").length === 1, "cancelled: nothing is taken in, nothing stays", incoming());
-  await hostPage(); await give(join(home, "mine.sbagent")); await until(`/I made it/.test(${D})`); await tick("Go on as if it were mine"); await tick("I made it");
+  await hostPage(); await give(join(home, "mine.sbagent.zip")); await until(`/I made it/.test(${D})`); await tick("Go on as if it were mine"); await tick("I made it");
   ok("AF-mine-ticks", JSON.stringify([await on("Go on as if it were mine"), await on("The old agent is stopped")]) === "[[false,true],[false,false]]", "the person's own: the other's choices are off");
   await press("Import"); await until(`!document.querySelector("${dlg}")`);
   const M = titled("Numbat support").find((c) => c.id !== A), mm = M && H.chats.get(M.id).meta;

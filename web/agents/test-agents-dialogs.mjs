@@ -79,7 +79,7 @@ try {
   await sleep(1500);
 
   const row = $(`#threads .thread[data-thread="${HC}"]`), ACC = ".sbacct-btn", WHO = "#who";
-  await check("DG-new", "＋ New chat", [[$("#new")]], "#new", { words: 27 });
+  await check("DG-new", "＋ New chat", [[$("#new")]], "#new", { words: 40 });
   await check("DG-hosts", "Your hosts", [[$("#sb-hosts-btn")]], "#sb-hosts-btn");
   await check("DG-hosts-new", "Add a host…, from ＋ New chat", [[$("#new")], [item(".new-menu", "/Add a host/")]], "#new");
   await check("DG-chat-menu", "a chat's menu", [[row, "right"]], ".thread");

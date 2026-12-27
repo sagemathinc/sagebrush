@@ -1726,7 +1726,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
   // (what other agents will write to: there from the start, and the person's to change here. Left as it is, it's taken from
   //  the chat's first message, by its host)
   const stands = suggested(), name = el("input", { type: "text", maxLength: 41, value: stands, spellcheck: false, autocapitalize: "off" }), named = () => { const n = name.value.trim().replace(/^@/, "").toLowerCase(); return n && n !== stands ? n : undefined; };
-  if (live.size) menu.append(el("label", { className: "new-name" }, el("span", { textContent: "Name for messages" }), name, el("small", { textContent: "Your other agents write to it by this. If you leave it, its first message names it." })));
+  if (live.size) menu.append(el("label", { className: "new-name" }, el("span", { textContent: "Name for messages" }), name, el("small", { textContent: "If you leave it, its first message names it." })));
   // (those that can be used first; how each is changes in its place while the list is open, and none moves)
   const host = (l: Live) => {
     const b = item(`On ${l.record.name}`, "…", () => void create(l.record.id, project, named())), sub = b.lastElementChild!;
