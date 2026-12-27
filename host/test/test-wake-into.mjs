@@ -15,6 +15,8 @@ import { startHost } from "../src/main.ts";
 import { WakeBudget } from "../src/watches/budget.ts";
 import { openSensors } from "../src/sensors/sensors.ts";
 import { openWatches } from "../src/watches/watches.ts";
+import { ENDS, ENDS_HEAD } from "../src/messages/ends.ts";
+import { TurnEnds } from "../src/chats/turnends.ts";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done, part } = check("wake-into");
@@ -103,6 +105,32 @@ await part("what became of a job", async () => {
   t += 3_600_000; ends(4); await tick();
   ok(got.length === 5 && got[4].how === "turn" && /exit 4/.test(got[4].text), "no turn running: one of its own", got.slice(4));
   w.stop();
+});
+
+await part("how other agents' turns ended", async () => {
+  let t = Date.parse("2026-12-27T00:00:00Z"), runs = true; const got = [], fate = new Map();
+  const w = openWatches({ dir: join(home, "we"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, every,
+    deliver: (chat, id, text, fresh, notices) => { if (runs) return "busy"; got.push({ how: "turn", id, text, notices }); fate.set(id, true); return true; },
+    takes: () => runs, into: (chat, id, text, notices) => { got.push({ how: "into", id, text, notices }); fate.set(id, null); return true; }, had: (chat, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
+  const tick = async () => { w.tick(); await nap(50); w.tick(); }, end = (n) => w.wakeSaved("c1", `[turn ended] @a${n}: stopped`, `${ENDS}${n}`);
+  w.wakeSaved("c1", "a prompt's words", "s1"); end(1); await tick();
+  ok(got.length === 1 && got[0].how === "into" && got[0].notices === true && got[0].text === `${ENDS_HEAD}\n[turn ended] @a1: stopped`, "into its running turn, past a prompt that waits for a turn of its own, and known as only that", got);
+  end(2); end(3); await tick();
+  ok(got.length === 1, "…the next wait till that one was read", got.slice(1));
+  fate.set(got[0].id, "unread"); await tick();
+  ok(got.length === 1 && w.held()[0]?.n === 4, "…and none goes past one that comes again in a turn of its own", { got: got.slice(1), held: w.held() });
+  runs = false; await tick();
+  ok(got[1]?.text.includes("\n[turn ended; this may have reached you already] @a1: stopped\n") && got[1].text.split(MAYBE).length === 2, "that one says that it may have come already", got.slice(1));
+  ok(got.length === 2 && got[1].how === "turn" && !got[1].notices && ["@a1", "words", "@a2", "@a3"].every((x, i, l) => got[1].text.indexOf(x) > (i ? got[1].text.indexOf(l[i - 1]) : 0)), "…all of them there, in their order", got.slice(1));
+  w.stop();
+});
+await part("a turn begun by such news, given something else since", async () => {
+  const state = (events) => { const e = new TurnEnds(); for (const [method, params] of events) e.apply({ t: 1, seq: 1, method, params }); return e; };
+  const turn = { turn_id: "t1" }, begun = [["chat.message", { id: "n1", author: "host", notices: true, text: "x" }], ["turn.event", { ...turn, messages: ["n1"], event: { type: "turn_started" } }]];
+  const into = (id, more) => [["chat.message", { id, text: "y", steer: true, ...more }], ["chat.receipt", { ...turn, id, state: "dispatching" }], ["chat.receipt", { ...turn, id, state: "delivered" }]];
+  const works = (...l) => state([...begun, ...l.flat(1)]).works;
+  ok(!works([]) && !works(into("n2", { author: "host", notices: true })), "it works on nothing yet, nor with more such news");
+  ok(works(into("w1", { author: "host" })) && works(into("m1", { author: "agent" })), "what a watch saw, or another agent's message: it works on that, so its end is told and it goes on by itself as any turn");
 });
 
 await part("a sensor, and a paid model's reminders", async () => {

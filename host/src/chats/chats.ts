@@ -1548,7 +1548,7 @@ export class Chats {
   /** What a conversation's own watch saw, into the turn its agent runs now: logged as the host's message, recorded as on
    *  its way (synced) before the agent is given it, so it never goes twice. "busy": the turn doesn't take it now, and it
    *  isn't in the conversation. What became of it: had(). Throws if it can't be taken now. */
-  wakeInto(chat: string, m: { id: string; text: string }): boolean | "busy" {
+  wakeInto(chat: string, m: { id: string; text: string; /** as in wake */ notices?: boolean }): boolean | "busy" {
     const l = this.logs.get(chat), t = this.running.get(chat);
     if (!l || !t || !this.takesWake(chat)) return "busy";
     const seen = this.seenIds(l);
@@ -1556,7 +1556,7 @@ export class Chats {
     const owing = this.payOwed(l);
     if (owing) throw new Error(`the wake wasn't taken: the conversation's log can't be written (${owing.message})`);
     const text = m.text.slice(0, MAX_MESSAGE), given = text + dismissedNote(this.questions.get(chat)!.toTell([m.id]));
-    l.append("chat.message", { id: m.id, author: "host", text, steer: true }, true);
+    l.append("chat.message", { id: m.id, author: "host", text, steer: true, ...(m.notices ? { notices: true } : {}) }, true);
     seen.add(m.id);
     this.accept(l, { id: m.id, state: "dispatching", turn_id: t.id, ...this.marking.get(chat)?.(given) });
     const mine = this.woken.get(chat) ?? new Set<string>();

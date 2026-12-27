@@ -79,6 +79,8 @@ export class TurnEnds {
       else if ((p.state === "started" || p.state === "delivered" || p.state === "read") && !this.kinds.get(id)?.goes) this.work.get(p.turn_id as string)?.given.add(id);
       // (into the turn that runs, several in one line: its agent may have them from now on)
       if (p.state === "dispatching" && typeof p.turn_id === "string") for (const x of Array.isArray(p.ids) ? p.ids : [id]) { const m = this.messages.get(x); if (m) m.turn ??= p.turn_id; }
+      // (a turn begun by the host's word on others' turns, and given something else since: it works on that)
+      if (this.now?.notices && p.turn_id === this.now.turn && (p.state === "delivered" || p.state === "read") && !this.kinds.get(id)?.notices) this.now.notices = false;
       const m = this.messages.get(id);
       if (!m) return false;
       if (p.state === "dropped") { m.dropped = { ...(typeof p.reason === "string" ? { why: p.reason } : {}) }; return true; }

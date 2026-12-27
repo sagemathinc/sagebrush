@@ -145,7 +145,7 @@ yet: several can be on their way at a time, and after a restart the agent's own 
 permission. What still waits as the turn ends begins the next. A turn that ends before its agent is known to have read one
 marks it `unread` and gives it to the next, which says that it may have come already. The person's Stop drops what waits, and
 what was on its way unless the agent's record shows that it had it. It's the same for one from another host, or from an
-agent outside.
+agent outside. This host's own word on how another agent's turn ended goes into the running turn the same way.
 
 **Isolation:** agents run as the person's own user, so any of them can end every other agent's program, and the host
 itself (one careless `pkill` is enough). Only an isolation profile (agents as separate users, in containers, or in
