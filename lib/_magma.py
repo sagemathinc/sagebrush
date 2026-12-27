@@ -7656,6 +7656,13 @@ def _sdiff(a, b, pos=None):
     return _set_order(_over(r, "sdiff", a, b, A, w, pos))
 
 
+def _apart_as_polynomials(a, b):
+    """Whether a and b are polynomials in one variable, over the integers, the rationals or finite fields, of two rings."""
+    if not all(isinstance(x, _MFFPoly) or _zq_poly(x) for x in (a, b)):
+        return False
+    return (a.R if isinstance(a, _MFFPoly) else a._ring._base) is not (b.R if isinstance(b, _MFFPoly) else b._ring._base)
+
+
 def _opassign(f, a, b, pos, name):
     """x div:= y and the other keyword assignments (src/magma.ts): f's value,
     and an error of f's named after the assignment, at it, as Magma 2.18-5
@@ -7664,6 +7671,9 @@ def _opassign(f, a, b, pos, name):
     try:
         if f is _cat:
             return _cat(a, b, pos, replacing=True)
+        if name in ("div:=", "mod:=") and _apart_as_polynomials(a, b):
+            # (f div g goes to a ring that holds both; the assignment doesn't change f's ring)
+            raise MagmaError("Arguments are not compatible\nArgument types given: %s ~, %s" % (_ext_type(a), _ext_type(b)), "'%s'" % name, True, pos)
         return f(a, b, pos)
     except MagmaError as e:
         if e.where == "'%s'" % name[:-2]:
