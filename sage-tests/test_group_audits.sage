@@ -35,7 +35,7 @@ show("points of a set",
      lambda: [P(L, domain={1,8}) for L in ([(1,8)], ["(1,8)"], [[(8,1)]], [])],
      lambda: [list(P([(1,8)], domain=D).domain()) for D in ({1,8}, {1,2,8}, {1,8,16}, {1,9,8}, {1,2,3,4,8,16})],
      lambda: P([[1,2,8]], domain=[8,1,2]), lambda: P([[2,1,8]], domain=[8,1,2]),
-     lambda: P([[1,2,3]], domain={1,2,3}), lambda: P([[2,3,1]], domain={3,2,1}))
+     lambda: P([[1,2,3]], domain={1,2,3}), lambda: P([[2,3,1]], domain={1,2,3}))
 
 show("points 1/2 and 0.5",
      lambda: len({1/2, 0.5}),
@@ -65,7 +65,7 @@ one = lambda G: G.conjugacy_class(G.one())
 J = SL(2,3); j = J(matrix(GF(3), 2, [1,1,0,1]))
 show("matrix classes",
      lambda: sorted(len(list(c)) for c in C), lambda: sorted(len(c.list()) for c in C), lambda: sorted(entries(c.list()) for c in C),
-     lambda: [set(c) == set(c.list()) == set(c.set()) for c in C], lambda: [all(g in c for g in c) for c in C],
+     lambda: [set(c) == set(c.list()) == set(c.set()) for c in C], lambda: sorted(c.set().cardinality() for c in C), lambda: [all(g in c for g in c) for c in C],
      lambda: [c.representative() in c.list() for c in C], lambda: [(c.is_real(), c.is_rational()) for c in C],
      lambda: sorted(len(c.list()) for c in J.conjugacy_classes()), lambda: entries(J.conjugacy_class(j).list()),
      lambda: entries(J.conjugacy_class(j)) == entries(J.conjugacy_class(j).set()), lambda: j^-1 in J.conjugacy_class(j).list(),
@@ -108,9 +108,11 @@ show("elements in groups of other kinds",
 show("subgroups from collections",
      lambda: [A.subgroup(K).order() for K in (Set([a]), {a:1}, Family([a^2]), iter([a]))], lambda: A.subgroup([c]), lambda: A.subgroup(None))
 
-# image lists on a set whose order is increasing in every table; texts of images; vectors in matrix classes
+# image lists on sets that the command line lists as Python does; texts of images; vectors in matrix classes
 show("image lists on sets",
-     lambda: [P([[2,3,1]], domain=D).order() for D in ({1,2,3}, {3,1,2}, frozenset([2,3,1]), set(range(1,4)))],
+     lambda: [P([[2,3,1]], domain=D).order() for D in ({1,2,3}, frozenset([1,2,3]), set(range(1,4)), {8,1,2} & {1,2,3} | {3})],
+     lambda: [P([L], domain={8,1,2}).order() for L in ([8,1,2], [1,8,2], [1,2,8])], lambda: [P([[1,8]], domain={8,1}).order(), P([[8,1]], domain={8,1}).order()],
+     lambda: [P([list(D)], domain=D).order() for D in ({8,1,2}, frozenset({8,1,2}), {17,2,3}, {32,1,2,3,4}, {1,2,3,4} | {4,5,6})],
      lambda: [P([L], domain={3,5,7}).order() for L in ([3,5,7], [5,3,7], [5,7,3])], lambda: P([[2,3,0,1]], domain={0,1,2,3}).order(),
      lambda: P([[2,3,1,4,5,6,7,8,9,10,11,12]], domain=set([1..12])).order(), lambda: P([[8]], domain={8}).order(),
      lambda: [2,3,1] in P([(1,2)], domain={1,2,3}), lambda: P([(1,8)], domain=[1,8])([8,1]))

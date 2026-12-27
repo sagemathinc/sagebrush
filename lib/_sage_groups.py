@@ -1837,7 +1837,8 @@ class _MatrixClass:
         return [*self]
 
     def set(self):
-        return {*self}
+        from sage_all import Set
+        return Set(self.list())
 
     def an_element(self):
         return self._rep
