@@ -1242,6 +1242,8 @@ def _beside(y, x):
         x = _plain(x)
         if not (_num(x) or _is_ff(x)):
             raise _Absent if isinstance(y, _smat.Matrix) else _NoUniverse
+    if isinstance(x, (MTuple, MSet)) and (_is_scalar(y) or isinstance(y, MReal)):
+        raise _NoUniverse  # (no ring of numbers or functions has tuples or sets in it)
     unknown = MagmaError("membership of this value among rational functions is not supported yet", "'in'", True)
     matrices = isinstance(x, _smat.Matrix), isinstance(y, _smat.Matrix)
     if _num(y) or isinstance(y, MReal):
