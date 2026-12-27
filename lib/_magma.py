@@ -1856,6 +1856,8 @@ def _into_universe(items, universe, kind, pos=None):
     field; a finite field's elements into the integers (those of the prime
     field) or the rationals (none), as Magma does (CORR-A6D-1).  Other
     universes keep their items as before."""
+    if isinstance(universe, _ECurveQ):
+        universe = _points_of(universe)
     if _MMPoly and not isinstance(universe, _MMRing) and any(isinstance(x, (_MMPoly, _MMRing, _MMIdeal)) for x in items):
         raise MagmaError("multivariate values in this universe are not supported yet", _UNIVERSE_FAIL[kind])
     if isinstance(universe, _MResRing) or (universe is None and any(isinstance(x, _MResElt) for x in items)):
@@ -2382,6 +2384,13 @@ def _perm_items(items, kind, made, pos=None):
                 raise MagmaError("Cannot coerce argument %d into the universe" % (next(k for k, x in enumerate(items) if x is Q) + 1), "{ ... }", True, pos)
             raise MagmaError("No valid universe containing all elements", "[ ... ]" if kind == "seq" else "{ ... }", True, pos)
         return items, P._magma_parent()
+    if items and isinstance(items[0], _ECPointQ):
+        E = items[0].curve()
+        if any(x is not _UNDEF and not isinstance(x, _ECPointQ) for x in items):
+            raise MagmaError("No valid universe containing all elements", "[ ... ]" if kind == "seq" else "{ ... }", True, pos)
+        if any(x is not _UNDEF and x.curve() != E for x in items):
+            raise MagmaError("points of different curves in one sequence or set are not supported yet", "[ ... ]" if kind == "seq" else "{ ... }", True, pos)
+        return items, _points_of(E)
     if not any(isinstance(x, _MPerm) for x in items):
         return items, None
     return _groups().collected(items, kind, type(made) is _PermComp, pos)
@@ -3410,6 +3419,8 @@ def _coerce_struct(x, u):
     if isinstance(u, _MFinField):
         y = _ff_into(u, x)
         return _NOCOERCE if y is None else y
+    if isinstance(u, _ECurveQ):
+        u = _points_of(u)
     if hasattr(u, "_map_element"):
         y = u._map_element(x)
         return _NOCOERCE if y is None else y
@@ -4460,6 +4471,8 @@ def _map_takes(x, space):
     rule on the rationals is given 1 as a rational), in a set or sequence as its element there."""
     if isinstance(space, (MSet, MSeq, MRange)):
         return _member_of(space, x)
+    if isinstance(space, _ECurveQ):
+        space = _points_of(space)
     if hasattr(space, "_map_element"):
         y = space._map_element(x)
         return _NOCOERCE if y is None else y
@@ -5053,8 +5066,8 @@ def _arith(op, args, pos):
         if getattr(type(a), "_lazy_magma_type", None) == "PtEll" and type(a) is type(b) and a.E != b.E and o in ("+", "-"):
             t = "Pt" if a.E.F is b.E.F else "PtEll"  # (as Magma names them)
             raise MagmaError("Arguments are not compatible\nArgument types given: %s[FldFin], %s[FldFin]" % (t, t), "'%s'" % o, True, pos)
-        if _POINTS and o in ("/", "^", "div", "mod") and any(isinstance(x, _POINTS) for x in args):
-            if o == "/" and isinstance(a, _POINTS) and _int(b):
+        if o in ("/", "^", "div", "mod") and any(isinstance(x, _POINTS) or isinstance(x, _ECPointQ) for x in args):
+            if o == "/" and not _int(a) and _int(b):
                 raise MagmaError("dividing a point by an integer is not supported yet", "'/'", True, pos)
             raise _bad_types(op, args, pos)
     for a in args:
@@ -6443,6 +6456,8 @@ def _order(a, b, op, pos):
     orders Magma has on polynomials and matrices are not modelled: refused."""
     if _MADE and (isinstance(a, _MADE) or isinstance(b, _MADE)):
         return _made().order(a, b, op, pos)
+    if isinstance(a, _ECPointQ) and isinstance(b, _ECPointQ):
+        raise MagmaError("No comparison algorithm exists for given objects", "'%s'" % op, True, pos)
     if any(isinstance(x, (_MFFPoly, _MFFPolyRing, _MCoeffPoly, _MCoeffPolyRing, _MMPoly, _MMRing, _MMIdeal) + _FFLINALL) for x in (a, b)):
         raise MagmaError("ordering of polynomials and matrices is not supported yet", "'%s'" % op, True, pos)
     if _is_ff(a) and _is_ff(b) and _ff_unrelated(_ffwrap(a.parent()), _ffwrap(b.parent())):
@@ -6677,6 +6692,8 @@ def _in(x, s, pos=None, op="in"):
         x = _cyc_value(x)  # (a cycle written in a group's context is that permutation: (1, 2) in G; in [(1, 2)] it stays a cycle)
     if isinstance(s, (_MCoeffPoly, _MMPoly, _MMIdeal)):
         raise MagmaError("membership in a polynomial is not supported yet", "'in'", True, pos)
+    if isinstance(s, _ECurveQ):
+        s = _points_of(s)
     if hasattr(s, "_magma_contains"):
         try:
             return s._magma_contains(x)
@@ -7458,6 +7475,8 @@ def _cmpeq_in(x, s):
 def _card(s, pos=None):
     if hasattr(s, "_magma_card"):
         return s._magma_card()
+    if isinstance(s, _ECurveQ):
+        raise MagmaError("Algorithm does not work for this ring", "'#'", True, pos)
     if isinstance(s, (bool, int, _Fraction, _sp.Polynomial)) or not hasattr(s, "__len__"):
         # (# of a number: ##S counts #S, an integer; Magma's error at that #, never Python's)
         raise _bad_types("#", (s,), pos)
@@ -8099,6 +8118,12 @@ def _scalar_into_zq(R, x, pos):
     return x
 
 
+def _points_of(E):
+    """The set of points of a curve over the rationals."""
+    import _magma_curves
+    return _magma_curves.MPointSetQ(E)
+
+
 def _coerce(R, x, pos=None):
     try:
         if isinstance(R, _MFFMatSpace) and not R.algebra and isinstance(x, (MSeq, MRange)):
@@ -8111,6 +8136,8 @@ def _coerce(R, x, pos=None):
             x = _made().representative(R, x, pos)
         if hasattr(R, "_magma_coerce"):
             return R._magma_coerce(x)
+        if isinstance(R, _ECurveQ):
+            return _points_of(R)._magma_coerce(x)
         if isinstance(R, _sp.PolynomialRing_) and isinstance(x, (MSeq, MRange)):
             # P ! [c0, c1, ...]: each coefficient coerced into the base
             # ring as ! would (Q ! [1, 2] is 1/2)
@@ -9695,6 +9722,8 @@ def Parent(x):
     _not_made("Parent", x, yet=(_MPolyQuotient, _AbGroup, _sfrac.PrincipalIdeal), ok=(_sfrac.QuotientElement, _AbElt))
     if hasattr(x, "_magma_parent"):
         return x._magma_parent()
+    if isinstance(x, _ECPointQ):
+        return _points_of(x.curve())
     if _is_ff(x):
         return _ffwrap(x.parent())
     if isinstance(x, bool):
@@ -13015,6 +13044,8 @@ def _call(*args, **kw):
     if isinstance(f, _IsoNotModelled):
         f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):
+        if isinstance(f, _ECurveQ) and len(args) == 1 and args[0] is _QQ and not kw:
+            return _points_of(f)
         if len(args) == 1 and not kw:
             raise MagmaError("Bad argument types\nArgument types given: %s, %s" % (_ext_type(args[0]), _ext_type(f)), None, True, pos)
         raise MagmaError("Attempting to call something that is not callable", None, True, pos)
@@ -14970,6 +15001,8 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
     if u is None and _POINTS and len(s):
         e = next((y for y in _iter(s) if y is not _UNDEF), None)
         u = e._magma_parent() if isinstance(e, _POINTS) else None
+    if isinstance(u, _ECurveQ):
+        u = _points_of(u)
     if getattr(u, "_collects", False):
         try:
             return u._magma_coerce(x)
