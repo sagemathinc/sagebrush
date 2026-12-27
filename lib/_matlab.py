@@ -12281,7 +12281,7 @@ def num2cell_(x):
     if t is Cell:
         return Cell([Cell([cp(e)], (1, 1)) for e in x.a], x.shape)
     if t is Struct:
-        return Cell([Struct([dict(d)], (1, 1), list(x.fields)) for d in x.a], x.shape)
+        return Cell([Struct([{k: cp(v) for k, v in d.items()}], (1, 1), list(x.fields)) for d in x.a], x.shape)
     a = _arr(x)
     return Cell([(_box1(v, a) if t is not Char else Char(chr(int(v)))) for v in a.reshape(-1)], _dims(x))
 
@@ -13380,7 +13380,7 @@ def clear_functions(names, pv=None, kw=False):
             _clear_globals()
         for q in list(_persistents):
             path, sep, _ = q.rpartition(">")
-            if not _running(path) if sep else w == "all" and not _local_running(q):
+            if not _running(path) if sep else w == "all" and not _local_running(q.split("/")[0]):
                 del _persistents[q]
         if w in ("all", "functions"):
             _path_cache.clear()
