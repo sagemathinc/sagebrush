@@ -360,10 +360,10 @@ print(matrix_plot(M) + point((1, 1), color='red'))
 # the orientation: flip_y (the default) inverts the y axis, row 0 at the top, the picture as stored; flip_y=False,
 # row 0 at the bottom, the picture drawn flipped; and integer ticks
 # constant data (vmin = vmax): the colormap's first color, as matplotlib's Normalize (all white in Greys); vmin
-# above vmax refused, as matplotlib does; and pyplot's imshow (the shared lookup) likewise
+# above vmax refused when it is drawn, as matplotlib does; and pyplot's imshow (the shared lookup) likewise
 print(cells(matrix_plot(matrix(ZZ, 2, 3))), cells(matrix_plot([[5, 5]], cmap='viridis')))
 try:
-    matrix_plot(M, vmin=5, vmax=1)
+    matrix_plot(M, vmin=5, vmax=1)._svg()
 except ValueError as e:
     print(e)
 # a list of colors (a ListedColormap in Sage): the cells have these colors
@@ -406,6 +406,116 @@ for fy in (True, False):
   assert.equal(lines[18], "[[(68, 1, 84, 255), (68, 1, 84, 255)], [(68, 1, 84, 255), (68, 1, 84, 255)]]");
   assert.equal(lines[19], "True True [0.0, 1.0, 2.0, 3.0] [0.0, 1.0, 2.0] False");
   assert.equal(lines[20], "False False [0.0, 1.0, 2.0, 3.0] [0.0, 1.0, 2.0] True");
+});
+
+// rewritten from public sources: matplotlib's colorbar documentation and Sage's manual page on graphics arrays and
+// insets; the layout and the refusals are ours (design/sage-deviations/plotting.md)
+test("matrix_plot colorbars: beside a picture, with an overlay, in an array, two of them; refusals in words", () => {
+  const out = cli("--sage", "-c", `
+from matplotlib.colors import BoundaryNorm, Normalize
+V = [[0, 1, 2]]
+def bars(g):
+    panels, size = g._panels()
+    return [(len(p.primitives[0].bar.fields), [t for _, t in p.marks]) for p, _ in panels[1:]], size
+one, size = bars(matrix_plot(V, colorbar=True, cmap=['red', 'green', 'blue']))
+two, size2 = bars(matrix_plot(V, colorbar=True) + matrix_plot(V, colorbar=True, norm=BoundaryNorm([0, 1, 2], int(2))))
+print(one, len(two), size2[0] > size[0], size[1] >= 300)
+g = matrix_plot(V, colorbar=True)
+ends = lambda g: [(p.primitives[0].bar.scale.lo, p.primitives[0].bar.scale.hi) for p, _ in g._panels()[0][1:]]
+print(bars(g) == bars(g + point((1, 0))), ends(g + point((40, 40))))
+# every place lies on the figure, and no two of them overlap
+def apart(g):
+    boxes = [b for _, b in g._panels()[0]]
+    inside = all(x >= 0 and y >= 0 and x + w <= 1 + 1e-9 and y + h <= 1 + 1e-9 for x, y, w, h in boxes)
+    return inside and all(a[0] + a[2] <= b[0] + 1e-9 or b[0] + b[2] <= a[0] + 1e-9 or a[1] + a[3] <= b[1] + 1e-9 or b[1] + b[3] <= a[1] + 1e-9
+                          for i, a in enumerate(boxes) for b in boxes[:i])
+for o in ({}, {'colorbar_orientation': 'horizontal'}, {'colorbar_options': {'shrink': 0.5, 'extend': 'both', 'label': 'height'}}):
+    h = matrix_plot(V, colorbar=True, **o)
+    print(apart(h), apart(h + h), apart(h + matrix_plot(V, colorbar=True)))
+s = graphics_array([g, g + point((0, 0)), plot(x)])._svg()
+print(s.count('<image'), s.count('class="sb-panel"'))
+s = matrix_plot(V, colorbar=True, colorbar_options={'extend': 'both', 'label': 'height', 'ticks': [0, 2]})._svg()
+print('height' in s, '>1.00<' in s)
+class Falling(Normalize):
+    def __call__(self, v, clip=None):
+        return 1 - Normalize.__call__(self, v, clip)
+for o in ({'norm': 'symlog'}, {'norm': 'logit'}, {'norm': Falling(0, 2), 'colorbar': True}, {'colorbar': True, 'colorbar_options': {'aspect': 5}},
+          {'colorbar': True, 'colorbar_options': {'foo': 5}}, {'norm': 'nonorm'}, {'cmap': 5}, {'cmap': 'nomap'}, {'cmap': ['nocolor']},
+          {'norm': Normalize(0, 1), 'vmin': 0}, {'vmin': 2, 'vmax': 1, 'colorbar': True}):
+    try:
+        matrix_plot(V, **o)._svg()
+        print("drawn", o)
+    except Exception as e:
+        print(type(e).__name__, str(e)[:60])
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[(3, ['0.00', '0.25', '0.50', '0.75', '1.00', '1.25', '1.50', '1.75', '2.00'])] 2 True True",
+    "True [(0.0, 2.0)]",
+    "True True True",
+    "True True True",
+    "True True True",
+    "4 5",
+    "True False",
+    "NotImplementedError matrix_plot does not support norm='symlog': give 'linear', '",
+    "NotImplementedError matrix_plot does not support norm='logit': give 'linear', 'l",
+    "NotImplementedError a colorbar needs a norm that rises from 0 to 1 without a jum",
+    "NotImplementedError colorbar_options=dict(aspect=...) is not supported",
+    "TypeError Colorbar.__init__() got an unexpected keyword argument 'foo'",
+    "ValueError Invalid norm str name; the following values are supported: l",
+    "TypeError cmap must be the name of a colormap, a list of colors or a m",
+    'RuntimeError Color map nomap not known (type "import matplotlib; list(mat',
+    "ValueError unknown color 'nocolor'",
+    "ValueError Passing a Normalize instance simultaneously with vmin/vmax i",
+    "ValueError minvalue must be less than or equal to maxvalue",
+  ]);
+});
+
+test("graphics_array: memory is asked for by its rows as well as its cells; multi_graphics places and draws insets", () => {
+  const out = cli("--sage", "-c", `
+import _capacity
+g = point((0, 0))
+real = _capacity.heap_figure
+def ask(**o):
+    try:
+        return repr(graphics_array([g], **o))
+    except MemoryError as e:
+        return type(e).__name__
+_capacity.heap_figure = lambda: 4 * 4 * 256
+print(ask(nrows=50), ask(ncols=50), ask(nrows=2, ncols=50), ask(nrows=2, ncols=2))
+_capacity.heap_figure = real
+print(ask(nrows=10**15), ask(ncols=10**15))
+import re
+def panels(p):
+    return [[float(v) for v in b.split()] for b in re.findall(r'data-box="([^"]*)"', p._svg())]
+red = circle((0, 0), 1, color='red')
+m = multi_graphics([plot(x, (x, 0, 1)), (red, (0.2, 0.55, 0.3, 0.3))])
+a, b = panels(m)
+print(a, b)
+s = m._svg()
+print(s.count('fill="white"'), multi_graphics([plot(x), (circle((0, 0), 1, transparent=True), (0.2, 0.5, 0.3, 0.3))])._svg().count('fill="white"'))
+k = panels(graphics_array([plot(x), plot(x^2)]).inset(red))
+print(len(k), k[2][0] > k[1][0])
+print(len(panels(graphics_array([g, g, g], ncols=2))), len(panels(graphics_array([matrix_plot([[0, 1]], colorbar=True), g]))))
+for f in (lambda: graphics_array([g, 1]), lambda: graphics_array([g, g]).__setitem__(slice(0, 1), [1]), lambda: graphics_array([g]).__setitem__(0, 1), lambda: multi_graphics([g]).append(1), lambda: graphics_array([g]).save('a.png', foo=1)):
+    try:
+        f()
+    except TypeError as e:
+        print(e)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "SagebrushMemoryError SagebrushMemoryError SagebrushMemoryError Graphics Array of size 2 x 2",
+    "SagebrushMemoryError SagebrushMemoryError",
+    // (0.125, 0.11, 0.775, 0.77) and (0.2, 0.55, 0.3, 0.3) of a canvas of 640 by 480, the circle's box square in the middle of its own
+    "[80.0, 57.6, 496.0, 369.6] [152.0, 72.0, 144.0, 144.0]",
+    "1 0",
+    "3 True",
+    "3 3",
+    "every element of array must be a Graphics object",
+    "every element of array must be a Graphics object",
+    "every element of array must be a Graphics object",
+    "a Graphics object is expected, not 1",
+    "Graphics.matplotlib() got an unexpected keyword argument 'foo'",
+  ]);
 });
 
 test("a framed plot with axes=False keeps its tick labels, as Sage draws it", () => {

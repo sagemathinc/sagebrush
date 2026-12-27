@@ -15,12 +15,28 @@ __all__ = ["Graphics", "plot", "parametric_plot", "polar_plot", "list_plot", "li
            "point", "points", "point2d", "text", "polygon", "polygon2d", "circle", "disk",
            "ellipse", "arc", "histogram", "scatter_plot", "plot_step_function",
            "list_plot_loglog", "list_plot_semilogx", "list_plot_semilogy", "plot_loglog", "plot_semilogx", "plot_semilogy",
-           "arrow", "arrow2d", "bar_chart", "show", "graphics_array", "animate", "Animation"]
+           "arrow", "arrow2d", "bar_chart", "show", "graphics_array", "multi_graphics", "animate", "Animation"]
 
 # Options of a whole picture (the rest belong to its primitives).
 GRAPHICS_OPTIONS = {"title", "axes_labels", "xmin", "xmax", "ymin", "ymax", "aspect_ratio",
                     "gridlines", "frame", "axes", "legend_loc", "figsize", "scale", "base", "ticks",
                     "tick_formatter", "fontsize", "show_legend", "dpi", "transparent", "fit_aspect"}
+
+# rewritten from public sources: Sage 10.10's printed answers (which options a curve, show() and save() take).
+_SHOW_OPTIONS = GRAPHICS_OPTIONS | {"axes_labels_size", "axes_pad", "fig_tight", "flip_x", "flip_y", "gridlinesstyle",
+                                    "hgridlinesstyle", "legend_options", "ticks_integer", "title_pos", "typeset",
+                                    "vgridlinesstyle"}
+_CURVE_OPTIONS = {"adaptive_recursion", "adaptive_tolerance", "alpha", "color", "detect_poles", "exclude", "fill",
+                  "fillalpha", "fillcolor", "hue", "imaginary_tolerance", "label", "legend_color", "legend_label",
+                  "linestyle", "linewidth", "marker", "markeredgecolor", "markeredgewidth", "markerfacecolor",
+                  "markersize", "plot_points", "randomize", "rgbcolor", "thickness", "zorder"}
+
+
+def _check_show_options(options):
+    """Refuse a misspelt option of show() and save() in Sage's words."""
+    for name in options:
+        if name not in _SHOW_OPTIONS and name != "stylesheet" and not name.startswith("legend_"):
+            raise TypeError("Graphics.matplotlib() got an unexpected keyword argument %r" % (name,))
 
 
 def _split(options):
@@ -418,32 +434,40 @@ class Graphics(_InlineFigure):
                     p.update(xmin=xa, xmax=xb, ymin=ya, ymax=yb, fit_aspect=True)
                     if o.get("figsize") is None:
                         o["figsize"] = _aspect_figsize((xb - xa) / ((yb - ya) * float(ar)))
-        fs = o.get("figsize", (6.4, 4.8))
-        if isinstance(fs, (int, float)):
+        if o.get("fontsize") is not None:
+            size = float(o["fontsize"]) / 10
+            p.update(tick_size=10.5 * size, label_size=12 * size)
+        fs = o.get("figsize")
+        if fs is None:
+            fs = (6.4, 4.8)
+        elif isinstance(fs, (int, float)):
             fs = (fs, fs * 0.75)
         return Panel(self._primitives, **p), (float(fs[0]) * 100, float(fs[1]) * 100)
 
+    def _panels(self, room=None, **options):
+        """The axes and the colorbars, [(panel, (x, y, w, h)), ...] in
+        fractions of the figure, and the figure's size in pixels.  With room,
+        a size in pixels, they are laid out inside a cell of that size."""
+        panel, size = self._panel(**options)
+        size = room or size
+        places = [(0, 0, 1, 1)]
+        bars = [bar for q in self._primitives if hasattr(q, "colorbar") for bar in q.colorbar()]
+        if bars:
+            from sage_plot_fields import _bar_layout
+            sized = options["figsize"] if "figsize" in options else self._options.get("figsize")
+            for bar in bars:
+                bar.options.update((k, panel.options[k]) for k in ("tick_size", "label_size") if k in panel.options)
+            places, size = _bar_layout(bars, size, room is None and sized is None)
+        if panel.options.get("yinvert") and panel.options.get("frame"):
+            # (a matrix picture's column numbers stand above it)
+            panel.options.update(xaxis_side="top", xtick_labels_top=True)
+            _, _, w, h = places[0]
+            panel.options["margins_at_least"] = panel.margins(0, 0, w * size[0], h * size[1])
+        return list(zip([panel] + bars, places)), size
+
     def _svg(self, **options):
-        panel, (w, h) = self._panel(**options)
-        cb = next((q._colorbar for q in self._primitives if getattr(q, "_colorbar", None)), None)
-        if cb is not None:
-            # (matrix_plot's colorbar=True: the colormap from vmin to vmax in
-            # its own axes at the right, as pyplot's colorbar places it)
-            from sage_plot_fields import _matrix_rgba, _numpy
-            from _graphics import Image, image_rgba, png_url
-            cmap, lo, hi = cb
-            if not hi > lo:
-                lo, hi = lo - 0.5, hi + 0.5
-            np = _numpy()
-            if np is None:
-                step = (lo - hi) / 255
-                px = _matrix_rgba([[hi + i * step] for i in range(255)] + [[lo]], cmap, lo, hi)
-            else:
-                px = image_rgba(np.linspace(hi, lo, 256).reshape(256, 1), cmap, lo, hi)
-            bar = Panel([Image(png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what="colorbar")],
-                        xmin=0.0, xmax=1.0, ymin=lo, ymax=hi, margins=0, xticks=[], yaxis_side="right", frame=True)
-            return render_svg([(panel, (0, 0, 0.82, 1)), (bar, (0.85, 0.05, 0.04, 0.9))], w, h)
-        return render_svg([(panel, (0, 0, 1, 1))], w, h)
+        panels, (w, h) = self._panels(**options)
+        return render_svg(panels, w, h)
 
     def _sagebrush_svg_(self):
         return self._svg()
@@ -487,6 +511,7 @@ class Graphics(_InlineFigure):
             ....:     print(type(e).__name__)
             SagebrushMemoryError
         """
+        _check_show_options(options)
         g = self
         if options:
             g = self + Graphics()
@@ -517,6 +542,7 @@ class Graphics(_InlineFigure):
             ...
             NotImplementedError: saving a picture as 'report.sobj' (Sage's .sobj files) is not available in Sagebrush: give the file name an extension, such as .svg
         """
+        _check_show_options(options)
         dpi = options.pop("dpi", self._options.get("dpi"))
         transparent = options.pop("transparent", self._options.get("transparent", False))
         filename, ext = _save_name(filename)
@@ -525,8 +551,10 @@ class Graphics(_InlineFigure):
         elif ext == "png":
             # (the size and dpi checked before the picture is drawn at them)
             import _png
-            fs = options.get("figsize", self._options.get("figsize", (6.4, 4.8)))
-            if isinstance(fs, (int, float)):
+            fs = options.get("figsize", self._options.get("figsize"))
+            if fs is None:
+                fs = (6.4, 4.8)
+            elif isinstance(fs, (int, float)):
                 fs = (fs, fs * 0.75)
             _png.check_size(fs[0], fs[1], 100 if dpi is None else dpi)
         save_figure(_svg_for(ext, lambda: self._svg(**options)), filename, dpi, transparent)
@@ -540,6 +568,22 @@ class Graphics(_InlineFigure):
             True
         """
         return self
+
+    def inset(self, graphics, pos=None, fontsize=None):
+        """This picture with a smaller one drawn over it at pos = (left,
+        bottom, width, height), fractions of the canvas ((0.7, 0.7, 0.2, 0.2)
+        by default), its tick labels fontsize points high (6 by default, or
+        the size the small picture was made with).
+
+        EXAMPLES::
+
+            sage: G = plot(sin(x^2), (x, 0, 4)); zoom = plot(sin(x^2), (x, 0, 1), frame=True)
+            sage: H = G.inset(zoom, pos=(0.2, 0.15, 0.25, 0.2)); H
+            Multigraphics with 2 elements
+            sage: H[1] is zoom, H.position(1)
+            (True, (0.2, 0.15, 0.25, 0.2))
+        """
+        return multi_graphics([(self, (0.05, 0.05, 0.9, 0.9))]).inset(graphics, pos, fontsize)
 
 
 # (about the bytes one tick takes, its position and label: what a numeric
@@ -642,31 +686,42 @@ def _callable(f):
 _PLOT_ERRORS = (ArithmeticError, TypeError, ValueError)
 
 
-def _plot_raw(f, t):
-    """f(t) as a float; a complex value fails (TypeError), as Sage's
-    plot of a function with complex values draws nothing."""
-    y = f(t)
-    # (Python's complex only: NumPy's complex scalars convert by their real
-    # part, as Sage's plot takes them)
-    if type(y) is complex:
+def _number(y):
+    """y as a float where plot() counts it as a real number: a string or a
+    boolean does, a sequence or Python's complex type doesn't."""
+    if type(y) is complex or getattr(y, "shape", ()) != ():
         raise TypeError("unable to convert %r to float" % (y,))
     if isinstance(y, complex):
-        y = y.real  # (NumPy's float() of a complex scalar: its real part)
+        # (NumPy's float() of a complex scalar is its real part; an element
+        # of CC or CDF is a real number only without an imaginary part)
+        if y.imag and not hasattr(y, "dtype"):
+            raise TypeError("unable to convert %r to float" % (y,))
+        y = y.real
     return float(y)
 
 
+def _plot_raw(f, t):
+    """f(t) as a float; a complex value fails (TypeError), as Sage's
+    plot of a function with complex values draws nothing."""
+    return _number(f(t))
+
+
 def _plot_value(f, t):
+    """f(t) as a finite float, or None where there is nothing to draw."""
     try:
-        y = f(t)
-        if isinstance(y, tuple) and len(y) == 2:
-            x, y = map(float, y)
-            return (x, y) if math.isfinite(x) and math.isfinite(y) else None
-        if type(y) is complex:
-            return None
-        y = float(y.real if isinstance(y, complex) else y)
-        return y if math.isfinite(y) else None
+        y = _number(f(t))
     except _PLOT_ERRORS:
         return None
+    return y if math.isfinite(y) else None
+
+
+def _plane_value(f, t):
+    """The point f(t) of a plane curve, or None where there is none."""
+    try:
+        x, y = map(_number, f(t))
+    except _PLOT_ERRORS:
+        return None
+    return (x, y) if math.isfinite(x) and math.isfinite(y) else None
 
 
 def _plot_jitter():
@@ -714,17 +769,17 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
     mesh.append(b)
     if extra:
         mesh = sorted(set(mesh).union(extra))
-    result = [(a, _plot_value(f, a))]
+    result = [(a, f(a))]
     total = len(mesh)
     for index in range(1, len(mesh)):
         end = mesh[index]
-        stack = [(end, _plot_value(f, end), depth)]
+        stack = [(end, f(end), depth)]
         while stack:
             left, u = result[-1]
             right, v, remaining = stack.pop()
             mid = left + (right - left) * 0.5
             if remaining > 0 and left < mid < right:
-                w = _plot_value(f, mid)
+                w = f(mid)
                 split = _chord_error(u, v, w, 0.5) > threshold
                 # A midpoint can lie on a chord through an inflection or miss
                 # a thin peak. Test more sites before accepting a coarse chord.
@@ -733,7 +788,7 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
                     if remaining == depth:
                         probes += (0.125, 0.375, 0.625, 0.875)
                     for s in probes:
-                        q = _plot_value(f, left + (right - left) * s)
+                        q = f(left + (right - left) * s)
                         if _chord_error(u, v, q, s) > threshold:
                             split = True
                             break
@@ -748,19 +803,101 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
 
 
 class _Asymptote(float):
-    pass
+    """A parameter at which a curve goes off to infinity.  line = (0, x) or
+    (1, y) is the vertical or horizontal line the curve nears there; None
+    when it has neither."""
+    line = None
+
+
+def _runs_off(f, c, end):
+    """Whether |f| grows without bound as t goes from end to c.
+
+    A bounded function's steps die out as the distance to c is halved, those
+    of a pole of any order (or of a logarithm) don't."""
+    nearest = 1024 * math.ulp(c)
+    steps = []
+    last = None
+    offset = end - c
+    for _ in range(40):
+        t = c + offset
+        if t == c or abs(offset) < nearest:
+            break
+        offset *= 0.5
+        v = f(t)
+        if v is None:
+            # (past the largest float)
+            if last is not None and abs(last) > 1e100 and len(steps) > 2 and min(steps[-3:]) > 0:
+                return True
+            steps, last = [], None
+            continue
+        if last is not None:
+            steps.append((abs(v) - abs(last)) if (v > 0) == (last > 0) else -1.0)
+        last = v
+    if len(steps) < 10:
+        return False
+    late = steps[-10:]
+    return min(late) > 0 and late[-1] >= 0.5 * late[0]
+
+
+def _limit(f, c, left, right):
+    """The value a function nears at c from both sides, or None."""
+    sides = []
+    for end in (left, right):
+        near = max(abs(end - c) * 2.0 ** -40, 1024 * math.ulp(c))
+        sides.append(f(c + math.copysign(near, end - c)))
+    u, v, a, b = sides + [f(left), f(right)]
+    if None in (u, v, a, b) or abs(u - v) > 1e-6 * (abs(u) + abs(a - b)):
+        return None
+    return u + (v - u) * 0.5
+
+
+def _asymptote(f, c, left, right, place):
+    """The _Asymptote at parameter c of a function or a plane curve sampled
+    at left < c < right, or None if it doesn't run off to infinity on both
+    sides: at a hole or a jump it doesn't.  place maps c to x."""
+    if not left < c < right:
+        return None
+    first = f(left)
+    if first is None or f(right) is None:
+        return None
+    if not isinstance(first, tuple):
+        if not (_runs_off(f, c, left) and _runs_off(f, c, right)):
+            return None
+        pole = _Asymptote(place(c))
+        pole.line = 0, float(pole)
+        return pole
+    parts = [_coordinate(f, k) for k in (0, 1)]
+    off = [_runs_off(q, c, left) and _runs_off(q, c, right) for q in parts]
+    if not any(off):
+        return None
+    pole = _Asymptote(place(c))
+    if not all(off):
+        k = off.index(False)
+        at = _limit(parts[k], c, left, right)
+        if at is not None:
+            pole.line = k, at
+    return pole
+
+
+def _coordinate(f, k):
+    def part(t):
+        v = f(t)
+        return None if v is None else v[k]
+    return part
 
 
 def _pole_between(f, left, right, u, v):
+    """Where a function that changes sign from left to right may have a pole
+    of odd order: a parameter, or None if it passes through 0."""
     if not (u < 0 < v or v < 0 < u):
         return None
     peak = max(abs(u), abs(v))
     while True:
         mid = left + (right - left) * 0.5
         if not left < mid < right:
-            return None
-        w = _plot_value(f, mid)
-        if w is None or abs(w) > 8 * peak:
+            return left if abs(u) > abs(v) else right
+        w = f(mid)
+        if w is None:
             return mid
         if w == 0:
             return None
@@ -773,31 +910,55 @@ def _pole_between(f, left, right, u, v):
 
 
 def _peak_pole(f, a, b, c):
-    # A pole of even order need not change sign. Narrow a bracket
-    # around a local maximum of magnitude, testing for sustained growth.
+    """Where |f| may have a pole of even order, given three samples (t, f(t))
+    of one sign with the largest in the middle: a parameter, or None."""
     left, u = a
     center, v = b
     right, w = c
     if (None in (u, v, w) or not (u > 0 and v > 0 and w > 0 or u < 0 and v < 0 and w < 0)
             or not (abs(u) < abs(v) >= abs(w))):
         return None
-    peak = abs(v)
-    while True:
+    early = 0.0
+    for count in range(1100):
         l = left + (center - left) * 0.5
         r = center + (right - center) * 0.5
         if not left < l < center < r < right:
-            return None
-        y, z = _plot_value(f, l), _plot_value(f, r)
+            break
+        y, z = f(l), f(r)
         if y is None or z is None:
             return l if y is None else r
-        if abs(y) > 8 * peak or abs(z) > 8 * peak:
-            return l if abs(y) > abs(z) else r
+        if count == 8:
+            early = abs(v)
+        elif count == 12 and abs(v) - early < 1e-3 * early and min(abs(y), abs(z)) > 0.9 * abs(v):
+            return None  # (a smooth maximum is flat by now, a pole still grows)
         if abs(y) > abs(v):
             right, center, v = center, l, y
         elif abs(z) > abs(v):
             left, center, v = center, r, z
         else:
             left, right = l, r
+    return center
+
+
+def _pole_near(f, samples, i, place):
+    """The _Asymptote between samples i - 1 and i, or around sample i."""
+    (left, u), (right, v) = samples[i - 1], samples[i]
+    last = samples[i + 1] if i + 1 < len(samples) else (None, None)
+    for k in range(len(v)) if isinstance(v, tuple) else (None,):
+        g, a, b, c = f, u, v, last[1]
+        if k is not None:
+            g, a, b, c = _coordinate(f, k), u[k], v[k], None if c is None else c[k]
+        where = _pole_between(g, left, right, a, b)
+        if where is not None:
+            pole = _asymptote(f, where, left, right, place)
+            if pole is not None:
+                return pole
+        where = _peak_pole(g, (left, a), (right, b), (last[0], c))
+        if where is not None:
+            pole = _asymptote(f, where, left, last[0], place)
+            if pole is not None:
+                return pole
+    return None
 
 
 def _pieces(data, exclude, poles=False):
@@ -805,18 +966,23 @@ def _pieces(data, exclude, poles=False):
     part = []
     cuts = iter(sorted(exclude))
     cut = next(cuts, None)
-    for t, x, y in data:
+    for t, *point in data:
+        marker = None
+        cutting = False
         while cut is not None and cut <= t:
-            if part:
-                pieces.append(part)
-                if poles == 'show' and isinstance(cut, _Asymptote):
-                    lo, hi = sorted((part[-1][1], y))
-                    if lo * hi > 0:
-                        lo, hi = min(lo, 0), max(hi, 0)
-                    pieces.append(_PoleLine([(float(cut), lo), (float(cut), hi)]))
-                part = []
+            cutting = True
+            marker = marker or getattr(cut, "line", None)
             cut = next(cuts, None)
-        part.append((x, y))
+        if cutting and part:
+            pieces.append(part)
+            if poles == 'show' and marker is not None:
+                axis, at = marker
+                lo, hi = sorted((part[-1][1 - axis], point[1 - axis]))
+                if lo * hi > 0:
+                    lo, hi = min(lo, 0), max(hi, 0)
+                pieces.append(_PoleLine([(at, lo), (at, hi)] if axis == 0 else [(lo, at), (hi, at)]))
+            part = []
+        part.append(tuple(point))
     if part:
         pieces.append(part)
     return pieces
@@ -842,6 +1008,10 @@ def _equation_roots(eq):
 
 
 def _balance(f, part, depth, tolerance):
+    """Move samples of a piece that ends at a cut to where its chords miss the
+    function most, as beside a pole: the values grow there without bound.
+    The rest of the piece stays fine: a chord may miss by four times the
+    tolerance, by a thousandth of the value or by as much as before there."""
     # On a quadratic arc the midpoint deviation scales as width squared.
     # Equal shares of its square root give approximately equal errors.
     if len(part) < 3:
@@ -850,18 +1020,11 @@ def _balance(f, part, depth, tolerance):
     def deviations(points):
         errors = []
         for (a, _, u), (b, _, v) in zip(points, points[1:]):
-            w = _plot_value(f, a + (b - a) * 0.5)
+            w = f(a + (b - a) * 0.5)
             errors.append(_chord_error(u, v, w, 0.5))
         return errors
 
-    errors = deviations(part)
-    for _ in range(depth):
-        worst = max(errors)
-        if not math.isfinite(worst) or worst <= max(tolerance, 0):
-            break
-        weights = [math.sqrt(e) for e in errors]
-        unit = sum(weights) / len(weights)
-        weights = [max(w, unit / 4) for w in weights]
+    def moved(weights):
         step = sum(weights) / len(weights)
         start = 0
         j = 0
@@ -873,19 +1036,51 @@ def _balance(f, part, depth, tolerance):
                 j += 1
             a, b = part[j][0], part[j + 1][0]
             t = a + (b - a) * ((target - start) / weights[j])
-            v = _plot_value(f, t)
+            v = f(t)
             if v is None or not candidate[-1][0] < t < part[-1][0]:
-                return part
+                return None
             candidate.append((t, t, v))
         candidate.append(part[-1])
-        new_errors = deviations(candidate)
-        if max(new_errors) >= worst:
+        return candidate
+
+    def fine(points, after):
+        k = 0
+        for (a, _, u), (b, _, v), error in zip(points, points[1:], after):
+            while first[k + 1][0] <= a:
+                k += 1
+            allowed = max(4 * tolerance, 1e-3 * min(abs(u), abs(v)), before[k])
+            i = k + 1
+            while error > allowed and first[i][0] < b:
+                allowed = max(allowed, before[i])
+                i += 1
+            if error > allowed:
+                return False
+        return True
+
+    errors = before = deviations(part)
+    first = part
+    for _ in range(depth):
+        worst = max(errors)
+        if not math.isfinite(worst) or worst <= max(tolerance, 0):
             break
-        part, errors = candidate, new_errors
+        unit = sum(map(math.sqrt, errors)) / len(errors)
+        for floor in (0.25, 0.5, 1, 2, 4):
+            candidate = moved([max(math.sqrt(e), unit * floor) if floor < 1 else math.sqrt(e) + unit * floor for e in errors])
+            if candidate is None:
+                return part
+            after = deviations(candidate)
+            if max(after) < worst and fine(candidate, after):
+                part, errors = candidate, after
+                break
+        else:
+            break
     return part
 
 
-def _sampled(f, a, b, p, log=False, y_of=None):
+def _sampled(f, a, b, p, log=False):
+    """Sample f, a function of the parameter whose values are finite floats,
+    pairs of them, or None: the samples (t, x, y), the cuts between them and
+    the extra parameters beside excluded points."""
     excluded = p.pop("exclude", None)
     if excluded is None:
         excluded = ()
@@ -907,10 +1102,7 @@ def _sampled(f, a, b, p, log=False, y_of=None):
     extra = {x + d for x in sites for d in (-offset, offset) if left < x + d < right}
 
     def value(t):
-        if t in sites:
-            return None
-        x = parameter(t)
-        return f(x) if y_of is None else (f(x), y_of(x))
+        return None if t in sites else f(parameter(t))
 
     depth = int(p.pop("adaptive_recursion", 5))
     count = max(2, int(p.pop("plot_points", 200)))
@@ -920,25 +1112,24 @@ def _sampled(f, a, b, p, log=False, y_of=None):
     good = []
     scalar = True
     poles = p.get("detect_poles")
-    previous = None
     for i, (t, v) in enumerate(samples):
         x = parameter(t)
+        inside = 0 < i < len(samples) - 1
         if v is None:
-            cuts.add(_Asymptote(x) if poles and t not in sites else x)
-            previous = None
+            pole = None
+            if poles and inside and t not in sites:
+                pole = _asymptote(value, t, samples[i - 1][0], samples[i + 1][0], parameter)
+            cuts.add(x if pole is None else pole)
             continue
+        if poles and i and samples[i - 1][1] is not None:
+            pole = _pole_near(value, samples, i, parameter)
+            if pole is not None:
+                cuts.add(pole)
         if isinstance(v, tuple):
             scalar = False
             good.append((x, *v))
         else:
-            if poles and previous is not None:
-                where = _pole_between(value, previous, t, good[-1][2], v)
-                if where is None and i + 1 < len(samples):
-                    where = _peak_pole(value, samples[i - 1], samples[i], samples[i + 1])
-                if where is not None:
-                    cuts.add(_Asymptote(parameter(where)))
             good.append((x, x, v))
-            previous = t
     if cuts and good and scalar and depth > 0 and not log and not sites:
         from bisect import bisect_left
         starts = [t for t, _, _ in good]
@@ -984,15 +1175,18 @@ def _plot_many(draw, functions, args, options):
     # A numeric RGB(A) sequence is itself one color.
     rgb = (isinstance(colors, (list, tuple)) and len(colors) in (3, 4)
            and all(not isinstance(c, (str, tuple, list)) for c in colors))
+    shared = rgb or not (colors is None or isinstance(colors, (list, tuple, dict)))
     styles = ("-", "--", "-.", ":")
     for i, fi in enumerate(functions):
         o = dict(options)
         color = colors if rgb else _curve_option(colors, i)
+        # Sage spaces successive hues by the golden ratio, starting at blue,
+        # and fills with a lighter shade of the same hue.
+        turn = 0.66666666666666 + i * 0.61803398875
         if color is None:
-            # Sage spaces successive hues by the golden ratio, starting at blue.
             from _sage_interact import Color
             from sage_all import hue
-            color = Color(hue(0.66666666666666 + i * 0.61803398875, 1, 0.8))
+            color = Color(hue(turn, 1, 0.8))
         o["color"] = color
         if "legend_label" in o:
             o["legend_label"] = _curve_option(o["legend_label"], i, str(fi))
@@ -1004,8 +1198,11 @@ def _plot_many(draw, functions, args, options):
             index = fill[0]
             fill = functions[index] if -len(functions) <= index < len(functions) else None
         o["fill"] = fill
-        if o.get("fillcolor") in (None, "automatic"):
-            o["fillcolor"] = color
+        paint = _curve_option(o.get("fillcolor", "automatic"), i, "automatic")
+        if paint == "automatic":
+            import colorsys
+            paint = "gray" if shared else colorsys.hls_to_rgb(turn % 1, 0.85, 1)
+        o["fillcolor"] = "gray" if paint is None else paint
         g = g + draw(fi, *args, **o)
     return g
 
@@ -1068,12 +1265,28 @@ def plot(f, *args, **options):
         [-1.0, 0.5, 2.0]
         sage: list(plot(lambda z: z*z, (0, 2), plot_points=3, adaptive_recursion=1, adaptive_tolerance=.1, randomize=False)[0].xdata)
         [0.0, 0.5, 1.0, 1.5, 2.0]
-        sage: [list(p.xdata) for p in plot(lambda z: z, (0, 1), exclude=[.5], **K)]
-        [[0.0], [0.501, 1.0]]
-        sage: len(plot(lambda z: 1/z, (-1, 1), **K)), len(plot(lambda z: z, (1, 0), **K))
-        (0, 0)
+        sage: len(plot(lambda z: z, (1, 0), **K))
+        0
         sage: list(plot(lambda z: z, (1, 100), scale='semilogx', **K)[0].xdata)
         [1.0, 10.000000000000002, 100.0]
+
+    Every sample is drawn, also those beside an excluded point and a single
+    one between two gaps (Sage leaves some of them out: its exclude= example
+    here starts with [0.0] alone, and it draws no 1/z from three samples)::
+
+        sage: [list(p.xdata) for p in plot(lambda z: z, (0, 1), exclude=[.5], **K)]  # sagebrush only
+        [[0.0, 0.499], [0.501, 1.0]]
+        sage: [list(p.xdata) for p in plot(lambda z: 1/z, (-1, 1), **K)]  # sagebrush only
+        [[-1.0], [1.0]]
+
+    A value that is no real number (None, a tuple, a complex number, NaN, an
+    infinity) or a ZeroDivisionError, ValueError or TypeError leaves a gap.
+    detect_poles='show' marks a gap or a jump by a dashed line only where the
+    function runs off to infinity on both sides::
+
+        sage: hole = lambda t: t if t else float('nan')
+        sage: [len(plot(f, (-1, 1), detect_poles='show', plot_points=5)) for f in (hole, lambda t: 1/t, floor)]  # sagebrush only
+        [2, 3, 1]
 
     The samples are evenly spaced, so that the same call gives the same
     picture (Sage moves them at random by default).  With randomize=True each
@@ -1120,7 +1333,7 @@ def plot(f, *args, **options):
         # (Sage samples nothing over a reversed range)
         return Graphics([], **gopts)
     fn = _callable(f)
-    good, cuts, extra = _sampled(fn, a, b, p, log=gopts.get("scale") in ("semilogx", "loglog"))
+    good, cuts, extra = _sampled(lambda t: _plot_value(fn, t), a, b, p, log=gopts.get("scale") in ("semilogx", "loglog"))
     pieces = _pieces(good, cuts, p.pop("detect_poles", False))
     fill = p.pop("fill", None)
     fillcolor = p.pop("fillcolor", None)
@@ -1141,11 +1354,14 @@ def plot(f, *args, **options):
             poly = [(pts[0][0], base)] + pts + [(pts[-1][0], base)]
         prims.append(Polygon([q[0] for q in poly], [q[1] for q in poly],
                              color=lo["color"] if fillcolor in (None, "automatic") else fillcolor, alpha=fillalpha))
-    prims += _piece_lines(pieces, lo)
+    prims += _piece_lines(pieces, lo, options)
     return Graphics(prims, **gopts)
 
 
-def _piece_lines(pieces, lo):
+def _piece_lines(pieces, lo, options):
+    for name in options if pieces else ():
+        if name not in _CURVE_OPTIONS and name not in _SHOW_OPTIONS:
+            raise RuntimeError("error in line(): option %r not valid" % (name,))
     lines = []
     for part in pieces:
         style = dict(lo)
@@ -1166,10 +1382,12 @@ def _plane_curve(f, args, options, radius=None):
     # (equal units only where both axes have the same scale)
     scale = gopts.get("scale")
     name = scale[0] if isinstance(scale, (list, tuple)) and scale else scale
-    gopts.setdefault("aspect_ratio", "automatic" if radius is None and name in ("semilogx", "semilogy") else 1.0)
+    if radius is None and name in ("semilogx", "semilogy"):
+        gopts["aspect_ratio"] = "automatic"
+    gopts.setdefault("aspect_ratio", 1.0)
     if a > b:
         return Graphics([], **gopts)
-    good, cuts, extra = _sampled(f, a, b, p)
+    good, cuts, extra = _sampled(lambda t: _plane_value(f, t), a, b, p)
     pieces = _pieces(good, cuts, p.get("detect_poles"))
     lo = _line_options(p)
     prims = []
@@ -1188,10 +1406,27 @@ def _plane_curve(f, args, options, radius=None):
         if color is None or color == "automatic":
             color = (0.5, 0.5, 0.5)
         prims.append(Polygon(*zip(*pts), color=color, alpha=p.get("fillalpha", 0.5), thickness=0))
-    return Graphics(prims + _piece_lines(pieces, lo), **gopts)
+    return Graphics(prims + _piece_lines(pieces, lo, options), **gopts)
 
 
 def parametric_plot(funcs, *args, **options):
+    """The curve (x(t), y(t)) for t in a range (t, a, b) or (a, b), with equal
+    units on both axes unless aspect_ratio= says otherwise; with three
+    functions, a curve or a surface in space.  Takes the options of plot().
+
+    EXAMPLES::
+
+        sage: t = var('t')
+        sage: parametric_plot((cos(t), sin(t)), (t, 0, 2*pi))
+        Graphics object consisting of 1 graphics primitive
+        sage: parametric_plot((cos(t), sin(t)^3), (t, 0, 2*pi), fill=True, color='green')
+        Graphics object consisting of 2 graphics primitives
+        sage: g = parametric_plot([lambda t: t, lambda t: t^2], (0, 2), plot_points=3, adaptive_recursion=0, randomize=False)
+        sage: list(zip(g[0].xdata, g[0].ydata)), g.aspect_ratio()
+        ([(0.0, 0.0), (1.0, 1.0), (2.0, 4.0)], 1.0)
+        sage: parametric_plot((t, t^2), (t, 1, 10), scale='semilogy').aspect_ratio()
+        'automatic'
+    """
     coords = tuple(funcs)
     if len(coords) == 3 and len(args) in (1, 2):
         from sage_plot3d import parametric_plot3d
@@ -1203,11 +1438,26 @@ def parametric_plot(funcs, *args, **options):
 
 
 def _polar_point(radius, t):
-    r = float(radius(t))
+    r = _number(radius(t))
     return r * math.cos(t), r * math.sin(t)
 
 
 def polar_plot(r, *args, **options):
+    """The curve with radius r(t) at the angle t, for t in a range (t, a, b)
+    or (a, b); a list of functions gives a curve for each.  fill=True fills
+    from the origin, fill=g from the curve g(t).  Takes the options of plot().
+
+    EXAMPLES::
+
+        sage: t = var('t')
+        sage: polar_plot(sin(5*t)^2, (t, 0, 2*pi), color='blue')
+        Graphics object consisting of 1 graphics primitive
+        sage: polar_plot([1 + cos(t), 2], (t, 0, 2*pi), fill={0: 2, 1: False}, fillcolor='orange')
+        Graphics object consisting of 3 graphics primitives
+        sage: g = polar_plot(lambda t: 2, (0, pi), plot_points=3, adaptive_recursion=0, randomize=False)
+        sage: [(round(x, 6), round(y, 6)) for x, y in zip(g[0].xdata, g[0].ydata)]
+        [(2.0, 0.0), (0.0, 2.0), (-2.0, 0.0)]
+    """
     if isinstance(r, (tuple, list)):
         return _plot_many(polar_plot, r, args, options)
     radius = _callable(r)
@@ -2028,55 +2278,166 @@ def bar_chart(datalist, width=0.5, **options):
     return _g(prim, gopts)
 
 
-class GraphicsArray(_InlineFigure):
-    def __init__(self, array, figsize=None):
-        rows = array if isinstance(array, (list, tuple)) else list(array)
-        if rows and not isinstance(rows[0], (list, tuple)):
-            rows = [rows]
-        self._rows = len(rows)
-        self._cols = len(rows[0]) if rows else 0
-        self._options = {"figsize": figsize}
-        self._cells = []
-        import _capacity
-        need = self._rows * self._cols * 256
-        limit = _capacity.heap_figure() // 4
-        if need > limit:
-            import _memguard
-            raise _memguard.memory_guard("graphics array", need, limit, "one list")
-        for row in rows:
-            if not isinstance(row, (list, tuple)) or len(row) != self._cols:
-                raise TypeError("array must be a list of equal-size lists of Graphics objects, not %s" % rows)
-            if not all(isinstance(cell, Graphics) for cell in row):
-                raise TypeError("every element of array must be a Graphics object")
-            self._cells.extend(row)
+# rewritten from public sources: Sage's reference manual, "Graphics arrays and
+# insets" and graphics_array, and Sage 10.10's printed answers.
+
+def _array_space(rows, cols):
+    """Ask for a grid's memory before its lists are made."""
+    import _capacity
+    need, limit = rows * max(cols, 1) * 256, _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("graphics array", need, limit, "one list")
+
+
+def _canvas_place(pos):
+    if not isinstance(pos, (list, tuple)) or len(pos) != 4:
+        raise TypeError("pos must be a 4-tuple, not %s" % (pos,))
+    return tuple(map(float, pos))
+
+
+def _is_picture(graphics):
+    if not isinstance(graphics, Graphics):
+        raise TypeError("a Graphics object is expected, not %s" % (graphics,))
+    return graphics
+
+
+class _Place:
+    """Where a picture stands on the canvas: (left, bottom, width, height) in
+    fractions of it.  In a cell, the picture and its labels stay inside the
+    place; otherwise the place is that of the axes, as in Sage."""
+
+    def __init__(self, box, cell=False, fontsize=None):
+        self.box, self.cell, self.fontsize = box, cell, fontsize
+
+
+class MultiGraphics(_InlineFigure):
+    """Several pictures on one canvas, each with its place.
+
+    EXAMPLES::
+
+        sage: G = multi_graphics([plot(sin, (0, 6)), (circle((0, 0), 1), (0.2, 0.5, 0.3, 0.3))]); G
+        Multigraphics with 2 elements
+        sage: len(G), G.position(0)
+        (2, (0.125, 0.11, 0.775, 0.77))
+        sage: [len(g) for g in G]
+        [1, 1]
+    """
+
+    def __init__(self, graphics_list):
+        self._cells, self._places, self._options = [], [], {}
+        for item in graphics_list:
+            pos = None
+            if not isinstance(item, Graphics):
+                if not isinstance(item, (list, tuple)) or len(item) != 2:
+                    raise TypeError("a pair (Graphics, position) is expected, not %s" % (item,))
+                item, pos = item
+            MultiGraphics.append(self, item, pos)
 
     def __repr__(self):
-        return "Graphics Array of size %d x %d" % (self._rows, self._cols)
-
-    def nrows(self):
-        return self._rows
-
-    def ncols(self):
-        return self._cols
+        return "Multigraphics with %d element%s" % (len(self), "s" if len(self) > 1 else "")
 
     def __len__(self):
         return len(self._cells)
 
     def __getitem__(self, index):
+        """The picture at an index, or a list of them for a slice.
+
+        EXAMPLES::
+
+            sage: g = circle((0, 0), 1); G = graphics_array([[g, plot(x)], [plot(x^2), g]])
+            sage: G[0] is g, G[3] is g, len(G[1:])
+            (True, True, 3)
+        """
         return self._cells[index]
 
     def __setitem__(self, index, picture):
-        if not isinstance(picture, Graphics):
-            raise TypeError("every element of array must be a Graphics object")
+        """Put another picture in a place, or a list of them in a slice.
+
+        EXAMPLES::
+
+            sage: g = circle((0, 0), 1); G = graphics_array([plot(x), plot(x^2), plot(x^3)])
+            sage: G[0] = g; G[1:] = [g, g]; G
+            Graphics Array of size 1 x 3
+            sage: all(h is g for h in G)
+            True
+        """
+        several = isinstance(index, slice) and hasattr(picture, "__iter__")
+        if several:
+            picture = list(picture)
+        if several or not isinstance(index, slice):
+            for g in picture if several else [picture]:
+                if not isinstance(g, Graphics):
+                    raise TypeError("every element of array must be a Graphics object")
         self._cells[index] = picture
 
-    def append(self, g):
-        raise NotImplementedError("Appending to a graphics array is not yet implemented")
+    def append(self, graphics, pos=None):
+        """Add a picture at pos = (left, bottom, width, height), in fractions
+        of the canvas; without pos it fills the canvas but for a margin.
+
+        EXAMPLES::
+
+            sage: G = multi_graphics([(plot(x^2, (x, 0, 1)), (0.1, 0.1, 0.8, 0.6))])
+            sage: G.append(text("A parabola", (0, 0), axes=False), pos=(0.3, 0.8, 0.4, 0.1)); G
+            Multigraphics with 2 elements
+            sage: G.position(1)
+            (0.3, 0.8, 0.4, 0.1)
+        """
+        _is_picture(graphics)
+        place = _Place((0.125, 0.11, 0.775, 0.77) if pos is None else _canvas_place(pos))
+        del self._places[len(self._cells):]
+        self._cells.append(graphics)
+        self._places.append(place)
+
+    def inset(self, graphics, pos=None, fontsize=None):
+        """These pictures with one more drawn over them, by default at (0.7,
+        0.7, 0.2, 0.2) and with tick labels 6 points high unless the picture
+        was made with a fontsize of its own.  This object stays as it is.
+
+        EXAMPLES::
+
+            sage: G = graphics_array([plot(sin, (0, 6)), plot(cos, (0, 6))])
+            sage: H = G.inset(circle((0, 0), 1), pos=(0.4, 0.7, 0.2, 0.2)); H, len(G)
+            (Multigraphics with 3 elements, 2)
+            sage: H.position(2)
+            (0.4, 0.7, 0.2, 0.2)
+        """
+        _is_picture(graphics)
+        place = _Place((0.7, 0.7, 0.2, 0.2) if pos is None else _canvas_place(pos))
+        if fontsize is not None or graphics.options().get("fontsize") is None:
+            place.fontsize = 6 if fontsize is None else fontsize
+        result = MultiGraphics([])
+        result._cells = self._cells + [graphics]
+        result._places = [self._place(i) for i in range(len(self))] + [place]
+        return result
+
+    def _place(self, index):
+        return self._places[index]
 
     def position(self, index):
-        i = range(len(self))[index]
-        row, col = divmod(i, self._cols)
-        return col / self._cols, (self._rows - row - 1) / self._rows, 1 / self._cols, 1 / self._rows
+        """The place (left, bottom, width, height) of a picture, in fractions
+        of the canvas.
+
+        EXAMPLES::
+
+            sage: G = multi_graphics([plot(x), (plot(x^2), (0.15, 0.5, 0.25, 0.25))])
+            sage: G.position(1)
+            (0.15, 0.5, 0.25, 0.25)
+            sage: graphics_array([plot(x), plot(x^2)]).position(1)  # sagebrush only
+            (0.5, 0.0, 0.5, 1.0)
+        """
+        place = self._place(index)
+        return [p.box for p in place] if isinstance(place, list) else place.box
+
+    def plot(self):
+        """The object itself.
+
+        EXAMPLES::
+
+            sage: G = multi_graphics([plot(x)]); G.plot() is G
+            True
+        """
+        return self
 
     def _with(self, **options):
         from copy import copy
@@ -2089,18 +2450,25 @@ class GraphicsArray(_InlineFigure):
 
     def _svg(self):
         w, h = self._size()
+        shared = {k: v for k, v in self._options.items() if k != "figsize"}
         panels = []
-        for i, picture in enumerate(self):
-            if not picture and not picture.options():
+        for i, picture in enumerate(self._cells):
+            place = self._place(i)
+            if place.cell and not picture and not picture.options():
                 continue
-            x, bottom, width, height = self.position(i)
+            x, bottom, width, height = place.box
+            options = dict(shared)
+            if place.fontsize is not None:
+                options.setdefault("fontsize", place.fontsize)
+            parts, _ = picture._panels((100 * w * width, 100 * h * height), **options)
             top = 1 - bottom - height
-            if hasattr(picture, "_matrix_panels"):
-                parts, _ = picture._matrix_panels(**self._options)
-            else:
-                panel, _ = picture._panel(**dict(self._options, figsize=(w, h)))
-                parts = [(panel, (0, 0, 1, 1))]
-            for panel, (u, v, du, dv) in parts:
+            for k, (panel, (u, v, du, dv)) in enumerate(parts):
+                if not place.cell:
+                    panel.options["exact"] = True
+                    clear = shared.get("transparent", picture.options().get("transparent"))
+                    if i and not k and not clear:
+                        # (what an inset covers doesn't show through it)
+                        panel.options["facecolor"] = "white"
                 panels.append((panel, (x + u * width, top + v * height, du * width, dv * height)))
         return render_svg(panels, 100 * w, 100 * h)
 
@@ -2108,46 +2476,176 @@ class GraphicsArray(_InlineFigure):
         return self._svg()
 
     def show(self, **kwds):
+        """Show the pictures together. Options such as axes=, frame=,
+        gridlines= and fontsize= hold for each of them; figsize= is the size
+        of the whole in inches, a width or (width, height).
+
+        EXAMPLES::
+
+            sage: G = graphics_array([[plot(sin), plot(cos)], [plot(tan), plot(sec)]])
+            sage: G.show(axes=False, frame=True, figsize=4)  # random
+        """
+        _check_show_options(kwds)
         _show(self._with(**kwds), "plot")
 
-    def save(self, filename, dpi=None, transparent=False, figsize=None, **kwds):
+    def save(self, filename, figsize=None, dpi=None, transparent=False, **kwds):
+        """Save the pictures to one .svg, .png or .pdf file, with the options
+        of show(), dpi= and transparent=.
+
+        EXAMPLES::
+
+            sage: import os, tempfile; name = os.path.join(tempfile.mkdtemp(), 'two.png')
+            sage: G = graphics_array([plot(sin, (0, 6)), plot(cos, (0, 6))])
+            sage: G.save(name, figsize=(8, 3), axes=False); open(name, 'rb').read(4)
+            b'\\x89PNG'
+        """
+        _check_show_options(kwds)
         filename, ext = _save_name(filename)
-        picture = self._with(**(kwds if figsize is None else dict(kwds, figsize=figsize)))
+        if figsize is not None:
+            kwds["figsize"] = figsize
+        picture = self._with(**dict(kwds, transparent=True) if transparent else kwds)
         if ext == "png":
             import _png
             _png.check_size(*picture._size(), 100 if dpi is None else dpi)
         save_figure(_svg_for(ext, picture._svg), filename, dpi, transparent)
 
-    save.__qualname__ = "MultiGraphics.save"  # (the name Sage's message gives)
+    def save_image(self, filename=None, *args, **kwds):
+        """Save the pictures to a file, as save() does.
+
+        EXAMPLES::
+
+            sage: import os, tempfile; name = os.path.join(tempfile.mkdtemp(), 'one.svg')
+            sage: multi_graphics([plot(x)]).save_image(name); os.path.exists(name)
+            True
+        """
+        self.save(filename, *args, **kwds)
+
+
+class GraphicsArray(MultiGraphics):
+    """Pictures in rows and columns; see graphics_array().
+
+    EXAMPLES::
+
+        sage: g = plot(x^2, (x, 0, 1)); G = graphics_array([[g, g, g], [g, g, g]]); G
+        Graphics Array of size 2 x 3
+        sage: len(G)
+        6
+    """
+
+    def __init__(self, array, figsize=None):
+        if not isinstance(array, (list, tuple)):
+            raise TypeError("array must be a list of lists of Graphics objects, not %s" % (array,))
+        rows = [array] if array and not isinstance(array[0], (list, tuple)) else array
+        self._rows = len(rows)
+        self._cols = len(rows[0]) if rows else 0
+        self._options = {"figsize": figsize}
+        _array_space(self._rows, self._cols)
+        self._cells = []
+        for row in rows:
+            if not isinstance(row, (list, tuple)) or len(row) != self._cols:
+                raise TypeError("array must be a list of equal-size lists of Graphics objects, not %s" % (array,))
+            for picture in row:
+                if not isinstance(picture, Graphics):
+                    raise TypeError("every element of array must be a Graphics object")
+            self._cells.extend(row)
+
+    def __repr__(self):
+        return "Graphics Array of size %d x %d" % (self._rows, self._cols)
+
+    def nrows(self):
+        """The number of rows.
+
+        EXAMPLES::
+
+            sage: graphics_array([plot(x^n, (x, 0, 1)) for n in range(6)], ncols=4).nrows()
+            2
+        """
+        return self._rows
+
+    def ncols(self):
+        """The number of columns.
+
+        EXAMPLES::
+
+            sage: graphics_array([plot(x^n, (x, 0, 1)) for n in range(6)], nrows=2).ncols()
+            3
+        """
+        return self._cols
+
+    def append(self, g):
+        """Not implemented, as in Sage: the array's size is fixed.
+
+        EXAMPLES::
+
+            sage: graphics_array([plot(x)]).append(plot(x^2))
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: Appending to a graphics array is not yet implemented
+        """
+        raise NotImplementedError("Appending to a graphics array is not yet implemented")
+
+    def _place(self, index):
+        i = range(len(self._cells))[index] if not isinstance(index, slice) else None
+        if i is None:
+            return [self._place(k) for k in range(len(self._cells))[index]]
+        count = self._rows * self._cols
+        if i >= count:
+            raise ValueError("num must be an integer with 1 <= num <= %d, not %d" % (count, i + 1))
+        row, col = divmod(i, self._cols)
+        return _Place((col / self._cols, (self._rows - row - 1) / self._rows, 1 / self._cols, 1 / self._rows), cell=True)
+
+
+def multi_graphics(graphics_list):
+    """Several pictures on one canvas.  Each entry is a picture, or a pair
+    (picture, (left, bottom, width, height)) with the place of its axes in
+    fractions of the canvas; a picture without a place fills the canvas but
+    for a margin.  Later ones are drawn over earlier ones, on white unless
+    made with transparent=True.
+
+    EXAMPLES::
+
+        sage: g = plot(sin(x^3), (x, -pi, pi)); c = circle((0, 0), 1, color='red')
+        sage: G = multi_graphics([g, (c, (0.2, 0.55, 0.3, 0.3))]); G
+        Multigraphics with 2 elements
+        sage: G[1] is c, G.position(1)
+        (True, (0.2, 0.55, 0.3, 0.3))
+        sage: multi_graphics([(c, (0, 1))])
+        Traceback (most recent call last):
+        ...
+        TypeError: pos must be a 4-tuple, not (0, 1)
+    """
+    return MultiGraphics(graphics_list)
 
 
 def graphics_array(array, nrows=None, ncols=None, figsize=None):
-    """A grid of graphics objects: a list, or a list of rows.
+    """Pictures in rows and columns, from a list of rows, or from a list of
+    pictures: one row of them, or a grid of nrows rows or ncols columns,
+    filled row by row and with empty places at the end.
 
     EXAMPLES::
 
         sage: graphics_array([[plot(x, (x, 0, 1)), plot(x^2, (x, 0, 1))]])
         Graphics Array of size 1 x 2
+        sage: L = [plot(x^n, (x, 0, 1)) for n in range(5)]
+        sage: graphics_array(L), graphics_array(L, ncols=2), graphics_array(L, 2, 3)
+        (Graphics Array of size 1 x 5, Graphics Array of size 3 x 2, Graphics Array of size 2 x 3)
+        sage: graphics_array(L, 2, 3).show(figsize=(8, 4))  # random
     """
-    # (sizes, as the manual has them: with nrows or ncols the array is flattened and filled row by row, empty
-    # pictures at the end; the one that isn't given follows from the number of pictures)
-    arr = list(array)
     if nrows is None and ncols is None:
-        return GraphicsArray(arr, figsize)
-    if any(n is not None and n < 1 for n in (nrows, ncols)):
-        raise ValueError("array sizes must be positive")
-    cells = [g for row in arr for g in (row if isinstance(row, (list, tuple)) else [row])]
-    if nrows is None:
-        nrows = -(-len(cells) // ncols)
-    elif ncols is None:
-        ncols = -(-len(cells) // nrows)
+        return GraphicsArray(array, figsize)
+    cells = array
+    if len(cells) and isinstance(cells[0], (list, tuple)):
+        cells = [g for row in cells for g in row]
+    count = len(cells)
+    if nrows is None or ncols is None:
+        given = int(ncols if nrows is None else nrows)
+        other = max(1, -(-count // given))
+        nrows, ncols = (other, given) if nrows is None else (given, other)
     nrows, ncols = int(nrows), int(ncols)
-    import _capacity
-    need, limit = nrows * ncols * 256, _capacity.heap_figure() // 4
-    if need > limit:
-        import _memguard
-        raise _memguard.memory_guard("graphics array", need, limit, "one list")
-    cells = cells[:nrows * ncols]
+    if nrows < 1 or ncols < 1:
+        raise ValueError("array sizes must be positive")
+    _array_space(nrows, ncols)
+    cells = list(cells[:nrows * ncols])
     cells += [Graphics() for _ in range(nrows * ncols - len(cells))]
     return GraphicsArray([cells[i * ncols:(i + 1) * ncols] for i in range(nrows)], figsize)
 
@@ -2312,7 +2810,7 @@ def show(obj, *more, **options):
         return sage_show(obj, *more, **options)
     if isinstance(obj, Animation):
         return obj.show(**options)
-    if isinstance(obj, (Graphics, GraphicsArray)):
+    if isinstance(obj, (Graphics, MultiGraphics)):
         return obj.show(**options)
     import builtins
     d = getattr(builtins, "__pyjs_display__", None)

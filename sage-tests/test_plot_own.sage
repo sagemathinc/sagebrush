@@ -235,3 +235,53 @@ for kind, args in cases:
         row += 1
 assert row == 60
 print("60 grid checks passed")
+
+t = var('t')
+# poles: a marker at the place where the curve runs off, on both sides, and
+# nowhere else
+def markers(g):
+    return [(sorted({round(float(v), 9) for v in q.xdata}), sorted({round(float(v), 9) for v in q.ydata}))
+            for q in g if q.options["linestyle"] == "--"]
+S = dict(detect_poles="show", randomize=False)
+def places(f, n, **kw):
+    return [xs[0] for xs, ys in markers(plot(f, (-1, 1), plot_points=n, **S, **kw)) if len(xs) == 1]
+for n in (5, 12, 50, 100, 101, 200):
+    for f, at in ((lambda t: 1/t, [0.]), (lambda t: -1/t, [0.]), (lambda t: 1/t**int(2), [0.]), (lambda t: -1/t**int(2), [0.]),
+                  (lambda t: 1000 - 1/t, [0.]), (lambda t: math.log(abs(t)), [0.]), (lambda t: 1/abs(t)**0.5, [0.]),
+                  (lambda t: float("nan") if t == 0 else 1.0, []), (lambda t: float("inf") if t == 0 else t, []),
+                  (lambda t: math.sin(t)/t, []), (lambda t: math.copysign(1., t) if t else 1/0, []),
+                  (lambda t: 1/t if t >= 0 else 1.0, []), (lambda t: 1/t if t >= 0 else -1.0, []),
+                  (lambda t: 1/t if t > 0 else 0.0, []), (lambda t: 1/t if t > 0 else float("nan"), []), (lambda t: math.exp(-t*t*1e9), [])):
+        got = places(f, n)
+        assert [abs(a - b) < 1e-9 for a, b in zip(got, at)] == [True]*len(at) == [True]*len(got), (n, at, got)
+assert abs(places(lambda t: 1/(t - 0.123), 101)[0] - 0.123) < 1e-9
+# the curve's own coordinates, not the parameter
+[(xs, ys)] = markers(parametric_plot((lambda t: 10 + t, lambda t: 1/t), (-1, 1), plot_points=5, **S))
+assert xs == [10.] and len(ys) == 2 and ys[0] < 0 < ys[1]
+[(xs, ys)] = markers(parametric_plot((lambda t: 1/t, lambda t: 20 + t), (-1, 1), plot_points=5, **S))
+assert ys == [20.] and len(xs) == 2
+[(xs, ys)] = markers(parametric_plot((lambda t: 10 + t, lambda t: 1/(t - 0.123)), (-1, 1), plot_points=50, **S))
+assert abs(xs[0] - 10.123) < 1e-6
+nan = float("nan")
+for f in (lambda t: nan if t == 0 else 1.0, lambda t: 1.0 if t > 0.1 else -1.0, lambda t: math.sin(t)/t):
+    for n in (5, 101, 200):
+        assert not markers(parametric_plot((lambda t: 10 + t, f), (-1, 1), plot_points=n, **S))
+        assert not markers(polar_plot(lambda t: 2 + f(t), (-1, 1), plot_points=n, **S))
+# both coordinates run off along a slanted line: cut, without a marker
+g = parametric_plot((lambda t: 1/t, lambda t: 1/t + t), (-1, 1), plot_points=5, **S)
+assert len(g) == 2 and not markers(g)
+print("Pole checks passed")
+
+# aspect ratio and fills of several curves
+assert parametric_plot((t^2, t), (t, 1, 2), aspect_ratio=1, scale="semilogx").aspect_ratio() == "automatic"
+assert parametric_plot((t^2, t), (t, 1, 2), aspect_ratio=2).aspect_ratio() == 2
+def fills(g):
+    return [q.options["color"] for q in g if type(q).__name__ == "Polygon"]
+near = lambda a, b: all(abs(u - v) < 1e-3 for u, v in zip(a, b))
+want = [(0.7, 0.7, 1), (0.7875, 1, 0.7), (1, 0.7, 0.8751), (0.7, 0.9626, 1)]
+for draw in (plot, polar_plot):
+    got = fills(draw([identity]*4, (0, 1), fill=True))
+    assert len(got) == 4 and all(near(a, b) for a, b in zip(got, want)), got
+    assert fills(draw([identity]*2, (0, 1), fill=True, color="red")) == ["gray"]*2
+    assert fills(draw([identity]*2, (0, 1), fill=True, fillcolor=["red", "green"])) == ["red", "green"]
+print("Fill checks passed")

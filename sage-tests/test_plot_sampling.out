@@ -91,7 +91,7 @@ parametric y raises | [('Line', [-1.0], [-1.0]), ('Line', [1.0], [1.0])]
 parametric x raises | [('Line', [-1.0], [-1.0]), ('Line', [1.0], [1.0])]
 parametric x inf | [('Line', [-1.0, -0.5], [-1.0, -0.5]), ('Line', [0.5, 1.0], [0.5, 1.0])]
 parametric y inf | [('Line', [-1.0, -0.5], [-1.0, -0.5]), ('Line', [0.5, 1.0], [0.5, 1.0])]
-parametric poles | [[-1.0, -0.333333, 0.333333, 1.0]]
+parametric poles | [[-1.0, -0.333333], [0.333333, 1.0]]
 parametric 3 functions | True
 polar n3 | [('Line', [1.0, 0.0, -1.0], [0.0, 1.0, 0.0])]
 polar samples | 200

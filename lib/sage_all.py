@@ -441,6 +441,7 @@ __all__ = [
     "bar_chart",
     "show",
     "graphics_array",
+    "multi_graphics",
     "animate",
     "Animation",
     "Graphics3d",
@@ -526,7 +527,7 @@ def show(obj, *more, **options):
             return obj.show(**options)
         if p3 is not None and isinstance(obj, p3.Graphics3d):
             return obj.show(**options)
-        if p2 is not None and isinstance(obj, (p2.Graphics, p2.GraphicsArray, p2.Animation)):
+        if p2 is not None and isinstance(obj, (p2.Graphics, p2.MultiGraphics, p2.Animation)):
             return p2.show(obj, **options)
         # (a picture-like object without a LaTeX form, a graph or a
         # polyhedron: its own rich display)
@@ -7507,7 +7508,7 @@ def save(obj, filename=_no_filename, *args, **kwds):
     if filename is _no_filename:
         raise TypeError("save() takes at least 2 positional arguments (1 given)")
     p = _sys0.modules.get("sage_plot")
-    if p is not None and isinstance(obj, (p.Graphics, p.GraphicsArray)):
+    if p is not None and isinstance(obj, (p.Graphics, p.MultiGraphics)):
         return obj.save(filename, *args, **kwds)
     raise NotImplementedError("save() (Sage's .sobj files) is not available in Sagebrush yet")
 

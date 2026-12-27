@@ -152,6 +152,8 @@ const expectedPython = {
     "python3 -m pip install numpy==2.5.1",
     "python3 engine/py/test_qq_numpy.py",
     "python3 sage-tests/run_cpython.py -v --numpy",
+    "python3 -m pip install matplotlib==3.11.2",
+    "python3 engine/py/test_sage_plot.py",
     "python3 engine/py/test_zz_gcd.py",
   ],
   b: [
