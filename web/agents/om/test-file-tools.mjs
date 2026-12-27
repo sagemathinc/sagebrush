@@ -61,7 +61,7 @@ const T = fileTools({ ...AS, locations: () => [B, C, M], open: (loc, e, shown) =
 const call = (n, a) => T.call(n, a, new AbortController().signal);
 const revOf = (t) => /\(revision (sha256:[0-9a-f]{16})\)/.exec(t)?.[1];
 
-ok(FILE_TOOLS.map((t) => t.name).join() === "volumes,ls,read,write,edit,open,notebook_check", "the tools", FILE_TOOLS.map((t) => t.name));
+ok(FILE_TOOLS.map((t) => t.name).join() === "volumes,ls,read,write,edit,open,notebook_check,whiteboard_read,whiteboard_add,whiteboard_change,whiteboard_delete,whiteboard_run", "the tools", FILE_TOOLS.map((t) => t.name));
 ok(FILE_TOOLS.find((t) => t.name === "edit").required.includes("expected_revision"), "edit REQUIRES expected_revision (no edit without having read)");
 
 let r = await call("volumes", {});
@@ -1033,7 +1033,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
 // N2: the lean tools are FILE_TOOLS (names, arguments, required, changes), only their docs short; the same executor
 {
   const full = new Map(FILE_TOOLS.map((t) => [t.name, t]));
-  ok(FILE_TOOLS_LEAN.map((t) => t.name).join() === "ls,read,write,edit,open,notebook_check" && FILE_TOOLS_LEAN.every((t) => { const f = full.get(t.name); return JSON.stringify({ ...f, doc: "" }) === JSON.stringify({ ...t, doc: "" }) && t.doc.length * 2 < f.doc.length; }), "N2: each lean spec is its FILE_TOOLS counterpart (schema, required, changes), with a doc under half as long", FILE_TOOLS_LEAN.map((t) => [t.name, t.doc.length]));
+  ok(FILE_TOOLS_LEAN.map((t) => t.name).join() === "ls,read,write,edit,open,notebook_check,whiteboard_read,whiteboard_add,whiteboard_change" && FILE_TOOLS_LEAN.every((t) => { const f = full.get(t.name); return JSON.stringify({ ...f, doc: "" }) === JSON.stringify({ ...t, doc: "" }) && t.doc.length * 2 < f.doc.length; }), "N2: each lean spec is its FILE_TOOLS counterpart (schema, required, changes), with a doc under half as long", FILE_TOOLS_LEAN.map((t) => [t.name, t.doc.length]));
   ok(FILE_TOOLS_LEAN.reduce((a, t) => a + t.doc.length, 0) * 3 < FILE_TOOLS.reduce((a, t) => a + t.doc.length, 0), "N2: the lean docs, together, a third of the full ones or less");
 }
 // N2: save, what Python made: write's rules (who it's by; this browser only unless allowed; never over a version it
