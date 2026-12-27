@@ -67,6 +67,28 @@ for i, m in enumerate((12, 99, 101, 400)):
 show("roots of degree 5", lambda: PPoly([[1.], [0], [-5], [0], [4], [0]], [-2.5, 2.5]).roots()[[0, 1, 2, 3, 4]])
 show("solve", lambda: CubicSpline(np.arange(6), [[0, 1], [2, 0], [0, 3], [1, 1], [4, 0], [0, 2]]).solve(.5, extrapolate=False))
 show("roots of a long piece", lambda: PPoly([[1.], [-6], [11], [-6]], [0., 1e6]).roots(extrapolate=False).round(4))
+# zeros a second apart, in microseconds since 1970: each is one, though they are only a few rounding units of the time apart
+at = 1.7e15
+for m in (50, 100):
+    tck = splrep(at + np.arange(m), (-1.)**np.arange(m))
+    show(f"sproot, times {m}", lambda: [len(sproot(tck, 200)), sproot(tck, 200)[[0, 1, -1]] - at])
+    show(f"roots, times {m}", lambda: len(UnivariateSpline(at + np.arange(m), (-1.)**np.arange(m), s=0).roots()))
+cubic = [[1.], [-6], [11], [-6]]
+for e in (False, True):
+    show(f"roots of a very long piece {e}", lambda: PPoly(cubic, [0., 1e16]).roots(extrapolate=e))
+    show(f"roots, times {e}", lambda: PPoly(cubic, [at, at + 4]).roots(extrapolate=e) - at)
+    show(f"roots, times, two pieces {e}", lambda: PPoly([[1., 1], [-6, 0], [11, -1], [-6, 0]], [at, at + 2, at + 4]).roots(extrapolate=e) - at)
+    # a value at the left end that differs from y by a rounding unit isn't y
+    for y in (1 + 2.**-52, 1 - 2.**-52, 1):
+        show(f"solve, near the left end {e} {y - 1:.3g}", lambda: PPoly([[2.**-49], [0], [0], [1]], [0., 1]).solve(y, extrapolate=e))
+    # outside, the polynomial of the last (the first) piece counts, also where it has no length
+    for jumps in (False, True):
+        show(f"last piece empty {e} {jumps}", lambda: PPoly([[1., 1], [0, 0], [0, 0], [-8, 1]], [0., 1, 1]).roots(jumps, e))
+        show(f"last piece empty, 3 {e} {jumps}", lambda: PPoly([[1., 1], [0, 0], [0, 0], [1, -8]], [0., 1, 1]).roots(jumps, e))
+        show(f"last piece empty, falling {e} {jumps}", lambda: PPoly([[1., 1], [0, 0], [0, 0], [-8, 1]], [0., -1, -1]).roots(jumps, e))
+    show(f"first piece empty {e}", lambda: PPoly([[1., 1], [0, 0], [0, 0], [8, 1]], [0., 0, 1]).roots(False, e))
+show("closed, two points", lambda: splrep([0., 1.], [3., 3.], k=1, s=1., per=True))
+show("closed curve, two points", lambda: splprep([[3., 3.], [4., 4.]], u=[0., 1.], k=1, s=1., per=True))
 show("solve twice zero", lambda: PPoly([[0.], [0], [0], [0]], [1., 2]).roots())
 
 # surfaces

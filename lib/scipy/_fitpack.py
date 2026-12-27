@@ -341,7 +341,9 @@ _MANY = 100
 def _best_fit(x, y, w, xb, xe, k, task, s, interior, nest, parametric, per):
     """A fit by the loops above, or by the kernel where they are slow or don't reach."""
     finite = all(np.isfinite(v).all() for v in (x, y, w, xb, xe, interior) if v is not None)
-    beyond = per and (s != 0 or task != 0) and task != 1
+    # (two points of a closed curve are one: its constant needs no smoothing)
+    beyond = per and (s != 0 or task != 0) and task != 1 and not (len(x) == 2 and task == 0)
+    fit = None
     if not beyond and (task == 1 or not finite or len(x) < _MANY):
         try:
             fit = _periodic(x, y, w, k, s, task) if per else _fit(x, y, w, xb, xe, k, task, s, interior, nest, parametric)
@@ -367,6 +369,8 @@ def _best_fit(x, y, w, xb, xe, k, task, s, interior, nest, parametric, per):
         if beyond or len(x) < _MANY:
             raise
     except (ImportError, MemoryError, RuntimeError):
+        if fit is not None:  # (not finite, as SciPy's: without the kernel it is what there is)
+            return fit
         if beyond or len(x) < _MANY:
             raise
     return _periodic(x, y, w, k, s, task) if per else _fit(x, y, w, xb, xe, k, task, s, interior, nest, parametric)
@@ -621,14 +625,19 @@ def sproot(tck, mest=10):
             found = kernels.zeros(t, c)
         except (ImportError, MemoryError, RuntimeError):
             found = None
-        if found is not None and (zeros is None or len(zeros) != len(found) or
-                                  np.any(np.abs(zeros - found) > 1e-9 * max(abs(t[3]), abs(t[-4])))):
+        if found is not None and (zeros is None or len(zeros) != len(found) or _apart(t, zeros, found)):
             zeros = found
     if zeros is None:
         zeros, _ = _sproot(t.tolist(), c.tolist())
     if len(zeros) > mest:
         warnings.warn(RuntimeWarning("The number of zeros exceeds mest"), stacklevel=2)
     return zeros[:mest]
+
+
+def _apart(t, zeros, found):
+    """Whether two lists of zeros differ by more than rounding, measured in the knots' distance there."""
+    i = np.clip(np.searchsorted(t, found, side='right'), 4, len(t) - 4)
+    return bool(np.any(np.abs(zeros - found) > 1e-9 * (t[i] - t[i-1]) + 4 * np.spacing(np.abs(found))))
 
 
 def _changes(a3, a2, a1, a0, b0, small):

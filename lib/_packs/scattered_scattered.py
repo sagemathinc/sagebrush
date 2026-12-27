@@ -245,34 +245,6 @@ def evaluate_nearest(f, args, options):
     return out.reshape(shape + f.values.shape[1:])
 
 
-def _cubic_1d(x, y, xi, fill_value):
-    """interp1d(x, y, kind="cubic", axis=0, bounds_error=False, fill_value=fill_value)(xi), for sorted x."""
-    from scipy.interpolate import interp1d, make_interp_spline
-    # (whatever interp1d says about the arguments, and its values outside)
-    outside = interp1d(x, y, kind="linear", axis=0, bounds_error=False, fill_value=fill_value)
-    y = np.asarray(y)
-    if not np.issubdtype(y.dtype, np.inexact):
-        y = y.astype(np.float64)
-    out = outside(xi)
-    xi = np.asarray(xi)
-    if not np.issubdtype(xi.dtype, np.inexact):
-        xi = xi.astype(np.float64)
-    extrapolate = isinstance(fill_value, str)
-    if np.isnan(x).any() or np.isnan(y).any():
-        # (as in SciPy: every coefficient depends on each value)
-        values = np.full(out.shape, np.nan, dtype=out.dtype)
-    else:
-        parts = [y.real, y.imag] if np.iscomplexobj(y) else [y]
-        parts = [make_interp_spline(x, part, k=3)(xi) for part in parts]
-        values = parts[0] + 1j * parts[1] if len(parts) == 2 else parts[0]
-    if extrapolate:
-        return values
-    beyond = (xi < x[0]) | (xi > x[-1])
-    values = np.array(values, dtype=out.dtype)
-    values[beyond] = out[beyond]
-    return values
-
-
 def griddata(points, values, xi, method, fill_value, rescale, simplex_tolerance):
     from scipy import interpolate as si
     if simplex_tolerance <= 0:
@@ -288,8 +260,6 @@ def griddata(points, values, xi, method, fill_value, rescale, simplex_tolerance)
         order = np.argsort(points)
         # (SciPy takes no list here, though its documentation has nothing against one)
         points, values = points[order], np.asarray(values)[order]
-        if method == "cubic":
-            return _cubic_1d(points, values, xi, fill_value)
         if method == "nearest":
             fill_value = "extrapolate"
         return si.interp1d(points, values, kind=method, axis=0, bounds_error=False, fill_value=fill_value)(xi)

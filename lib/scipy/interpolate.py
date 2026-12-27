@@ -2127,6 +2127,7 @@ class RegularGridInterpolator:
 
 def interpn(points, values, xi, method="linear", bounds_error=True, fill_value=np.nan):
     """interpn(points, values, xi, method='linear', bounds_error=True, fill_value=nan): interpolation on a regular or rectilinear
-    grid, RegularGridInterpolator(points, values, ...)(xi); also with method 'splinef2d', the cubic spline of 2-D data."""
+    grid, RegularGridInterpolator(points, values, ...)(xi); also with method 'splinef2d', the cubic spline of 2-D data
+    (of complex data too, both parts of which are interpolated, where SciPy drops the imaginary one)."""
     from _packs.interpolate_gridded_nd import interpn as f
     return f(points, values, xi, method, bounds_error, fill_value)
