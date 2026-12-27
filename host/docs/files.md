@@ -119,6 +119,9 @@ parent isn't told by the system: every watch is checked every 2 seconds, and whe
 ## Addresses (the agents' tools)
 
 An agent names a file by address: `<place>:~/path` under the home folder, or `<place>:/path` anywhere on this host
-(`<place>` is this host's place name, from its name). A bare path, another computer's place, or `cloud:` (not on
+(`<place>` is this host's place name, from its name). A whole path (`/home/me/x.py`, as the note of what is open beside
+the chat gives it) is this host's file of just that name. A relative path, another computer's place, or `cloud:` (not on
 hosts yet) is refused, with the address to write instead. `read` gives a file's revision; `write` over an existing
-file and `edit` take it as `expected_revision`.
+file and `edit` take it as `expected_revision`. A notebook (`.ipynb`) is read, edited and written as Markdown text, its
+code cells `{code-cell}` fences, as in the page: a cell left as it was keeps its outputs. One whose cells that text
+wouldn't give back exactly stays its JSON.

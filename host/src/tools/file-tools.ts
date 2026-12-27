@@ -1,11 +1,14 @@
 // The agents' file tools, over MCP (table.ts): ls, read, write, edit, search, copy, move, trash. Every path is an
 // address (address.ts): "<place>:~/path" (under this host's home folder, the canonical form there) or "<place>:/path"
-// (anywhere on this host). A bare path, another place, or Cloud (not on hosts yet) is refused, saying what to write
-// instead. Every answer gives canonical addresses. files/place.ts has the rule: the host's own folder is never reached.
+// (anywhere on this host). A whole path ("/home/me/x.py", as the note of what's open beside the chat gives it) is this
+// host's too; a relative one, another place, or Cloud (not on hosts yet) is refused, saying what to write instead.
+// A notebook is read and changed as Markdown text, never its JSON (agents/openmodel/notebook-text.ts), as in the page.
+// Every answer gives canonical addresses. files/place.ts has the rule: the host's own folder is never reached.
 // write and edit are guarded by revisions (files/edit.ts): a change is made only over the version the agent read.
 import { AddressError, CLOUD_PLACE, format as formatAddress, link as linkAddress, parse, resolveHome, type Address } from "../address.ts";
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf } from "../files/edit.ts";
 import { fsError, FsError, type Place } from "../files/place.ts";
+import { notebookEdited, notebookForm, notebookJson, notebookText, notebookWritten } from "../agents/openmodel/notebook-text.ts";
 import { createHash } from "node:crypto";
 import type { ToolResult, ToolTable } from "./table.ts";
 
@@ -17,6 +20,7 @@ const SLICE = 1 << 20, REV_MAX = 256 << 20;
 const MB = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} MB` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)} kB` : `${n} bytes`);
 /** `s`'s first `n` UTF-16 units, never ending in half a character (a high surrogate dropped). */
 const cutAt = (s: string, n: number) => { const c = s.charCodeAt(n - 1); return c >= 0xd800 && c <= 0xdbff ? s.slice(0, n - 1) : s.slice(0, n); };
+const isNotebook = (p: string) => /\.ipynb$/i.test(p), nameOf = (p: string) => p.split("/").pop()!;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 type Res = Address & { abs: string; addr: string };
@@ -34,12 +38,14 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
   /** An address argument, resolved to a path on this computer, or AddressError saying why not. */
   function resolve(arg: unknown, what = "path"): Res {
     if (typeof arg !== "string" || !arg.trim()) throw new AddressError(`give the ${what} as an address: ${me()}:~/… (under the home folder) or ${me()}:/… (anywhere on this host)`);
+    // (a whole path: the file of just that name)
+    if (arg.startsWith("/")) { const r = resolveHome({ place: me(), path: arg }, P.home); return { ...r, abs: r.path, addr: fmt({ place: r.place, path: r.path }) }; }
     const s = arg.trim();
     let a: Address;
     try { a = parse(s); }
     catch (e) {
       if (/bare path/.test((e as Error)?.message ?? "")) {
-        const p = s.startsWith("/") || s === "~" || s.startsWith("~/") ? s : `~/${s}`;
+        const p = s === "~" || s.startsWith("~/") ? s : `~/${s}`;
         throw new AddressError(`"${s.slice(0, 200)}" is a bare path: give its place, ${me()}:${p}`);
       }
       throw e;
@@ -71,7 +77,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "read",
-    description: `Read a text file of this host's, with line numbers. offset (the first line, from 1) and limit (lines) read part of a long one; a long answer is cut at a line and says where to go on. ${REVISION_HELP}`,
+    description: `Read a text file of this host's, with line numbers. offset (the first line, from 1) and limit (lines) read part of a long one; a long answer is cut at a line and says where to go on. A notebook (.ipynb) is given as Markdown text, its code cells \`\`\`{code-cell} fences, never its JSON. ${REVISION_HELP}`,
     inputSchema: { type: "object", properties: { path: ADDR, offset: { type: "integer" }, limit: { type: "integer" } }, required: ["path"], additionalProperties: false },
     handler: run((a) => {
       const r = resolve(a.path);
@@ -106,7 +112,10 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
         }
         line++;
       };
-      for (;;) {
+      // (a notebook: the lines of its Markdown text, with the revision of the file)
+      const nb = isNotebook(r.abs) && size <= EDIT_MAX ? P.read(r.abs, 0, EDIT_MAX) : null, form = nb && !nb.more ? notebookForm(nameOf(r.abs), Buffer.from(nb.data).toString("utf8")) : null;
+      if (form !== null) { hash.update(nb!.data); off = size = nb!.size; pending = take(Buffer.from(form, "utf8"), true); }
+      else for (;;) {
         const rd = P.read(r.abs, off, SLICE);
         if (etag0 === null) { etag0 = rd.etag; size = rd.size; }
         else if (rd.etag !== etag0) throw new EditError(`${r.addr} changed while it was being read: read it again`);
@@ -131,15 +140,21 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "write",
-    description: `Write a whole file of this host's: a new file, or (with expected_revision) a replacement of the one you read. Missing folders are made. ${REVISION_HELP}`,
+    description: `Write a whole file of this host's: a new file, or (with expected_revision) a replacement of the one you read. Missing folders are made. A notebook (.ipynb) is written as its Markdown text, as read gives it. ${REVISION_HELP}`,
     inputSchema: { type: "object", properties: { path: ADDR, content: { type: "string" }, expected_revision: { type: "string" } }, required: ["path", "content"], additionalProperties: false },
     handler: run((a) => {
       const r = resolve(a.path);
-      const body = Buffer.from(String(a.content), "utf8");
       let cur: { data: Uint8Array; etag: string } | null = null;
       try { const st = P.stat(r.abs); if (st.kind === "file" || st.target === "file") { const rd = P.read(r.abs, 0, EDIT_MAX); if (!rd.more) cur = rd; else throw new FsError(`${r.addr} is too big to replace this way`, "too_large"); } }
       catch (e) { if (!(e instanceof FsError && e.reason === "not_found")) throw e; }
       checkRevision(r.addr, cur ? revisionOf(cur.data) : null, a.expected_revision, { mayOverwrite: false });
+      let whole = String(a.content);
+      if (isNotebook(r.abs)) {
+        const w = notebookWritten(nameOf(r.abs), whole, cur ? Buffer.from(cur.data).toString("utf8") : null);
+        if ("why" in w) throw new EditError(`${r.addr}: ${w.why}`);
+        whole = w.text;
+      }
+      const body = Buffer.from(whole, "utf8");
       // (over the version checked, atomically: its etag; a new file: only if there's still none)
       const w = cur ? P.write(r.abs, body, { etag: cur.etag }) : P.write(r.abs, body, { create: true, parents: true });
       if ("conflict" in w) throw new EditError(`${r.addr} changed meanwhile: read it again`);
@@ -149,7 +164,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "edit",
-    description: `Change part of a text file of this host's you have read: old_string (exact, unique, or replace_all) replaced by new_string, only over the revision read (expected_revision, required). ${REVISION_HELP}`,
+    description: `Change part of a text file of this host's you have read: old_string (exact, unique, or replace_all) replaced by new_string, only over the revision read (expected_revision, required). A notebook is edited in its Markdown text, as read gives it. ${REVISION_HELP}`,
     inputSchema: { type: "object", properties: { path: ADDR, old_string: { type: "string" }, new_string: { type: "string" }, replace_all: { type: "boolean" }, expected_revision: { type: "string" } }, required: ["path", "old_string", "new_string", "expected_revision"], additionalProperties: false },
     handler: run((a) => {
       const r = resolve(a.path);
@@ -161,8 +176,17 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(rd.data); } catch { throw new EditError(`${r.addr} isn't UTF-8 text: edit changes text files only (write replaces a whole file)`); }
       if (text.includes("\u0000")) throw new EditError(`${r.addr} is a binary file: edit changes text files only`);
       checkRevision(r.addr, revisionOf(rd.data), a.expected_revision, { mayOverwrite: true, required: true });
-      const { next, n, line } = applyEdit(r.addr, text, a);
-      const body = Buffer.from(next, "utf8");
+      const form = isNotebook(r.abs) ? notebookForm(nameOf(r.abs), text) : null;
+      const { next, n, line } = applyEdit(r.addr, form ?? text, a);
+      let whole = next;
+      if (form !== null) {
+        const from = String(a.old_string), at: number[] = [];
+        for (let i = form.indexOf(from); i >= 0; i = form.indexOf(from, i + from.length)) at.push(i);
+        const w = notebookEdited(nameOf(r.abs), text, form, at, from, String(a.new_string));
+        if ("why" in w) throw new EditError(`${r.addr}: ${w.why}`);
+        whole = w.text;
+      } else if (isNotebook(r.abs) && notebookText(nameOf(r.abs), text) !== null) { const why = notebookJson(nameOf(r.abs), next); if (why) throw new EditError(`${r.addr}: after that edit the notebook ${why}: nothing changed`); }
+      const body = Buffer.from(whole, "utf8");
       const w = P.write(r.abs, body, { etag: rd.etag });
       if ("conflict" in w) throw new EditError(`${r.addr} changed while it was being edited: read it again`);
       return `Edited ${fmt({ place: r.place, path: r.path, lines: [line, line] })} (${plural(n, "replacement")}). Its revision now: ${revisionOf(body)}.`;

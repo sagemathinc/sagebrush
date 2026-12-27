@@ -224,3 +224,43 @@ export function notebookFromText(name: string, text: string, old: string | null,
   const doc: Doc = { name: name.replace(/\.ipynb$/i, ""), mode: was?.mode ?? "python", cells: out.length ? out : [{ id: cellId(), code: "", outputs: [], n: null }], ...(was?.metadata ? { metadata: was.metadata } : {}), ...(was?.nbformat_minor ? { nbformat_minor: was.nbformat_minor } : {}) };
   return toIpynb(doc);
 }
+
+/** A notebook's text form, if it gives back exactly its cells (roundTrips); else null: the notebook is read and edited as
+ *  its JSON, so no cell or output is ever lost to the text form. */
+export function notebookForm(name: string, raw: string): string | null {
+  const t = notebookText(name, raw);
+  return t !== null && roundTrips(name, raw, t) ? t : null;
+}
+/** A notebook's .ipynb JSON as given: a real notebook (cells, nbformat 4), or a reason it isn't. */
+export function notebookJson(name: string, text: string): string | null {
+  let v: any;
+  try { v = JSON.parse(text); } catch { return "isn't valid JSON"; }
+  if (!v || typeof v !== "object" || Array.isArray(v) || !Array.isArray(v.cells) || !Number.isInteger(v.nbformat) || v.nbformat < 4) return "isn't a notebook's JSON (cells, nbformat 4)";
+  return notebookText(name, text) === null ? "isn't a notebook this host can read" : null;
+}
+/** What a whole notebook written by an agent is as its file: `content` in the text form (or its own JSON, checked), over
+ *  `old` (the file as it is; null: a new one); or why it can't be. */
+export function notebookWritten(name: string, content: string, old: string | null): { text: string } | { why: string } {
+  // (JSON that parses: a notebook's own, checked; anything else is the Markdown form (even one that starts with "{"))
+  let json = false;
+  if (looksLikeJson(content)) { try { JSON.parse(content); json = true; } catch {} }
+  if (json) { const why = notebookJson(name, content); return why ? { why: `that ${why}; write the notebook in its Markdown form` } : { text: content }; }
+  if (old !== null && notebookText(name, old) !== null && notebookForm(name, old) === null) return { why: "this notebook's Markdown form would lose some of its cells: write it as its .ipynb JSON" };
+  return { text: notebookFromText(name, content, old) };
+}
+/** What a notebook's file is once `from` is `to` in its text form (`form`, of `raw`), at each of `at` (offsets, in their
+ *  order), with the unchanged cells' outputs kept; or why it can't be. An edit changes only the cells it touches: one that
+ *  would merge or drop another (an unclosed ``` fence in Markdown takes in the cells after it) is refused, so no cell or
+ *  output is lost to it. */
+export function notebookEdited(name: string, raw: string, form: string, at: number[], from: string, to: string): { text: string } | { why: string } {
+  let next = form, kept: { before: number; after: number } | null = null;
+  // (the last first, so the places before it stay where they are)
+  for (const i of [...at].reverse()) {
+    if (readOnlyRanges(next).some(([s, e]) => i < e && i + from.length > s)) return { why: "that's in a read-only part (its head line, or a cell's last outputs): change the cell's code, and run it" };
+    const was = next;
+    next = next.slice(0, i) + to + next.slice(i + from.length);
+    kept = editKeepsCells(name, was, i, i + from.length, next);
+    if (!kept) return { why: "that edit would merge or drop cells it doesn't touch (a ``` fence left open in Markdown takes in the cells after it): close the fence, or edit those cells too: nothing changed" };
+  }
+  return { text: notebookFromText(name, next, raw, at.length === 1 ? kept! : undefined) };
+}

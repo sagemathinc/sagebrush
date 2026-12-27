@@ -35,7 +35,7 @@ export const linuxFor = (id: string): boolean => LINUX_PROTO && !demoStill.has(i
 type LinuxAgents = {
   regrant(): void;
   agentOf(chat: string): { name: string; short: string } | null;
-  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
+  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string, opened?: OpenFile[]): import("../../workspace/agent-chat/session").LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
   showChat(chat: string | null): void;
   tell(chat: string, text: string): boolean;
@@ -57,7 +57,7 @@ export type PageAgent = {
   /** the files open beside a chat now, by address: taken as the person sends a message, given to its turn */
   opened(chat: string): OpenFile[];
 };
-type OpenFile = { address: string; shown?: boolean };
+type OpenFile = import("../../workspace/agent-chat/session").OpenFiles[number];
 export let pageAgent: PageAgent | null = null;
 // (the chats on the person's paired hosts (the next UI, page/host-agents.ts): kept and run there, shown as this browser's
 //  own are; registered by its module as the page starts, null in the classic UI)

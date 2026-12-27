@@ -9,19 +9,21 @@
 import type { Draft, Thread } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
+import type { OpenItem } from "../om/context-note";
 import { labelOf, normalizeSaved, type OMThread, type OpenModel } from "../om/label";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { renderHeader } from "./header";
 import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, session, state } from "./session";
+import { fileMode } from "./home";
 import { hostAgents, openArtifact, setPageAgent } from "./state";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
 import { locations, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { addressOf, resolve } from "../../workspace/address";
-import { mayUse, pinPlaces, placesFor } from "./may-use";
+import { ask, mayUse, pinPlaces, placesFor } from "./may-use";
 import { myFilesView } from "./my-files";
 import { chatMemory, globalCall, globalContext, globalForget, globalGiven, globalInstruction, globalTools } from "./global";
 
@@ -62,21 +64,23 @@ export const hasOpenModel = (chat: string) => uiNext() && !!modelOf(chat);
  *  closed, unless it's shown again; nor one of a working folder from before the last "Context cleared" line, until the
  *  person opens it again), by address, the one shown marked when the chat is the one shown: its open model's
  *  context note (om/context-note.ts). */
-function openFiles(chat: string): { address: string; shown?: boolean }[] {
+export function openFiles(chat: string): OpenItem[] {
   const t = thread(chat);
   if (!t) return [];
   const locs = locations(), shownHere = current().id === chat, closed = new Set(Array.isArray(t.closed) ? t.closed : []);
-  const out: { address: string; shown?: boolean }[] = [];
+  const out: OpenItem[] = [];
   for (const a of t.artifacts ?? []) {
     if (!a.path || (closed.has(a.id) && !(shownHere && openArtifact === a.id))) continue;
     const loc = locs.find((l) => l.id === (a.location ?? "browser"));
     const address = loc ? addressOf(loc, a.path) : null;
-    if (loc && address && !leftOut(t, address) && mayUse(chat, loc, a.path) !== "off") out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
+    const shown = shownHere && !fileMode && openArtifact === a.id;
+    if (loc && address && !leftOut(t, address) && mayUse(chat, loc, a.path) !== "off") out.push({ address, ...(shown ? { shown: true } : {}) });
+    else if (shown) out.push({ address: null, shown: true, why: loc && mayUse(chat, loc, a.path) === "off" ? `its place is off for this chat. ${ask()}` : address && leftOut(t, address) ? "it is from before the context was cleared" : "it can't be reached by an address" });
   }
   return out;
 }
 /** Those of them whose place is still open to the chat as its turn starts. */
-const stillOpen = (chat: string, files: { address: string; shown?: boolean }[]) => files.filter((f) => { try { const r = resolve(f.address); return mayUse(chat, r.loc, r.path) !== "off"; } catch { return false; } });
+export const stillOpen = (chat: string, files: OpenItem[]) => files.filter((f) => { if (f.address === null) return true; try { const r = resolve(f.address); return mayUse(chat, r.loc, r.path) !== "off"; } catch { return false; } });
 /** notebook_check's code cells for Claude or Codex in the browser (page/linux.ts): run on a copy by the chunk's runner,
  *  in the notebook's language (`mode`), as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
 export const runCellsHere = (cells: string[], signal?: AbortSignal, mode?: string) =>

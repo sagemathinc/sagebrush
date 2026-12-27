@@ -23,7 +23,7 @@ import type { ToolTable } from "../../tools/table.ts";
 import { noMemory, placeFor } from "../../share.ts";
 import { wasKilled } from "../tools.ts";
 import { agentEnv } from "../turn.ts";
-import { editKeepsCells, looksLikeJson, notebookFromText, notebookText, readOnlyRanges, roundTrips } from "./notebook-text.ts";
+import { notebookEdited, notebookForm as formOf, notebookJson as jsonOf, notebookText, notebookWritten } from "./notebook-text.ts";
 import type { ToolOut, ToolSpec, Tools } from "./pi.ts";
 import { errText } from "./words.ts";
 
@@ -132,12 +132,7 @@ function ls(p: string): ToolOut {
 
 const isNotebook = (p: string) => /\.ipynb$/i.test(p);
 const nameOf = (p: string) => p.split(sep).pop()!;
-/** A notebook's text form, if it gives back exactly its cells (notebook-text.ts roundTrips); else null: the notebook is
- *  read and edited as its JSON, so no cell or output is ever lost to the text form. */
-function notebookForm(p: string, raw: string): string | null {
-  const t = notebookText(nameOf(p), raw);
-  return t !== null && roundTrips(nameOf(p), raw, t) ? t : null;
-}
+const notebookForm = (p: string, raw: string) => formOf(nameOf(p), raw), notebookJson = (p: string, text: string) => jsonOf(nameOf(p), text);
 /** The file as the model sees it: a notebook's text form (when it round-trips), else the file's text. */
 function textForm(p: string, bytes: Buffer): { text: string; note?: string } {
   if (isNotebook(p)) {
@@ -193,13 +188,6 @@ function checkRevision(p: string, a: Record<string, unknown>, replacing: boolean
   if (exists && typeof a.expected_revision === "string" && a.expected_revision !== revOf(readFileSync(p))) return { text: `${p} changed since you read it (revision ${revOf(readFileSync(p))}): read it again`, isError: true };
   return null;
 }
-/** A notebook's .ipynb JSON as given: a real notebook (cells, nbformat 4), or a reason it isn't. */
-function notebookJson(p: string, text: string): string | null {
-  let v: any;
-  try { v = JSON.parse(text); } catch { return "isn't valid JSON"; }
-  if (!v || typeof v !== "object" || Array.isArray(v) || !Array.isArray(v.cells) || !Number.isInteger(v.nbformat) || v.nbformat < 4) return "isn't a notebook's JSON (cells, nbformat 4)";
-  return notebookText(nameOf(p), text) === null ? "isn't a notebook this host can read" : null;
-}
 function write(p: string, a: Record<string, unknown>): ToolOut {
   if (typeof a.content !== "string") return { text: "content: the file's text", isError: true };
   if (a.content.length > WRITE_MAX) return { text: `content: at most ${WRITE_MAX} characters`, isError: true };
@@ -208,14 +196,9 @@ function write(p: string, a: Record<string, unknown>): ToolOut {
   const old = existsSync(p) ? readFileSync(p, "utf8") : null;
   let text = a.content;
   if (isNotebook(p)) {
-    // (JSON that parses: a notebook's own, checked; anything else is the Markdown form (even one that starts with "{"))
-    let json = false;
-    if (looksLikeJson(a.content)) { try { JSON.parse(a.content); json = true; } catch {} }
-    if (json) { const why = notebookJson(p, a.content); if (why) return { text: `${p}: that ${why}; write the notebook in its Markdown form`, isError: true }; }
-    else {
-      if (old !== null && notebookText(nameOf(p), old) !== null && notebookForm(p, old) === null) return { text: `${p}: this notebook's Markdown form would lose some of its cells: write it as its .ipynb JSON`, isError: true };
-      text = notebookFromText(nameOf(p), a.content, old);
-    }
+    const w = notebookWritten(nameOf(p), a.content, old);
+    if ("why" in w) return { text: `${p}: ${w.why}`, isError: true };
+    text = w.text;
   }
   put(p, text);
   return { text: `${old === null ? "Wrote" : "Replaced"} ${p} (revision ${revOf(text)})` };
@@ -234,14 +217,13 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
   const at = form.indexOf(a.old_string);
   if (at < 0) return { text: `old_string isn't in ${p}: read it again`, isError: true };
   if (form.indexOf(a.old_string, at + 1) >= 0) return { text: `old_string is in ${p} more than once: give more of it`, isError: true };
-  if (nb !== null && readOnlyRanges(nb).some(([s, e]) => at < e && at + a.old_string.length > s)) return { text: `that's in a read-only part of ${p} (its head line, or a cell's last outputs): change the cell's code, and run it`, isError: true };
   const next = form.slice(0, at) + a.new_string + form.slice(at + a.old_string.length);
   let text = next;
-  // (an edit changes only the cells it touches: one that would merge or drop another (an unclosed ``` fence in
-  //  Markdown takes in the cells after it) is refused, so no cell or output is lost to it)
-  const kept = nb === null ? null : editKeepsCells(nameOf(p), nb, at, at + a.old_string.length, next);
-  if (nb !== null && !kept) return { text: `${p}: that edit would merge or drop cells it doesn't touch (a \`\`\` fence left open in Markdown takes in the cells after it): close the fence, or edit those cells too: nothing changed`, isError: true };
-  if (nb !== null) text = notebookFromText(nameOf(p), next, raw, kept!);
+  if (nb !== null) {
+    const w = notebookEdited(nameOf(p), raw, nb, [at], a.old_string, a.new_string);
+    if ("why" in w) return { text: `${p}: ${w.why}`, isError: true };
+    text = w.text;
+  }
   else if (isNotebook(p) && notebookText(nameOf(p), raw) !== null) { const why = notebookJson(p, next); if (why) return { text: `${p}: after that edit the notebook ${why}: nothing changed`, isError: true }; }
   put(p, text);
   return { text: `Edited ${p} (revision ${revOf(text)})` };

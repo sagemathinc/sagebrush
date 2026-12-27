@@ -416,6 +416,22 @@ try {
   await fe(`(__f.send({ event: { turn: ${t7.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(500);
 
+  // ---- what's open beside the chat: said after the person's message, as it is when they send it; nothing open (every
+  //      turn above) or a command of the agent's own: nothing said
+  const over = (t) => fe(`(__f.send({ event: { turn: ${t.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`).then(() => sleep(300));
+  await say("open it for me");
+  const n1 = await nthTurn(10);
+  r = await call({ chat: chatB, actor: "agent:codex-in-browser", name: "open", args: { path: "browser:/notes.md" } });
+  await over(n1);
+  await say("what is this file about?");
+  const n2 = await nthTurn(11);
+  await over(n2);
+  ok("LF-note", n1.prompt === "open it for me" && /^what is this file about\?\n\n\[Sagebrush: what the person is looking at[\s\S]*- shown \(you're looking at this\): browser:\/notes\.md \(Markdown\)\]$/.test(n2.prompt) && grantMsg.grant.instructions.includes("it is not their words"), "a file open beside the chat: named after the person's message, and the standing instructions say what that note is", { r, before: n1.prompt, prompt: n2.prompt });
+  await say("/compact");
+  const n3 = await nthTurn(12);
+  await over(n3);
+  ok("LF-note-command", n3.prompt === "/compact", "  ...a command of the agent's own program goes as it is", n3.prompt);
+
   // ---- a context clear kept across reloads: confirmed before the frame is made, then reloaded, it reaches the frame first
   // (the page before it is marked: on a slow machine it's still there a while after the reload is asked for. And the chat's
   //  own agent is known once its menus are there)

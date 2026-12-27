@@ -7,6 +7,7 @@ import type { PairState, RunSide } from "../../workspace/agent-pair";
 import { FIND_RULE } from "../../workspace/message-link";
 import { FIND_MESSAGE } from "../find-message";
 import { FILE_TOOLS, FILES_INSTRUCTION } from "../om/file-tools";
+import { CONTEXT_RULE } from "../om/context-note";
 import { placeMap } from "../om/place-map";
 
 export const RUN_TOOLS: ToolSchema[] = [
@@ -22,7 +23,7 @@ export const RUN_INSTRUCTION = "Run what you make with run_notebook (a notebook)
 /** The grant, as the frame lists it to the guest's MCP servers. more: the person's memory and board (page/global.ts). */
 export function linuxGrant(more: { tools: ToolSchema[]; instruction: string } = { tools: [], instruction: "" }): ToolGrant {
   const tools: ToolSchema[] = [...FILE_TOOLS, FIND_MESSAGE].map((t) => ({ name: t.name, description: t.doc, inputSchema: { type: "object", properties: t.args, required: t.required, additionalProperties: false } }));
-  return { tools: [...tools, ...RUN_TOOLS, SEARCH_TOOL, ...more.tools], instructions: `${placeMap({ memory: more.tools.length > 0 })}\n${FILES_INSTRUCTION} ${RUN_INSTRUCTION} ${FIND_RULE}${more.instruction}` };
+  return { tools: [...tools, ...RUN_TOOLS, SEARCH_TOOL, ...more.tools], instructions: `${placeMap({ memory: more.tools.length > 0 })}\n${FILES_INSTRUCTION} ${CONTEXT_RULE} ${RUN_INSTRUCTION} ${FIND_RULE}${more.instruction}` };
 }
 /** A run verb's arguments, checked before the verbs see them. */
 export function runArgs(name: string, a: Record<string, unknown>): { path: string; timeout_s?: number; pages?: number[] } {
