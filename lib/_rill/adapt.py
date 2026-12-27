@@ -836,7 +836,7 @@ def _shown(sess, v, w, generic):
         return Lang(sym("alist"), [])
     if isinstance(v, LazyArg):
         p = v.expr
-        brought = isinstance(p, _Promise) and (w is sym(DOTS) or isinstance(p.expr, _Unwritten))
+        brought = isinstance(p, _Promise) and (w is sym(DOTS) or isinstance(w, _Promise) or isinstance(p.expr, _Unwritten))
         return force_arg(sess, v) if brought else _expression(v)
     return w if isinstance(w, (Sym, Lang)) and w is not sym(DOTS) and generic not in ("$", "@") else _expression(v)
 

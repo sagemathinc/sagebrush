@@ -277,7 +277,7 @@ broken = [cl(I(1, 2), "factor"), cl(I(1, 2), "factor", levels=chr_(["a"])), cl(D
 check("factor without its labels [A7]", [message("matrix", o) for o in broken] + [message("matrix", I(1, 2), dimnames=RList([o])) for o in broken], ["REFUSED"] * 10)
 nameless = [RList([I(1, 2)], {"class": chr_(["data.frame"]), "row.names": I(1, 2)}), RList([I(1, 2)], {"class": chr_(["data.frame"]), "row.names": I(1, 2), "names": NULL}), RList([I(1, 2)], {"class": chr_(["data.frame"]), "row.names": broken[0], "names": chr_(["a"])})]
 check("a frame without names [G5]", [message("col", nameless[0], T), message("col", nameless[1], T), message("row", nameless[2], T)], ["REFUSED"] * 3)
-check("third argument of a product", run("%*%", I(1), I(1), I(1))[1], ["'%*%' takes two arguments, the others are not used"])
+check("third argument of a product: Rill's evaluator has warned already (_rill/rare.py)", run("%*%", I(1), I(1), I(1))[1], [])
 
 # ---- round 4: the reader's third report
 def with_base(f, *a, **k):

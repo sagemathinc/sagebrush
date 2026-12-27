@@ -520,8 +520,6 @@ def _product(op):
         values = [v for _, v in args]                                                 # [D1]
         if len(values) < (2 if op == "%*%" else 1):
             raise RError("too few arguments for '%s'" % op, call)
-        if len(values) > 2 and op != "%*%":                                           # (rare.py warns of `%*%`)
-            sess.warn("'%s' takes two arguments, the others are not used" % op, call)
         x = values[0]
         y = values[1] if len(values) > 1 else NULL
         if y is NULL and op != "%*%":
