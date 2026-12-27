@@ -328,6 +328,30 @@ def _made(T, rows, m, n):
     return _filled(_sm.Matrix.__new__(_sm.Matrix), base, poly, _sm._one_arguments(rows) if T is sa.SR else rows, n)
 
 
+def rows_over(T, rows):
+    """rows with every entry converted by the ring T; TypeError where one
+    can't be, or isn't an element of T then (1/q, which a ring of power
+    series makes a Laurent series)."""
+    def into(x):
+        try:
+            y = T(x)
+        except TypeError as e:
+            raise TypeError("no conversion of %s to %s" % (x, T)) from e
+        if y.parent() is not T and y.parent() != T:
+            raise TypeError("no conversion of %s to %s" % (x, T))
+        return y
+    return [list(map(into, r)) for r in rows]
+
+
+def over(T, A):
+    """The matrix A over the ring T, which it records; its size is admitted
+    before an entry is converted."""
+    _sm._ffmat()._admit_size(T, A.nrows(), A.ncols())
+    M = _made(T, rows_over(T, A._rows), A.nrows(), A.ncols())
+    M._subdiv = A._subdiv
+    return M
+
+
 def _filled(M, base, poly, rows, n, subdiv=None):
     M._base, M._poly, M._rows, M._nc = base, poly, rows, n
     M._subdiv, M._immutable = subdiv, False
@@ -387,12 +411,12 @@ class Matrix(_sm.Matrix):
         return self._with_ring(_sm.Matrix.__getitem__(self, ij))
 
     def _equal(self, o):
-        """Whether self equals the matrix o in the ring where the two meet;
-        None when o is anything else, or is over ZZ or QQ, or doesn't tell its
-        ring."""
+        """Whether self equals the matrix o in the ring where the two meet, or
+        a scalar (_equal_scalar); None when o is anything else, or is over ZZ
+        or QQ, or doesn't tell its ring."""
         sa, R = _sm._sa(), o.base_ring() if isinstance(o, _sm.Matrix) else None
         if R is None or R is sa.SR or R is sa.ZZ or R is sa.QQ:
-            return None
+            return _equal_scalar(self, self._over, o)
         if self.dimensions() != o.dimensions():
             return False
         try:
@@ -429,6 +453,34 @@ class Matrix(_sm.Matrix):
             return r
 
 
+def _equal_scalar(A, R, o):
+    """Whether A, a square matrix with entries of the ring R, is o times the
+    identity for an element o of a ring that has no image in SR (series,
+    quotient rings, positive characteristic); None for any other o."""
+    ff = _sm._ffmat()
+    S = None if isinstance(o, (_sm.Matrix, _sm.Vector)) else ff._scalar_parent(o)
+    if S is None or not A.is_square() or not ff._characteristic(S) and type(S).__name__ != "SeriesRing_" and type(S).__name__ not in _QUOTIENTS:
+        return None
+    try:
+        T = _common(R, S)
+        c, zero = T(o), T(0)
+        return all(bool(T(e) == (c if i == j else zero)) for i, r in enumerate(A._rows) for j, e in enumerate(r))
+    except _FAILS:
+        return None
+
+
+def over_whole(A, n):
+    """The matrix A, which tells no ring, over the whole number n when its
+    entries meet in a ring of positive characteristic, where 1/n is an element
+    of that ring; None in characteristic 0, and for a rational number, which
+    has no image in that ring."""
+    R = _entries_ring(A._rows)[0] if isinstance(n, int) else None
+    if R is None or not _sm._ffmat()._characteristic(R):
+        return None
+    c = R(1)/R(n)
+    return _joined(R, [[R(x)*c for x in r] for r in A._rows], A.ncols(), A._subdiv)._typed()
+
+
 _SOLVES = ("solve_right", "solve_left")
 
 
@@ -461,11 +513,13 @@ def _by_ring(f, args, kw, refusal):
         r = f(*(x._recorded() if type(x) is Matrix else x for x in args), **kw)
     except _FAILS:
         r = NotImplemented
+    if type(r) is _sm.Matrix and r._poly is not None and type(r._poly(0)).__name__ in _sm._POLYNOMIALS:
+        r = NotImplemented  # (series taken for polynomials, without their O(q^n): M/GF(5)(2) over QQ[[q]])
     if r is NotImplemented:
         if refusal is None:
             return r
         raise refusal
-    if type(r) is _sm.Matrix and r._poly is not None and type(r._poly(0)).__name__ not in _sm._POLYNOMIALS:
+    if type(r) is _sm.Matrix and r._poly is not None:
         return _joined(r._poly, r._rows, r.ncols(), r._subdiv)
     return r
 

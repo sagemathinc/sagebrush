@@ -2821,6 +2821,8 @@ class Matrix:
             sage: matrix(QQ, [[1, 1/2], [1/3, 1/4]]).change_ring(RDF)
             [               1.0                0.5]
             [0.3333333333333333               0.25]
+            sage: q = ZZ[['q']].gen(); M = matrix([[5*q + 1, 7]]).change_ring(GF(5)[['q']]); M, M[0, 1].parent()
+            ([1 2], Power Series Ring in q over Finite Field of size 5)
         """
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
             return matrix(R, self.nrows(), self.ncols(), [x if self._poly is None else R(_mp()._constant(x)) for r in self._rows for x in r])
@@ -2833,7 +2835,15 @@ class Matrix:
             if self._base is _sa().SR and self._poly is None:
                 self = _loose_matrix([[_sr_rational(x) for x in r] for r in self._rows], self.ncols())
             return _in_ring(R, Matrix(self._base, [list(r) for r in self._rows], self.ncols()) if self._poly is R else self)
-        return Matrix(R, self._rows if self._poly is None or R is _sa().QQ or R is _sa().ZZ else _mp()._constants(self), self.ncols())
+        if R is _sa().QQ or R is _sa().ZZ:
+            # (Matrix takes any entry as it is; a series, an interval, ... goes by its own conversion)
+            if self._poly is not None or all(isinstance(x, (int, _F)) for r in self._rows for x in r):
+                return Matrix(R, self._rows, self.ncols())
+            import _sage_join
+            return Matrix(R, _sage_join.rows_over(R, self._rows), self.ncols())
+        # (series, quotient rings, intervals, ...: the matrix records the ring, as a join does)
+        import _sage_join
+        return _sage_join.over(R, self)
 
     # ---- arithmetic
     def _same(self, other):
@@ -2950,6 +2960,11 @@ class Matrix:
         if isinstance(other, (int, _F)):
             if other == 0:
                 raise ZeroDivisionError("symbolic division by zero" if self._base is _sa().SR else "rational division by zero")
+            if self._base is _sa().SR and self._poly is None and _ffmat()._unrecorded(self):
+                import _sage_join
+                r = _sage_join.over_whole(self, other)
+                if r is not None:
+                    return r
             return self * (QQ(1) / QQ(other))
         if _is_sr_scalar(other):
             return self * (1 / other)

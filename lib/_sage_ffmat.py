@@ -1721,6 +1721,11 @@ def _coerced_eq(x, y):
             if y.degree() > 0:
                 return False
             y = y[0]
+    if type(x) is _sage_matrix.Matrix and _unrecorded(x):
+        import _sage_join
+        r = _sage_join._equal_scalar(x, _entry_ring(x), y)
+        if r is not None:
+            return r
     a, b = _shape(x), _shape(y)
     # Python has no reflected equality operator. Pass the original order
     # to a linear tensor when a vector is the left side of its equation.
@@ -4301,6 +4306,9 @@ class FFMatrix:
         elif _nf_base(self._base) and (_poly_ring(R) or type(R).__name__ in ("MPolynomialRing_", "_FractionField") and not _is_ff(_numerators(R).base_ring())):
             from _sage_matrix_poly import _in_ring, _plain_over
             return _in_ring(R, _plain_over(self))
+        elif type(R).__name__ in ("SeriesRing_", "QuotientRing_", "_QuadraticQuotient", "RealIntervalField_"):
+            import _sage_join
+            return _sage_join.over(R, self)
         return _sa().matrix(R, [[R(x.lift()) if hasattr(x, "lift") and R in (_sa().ZZ, _sa().QQ) else R(x) for x in r] for r in self._rows])
 
     def lift(self):
