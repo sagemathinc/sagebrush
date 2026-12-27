@@ -300,6 +300,25 @@ for (const [pre, body] of [["\\newcommand{\\sectionname}{\\sage{1+1}}", "\\secti
   check(!off.length, "names in formulas after edits are those of a render from the start", off);
 }
 
+// A label inside the braces of the title it names; a title in a formula whose own formula refers to something later. In a
+// formula, in the text and at the link's end the same, as after each edit.
+{
+  const said = (h) => [/<annotation[^>]*>\\text\{([^{}]*)\}<\/annotation>/.exec(h)?.[1] ?? h.replace(/<math[^]*?<\/math>|<[^>]+>/g, "").trim().split(/\s*\|/)[0], /\| <a class="ref" href="#([^"]+)">([^]*?)<\/a>$/.exec(h.replace(/<math[^]*?<\/math>/g, "").replace(/<\/(?:p|div)>\s*|\s+$/g, ""))].flat();
+  const alg = "\\usepackage{algorithm}", e = new Engine();
+  for (const [what, body, name, id] of [
+    ["\\section*", "\\section{First}\\label{a}\\section*{Second\\label{b}}", "Second", "sec-2"],
+    ["\\section", "\\section{First}\\label{a}\\section{Second\\label{b}}", "Second", "sec-2"],
+    ["\\section with a short title", "\\section{First}\\label{a}\\section[Short]{Second\\label{b}}", "Second", "sec-2"],
+    ["\\caption", "\\section{First}\\label{a}\\begin{figure}\\caption{Second\\label{b}}\\end{figure}", "Second", "figure-2"],
+    ["an algorithm's \\caption", "\\section{First}\\label{a}\\begin{algorithm}\\caption{Second\\label{b}}x\\end{algorithm}", "Second", "algorithm-2"],
+    ["a title with a later number in a formula", "\\section{See $\\ref{c}$}\\label{b}\\section{Later}\\label{c}", "See 2", "sec-1"],
+    ["the same, the number another after an edit", "\\section{See $\\ref{c}$}\\label{b}\\section{New}\\section{Later}\\label{c}", "See 3", "sec-1"],
+  ]) for (const [how, E] of [["from the start", new Engine()], ["after an edit", e]]) {
+    const h = E.update(doc(H + alg, "$\\nameref{b}$ |\n\n" + body + "\n\n| \\nameref{b}")).chunks.join(""), [math, , to, text] = said(h);
+    check(math.replace(/\s+/g, " ") === name && to === id && text.replace(/<[^>]+>/g, "") === name, "a name in a formula, " + what + ", " + how, [math, to, text]);
+  }
+}
+
 // Custom link text, including a number, belongs to one link. Unknown labels keep the text.
 {
   const h = new Engine().update(doc(H, "\\hyperref[i]{See \\textbf{part} \\ref{i}}\\section{Intro}\\label{i}\\hyperref[i]{Back} and \\hyperref[missing]{Elsewhere}")).chunks.join("");
