@@ -8755,6 +8755,8 @@ class MPolynomialIdeal:
             sage: S.<a,b,c> = QQ[]; I = S.ideal(a^2 - 2, b^2 - a, c - a*b)
             sage: I.variety(RR)
             [{c: -1.68179283050743, b: -1.18920711500272, a: 1.41421356237310}, {c: 1.68179283050743, b: 1.18920711500272, a: 1.41421356237310}]
+            sage: x, y = RR['x,y'].gens(); len(ideal(x^2 + y^2 - 4, x*y - 1).variety()), ideal(x, y^2 - 2).variety()
+            (4, [{y: -1.41421356237310, x: 0.000000000000000}, {y: 1.41421356237310, x: 0.000000000000000}])
             sage: len(I.variety(CC)), I.variety(CC)[1]
             (4, {c: 1.68179283050743, b: 1.18920711500272, a: 1.41421356237310})
 
@@ -8814,13 +8816,17 @@ class MPolynomialIdeal:
                 # (the points are those of the localization at the origin, not the ideal's: refused, as Sage does)
                 raise TypeError("the variety needs a global term order such as 'degrevlex', not %s" % (R._order,))
             return []
-        if R._base is _sa().CDF:
+        if R._base is _sa().CDF or _ring_kind(R._base) in ("real", "complex"):
             # Solve over the exact binary rationals before rounding points.
             # Intersecting rounded root sets can discard every solution.
             S = R.change_ring(_sa().QQ)
+            part = lambda c: _F(c) if isinstance(c, float) else _F(c.exact_rational()) if hasattr(c, "exact_rational") else _F(float(c))
+            if _ring_kind(R._base) == "real":
+                I = S.ideal([MPolynomial(S, {e: part(c) for e, c in g._d.items()}) for g in self._gens])
+                return [{R(k): v for k, v in pt.items()} for pt in I.variety(R._base if ring is None else ring)]
             if any(c.imag() for g in self._gens for c in g._d.values()):
                 if ring is not None and ring is not R._base:
-                    raise NotImplementedError("variety with nonreal CDF coefficients is not implemented")
+                    raise NotImplementedError("variety with nonreal coefficients is not implemented")
                 # Adjoin a coordinate for i over QQ. Both embeddings
                 # occur in the solution set, so keep only the +i branch.
                 name = "imag"
@@ -8833,14 +8839,14 @@ class MPolynomialIdeal:
                     d = {}
                     for e, c in g._d.items():
                         if c.real():
-                            d[(0,) + e] = _F(float(c.real()))
+                            d[(0,) + e] = part(c.real())
                         if c.imag():
-                            d[(1,) + e] = _F(float(c.imag()))
+                            d[(1,) + e] = part(c.imag())
                     equations.append(MPolynomial(T, d))
                 points = T.ideal(equations).variety(R._base)
                 pairs = list(zip(R.gens(), T.gens()[1:]))
                 return [{k: pt[t] for k, t in pairs} for pt in points if pt[z].imag() > 0]
-            I = S.ideal([MPolynomial(S, {e: _F(float(c.real())) for e, c in g._d.items()}) for g in self._gens])
+            I = S.ideal([MPolynomial(S, {e: part(c.real()) for e, c in g._d.items()}) for g in self._gens])
             points = I.variety(R._base if ring is None else ring)
             return [{R(k): v for k, v in pt.items()} for pt in points]
         dim = self.dimension()

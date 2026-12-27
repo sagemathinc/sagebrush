@@ -278,10 +278,10 @@
   "owner": "ideals/varieties",
   "reason": "The exact algebraic point solver requires rational coefficients."
  },
- "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety with nonreal CDF coefficients is not implemented\") #0": {
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety with nonreal coefficients is not implemented\") #0": {
   "class": "coverage",
   "owner": "ideals/varieties",
-  "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
+  "reason": "The exact point solver requires rational input. Nonreal complex numbers cannot descend to QQ."
  },
  "lib/_sage_mpoly.py :: MPolynomialRing_.__iter__ :: raise NotImplementedError(\"object does not support iteration\") #0": {
   "class": "coverage",
