@@ -401,3 +401,457 @@ The same value: Sage avoids the quotes with str().join(map(chr, ...)).
 | `1 = 2` | ValueError: The name "1" is not a valid Python identifier. | SyntaxError: cannot assign to literal here. ... | Python's words for the typed text |
 | `del 5` | cannot delete function call | cannot delete literal | the same |
 | `f(3) + 2^` and every other SyntaxError | line and columns of the rewritten text | of the typed text | the purpose of this work |
+
+## preparse's text
+
+`preparseText` (`pyparse/src/sage-text.ts`) gives Sage's text character by character in 3,599 of 4,028 answers, among them every example of the manual and its faq. The others are listed here, with both texts, and `test/pyparse-sage-text.test.ts` holds the list to that. The options do as the manual says; `reset=False` is open (the manual doesn't say what it keeps) and raises an error. The tables are in `test/fixtures/pyparse-sage/text-differences.json`; to print them: `node dist/test/sage-table.js --text`, in `pyparse/`.
+
+### Sage's text is no Python, ours is
+A broken text isn't copied; ours means what the parser reads.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `1r.real` | `1.real` | `1 .real` |
+| `x.0.1` | `x.gen(0).1` | `x.gen(0).gen(1)` |
+| `G.0.1.2` | `G.gen(0).1.2` | `G.gen(0).gen(1).gen(2)` |
+| `R.1.5` | `R.gen(1).5` | `R.gen(1).gen(5)` |
+| `R.<x> = PolynomialRing(QQ,)` | `R = PolynomialRing(QQ,, names=('x',)); (x,) = R._first_ngens(1)` | `R = PolynomialRing(QQ, names=('x',)); (x,) = R._first_ngens(1)` |
+| `if 1: K.<x> = QQ[]` | `if Integer(1): K.<x> = QQ[]` | `if Integer(1): K = QQ['x']; (x,) = K._first_ngens(1)` |
+| `for i in L: K.<x> = QQ[]` | `for i in L: K.<x> = QQ[]` | `for i in L: K = QQ['x']; (x,) = K._first_ngens(1)` |
+| `R.<x> = f(a for a in b)` | `R = f(a for a in b, names=('x',)); (x,) = R._first_ngens(1)` | `R = f((a for a in b), names=('x',)); (x,) = R._first_ngens(1)` |
+| `if 1: f(x) = x` | `if Integer(1): f(x) = x` | `if Integer(1): __tmp__=var("x"); f = symbolic_expression(x).function(x)` |
+| `for x in y: f(x) = x` | `for x in y: f(x) = x` | `for x in y: __tmp__=var("x"); f = symbolic_expression(x).function(x)` |
+| `2if x else 3` | `2if*x else Integer(3)` | `Integer(2)if x else Integer(3)` |
+| `1 if 0 else.5` | `Integer(1) if Integer(0) else.gen(5)` | `Integer(1) if Integer(0) else RealNumber('.5')` |
+| `x if y else.0` | `x if y else.gen(0)` | `x if y else RealNumber('.0')` |
+| `return.5` | `return.gen(5)` | `return RealNumber('.5')` |
+| `match x: ⏎   case -1.5: pass` | `match x: ⏎   case -RealNumber('1.5'): pass` | `match x: ⏎   case -1.5: pass` |
+| `x.1.5` | `x.gen(1).5` | `x.gen(1).gen(5)` |
+| `x.0.1.2` | `x.gen(0).1.2` | `x.gen(0).gen(1).gen(2)` |
+| `not.5` | `not.gen(5)` | `not RealNumber('.5')` |
+| `if.5:pass` | `if.gen(5):pass` | `if RealNumber('.5'):pass` |
+| `[1,..,..,5]` | `(ellipsis_range(Integer(1),Ellipsis,,Ellipsis,Integer(5)))` | `(ellipsis_range(Integer(1),Ellipsis,Ellipsis,Integer(5)))` |
+| `R.<x> = f(1,)` | `R = f(Integer(1),, names=('x',)); (x,) = R._first_ngens(1)` | `R = f(Integer(1), names=('x',)); (x,) = R._first_ngens(1)` |
+| `R.<x> = f(i for i in y)` | `R = f(i for i in y, names=('x',)); (x,) = R._first_ngens(1)` | `R = f((i for i in y), names=('x',)); (x,) = R._first_ngens(1)` |
+| `match x: ⏎   case 1: pass` | `match*x: ⏎   case*Integer(1): pass` | `match x: ⏎   case 1: pass` |
+| `type x = y` | `type*x = y` | `type x = y` |
+| `A.0r.1` | `A.gen(0).1` | `A.gen(0).gen(1)` |
+| `A.0r.1r` | `A.gen(0).1` | `A.gen(0).gen(1)` |
+| `2r.real` | `2.real` | `2 .real` |
+| `2L.real` | `2.real` | `2 .real` |
+| `007if x else 3` | `007if x else Integer(3)` | `Integer(7)if x else Integer(3)` |
+| `007if x else 3` | `007if*x else Integer(3)` | `Integer(7)if x else Integer(3)` |
+| `1_0r.real` | `1_0.real` | `1_0 .real` |
+| `1_0L.real` | `1_0.real` | `1_0 .real` |
+| `2.if x else 3` | `Integer(2).if x else Integer(3)` | `RealNumber('2.')if x else Integer(3)` |
+| `2.5if x else 3` | `RealNumber('2.')5if x else Integer(3)` | `RealNumber('2.5')if x else Integer(3)` |
+| `2.5if x else 3` | `RealNumber('2.')5if*x else Integer(3)` | `RealNumber('2.5')if x else Integer(3)` |
+| `0x1fif x else 3` | `0x1fif*x else Integer(3)` | `Integer(0x1f)if x else Integer(3)` |
+| `x.9007199254740993.0` | `x.gen(9007199254740993).0` | `x.gen(9007199254740993).gen(0)` |
+| `if a: R.<x>, phi = S` | `if a: R.<x>, phi = S` | `if a: R, phi  = S; (x,) = R._first_ngens(1)` |
+| `f(x, # c ⏎ y) = 2` | `f(x, # c ⏎ y) = Integer(2)` | `__tmp__=var("x,y"); f = symbolic_expression(Integer(2)).function(x,y)` |
+| `f(x # c ⏎ ) = 2` | `f(x # c ⏎ ) = Integer(2)` | `__tmp__=var("x"); f = symbolic_expression(Integer(2)).function(x)` |
+| `R.<x> = f(# c ⏎ )` | `R = f(# c ⏎ , names=('x',)); (x,) = R._first_ngens(1)` | `R = f(# c ⏎ names=('x',)); (x,) = R._first_ngens(1)` |
+| `5.if x else 2` | `Integer(5).if x else Integer(2)` | `RealNumber('5.')if x else Integer(2)` |
+| `x().0.1` | `x().gen(0).1` | `x().gen(0).gen(1)` |
+| `f"\N{DIGIT ONE}{2^3}"` | `f"\N{DIGIT*ONE}{Integer(2)**Integer(3)}"` | `f"\N{DIGIT ONE}{Integer(2)**Integer(3)}"` |
+| `x.0if a else b` | `x.gen(0)if*a else b` | `x.gen(0)if a else b` |
+| `x.0and b` | `x.gen(0)and*b` | `x.gen(0)and b` |
+| `x.0e-1` | `x.gen(0)e-1` | `x.gen(0)*e-Integer(1)` |
+| `2.0x` | `RealNumber('2.')0x` | `RealNumber('2.0')*x` |
+| `R.<x>,= S` | `R.<x>,= S` | `R, = S; (x,) = R._first_ngens(1)` |
+| `R.<x>,=S` | `R.<x>,=S` | `R, = S; (x,) = R._first_ngens(1)` |
+| `[1, # c ⏎  ..,5]` | `(ellipsis_range(Integer(1), # c ⏎  ,Ellipsis,Integer(5)))` | `(ellipsis_range(Integer(1), # c ⏎  Ellipsis,Integer(5)))` |
+| `[1, .. # c ⏎  ,5]` | `(ellipsis_range(Integer(1),Ellipsis, # c ⏎  ,Integer(5)))` | `(ellipsis_range(Integer(1),Ellipsis # c ⏎  ,Integer(5)))` |
+| `R.<x> = f(1, # c ⏎ )` | `R = f(Integer(1), # c ⏎ , names=('x',)); (x,) = R._first_ngens(1)` | `R = f(Integer(1), # c ⏎  names=('x',)); (x,) = R._first_ngens(1)` |
+| `R.<x> = f(#c ⏎ )` | `R = f(#c ⏎ , names=('x',)); (x,) = R._first_ngens(1)` | `R = f(#c ⏎ names=('x',)); (x,) = R._first_ngens(1)` |
+| `x.0.1 + 2` | `x.gen(0).1 + Integer(2)` | `x.gen(0).gen(1) + Integer(2)` |
+| `x.0r` numeric_literals | `x.gen(0)r` | `x.gen(0)` |
+| `x.0E-1` | `x.gen(0)e-1` | `x.gen(0)*E-Integer(1)` |
+| `1E-1E-1` | `1e-RealNumber('1e-1')` | `RealNumber('1e-1')*E-Integer(1)` |
+| `2E-1if a else b` | `2e-1if*a else b` | `RealNumber('2e-1')if a else b` |
+
+### Numbers before a keyword and in patterns, 00, from ... (our choice)
+As in the first part: the number is Sage's Integer before a keyword, and Python's in a pattern. Sage's texts Integer() and Integer(_0) lose the digits, and `from Ellipsis import` is another import.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `00` | `Integer()` | `Integer(0)` |
+| `1if x else 2` | `1if x else Integer(2)` | `Integer(1)if x else Integer(2)` |
+| `1or 2` | `1or Integer(2)` | `Integer(1)or Integer(2)` |
+| `5in L` | `5in L` | `Integer(5)in L` |
+| `2if x else 3` | `2if x else Integer(3)` | `Integer(2)if x else Integer(3)` |
+| `match x: ⏎   case 1: pass` | `match x: ⏎   case Integer(1): pass` | `match x: ⏎   case 1: pass` |
+| `from ... import x` | `from Ellipsis import x` | `from ... import x` |
+| `0_0` | `Integer(_0)` | `Integer(0)` |
+| `0b1 x` | `Integer(0)*b1*x` | `Integer(0b1)*x` |
+| `0o7 x` | `Integer(0)*o7*x` | `Integer(0o7)*x` |
+| `1_0if x else 3` | `1_0if x else Integer(3)` | `Integer(1_0)if x else Integer(3)` |
+| `0x1fif x else 3` | `0x1fif x else Integer(3)` | `Integer(0x1f)if x else Integer(3)` |
+| `00_0` | `Integer(_0)` | `Integer(0)` |
+| `00_0` | `Integer()*_0` | `Integer(0)*_0` |
+| `1jif x else 2` | `1jif x else Integer(2)` | `ComplexNumber(0, '1')if x else Integer(2)` |
+| `00.x` | `Integer().x` | `Integer(0).x` |
+| `00_x` | `Integer()*_x` | `Integer(0)*_x` |
+| `1if x else 2.5` | `1if x else RealNumber('2.5')` | `Integer(1)if x else RealNumber('2.5')` |
+| `00` file | `_sage_const_00 = Integer() ⏎ _sage_const_00 ` | `_sage_const_00 = Integer(0) ⏎ _sage_const_00 ` |
+| `1if x else 2` file | `_sage_const_2 = Integer(2) ⏎ 1if x else _sage_const_2 ` | `_sage_const_1 = Integer(1); _sage_const_2 = Integer(2) ⏎ _sage_const_1 if x else _sage_const_2 ` |
+| `match x: ⏎   case 1: pass ⏎ ` file | `_sage_const_1 = Integer(1) ⏎ match x: ⏎   case _sage_const_1 : pass` | `match x: ⏎   case 1: pass` |
+| `2E-1if a else b` | `2E-1if a else b` | `RealNumber('2E-1')if a else b` |
+| `2E-1if a else b` | `2e-1if a else b` | `RealNumber('2e-1')if a else b` |
+
+### Numbers with 0x, 0o, 0b (our choice)
+As in the first part: 0x_ff and 0X_FF are Sage's Integers too, and with implicit multiplication 0b1 stays a number.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `0x_ff` | `0x_ff` | `Integer(0x_ff)` |
+| `0X_FF` | `0X_FF` | `Integer(0X_FF)` |
+| `0X_FF` | `Integer(0)*X_FF` | `Integer(0X_FF)` |
+| `0b1+1` | `Integer(0)*b1+Integer(1)` | `Integer(0b1)+Integer(1)` |
+| `f"{0x_ff}"` | `f"{0x_ff}"` | `f"{Integer(0x_ff)}"` |
+| `0b1.x` | `Integer(0)*b1.x` | `Integer(0b1).x` |
+| `0b_1.x` | `0b_1.x` | `Integer(0b_1).x` |
+| `0o_7_2` | `0o_7_2` | `Integer(0o_7_2)` |
+
+### Letters that Python joins (our choice)
+Python reads 𝑥, ⅷ and µ as the names x, viii and μ, and f(𝑥) = 𝑥 is a function of x: var gets that name. In R.<𝑥> = v the text has the letters as typed, as Sage's.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `f(𝑥) = 𝑥 + 1` | `__tmp__=var("𝑥"); f = symbolic_expression(𝑥 + Integer(1)).function(𝑥)` | `__tmp__=var("x"); f = symbolic_expression(𝑥 + Integer(1)).function(𝑥)` |
+| `f(𝑥,y) = 𝑥 + 1` | `__tmp__=var("𝑥,y"); f = symbolic_expression(𝑥 + Integer(1)).function(𝑥,y)` | `__tmp__=var("x,y"); f = symbolic_expression(𝑥 + Integer(1)).function(𝑥,y)` |
+| `f(é) = 1` | `__tmp__=var("é"); f = symbolic_expression(Integer(1)).function(é)` | `__tmp__=var("é"); f = symbolic_expression(Integer(1)).function(é)` |
+| `f(ⅷ) = 1` | `__tmp__=var("ⅷ"); f = symbolic_expression(Integer(1)).function(ⅷ)` | `__tmp__=var("viii"); f = symbolic_expression(Integer(1)).function(ⅷ)` |
+| `f(µ) = µ` | `__tmp__=var("µ"); f = symbolic_expression(µ).function(µ)` | `__tmp__=var("μ"); f = symbolic_expression(µ).function(µ)` |
+
+### An empty [] beside other things (our choice)
+R.<x> = QQ[x,[]] keeps its list, as in the first part.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `R.<x> = QQ[[],[]]` | `R = QQ[[],['x']]; (x,) = R._first_ngens(1)` | `R = QQ[[],[]]; (x,) = R._first_ngens(1)` |
+| `R.<x> = QQ[x,[]]` | `R = QQ[x,['x']]; (x,) = R._first_ngens(1)` | `R = QQ[x,[]]; (x,) = R._first_ngens(1)` |
+
+### A file with from __future__ import (our choice)
+Sage writes the numbers before it, which Python refuses. Ours stand right after it.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `from __future__ import annotations ⏎ 2 ⏎ ` file | `_sage_const_2 = Integer(2) ⏎ from __future__ import annotations ⏎ _sage_const_2 ` | `from __future__ import annotations; _sage_const_2 = Integer(2) ⏎ _sage_const_2 ` |
+| `"""doc""" ⏎ from __future__ import annotations ⏎ x = 2 ⏎ ` file | `_sage_const_2 = Integer(2) ⏎ """doc""" ⏎ from __future__ import annotations ⏎ x = _sage_const_2 ` | `"""doc""" ⏎ from __future__ import annotations; _sage_const_2 = Integer(2) ⏎ x = _sage_const_2 ` |
+
+### load and attach in a file (our choice)
+Open: the manual only says that these lines get attention. They stay as typed.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `load "x_nofile.sage" ⏎ ` file | `sage.repl.load.load(sage.repl.load.base64.b64decode("Inhfbm9maWxlLnNhZ2Ui"),globals(),False) ⏎ ` | `load "x_nofile.sage"` |
+| `attach x.sage ⏎ ` file | `sage.repl.load.load(sage.repl.load.base64.b64decode("eC5zYWdl"),globals(),True) ⏎ ` | `attach x.sage` |
+
+### time before a statement with a block (our choice)
+Sage's text is no Python; the word stays as typed.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `time for i in x: i` do_time | `__time__ = cputime(); __wall__ = walltime(); for i in x: i; print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | `time for i in x: i` |
+
+### Forms that our parser refuses (our choice)
+Sage's text is Python there, but the first part says why we refuse the form. Such a text gets the token rules alone: numbers, ^, x.0, ranges and products, not R.<x> = v nor f(x) = e.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `1.0.0` | `RealNumber('1.0').gen(0)` | `RealNumber('1.0')RealNumber('.0')` |
+| `0x1.5` | `Integer(0x1).gen(5)` | `Integer(0x1)RealNumber('.5')` |
+| `K.<a> = f() + 1` | `K = f() + Integer(1, names=('a',)); (a,) = K._first_ngens(1)` | `K.<a> = f() + Integer(1)` |
+| `K.<a> = f(b) if c else d(e)` | `K = f(b) if c else d(e, names=('a',)); (a,) = K._first_ngens(1)` | `K.<a> = f(b) if c else d(e)` |
+| `K.<x.y> = QQ[]` | `K = QQ['x.y']; (x.y,) = K._first_ngens(1)` | `K.<x.y> = QQ[]` |
+| `R.<x...> = QQ[]` | `R = QQ['xEllipsis']; (xEllipsis,) = R._first_ngens(1)` | `R.<x Ellipsis> = QQ[]` |
+| `R.<x> = f(names='q')` | `R = f(names='q', names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = f(names='q')` |
+| `R.<x> = a, b[]` | `R = a, b['x']; (x,) = R._first_ngens(1)` | `R.<x> = a, b[]` |
+| `f(x) = x, 2` | `__tmp__=var("x"); f = symbolic_expression(x, Integer(2)).function(x)` | `f(x) = x, Integer(2)` |
+| `f(*x) = x` | `__tmp__=var("*x"); f = symbolic_expression(x).function(*x)` | `f(*x) = x` |
+| `f(x) = y = 2` | `__tmp__=var("x"); f = symbolic_expression(y = Integer(2)).function(x)` | `f(x) = y = Integer(2)` |
+| `f(x) = ` | `__tmp__=var("x"); f = symbolic_expression( ).function(x)` | `f(x) = ` |
+| `K.<a> = -f(1)` | `K = -f(Integer(1), names=('a',)); (a,) = K._first_ngens(1)` | `K.<a> = -f(Integer(1))` |
+| `K.<a> = await f(1)` | `K = await f(Integer(1), names=('a',)); (a,) = K._first_ngens(1)` | `K.<a> = await f(Integer(1))` |
+| `0x1j` | `ComplexNumber(0, '0x1')` | `0x1j` |
+| `0b1j` | `ComplexNumber(0, '0b1')` | `0b1j` |
+| `0_7` | `Integer(_7)` | `0_7` |
+| `00_1` | `Integer(_1)` | `00_1` |
+| `x.00` | `x.gen(00)` | `x.00` |
+| `None.0` | `None.gen(0)` | `None RealNumber('.0')` |
+| `True.0` | `True.gen(0)` | `True RealNumber('.0')` |
+| `5.0.0` | `RealNumber('5.0').gen(0)` | `RealNumber('5.0')RealNumber('.0')` |
+| `5r.0` | `5.0` | `5RealNumber('.0')` |
+| `[1.. ..5]` | `(ellipsis_range(Integer(1),Ellipsis,Ellipsis,Integer(5)))` | `(ellipsis_range(Integer(1),Ellipsis, ,Ellipsis,Integer(5)))` |
+| `R.<x> = "s"` | `R = "s"; (x,) = R._first_ngens(1)` | `R.<x> = "s"` |
+| `R.<x> = 5` | `R = Integer(5, names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = Integer(5)` |
+| `R.<x> = [1]` | `R = [Integer(1)]; (x,) = R._first_ngens(1)` | `R.<x> = [Integer(1)]` |
+| `R.<x> = {}` | `R = {}; (x,) = R._first_ngens(1)` | `R.<x> = {}` |
+| `R.<x> = QQ[1..3]` | `R = QQ(ellipsis_range(Integer(1),Ellipsis,Integer(3)), names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = QQ(ellipsis_range(Integer(1),Ellipsis,Integer(3)))` |
+| `f(x) = x,` | `__tmp__=var("x"); f = symbolic_expression(x,).function(x)` | `f(x) = x,` |
+| `f(x) = *x` | `__tmp__=var("x"); f = symbolic_expression(*x).function(x)` | `f(x) = *x` |
+| `f(x) = y := 2` | `__tmp__=var("x"); f = symbolic_expression(y := Integer(2)).function(x)` | `f(x) = y := Integer(2)` |
+| `f(x) = x if y else z, 2` | `__tmp__=var("x"); f = symbolic_expression(x if y else z, Integer(2)).function(x)` | `f(x) = x if y else z, Integer(2)` |
+| `0b1x` | `Integer(0)*b1x` | `0b1x` |
+| `0b12` | `Integer(0)*b12` | `0b12` |
+| `x f"s"` | `x*f"s"` | `x f"s"` |
+| `x y in z w` | `x*y in z*w` | `x*y in z w` |
+| `a and x y` | `a and x*y` | `a and x y` |
+| `a or x y` | `a or x*y` | `a or x y` |
+| `a if x y else z` | `a if x*y else z` | `a if x y else z` |
+| `a if x else y z` | `a if x else y*z` | `a if x else y z` |
+| `a is x y` | `a is x*y` | `a is x y` |
+| `a in x y` | `a in x*y` | `a in x y` |
+| `[a for a in b c]` | `[a for a in b*c]` | `[a for a in b c]` |
+| `[a for a in b if c d]` | `[a for a in b if c*d]` | `[a for a in b if c d]` |
+| `if not x y: pass` | `if not x*y: pass` | `if not x y: pass` |
+| `x if y else z w` | `x if y else z*w` | `x if y else z w` |
+| `A.00r` | `A.gen(00)` | `A.00r` |
+| `007_2` | `Integer(7_2)` | `007_2` |
+| `007_2_3` | `Integer(7_2_3)` | `007_2_3` |
+| `2.5_2.5` | `RealNumber('2.5_2').gen(5)` | `RealNumber('2.5_2')RealNumber('.5')` |
+| `2.5.0` | `RealNumber('2.5').gen(0)` | `RealNumber('2.5')RealNumber('.0')` |
+| `0x1f_2.5` | `Integer(0x1f_2).gen(5)` | `Integer(0x1f_2)RealNumber('.5')` |
+| `0x1fj` | `ComplexNumber(0, '0x1f')` | `0x1fj` |
+| `0x1fJ` | `ComplexNumber(0, '0x1f')` | `0x1fJ` |
+| `0x1fe1j` | `ComplexNumber(0, '0x1fe1')` | `0x1fe1j` |
+| `0x1f.0` | `Integer(0x1f).gen(0)` | `Integer(0x1f)RealNumber('.0')` |
+| `R.<x>, phi = S, T` | `R, phi  = S, T; (x,) = R._first_ngens(1)` | `R.<x>, phi = S, T` |
+| `R.<x> = 2x` | `R = Integer(2)*x; (x,) = R._first_ngens(1)` | `R.<x> = Integer(2)*x` |
+| `0_9` | `Integer(_9)` | `0_9` |
+| `0b` | `Integer(0)*b` | `0b` |
+| `0o` | `Integer(0)*o` | `0o` |
+| `2e+1.5` | `RealNumber('2e+1').gen(5)` | `RealNumber('2e+1')RealNumber('.5')` |
+| `.5.5` | `RealNumber('.5').gen(5)` | `RealNumber('.5')RealNumber('.5')` |
+| `R.<x> = a = 5` | `R = a = Integer(5, names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = a = Integer(5)` |
+| `R.<x>, phi = S, 3` | `R, phi  = S, Integer(3, names=('x',)); (x,) = R._first_ngens(1)` | `R.<x>, phi = S, Integer(3)` |
+| `R.<x>, phi = yield` | `R, phi  = yield; (x,) = R._first_ngens(1)` | `R.<x>, phi = yield` |
+| `R.<x> = yield` | `R = yield; (x,) = R._first_ngens(1)` | `R.<x> = yield` |
+| `2f"{2^3}"` | `Integer(2)*f"{Integer(2)**Integer(3)}"` | `Integer(2)f"{Integer(2)**Integer(3)}"` |
+| `x.0x1f` | `x.Integer(0x1f)` | `x.0x1f` |
+| `x.0b1` | `x.Integer(0b1)` | `x.0b1` |
+| `x.0o7` | `x.Integer(0o7)` | `x.0o7` |
+| `x.0X1F` | `x.Integer(0X1F)` | `x.0X1F` |
+| `R\ ⏎ .<x> = S` | `R = S; (x,) = R._first_ngens(1)` | `R.<x> = S` |
+| `R.\ ⏎ <x> = S` | `R = S; (x,) = R._first_ngens(1)` | `R.<x> = S` |
+| `x ...` | `x*Ellipsis` | `x Ellipsis` |
+| `[x ...]` | `[x*Ellipsis]` | `[x Ellipsis]` |
+| `(x) ...` | `(x)*Ellipsis` | `(x) Ellipsis` |
+| `2 ...` | `Integer(2)*Ellipsis` | `Integer(2) Ellipsis` |
+| `[1 ...]` | `[Integer(1)*Ellipsis]` | `[Integer(1) Ellipsis]` |
+| `[1...3]` | `[Integer(1)*Ellipsis3]` | `[Integer(1)Ellipsis Integer(3)]` |
+| `[1..3] f"a"` | `(ellipsis_range(Integer(1),Ellipsis,Integer(3)))*f"a"` | `(ellipsis_range(Integer(1),Ellipsis,Integer(3))) f"a"` |
+| `R.<x> = f(1)\ ⏎ ` | `R = f(Integer(1), names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = f(Integer(1))` |
+| `f(x) = 2\ ⏎ ` | `__tmp__=var("x"); f = symbolic_expression(Integer(2)).function(x)` | `f(x) = Integer(2)` |
+
+### Neither text is Python
+What the tokenizer refuses stays as typed (x.1_0, 1.5x), and an R.<x> or f(x) = in a text that doesn't parse stays too.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `x.0x` | `x.gen(0)x` | `x.0x` |
+| `x.0e1` | `x.gen(0)e1` | `x.0e1` |
+| `x.0_1` | `x.gen(0)_1` | `x.0_1` |
+| `R.<x,> = QQ[]` | `R = QQ['x, ']; (x, ,) = R._first_ngens(2)` | `R.<x,> = QQ[]` |
+| `K.<a> = QQ[][]` | `K = QQ[]['a']; (a,) = K._first_ngens(1)` | `K.<a> = QQ[][]` |
+| `K.<a> = (L)` | `K = (L, names=('a',)); (a,) = K._first_ngens(1)` | `K.<a> = (L)` |
+| `K.<x> = S.<y> = QQ[]` | `K = S.<y> = QQ['x']; (x,) = K._first_ngens(1)` | `K.<x> = S.<y> = QQ[]` |
+| `K.<x>, b = QQ[], 2` | `K, b  = QQ[], Integer(2, names=('x',)); (x,) = K._first_ngens(1)` | `K.<x>, b = QQ[], Integer(2)` |
+| `K.<1> = QQ[]` | `K = QQ['Integer(1)']; (Integer(1),) = K._first_ngens(1)` | `K.<Integer(1)> = QQ[]` |
+| `R.<x> == QQ[]` | `R = = QQ['x']; (x,) = R._first_ngens(1)` | `R.<x> == QQ[]` |
+| `R.<x> = QQ[],` | `R = QQ[],; (x,) = R._first_ngens(1)` | `R.<x> = QQ[],` |
+| `f(x) = g(x) = x` | `__tmp__=var("x"); f = symbolic_expression(g(x) = x).function(x)` | `f(x) = g(x) = x` |
+| `f(x) = yield` | `__tmp__=var("x"); f = symbolic_expression(yield).function(x)` | `f(x) = yield` |
+| `f(if) = 2` | `__tmp__=var("if"); f = symbolic_expression(Integer(2)).function(if)` | `f(if) = Integer(2)` |
+| `[1...5]` | `[1Ellipsis5]` | `[Integer(1)Ellipsis Integer(5)]` |
+| `[1....5]` | `[1Ellipsis.5]` | `[Integer(1)EllipsisRealNumber('.5')]` |
+| `[1...3]` | `[1Ellipsis3]` | `[Integer(1)Ellipsis Integer(3)]` |
+| `[1.,3...9]` | `[RealNumber('1.'),3Ellipsis9]` | `[RealNumber('1.'),Integer(3)Ellipsis Integer(9)]` |
+| `0777r` | `0777` | `0777r` |
+| `R.<x, ⏎ y> = QQ[]` | `R = QQ['x,  ⏎ y']; (x,  ⏎ y,) = R._first_ngens(2)` | `R.<x, ⏎ y> = QQ[]` |
+| `0x1jr` | `0x1J` | `0x1jr` |
+| `007r` | `007` | `007r` |
+| `042L` | `042` | `042L` |
+| `x.01` | `x.gen(01)` | `x.01` |
+| `x.0y` | `x.gen(0)y` | `x.0y` |
+| `x.1e` | `x.gen(1)e` | `x.1e` |
+| `lambda.0` | `lambda.gen(0)` | `lambda RealNumber('.0')` |
+| `and.5` | `and.gen(5)` | `and RealNumber('.5')` |
+| `in.5` | `in.gen(5)` | `in RealNumber('.5')` |
+| `is.5` | `is.gen(5)` | `is RealNumber('.5')` |
+| `or.5` | `or.gen(5)` | `or RealNumber('.5')` |
+| `R.<x> = QQ[] []` | `R = QQ[] ['x']; (x,) = R._first_ngens(1)` | `R.<x> = QQ[] []` |
+| `R.<x> = QQ[][[]]` | `R = QQ[][['x']]; (x,) = R._first_ngens(1)` | `R.<x> = QQ[][[]]` |
+| `R.<x> = f(QQ[])` | `R = f(QQ[], names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = f(QQ[])` |
+| `R.<x> = f(QQ[])[]` | `R = f(QQ[])['x']; (x,) = R._first_ngens(1)` | `R.<x> = f(QQ[])[]` |
+| `R.<x> = QQ[# c ⏎ ]` | `R = QQ[# c ⏎ ]; (x,) = R._first_ngens(1)` | `R.<x> = QQ[# c ⏎ ]` |
+| `R.<if> = QQ[]` | `R = QQ['if']; (if,) = R._first_ngens(1)` | `R.<if> = QQ[]` |
+| `R.<x> = K.<y> ` | `R = K.<y>; (x,) = R._first_ngens(1)` | `R.<x> = K.<y> ` |
+| `async(x) = 2` | `__tmp__=var("x"); async = symbolic_expression(Integer(2)).function(x)` | `async(x) = Integer(2)` |
+| `x)y` | `x)*y` | `x)y` |
+| `print x y` | `print x y` | `print x*y` |
+| `0b1 x` | `Integer(0)*b1 x` | `Integer(0b1) x` |
+| `0o7 x` | `Integer(0)*o7 x` | `Integer(0o7) x` |
+| `A.0rx` | `A.gen(0)rx` | `A.0rx` |
+| `A.0rr` | `A.gen(0)rr` | `A.0rr` |
+| `A.0j` | `A.gen(0)j` | `A.0j` |
+| `A.0jr` | `A.gen(0)J` | `A.0jr` |
+| `A.01r` | `A.gen(01)` | `A.01r` |
+| `A.1_0r` | `A.gen(1)_0` | `A.1_0r` |
+| `A.0r2` | `A.gen(0)r2` | `A.0r2` |
+| `A.0r_` | `A.gen(0)r_` | `A.0r_` |
+| `A.0rin A` | `A.gen(0)rin A` | `A.0rin A` |
+| `A.0ll` | `A.gen(0)ll` | `A.0ll` |
+| `A.0LL` | `A.gen(0)LL` | `A.0LL` |
+| `A.01l` | `A.gen(01)` | `A.01l` |
+| `A.0lx` | `A.gen(0)lx` | `A.0lx` |
+| `A.01l` | `A.gen(01)*l` | `A.01l` |
+| `2é` | `2é` | `Integer(2)é` |
+| `2𝑥` | `2𝑥` | `Integer(2)𝑥` |
+| `007_2r` | `007_2` | `007_2r` |
+| `007R` | `007` | `007R` |
+| `007rL` | `007` | `007rL` |
+| `007Lr` | `007` | `007Lr` |
+| `007L` | `007` | `007L` |
+| `007l` | `007` | `007l` |
+| `007é` | `007é` | `Integer(7)é` |
+| `007𝑥` | `007𝑥` | `Integer(7)𝑥` |
+| `007r.real` | `007.real` | `007r.real` |
+| `007L.real` | `007.real` | `007L.real` |
+| `1_0é` | `1_0é` | `Integer(1_0)é` |
+| `1_0𝑥` | `1_0𝑥` | `Integer(1_0)𝑥` |
+| `2.e+1x` | `Integer(2).e+1x` | `2.e+1x` |
+| `2.5e` | `RealNumber('2.')5e` | `2.5e` |
+| `2.5E` | `RealNumber('2.')5E` | `2.5E` |
+| `2.5e+pi` | `RealNumber('2.')5e+pi` | `2.5e+pi` |
+| `2.5e + 1` | `RealNumber('2.')5e + Integer(1)` | `2.5e + Integer(1)` |
+| `2.5e-x` | `RealNumber('2.')5e-x` | `2.5e-x` |
+| `2.5e+` | `RealNumber('2.')5e+` | `2.5e+` |
+| `2.5e_1` | `RealNumber('2.')5e_1` | `2.5e_1` |
+| `2.5e1x` | `RealNumber('2.')5e1x` | `2.5e1x` |
+| `2.5e+1x` | `RealNumber('2.')5e+1x` | `2.5e+1x` |
+| `2.5ex` | `RealNumber('2.')5ex` | `2.5ex` |
+| `2.5e.x` | `RealNumber('2.')5e.x` | `2.5e.x` |
+| `2.5e(1)` | `RealNumber('2.')5e(Integer(1))` | `2.5e(Integer(1))` |
+| `2.5_` | `RealNumber('2.')5_` | `2.5_` |
+| `2.5_x` | `RealNumber('2.')5_x` | `2.5_x` |
+| `2.5__2` | `RealNumber('2.')5__2` | `2.5__2` |
+| `2.5_2x` | `RealNumber('2.')5_2x` | `2.5_2x` |
+| `2.5_e1` | `RealNumber('2.')5_e1` | `2.5_e1` |
+| `2.5LL` | `RealNumber('2.')5LL` | `2.5LL` |
+| `2.5rr` | `RealNumber('2.')5rr` | `2.5rr` |
+| `2.5jL` | `RealNumber('2.')5jL` | `2.5jL` |
+| `2.5Lj` | `RealNumber('2.')5Lj` | `2.5Lj` |
+| `2.5jrL` | `RealNumber('2.')5jrL` | `2.5jrL` |
+| `2.5rLj` | `RealNumber('2.')5rLj` | `2.5rLj` |
+| `2.5rjL` | `RealNumber('2.')5rjL` | `2.5rjL` |
+| `2.5jx` | `RealNumber('2.')5jx` | `2.5jx` |
+| `2.5rx` | `RealNumber('2.')5rx` | `2.5rx` |
+| `2.5Lx` | `RealNumber('2.')5Lx` | `2.5Lx` |
+| `2.5é` | `RealNumber('2.')5é` | `RealNumber('2.5')é` |
+| `2.5𝑥` | `RealNumber('2.')5𝑥` | `RealNumber('2.5')𝑥` |
+| `2.5x.0` | `RealNumber('2.')5x.0` | `2.5xRealNumber('.0')` |
+| `2.5x^2` | `RealNumber('2.')5x**Integer(2)` | `2.5x**Integer(2)` |
+| `0x1frj` | `0x1fJ` | `0x1frj` |
+| `0x1fjr` | `0x1fJ` | `0x1fjr` |
+| `0x1fe1jr` | `0x1fe1J` | `0x1fe1jr` |
+| `0x1fe1rj` | `0x1fe1J` | `0x1fe1rj` |
+| `0x1fé` | `0x1fé` | `Integer(0x1f)é` |
+| `0x1f𝑥` | `0x1f𝑥` | `Integer(0x1f)𝑥` |
+| `R.<x₁> = QQ[]` | `R = QQ['x₁']; (x₁,) = R._first_ngens(1)` | `R.<x₁> = QQ[]` |
+| `f(x₁) = x₁` | `__tmp__=var("x₁"); f = symbolic_expression(x₁).function(x₁)` | `f(x₁) = x₁` |
+| `R.<x> = S.<y> = QQ[]` | `R = S.<y> = QQ['x']; (x,) = R._first_ngens(1)` | `R.<x> = S.<y> = QQ[]` |
+| `R.<x>, phi = (S, T)` | `R, phi  = (S, T, names=('x',)); (x,) = R._first_ngens(1)` | `R.<x>, phi = (S, T)` |
+| `f(x) = g(y) = 2` | `__tmp__=var("x"); f = symbolic_expression(g(y) = Integer(2)).function(x)` | `f(x) = g(y) = Integer(2)` |
+| `f(x,,y) = 2` | `__tmp__=var("x,,y"); f = symbolic_expression(Integer(2)).function(x,,y)` | `f(x,,y) = Integer(2)` |
+| `R.<x> = QQ[ # c ⏎ ]` | `R = QQ[ # c ⏎ ]; (x,) = R._first_ngens(1)` | `R.<x> = QQ[ # c ⏎ ]` |
+| `R.<x> = QQ[][]` | `R = QQ[]['x']; (x,) = R._first_ngens(1)` | `R.<x> = QQ[][]` |
+| `R.<x> = (QQ[])` | `R = (QQ[], names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = (QQ[])` |
+| `R.<x> = f(1)(2)` | `R = f(Integer(1))*(Integer(2), names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = f(Integer(1))*(Integer(2))` |
+| `R.<x> = QQ[]^2` | `R = QQ[]**Integer(2, names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = QQ[]**Integer(2)` |
+| `R.<x> = 2x` | `R = 2x; (x,) = R._first_ngens(1)` | `R.<x> = 2x` |
+| `07rL` | `07` | `07rL` |
+| `07r` | `07` | `07r` |
+| `07L` | `07` | `07L` |
+| `0_1r` | `0_1` | `0_1r` |
+| `0x1rj` | `0x1J` | `0x1rj` |
+| `1.5_` | `RealNumber('1.')5_` | `1.5_` |
+| `1.5_x` | `RealNumber('1.')5_x` | `1.5_x` |
+| `09r` | `09` | `09r` |
+| `0_7L` | `0_7` | `0_7L` |
+| `x.1e+1` | `x.gen(1)e+1` | `x.1e+Integer(1)` |
+| `x.0_x` | `x.gen(0)_x` | `x.0_x` |
+| `A.0_1` | `A.gen(0)_1` | `A.0_1` |
+| `x.0e` | `x.gen(0)e` | `x.0e` |
+| `x.0pi` | `x.gen(0)pi` | `x.0pi` |
+| `2.0x` | `RealNumber('2.')0x` | `2.0x` |
+| `2²` | `2²` | `Integer(2)²` |
+| `٣` | `Integer(٣)` | `٣` |
+| `x.٣` | `x.gen(٣)` | `x.٣` |
+| `2٣` | `Integer(2٣)` | `Integer(2)٣` |
+| `2ℯ+1` | `2ℯ+Integer(1)` | `Integer(2)ℯ+Integer(1)` |
+| `2é+1` | `2é+Integer(1)` | `Integer(2)é+Integer(1)` |
+| `2é2` | `2é2` | `Integer(2)é2` |
+| `R.<x> = a += 5` | `R = a += Integer(5, names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = a += Integer(5)` |
+| `R.<x>, phi = (S)` | `R, phi  = (S, names=('x',)); (x,) = R._first_ngens(1)` | `R.<x>, phi = (S)` |
+| `R.<x> = QQ{}` | `R = QQ{}; (x,) = R._first_ngens(1)` | `R.<x> = QQ{}` |
+| `R.<x> = QQ<>` | `R = QQ<>; (x,) = R._first_ngens(1)` | `R.<x> = QQ<>` |
+| `R.<x> = QQ[]()` | `R = QQ[](names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = QQ[]()` |
+| `R.<x> = QQ[] if a else b` | `R = QQ[] if a else b; (x,) = R._first_ngens(1)` | `R.<x> = QQ[] if a else b` |
+| `R.<x> = QQ[].f()` | `R = QQ[].f(names=('x',)); (x,) = R._first_ngens(1)` | `R.<x> = QQ[].f()` |
+| `R.<x> = QQ[].f` | `R = QQ[].f; (x,) = R._first_ngens(1)` | `R.<x> = QQ[].f` |
+| `f(x) = x;;` | `__tmp__=var("x"); f = symbolic_expression(x).function(x);;` | `f(x) = x;;` |
+| `f(x) = (y = 2)` | `__tmp__=var("x"); f = symbolic_expression((y = Integer(2))).function(x)` | `f(x) = (y = Integer(2))` |
+| `f(x) = 2x` | `__tmp__=var("x"); f = symbolic_expression(2x).function(x)` | `f(x) = 2x` |
+| `x.0rif a else b` | `x.gen(0)rif a else b` | `x.0rif a else b` |
+| `2²` | `Integer(2)*²` | `Integer(2)²` |
+| `x.0j` | `x.gen(0)j` | `x.0j` |
+| `x.0J` | `x.gen(0)J` | `x.0J` |
+| `x.0rj` | `x.gen(0)J` | `x.0rj` |
+| `x.0jr` | `x.gen(0)J` | `x.0jr` |
+| `x.0jL` | `x.gen(0)jL` | `x.0jL` |
+| `x.0Lj` | `x.gen(0)Lj` | `x.0Lj` |
+| `x.0rr` | `x.gen(0)rr` | `x.0rr` |
+| `x.0RR` | `x.gen(0)RR` | `x.0RR` |
+| `x.0lj` | `x.gen(0)lj` | `x.0lj` |
+| `x.0rjL` | `x.gen(0)rjL` | `x.0rjL` |
+| `x.0jj` | `x.gen(0)jj` | `x.0jj` |
+| `x.0jx` | `x.gen(0)jx` | `x.0jx` |
+| `x.0rx` | `x.gen(0)rx` | `x.0rx` |
+| `x.0e5x` | `x.gen(0)e5x` | `x.0e5x` |
+| `x.0e_1` | `x.gen(0)e_1` | `x.0e_1` |
+| `x.0ej` | `x.gen(0)ej` | `x.0ej` |
+| `x.0e+1` | `x.gen(0)e+1` | `x.0e+Integer(1)` |
+| `x.0e-1` | `x.gen(0)e-1` | `x.0e-Integer(1)` |
+| `x.0E+1` | `x.gen(0)E+1` | `x.0E+Integer(1)` |
+| `x.0r5` | `x.gen(0)r5` | `x.0r5` |
+| `x.0r_1` | `x.gen(0)r_1` | `x.0r_1` |
+| `x.0e5x` | `x.gen(0)e5*x` | `x.0e5x` |
+| `x.0xg` | `x.gen(0)xg` | `x.0xg` |
+| `x.0b` | `x.gen(0)b` | `x.0b` |
+| `x.0bar` | `x.gen(0)bar` | `x.0bar` |
+| `x.0x_f` | `x.gen(0)x_f` | `x.0x_f` |
+| `x.0o` | `x.gen(0)o` | `x.0o` |
+| `x.0b1x` | `x.gen(0)b1x` | `x.0b1x` |
+| `x.0b2` | `x.gen(0)b2` | `x.0b2` |
+| `x.0o8` | `x.gen(0)o8` | `x.0o8` |
+| `x.0x1fr` | `x.gen(0)x1f` | `x.0x1fr` |
+| `x.0x1fg` | `x.gen(0)x1fg` | `x.0x1fg` |
+| `x.1x1f` | `x.gen(1)x1f` | `x.1x1f` |
+| `x.10x1` | `x.gen(10)x1` | `x.10x1` |
+| `A.0_x1` | `A.gen(0)_x1` | `A.0_x1` |
+| `R.<x> = f(1)\ ⏎ b` | `R = f(Integer(1))b; (x,) = R._first_ngens(1)` | `R.<x> = f(Integer(1))b` |
+| `R.<x> = f(1)\` | `R = f(Integer(1))\; (x,) = R._first_ngens(1)` | `R.<x> = f(Integer(1))\` |
+| `R.<x> = QQ[] [ ]` | `R = QQ[] ['x']; (x,) = R._first_ngens(1)` | `R.<x> = QQ[] [ ]` |
+| `f(x) = x^2;g(x) = 1..2` | `__tmp__=var("x"); f = symbolic_expression(x**Integer(2)).function(x);__tmp__=var("x"); g = symbolic_expression(Integer(1)..Integer(2)).function(x)` | `f(x) = x**Integer(2);g(x) = Integer(1)..Integer(2)` |
+| `1.5x + 2` | `RealNumber('1.')5x + Integer(2)` | `1.5x + Integer(2)` |
+| `x.1_0 + 2` | `x.gen(1)_0 + Integer(2)` | `x.1_0 + Integer(2)` |
+| `x.01 + 2` | `x.gen(01) + Integer(2)` | `x.01 + Integer(2)` |
+| `{1..2} + [1..2]` | `{Integer(1)..Integer(2)} + [Integer(1)..Integer(2)]` | `{Integer(1)..Integer(2)} + (ellipsis_range(Integer(1),Ellipsis,Integer(2)))` |
+| `R.<x> = QQ[] + +` | `R = QQ[] + +; (x,) = R._first_ngens(1)` | `R.<x> = QQ[] + +` |
+| `f"}" + 2` | `f"}" + Integer(2)` | `f"}" + 2` |
+| `f(x) = 2x` numeric_literals | `__tmp__=var("x"); f = symbolic_expression(2x).function(x)` | `f(x) = 2x` |
+| `x.0E-1` | `x.gen(0)E-1` | `x.0E-Integer(1)` |
+| `R.<x> = QQ[ ⏎ ....: ]` | `R = QQ[ ⏎ Ellipsis.: ]; (x,) = R._first_ngens(1)` | `R.<x> = QQ[ ⏎ Ellipsis.: ]` |

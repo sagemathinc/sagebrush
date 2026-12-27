@@ -67,7 +67,7 @@ const load = (id: string, s: Span) => AST._PyAST_Name(id, AST.Load, ...place(s))
 const call = (f: any, args: any[], s: Span) => AST._PyAST_Call(f, args, [], ...place(s));
 
 // CPython refuses to read or compile a decimal number of more digits, so Sage's Integer gets it as a string
-const MAX_DIGITS = 4300;
+export const MAX_DIGITS = 4300;
 
 /** The call that makes a number: Integer(5), RealNumber('1.5'), ComplexNumber(0, '2'). */
 function numberCall(n: any): any {
@@ -142,8 +142,10 @@ class Lower {
     const chain: any[] = [];
     let last = n;
     for (; last._type === "BinOp" && last.op === AST.Pow; last = last.right) chain.push(last);
+    // (the left sides first, as with every other operator: the numbers made at a file's top stand there in that order)
+    const lefts = chain.map((c) => this.node(c.left));
     let r = this.node(last);
-    for (let i = chain.length - 1; i >= 0; i--) r = this.link(chain[i], this.node(chain[i].left), r);
+    for (let i = chain.length - 1; i >= 0; i--) r = this.link(chain[i], lefts[i], r);
     return r;
   }
 
