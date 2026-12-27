@@ -1289,11 +1289,10 @@ class Renderer {
       if (this.cls === "report" || this.cls === "book") { flow.pageBreak(); this.col = 1; }
     }
     const id = this.nid("sec");
-    // (only a numbered heading is a label's target: a \label after a starred one, or one past secnumdepth, is the last
-    //  numbered one's, as in TeX)
+    // (a starred heading, or one past secnumdepth, inherits the last number but has its own link destination)
     if (num || numbered) { this.setTarget(num, id, n.cmd); if (num === "") this.target.empty = true; }
     // (hyperref's \autoref: "Appendix" for the top level after \appendix; a starred heading by its level, with the last number)
-    if (!num) this.target = { ...this.target, auto: n.cmd === "chapter" ? "chapter" : "section" };
+    if (!num) this.target = { ...this.target, id, auto: n.cmd === "chapter" ? "chapter" : "section" };
     else if (this.appendix && n.cmd === (this.book ? "chapter" : "section")) this.target.auto = "appendix";
     if (hide) num = "";   // (amsbook's chapter past secnumdepth: counted, not printed)
     const [sh, title] = this.listed(n.star && !/^(ams(art|proc|book)$|revtex4)/.test(this.cls) ? null : this.cites.toc, this.listLevel(n.cmd), n, ctx);
