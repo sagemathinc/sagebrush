@@ -36,21 +36,26 @@ function openAsIs(): Promise<IDBDatabase | null> {
 export type Here = {
   /** whether this browser has a device or a pin for the account (its hash); throws when that can't be read */
   sealed(hash: string): Promise<boolean>;
+  /** whether it has a device's keys for it: a pin alone, kept after they were forgotten here, isn't one */
+  keyed(hash: string): Promise<boolean>;
 };
 
+/** Whether the store has something for the account in one of `within`. */
+async function has(hash: string, within: string[]): Promise<boolean> {
+  const account = e2eAccountOf(hash);
+  const db = await openAsIs();
+  if (!db) return false;
+  try {
+    if (!["devices", "pins"].every((s) => db.objectStoreNames.contains(s))) throw new Error(`${DB} isn't a store this build makes`);
+    const tx = db.transaction(within, "readonly");
+    const n = await Promise.all(within.map((s) => new Promise<number>((ok, no) => { const r = tx.objectStore(s).count(account); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })));
+    return n.some((x) => x > 0);
+  } finally {
+    db.close();
+  }
+}
+
 export const here: Here = {
-  sealed: async (hash) => {
-    const account = e2eAccountOf(hash);
-    const db = await openAsIs();
-    if (!db) return false;
-    try {
-      const stores = ["devices", "pins"].filter((s) => db.objectStoreNames.contains(s));
-      if (stores.length !== 2) throw new Error(`${DB} isn't a store this build makes`);
-      const tx = db.transaction(stores, "readonly");
-      const n = await Promise.all(stores.map((s) => new Promise<number>((ok, no) => { const r = tx.objectStore(s).count(account); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })));
-      return n.some((x) => x > 0);
-    } finally {
-      db.close();
-    }
-  },
+  sealed: (hash) => has(hash, ["devices", "pins"]),
+  keyed: (hash) => has(hash, ["devices"]),
 };

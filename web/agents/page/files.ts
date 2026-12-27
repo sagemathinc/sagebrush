@@ -7,6 +7,7 @@ import { langOf } from "../../code/langs";
 import { modeKey, modeOf, rememberMode, type DocMode } from "../../doc-mode";
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
+import { lineView } from "./to-line";
 import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
@@ -70,7 +71,7 @@ export type Released = { ok: true } | { ok: false; why: string };
 type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
 const FILE_COLOR_MAX = 256 * 1024;
-export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
+export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
   const path = a.path!;
   if (a.kind === "markdown") void mdComing();
   // (✎ Edit / View, before the status: shown for a code or text file, below)
@@ -123,7 +124,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const code = (e as { code?: string }).code;
         say(code === "conflict" ? "Not saved: changed or replaced elsewhere since (your text stays here; reopen to see that version)" : `Not saved: ${(e as Error).message}`);
       }
-    }).finally(() => { writes--; });
+    }).finally(() => { writes--; asksFirst(unsaved()); });
     return inflight;
   };
   const changed = (value: string) => {
@@ -133,6 +134,15 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     if (!stopped && guard === "open") say("Saving…");
     clearTimeout(timer);
     timer = window.setTimeout(() => void write(), 700);
+    asksFirst(true);
+  };
+  // (text the file doesn't have yet: leaving the page asks first, and it's written meanwhile. The listener is there only
+  //  while there is such text, as location-file.ts's is, and why)
+  const onLeave = (e: BeforeUnloadEvent) => { if (!unsaved()) return; if (open && !stopped) void write(); e.preventDefault(); e.returnValue = ""; };
+  let asking = false;
+  const asksFirst = (on: boolean) => {
+    if (on !== asking) (on ? addEventListener : removeEventListener)("beforeunload", onLeave as EventListener);
+    asking = on;
   };
   say("Loading…");
   const tex = /\.tex$/i.test(path);
@@ -263,7 +273,8 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const resized = new ResizeObserver(fit);
         resized.observe(ta);
         // (let go with the editor, when the pane lets this file go)
-        destroyEditor = () => resized.disconnect();
+        const lines = lineView(threadId, "browser", path, () => (mode === "edit" ? ta : view));
+        destroyEditor = () => { resized.disconnect(); lines.off(); };
         const show = () => {
           // (its label says what it does: no aria-pressed beside it, which would say the opposite)
           toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
@@ -297,6 +308,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
           paint(hl, t + "\n"); fit();
         };
         show();
+        lines.drawn();
       }
       drew();
     },
@@ -315,6 +327,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     alive = false;
     unwatch();
     clearTimeout(timer);
+    asksFirst(false);
     destroyEditor();
     destroyEditor = () => {};
   };

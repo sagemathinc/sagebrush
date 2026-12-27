@@ -27,6 +27,8 @@ import { FileLedgers } from "../../store/ledger-disk.ts";
 
 const root = process.argv[2];
 if (!root) throw new Error("usage: backup-e2e.ts <run-dir>");
+// (restore refuses to work in a folder others may write to, whatever the umask of who runs this)
+process.umask(0o022);
 rmSync(root, { recursive: true, force: true });
 mkdirSync(root, { recursive: true, mode: 0o755 });
 chmodSync(root, 0o755);
@@ -512,6 +514,25 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
   const t = join(crashRoot, "no-test-flag");
   const x = run(["restore", "--from", bk, "--id", id1, "--into", t, "--key", keyFile], { SAGEBRUSH_TEST_RESTORE_EXIT_AT: "1" });
   ok(x.status === 0 && !existsSync(join(t, "RESTORE-INCOMPLETE")), "without SAGEBRUSH_TEST=1 the crash hook does nothing");
+}
+
+// ---- a disk that fails the restore, not the archive: said as it is, nothing left behind, and the same command again works
+{
+  const t = join(crashRoot, "full"), args = ["restore", "--from", bk, "--id", id1, "--into", t, "--key", keyFile];
+  // (no file may grow at all: the marker is made, and its first byte refused)
+  const x = spawnSync("bash", ["-c", `trap '' XFSZ; ulimit -f 0; exec "$@"`, "-", process.execPath, CLI, ...args], { encoding: "utf8", timeout: 120_000 });
+  ok(x.status !== 0 && /EFBIG/.test(x.stderr) && restoreLeftovers(t).length === 0 && !existsSync(t), `a restore whose marker can't be written: says why, and leaves none (${x.status}: ${x.stderr.trim().slice(0, 300)}; ${restoreLeftovers(t).join()})`);
+  const shim = join(root, "disk-fail.so"), cc = spawnSync("cc", ["-shared", "-fPIC", "-O2", "-o", shim, join(import.meta.dir, "fsync-fail.c"), "-ldl"], { encoding: "utf8" });
+  if (cc.status !== 0) throw new Error("building the shim failed: " + cc.stderr);
+  const y = run(args, { LD_PRELOAD: shim, SB_ROFS_MATCH: "/state" });
+  ok(y.status !== 0 && /EROFS/.test(y.stderr) && !/decrypt/.test(y.stderr) && restoreLeftovers(t).length === 0 && !existsSync(t), `a disk that refuses one of its folders: said as the disk's, not the key's (${y.status}: ${y.stderr.trim().slice(0, 300)})`);
+  // (its marker isn't synced, and can't be removed either: the first error is said, then the other)
+  writeFileSync(join(root, "failing"), "");
+  const w = run(args, { LD_PRELOAD: shim, SB_FSYNC_FAIL_FILE: join(root, "failing"), SB_FSYNC_FAIL_MATCH: "RESTORE-INCOMPLETE", SB_ROFS_MATCH: "RESTORE-INCOMPLETE" });
+  ok(w.status !== 0 && /EIO.*cleaning up.*EROFS/s.test(w.stderr) && restoreLeftovers(t).length === 1, `a marker the disk neither keeps nor lets go of: what failed first is said first (${w.status}: ${w.stderr.trim().slice(0, 300)})`);
+  for (const f of restoreLeftovers(t)) rmSync(f);
+  const z = run(args);
+  ok(z.status === 0, `…and the same restore again succeeds (${z.stderr.trim().slice(0, 200)})`);
 }
 
 // ---- S3: SeaweedFS on loopback, labelled a drill
