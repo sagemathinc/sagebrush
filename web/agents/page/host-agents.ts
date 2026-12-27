@@ -128,6 +128,7 @@ const past = hostPast({
   },
   part: (id) => hostOf(id)?.chats.part(id) ?? null,
   events: (id) => hostOf(id)?.chats.eventsOf(id) ?? null,
+  thread: (id) => hostOf(id)?.chats.thread(id) ?? null,
   async earlier(id, bytes) {
     const l = hostOf(id);
     if (!l) return "that chat is no longer here";

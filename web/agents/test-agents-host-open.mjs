@@ -12,7 +12,7 @@ import { hostPage, sleep } from "./host-page-kit.mjs";
 
 const TABLE = !!process.env.TABLE;
 /** a chat of 72 turns: about 3,500 events and 8 MB */
-const TURNS = 72, BIG = (n) => chatId(100 + n), SMALL = chatId(99), HEAVY = chatId(98), /** its turns, whose tools print half a megabyte each */ HEAVIES = 16, WORDS = chatId(97), /** its turns, one every two minutes till now */ LATELY = 60, COUNT = TABLE ? 1 : 12;
+const TURNS = 72, BIG = (n) => chatId(100 + n), SMALL = chatId(99), HEAVY = chatId(98), /** its turns, whose tools print half a megabyte each */ HEAVIES = 16, WORDS = chatId(97), /** its turns, one every two minutes till now */ LATELY = 60, WORDY = chatId(96), /** few turns with very long messages: kept in this browser as it's drawn, without its events */ WORDIES = 10, COUNT = TABLE ? 1 : 12;
 // (every call the host gets; `at` one of them: held, refused or changed before the host sees it)
 const calls = [], answers = [], at = {}, call0 = VerbTable.prototype.call;
 VerbTable.prototype.call = async function (name, raw, ctx) { calls.push([name, raw]); const r = (await at[name]?.(raw)) ?? (await call0.call(this, name, raw, ctx)); if (name === "chat.events") answers.push([raw, r]); return r; };
@@ -26,6 +26,7 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
   if (!TABLE) synthChat(dir, { id: HEAVY, title: "Heavy", turns: HEAVIES, at: Date.now() - 39 * 86_400_000, events: (i) => workTurn(i, { body: 26_000 }) });
   // (its last turn's last tool printed nothing; one a few turns back printed a word nobody else says, after a page of others)
   if (!TABLE) synthChat(dir, { id: WORDS, title: "Lately", turns: LATELY, at: Date.now() - (LATELY - 1) * 120_000 - 30_000, step: 120_000, events: (i) => workTurn(i, { body: 4300 }).map(([m, p]) => { const e = p.event; return e?.type !== "tool_call_finished" ? [m, p] : e.call === `c${LATELY}_19` ? [m, { ...p, event: { ...e, body: "" } }] : e.call === `c${LATELY - 5}_3` ? [m, { ...p, event: { ...e, body: `${e.body.slice(0, 1500)}\nquokka\n${e.body.slice(1500)}` } }] : [m, p]; }) });
+  if (!TABLE) synthChat(dir, { id: WORDY, title: "Wordy", turns: WORDIES, at: Date.now() - 38 * 86_400_000, events: (i) => [...Array.from({ length: 7 }, (_, j) => ["chat.message", { id: `long${i}-${j}`, author: "person", text: "some text ".repeat(6100) }]), ...workTurn(i, { body: 4300 }).map(([m, p]) => (p.event?.type === "tool_call_finished" && p.event.call === "c5_3" ? [m, { ...p, event: { ...p.event, body: `${p.event.body.slice(0, 1500)}\nwombat\n${p.event.body.slice(1500)}` } }] : [m, p]))] });
   const H = K.host("lab box", { origins: [] }), last = (id) => H.chats.get(id).last;
 
   const row = (id) => `document.querySelector('#threads .thread[data-thread="${id}"]')`;
@@ -395,6 +396,21 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     // (its host's index may still be reading the chats made here)
     for (let t = Date.now(); !fnd && Date.now() - t < 30_000; await sleep(500)) { await ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = "quokk"; i.dispatchEvent(new Event("input")); i.value = "quokka"; i.dispatchEvent(new Event("input")); return true; })()`); fnd = await seen(`${cnt} === "1 of 1"`, 3000); }
     ok("HO-find-left", fnd && (await seen(`(() => { const d = ${tool(`c${LATELY - 5}_3`)}, r = d?.getBoundingClientRect(); return !!d?.open && /quokka/.test(d.querySelector("pre.out")?.textContent) && r.bottom > 0 && r.top < innerHeight; })()`, 8000)), "find goes through what tools gave too: the row with the word opens, all of it there", { count: await ev(cnt), says: (await says(`c${LATELY - 5}_3`))?.slice(0, 80) });
+    for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  }
+
+  // ---- …also in a chat kept here as it's drawn, without its events
+  {
+    const id = WORDY, END = `[...document.querySelectorAll("#log .msg")].some((m) => m.textContent.startsWith("Answer ${WORDIES}:"))`;
+    await pick(id); await until(END, 8000); await quiet();
+    await press(`document.querySelector(".rd-toggle [data-view=turns]")`); if (await ev(`!!document.querySelector(".rl-all")?.getClientRects().length`)) await press(`document.querySelector(".rl-all")`);
+    await until1(async () => (await part()) === null, 20_000); await press(`document.querySelector(".rd-toggle [data-view=log]")`);
+    const only = await until1(async () => { const [x] = await kept(id); return x?.last === last(id) && !x.part; }, 10_000);
+    await fresh(); await pick(id); await until(END, 8000); await quiet();
+    await ev(`(document.activeElement?.blur(), true)`); await K.send("Input.dispatchKeyEvent", { type: "keyDown", key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 }); await until(`!!document.querySelector(".sb-find input")?.getClientRects().length`, 5000);
+    const row = `[...document.querySelectorAll("#log details.tool")].find((d) => d.dataset.k === "tool:c5_3")`; let there = false;
+    for (let t = Date.now(); !there && Date.now() - t < 30_000; await sleep(500)) { await ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = "womba"; i.dispatchEvent(new Event("input")); i.value = "wombat"; i.dispatchEvent(new Event("input")); return true; })()`); there = await seen(`document.querySelector(".sb-find-count").textContent === "1 of 1" && !!${row}?.open && /wombat/.test(${row}.querySelector("pre.out")?.textContent)`, 3000); }
+    ok("HO-find-thread", only && there, "…also in a long chat that's kept here only as it's drawn", { only, count: await ev(`document.querySelector(".sb-find-count").textContent`), kept: await kept(id) });
     for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   }
 

@@ -12,7 +12,7 @@
 // for that. What's on the screen stays where it is here too.
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { newThread } from "../../workspace/agent-chat/events";
-import { eventsUpTo, fillIn, foldEvents, isEvent, leftAround, leftOf, nextPiece, why, type AgentKind, type LogEvent } from "../../workspace/hostlink/host-chats";
+import { eventsUpTo, fillIn, foldEvents, isEvent, leftAround, nextPiece, why, type AgentKind, type LogEvent } from "../../workspace/hostlink/host-chats";
 import type { Reply } from "../../workspace/hostlink/host-client";
 import type { SearchOptions } from "../../workspace/agent-chat/search";
 import type { FarHit, WholeChat } from "../chat-search-ui";
@@ -66,6 +66,8 @@ export interface PastGlue {
   part(chat: string): { from: number; events: readonly LogEvent[] } | null;
   /** …the events of what's here */
   events(chat: string): { from: number; events: readonly LogEvent[] } | null;
+  /** …and as it's drawn (a long chat is kept as that alone, without its events) */
+  thread(chat: string): Thread | null;
   /** more of it, before that, about so many bytes: null once it's here, else why not */
   earlier(chat: string, bytes: number): Promise<string | null>;
   /** whether its host leaves out what tools were given and gave; and what was, of one event: here from now on (the event), or why not */
@@ -359,19 +361,21 @@ export function hostPast(g: PastGlue) {
     return null;
   }
   /** …of the row that a match is in: all of it, and drawn. False: the match can't be shown. */
-  async function filled(chat: string, seq: number): Promise<boolean> {
-    const all = shown()?.events ?? g.events(chat)?.events ?? [], l = leftAround(all, seq);
+  async function filled(chat: string, seq: number, hit?: FarHit): Promise<boolean> {
+    const all = shown()?.events ?? g.events(chat)?.events ?? [], its = (shown()?.thread ?? g.thread(chat))?.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === hit?.entry);
+    const left = hit && its && Object.hasOwn(its.tools, hit.key) ? its.tools[hit.key].left : undefined, l = left ? [left.in, left.out].filter((s) => s !== undefined) : leftAround(all, seq);
     if (!l.length) return true;
     const no = (await Promise.all(l.map((s) => fill(chat, s)))).find((x) => x !== null);
     if (state.current !== chat) return false;
-    const turn = all.find((x) => x.seq === seq)!.params.turn_id;
+    const turn = its?.turn_id ?? all.find((x) => x.seq === seq)?.params.turn_id;
     if (typeof turn === "string") drawTurnAnew(turn);
     if (no) toast(`Couldn't load what that tool gave: ${no}`, 4000);
     return !no;
   }
   /** For find in this chat: the whole chat, searched by its host. */
   const whole = (): WholeChat | null => {
-    const left = () => { const e = g.events(state.current); return !!e && e.events.some((x) => leftOf(x.params.event as Record<string, unknown> | undefined)); };
+    const left = () => !!g.thread(state.current)?.entries.some((x) => x.kind === "turn" && Object.values(x.tools).some((t) => t.left));
+    const found = new Map<number, FarHit>();
     const v = shown() ?? (g.part(state.current) || left() ? { chat: state.current } : null);
     if (!v) return null;
     /** The chat at one of its events. */
@@ -394,9 +398,11 @@ export function hostPast(g: PastGlue) {
         const r = await g.call(v.chat, "chat.search", { conversation: v.chat, query, matchCase: !!o.matchCase, wholeWord: !!o.wholeWord }), a = r.result as { hits?: unknown; more?: unknown; reading?: unknown; unread?: unknown } | undefined;
         if (!Array.isArray(a?.hits)) return null;
         const hits = a.hits.slice(0, 2000).filter((h) => typeof h?.entry === "string" && Number.isSafeInteger(h.seq) && Number.isSafeInteger(h.n) && h.n > 0 && ["text", "summary", "body"].includes(h.field));
-        return { hits: hits.map((h): FarHit => ({ seq: h.seq, entry: h.entry, field: h.field, key: typeof h.key === "string" ? h.key : "", piece: Number.isSafeInteger(h.piece) ? h.piece : 0, n: h.n })), more: a.more === true || !!a.reading || !!a.unread || hits.some((h) => h.more === true) };
+        const l = hits.map((h): FarHit => ({ seq: h.seq, entry: h.entry, field: h.field, key: typeof h.key === "string" ? h.key : "", piece: Number.isSafeInteger(h.piece) ? h.piece : 0, n: h.n }));
+        for (const h of l) if (h.field !== "text") found.set(h.seq, h);
+        return { hits: l, more: a.more === true || !!a.reading || !!a.unread || hits.some((h) => h.more === true) };
       },
-      go: async (seq: number) => (await to(seq)) && (await filled(v.chat, seq)),
+      go: async (seq: number) => (await to(seq)) && (await filled(v.chat, seq, found.get(seq))),
     };
   };
 
