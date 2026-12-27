@@ -111,6 +111,9 @@ await hostPage("still", { ms: 5 }, async (K) => {
 
   const port = H.transport.loopbackPort;
   await still("ST-away", "the host goes away: every row and every cell stays where it is", async () => { H.stop(); await until(`!(${ON})`, 20000); await sleep(1500); }, [LOG, /^button#who|^small|^button\.ghost\.ht-open|^span\.hnb-(saved|link)|^div\.pane-body/]);
+  // (a host away is said in the bar under the notebook, in one line or two)
+  { const r = await ev(`(() => { const bar = [...document.querySelectorAll("#artifacts .pane-bar")].find((b) => b.getClientRects().length && b.querySelector("button")), b = bar?.querySelector("button"), t = bar?.querySelector("span"); if (!t) return null; const was = [...t.childNodes], at = () => b.getBoundingClientRect().top, h = () => bar.getBoundingClientRect().height, out = []; for (const w of ["One line.", "Words that take more than one line of this bar, however wide it is here. ".repeat(4)]) { t.textContent = w; out.push([at(), h()]); } t.replaceChildren(...was); return out; })()`);
+    ok("ST-bar", !!r && r[1][1] > r[0][1] + 8 && Math.abs(r[1][0] - r[0][0]) < 0.1, "the bar's button stays where it is as its words take a second line", r); }
   await still("ST-back", "…and comes back: the same", async () => { H = K.host("lab box", { port }); await until(ON, 40000); await sleep(1500); }, [LOG, /^button#who|^small|^button\.ghost\.ht-open|^span\.hnb-(saved|link)|^div\.pane-body/]);
   // (three files in this browser too, under the host's)
   const BROWSER = `[...document.querySelectorAll("#side-files-body .ft-place")].find((r) => r.dataset.place === "browser")`, HERS = `[...document.querySelectorAll("#side-files-body .ft-row")].some((r) => r.dataset.place === "browser" && r.dataset.path === "/a3.txt")`;
