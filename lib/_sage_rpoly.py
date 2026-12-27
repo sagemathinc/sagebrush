@@ -1307,10 +1307,11 @@ class PolynomialInexact:
             sage: (t + 1).subs(0), (t + 1).subs({t: 0}), (t + 1).subs(t=0)
             (t + 1.00000000000000, 1.00000000000000, 1.00000000000000)
         """
-        if not in_dict:
-            return self(**kwds)
-        from _sage_poly import _univariate_subs
-        return _univariate_subs(self, (in_dict,), kwds)
+        if not in_dict or isinstance(in_dict, dict):
+            # (keywords alone also through _univariate_subs: f.subs(u=1/p) is in the fraction field of p's ring)
+            from _sage_poly import _univariate_subs
+            return _univariate_subs(self, (in_dict,) if in_dict else (), kwds)
+        return self(in_dict, **kwds)
 
     substitute = subs
 

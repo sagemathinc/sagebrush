@@ -1506,7 +1506,7 @@ def _substitution_base(B, P):
     if not hasattr(P, "nrows") and _num_kind(S) is not None and _num_kind(B) is not None:
         # The point is the polynomial, the original coefficients are scalars.
         from _sage_rpoly import _meet_scalar, _info
-        return _meet_scalar(S, _info(B))
+        return _meet_scalar(S, _info(B), B)
     if (B is QQ and type(P).__name__ == "_FractionField"
             and type(S).__name__ == "IntegerModRing_" and S.is_field()):
         return S
@@ -1590,7 +1590,7 @@ def _univariate_subs(f, args, kwds, strict=False):
             raise TypeError("expected one substitution value")
     else:
         if kwds and (extension or name in kwds and (strict or R.is_sparse() or getattr(R, "_implementation", None)
-                                                    or type(f).__name__ in ("Polynomial_ff", "Polynomial_nf", "Polynomial_padic"))):
+                                                    or type(f).__name__ in ("Polynomial_ff", "Polynomial_nf", "Polynomial_padic", "PolynomialInexact"))):
             raise TypeError("unsupported mix of keyword and positional arguments")
         if isinstance(v, dict):
             v = value(v)

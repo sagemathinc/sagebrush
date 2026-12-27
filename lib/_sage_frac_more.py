@@ -140,7 +140,12 @@ def fraction_hash(n, d):
             return hash((frozenset(a), frozenset(b)))
     if list(b) == [()]:
         # (as Sage: hash(F(x)) == hash(x))
-        return hash(n) if c == 1 else poly_hash(a)
+        if c == 1:
+            return hash(n)
+        if list(a) == [()] and type(a[()]) is _F:
+            # (a rational constant hashes as the equal Rational: F(1)/F(2) == 1/2)
+            return hash(_sa().Rational(a[()]))
+        return poly_hash(a)
     return hash(tuple(frozenset((m, _ratio_hash(v)) for m, v in t.items()) for t in (a, b)))
 
 

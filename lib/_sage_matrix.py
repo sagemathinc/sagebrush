@@ -7198,7 +7198,7 @@ class ComplexNumber(_Element, complex):
             return self
         return ComplexField(_approx_prec(prec, 53))(self)
 
-    numerical_approx = N = n
+    numerical_approx = n
 
     def multiplicative_order(self):
         """The multiplicative order if known."""
