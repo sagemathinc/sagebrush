@@ -13,7 +13,7 @@
 //      shape (no answer), the grant withdrawn while it prepares (no commit); its answer late (one revision, ok from
 //      the record); two writes from one revision (one wins); a forged answer (no ok); the workspace not held meanwhile;
 //      the whole document compared (an output or metadata changed is a change: W5c, W9b, W9c); at most 64 under way (W11).
-//  W12-W13g (S6, S6c), an agent's write with its author: kept in TimeTravel before and after, attributed, by the tab
+//  W12-W13l (S6, S6c), an agent's write with its author: kept in TimeTravel before and after, attributed, by the tab
 //      holding the notebook or, with none, by the agent's own page (headless); refused, nothing written, where it can't be.
 // W13b-c step into the headless write through a test build's seam (web/workspace/api.ts __sbTestHeadless), so it runs
 // on a test build, in a folder of its own beside web/dist (which stays the build that ships), served here on its own
@@ -900,6 +900,67 @@ try {
     await B.ev(`window.__sbTestWritePause = null`);
     await B.close();
   }
+  // W13k: a notebook with no cells left open in a tab, which shows it with one blank cell its record doesn't have: an
+  // agent's write, with its author or not, is made by that tab; one made while a cell was typed there keeps the typing
+  for (const how of ["with its author", "without"]) {
+    const p = how === "without" ? "/w13k.ipynb" : "/w13k2.ipynb", put = how === "without" ? write : authored;
+    const { B, writer } = await held(p, []);
+    const shows = await B.until(`${NB}.cells().length === 1 && document.querySelectorAll("#cells .cell").length === 1`, 10000);
+    const r = await read(A, p), w = await put(A, p, nbJson(["h = 1  # agent"]), r.rev), r2 = await read(A, p);
+    const seen = await B.until(`${J("h = 1  # agent")} === ${NB}.snapshot().cells.map((c) => c.code) + ""`, 10000);
+    check(writer && shows && r.content.cells.length === 0 && w.ok && J(codesOf(r2)) === J(["h = 1  # agent"]) && seen, `W13k: a notebook with no cells open in a tab, an agent's write ${how}: made, and shown there`, { writer, shows, w, read: codesOf(r2), shown: await shown(B) });
+    await B.close();
+  }
+  {
+    const p = "/w13k3.ipynb";
+    const { B } = await held(p, []);
+    const r = await read(A, p);
+    await B.ev(`(() => { const t = document.querySelector("#cells .cell textarea"); t.focus(); t.value = "typed = 1"; t.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    const w = await write(A, p, nbJson(["h = 1  # agent"]), r.rev), r2 = await read(A, p);
+    check(!w.ok && w.code === "conflict" && J(codesOf(r2)) === J(["typed = 1"]) && J(await shown(B)) === J(["typed = 1"]), "W13k: …typed in there just before: a conflict, and what was typed is kept", { w, read: codesOf(r2), shown: await shown(B) });
+    await B.close();
+  }
+  // W13l: that blank cell is the record's only as it was made: of two writes from one revision, the first leaving a blank
+  // cell too, one is saved; and a write is a conflict once the person has put another blank cell in its place, or has
+  // typed in it, saved, cleared it and saved again
+  for (const [k, first] of [["none", { cells: [] }], ["blank", nbJson([""])]]) {
+    const p = `/w13l-${k}.ipynb`, { ref, B, writer } = await held(p, []), r = await read(A, p);
+    await startWrite(A, p, first, r.rev, "w13l-1" + k);
+    await startWrite(A, p, nbJson(["second"]), r.rev, "w13l-2" + k);
+    const a = await outcome(A, "w13l-1" + k), b = await outcome(A, "w13l-2" + k), rc = await rec(A, ref);
+    check(writer && a?.ok && b && !b.ok && b.code === "conflict" && rc?.rev === r.rev + 1 && !rc.codes.includes("second"), `W13l: no cells, two writes from one revision, the first with ${k === "none" ? "no cells" : "a blank one"}: one saved, the other a conflict`, { a, b, rc });
+    await B.close();
+  }
+  for (const stage of ["prepare", "commit"]) {
+    const p = `/w13l-${stage}.ipynb`, { B, writer } = await held(p, []), r = await read(A, p);
+    const ids = () => B.ev(`${NB}.snapshot().cells.map((c) => c.id)`), was = await ids();
+    await pauseAt(B, stage);
+    await startWrite(A, p, nbJson(["h = 1  # agent"]), r.rev, "w13l-" + stage);
+    const paused = await B.until(`window.__wp.at === ${J(stage)}`, 10000);
+    await B.ev(`Promise.resolve(${NB}.applyEdits({ insert: [{ id: "minenow", code: "", after: null }], remove: ${J(was)} }, { run: false })).then(() => true)`);
+    const put = await ids();
+    await resume(B);
+    const o = await outcome(A, "w13l-" + stage), end = await ids();
+    check(writer && paused && J(put) !== J(was) && put.length === 1 && o && !o.ok && o.code === "conflict" && J(end) === J(put), `W13l: another blank cell put in its place while a write is under way (${stage}): a conflict, and that cell is kept`, { paused, was, put, o, end });
+    await B.ev(`window.__sbTestWritePause = null`);
+    await B.close();
+  }
+  {
+    const p = "/w13l-typed.ipynb", { ref, B, writer } = await held(p, []), r = await read(A, p);
+    await pauseAt(B, "commit");
+    await startWrite(A, p, nbJson(["h = 1  # agent"]), r.rev, "w13l-typed");
+    const paused = await B.until(`window.__wp.at === "commit"`, 10000), revs = [];
+    for (const text of ["x=123", ""]) {
+      await B.ev(`(() => { const t = document.querySelector("#cells .cell textarea"); t.focus(); t.value = ${J(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); return ${NB}.store.flush?.(); })()`);
+      for (let i = 0; i < 100 && J((await rec(A, ref))?.codes) !== J([text]); i++) await sleep(50);
+      revs.push((await rec(A, ref))?.rev);
+    }
+    await resume(B);
+    const o = await outcome(A, "w13l-typed"), rc = await rec(A, ref);
+    check(writer && paused && revs[1] > revs[0] && revs[0] > r.rev && o && !o.ok && o.code === "conflict" && rc.rev === revs[1], "W13l: typed in there, saved, cleared and saved again while a write is under way: a conflict", { paused, base: r.rev, revs, o, rc });
+    await B.ev(`window.__sbTestWritePause = null`);
+    await B.close();
+  }
   // W11 (bounded): at most 64 whole writes under way in a page, each holding its document: the 65th is refused at
   // once, nothing changed, and the 64 then end
   {
@@ -911,7 +972,7 @@ try {
     await A.ev(`(() => { const name = ${J("sagebrush-nb-writer:" + ref)}, B0 = window.BroadcastChannel; window.__ch = { live: 0, peak: 0, made: 0 }; window.__chB0 = B0; window.BroadcastChannel = class extends B0 { constructor(n) { super(n); this.__mine = n === name; if (this.__mine) { const c = window.__ch; c.made++; c.live++; c.peak = Math.max(c.peak, c.live); } } close() { if (this.__mine && !this.__closed) { this.__closed = true; window.__ch.live--; } return super.close(); } }; return true; })()`);
     for (let i = 1; i <= 64; i++) await startWrite(A, p, nbJson([`n = ${i}`]), r.rev, `w11-${i}`);
     await startWrite(A, p, nbJson(["n = 65"]), r.rev, "w11-65");
-    await sleep(500);
+    await A.until(`window.__w["w11-65"] !== null`, 30000);
     const st = await A.ev(`(() => { const w = window.__w, out = { ended: 0, refused: null, ch: { ...window.__ch } }; for (let i = 1; i <= 64; i++) if (w["w11-" + i] !== null) out.ended++; out.refused = w["w11-65"]; return out; })()`);
     await resume(B);
     const allEnded = await A.until(`(() => { for (let i = 1; i <= 64; i++) if (window.__w["w11-" + i] === null) return false; return true; })()`, 120000);
