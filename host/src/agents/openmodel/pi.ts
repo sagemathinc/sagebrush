@@ -217,6 +217,14 @@ export function textToolCall(text: string, tools: Map<string, Set<string>>): { n
   return null;
 }
 
+/** What one request used, as its provider said (meters.mjs's words for it). Its cost only when the provider says it. */
+export type RequestUse = { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; thinking_tokens?: number; cost_usd?: number };
+/** pi-ai's usage of a request, in those words. (It writes 0 for the thinking and the cache a provider says nothing of: those are left out.) */
+export const requestUse = (u: AssistantMessage["usage"] | undefined): RequestUse | null => {
+  if (!u || !(u.input || u.output || u.cacheRead || u.cacheWrite)) return null;
+  return { input_tokens: u.input ?? 0, output_tokens: u.output ?? 0, ...(u.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(u.cost?.totalFromProvider ? { cost_usd: u.cost.total } : {}) };
+};
+
 export type RunOpts = {
   /** model turns at most (0: no cap; the repeat and failure guards still end a run that spins) */
   maxSteps: number; maxTokens: number; temperature: number; signal: AbortSignal;
@@ -232,6 +240,8 @@ export type RunOpts = {
   onStep?: (s: Step) => void;
   /** a model turn's tokens and how fast it read (to its first token) and wrote (after it) */
   onSpeed?: (s: { input: number; output: number; prefillMs: number; decodeMs: number }) => void;
+  /** what a request used, as soon as it's over, however it ended */
+  onUse?: (u: RequestUse) => void;
 };
 
 /** Runs `prompt` on Pi's Agent with our tools. */
@@ -311,7 +321,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     if (e.type === "message_end" && (e.message as AssistantMessage).role === "assistant") {
       const m = e.message as AssistantMessage;
       calls++;
-      const u = m.usage;
+      const u = m.usage, use = requestUse(u);
+      if (use) o.onUse?.(use);
       const pin = (u?.input ?? 0) + (u?.cacheRead ?? 0) + (u?.cacheWrite ?? 0);
       tokensIn += pin; tokensOut += u?.output ?? 0; cost += u?.cost?.total ?? 0;
       if (m.stopReason !== "error" && m.stopReason !== "aborted") { const end = performance.now(), first = firstAt || end; o.onSpeed?.({ input: pin, output: u?.output ?? 0, prefillMs: first - turnStart, decodeMs: end - first }); }

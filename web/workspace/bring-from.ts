@@ -15,7 +15,7 @@ import type { Doc } from "./contents";
 import { NeedsKeys, NoKeys, timedFetch } from "./my-files";
 import { readMyFiles } from "./my-files-bind";
 import { DriveKeys } from "./my-files-keys";
-import { docText, identOf } from "./my-files-ws";
+import { docBytes, identOf } from "./my-files-ws";
 import { nameOf, TRASH, within } from "./paths";
 import { fromFile } from "../notebook/ipynb.js";
 import { boardJson } from "./upload";
@@ -83,7 +83,7 @@ function docOf(e: Entry, bytes: Bytes): Doc | undefined {
   if (e.kind === "file") return undefined;
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return { content: e.kind === "notebook" ? fromFile(nameOf(e.path), text) : boardJson(text), text: (r) => docText(e.kind, r) };
+    return { content: e.kind === "notebook" ? fromFile(nameOf(e.path), text) : boardJson(text), text: (r) => docBytes(e.kind, r) };
   } catch {
     throw new WorkspaceError("invalid", `${e.path} isn't a ${e.kind} that can be read here; it is in Cloud as it was`);
   }

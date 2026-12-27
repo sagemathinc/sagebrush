@@ -7,9 +7,11 @@
 // in this browser: the files a document reads (\input, \include, its pictures, its results) are read the same way, from
 // its folder on that host or in Cloud.
 //
-// The workspace's terms, as the page uses them: an entry's `fid` (one per path here, stable while the page is up), its
-// `rev` (a number per version this page has seen: the place's etag, or, where it has none, the bytes' hash) and its
-// `updated` (the same); a write over a revision that isn't the place's now is a conflict, as a workspace's is.
+// The workspace's terms, as the page uses them: an entry's `fid` (the document's as the page around gives it, the same
+// each time it's opened: the editor's drafts are found by it; another path's one per page), its `rev` (a number per
+// version: of the place's etag, or, where it has none, of the bytes' hash, so a version has the same one in every page:
+// a draft names the version it was made on) and its `updated` (the same); a write over a revision that isn't the place's
+// now is a conflict, as a workspace's is.
 
 /** The place's verbs, asked of the page around the frame. */
 export type PlaceBridge = {
@@ -28,10 +30,14 @@ export type PlaceInfo = {
   path: string; address: string; place: string; label: string;
   /** the actions the page offers for it: "terminal", "files", "history" */
   acts: { key: string; label: string; title: string }[];
+  /** the document's own id (16 hex), the same each time it's opened there (none: the frame's stands for it) */
+  doc?: string;
 };
 
 const err = (code: string, message: string) => Object.assign(new Error(message), { code });
 const hash = (b: Uint8Array) => { let h = 2166136261 >>> 0; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619) >>> 0; return `h:${b.length}:${h.toString(16)}`; };
+
+const fnv = (t: string, h: number) => { for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619) >>> 0; return h >>> 0; };
 
 /** The workspace the LaTeX page binds to, for the document `fid` at `info.path` in the place `bridge` reaches. */
 export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo) {
@@ -41,10 +47,13 @@ export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo
   // (each path's own fid: the document's the page was given; another's, made once here)
   const fids = new Map<string, string>([[docPath, fid]]);
   const fidOf = (p: string) => { let f = fids.get(p); if (!f) { f = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join(""); fids.set(p, f); } return f; };
-  // (each version seen, numbered: the place's etag (or hash) -> rev, and back)
+  // (each version seen, its number: of the place's etag (or hash) alone, and back)
   const revs = new Map<string, number>(), tags = new Map<number, string>();
-  let nextRev = 1;
-  const revOf = (tag: string) => { let r = revs.get(tag); if (r === undefined) { r = nextRev++; revs.set(tag, r); tags.set(r, tag); } return r; };
+  const revOf = (tag: string) => {
+    let r = revs.get(tag);
+    if (r === undefined) { r = (fnv(tag, 2166136261) & 0xfffff) * 2 ** 32 + fnv(tag, 3339675911) + 1; while (tags.has(r)) r++; revs.set(tag, r); tags.set(r, tag); }
+    return r;
+  };
   const entryOf = (p: string, tag: string, size: number) => ({ path: p, kind: "file" as const, ref: p, size, created: 0, updated: revOf(tag), rev: revOf(tag), fid: fidOf(p) });
   // (the version each path was last read or written as: its etag, for a write over it)
   const lastTag = new Map<string, string>();
@@ -56,7 +65,7 @@ export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo
   bridge.onChange((p) => {
     const paths = looked.has(p) ? [p] : [...looked].filter((x) => x.slice(0, x.lastIndexOf("/")) === (p === "/" ? "" : p));
     if (!paths.length) return;
-    const ops = paths.map((x) => ({ path: x, fid: fids.get(x), by: "elsewhere" }));
+    const ops = paths.map((x) => ({ path: x, fid: fids.get(x), by: "agent:elsewhere" })); // (it doesn't say who)
     for (const f of watchers) f({ ops });
   });
   const tagOfRead = (r: { bytes: Uint8Array; etag?: string }) => r.etag ?? hash(r.bytes);
@@ -114,14 +123,24 @@ export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo
       return entryOf(p, t, bytes.length);
     },
     async list(p: string) {
-      if (!inside(p) && p !== "/") return [];
+      // (the document's own folder is listed too: a Run is given what its code names there, and the .tex itself, so that the
+      //  folder it runs in is there)
+      if (!inside(p) && p !== folder && p !== "/") return [];
       const at = p === "/" ? folder : p;
       return (await bridge.list(at).catch(() => [])).map((e) => ({ path: (at === "/" ? "" : at) + "/" + e.name, kind: e.kind === "dir" ? "folder" : "file", ref: null, size: e.size, created: 0, updated: 0 }));
     },
     // (a rename of the document from its title: not here (the pane has the Files tree for that))
     async rename() { throw err("unsupported", "rename it in Files"); },
-    // (their version kept as a version of the file: the place keeps its own history, or none)
-    async keepVersion() {},
+    // (a text kept as a version of the file: a place takes none of this page's, so it's a file beside it: its name)
+    async keepVersion(e: { path: string }, bytes: Uint8Array): Promise<string> {
+      const ext = /\.[^./]*$/.exec(e.path)?.[0] ?? "", stem = e.path.slice(0, e.path.length - ext.length);
+      for (let k = 1; k <= 50; k++) {
+        const p = `${stem} (unsaved${k > 1 ? " " + k : ""})${ext}`;
+        const w = await bridge.write(p, bytes, { create: true });
+        if (!w.exists && !w.conflict) return p.slice(p.lastIndexOf("/") + 1);
+      }
+      throw err("exists", "no free name beside it");
+    },
     watch(f: (c: any) => void) { watchers.add(f); return () => watchers.delete(f); },
     async mkdir() { throw err("unsupported", "not here"); },
     identity: { workspace: "place:" + info.place },

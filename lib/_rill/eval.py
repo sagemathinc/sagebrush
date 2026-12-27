@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, head_of, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, REnv, RList, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, head_of, lgl, sym
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -138,8 +138,16 @@ class Jump(Exception):
         self.value = value
 
 
+class Life:
+    """Whether a call of a part has ended, without the call: a target that is kept keeps no arguments."""
+    __slots__ = ("ended",)
+
+    def __init__(self):
+        self.ended = False
+
+
 class Target:
-    """Where a Jump may lead: the call `maker` that was running when it was made, as long as that runs."""
+    """Where a Jump may lead: the call that was running when it was made, as long as that runs.  maker: its Life."""
     __slots__ = ("maker",)
 
     def __init__(self, maker):
@@ -163,6 +171,11 @@ class _Literal:
 
     def __init__(self, value):
         self.value = value
+
+
+class _Element(_Literal):
+    """The value lapply() or the like gives its function, which R's call has as X[[i]]."""
+    __slots__ = ()
 
 
 class _InEnvironment:
@@ -192,12 +205,64 @@ class _RunCall(ShownCall):
 
 
 def _over(frame):
-    """A call has ended: its frame lets go of its arguments and its note, those in the call a Run made too."""
+    """A call has ended: its frame lets go of its arguments and its note, also of those in its call."""
     frame.args = frame.note = None
-    call = frame.call
+    frame.call = _let_go(frame.call)
+
+
+class _Gone(_Literal):
+    """A value a call has let go: what would have to show it is refused."""
+    __slots__ = ()
+
+    def __init__(self):
+        pass
+
+    @property
+    def value(self):
+        raise NotSupported("showing the arguments of a call that has ended")
+
+
+def _light(v):
+    """Whether a call that has ended may keep this argument: what the program wrote, one number or a text that isn't long."""
+    w = v.value if type(v) in (_Literal, _Element) else v
+    if type(w) is RVector:
+        return len(w.data) < 2 and not w.attrs and (w is v or not any(isinstance(s, str) and len(s) > 4000 for s in w.data))
+    return type(w) is Sym or not (isinstance(w, (_Promise, _Gone, RList, RClosure, REnv)) or getattr(w, "attrs", None))
+
+
+def _slim(v):
+    """What a call that has ended keeps of an argument: a formula is shown by what is written in it, and lets go of its
+    environment."""
+    w = v.value if type(v) in (_Literal, _Element) else v
+    if type(w) is Lang and w.attrs:
+        w = Lang(w.fn, w.args)
+        return w if type(v) is Lang else _Literal(w)
+    return v if _light(v) else _Gone()
+
+
+def _let_go(call):
+    """A call without the values Rill put into it, which has as many arguments and still shows what it can (a default
+    evaluated later may end in an error).  Where that shows less it is another call: an error on its way has the first."""
+    shown = getattr(call, "shown", None)
+    if isinstance(call, ShownCall) and (shown is not None or type(call.fn) is RClosure):
+        # (its own arguments aren't shown: another call is, or the line ends before the function's body)
+        args = call.args = [(None, MISSING)] * len(call.args)
+        if type(call) is _RunCall:
+            call.note = None
+        less = shown and _let_go(shown)
+        if less is shown:
+            return call
+        shown = less
+    else:
+        for _, v in call.args:
+            if type(v) is not Sym and not _light(v):
+                break
+        else:
+            return call
+        args = [(tag, _slim(v)) for tag, v in call.args]
     if type(call) is _RunCall:
-        # (another call: an error that is on its way still shows this one)
-        frame.call = _RunCall(call.fn, [], call.shown, None, call.formal)
+        return _RunCall(call.fn, args, shown, None, call.formal)
+    return ShownCall(call.fn, args, shown) if isinstance(call, ShownCall) else Lang(call.fn, args)
 
 
 class Callback:
@@ -240,7 +305,7 @@ class Callback:
 
 
 def _given(args):
-    return [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value)) for tag, value in args]
+    return [(tag, value if isinstance(value, (_Promise, _Literal)) or value is MISSING else _Literal(value)) for tag, value in args]
 
 
 class LazyArg:
@@ -819,10 +884,15 @@ class Session:
             candidate, owner = self._binding(name, frame)
             if isinstance(candidate, (RClosure, RBuiltin)):
                 return self._invoke(candidate, called, konts)
-            if owner is None:
+            if owner is None and not isinstance(candidate, _Promise):
                 break
-            frame = owner.parent
             if isinstance(candidate, _Promise):
+                if owner is None and candidate.value is not UNFORCED:
+                    # (delayedAssign("sum", 3): no function, so the search goes on, R 4.5.3)
+                    if isinstance(candidate.value, (RClosure, RBuiltin)):
+                        return self._invoke(candidate.value, called, konts)
+                    break
+                frame = None if owner is None else owner.parent
                 if syntax and self._base_syntax(candidate, name):
                     # (a formal whose argument is base's own function of the name, R 4.5.3: f <- function(quote)
                     # quote(a); f(quote) is a: calling it is the syntax, whose value Rill doesn't represent)
@@ -834,6 +904,7 @@ class Session:
                     return self._enter(call, konts, True)
                 konts.append(("find_function", call, frame, syntax))
                 return "eval", candidate, None
+            frame = owner.parent
             if candidate is MISSING:
                 raise _missing_error(name)
         # (an attached package's function comes before base's, and before base's special forms: packages.py)
@@ -1288,11 +1359,14 @@ class Session:
                 return k[1].frame_call
         return None
 
-    def attached_function(self, name):
-        """The function `name` first on the search path before R's own packages (packages.py, envs.SearchPath), or None."""
+    def attached_function(self, name, look=False):
+        """The function `name` first on the search path before R's own packages (packages.py, envs.SearchPath), or None.
+        look: evaluate nothing, and give a promise that stands before it."""
         for m in self.searched:
             v = m.get(name)
             if isinstance(v, _Promise):
+                if look and v.value is UNFORCED:
+                    return v
                 v = self.evaluate(v)
             if isinstance(v, (RClosure, RBuiltin)):
                 return v

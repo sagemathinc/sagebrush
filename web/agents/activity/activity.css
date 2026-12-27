@@ -15,6 +15,7 @@
 .win .act-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; } .win .act-dot.on { background: #2e7d32; border-color: #2e7d32; }
 .win .act-notebooks .act-run button:last-child { min-width: 6.6em; }
 .win .act-things .act-sub { flex: 0 1 auto; }
+.win .act-sure > span { flex: 1; }
 .win .act-wakes { border: 0; background: none; padding: 4px 0; font: inherit; font-size: 13px; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .win .act-wakes:hover { color: var(--ink); }
 .win .act-run { display: flex; align-items: center; gap: 8px; min-height: 36px; }
