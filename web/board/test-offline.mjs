@@ -162,6 +162,7 @@ try {
   await open(fb);
   check(await ran(), "the file without Python runs its code, with its engine from the site: " + await caption());
   check(requests.length > 0 && requests.every((u) => u.startsWith(`${site}engine/${own.id}/`)), "...only the engine it was made with: " + odd((u) => u.startsWith(`${site}engine/${own.id}/`)));
+  check(!requests.some((u) => /\.(txt|md)$/.test(u)), "...and of it only what it runs, no licence texts: " + odd((u) => !/\.(txt|md)$/.test(u)));
   check((await engineNow()) === own.id, "...and engine() says so, as the ⋯ menu does: " + (await engineNow()));
   // ...and with the network off, it says why it can't
   await online(false);

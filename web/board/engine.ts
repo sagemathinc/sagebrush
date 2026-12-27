@@ -67,10 +67,12 @@ export class EngineRecovery {
 export const engineFiles = (sage: boolean, names: string[]) => [
   "sagebrush-worker.js", "sagebrush-engine.wasm", "sagebrush-notebook.js", "sagebrush-analyze.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js",
   ...(names.includes("sagebrush-plotly.js") ? ["sagebrush-plotly.js"] : []),
-  // (the licence texts of what they contain, which come with each copy; an older engine has them in its worker)
-  ...(names.includes("sagebrush-licenses.txt") ? ["sagebrush-licenses.txt"] : []),
   ...names.filter((n) => /^lib\/[\w.-]+\.src\.[0-9a-f]{16}\.json$/.test(n) || (sage && /^lib\/(core|sci|sage)\.pre\.[0-9a-f]{16}\.json$/.test(n))).sort(),
 ];
+/** The parts a downloaded file with its Python carries: these, and the
+ * licence texts of what they contain, which come with each copy and which
+ * nothing needs to start. (An older engine has them in its worker.) */
+export const carriedFiles = (sage: boolean, names: string[]) => [...engineFiles(sage, names), ...(names.includes("sagebrush-licenses.txt") ? ["sagebrush-licenses.txt"] : [])];
 
 type Bytes = (name: string) => Promise<ArrayBuffer>;
 

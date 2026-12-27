@@ -336,7 +336,7 @@ const libManifestHash = new Bun.CryptoHasher("sha256").update(JSON.stringify(lib
 // (the licence texts of what the worker contains, whole, as `sagebrush --licenses` prints them: a file beside it, not a
 // part of it, since no page reads them and every start would load them.  The licences ask that they come with each copy:
 // the worker's first line names the file, and it goes wherever the worker does, the engine's folder and manifest
-// (ENGINE_FILES), the site, a board downloaded with its Python (web/board/engine.ts engineFiles) and the desktop app
+// (ENGINE_FILES), the site, a board downloaded with its Python (web/board/engine.ts carriedFiles) and the desktop app
 // (app/build-frontend.mjs, app/engine/bundle.mjs): web/test-worker-licences.mjs)
 const LICENCES = "sagebrush-licenses.txt";
 {
