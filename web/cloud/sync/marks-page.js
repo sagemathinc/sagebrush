@@ -21,11 +21,11 @@ async function make(_name, max = 0, less) {
   const list = () => ws.list("/", { recursive: true, trash: true });
   const raw = (f) => new Promise((ok, no) => { const tx = ws.ws.transaction("entries", "readwrite"); f(tx.objectStore("entries")); tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });
   const all = async () => Promise.all((await list()).map(async (e) => { const c = e.kind === "file" && !e.remote ? await ws.contents(e) : undefined; return c ? { ...e, bytes: c } : e; }));
-  const own = "stat list contents mkdir write create read remove rename restore emptyTrash".split(" ");
+  const own = "entryCount stat list contents mkdir write create read remove rename restore emptyTrash".split(" ");
   const verbs = Object.fromEntries(own.map((m) => [m, (...args) => ws[m](...args)]));
   return {
-    real: ws, C, ...verbs, all, room: () => { ws.limits = limits; },
-    view: () => ({ ...verbs, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args), isFull: (_, ...args) => C.isFull(ws, ...args) }) }),
+    real: ws, C, ...verbs, all, limits: ws.limits, room: () => { ws.limits = limits; },
+    view: () => ({ ...verbs, limits: ws.limits, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args), isFull: (_, ...args) => C.isFull(ws, ...args) }) }),
     files: async () => (await all()).filter((e) => e.kind === "file" && !e.path.startsWith("/Trash/")),
     trash: async () => (await all()).filter((e) => e.trashed),
     cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args), isFull: (_, ...args) => C.isFull(ws, ...args) }),

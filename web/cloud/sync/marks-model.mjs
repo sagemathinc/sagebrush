@@ -59,7 +59,7 @@ export function memWorkspace(M, _name, most = 0, all = 0) {
   let max = most;
   const full = (d, spare = 0) => max > 0 && !inTrash(d) && [...entries.values()].filter((e) => up(e.path) === d).length >= max - spare; // (Trash is an entry of the top folder's)
   const fits = (p) => { if (!inTrash(p) && full(up(p))) refuse("limit", up(p) + " is full", { folderFull: up(p) }); };
-  const grows = (p) => { if (all && !inTrash(p) && entries.size >= all) refuse("limit", "there is no room for more"); };
+  const grows = (p) => { if (all && !inTrash(p) && entries.size >= all) refuse("limit", "there is no room for more", { workspaceFull: true }); };
   const room = () => { max = 0; };
   const near = (d) => { while (d !== "/" && !entries.has(d)) d = up(d); return d; }; // (…or the folder it would be made in)
   const same = (p, x) => {
@@ -91,6 +91,8 @@ export function memWorkspace(M, _name, most = 0, all = 0) {
     all: () => [...entries.values()],
     files: () => [...entries.values()].filter((e) => e.kind === "file" && !inTrash(e.path)),
     trash: () => [...entries.values()].filter((e) => e.trashed),
+    async entryCount() { return entries.size; },
+    get limits() { return { maxEntries: all || 1e6, maxFolderEntries: max || 1e6 }; },
     async stat(p) { return entries.get(p); },
     async list(root, { recursive, trash } = {}) { return [...entries.values()].filter((e) => (root === "/" ? trash || !inTrash(e.path) : e.path.startsWith(root + "/")) && (recursive || up(e.path) === root)); },
     async mkdir(p) { folders(p + "/x"); return entries.get(p); },
@@ -621,6 +623,17 @@ const CASES = {
     await a.sync(), await b.sync(), await a.sync();
     return state({ x: "one" });
   },
+  "contents are to go, and the record that says so can't be kept: they stay": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync();
+    const { record } = a.vs, sha = a.ws.entries.get("/x").sha256;
+    record.kept = async () => { throw new Error("no room"); };
+    const said = await a.vs.letGo(new Map([["x", sha]])).then(() => false, () => true);
+    delete record.kept;
+    if (!a.ws.entries.get("/x").bytes) return "they went";
+    if (!said) return "nothing says so";
+    await a.sync(), await b.sync(), await a.sync();
+    return state({ x: "one", y: "two" });
+  },
   "two files that aren't here are moved and sent, and the contents of one come in just then": async ({ a, b, state }) => {
     await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x"), await a.letGo("y");
     await a.ws.rename("/x", "/v"), await a.ws.rename("/y", "/w");
@@ -798,6 +811,21 @@ const CASES = {
     if (s.state !== "idle" || !s.name_taken?.includes("x") || !d.ws.entries.has("/x/f")) return `the sync says ${JSON.stringify(s)}`;
     await a.sync(), await b.sync();
     return state({ a: "a", b: "b", "g/f": "g/f", x: "x", y: "mine" });
+  },
+  "one left in Cloud for want of room, in a browser that only lists files from then on: its folder is said to have more, not it": async ({ a, b, state, browser }) => {
+    const o = { listOnly: false }, d = await browser("d", o, 3);
+    for (const p of ["p", "q", "r", "s"]) await a.make(p, p);
+    await a.sync();
+    const s = await d.vs.sync(), left = s.no_room ?? [];
+    if (s.state !== "idle" || !left.length || s.over) return `the sync says ${JSON.stringify(s)}`;
+    o.listOnly = true, d.again();
+    const t = await d.vs.sync();
+    if (t.state !== "idle" || t.over?.join() !== "" || t.over.length !== 1 || t.no_room || t.unread) return `then it says ${JSON.stringify(t)}`;
+    d.ws.room();
+    const u = await d.vs.sync();
+    if (u.state !== "idle" || u.over || u.no_room || u.unread || !left.every((p) => d.ws.entries.has("/" + p))) return `with room it says ${JSON.stringify(u)}`;
+    await a.sync(), await b.sync();
+    return state({ p: "p", q: "q", r: "r", s: "s" });
   },
   "a pull that writes a file there is no room for before is cut off just after it: the next one lists it": async ({ a, b, state, browser }) => {
     const d = await browser("d", { listOnly: true }, 6);

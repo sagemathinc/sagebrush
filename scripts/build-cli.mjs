@@ -20,7 +20,7 @@ import { withoutAgentsNotices } from "./agents-notices.mjs";
 import { SIDE_FILE, sidecarFrom, writeSidecar } from "./cli-sidecar.mjs";
 import { buildId as computeBuildId, libFiles } from "./build-id.mjs";
 import { mkdtempSync, copyFileSync, existsSync } from "node:fs";
-import { sandboxEntry } from "./sandbox-env.mjs";
+import { parseAllow, sandboxEntry } from "./sandbox-env.mjs";
 import { asciiSource } from "./ascii-source.mjs";
 import { assertNoCloudInputs } from "./check-no-server-imports.mjs";
 import { fileURLToPath } from "node:url";
@@ -43,6 +43,9 @@ function denoCompile(flags, exe, launcher = false, entryText = null) {
   // Windows targets get ".exe" appended.
   return existsSync(exe) ? exe : exe + ".exe";
 }
+
+// (a sandbox grant that can't be taken is refused before anything is built)
+if (process.argv.includes("--sandbox")) parseAllow(process.env.PYJS_SANDBOX_ALLOW);
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const out = join(root, "build", "cli");

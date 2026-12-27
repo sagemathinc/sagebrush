@@ -171,6 +171,30 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     here();
     return e && e.kind !== "folder" ? e : null;
   };
+  // (how many entries there were at the last listing, in all and in each folder: `fits`. Counted when first asked)
+  let last: { entries: Entry[]; total: number; trash: boolean } | null = null, room: { left: number; folders: Set<string>; in: Map<string, number> } | null = null;
+  const up = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
+  const fits = (rel: string): boolean => {
+    if (last) {
+      // (Trash isn't listed, and has a place at the top)
+      room = { left: ws.limits.maxEntries - last.total, folders: new Set(["/"]), in: new Map([["/", last.trash ? 1 : 0]]) };
+      for (const e of last.entries) { room.in.set(up(e.path), (room.in.get(up(e.path)) ?? 0) + 1); if (e.kind === "folder") room.folders.add(e.path); }
+      last = null;
+    }
+    if (!room) return true;
+    const { folders, in: held } = room, p = at(rel), made: string[] = [];
+    if (folders.has(p)) return true; // (in a folder's place: it takes that one)
+    let d = up(p);
+    for (; !folders.has(d); d = up(d)) made.push(d);
+    // (its folders that aren't there yet have room for it)
+    if (made.length + 1 > room.left || (held.get(d) ?? 0) + 1 > ws.limits.maxFolderEntries) return false;
+    room.left -= made.length + 1;
+    for (const f of made) folders.add(f);
+    for (const x of [p, ...made]) held.set(up(x), (held.get(up(x)) ?? 0) + 1);
+    return true;
+  };
+  /** Refused for how many are here, in all or in a folder: not for what it is. */
+  const full = (x: unknown) => { const c = (x as { current?: { folderFull?: unknown; workspaceFull?: unknown } } | null)?.current; return codeOf(x) === "limit" && !!(c?.folderFull || c?.workspaceFull); };
   // (the folders a path needs, made first: a pulled file may be the first in its folder here. False if something else has
   //  the name of one)
   const parents = async (rel: string) => {
@@ -206,8 +230,10 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     async list(skipped, _others, apart, marks) {
       const out = new Map<string, string>();
       const all = await ws.list("/", { recursive: true, trash: !!marks });
+      const entries = marks ? all.filter((e) => !within(e.path, TRASH)) : all;
+      last = { entries, total: await ws.entryCount(), trash: !!(await ws.stat(TRASH)) };
       here();
-      const entries = marks ? all.filter((e) => !within(e.path, TRASH)) : all, ours = await owned(all);
+      const ours = await owned(all);
       odd = new Map(entries.filter((e) => e.path.normalize("NFC") !== e.path).map((e) => [e.path.normalize("NFC"), e.path]));
       for (const e of entries) {
         const rel = relOf(e.path);
@@ -270,6 +296,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     fresh() { docSha.clear(); },
     saved(ref) { saves.set(ref, (saves.get(ref) ?? 0) + 1); },
     listed: (rel) => rel.normalize("NFC"),
+    fits,
     maxPath: MAX_PATH - 1, // (without its leading "/")
     refuses(rel) {
       const p = abs(rel.normalize("NFC"));
@@ -355,7 +382,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (!w) return false;
         ({ entry: written, rev } = w);
       } else {
-        if (typeof expect === "string" || !(await parents(rel))) return false;
+        if (typeof expect === "string") return false;
+        try { if (!(await parents(rel))) return false; } catch (x) { if (full(x)) return "full"; throw x; }
         const folder = await ws.stat(p);
         if (folder && (folder.kind !== "folder" || !(await dropEmpty(ws, folder)))) return false;
         // (new here: made only if nothing is at its path, never over a file another tab made meanwhile; the account's)
@@ -364,6 +392,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
           if (!(await makeAt(ws, p, async () => { made = await ws.create(p, { content, ...(ident === undefined ? {} : { ident }) }); }))) return false;
         } catch (x) {
           if (codeOf(x) === "invalid" && kind !== "file") return "unread";
+          if (full(x)) return "full";
+          if (codeOf(x) === "limit" && kind !== "file") return "unread"; // (itself larger than one may be here)
           throw x;
         }
         written = made!;

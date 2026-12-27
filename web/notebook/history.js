@@ -203,7 +203,7 @@ export class NotebookHistory extends PatchHistory {
         seen ??= new Set(this.editTimes().map(t => this.metaOf(t)?.autosaveId).filter(Boolean));
         if (!seen.has(row.autosaveId)) {
           if (!this.head()) await this.keepVersion(row.base);
-          await this.keepVersion(row.doc, { autosaveId: row.autosaveId });
+          await this.keepVersion(row.doc, { ...row.by, autosaveId: row.autosaveId });
           seen.add(row.autosaveId);
         }
         // The append is durable. A failed acknowledgement must not

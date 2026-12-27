@@ -12,6 +12,7 @@ runs --check (see that script for what it verifies).
 NAMES = {
     'AA': '_sage_qqbar',
     'AbelianGroup': '_sage_groups',
+    'AdditiveAbelianGroup': '_sage_additive_groups',
     'AffineSpace': '_sage_mpoly',
     'AlphabeticStrings': '_sage_coding',
     'AlternatingGroup': 'sage_permgroup',
@@ -364,6 +365,7 @@ NAMES = {
 
 # module -> the Sage-layer modules it imports at module level
 DEPS = {
+    '_sage_additive_groups': ('_sage_groups',),
     '_sage_characters': ('_sage_nf',),
     '_sage_crystals': ('_sage_lie',),
     '_sage_dirichlet': ('_sage_modular',),
@@ -376,10 +378,12 @@ DEPS = {
     '_sage_graph_plot': ('_sage_graph', 'sage_plot'),
     '_sage_group_algebra': ('_sage_matrix', '_sage_poly', 'sage_permgroup'),
     '_sage_hmf': ('_sage_lang',),
+    '_sage_matrix': ('_sage_cc',),
     '_sage_modular': ('_sage_poly',),
     '_sage_nf_ideal': ('_sage_nf',),
     '_sage_padic_qq': ('_sage_padic',),
     '_sage_poly': ('_sage_frac',),
+    '_sage_real': ('_sage_cc',),
     'sage_plot_fields': ('sage_plot',),
 }
 
@@ -411,6 +415,7 @@ ALIASES = {
 ALL = (
     'AA',
     'AbelianGroup',
+    'AdditiveAbelianGroup',
     'AffineSpace',
     'AlphabeticStrings',
     'AlternatingGroup',
