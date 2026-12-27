@@ -24,6 +24,7 @@
 //   POST /api/cloud/v1/token                                   {device, challenge, sig} -> {token, expires_ms}
 //   POST /api/cloud/v1/volumes                                 {sealed_meta, config (base64), key_commitment, key? (base64)}
 //                                                              -> {vid, generation, key?: the key file's id}
+//                                                              (409 "limit" at VOLUME.perAccount of them)
 //   GET  /api/cloud/v1/volumes/<vid>/head                      {snapshot, generation, etag, index, locator, sealed_meta}
 //   GET  /api/cloud/v1/volumes/<vid>/keys                      {keys: [key file ids]}
 //   POST /api/cloud/v1/volumes/<vid>/pushes                    {base_generation} -> {push_id, lease_ms}
@@ -274,7 +275,7 @@ export async function authed(req: Request, env: CloudEnv, url: URL, said: Said =
   const member = await memberOf(env, { session: who.session, owner, device: token.device });
   if (member === "stale") return no(401, "forbidden", "a new cloud token is required");
   if (member === "unknown") return unsaid();
-  if (member === "removed") return no(403, "removed", "this browser was removed from the account's devices: set it up again from another of them (Sync panel)");
+  if (member === "removed") return no(403, "removed", "this browser was removed from the account's devices: set it up again from another of them (Storage panel)");
   return { who, owner, device: member.device, tokenDevice: token.device, until: Math.min(token.expires, who.expires * 1000) };
 }
 
@@ -318,7 +319,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
       const c = proved.error.code;
       return c === "invalid" ? no(400, "invalid", "send {device, challenge, sig}") : c === "rate" ? no(429, "rate", "too many cloud tokens; wait") : c === "forbidden" ? no(403, "forbidden", "sync is off for this account") : no(503, "unavailable", "this device couldn't be checked; try again");
     }
-    if (!proved.ok) return no(403, "device", "this browser isn't one of this account's devices: set it up from another of them (Sync panel)");
+    if (!proved.ok) return no(403, "device", "this browser isn't one of this account's devices: set it up from another of them (Storage panel)");
     return json(200, { token: await tokenFor(key, who.session, b.device as string, expires), expires_ms: expires });
   }
   // (the account's own object holds the feed. It trusts only these headers, and only this Worker reaches it: none of the
