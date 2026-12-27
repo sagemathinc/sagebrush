@@ -1365,6 +1365,8 @@ class FractionFieldElement:
             return None  # (a constant of QQ(i), such as I, gives True or False, no equation)
         if self._num.parent().characteristic():
             return op == "!=" if op in ("==", "!=") else None
+        if o._s[:1] == "R":
+            return op == "!="  # (an equation)
         from _sage_expr import _expr
         try:
             left = _expr(self)

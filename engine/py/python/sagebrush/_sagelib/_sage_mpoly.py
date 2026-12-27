@@ -1877,21 +1877,28 @@ def _symbolic(f, o):
         return None
 
 
-def _relation(f, o, op):
-    """The symbolic relation f op o of a polynomial or a fraction f and an expression o, as Sage writes it; None for
-    another o, over SR, and where f has no image in SR (characteristic p).
+def _relation(f, o, op, left=False):
+    """The symbolic relation f op o (o op f if left) of a polynomial or a fraction f and an expression o, as Sage writes
+    it; None for another o, the number I among them, over SR, and where f has no image in SR (characteristic p).
+    An equation is no expression to compare with: it differs from f, and neither is less.
 
     EXAMPLES::
 
         sage: x, y = QQ['x,y'].gens(); z = var('z')
         sage: x == z, x/y != z/2, 1/x < z, bool(1/x == 1/SR.var('x')), GF(7)['x,y'].gen() == z
         (x == z, x/y != 1/2*z, (1/x) < z, True, False)
+        sage: z < x, (z == 1/x).lhs(), x == I, x == (z == 1), (z == 1) != x
+        (z < x, z, False, False, True)
     """
-    if type(o).__name__ != "Expression":
+    if type(o).__name__ != "Expression" or getattr(o, "_gaussian", False):
         return None
     R = (f._num if isinstance(f, MFraction) else f)._ring
-    t = None if R._base is _sa().SR else _symbolic(f, o)
-    return None if t is None else t[0]._rel(op, t[1])
+    if R._base is _sa().SR or R.characteristic():
+        return None
+    if o._s[:1] == "R":
+        return op == "!="
+    t = _symbolic(f, o)
+    return None if t is None else t[1]._rel(op, t[0]) if left else t[0]._rel(op, t[1])
 
 
 def _with_number(f, o, strict=False):
