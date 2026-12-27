@@ -217,13 +217,25 @@ for (const [how, take] of [["cleared", (X) => X.clear()], ["removed", (X) => X.r
   ok(!r && X.all()[0].device.name === "My big laptop", "a device's name with spaces together is made one that may be", [r, X.all()[0].device.name]);
   X.stop(); P.copy.stop();
 }
-// ---- many tabs removed something in a year
-{
-  const P = await browser(), X = openHistory(P.copy, { name: "Laptop", now }), item = (i, to) => ({ kind: "gone", to, at: now() - i, n: i + 1, by: i.toString(16).padStart(8, "0") }), of = (i) => `sn-${"a".repeat(16)}-2026w${10 + i}-1`;
-  const seed = async (w, to) => { for (let i = 0; i < 10; i++) await P.copy.make("seen", of(w + i), { device: { id: "a".repeat(16), name: "Old" }, items: Array.from({ length: 325 }, (_, j) => item((w + i) * 325 + j, to(j))) }, "person"); }, size = () => recs(P).flatMap((k) => k.rec.data.items).filter((x) => x.title).map((x) => JSON.stringify(x).length);
-  await seed(0, (j) => `${j}`.padStart(32, "0")); X.saw(thing("one.md")); const r1 = await X.flush(), n1 = size();
-  await seed(10, () => "*"); X.saw(thing("two.md")); const r2 = await X.flush(), n2 = size().at(-1);
-  ok(!r1 && n1.length === 1 && n1[0] < 300 && !r2 && n2 < 300 && names(X) === "two.md" && !X.waits(), "3,250 tabs each removed another thing, and 3,250 all of it: what's opened is kept, and stays small", [r1, n1, r2, n2, names(X)]);
-  X.stop(); P.copy.stop();
+// ---- the page is opened very often, and each time something is removed
+for (const [how, take] of [["all of it", (X) => X.clear()], ["one thing", (X) => X.remove("lite:~/x.md")]]) {
+  const P = await browser(), tab = async () => { const T = await browser({ db: P.db, key: P.key }); return [T, openHistory(T.copy, { name: "Laptop", now })]; }, no = [];
+  for (let i = 0; i < 205; i++) { const h = openHistory(P.copy, { name: "Laptop", now }); h.saw(thing("x.md")); no.push(await h.flush(), await take(h)); h.stop(); }
+  const X = openHistory(P.copy, { name: "Laptop", now }); X.saw(thing("x.md")); X.saw(thing("y.md")); no.push(await X.flush());
+  const big = recs(P).flatMap((k) => k.rec.data.items).filter((x) => x.title).map((x) => JSON.stringify(x).length), notes = recs(P).flatMap((k) => k.rec.data.items).filter((x) => x.kind === "gone").length;
+  const [Q, Y] = await tab(), one = X.remove("lite:~/y.md"); X.saw(thing("x.md")); no.push(await one, await take(Y), await X.flush(), await Y.flush());
+  const [R, Z] = await tab(); await Z.flush(); const left = names(Z); Z.saw(thing("x.md")); await Z.flush();
+  ok(!no.some(Boolean) && big.every((n) => n < 300) && notes === 1 && !left && names(Z) === "x.md", `${how} removed in 205 tabs one after another: one note is left of them, what's opened stays small, and what was opened unaware of the last goes`, [no.filter(Boolean), big, notes, left, names(Z)]);
+  for (const h of [X, Y, Z]) h.stop(); for (const b of [P, Q, R]) b.copy.stop();
+}
+// ---- many tabs that never heard of each other
+for (const many of [201, 1500]) {
+  const P = await browser(), item = (j) => ({ kind: "gone", to: "*", at: now() - 1000 - j, n: j + 1, by: j.toString(16).padStart(8, "0") });
+  for (let i = 0; i * 300 < many; i++) await P.copy.make("seen", `sn-${"a".repeat(16)}-2026w${10 + i}-1`, { device: { id: "a".repeat(16), name: "Old" }, items: Array.from({ length: Math.min(300, many - i * 300) }, (_, j) => item(i * 300 + j)) }, "person");
+  const X = openHistory(P.copy, { name: "Laptop", now }); X.saw(thing("x.md")); const r1 = await X.flush(), at1 = names(X), Q = await browser({ db: P.db, key: P.key }), Y = openHistory(Q.copy, { name: "Laptop", now });
+  const one = X.remove("lite:~/y.md"); X.saw(thing("x.md")); const no = [await one, await Y.clear(), await X.flush(), await Y.flush()];
+  const R = await browser({ db: P.db, key: P.key }), Z = openHistory(R.copy, { name: "Laptop", now }); await Z.flush(); const left = names(Z), notes = recs(R).flatMap((k) => k.rec.data.items).length; Z.saw(thing("z.md")); await Z.flush();
+  ok(!r1 && at1 === "x.md" && !no.some(Boolean) && !left && notes <= 2 && names(Z) === "z.md", `cleared in ${many} tabs that didn't know of each other: the same, and the next clear stands for all of them`, [r1, at1, no, left, notes, names(Z)]);
+  for (const h of [X, Y, Z]) h.stop(); for (const b of [P, Q, R]) b.copy.stop();
 }
 done();

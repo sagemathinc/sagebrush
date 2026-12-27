@@ -11,9 +11,10 @@ export type Thing = { kind: string; to: string; title?: string; lines?: string; 
 export type Mark = Thing & { at: number };
 /** One thing opened, or the word that one was removed (kind GONE). `at` only says when, and orders them: a clock may be
  *  wrong. What is removed goes by numbers. n: a removal's, above all that its browser knew of, and by: which tab's it is.
- *  h: of each tab that removed this very thing, or all, the highest that was known of as it was opened (r: the highest there was). So a removal takes what
- *  was opened by whoever hadn't heard of it, and nothing after, whatever others were removed meanwhile. (One without `by`,
- *  from a page before there was that, goes by `r`, and so does a thing without `h`.) */
+ *  h: the removals of that very thing, or of all, that were known of as it was opened, or removed: of each tab the highest.
+ *  So a removal takes what was opened by whoever hadn't heard of it, and nothing after, whatever others were removed
+ *  meanwhile. (r: the highest number known of at all. A removal without `by`, from a page before there was that, goes by
+ *  it, and so does a thing without `h`.) */
 export type Item = Thing & { at: number; r?: number; h?: Record<string, number>; n?: number; by?: string };
 export type Device = { id: string; name: string };
 export const GONE = "gone", ALL = "*";
@@ -62,26 +63,51 @@ export function seenRecords(all: Iterable<Kept>): { of: string; device: Device; 
 }
 /** The highest number of a removal that those know of. */
 export const highest = (items: Iterable<Item>): number => { let n = 0; for (const x of items) n = Math.max(n, x.kind === GONE ? x.n ?? 1 : x.r ?? 0); return n; };
-/** Whether a thing was removed (a note says so: a hash of its address, and the removal's number). */
-export function removed(items: Item[], keyOf: (to: string) => string): (x: Item) => boolean {
-  // (of each thing, by whose removal: its number)
-  const by = new Map<string, Map<string, number>>();
-  for (const x of items) if (x.kind === GONE) { const l = by.get(x.to) ?? new Map<string, number>(), who = x.by ?? ""; by.set(x.to, l.set(who, Math.max(l.get(who) ?? 0, x.n ?? 1))); }
-  if (!by.size) return () => false;
-  const unheard = (x: Item, l?: Map<string, number>) => !!l && [...l].some(([who, n]) => ((who && x.h ? x.h[who] : x.r) ?? 0) < n);
-  return (x) => x.kind !== GONE && (unheard(x, by.get(ALL)) || unheard(x, by.get(keyOf(x.to))));
-}
-/** Of each thing that was removed (as removed says it, or ALL), of each tab the highest number of a removal of its own among those. */
-export function heardOf(items: Iterable<Item>): Map<string, Record<string, number>> {
-  const out = new Map<string, Record<string, number>>();
-  for (const x of items) if (x.kind === GONE && x.by) { const l = out.get(x.to) ?? {}; l[x.by] = Math.max(l[x.by] ?? 0, x.n ?? 1); out.set(x.to, l); }
-  return out;
+type Heard = Record<string, number>;
+const more = (l: Heard, who: string, n: number) => { if (n > (l[who] ?? 0)) l[who] = n; };
+/** as many tabs a removal names: the ones with the highest numbers (some 28 KB; one in a hundred years of them) */
+const NAMED = 2000;
+/** What the removals among those come to. A thing is meant by a note that says a hash of its address (keyOf), or ALL. One
+ *  that a later one of the same, or of all, knew of says nothing any more: it goes, and nobody names it. */
+export function removals(items: Iterable<Item>, keyOf: (to: string) => string) {
+  const notes: Item[] = [], seen: Item[] = [], covered = new Map<string, Heard>(), there = new Map<string, Heard>(), left = new Map<string, Heard>();
+  const at = (m: Map<string, Heard>, to: string) => { const l = m.get(to) ?? {}; m.set(to, l); return l; };
+  for (const x of items) if (x.kind === GONE) notes.push(x); else seen.push(x);
+  for (const x of notes) {
+    const c = at(covered, x.to), t = at(there, x.to), n = x.n ?? 1;
+    for (const [who, m] of Object.entries(x.h ?? {})) { more(c, who, m); more(t, who, m); }
+    if (x.by) { more(c, x.by, n - 1); more(t, x.by, n); }
+  }
+  const has = (m: Map<string, Heard>, to: string, who: string) => Math.max(m.get(to)?.[who] ?? 0, m.get(ALL)?.[who] ?? 0);
+  const over = (x: Item) => !!x.by && has(covered, x.to, x.by) >= (x.n ?? 1);
+  for (const x of notes) if (!over(x)) more(at(left, x.to), x.by ?? "", x.n ?? 1);
+  /** Whether a thing was removed by who hadn't been heard of as it was opened. Where it names one that isn't here, that one
+   *  may have known of all these: not till it comes. */
+  const gone = (x: Item): boolean => {
+    if (x.kind === GONE) return over(x);
+    if (!left.size) return false;
+    const key = keyOf(x.to), unheard = [ALL, key].some((to) => Object.entries(left.get(to) ?? {}).some(([who, n]) => ((who && x.h ? x.h[who] : x.r) ?? 0) < n));
+    return unheard && !Object.entries(x.h ?? {}).some(([who, n]) => has(there, key, who) < n);
+  };
+  return {
+    gone,
+    /** what a thing opened now names (Item, h) */
+    named(key: string): Heard { const out: Heard = {}; for (const to of [ALL, key]) for (const [who, n] of Object.entries(left.get(to) ?? {})) if (who) more(out, who, n); return out; },
+    /** …and a removal made now: all that is known of the same thing, or of all, also by way of what others name */
+    known(to: string): Heard {
+      const out: Heard = {}, add = (l?: Heard) => { for (const [who, n] of Object.entries(l ?? {})) if (who) more(out, who, n); };
+      for (const x of to === ALL ? there.values() : [there.get(ALL), there.get(to)]) add(x);
+      for (const x of seen) if (x.h && (to === ALL || keyOf(x.to) === to)) add(x.h);
+      const l = Object.entries(out);
+      return l.length <= NAMED ? out : Object.fromEntries(l.sort((a, b) => b[1] - a[1]).slice(0, NAMED));
+    },
+  };
 }
 /** What was opened on all their devices, the newest first: a thing once a day for each device. `more`: what one of them
  *  hasn't written yet. */
 export function seenIn(all: Iterable<Kept>, now: number, keyOf: (to: string) => string, more?: { device: Device; items: Item[] }): (Item & { device: Device })[] {
   // (by their names, so a device is called what its last week says, the same in every copy)
-  const recs = seenRecords(all).sort((a, b) => text(b.of, a.of)), l = more?.items.length ? [...recs, more] : recs, gone = removed(l.flatMap((r) => r.items), keyOf), by = new Map<string, { device: Device; items: Item[] }>(), out: (Item & { device: Device })[] = [];
+  const recs = seenRecords(all).sort((a, b) => text(b.of, a.of)), l = more?.items.length ? [...recs, more] : recs, { gone } = removals(l.flatMap((r) => r.items), keyOf), by = new Map<string, { device: Device; items: Item[] }>(), out: (Item & { device: Device })[] = [];
   for (const r of l) { const d = by.get(r.device.id); if (d) d.items.push(...r.items); else by.set(r.device.id, { device: r.device, items: [...r.items] }); }
   for (const { device, items } of by.values()) {
     const lines = new Set<string>();

@@ -8,7 +8,7 @@
 //     it out as it writes next. All of it cleared is the same for everything. No clock has a say in it.
 //   - A writing is kept whole or not at all; and what was written by two tabs at once, or is still in a record though it was
 //     removed, is made one and taken out by whichever browser writes next (`untidy`).
-import { ALL, type Device, GONE, heardOf, highest, type Item, once, removed, seenIn, seenRecords } from "../../../host/src/global/marks";
+import { ALL, type Device, GONE, highest, type Item, once, removals, seenIn, seenRecords } from "../../../host/src/global/marks";
 import { cutLine } from "../../../host/src/memory/read";
 import { bytesOf, PROJECT_ID, SEEN_ITEMS, SEEN_PARTS } from "../../../host/src/global/records";
 import { hashOf, type Copy } from "./copy";
@@ -27,15 +27,13 @@ export function weekOf(at: number): string {
 const weekPart = (of: string): [string, number] => { const i = of.lastIndexOf("-"); return [of.slice(0, i), Number(of.slice(i + 1))]; };
 /** A number that no person's removals come to. */
 const STRANGE = 2 ** 40;
-/** as many tabs' removals are named with a thing */
-const TABS = 200;
 export const keyOf = (to: string) => hashOf(to).slice(0, 32);
 
 export function openHistory(copy: Copy, o: { name: string; now?: () => number }) {
   const now = o.now ?? Date.now, me = { id: hashOf(copy.me).slice(0, 16), name: cutLine(o.name, 80) };
   /** (this tab's, not this browser's: another one may remove something at the same moment, not having heard of this one's) */
   const by = [...crypto.getRandomValues(new Uint8Array(4))].map((x) => x.toString(16).padStart(2, "0")).join("");
-  let wait: Item[] = [], l: Seen[] | null = null, high = 0, heard = new Map<string, Record<string, number>>(), looked = false;
+  let wait: Item[] = [], l: Seen[] | null = null, high = 0, heard = removals([], keyOf), looked = false;
   /** what this tab removed, and the number of it */
   const own = new Map<string, number>();
   copy.onChange(() => { l = null; looked = false; });
@@ -43,20 +41,14 @@ export function openHistory(copy: Copy, o: { name: string; now?: () => number })
     if (looked) return;
     looked = true;
     for (const k of copy.all()) if (k.rec.kind === "seen") { const n = highest((k.rec.data as { items: Item[] }).items); if (k.person || n < STRANGE) high = Math.max(high, n); }
-    heard = heardOf(seenRecords(copy.all()).flatMap((r) => r.items));
+    heard = removals(seenRecords(copy.all()).flatMap((r) => r.items), keyOf);
   };
   /** the highest number of a removal known here: also in what a browser wrote that this one doesn't know, or no longer, as
    *  it may be known elsewhere */
   const top = () => { look(); return high; };
-  /** …and of each tab's own, for a thing that is opened now (marks.ts, Item). More tabs than that would leave no room for
-   *  the thing: it goes by the highest alone. */
-  const known = (thing: string): { h?: Record<string, number> } => {
-    look();
-    const h: Record<string, number> = {}, put = (who: string, n = 0) => { if (n > (h[who] ?? 0)) h[who] = n; };
-    for (const to of [ALL, keyOf(thing)]) { put(by, own.get(to)); for (const [who, n] of Object.entries(heard.get(to) ?? {})) put(who, n); }
-    return Object.keys(h).length <= TABS ? { h } : {};
-  };
-  const goneIn = (recs: { items: Item[] }[], more: Item[] = []) => removed([...recs.flatMap((r) => r.items), ...more], keyOf);
+  /** what is known of removals here, with this tab's own */
+  const withOwn = (to: string, h: Record<string, number>) => { const n = Math.max(own.get(ALL) ?? 0, own.get(to) ?? 0); if (n > (h[by] ?? 0)) h[by] = n; return h; };
+  const goneIn = (recs: { items: Item[] }[], more: Item[] = []) => removals([...recs.flatMap((r) => r.items), ...more], keyOf).gone;
   /** Whether a record here has what was removed, or stands in two versions. */
   const untidy = () => { const recs = seenRecords(copy.all()), gone = goneIn(recs); return recs.some((r) => r.split || r.items.some(gone)); };
   /** One week's, the oldest first, in as many records as it takes. */
@@ -112,12 +104,12 @@ export function openHistory(copy: Copy, o: { name: string; now?: () => number })
     return null;
   });
   // (numbered at once: what is opened while it's being written comes after it)
-  const take = (to: string) => { high = top() + 1; own.set(to, high); return write([{ kind: GONE, to, at: now(), n: high, by }], true); };
+  const take = (to: string) => { const h = withOwn(to, (look(), heard.known(to))); high = top() + 1; own.set(to, high); return write([{ kind: GONE, to, at: now(), n: high, by, h }], true); };
   return {
     me,
     /** Opened here, now. In the list at once; kept with the next `flush`. Null, or why it can't be kept: one that can't
      *  isn't in the list, and stops none of the others. */
-    saw(t: Thing): string | null { const why = whyNotKept(t.to); if (!why) { const r = top(); wait.push({ ...small(t), at: now(), r, ...(r ? known(t.to) : {}) }); l = null; } return why; },
+    saw(t: Thing): string | null { const why = whyNotKept(t.to); if (!why) { const r = top(), key = keyOf(t.to); wait.push({ ...small(t), at: now(), r, ...(r ? { h: withOwn(key, heard.named(key)) } : {}) }); l = null; } return why; },
     /** something is still to be written, or taken out */
     waits: () => wait.length > 0 || untidy(),
     flush: (): Promise<string | null> => write([], untidy()),
