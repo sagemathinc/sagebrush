@@ -309,7 +309,8 @@ class _Dom:
         if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber") and x._gen is None:
             return _F(x._q())
         if self.base is not _sa().ZZ and (type(x) is float or hasattr(x, "exact_rational") or type(x).__name__ == "RealDoubleElement"):
-            return _F(_sa().QQ(x))  # (0.1 is 1/10 in QQ[x, y], as in QQ)
+            q = _sa()._short_rational(x)
+            return _F(_sa().QQ(x)) if q is None else _F(*q)  # (0.1 is 1/10 in QQ[x, y], as in QQ)
         try:
             return _F(x)
         except (TypeError, ValueError):
@@ -1340,11 +1341,48 @@ def _map_vars(f, R, convert=False):
     return MPolynomial(R, _integral(R, d))
 
 
-def _eval_string(R, s, expression=False):
+def _plain_terms(R, s):
+    """The polynomial over ZZ or QQ of a string like 2/3*x^2*y - x/2 + 1, a sum of products of numbers and powers of
+    the variables; None for any other string.
+
+    EXAMPLES::
+
+        sage: R = QQ['x,y']; R('-2/3*x^2*y - x/2 + 3*4*x/6 + 1'), R('x - x'), R('2^3*x'), R('x**2*x')
+        (-2/3*x^2*y + 3/2*x + 1, 0, 8*x, x^3)
+    """
+    import re
+    if re.search(r"[^\w\s*^/+-]|\w\s+\w|\*\s+\*|[*^/+-]\s*[+-]|[*^/+-]\s*$", s) or not s.strip():
+        return None
+    d, zero = {}, (0,) * R._n
+    for t in re.findall(r"[+-]?[^+-]+", re.sub(r"\s", "", s).replace("**", "^")):
+        c, e, q = 1, list(zero), 1
+        if t[0] in "+-":
+            c, t = -1 if t[0] == "-" else 1, t[1:]
+        for f in t.split("*"):
+            m = re.fullmatch(r"(?:([0-9]+)|([^\W0-9]\w*)(?:\^([0-9]{1,4}))?)(?:/([0-9]+))?", f)
+            if m is None or m[2] and m[2] not in R._names or m[4] and not int(m[4]):
+                return None
+            if m[1]:
+                c *= int(m[1])
+            else:
+                e[R._names.index(m[2])] += int(m[3] or 1)
+            q *= int(m[4] or 1)
+        c, e = _F(c, q), tuple(e)
+        d[e] = d[e] + c if e in d else c
+    if R._base is _sa().ZZ and any(c.denominator != 1 for c in d.values()):
+        return None
+    return MPolynomial(R, d)
+
+
+_DECIMAL_QUOTIENT = __import__("re").compile(r"/\s*[\d_]*\.|\.[\d_]*\s*/\s*\d").search
+
+
+def _eval_string(R, s, expression=False, F=None):
     """The polynomial a string writes, its integers constants of R: 1/3 is
     exact, and in x^2/2 the power comes before the quotient.  The generators
     of the base ring have their names too.  A decimal is read over real and
-    complex fields only, and in an expression.
+    complex fields, over SR and in an expression.  With F, the field of
+    fractions of R, the string is computed there.
 
     EXAMPLES::
 
@@ -1357,10 +1395,18 @@ def _eval_string(R, s, expression=False):
         ....:     except TypeError: print('TypeError')
         TypeError
         TypeError
+        sage: R('1_000*x + 0x10'), SR['x,y']('0.5*x'), Frac(ZZ['x,y'])('x/2 + 1/y')
+        (1000*x + 16, 0.500000000000000*x, (x*y + 2)/(2*y))
     """
+    if F is None and (R._base is _sa().ZZ or R._base is _sa().QQ):
+        f = _plain_terms(R, s)
+        if f is not None:
+            return f
     from _sage_ff import _eval_str
     B, kind = R._base, _ring_kind(R._base)
     nested = _nested(B)
+    if F is not None and B is _sa().ZZ and _DECIMAL_QUOTIENT(s):
+        raise TypeError("unable to convert %r into %r" % (s, F))  # (1/3.0 is no integer, as Sage)
     if nested:
         names = {n: R(g) for n, g in zip(_own_names(nested[0]), B.gens())}
     elif kind in ("nf", "ff"):
@@ -1368,13 +1414,16 @@ def _eval_string(R, s, expression=False):
     else:
         names = {}
     names.update(zip(R._names, R.gens()))
-    decimals = "exact" if kind in ("real", "complex") else expression or bool(nested)
+    decimals = "exact" if kind in ("real", "complex") else "real" if B is _sa().SR else expression or bool(nested) and not nested[1]
+    T, const = R if F is None else F, R if F is None else lambda c: F(R(c))
+    if F is not None:
+        names, decimals = {n: F(g) for n, g in names.items()}, decimals or B is _sa().ZZ or B is _sa().QQ
     try:
-        return R(_eval_str(s, R._names[0], R.gen(0), R, names, decimals=decimals))
+        return T(_eval_str(s, R._names[0], T(R.gen(0)), const, names, decimals=decimals, python=True))
     except (MemoryError, ZeroDivisionError):
         raise
     except Exception:
-        raise TypeError("unable to convert %r into %r" % (s, R)) from None
+        raise TypeError("unable to convert %r into %r" % (s, T)) from None
 
 
 # ------------------------------------------------------------------ common parents
@@ -1564,37 +1613,82 @@ def _over_base(f, o):
 
 
 def _regrouped(f, o):
-    """_operands for f over a ring with variables of its own and o in some of these beside f's: s*x of QQ[s, x, y] is
-    that of QQ[s][x, y].  None for others.
+    """_operands for f and o, one over a ring with variables of its own and the other in some of these beside the
+    first one's: s*x of QQ[s, x, y] is that of QQ[s][x, y].  None for others, False where they have no common ring
+    (s must come before x and y).
+
+    As in Sage the ring is that of the left one if it holds all the variables, else the nested one, over one base;
+    over a larger base, or with more variables, it is the flat one.
 
     EXAMPLES::
 
-        sage: X = QQ['s']['x,y'].gen(); u, v, w = ZZ['s,x,y'].gens()
-        sage: X - v, u*X - u*v, (u*v + w).parent() == (w + X*u).parent(), (w + X*u).parent() is X.parent()
-        (0, 0, False, True)
+        sage: X = QQ['s']['x,y'].gen(); s, x, y = QQ['s,x,y'].gens(); u = ZZ['s,x,y'].gen()
+        sage: X - x, s*X - x*s, X.parent()(X.base_ring().gen()) - s
+        (0, 0, 0)
+        sage: (s^2 + X).degree(), (s^2 + X)(2, 3, 4), (X + s^2).parent() is X.parent(), (u + X).parent() is X.parent()
+        (2, 7, True, True)
+        sage: (ZZ['s']['x,y'].gen() + s).parent() is s.parent(), X == QQ['x,s'].gen()
+        (True, False)
     """
-    R, S = f._ring, o._ring
+    T = _regrouped_ring(f._ring, o._ring)
+    return (_regroup(T, f), _regroup(T, o)) if T else T
+
+
+def _regrouped_ring(L, S):
+    """The ring of _regrouped for the rings L on the left and S on the right."""
+    R, flat = (L, S) if _nested(L._base) else (S, L)
     p = _nested(R._base)
-    if not p or _nested(S._base) or _nested(p[0].base_ring()):
+    if not p or _nested(flat._base) or _nested(p[0].base_ring()):
         return None
-    D, own = p[0], _own_names(p[0])
-    if not any(n in own and n not in R._names for n in S._names) or not set(S._names) <= set(own) | set(R._names):
+    D, own, names = p[0], [n for n in _own_names(p[0]) if n not in R._names], flat._names
+    places = [names.index(n) for n in own if n in names]
+    more = set(names) - set(own) - set(R._names)
+    if not places or more and not set(R._names) <= set(names):
         return None
-    C = _common_base(D.base_ring(), S._base)
+    C = _common_base(D.base_ring(), flat._base)
     if C is None:
         return None
-    J = R._base
-    if C != D.base_ring():
-        J = D.change_ring(C)
-        J = J.fraction_field() if p[1] else J
-    T, gens, d = R if J is R._base else R.change_ring(J), dict(zip(own, J.gens())), {}
-    for e, c in o._d.items():
-        c, e = J(S._dom._out(c)), dict(zip(S._names, e))
-        t = tuple(e.pop(n, 0) for n in R._names)
-        for n, k in e.items():
-            c *= gens[n] ** k
-        d[t] = d[t] + c if t in d else c
-    return f if T is R else _map_vars(f, T), T(d)
+    if places != sorted(places) or any(n in names and names.index(n) < places[-1] for n in R._names):
+        return False
+    whole = set(own) | set(R._names) <= set(names)
+    if not p[1] and len(own) == len(_own_names(D)) and (C != D.base_ring() or more or whole and C == flat._base and L is flat):
+        if whole:
+            return flat if C == flat._base else flat.change_ring(C)
+        return _sa().PolynomialRing(C, own + list(R._names) + [n for n in names if n in more])
+    if more:
+        return None
+    J = D if C == D.base_ring() else D.change_ring(C)
+    return R if J is D else R.change_ring(J.fraction_field() if p[1] else J)
+
+
+def _regroup(T, f):
+    """f in the ring T of _regrouped, by the names of the variables."""
+    p, q = _nested(f._ring._base), _nested(T._base)
+    if f._ring is T or bool(p) == bool(q):
+        return f if f._ring is T else _map_vars(f, T)
+    d = {}
+    if q:
+        J, S = T._base, f._ring
+        gens = dict(zip(_own_names(q[0]), J.gens()))
+        for e, c in f._d.items():
+            c, e = J(S._dom._out(c)), dict(zip(S._names, e))
+            t = tuple(e.pop(n, 0) for n in T._names)
+            for n, k in e.items():
+                if k:
+                    c *= gens[n] ** k
+            d[t] = d[t] + c if t in d else c
+        return T(d)
+    own, at = _own_names(p[0]), [T._names.index(n) for n in f._ring._names]
+    for e, c in f._d.items():
+        for k, a in c.dict().items():
+            t = [0] * T._n
+            for i, v in zip(at, e):
+                t[i] = v
+            for n, v in zip(own, k if hasattr(k, "__len__") else (k,)):
+                t[T._names.index(n)] += v
+            t = tuple(t)
+            d[t] = d[t] + a if t in d else a
+    return T(d)
 
 
 def _float_base(A, B, C, a=(), b=()):
@@ -1769,10 +1863,10 @@ def _operands(f, o, strict=False):
             return f, o
         if S == R:
             return f, MPolynomial(R, o._d)
-        t = _regrouped(f, o)
-        if t is None:
-            t = _regrouped(o, f)
-            t = t and t[::-1]
+        try:
+            t = _regrouped(f, o)
+        except NotImplementedError:
+            t = None
         if t is not None:
             return t
     elif type(o) is int:
@@ -1834,6 +1928,13 @@ def _fraction_operands(F, o, strict=False):
         return False
     else:
         S, n, d = o._ring if isinstance(o, MPolynomial) else _univariate_ring(o), o, None
+    if S is not None and isinstance(S, MPolynomialRing_) and bool(_nested(R._base)) != bool(_nested(S._base)):
+        T = _regrouped_ring(*((R, S) if _nested(R._base) else (S, R)))
+        if T is False:
+            return False
+        if T is not None:
+            return (F if T is R else MFraction(_regroup(T, F._num), _regroup(T, F._den))), MFraction(
+                _regroup(T, n), T.one() if d is None else _regroup(T, d), d is not None)
     if S is None:
         P = _number_parent(o)
         if P is None:
@@ -1900,21 +2001,28 @@ def _symbolic(f, o):
         return None
 
 
-def _relation(f, o, op):
-    """The symbolic relation f op o of a polynomial or a fraction f and an expression o, as Sage writes it; None for
-    another o, over SR, and where f has no image in SR (characteristic p).
+def _relation(f, o, op, left=False):
+    """The symbolic relation f op o (o op f if left) of a polynomial or a fraction f and an expression o, as Sage writes
+    it; None for another o, the number I among them, over SR, and where f has no image in SR (characteristic p).
+    An equation is no expression to compare with: it differs from f, and neither is less.
 
     EXAMPLES::
 
         sage: x, y = QQ['x,y'].gens(); z = var('z')
         sage: x == z, x/y != z/2, 1/x < z, bool(1/x == 1/SR.var('x')), GF(7)['x,y'].gen() == z
         (x == z, x/y != 1/2*z, (1/x) < z, True, False)
+        sage: z < x, (z == 1/x).lhs(), x == I, x == (z == 1), (z == 1) != x
+        (z < x, z, False, False, True)
     """
-    if type(o).__name__ != "Expression":
+    if type(o).__name__ != "Expression" or getattr(o, "_gaussian", False):
         return None
     R = (f._num if isinstance(f, MFraction) else f)._ring
-    t = None if R._base is _sa().SR else _symbolic(f, o)
-    return None if t is None else t[0]._rel(op, t[1])
+    if R._base is _sa().SR or R.characteristic():
+        return None
+    if o._s[:1] == "R":
+        return op == "!="
+    t = _symbolic(f, o)
+    return None if t is None else t[1]._rel(op, t[0]) if left else t[0]._rel(op, t[1])
 
 
 def _with_number(f, o, strict=False):
@@ -2646,6 +2754,8 @@ class MPolynomial:
             t = _symbolic(self, o)
         elif op == "*" or op == "/" and not reflected:
             t = _frac_more()._scaled(self, o)
+        if op in ("//", "%") and getattr(o, "_gaussian", False) and self._ring._base is not _sa().SR and self._ring._base.is_exact():
+            o = _sa().QuadraticField(-1, "I")(o._gaussian_value().list())  # (in QQ(I), as Sage)
         if t is None:
             try:
                 t = _operands(self, o, op == "==")
@@ -3169,10 +3279,14 @@ class MPolynomial:
         if not self._d:
             # zero: in the common parent of the coefficients and the values
             vals = list(new.values())
+            if fixed and kwds:
+                vals = list(_fixed_values(R, fixed).values()) + list(kwds.values())  # (both, as Sage)
             if any(_number_parent(v) is _sa().SR for v in vals):
                 return _sa().SR(0)
             _frac_more()._check_values(R._base, vals)
             if all(isinstance(v, MPolynomial) and v._ring is R for v in vals):
+                return self
+            if fixed and kwds and own and all(inside(v) for v in vals) and any(isinstance(v, MPolynomial) for v in vals):
                 return self
             return _evaluate_at(self, vals + [_sa().Integer(0)] * (R._n - len(vals)))
         if self.is_constant():
@@ -6477,6 +6591,9 @@ class _FractionField:
         if den is not None and (_is_fraction(num) or _is_fraction(den)):
             return self(num) / self(den)
         named = False
+        if type(num) is str and den is None:
+            # (x//2 and x%2 are those of the polynomials)
+            return self(R(num)) if "%" in num or "//" in num else _eval_string(R, num, F=self)
         if den is None and _is_fraction(num):
             # (converted from another field: 1/(5*x) has no image over GF(5))
             if num.parent() == self and isinstance(num, MFraction):
@@ -6489,7 +6606,7 @@ class _FractionField:
         # was kept with its exponents unconverted; arithmetic, x/z, converts
         # by name before it gets here)
         conv = lambda f: f if isinstance(f, MPolynomial) and f._ring is R else R(f)
-        if named and num._ring.characteristic() == R.characteristic() and set(num._ring._names) & set(R._names):
+        if named and (num._ring.characteristic() == R.characteristic() or num._ring._base is _sa().ZZ) and set(num._ring._names) & set(R._names):
             conv = lambda f: _map_vars(f, R)
         if R._base is _sa().ZZ:
             # (rational coefficients: their denominators are cleared)
@@ -6743,6 +6860,20 @@ class MFraction:
     def __rtruediv__(self, o):
         t = self._pair(o, "/", True)
         return NotImplemented if t is None else t[1] / t[0]
+
+    def inverse(self):
+        """1 over the fraction.
+
+        EXAMPLES::
+
+            sage: x, y = QQ['x,y'].gens(); (x/y).inverse(), (x/y).is_unit(), (x/y - x/y).is_unit()
+            (y/x, True, False)
+        """
+        return self ** -1
+
+    def is_unit(self):
+        """Whether it has an inverse: unless it is 0."""
+        return bool(self._num)
 
     def __floordiv__(self, o):
         return self / o  # (in a field, as Sage)
