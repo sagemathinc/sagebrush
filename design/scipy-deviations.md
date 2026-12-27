@@ -151,3 +151,16 @@ The first three have a value, which SciPy itself gives for the same numbers in a
 Pinned by `test/scipy-deviations.test.ts`.
 
 Ruling: under the general rule of December 21, 2026.
+
+## A sparse vector's norm of order −1, and a masked erosion with several iterations
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `sparse.linalg.norm(coo_array([3., 0., 1.]), -1)` | `0.75` | `0.0`, as `numpy.linalg.norm` of the dense vector |
+| `binary_erosion(np.ones((1, 5), bool), iterations=2, mask=[[1, 0, 1, 1, 1]], output=np.zeros((1, 5)))` | `[[0, 0, 0, 0, 0]]` | `[[0, 1, 0, 0, 0]]` |
+
+Proof. The norm of order $-1$ is $\left(\sum_i |x_i|^{-1}\right)^{-1}$, whose limit is $0$ when an entry is $0$; SciPy sums over the stored entries only, so its result depends on how the vector is stored. The erosion's manual says that masked elements are left unchanged at each iteration. SciPy leaves the masked one unchanged for a boolean output, and for a float output with `iterations=1`; the dtype of the output doesn't change which points are eroded.
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+Ruling: under the general rule of December 21, 2026.

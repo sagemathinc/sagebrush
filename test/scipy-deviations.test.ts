@@ -270,3 +270,17 @@ x, r = optimize.ridder(lambda x: x - 3, 1, 9, maxiter=0, disp=False, full_output
 assert not r.converged and 1 <= x <= 9
 `);
 });
+
+test("the order -1 norm of a sparse vector, and a masked erosion into a float array", () => {
+  run(`
+import numpy as np
+from scipy import ndimage, sparse
+from scipy.sparse.linalg import norm
+assert norm(sparse.coo_array(np.array([3., 0., 1.])), -1) == 0
+assert norm(sparse.coo_array(np.array([3., 1.])), -1) == .75
+for iterations in (1, 2):
+    out = np.zeros((1, 5))
+    ndimage.binary_erosion(np.ones((1, 5), bool), iterations=iterations, mask=np.array([[1, 0, 1, 1, 1]], bool), output=out)
+    assert out.tolist() == [[0, 1, 0, 0, 0]], (iterations, out)
+`);
+});
