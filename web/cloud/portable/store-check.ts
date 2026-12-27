@@ -130,22 +130,22 @@ export function sweepHeld(shareDb: string, bucket: string): string | null {
   }
 }
 
-/** The files synced on an earlier release: how many the accounts' own databases list, how many of them the bucket's index
- * doesn't have (and of whom: by the start of their hash, which is in the key), and how many aren't there (those, and what
- * the index has without its file) */
-export function syncedCounts(shareDb: string, bucket: string): { listed: number; missing: number; gone: number; of: Map<string, number> } {
+/** The files synced on an earlier release: how many the accounts' own databases list, how many of them aren't there (the
+ * bucket's index doesn't have them, `missing`, or has them without their file) and of whom (by the start of their hash,
+ * which is in the key), and how many aren't there whole (those, and what is cut short, say) */
+export function syncedCounts(shareDb: string, bucket: string): { listed: number; missing: number; gone: number; notWhole: number; of: Map<string, number> } {
   const look = () => {
     const keys = [...synced(shareDb)], index = indexOf(bucket);
     try {
-      return { listed: keys.length, missing: keys.filter((k) => !index.has(k)), gone: keys.filter((k) => !index.file(k)) };
+      return { listed: keys.length, missing: keys.filter((k) => !index.has(k)), gone: keys.filter((k) => !index.file(k)), notWhole: keys.filter((k) => !index.whole(k)) };
     } finally {
       index.close();
     }
   };
-  const a = look(), b = a.gone.length ? look() : a;
-  const missing = both(a.missing, b.missing), of = new Map<string, number>();
-  for (const k of missing) of.set(k.split("/")[1] ?? "", (of.get(k.split("/")[1] ?? "") ?? 0) + 1);
-  return { listed: b.listed, missing: missing.length, gone: both(a.gone, b.gone).length, of };
+  const a = look(), b = a.notWhole.length ? look() : a;
+  const gone = both(a.gone, b.gone), of = new Map<string, number>();
+  for (const k of gone) of.set(k.split("/")[1] ?? "", (of.get(k.split("/")[1] ?? "") ?? 0) + 1);
+  return { listed: b.listed, missing: both(a.missing, b.missing).length, gone: gone.length, notWhole: both(a.notWhole, b.notWhole).length, of };
 }
 /** (of a running server, what was on its way in or out just then: only what is so in two looks counts) */
 const both = (x: string[], y: string[]) => { const s = new Set(y); return x.filter((v) => s.has(v)); };

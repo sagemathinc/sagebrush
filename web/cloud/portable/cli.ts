@@ -798,19 +798,20 @@ async function check(argv: string[]) {
       if (!lost || n.missing) say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
       if (!lost || n.damaged) say(n.damaged === 0, n.damaged ? `${n.damaged} of the ${n.indexed} files in ${store} are missing or have another size than they were stored with: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file in its store has its size (${n.indexed})`);
       // (it can fail by itself, on one account's database: the rest is said all the same)
-      let s = { listed: 0, missing: 0 }, of = "";
+      let s = { listed: 0, gone: 0, notWhole: 0 }, of = "";
       try {
         const c = syncedCounts(dbFile, store);
         s = c;
-        if (c.missing) of = `: ${whose(dbFile, c.of)}`;
+        if (c.gone) of = `: ${whose(dbFile, c.of)}`;
         // (with nothing in the store that could be them they are gone for good, and must not hold up an upgrade)
-        if (s.missing && n.unnamed) say(false, `${s.missing} of the ${s.listed} files that people synced on an earlier release aren't in the index of ${store}, which has files that it doesn't name: they may be the same ones${of}. See RUNBOOK.md, section 12`);
-        else if (s.missing) console.log(`note ${s.missing} of the ${s.listed} files that people synced on an earlier release are gone from ${store}: only a backup can have them${of} (RUNBOOK.md, section 12)`);
-        else if (s.listed) say(true, `every file that people synced on an earlier release is in its store (${s.listed})`);
+        if (s.gone && n.unnamed) say(false, `${s.gone} of the ${s.listed} files that people synced on an earlier release aren't where the index of ${store} says, and it has files that the index doesn't name: they may be the same ones${of}. See RUNBOOK.md, section 12`);
+        else if (s.gone) console.log(`note ${s.gone} of the ${s.listed} files that people synced on an earlier release are gone from ${store}: only a backup can have them${of} (RUNBOOK.md, section 12)`);
+        // (one that is there with another size: said above, with the rest of the store)
+        else if (s.listed && !s.notWhole) say(true, `every file that people synced on an earlier release is in its store (${s.listed})`);
       } catch (e) {
         say(false, `what people synced on an earlier release can't be compared with ${store}: ${(e as Error).message}`);
       }
-      if (n.unnamed) console.log(`note ${n.unnamed} file(s) in ${join(store, "data")} that its index doesn't name (${n.missing + n.damaged + s.missing ? "its index may be older than they are: RUNBOOK.md, section 12, before anything else" : "an upload or a deletion that was cut short leaves such files; the next deletion of an account removes them"})`);
+      if (n.unnamed) console.log(`note ${n.unnamed} file(s) in ${join(store, "data")} that its index doesn't name (${n.missing + n.damaged + s.gone ? "its index may be older than they are: RUNBOOK.md, section 12, before anything else" : "an upload or a deletion that was cut short leaves such files; the next deletion of an account removes them"})`);
       const held = sweepHeld(dbFile, store), owed = sweepOwed(dbFile);
       if (held) console.log(`note while ${held}, the site removes none of the files that its index doesn't name${owed ? `. A cleanup has waited for this since ${owed}` : ""}. It ends when the right index is back, the files are taken out of the site's lists, or the accounts that synced them are deleted (RUNBOOK.md, section 12)`);
       else if (owed) console.log(`note files that the index doesn't name have waited since ${owed} to be removed, and nothing holds that back any more: the server does it at its next start, or with its daily jobs`);
