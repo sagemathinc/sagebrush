@@ -977,6 +977,7 @@
   ["d <- 1 - (1:100)/2^24; all(solve(diag(d), d + 0i) == 1)", "[1] TRUE\n", ""],
   ["det(matrix(c(0.1, 0.2, 0.3, 0.2, 0.4, 0.6, 1, 2, 4), 3))", "[1] 0\n", ""],
   ["x <- matrix(c(1, 0, 0, 1e8, 0, 9), 3); q <- qr(x); q$rank; all(qr.X(q) == x); all(qr.Q(q) %*% qr.R(q) == x)", "[1] 1\n[1] TRUE\n[1] TRUE\n", ""],
+  ["x <- c(1:99, 50); det(exp(-outer(x, x, \"-\")^2/9))", "[1] 0\n", ""],
   ["x <- 1 - (1:100)/2^24; det(diag(x))", "[1] 0.999699\n", ""],
   ["x <- matrix(c(2e7,0,0,2e7,1,0),3); q <- qr(x); all(qr.Q(q) %*% qr.R(q) == x); all(qr.X(q) == x)", "[1] TRUE\n[1] TRUE\n", ""],
   ["q <- qr(matrix(c(1, 0, 0, 1e8, 0, 9), 3)); qr.qy(q, qr.qty(q, c(1, 2, 3)))", "[1] 1 2 3\n", ""],
