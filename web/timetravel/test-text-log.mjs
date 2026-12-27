@@ -4,6 +4,7 @@
 //   bun web/timetravel/test-text-log.mjs
 import { createImmerDbCodec, PatchHistory } from "../notebook/patch-history.js";
 import { TextLog } from "./log.ts";
+import { needed, once, signOf } from "./once.ts";
 import { fileHistoryKey, ownHistory } from "./own-files.ts";
 
 let fails = 0, checks = 0;
@@ -63,6 +64,30 @@ const AGENT = { kind: "agent", actor: "agent:claude", label: "Claude Code", plac
   ok("TO-earlier", e.length === 2 && e[0].by.step === "before" && e[1].by.at === 20 && late.length === 0, "what agents here wrote before, with their names and when; nothing else, nor what is known already", e);
   ok("TO-who", (await h.who("its\nown"))?.author?.label === "Claude Code" && (await h.who("something else")) === null, "a change is an agent's only if it's the text that agent wrote");
   ok("TO-gone", (await ownHistory(() => ws, () => "f2").who("its\nown")) === null && (await ownHistory(() => null, () => "f1").earlier(0)).length === 0, "a file that's gone, or no files open: nobody's");
+}
+{
+  // ("A one" = the browser A made "one"; "~B one": it came into B's; the same letters: the same document)
+  const at = (l) => l.split(", ").map((x, i) => { const [log, text] = x.replace("~", "").split(" "); return { time: `t${String(i).padStart(3, "0")}`, ms: i, meta: x.startsWith("~") ? { elsewhere: true } : null, base: null, where: log, log, sign: text }; });
+  const shows = (l) => once(at(l)).map((v) => `${v.where} ${v.sign}`).join(", ");
+  const is = (id, l, want, msg) => ok(id, shows(l) === want, msg, [l, shows(l), want]);
+  is("TW-next", "A one, A two, ~B two, B three", "A one, A two, B three", "what came from another browser is shown once, as that one's");
+  is("TW-before", "A one, ~B two, A two", "A one, A two", "…also where the copy's id is the earlier one");
+  is("TW-open", "A one, A two, B two, B three", "A one, A two, B three", "what a file had as a browser first opened it is the version of the one that wrote it");
+  is("TW-run", "B zero, A one, A two, ~B one, ~B two, B three", "B zero, A one, A two, B three", "several of them, taken in after more were made");
+  is("TW-back", "A one, A two, A one", "A one, A two, A one", "one browser that has a text again: each is a version");
+  is("TW-program", "A one, B two, ~B one", "A one, B two, B one", "a program put an earlier text back, after this browser's own change: shown");
+  is("TW-program-only", "B zero, A one, A two, ~B one", "B zero, A one, A two, B one", "…and where nothing says that it's a copy");
+  is("TW-own", "A one, B two, B one", "A one, B two, B one", "a person made an earlier text again: shown");
+  is("TW-both", "A one, ~A two, ~B two", "A one, A two", "a program's change that both took in: once");
+  is("TW-three", "A one, ~B one, ~C one, A two", "A one, A two", "three browsers: once");
+  const l = at("A one, ~B one"); l[0].sign = l[1].sign = undefined;
+  ok("TW-unknown", once(l).length === 2, "where it isn't known what a version is, all are shown");
+  const run = "B zero, A one, A two, ~B one, ~B two, B three, B four, B five", asked = needed(at(run));
+  const all = at(run), some = once(all.map((v) => (asked.includes(v.time) ? v : { ...v, sign: undefined })));
+  ok("TW-enough", some.map((v) => v.time).join() === once(all).map((v) => v.time).join() && !asked.includes("t006") && !asked.includes("t007"), "…and that is enough", [some.length, asked]);
+  ok("TW-sign", signOf({ a: 1, b: [2, { c: 3, d: 4 }] }) === signOf({ b: [2, { d: 4, c: 3 }], a: 1 }) && signOf("one") !== signOf("two") && signOf({ a: [1, 2] }) !== signOf({ a: [2, 1] }), "a document's sign: the same whatever order its fields are in, and another for another");
+  const s = once(at("A one, ~B two, A two"));
+  ok("TW-same", s[1].time === "t002" && s[1].same.join() === "t001" && !("same" in s[0]), "the one shown knows which it stands for", s);
 }
 console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
 process.exit(fails ? 1 : 0);

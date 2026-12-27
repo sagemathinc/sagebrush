@@ -58,14 +58,25 @@ export async function openPage(other = false) {
   const cdp = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
-  const waiting = new Map(), exceptions = [];
+  const waiting = new Map(), exceptions = [], frames = new Map(), contexts = new Map();
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Target.attachedToTarget") { frames.set(m.params.sessionId, 1); cdp.send(JSON.stringify({ id: ++n, method: "Runtime.enable", sessionId: m.params.sessionId })); }
+    else if (m.method === "Target.detachedFromTarget") frames.delete(m.params.sessionId);
+    else if (m.method === "Runtime.executionContextCreated" && !m.sessionId && m.params.context.auxData?.isDefault) contexts.set(m.params.context.id, 1);
+    else if (m.method === "Runtime.executionContextDestroyed" && !m.sessionId) contexts.delete(m.params.executionContextId);
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; waiting.set(id, r); if (sessionId) setTimeout(() => { if (waiting.delete(id)) r({}); }, 5000); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  /** in a frame of the page, whichever process has it: the newest where `is` holds (`frameCalls`: first, once) */
+  const frameCalls = () => send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+  const inFrame = async (is, expression) => {
+    const at = async (x, s, contextId) => { const r = await send("Runtime.evaluate", { expression: x, awaitPromise: true, returnByValue: true, ...(contextId ? { contextId } : {}) }, s); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+    for (const [s, c] of [...[...frames.keys()].reverse().map((s) => [s]), ...[...contexts.keys()].reverse().map((c) => [undefined, c])]) if (await at(`!!(${is})`, s, c).catch(() => false)) return at(expression, s, c);
+    throw new Error("no such frame");
+  };
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
@@ -142,7 +153,7 @@ export async function openPage(other = false) {
   await press(`document.querySelector('dialog[open] .sb-yes')`);
   // (paired and connected: New asks where from then on)
   await until(`!document.querySelector("dialog[open]") && !!document.querySelector("#threads .thost .conn")?.classList.contains("on") && /lab box/.test(document.querySelector("#threads")?.innerText)`, 30000);
-  return { ev, seen, until, send, press, key, rename, go, kernels, left, shot, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
+  return { ev, seen, until, send, press, key, rename, go, kernels, left, shot, frameCalls, inFrame, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
 }
 /** Runs a suite: its checks counted, everything ended after. */
 export async function suite(run) {

@@ -2319,7 +2319,7 @@ async function ttEverywhere() {
   } catch (e) { console.warn("history:", e); }
 }
 function ttRefresh(toEnd) {
-  const vs = ttVersions(), last = Math.max(0, vs.length - 1), i = toEnd || !ttAt || ttAt.end ? last : vs.findIndex((v) => v.time === ttAt.time);
+  const vs = ttVersions(), last = Math.max(0, vs.length - 1), i = toEnd || !ttAt || ttAt.end ? last : vs.findIndex((v) => v.time === ttAt.time || v.same?.includes(ttAt.time));
   ttSlider.max = last;
   ttSlider.value = i < 0 ? last : i;
   $("#ttclear").hidden = !!ttAll?.placed;

@@ -3,14 +3,15 @@
 // TimeTravel get everyone's (tt-ask.ts). Nothing of them goes anywhere else. And a file that goes from one place to another
 // takes its versions along (tt-carry.ts).
 // Fetched once a host is listed: agents/host-timetravel.js, no part of the page's first load.
+import { Again } from "../workspace/tt-again";
 import { answer } from "../workspace/tt-ask";
 import { carry, kindOf, type Side } from "../workspace/tt-carry";
-import { hostTimeTravel } from "../workspace/tt-host";
+import { hostTimeTravel, type HostPlace } from "../workspace/tt-host";
 import { Notes } from "../workspace/tt-notes";
 import { HISTORIES, linesBy } from "../workspace/tt-here";
 import { TtSender } from "../workspace/tt-sender";
 import type { Line } from "../workspace/tt-logs";
-import { versionLine, type Env, type TtFile, type TtPlace } from "../workspace/tt-store";
+import { versionLine, type Env, type TtFile } from "../workspace/tt-store";
 import type { HostConn } from "../workspace/hostlink/host-location";
 
 export { carry };
@@ -24,12 +25,16 @@ async function ownLines(key: string): Promise<Line[]> {
   return out;
 }
 
-type One = { place: TtPlace; sender: TtSender; stop(): void };
+type One = { place: HostPlace; sender: TtSender; stop(): void };
 export class HostVersions {
   private readonly notes = new Notes();
   private readonly hosts = new Map<string, One>();
-  /** `account`: a hash of whose browser this is. */
-  constructor(private readonly account: string) {}
+  /** the files whose versions are still to go to another volume */
+  readonly again: Again;
+  /** `account`: a hash of whose browser this is; `mine`: their My files, while it's here. */
+  constructor(private readonly account: string, private readonly mine: () => Side | null) {
+    this.again = new Again({ notes: this.notes, account, side: (place) => this.side(place) });
+  }
 
   /** This host's from now on, over its connection. Returns what ends it. */
   follow(id: string, conn: HostConn): () => void {
@@ -46,9 +51,10 @@ export class HostVersions {
     sender.start();
     const pages = answer(place, fileOf);
     // (it's there again: what waited goes)
-    const off = conn.onState(() => { if (conn.online() && sends) void all(); });
+    const off = conn.onState(() => { if (!conn.online()) return; if (sends) void all(); void this.again.go(); });
     const one: One = { place, sender, stop: () => { if (this.hosts.get(id) === one) this.hosts.delete(id); ends.abort(); over(); off(); pages.off(); sender.stop(); place.close(); } };
     this.hosts.set(id, one);
+    void this.again.go();
     return one.stop;
   }
   /** Files here have other names now: what is kept under the new ones is looked at. */
@@ -61,6 +67,10 @@ export class HostVersions {
   }
   /** How many files of the hosts here have versions that aren't known to be there. */
   async waiting(): Promise<number> { return (await Promise.all([...this.hosts.values()].map((h) => h.sender.waiting(true)))).reduce((n, l) => n + l.length, 0); }
-  /** A host, as a place that files go to or come from. */
-  side(id: string): Side | null { const h = this.hosts.get(id); return h ? { place: h.place, own: (path) => ownLines(`place:machine:${id}:${path}`) } : null; }
+  /** A place as Files names it, that files go to or come from; null: it keeps no histories, or isn't here. */
+  side(at: string): Side | null {
+    if (at === "browser") return this.mine();
+    const id = at.startsWith("machine:") ? at.slice("machine:".length) : "", place = this.hosts.get(id)?.place;
+    return place ? { place, own: (path) => ownLines(`place:${at}:${path}`), mark: (path) => place.idOf(path), marked: async (h) => ({ files: await place.byId(h) }), there: (path) => place.there(path) } : null;
+  }
 }

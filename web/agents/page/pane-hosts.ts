@@ -7,6 +7,7 @@ import { mountNotebook, type NotebookExtras, type NotebookUi } from "../notebook
 import { notebookChrome, type NotebookChrome } from "../notebook-chrome";
 import { locations } from "../../workspace/locations";
 import { openingOver } from "./place-board";
+import { travelMore } from "./text-history";
 import { mountPlaceTexFrame, placeAddress, placeHead } from "./place-views";
 import { mountSpaceView } from "./space-view";
 import { uiNext } from "./ui-flag";
@@ -141,6 +142,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       host.className = "board-host";
       host.append(frame, openingOver(frame).el);
       body.append(host);
+      // (its versions are the board page's own, over the board; asked for in this head's ⋯ too, where every file has it)
+      if (head.classList.contains("place-head")) head.append(" ", travelMore(() => (frame.contentWindow as { sagebrushBoard?: { timeTravel(on?: boolean): Promise<boolean> } } | null)?.sagebrushBoard?.timeTravel));
       // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
       //  files says no)
       h.leave = () => askFrame(frame, "html[data-asks]");

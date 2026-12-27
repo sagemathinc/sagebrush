@@ -4,7 +4,7 @@
 // (saved, waiting to sync, offline, a conflict); where it doesn't (no /api/cloud/v1, signed out), nothing changes.
 // Also here: what the account control flushes before a sign-in or a sign-out (workspace/account.ts): the open files'
 // edits, then My files' changes; and what it counts as not in Cloud yet.
-import { flushVersions, versionsWait } from "./versions";
+import { flushVersions, myFilesAre, versionsWait } from "./versions";
 import type { Leaving, MyFiles, MyFilesView } from "../../workspace/my-files";
 import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
 import type { TrashItem } from "../../workspace/files-tree";
@@ -69,7 +69,7 @@ export function onMyFiles(f: () => void): () => void {
 }
 
 /** My files as a volume whose files' past versions go along with them (versions.ts). */
-export const myFilesSide = () => mf?.versionsSide() ?? null;
+myFilesAre(() => mf?.versionsSide() ?? null);
 
 /** The open files' edits written (every pane's, at most what each needs). */
 const flushOpen = () => Promise.all([...hosts.values()].map((h) => Promise.resolve().then(() => h.flush?.()).catch(() => {})));

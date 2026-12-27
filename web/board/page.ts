@@ -671,6 +671,22 @@ let mountedYet = false;
 // (?pane=1 in a frame: a file open in a pane of a page that has its own head over it: no name of ours there, and a board
 // nobody named shown by its file's)
 const framedPane = fromParent && q.get("pane") === "1";
+// (…&look=1: boards only looked at there, one after another in this frame (TimeTravel's versions): their code shown, not run)
+const framedLook = framedPane && q.get("look") === "1";
+let lookNext: BoardDoc | null = null, looking = false;
+async function lookAt(d: BoardDoc) {
+  lookNext = d;
+  if (looking) return;
+  looking = true;
+  try {
+    while (!mountedYet) await new Promise((r) => setTimeout(r, 20));
+    await mounted.opened.catch(() => {});
+    while (lookNext) { const x = lookNext; lookNext = null; await Promise.all([...editSubs].map((f) => f(x))); }
+  } catch (e) { say1({ sagebrush: "error", message: String((e as Error)?.message ?? e) }); } finally { looking = false; }
+}
+// (what would do something with the board isn't there: it's another one than the file's)
+if (framedLook) document.head.append(Object.assign(document.createElement("style"), { textContent: '[data-sbb="top"] > :is(.menuwrap, [data-sbb="help"], [data-sbb="sharebtn"], [data-sbb="edit"]) { display: none !important; }' }));
+const say1 = (m: object) => parent.postMessage({ ...m, version: 1 }, "*");
 let fileTitle = "";
 // (…and the same for a board of this browser's in the Agents page's pane, ?embed=1)
 const paneHere = q.get("embed") === "1" && window.parent !== window;
@@ -704,6 +720,8 @@ if (fromParent) {
         const port = e.ports?.[0], revision = m.revision === undefined || m.revision === null ? null : typeof m.revision === "string" && m.revision.length <= 200 ? m.revision : undefined;
         if (port && given && revision !== undefined) answers = answerChannel(port, typeof m.name === "string" ? m.name : null, revision);
         host.answers = answers;
+        // (the host keeps its versions, and shows them)
+        if (port && given && m.timetravel === true) host.timeTravel = () => port.postMessage({ sagebrush: "timetravel", version: 1 });
         // (editing granted: a revision, a port given with a nonce, and a board an editable one's size)
         if (port && given && m.edit === true && typeof revision === "string" && utf8Length(m.text) <= EDIT_BOUNDS.boardBytes) {
           try {
@@ -757,7 +775,8 @@ if (fromParent) {
           for (const n of names) pics.hostHas.add(n);
           void pics.fetch(names).then((missing) => fromParentDoc({ doc, notice: missing.length ? [notice, `**${missing.length} of this board's pictures couldn't be had from the host.**`].filter(Boolean).join("\n\n") : notice }), () => fromParentDoc({ doc, notice }));
         } else fromParentDoc({ doc, notice });
-      } else location.reload();
+      } else if (framedLook) void lookAt(doc);
+      else location.reload();
       first = false;
     });
     const given = nonce !== null;
@@ -1625,7 +1644,7 @@ const host: BoardHost = {
   code: !file ? () => new BoardCode({ ...siteEngine(new URL("../", import.meta.url), runnerHere), makeFallback: host.fallbacks?.make }, { gate: holdsStorage ? { mayRun } : undefined, observeRunner: (kernel, mod) => runnerPill.watch(kernel, (w: any) => { const x = w?.raw ?? w; return x instanceof mod.RunnerWorker && !x.inner; }) })
     // (a frame's, always the engine it was built with: a posted board can't ask for another, DOC-A75-3)
     // (one for each language the board's items are in: Sage's with its library, item 16)
-    : ref ? (d, mode) => new BoardCode(engineRecovery.track(mode, (unavailable) => fileEngine(() => (publicEngine ? publicLatestEngine() : chooseEngine(ref, fromParent ? "pinned" : d.engine)).then((e) => ((chosen = e.id), e)), { sage: mode === "sage", math: document.getElementById("sb-math")?.textContent, unavailable })), written ? { runner: true, onMessage: (m) => void written.heard(m) } : undefined) : undefined,
+    : ref && !framedLook ? (d, mode) => new BoardCode(engineRecovery.track(mode, (unavailable) => fileEngine(() => (publicEngine ? publicLatestEngine() : chooseEngine(ref, fromParent ? "pinned" : d.engine)).then((e) => ((chosen = e.id), e)), { sage: mode === "sage", math: document.getElementById("sb-math")?.textContent, unavailable })), written ? { runner: true, onMessage: (m) => void written.heard(m) } : undefined) : undefined,
   engineRecovery: file && ref && !fromParent ? () => !publicEngine ? engineRecovery.action(() => { publicEngine = true; }) : null : undefined,
   // KaTeX, the notebook's (its stylesheet and fonts beside it); an exported
   // file carries the module as text: imported from a Blob
@@ -1761,7 +1780,7 @@ if (openAsFailed && host.store) {
 const mounted = mountBoard(document.getElementById("board")!, host);
 mountedYet = true;
 // (for the page whose pane this is in, of this very origin: Activity)
-if (q.get("embed") === "1") (window as any).sagebrushBoard = { tab: TAB, kernel: mounted.kernel, stop: mounted.stop };
+if (q.get("embed") === "1") (window as any).sagebrushBoard = { tab: TAB, kernel: mounted.kernel, stop: mounted.stop, timeTravel: mounted.timeTravel };
 // (in a page's pane: that the board is drawn, for it to take its "Opening…" away)
 if (window.parent !== window && (framedPane || q.get("embed") === "1")) void mounted.opened.catch(() => {}).then(() => requestAnimationFrame(() => parent.postMessage({ sagebrush: "shown", version: 1 }, "*")));
 // (embedded in the Agents page's pane: that page asks before it loads afresh, {t: "may-close", id}, as it asks a .tex's

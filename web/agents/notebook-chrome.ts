@@ -15,7 +15,7 @@ import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
 import type { Whole } from "./notebook-whole";
 import { withCellIds } from "../notebook/nbformat.js";
-import { openHistoryDb, renameHistories } from "../notebook/stores.js";
+import { openBoardHistoryDb, openHistoryDb, renameHistories } from "../notebook/stores.js";
 import { type At, finish } from "./moves";
 
 const SITE = new URL("../", import.meta.url);
@@ -52,8 +52,11 @@ export function movedHistories(from: At, to: At, open: Set<string>): Promise<unk
   return Promise.all([histories, ...taking]);
 }
 async function renamedIn(from: At, to: At, open: Set<string>) {
-  const db = await openHistoryDb();
-  if (db) try { await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), open); } finally { db.close(); }
+  // (a whiteboard's are in a database of their own)
+  for (const its of [openHistoryDb, openBoardHistoryDb]) {
+    const db = await its();
+    if (db) try { await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), open); } finally { db.close(); }
+  }
 }
 /** Where a place's notebook has its history in this browser. */
 export const historyOf = (place: string, path: string) => `place:${place}:${path}`;
@@ -471,7 +474,7 @@ export function notebookChrome(o: {
     function draw(toEnd = false) {
       const vs = versions();
       if (toEnd) at = null;
-      const i = !at || at.end ? vs.length - 1 : vs.findIndex((x) => x.time === at!.time);
+      const i = !at || at.end ? vs.length - 1 : vs.findIndex((x) => x.time === at!.time || x.same?.includes(at!.time));
       slider.max = String(Math.max(0, vs.length - 1));
       slider.value = String(i < 0 ? vs.length - 1 : i);
       const v = vs[+slider.value];

@@ -44,7 +44,7 @@ import { spaceOffered } from "../../workspace/space-gate";
 import { mergeBoth } from "../../workspace/merge-both";
 import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { uiNext } from "./ui-flag";
-import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesSide, myFilesView, onMyFiles } from "./my-files";
+import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
 import { versionsAlong, versionsMoved } from "./versions";
 import { sizeWords } from "../../workspace/size-words";
 import { texOpeningOver } from "./place-board";
@@ -756,11 +756,11 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
         ...(hostAgents ? { chats: hostAgents.follow(from.path, follow) } : {}),
         ...(from.place !== "browser" && to.place !== "browser" ? { histories: movedHistories(from, to, went) } : {}),
       }));
-      versionsMoved();
+      versionsMoved(from, to);
       setHeadKey("");
       renderArtifacts();
     },
-    histories: (from, to, files) => versionsAlong(from, to, files, myFilesSide),
+    histories: versionsAlong,
     toast: (t, o) => treeToast(t, o),
     copyText: (t) => void navigator.clipboard.writeText(t).then(() => treeToast(`Copied ${t}`, { ms: 2500 }), () => treeToast("Couldn't copy it: this browser didn't allow it", { ms: 4000 })),
     preview: previewIn,

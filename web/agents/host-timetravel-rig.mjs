@@ -49,8 +49,8 @@ export const on = (P) => {
       return null;
     },
     infoIs: (re, ms = 15000) => seen(`${re}.test(${T(".tt-info")}?.textContent ?? "")`, ms),
-    /** the ids of the text versions kept in this browser of a host's files, by path */
-    kept: () => ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-history"); r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => ok({}); r.onsuccess = () => { const a = r.result.transaction("history").objectStore("history").getAllKeys(); a.onsuccess = () => { r.result.close(); const o = {}; for (const [nb] of a.result) { const m = /^place:machine:[^:]+:(.*)$/.exec(nb); if (m) o[m[1]] = (o[m[1]] ?? 0) + 1; } ok(o); }; }; })`),
+    /** how many versions are kept in this browser of a host's files, by path */
+    kept: () => ev(`Promise.all(["sagebrush-history", "sagebrush-board-history"].map((name) => new Promise((ok) => { const r = indexedDB.open(name); r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => ok([]); r.onsuccess = () => { const a = r.result.transaction("history").objectStore("history").getAllKeys(); a.onsuccess = () => { r.result.close(); ok(a.result); }; }; }))).then((l) => { const o = {}; for (const [nb] of l.flat()) { const m = /^place:machine:[^:]+:(.*)$/.exec(nb); if (m) o[m[1]] = (o[m[1]] ?? 0) + 1; } return o; })`),
     /** what this browser noted the host to have, by path */
     sent: () => ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-timetravel"); r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => ok({}); r.onsuccess = () => { const o = {}, c = r.result.transaction("notes").objectStore("notes").openCursor(); c.onsuccess = () => { const x = c.result; if (!x) { r.result.close(); return ok(o); } const m = x.key[0] === "sent" && /^place:machine:[^:]+:(.*)$/.exec(x.key[2]); if (m) o[m[1]] = x.value.n; x.continue(); }; }; })`),
   };

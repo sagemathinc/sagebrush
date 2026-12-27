@@ -27,8 +27,16 @@ const NO_METHOD = -32601;
 type Part = { name: string; size: number; etag: string };
 const isPart = (x: any): x is Part => typeof x?.name === "string" && !!parseName(x.name) && Number.isSafeInteger(x.size) && x.size >= 0 && typeof x.etag === "string";
 
+export type HostPlace = TtPlace & {
+  /** the name of the history a file has, which stays whatever becomes of the file; null: none */
+  idOf(path: string): Promise<string | null>;
+  /** …and what is in that */
+  byId(h: string): Promise<LogFiles | null>;
+  /** whether the host has this file now */
+  there(path: string): Promise<boolean>;
+};
 /** The histories of a host's files. `account`: a hash of whose browser this is. */
-export function hostTimeTravel(conn: HostConn, o: { host: string; account: string }): TtPlace {
+export function hostTimeTravel(conn: HostConn, o: { host: string; account: string }): HostPlace {
   let closed = false, home: string | null = null, old = false, gen = conn.gen?.();
   const kept = new Map<string, Map<string, { etag: string; bytes: Uint8Array }>>(), tells = new Set<(path: string | null) => void>();
   const tell = (path: string | null) => { for (const f of [...tells]) try { f(path); } catch {} };
@@ -72,11 +80,11 @@ export function hostTimeTravel(conn: HostConn, o: { host: string; account: strin
     return (await top()) + path;
   };
 
-  async function read(file: TtFile, { signal }: { signal?: AbortSignal } = {}): Promise<LogFiles | null> {
-    const path = await full(file.path);
+  const read = async (file: TtFile, { signal }: { signal?: AbortSignal } = {}) => readOf({ path: await full(file.path) }, signal);
+  async function readOf(which: { path: string } | { h: string }, signal?: AbortSignal): Promise<LogFiles | null> {
     // (the host may have packed some files into one between two calls: then from the start)
     for (let i = 0; i < 6; i++) {
-      const r = await call<{ h?: unknown; files?: unknown; unknown?: unknown }>("history.read", { path }, signal);
+      const r = await call<{ h?: unknown; files?: unknown; unknown?: unknown }>("history.read", which, signal);
       if (r?.h === null) return null;
       const h = r?.h, parts = r?.files;
       if (typeof h !== "string" || !Array.isArray(parts) || !parts.every(isPart)) throw new HostFileError("the host's answer isn't a history");
@@ -145,6 +153,9 @@ export function hostTimeTravel(conn: HostConn, o: { host: string; account: strin
   return {
     id: `host:${o.host}:${o.account}`,
     read, add,
+    async idOf(path) { const h = (await call<{ h?: unknown }>("history.read", { path: await full(path) }))?.h; return typeof h === "string" ? h : null; },
+    byId: (h) => readOf({ h }),
+    async there(path) { try { await call("fs.stat", { path: await full(path) }); return true; } catch (e) { if (e instanceof HostFileError && e.reason === "not_found") return false; throw e; } },
     async which(paths) {
       const out: string[] = [], h = await top();
       for (let i = 0; i < paths.length; i += 1000) {

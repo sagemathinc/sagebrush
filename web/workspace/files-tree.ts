@@ -48,8 +48,8 @@ export interface TreeHooks {
   /** a file or folder about to be moved or renamed: what's open of it saved first (its tabs follow it after: moved) */
   moving?(a: TreeAddr): Promise<(() => void) | undefined>;
   /** files copied from one place to another, or moved: then before the originals go. Their earlier versions go along; those
-   *  whose versions couldn't are given back */
-  histories?(from: string, to: string, files: { from: string; to: string }[]): Promise<string[]>;
+   *  whose versions couldn't are counted: `later`, those that will once they can */
+  histories?(from: string, to: string, files: { from: string; to: string }[]): Promise<{ left: number; later: number }>;
   /** a file or folder moved or renamed (`from` → `to`, either a place's): its open tabs follow it */
   moved?(from: TreeAddr, to: TreeAddr): void;
   toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): void;
@@ -1403,7 +1403,7 @@ export function createFiles(hooks: TreeHooks) {
     if (cut && items.some((it) => !writable(it.place))) return;
     // (every place it comes from there now, before anything is shown on its way)
     if (items.some((it) => !live(it.place))) return;
-    let files = 0, folders = 0, bytes = 0, missing = 0, left = "", unreached = false, behind = 0;
+    let files = 0, folders = 0, bytes = 0, missing = 0, left = "", unreached = false, behind = 0, later = 0;
     /** the folder being copied now: a copy that stops leaves what it made of it */
     let making: Clip["items"][number] | null = null;
     // (what was moved within its place, for Undo: by its new id, where the place says one)
@@ -1461,7 +1461,7 @@ export function createFiles(hooks: TreeHooks) {
             if (total) { say(`copying 0 of ${total.toLocaleString("en")} files`); filling.add(at); tr.total += total; transferMoved(); }
             const base = { done: tr.done, bytes: tr.bytes }, moved: { from: string; to: string }[] = [];
             // (their earlier versions, there before the originals go. What can't go along stays where it is, and is said)
-            const histories = async () => { if (moved.length && hooks.histories) behind += (await hooks.histories(it.place, target.place, moved).catch(() => moved)).length; };
+            const histories = async () => { if (!moved.length || !hooks.histories) return; const r = await hooks.histories(it.place, target.place, moved).catch(() => ({ left: moved.length, later: 0 })); behind += r.left; later += r.later; };
             const across = () => copyAll(src, it.path, it.kind, dstIo, to, (c) => {
               tr.done = base.done + c.files; tr.bytes = base.bytes + c.bytes; transferMoved();
               if (!total) return;
@@ -1490,7 +1490,7 @@ export function createFiles(hooks: TreeHooks) {
         void load(it.place, parentOf(it.path));
       }
       const n = files || folders, what = n && items.length === 1 ? baseOf(items[0].path) : n ? `${n.toLocaleString("en")} ${files ? "file" : "folder"}${n === 1 ? "" : "s"}` : "nothing";
-      hooks.toast(`${cut ? "Moved" : "Copied"} ${what} to ${dir === "/" ? labelOf(target.place) : baseOf(dir)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${behind ? `; TimeTravel's versions of ${n === 1 ? "it" : `${behind.toLocaleString("en")} of them`} couldn't go along, and are only in ${labelOf(items[0].place)}` : ""}`, { ms: missing || behind || back.length ? 8000 : 4000, near: true, undo: back.length && back.length === n ? () => unmove(dstIo, back) : undefined });
+      hooks.toast(`${cut ? "Moved" : "Copied"} ${what} to ${dir === "/" ? labelOf(target.place) : baseOf(dir)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${behind ? `; TimeTravel's versions of ${n === 1 ? "it" : `${behind.toLocaleString("en")} of them`} couldn't go along, and are only in ${labelOf(items[0].place)}` : ""}${later ? `; TimeTravel's versions of ${n === 1 ? "it" : `${later.toLocaleString("en")} of them`} are still in ${labelOf(items[0].place)}, and follow as soon as they can` : ""}`, { ms: missing || behind || later || back.length ? 8000 : 4000, near: true, undo: back.length && back.length === n ? () => unmove(dstIo, back) : undefined });
       unshow(false);
     } catch (e) {
       unshow(true);

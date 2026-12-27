@@ -261,8 +261,35 @@ export function texOpeningOver(frame: HTMLIFrameElement): { el: HTMLElement; don
   return { el, done: () => { over?.done(); frame.removeEventListener("load", loaded); removeEventListener("online", again); el.remove(); } };
 }
 
+/** A board's file as it was, `was`, for the board as it is, `now`: with the pictures `now` still has, where the version only
+ *  names them (one made on the board's own page), and `now`'s toolbar, which is a setting. */
+export function asWas(was: string, now: string): string {
+  try {
+    const d = JSON.parse(was), r = readBoard(now), pics = (r.doc.images ?? {}) as Pictures;
+    for (const [n, p] of Object.entries((d.images ?? {}) as Pictures)) if (!p.src && Object.hasOwn(pics, n) && pics[n].src) p.src = pics[n].src;
+    if (r.doc.tools === undefined) delete d.tools; else d.tools = r.doc.tools;
+    return write({ doc: d, end: r.end });
+  } catch { return was; }
+}
+/** A board only looked at, in the same frame from one to the next: its code isn't run, and nothing can be changed on it. */
+export function boardLook(name: string): { el: HTMLElement; show(text: string): void; end(): void } {
+  const el = Object.assign(document.createElement("div"), { className: "board-host" }), f = document.createElement("iframe");
+  let text: string | null = null, ready = false;
+  f.className = "board-frame";
+  f.title = `${name}, as it was`;
+  f.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fafaf7";
+  f.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads");
+  f.src = "/frame/board/?pane=1&look=1";
+  const post = () => { if (ready && text !== null) f.contentWindow?.postMessage({ sagebrush: "board", version: 1, text, name }, "*"); };
+  const heard = (e: MessageEvent) => { if (e.source === f.contentWindow && e.source && e.data?.version === 1 && e.data.sagebrush === "ready") { ready = true; post(); } };
+  addEventListener("message", heard);
+  const cover = openingOver(f);
+  el.append(f, cover.el);
+  return { el, show(t) { text = t; post(); }, end() { removeEventListener("message", heard); cover.done(); el.remove(); } };
+}
+
 /** The frame.  `edited`: the file's new text, by the person; `say`: what's wrong with the board as it is, or null. */
-export function boardFrame(o: { name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void }): BoardFrame {
+export function boardFrame(o: { name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void; /** its menu's TimeTravel */ travel?: () => void }): BoardFrame {
   const el = Object.assign(document.createElement("div"), { className: "board-host" });
   let cover: ReturnType<typeof openingOver> | null = null;
   let frame: HTMLIFrameElement | null = null, nonce = "", port: MessagePort | null = null, board: BoardFile | null = null;
@@ -304,7 +331,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
       port.onmessage = (e) => { if (f === frame) from(e.data); };
       // (as it is by now: what came while the frame was loading is in it)
       waiting = []; last = Date.now();
-      f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: board.shown(), name: o.name, revision: `r${++rev}`, edit: true, pictures: "by-reference" }, "*", [ch.port2]);
+      f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: board.shown(), name: o.name, revision: `r${++rev}`, edit: true, pictures: "by-reference", ...(o.travel ? { timetravel: true } : {}) }, "*", [ch.port2]);
     };
     cover?.done(); cover = openingOver(f);
     el.replaceChildren(f, cover.el);
@@ -360,6 +387,8 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
         }
         return;
       }
+      // (only as the person clicks: their click in the frame counts here too)
+      case "timetravel": if (navigator.userActivation?.isActive !== false) o.travel?.(); return;
       case "resync": waiting = null; later(); return;
       case "writing": writing = m.on === true; return;
       case "settled": settling.get(id)?.(m.ok === true); settling.delete(id); return;

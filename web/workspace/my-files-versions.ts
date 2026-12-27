@@ -16,7 +16,7 @@ import { TtSender } from "./tt-sender";
 import type { Side } from "./tt-carry";
 import { HISTORIES, linesBy } from "./tt-here";
 import type { Line } from "./tt-logs";
-import { versionLine, type Env, type TtFile } from "./tt-store";
+import { NotNow, versionLine, type Env, type TtFile } from "./tt-store";
 
 const AT_ONCE = 20;
 const linesHere = linesBy(() => new URL("sagebrush-tt.js", import.meta.url));
@@ -149,28 +149,38 @@ export class MyVersions {
       place: { id: drive.id, read: (f) => drive.read(f), moved: (l) => drive.moved(l), close() {},
         add: (f, l, o) => { const went = drive.add(f, l, o); setTimeout(() => void drive.now(true).catch((e) => console.warn("history:", e)), 200); return went; } },
       file: async (path, kind) => { const doc = await docOf(path); return doc ? { path: path.slice(1).normalize("NFC"), kind, doc } : null; },
-      own: async (path) => {
-        const doc = await docOf(path), out: Line[] = [], its = new Map<string, Env[]>();
-        // (what its last saves left beside it too)
-        await this.settle().catch((e) => console.warn("history:", e));
-        for (const h of doc ? HISTORIES : []) {
-          const st = (await h.open())?.transaction("history", "readonly").objectStore("history");
-          // (a board's may have more after its identity: ";" comes after ":")
-          for (const [key, end] of st ? [[doc!, doc!], [`file:${doc}:text`, `file:${doc}:text`], [`board:local:${doc}`, `board:local:${doc};`]] : []) {
-            const rows = await new Promise<{ nb: string; env?: Env }[]>((ok, no) => { const r = st!.getAll(IDBKeyRange.bound([key, ""], [end, []], false, true)); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-            for (const { nb, env } of rows) if (typeof env?.time === "string") its.set(nb, [...(its.get(nb) ?? []), env]);
-          }
-        }
-        // (another account's, made while it was signed in here, stay)
-        for (const [nb, all] of its) {
-          const stay = new Set((await this.notes.get<Sent>("sent", drive.id, nb))?.left);
-          for (const e of all) if (!this.may(e)) stay.add(e.time);
-          const go = all.filter((e) => !stay.has(e.time));
-          out.push(...(stay.size ? (await linesHere(ownKey(nb)!.kind, all, go, 0, [...stay])).lines : go.map(versionLine)));
-        }
-        return out;
+      own: async (path) => { const doc = await docOf(path); return doc ? this.ownOf(doc) : []; },
+      // (its identity here, which it keeps in the Trash too, and its history in the drive)
+      mark: async (path, kind) => { const doc = await docOf(path); return doc && JSON.stringify([doc, await drive.idOf({ path: path.slice(1).normalize("NFC"), kind, doc }).catch(() => null)]); },
+      marked: async (mark) => {
+        const [doc, h] = JSON.parse(mark) as [string, string | null], id = h ?? (await this.notes.get<FileNote>("file", drive.id, doc))?.h;
+        return { files: id ? await drive.byId(id) : null, own: await this.ownOf(doc) };
       },
+      there: async (path) => { const e = await this.o.ws.stat(path); return !!e && !e.trashed; },
     };
+  }
+  /** A file's versions that are in this browser, but for another account's. */
+  private async ownOf(doc: string): Promise<Line[]> {
+    if (!this.o.still()) throw new NotNow("gone");
+    const out: Line[] = [], its = new Map<string, Env[]>();
+    // (what its last saves left beside it too)
+    await this.settle().catch((e) => console.warn("history:", e));
+    for (const h of HISTORIES) {
+      const st = (await h.open())?.transaction("history", "readonly").objectStore("history");
+      // (a board's may have more after its identity: ";" comes after ":")
+      for (const [key, end] of st ? [[doc, doc], [`file:${doc}:text`, `file:${doc}:text`], [`board:local:${doc}`, `board:local:${doc};`]] : []) {
+        const rows = await new Promise<{ nb: string; env?: Env }[]>((ok, no) => { const r = st!.getAll(IDBKeyRange.bound([key, ""], [end, []], false, true)); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+        for (const { nb, env } of rows) if (typeof env?.time === "string") its.set(nb, [...(its.get(nb) ?? []), env]);
+      }
+    }
+    // (another account's, made while it was signed in here, stay)
+    for (const [nb, all] of its) {
+      const stay = new Set((await this.notes.get<Sent>("sent", this.drive.id, nb))?.left);
+      for (const e of all) if (!this.may(e)) stay.add(e.time);
+      const go = all.filter((e) => !stay.has(e.time));
+      out.push(...(stay.size ? (await linesHere(ownKey(nb)!.kind, all, go, 0, [...stay])).lines : go.map(versionLine)));
+    }
+    return out;
   }
   /** Everything here that the drive wasn't seen to have sent now, `ms` at most (before a sign-out). */
   async flush(ms: number): Promise<void> {

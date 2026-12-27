@@ -2,6 +2,8 @@
 // another host). Which files: those fs.* lets them at (files/place.ts), the host's own folder never. The packed files of a
 // history go over the wire as they lie here, or as the browser packs them (web/workspace/tt-logs.ts).
 //   history.read {path} → {h, path, files: [{name, size, etag}], unknown?} | {h: null}   (path: what the file is called now)
+//   history.read {h} → {h, files, unknown?} | {h: null}   (a history by its name, whatever became of its file: for a file that was
+//     moved to another host, or to the person's drive, whose versions go there later)
 //   history.which {paths} → {paths}   (those of at most 2,000 files that have a history)
 //   history.get {h, want: [{name, offset?}]} → {files: [{name, offset, size, etag, data (base64)}], gone: [name]}
 //     (as many as fit in 8 MiB, in order, the last one perhaps in part: the rest is asked for again)
@@ -61,8 +63,9 @@ export function registerHistoryVerbs(verbs: VerbTable, o: { history: Histories; 
   };
   const conn = (ctx: CallContext) => { const c = ctx.conn; if (!c?.id || !c.onClose) throw new VerbError(ERR.NOT_ALLOWED, "this needs a connection"); return { ...c, id: c.id, key: c.key, notify: c.notify?.bind(c), onClose: c.onClose.bind(c) }; };
 
-  reg("history.read", (p) => ({ path: str(p, "path") }), async (p) => {
-    const r = await o.history.read(fileAt(p.path));
+  reg("history.read", (p) => { if (p.h !== undefined && !isId(p.h)) throw bad("h: a history"); return p.h !== undefined ? { h: p.h as string } : { path: str(p, "path") }; }, async (p) => {
+    if ("h" in p) { const r = await o.history.readOf(p.h!); return r ? { h: p.h, files: r.parts, ...(r.unknown ? { unknown: r.unknown } : {}) } : { h: null }; }
+    const r = await o.history.read(fileAt(p.path!));
     return r ? { h: r.h, path: r.path, files: r.parts, ...(r.unknown ? { unknown: r.unknown } : {}) } : { h: null };
   });
   reg("history.which", (p) => ({ paths: list(p.paths, "paths").map((x) => str({ path: x }, "path")) }), async (p) => {

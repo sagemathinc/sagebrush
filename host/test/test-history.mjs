@@ -13,6 +13,7 @@ import { Histories, HistoryError } from "../src/history/history.ts";
 import { addTo, bigName, docFolder, newId, pack, readLogs, sha256 } from "../../web/workspace/tt-logs.ts";
 import { parted } from "../../web/workspace/tt-store.ts";
 import { hostTimeTravel } from "../../web/workspace/tt-host.ts";
+import { Again } from "../../web/workspace/tt-again.ts";
 import { carry } from "../../web/workspace/tt-carry.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -218,9 +219,57 @@ ok((await B.tt.read(md("/papers/b.md"))) === null, "to the Trash, and a new file
   D.change = (m) => (m === "history.add" ? { result: { h: newId(), kept: [both[0]] } } : null);
   D.off(); await D.connect();
   ok(same(await carry({ place: A.tt }, { place: D.tt }, files), ["/moved.md"]), "not all read back there: said too");
-  D.change = (m) => (m === "history.add" ? new Promise(() => {}) : null);
+  D.change = (m) => (m === "history.add" ? new Promise((r) => setTimeout(r, 800, {})) : null);
   D.off(); await D.connect();
   ok(same(await carry({ place: A.tt }, { place: D.tt }, files, 300), ["/moved.md"]), "no answer in time: the move goes on, and it's said");
+
+  // ---- what was left behind follows later
+  const side = (X) => ({ place: X.tt, mark: (p) => X.tt.idOf(p), marked: async (h) => ({ files: await X.tt.byId(h) }), there: (p) => X.tt.there(p) });
+  const rows = new Map(), row = (w, p, n) => `${w}|${p}|${n}`, notes = {
+    put: async (w, p, n, v) => void rows.set(row(w, p, n), structuredClone(v)), drop: async (w, p, n) => void rows.delete(row(w, p, n)),
+    all: async (w, p) => new Map([...rows].filter(([k]) => k.startsWith(`${w}|${p}|`)).map(([k, v]) => [k.slice(`${w}|${p}|`.length), v])),
+  };
+  const here = { one: side(A), two: side(D) }, again = new Again({ notes, account: "acc", side: (p) => here[p] ?? null }), other = new Again({ notes, account: "someone", side: (p) => here[p] ?? null });
+  const old = () => { D.change = (m) => (m.startsWith("history.") ? { error: { code: ERR.UNKNOWN_METHOD, message: "no method" } } : null); };
+  const can = async () => { D.change = null; D.off(); await D.connect(); }, cannot = async () => { old(); D.off(); await D.connect(); };
+  const go = async (names) => { const l = [], left = await carry(here.one, here.two, names, 5000, (x) => l.push(x)); return { left, noted: await again.keep("one", "two", l), l }; };
+  await cannot();
+  put("w1.md", "w1\n"); put("w2.md", "w2\n"); put("w3.md", "w3\n");
+  const w = [line("w1 a"), line("w1 b")], w2 = line("w2"), w3 = line("w3");
+  await A.tt.add(md("/w1.md"), w); await A.tt.add(md("/w2.md"), [w2]); await A.tt.add(md("/w3.md"), [w3]);
+  const r = await go([{ from: "/w1.md", to: "/w1.md" }, { from: "/w2.md", to: "/w2.md" }, { from: "/w3.md", to: "/w3.md" }]);
+  ok(r.left.length === 3 && r.noted === 3 && r.l.every((x) => /^[0-9a-f]{32}$/.test(x.mark)) && !/w1 a|w1 b/.test(JSON.stringify([...rows])), "moved to one that can't keep them yet: noted, by the history's id, and none of the text", r);
+  for (const n of ["w1.md", "w2.md"]) { writeFileSync(join(home2, n), "w\n"); await fs("fs.trash", { path: join(home, n) }); }
+  writeFileSync(join(home2, "w3.md"), "w\n");
+  await again.go();
+  ok(rows.size === 3, "still not: still noted");
+  put("w1.md", "another file\n"); const later1 = line("another"); await A.tt.add(md("/w1.md"), [later1]);
+  const other1 = line("w3, later"); await A.tt.add(md("/w3.md"), [other1]);
+  renameSync(join(home2, "w1.md"), join(home2, "w9.md")); await again.moved({ place: "two", path: "/w1.md" }, { place: "two", path: "/w9.md" });
+  unlinkSync(join(home2, "w2.md"));
+  await can(); const n0 = D.calls.length; await other.go();
+  ok(rows.size === 3 && D.calls.length === n0, "another account's are never touched");
+  const away = here.one; here.one = null; await again.go(); here.one = away;
+  ok(rows.size === 3 && D.calls.length === n0, "one of the two out of reach: they wait");
+  await again.go();
+  ok(same(await idsOf(await D.tt.read(md("/w9.md"))), w.map((x) => x.id)), "both there: they follow, to the name the file has by now, and not those of a new file under the old name", await idsOf(await D.tt.read(md("/w9.md"))));
+  ok((await D.tt.read(md("/w2.md"))) === null && (await D.tt.read(md("/w1.md"))) === null, "a file gone from its new place: nothing is made for it, and it's no longer noted");
+  ok(same(await idsOf(await D.tt.read(md("/w3.md"))), [w3.id]), "what a file that stayed was given since isn't the other's");
+  ok(!rows.size, "…and it's done once", [...rows]);
+  const n1 = A.calls.length + D.calls.length; await again.go(); ok(A.calls.length + D.calls.length === n1, "with nothing noted, nothing is asked");
+  ok((await A.tt.byId(newId())) === null, "a history that isn't there: none");
+  {
+    const bad = await A.client.call("history.read", { h: "../../state.json" }), un = await A.client.call("history.read", { h: "ab".repeat(16) }), two = await A.client.call("history.read", {});
+    ok(bad.error?.code === ERR.BAD_PARAMS && two.error?.code === ERR.BAD_PARAMS && !un.error && !(un.result?.files?.length), "by id, over the wire: only an id is taken", [bad, un, two]);
+  }
+  // (a folder of them, renamed meanwhile, and this page's timer)
+  await cannot();
+  mkdirSync(join(home, "dd")); put("dd/a.md", "a\n"); const da = line("dd a"); await A.tt.add(md("/dd/a.md"), [da]);
+  await go([{ from: "/dd/a.md", to: "/dd/a.md" }]);
+  mkdirSync(join(home2, "ee")); writeFileSync(join(home2, "ee/a.md"), "a\n"); await again.moved({ place: "two", path: "/dd" }, { place: "two", path: "/ee" });
+  await can(); await again.go();
+  ok(same(await idsOf(await D.tt.read(md("/ee/a.md"))), [da.id]) && !rows.size, "its folder renamed there meanwhile: found", [...rows]);
+  again.stop(); other.stop();
   D.off(); H2.stop();
 }
 

@@ -107,6 +107,14 @@ the frame looks, not what it may do:
 - the files the board's code writes are named over the board, each with
   Download: the code runs in this browser, and they go with the frame. The
   host isn't told of them.
+- its menu has TimeTravel… if the `board` message says `timetravel: true`
+  (with a port): chosen, the frame sends `{ sagebrush: "timetravel",
+  version: 1 }` on the port. The versions are the host's to keep and show.
+
+With `&look=1` as well, boards are only looked at (an earlier version, say):
+their code is shown and never run, nothing can be edited, and a later board
+is shown in the same frame, where the first one was, not in a fresh one. Post
+it without a port.
 
 Without a parent window the parameter does nothing here.
 
@@ -1125,8 +1133,8 @@ function openChannel(me) {
   editing offers no Edit.
   CoCalc's host side (step 2, which saves edits made in the card to the
   file) is built apart, with `editState`.
-- `settle`, `settled`, `writing`, `shown`, `engineGet`, `enginePart` and
-  `?pane=1`: built in the frame (web/board/page.ts, web/board/engine.ts)
+- `settle`, `settled`, `writing`, `shown`, `engineGet`, `enginePart`,
+  `timetravel`, `?pane=1` and `&look=1`: built in the frame (web/board/page.ts, web/board/engine.ts)
   and used by the Agents page for a board on one of the user's hosts
   (web/agents/page/place-board.ts).
   web/agents/test-agents-place-board.mjs plays them in a real frame.

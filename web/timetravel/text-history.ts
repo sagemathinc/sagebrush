@@ -1,4 +1,4 @@
-// TimeTravel for a text file (Markdown, LaTeX, code): what a view of one keeps of it, and its item in the ⋯ menu.
+// TimeTravel for a text file (Markdown, LaTeX, code), or a whiteboard's: what a view of one keeps of it, and its item in the ⋯ menu.
 // The history is the notebooks' own: patchflow patches in this browser's history database, written by the same store
 // (web/notebook/stores.js), with its limits, its refusals, its telling the other tabs and its reset; nothing of it is
 // sent anywhere. What keeps and shows it (log.ts, panel.ts) is a bundle of its own, fetched at the first change, or as
@@ -37,6 +37,10 @@ export type TextHistoryOptions = {
   /** how the file looks (Markdown), and its source in colour */
   looks?(el: HTMLElement, text: string): void;
   source?(el: HTMLElement, text: string): void;
+  /** a whiteboard's file: what shows it as it was, made as TimeTravel is shown */
+  board?(): { el: HTMLElement; show(text: string): void; end(): void };
+  /** done when what is being written is in the text */
+  settled?(): Promise<unknown>;
   say(text: string): void;
   /** what its versions that are saved elsewhere are called (My files' in Cloud, a host's saved folder's), null: none are; `open`: and shown */
   saved?(open?: boolean): string | null | Promise<string | null>;
@@ -82,6 +86,7 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
   };
   async function show(x: boolean) {
     if (over || x === on) return;
+    if (x && o.settled) { await o.settled().catch(() => {}); if (over || on) return; }
     flush();
     const text = o.text();
     if (x && text === null) return;
@@ -120,7 +125,7 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
 }
 
 /** The ⋯ at the end of a file's own line, with TimeTravel in its menu, where a notebook has it (menu.ts, in the bundle). */
-export function moreButton(h: TextHistory, o: { module: string; say(text: string): void }, cls: MenuLook): HTMLButtonElement {
+export function moreButton(h: Pick<TextHistory, "shown" | "show">, o: { module: string; say(text: string): void }, cls: MenuLook): HTMLButtonElement {
   const b = Object.assign(document.createElement("button"), { type: "button", className: cls.button, textContent: "⋯", title: "More: TimeTravel" });
   b.setAttribute("aria-label", "More"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
   b.onclick = (ev) => void bundle(o.module).then((m) => m.moreMenu(b, h, cls, ev.detail === 0), () => o.say(NOT_LOADED));

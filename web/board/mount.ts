@@ -139,6 +139,8 @@ export interface BoardHost {
   history?: (id: string | null) => Promise<BoardTimeTravel | null>;
   /** That one's versions with every other browser's, where the board's place keeps them (web/timetravel/everywhere.ts) */
   everywhere?: (id: string | null, own: BoardTimeTravel, changed: () => void) => Promise<Everywhere<BoardDoc>>;
+  /** TimeTravel shown by the page this one is a frame of, which keeps the versions */
+  timeTravel?: () => void;
   /** Forget the versions of the document named `id` (another document is shown in its place), opened or not. */
   dropHistory?: (id: string | null) => Promise<void>;
   /** where the page and step shown are kept (#p2-3: the address's hash) */
@@ -2200,7 +2202,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }
   $("runpaused").onclick = resumeCode;
   // ("Forget the approval of this code" (D6): shown where an approval is what lets it run, unconfined)
-  $("menubtn").addEventListener("click", () => { $("forgetrun").hidden = !host.codeGate || confinedNow() || !shownDigest || !mayRun(shownDigest); });
+  $("menubtn").addEventListener("click", () => { $("timetravel").hidden = !host.history && !host.timeTravel; $("forgetrun").hidden = !host.codeGate || confinedNow() || !shownDigest || !mayRun(shownDigest); });
   $("forgetrun").onclick = () => {
     if (!forget(shownDigest)) return say("The approval couldn't be forgotten in this browser.");
     host.codeGate?.approved?.();
@@ -2793,9 +2795,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     ttUpdate();
   }
   function ttUpdate() {
-    const vs: (Version & { where?: string })[] = (all ?? boardHistory)?.versions() ?? [];
+    const vs: (Version & { where?: string; same?: string[] })[] = (all ?? boardHistory)?.versions() ?? [];
     // (the one shown stays, whatever came before it; the newest, if that was it)
-    const at = !ttAt || ttAt.end ? vs.length - 1 : vs.findIndex((x) => x.time === ttAt!.time), i = at < 0 ? vs.length - 1 : at, v = vs[i];
+    const at = !ttAt || ttAt.end ? vs.length - 1 : vs.findIndex((x) => x.time === ttAt!.time || x.same?.includes(ttAt!.time)), i = at < 0 ? vs.length - 1 : at, v = vs[i];
     slider.max = String(Math.max(0, vs.length - 1));
     slider.value = String(i);
     if (!v) return;
@@ -2826,7 +2828,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }
   let ttFrame = 0;
   slider.oninput = () => { const v = ((all ?? boardHistory)?.versions() ?? [])[Number(slider.value)]; if (v) ttAt = { time: v.time, end: slider.value === slider.max }; if (!ttFrame) ttFrame = requestAnimationFrame(() => { ttFrame = 0; ttUpdate(); }); };
-  $("timetravel").onclick = () => openTimeTravel();
+  $("timetravel").onclick = () => (host.timeTravel ? host.timeTravel() : openTimeTravel());
   $("ttclose").onclick = () => closeTimeTravel();
   $("ttrevert").onclick = async () => {
     const v = viewing;
@@ -2837,7 +2839,6 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     await editor.commit((d) => { const tools = d.tools; for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(v))); if (tools) d.tools = tools; else delete d.tools; });
   };
   on(window, "keydown", (e: KeyboardEvent) => { if (e.key === "Escape" && !$("tt").hidden && mine()) { e.preventDefault(); e.stopImmediatePropagation(); closeTimeTravel(); } }, true);
-  $("timetravel").hidden = !host.history;
 
   return {
     board,
@@ -2851,6 +2852,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
     kernel: () => code?.kernel() ?? "",
     stop: () => code?.interrupt(),
+    /** TimeTravel shown, or not any more (`on`); whether it is. */
+    timeTravel: async (on?: boolean) => { if (on === true && $("tt").hidden) await openTimeTravel(); else if (on === false) closeTimeTravel(); return !$("tt").hidden; },
     /** Whether a change made here hasn't been given to the host to save yet. */
     unkept: () => editor.unkept,
     /** Nothing written or changed by the person while the page makes where it goes (the correctness review's CORR-134-1). */

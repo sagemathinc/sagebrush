@@ -45,7 +45,8 @@ await suite(async (first) => {
   const went = [await A.all("/proj/both.md", 8000), await B.all("/proj/both.md", 8000)];
   ok("HT-updated", waits.every((n, i) => n >= 2 && went[i] >= n), "the host updated and started again: what waited in both browsers goes there at once", [waits, went]);
   await A.travel(); await B.travel();
-  ok("HT-updated-both", await A.manyAre(went[0] + went[1]) && await B.manyAre(went[0] + went[1]), "…and both have both", [went, await A.info(), await B.info()]);
+const every = went[0] + went[1] - 1;
+  ok("HT-updated-both", await A.manyAre(every) && await B.manyAre(every) && (await sleep(700), await A.many() === every && await B.many() === every), "…and both have both: what the second browser found in the file is the first one's version, shown once", [went, await A.info(), await B.info()]);
   await A.leave(); await B.leave();
 
   // ---- renamed, and a new browser

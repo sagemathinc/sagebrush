@@ -3,7 +3,7 @@ import type { MenuLook, TextHistory } from "./text-history";
 
 let open: { b: HTMLButtonElement; close(): void } | null = null;
 /** Opens it below `b`, or closes it. `keys`: opened from the keyboard. */
-export function moreMenu(b: HTMLButtonElement, h: TextHistory, cls: MenuLook, keys: boolean) {
+export function moreMenu(b: HTMLButtonElement, h: Pick<TextHistory, "shown" | "show">, cls: MenuLook, keys: boolean) {
   const was = open?.b;
   open?.close();
   if (was === b || !b.isConnected) return;

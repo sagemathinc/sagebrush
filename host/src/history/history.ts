@@ -348,6 +348,8 @@ export class Histories {
       return { h: it.h, path: "/" + it.path, ...(await this.list(docFolder(it.h))) };
     });
   }
+  /** …of a history by its name; null: there is none. */
+  readOf(h: string): Promise<Listed | null> { return this.one(async () => { const l = await this.list(docFolder(h)); return l.parts.length || l.unknown ? l : null; }); }
   /** A slice of one file of a history; null: it isn't there any more (its lines are in another one: read again). */
   get(h: string, name: string, offset: number, length: number) { return this.bytes(docFolder(h), name, offset, length); }
 

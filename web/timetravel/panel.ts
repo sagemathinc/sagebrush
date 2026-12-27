@@ -2,7 +2,8 @@
 // and dates the same, on the text as it was: as it looks (Markdown), its source, or what changed since the version before.
 import { authorOf, versionLine } from "../workspace/author";
 import { reviewLineDiff } from "../workspace/review/line-diff";
-import { everywhere, sliderAt, type Everywhere } from "./everywhere";
+import { everywhere, isAt, sliderAt, type Everywhere } from "./everywhere";
+import { boardText } from "./board-form";
 import type { TextLog } from "./log";
 import type { By, TextHistoryOptions } from "./text-history";
 
@@ -21,6 +22,7 @@ const CSS = `
 .tt-note { font-size: 12px; margin: 6px 0; color: var(--muted, #6b6458); }
 .tt-panel .tt-saved { border: 0; background: none; padding: 0; min-height: 24px; font-size: 12px; text-decoration: underline; } .tt-panel .tt-saved[hidden] { display: none; }
 .tt-body { flex: 1 1 auto; min-height: 120px; overflow: auto; border-top: 1px solid var(--line, #d4d4cb); }
+.tt-body.tt-board { overflow: hidden; display: flex; flex-direction: column; } .tt-board > .board-host { flex: 1; min-height: 0; }
 .tt-body pre { margin: 0; padding: 10px 2px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tt-diff { padding: 8px 0; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; } .tt-diff > div { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 8px 0 24px; text-indent: -16px; min-height: 1lh; }
 .tt-diff .add { background: light-dark(#e6f4e4, #202d1f); color: light-dark(#1d5a24, #96ca97); } .tt-diff .del { background: light-dark(#fbe7e3, #372623); color: light-dark(#8a2a1a, #f79b89); } .tt-diff .same { color: var(--muted, #6b6458); font: 12px system-ui, sans-serif; padding: 4px 8px 4px 24px; }
@@ -52,17 +54,20 @@ export function changes(a: string, b: string): HTMLElement {
 
 export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; why(): string; close(): void }) {
   let all: Everywhere<string> | null = null;
+  // (a board is shown by the frame boards are shown in, the same one from version to version)
+  let board: ReturnType<NonNullable<TextHistoryOptions["board"]>> | null = null;
+  const its = o.board ? "whiteboard" : "file";
   let sec: HTMLElement | null = null, shown: { time: string; end: boolean } | null = null, view: View = o.looks ? "looks" : "source", drawn = "";
   const prev = btn("◀", "Older version"), next = btn("▶", "Newer version"), slider = Object.assign(el("input"), { type: "range", min: "0", max: "0", value: "0", step: "1" });
   slider.setAttribute("aria-label", "Version");
-  const info = el("span", "tt-info"), revert = btn("Revert to this version", "Make this version the file's text (as a new version: nothing is lost)"), clear = btn("Clear history…", "Forget every past version of this file"), close = btn("✕", "Back to the file", "Close TimeTravel");
+  const info = el("span", "tt-info"), revert = btn("Revert to this version", o.board ? "Make the whiteboard this version again (as a new version: nothing is lost)" : "Make this version the file's text (as a new version: nothing is lost)"), clear = btn("Clear history…", `Forget every past version of this ${its}`), close = btn("✕", `Back to the ${its}`, "Close TimeTravel");
   revert.classList.add("primary"); info.setAttribute("aria-live", "polite");
   const views = el("span", "tt-views"), body = el("div", "tt-body");
   const saved = Object.assign(el("button", "tt-saved"), { type: "button", hidden: true, onclick: () => void o.saved!(true) });
   views.setAttribute("role", "group"); views.setAttribute("aria-label", "Show");
-  body.tabIndex = 0; body.setAttribute("aria-label", "The file as it was");
+  body.tabIndex = 0; body.setAttribute("aria-label", `The ${its} as it was`);
   for (const [v, text, title] of [["looks", "Text", "As it looked"], ["source", "Source", "Its source"], ["changes", "Changes", "What changed since the version before"]] as [View, string, string][]) {
-    if (v === "looks" && !o.looks) continue;
+    if (o.board || (v === "looks" && !o.looks)) continue;
     const b = btn(text, title); b.dataset.view = v; b.onclick = () => { view = v; draw(); }; views.append(b);
   }
   const make = () => {
@@ -70,7 +75,8 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
     sec = el("section", "tt-panel"); sec.hidden = true; sec.setAttribute("aria-label", "TimeTravel");
     const head = el("div", "tt-bar");
     head.append(el("b", "", "TimeTravel"), prev, slider, next, info, views, revert, clear, close);
-    const note = el("p", "tt-note", "The text as it was, version by version. Reverting adds a new version, so it can be undone here too. ");
+    const note = el("p", "tt-note", `The ${o.board ? "whiteboard" : "text"} as it was, version by version. Reverting adds a new version, so it can be undone here too. `);
+    if (o.board) { views.hidden = true; body.classList.add("tt-board"); }
     note.append(saved); sec.append(head, note, body);
     o.place(sec);
   };
@@ -86,11 +92,11 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
     for (const b of views.children) b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.view === view));
     if (!v) { info.textContent = at.why() || (all.looked ? all.words || "No versions yet." : "Loading the history…"); revert.disabled = true; body.replaceChildren(); drawn = ""; return; }
     // (what it was made on, if that is here: another browser's may lie between)
-    const before = view !== "changes" ? null : vs.find((x) => x.time === v.base) ?? vs[v.index - 1], was = before ? all.docAt(before.time) : "", text = was === undefined ? undefined : all.docAt(v.time), a = authorOf(v.by.author);
+    const before = view !== "changes" ? null : vs.find((x) => isAt(x, v.base)) ?? vs[v.index - 1], was = before ? all.docAt(before.time) : "", text = was === undefined ? undefined : all.docAt(v.time), a = authorOf(v.by.author);
     // (in a few words; in full as it's pointed at)
     const who = a ? `${v.by.step === "before" ? "before a change by" : "changed by"} ${a.label}${a.place === "this browser" ? "" : ` on ${a.place.host}`}` : v.by.elsewhere ? "changed elsewhere" : null;
     info.title = versionLine(vs.map((x) => x.by), v.index) ?? "";
-    revert.disabled = typeof text !== "string" || text === o.text();
+    revert.disabled = typeof text !== "string" || log.same(text, o.text() ?? "");
     info.textContent = `Version ${v.index + 1} of ${vs.length} · ${[new Date(v.ms).toLocaleString(), v.where, who, at.why(), all.words].filter(Boolean).join(" · ")}`;
     // (another browser's, being read: what is there stays until it's here)
     if (text === undefined) return;
@@ -99,6 +105,11 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
     if (id === drawn) return;
     const y = drawn.startsWith(`${view} `) ? body.scrollTop : 0;
     drawn = id;
+    if (o.board && text !== null) {
+      board ??= o.board();
+      if (body.firstChild !== board.el || body.childNodes.length > 1) body.replaceChildren(board.el);
+      return board.show(text);
+    }
     const page = el("div");
     if (text === null || was === null) page.append(el("p", "tt-note", "This version can't be read."));
     else if (view === "looks") o.looks!(page, text);
@@ -135,11 +146,12 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
       o.shown(on);
       if (on) void Promise.resolve().then(() => o.saved?.()).catch(() => null).then((s) => { saved.hidden = !s; saved.textContent = s ?? ""; });
       drawn = "";
+      board?.end(); board = null;
       all?.close();
-      all = on ? everywhere<string>({ key: () => at.key, kind: "text", doc: (l) => l.find((r) => r.type === "text")?.text ?? "", changed: () => draw(),
+      all = on ? everywhere<string>({ key: () => at.key, kind: o.board ? "board" : "text", doc: (l) => (o.board ? boardText(l) : l.find((r) => r.type === "text")?.text ?? ""), changed: () => draw(), ...(o.board ? { sign: (t: string) => JSON.parse(t) } : {}),
         local: () => ({ versions: () => log.versions(), docAt: (t) => log.textAt(t), metaOf: (t) => log.byOf(t) }) }) : null;
       if (on) draw(true); else body.replaceChildren();
     },
-    close() { off(); all?.close(); all = null; sec?.remove(); sec = null; },
+    close() { off(); board?.end(); board = null; all?.close(); all = null; sec?.remove(); sec = null; },
   };
 }

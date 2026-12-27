@@ -83,7 +83,7 @@ await suite(async (first) => {
   await B.shot("moved"); await B.leave();
   HOST.old = true;
   const not = await move("stays.md");
-  ok("HT-moved-not", /^Moved stays\.md to there; TimeTravel's versions of it couldn't go along, and are only in lab box$/.test(not.replace("✕", "").trim()), "a host that can't take them: said, with where they are", not);
+  ok("HT-moved-not", /^Moved stays\.md to there; TimeTravel's versions of it are still in lab box, and follow as soon as they can$/.test(not.replace("✕", "").trim()), "a host that can't take them yet: said, with where they are", not);
   await A.shot("moved-not");
   HOST.old = false;
 

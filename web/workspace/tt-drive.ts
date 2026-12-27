@@ -110,6 +110,10 @@ export class TtDrive implements TtPlace {
       return got && got.size ? got : null;
     });
   }
+  /** The history this file has there; null: none. */
+  idOf(file: TtFile): Promise<string | null> { return this.turn(async () => { const h = await this.historyOf(await this.head(), file); this.check(); return h; }); }
+  /** What is in a history, by its name. */
+  byId(h: string): Promise<LogFiles | null> { return this.turn(async () => { const got = await this.folder(await this.head(), docFolder(h)); this.check(); return got.size ? got : null; }); }
   /** (what the person renamed is read from the workspace's own record of it: DriveOptions.renamed) */
   async moved(_l: Moved[]) {}
   watch(f: (path: string | null) => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
