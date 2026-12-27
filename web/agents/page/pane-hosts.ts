@@ -78,7 +78,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const path = a.path, ws = workspace;
     const extras: NotebookExtras = bh ? {
       reactive: true,
-      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
+      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: "" })),
     } : {};
     const ui: NotebookUi = {
       saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),

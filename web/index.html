@@ -201,6 +201,7 @@
   #timetravel .tthead .sp { flex: 1; }
   #timetravel .tthead button { padding: 2px 10px; font-size: 13px; }
   #timetravel .tthead .danger { color: var(--err); }
+  #timetravel .tthead button:disabled { opacity: .45; }
   #ttslider { flex: 1 1 200px; min-width: 120px; accent-color: var(--accent); }
   #ttinfo { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
   #timetravel .ttnote { color: var(--muted); font-size: 12px; margin: 6px 0 8px; }
@@ -680,7 +681,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
       <button id="ttclose" aria-label="Close TimeTravel" title="Back to the notebook">✕</button>
     </div>
     <div id="ttmarks" aria-hidden="true"></div>
-    <p class="ttnote">The cells as they were, version by version, kept in this browser (outputs are not kept). Reverting adds a new version, so it can be undone here too. The marks are the versions where code ran. <label id="ttreprolabel" title="Random numbers (random, numpy, os.urandom) come from a seed kept in the history, so that a session can be recreated exactly; anyone with the history can then reproduce them. Takes effect when the interpreter restarts."><input type="checkbox" id="ttrepro" checked> Reproducible randomness</label></p>
+    <p class="ttnote">The cells as they were, version by version (outputs are not kept). Reverting adds a new version, so it can be undone here too. The marks are the versions where code ran. <label id="ttreprolabel" title="Random numbers (random, numpy, os.urandom) come from a seed kept in the history, so that a session can be recreated exactly; anyone with the history can then reproduce them. Takes effect when the interpreter restarts."><input type="checkbox" id="ttrepro" checked> Reproducible randomness</label></p>
     <div id="ttview"></div>
   </section>
   <div id="printhead"><h1 id="printname"></h1><p id="printinfo"></p></div>
@@ -2297,43 +2298,65 @@ function ttShow(open) {
   ttEl.hidden = !open;
   $("#cells").hidden = open;
   ttBtn.setAttribute("aria-pressed", String(open));
-  if (open) { ttAnchor = at; ttRefresh(true); ttAnchor = null; return; }
+  if (open) { ttAnchor = at; ttRefresh(true); ttAnchor = null; ttEverywhere(); return; }
+  ttAll?.close();
+  ttAll = null;
   ttView?.destroy();
   ttView = null;
   nb.resize(); // its editors were measured while it was hidden
   restoreAnchor(nb, at);
 }
+// (every browser's versions with this one's, where the notebook's place keeps them: web/timetravel/everywhere.ts, fetched as
+//  this is first shown; `ttAt`, the version the slider is on, whatever comes before it)
+let ttAll = null, ttAt = null, ttShown = "";
+const ttVersions = () => ttAll?.versions() ?? nbHistory?.versions() ?? [];
+async function ttEverywhere() {
+  try {
+    const [tt, hist] = await Promise.all([import(new URL("sagebrush-tt.js", location.href).href), loadHistory()]);
+    if (ttEl.hidden || ttAll) return;
+    ttAll = tt.everywhere({ key: () => nbHistory?.store?.id ?? current.id, kind: "notebook", local: () => nbHistory, doc: hist.docOfRecords, changed: () => { if (!ttEl.hidden) ttRefresh(); } });
+    ttRefresh();
+  } catch (e) { console.warn("history:", e); }
+}
 function ttRefresh(toEnd) {
-  const n = nbHistory?.versions().length ?? 0, atEnd = +ttSlider.value === +ttSlider.max;
-  ttSlider.max = Math.max(0, n - 1);
-  if (toEnd || atEnd) ttSlider.value = ttSlider.max;
+  const vs = ttVersions(), last = Math.max(0, vs.length - 1), i = toEnd || !ttAt || ttAt.end ? last : vs.findIndex((v) => v.time === ttAt.time);
+  ttSlider.max = last;
+  ttSlider.value = i < 0 ? last : i;
+  $("#ttclear").hidden = !!ttAll?.placed;
+  $("#ttclear").style.visibility = ttAll && !ttAll.looked ? "hidden" : "";
   ttShowVersion();
   ttShowMarks();
 }
-function ttMayRevert(vs = nbHistory?.versions() ?? [], v = vs[+ttSlider.value]) {
+function ttMayRevert(vs = ttVersions(), v = vs[+ttSlider.value]) {
   $("#ttrevert").disabled = !v || v.index === vs.length - 1 || !pageMay().history || nb.runOnly || nb.readOnly;
 }
 function ttShowVersion() {
-  const vs = nbHistory?.versions() ?? [], v = vs[+ttSlider.value];
+  const vs = ttVersions(), v = vs[+ttSlider.value];
+  ttAt = v ? { time: v.time, end: v.index === vs.length - 1 } : null;
   ttMayRevert(vs, v);
   $("#ttprev").disabled = !v || v.index === 0;
   $("#ttnext").disabled = !v || v.index === vs.length - 1;
-  if (!v) { $("#ttinfo").textContent = ttUnavailable || (nbHistory ? "No versions yet." : "Loading the history…"); ttView?.load({ mode: nb.mode, cells: [] }); return; }
+  if (!v) { $("#ttinfo").textContent = ttUnavailable || (nbHistory && (!ttAll || ttAll.looked) ? ttAll?.words || "No versions yet." : "Loading the history…"); ttView?.load({ mode: nb.mode, cells: [] }); ttShown = ""; return; }
   // (the next UI: a version an agent's change kept says who made it, and whether it is the state before the change or
   // its result (S6); an author that isn't one (a synced patch's, say) shows the version without it)
-  const by = uiNextOn() && nbHistory.metaOf ? versionLine(vs.map((x) => nbHistory.metaOf(x.time)), v.index) : null;
-  $("#ttinfo").textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}${by ? ` · ${by}` : ""}`;
-  const doc = nbHistory.docAt(v.time);
+  const by = uiNextOn() && nbHistory.metaOf ? versionLine(vs.map((x) => (ttAll ? x.meta : nbHistory.metaOf(x.time))), v.index) : null;
+  $("#ttinfo").textContent = [`Version ${v.index + 1} of ${vs.length}`, new Date(v.ms).toLocaleString(), v.where, by, ttAll?.words].filter(Boolean).join(" · ");
+  const doc = (ttAll ?? nbHistory).docAt(v.time);
+  // (another browser's: on its way, or not to be read)
+  if (!doc) { $("#ttrevert").disabled = true; if (doc === null) $("#ttinfo").textContent += " · This version can't be read."; return; }
+  // (it is shown: only the list around it changed)
+  if (ttView && ttShown === v.time) return;
   const firstView = !ttView;
   ttView ??= createNotebook($("#ttview"), { readOnly: true, mode: doc.mode });
   // keep your place: the cell nearest the middle of the window stays where it is
   const at = firstView ? ttAnchor : anchorOf(ttView);
   ttView.load(doc);
+  ttShown = v.time;
   restoreAnchor(ttView, at);
 }
 // A mark under the slider at each version where code ran.
 function ttShowMarks() {
-  const el = $("#ttmarks"), vs = nbHistory?.versions() ?? [];
+  const el = $("#ttmarks"), vs = ttVersions();
   el.replaceChildren();
   if (!nbHistory || vs.length < 2 || ttEl.hidden) return;
   const idx = new Map(vs.map((v) => [v.time, v.index]));
@@ -2416,8 +2439,8 @@ $("#ttprev").onclick = () => { ttSlider.value = +ttSlider.value - 1; ttShowVersi
 $("#ttnext").onclick = () => { ttSlider.value = +ttSlider.value + 1; ttShowVersion(); };
 $("#ttrevert").onclick = async () => {
   if (!pageMay().history) { statusEl.textContent = "not reverted: this notebook is open for editing in another tab of this browser"; return; }
-  const vs = nbHistory.versions(), v = vs[+ttSlider.value];
-  const old = nbHistory.docAt(v.time);
+  const vs = ttVersions(), v = vs[+ttSlider.value], old = v && (ttAll ?? nbHistory).docAt(v.time);
+  if (!old) return;
   let plan = null;
   try { plan = nbHistory.replayPlan(v.time); } catch {}
   // a cell whose code is unchanged keeps its output (until it is computed again)

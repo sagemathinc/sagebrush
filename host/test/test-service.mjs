@@ -152,6 +152,16 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   ok(o.other.length === 0 && o.own.includes(join(d, "drive")) && /drive\/drive\.json/.test(svc.leftText(d, home)) && !/saved in Cloud/.test(without), "a folder saved in the cloud: what the host keeps for it is its own, and uninstall says the copy's key is there", o);
   writeFileSync(join(d, "drive", "cache", "notes.txt"), "mine"); o = ownEntries(d); rmSync(join(d, "drive", "cache", "notes.txt"));
   ok(o.other.join() === join(d, "drive", "cache") && !o.own.includes(join(d, "drive")), "…a file of the person's among it: not its own", o);
+  // (TimeTravel's versions of the files edited there: src/history)
+  {
+    const id = "c".repeat(32), at = `history/doc/cc/cc/${id}`;
+    for (const f of [at, "history/names/h/cc/c", "history/names/moves"]) mkdirSync(join(d, f), { recursive: true });
+    for (const f of ["history/state.json", "history/last.jsonl", `${at}/${id}.0.jsonl.gz`, `${at}/${sealed}.big.gz`, `${at}/.0123456789ab.part`, `history/names/h/cc/c/${id}.1.jsonl.gz`, `history/names/moves/${id}.2.jsonl.gz`]) writeFileSync(join(d, f), "");
+    o = ownEntries(d);
+    ok(o.other.length === 0 && o.own.includes(join(d, "history")) && /TimeTravel's versions of files edited on this computer/.test(svc.leftText(d, home)), "the versions of files are the host's own, and uninstall says they're there", o);
+    writeFileSync(join(d, at, "notes.txt"), "mine"); o = ownEntries(d); rmSync(join(d, at, "notes.txt"));
+    ok(o.other.join() === join(d, "history", "doc") && !o.own.includes(join(d, "history")), "…a file of the person's among them: not its own", o);
+  }
   const all = svc.leftText(d, home);
   ok(all.includes(`\n  rm -rf ${d} ${priv}`) && !/rm -rf.*open-models/.test(all) && all.includes("open-models: files open models worked on") && !badCommands(all).length, "uninstall: the host's folder and the private one, in one command; the open models' folder only named", all);
   writeFileSync(join(d, "thesis.tex"), "mine"); writeFileSync(join(d, "bin", "myscript"), ""); mkdirSync(join(d, "chats", "holiday"));

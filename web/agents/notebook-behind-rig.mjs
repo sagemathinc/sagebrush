@@ -36,16 +36,26 @@ export const file = join(home, "proj", "run.ipynb"), notebook = JSON.stringify({
 for (const f of ["run", "n1", "n2", "n3", "n4", "n5", "n6"]) writeFileSync(join(home, "proj", `${f}.ipynb`), notebook);
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
-const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
-export const H = startHost({ ...hostOpts, port: 0 });
+export const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+export let H = startHost({ ...hostOpts, port: 0 });
+/** The host stopped, `meanwhile`, and started again where it was. */
+export async function hostAgain(meanwhile = () => {}) { const port = H.transport.loopbackPort; H.stop(); await meanwhile(); H = startHost({ ...hostOpts, port }); }
 const LOC = `machine:${H.transport.keys.id}`;
 
-/** The page, paired with the host, and what a suite does with it. */
-export async function openPage() {
+/** The page, paired with the host, and what a suite does with it. `other`: in another browser, with nothing of the first one's. */
+export async function openPage(other = false) {
   const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
-  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  let page = targets.find((t) => t.type === "page");
+  if (other) {
+    const all = new WebSocket((await fetch(`http://127.0.0.1:${cdpPort}/json/version`).then((r) => r.json())).webSocketDebuggerUrl);
+    await new Promise((r) => (all.onopen = r));
+    const ask = (method, params) => new Promise((r) => { all.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 1) r(m.result); }; all.send(JSON.stringify({ id: 1, method, params })); });
+    const { browserContextId } = await ask("Target.createBrowserContext", {}), { targetId } = await ask("Target.createTarget", { url: "about:blank", browserContextId, width: 1600, height: 900 });
+    page = { webSocketDebuggerUrl: `ws://127.0.0.1:${cdpPort}/devtools/page/${targetId}` };
+  }
+  const cdp = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
   const waiting = new Map(), exceptions = [];

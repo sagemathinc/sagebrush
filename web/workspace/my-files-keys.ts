@@ -15,6 +15,7 @@ import type { Bytes, Core, Repo } from "./cloud-core";
 import type { FileLocation, FolderWalk } from "./locations";
 import { e2eAccountOf } from "./e2e-here";
 import { othersUnsaid, setOthersUnsaid } from "./e2e/others-stay";
+import { withoutHistories } from "./tt-hidden";
 import { NeedsKeys, NoKeys, type MyFilesKeys, type Need } from "./my-files";
 
 export type Chunk = typeof import("./e2e-start");
@@ -153,7 +154,7 @@ export class DriveKeys implements MyFilesKeys {
     if (!vid) throw new Error("the account has no My files");
     const mk = await new (await this.chunk()).VolumeKeys(this.device_!).openOlder(vid);
     let repo: Repo;
-    try { repo = await core.openWithKey(await client.read(vid, "config"), mk); } finally { mk.fill(0); }
+    try { repo = withoutHistories(await core.openWithKey(await client.read(vid, "config"), mk)); } finally { mk.fill(0); }
     const head = await client.head(vid), fetch = volumeFetch(client, vid);
     await repo.loadIndex(head.index, fetch);
     const snap = head.snapshot ? await repo.snapshot(head.snapshot, fetch) : null;

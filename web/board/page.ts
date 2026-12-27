@@ -52,7 +52,7 @@ import { Written } from "./written";
 import { explainRefusedPictures } from "./refused";
 import { Images, keepHere } from "./images";
 import { boardPictureFiles, copyBoardPictures, filePictureNames } from "../workspace/board-pictures";
-import { BoardHistory, type HistoryModule } from "./history";
+import { BoardHistory, SCHEMA, fromRecords, type HistoryModule, type Records } from "./history";
 import { BoardRecordStore, boardKind, journalId } from "./journal";
 import { canon, boardMerge3 } from "./merge";
 // (a TimeTravel version's merge (history.ts recordInto): the journal's ledger, no deadline, the same on every device)
@@ -1641,6 +1641,11 @@ const host: BoardHost = {
   history: file ? undefined : journalOn ? journalHistory : async (id) => {
     const [mod, db] = await Promise.all([import(new URL("../sagebrush-history.js", import.meta.url).href) as Promise<HistoryModule>, openBoardHistoryDb()]);
     return db ? new BoardHistory(mod, new IdbPatchStore(db, historyKey(id), { followPhase: true }), pageMerge).init() : null;
+  },
+  everywhere: file || !local ? undefined : async (id, own, changed) => {
+    const [tt, mod] = await Promise.all([import(new URL("../sagebrush-tt.js", import.meta.url).href) as Promise<typeof import("../timetravel/view")>, import(new URL("../sagebrush-history.js", import.meta.url).href) as Promise<HistoryModule>]);
+    const codec = mod.createImmerDbCodec(SCHEMA) as { fromString(s: string): Records };
+    return tt.everywhere<BoardDoc>({ key: () => historyKey(id), kind: "board", local: () => own, doc: (l) => fromRecords(codec.fromString(l.map((r) => JSON.stringify(r)).join("\n"))), changed });
   },
   // (a document replaced: its versions, without opening its history)
   // (the board journal: only the versions from before it, under the document's own name; never the journal's,

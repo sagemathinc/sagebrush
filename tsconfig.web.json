@@ -10,7 +10,8 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "strict": false,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": { "patchflow": ["./web/patchflow.d.ts"] }
   },
   "files": [
     "web/test-port.mjs",
@@ -18,6 +19,15 @@
     "web/cloud-volume/location.ts",
     "web/cloud-volume/mock-demo.ts",
     "web/workspace/longtask-span.ts",
+    "web/workspace/tt-logs.ts",
+    "web/workspace/tt-names.ts",
+    "web/workspace/tt-history.ts",
+    "web/workspace/tt-board.ts",
+    "web/workspace/tt-records.ts",
+    "web/workspace/tt-lines.ts",
+    "web/workspace/tt-drive.ts",
+    "web/workspace/tt-sender.ts",
+    "web/workspace/tt-ask.ts",
     "web/sync-protocol/doc-protocol.ts",
     "web/workspace/agent-schema.ts",
     "web/workspace/agent-grant.ts",

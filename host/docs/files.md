@@ -79,6 +79,20 @@ target) for a link that leads into it. The folder, or any folder holding it, is 
 - The Trash keeps each item whole, with where it came from; a restore beside a newer file of the same name gets
   "NAME (restored)".
 
+## TimeTravel's versions
+
+The past versions of the files, notebooks and boards that paired browsers edit are kept in the host's own folder
+(`history/`), and every paired browser shows all of them. Nothing of them is written beside the files, and they go to no
+server and no other host. They are the host's, as its files are: whoever is paired with it sees them.
+- A browser sends its versions (`history.add`) and keeps its own copies. A version counts as kept only once the host has
+  read it again from its disk.
+- A file renamed or moved with Files, or by an agent's tool, keeps its versions; so does one put into the Trash and back.
+  One moved by another program is known again by its contents. A copy starts with none.
+- Uninstalling leaves them there (see [install.md](install.md)); a file deleted for good leaves its versions behind.
+
+`history.read`, `history.which` and `history.get` read them, `history.put` and `history.add` send some, and
+`history.watch` tells of new ones. Limits: 256 MB unpacked for one file's versions, 64 MB for one packed part.
+
 ## Sizes
 
 One verb call carries at most 8 MiB (8,388,608 bytes) of a file's bytes (`fs.read` gives a slice and `more`;

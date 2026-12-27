@@ -36,9 +36,10 @@ const abs = (rel: string) => "/" + rel;
 /** A DEV ?cloud= drive's folder (cloud-boot.ts cloudFolder: /Cloud/<volume id>): that drive's own sync carries it, so My
  *  files leaves it out (never sent, never taken as removed): one sync on any file, never two. */
 export const DRIVE_FOLDER = /^Cloud\/[a-z2-7]{26}(\/|$)/;
-/** Where another version of the page keeps what every agent shares, as files that are in the volume and in none of its
- *  listings: here they are left as they are, neither fetched, nor taken as removed for not being here, nor said. */
-export const NOT_OURS = /^\.sagebrush\/global(\/|$)/;
+/** Where another version of the page keeps what every agent shares, and where the drive keeps TimeTravel's versions
+ *  (tt-hidden.ts), as files that are in the volume and in none of its listings: here they are left as they are, neither
+ *  fetched, nor taken as removed for not being here, nor said. (Nor is a file named as the folder they are in sent) */
+export const NOT_OURS = /^\.sagebrush(\/(global|history)(\/|$)|$)/;
 const relOf = (p: string) => (p.startsWith("/") && p.length > 1 ? p.slice(1).normalize("NFC") : null);
 /** The identity a held file is kept by: its own (a data file's fid, a document's ref), else its path when it has none. */
 export const identOf = (e: Pick<Entry, "ident" | "fid" | "ref" | "path">) => e.ident ?? e.fid ?? e.ref ?? "path:" + e.path;

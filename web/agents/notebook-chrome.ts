@@ -14,6 +14,7 @@ import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
 import type { Whole } from "./notebook-whole";
+import { withCellIds } from "../notebook/nbformat.js";
 import { openHistoryDb, renameHistories } from "../notebook/stores.js";
 import { type At, finish } from "./moves";
 
@@ -91,6 +92,9 @@ export type NotebookChrome = {
   /** TimeTravel: an edit recorded (doc, its base), and the history opened (after wire) */
   record(doc: unknown, base: unknown): void;
   startHistory(): void;
+  /** …of a notebook of this browser's own, the versions its saves left in `main` (notebook/stores.js pendingHistory) taken in
+   *  now, and at each call of what this gives. `key`: what it is kept under */
+  keepHistory(key: string, main: IDBDatabase): Promise<(() => Promise<unknown>) | null>;
   /** Python's files: a message of the kernel's (true when it was one) and the files given to a new interpreter */
   pyFileMessage(m: any): boolean;
   pyFilesNow(): [string, Uint8Array][];
@@ -104,7 +108,7 @@ export type NotebookChrome = {
  * may change (a notebook moved to another interpreter): moved() then says them again. `other`: the other place it can run,
  * offered in ⋯. `name` and `path`: the file's. File's items
  * that need its place: `address` (Copy address), `saveCopy` (Save a copy…, beside it). `history`: a TimeTravel kept
- * in this browser under that key (null: none here). `pyFiles`: Python's files (the kernel is the caller's own, given
+ * in this browser under that key (null: none here; "": known once it's loaded, keepHistory). `pyFiles`: Python's files (the kernel is the caller's own, given
  * them at each start: pyFilesNow, pyFileMessage).
  */
 export function notebookChrome(o: {
@@ -339,9 +343,9 @@ export function notebookChrome(o: {
     M.append(filesItem);
   }
   M.append(consoleItem);
-  const tt = o.history ? timeTravel(o.history) : null;
+  const tt = o.history != null ? timeTravel(o.history) : null;
   if (tt) {
-    const ttItem = item("TimeTravel", "Every past version of this notebook edited here (kept in this browser): look at one, or go back to it");
+    const ttItem = item("TimeTravel", "Every past version of this notebook: look at one, or go back to it");
     ttItem.dataset.nb = "timetravel";
     ttItem.setAttribute("aria-pressed", "false");
     ttItem.onclick = () => tt.show(!tt.shown);
@@ -449,32 +453,53 @@ export function notebookChrome(o: {
     head.append(el("b", "", "TimeTravel"), prev, slider, next, info, el("span", "sp"), revert, clear, close);
     const viewEl = el("div", "nb-artifact"), viewRoot = el("div", "nb-root");
     viewEl.append(viewRoot);
-    sec.append(head, el("p", "muted hnb-ttnote", "The cells as they were, version by version, kept in this browser (outputs are not kept). Reverting adds a new version, so it can be undone here too."), viewEl);
+    sec.append(head, el("p", "muted hnb-ttnote", "The cells as they were, version by version (outputs are not kept). Reverting adds a new version, so it can be undone here too."), viewEl);
     top.append(sec);
-    let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<void> | null = null;
+    let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<any> | null = null;
     const queue: { doc: any; base: any }[] = [];
-    const versions = () => h?.versions() ?? [];
+    // (every browser's versions with this one's, a bundle of its own fetched as this is first shown: web/timetravel/view.ts)
+    let tt: typeof import("../timetravel/view") | null = null, all: ReturnType<typeof import("../timetravel/view").everywhere<any>> | null = null, at: { time: string; end: boolean } | null = null, hist: any = null;
+    const versions = (): any[] => all?.versions() ?? h?.versions() ?? [];
+    async function everywhere() {
+      try { [tt, hist] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-tt.js", SITE).href), import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href)]); } catch (e) { console.warn("history:", e); return; }
+      if (sec.hidden || all) return;
+      all = tt!.everywhere({ key: () => key || null, kind: "notebook", local: () => h, doc: (l) => hist.docOfRecords(l), changed: () => { if (!sec.hidden) draw(); } });
+      draw();
+    }
+    const go = (i: number) => { const l = versions(), v = l[Math.max(0, Math.min(l.length - 1, i))]; if (v) at = { time: v.time, end: v.index === l.length - 1 }; draw(); };
+    let drawn = "";
     function draw(toEnd = false) {
-      const vs = versions(), atEnd = +slider.value === +slider.max;
+      const vs = versions();
+      if (toEnd) at = null;
+      const i = !at || at.end ? vs.length - 1 : vs.findIndex((x) => x.time === at!.time);
       slider.max = String(Math.max(0, vs.length - 1));
-      if (toEnd || atEnd) slider.value = slider.max;
+      slider.value = String(i < 0 ? vs.length - 1 : i);
       const v = vs[+slider.value];
+      at = v ? { time: v.time, end: v.index === vs.length - 1 } : null;
+      clear.hidden = !!all?.placed;
+      clear.style.visibility = all && !all.looked ? "hidden" : "";
       revert.disabled = !v || v.index === vs.length - 1;
       prev.disabled = !v || v.index === 0;
       next.disabled = !v || v.index === vs.length - 1;
-      if (!v) { info.textContent = why || (h ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
-      info.textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}`;
-      const doc = h.docAt(v.time);
+      if (!v) { info.textContent = why || (!begun ? "Open this notebook in its own tab to see its versions." : h && (!all || all.looked) ? all?.words || "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); drawn = ""; return; }
+      info.textContent = [`Version ${v.index + 1} of ${vs.length}`, new Date(v.ms).toLocaleString(), v.where, all?.words].filter(Boolean).join(" · ");
+      const doc = (all ?? h).docAt(v.time);
+      // (another browser's: on its way, or not to be read)
+      if (!doc) { revert.disabled = true; if (doc === null) info.textContent += " · This version can't be read."; return; }
+      // (it is shown: only the list around it changed)
+      if (view && drawn === v.time) return;
+      drawn = v.time;
       view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: doc.mode, assetBase: SITE.href, remotePictures: "click" });
       view.load(doc);
     }
-    slider.oninput = () => draw();
-    prev.onclick = () => { slider.value = String(Math.max(0, +slider.value - 1)); draw(); };
-    next.onclick = () => { slider.value = String(Math.min(+slider.max, +slider.value + 1)); draw(); };
+    slider.oninput = () => go(+slider.value);
+    prev.onclick = () => go(+slider.value - 1);
+    next.onclick = () => go(+slider.value + 1);
     revert.onclick = () => {
       const vs = versions(), v = vs[+slider.value], comp = o.comp();
       if (!v || !comp) return;
-      const old = h.docAt(v.time);
+      const old = (all ?? h).docAt(v.time);
+      if (!old) return;
       // (a cell whose code is unchanged keeps its output, until it is computed again)
       const now = new Map<string, any>(comp.snapshot().cells.map((c: any) => [c.id, c]));
       const cells = old.cells.map((c: any) => { const k = now.get(c.id); return k && c.type !== "markdown" && !k.type && k.code === c.code ? { ...c, outputs: k.outputs, n: k.n } : c; });
@@ -495,18 +520,18 @@ export function notebookChrome(o: {
       sec.hidden = !on;
       o.art.hidden = on;
       M.querySelector('[data-nb="timetravel"]')?.setAttribute("aria-pressed", String(on));
-      if (on) draw(true);
-      else { view?.destroy?.(); view = null; o.comp()?.resize?.(); }
+      if (on) { draw(true); void everywhere(); }
+      else { all?.close(); all = null; view?.destroy?.(); view = null; o.comp()?.resize?.(); }
     }
     return {
       get shown() { return !sec.hidden; },
       show,
       /** the history opened (this notebook's, in this browser's history database), from the document as it opened */
-      start() { return (begun = this.open()); },
-      async open() {
+      start(own?: string, main?: IDBDatabase) { key = own ?? key; return (begun = this.open(main)); },
+      async open(main?: IDBDatabase) {
         const at = key;
         const comp = o.comp(), mod = o.mod();
-        queue.push({ doc: comp.snapshot(), base: "head" });
+        if (!main) queue.push({ doc: comp.snapshot(), base: "head" });
         try {
           const [hmod, db] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href), mod.openHistoryDb()]);
           await histories;
@@ -514,11 +539,15 @@ export function notebookChrome(o: {
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
           const hh = new hmod.NotebookHistory((store = new mod.IdbPatchStore(db, at)));
           await hh.init();
+          // (as the notebook page's own: web/page/session.ts startHistory)
+          const drain = () => hh.drain(main, { reconcile: async (r: any) => { if (r) await hh.keepVersion({ ...r, cells: withCellIds(at, r.cells ?? []) }, r.historyAutosaveId ? { autosaveId: r.historyAutosaveId } : undefined); } });
+          if (main) await drain();
           if (!alive) return hh.close();
           h = hh;
           for (const { doc, base } of queue.splice(0)) if (base) h.record(doc, base === "head" ? h.docOfHead() : base);
           h.on(() => { if (!sec.hidden) draw(false); });
           if (!sec.hidden) draw(true);
+          return main && drain;
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
       },
       /** its file has another name now: its history goes on under that */
@@ -528,7 +557,7 @@ export function notebookChrome(o: {
         taking.add(p);
       },
       record(doc: any, base: any) { if (!base) return; if (h) h.record(doc, base); else queue.push({ doc, base }); },
-      close() { try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
+      close() { all?.close(); all = null; try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
     };
   }
   const keys = item("Keyboard shortcuts", "Keyboard shortcuts (H in command mode)", "H");
@@ -577,6 +606,7 @@ export function notebookChrome(o: {
     },
     record: (doc, base) => tt?.record(doc, base),
     startHistory: () => void tt?.start(),
+    keepHistory: async (key, main) => tt?.start(key, main) ?? null,
     pyFileMessage,
     pyFilesNow: () => [...pyFiles],
     dispose() {

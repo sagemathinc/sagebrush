@@ -1,6 +1,6 @@
 // ci: web-artifacts.1 order=58 runner=bun chrome
 // TimeTravel of text files beside a chat (web/timetravel/): Markdown and code of a host and of this browser, and the LaTeX
-// editor's. What is typed and what an agent writes are versions, in this browser only; an old one is looked at, as it
+// editor's. What is typed and what an agent writes are versions; an old one is looked at, as it
 // looked, as its source and by what changed, and made the file's again as one more; a rename and a reload keep them.
 //   (build web/dist first: SAGEBRUSH_AGENTS=1 bun web/build.ts)
 //   CHROME=google-chrome bun web/agents/test-agents-text-timetravel.mjs        (SHOTS=folder: pictures)
@@ -40,7 +40,7 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
 
   // ---- only read: nothing kept, and nothing of it fetched
   await openFile("only-read.md"); await until(`!!${q(".place-view h1")}`, 10000); await sleep(700);
-  ok("TT-read", !Object.keys(await kept()).length && !(await ev(`performance.getEntriesByType("resource").some((r) => /timetravel/.test(r.name))`)), "a file that's only read: no history, and nothing fetched for one", await kept());
+  ok("TT-read", !Object.keys(await kept()).length && !(await ev(`performance.getEntriesByType("resource").some((r) => /\\/timetravel\\.js/.test(r.name))`)), "a file that's only read: no history, and nothing fetched for one", await kept());
 
   // ---- Markdown of a host
   await openFile("notes.md"); await edit(); await typeAtEnd(" and a half");

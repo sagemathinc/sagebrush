@@ -77,7 +77,8 @@ export interface Repo {
    *  is fetched. No such file: false. */
   holds(snap: Snapshot, path: string, bytes: Bytes, fetch: Fetch): Promise<boolean>;
   diff(base: Snapshot | null, head: Snapshot, fetch: Fetch): Promise<DiffEntry[]>;
-  edit(base: Snapshot | null, changes: Change[], fetch: Fetch, opts: { device: string; time_ms: number }): Promise<Staged>;
+  /** (`generation`, the commit this is for: only for what goes along with it, tt-hidden.ts. No core is given it) */
+  edit(base: Snapshot | null, changes: Change[], fetch: Fetch, opts: { device: string; time_ms: number; generation?: number }): Promise<Staged>;
 }
 
 export interface Core {

@@ -73,9 +73,9 @@ function failure(r: Reply): HostFileError {
   if (r.timeout) return new HostFileError("the host didn't answer in time", "offline");
   return new HostFileError("no answer from the host", "offline");
 }
-const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+export const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const sizeText = (n: number) => (n < 2 ** 30 ? `${Math.round(n / 2 ** 20)} MB` : `${(n / 2 ** 30).toFixed(1)} GB`);
-const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 /** A location path as given ("/a/b", a trailing "/" taken off), or null if it isn't one ("..", ".", empty segments). */
 const pathOf = (p: string): string | null => {
   if (typeof p !== "string" || !p.startsWith("/")) return null;

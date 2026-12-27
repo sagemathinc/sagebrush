@@ -17,6 +17,7 @@ import { onAccount } from "./account-here";
 import { uiNext } from "./ui-flag";
 import { dropFilesBeside, dropTabsOf, unnameHosts } from "./home";
 import { keepTexReady } from "./place-views";
+import { followVersions } from "./versions";
 
 type Mounted = { key: string; off: () => void; close: () => void };
 const mounted = new Map<string, Mounted>();
@@ -52,8 +53,8 @@ export function syncHostFiles() {
     // (it let this browser go: its files' names go too, those opened last among them; what's open beside a chat stays with it)
     const link = linkOf(r), gone = () => { forgetFilesOf(id); changeRecent((t) => (t.startsWith(`${placeOf(r.name)}:`) ? null : t)); };
     link.letGo.add(gone);
-    const unfollow = followDrive(r);
-    mounted.set(id, { key: keyOf(r), off, close: () => { link.letGo.delete(gone); unfollow(); loc.close(); } });
+    const unfollow = followDrive(r), past = followVersions(id, hostConn(r));
+    mounted.set(id, { key: keyOf(r), off, close: () => { link.letGo.delete(gone); unfollow(); past(); loc.close(); } });
   }
   if (mounted.size) keepTexReady();
 }

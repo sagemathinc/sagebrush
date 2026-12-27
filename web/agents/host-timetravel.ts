@@ -1,0 +1,66 @@
+// TimeTravel's versions of the hosts' files, in every browser paired with them (page/host-files.ts): this browser's own are sent
+// to each file's host (workspace/tt-sender.ts, tt-host.ts), which keeps them in its own folder, and the pages that show
+// TimeTravel get everyone's (tt-ask.ts). Nothing of them goes anywhere else. And a file that goes from one place to another
+// takes its versions along (tt-carry.ts).
+// Fetched once a host is listed: agents/host-timetravel.js, no part of the page's first load.
+import { answer } from "../workspace/tt-ask";
+import { carry, kindOf, type Side } from "../workspace/tt-carry";
+import { hostTimeTravel } from "../workspace/tt-host";
+import { Notes } from "../workspace/tt-notes";
+import { HISTORIES, linesBy } from "../workspace/tt-here";
+import { TtSender } from "../workspace/tt-sender";
+import type { Line } from "../workspace/tt-logs";
+import { versionLine, type Env, type TtFile, type TtPlace } from "../workspace/tt-store";
+import type { HostConn } from "../workspace/hostlink/host-location";
+
+export { carry };
+/** What this browser has itself of a history. */
+async function ownLines(key: string): Promise<Line[]> {
+  const out: Line[] = [];
+  for (const h of HISTORIES) {
+    const st = (await h.open())?.transaction("history", "readonly").objectStore("history");
+    if (st) for (const { env } of await new Promise<{ env?: Env }[]>((ok, no) => { const r = st.getAll(IDBKeyRange.bound([key, ""], [key, []], false, true)); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })) if (typeof env?.time === "string") out.push(versionLine(env));
+  }
+  return out;
+}
+
+type One = { place: TtPlace; sender: TtSender; stop(): void };
+export class HostVersions {
+  private readonly notes = new Notes();
+  private readonly hosts = new Map<string, One>();
+  /** `account`: a hash of whose browser this is. */
+  constructor(private readonly account: string) {}
+
+  /** This host's from now on, over its connection. Returns what ends it. */
+  follow(id: string, conn: HostConn): () => void {
+    this.hosts.get(id)?.stop();
+    const of = `place:machine:${id}:`, place = hostTimeTravel(conn, { host: id, account: this.account });
+    const fileOf = (key: string): TtFile | null => { const path = key.startsWith(of) ? key.slice(of.length) : ""; return path.startsWith("/") ? { path, kind: kindOf(path) } : null; };
+    // (one tab of this browser sends: two would send each version twice, which is no harm where there are no locks)
+    let sends = !navigator.locks, over = () => {};
+    const ends = new AbortController();
+    void navigator.locks?.request(`sagebrush-tt ${place.id}`, { signal: ends.signal }, () => new Promise<void>((r) => { over = r; sends = true; void all(); })).catch(() => {});
+    const sender = new TtSender({ place, notes: this.notes, histories: HISTORIES, fileOf, mine: () => sends && conn.online(),
+      lines: linesBy(() => new URL("../sagebrush-tt.js", import.meta.url)) });
+    const all = () => sender.all().catch((e) => console.warn("history:", e));
+    sender.start();
+    const pages = answer(place, fileOf);
+    // (it's there again: what waited goes)
+    const off = conn.onState(() => { if (conn.online() && sends) void all(); });
+    const one: One = { place, sender, stop: () => { if (this.hosts.get(id) === one) this.hosts.delete(id); ends.abort(); over(); off(); pages.off(); sender.stop(); place.close(); } };
+    this.hosts.set(id, one);
+    return one.stop;
+  }
+  /** Files here have other names now: what is kept under the new ones is looked at. */
+  moved() { for (const h of this.hosts.values()) void h.sender.all().catch((e) => console.warn("history:", e)); }
+
+  /** All that no host was seen to have, sent now, `ms` at most (before a sign-out). */
+  async flush(ms: number): Promise<void> {
+    const all = Promise.all([...this.hosts.values()].map(async ({ sender }) => { await Promise.all((await sender.waiting()).map((k) => sender.send(k).catch(() => false))); }));
+    await Promise.race([all.catch((e) => console.warn("history:", e)), new Promise((r) => setTimeout(r, ms))]);
+  }
+  /** How many files of the hosts here have versions that aren't known to be there. */
+  async waiting(): Promise<number> { return (await Promise.all([...this.hosts.values()].map((h) => h.sender.waiting(true)))).reduce((n, l) => n + l.length, 0); }
+  /** A host, as a place that files go to or come from. */
+  side(id: string): Side | null { const h = this.hosts.get(id); return h ? { place: h.place, own: (path) => ownLines(`place:machine:${id}:${path}`) } : null; }
+}

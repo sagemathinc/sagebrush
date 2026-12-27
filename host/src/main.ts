@@ -43,6 +43,8 @@ import { registerCheckTools, type CheckTools } from "./tools/check-tools.ts";
 import { registerFileTools } from "./tools/file-tools.ts";
 import { Place } from "./files/place.ts";
 import { registerFsVerbs } from "./verbs/fs.ts";
+import { Histories } from "./history/history.ts";
+import { registerHistoryVerbs } from "./verbs/history.ts";
 import { Terms } from "./term/terms.ts";
 import { registerTermVerbs } from "./verbs/term.ts";
 import { openKernels, sagebrushCommand, type Kernels, type KernelsOptions } from "./kernels/kernels.ts";
@@ -379,7 +381,10 @@ export function startHost(o: HostOptions) {
     registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex);
     registerAccountVerbs(verbs, accounts, log, (ctx) => (transport ? devicesFor(transport.sessions, ctx) : { devices: [] }));
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
-    place = new Place({ home, dir: o.dir });
+    // (and their versions, for TimeTravel in each of the person's browsers: only in the host's own folder)
+    const history = new Histories({ dir: o.dir, log });
+    place = new Place({ home, dir: o.dir, told: (what, path, to) => (what === "wrote" ? history.wrote(path) : history[what](path, to!)) });
+    registerHistoryVerbs(verbs, { history, place, name: (key) => transport?.sessions.list().devices.find((d) => d.key === key)?.name ?? "" });
     const placeName = () => placeOf(o.name);
     files = registerFsVerbs(verbs, { place, placeName, log, moved: (from, to) => kernels?.moved(from, to) });
     const fileTools = registerFileTools(tools, { place, placeName });

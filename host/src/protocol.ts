@@ -79,6 +79,7 @@ export const FAMILIES = {
   "host.": "P3", // activity, sessions, upgrades
   "fs.": "P4", // files and folder watches
   "files.": "P4",
+  "history.": "P4", // TimeTravel's versions of this host's files
   "kernel.": "P5", // notebooks on hosts
   "memory.": "P6", // agents together: memory, messages, cross-chat reading, search
   "messages.": "P6",

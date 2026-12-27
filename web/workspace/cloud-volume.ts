@@ -1609,7 +1609,7 @@ export class VolumeSync {
     let units = inOrder(changes, (p) => agreed[p], (p) => pushed[p]), batch = changes, staged: Staged;
     for (;;) {
       try {
-        staged = await repo.edit(headSnap, batch, this.fetch, { device, time_ms });
+        staged = await repo.edit(headSnap, batch, this.fetch, { device, time_ms, generation: head.generation + 1 });
         break;
       } catch (e) {
         if (!(e instanceof CoreError && e.kind === "TooLarge")) throw e;

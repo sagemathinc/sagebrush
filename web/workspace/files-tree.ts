@@ -47,6 +47,9 @@ export interface TreeHooks {
   open(a: TreeAddr, how: { readOnly?: boolean; preview?: boolean; pin?: boolean }): void;
   /** a file or folder about to be moved or renamed: what's open of it saved first (its tabs follow it after: moved) */
   moving?(a: TreeAddr): Promise<(() => void) | undefined>;
+  /** files copied from one place to another, or moved: then before the originals go. Their earlier versions go along; those
+   *  whose versions couldn't are given back */
+  histories?(from: string, to: string, files: { from: string; to: string }[]): Promise<string[]>;
   /** a file or folder moved or renamed (`from` → `to`, either a place's): its open tabs follow it */
   moved?(from: TreeAddr, to: TreeAddr): void;
   toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): void;
@@ -221,7 +224,8 @@ async function writeFree(io: PlaceIO, to: string, bytes: Uint8Array): Promise<st
 /** (`made`: what it has made there: a folder (null), a file with the version it was written as (undefined: not known)) */
 /** (`read`: each file's etag as it was read, a move's, checked before the original goes; `id`: which file it is, the one
  *  asked for, of the place's own copy) */
-type Copying = { made?: Map<string, string | null | undefined>; read?: Map<string, string | undefined>; id?: string; missing?: number; whole?: boolean; files: number; bytes: number; tick?: (n: Copying) => void; batch?: Batch | null; cancelled?: () => boolean };
+/** (`went`: each file copied to another place: where it was, and is) */
+type Copying = { went?: { from: string; to: string }[]; made?: Map<string, string | null | undefined>; read?: Map<string, string | undefined>; id?: string; missing?: number; whole?: boolean; files: number; bytes: number; tick?: (n: Copying) => void; batch?: Batch | null; cancelled?: () => boolean };
 /** A file or folder copied from one place to another, by reading and writing; how many files and bytes. In a folder it
  *  made itself (`fresh`), its files are read a few at a time and written in the place's batches (My files: a version per
  *  batch, not per file: William, Dec 19, 175 files made 175 versions). */
@@ -272,11 +276,12 @@ async function copyAcross(src: PlaceIO, from: string, kind: string, dst: PlaceIO
   if (b) { b.write(to, bytes); n.made?.set(to, undefined); }
   else { const w = await dst.write(to, bytes, { create: true }); if (w.conflict) throw new Error(`${baseOf(to)} is already there, or a name that looks the same`); n.made?.set(to, w.version); }
   n.files++; n.bytes += bytes.length;
+  if (src.place !== dst.place) n.went?.push({ from, to });
   n.tick?.(n);
   return n;
 }
 /** copyAcross, its writes batched where the place batches them, and all of them saved when it returns. */
-async function copyAll(src: PlaceIO, from: string, kind: string, dst: PlaceIO, to: string, tick?: (n: Copying) => void, cancelled?: () => boolean, more: Pick<Copying, "whole" | "made" | "read" | "id"> = {}): Promise<Copying> {
+async function copyAll(src: PlaceIO, from: string, kind: string, dst: PlaceIO, to: string, tick?: (n: Copying) => void, cancelled?: () => boolean, more: Pick<Copying, "whole" | "made" | "read" | "id" | "went"> = {}): Promise<Copying> {
   const n: Copying = { files: 0, bytes: 0, tick, cancelled, ...more, batch: kind === "dir" ? dst.batch?.(to) ?? null : null };
   // (a folder at a free name (Paste's, a drop's): nothing there to keep, so it's written whole in the batches too)
   try { await copyAcross(src, from, kind, dst, to, n, !!n.batch); }
@@ -1398,7 +1403,7 @@ export function createFiles(hooks: TreeHooks) {
     if (cut && items.some((it) => !writable(it.place))) return;
     // (every place it comes from there now, before anything is shown on its way)
     if (items.some((it) => !live(it.place))) return;
-    let files = 0, folders = 0, bytes = 0, missing = 0, left = "", unreached = false;
+    let files = 0, folders = 0, bytes = 0, missing = 0, left = "", unreached = false, behind = 0;
     /** the folder being copied now: a copy that stops leaves what it made of it */
     let making: Clip["items"][number] | null = null;
     // (what was moved within its place, for Undo: by its new id, where the place says one)
@@ -1454,13 +1459,15 @@ export function createFiles(hooks: TreeHooks) {
             if (it.kind === "dir" && !cut) making = it;
             let saidAt = 0;
             if (total) { say(`copying 0 of ${total.toLocaleString("en")} files`); filling.add(at); tr.total += total; transferMoved(); }
-            const base = { done: tr.done, bytes: tr.bytes };
+            const base = { done: tr.done, bytes: tr.bytes }, moved: { from: string; to: string }[] = [];
+            // (their earlier versions, there before the originals go. What can't go along stays where it is, and is said)
+            const histories = async () => { if (moved.length && hooks.histories) behind += (await hooks.histories(it.place, target.place, moved).catch(() => moved)).length; };
             const across = () => copyAll(src, it.path, it.kind, dstIo, to, (c) => {
               tr.done = base.done + c.files; tr.bytes = base.bytes + c.bytes; transferMoved();
               if (!total) return;
               if (c.files >= total) say(`saving ${total.toLocaleString("en")} files`);
               else if (Date.now() - saidAt > 200) { saidAt = Date.now(); say(`copying ${c.files.toLocaleString("en")} of ${total.toLocaleString("en")} files`); }
-            }, () => tr.cancelled, { whole: cut, made, read, id: it.kind === "dir" ? undefined : it.id }).finally(() => filling.delete(at));
+            }, () => tr.cancelled, { whole: cut, made, read, id: it.kind === "dir" ? undefined : it.id, went: moved }).finally(() => filling.delete(at));
             let n: { files: number; bytes: number; missing?: number } = { files: 0, bytes: 0 };
             if (cut) await followed(was, now, async () => {
               // (stopped or failed partway: what this move had made there goes to that place's Trash, never what came into
@@ -1468,13 +1475,14 @@ export function createFiles(hooks: TreeHooks) {
               try {
                 n = await across();
                 if (made && tr.cancelled) throw new Error("cancelled");
+                await histories();
                 // (the original goes only as it was read: changed meanwhile, it stays, with what was written since)
                 if (made) { say("checking…"); await unchangedSince(src, it.path, read!, () => tr.cancelled); }
               }
               catch (e) { if (made) { const stays = await takeBack(dstIo, to, made).catch(() => null); left = stays !== false ? to : ""; unreached = stays === null; } throw e; }
               try { await src.trash(it.path, { ...expecting(it.id), ...(made ? {} : { sha256: read!.get(it.path) }) }); }
               catch (e) { throw new Error(`${errText(e)}. ${baseOf(it.path)} is still in ${labelOf(it.place)}, as it is now; ${where} has the copy made before`); }
-            }); else n = await across();
+            }); else { n = await across(); await histories(); }
             files += n.files; bytes += n.bytes; missing += n.missing ?? 0; if (it.kind === "dir") folders++;
           }
         });
@@ -1482,7 +1490,7 @@ export function createFiles(hooks: TreeHooks) {
         void load(it.place, parentOf(it.path));
       }
       const n = files || folders, what = n && items.length === 1 ? baseOf(items[0].path) : n ? `${n.toLocaleString("en")} ${files ? "file" : "folder"}${n === 1 ? "" : "s"}` : "nothing";
-      hooks.toast(`${cut ? "Moved" : "Copied"} ${what} to ${dir === "/" ? labelOf(target.place) : baseOf(dir)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}`, { ms: missing || back.length ? 8000 : 4000, near: true, undo: back.length && back.length === n ? () => unmove(dstIo, back) : undefined });
+      hooks.toast(`${cut ? "Moved" : "Copied"} ${what} to ${dir === "/" ? labelOf(target.place) : baseOf(dir)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${behind ? `; TimeTravel's versions of ${n === 1 ? "it" : `${behind.toLocaleString("en")} of them`} couldn't go along, and are only in ${labelOf(items[0].place)}` : ""}`, { ms: missing || behind || back.length ? 8000 : 4000, near: true, undo: back.length && back.length === n ? () => unmove(dstIo, back) : undefined });
       unshow(false);
     } catch (e) {
       unshow(true);

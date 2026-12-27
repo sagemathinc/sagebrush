@@ -24,6 +24,7 @@ export class TextLog {
   async init() { await this.h.init(); return this; }
   on(f: () => void) { return this.h.on(f); }
   versions(): Version[] { return this.h.versions().map((v) => { const by = (this.h.metaOf(v.time) ?? {}) as By; return { ...v, by, ms: Number.isFinite(by.at) ? by.at! : v.ms }; }); }
+  byOf(time: string): By { return (this.h.metaOf(time) ?? {}) as By; }
   textAt(time: string): string { return this.h.valueAt(time).getOne({ type: "text" })?.text ?? ""; }
   /** the last version's text; null: none yet */
   head(): string | null { return this.h.committed()?.getOne({ type: "text" })?.text ?? null; }
