@@ -2601,6 +2601,15 @@ def _map_length():
 _NEW_MAPS = ("flag", "prism", "sky", "abyss", "nebula", "colorcube")
 
 
+def drawn_map(name):
+    """the colormap drawn for a name given to colormap or heatmap: viridis for 'parula', with a warning, so that a script
+    doesn't stop over its colors (the function parula, which returns numbers, is refused)"""
+    if name != "parula":
+        return name
+    _m.warning_("parula's colors are not published, so viridis is used instead.", "Sagebrush:colormap:parula")
+    return "viridis"
+
+
 def colormap_values(name, m=256):
     if name in _NEW_MAPS:
         return _m._B[name].call(1, [float(m)])
@@ -4531,7 +4540,7 @@ def colormap_(nargout, args):
         else:
             cur = target if isinstance(target, Axes) else None
             M = cur.get_prop("Colormap") if cur is not None else getattr(f, "colormap", None)
-            vals = colormap_values(name, _m._mat(M).shape[0] if M is not None else 256)
+            vals = colormap_values(drawn_map(name), _m._mat(M).shape[0] if M is not None else 256)
     else:
         vals = _m.cp(v)
     if isinstance(target, Axes):

@@ -33,12 +33,24 @@ test("the colormaps' first, middle and last colors, one color and none", () => {
   ]);
 });
 
-test("viridis is the default, a named map has the figure's length, and parula is refused in words", () => {
+test("viridis is the default, a named map has the figure's length, and the function parula is refused in words", () => {
   holds(["figure; colormap(hot(9));"], ["isequal(size(colormap), [9 3])", "isequal(size(jet), [9 3])"]);
   holds(["figure; a = colormap; colormap(hot(9)); colormap winter; b = colormap; colormap default; c = colormap;"], [
     "isequal(a, viridis(256))", "isequal(b, winter(9))", "isequal(c, viridis(256))", "isequal(brighten(0), viridis(256))", "strcmp(colormaplist, 'parula') == false"]);
   const words = /^parula is not available in Sagebrush: its colors are MathWorks' own\. Use viridis/;
-  refuses([["parula", words], ["parula(5)", words], ["colormap parula", words], ["colormap('parula')", words], ["heatmap([1 2], 'Colormap', 'parula')", words],
+  refuses([["parula", words], ["parula(5)", words], ["colormap(parula)", words], ["heatmap([1 2], 'Colormap', parula)", words],
     ["jet(-1)", /nonnegative whole/], ["hot(2.5)", /nonnegative whole/], ["gray(NaN)", /nonnegative whole/], ["cool(true)", /nonnegative whole/],
     ["colormap('nosuch')", /Unknown colormap/]]);
+});
+
+test("the name parula draws with viridis and gives a warning, as long as the current map", () => {
+  const note = "contains(w, 'viridis is used') && contains(w, 'parula')";
+  for (const [call, map] of [["colormap parula", "colormap"], ["colormap('parula')", "colormap"], ["colormap(gca, 'parula')", "colormap(gca)"], ["h = heatmap([1 2], 'Colormap', 'parula')", "h.Colormap"]]) {
+    holds([`figure; lastwarn(''); ${call}; w = lastwarn; m = ${map};`], ["isequal(m, viridis(256))", note]);
+  }
+  holds(["figure; colormap(hot(9)); colormap parula; m = colormap; h = heatmap([1 2]); lastwarn(''); h.Colormap = 'parula'; w = lastwarn;"], ["isequal(m, viridis(9))", "isequal(h.Colormap, viridis(256))", note]);
+  // (shown on stderr, once for the call, and it can be turned off)
+  const shown = (code: string) => spawnSync(process.execPath, [CLI, "--matlab"], { input: code, encoding: "utf8", timeout: 120000 }).stderr.match(/Warning: parula/g)?.length ?? 0;
+  assert.equal(shown("imagesc([1 2; 3 4]); colormap parula\n"), 1);
+  assert.equal(shown("warning('off', 'all'); colormap parula\n"), 0);
 });

@@ -619,7 +619,10 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
   - `plot(Y)` draws a line per column, and `imagesc(C)` shows C's first row
     at the top, with `YDir` reversed;
   - colormaps (lib/_matlab_colormaps.py): the default is `viridis`, a choice of
-    Sagebrush's, and `parula` is refused: its colors are MathWorks' own. `jet`,
+    Sagebrush's. MathWorks doesn't publish `parula`'s colors: the name, given to
+    `colormap` or to heatmap's `Colormap`, draws with viridis and gives a warning,
+    so a script doesn't stop over colors, but the function `parula`, which returns
+    numbers, is refused, and so is `colormap(parula)`, which calls it. `jet`,
     `hot`, `gray`, `bone`, `pink`, `copper`, `hsv`, `cool`, `spring`, `summer`,
     `autumn` and `winter` give matplotlib's values for every size, which can
     differ from MATLAB's; matplotlib's documentation says that these maps "are

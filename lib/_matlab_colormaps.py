@@ -29,7 +29,7 @@ DEFAULT_MAP = "viridis"
 DEFAULT_LENGTH = 256  # without a figure; with one, its colormap's length (the caller's part)
 
 PARULA_REFUSAL = ("parula is not available in Sagebrush: its colors are MathWorks' own. "
-                  "Use viridis (the default here), turbo, or a matrix of your own "
+                  "Use viridis (the default here; colormap parula draws with it too), turbo, or a matrix of your own "
                   "with one row [r g b] per color, values from 0 to 1.")
 
 

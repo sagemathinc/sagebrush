@@ -33,9 +33,7 @@ def _ramp(m=256):
 
 
 def _named_map(name):
-    name = name.lower()
-    if name == "parula":
-        _m._B[name].call(1, [])  # (refused, in its own words)
+    name = _mp.drawn_map(name.lower())
     b = _m._B.get(name) if name in _MAPS else None
     if b is None:
         raise _err("heatmap: the colormap '%s' is not supported in Sagebrush." % name)
