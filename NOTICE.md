@@ -1960,6 +1960,9 @@ DTGSY2 builds, from the reference LAPACK 3.12.0 Fortran sources to TypeScript.
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
 LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python.
 
+`_negligible` in `lib/_matlab_matfun.py` follows the deflation test of LAPACK's ZLAHQR (M. Ahues and F. Tisseur, "A new
+deflation criterion for the QR algorithm", LAPACK Working Note 122).
+
 `kernels/geev`, `src/runtime/geev.ts` and the balancing and normalization in
 `src/runtime/numpy_linalg.ts` port LAPACK's DGEEV and what it calls (DGEBAL, DGEBAK, DGEHD2, DORG2R, DLARF1F,
 DLARFG, DHSEQR, DLAHQR, DLAQR0 to DLAQR5, DLANV2, DTREXC, DLAEXC, DLASY2, DLARFX, DTREVC3, DLALN2, DLADIV,
@@ -2248,10 +2251,36 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
   LICENSE file). It is in the Python package and the `sagebrush` npm
   package, whose license metadata say so.
 
-- `lib/_matlab_turbo.py`: Google's Turbo colormap table (Anton Mikhailov,
-  Google LLC, 2019), Apache License 2.0
-  ([LICENSE-APACHE](LICENSE-APACHE)), the table as published and as
-  matplotlib ships it.
+- `lib/_matlab_turbo.py` and the `turbo` table of `lib/_cmap_data.py`:
+  Google's Turbo colormap table (Anton Mikhailov, Google LLC, 2019), Apache
+  License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), the table as published
+  and as matplotlib ships it.
+
+### ColorBrewer (Apache-2.0)
+
+`lib/_cmap_data.py` holds, with matplotlib's other colormaps, the ColorBrewer
+color schemes in the form matplotlib gives them: Blues, BrBG, BuGn, BuPu,
+GnBu, Greens, Greys, OrRd, Oranges, PRGn, PiYG, PuBu, PuBuGn, PuOr, PuRd,
+Purples, RdBu, RdGy, RdPu, RdYlBu, RdYlGn, Reds, Spectral, YlGn, YlGnBu,
+YlOrBr, YlOrRd, Accent, Dark2, Paired, Pastel1, Pastel2, Set1, Set2 and Set3.
+This product includes color specifications and designs developed by Cynthia
+Brewer (https://colorbrewer.org/). The license, as matplotlib ships it:
+
+    Apache-Style Software License for ColorBrewer software and ColorBrewer Color Schemes
+
+    Copyright (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University.
+
+    Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software distributed
+    under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+    CONDITIONS OF ANY KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations under the License.
+
+The Apache License's text is in [LICENSE-APACHE](LICENSE-APACHE).
 
 ### Names of TeX packages and LaTeX commands (facts, names only)
 

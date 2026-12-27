@@ -201,6 +201,39 @@ John Cremona's ecdata, https://github.com/JohnCremona/ecdata, under the
 Artistic License 2.0 (LICENSE-Artistic-2.0.txt, ecdata's LICENSE file):
 label, minimal a-invariants, rank, torsion order, integral x-coordinates and prime-degree isogeny graphs. The same data supplies twist tie choices through conductor 9999.
 
+### Google's Turbo colormap (Apache-2.0)
+
+The Turbo colormap's table (`_cmap_data.py`, and where MATLAB mode is included
+`_matlab_turbo.py`) is the 256-entry table published by Anton Mikhailov,
+Copyright 2019 Google LLC, under the Apache License 2.0 (LICENSE-APACHE),
+unchanged.
+
+### ColorBrewer (Apache-2.0)
+
+`lib/_cmap_data.py` holds, with matplotlib's other colormaps, the ColorBrewer
+color schemes in the form matplotlib gives them: Blues, BrBG, BuGn, BuPu,
+GnBu, Greens, Greys, OrRd, Oranges, PRGn, PiYG, PuBu, PuBuGn, PuOr, PuRd,
+Purples, RdBu, RdGy, RdPu, RdYlBu, RdYlGn, Reds, Spectral, YlGn, YlGnBu,
+YlOrBr, YlOrRd, Accent, Dark2, Paired, Pastel1, Pastel2, Set1, Set2 and Set3.
+This product includes color specifications and designs developed by Cynthia
+Brewer (https://colorbrewer.org/). The license, as matplotlib ships it:
+
+    Apache-Style Software License for ColorBrewer software and ColorBrewer Color Schemes
+
+    Copyright (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University.
+
+    Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software distributed
+    under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+    CONDITIONS OF ANY KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations under the License.
+
+The Apache License's text is in [LICENSE-APACHE](LICENSE-APACHE).
+
 ### DejaVu Sans (Bitstream Vera and Arev font licenses)
 
 The PNG module (engine/raster, wasm/sagebrush-raster.wasm) draws text with

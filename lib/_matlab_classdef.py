@@ -42,12 +42,16 @@ _STACK = []   # objects being constructed, innermost last (_m.cd_self)
 
 
 def not_one(vals, kind):
-    """the error of _m.cs_one: no value, or a list of several, which is MATLAB's error, as its comma-separated-lists page
-    words it for a brace list, not the list's first value"""
+    """the error of _m.cs_one: no value, or a list of several, never the list's first value. MathWorks' page on
+    comma-separated lists (www.mathworks.com/help/matlab/matlab_prog/comma-separated-lists.html) prints the message for a
+    brace list; the others are Sagebrush's own words"""
     if not vals:
-        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
-    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
-               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
+        raise _err("One value is needed here, but this {} or . index selects none.")
+    if kind == "brace":
+        raise _err("A brace '{}' indexing expression produced a comma-separated list with %d values where only a single "
+                   "value is allowed." % len(vals))
+    raise _err("One value is needed here, but this field or property has %d, one for each element of the array; index "
+               "the array first, as in s(1).name." % len(vals))
 
 
 def field_one(obj, name, ctx):
@@ -345,7 +349,7 @@ def get_array(arr, name, ctx, call):
     guard(cd, "subsref", ctx)
     if name in cd.props or name in cd.consts:
         if not arr.a:
-            raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
+            raise _err("One value is needed here, but this {} or . index selects none.")
         return get(arr.a[0], name, ctx, True)
     m = cd.methods.get(name)
     if m is not None:

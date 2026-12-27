@@ -70,7 +70,7 @@ test("B2074 P1: funm calls fun(x, k) with k = 0 for f itself, and sinh's diagona
   assert.deepEqual(lines(out), ["3", "1", "1", "1 1"]);
 });
 
-test("B2074 P2: second outputs, funm's options and the documented warnings", () => {
+test("B2074 P2: second outputs, funm's options and the warnings", () => {
   const out = run([
     "[L, k] = logm(1); [X, r] = sqrtm(1); [F, e] = funm(0, @exp); fprintf('%g %g %g %g %g %g\\n', L, k, X, r, F, e);",
     "fprintf('%g\\n', funm(0, @exp, struct('Display', 'off')));",
@@ -78,7 +78,7 @@ test("B2074 P2: second outputs, funm's options and the documented warnings", () 
     "lastwarn(''); X = sqrtm(diag([1 0])); [~, id] = lastwarn; fprintf('%s\\n', id);",
     "lastwarn(''); [X, r] = sqrtm(diag([1 0])); [~, id] = lastwarn; fprintf('[%s] %g\\n', id, r);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["0 0 1 0 1 0", "1", "MATLAB:logm:nonPosRealEig 3.14159", "MATLAB:sqrtm:SingularMatrix", "[] 0"]);
+  assert.deepEqual(lines(out), ["0 0 1 0 1 0", "1", "Sagebrush:logm:negativeEigenvalue 3.14159", "Sagebrush:sqrtm:singularInput", "[] 0"]);
 });
 
 // Codex round 1 on #16548: each row failed before its fix.
@@ -96,7 +96,7 @@ test("B2074 round 1: logm with opposite eigenvalues, and a Schur form that keeps
     "A = [1 0 0; 0 1 1; 1e16 0 1]; E = expm(A); F = funm(A, @exp);",
     "fprintf('%d %d %d\\n', abs(E(3, 1) - exp(1)*1e16) <= 1e16*4*eps, abs(E(1, 1) - exp(1)) <= 4*eps, norm(F - E, 1) <= 1e16*1e-14);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1 MATLAB:logm:nonPosRealEig", "1", "1", "1", "1", "1 1 1"]);
+  assert.deepEqual(lines(out), ["1 Sagebrush:logm:negativeEigenvalue", "1", "1", "1", "1", "1 1 1"]);
 });
 
 test("B2074 round 1: funm's unary callbacks, Taylor termination and complex results", () => {
@@ -123,7 +123,7 @@ test("B2074 round 1: sqrtm's 1-norm residual in range, and a singular matrix's f
     // (a Jordan block of 0 has no square root: Inf, and the warning)
     "lastwarn(''); X = sqrtm([0 1; 0 0]); [~, id] = lastwarn; fprintf('%d %s\\n', isinf(X(1, 2)), id);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1", "1 1", "1 1", "1 MATLAB:sqrtm:SingularMatrix", "1 MATLAB:sqrtm:SingularMatrix"]);
+  assert.deepEqual(lines(out), ["1", "1 1", "1 1", "1 Sagebrush:sqrtm:singularInput", "1 MATLAB:sqrtm:SingularMatrix"]);
 });
 
 test("B2074 final round: funm never returns a silently wrong result on close, strongly coupled eigenvalues (Codex rounds 2-6 on #16548)", () => {

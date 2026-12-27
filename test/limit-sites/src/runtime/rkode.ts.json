@@ -44,6 +44,11 @@
   "owner": "scipy.integrate",
   "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
  },
+ "src/runtime/rkode.ts :: nanmax2 :: const nanmax2 = (a: number, b: number): number => (b > a || b !== b ? b : a); #0": {
+  "class": "none",
+  "owner": "scipy.integrate",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
  "src/runtime/rkode.ts :: rkOde :: S.hAbs = initialStep(S, S.t, S.y, S.fy, S.direction, tab.errOrder, Math.abs(S.tBound - S.t), S.maxStep); #0": {
   "class": "none",
   "owner": "scipy.integrate",
@@ -95,11 +100,6 @@
   "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
  },
  "src/runtime/rkode.ts :: stepImpl :: for (let j = 0; j < S.n; j++) scale[j] = S.atol[j] + nanmax2(Math.abs(y[j]), Math.abs(yNew[j])) * S.rtol[j]; #0": {
-  "class": "none",
-  "owner": "scipy.integrate",
-  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
- },
- "src/runtime/rkode.ts :: nanmax2 :: const nanmax2 = (a: number, b: number): number => (b > a || b !== b ? b : a); #0": {
   "class": "none",
   "owner": "scipy.integrate",
   "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"

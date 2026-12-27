@@ -52,6 +52,10 @@ elseif islogical(x) || isnumeric(x)
   m = mat2str(v, 17);
   m = regexprep(m, '(^|[\s;\[])-0(?=$|[\s;\]+-])', '$10');
   m = regexprep(m, '-0i', '+0i');
+  % (a complex number with a NaN or Inf part: Octave's mat2str writes NaN+Infi, Sagebrush's complex(NaN,Inf), which
+  % reads back; both are compared as NaN+Infi)
+  m = regexprep(m, 'complex\(([^,()]*),-([^()]*)\)', '$1-$2i');
+  m = regexprep(m, 'complex\(([^,()]*),([^()]*)\)', '$1+$2i');
   s = sprintf('%s %s %s', class(x), dimstr(size(x)), m);
   if isfloat(x)
     nr = find(real(v) == 0 & 1 ./ real(v) < 0);

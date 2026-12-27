@@ -57,8 +57,9 @@ export const always = { on: false };
 export const known = new WeakMap<object, string>();
 export const dispatchers = new WeakMap<object, Dispatcher>();
 
-/** lib/_matlab.py's check that this host has room for an array of so many bytes: it raises where it hasn't. */
-export const matlabHost: { admit: ((bytes: number) => unknown) | null } = { admit: null };
+/** lib/_matlab.py's own functions: admit, the check that this host has room for an array of so many bytes (it raises
+ * where it hasn't); range, the elements of start:step:stop as a row. */
+export const matlabHost: { admit: ((bytes: number) => unknown) | null; range: ((a: number, d: number, b: number) => unknown) | null } = { admit: null, range: null };
 
 /** A MATLAB function marked %#jit (src/jit/matlab-dispatch.ts), and what each signature of it became. */
 export interface MatlabSpec {

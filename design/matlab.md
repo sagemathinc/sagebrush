@@ -358,10 +358,15 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - `sum` and `prod` of integers are double unless `'native'` is given (as
     MATLAB's documentation says). In the integer class (`'native'`, `cumsum`,
     `cumprod`) every step saturates: `sum(int8([100 100 -100]), 'native')` is 27.
-- **`colon`** computes `a:d:b` with the second half of the elements
-  counted back from the end point, consistent with MATLAB's observed
-  output (`0:0.1:0.5` holds exactly 0.3); its tolerance and middle element
-  are Sagebrush's and need not be MATLAB's. **`linspace`** follows its
+- **`colon`** (lib/_matlab_colon.py) computes `a:d:b` by Sagebrush's own
+  rule, since the documentation gives none for steps that are not whole
+  numbers. If a, d and b are the doubles nearest decimals of at most 15
+  digits, with b on their grid, the number of elements is that of the
+  decimals (proved in the module). Numbers that read as such decimals give
+  the doubles nearest the decimal elements: `0:0.1:1` holds exactly the
+  literals 0.3 and 0.7, where MATLAB can differ in an element's last digit.
+  A computed end point close enough to the grid counts as on it, so
+  `0:0.1:1-eps` has 11 elements. A NaN operand gives one element, NaN. **`linspace`** follows its
   documentation: the spacing (x2 - x1)/(n - 1), both ends included.
   **`rand`** gives MATLAB's numbers: the Mersenne twister seeded
   with 5489, as `rng default` does, and so do `randi` and `randperm(n)`.
@@ -387,7 +392,10 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     solution instead.)
   - a rectangular A by QR with column pivoting: the basic solution, its
     free variables 0, with "Rank deficient, rank = r, tol = ..." when the
-    rank is short (Octave: the minimum-norm solution). Its norms are
+    rank is short (Octave: the minimum-norm solution). The rank
+    (lib/_matlab_rank.py) counts the diagonal entries of R above
+    `max(m,n)*eps*abs(R(1,1))`, up to the first that isn't: Sagebrush's
+    rule, which gives the three tolerances printed on MathWorks' pages. Its norms are
     scaled, as LAPACK's are, so entries near 1e154 or 1e-308 neither
     overflow nor underflow. A NaN or Inf in A gives NaN throughout.
     Column norms within $10^{-12}$ relative of the largest count as tied,
@@ -734,11 +742,18 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
   `AutoScaleFactor` 0.9 by default; its scaling and Octave's both differ
   from Sagebrush's (`quiver([0 1], [0 1], [1 1], [1 -1])` leaves the x
   limits at [0 1.6] here).
-- **spy** draws a blue `.` marker of size 6 at each nonzero by default:
-  Sagebrush's choice, since MATLAB's documentation does not state the
-  default marker (Octave's is `*` for fewer than 1000 nonzeros and `.`
-  otherwise). Its limits, 0 to n + 1 and 0 to m + 1 with the rows downward,
-  are Octave's, and its label `nz = nnz(S)` is documented.
+- **spy** (lib/_matlab_spy.py) draws a `.` marker in the axes' first color
+  at each nonzero by default. The marker's size follows the space between
+  rows and columns, from 1 to 12 points. Both are Sagebrush's choice, since
+  the documentation states neither (Octave's marker is `*` for fewer than
+  1000 nonzeros and `.` otherwise). The limits are 0 to n + 1 and 0 to
+  m + 1, with the rows downward, and the label `nz = nnz(S)` is documented.
+  A line style in the LineSpec is refused, as there is no line to draw.
+- **subplot** (lib/_matlab_subplot.py) divides the default axes' area by
+  Sagebrush's own rule for the gaps: the documentation shows positions only
+  in pictures. Positions can differ from MATLAB's; set `Position` where
+  they matter. Tiled layouts with "loose" spacing use the
+  same rule.
 - **How arrays reach matplotlib:** they cross through `_m._mat`, in MATLAB
   orientation. This is the one place the reversed axes are turned back.
 - **Workarounds for the shim:**
@@ -958,7 +973,13 @@ since it compares against the committed outputs.
 - **`nthroot(-27, 3)`** is exactly -3 in MATLAB. Octave gives
   -3.0000000000000004.
 - **`mat2str` of a char array** works in MATLAB (`'it''s'`). Octave rejects
-  it.
+  it. Line breaks and other characters that a literal can't hold are
+  written with `char([...])`. With `'class'`, the class is always named,
+  `double(2.5)` too: the page shows only an integer class. Integers keep
+  all their digits. A precision that isn't a positive integer is refused.
+- **`interp1`** gives NaN for a NaN query point, also with a number for the
+  values outside the range, and a constant line's value at Inf. The
+  documentation settles neither.
 - **`mat2str(zeros(1,0))`** is `zeros(1,0)` in MATLAB and `[]` in Octave.
 - **`contains`**, `split`, `replace` and string arrays are not in Octave 11.
 - **`dec2bin(-1.5)`** rounds down, to -2's `11111110`, as its page says.
@@ -1028,6 +1049,8 @@ something plausible. Examples:
 - complex `'Endpoints'` values of `movmax`, `movmin` and `movmedian`;
 - `linsolve` options other than TRANSA, LT, UT and RECT, and UHESS, SYM or
   POSDEF for a matrix without that property;
+- `spy` with a line style; `rescale` with `InputMin` above `InputMax`, or to
+  an interval with an infinite end unless the data is constant;
 - `funm` of a defective matrix except by exp, cos, sin, cosh, sinh, log and
   sqrt;
 - `interp2`'s 'cubic' on a non-uniform grid, and 'makima' and 'pchip';

@@ -76,6 +76,11 @@
   "owner": "python",
   "reason": "_random.Random.setstate's words are CPython's C unsigned longs: its OverflowError, in CPython's words; refuses nothing beyond CPython"
  },
+ "src/runtime/modules.ts :: cutTo :: if (f > 2147483647n) raise(T.OverflowError, \"fd is greater than maximum\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own converter errors: a buffer size, an opener's or a caller's descriptor past a C int, not a Sagebrush limit"
+ },
  "src/runtime/modules.ts :: factorial :: if (n > LLONG_MAX) raise(T.OverflowError, `factorial() argument should not exceed ${LLONG_MAX}`); #0": {
   "class": "2+3",
   "owner": "python",
@@ -352,6 +357,11 @@
   "owner": "python",
   "reason": "os.urandom's size is CPython's Py_ssize_t argument: its OverflowError, in CPython's words; refuses nothing beyond CPython (a large size below that is admitHeap's MemoryError)"
  },
+ "src/runtime/modules.ts :: settleFd :: if (e?.unsupported) raise(T.NotImplementedError, String(e.message)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own converter errors: a buffer size, an opener's or a caller's descriptor past a C int, not a Sagebrush limit"
+ },
  "src/runtime/modules.ts :: str :: const ZONE_READ_MAX = (1 << 20) + 1; #0": {
   "class": "1",
   "owner": "runtime file I/O",
@@ -456,15 +466,5 @@
   "class": "1",
   "owner": "runtime file I/O",
   "row": "src-14"
- },
- "src/runtime/modules.ts :: cutTo :: if (f > 2147483647n) raise(T.OverflowError, \"fd is greater than maximum\"); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "CPython 3.14's own converter errors: a buffer size, an opener's or a caller's descriptor past a C int, not a Sagebrush limit"
- },
- "src/runtime/modules.ts :: settleFd :: if (e?.unsupported) raise(T.NotImplementedError, String(e.message)); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "CPython 3.14's own converter errors: a buffer size, an opener's or a caller's descriptor past a C int, not a Sagebrush limit"
  }
 }
