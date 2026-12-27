@@ -366,8 +366,10 @@ def _complex_scalar_order(op, x, y):
         for v in (x, y):
             if type(v) in (_builtins.float, _builtins.complex):
                 _fp_report("cast", over=_narrow_flags(asarray([v.real, v.imag]))[0])
-    # (the numbers' own values, whatever a subclass's __complex__ says)
-    a, b = (asarray(v).astype(dt).astype(complex128)[()] for v in (x, y))
+    # (the numbers' own values, whatever a subclass's __complex__ says; a Python number too small for single precision is
+    # not reported, as NumPy's scalar math doesn't, where an array's cast would be under np.errstate "raise")
+    with errstate(all="ignore"):
+        a, b = (asarray(v).astype(dt).astype(complex128)[()] for v in (x, y))
     f = _LOOP_CMP[op]
     return bool_(f(a.imag, b.imag) if a.real == b.real else f(a.real, b.real))
 
