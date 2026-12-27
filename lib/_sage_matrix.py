@@ -1701,14 +1701,20 @@ def _sr_operand(o):
 
 def _qq_scalar(x, *operands):
     """x, in QQ when it is rational and either vector is over QQ; in SR
-    when either is over SR."""
+    when either is over SR.
+
+    TESTS::
+
+        sage: v = vector([1, 2]); (v*v)/2, v.dot_product(v)/2  # (a float in CPython)
+        (5/2, 5/2)
+    """
     if any(_sr_operand(o) for o in operands):
         return _symbolic_entry(x)
     if type(x).__name__ == "Series":
         x = _in_one_series_ring([[x]], *operands)[0][0]
     if (isinstance(x, int) or type(x).__name__ == "Rational") and any(_qq_operand(o) for o in operands if isinstance(o, Vector)):
         return _sa().QQ(x)
-    return x
+    return _zz_entry(x)
 
 
 # (a power's entries and all of them together, in bits: HARD-CA8-1)
