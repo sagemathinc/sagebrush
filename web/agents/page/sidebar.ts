@@ -321,8 +321,9 @@ export function renderSidebar() {
       const inside = !closed ? [] : s.key === "browser" ? all.map((t) => ({ waiting: asksHere(t), running: isRunning(t) })) : pid ? groups.find((g) => g.id === pid)!.its.map((x) => x.on ?? { waiting: asksHere(x.t), running: isRunning(x.t) }) : hosts.find((h) => h.id === id)!.chats.filter((c) => !listedIn(c.tags));
       const asks = inside.filter((c) => c.waiting).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks", textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, busy = inside.some((c) => c.running) ? Object.assign(document.createElement("span"), { className: "dot", title: "working" }) : null;
       const more = pid ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: "About, rename or remove this project" }) : null;
+      // (a heading without one keeps its room, so that the counts are under one another)
       if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => projectMenu(pid, more, !s.count); }
-      head.append(caret, name, ...(asked ? [asked] : []), ...(busy ? [busy] : []), ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), ...(more ? [more] : []), add);
+      head.append(caret, name, ...(asked ? [asked] : []), ...(busy ? [busy] : []), ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), ...(more ? [more] : groups.length ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section");
@@ -415,10 +416,15 @@ export function renderSidebar() {
       tip();
       a.onpointerenter = a.onfocus = tip;
     }
+    // (beside the name: at the row's end it would push what's there)
+    if (t.pinned) { const pin = Object.assign(document.createElement("span"), { className: "tpin", title: "Pinned" }); pin.setAttribute("role", "img"); pin.setAttribute("aria-label", "Pinned"); pin.append(icon("pin")); a.append(pin); }
     if (place) a.append(Object.assign(document.createElement("small"), { className: "tplace", textContent: place }));
     // (before its name: a long one would push it out of sight)
     if (on ? on.waiting : asksHere(t)) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
-    if (on ? on.running : isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
+    // (the dot has its room also when it isn't there: what's before it stays where it is, one row under the other)
+    const end = Object.assign(document.createElement("span"), { className: "tend" });
+    if (on ? on.running : isRunning(t)) end.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
+    a.append(end);
     a.onclick = () => {
       if (on) { hostAgents!.open(t.id); return; }
       void showChat(t.id);
@@ -432,7 +438,6 @@ export function renderSidebar() {
       a.addEventListener("keydown", (e) => { if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); threadMenu(t, more, a, undefined, !!on); } });
       longPress(wrap, (x, y) => threadMenu(t, more, a, { x, y }, !!on));
     }
-    if (t.pinned) { const pin = Object.assign(document.createElement("span"), { className: "tpin", title: "Pinned" }); pin.setAttribute("role", "img"); pin.setAttribute("aria-label", "Pinned"); pin.append(icon("pin")); wrap.append(pin); }
     wrap.prepend(a);
     wrap.append(more);
     list.append(wrap);

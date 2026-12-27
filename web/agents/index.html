@@ -73,7 +73,7 @@
   body.ui-next #threads .trow:focus-within .thread-more { visibility: inherit; }
   @media (hover: none), (pointer: coarse) { body.ui-next #threads .trow .thread-more, body.ui-next #threads .thost .thread-more { visibility: inherit; } }
   #threads .trow .thread-more:hover { background: light-dark(#e2ded2, #303431); color: var(--ink); }
-  #threads .tpin { font-size: 11px; opacity: .6; }
+  #threads .tpin { flex: none; font-size: 11px; opacity: .6; }
   #threads .tgroup { font-size: 12px; color: var(--muted); padding: 8px 9px 2px; }
   /* (the next UI: a section for each paired host, and this browser's own; page/sidebar.ts) */
   #threads .thost { display: flex; align-items: center; padding: 8px 4px 3px 5px; font-size: 13px; }
@@ -114,11 +114,12 @@
   #threads .thost button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
   #threads .tnone { font-size: 13px; color: var(--muted); padding: 2px 9px 6px 22px; }
   /* (projects: a closed one says what's inside, and a chat of one of several places where it is, quietly) */
-  #threads .thost .thread-more { flex: none; visibility: hidden; border: 0; background: none; cursor: pointer; padding: 3px 7px; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 18px; }
+  #threads .tmore-room { flex: none; width: 29px; }
+  #threads .thost .thread-more { flex: none; box-sizing: border-box; width: 29px; visibility: hidden; border: 0; background: none; cursor: pointer; padding: 3px 0; text-align: center; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 18px; }
   #threads .thost:hover .thread-more, #threads .thost:focus-within .thread-more { visibility: inherit; }
   #threads .thost .tasks { flex: none; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; margin-left: 4px; }
   #threads .thost > .dot { flex: none; margin: 0 6px; }
-  #threads .tplace { flex: none; margin-left: auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
+  #threads .tplace { flex: none; margin-left: auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
   #in-project { border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 4px 8px; border-radius: 8px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #in-project:hover { background: light-dark(rgba(0, 0, 0, .06), rgba(255,255,255,.081)); color: var(--ink); } #in-project[hidden] { display: none; }
   @media (max-width: 700px) { #in-project { display: none; } }
   dialog.project-dlg .hcs-row { grid-template-columns: 105px 1fr; } dialog.project-dlg .hcs-row[hidden] { display: none; } dialog.project-dlg p { margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-says { min-height: 2.9em; color: var(--muted); } dialog.project-dlg .pj-no { color: light-dark(#b3261e, #f08779); } dialog.project-dlg .pj-no:empty { display: none; }
@@ -249,7 +250,8 @@
   .clq-tick { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; } .clq-tick small { display: block; font-size: 12px; } .clq-tick small, .clq .clq-facts, .clq dd { white-space: pre-wrap; } .clq-note:not(:empty) { color: var(--bad); font-size: 13px; }
   .clq summary { cursor: pointer; width: max-content; } .clq dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 6px 0; font-size: 13px; } .clq dd { margin: 0; }
   .clq-row button:disabled { opacity: .5; } .clq-row { display: flex; gap: 8px; justify-content: flex-end; } .clq-row button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 14px; cursor: pointer; } .clq-row button.primary { background: var(--accent2); border-color: var(--accent2); color: light-dark(#fff, #10140f); }
-  .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: auto; flex: none; animation: pulse 1.2s infinite; }
+  .thread .tend { display: flex; flex: none; width: 7px; margin-left: auto; } .thread .tplace + .tend { margin-left: 0; }
+  .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; animation: pulse 1.2s infinite; }
   nav.side .foot { font-size: 12px; color: var(--muted); padding: 6px; }
   nav.side .sbver { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding-top: 0; user-select: all; }
   /* (the files, one big button at the foot of the chat list: a person who came here from an agent's link finds them
@@ -1303,6 +1305,7 @@
   @media (pointer: coarse) and (min-height: 600px) {
     body.ui-next nav.side button, body.ui-next nav.side .side-sec .sec-hrow .sec-h { min-height: 36px; min-width: 36px; box-sizing: border-box; }
     body.ui-next #threads .thost { padding-left: 0; }
+    body.ui-next #threads .thost > :is(.thread-more, .tmore-room) { width: 36px; }
     body.ui-next nav.side .ft-row { min-height: 36px; }
     body.ui-next nav.side .ft-place .ft-act:not(.ft-plus, .ft-more) { display: none; } /* (New folder and Upload: in the + menu) */
   }
