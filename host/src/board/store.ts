@@ -543,6 +543,22 @@ export function openBoard(o: BoardOptions) {
     for (const id of Object.keys(n.p)) { const x = n.p[id] !== had[id] ? o.person?.get(id) : undefined; if (x) told1(x.thread); }
   }
 
+  /** The person's posts that go into the turn that runs, with the host's word of one of them (chats.ts wakeInto): those due,
+   *  whole, or "". `had`: its agent has them. Till then it may have them, and is told so if it's given them again. */
+  function intoTurn(chat: string, scopes: Set<string>, handle?: string): { text: string; had: () => void } {
+    const was = { ...(given.get(chat) ?? told[chat])?.p }, p = { ...was }, text = instructions(chat, p, { scopes, handle, conversation: chat });
+    const first = Object.keys(p).filter((id) => told[chat]?.p[id] === undefined);
+    if (first.length) { const t = told[chat] ?? { n: -1, p: {} }; told[chat] = { ...t, p: { ...t.p, ...Object.fromEntries(first.map((id) => [id, 0])) } }; keepTold(); }
+    return { text, had: () => {
+      const now1 = Object.keys(p).filter((id) => p[id] !== was[id]), over = Object.keys(was).filter((id) => p[id] === undefined);
+      if (!now1.length && !over.length) return;
+      // (also what the turn that runs was begun with, where that isn't noted yet)
+      for (const x of [given.get(chat), told[chat]]) if (x) { for (const id of now1) x.p[id] = p[id]; for (const id of over) delete x.p[id]; }
+      keepTold();
+      for (const id of now1) { const x = o.person?.get(id); if (x) told1(x.thread); }
+    } };
+  }
+
   /** What a conversation was given may be gone from its context, or only summed up there: the person's posts that hold are
    *  given again, and what no longer holds is still said. `left`: the context that's left, where the host has it. */
   function compacted(chat: string, left?: string) {
@@ -700,5 +716,5 @@ export function openBoard(o: BoardOptions) {
 
   /** What reads or writes posts here, once a key learned since is masked in them. */
   const fresh = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { learn(); return f(...a); };
-  return { adopt, post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, called, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); }, /** something the person sees of a thread changed that isn't in it */ touched: told1 };
+  return { adopt, post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), intoTurn: fresh(intoTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, called, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); }, /** something the person sees of a thread changed that isn't in it */ touched: told1 };
 }

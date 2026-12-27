@@ -46,7 +46,7 @@
 // Notification to every paired client: board.changed {thread} (a thread's id).
 import { ERR } from "../protocol.ts";
 import type { Device, PersonPost } from "../board/person.ts";
-import { ASKS_NOTHING, namesIn } from "../board/words.ts";
+import { ASKS_NOTHING, BOARD_WAKE, namesIn } from "../board/words.ts";
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../board/kept.ts";
 import type { Memory } from "../memory/store.ts";
 import { type Board, isPerson, line, nameOf, PAGE_ONLY, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
@@ -100,7 +100,7 @@ export type BoardWith = {
 
 export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
   const { paired } = w;
-  const wakeKey = (x: PersonPost, chat: string) => `board-${x.id}-v${x.version}-${chat}`;
+  const wakeKey = (x: PersonPost, chat: string) => `${BOARD_WAKE}${x.id}-v${x.version}-${chat}`;
   /** Wake each conversation a post is for that wasn't given it as it is: how many wakes are on their way now, and how many
    *  had it, or were woken with it, before. `pressed`: the person looked at a post there is and woke them for it. */
   function wakeFor(x: PersonPost, pressed = false, only?: readonly string[]): { wakes: number; had: number } {

@@ -13,6 +13,7 @@ import { agentFolders } from "../src/agents/folder.ts";
 import { Chats } from "../src/chats/chats.ts";
 import { startHost } from "../src/main.ts";
 import { openMessages } from "../src/messages/messages.ts";
+import { BOARD_WAKE } from "../src/board/words.ts";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done, part } = check("told-at-once");
@@ -204,17 +205,17 @@ await part("the host killed around it", async () => {
 });
 
 await part("an open model, on the assembled host", async () => {
-  const seen = [];
+  const seen = []; let again = 0;
   const sse = (delta, finish = null) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
   const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
     if (req.method === "GET") return Response.json({ data: {} });
     seen.push(await req.json());
-    const first = seen.length === 1;
+    const first = seen.length === 1 || seen.length === again;
     if (first) await nap(800);
     return new Response((first ? sse({ role: "assistant", tool_calls: [{ index: 0, id: "t1", type: "function", function: { name: "ls", arguments: '{"path":"."}' } }] }) + sse({}, "tool_calls") : sse({ role: "assistant", content: "done" }) + sse({}, "stop")) + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
   } });
   const w = join(home, "owork"); mkdirSync(w);
-  const H = startHost({ dir: join(home, "ostate"), name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: `http://127.0.0.1:${server.port}/api/v1` }, log: () => {} });
+  const H = startHost({ dir: join(home, "ostate"), name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: `http://127.0.0.1:${server.port}/api/v1` }, watches: { every: { batch: 50 } }, log: () => {} });
   try {
     const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "D", key: "sk-or-v1-0123456789abcdef0123456789abcdef" });
     const id = H.chats.create("open", "o").id, a = H.chats.create("claude", "a").id; H.chats.set(id, { model: model.id });
@@ -228,6 +229,14 @@ await part("an open model, on the assembled host", async () => {
     ok(/Delivered/.test(said.text) && !JSON.stringify(seen[0].messages).includes("from alpha") && /> from alpha/.test(text), "an open model: with its next request, in the same turn", { said, text });
     ok(/^This came while you work, and isn't the person's words: \[A message from @alpha/.test(text) && !/person adds/.test(text), "…said not to be the person's words", text);
     ok(evs.filter((e) => e.params.event?.type === "turn_started").length === 1 && evs.some((e) => e.method === "chat.receipt" && e.params.id === mine?.id && e.params.state === "read"), "…read, and no other turn begins");
+    // (the person's post on the message board: it says itself whose words it is)
+    const n = seen.length; again = n + 1;
+    H.chats.send(id, { id: "m2", text: "look again" }); await until(() => seen.length === n + 1 && H.chats.takesWake(id));
+    const p = H.board.personPost({ title: "Now", text: "Use the quagga branch.", to: ["kay"] }, { device: "phone-key" });
+    H.watches.wakeSaved(id, `[the message board] The person posted ${p.post?.id}: do what it asks.`, `${BOARD_WAKE}${p.post?.id}`, undefined, true);
+    await until(() => !H.chats.isRunning(id), 20_000);
+    const l2 = seen[n + 1]?.messages.at(-1), t2 = typeof l2?.content === "string" ? l2.content : (l2?.content ?? []).map((x) => x.text).join("");
+    ok(/^\[From this host \(Sagebrush\)[^]*The person posted[^]*From the person, on the message board[^]*> Use the quagga branch\./.test(t2) && !/isn't the person's words/.test(t2), "the person's post on the message board: in the turn it runs too, and not said to be somebody else's words", t2);
   } finally { H.stop(); server.stop(true); }
 });
 done();

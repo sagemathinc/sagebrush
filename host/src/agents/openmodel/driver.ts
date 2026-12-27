@@ -117,7 +117,7 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
 
 /** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
 /** a message sent into a running turn; read: told once the model has it (turn.ts) */
-type Steer = { text: string; read?: () => void; /** the person's words */ person: boolean };
+type Steer = { text: string; read?: () => void; /** the person's words; null: they say themselves whose they are */ person: boolean | null };
 type TurnState = { ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
 /** How much of a message's text is held back while it streams: a key split across two pieces is still scrubbed whole. */
 const HOLD = 256;
@@ -218,7 +218,7 @@ export class OpenModelDriver {
       get ended() { return t.ended; },
       limited: false,
       canSteer: () => !(t.ended || !began),
-      steer: (text: string, read?: () => void, person = true) => { if (t.ended || !began) return false; steers.push({ text, read, person }); return true; },
+      steer: (text: string, read?: () => void, person: boolean | null = true) => { if (t.ended || !began) return false; steers.push({ text, read, person }); return true; },
       interrupt: () => { if (t.ended) return; ac.abort(); t.end("interrupted"); },
       done,
     };
@@ -228,7 +228,7 @@ export class OpenModelDriver {
     // (steers taken into the next request: the model has them once it answers that one. The person's words that begin it are as
     //  any message of theirs, but beside another agent's they say whose they are)
     let went: Steer[] = [];
-    const take = (between = true) => { const l = steers.splice(0); went.push(...l); this.taken.get(chat)?.push(...l.map((x) => ({ said: x.text }))); const marked = between || l.some((x) => !x.person); return l.map((x) => (!x.person ? TOLD_PREFIX : marked ? STEER_PREFIX : "") + x.text); };
+    const take = (between = true) => { const l = steers.splice(0); went.push(...l); this.taken.get(chat)?.push(...l.map((x) => ({ said: x.text }))); const marked = between || l.some((x) => !x.person); return l.map((x) => (x.person === null ? "" : !x.person ? TOLD_PREFIX : marked ? STEER_PREFIX : "") + x.text); };
     const heard = () => { if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
     const m = modelId ? this.o.models.get(modelId) : null;
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");

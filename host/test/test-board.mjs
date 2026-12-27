@@ -4,7 +4,7 @@
 //   bun host/test/test-board.mjs
 // ci: checks.1 order=61 runner=bun
 import "../../web/own-home.mjs";
-import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLAIM_MS, openBoard, PER_HOUR, POSTS_MAX, QUIET_DAYS, quoted, TEXT_MAX } from "../src/board/store.ts";
 import { OpenModelDriver } from "../src/agents/openmodel/driver.ts";
@@ -303,6 +303,17 @@ const macKey = new Uint8Array(32).fill(7);
   { const d5 = join(home, "board5"); mkdirSync(d5); const s5 = () => openBoard({ dir: d5, macKey, person: openPerson({ dir: d5, seqFile: join(home, "seq5.json"), macKey, host: "h", now: () => t }), now: () => t }), y = s5(); y.personPost({ title: "The first", text: "Hello all." }, P);
     const g5 = y.forTurn("n".repeat(16), host), g6 = s5().forTurn("m".repeat(16), host);
     ok([g5, g6].every((x) => part(x).includes("Hello all.") && !x.includes("may have had")), "a new board's first instruction: nobody is said to have had it, also after a restart", [g5, g6]); }
+  // (into the turn that runs)
+  { const d8 = join(home, "board8"); mkdirSync(d8); const s8 = () => openBoard({ dir: d8, macKey, person: openPerson({ dir: d8, seqFile: join(home, "seq8.json"), macKey, host: "h", now: () => t }), now: () => t }), c = "k".repeat(16), y = s8(), has = (x) => y.gaveTo(x).includes(c);
+    const old = y.personPost({ title: "Old", text: "Use the old one." }, P); y.forTurn(c, host); y.startedTurn(c, true);
+    y.personWithdraw(old.post.id, P); const q = y.personPost({ title: "Now", text: "Use the new one." }, P), g = y.intoTurn(c, host), killed = s8().forTurn(c, host), before = has(y.person.get(q.post.id));
+    ok(part(g.text).includes("  > Use the new one.") && /no longer hold for you:[^]*the person withdrew it/.test(g.text) && !g.text.includes("may have had"), "the person's posts into a turn that runs: whole, and what no longer holds", g.text);
+    ok(!before && part(killed).includes("(you may have had this before: don't do again what you've done):\n  > Use the new one."), "…the host killed before its agent is known to have it: given again, saying so", killed);
+    g.had(); const after = s8().forTurn(c, host);
+    ok(has(y.person.get(q.post.id)) && !after.includes("the new one") && !after.includes("no longer hold") && y.intoTurn(c, host).text === "", "…known to have it: not again, also after a restart", after);
+    // (the turn's own start, not yet noted as begun, doesn't take that back)
+    y.forTurn(c, host); const q2 = y.personPost({ title: "More", text: "And the third." }, P), g2 = y.intoTurn(c, host); g2.had(); y.startedTurn(c, true);
+    ok(part(g2.text).includes("And the third.") && !y.forTurn(c, host).includes("And the third."), "…nor when that turn is only beginning", g2.text); }
   // (given to one as a member of a group, then changed for others: its new words aren't that one's)
   { const d7 = join(home, "board7"); mkdirSync(d7); const s7 = () => openBoard({ dir: d7, macKey, person: openPerson({ dir: d7, seqFile: join(home, "seq7.json"), macKey, host: "h", now: () => t }), now: () => t }), c = "q".repeat(16), y = s7(), q = y.personPost({ title: "Tables", text: "Read table one.", scope: "group:docs" }, P);
     const had = y.forTurn(c, docs, "docs"); y.startedTurn(c, true);
@@ -482,9 +493,10 @@ const macKey = new Uint8Array(32).fill(7);
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 chmodSync(join(STUBS, "gh"), 0o755);
 process.env.STUB_LOG = join(home, "stub.log");
+const REQS = process.env.STUB_REQUESTS = join(home, "given.jsonl"), given = () => (existsSync(REQS) ? readFileSync(REQS, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).text) : []);
 process.env.PATH = `${STUBS}:${process.env.PATH}`;
 mkdirSync(join(home, "work"), { recursive: true });
-const H = startHost({ dir: join(home, "state"), name: "lite", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+const H = startHost({ dir: join(home, "state"), name: "lite", work: join(home, "work"), port: 0, watches: { every: { batch: 1000 } }, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
 try {
   const p = H.pairingLink();
   const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
@@ -587,6 +599,16 @@ try {
     await until(async () => (await seen()) === 2, 25_000); await client.call("board.withdraw", { post: q2.post.id }); }
   await client.call("board.edit", { post: w1.post.id, to: ["lite-docs"], text: "Release after all." });
   ok((await client.call("board.wake", { post: w1.post.id })).result?.wakes === 1 && await until(() => /woke you for it on purpose: do what it asks now\. What asks for nothing[^]*CHANGED: this replaces[^]*  > Release after all/.test(said(a)), 25_000) && !/Release after all/.test(said(b)), "changed since, for one agent: that one is woken with it, and told that the person chose to");
+  // (while an agent works: into the turn it runs, the post with it)
+  { const evs = () => H.chats.get(a).after(0, 1e9), of = (id) => evs().filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state).join(), begun = () => evs().filter((e) => e.params.event?.type === "turn_started").length;
+    await until(() => !H.chats.isRunning(a), 25_000); await client.call("chat.send", { conversation: a, id: "m-own-turn-000002", text: "slower work" }); await until(() => H.chats.takesWake(a), 25_000);
+    const k = begun(), g0 = given().length, x = (await client.call("board.post", { thread: w1.thread.id, text: "Use the quagga branch.", to: ["lite-docs"], wake: true })).result;
+    const mine = await until(() => evs().find((e) => e.method === "chat.message" && e.params.steer && e.params.text.includes(x.post.id))?.params, 25_000); await until(() => !H.chats.isRunning(a), 25_000); await new Promise((r) => setTimeout(r, 1000)); await until(() => !H.chats.isRunning(a), 25_000);
+    const got = given().slice(g0).filter((t) => t.includes("quagga")), s = (await client.call("board.thread", { thread: x.thread.id })).result.posts[0].seen;
+    ok(begun() === k && of(mine?.id) === "dispatching,delivered,read" && got.length === 1 && /It came while you work\.\]\n\[the message board\] The person posted[^]*From the person, on the message board[^]*  > Use the quagga branch\./.test(got[0]) && !/isn't the person's words/.test(got[0]), "the person's post while its agent works: in the turn it runs, at once and whole", [begun() - k, of(mine?.id), got]);
+    ok(s.n === 1, "…and the page is told that it has it", s);
+    await client.call("chat.send", { conversation: a, id: "m-own-turn-000003", text: "echo hello" }); await until(() => begun() > k && !H.chats.isRunning(a), 25_000);
+    ok(given().filter((t) => t.includes("quagga")).length === 1, "…nor does the next turn give it again", given().slice(-1)); await client.call("board.withdraw", { post: x.post.id }); }
   await client.call("board.withdraw", { post: w1.post.id });
   ok(/no longer holds/.test((await client.call("board.wake", { post: w1.post.id })).error?.message ?? "") && (await client.call("board.wake", { post: "p0000000000" })).error?.code === -32602, "one that no longer holds, or there isn't: refused");
 

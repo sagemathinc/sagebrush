@@ -425,6 +425,13 @@ export function startHost(o: HostOptions) {
       onList: tellList,
       onNamed: (id) => { try { messages?.named(id); } catch (e) { log(`[messages] ${id} has no name for messages yet: ${(e as Error).message}`); } },
       augment, standing: (meta) => (meta.agent === "codex" ? standingNotes(notesFor(meta.id)) : ""),
+      // (as with a turn's first message, above: none for an open model that isn't given what the board has)
+      posts: (meta) => {
+        const m = meta.agent === "open" ? models.get(meta.model ?? "") : null;
+        if (meta.agent === "open" && !(m && openReach(m).allow.has("memory"))) return null;
+        const x = board.intoTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id));
+        return { text: naming.told(x.text), had: x.had };
+      },
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); standing.started(meta.id, ok); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); coordination.started(meta.id, ok); },
       onClear: (chat, by) => {
@@ -506,7 +513,7 @@ export function startHost(o: HostOptions) {
         return { agents: it.map((m) => m.id), wakes: it.filter((m) => x.to.length || m.updated > Date.now() - 7 * 86_400_000).map((m) => m.id) };
       },
       woken: (chat, key) => !!watches?.hasWake(chat, key),
-      wake: (chat, text, key) => { const had = !!watches?.hasWake(chat, key); return !!watches?.wakeSaved(chat, text, key) && (had ? "had" : "sent"); },
+      wake: (chat, text, key) => { const had = !!watches?.hasWake(chat, key); return !!watches?.wakeSaved(chat, text, key, undefined, true) && (had ? "had" : "sent"); },
     });
     board.onChange((thread) => transport?.notify("board.changed", { thread }));
     xchat = openXchat({ dir: join(o.dir, "xchat"), chats, index: () => (chatIndex?.ready ? chatIndex : null), handleOf: (c) => msgs.handleOf(c), known: knownSecrets, log });
@@ -536,7 +543,7 @@ export function startHost(o: HostOptions) {
     };
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath });
-    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh, notices) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}), ...(notices ? { notices } : {}) }), takes: (chat) => ch.takesWake(chat), into: (chat, id, text, notices) => ch.wakeInto(chat, { id, text, ...(notices ? { notices } : {}) }), waits: (chat) => (ch.paused ? "restart" : ch.isRunning(chat) || ch.goesOnAt(chat) ? "turn" : ch.isStuck(chat) ? "refused" : null), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: sourcesChanged });
+    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh, notices) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}), ...(notices ? { notices } : {}) }), takes: (chat) => ch.takesWake(chat), into: (chat, id, text, what) => ch.wakeInto(chat, { id, text, ...what }), waits: (chat) => (ch.paused ? "restart" : ch.isRunning(chat) || ch.goesOnAt(chat) ? "turn" : ch.isStuck(chat) ? "refused" : null), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: sourcesChanged });
     registerWatchTools(tools, watches);
     // (what an agent starts that goes on after its turn: only where its agent runs commands without asking, in its folder)
     const js = (jobs = openJobs({
@@ -581,7 +588,7 @@ export function startHost(o: HostOptions) {
             const r = openReach(om);
             return { folder: r.cwd, open: { base: om.base, model: om.model, strict: r.strict, tools: [...r.allow].sort(), web: om.web !== false, collection: om.allowCollection === true, zdr: om.zdr === true } };
           },
-          tell: (chat, line, key) => ws.wakeSaved(chat, naming.told(line), key),
+          tell: (chat, line, key) => ws.wakeSaved(chat, naming.told(line), key, undefined, true),
           changed: () => transport?.notify("clone.changed", {}),
         });
         registerCloneTools(inProjects(tools, naming), clones);

@@ -111,7 +111,7 @@ await part("how other agents' turns ended", async () => {
   let t = Date.parse("2026-12-27T00:00:00Z"), runs = true; const got = [], fate = new Map();
   const w = openWatches({ dir: join(home, "we"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, every,
     deliver: (chat, id, text, fresh, notices) => { if (runs) return "busy"; got.push({ how: "turn", id, text, notices }); fate.set(id, true); return true; },
-    takes: () => runs, into: (chat, id, text, notices) => { got.push({ how: "into", id, text, notices }); fate.set(id, null); return true; }, had: (chat, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
+    takes: () => runs, into: (chat, id, text, what) => { got.push({ how: "into", id, text, ...what }); fate.set(id, null); return true; }, had: (chat, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
   const tick = async () => { w.tick(); await nap(50); w.tick(); }, end = (n) => w.wakeSaved("c1", `[turn ended] @a${n}: stopped`, `${ENDS}${n}`);
   w.wakeSaved("c1", "a prompt's words", "s1"); end(1); await tick();
   ok(got.length === 1 && got[0].how === "into" && got[0].notices === true && got[0].text === `${ENDS_HEAD}\n[turn ended] @a1: stopped`, "into its running turn, past a prompt that waits for a turn of its own, and known as only that", got);
