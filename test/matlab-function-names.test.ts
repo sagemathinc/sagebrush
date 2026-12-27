@@ -63,6 +63,16 @@ test("a name given to a function called by its handle is looked up in the file t
   assert.deepEqual(r, { out: ["0 0.9093", "0 0.9093", "0.9093 0.9093 -2.0000 -2.0000", "1 0", "function_handle", "arrayfun", "0.9093 -2.0000 1.0000", "5 5 5", "-2 -2 2", "5 -1 2"], err: [note("min"), note("sum")] });
 });
 
+test("such a handle keeps the file's names when the function's library is loaded by its first call", () => {
+  // (limits4 on #25897: the second call took the main program's cos)
+  const two = (call: string) => `for k = 1:2, y = ${call}; fprintf(' %.4f', y(end)); end, fprintf('\\n')`;
+  const ext = ["function ext()", "a = @spfun; b = @fzero; c = @fminbnd; d = @bsxfun; e = @ode45; f = @ode15s; g = @integral;", two("full(a('cos', sparse([0 2])))"),
+    two("b('cos', [1 2])"), two("c('cos', 3, 4)"), two("d('plus', 1, 2)"), two("deval(e('cosh', [0 1], 0), 1)"), two("deval(f('cosh', [0 1], 0), 1)"), two("g('cos', 0, 1)"), "end",
+    "function r = cosh(t, y)", "r = 2;", "end"].join("\n");
+  assert.deepEqual(run(["ext()", "function r = cos(x)", "r = x - 1.2;", "end", "function r = plus(a, b)", "r = 1000;", "end", "function r = cosh(t, y)", "r = 7;", "end"], { "ext.m": ext }),
+    { out: ["-0.4161 -0.4161", "1.5708 1.5708", "3.1416 3.1416", "3.0000 3.0000", "2.0000 2.0000", "2.0000 2.0000", "0.8415 0.8415"], err: [] });
+});
+
 test("feval of a nested function's name that is another's too calls the other, and says so", () => {
   const outer = ["function outer()", "x = [5 6]; disp([sum(x) feval(@sum, x) feval('sum', x) inner() feval('max', x)])",
     "  function r = sum(x)", "  r = 42;", "  end", "  function r = inner()", "  n = 'sum'; r = feval(n, [1 2]);", "  end", "end"];

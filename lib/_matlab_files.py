@@ -22,7 +22,7 @@ TAKES_NAME = frozenset(("feval str2func nargin nargout arrayfun structfun spfun 
 def in_file(b, scope):
     """b, a built-in that a handle made in a path file names. One that takes a function's name as text looks it up as the
     file does (_m.paren_n), wherever the handle is called; scope: _m.handle's arguments there"""
-    if b.name not in TAKES_NAME or _m._B.get(b.name) is not b:
+    if b.name not in TAKES_NAME:
         return b
     frame = _sys._getframe(1)
     while frame is not None and frame.f_globals is _m.__dict__:
@@ -31,7 +31,8 @@ def in_file(b, scope):
     if "_mpath" not in ns:
         return b
     names = tuple(k[3:] if k.startswith("_k_") else k for k, v in ns.items() if type(v) is _m.Function)
-    return _m.Builtin(lambda nargout, *a: _m.paren_n(list(a), b, nargout, scope + (names,), ns), b.name, (0, None))
+    # (looked up at each call: another one takes b's place when its library is loaded)
+    return _m.Builtin(lambda nargout, *a: _m.paren_n(list(a), _m._B.get(b.name, b), nargout, scope + (names,), ns), b.name, (0, None))
 
 
 def _dirs():
