@@ -374,6 +374,24 @@ def test_deadline():
     assert side and all(t <= 10.0 for t in side), link.timeouts
 
 
+def test_source_limit():
+    """Comments work in every document the editor opens (4 MiB); a longer one is refused before anything is written."""
+    def doc(n):
+        link = Link()
+        link.put(P, TEX)
+        t = ok(link, "latex_comments_add", {"path": P, "quote": "Let $n$", "text": "x"})["id"]
+        link.put(P, TEX + "%" * (n - len(TEX)))
+        return link, t
+    link, t = doc(3 << 20)
+    assert ok(link, "latex_comments_list", {"path": P})["threads"][0]["status"] == "moved"
+    assert len(ok(link, "latex_comments_reply", {"path": P, "thread": t, "text": "y"})["messages"]) == 2
+    link, t = doc((4 << 20) + 1)
+    was = link.files[S]
+    for name, args in (("reply", {"text": "y"}), ("resolve", {}), ("reattach", {"quote": "Let $n$"}), ("add", {"quote": "Let $n$", "text": "z"})):
+        refused(link, "latex_comments_" + name, dict({"path": P}, **({} if name == "add" else {"thread": t}), **args), "limit")
+        assert link.files[S] == was, name
+
+
 def test_json():
     """The file's JSON as JavaScript's: NaN and Infinity refused; 1.0 an integer; numbers written as
     JSON.stringify writes them (the literal vectors cover the bytes)."""
@@ -391,5 +409,6 @@ if __name__ == "__main__":
     test_add_and_conflicts()
     test_arguments()
     test_deadline()
+    test_source_limit()
     test_json()
     print("ok: LaTeX comments in Python (%d conformance vectors, the tools and the agent's workflow)" % n)

@@ -122,8 +122,6 @@ export function installJournals(m) { journals = m.install(); }
 // (the names a document prints, redefined or in babel's languages, engine/docnames.mjs, the same way: until then English)
 export let docNames = null;
 export function installDocNames(m) { const x = m.install({ meaning, mkChar, CAT, catOf, depthOf }); docNames = x.renderer; setDocNames(x.machine); }
-// (hyperref's names for \autoref, by counter; a theorem's only where its counter is named "theorem" (#18813))
-const AUTO = { part: "Part", chapter: "chapter", section: "section", subsection: "subsection", subsubsection: "subsubsection", paragraph: "paragraph", subparagraph: "subparagraph", equation: "Equation", figure: "Figure", table: "Table", item: "item", footnote: "footnote", appendix: "Appendix", theorem: "Theorem" };
 // natbib's citations (engine/natbib.mjs) are a chunk too, installed by the host (installNatbib): until then a document
 // that loads natbib is cited as LaTeX's own \cite would and the render says it needs it (needNatbib)
 let natbib = false;
@@ -136,7 +134,7 @@ export function installTables(m) { m.install(Renderer.prototype, { esc, Flow, CA
 // reference is empty, a note numbered, and the render
 // says it needs them (needRefNames)
 let refNames = false;
-export function installRefNames(m) { m.install(Renderer.prototype, { esc, unesc }); refNames = true; }
+export function installRefNames(m) { m.install(Renderer.prototype, { esc, unesc, names: () => docNames }); refNames = true; }
 // how a code item (\sage, \py, \magma and their environments) is shown (engine/sageshow.mjs) is a chunk too, for a document
 // that has one: until then an item is nothing and the render says it needs it (needSageShow)
 const none = () => "";
@@ -631,6 +629,9 @@ class Renderer {
   // (natbib's \citetalias{k}: each key's alias, a group after it, typeset; the last one's index)
   aliases(nodes, i, ctx) { const n = nodes[i]; n.html = []; while (n.html.length < n.as && nodes[i + 1]?.t === "g") { const k = ++i; n.html.push(n.al ? ["", []] : this.captured(() => this.inline(nodes[k].kids, ctx))); } return i; }
   label(key) { if (this.inShort || this.target.none) return; if (!this.labels.has(key)) { this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); this.labelKeys.push(key); } }
+  // (a title made: the label name from here on, and of the labels in it, from the `had`th on, made before it was whole;
+  //  its last period dropped, as nameref does)
+  titled(h, had) { this.labelName = noHt(h).replace(/\.\s*$/, ""); for (const k of this.labelKeys.slice(had)) Object.assign(this.labels.get(k) ?? {}, { name: this.labelName }); }
   refPh(n) { n.names = this.nm; this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
   journal(name, flow, st) {
     const f = JOURNAL_NAMES.has(name) && journalFamily(this.cls);
@@ -937,11 +938,6 @@ class Renderer {
   group(nodes, ctx, flow) { const ts = this.tikzStyles, tb = this.tikzBytes, fk = this.floatKind; this.walk(nodes, ctx, flow); this.tikzStyles = ts; this.tikzBytes = tb; this.floatKind = fk; }
   // (a name as it prints with the node n, HTML, `en` in English; with what follows it, unless it is empty)
   name(n, k, en, after = "") { const x = n.nms?.[k + "name"], h = x ? this.inline(x, { st: {} }) : en; return h && h + after; }
-  autoText(L, num, r) {
-    const k = L.auto ?? this.thms[L.kind]?.shared ?? L.kind, d = AUTO[k];
-    if (this.cls === "beamer") return num;
-    return docNames ? docNames.auto(this, k, num, r.names ?? this.nm, r.key) : d ? d + " " + num : num;
-  }
   loaded(kind, name) { return this.loads.has(kind + ":" + name); }
   // (each environment ended by another's \end, or by \end{document}, in the body: said where the \end is, with its
   //  \begin's line, the "bpos" marker's (moved with the text when a run reuses it). Found before the walk, in reading
@@ -1255,15 +1251,14 @@ class Renderer {
       if (this.cls === "report" || this.cls === "book") { flow.pageBreak(); this.col = 1; }
     }
     const id = this.nid("sec");
-    // (only a numbered heading is a label's target: a \label after a starred one, or one past secnumdepth, is the last
-    //  numbered one's, as in TeX)
+    // (a starred heading, or one past secnumdepth, inherits the last number but has its own link destination)
     if (num || numbered) { this.setTarget(num, id, n.cmd); if (num === "") this.target.empty = true; }
     // (hyperref's \autoref: "Appendix" for the top level after \appendix; a starred heading by its level, with the last number)
-    if (!num) this.target = { ...this.target, auto: n.cmd === "chapter" ? "chapter" : "section" };
+    if (!num) this.target = { ...this.target, id, auto: n.cmd === "chapter" ? "chapter" : "section" };
     else if (this.appendix && n.cmd === (this.book ? "chapter" : "section")) this.target.auto = "appendix";
     if (hide) num = "";   // (amsbook's chapter past secnumdepth: counted, not printed)
-    const [sh, title] = this.listed(n.star && !/^(ams(art|proc|book)$|revtex4)/.test(this.cls) ? null : this.cites.toc, this.listLevel(n.cmd), n, ctx);
-    this.labelName = noHt(title);
+    const had = this.labelKeys.length, [sh, title] = this.listed(n.star && !/^(ams(art|proc|book)$|revtex4)/.test(this.cls) ? null : this.cites.toc, this.listLevel(n.cmd), n, ctx);
+    this.titled(sh ?? title, had);
     // (an unstarred part says "Part" with its numeral, which TeX leaves empty at 0 or less)
     if (n.cmd === "part") flow.block('<h1 class="part" id="' + id + '">' + (!n.star ? '<div class="partnum">' + this.name(n, "part", "Part", " ") + num + "</div>" : "") + title + "</h1>");
     // (KOMA's chapter: its number alone, beside the title, without chapterprefix or an appendix's appendixprefix; so
@@ -1397,8 +1392,8 @@ class Renderer {
       num = fl === "algorithm" ? String(this.ctr[fl]) : this.ctrText(fl);
       this.setTarget(num, id, fl, true);
     }
-    const [sh, h] = this.listed(n.star ? null : this.cites[fl] ?? [], this.listLevel(), n, ctx), text = (n.star && !bare ? "* " : "") + h;
-    if (!bare) { this.labelName = noHt(text); if (!this.inSub) this.floatLine(fl, num, sh ?? text, id); }
+    const had = this.labelKeys.length, [sh, h] = this.listed(n.star ? null : this.cites[fl] ?? [], this.listLevel(), n, ctx), text = (n.star && !bare ? "* " : "") + h;
+    if (!bare) { this.titled(sh ?? text, had); if (!this.inSub) this.floatLine(fl, num, sh ?? text, id); }
     flow.block('<div class="caption" id="' + id + '">' + (bare ? "" : '<span class="capnum">' + (CAPS[fl] && fl !== "table" ? CAPS[fl] + " " : this.name(n, fl === "table" ? fl : "figure", fl === "table" ? "Table" : "Figure", " ")) + this.numHtml(num) + (docNames?.sep(this) ?? ":") + "</span> ") + text + "</div>");
   }
   // (a line of the list of figures or of tables, drawn where \listoffigures and \listoftables are)
@@ -1968,12 +1963,12 @@ class Renderer {
   }
   // (a \cite or \ref in math is typeset where it stands, so its number must be known there: one before the bibliography or
   //  its \label isn't yet, as in LaTeX's first run. The render then runs a second time, as LaTeX does, taking such a
-  //  reference from the first run's labels and bibliography (render, below). \nameref is left as it was: its titles are
-  //  copies of this run's own)
+  //  reference from the first run's labels and bibliography (render, below); \nameref: refnames.mjs mathName)
   refTex(n) { return this.mathRef(n).split(TAG_TEX).map((x, k) => (k % 2 ? x : texText(x))).join(""); }
   mathRef(n) {
     // (a label of the row being read: its number isn't known before the row's end, \notag or \tag)
     const inRow = this.rowHad !== undefined && this.labelKeys.indexOf(String(n.key), this.rowHad) >= 0;
+    if (n.cmd === "nameref" && refNames) return this.mathName(n);
     if (n.cmd !== "nameref" && (inRow || !this.refKnown(n))) {
       if (this.prior) {
         const now = [this.labels, this.bib];
@@ -1993,7 +1988,7 @@ class Renderer {
   refKnown(n) { return this.refKeys(n).every(Boolean); }
   resolveRef(r, plain) {
     // (a starred reference, \ref*{key}: the same text, without its link)
-    if (r.star && !plain) return this.resolveRef(Object.assign({}, r, { star: false }), false).replace(/<a\b[^>]*>|<\/a>/g, "");
+    if (!plain && (r.star || r.in?.some((k) => this.labels.get(k)?.id))) return this.linkText(this.resolveRef(Object.assign({}, r, { star: false, in: null }), false));
     // (under the \setcitestyle, \bibpunct or \citestyle in force where it is)
     if (this.natBase && CITE_CMDS.has(r.cmd)) { const was = this.nat, own = r.ns ? this.natSet(r.ns) : this.natBase; if (own !== was) { this.nat = own; try { return this.resolveRef(r, plain); } finally { this.nat = was; } } }
     if (NAT_ALT.has(r.cmd) && this.nat) return this.natAlt(r, plain);
@@ -2004,25 +1999,27 @@ class Renderer {
       const parts = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => { const b = this.bib.get(k); return b && !/^cite(author|year)/.test(r.cmd) ? (plain ? b.lab : '<a href="#' + b.id + '">' + b.lab + "</a>") : this.citeMiss(k, plain); });
       return "[" + this.preNote(r, plain) + parts.join(", ") + (r.opt ? ", " + this.noteHtml(r.opt, plain) : "") + "]";
     }
-    if (/^([cC]ref|nameref)$/.test(r.cmd) && !refNames) { this.needRefNames = true; return ""; }
+    if (/^([cC]ref|(name|auto)ref)$/.test(r.cmd) && !refNames) { this.needRefNames = true; return ""; }
     if (r.cmd === "cref" || r.cmd === "Cref") return this.cref(r, plain);
     const L = this.labels.get(r.key);
+    if (r.cmd === "hyperref") return this.linkEnd(r, plain, L);
+    const link = (h) => plain || !L.id ? h : '<a class="ref" href="#' + L.id + '">' + h + "</a>";
     if (!L) { const [a, b] = r.cmd === "eqref" ? "()" : ["", ""]; return plain ? a + "??" + b : a + '<span class="missing" title="' + esc(r.key) + '">??</span>' + b; }
     if (r.cmd === "nameref") return this.nameRef(r, plain, L);
     // (an equation's \tag, or a number with TeX in it: typeset, and an empty one is empty, as LaTeX prints it)
     if (L.tex !== undefined && r.cmd !== "pageref") {
       const t = this.tagRef(L, plain), body = r.cmd === "eqref" ? "(" + t + ")" : r.cmd === "autoref" ? (plain ? unesc(this.autoText(L, "\ue006", r).replace(/<[^>]*>/g, "")).replace("\ue006", () => t) : this.autoText(L, t, r)) : t;
-      return !plain && L.id ? '<a class="ref" href="#' + L.id + '">' + body + "</a>" : body;
+      return link(body);
     }
     let txt = L.text;   // (a \label before anything numbered, or an empty number: empty, as LaTeX prints it)
     if (r.cmd === "eqref") txt = "(" + txt + ")";
     if (r.cmd === "pageref") txt = "↑";
-    if (r.cmd === "autoref") { const h = this.autoText(L, esc(txt), r); return plain ? unesc(h.replace(/<[^>]*>/g, "")) : L.id ? '<a class="ref" href="#' + L.id + '">' + h + "</a>" : h; }
+    if (r.cmd === "autoref") { const h = this.autoText(L, esc(txt), r); return plain ? unesc(h.replace(/<[^>]*>/g, "")) : link(h); }
     if (plain) return txt;
     // (\pageref: the page isn't known until the document is laid out in pages, so the mark says so; data-pageref carries
     //  the label's key for a pass after layout to fill in its page)
     if (r.cmd === "pageref") return '<a class="ref pageref" data-pageref="' + esc(r.key) + '" title="page numbers aren\u2019t known until the document is laid out in pages"' + (L.id ? ' href="#' + L.id + '"' : "") + ">" + esc(txt) + "</a>";
-    return L.id ? '<a class="ref" href="#' + L.id + '">' + esc(txt) + "</a>" : esc(txt);
+    return link(esc(txt));
   }
   // (a \cite of a key with no entry: "?", as LaTeX prints it, when the document has a bibliography (its key kept as the
   //  mark's title); with none (BibTeX not run, no .bib read), the key, which is all there is to show)
@@ -2033,10 +2030,23 @@ class Renderer {
   }
   // (natbib's note before a citation, "[see 1, p. 5]": its text and a space, first inside the brackets)
   preNote(r, plain) { return r.pre && r.pre.trim() ? this.noteHtml(r.pre, plain) + " " : ""; }
+  // (\hyperref[key]{text}: both ends wait until the label is known, linkEnd, and the text stays between them, so that a
+  //  title with it can still be copied by \nameref. The links in it wait too (in: the labels of the links around them):
+  //  none in a link that leads somewhere, and in one whose label is missing they stay. A key in braces is the key)
+  linkTo(key, h) {
+    key = key.replace(/^\{([^{}]*)\}$/, "$1");
+    h = h.replace(/<a\b[^>]*>|<\/a>/g, (tag) => this.refPh({ cmd: "hyperref", tag })).replace(/\u0001R(\d+)\u0002/g, (_, k) => { const q = this.refs[+k]; return this.refPh({ ...q, in: [...(q.in ?? []), key] }); });
+    return this.refPh({ cmd: "hyperref", key }) + h + this.refPh({ cmd: "hyperref", key, end: true });
+  }
+  linkEnd(r, plain, L) { return plain ? "" : r.tag ? r.tag : !L?.id ? "" : r.end ? "</a>" : '<a class="ref" href="#' + L.id + '">'; }
+  // (a link's text: the references in it resolved, and no link in the link; a \pageref keeps what it says of its arrow)
+  linkText(h) {
+    return h.replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false)).replace(/<a (class="ref pageref"[^>]*?)(?: href="[^"]*")?>([^<]*)<\/a>/g, "<span $1>$2</span>").replace(/<a\b[^>]*>|<\/a>/g, "");
+  }
   // (depth: tocdepth; past it nothing under the heading)
   linesHtml(name, lines, depth = 9) {
     if (!lines?.length) return "";
-    return '<div class="toc"><h2>' + name + "</h2>" + lines.filter((t) => t.level <= depth).map((t) => '<div class="toc' + Math.min(3, t.level) + '"><a' + (t.id ? ' href="#' + t.id + '"' : "") + ">" + (t.num ? '<span class="tocnum">' + esc(t.num) + "</span>" : "") + t.title.replace(/<a [^>]*>|<\/a>/g, "") + "</a></div>").join("") + "</div>";
+    return '<div class="toc"><h2>' + name + "</h2>" + lines.filter((t) => t.level <= depth).map((t) => '<div class="toc' + Math.min(3, t.level) + '"><a' + (t.id ? ' href="#' + t.id + '"' : "") + ">" + (t.num ? '<span class="tocnum">' + esc(t.num) + "</span>" : "") + this.linkText(t.title) + "</a></div>").join("") + "</div>";
   }
   // an item rendered: shown, unless in the preamble; inside a title field (\title, \author, \date, \institute, \thanks),
   // kept with that field instead, and shown only if \maketitle or \titlepage prints it (run)
@@ -2305,7 +2315,11 @@ const CMDS = {
   hyperlink: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); flow.html('<a class="ref" href="#' + htId(this.str(a)) + '">' + this.inline(b, this.innerCtx(ctx)) + "</a>", ctx.st); return j2; },
   hypertarget: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); flow.html(this.htTarget(this.str(a)) + this.inline(b, this.innerCtx(ctx)), ctx.st); return j2; },
   href: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); const s = safeUrl(this.str(a).replace(/\\([#%&_~$])/g, "$1")); const inner = this.inline(b, this.innerCtx(ctx)); flow.html(s ? '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + inner + "</a>" : inner, ctx.st); return j2; },
-  hyperref: function (nodes, i, ctx, flow) { const [, j] = this.opt(nodes, i); const [b, j2] = this.arg(nodes, j); flow.html(this.inline(b, this.innerCtx(ctx)), ctx.st); return j2; },
+  hyperref: function (nodes, i, ctx, flow) {
+    const [o, j] = this.opt(nodes, i), [b, j2] = this.arg(nodes, j);
+    const h = this.inline(b, this.innerCtx(ctx));
+    flow.html(o ? this.linkTo(this.str(o), h) : h, ctx.st); return j2;
+  },
   texorpdfstring: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [, j2] = this.arg(nodes, j); this.walk(a, ctx, flow); return j2; },
   ensuremath: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html(this.math(this.mathStr(a), false), ctx.st); return j; },
   fbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox">' + this.inline(a, this.inBox(ctx)) + "</span>", ctx.st); return j; },
@@ -2600,17 +2614,21 @@ Renderer.prototype.parseColor = function (model, spec) {
 };
 
 // ------------------------------------------------------------------ entry
+const MATH_RUNS = 8;
 export function render(events, intern, opts) {
   let R = new Renderer(opts);
   let chunks = R.run(events, intern);
   // (a \cite or \ref in math ahead of its entry or label: a second run, as LaTeX's, with the first's labels and
-  //  bibliography for those (mathRef): only when one of their keys is known by the end; once, so a document costs at most two
-  //  runs, three with a \tag that holds one)
+  //  bibliography for those (mathRef): only when one of their keys is known by the end; two runs, three with a \tag that
+  //  holds one)
   if (R.mathAhead?.some((n) => R.refKeys(n).some(Boolean))) {
-    const again = () => { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib }; chunks = R2.run(events, intern); return R2; }, was = R;
+    const again = () => { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib, refs: R.refs }; chunks = R2.run(events, intern); return R2; }, was = R;
     R = again();
     // (a \tag whose own \ref or \cite was ahead is right in the second run's labels: a third, as LaTeX's)
-    for (const [k, L] of R.labels) if (L.tex !== was.labels.get(k)?.tex) { R = again(); break; }
+    //  (and so is a title a \nameref in math names, one that itself has a reference in math that was ahead)
+    //  (a name through others: a run for each. One that never settles names itself: said)
+    const named = was.mathAhead.some((n) => n.cmd === "nameref"), moved = (A) => [...R.labels].some(([k, L]) => L.tex !== A.labels.get(k)?.tex || (named && L.name !== A.labels.get(k)?.name));
+    for (let A = was, n = 0; moved(A); n++) { if (n === MATH_RUNS) { R.problem("expansion", "\\nameref: titles naming titles in formulas past " + n + " deep: the rest left out"); break; } A = R; R = again(); }
   }
   // (hyperref's targets: the first of each name in the page kept, later ones dropped, as a link goes to one place)
   const seen = new Set();

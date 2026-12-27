@@ -24,9 +24,9 @@ FORMAT = "sagebrush-latex-comments"
 VERSION = 1
 #: a range searched in a copy (a short one) (the page's step bound; here the same, so the work counts agree)
 WINDOW = 1 << 17
-#: the one admission and output contract (r3 §7.4, r4.1 §8, and PR 316's source limit: 2 Mi UTF-16 units)
+#: the one admission and output contract (r3 §7.4, r4.1 §8, and PR 316's source limit: 4 Mi UTF-16 units)
 LIMITS = {
-    "sidecarBytes": 2 << 20, "newThreadBytes": 1835008, "threadBytes": 256 << 10, "sourceUnits": 2 << 20,
+    "sidecarBytes": 2 << 20, "newThreadBytes": 1835008, "threadBytes": 256 << 10, "sourceUnits": 4 << 20,
     "liveThreads": 2000, "threads": 4000, "messages": 200, "text": 8000, "author": 100, "id": 64,
     "quoteFull": 600, "quoteHead": 300, "context": 32, "shown": 300, "candidates": 64, "workBudget": 64 << 20,
     "passKey": 32, "passQuota": 1 << 14, "listThreads": 200, "listBytes": 1 << 20, "summaryUnits": 500, "contextLines": 3, "contextLineUnits": 200,
@@ -340,9 +340,9 @@ def serialize(doc):
 
 # ---- anchors
 def source_fits(u):
-    """Comments are for a .tex of at most 2 Mi UTF-16 units: a longer one is refused, limit (u: units)."""
+    """Comments are for a .tex of at most 4 Mi UTF-16 units: a longer one is refused, limit (u: units)."""
     if len(u) > LIMITS["sourceUnits"]:
-        fail("limit", "comments are available for documents up to 2 MiB (this one is %.1f MiB)" % (len(u) / (1 << 20)),
+        fail("limit", "comments are available for documents up to 4 MiB (this one is %.1f MiB)" % (len(u) / (1 << 20)),
              {"limit": "sourceUnits", "max": LIMITS["sourceUnits"], "size": len(u)})
 
 

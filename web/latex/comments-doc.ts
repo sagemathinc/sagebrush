@@ -59,10 +59,10 @@ export function attachDocComments(ed: View, o: DocCommentsOpts) {
   // units (encoded into a reused buffer: no garbage per piece), so slices stay within 8 ms)
   const SLICE_MS = 4, HASH_FIRST = 256, HASH_PIECE = 1 << 13;
   let placing = 0, shaFor = { text: null as string | null, sha: "" };
-  // comments are for a .tex of at most 2 Mi UTF-16 units (the core's LIMITS.sourceUnits): above, the person is told so,
+  // comments are for a .tex of at most 4 Mi UTF-16 units (the core's LIMITS.sourceUnits): above, the person is told so,
   // nothing is placed or written, and the comments file is left as it is
   let refused = "";
-  const sizeOk = (text: string) => { refused = text.length > C.LIMITS.sourceUnits ? "Comments are available for documents up to 2 MiB (this one is " + (text.length / (1 << 20)).toFixed(1) + " MiB)" : ""; return !refused; };
+  const sizeOk = (text: string) => { refused = text.length > C.LIMITS.sourceUnits ? "Comments are available for documents up to 4 MiB (this one is " + (text.length / (1 << 20)).toFixed(1) + " MiB)" : ""; return !refused; };
   const frame = () => new Promise<void>((r) => setTimeout(r, 0));
   const placeAll = async () => {
     const gen = ++placing, text = ed.getText(), stale = () => gen !== placing || life.signal.aborted;
@@ -238,7 +238,7 @@ export function attachDocComments(ed: View, o: DocCommentsOpts) {
   const draw = () => {
     const t0 = performance.now();
     const open = live().filter((t: any) => !t.resolved.value);
-    o.button.textContent = refused ? "Comments: over 2 MiB" : "Comments" + (open.length ? " (" + open.length + ")" : "");
+    o.button.textContent = refused ? "Comments: over 4 MiB" : "Comments" + (open.length ? " (" + open.length + ")" : "");
     o.button.title = refused;
     o.button.classList.toggle("has", !refused && open.length > 0);
     const wide = right.getBoundingClientRect().width >= MARGIN_MIN;
@@ -472,7 +472,7 @@ export function attachDocComments(ed: View, o: DocCommentsOpts) {
   return {
     ready,
     reload,
-    openList,
+    openList, offer,
     commentSelection,
     /** The anchors as they are now, with the text they are offsets in: taken when the .tex save starts, before
      * anything waits, so the offsets and the text are of one moment (an edit during the save can't mix them). */

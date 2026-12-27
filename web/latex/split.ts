@@ -151,6 +151,26 @@ export function splitChunk(h: string, tooLarge?: (why: string, size: number) => 
 /** A render's whole size: its chunks' pieces in all, at most `html` bytes and `chunks` chunks (the page's memory). */
 export const RENDER_BOUNDS = { chunks: 20000, html: 16 * 2 ** 20 };
 
+/** About how high a piece will be, in pixels at the page's usual width, for its place until it is laid out: a slide has
+ *  its page's shape; else its lines, and what a displayed formula, each further row of one, a picture and a heading take. */
+export function tall(html: string): number {
+  let px = 0, slides = 0, n = 0, rows = 0, math = false;   // (one pass over the tags: n is the line's characters so far)
+  const line = () => { px += 27 * Math.ceil(n / 90); n = 0; };
+  for (const [, tag, text] of html.matchAll(/<([^<>]*)>([^<]*)/g)) {
+    const name = tag.split(" ")[0], slide = /^section class="slide.*aspect-ratio:([\d.]+)\/([\d.]+)/.exec(tag);
+    if (math && name === "mtr" && rows++) px += 25;
+    if (math && name !== "/math") continue;   // (a formula's MathML isn't seen; it says how many rows there are)
+    math = name === "math"; rows = 0;
+    if (slide) slides += 634 * +slide[2] / +slide[1] + 20;
+    // (hide-tail: a formula's own drawing, a root or a brace)
+    px += /^(img|svg)$/.test(name) ? 60 : /"hide-tail/.test(tag) ? -60 : /"dmath/.test(tag) ? 45 : /^h[1-4]$/.test(name) ? 40 : 0;
+    if (/^(br|\/(div|p|li|tr|pre|h\d))$/.test(name)) line();
+    if (!math) text.split("\n").map((x, k) => { if (k) line(); n += x.length; });
+  }
+  line();
+  return Math.round(slides || Math.max(24, px));
+}
+
 /** A render's chunks as the page's items, within RENDER_BOUNDS: whole chunks in order while they fit, and if any are
  * left, one more chunk in their place saying where the preview stops (its source line) and why, the chunks before it
  * fewer if the note needs their room; never part of a chunk. `tooLarge` is told of the shown chunks' placeholders
