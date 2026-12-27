@@ -37,5 +37,8 @@
 ["solve(matrix(complex(real = 3e306, imaginary = 1e306), 1), complex(real = c(1e-291, 1e-5), imaginary = 2e-291)[1])", "[1] 0+0i"],
 ["solve(matrix(complex(real = 3e306, imaginary = 1e306), 1), complex(real = 1e-5, imaginary = 2e-291))", "[1] 3e-312-1e-312i"],
 ["factor(\"a\") && TRUE", "Error: Sagebrush's R doesn't support && of a factor (as.integer() of one works) yet"],
-["FALSE || factor(\"a\")", "Error: Sagebrush's R doesn't support || of a factor (as.integer() of one works) yet"]
+["FALSE || factor(\"a\")", "Error: Sagebrush's R doesn't support || of a factor (as.integer() of one works) yet"],
+["mean.Date <- function(x, ...) 9; mean(as.Date(\"2024-01-01\"))", "Error: Sagebrush's R doesn't support mean of a value with a method of your own, mean.Date(), yet"],
+["Summary.Date <- function(..., na.rm) 9; max(as.Date(\"2024-01-01\"))", "Error: Sagebrush's R doesn't support max of a value with a method of your own, Summary.Date(), yet"],
+["Math.Date <- function(x, ...) 9; format(as.Date(\"2024-01-01\"))", "[1] \"2024-01-01\""]
 ]

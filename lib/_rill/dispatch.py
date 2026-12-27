@@ -8,6 +8,12 @@ from .parts import OPS
 from .values import MISSING, Lang, sym
 
 
+# (the groups of functions that have one, help page groupGeneric)
+GROUPS = dict.fromkeys(("all", "any", "sum", "prod", "max", "min", "range"), "Summary") | dict.fromkeys(
+    """abs sign sqrt floor ceiling trunc round signif exp log expm1 log1p cos sin tan cospi sinpi tanpi acos asin atan
+    cosh sinh tanh acosh asinh atanh lgamma gamma digamma trigamma cumsum cumprod cummax cummin""".split(), "Math")
+
+
 def method_for(sess, generic, value):
     """The loaded package method for generic on value's class (the first along its class vector), or None."""
     if not sess.s3_methods:
@@ -45,8 +51,13 @@ def apply_method(sess, name, e, args):
         return index_method(sess, name, e, args)
     if name in OPS:
         return apply_ops(sess, name, e, args)
-    f = part_method(sess, name, _dispatched(sess, name, args))
-    return None if f is None else _applied(f, sess, e, args)
+    value = _dispatched(sess, name, args)
+    f = part_method(sess, name, value)
+    if f is None:
+        return None
+    from .operators import refuse_own
+    refuse_own(sess, GROUPS.get(name), name, [value])
+    return _applied(f, sess, e, args)
 
 
 def _dispatched(sess, name, args):
@@ -123,4 +134,8 @@ def apply_ops(sess, name, e, args):
     if name not in OPS or not args or len(args) > 2:
         return None
     f = ops_method(sess, name, args[0][1], args[1][1] if len(args) == 2 else None, e)
-    return None if f is None else _applied(f, sess, e, args)
+    if f is None:
+        return None
+    from .operators import refuse_own
+    refuse_own(sess, "Ops", name, [v for _, v in args])
+    return _applied(f, sess, e, args)
