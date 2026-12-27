@@ -25,6 +25,11 @@
   "owner": "MATLAB front end",
   "reason": "matched text that refuses nothing: the names of max, min, cummax and cummin in lists of functions whose results are sparse"
  },
+ "lib/_matlab_sparse.py ::  :: _STORED = set(\"max min prod sum circshift rot90 permute squeeze dot sort unique\".split()) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the names of the built-ins, max among them, that are computed on a sparse matrix's stored elements; not a limit"
+ },
  "lib/_matlab_sparse.py :: _big_triangular :: \"\"\"the triangular route of mldivide above MAX_DENSE_SOLVE, offered by _matlab_lu.solve for every triangular A once #0": {
   "class": "none",
   "owner": "matlab",
