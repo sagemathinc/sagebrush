@@ -85,6 +85,18 @@ test("matlab.io.xml.dom: parsing, and what it refuses", () => {
     "XML parse error at line 1, column 12: a document type declaration is not allowed (DisallowDoctype is true).", "a", "        8364", "US-ASCII", "   1", ""].join("\n"));
 });
 
+test("matlab.io.xml.dom: namespaces (DOM Level 3 Core, appendix B)", () => {
+  assert.equal(run([
+    DOM, "d = Document('urn:one', 'root'); r = getDocumentElement(d); a = createElementNS(d, '', 'in'); b = createElement(d, 'in'); appendChild(r, a); appendChild(r, b);",
+    "disp([isDefaultNamespace(r, 'urn:one') isDefaultNamespace(a, 'urn:one') isDefaultNamespace(a, '') isDefaultNamespace(b, 'urn:one')])",
+    "p = Document('urn:a', 'p:x'); x = getDocumentElement(p); disp(isDefaultNamespace(x, 'urn:a')); disp(isDefaultNamespace(x, ''))",
+    // (an element's own namespace comes before an attribute that declares its prefix otherwise)
+    "y = createElementNS(p, 'urn:a', 'p:y'); setAttributeNS(y, 'http://www.w3.org/2000/xmlns/', 'xmlns:p', 'urn:c'); disp(lookupNamespaceURI(y, 'p'))",
+    // (declaring the attribute's prefix would take the element into urn:b)
+    "z = createElementNS(p, 'urn:a', 'p:z'); appendChild(x, z); setAttributeNS(z, 'urn:b', 'p:k', '1');", each("writeToString(DOMWriter, p)"),
+  ]).out, "   1   0   1   1\n   0\n   0\nurn:a\nTwo namespaces have the prefix 'p' in <p:z>.\n");
+});
+
 test("matlab.io.xml.dom: writing", () => {
   const { out, dir } = run([
     DOM, "d = Document('m'); r = getDocumentElement(d); setAttribute(r, 'k', 'a<b & \"c\"');",

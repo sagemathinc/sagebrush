@@ -206,6 +206,7 @@ def orderedcolors_(name):
 
 # ------------------------------------------------------------------ colormaps
 
+# (prism: the six rows that MathWorks' page of rgb2hsv prints for prism(6))
 _CYCLES = {
     "flag": ((1, 0, 0), (1, 1, 1), (0, 0, 1), (0, 0, 0)),
     "prism": ((1, 0, 0), (1, 0.5, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (2 / 3, 0, 1)),

@@ -2,8 +2,8 @@
 and the image data by strips and tiles.
 
 Written from TIFF 6.0 (Adobe, 1992: the directory, sections 2 and 3; PackBits, 9; LZW, 13; differencing, 14; tiles, 15;
-YCbCr, 21), Adobe's TIFF Technical Notes (subIFDs, Deflate), and LibTIFF's description of the BigTIFF file format.  No
-code was taken over.
+YCbCr, 21), Adobe's TIFF Technical Notes (subIFDs, Deflate), and LibTIFF's page "The BigTIFF File Format"
+(libtiff.gitlab.io/libtiff/specification/bigtiff.html).  No code was taken over.
 """
 
 import struct
