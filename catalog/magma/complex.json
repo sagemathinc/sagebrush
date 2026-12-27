@@ -1,0 +1,102 @@
+[
+  {
+    "name": "ComplexField",
+    "kind": "function",
+    "signature": "([<RngIntElt> prec]) -> FldCom",
+    "summary": "Complex numbers at a given decimal precision, initially 30 digits.",
+    "examples": [
+      {
+        "code": "C<i> := ComplexField(10); C; z := 1 + 2*i; z; z^2;",
+        "expected": "Complex field of precision 10\n1.000000000 + 2.000000000*i\n-3.000000000 + 4.000000000*i\n"
+      },
+      {
+        "code": "ComplexField();",
+        "expected": "Complex field of precision 30\n"
+      }
+    ],
+    "differs": [
+      "Uses the real field precision range. Printing requires a named unit, a nonzero real part and a positive imaginary part. Powers require integral exponents."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Abs",
+    "kind": "function",
+    "signature": "(<FldComElt> z) -> FldReElt",
+    "summary": "The magnitude of a complex number.",
+    "examples": [
+      {
+        "code": "C<i> := ComplexField(10); z := 1 + 2*i; Abs(z);",
+        "expected": "2.236067978\n"
+      }
+    ],
+    "differs": [
+      "Intermediate operations round to the field precision, which may affect the last digit."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Real",
+    "kind": "function",
+    "signature": "(<FldComElt> z) -> FldReElt",
+    "summary": "The real component at the precision of the complex field.",
+    "examples": [
+      {
+        "code": "C<i> := ComplexField(10); z := 1 + 2*i; Real(z), Imaginary(z);",
+        "expected": "1.000000000 2.000000000\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Imaginary",
+    "kind": "function",
+    "signature": "(<FldComElt> z) -> FldReElt",
+    "summary": "The imaginary component at the precision of the complex field.",
+    "examples": [
+      {
+        "code": "C<i> := ComplexField(10); z := 1 + 2*i; Real(z), Imaginary(z);",
+        "expected": "1.000000000 2.000000000\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "SetDefaultRealField",
+    "kind": "procedure",
+    "signature": "(<FldRe> R)",
+    "summary": "Set the session precision for RealField(), ComplexField() and real literals.",
+    "examples": [
+      {
+        "code": "SetDefaultRealField(RealField(20)); Pi(RealField()); ComplexField(); Parent(1.25);",
+        "expected": "3.1415926535897932385\nComplex field of precision 20\nReal field of precision 20\n"
+      }
+    ],
+    "differs": [
+      "Explicit field precisions are preserved."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "rationals and reals"
+    ]
+  }
+]

@@ -268,8 +268,14 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
 
 `.github/workflows/host-release.yml` makes a release: started by hand, on master only. The channel says which way.
 **dev** builds one. **stable** never builds: it takes the release dev has now, once people have tried it there, the same
-files byte for byte. Three jobs either way, so the signing key, the bucket's credential and the build's dependencies are
-never in one:
+files byte for byte. The signing key, the bucket's credential and the build's dependencies are never in one job.
+A dev release is built from the commit of master that the person starting it names, in full, so what was tried is what is
+built, whatever has landed since. A job of its own (`release/commit.mjs`; no secret, nothing installed) refuses it first
+unless it's on master's first-parent line, master's own ci run for it succeeded, and it has master's release keys. The
+run's name says the commit to the person who approves the signing. The signer and the publisher are always master's own.
+The manifest names the commit too, and a commit older than the one of dev's present release is refused unless the person
+starting it says that's meant (`older`): what was repaired since would come back. For stable no commit is named. Then
+three jobs:
 1. for dev, **build** (no secret): the four executables (`host/build.ts`, the production keys built in), each named by its version
    (`sagebrush-host-<version>-<platform>`), the release's `install.sh` (`release/install-sh.ts`), and the UNSIGNED
    manifest (`release/manifest.ts`: channel, version, created, valid_until, each executable's sha256 and size, `install.sh`'s
@@ -290,7 +296,8 @@ never in one:
 3. **publish** (the `wasm-publish` environment, which holds the bucket's credential): `release/publish.mjs`, with plain
    Node and nothing installed, checks the signature and every sha256 again, for stable also that dev's folder has these
    same files, then writes `host/<channel>/`, reading each object back. A run that stopped half way is finished by running this
-   job again: for stable too, whatever dev has by then, once the first executable is written.
+   job again: for stable too, whatever dev has by then, once the first executable is written. For dev it's refused if
+   another release was published there since: the commit was checked against the one before, so a new run is started.
 
 A release's folder, `https://get.sagebrush.space/host/<channel>/` (`dev` or `stable`), is the `$B` of "Installing":
 

@@ -4,7 +4,7 @@
 // crash finished at the next start, except a reset, which stays locked until the admin asks for it again.
 //   SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/auth-cli.ts <run-dir>
 import { type ChildProcess, spawn as spawnChild, spawnSync } from "node:child_process";
-import { chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { sampleRecord } from "../cli.ts";
@@ -349,7 +349,7 @@ let cannotCompare: string | null = null;
   ok(ck.status === 0 && /different hostnames/.test(ck.stdout) && /every migration recorded/.test(ck.stdout), "check passes on the running site (origins, migrations, no drift)");
   {
     // (whether a kill while writing needs a reboot: every data directory is tried, as serve would)
-    const says = (r: { status: number | null; stdout: string }) => [r.status, /^note this disk can.*$/m.exec(r.stdout)?.[0] ?? ""] as const;
+    const says = (r: { status: number | null; stdout: string }) => [r.status, /^(?:note this disk can|FAIL the disk takes no writes).*$/m.exec(r.stdout)?.[0] ?? ""] as const;
     const can = says(ck), told: string[] = [];
     cannotCompare = /^note this disk can't be compared \((.*)\): a server killed/.exec(can[1])?.[1] ?? null;
     ok(can[1] !== "" && (cannotCompare === null) === /can be compared/.test(can[1]), "check says whether this disk can be compared: " + can[1]);
@@ -362,10 +362,10 @@ let cannotCompare: string | null = null;
       chmodSync(join(dir, d), 0o500);
       const r = says(run("check", "--data", dir, "--share", share));
       chmodSync(join(dir, d), 0o700);
-      if (r[0] === 0 && /can't be compared \(a file written in/.test(r[1]) && r[1].includes(join(dir, d))) told.push(d);
+      if (r[0] === 1 && /the disk takes no writes: a file written in .*EACCES/.test(r[1]) && r[1].includes(join(dir, d))) told.push(d);
     }
-    // (root writes anywhere; and a file system that can't be compared says so for its own reason)
-    if (process.getuid?.() !== 0 && /can be compared/.test(can[1])) ok(told.join() === "data,state,bucket", "check says that this disk can be compared, and not once a data directory can't be written: " + told.join());
+    // (root writes anywhere)
+    if (process.getuid?.() !== 0 && /can be compared/.test(can[1])) ok(told.join() === "data,state,bucket", "check says that this disk can be compared, and fails once a data directory can't be written: " + told.join());
     else console.log("skip check's note on a directory that can't be written: " + can[1]);
     // (a disk that fails the small file's fsync: not a note, a failure)
     if (/can be compared/.test(can[1])) {
@@ -399,6 +399,66 @@ const relayOf = () => JSON.parse(readFileSync(join(dir, "config.json"), "utf8"))
 const relayStatus = async () => (await fetch(`http://127.0.0.1:${port}/api/relay/v1/tokens`, { headers: { host: `site.localhost:${port}` } })).status;
 ok(relayOf() === undefined && (await relayStatus()) === 404 && !/relay is on/.test(log), "init leaves the relay off: its routes are 404");
 ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.org").stderr), "relay-token with the relay off: says to turn it on");
+{
+  // (a folder without a site: nothing is left in it, or a first start there would take it for one that failed)
+  const none = join(root, "no-site-yet"), made: string[] = [];
+  mkdirSync(none, { mode: 0o700 });
+  for (const c of [["relay", "on"], ["relay", "off"], ["signup", "on"], ["drive", "on"], ["backup-key", "--out", join(root, "no-site.key")]]) {
+    const x = run(c[0], "--data", none, ...c.slice(1));
+    if (x.status === 0 || !/no site in .* yet/.test(x.stderr) || readdirSync(none).length) made.push(`${c.join(" ")}: ${x.status} ${x.stderr.trim().slice(0, 150)} ${readdirSync(none)}`);
+  }
+  ok(!made.length, `relay, signup, drive and backup-key where no site is yet: refused, and the folder stays empty (${made.join("; ")})`);
+  // (a state folder that can't be made: no admin yet either, so the same init goes on once it can)
+  writeFileSync(join(none, "state"), "in the way");
+  const args = ["init", "--data", none, "--admin-email", "a@example.org", "--public-url", "https://notebooks.example.org", "--files-url", "https://files.example.org"];
+  // (and one killed as it made the backup key's file)
+  writeFileSync(`${none}.backup-key`, "", { mode: 0o600 });
+  const first = run(...args);
+  rmSync(join(none, "state"));
+  const again = run(...args);
+  ok(first.status !== 0 && !/One-time password/.test(first.stdout) && again.status === 0 && /One-time password/.test(again.stdout), `an init whose state folder can't be made is run again: the admin and the password (${first.status}, ${again.status} ${again.stderr.trim().slice(0, 200)})`);
+  // (killed after the migrations and before the admin: neither check nor serve takes it for a site, and init goes on)
+  const half = join(root, "half-made"), half2 = args.map((x) => (x === none ? half : x)), rec = join(half, "state", "disk-state.json");
+  const h0 = run(...half2), arm = (f = rec) => writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, "utf8")), state: "armed" }));
+  { const q = new Database(join(half, "data", "share.sqlite")); q.run("DELETE FROM selfhost_meta WHERE k = 'bootstrapped'"); q.run("DELETE FROM selfhost_accounts"); q.close(); }
+  const chk = run("check", "--data", half), srv = run("serve", "--data", half, "--share", share);
+  ok(h0.status === 0 && chk.status === 1 && /^FAIL this site has no first admin/m.test(chk.stdout) && srv.status === 2 && /no first admin.*Run the same init again/.test(srv.stderr), `a site whose init was cut short before its admin: check fails and serve refuses, saying what to run (${chk.status}, ${srv.status}: ${srv.stderr.trim().slice(0, 200)})`);
+  // (killed among the migrations: a database without a table, or with the first of them only; check goes on to the release's files)
+  const file = join(half, "data", "share.sqlite"), whole = readFileSync(file), rel = join(root, "a-release");
+  mkdirSync(join(rel, "share"), { recursive: true });
+  writeFileSync(join(rel, "one"), "1");
+  const list = (files: unknown) => writeFileSync(join(rel, "MANIFEST.json"), JSON.stringify({ files }));
+  const looked = () => run("check", "--data", half, "--share", join(rel, "share"));
+  list({ one: { sha256: new Bun.CryptoHasher("sha256").update("1").digest("hex"), size: 1 } });
+  for (const [what, sql] of [["no table", ""], ["the first migrations", "CREATE TABLE portable_migrations (name TEXT); CREATE TABLE accounts (account_id TEXT)"]]) {
+    for (const x of ["", "-wal", "-shm"]) rmSync(file + x, { force: true });
+    { const q = new Database(file); if (sql) q.exec(sql); q.close(); }
+    if (!existsSync(file)) writeFileSync(file, "");
+    const r = looked();
+    ok(r.status === 1 && /^FAIL this site has no first admin/m.test(r.stdout) && /^ok   the installed release: 1 files/m.test(r.stdout) && r.stderr.trim() === "", `check on a database with ${what}: no first admin, and the release's files are still compared (${r.status} ${r.stderr.trim().slice(0, 200)})`);
+  }
+  for (const x of ["-wal", "-shm"]) rmSync(file + x, { force: true });
+  writeFileSync(file, whole);
+  list({ "MANIFEST.json": {} });
+  ok(/^FAIL .*lists no files/m.test(looked().stdout), "check on a release whose list names only itself: it lists no files");
+  arm();
+  ok(/run the same init again/.test(looked().stdout), "check before the server has looked at the disk: says what to do after an init cut short");
+  const h1 = run(...half2);
+  ok(h1.status === 0 && /One-time password/.test(h1.stdout) && JSON.parse(readFileSync(rec, "utf8")).state === "clean", `…and the same init again makes the admin (${h1.status} ${h1.stderr.trim().slice(0, 200)})`);
+  // (killed after the admin, or a server killed while it wrote: known as set up, its record left as it is)
+  arm();
+  const h2 = run(...half2), h3 = run(...half2.map((x) => (x === "a@example.org" ? "b@example.org" : x)));
+  ok(h2.status === 3 && /already set up, and a@example\.org is an admin/.test(h2.stderr) && h3.status === 2 && JSON.parse(readFileSync(rec, "utf8")).state === "armed", `init for a site that is set up: 3 for its admin's address, 2 for another, whatever its disk-state record says, which stays (${h2.status}, ${h3.status})`);
+  // (an origin written by hand, and a label with spaces around it)
+  const f = join(none, "config.json"), c = JSON.parse(readFileSync(f, "utf8"));
+  writeFileSync(f, JSON.stringify({ ...c, relay: { accounts: "*" }, public_url: "not-a-url" }), { mode: 0o600 });
+  const nowhere = run("admin", "--data", none, "relay-token", "a@example.org"), left = run("admin", "--data", none, "relay-tokens", "a@example.org");
+  ok(nowhere.status === 2 && /public_url isn't a URL/.test(nowhere.stderr) && left.status === 0 && left.stdout.trim() === "", `relay-token on a site without an address: refused, and no token made (${nowhere.status} ${left.stdout.trim()})`);
+  writeFileSync(f, JSON.stringify({ ...c, public_url: "HTTPS://Notebooks.example.org:443/" }), { mode: 0o600 });
+  const on = run("relay", "--data", none, "on"), t = run("admin", "--data", none, "relay-token", "a@example.org", "--label", `\t${"x".repeat(100)} `);
+  ok(/ at wss:\/\/notebooks\.example\.org\/relay, when/.test(on.stdout) && t.stdout.includes("--relay wss://notebooks.example.org/relay --site https://notebooks.example.org\n"), `an origin with a slash at its end, in capitals: the address said is the one a host takes (${on.stdout.trim()} ${on.stderr.trim()} ${t.stdout.split("\n").at(-2)} ${t.stderr.trim()})`);
+  ok(run("admin", "--data", none, "relay-tokens", "a@example.org").stdout.includes(`\t${"x".repeat(100)}\t`) && run("admin", "--data", none, "relay-token", "a@example.org", "--label", "x".repeat(101)).status !== 0, "…and a token's label is measured without the spaces around it");
+}
 {
   const on = run("relay", "--data", dir, "on");
   ok(on.status === 0 && relayOf()?.accounts === "*" && /when the server next starts/.test(on.stdout) && /strangers/.test(on.stdout), `relay on: every account, from the next start, and what that means with open sign-up (${on.stdout.trim()})`);
