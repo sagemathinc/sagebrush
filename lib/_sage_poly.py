@@ -2751,6 +2751,10 @@ class Polynomial:
             # elements of their ring: over QQ, a series over ZZ gives one over QQ, as Sage's)
             c = [self._out(a) for a in c]
             r = c.pop()
+        elif len(c) > 1 and (v - v != 0 if type(v) is float else type(v).__name__ == "Expression" or getattr(v, "is_infinity", bool)()):
+            # (from the leading coefficient: 0*infinity is NaN)
+            c = list(c)
+            r = self._out(c.pop())
         for a in reversed(c):
             r = r * v + a
         return self._out(_norm(r)) if isinstance(r, (int, _F)) else r

@@ -727,7 +727,7 @@ class _TowerPolynomial:
     def __call__(self, *args, **kwds):
         if len(args) > 1:
             return _poly._call_inner(self, args, kwds)
-        if args == (None,) or not self and not args and self.variable_name() not in kwds:
+        if args and args[0] is None or not self and not args and self.variable_name() not in kwds:
             return self
         symbolic = self._ring._symbolic or self._ring._field and getattr(self._ring._inner, "_symbolic", False)
         if args and self.variable_name() in kwds:
@@ -744,15 +744,24 @@ class _TowerPolynomial:
                 x = SR_parent.var(self.variable_name())
             else:
                 x = kwds.pop(self.variable_name(), self._ring.gen())
-        if not self:
-            return self.base_ring()(0)
-        value = 0
-        for c in reversed(self._c):
+        value = None
+        for c in reversed(self._c or [self.base_ring()(0)]):
             c = c(**kwds) if kwds else c
             if symbolic and isinstance(x, _TowerPolynomial) and type(c).__name__ == "Expression":
                 c = x.base_ring()(c)
-            value = value * x + c
-        return value
+            value = c if value is None else value * x + c
+        # (a constant is in the common parent too, its x^0 the identity at a matrix)
+        return value if len(self._c) > 1 or symbolic and not isinstance(x, _TowerPolynomial) and not hasattr(x, "nrows") else value * x ** 0
+
+    def change_ring(self, R):
+        """The polynomial with its coefficients converted to the ring R.
+
+        EXAMPLES::
+
+            sage: y = QQ['x']['y'].gen(); (2*y + 1).change_ring(GF(3)), y.change_ring(ZZ['t']).base_ring()
+            (2*y + 1, Univariate Polynomial Ring in t over Integer Ring)
+        """
+        return _poly._sa().PolynomialRing(R, self._ring._name, _internal=True)([R(c) for c in self._c])
 
     def derivative(self, *args):
         """Differentiate with respect to the outer generator by default.
