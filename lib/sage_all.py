@@ -844,6 +844,10 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
     # (the copy keeps Sage mode's names this module hasn't loaded yet: they load on first use there too)
     import _sage_lazy
     _sage_lazy.session(g)
+    import sys as _s
+    package = _s.modules.get("sagebrush._integers")
+    if package is not None:  # (CPython: the expression is the user's, and so are the names in it)
+        package.session(g)
     if locals is None:
         locals = {}
     if not cmds.strip():

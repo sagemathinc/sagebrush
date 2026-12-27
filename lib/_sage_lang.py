@@ -7,6 +7,7 @@
 """
 
 import math as _m
+import operator as _operator
 import sys as _sys
 from fractions import Fraction as _Fraction
 
@@ -739,7 +740,7 @@ class RealNumber(float):
 
     def __round__(self, ndigits=None):
         # Python's rounding (half to even), as Sage's round(x)
-        if ndigits is not None:
+        if ndigits is not None and _operator.index(ndigits):
             return RealNumber(round(float(self), ndigits))
         return round(float(self))
 
@@ -1278,7 +1279,7 @@ class _RealBig(RealNumber):
         return self._mp.ceil()
 
     def __round__(self, ndigits=None):
-        if ndigits is not None:
+        if ndigits is not None and _operator.index(ndigits):
             raise NotImplementedError("round(x, ndigits) of an RR element past the doubles is not available in sagebrush yet")
         return self._mp.round()
 
@@ -2455,7 +2456,8 @@ def _integer_class(sa, methods):
             return wrap(r) if r is not NotImplemented else r
 
     for op in ("add", "sub", "mul", "floordiv", "mod", "lshift", "rshift", "and", "or", "xor"):
-        for name in ("__%s__" % op, "__r%s__" % op):
+        # (int << Integer is an int, in Sage too)
+        for name in ("__%s__" % op, "__r%s__" % op)[:1 if "shift" in op else 2]:
             def f(a, b, _g=getattr(int, name)):
                 r = _g(a, b)
                 return wrap(r) if r is not NotImplemented else r

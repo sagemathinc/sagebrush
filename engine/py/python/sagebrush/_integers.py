@@ -7,7 +7,7 @@ Sage has an Integer, and gcd(4, 6)/lcm(4, 6) was the float 0.1666... for 1/6.
 
 So a value is converted at the door, where it leaves the library:
 
-* sagebrush.sage exports the functions of FUNCTIONS wrapped (function()).  The
+* sagebrush.sage exports the functions of FUNCTIONS wrapped (functions()).  The
   library's own modules call the plain ones.
 * the methods of METHODS are wrapped when their module is loaded (install()).
   Such a method gives an int as it is to a caller in the library, and an
@@ -25,6 +25,7 @@ the primes of a factorization, *1 its exponents; a comma separates two places.
 """
 
 import functools as _functools
+import operator as _operator
 import sys as _sys
 from types import FunctionType as _Function, GeneratorType as _Generator
 
@@ -37,7 +38,7 @@ _SPACE = "degree dimension level weight"
 
 METHODS = {
     "_parents": {
-        "FactorizationOrder": "__call__:*0 expand gcd:*0 lcm:*0 prod radical:*0 subs:*0 unit value",
+        "FactorizationOrder": "expand prod unit value",
     },
     "_sage_cf": {
         "Periodic": "period:* preperiod:*",
@@ -77,7 +78,7 @@ METHODS = {
         "_ModuleVector": "__getitem__",
     },
     "_sage_graph": {
-        "Graph": "eccentricity:*",
+        "Graph": "eccentricity:*,v",
     },
     "_sage_group_algebra": {
         "_Algebra": "dimension rank",
@@ -90,13 +91,13 @@ METHODS = {
     "_sage_lie": {
         "AmbientSpace": "dimension rank",
         "CartanMatrixType": "det",
-        "CartanType_": "__getitem__ rank",
+        "CartanType_": "rank",
         "Family": "cardinality",
     },
     "_sage_matrix": {
         "Matrix": "__getitem__ det determinant diagonal:* dict:v eigenvectors_left:*2 eigenvectors_right:*2 elementary_divisors:*"
                   " left_eigenvectors:*2 kernel_dimension list:* right_eigenvectors:*2 trace",
-        "Vector": "__getitem__ __iter__:* __mul__ dict:v dot_product list:*",
+        "Vector": "__getitem__ __iter__:* __mul__ __reversed__:* dict:v dot_product list:*",
     },
     "_sage_modsym": {
         "_ModularSymbolsSubspace": "dimension level rank",
@@ -175,7 +176,8 @@ METHODS = {
         "SeriesRing_": "characteristic",
     },
     "sage_all": {
-        "Integer": "__round__ as_integer_ratio:0,1 conjugate divisors:* factor:*0,*1 nth_root:,0 xgcd:0,1,2",
+        "Integer": "__divmod__:0,1 __rdivmod__:0,1 __round__ __rpow__ as_integer_ratio:0,1 conjugate divisors:* factor:*0,*1 nth_root:,0"
+                   " quo_rem:0,1 xgcd:0,1,2",
         "Rational": "__mod__ __rmod__ __round__ as_integer_ratio:0,1 ceil factor:*0 floor",
         "_ContinuedFraction": "__getitem__ __iter__:* quotient",
         "_ContinuedFractionReal": "__getitem__ __iter__:* quotient",
@@ -193,24 +195,26 @@ METHODS = {
     },
 }
 
-# where Sage's answer depends on the object: an Integer only if this is true
+# where Sage's answer depends on the object and the arguments: an Integer only if this is true (a text: at these places)
 WHERE = {
     ("FFMatrix", "nullity"): lambda M: _nullity(M), ("FFMatrix", "left_nullity"): lambda M: _nullity(M),
     ("FFMatrix", "right_nullity"): lambda M: _nullity(M),
     ("NumberField_absolute", "number_of_roots_of_unity"): lambda K: K.degree() != 2,
-    ("CartanType_", "rank"): lambda C: _classical(C), ("CartanType_", "__getitem__"): lambda C: _classical(C),
+    ("CartanType_", "rank"): lambda C: C._whole(),
+    ("Graph", "eccentricity"): lambda G, *args, **kwds: _every_vertex(G, *args, **kwds),
+    ("Integer", "factor"): lambda n, *args, **kwds: _powers(n, kwds),
+    ("Integer", "__rpow__"): lambda n, b, m=None: m is not None,
 }
 for _name in ("eigenvectors_left", "eigenvectors_right", "left_eigenvectors", "right_eigenvectors"):
-    WHERE["Matrix", _name] = lambda M: str(M.base_ring()) == "Symbolic Ring"  # (over ZZ and QQ the multiplicity is an int)
+    WHERE["Matrix", _name] = lambda M, *args, **kwds: str(M.base_ring()) == "Symbolic Ring"  # (over ZZ and QQ the multiplicity is an int)
 
 # In place of a place: @ is that of the argument's own method of the same name (or of the one after it); + is a function
 # that reads an iterable, whose elements decide; # converts only for an integer as first argument; ! not for Python's own
-# numbers there
-FUNCTIONS = ("add:+ ceil ceiling conjugate:! derivative diff dim:@dimension divisors:* euler_phi factor:*0 falling_factorial fibonacci floor"
-             " gcd imag:! imag_part:! isqrt lcm ln log moebius:# mul:+ norm:@ number_of_divisors prime_pi:! prod:+"
+# numbers there; ? not if all arguments are Python ints; ^ is factor
+FUNCTIONS = ("add:+ ceil ceiling conjugate:! derivative diff dim:@dimension divisors:* euler_phi factor:^ falling_factorial fibonacci floor"
+             " gcd imag:! imag_part:! isqrt lcm ln:? log:? moebius:# mul:+ norm:@ number_of_divisors prime_pi:! prod:+"
              " rank:@ real:! real_part:! rising_factorial sigma sqrt:,* squarefree_part sum:+ valuation:@ xgcd:*")
 
-_ITERATORS = (type(iter([])), type(iter(())))
 Integer = None  # sage_all's, once that module is loaded
 _SMALL = {}     # n -> Integer(n) for small n: a lookup is cheaper than a new object
 _new = int.__new__
@@ -227,6 +231,8 @@ def _integer(r):
 def _each(f, r):
     """f on each element of r, a list, a tuple or an iterator, in a container of the same type."""
     t = type(r)
+    if hasattr(t, "__next__"):
+        return map(f, r)  # (each when it is asked for: the list behind an iterator may change until then)
     if t is list:
         return [f(x) for x in r]
     if t is tuple:
@@ -237,14 +243,23 @@ def _each(f, r):
         if hasattr(r, "__dict__"):
             s.__dict__.update(r.__dict__)
         return s
-    return (f(x) for x in r) if hasattr(t, "__next__") else r
+    return r
+
+
+def _lazy(r):
+    """map(_integer, r), written out."""
+    small, new, cls = _SMALL, _new, Integer
+    for x in r:
+        yield x if type(x) is not int else small[x] if x in small else new(cls, x)
 
 
 def _numbers(r):
     """_each(_integer, r), with a short way for ints only."""
     t = type(r)
-    if t is list or t is tuple or t in _ITERATORS:
-        values = r if t is list else list(r)
+    if hasattr(t, "__next__"):
+        return _lazy(r)
+    if t is list or t is tuple:
+        values = r
         kinds = set(map(type, values))
         if int in kinds:
             if len(kinds) > 1:
@@ -254,7 +269,7 @@ def _numbers(r):
                     values = list(map(_SMALL.__getitem__, values))
                 except KeyError:
                     values = [_new(Integer, x) for x in values]
-        return values if t is list else tuple(values) if t is tuple else iter(values)
+        return values if t is list else tuple(values)
     return _each(_integer, r)
 
 
@@ -273,7 +288,16 @@ def _at(place):
     return lambda r: r[:i] + (f(r[i]),) + r[i + 1:] if type(r) is tuple and i < len(r) else r
 
 
+def _pair(r):
+    """Both of a pair of ints."""
+    return (_integer(r[0]), _integer(r[1])) if type(r) is tuple and len(r) == 2 else r
+
+
 def _converter(places):
+    if places == "0,1":
+        return _pair
+    if places == "*0,*1":
+        return lambda r: _each(_pair, r)
     fs = [_at(p) for p in places.split(",")]
     if len(fs) == 1:
         return fs[0]
@@ -285,12 +309,17 @@ def _converter(places):
     return convert
 
 
-def _classical(C):
-    """Whether the rank of the Cartan type C is one that its maker chose: that of F4 and G2 is an int."""
-    for c in getattr(C, "_components", None) or (C,):
-        if getattr(c, "_letter", None) not in (None, "F", "G"):
-            return True
-    return False
+def _every_vertex(G, v=None, by_weight=False, algorithm=None, weight_function=None, check_weight=True, dist_dict=None,
+                  with_labels=False):
+    """Whether G.eccentricity(...) is Sage's search from all vertices at once, which counts in Integers."""
+    if by_weight or weight_function is not None or dist_dict is not None or algorithm not in (None, "BFS", "DHV"):
+        return False
+    return v is None or set(v if isinstance(v, list) else [v]).issuperset(G)
+
+
+def _powers(n, kwds):
+    """The places in factor(n), n an integer: the exponents are Integers for n of one machine word."""
+    return "*0,*1" if -1 << 63 < n < 1 << 63 and kwds.get("limit") is None else "*0"
 
 
 def _nullity(M):
@@ -312,7 +341,8 @@ def method(f, places="", where=None):
                     return r
             except ValueError:
                 pass
-            return convert(r) if where(self) else r
+            there = where(self, *args, **kwds)
+            return _CONVERTERS[there](r) if type(there) is str else convert(r) if there else r
     elif places:
         convert = _converter(places)
 
@@ -338,9 +368,9 @@ def method(f, places="", where=None):
                         pass
                     return _SMALL[r] if r in _SMALL else _new(Integer, r)
                 return r
-        elif getattr(f, "__name__", "") in ("__getitem__", "__mul__"):
-            def w(self, i, /):
-                r = f(self, i)
+        elif code is not None and f.__name__ in ("__getitem__", "__mul__") and not code.co_flags & 12 and code.co_argcount == 2:
+            def w(self, other):
+                r = f(self, other)
                 if type(r) is int:
                     try:
                         if LIBRARY in _frame(1).f_globals:
@@ -349,6 +379,8 @@ def method(f, places="", where=None):
                         pass
                     return _SMALL[r] if r in _SMALL else _new(Integer, r)
                 return r
+            # (the parameter keeps its name, for help() and for a call by keyword)
+            w.__code__ = w.__code__.replace(co_varnames=tuple(code.co_varnames[:2]) + w.__code__.co_varnames[2:])
         else:
             def w(self, *args, **kwds):
                 r = f(self, *args, **kwds)
@@ -378,11 +410,31 @@ def install(module):
     if module.__name__ == "sage_all":
         Integer = g["Integer"]
         _SMALL.update((n, _new(Integer, n)) for n in range(-256, 1025))
+        Integer.__invert__ = _inverse
     for cls, text in METHODS.get(module.__name__, {}).items():
+        C, made = g.get(cls), {}
         for name, places in _table(text):
-            f = getattr(g.get(cls), name, None)
+            f = getattr(C, name, None)
             if f is not None:  # (engine/py/test_integers.py says when the table names what isn't there)
-                setattr(g[cls], name, method(f, places, WHERE.get((cls, name))))
+                where = WHERE.get((cls, name))
+                key = id(f), places, where
+                w = made.get(key)  # (two names of one function stay so: pickle finds it by the first)
+                if w is None:
+                    w = made[key] = method(f, places, where)
+                setattr(C, name, w)
+        for name, w in [(n, w) for n, w in vars(C).items() if getattr(w, "_sagebrush_integers", None) is not None] if made else ():
+            if w.__module__ != module.__name__ or _operator.attrgetter(w.__qualname__)(module) is not w:
+                w.__module__, w.__qualname__ = module.__name__, "%s.%s" % (cls, name)  # (inherited: pickle finds this one)
+
+
+def _inverse(n):
+    """~n is 1/n for the user, as in Sage; the library's own masks keep Python's."""
+    try:
+        if LIBRARY in _frame(1).f_globals:
+            return int.__invert__(n)
+    except ValueError:
+        pass
+    return Integer(1)/n
 
 
 def _marked(x, name):
@@ -390,63 +442,104 @@ def _marked(x, name):
     return getattr(getattr(type(x), name, None), "_sagebrush_integers", None)
 
 
+def _argument(f):
+    """The function that finds f's first argument, given by its place or by its name."""
+    name = f.__code__.co_varnames[0] if f.__code__.co_argcount else ""
+    return lambda args, kwds: args[0] if args else kwds.get(name)
+
+
 def _read(x, seen):
-    """The elements of the iterator x, read here: outside the library, so that a map over a wrapped method gives Integers."""
+    """The elements of the iterator x, read here: outside the library, so that a map over a wrapped method gives Integers.
+    seen gets the type of the first."""
     for e in x:
-        seen[0] = True
+        if not seen:
+            seen.append(type(e))
         yield e
 
 
+def _first(x):
+    """The type of the first element that the user sees in x, None if x is empty, int if that can't be told."""
+    t = type(x)
+    if t is list or t is tuple:
+        return type(x[0]) if x else None
+    if t.__module__ == "builtins" or any(_marked(x, n) is not None for n in ("__iter__", "__getitem__", "list")):
+        for e in x:
+            return type(e)
+        return None
+    try:
+        return int if len(x) else None
+    except Exception:
+        return int
+
+
 def _reader(f, name):
-    """sum, prod: of the ints of a range Sage has an int, of the entries of a vector an Integer, and an empty product is one."""
-    product = name in ("prod", "mul")
+    """sum and prod. The library adds up ints also where the user sees Integers: the result is an Integer if the elements
+    are, whatever the start is; of no elements it is the start as it was given, and an empty product without one is an
+    Integer 1."""
+    product, first = name in ("prod", "mul"), _argument(f)
 
     @_functools.wraps(f)
     def w(*args, **kwds):
-        x = args[0] if args else None
-        t, seen = type(x), [False]
-        read = t.__module__ in ("builtins", "itertools") and hasattr(t, "__next__") and (product or t is not _Generator)
-        if read:
-            args = (_read(x, seen),) + args[1:]
+        x = first(args, kwds) if product else args[0] if args else None
+        t, seen = type(x), None
+        if t.__module__ in ("builtins", "itertools") and hasattr(t, "__next__") and (product or t is not _Generator):
+            seen = []
+            if args:
+                args = (_read(x, seen),) + args[1:]
+            else:
+                kwds = {k: _read(x, seen) if v is x else v for k, v in kwds.items()}
         r = f(*args, **kwds)
-        if type(r) is int:
-            if product and (not seen[0] if read else t in (list, tuple, set, dict) and not x):
-                return _integer(r)
-            if any(_marked(x, n) is not None for n in ("__iter__", "__getitem__", "list")):
-                return _integer(r)
-        return r
+        if type(r) is not int or len(args) > 3:  # (sum(f, k, a, b) is symbolic)
+            return r
+        kind = _first(x) if seen is None else seen[0] if seen else None
+        if kind is None:
+            return _integer(r) if product and (args[1] if len(args) > 1 else kwds.get("z")) is None else r
+        return r if kind is int or kind is bool else _integer(r)
     return w
 
 
 def _exported(f, name, places):
     if places == "+":
         return _reader(f, name)
-    if places in ("#", "!"):
-        plain = places == "!"
+    if places == "?":
+        @_functools.wraps(f)
+        def w(*args, **kwds):
+            r = f(*args, **kwds)
+            if type(r) is int:
+                for a in (*args, *kwds.values()) if kwds else args:
+                    if type(a) is not int:
+                        return _integer(r)
+            return r
+    elif places in ("#", "!"):
+        plain, first = places == "!", _argument(f)
 
         @_functools.wraps(f)
         def w(*args, **kwds):
             r = f(*args, **kwds)
-            if type(r) is int and args and (type(args[0]) not in (int, bool, float) if plain else isinstance(args[0], int)):
-                return _integer(r)
+            if type(r) is int:
+                x = first(args, kwds)
+                if type(x) not in (int, bool, float) if plain else isinstance(x, int):
+                    return _integer(r)
             return r
     elif places[:1] == "@":
-        own = places[1:] or name
+        own, first = places[1:] or name, _argument(f)
 
         @_functools.wraps(f)
         def w(*args, **kwds):
             r = f(*args, **kwds)
-            if type(r) is int and args and _marked(args[0], own) == "":
-                where = getattr(type(args[0]), own)._sagebrush_where
-                return _integer(r) if where is None or where(args[0]) else r
+            if type(r) is int:
+                x = first(args, kwds)
+                if _marked(x, own) == "":
+                    where = getattr(type(x), own)._sagebrush_where
+                    return _integer(r) if where is None or where(x) else r
             return r
-    elif name == "factor":
-        rational, integer = _converter(places), _converter("*0,*1")
+    elif places == "^":
+        first = _argument(f)
 
         @_functools.wraps(f)
         def w(*args, **kwds):
-            r = f(*args, **kwds)
-            return (integer if args and isinstance(args[0], int) else rational)(r)
+            r, n = f(*args, **kwds), first(args, kwds)
+            return _CONVERTERS[_powers(n, kwds) if isinstance(n, int) else "*0"](r)
     elif places == ",*":  # (sqrt: one root, or the list of all)
         @_functools.wraps(f)
         def w(*args, **kwds):
@@ -480,16 +573,29 @@ def _exported(f, name, places):
     return w
 
 
+_CONVERTERS = {places: _converter(places) for places in ("*0", "*0,*1")}
+_USER = {}  # the wrapped functions, by name
+
+
 def functions(names):
     """The dictionary names, of the exported names, with the functions of the table wrapped."""
-    table = dict(_table(FUNCTIONS))
+    table, made = dict(_table(FUNCTIONS)), {}
     for name, f in names.items():
         if name in table and type(f) is _Function:
-            w = _exported(f, name, table[name])
-            w.__module__ = "sagebrush.sage"  # (where pickle finds it)
-            w._sagebrush_integers = table[name]
+            w = made.get(id(f))  # (ln is log, mul is prod: they stay one function, and pickle finds it)
+            if w is None:
+                w = made[id(f)] = _exported(f, name, table[name])
+                w.__module__ = "sagebrush.sage"  # (where pickle finds it)
+                w._sagebrush_integers = table[name]
             if name == "moebius":
                 own, each = f.range, _converter("*")
                 w.range = _functools.wraps(own)(lambda *args, **kwds: each(own(*args, **kwds)))
-            names[name] = w
+                w.range.__module__, w.range.__qualname__ = "sagebrush.sage", "moebius.range"
+            names[name] = _USER[name] = w
     return names
+
+
+def session(g):
+    """Make g, a copy of the library's globals, a user's: sage_eval runs the user's text in it."""
+    g.pop(LIBRARY, None)
+    g.update(_USER)

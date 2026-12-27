@@ -3,7 +3,8 @@
     python engine/py/test_integers.py          # needs `pip install sagebrush` (or a dev build)
 
 The types themselves are in sage-tests/test_integer_types.sage and test_integer_quotients.sage, printed by Sage.  Here:
-the wrapped functions and methods are what they were to help(), inspect, pickle and a user's subclass; the library's own
+the wrapped functions and methods are what they were to help(), inspect, pickle and a user's subclass; plain Python ints that
+go in give what Sage gives for them; the library's own
 modules still see ints; and a public function or method that gives the user an int is one of the names below, for which
 Sage 10.10 has an int too.  A new name that fails here: ask Sage for type(value).  If that is an Integer, put the name in
 METHODS or FUNCTIONS of _integers.py and a row in test_integer_types.sage; if not, in INTS here.
@@ -22,6 +23,7 @@ import pydoc
 import signal
 import threading
 import warnings
+from copy import deepcopy
 
 import sagebrush.sage as S
 from sagebrush import _integers
@@ -66,11 +68,25 @@ for f, plain in ((gcd, sage_all.gcd), (euler_phi, sage_all.euler_phi), (factor, 
     check("help of %r" % f, str(inspect.signature(plain)) in pydoc.render_doc(f, renderer=pydoc.plaintext) and f.__doc__.split("\n")[0] in pydoc.render_doc(f, renderer=pydoc.plaintext))
     check("source of %r" % f, inspect.getsource(f) == inspect.getsource(plain))
     check("pickle of %r" % f, pickle.loads(pickle.dumps(f)) is f)
-for cls, name in ((Matrix, "det"), (Polynomial, "degree"), (Matrix, "__getitem__")):
-    f = vars(cls)[name]
-    g = f.__wrapped__
-    check("name of %r" % f, (f.__name__, f.__qualname__, f.__module__, f.__doc__) == (g.__name__, g.__qualname__, g.__module__, g.__doc__))
-    check("signature of %r" % f, inspect.signature(f) == inspect.signature(g))
+
+
+def is_kept(f):
+    """Whether pickle finds f, and its name, docstring and signature are the plain function's, true also of a call by keyword."""
+    g, i, j = f.__wrapped__, inspect.signature(f), inspect.signature(f, follow_wrapped=False)
+    named = [q.name for q in j.parameters.values() if q.kind not in (q.VAR_POSITIONAL, q.VAR_KEYWORD)]
+    return (pickle.loads(pickle.dumps(f)) is f and (f.__name__, f.__doc__) == (g.__name__, g.__doc__) and i == inspect.signature(g)
+            and (len(named) < len(j.parameters) or named == list(i.parameters)))
+
+
+for name, _ in _integers._table(_integers.FUNCTIONS):
+    check("%s is kept" % name, is_kept(getattr(S, name)))
+for module, classes in _integers.METHODS.items():
+    for cls, text in classes.items():
+        for name, _ in _integers._table(text):
+            check("%s.%s.%s is kept" % (module, cls, name), is_kept(vars(vars(__import__(module))[cls])[name]))
+check("aliases stay one function", S.ln is S.log and S.mul is S.prod and S.ceiling is S.ceil and S.real is S.real_part and S.imag is S.imag_part
+      and S.derivative is S.diff and Polynomial.lc is Polynomial.leading_coefficient)
+check("moebius.range is pickled", pickle.loads(pickle.dumps(S.moebius.range)) is S.moebius.range and is_Z(S.moebius.range(1, 3)[0]))
 M, p, v = matrix(ZZ, [[1, 2], [3, 4]]), ZZ["x"]([1, 2, 3]), vector(ZZ, [1, 2, 3])
 check("a method is pickled", is_Z(pickle.loads(pickle.dumps(M.det))()))
 check("objects are pickled", [pickle.loads(pickle.dumps(x)) == x for x in (M, p, v, factor(12), EllipticCurve("11a1"))] == [True] * 5)
@@ -114,10 +130,90 @@ exec("def call(f, *a):\n    return f(*a)", library)
 seen = library["call"](lambda: [type(M.det()), type(p.degree())])
 check("a user's function called by the library", seen == [Integer, Integer])
 check("a user's function given to the library", matrix(ZZ, 1, 1, lambda i, j: seen.append(type(gcd(4, 6))) or 1) == 1 and seen[-1] is Integer)
+w = vector(ZZ, [2, 3])
+it = iter(w)
+w[0] = 9
+check("an iterator reads the vector when it is asked", next(it) == 9 and is_Z(next(it)))
+w = vector(ZZ, [1]*5)
+for i, x in enumerate(w):
+    if i < 4:
+        w[i + 1] = w[i + 1] + x
+check("a loop sees what it writes", w == vector(ZZ, [1, 2, 3, 4, 5]))
+seen = []
+next(map(seen.append, iter(p)))
+check("and nothing is read before", seen == [1] and is_Z(seen[0]))
+check("~n is 1/n for the user", ~Integer(7) == S.QQ(1)/7 and ~M.det() == S.QQ(1)/-2 and ~7 == -8 and eval("~n", {**library, "n": Integer(7)}) == -8)
+F = factor(-12)
+check("a factorization keeps its unit", (str(F), F.unit(), F.value()) == ("-1 * 2^2 * 3", -1, -12) and [type(e) for _, e in F] == [Integer]*2)
+G = deepcopy(F)
+check("a deep copy too", (str(G), G.unit(), G.value(), G == F) == ("-1 * 2^2 * 3", -1, -12, True) and [type(e) for _, e in G] == [int]*2)
+check("a call by keyword", v.__mul__(other=v) == 14 and is_Z(v.__mul__(other=v)) and M.__getitem__(**{list(inspect.signature(M.__getitem__).parameters)[0]: (0, 1)}) == 2)
 check("big and negative numbers", all(map(is_Z, [gcd(10**40, 10**30), matrix(ZZ, [[-10**30]]).det(), *vector(ZZ, [10**30, -5, 7])])) and list(vector(ZZ, [10**30, -5])) == [10**30, -5])
 check("other types are left alone", type(M.nrows()) is int and type(prod(range(1, 4))) is int and type(sage_all.gcd(4, 6)) is int and M.is_square() is True)
-check("rank(C) is as C.rank()", [type(S.rank(S.CartanType(c))) for c in (["F", 4], ["A", 3])] == [int, Integer])
+check("rank(C) is as C.rank()", [type(S.rank(S.CartanType(c))) for c in (["F", Integer(4)], ["A", Integer(3)])] == [int, Integer])
 check("all square roots", all(map(is_Z, S.sqrt(4, all=True))) and is_Z(S.sqrt(4)))
+
+# ---------------------------------------------------------------- plain Python, no preparser: 12 is an int
+# The types that Sage 10.10 has for these: i is an int, I an Integer, Q a Rational, s a text, - something else; a list shows
+# the types of its elements once, a tuple all of them.
+PLAIN = {
+    'i': """sum(vector(ZZ,[])); sum(vector(ZZ,[]),4); sum(ZZ['x'](0)); sum(matrix(ZZ,0,0)); sum([2,3],4); sum([True,True]); prod([],7); prod(iter([]),7);
+prod([],z=5); prod([2,3],7); prod(range(1,5)); prod(vector(ZZ,[]),7); log(8,2); log(8,base=2); log(1,10); log(2**60,2); prime_pi(100); real(3);
+imag(3); conjugate(3); graphs.PathGraph(3).eccentricity(0); CartanType(['A',2]).rank(); CartanType(['A',2])[1]; rank(CartanType(['A',2]));
+CartanType(['A',18,1]).classical()[1]; CartanType(['F',ZZ(4)]).rank(); CartanType('E8').rank(); 1<<ZZ(2); 5>>ZZ(1); 1<<ZZ['x']([1,2,3]).degree(); ~7;
+matrix(ZZ,2,2,[2,0,0,3]).eigenvectors_left()[0][2]; matrix(ZZ,[[1,2],[3,4]]).nrows()""",
+    'I': """sum(vector(ZZ,[]),ZZ(4)); sum(vector(ZZ,[2,3]),4); sum([2,3],ZZ(4)); sum(map(euler_phi,[3,5])); prod([],ZZ(7)); prod([2,ZZ(3)]);
+prod(vector(ZZ,[2,3]),7); prod(x=vector(ZZ,[2])); prod(x=[]); prod(range(0)); prod(frozenset()); prod(Graph()); prod({}.items()); prod(k for k in []);
+prod(map(euler_phi,[5,7])); prod([vector(ZZ,[1,2]),vector(ZZ,[2,3])]); log(8,ZZ(2)); log(ZZ(8),2); gcd(4,6); lcm(4,6); euler_phi(12); fibonacci(10);
+floor(2.5); ceil(QQ((7,2))); isqrt(17); moebius(30); moebius(n=30); sigma(12); valuation(12,2); dim(x=ZZ**2); rank(x=ZZ**2);
+CartanType(['B',ZZ(4)]).rank(); rank(CartanType(['B',ZZ(4)])); CartanType(['A',ZZ(17),1]).classical().rank(); CartanType(['A',5,2]).rank();
+CartanType([['A',19],['C',ZZ(20)]]).rank(); pow(ZZ(7),2,5); 7+ZZ(2); 7//ZZ(2); ZZ(1)<<2; ZZ(7)&3; round(RR(1.2),0); round(RDF(1.2),0);
+round(RealField(100)(-3.5),0); round(RR(2.5)); round(RDF(2.5)); round(QQ((5,2)),0); next(iter(vector(ZZ,[2,3]))); next(reversed(vector(ZZ,[1,2])));
+max(vector(ZZ,[1,2])); matrix(SR,2,2,[2,0,0,3]).eigenvectors_left()[0][2]; matrix(SR,2,2,[2,0,0,3]).eigenvectors_right()[0][2];
+matrix(ZZ,[[1,2],[3,4]]).det(); sage_eval("fibonacci(10)")""",
+    '(I,I,I)': """xgcd(4,6)""",
+    '[I]': """divisors(12); graphs.PathGraph(3).eccentricity(); graphs.PathGraph(3).eccentricity([2,1,0]); graphs.PathGraph(3).eccentricity(algorithm='BFS');
+graphs.PathGraph(3).eccentricity(algorithm='DHV'); Graph(1).eccentricity(); list(vector(ZZ,[2,3])); list(reversed(vector(ZZ,[1,2])));
+list(ZZ['x']([1,2]))""",
+    '[(I,I)]': """factor(12); factor(n=12); factor(-12); factor(2**62); factor(12)**1; list(factor(12))""",
+    '[(I,i)]': """factor(2**63); factor(10**20); factor(QQ(12)); factor(12).gcd(factor(8)); factor(12).lcm(factor(8)); factor(12)*factor(3); factor(12)*2; factor(12)/2;
+factor(12)**2; factor(12).subs(); ~factor(12); -factor(12); factor(12).radical(); copy(factor(12)); Factorization([(ZZ(2),ZZ(3))]);
+prod([factor(12)]*2)""",
+    '[(-,i)]': """factor(ZZ['x']([-1,0,1]))**ZZ(2)""",
+    '[(i,i)]': """Factorization([(2,3)]); Factorization([(2,3)]).gcd(Factorization([(2,1)]))""",
+    '(I,I)': """factor(12)[0]; ZZ(7).quo_rem(2); divmod(ZZ(7),ZZ(2)); divmod(ZZ(7),2); divmod(7,ZZ(2))""",
+    '[i]': """graphs.PathGraph(3).eccentricity([0,1]); graphs.PathGraph(3).eccentricity(by_weight=True);
+graphs.PathGraph(3).eccentricity(algorithm='Floyd-Warshall-Python'); graphs.PathGraph(3).eccentricity(weight_function=lambda e: 1);
+graphs.PathGraph(3).eccentricity(dist_dict={0:{0:0,1:1,2:2},1:{0:1,1:0,2:1},2:{0:2,1:1,2:0}})""",
+    '{i:I}': """graphs.PathGraph(3).eccentricity(with_labels=True)""",
+    '{i:i}': """graphs.PathGraph(3).eccentricity(by_weight=True,with_labels=True); graphs.PathGraph(3).eccentricity([0,1],with_labels=True)""",
+    '[i,s]': """list(CartanType(['A',2]))""",
+    '(s,i,i)': """tuple(CartanType(['A',12,1]))""",
+    '(s,I,i)': """tuple(CartanType(['D',ZZ(5),ZZ(1)]))""",
+    '[I,s]': """list(CartanType(['B',ZZ(4)]))""",
+    '(i,i)': """divmod(7,2)""",
+    'Q': """~ZZ(7); ~ZZ(-1); ~matrix(ZZ,[[1,2],[3,5]]).det(); ZZ(12)/5; sage_eval("gcd(4,6)/lcm(4,6)")""",
+    '[(i,I)]': """list(enumerate(vector(ZZ,[5,6])))""",
+}
+
+
+def kinds(v):
+    t = type(v)
+    if t is int or t is Integer or t is str:
+        return "i" if t is int else "I" if t is Integer else "s"
+    if isinstance(v, dict):
+        return "{%s}" % ",".join(sorted({kinds(k) + ":" + kinds(x) for k, x in v.items()}))
+    if t is tuple:
+        return "(%s)" % ",".join(map(kinds, v))
+    if isinstance(v, list):
+        return "[%s]" % ",".join(sorted(set(map(kinds, v))))
+    return "Q" if t.__name__ == "Rational" else "-"
+
+
+for kind, text in PLAIN.items():
+    for e in text.replace("\n", " ").split("; "):
+        x = eval(e, {k: getattr(S, k) for k in S.__all__})
+        check("%s has the types %s, Sage has %s" % (e, kinds(x), kind), kinds(x) == kind)
 
 # ---------------------------------------------------------------- no name is forgotten
 OBJECTS = """12; 3/4; 5/2; RR(2.5); RDF(2.5); RealField(100)(3); CC(2,1); QQbar(2); factor(360); factor(3/4); factor(x^2 - 1)
@@ -148,7 +244,7 @@ FFVector.nonzero_positions FFVector.support Factorization.copy Factorization.sub
 FieldGroup.orbits FiniteField_ext.factored_order FiniteField_ext.factored_unit_order FiniteField_ext.ngens Graph.add_vertex Graph.center
 Graph.coloring Graph.connected_components Graph.degree_histogram Graph.edges Graph.edges_incident Graph.independent_set Graph.lex_BFS
 Graph.matching Graph.periphery Graph.to_dictionary Graph.vertex_cover Graph.vertices Integer.bit_count Integer.bit_length
-IntegerFactorization.radical IntegerModRing_.factored_order IntegerModRing_.factored_unit_order IntegerModRing_.ngens IntegerRing_class.ngens
+IntegerFactorization.radical IntegerFactorization.subs IntegerModRing_.factored_order IntegerModRing_.factored_unit_order IntegerModRing_.ngens IntegerRing_class.ngens
 MPolynomial.dict MPolynomial.exponents MPolynomial.factor MPolynomial.squarefree_decomposition Matrix.dict Matrix.dimensions
 Matrix.eigenvectors_left Matrix.eigenvectors_right Matrix.left_eigenvectors Matrix.left_nullity Matrix.ncols Matrix.nrows Matrix.nullity
 Matrix.pivots Matrix.rank Matrix.right_eigenvectors Matrix.right_nullity MatrixSpace_.dims MatrixSpace_.ncols MatrixSpace_.nrows

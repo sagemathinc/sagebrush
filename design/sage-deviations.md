@@ -622,10 +622,16 @@ an `Integer` in Sage 10.10 is one for the user, so that `K.degree()/2` is a rati
 | Values | Sage 10.10 | Python package |
 | --- | --- | --- |
 | Norm, trace and list of a number field element, the norm of an ideal | `Rational` | `Integer` if the value is integral, as in the browser. Quotients are the same. |
-| The exponents of `factor(n)` for large n | `int` | `Integer` |
 | `AA(0).sign()` | `Integer` (`int` for other numbers) | `int` |
 | The rank and nullity of a graph's adjacency matrix | `Integer` (`int` for `matrix(ZZ, 2, 2, 1)`) | `int` |
-| The rank of a Cartan type read from a string, as `'B3'` | `int` | `Integer`, as for `['B', 3]` in both |
+| The rank of a Cartan type written with an `int` once and with an `Integer` later | that of the first one of the session | that of the number given, `int` or `Integer` |
+| `True + n`, `pow(3, 2, n)` with an `Integer` n, and under Python before 3.14 `pow(3, n, 7)` | `Integer` | `int`: Python asks the `int` first, and it answers |
+| `sqrt(4)` of a Python `int` | the symbolic 2 | `Integer` |
+
+`~n` is 1/n for an `Integer` in both, and Python's -n - 1 for an `int`. In the browser and in the JavaScript command line there is
+one type, and `~7` is -8.
+
+`deepcopy(F)` of a factorization is equal to F. Sage 10.10 loses the unit: `deepcopy(factor(-12))` is 2^2 * 3 there, with value 12.
 
 Pinned by `engine/py/test_integers.py` and `sage-tests/test_integer_types.sage`.
 
