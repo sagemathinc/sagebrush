@@ -503,15 +503,17 @@ function historiesOf(db, id, under = false) {
   });
 }
 /** What is kept here of the notebook `id` with no account named is given to those it's of: each version to the account `made`
- * says (signed-in.ts whoMade); "" is `who`'s, the one that is here now; null stays where nobody is shown it. Nothing is deleted.
+ * says (signed-in.ts whoMade: both are asked once what is to be given is read, so for nothing made after); "" is `who`'s, the
+ * one that is here now; null stays where nobody is shown it. Nothing is deleted.
  * `parted` (history.js) keeps every version whole as those it was made from go elsewhere.
- * @param {IDBDatabase} db @param {string} id @param {string} who @param {(at: number, out: boolean) => string | null} made
+ * @param {IDBDatabase} db @param {string} id @param {() => string} who @param {() => (at: number, out: boolean) => string | null} made
  * @param {(envs: any[], of: Map<string, string | null>, times: string[]) => Promise<Map<string, any>>} parted */
 export async function settleHistory(db, id, who, made, parted) {
   const all = (/** @type {string} */ nb) => idb(db, "history", "readonly", (st) => st.getAll(IDBKeyRange.bound([nb, ""], [nb, "\uffff"])));
   const loose = [...(await all(id)).map((r) => ({ r, was: /** @type {string | null} */ (null) })), ...(await all(historyOfAccount("", id))).map((r) => ({ r, was: "" }))];
-  /** @type {Map<string, string | null>} */ const of = new Map();
-  for (const { r, was } of loose) { const w = r.env ? made(r.env.wall, was === "") : null; of.set(r.time, w === "" ? who : w); }
+  if (!loose.length) return;
+  /** @type {Map<string, string | null>} */ const of = new Map(), here = who(), by = made();
+  for (const { r, was } of loose) { const w = r.env ? by(r.env.wall, was === "") : null; of.set(r.time, w === "" ? here : w); }
   if (!loose.some(({ r, was }) => of.get(r.time) !== was)) return;
   // (a version may be made from one that went to its account before)
   const others = [];
@@ -1175,9 +1177,11 @@ export class IdbPatchStore {
           }
         };
         if (where === "beside") return go();
-        // (a version's id begins with when it was made)
-        const r = st.getKey(where === "free" ? this.range(id) : IDBKeyRange.bound([id, at.toString(36).padStart(11, "0")], [id, "\uffff"]));
-        r.onsuccess = () => { if (where === "over") go(r.result === undefined); else if (r.result === undefined) go(); else taken = true; };
+        if (where === "free") { const r = st.getKey(this.range(id)); r.onsuccess = () => { if (r.result === undefined) go(); else taken = true; }; return; }
+        // (a version's id begins with when it was made. None here from before the rename: a page before did it already, and what
+        //  it brought is there)
+        const then = at.toString(36).padStart(11, "0"), since = st.getKey(IDBKeyRange.bound([id, then], [id, "\uffff"])), older = st.getKey(IDBKeyRange.bound([this.id, ""], [this.id, then]));
+        older.onsuccess = () => go(since.result === undefined && older.result !== undefined);
       });
       if (taken) return;
       const was = this.id;

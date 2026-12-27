@@ -64,7 +64,8 @@ const hashOf = async (who: string | null) => (who ? accountHash(who) : "");
 /** The name of `who`'s history of a notebook, once what is kept of it with no account named has gone to those it's of. */
 async function settled(db: IDBDatabase, id: string, who: string | null): Promise<string> {
   const w = await hashOf(who);
-  await settleHistory(db, id, w, whoMade(), async (...a) => (await historyModule()).parted(...a));
+  // (nobody's yet is theirs only while they are in)
+  await settleHistory(db, id, () => (ownerNow() === who ? w : ""), whoMade, async (...a) => (await historyModule()).parted(...a));
   return historyOfAccount(w, id);
 }
 const historyModule = () => import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href);
