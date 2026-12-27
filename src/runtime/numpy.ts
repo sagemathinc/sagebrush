@@ -3492,7 +3492,7 @@ function indexIntp(x: any): bigint {
   let b: bigint;
   if (typeof v === "boolean" || scalarDt(Obj.typeOf(x)) === D.bool) raise(T.TypeError, "an integer is required");
   // (an array's __index__ only where it has no dimensions, as NumPy's)
-  if (x instanceof NDArray && x.ndim !== 0) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
+  if ((x instanceof NDArray && x.ndim !== 0) || (v !== null && typeof v === "object" && isMatrix(v))) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
   if (typeof v === "number" && Number.isInteger(v)) b = BigInt(v);
   else if (typeof v === "bigint") b = v;
   else if (v !== null && typeof v === "object" && v.$npscalar !== undefined && v.$npscalar !== v) return indexIntp(v.$npscalar);
@@ -11189,7 +11189,10 @@ function dtypeScope<R>(f: () => R, memo: DtypeMemo = new Map()): R {
     dtypeMemo = prev;
   }
 }
+// (a numpy.matrix, lib/numpy/_matrix.py's class)
+const isMatrix = (x: any): boolean => Obj.lookupType(Obj.typeOf(x), "_reflected_first") !== undefined;
 function dtypeAttr(x: any): DType | StrDType | ObjDType | undefined {
+  if (!Obj.isType(x) && isMatrix(x)) raise(T.TypeError, "Cannot construct a dtype from an array");
   if (dtypeMemo !== null && Obj.isType(x) && dtypeMemo.has(x)) return dtypeMemo.get(x);
   const r = dtypeAttrRead(x);
   if (dtypeMemo !== null && Obj.isType(x)) dtypeMemo.set(x, r);
@@ -12641,7 +12644,7 @@ newBuiltinModule("_numpy", (m) => {
       if (v === null || typeof v !== "object" || v instanceof NDArray) continue;
       if (Array.isArray(v)) {
         if (nested && depth < MAX_DIMS && holdsMatrix(v, nested, depth + 1)) return true;
-      } else if (Obj.lookupType(Obj.typeOf(v), "_reflected_first") !== undefined) return true;
+      } else if (isMatrix(v)) return true;
     }
     return false;
   };
@@ -14877,6 +14880,12 @@ newBuiltinModule("_numpy", (m) => {
   // dimensions: deeper data and a ragged shape refused)
   fn("read_data", (x: any) => ((conversion = ++conversions), readData(x)));
   fn("read_within", (x: any, limit: number) => ((conversion = ++conversions), checkRagged(x, limit)));
+  // (the same for a dtype asked for, which the data's own __array__ methods are asked for too)
+  fn("read_within_as", (x: any, rank: number, dtype: any) => {
+    conversion = ++conversions;
+    const dt = anySpec(dtype);
+    return checkRagged(x, rank, dt instanceof StrDType && !dt.n ? null : dt);
+  });
   fn("holds_object_item", (x: any) => ((conversion = ++conversions), wholeShape(x, () => holdsObjectItem(x, 0))));
   fn("check_ragged", (x: any) => (checkRagged(x), null));
   fn("objects_discovered", (x: any) => ((conversion = ++conversions), wholeShape(x, () => objFromPy(x, true))));
@@ -14886,6 +14895,14 @@ newBuiltinModule("_numpy", (m) => {
   fn("_own", (a: any, allDtypes = false) => {
     if (!(a instanceof NDArray) && !(allDtypes && anyArray(a))) raise(T.TypeError, "_own: an ndarray is required");
     a.base = null;
+    return a;
+  });
+  // (a view over the memory of m, a matrix or, for a matrix's own array, an array: m is its base, and it the base of its
+  // own views. An array's base is an array where m is a matrix over one, as NumPy looks through bases of its class)
+  fn("_over", (a: NDArray, m: any) => {
+    const h = m instanceof NDArray ? null : (Obj.getattr(m, "_a") as NDArray), b = h !== null && h.base === null ? h.bufBase : null;
+    a.base = b instanceof NDArray ? b.base ?? b : null;
+    a.bufBase = a.base === null ? m : null;
     return a;
   });
   // unravel_index stores each coordinate tuple together, in the iterator order of
@@ -14985,6 +15002,8 @@ newBuiltinModule("_numpy", (m) => {
     return sortAxis(x, normAxis(intNum(axis), x.ndim), true, O.truth(stable));
   });
   fn("result_type", (...xs: any[]) => {
+    // (a matrix is an array: its type counts)
+    xs = xs.map((x) => (x !== null && typeof x === "object" && !(x instanceof DType) && !Obj.isType(x) && isMatrix(x) ? Obj.getattr(x, "_a") : x));
     // (a Python scalar is weak, NEP 50: np.result_type(1, 'i1') is int8)
     const dts: DType[] = [];
     const weak: Weak[] = [];
