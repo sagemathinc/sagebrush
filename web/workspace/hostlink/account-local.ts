@@ -17,7 +17,10 @@ type Known = { /** its record's here then */ paired: number; at: number; by: str
   /** this browser has been let in there */
   in?: true;
   /** the account's key for it is another one */
-  other?: true };
+  other?: true;
+  /** the account's list had it, so when it isn't there any more, it was removed, not paired here just now: also when the page
+   *  closed before the list was noted as taken */
+  up?: true };
 export type Followed = { account: string; hosts: Record<string, Known>; /** hosts in the list that this browser couldn't keep, or doesn't yet (added by a browser that waits for the person's word): never taken for removed here */ not: string[]; /** hosts that were in the list and are gone, by when they were paired: the same entry never comes back, only the host paired again */ over?: Record<string, number>; /** the keys the person's other browsers sign with (sign-key.ts), and those this one had */ signers?: string[] };
 
 const json = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; } };
@@ -128,6 +131,12 @@ export function settle(account: string, base: AccountList | null, theirs: Accoun
   // (paired here while signed out, and in the account all the same: it's the account's)
   for (const r of aloneHosts()) if (theirs.hosts.some((h) => h.id === r.id)) setAlone(r, false);
   const mine = signing(localList(account, base, me, now), me, now, o.key), recs = hostRecords(), was = shown(recs);
+  const has = new Set(theirs.hosts.map((h) => `${h.id} ${h.at}`)), up = (h: { id: string; at: number }) => (has.has(`${h.id} ${h.at}`) || (f?.hosts[h.id]?.up && f.hosts[h.id].at === h.at) ? { up: true as const } : {});
+  mine.hosts = mine.hosts.filter((h) => {
+    if (theirs.hosts.some((x) => x.id === h.id) || base?.hosts.some((x) => x.id === h.id) || !up(h).up) return true;
+    delete over[h.id]; over[h.id] = h.at;
+    return false;
+  });
   const m = mergeLists(base, mine, theirs);
   // (a host kept here whose adder was removed, isn't known, or doesn't count here: this browser's word takes that one's
   //  place, so the others go on having it, and a browser that comes later gets it)
@@ -138,7 +147,7 @@ export function settle(account: string, base: AccountList | null, theirs: Accoun
   const next: Followed = { account, hosts: {}, not: [] }, left = m.left.map((h) => h.id), otherKey: string[] = [];
   next.signers = m.list.signers.filter((s) => s.key !== o.key && (s.by === me || o.counts?.(s.by) === true)).map((s) => s.key);
   // (paired here by its link: it has let this browser in)
-  const known = (r: HostRecord, h: ListedHost, other: boolean): Known => ({ paired: r.paired, at: h.at, by: h.by, ...(f?.hosts[r.id]?.paired !== r.paired || f.hosts[r.id].in ? { in: true as const } : {}), ...(other ? { other: true as const } : {}) });
+  const known = (r: HostRecord, h: ListedHost, other: boolean): Known => ({ paired: r.paired, at: h.at, by: h.by, ...(f?.hosts[r.id]?.paired !== r.paired || f.hosts[r.id].in ? { in: true as const } : {}), ...up(h), ...(other ? { other: true as const } : {}) });
   const gone: string[] = [];
   let changed = false;
   for (const r of recs) {
@@ -158,7 +167,7 @@ export function settle(account: string, base: AccountList | null, theirs: Accoun
     const r: HostRecord = { id: h.id, name: h.name, key: h.key, ...(h.relay ? { relay: h.relay } : { port: h.port! }), paired: h.at };
     if (!keepHost(r)) { next.not.push(h.id); continue; }
     changed = true;
-    next.hosts[h.id] = { paired: r.paired, at: h.at, by: h.by };
+    next.hosts[h.id] = { paired: r.paired, at: h.at, by: h.by, ...up(h) };
     // (another tab's sign-out heard late: this write came after it)
     undoOnForget(() => { if (hostRecords().some((x) => x.id === r.id && x.paired === r.paired)) forgetHostRecord(r.id); });
   }
