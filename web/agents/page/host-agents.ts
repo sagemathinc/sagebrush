@@ -649,10 +649,12 @@ const sameMarks = (a: ReaderState | undefined, b: ReaderState | undefined) => JS
 const toKeep = (l: Live, id: string) => { const k = live.get(l.record.id) === l && !l.link.removed ? l.chats.kept(id) : null; return k?.last ? k : null; };
 /** The page goes: what came a moment ago, not kept yet, or being kept. */
 function keepNow() {
+  // (asked for its host first, as keepMarks does)
+  const now = new Map(hostRecords().map((r) => [r.id, r.paired]));
   for (const id of new Set([...keeping.keys(), ...storing.keys()])) {
     clearTimeout(keeping.get(id)); keeping.delete(id);
     const l = hostOf(id), k = l && toKeep(l, id);
-    if (l && k) cache.leave(l.record.id, id, k);
+    if (l && k && now.has(l.record.id) && now.get(l.record.id) === l.record.paired) cache.leave(l.record.id, id, k);
   }
 }
 async function store(l: Live, id: string) {
