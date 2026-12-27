@@ -1261,6 +1261,58 @@ try {
     ok(r.state === "error" && /CorruptBlob/.test(r.message) && fresh.names() === "mine.txt" && fresh.trash.length === 0, "a corrupted snapshot: error (CorruptBlob), nothing applied, nothing removed: " + JSON.stringify(r));
   }
 
+  // ---- no room in Cloud (cloud-limits.ts): what only deletes files goes up all the same, what others sent comes, the rest waits
+  {
+    const base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fa = memFiles(), fb = memFiles(), asked = [];
+    let full = null, stored = 0;
+    const client = { ...base, async push(vid, on, o = {}) {
+      asked.push(o);
+      if (full && !o.deletes) throw Object.assign(new CloudError(full.what === "stored" ? 507 : 429, "full", "no room"), { full });
+      return { ...(await base.push(vid, on)), stored, stored_max: 1000 };
+    } };
+    const open = async (files, device, c) => new VolumeSync(files, { vid: v, client: c, repo: await VolumeSync.open(c, mockCore, v, pass), device, store: memStore() });
+    const sa = await open(fa, "dev-a", client), sb = await open(fb, "dev-b", base);
+    for (const n of ["kept", "gone", "moved"]) fa.put(n, n);
+    const first = await sa.sync();
+    ok(first.state === "idle" && asked.length === 1 && asked[0].bytes > 0 && !asked[0].deletes && first.stored?.max === 1000 && first.stored.used === asked[0].bytes, "a push says how much it is, and is told what is stored: " + JSON.stringify([asked, first.stored]));
+    await sb.sync();
+    fb.put("theirs", "from b"); await sb.sync();
+    full = { what: "stored", used: 1000, max: 50e9 };
+    fa.del("gone"); fa.del("moved"); fa.put("moved-to", "moved"); fa.put("new.md", "new"); fa.put("kept", "changed");
+    const r = await sa.sync();
+    await sb.sync();
+    ok(r.state === "error" && r.full && /50 GB/.test(r.message) && /Nothing was lost/.test(r.message) && fa.text("theirs") === "from b", "no room: said, and what another device sent is here: " + JSON.stringify([r, fa.names()]));
+    ok(fb.names() === "kept,moved,theirs" && fb.text("kept") === "kept", "…the file deleted is deleted there; one that has another name now stays until that can go up; nothing else went: " + fb.names());
+    ok(asked.at(-1).deletes === true && (await sa.pending()).count === 4, "…the rest waits: " + JSON.stringify(await sa.pending()));
+    const again = await sa.sync();
+    ok(again.state === "error" && again.full && asked.at(-1).deletes === undefined, "…nothing to delete any more: no push but the one refused");
+    full = { what: "day", used: 1, max: 20e9, again_ms: 3 * 3600_000 - 5 };
+    ok(/20 GB/.test((await sa.sync()).message) && /in 3 hours/.test((await sa.sync()).message), "a day's limit: said, and when it goes on");
+    full = null;
+    const then = await sa.sync(); await sb.sync();
+    ok(then.state === "idle" && !then.full && fb.names() === "kept,moved-to,new.md,theirs" && fb.text("kept") === "changed", "…and with room again all of it goes up: " + fb.names());
+    // (renamed and changed since: which one it was isn't known, so none of its kind goes; and of two alike, one renamed, one stays: the first by name, for nothing here says which it was)
+    fa.put("a.txt", "a"); fa.put("b.md", "b"); fa.put("t1", "twin"); fa.put("t2", "twin"); await sa.sync();
+    full = { what: "stored", used: 1000, max: 50e9 };
+    fa.del("a.txt"); fa.put("a2.txt", "a, and more"); fa.del("b.md"); fa.del("t1"); fa.del("t2"); fa.put("t3", "twin");
+    const some = await sa.sync(); await sb.sync();
+    ok(some.full && fb.text("a.txt") === "a" && !fb.names().includes("b.md") && fb.text("t1") === "twin" && fb.text("t2") === undefined, "no room, a file renamed and changed: it stays there under its old name, and of two alike the first by name: " + fb.names());
+    full = null; await sa.sync(); await sb.sync();
+    ok(fb.names() === fa.names() && fb.text("a2.txt") === "a, and more" && fb.text("t3") === "twin", "…until there is room: " + fb.names());
+    // (what couldn't be uploaded isn't stored)
+    stored = 100; const put = client.putObject;
+    fa.put("big", "x".repeat(700)); client.putObject = async () => { throw new Error("the line is cut"); };
+    const cut = await sa.sync(); fa.del("big"); client.putObject = put;
+    const quiet = await sa.sync();
+    ok(cut.state === "error" && quiet.state === "idle" && quiet.stored?.used === 100, "an upload that failed isn't counted as stored: " + JSON.stringify([cut, quiet.stored]));
+    // (nor is there room for a deletion)
+    const all = { ...client, async push() { throw Object.assign(new CloudError(507, "full", "no room"), { full: { what: "stored", used: 55e9, max: 50e9 } }); } };
+    const fc = memFiles(), sc = await open(fc, "dev-c", all); await sc.sync();
+    fc.del("kept");
+    const none = await sc.sync();
+    ok(none.full && /What you delete here isn't deleted in Cloud either/.test(none.message) && !/is deleted in Cloud too/.test(none.message) && /What you delete is deleted in Cloud too/.test(some.message), "no room for a deletion either: said: " + JSON.stringify([none, some.message]));
+  }
+
   // ---- an index file, or a snapshot, that came broken once: that look ends in an error, the next one asks again
   for (const kind of ["index", "snapshots"]) for (const [what, broken] of [["cut short", (b) => b.slice(0, -1)], ["changed", (b) => { const x = b.slice(); x[x.length >> 1] ^= 1; return x; }]]) {
     const base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fa = memFiles(), fb = memFiles();
