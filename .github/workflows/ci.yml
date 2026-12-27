@@ -3040,6 +3040,9 @@ jobs:
           python3 engine/py/test_qq_numpy.py
           # (histograms and array arguments: the Sage tests that need NumPy)
           python3 sage-tests/run_cpython.py -v --numpy
+          # (matrix_plot's colors with the real matplotlib, and without it)
+          python3 -m pip install matplotlib==3.11.2
+          python3 engine/py/test_sage_plot.py
           python3 engine/py/test_multiset_counts.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py
