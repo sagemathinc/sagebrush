@@ -3,7 +3,7 @@ restyled (tick_params), minor or of several lines, axis labels beside them, axes
 import math
 
 from _graphics import (_BOLD, _esc, _fill, _fmt, _mathdefault_svg, _mpl_log_format, _rich, _strip_tags, _tick_angle,
-                       _ytick_turned, Panel as _Panel)
+                       _ytick_turned, _anchor, _inside, _z_of, _none_ordered, Panel as _Panel)
 
 
 class Panel(_Panel):
@@ -19,6 +19,62 @@ class Panel(_Panel):
             return max(text_metrics(line, ts * 0.72, 100, bold)[0] for line in t.split("\n"))
         except Exception:
             return 0.6 * ts * len(t)
+
+    def _places(self, P, given):
+        """What isn't an artist added, by its zorder among those that are, as matplotlib's Axes draws all it holds: the
+        frame 2.5, the axes (the ticks, their labels, the axis labels) at axisbelow's level, the titles 3, the legend 5, each
+        after what else is at the same one: {part: zorder}, in the order of those at the same one, without the frame and the
+        axes where nothing of another zorder meets them; None where all of it is right as it was added (given: it isn't,
+        something has a zorder of its own)"""
+        o, prims = self.options, self.primitives
+        if o.get("as_added"):  # (a figure of MATLAB's)
+            return {} if given else None
+        level, shown = o.get("grid_level") or 0.5, o.get("axes", True)
+        titles = (o.get("title_z") or [3]) if o.get("title") else []
+        legend = [o.get("legend_z", 5)] if o.get("legend") is not False else []
+        if None in titles or None in legend or given and any(_z_of(p) is None for p in prims):
+            _none_ordered()
+        labels = [a for a in "xy" if shown and o.get(a + "label")]
+        # (a frame wider than usual shows what is drawn over its inner half; ticks or their labels inside the plot area)
+        wide = o.get("frame_width", 0.8) > 1.2
+        # (an x tick label's place, (ha, va, rotation_mode): beyond the axis's edge unless va or the mode moves it)
+        inside = any(g[2] != "out" or g[3] < 0 for g in (o.get("tick_geo") or {}).values()) \
+            or any(q[1] is not None or q[2] != "default" for q in (o.get("xtick_place"), o.get("xminor_place")) if q)
+        if not given:
+            def turn(k):
+                q = prims[k].options
+                return 0 if q.get("under") else 3 if q.get("clip") is False else 2
+            # (as added: what is under the rest, the grid unless it is above, the clipped, the unclipped, the titles, the legend)
+            drawn = [(_z_of(prims[k]), k) for k in sorted(range(len(prims)), key=turn)]
+            if o.get("grid"):
+                drawn.insert(len(drawn) if o.get("grid_above") else sum(1 for p in prims if p.options.get("under")), (level, -1))
+            drawn += [(z, len(prims)) for z in titles + legend]
+            # (an axis label moved in, or a text beside the plot area, where the labels are)
+            if not any(a > b for a, b in zip(drawn, drawn[1:])) and not (shown and (wide or inside)) \
+                    and not any(o.get(a + "label_pad", 0) < -4 for a in labels) \
+                    and not (labels and any(self._reaches_out(p, P) for p in prims)):
+                return None
+        # (the lowest of what isn't cut at the Axes' edges)
+        low = min((_z_of(p) for p in prims if p.options.get("clip") is False or p.options.get("under")), default=math.inf)
+        parts = {}
+        if shown and (wide or low <= 2.5):
+            parts["frame"] = 2.5
+        if shown and (inside or low <= level):
+            parts["axes"] = level
+        if labels:
+            parts["labels"] = level
+        parts.update({("title", k): z for k, z in enumerate(titles)})
+        if legend:
+            parts["legend"] = legend[0]
+        return parts
+
+    @staticmethod
+    def _reaches_out(p, P):
+        # (whether p is a text placed beside the plot area, where the axis labels are)
+        if p.kind != "text" or p.options.get("clip") is not False or p.x is None or p.y is None:
+            return False
+        P = P.of(p)
+        return not _inside(P, _anchor(P, p.x, p.y, p.options))
 
     def _font(self, a, what):
         # (the minor tick labels' size: their own, else the major ones')
