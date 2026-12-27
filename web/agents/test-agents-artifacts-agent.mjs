@@ -437,6 +437,44 @@ await suite(async () => {
     await freshPage();
   }
 
+  // ======================================================================== …and an agent's edit of a new notebook there
+  // (its cells are counted by their place, whether they ran or not (reactive); in the file one that never ran has no count.
+  //  That isn't something the person did, nor a save the store refused)
+  if (want("neverrun")) {
+    await ev(`(document.querySelector("#new")?.click(), true)`);
+    await sleep(700);
+    S.FEATURES = true;
+    await pair({ ui: "next", run: false });
+    await until(`!!document.querySelector("#editor :is(textarea, [role=textbox])")`, 15000);
+    notes.length = 0;
+    await ev(`(document.querySelector("#editor :is(textarea, [role=textbox])").focus(), true)`);
+    await send("Input.insertText", { text: "edit it" });
+    await sleep(200);
+    await ev(`(document.querySelector("#send").click(), true)`);
+    for (const t = Date.now(); !notes.some((m) => m.method === "chat.message") && Date.now() - t < 10000; ) await sleep(50);
+    S.conv = notes.find((m) => m.method === "chat.message").params.conversation;
+    const t = `t${++S.turnN}`, path = "/never-run.ipynb", row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place === "browser" && r.dataset.path === ${JSON.stringify(path)})`;
+    event(t, { type: "turn_started" });
+    await call("workspace.create", { path, content: docFor(path, [{ code: "x = 1" }, { code: "x + 1" }]), mode: "python" });
+    if (!(await until(`!!${row}`, 3000).catch(() => false))) await ev(`([...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === "browser")?.click(), true)`);
+    await until(`!!${row}`, 10000);
+    await ev(`(${row}.click(), true)`);
+    await until(`document.querySelectorAll('${PANE} .nb-root .cell').length === 2`, 20000);
+    await sleep(1000);
+    const edit = async (e) => {
+      const r = await call("workspace.read", { path }), cells = r.content.json.cells;
+      return call("notebook.edit", { conversation: S.conv, path, ref: r.ref, base: r.rev, was: Object.fromEntries(cells.map((c) => [c.id, cellHash(c)])), turn_id: t, ...e(cells) }).then(() => "ok", (err) => err.message);
+    };
+    const one = await edit((c) => ({ set: [{ id: c[0].id, source: "x = 2" }] })), two = await edit((c) => ({ insert: [{ source: "x + 2", after: c[0].id }] }));
+    const codes = (await call("workspace.read", { path })).content.json.cells.map((c) => c.code ?? c.source), shows = await ev(`[...document.querySelectorAll('${PANE} .nb-root .cell')].map((c) => c.cell.ta.value)`);
+    const want3 = JSON.stringify(["x = 2", "x + 2", "x + 1"]);
+    ok(one === "ok" && two === "ok" && JSON.stringify(codes) === want3 && JSON.stringify(shows) === want3, "the new page: an agent's edits of a notebook whose cells never ran are made, shown and saved", { one, two, codes, shows });
+    event(t, { type: "turn_finished", outcome: "completed" });
+    await ev(`(localStorage.setItem("sb-ui", "classic"), true)`);
+    S.FEATURES = false;
+    await freshPage();
+  }
+
   // ======================================================================== A12 step 1: an agent's edit by cell
   // (cases E1-E20 of a review evidence folder + r2.2; whole JSON read from the store)
   if (want("edit")) {
