@@ -171,7 +171,7 @@ export function openMessages(o: MessagesOptions) {
   for (const [k, v] of Object.entries(rates.alerted)) alertedAt.set(k, v);
   /** The recent sends as they stand now: a queued one stays while it waits, however long; once its turn started it's
    *  delivered, as of then; one that was dropped (by Stop, or by a restart that found its turn never began), or
-   *  delivered 20 s ago, is forgotten. */
+   *  delivered 20 s ago, is forgotten; and one dated ahead of now, whose age nobody knows (the clock was put back). */
   const settleSends = (t: number) => {
     for (const [k, v] of sends) {
       let s = v;
@@ -182,7 +182,7 @@ export function openMessages(o: MessagesOptions) {
         if (ms?.state === "queued" || (!ms && !o.chats.get(v.to) && o.chats.exists(v.to))) continue;
         if (ms?.state === "started") { s = { ...v, state: "delivered", at: ms.at ?? t }; sends.set(k, s); }
       }
-      if (s.state !== "delivered" || ms?.state === "dropped" || t - s.at >= DEDUPE_DELIVERED_MS) sends.delete(k);
+      if (s.state !== "delivered" || ms?.state === "dropped" || t < s.at || t - s.at >= DEDUPE_DELIVERED_MS) sends.delete(k);
     }
   };
   const keepRates = () => {
@@ -271,8 +271,9 @@ export function openMessages(o: MessagesOptions) {
 
   /** Tell the person once per window (a minute, or a day for a pair's limit), never at every refused send. Whether it did. */
   const alertOnce = (key: string, windowMs: number, conversation: string, text: string) => {
-    const t = now();
-    if (t - (alertedAt.get(key) ?? -Infinity) < windowMs) return false;
+    const t = now(), was = alertedAt.get(key) ?? -Infinity;
+    // (told ahead of now: the clock was put back since)
+    if (t >= was && t - was < windowMs) return false;
     alertedAt.set(key, t);
     keepRates();
     try { o.alert?.(conversation, text); } catch {}

@@ -37,6 +37,8 @@ function world(o = {}) {
   ok(!W.D.reachable(a)[0].unread, "…until it says so");
   W.t += 5000; const again = await W.send(a, "Did #53 land?"); W.t += 20_000; const later = await W.send(a, "Did #53 land?");
   ok(/5 s ago already/.test(again) && /^Delivered/.test(later) && inbox.length === 2, "the same text 5 s later is that one, 25 s later a new one", [again, later]);
+  await W.send(a, "ready?"); W.t += 30_000 - 3_600_000; const back = await W.send(a, "ready?");
+  ok(back === "Delivered to @sagebrush@outside: it's on its computer." && inbox.length === 4, "…and also where this host's clock was put back an hour since: it goes, and isn't called delivered", [back, inbox.length]);
   W.M.stop();
 }
 {
@@ -100,6 +102,17 @@ function world(o = {}) {
   ok(/^Not sent: it couldn't be held/.test(s) && !W.D.take(ID).messages.length, "it can't be written here: refused at once, never half kept", s);
   await W.send(a, "to be taken"); const l = W.D.take(ID).messages; chmodSync(W.dir, 0o500); let threw = false; try { W.D.took(ID, l.map((m) => m.id)); } catch { threw = true; } chmodSync(W.dir, 0o700);
   ok(threw && W.D.take(ID).messages.length === 1, "that it was taken can't be written: its program is told so, and says it again");
+  W.M.stop();
+}
+{
+  // (its program has it, that it does isn't heard, and the person ends its access: at that moment, while its sender waits)
+  const W = world(), a = W.agent("tests"), inbox = []; W.auto = (id) => queueMicrotask(() => { inbox.push(...W.D.take(id).messages); W.lets = []; W.M.hostsChanged(); });
+  const s = await W.send(a, "in flight");
+  ok(inbox.length === 1 && s === "It may not have been delivered: the person doesn't let @sagebrush@outside in any more." && !W.chats.notices(a).length && !W.held(), "ended with a message on its way: its sender is told that it may not have come, not that it didn't", s);
+  W.lets = [{ key: "k", id: ID, name: "sagebrush", called: "sagebrush", computer: "c", on: true, projects: [P] }]; W.auto = (id) => queueMicrotask(() => { W.D.take(id); W.D.leave(id); });
+  const l = await W.send(a, "it leaves"); W.D.hello(ID, undefined, []); W.auto = () => { W.lets = []; W.M.hostsChanged(); };
+  const never = await W.send(a, "never given");
+  ok(l === "It may not have been delivered: it disconnected itself." && /^Not delivered: the person doesn't let/.test(never), "…so too where it disconnects itself; and one that never went wasn't delivered", [l, never]);
   W.M.stop();
 }
 // ================= to an agent here
