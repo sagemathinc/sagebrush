@@ -12,6 +12,8 @@ import type { Version } from "../workspace/cloud-history";
 /** One version: as history.js versions() gives them, `cloud` for one of My files'. */
 export type PastVersion = { time: string; ms: number; index: number; cloud?: Version };
 export type Past = {
+  /** history.js NotebookHistory: the versions made here, alone */
+  own: any;
   /** the oldest first; `at`: the one that is looked at now, which is never left out */
   versions(at?: string): PastVersion[];
   /** the notebook as it was then; Cloud's is read as it's asked for */
@@ -80,6 +82,7 @@ export async function openPast(o: { ref: string; name: string; main: IDBDatabase
   const keyAt = (v: PastVersion) => { let k = keys.get(v.time); if (k === undefined && !v.cloud) keys.set(v.time, (k = h.versionKey(h.docAt(v.time)) as string)); return k; };
   if (o.cloud) void look();
   return {
+    own: h,
     versions(at) {
       const own = dated(h);
       if (!found.size) return own;
