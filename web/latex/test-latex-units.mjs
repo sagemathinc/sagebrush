@@ -2843,7 +2843,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["hyperref", "A \\url|a/b| B", "A | a/b| B"],
       ["hyperref", "\\newcommand{\\file}{Project Plan.pdf}\\urldef{\\plan}\\url{\\file}A \\plan{} \\nolinkurl{\\file} B", "A ProjectPlan.pdf ProjectPlan.pdf B"],
       ["hyperref", "\\newcommand{\\file}[1]{\\nolinkurl{x#1}}A \\file{a##b\\#c##1} B", "A xa#b#c#1 B"],
-    ]) { const [t, e] = run(pk, b); check("url-command " + pk + " " + b, t === want && e === "", [t, e]); }
+    ]) { const [t, e] = run(pk, b); check("url-command " + pk + " " + b, t === want && e === (pk === "bookmark" ? "quietpackage:bookmark" : ""), [t, e]); }
     for (const [b, want, hy] of [["A \\path{a b} \\path|c d| B", "A a b c d B"], ["\\urldef\\x\\path{a b}\\DeclareUrlCommand\\f{}A \\x{} \\f{c d} B", "A a b c d B"],
       ["A \\nolinkurl{Project Plan.pdf} B", "A Project Plan.pdf B", 1], ["\\urldef{\\p}\\url{Project Plan.pdf}\\urldef{\\q}\\nolinkurl{a b}A \\p{} \\q{} B", "A Project Plan.pdf a b B", 1]])
       for (const [o, pre] of [["", "\\usepackage[obeyspaces]{url}"], ["", "\\PassOptionsToPackage{obeyspaces}{url}\\usepackage{url}"], ["[obeyspaces]", "\\usepackage{url}"]]) {
