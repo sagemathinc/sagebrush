@@ -309,8 +309,9 @@ export function mountReader(d: ReaderDeps) {
       const ms = itemDuration(it, now), n = itemTokens(it);
       const stats = [it.turns.length ? dur(ms) : "", n ? `${tok(n)} tokens` : ""].filter(Boolean).join(" · ");
       const startT = startLine(it) || (o === "agent" ? "On its own" : "");
-      // (the agent's subject: the row's title, what started it under it; without one, what started it, and the reply)
-      const title = subject || startT, second = subject ? startT : reply;
+      // (the agent's subject: the row's title, what started it under it, or the error it ended with, having said nothing;
+      //  without one, what started it, and the reply)
+      const title = subject || startT, second = subject && (itemState(it) !== "error" || replyLine(it)) ? startT : reply;
       html.push(`<div class="rl-row${read ? "" : " unread"}${it.id === sel ? " sel" : ""}${needs ? " needs" : ""} ${pri}" role="option" aria-selected="${it.id === sel}" data-k="${k}" data-id="${esc(it.id)}" style="top:${k * ROW}px">` +
         `<span class="rl-dot"${read ? "" : ` aria-label="unread"`}></span>` +
         `<div class="rl-main"><div class="rl-l1"><span class="rl-who k-${o}">${esc(originLabel(it))}</span><span class="rl-start${subject ? " subj" : ""}">${esc(title)}</span></div>` +

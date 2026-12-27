@@ -5,7 +5,7 @@
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
 import { $, toast } from "./dom";
-import { fileMode, leaveFiles } from "./home";
+import { boardPlace, fileMode, leaveFiles } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
 import { lastOpen, mayLeaveThread } from "./pane";
@@ -94,7 +94,7 @@ function start({ headerTools }: PageSlots) {
     focusBack: () => editor.focus(),
     going: letGo,
   });
-  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode, save: keepReader, redraw: () => renderThread(), going: letGo });
+  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !boardPlace.on, save: keepReader, redraw: () => renderThread(), going: letGo });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,

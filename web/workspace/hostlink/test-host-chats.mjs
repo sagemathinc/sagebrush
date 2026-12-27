@@ -330,6 +330,34 @@ try {
     const items = readerItems(await H2.open(id)), shape = items.map((it) => it.entries.map((e) => (e.kind === "user" ? e.id : e.turn_id)).join("+"));
     ok(shape.join() === "A+T1,B+C+T2,Z+T3" && items.every((it) => itemState(it) === "done"), "two that waited and ran in one turn are both with it, the next with its own", shape);
 
+    // ---- the same chat as a page from before the turns were named kept it: they're named once its host is reached
+    {
+      const old = structuredClone(H2.kept(id)); delete old.named; for (const x of old.thread.entries) if (x.kind === "user") { delete x.ran; if (x.id === "Z") x.mode = "queued"; }
+      for (const how of ["seed", "adopt"]) {
+        let far = true; const asked = [];
+        const N = new HostChats({ call: async (m, p) => (far ? { closed: { code: 1006, reason: "" } } : m === "chat.events" ? (asked.push(p.after), { result: { events: list.filter((x) => x.seq > p.after).slice(0, 5), last: list.length } }) : { result: { chats: [] } }) });
+        if (how === "adopt") { await N.open(id); N.adopt(id, structuredClone(old)); } else N.seed(id, structuredClone(old));
+        const before = N.kept(id).named; far = false; await N.open(id);
+        await until(() => N.kept(id).named === true, 3000);
+        const its = readerItems(N.thread(id)).map((it) => it.entries.map((e) => (e.kind === "user" ? e.id : e.turn_id)).join("+")), n = asked.length;
+        await N.open(id);
+        ok(before !== true && its.join() === "A+T1,B+C+T2,Z+T3" && asked.length === n + 1, `a chat kept from before its messages said their turns (${how}): they do, its log read again once`, { its, asked });
+      }
+    }
+
+    // ---- a turn whose agent couldn't be installed, tried again: with the message, the last try last
+    {
+      const run = async (build) => { list.length = 0; build(); const N = new HostChats({ call: async (m, p) => (m === "chat.events" ? { result: { events: list.filter((x) => x.seq > p.after), last: list.length } } : { result: { chats: [] } }) }); const its = readerItems(await N.open(id)); return its.map((it) => `${it.entries.map((e) => (e.kind === "user" ? e.id : e.turn_id)).join("+")} ${itemState(it)}`).join(); };
+      const start = (m, t) => add("chat.receipt", { id: m, state: "started", turn_id: t }), failed = (t) => { turn(t, "turn_started"); turn(t, "turn_error", { code: "install", message: "no network" }); turn(t, "turn_finished", { outcome: "error" }); }, done = (t) => { turn(t, "turn_started"); turn(t, "turn_finished", { outcome: "completed" }); };
+      const one = await run(() => { say("A", "T1"); failed("T1"); start("A", "T2"); done("T2"); });
+      const two = await run(() => { say("A", "T1"); turn("T1", "turn_started"); say("B"); add("chat.receipt", { id: "B", state: "queued" }); turn("T1", "turn_finished", { outcome: "error" }); start("A", "T2"); start("B", "T2"); done("T2"); });
+      const thrice = await run(() => { say("A", "T1"); failed("T1"); start("A", "T2"); failed("T2"); start("A", "T3"); failed("T3"); });
+      const next = await run(() => { say("A", "T1"); failed("T1"); say("B", "T2"); start("A", "T2"); done("T2"); });
+      ok(one === "A+T1+T2 done" && two === "A+T1+B+T2 done" && thrice === "A+T1+T2+T3 error" && next === "A+T1+B+T2 done", "a failed install tried again: one item, as its last try went, also with a second message", { one, two, thrice, next });
+      const gone = await run(() => { say("A", "T1"); failed("T1"); add("chat.receipt", { id: "A", state: "dropped" }); });
+      ok(gone === "A+T1 error", "…and one dropped instead stays with the turn that failed", gone);
+    }
+
     // ---- a kept chat put into the thread already shown: its Turns view, stars and unread marks too
     const reader = { v: "turns", w: 5, u: ["u:B"], s: ["u:A"] }, kept = { ...structuredClone(H2.kept(id)) }; kept.thread.reader = reader;
     const shown = async (now) => { const N = new HostChats({ call: async () => ({ closed: { code: 1006, reason: "" } }) }); const t = await N.open(id); if (now) t.reader = now; N.adopt(id, structuredClone(kept)); return N.thread(id).reader; };

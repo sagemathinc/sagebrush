@@ -17,7 +17,7 @@ import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 36);
+const mine = await inParts(import.meta.url, 4, 39);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -341,11 +341,27 @@ try {
     await A.ev(`(document.querySelector('.rd-toggle [data-view=turns]').click(), true)`); await A.until(`!!${row}`);
     await A.ev(`(${row}.querySelector(".rl-star").click(), ${row}.click(), true)`); await A.until(`!document.querySelector("#reader-bar").hidden`);
     await A.ev(`(document.querySelector("#reader-bar .rb-mark").click(), true)`); await A.until(`!!${row}`);
-    const how = () => A.ev(`(() => { const r = ${row}; return r && document.body.classList.contains("reader-list") ? [r.classList.contains("unread"), !!r.querySelector(".rl-star.on")].join() : "the chat"; })()`);
-    const was = await how(); await sleep(1500);
+    const look = `(() => { const r = ${row}; return r && document.body.classList.contains("reader-list") ? [r.classList.contains("unread"), !!r.querySelector(".rl-star.on")].join() : "the chat"; })()`, how = (T = A) => T.ev(look);
+    // (at once: it isn't in the page's own copy yet)
+    const was = await how(); await sleep(200);
     await A.reload(); if ((await A.shown()) !== id) await A.pick(id);
     await A.seen(`!!${row}`, 5000); await sleep(500);
-    ok("HN-turns-kept", was === "true,true" && (await how()) === "true,true", "a host's chat in Turns, starred and marked unread, the page loaded again: all as it was", { was, now: await how() });
+    ok("HN-turns-kept", was === "true,true" && (await how()) === "true,true", "a host's chat in Turns, starred and marked unread, the page loaded again at once: all as it was", { was, now: await how() });
+    ok("HN-turns-left", (await A.ev(`localStorage.getItem("sb-host-reader-v1")`)) === null, "…and what the page left as it went is taken in", await A.ev(`localStorage.getItem("sb-host-reader-v1")`));
+    // (another tab that has the chat open: each changes something else, a while apart)
+    const B = await tab(); if ((await B.shown()) !== id) await B.pick(id); await B.until(`!!${row}`); await sleep(1500);
+    await A.ev(`(${row}.click(), true)`); await A.until(`!document.querySelector("#reader-bar").hidden`); await A.ev(`(document.querySelector("#reader-bar .rb-back, #reader-bar button")?.click(), true)`); await A.until(`!!${row}`);
+    const star = (T) => T.ev(`(${row}.querySelector(".rl-star").click(), true)`);
+    await star(A); await sleep(1700); const off = await how();
+    await star(A); await sleep(1700);
+    await B.ev(`(${row}.click(), true)`); await B.until(`!document.querySelector("#reader-bar").hidden`); await B.ev(`(document.querySelector("#reader-bar .rb-mark").click(), true)`); await B.until(`!!${row}`); await sleep(1700);
+    await A.reload(); if ((await A.shown()) !== id) await A.pick(id);
+    await A.seen(`!!${row}`, 5000); await sleep(500);
+    ok("HN-turns-tabs", off.endsWith("false") && (await how()) === "true,true", "starred in one tab, then marked unread in another: both stay", { off, now: await how(), b: await how(B) });
+    // (…and a star taken off stays off, whatever the other tab still has)
+    await star(A); await sleep(1700); await B.ev(`(${row}.click(), true)`); await sleep(1700); await A.reload(); if ((await A.shown()) !== id) await A.pick(id);
+    await A.seen(`!!${row}`, 5000); await sleep(500);
+    ok("HN-turns-unstar", (await how()) === "false,false", "a star taken off in one tab, the turn read in another: both stay so", { now: await how(), b: await how(B) });
   });
 
   await part("HN-out", async () => {

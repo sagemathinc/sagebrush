@@ -12,7 +12,7 @@ import { heldHere, isKnown, knownHere, onBack, onShut, threadHere, withGlobal } 
 import { onOurs, openLink } from "./host-live";
 import { over } from "./left";
 import { keepPlace } from "./read-place";
-import { md, typeset } from "./render";
+import { md, renderThread, typeset } from "./render";
 import { state } from "./session";
 import { sayTitle } from "./sidebar";
 import { delegateUi, openArtifact } from "./state";
@@ -91,6 +91,9 @@ function hide(say = true) {
   document.body.classList.remove("board-on");
   drawRow();
   if (say) syncPlaceUrl();
+  // (the chat behind it is seen again: its turn is read now. Not where the same click goes on to another chat, or Home)
+  const chat = state.current;
+  setTimeout(() => { if (!boardPlace.on && !fileMode && state.current === chat) renderThread(); });
 }
 /** (a chat opened from elsewhere than the sidebar; `same`: the one behind the board, which nothing else draws: the
  *  address says it again; not with a task's view over it, which goes then, and the address with it: the task is no step

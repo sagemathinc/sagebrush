@@ -45,6 +45,7 @@ const CHATS = [
   chat("beeps", [user("b1", "beep ".repeat(10_005)), turn("tb", [said("mb", "last beep")])]),
   chat("macros", [user("d1", "name it"), turn("td", [said("md", "$\\newcommand{\\Later}{\\mathbf{L}}$ named")]), user("d2", "and $x\\Later$ again")]),
   chat("orchard", [...Array.from({ length: 17 }, (_, i) => user("o" + i, `note ${i}${i === 2 ? " with a quince" : ""}\n\nand more\n\nof it`, { mode: "note" })), turn("to", [said("mo", "that's all")])]),
+  chat("retried", [user("r1", "assemble it"), turn("tr1", [], { state: "error", outcome: "error", error: { code: "install", message: "First failed" }, retried: true, meta: { subject: "Assembling it" } }), turn("tr2", [], { state: "error", outcome: "error", error: { code: "install", message: "Retry failed" }, answers: "r1", started: 3000, finished: 3005 }), user("r2", "one", { mode: "note" }), user("r3", "two", { mode: "note" })], { reader: READ }),
   chat("notes", Array.from({ length: 51 }, (_, i) => user("n" + i, "a mango", { mode: "note" }))),
 ];
 
@@ -193,6 +194,12 @@ try {
     await sleep(500);
     const c2 = await look();
     ok("ST-find-closed", !c1.open && c1.list && !c1.marks && before.open && !c2.open && c2.list && !c2.turn && !c2.marks, "the bar closed with a search still to come: nothing highlighted, no turn opened", { c1, c2 });
+  }
+  await open("retried");
+  {
+    await until(`!!document.querySelector("#reader-list .rl-row")`);
+    const row = await ev(`document.querySelector('#reader-list .rl-row[data-id="u:r1"]')?.innerText ?? ""`);
+    ok("ST-retry-error", /Assembling it/.test(row) && /Error: Retry failed/.test(row) && !/First failed/.test(row), "a turn with a subject, tried again and failed: its row says the last try's error", row);
   }
 
   // ---- find as the page starts, before the chat is drawn (as on a slow machine: the search at once when the bar is there)
@@ -419,7 +426,7 @@ try {
     ok("ST-high-unread", button.off && button.words === "No unread" && bar, "High only, the one unread turn not high: no unread to go to is offered", { button, bar });
   }
 
-  // ---- Home over an open turn: what comes, or is marked, meanwhile stays unread till it's seen
+  // ---- Home, or the board, over an open turn: what comes, or is marked, meanwhile stays unread till it's seen
   {
     /** The chat "turns" as another tab changes it. */
     const elsewhere = (change) => ev(`(async () => {
@@ -432,22 +439,23 @@ try {
     })()`);
     const badge = `(document.querySelector('.rd-n').hidden ? "0" : document.querySelector('.rd-n').textContent)`;
     const got = {};
-    for (const [how, change] of [["marked", `t.reader = { ...t.reader, u: ["u:u2"] }`], ["a reply", `const e = t.entries.find((e) => e.turn_id === "t2"); t.entries.splice(t.entries.indexOf(e) + 1, 0, { ...e, turn_id: "t2b", answers: "u2", started: 9000, finished: 9005 }); e.answers = "u2"`]]) {
+    for (const [over, press, there] of [["home", "#brand", "file-main"], ["board", "#side-board", "board-on"]]) for (const [how, change] of [["marked", `t.reader = { ...t.reader, u: ["u:u2"] }`], ["a reply", `const e = t.entries.find((e) => e.turn_id === "t2"); t.entries.splice(t.entries.indexOf(e) + 1, 0, { ...e, turn_id: "t2b", answers: "u2", started: 9000, finished: 9005 }); e.answers = "u2"`]]) {
       await open("turns");
       await click('#reader-list .rl-row[data-id="u:u2"]');
       await when((l) => l.turn === "u:u2");
       // (kept as read here, before the other tab goes on from it)
       await ev(`window.__sbChatStore.flush()`);
-      await click("#brand");
-      await until(`document.body.classList.contains('file-main')`);
+      await ev(`(document.querySelector("#side-board").hidden = false, true)`);
+      await click(press);
+      await until(`document.body.classList.contains('${there}')`);
       await elsewhere(change);
       const n = await steady(() => ev(badge), (x) => x === "1");
       await ev(`window.__sbChatStore.flush()`);
       const kept = await steady(() => ev(badge), (x) => x === "1");
       await click('#threads .thread[data-thread="turns"]');
-      got[how] = [n, kept, await steady(() => ev(badge), (x) => x === "0")];
+      got[`${over}, ${how}`] = [n, kept, await steady(() => ev(badge), (x) => x === "0")];
     }
-    ok("ST-home-unread", Object.values(got).every((x) => x.join() === "1,1,0"), "a turn open behind Home, marked unread elsewhere or with a new reply: unread till the chat is shown again", got);
+    ok("ST-home-unread", Object.values(got).every((x) => x.join() === "1,1,0"), "a turn open behind Home or the board, marked unread elsewhere or with a new reply: unread till the chat is shown again", got);
   }
 
   // ---- Search chats where its place is folded or away

@@ -106,6 +106,8 @@ export interface UserEntry {
   answers?: string;
   /** (a chat on one of the person's hosts) the turn it ran in, as its host says: several that waited run in one */
   ran?: string;
+  /** …and those it was tried in before (the agent's program couldn't be installed, say), oldest first */
+  tried?: string[];
 }
 
 export interface ToolCall {

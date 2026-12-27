@@ -137,12 +137,14 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
       const into = steerTurn.has(e.id) ? of.get(steerTurn.get(e.id)!) : lastTurn && !lastTurn.turns.at(-1)!.outcome ? lastTurn : e.receipt === "rejected" || e.settled ? lastTurn : null;
       if (into) { into.entries.push(e); continue; }
     }
-    const its = e.ran ? ran.get(e.ran) ?? of.get(e.ran) : undefined;
+    // (with the turns it was tried in before)
+    const runs = e.ran ? [e.ran, ...(e.tried ?? [])] : [], its = runs.map((x) => ran.get(x) ?? of.get(x)).find((x) => x);
+    if (its) for (const x of runs) if (!ran.has(x)) ran.set(x, its);
     if (its) { its.entries.push(e); byMessage.set(messageKey(e.id), its); continue; }
     const it = add(e);
     it.start = e;
     byMessage.set(messageKey(e.id), it);
-    if (e.ran) ran.set(e.ran, it);
+    if (e.ran) for (const x of runs) ran.set(x, it);
     // (one marked not sent waits for the person, not for a turn; one the agent refused, for nothing)
     else if (!noTurn(e) && !e.unsent && e.receipt !== "rejected" && !answered.has(messageKey(e.id))) waiting.push(it);
   }

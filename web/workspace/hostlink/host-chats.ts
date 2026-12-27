@@ -102,8 +102,8 @@ const NO_METHOD = -32601;
 /** why guidance for a turn isn't sent, once that one isn't running (the host says the same: chats.ts TurnOver) */
 const TURN_OVER = "the turn it was for has ended";
 /** A conversation as this browser keeps it: its thread, and the last event in it. */
-export type KeptChat = { thread: Thread; last: number; turnSeq: number };
-type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
+export type KeptChat = { thread: Thread; last: number; turnSeq: number; /** its messages say which turn they ran in (UserEntry.ran): not in one kept by a page from before they did */ named?: boolean };
+type Conv = { named?: boolean; naming?: boolean; thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
 
 const EVENTS_PAGE = 500;
 /** how often in a row, never read whole, a chat (or the list) is looked at again on one connection */
@@ -220,7 +220,7 @@ export class HostChats {
     let c = this.convs.get(conversation);
     if (!c) {
       const title = this.chats.find((x) => x.id === conversation)?.title ?? "";
-      c = { thread: newThread(conversation, title), last: 0, turnSeq: 0, loading: null };
+      c = { thread: newThread(conversation, title), last: 0, turnSeq: 0, loading: null, named: true };
       this.convs.set(conversation, c);
     }
     this.showDoubts(conversation);
@@ -231,7 +231,7 @@ export class HostChats {
   /** A conversation as this browser kept it, shown before the host has answered; the host's own events come after it. */
   seed(conversation: string, k: KeptChat): Thread {
     let c = this.convs.get(conversation);
-    if (!c) this.convs.set(conversation, (c = { thread: k.thread, last: k.last, turnSeq: k.turnSeq, loading: null }));
+    if (!c) this.convs.set(conversation, (c = { thread: k.thread, last: k.last, turnSeq: k.turnSeq, loading: null, named: k.named }));
     this.showDoubts(conversation);
     return c.thread;
   }
@@ -247,12 +247,12 @@ export class HostChats {
     // (its Turns view, its stars and unread marks too, with what the person has chosen here meanwhile)
     const was = k.thread.reader, now = c.thread.reader;
     if (was) c.thread.reader = now ? { ...mergeReader(undefined, { ...now, w: undefined }, was), ...(now.v ? { v: now.v } : {}) } : was;
-    c.last = k.last; c.turnSeq = k.turnSeq;
+    c.last = k.last; c.turnSeq = k.turnSeq; c.named = k.named;
   }
   /** What to keep of a conversation: null while a message in it hasn't reached the host. */
   kept(conversation: string): KeptChat | null {
     const c = this.convs.get(conversation);
-    return !c || c.sending?.size ? null : { thread: c.thread, last: c.last, turnSeq: c.turnSeq };
+    return !c || c.sending?.size ? null : { thread: c.thread, last: c.last, turnSeq: c.turnSeq, named: c.named };
   }
   /** The last event in a conversation opened here (0: none yet). */
   lastOf(conversation: string): number { return this.convs.get(conversation)?.last ?? 0; }
@@ -333,7 +333,7 @@ export class HostChats {
             c.problem = undefined;
             // (the host's record is shorter than what's here: it isn't the one this was read from. Read again whole)
             if (typeof res.last === "number" && res.last < c.last) {
-              c.last = 0; c.turnSeq = 0;
+              c.last = 0; c.turnSeq = 0; c.named = true;
               c.thread.entries.splice(0, c.thread.entries.length, ...c.thread.entries.filter((x) => x.kind === "user" && c.sending?.has(x.id)));
               c.thread.artifacts.splice(0, c.thread.artifacts.length, ...c.thread.artifacts.filter((a) => !a.turn_id)); // (the files the person opened beside it stay)
               c.thread.applied_seq = 0; delete c.thread.asked;
@@ -351,8 +351,34 @@ export class HostChats {
       this.endCut(conversation);
       this.on.change?.(conversation);
       this.settle(conversation, whole);
+      if (whole && !c.named) void this.name(conversation, c);
     })();
     return c.loading;
+  }
+  /** A chat kept by a page from before its messages said which turn they ran in: they do once its log is read again, once. */
+  private async name(conversation: string, c: Conv) {
+    if (c.naming) return;
+    c.naming = true;
+    try {
+      const log: LogEvent[] = [];
+      for (let max = EVENTS_PAGE; (log.at(-1)?.seq ?? 0) < c.last; ) {
+        const at = log.at(-1)?.seq ?? 0, r = await this.client.call("chat.events", { conversation, after: at, max });
+        if (this.convs.get(conversation) !== c || c.named) return;
+        if (!r.result && r.error?.code === INTERNAL && max > 1) { max = Math.max(1, Math.floor(max / 8)); continue; }
+        for (const e of ((r.result as { events?: unknown[] } | undefined)?.events ?? []).filter(isEvent)) if (e.seq === (log.at(-1)?.seq ?? 0) + 1) log.push(e);
+        // (not all of it: the next time it's read)
+        if ((log.at(-1)?.seq ?? 0) === at) return;
+      }
+      const its = new Map(new HostChats({ call: async () => ({}) }).fold(newThread(conversation, ""), log).entries.flatMap((x) => (x.kind === "user" ? [[x.id, x] as const] : [])));
+      for (const x of c.thread.entries) {
+        const y = x.kind === "user" ? its.get(x.id) : undefined;
+        if (x.kind !== "user" || !y) continue;
+        if (y.ran) x.ran = y.ran; else delete x.ran;
+        if (y.tried) x.tried = y.tried; else delete x.tried;
+      }
+      c.named = true;
+      this.on.change?.(conversation);
+    } finally { c.naming = false; }
   }
 
   /** After the connection comes back: what was taken back is said first of all, then the list, and each open conversation's
@@ -776,7 +802,9 @@ export class HostChats {
         else if (typeof p.turn_id === "string") entry.ran = p.turn_id;
         if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) entry.answers = t.asked?.[p.answers]?.text ?? p.answers;
         // (an answer that never reached the agent, sent again: here now, not where it was)
-        if (user(p.id)) {
+        const was = user(p.id);
+        if (was) {
+          if (was.ran && entry.ran) { entry.tried = [...(was.tried ?? []), was.ran]; if (was.ran === entry.ran) entry.tried.pop(); if (!entry.tried.length) delete entry.tried; }
           t.entries = t.entries.filter((x) => !(x.kind === "user" && x.id === p.id));
           for (const x of t.entries) if (x.kind === "turn") x.parts = x.parts.filter((q) => !(q.kind === "steer" && q.id === p.id));
         }
@@ -806,8 +834,9 @@ export class HostChats {
         } else if (p.state === "started") {
           // (it waited, and its turn begins: the one the host names, with any others that waited)
           if (u.mode === "queued" || (u.mode === "steer" && u.receipt === "queued")) { u.mode = "sent"; delete u.receipt; delete u.receipt_reason; }
-          if (typeof p.turn_id === "string") u.ran = p.turn_id;
-        } else if (p.state === "dropped") dropped(u); // (Stop dropped it before it ran: the host says which, each one)
+          // (tried again, after a turn that failed: both are its)
+          if (typeof p.turn_id === "string") { if (u.ran && u.ran !== p.turn_id) (u.tried ??= []).push(u.ran); u.ran = p.turn_id; }
+        } else if (p.state === "dropped") dropped(t, u); // (Stop dropped it before it ran: the host says which, each one)
         break;
       }
       // (dismissed, or taken back: one asked without an id is no longer open either)
@@ -895,8 +924,10 @@ export function foldEvents(conversation: string, title: string, agent: AgentKind
 }
 
 /** A message that waited and was dropped (its turn was stopped): shown as not sent. */
-function dropped(u: UserEntry) {
-  delete u.ran;
+function dropped(t: Thread, u: UserEntry) {
+  // (a turn of its that began is its still)
+  while (u.ran && !t.entries.some((x) => x.kind === "turn" && x.turn_id === u.ran)) { const was = u.tried?.pop(); if (was) u.ran = was; else delete u.ran; }
+  if (!u.tried?.length) delete u.tried;
   if (u.mode === "steer") { u.receipt = "rejected"; delete u.receipt_reason; }
   else u.mode = "note";
 }
