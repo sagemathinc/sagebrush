@@ -224,7 +224,7 @@ def here():
                 return H[r, c]
             try:
                 side._run("interior_filter", (x1 * 0, np.full(n, -2.0), np.full(n, 2.0), A @ x1 - k % 3, A @ x1 - k % 3 + k % 2, u(whole // n), u(whole % n),
-                          np.zeros(0, np.uint32), np.zeros(0), u(r), u(c)), (1e-8, 1e-6, 1e-6, 1e-6, 8, 0.0, 0.1, mode, 1, 1, 0),
+                          np.zeros(0, np.uint32), np.zeros(0), u(r), u(c), None), (1e-8, 1e-6, 1e-6, 1e-6, 8, 0.0, 0.1, 1e-2, mode, 1, 1, 0),
                           (lambda X: np.array([np.sum((X[0] - 1) ** 2 + np.cos(X[0]))]), lambda X: 2 * (X[0] - 1) - np.sin(X[0]),
                            lambda X: A @ X[0], lambda X: A.reshape(-1), hessian), lambda: None)
             except MemoryError:
@@ -304,3 +304,43 @@ print("one fixed", s.x.round(3).tolist(), s.success)
 # 100 + 100 at one place of an int8 matrix
 s = minimize(lambda x: (x[0] - 3) ** 2, [0.], method="trust-constr", constraints=LinearConstraint(csr_array((np.array([100, 100], np.int8), [0, 0], [0, 2]), shape=(1, 1)), -np.inf, 200))
 print("int8", s.x.round(2).tolist(), s.success)
+
+# Success only where the first-order conditions hold, and never a point worse than a start that is allowed, whatever the sizes
+T, never = "trust-constr", []
+steep = lambda x: (1000 * x[0] - 1) ** 2
+for name, x0, con in (("an exact minimum", .001, dict(lb=0, ub=10000)), ("from beside it", .005, dict(lb=0, ub=10000)), ("the other way round", .001, dict(lb=-10000, ub=1))):
+    for keep in (True, False):
+        s = minimize(steep, [x0], method=T, constraints=LinearConstraint([[.001]], keep_feasible=keep, **con))
+        never.append(s.fun <= steep([x0]) and s.optimality < 1e-8)
+        print(name, keep, s.success, bool(abs(s.x[0] - .001) < 1e-6))
+print("never worse than the start", all(never))  # (SciPy's are, by 1e-17 and less)
+# bounds and a constraint leave one point, where the multipliers have no limit
+s = minimize(lambda x: 2.25 * x[0] ** 2 + 9 * x[0], [0.], method=T, bounds=[(-1, 1)], constraints=[LinearConstraint([[-1.]], -np.inf, -1)])
+print("one point", s.success, s.x.round(6).tolist(), round(float(s.fun), 6))
+s = minimize(lambda x: x[0] ** 2, [1.], method=T, bounds=[(-1, 1)], constraints=[LinearConstraint([[-1.]], -np.inf, -1, keep_feasible=True)])
+print("one point, kept", s.success, s.x.round(6).tolist(), round(float(s.fun), 6))
+
+
+# with bounds beside kept constraints, the start on their corner; and nothing asks f outside but its differences
+def told(name, f, x0, g, **kw):
+    seen = []
+    s = minimize(f, x0, method=T, callback=lambda x, state: seen.append(g(x)) and False, **kw)
+    print("kept,", name, s.success, bool(max(seen) <= 0), s.x.round(2).tolist(), round(float(s.fun), 2))
+
+
+def fragile(x):
+    if abs(x[0]) > 1:
+        raise ValueError("outside")
+    return (x[0] - 3) ** 2
+
+
+told("and bounds", lambda x: np.sum((x - .2) ** 2) + 1, [0., 1.], lambda x: x.sum() - 1, bounds=[(0, 2)] * 2, constraints=LinearConstraint([[1, 1]], -np.inf, 1, keep_feasible=True))
+told("nowhere else", fragile, [.1], lambda x: x[0] ** 2 - 1, jac=lambda x: 2 * (x - 3), constraints=NonlinearConstraint(lambda x: x[0] ** 2, -np.inf, 1, keep_feasible=True))
+# (the solution is SciPy's from the middle, (.3, .3, .3); from this start it gives up after 1000 iterations)
+told("a sphere's edge", lambda x: (x[0] + 2) ** 2 + 4 * (x[1] - 3) ** 2 + 9 * (x[2] - 1) ** 2 + 3 * x[0] * x[1], [-.74, .17, -.15], lambda x: np.sum((x - .3) ** 2) - 1.31,
+     jac=lambda x: np.array([2 * (x[0] + 2) + 3 * x[1], 8 * (x[1] - 3) + 3 * x[0], 18 * (x[2] - 1)]),
+     constraints=NonlinearConstraint(lambda x: np.sum((x - .3) ** 2), -np.inf, 1.31, jac=lambda x: 2 * (x - .3).reshape(1, 3), keep_feasible=True))
+# a variable fixed by kept bounds has no difference to take
+s = minimize(lambda x: (x[0] - 1) ** 2 + (x[1] - 2) ** 2, [0., .5], method=T, bounds=Bounds([0, -1], [0, 5], keep_feasible=True),
+             constraints=NonlinearConstraint(lambda x: x[0] + x[1], 0., 1., keep_feasible=True), options={"maxiter": 1000})
+print("one fixed, kept", s.success, float(s.x[0]), float(s.grad[0]), s.jac[0][0].tolist() == [0, 1])

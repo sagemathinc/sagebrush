@@ -77,3 +77,12 @@ no whole solution, 0 or 1 .. 2 2 False True
 whole solution 0 1.0 [1.0, 0.0]
 whole solution 0 3.0 [3.0, 0.0]
 whole solution 0 2.0 [2.0, 0.0]
+no whole solution, one fixed by its bounds 2 False True
+no whole solution, one fixed by an equation 2 False True
+no whole solution, fixed one by one 2 False True
+no whole solution, an integer at a half 2 False True
+no whole solution, the same number twice 2 False True
+no whole solution, a whole number between 2 False True
+whole solution, one fixed 0 1.25 [1.0, 0.0, 0.25]
+whole solution, the same number twice 0 3.5 [1.0, 1.0, 0.5]
+harmonic 0 1.0

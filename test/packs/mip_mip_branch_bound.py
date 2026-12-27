@@ -198,3 +198,17 @@ end("0 or 1 .. 2", [0, -1], integrality=[2, 0], bounds=([1, 0], [2, INF]), const
 for a, b in (([.5, -.5], .5), ([.3, -.6], .9), ([1 / 7, -3 / 7], 2 / 7)):
     s = milp([1, 2], integrality=1, constraints=([a], b, b))
     print("whole solution", s.status, num(s.fun), s.x.round(6).tolist())
+# variables that their bounds or an equation fix, and others that aren't integers, hide such an equation
+inf = np.inf
+end("one fixed by its bounds", [0, 0, 0], integrality=1, bounds=(0, [inf, inf, 0]), constraints=([[.5, -.5, .25]], .25, .25))
+end("one fixed by an equation", [0, 0, 0], integrality=[1, 1, 0], constraints=([[.5, -.5, 1], [0, 0, 1]], [.25, 0], [.25, 0]))
+end("fixed one by one", [0] * 4, integrality=[1, 1, 0, 0], constraints=([[.5, -.5, 1, 0], [0, 0, 1, -2], [0, 0, 0, 3]], [1.25, 0, 1.5], [1.25, 0, 1.5]))
+end("an integer at a half", [0, 0], integrality=[1, 0], constraints=([[2, 0], [1, 1]], [1, -inf], [1, 9]))
+end("the same number twice", [0, 0, 0], integrality=[1, 1, 0], constraints=([[1, -1, 1], [2, 4, 1]], [.5, 0], [.5, 0]))
+end("a whole number between", [0, 0, 1], integrality=[1, 1, 0], bounds=(0, [inf, inf, .5]), constraints=([[2, -2, 1], [0, 0, 1]], [1.5, .5], [1.5, .5]))
+for name, a, b, whole in (("one fixed", [[.5, -.5, 1], [0, 0, 1]], [.75, .25], [1, 1, 0]), ("the same number twice", [[1, -1, 1], [2, 4, 1]], [.5, 6.5], [1, 1, 0])):
+    s = milp([1, 2, 1], integrality=whole, constraints=(a, b, b))
+    print("whole solution,", name, s.status, num(s.fun), s.x.round(6).tolist())
+# 800 fractions whose common denominator has 300 digits
+s = milp(np.ones(800), integrality=1, bounds=(0, 1), constraints=([[1 / i for i in range(1, 801)]], 1., 1.))
+print("harmonic", s.status, num(s.fun))

@@ -158,9 +158,10 @@ class _Search:
 
     def answer(self):
         """x, and self.f to go with it.  Rounded to the type of a float32 start x is another point, with another residual: that one
-        is the answer only if F keeps the type (else SciPy's x is float64 too) and if it is as good."""
+        is the answer only if F keeps the type (else SciPy's x is float64 too) and if it is as good.  So too the start itself, where no
+        step was made: F has seen it in float64."""
         x = self.x.astype(self.like.dtype)
-        if self.steps and x.dtype != np.float64:
+        if x.dtype != np.float64:
             f = _inexact(self.F(self.shaped(x)), "value").reshape(-1)
             if f.dtype == np.float64 or self.status == 1 and self.iter is None and not self.small(f, x, 0.0):
                 x = self.x

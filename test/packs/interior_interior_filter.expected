@@ -103,3 +103,16 @@ all fixed [0.0, 0.0] True 1 0.0 [-2.0, -2.0]
 all fixed [0.0, 0.0] True 1 0.0 [0.0, 0.0]
 one fixed [3.0, 0.2] True
 int8 [1.0] True
+an exact minimum True True True
+an exact minimum False True True
+from beside it True True True
+from beside it False True True
+the other way round True True True
+the other way round False True True
+never worse than the start True
+one point True [1.0] 11.25
+one point, kept True [1.0] 1.0
+kept, and bounds True True [0.2, 0.2] 1.0
+kept, nowhere else True True [1.0] 4.0
+kept, a sphere's edge True True [-0.19, 1.26, 0.68] 15.56
+one fixed, kept True 0.0 0.0 True

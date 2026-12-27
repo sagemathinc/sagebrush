@@ -82,55 +82,116 @@ class _Model:
 
     def _whole_rows(self):
         """The same for rows of fractions, 0.5x - 0.5y = 0.25, whose sides are moved only if no multiple is between them; and
-        `equal`: the equations in whole numbers, each as its variables, coefficients and right side, for `_no_whole_point`."""
+        `equal`: the equations in whole numbers, each as its variables, coefficients and right side, for `_no_whole_point`.
+
+        A variable that isn't an integer, or one that its bounds or an equation fix, hides such an equation: 0.5x - 0.5y + z = 0.25
+        with z = 0.  So the fixed ones become numbers first, and the others that are no integers are eliminated from the equations."""
         m, self.equal = self.bl.size, []
-        if not self.vals.size:
+        if not self.vals.size or not self.whole.any():
             return
-        # (rows with both sides, over integer variables only; of those with whole numbers the equations)
-        good = (np.bincount(self.rows, minlength=m) > 0) & np.isfinite(self.bl) & np.isfinite(self.bu)
-        good[self.rows[self.whole[self.cols] == 0]] = False
-        broken = np.zeros(m, bool)
+        # (rows with both sides, that have an integer variable or are part of the equations; of the plain ones with whole numbers the equations)
+        both = (np.bincount(self.rows, minlength=m) > 0) & np.isfinite(self.bl) & np.isfinite(self.bu)
+        level = both & (self.bu - self.bl <= 2 * _NEAR)
+        broken, mixed = np.zeros(m, bool), np.zeros(m, bool)
         broken[self.rows[self.vals != np.rint(self.vals)]] = True
-        want = np.flatnonzero(good & (broken | (self.bu - self.bl <= 2 * _NEAR)))
+        stuck = self.lb == self.ub
+        mixed[self.rows[(self.whole[self.cols] == 0) | stuck[self.cols]]] = True
+        want = np.flatnonzero(both & (broken | mixed | level))
         if not want.size:
             return
         # (lists from here on: most rows are short)
-        entries = {i: ([], []) for i in want.tolist()}
+        entries = {i: {} for i in want.tolist()}
         for i, j, v in zip(self.rows.tolist(), self.cols.tolist(), self.vals.tolist()):
-            if i in entries:
-                entries[i][0].append(j)
-                entries[i][1].append(v)
+            if i in entries and v:
+                entries[i][j] = v
+        fixed = {j: float(self.lb[j]) for j in np.flatnonzero(stuck).tolist()}
+        if not self._put_in(entries, fixed, level):
+            return
         ratios = {}
-        for i, (cols, vals) in entries.items():
-            for v in vals:
-                if abs(v) not in ratios:
-                    ratios[abs(v)] = _ratio(abs(v))
+        eliminate = []
+        for i, (row, low, high) in entries.items():
+            if not row or not level[i] and any(not self.whole[j] for j in row):
+                continue
+            vals = list(row.values())
+            for least in (1.0, min(map(abs, vals))):
+                # (the second: perhaps in the unit of the smallest one: 2^-30 (x - y))
+                parts = []
+                for v in vals:
+                    v = abs(v) / least
+                    if v not in ratios:
+                        ratios[v] = _ratio(v)
+                    if ratios[v] is None:
+                        break
+                    parts.append(ratios[v])
+                if len(parts) == len(vals):
+                    break
+            else:
+                continue
             if len(ratios) > 20000:
                 return  # (numbers without a pattern)
-            parts = [ratios[abs(v)] for v in vals]
-            if None in parts:
-                # (perhaps in the unit of the smallest one: 2^-30 (x - y))
-                least = min(map(abs, vals))
-                parts = [_ratio(abs(v) / least) for v in vals] if least > 0 else [None]
-                if None in parts:
-                    continue
+            exact = {j: p if v > 0 else -p for (j, v), p in zip(row.items(), parts)}
+            if any(not self.whole[j] for j in row):
+                eliminate.append((exact, low / least, high / least, 1 / least, i))
             else:
-                least = 1.0
-            many = lcm(*(p.denominator for p in parts))
-            whole = [int(p * many) for p in parts]
-            d = gcd(*whole)
-            if d == 0:
-                continue
-            # (the row takes the multiples of `unit`)
-            unit = d * least / many
-            low, high = float(self.bl[i]), float(self.bu[i])
-            if unit <= 4 * _NEAR or max(abs(low), abs(high)) > 1e8 * min(unit, 1.0):
-                continue
-            first, last = ceil((low - _NEAR) / unit), floor((high + _NEAR) / unit)
-            if first > last:
-                self.bl[i], self.bu[i] = first * unit, last * unit
-            elif first == last:
-                self.equal.append((cols, [w // d if v > 0 else -w // d for v, w in zip(vals, whole)], first))
+                self._multiples(i, exact, low / least, high / least, _NEAR / least, max(1.0, 1 / least))
+        for exact, low, high, near, i in _without(eliminate, self.whole):
+            self._multiples(i, exact, low, high, _NEAR * near, 1.0)
+
+    def _put_in(self, entries, fixed, level):
+        """Puts the values of `fixed` variables into the rows, `entries`, which become (coefficients, low, high), and goes on with those that
+        an equation with one variable left fixes.  False if there is no point."""
+        where = {}
+        for i, row in entries.items():
+            for j in row:
+                where.setdefault(j, []).append(i)
+        moved = dict.fromkeys(entries, 0.0)
+        # (what the values may be off by, in the unit of the row)
+        loose = dict.fromkeys(entries, 0.0)
+        single = [i for i, row in entries.items() if level[i] and len(row) == 1]
+        waiting = [(j, x, 0.0) for j, x in fixed.items() if j in where]
+        while waiting or single:
+            if not waiting:
+                i = single.pop()
+                if len(entries[i]) != 1:
+                    continue
+                (j, v), = entries[i].items()
+                x = (0.5 * float(self.bl[i]) + 0.5 * float(self.bu[i]) - moved[i]) / v
+                off = (_NEAR + loose[i]) / abs(v)
+                if self.whole[j]:
+                    if off < 0.25:
+                        if abs(x - round(x)) > 1.01 * off + 1e-15 * abs(x):
+                            self.bl[i], self.bu[i] = 1.0, 0.0
+                            return False
+                        x, off = float(round(x)), 0.0
+                    else:
+                        continue
+                waiting.append((j, x, off))
+            j, x, off = waiting.pop()
+            for i in where.pop(j, ()):
+                v = entries[i].pop(j)
+                moved[i] += v * x
+                loose[i] += abs(v) * off + 1e-16 * abs(v * x)
+                if level[i] and len(entries[i]) == 1:
+                    single.append(i)
+        for i, row in entries.items():
+            entries[i] = row, float(self.bl[i]) - moved[i] - loose[i], float(self.bu[i]) - moved[i] + loose[i]
+        return True
+
+    def _multiples(self, i, row, low, high, near, size):
+        """row i, or one that follows from it and others, over integers only, with fractions as coefficients: a contradiction if no value of
+        it is between the sides, and an equation for `equal` if one is.  `near`: what the sides may be off by"""
+        many = lcm(*(p.denominator for p in row.values()))
+        whole = [int(p * many) for p in row.values()]
+        d = gcd(*whole)
+        # (the row takes the multiples of `unit`)
+        unit = d / many
+        if unit <= 4 * near or max(abs(low), abs(high)) > 1e8 * min(unit, size):
+            return
+        first, last = ceil((low - near) / unit), floor((high + near) / unit)
+        if first > last:
+            self.bl[i], self.bu[i] = 1.0, 0.0
+        elif first == last:
+            self.equal.append((list(row), [w // d for w in whole], first))
 
     def finite(self):
         """whether the numbers are ones a problem can have"""
@@ -153,6 +214,43 @@ def _ratio(v):
         return Fraction(v) if v.is_integer() and v < 2.0 ** 53 else None
     f = Fraction(v).limit_denominator(1000000)
     return f if abs(float(f) - v) <= 4 * 2.0 ** -53 * v else None
+
+
+def _without(rows, whole):
+    """The equations that follow from these for the integer variables alone: each other variable is eliminated with a row that has it.
+    rows: (coefficients as fractions, low, high, by how much a side's tolerance counts, the row's number)"""
+    out, work = [], 0
+    rows = [(dict(a), low, high, near, i) for a, low, high, near, i in rows]
+    while rows:
+        work += len(rows)
+        k = min(range(len(rows)), key=lambda k: len(rows[k][0]))
+        a, low, high, near, i = rows.pop(k)
+        # (the largest coefficient, for the smallest factors)
+        j = max((j for j in a if not whole[j]), key=lambda j: abs(a[j]), default=None)
+        if j is None:
+            if a:
+                out.append((a, low, high, near, i))
+            continue
+        for k, (b, l, h, e, other) in enumerate(rows):
+            if j not in b:
+                continue
+            f, fine = b[j] / a[j], True
+            work += len(a)
+            for q, v in a.items():
+                w = b.get(q, 0) - f * v
+                if w:
+                    b[q] = w
+                    fine = fine and w.denominator < 10**8
+                else:
+                    b.pop(q, None)
+            g = float(f)
+            l, h = (l - g * high, h - g * low) if g > 0 else (l - g * low, h - g * high)
+            # (between multiples of 1e-8 no tolerance decides: such a row can say nothing more)
+            rows[k] = (b, l, h, e + abs(g) * near, other) if fine else None
+        rows = [row for row in rows if row]
+        if work > 50_000:
+            break  # (what has been found so far holds; the search goes on without the rest)
+    return out
 
 
 def _no_whole_point(equal):

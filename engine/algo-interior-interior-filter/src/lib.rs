@@ -47,6 +47,8 @@ pub struct Options {
     pub max_evals: usize,
     /// First barrier parameter.
     pub mu0: f64,
+    /// How far from a side the start is moved, relative to the side's size (at most 1e-2, the paper's).
+    pub push: f64,
     /// Relative widening of the sides of inequality constraints (35); at most half of `viol_tol`.
     pub relax_c: f64,
     /// The same for bounds on x. 0: the user's functions are never called outside the bounds.
@@ -80,6 +82,7 @@ impl Default for Options {
             max_iter: 3000,
             max_evals: usize::MAX,
             mu0: 0.1,
+            push: 1e-2,
             relax_c: 1e-8,
             relax_x: 0.0,
             strict_compl: false,
@@ -289,8 +292,8 @@ fn gradient_at<E>(prob: &mut Problem<'_, E>, x: &[f64], opts: &Options, hooks: &
 /// Solve the problem from `x0` (moved inside the bounds first).
 pub fn solve<E>(prob: &mut Problem<'_, E>, x0: &[f64], opts: &Options, hooks: &mut dyn Hooks) -> Result<Solution, Error<E>> {
     let pos = |v: f64| v.is_finite() && v > 0.0;
-    if !(pos(opts.tol) && pos(opts.viol_tol) && pos(opts.dual_tol) && pos(opts.compl_tol) && pos(opts.mu0)) {
-        return Err(Error::BadInput("tolerances and mu0 must be positive and finite"));
+    if !(pos(opts.tol) && pos(opts.viol_tol) && pos(opts.dual_tol) && pos(opts.compl_tol) && pos(opts.mu0) && pos(opts.push)) {
+        return Err(Error::BadInput("tolerances, push and mu0 must be positive and finite"));
     }
     let nonneg = |v: f64| v.is_finite() && v >= 0.0;
     if !(nonneg(opts.relax_c) && nonneg(opts.relax_x) && nonneg(opts.scale_max) && nonneg(opts.step_tol) && opts.diverge > 0.0 && !opts.objective_limit.is_nan()) {
