@@ -29,7 +29,7 @@ async function savedMeanwhile() {
       }
       say({ id: m.id, done: true, ms: 1 });
     };
-    const w1 = { terminate() {}, postMessage(m) { if (m.code !== undefined || m.interact !== undefined) queue = queue.then(() => work(m)); } };
+    const w1 = { terminate() {}, interrupt() {}, postMessage(m) { if (m.code !== undefined || m.interact !== undefined) queue = queue.then(() => work(m)); } };
     const k = new WorkerKernel({ createWorker: () => w1 });
     k.start();
     let doc = { id: crypto.randomUUID(), name: "meanwhile", mode: "python", rev: 1, cells };
@@ -40,7 +40,7 @@ async function savedMeanwhile() {
       return { saved: "saved", rev: doc.rev };
     } };
     const root = document.body.appendChild(document.createElement("div"));
-    const nb = createNotebook(root, { kernel: k, reactive, staleOnLoad: true, ...(reactive ? { analyzer: { analyze: async (c, mode) => analysisToWire(analyzeCell(/^\w+$/.test(c) ? c : "1", "c", { mode })) } } : {}) });
+    const nb = createNotebook(root, { kernel: k, reactive, staleOnLoad: true, ...(reactive ? { analyzer: { analyze: async (c, mode) => analysisToWire(analyzeCell(/^\w+$|=/.test(c) ? c : "1", "c", { mode })) } } : {}) });
     await nb.attach(st);
     return { nb, st, saves, sent, k, tell: (d) => told(structuredClone({ ...d, rev: doc.rev + 1 })), type: (i, text) => { const { ta } = nb.cells()[i]; ta.value = text; ta.dispatchEvent(new Event("input", { bubbles: true })); }, last: () => saves.at(-1), end: () => { nb.destroy(); root.remove(); } };
   };
@@ -111,6 +111,34 @@ async function savedMeanwhile() {
       await sleep(700);
       o.end();
       return { mid, saves: o.saves.length, seed: /^[0-9a-f]{64}$/.test(o.last()?.seed), cell: o.last()?.cells[0] };
+    },
+    // Stop while the names an edited cell no longer defines are forgotten (a step of its own, before the first cell),
+    // heard from the kernel, or, from one that says nothing itself, in the step's end (done, or stopped); then Run all
+    async stopForgetting() {
+      return Promise.all(["kernel", "done", "stopped"].map(async (how) => {
+        const o = await open([{ id: "a", code: "w = 1" }, { id: "b", code: "print 100" }], { reactive: true });
+        await o.nb.runAll();
+        const { k } = o, on = k.on, execute = k.execute;
+        if (how !== "kernel") {
+          k.on = (event, f) => (event === "interrupt" ? undefined : on.call(k, event, f));
+          k.execute = (code, opts, sink) => execute.call(k, code, opts, code || !opts.forget?.length ? sink : { ...sink, done: () => (how === "done" ? sink.done(1, { interrupted: true }) : sink.stopped("\nStopped.\n")) });
+        }
+        o.type(0, "v = 2");
+        o.sent.length = 0;
+        const run = o.nb.runAll();
+        for (let i = 0; i < 200 && !o.sent.length; i++) await sleep(5);
+        k.interrupt();
+        await run;
+        const stopped = [...o.sent], waits = o.nb.cells().map((c) => c.el.classList.contains("stale"));
+        k.on = on;
+        k.execute = execute;
+        o.type(0, "u = 3");
+        o.sent.length = 0;
+        await o.nb.runAll();
+        const r = { how, stopped, waits, next: [...o.sent], left: o.nb.cells().filter((c) => c.el.classList.contains("stale")).length };
+        o.end();
+        return r;
+      }));
     },
     // a widget in a cell that has ended, moved by another's run
     async widget() {

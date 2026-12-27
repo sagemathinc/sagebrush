@@ -70,6 +70,11 @@ try {
   check(J(m.runAll?.last?.cells.map((c) => [text(c), c.n])) === J([[printed(1), "1"], [printed(32), "2"], [printed(2), "3"]]), "...and at the end the new ones", m.runAll?.last);
   check(text(m.leave?.cells[0]) === printed(1) && /^(line\n){3,}$/.test(text(m.leave?.cells[1])) && isOld(m.leave?.cells[2]), "the page left during a run: what that cell has printed so far is saved, and a waiting cell's result kept", m.leave);
   check(m.seed?.mid === 0 && m.seed.saves === 1 && m.seed.seed && text(m.seed.cell) === "", "a reactive notebook's first run, which makes its seed: one save, at its end", m.seed);
+  for (const how of ["kernel", "done", "stopped"]) {
+    const v = Array.isArray(m.stopForgetting) ? m.stopForgetting.find((x) => x.how === how) : m.stopForgetting;
+    check(J(v?.stopped) === J([""]) && J(v.waits) === J([true, true]) && J(v.next.filter(Boolean)) === J(["u = 3", "print 100"]) && v.left === 0,
+      `Stop while an edited cell's names are forgotten (${how}): no cell starts, all wait; the next Run all runs them`, v);
+  }
   check(m.widget?.bar && m.widget.running && J(m.widget.mid) === J(["typed"]) && m.widget.saves === 2, "a progress bar moved by another cell's run: what is typed is saved meanwhile, once", m.widget);
   check(m.merge?.mid?.length >= 1 && m.merge.mid.every((d) => isOld(d.cells[0]) && d.cells[0].metadata?.sagebrush?.failed === true) && text(m.merge.last.cells[0]) === printed(20) && J(m.merge.last.cells[0].metadata) === J({ tags: ["x", "theirs"] }) && J(m.merge.last.cells.slice(1).map((c) => c.code)) === J(["typed", "theirs"]), "a save merged with an edit from elsewhere during a run: both edits, and the run's own result", m.merge);
   check(J(m.marks?.map?.((v) => [v.out, v.tags, v.mark ?? null])) === J([[printed(1), ["theirs"], true], [printed(1), ["theirs"], null], ["there\n", ["theirs"], true], ["there\n", ["theirs"], null]]), "an edit from elsewhere merged during a run: the result saved has its own marks, with the merged tags", m.marks);

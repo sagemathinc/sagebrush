@@ -918,6 +918,47 @@ for (const stage of ["prepare", "forget", "deferred forget", "execute", "wave"])
   });
 }
 
+for (const host of ["cell by cell", "waves"]) {
+  test(`a Stop while names are forgotten is the whole action's (${host}): no cell starts, all wait; the next Run runs them`, async () => {
+    const { r, cells, executed, events, states, forgot } = hooked(["w = 1\nx = 1", "print(x)", "print('two')"]);
+    // (a wave not formed: the names are forgotten by themselves, just before the first cell)
+    if (host === "waves") r.host.executeWave = async () => null;
+    await r.runAll();
+    executed.length = events.length = 0;
+    cells[0].code = "x = 2";
+    let stop = true;
+    const forget = r.host.forget;
+    r.host.forget = async (names, cs) => { await forget(names, cs); return { stopped: stop }; };
+    const report = await r.runAll();
+    assert.deepEqual(forgot.map((f) => f.names), [["w", "x"]]);
+    assert.equal(executed.length, 0);
+    // (cells that won't run: not asked about either)
+    if (host === "cell by cell") assert.deepEqual(events, ["begin", "end"]);
+    assert.deepEqual([report.ran, [...report.stale].sort()], [[], ["c0", "c1", "c2"]]);
+    for (const id of ["c0", "c1", "c2"]) assert.deepEqual(states.get(id), { state: "stale", why: "interrupted" });
+    // that Stop ended with its action, also when the next one forgets names again
+    stop = false;
+    cells[0].code = "x = 3\nv = 1";
+    await r.runAll();
+    assert.deepEqual(executed.map((e) => e.id), ["c0", "c1", "c2"]);
+    assert.equal(r.stale.size, 0);
+  });
+}
+
+test("a Stop while names are forgotten after the cells ran: the reader of a file written then waits, not run", async () => {
+  for (const stopped of [false, true]) {
+    const nb = notebook(["print(1) # r:F", "x = 1 # w:F", "k = 1", "y = k"], [], false, true);
+    nb.r.budget = Infinity;
+    const forget = nb.r.host.forget;
+    nb.r.host.forget = async (names, cs) => { await forget(names, cs); return { stopped }; };
+    nb.set(2, "k = 1\nraise k");
+    const report = await nb.r.runAll();
+    assert.deepEqual(nb.log, ["c0", "c1", "c2", "forget:y", ...(stopped ? [] : ["c0"])]);
+    assert.deepEqual(report.stale, stopped ? ["c0"] : []);
+    if (stopped) assert.deepEqual(nb.states.get("c0"), { state: "stale", why: "interrupted" });
+  }
+});
+
 test("runSpec is exactly what execute passes the host; runOutput is it, frozen, the same object until the cell's own output changes", async () => {
   const h = hooked(["a = 1", "b = a + 1"]);
   await h.r.load();
