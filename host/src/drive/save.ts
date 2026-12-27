@@ -121,20 +121,30 @@ function readStart(state: string): Start | null {
 }
 const keepStart = (state: string, s: Start) => writeFileAtomic(startAt(state), JSON.stringify(s), settleFolder);
 const endStart = (state: string) => { rmSync(startAt(state), { force: true }); settleFolder(state); };
+/** The repository, opened by the first of its key files that the password opens it with (one that it opens may be another
+ *  repository's, left by a save that began one beside this). That it's another password is said only when every key file
+ *  was read, each as its name (its own hash) says, and it opens none of them. */
+export async function openWith(store: VolumeStore, core: Core, config: Uint8Array, password: string): Promise<{ repo: Repo; key: () => RepoKey }> {
+  const names = (await store.names("repo/keys/")).filter((n) => HEX.test(n)).slice(0, 20);
+  let whole = names.length > 0, opened = false;
+  for (const n of names) {
+    const k = await store.get(`repo/keys/${n}`);
+    if (!k) { whole = false; continue; }
+    const key = () => RepoKey.open(k.body, password);
+    try { return { repo: await core.open(config, k.body, password), key }; }
+    catch (e) { if ((e as { kind?: string }).kind !== "BadKey") throw e; }
+    if (new Bun.CryptoHasher("sha256").update(k.body).digest("hex") !== n) { whole = false; continue; }
+    // (the core says the same of a config that's damaged, or another repository's: then the password does open the key file)
+    try { key(); opened = true; } catch {}
+  }
+  if (whole && !opened) throw new SaveError("password", "the saved copy was made with another password");
+  throw new SaveError("broken", `the saved copy's ${whole ? "configuration" : "key"} can't be read`);
+}
 /** The volume's config and key file: opened with the password; made first when there's no repository yet. */
 async function openRepo(store: VolumeStore, core: Core, password: string, state: string): Promise<{ repo: Repo; key: () => RepoKey }> {
   for (let made = false; ; made = true) {
     const config = await store.get("repo/config");
-    if (config) {
-      const names = (await store.names("repo/keys/")).filter((n) => HEX.test(n));
-      for (const n of names.slice(0, 20)) {
-        const k = await store.get(`repo/keys/${n}`);
-        if (!k) continue;
-        try { return { repo: await core.open(config.body, k.body, password), key: () => RepoKey.open(k.body, password) }; }
-        catch (e) { if ((e as { kind?: string }).kind !== "BadKey") throw e; }
-      }
-      throw new SaveError("password", "the saved copy was made with another password");
-    }
+    if (config) return openWith(store, core, config.body, password);
     if (made) throw new SaveError("broken", "the saved copy couldn't be started");
     // (the key file first: a config is only there with a key that opens it. The two are kept here till the config is
     //  stored, and a save that was stopped between them goes on with the same: another key file beside the config's own
