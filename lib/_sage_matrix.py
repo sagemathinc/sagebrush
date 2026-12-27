@@ -3596,7 +3596,9 @@ class Matrix:
             rows = self.hermite_form()._rows
         elif self._held() is not None:
             import _sage_matrix_sr
-            return _sage_matrix_sr._space_over(self, self.rref()._rows[:int(self.rank())], self.ncols())
+            rows = self.rref()._rows[:int(self.rank())]
+            if _sage_matrix_sr._in_a_field(self):
+                return _sage_matrix_sr._space_over(self, rows, self.ncols())
         else:
             rows = self._rref()[0]
         from _sage_free_module import FreeModule_

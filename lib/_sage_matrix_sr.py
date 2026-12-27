@@ -1169,30 +1169,30 @@ def right_kernel(a, basis="echelon"):
         _shape(n, n)
     rows, ctx = _entry_rows(a._rows, a.ncols())
     B = [[_norm(x) for x in r] for r in _la().kernel_basis(rows, m, n, ctx, basis, _shape)]
-    if a._held() is not None:
+    if _in_a_field(a):
         return _space_over(a, B, n)
     return (FreeModule_ if basis == "echelon" else _user_space())(_sa().SR, n, B)
 
 
+def _in_a_field(a):
+    """Whether a's ring is a field that isn't SR but whose elements a holds."""
+    R = a._held()
+    return R is not None and bool(R.is_field())
+
+
 def _space_over(a, rows, n):
     """The space of vectors of degree n with the basis rows, computed from
-    the matrix a, over a's ring (_held), a field.
+    the matrix a, over a's ring (_in_a_field).
 
     TESTS::
 
         sage: Q = QQ['z'].quotient(polygen(QQ)^2 + 1, 'w'); A = matrix(QQ, [[1, 2]])
         sage: K = A.change_ring(Q).right_kernel(); K.base_ring() is Q, K.basis()[0][0].parent() is Q, A.change_ring(RIF).row_space().base_ring()
         (True, True, Real Interval Field with 53 bits of precision)
-        sage: A.change_ring(QQ[['t']]).right_kernel()
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: the space of vectors over Power Series Ring in t over Rational Field from this matrix is not available in sagebrush yet
     """
-    R = a._held()
-    if not R.is_field():
-        raise NotImplementedError("the space of vectors over %r from this matrix is not available in sagebrush yet" % (R,))
     import _sage_entries
     from _sage_padic import EntrySpace
+    R = a._held()
     return EntrySpace(R, n, [[_sage_entries.assigned(R, x) for x in r] for r in rows])
 
 
