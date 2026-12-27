@@ -1,6 +1,6 @@
 // ci: web-sync.13 order=64
 // The account's own record on the sync server (web/workspace/e2e/account-record.mjs), in Miniflare with real Durable
-// Objects: one row, replaced only by the version after it, and only with a signature by a browser or an app current in the
+// Objects: one row, replaced only by a later version that names it, and only with a signature by a browser or an app current in the
 // account's key chain (made here with the E2E core, as a browser makes it), for the chain as it stands. A session alone
 // changes nothing; what is refused leaves the stored version as it was; deleting the synced data keeps it.
 //
@@ -129,13 +129,29 @@ try {
   await refused(r, 409, "conflict", "a second version made from the first, as by a browser that hadn't seen this one", "record_moved");
   ok(r.version === 2 && r.hash === last.hash, "and it says which version is there", r);
   await refused(await send(await make(lap, SEALED(3), { row: { prev: first.hash } })), 409, "conflict", "the next number after another version", "record_moved");
-  await refused(await send(await make(lap, SEALED(3), { row: { version: 4 } })), 409, "conflict", "a number skipped", "record_moved");
+  await refused(await send(await make(lap, SEALED(3), { row: { version: 2 } })), 409, "conflict", "the same number again, after the one there is", "record_moved");
+  await refused(await send(await make(lap, SEALED(3), { row: { version: last.version + 1_000_001 } })), 409, "conflict", "a number further on than any browser gets", "record_moved");
   await refused(await send(await make(lap, SEALED(3), { row: { version: 1, prev: "" } })), 409, "conflict", "a first version where there is one", "record_moved");
   // (two at once, of the same version: one is stored)
   {
     const two = [await make(lap, SEALED(4)), await make(phone, SEALED(5))], got = await Promise.all(two.map((m) => send(m))), won = got.findIndex((x) => x.status === 201);
     last = (await get()).record;
     ok(J(got.map((x) => x.status).sort()) === J([201, 409]) && got[1 - won].reason === "record_moved" && last.hash === two[won].hash && last.version === 3, "of two browsers' third versions sent at once, one is stored and the other told", got);
+  }
+
+  // (a browser that has seen a later version than this one writes above that, and still after this one)
+  await minute();
+  {
+    const was = last;
+    await stored(await make(lap, SEALED(5), { row: { version: was.version + 7 } }), "numbers skipped: stored, when it names the version it comes after");
+    await refused(await send(await make(lap, SEALED(5), { row: { version: was.version + 1, prev: was.hash } })), 409, "conflict", "a number between the two", "record_moved");
+    await seam({ record: "keep" });
+    await stored(await make(phone, SEALED(5)), "(the next one)");
+    const newest = last;
+    await seam({ record: "back" });
+    last = (await get()).record;
+    ok(last.version === newest.version - 1, "(a store from before it)");
+    await stored(await make(phone, SEALED(6), { row: { version: newest.version + 1 } }), "…and by one that has the later one, above both");
   }
 
   // ---- who signs, and over what
@@ -234,7 +250,7 @@ try {
   {
     await seam({ freeze: true });
     const got = [];
-    for (let i = 0; i < 34; i++) got.push((await call(s, A, "PUT", PATH, (await make(lap, SEALED(12), { row: { version: 99 } })).body)).status);
+    for (let i = 0; i < 34; i++) got.push((await call(s, A, "PUT", PATH, (await make(lap, SEALED(12), { row: { version: last.version + 1_000_001 } })).body)).status);
     const over = await send(await make(lap, SEALED(12)));
     ok(got.includes(429) && got.indexOf(429) <= 30 && over.status === 429 && over.retry_after > 0, "writes past the bound for a minute wait", { got, over });
     await seam({ freeze: false });
