@@ -2700,6 +2700,8 @@ def mfield(obj, name, ctx=None):
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
+    if t is Builtin and obj.name + "." + name in _B:
+        return _B[obj.name + "." + name]
     if (t is MapObj or isinstance(obj, ValueObj)) and _is_method(obj, name):
         # (m.isKey(k) is isKey(m, k))
         return Builtin(lambda nargout, *a: _B[name].call(nargout, [obj] + list(a)), name, (0, None))
@@ -3353,7 +3355,7 @@ class Namespace:
         f = _from_path(full)
         if f is not None:
             return f
-        if _namespace(full):
+        if _namespace(full) or (h := _path_files()) is not None and h._built_in(full):
             return Namespace(full)
         raise _undefined(full)
 
@@ -4184,6 +4186,9 @@ def field(obj, name):
     if type(obj) is Builtin or type(obj) is Function:
         if obj.name in _CLASSES:
             return _class_static(obj.name, name)
+        if obj.name + "." + name in _B:
+            # (a built-in class's static method, or an enumeration's member)
+            return val(_B[obj.name + "." + name])
         obj = val(obj)
     if type(obj) is Struct and len(obj.a) == 1:
         d = obj.a[0]
@@ -14334,7 +14339,7 @@ def _bytes(v):
         return sum(_bytes(x) + 112 for d in v.a for x in d.values()) + 64 * len(v.fields)
     if type(v) in (Str, StrArr):
         return 150 + sum(2 * len(x or "") for x in (v.a if type(v) is StrArr else [v.s]))
-    return 8
+    return getattr(v, "nbytes", 8)
 
 
 # ------------------------------------------------------------------ load and save (lib/_matlab_mat.py)
@@ -14523,6 +14528,10 @@ def rmdir_(nargout, d, *opts):
     return ok if nargout >= 1 else NOVAL
 
 
+# (delete's step for one file; recycle('on'), lib/_matlab_fn/files_manage.py, puts its own here)
+_remove = [_os.remove]
+
+
 @_bi("delete")
 def delete_(nargout, *files):
     for f in files:
@@ -14536,10 +14545,10 @@ def delete_(nargout, *files):
             d, pat = (t.rsplit("/", 1) if "/" in t else (".", t))
             for name in _os.listdir(d):
                 if _glob_match(pat, name):
-                    _os.remove(_os.path.join(d, name))
+                    _remove[0](_os.path.join(d, name))
             continue
         try:
-            _os.remove(t)
+            _remove[0](t)
         except OSError:
             warning_("File '%s' not found." % t)
     if any(_istext(f) for f in files):
