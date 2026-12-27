@@ -50,7 +50,7 @@ const RUNNER = !(tests && new URLSearchParams(location.search).get("runner") ===
 // (set once the sealed frame didn't start here: what comes after doesn't wait for one again)
 let gaveUp = false;
 // (without a network it can't be had: once there is one, it's tried again)
-if (typeof addEventListener === "function") addEventListener("offline", () => addEventListener("online", () => { gaveUp = false; }, { once: true }));
+if (typeof addEventListener === "function") addEventListener("online", () => { gaveUp = false; });
 /** What the notebooks of this page may change and read: the record the notebook page has too. */
 let record: ReturnType<typeof createPermissions> | null = null;
 const perms = () => (record ??= watched(createPermissions()));

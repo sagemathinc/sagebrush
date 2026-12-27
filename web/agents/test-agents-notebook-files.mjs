@@ -241,6 +241,11 @@ try {
   await open("/proj/mine.ipynb", 7);
   const away = await run(4);
   ok("NF-away-own", away === "changed outside", "the person's own runs at its first run, once", away);
+  await P.send("Fetch.disable");
+  await P.ev(`(dispatchEvent(new Event("online")), true)`);
+  await open("/proj/theirs.ipynb", 4);
+  await begin(1);
+  ok("NF-back", await P.until(`document.querySelectorAll('iframe[src*="runner/"]').length === 1`, 15000).then(() => true, () => false) && !/safely/.test(await P.ev(`${DLG}?.innerText ?? ""`)), "a network again: the next one runs in the frame", await P.ev(`${DLG}?.innerText ?? ""`));
 } catch (e) {
   ok("NF-run", false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally { await B.close(); server?.kill(); }
