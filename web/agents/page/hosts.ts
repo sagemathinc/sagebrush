@@ -218,7 +218,7 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   const parts = (relay: string | undefined, t: { make: HTMLElement; list: HTMLElement } | null) => !RELEASE
     ? [p("", "Hosts can't be added from this site yet: it doesn't offer their installer."), already(), ...(t ? [t.make, t.list] : [])]
     // (before the line: what a host installed by it lets its agents do)
-    : [p("sb-hosts-reach", ...asYou("there").flatMap((x, i) => (i ? [tag("br", ""), x] : [x]))), p("", tag("b", none ? "Run this in a terminal there:" : "To add another, run this in a terminal there:")), commandLine(installLine(RELEASE, { site: location.origin, relay, askToken: !!t })), ...(t ? [t.make] : []),
+    : [p("sb-hosts-reach", ...asYou("on it").flatMap((x, i) => (i ? [tag("br", ""), x] : [x]))), p("", tag("b", none ? "Run this in a terminal there:" : "To add another, run this in a terminal there:")), commandLine(installLine(RELEASE, { site: location.origin, relay, askToken: !!t })), ...(t ? [t.make] : []),
       p("muted small", relay
         ? `Then open the pairing link it shows in this browser.${t ? "" : " Put your relay token in SB_RELAY_TOKEN there first."}`
         : "Then open the pairing link it shows, in a browser on that same machine."), already(), ...(t ? [t.list] : [])];
