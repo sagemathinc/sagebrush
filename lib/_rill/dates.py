@@ -695,6 +695,16 @@ def with_time_difference(sess, call, args):
     return _duration(out, spans[0].attrs["units"].data[0])
 
 
+def range_of_time_differences(sess, call, args):
+    """range() of time differences in the same units: the range of their numbers, in those units."""
+    from .vecops import range_
+    spans = [v for name, v in args if name not in ("na.rm", "finite")]
+    if not all(map(_is_time_difference, spans)) or len({v.attrs["units"].data[0] for v in spans}) != 1:
+        raise NotSupported("range() of these time differences (as.numeric() of one works)")
+    out = range_(sess, call, [(name, v if name in ("na.rm", "finite") else _unclassed(v)) for name, v in args])
+    return _duration(out, spans[0].attrs["units"].data[0])
+
+
 def comparison(sess, call, args):
     from .operators import compare
     vals = [v for _, v in args]
