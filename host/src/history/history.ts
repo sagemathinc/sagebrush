@@ -95,6 +95,8 @@ export class Histories {
   /** ids given with files without versions, both ways */
   private given = new Map<string, string>();
   private givenTo = new Map<string, string>();
+  /** …more were given than are kept */
+  private letGo = false;
   private listeners = new Set<(path: string, by?: string) => void>();
   constructor(private readonly o: { dir: string; log?: (s: string) => void }) { this.root = join(o.dir, "history"); }
 
@@ -270,8 +272,9 @@ export class Histories {
   }
   private async readGiven() {
     const rows = await this.rows("given.jsonl") as { h?: unknown; path?: unknown }[];
+    this.letGo = rows.some((x) => x?.h === null);
     for (const x of rows) if (isId(x?.h)) this.gives(x.h, isPath(x.path) ? x.path : null);
-    if (rows.length > 1000 + 4 * this.given.size) try { writeFileAtomic(join(this.root, "given.jsonl"), [...this.given].map(([path, h]) => JSON.stringify({ h, path }) + "\n").join("")); } catch {}
+    if (rows.length > 1000 + 4 * this.given.size) try { writeFileAtomic(join(this.root, "given.jsonl"), [...this.given.entries(), ...(this.letGo ? [[null, null]] : [])].map(([path, h]) => JSON.stringify({ h, path }) + "\n").join("")); } catch {}
   }
   /** `h` is the id of the file at `path` now; null: of none any more. */
   private gives(h: string, path: string | null) {
@@ -281,16 +284,19 @@ export class Histories {
     this.givenTo.delete(h);
     if (path === null) return;
     this.given.set(path, h); this.givenTo.set(h, path);
-    if (this.given.size > LIMITS.given) { const [p, first] = this.given.entries().next().value!; this.given.delete(p); this.givenTo.delete(first); }
+    if (this.given.size > LIMITS.given) { const [p, first] = this.given.entries().next().value!; this.given.delete(p); this.givenTo.delete(first); if (!this.letGo) { this.letGo = true; this.giveRow({ h: null, path: null }); } }
   }
   private giveId(h: string, path: string | null) {
     this.gives(h, path);
-    try { appendFileSync(join(this.root, "given.jsonl"), JSON.stringify({ h, path }) + "\n", { mode: 0o600 }); } catch {}
+    this.giveRow({ h, path });
   }
-  /** What was given with the files at `from`, and in it, is theirs at `to` (null: they are gone). */
-  private givenMoved(from: string, to: string | null) {
-    for (const [p, h] of [...this.given]) if (p === from || p.startsWith(from + "/")) this.giveId(h, to === null ? null : to + p.slice(from.length));
+  private giveRow(x: { h: string | null; path: string | null }) { try { appendFileSync(join(this.root, "given.jsonl"), JSON.stringify(x) + "\n", { mode: 0o600 }); } catch {} }
+  /** What was given with the files at `from`, and in it, is theirs at `to`. */
+  private givenMoved(from: string, to: string) {
+    for (const [p, h] of [...this.given]) if (p === from || p.startsWith(from + "/")) this.giveId(h, to + p.slice(from.length));
   }
+  /** …which are gone, and something else is there now: a first version of theirs that comes later is still theirs. */
+  private givenGone(path: string) { this.givenMoved(path, `${GONE}/${newId()}`); }
   private has(x: Last) { const was = this.last.get(x.h); if (was && this.paths.get(was.path) === x.h) this.paths.delete(was.path); this.last.set(x.h, x); this.paths.set(x.path, x.h); }
   private async look(path: string): Promise<{ size: number; sha: string; etag: string } | null> {
     let f;
@@ -346,7 +352,7 @@ export class Histories {
       if (!f || !t) return;
       const names = this.names(), h = st?.isDirectory() ? undefined : await names.at(f);
       const folder = st ? st.isDirectory() : !h;
-      this.givenMoved(t, null);
+      this.givenGone(t);
       this.givenMoved(f, t);
       if (!this.state!.head) return;
       await this.vacant(t, folder);
@@ -363,9 +369,23 @@ export class Histories {
     if (!f || !t) return;
     this.copies.push({ from: f, to: t }); if (this.copies.length > 200) this.copies.shift();
     void this.quiet(async () => {
-      this.givenMoved(t, null);
+      this.givenGone(t);
       if (!this.state!.head) return;
       await this.vacant(t, folder);
+      await this.say();
+    });
+  }
+  /** Made through this host, where nothing was: a file of its own, whatever a file had there that another program took away.
+   *  That is how it's told from a save: an editor that writes a new file and renames it over the old one never leaves the name
+   *  free, nor does a write of this host's to a file that is there (wrote); one that takes the old file away first and writes
+   *  the new one itself isn't seen here, and its history goes on by its name. */
+  made(path: string): void {
+    const p = nameOf(path);
+    if (!p) return;
+    void this.quiet(async () => {
+      this.givenGone(p);
+      if (!this.state!.head) return;
+      await this.vacant(p, false);
       await this.say();
     });
   }
@@ -481,9 +501,12 @@ export class Histories {
     const tooLong: string[] = [], ids: string[] = [];
     for (const id of [...got.lines.keys()]) if (id.length > LIMITS.id || id.startsWith("w ")) { tooLong.push(id); got.lines.delete(id); } else ids.push(id);
     return this.one(async () => {
-      const log = createHash("sha256").update(`${this.state!.log} ${who.key}`).digest("hex").slice(0, 32), had = (o.h !== undefined && (await this.its(o.h))) || (await this.of(path));
+      const log = createHash("sha256").update(`${this.state!.log} ${who.key}`).digest("hex").slice(0, 32), known = o.h === undefined ? null : await this.its(o.h);
+      // (an id this host never gave: its folder was lost, so by the name, as for a browser that knows none. One it may have
+      //  let go of, as it gave so many since: never into the history of whatever has that name now)
+      const other = o.h !== undefined && !known && this.letGo, had = known ?? (other ? null : await this.of(path));
       if (o.all === false && !(had && (await this.list(docFolder(had.h))).parts.some((p) => p.name.startsWith(log + ".")))) return null;
-      const it = had ?? { h: this.given.get(path) ?? newId(), path, begun: true };
+      const it = had ?? (other ? { h: o.h!, path: `${GONE}/${newId()}`, begun: true } : { h: this.given.get(path) ?? newId(), path, begun: true });
       if ("begun" in it) this.mine.push(await give(this.names(), this.mine, this.state!.log, it.h, it.path, await this.copyOf(it.path)));
       await this.say();
       if (this.givenTo.has(it.h)) this.giveId(it.h, null);

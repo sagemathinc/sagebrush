@@ -160,7 +160,7 @@ export type PlaceOptions = {
    *  too), copied, written */
   told?: Told;
 };
-export type Told = (what: "moved" | "copied" | "wrote", path: string, to?: string) => void;
+export type Told = (what: "moved" | "copied" | "wrote" | "made", path: string, to?: string) => void;
 
 export class Place {
   readonly home: string;
@@ -484,7 +484,8 @@ export class Place {
       throw fsError(e);
     }
     const done = result();
-    this.tell("wrote", abs, abs);
+    // (made: its name was free when the file went in, so it's no save of one that was there)
+    this.tell(cur ? "wrote" : "made", abs, abs);
     return done;
     } finally { if (mine >= 0) { try { closeSync(mine); } catch {} } }
   }
