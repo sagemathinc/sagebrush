@@ -141,7 +141,8 @@ const endRank = (t: Turn) => [ended(t) ? (t.outcome === "interrupted" ? 1 : 2) :
 /** Whether it is away, or was left running, as last said. */
 const stateRank = (t: Turn) => [t.v ?? 0, t.left ? 2 : t.away ? 1 : 0, -(t.finished ?? 0), canon([t.state, t.outcome])];
 const TOOL: Record<string, number> = { running: 0, unknown: 1 };
-const toolRank = (x: ToolCall) => [TOOL[x.status] ?? 2, x.output?.length ?? 0];
+// (one with all of its output here before one whose host has it)
+const toolRank = (x: ToolCall) => [TOOL[x.status] ?? 2, x.left ? 0 : 1, x.output?.length ?? 0];
 
 /** What two copies' tool calls or cards have, each once. */
 function both<T extends object>(m: Record<string, T>, t: Record<string, T>, rank: (x: T) => (number | string)[]): Record<string, T> {

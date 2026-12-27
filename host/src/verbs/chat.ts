@@ -39,14 +39,15 @@
 //                                                             asked; chat.list has them in short, `approvals`)
 //   chat.approve {conversation, approval, answer: "once"|"chat"|"no"} -> {done}   (false: it no longer waits, and nothing
 //                                                             was allowed; "chat": what its `chat` says, again too)
-//   chat.events {conversation, after, max?, bytes?, end?, before?, waiting?} -> {events, last, waiting?}   (in order, a page at most max events
+//   chat.events {conversation, after, max?, bytes?, end?, before?, waiting?, brief?} -> {events, last, waiting?, brief?}   (in order, a page at most max events
 //                                                             and about `bytes` (4 MiB), always one at least; ask again
 //                                                             after the last one given. end: true, the last such page
 //                                                             instead of the first; before: …of those before that one)
 //                                                             (end, and events before the first of them aren't given, or
 //                                                             waiting: true: with `waiting`, of the messages before those
 //                                                             the ones that still wait, each as its event and a receipt)
-//   chat.follow {conversations}                            -> {}   (this connection is told the events of these only, from
+//   chat.body {conversation, seq}                          -> {event}   (that log event whole)
+//   chat.follow {conversations, brief?}                    -> {brief?}   (this connection is told the events of these only, from
 //                                                             now on; one that never asks is told them all)
 //   chat.files {conversation}                              -> {files}   (the latest event of each of its agent's files, the
 //                                                             latest FILES_MAX of them)
@@ -225,18 +226,27 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   });
   t.register({
     name: "chat.events",
-    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: 2000, def: 500 }), bytes: int(o, "bytes", { min: 1, max: EVENTS_BYTES, def: EVENTS_BYTES }), end: o.end === true, before: o.before === undefined ? undefined : int(o, "before", { min: 1 }), waiting: o.waiting === true }; },
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), brief: o.brief === true, after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: o.brief === true ? 5000 : 2000, def: 500 }), bytes: int(o, "bytes", { min: 1, max: EVENTS_BYTES, def: EVENTS_BYTES }), end: o.end === true, before: o.before === undefined ? undefined : int(o, "before", { min: 1 }), waiting: o.waiting === true }; },
     // (a page fits the channel: at most max events and about EVENTS_BYTES of them; ask again after the last one given)
     handler: (p) => {
-      const l = known(p.conversation), events = p.end ? l.end(p.after, p.max, p.bytes, p.before) : l.after(p.after, p.max, p.bytes), first = events[0]?.seq ?? l.last + 1;
+      const l = known(p.conversation), events = p.end ? l.end(p.after, p.max, p.bytes, p.before, p.brief) : l.after(p.after, p.max, p.bytes, p.brief), first = events[0]?.seq ?? l.last + 1;
       // (what waits, known here whatever the page has of the log: where it asks for it, or won't have what's between)
-      return { events, last: l.last, ...(p.end && p.before === undefined && (p.waiting || first > p.after + 1) ? { waiting: chats.waitingBefore(p.conversation, first) } : {}) };
+      return { events, last: l.last, ...(p.brief ? { brief: true } : {}), ...(p.end && p.before === undefined && (p.waiting || first > p.after + 1) ? { waiting: chats.waitingBefore(p.conversation, first) } : {}) };
+    },
+  });
+  t.register({
+    name: "chat.body",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), seq: int(o, "seq", { min: 1 }) }; },
+    handler: (p) => {
+      const l = known(p.conversation);
+      if (p.seq > l.last) throw new VerbError(ERR.BAD_PARAMS, "no such event in this conversation");
+      return { event: l.pick([p.seq])[0] };
     },
   });
   t.register({
     name: "chat.follow",
-    params: (raw) => { const l = obj(raw).conversations; if (!Array.isArray(l) || l.length > FOLLOW_MAX) throw new VerbError(ERR.BAD_PARAMS, `conversations: a list of at most ${FOLLOW_MAX}`); return { all: l.map((c) => convOf({ conversation: c })) }; },
-    handler: (p, ctx) => { if (ctx.conn) changes?.()?.follow(ctx.conn, p.all); return {}; },
+    params: (raw) => { const o = obj(raw), l = o.conversations; if (!Array.isArray(l) || l.length > FOLLOW_MAX) throw new VerbError(ERR.BAD_PARAMS, `conversations: a list of at most ${FOLLOW_MAX}`); return { all: l.map((c) => convOf({ conversation: c })), brief: o.brief === true }; },
+    handler: (p, ctx) => { if (ctx.conn) changes?.()?.follow(ctx.conn, p.all, p.brief); return p.brief ? { brief: true } : {}; },
   });
   t.register({ name: "chat.files", params: (raw) => ({ conversation: convOf(obj(raw)) }), handler: async (p) => ({ files: await known(p.conversation).files(FILES_MAX) }) });
   t.register({

@@ -183,8 +183,9 @@ conversation. While the index is still being made it reads the conversations ins
 chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
 chat.list {changes?: true}                                  -> {n?, chats: [meta + handle?, tags?, last, running, turn?, queued, cut?, stopped?], claudeModels}
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
-chat.events {conversation, after, max?, bytes?, end?, before?, waiting?} -> {events, last, waiting?}   (the first page after `after`; end: true, the last one; before: …of those before that one)
-chat.follow {conversations}                                 -> {}   (the chats whose events this connection is told from now on)
+chat.events {conversation, after, max?, bytes?, end?, before?, waiting?, brief?} -> {events, last, waiting?, brief?}   (the first page after `after`; end: true, the last one; before: …of those before that one)
+chat.body {conversation, seq}                              -> {event}   (one whole event from the same log)
+chat.follow {conversations, brief?}                         -> {brief?}   (the chats whose events this connection is told from now on)
 chat.files {conversation}                                   -> {files}   (the latest event of each of its agent's files, the latest 100)
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}
 chat.place {conversation, entry, part?}                     -> {seq, gone?}   (the event a message began with: a link to one; null: not found; gone: it isn't in it)
@@ -295,6 +296,15 @@ pays for them on a phone, to see how it is. The files it made come in short besi
 the host's (`chat.search`). What the person sent before that and still waits for its turn comes with the end too
 (`waiting`: each message's event, and a receipt that it's queued), from what the host knows of the chat, not from its log:
 nobody has to scroll up to see it, or to take it back.
+
+With `brief: true`, a page can ask for up to 5,000 events (otherwise 2,000). The reply says `brief: true` and keeps
+every sequence number. A tool's input longer than 200 characters has its first 200 in `input` and its original length
+in `input_left`. A finished tool's body longer than 200 and a diff whose JSON is longer than 1,000 have only their
+lengths, `body_left` and `diff_left`. These lengths count JavaScript string units. For each turn, only its last usage
+on the page is whole. Earlier ones have `{type: "turn_usage", left: true}` in `params.event`. The byte budget counts
+the resulting events array in UTF-8. To read any of these in full, ask `chat.body` with its conversation and seq.
+A connection can also ask `chat.follow` for brief events. It gets the same short tool fields, with live output and
+each new usage whole. Older hosts ignore the option and send the full events.
 
 Each event goes to the person's pages as it's logged (`chat.event`): to one that said which chats it shows
 (`chat.follow`), only those chats'; of the others it's told what the list says, when that changes. A page that never

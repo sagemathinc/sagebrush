@@ -219,7 +219,7 @@ try {
   const tail = await seen(`/hello from elsewhere/.test(${log}) && ${atEnd}`, 5000), p6 = await past();
   await sleep(600);
   const a6 = asked(LONG, n6), l6 = await answers();
-  ok("HP-latest", tail && p6 === null && a6.length < 8 && a6.every((p) => p.end && p.bytes <= 60_000) && gapless(l6) && l6[0] > 2200, "Jump to latest shows the chat's end at once, the live chat, and only that is read for it", { p6, a6, first: l6[0] });
+  ok("HP-latest", tail && p6 === null && a6.length < 8 && a6.every((p) => p.end && p.bytes <= 150_000) && gapless(l6) && l6[0] > 2200, "Jump to latest shows the chat's end at once, the live chat, and only that is read for it", { p6, a6, first: l6[0] });
   H.chats.send(LONG, { id: "live2", text: "and once more" });
   ok("HP-latest-live", await seen(`/stub reply to: and once more/.test(${log}) && ${atEnd}`, 8000), "…what's said now comes there");
   await sleep(300);

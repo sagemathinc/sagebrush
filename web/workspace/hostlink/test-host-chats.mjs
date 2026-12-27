@@ -13,7 +13,7 @@ import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
 import { lastExchanges } from "../../agents/chat-clone.ts";
 import { CHAT_MAX, chatCache } from "./chat-cache.ts";
-import { HostChats, inShort, keptList, LIST_KEPT, wokenBy } from "./host-chats.ts";
+import { foldEvents, HostChats, inShort, keptList, LIST_KEPT, wokenBy } from "./host-chats.ts";
 import { dropSent, fateOf, keepGoing, notGoing, readSent, shareFate, writeSent } from "./sent-record.ts";
 import { fieldsOf } from "../agent-chat/search.ts";
 import { modelsFrom } from "../../agents/page/runs-on.ts";
@@ -265,7 +265,7 @@ try {
     const conv = (await C.create("claude", "long")).id, L = H.chats.get(conv), asks = [], N = 300;
     const turn = (i, say = `answer ${i} ${"z".repeat(400)}`) => { const tid = `t${i}`, e = (event) => L.append("turn.event", { turn_id: tid, agent: "claude", event }); L.append("chat.message", { id: `m${i}`, author: "person", text: `question ${i}` }); e({ type: "turn_started" }); if (i === 5) e({ type: "artifact", id: "early", name: "early.md", kind: "markdown", path: "/early.md", body: "old" }); e({ type: "message_revised", message: `a${i}`, revision: 1 }); for (const w of say.match(/.{1,100}/g)) e({ type: "text_delta", message: `a${i}`, revision: 1, text: w }); e({ type: "turn_finished", outcome: "completed" }); };
     for (let i = 1; i <= N; i++) turn(i);
-    const seen = { call: (m, p, ms) => { if (p?.conversation === conv) asks.push([m, p]); return client.call(m, p, ms); } }, events = () => asks.filter(([m]) => m === "chat.events").map(([, p]) => p);
+    const seen = { call: (m, p, ms) => { if (p?.conversation === conv) asks.push([m, p]); return client.call(m, p, ms); } }, /** (a host from before `brief`, which leaves nothing out) */ plain = (c) => ({ call: (m, p, ms) => c.call(m, m === "chat.events" ? { ...p, brief: undefined } : p, ms) }), events = () => asks.filter(([m]) => m === "chat.events").map(([, p]) => p);
     const shape = (t) => JSON.stringify(t.entries.map((e) => (e.kind === "user" ? [e.id, e.text] : [e.turn_id, e.state, e.started, e.finished, e.parts])));
     const all = new HostChats(client); await all.refresh(); const at = await all.open(conv); await all.whole(conv);
     ok(all.part(conv) === null && at.entries.length === 2 * N && users(at)[0].id === "m1", "(the whole of a long chat)", at.entries.length);
@@ -290,8 +290,17 @@ try {
     const R = new HostChats(seen); await R.refresh(); const rt = R.seed(conv, structuredClone(K)); await R.catchUp(conv);
     ok(events().length === 1 && events()[0].after === L.last && R.part(conv)?.from === K.from && users(rt).at(-1).id === `m${N}`, "opened again from its kept part: only what came since is asked for", events());
     for (let i = N + 1; i <= N + 100; i++) turn(i);
-    asks.length = 0; const was = [], R2 = new HostChats(seen, { behind: (c) => was.push([R2.part(c).from, R2.lastOf(c)]) }); await R2.refresh(); const r2 = R2.seed(conv, structuredClone(K)); await R2.catchUp(conv);
+    asks.length = 0; const was = [], R2 = new HostChats(plain(seen), { behind: (c) => was.push([R2.part(c).from, R2.lastOf(c)]) }); R2.brief = false; await R2.refresh(); const r2 = R2.seed(conv, structuredClone(K)); await R2.catchUp(conv);
     ok(events().every((p) => p.end) && R2.part(conv).from > K.last && users(r2).at(-1).id === `m${N + 100}` && new Set(users(r2).map((u) => u.id)).size === users(r2).length && JSON.stringify(was) === JSON.stringify([[K.from, K.last]]), "far behind: its end in place of what was here, and the page is told before that goes", { was, from: R2.part(conv)?.from });
+    // (…at a host that leaves out what tools gave: all that came is read on, and what's here stays)
+    { const gone = [], R3 = new HostChats(seen, { behind: (c) => gone.push(c) }); await R3.refresh(); const r3 = R3.seed(conv, structuredClone(K)), firsts = r3.entries.slice(0, 5); asks.length = 0; await R3.catchUp(conv);
+      ok(!gone.length && R3.part(conv).from === K.from && firsts.every((x, i) => r3.entries[i] === x) && users(r3).at(-1).id === `m${N + 100}` && users(r3).length > 100 && events().length <= 2, "…at one that leaves out what tools gave: what came since is put after what was here, and nothing goes", { gone, from: R3.part(conv)?.from, asks: events() });
+      // (…also where more came than one page, in a copy that doesn't say what waits)
+      const L4 = (await C.create("claude", "words")).id, W4 = H.chats.get(L4), gone4 = []; for (let i = 1; i <= 100; i++) W4.append("chat.message", { id: `w${i}`, author: "person", text: `say ${i}` });
+      const E4 = W4.after(50, 50), t4 = foldEvents(L4, "", "claude", E4, true), R4 = new HostChats(client, { behind: (c) => gone4.push(c) }); R4.brief = true; R4.seed(L4, { thread: t4, last: 100, turnSeq: 0, from: 50, events: E4 });
+      for (let i = 101; i <= 1000; i++) W4.append("chat.message", { id: `w${i}`, author: "person", text: `say ${i} ${"a".repeat(900)}` });
+      await R4.refresh(); await R4.catchUp(L4);
+      ok(!gone4.length && R4.part(L4).from === 50 && users(R4.thread(L4)).length === 950, "…also where more came than one page holds, in a copy that doesn't say what waits", { gone4, from: R4.part(L4)?.from, n: users(R4.thread(L4)).length }); }
     // (…with a message in doubt that's in neither: all that came since is read, so what became of it is known)
     const D = new HostChats(seen); D.unanswered(conv, `question ${N + 3}`, `m${N + 3}`, Date.now()); await D.refresh(); const dt = D.seed(conv, structuredClone(K)); asks.length = 0; await D.catchUp(conv);
     ok(!D.unansweredAll().length && users(dt).filter((u) => u.id === `m${N + 3}`).length === 1 && D.part(conv).from === K.from, "…where a message's fate isn't known: all that came since is read, and it's found", { left: D.unansweredAll(), from: D.part(conv)?.from, asks: events().length });
@@ -301,10 +310,10 @@ try {
       for (let i = 1; i <= 150; i++) { of("chat.message", { id: `h${i}`, author: "person", text: `ask ${i}` }); for (const event of [{ type: "turn_started" }, ...(i === 2 ? [{ type: "artifact", id: "f2", name: "two.md", kind: "markdown", path: "/two.md", body: "" }] : []), { type: "tool_call_started", call: `c${i}`, tool: "terminal", name: "Bash", summary: "x" }, { type: "tool_call_finished", call: `c${i}`, status: "ok", body: "x".repeat(60_000) }, { type: "turn_finished", outcome: "completed" }]) of("turn.event", { turn_id: `q${i}`, agent: "claude", event }); }
       const rows = new Map(), db = { get: async (h, c) => rows.get(c), keys: async () => [...rows.values()], put: async (r) => void rows.set(r.chat, r), del: async (h, c) => void rows.delete(c), dropBy() {}, change: async () => {} };
       globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
-      const X = new HostChats(client), cache = chatCache(db); await X.refresh(); await X.open(bc); await X.whole(bc);
+      const X = new HostChats(plain(client)), cache = chatCache(db); await X.refresh(); await X.open(bc); await X.whole(bc);
       cache.put("h", bc, X.kept(bc)); await sleepy(50); const none = rows.size;
       cache.put("h", bc, X.kept(bc), () => X.keptEnd(bc)); await sleepy(50);
-      const k = await cache.get("h", bc), Y = new HostChats({ call: (m, p, ms) => { if (p?.conversation === bc) asks.push([m, p]); return client.call(m, p, ms); } }); asks.length = 0;
+      const k = await cache.get("h", bc), Y = new HostChats(plain({ call: (m, p, ms) => { if (p?.conversation === bc) asks.push([m, p]); return client.call(m, p, ms); } })); asks.length = 0;
       await Y.refresh(); const yt = k && Y.seed(bc, k); if (k) await Y.catchUp(bc);
       ok(JSON.stringify(X.kept(bc)).length > CHAT_MAX && X.part(bc) === null && none === 0 && k?.from > 0 && k.events.length > 10 && users(yt).at(-1).id === "h150" && yt.artifacts.some((a) => a.id === "f2") && events().length === 1 && events()[0].after === B.last, "a chat too big to be kept: its end is, with its files, and a return asks only for what's new", { none, from: k?.from, n: k?.events?.length, asks: events() });
     }
@@ -342,7 +351,7 @@ try {
     ok((await N1.find(conv)) && events()[0].end && N1.part(conv)?.from > 0 && users(N1.thread(conv)).at(-1).id === `m${N + 100}` && !(await N1.find("aaaaaaaaaaaaaaaa")) && !N1.thread("aaaaaaaaaaaaaaaa"), "a chat the list hasn't named yet: its end, if this host has it", { asks: events(), from: N1.part(conv)?.from });
     turn(N + 101); await N1.catchUp(conv);
     ok(N1.lastOf(conv) === L.last && users(N1.thread(conv)).at(-1).id === `m${N + 101}`, "…and read on from there as any", N1.lastOf(conv));
-    const N2 = new HostChats({ call: (m, p, ms) => { if (m === "chat.events") { const { end, bytes, before, ...q } = p; p = q; } return seen.call(m, p, ms); } }); asks.length = 0; const n2 = await N2.open(conv);
+    const N2 = new HostChats({ call: (m, p, ms) => { if (m === "chat.events") { const { end, bytes, before, brief, ...q } = p; p = q; } return seen.call(m, p, ms); } }); asks.length = 0; const n2 = await N2.open(conv);
     ok(events().length === 2 && N2.part(conv)?.from === L.last - 200 && users(n2).at(-1).id === `m${N + 101}`, "…an older host, which gives the first ones: the last are asked for next, and not all between", { asks: events(), from: N2.part(conv)?.from });
     // ---- a view of the page's that reaches its end
     const V = new HostChats(seen); await V.refresh(); const vt = await V.open(conv), v0 = V.part(conv).from; V.reached(conv, v0 - 300, L.after(v0 - 300, 1e6));

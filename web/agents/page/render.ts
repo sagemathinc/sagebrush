@@ -275,12 +275,19 @@ if (typeof window !== "undefined" && uiNext()) {
   }, { passive: true }));
   // (to the chat's start: all of it is there first)
   addEventListener("keydown", (e) => {
-    if (left.length && (e.key === "Home" || (e.metaKey && e.key === "ArrowUp")) && !(e.target as Element).closest?.("input, textarea, [contenteditable]")) {
-      drawFrom(0);
-      homing = !!due.size;
-      setTimeout(() => { if (homing) { homing = false; drawNear(); } }, 1000);
+    if ((e.key === "Home" || (e.metaKey && e.key === "ArrowUp")) && !(e.target as Element).closest?.("input, textarea, [contenteditable]")) {
+      if ($("#log").clientHeight && (e.target === document.body || $("#log").contains(e.target as Node)) && hooks.toStart.some((f) => f())) e.preventDefault();
+      else toTop();
     } else homing = false;
   }, true);
+}
+
+/** What isn't drawn yet of the chat is, before the log goes to its top. */
+function toTop() {
+  if (!left.length) { homing = false; return; }
+  drawFrom(0);
+  homing = !!due.size;
+  setTimeout(() => { if (homing) { homing = false; drawNear(); } }, 1000);
 }
 
 /** The thread the log shows: the chat's, or what an addition draws in its place. */
@@ -327,6 +334,8 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   return r.node;
 }
 
+/** …and one turn. */
+export function drawTurnAnew(id: string) { const r = rendered.get(id); if (r) r.key = ""; renderThread(); }
 /** The chat's entries drawn again though nothing in them changed: something they're drawn by did (prices that came). */
 export const drawAnew = () => { for (const r of rendered.values()) r.key = ""; renderThread(); };
 
@@ -432,7 +441,7 @@ let later = ""; // (in the Turns view, at a turn that isn't the last: the chat's
 const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
   const log = $("#log"), b = $("#to-end"), away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
-  if (b.hidden === away) b.hidden = !away;
+  if (b.hidden === away) b.hidden = $("#to-start").hidden = !away;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
   const say = b.classList.contains("new") ? "To the latest message (there is something new)" : "To the latest message";
   if (b.title !== say) { b.title = say; b.setAttribute("aria-label", say); }
@@ -444,7 +453,9 @@ export function mountToEnd() {
   // (a part of a message opened or shut, a picture come: the end moved, without a scroll)
   for (const t of ["toggle", "load"]) log.addEventListener(t, () => toEnd(), true);
   // (pressed with the mouse or a finger, the keyboard stays where it was; pressed by a key, it goes to the message box)
-  b.addEventListener("mousedown", (e) => e.preventDefault());
+  const up = $("#to-start");
+  for (const x of [b, up]) x.addEventListener("mousedown", (e) => e.preventDefault());
+  up.onclick = () => { if (!hooks.toStart.some((f) => f())) { toTop(); log.scrollTop = 0; } };
   b.onclick = () => {
     if (later) revealEntry(later);
     const log = $("#log"), go = () => { scrollToEnd(true); toEnd(); return log.scrollTop; };

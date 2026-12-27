@@ -32,7 +32,7 @@
 // - Nothing here touches the page: it calls `on.list` and `on.change(conversation)` and the page draws.
 import { writtenOut } from "./hidden";
 import { unmarked } from "./unmarked";
-import { apply, newThread, runningTurn, type Thread, type Turn, type UserEntry } from "../agent-chat/events";
+import { apply, newThread, runningTurn, toolInput, type Thread, type Turn, type UserEntry } from "../agent-chat/events";
 import { type EndKind, isEndKind, sentence } from "../agent-chat/turn-end";
 import { LATE, type Reply } from "./host-client";
 import { InTurn, type Place, type Till } from "./in-turn";
@@ -170,8 +170,17 @@ type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<vo
 /** What's asked for first of a chat, and once what's here is far behind: its last events, so many at most, in about so many
  *  bytes; more of them as they're needed, a piece at a time; and to have all of it, larger ones. */
 const TAIL = 200, FIRST_BYTES = 40_000, MORE_BYTES = 60_000, ALL_BYTES = 1_000_000;
+/** How big the next piece is, after one of `bytes` that took `ms`: three times that, till one takes seconds. (How long a
+ *  small one took says nothing of the line: nearly all of it is the way there and back.) */
+export const nextPiece = (bytes: number, ms: number): number => Math.round(Math.max(MORE_BYTES, Math.min(ALL_BYTES, ms > 2500 ? (bytes * 2500) / ms : 3 * bytes)));
 /** …and as many characters of the end of one too big to be kept whole */
 const KEPT_END = 1_000_000;
+
+/** …of a host that leaves out what tools were given and gave (`brief`): what's left is mostly words. */
+const BRIEF = { tail: 1000, bytes: 150_000 };
+/** A chat that's here is read on from where it was, a page after the other, unless it's so many events behind: what's on
+ *  the screen stays, and there's no gap in it. */
+const FAR = 6000, PAGE_BYTES = 600_000;
 
 const EVENTS_PAGE = 500;
 /** at most this many messages to a host are without an answer, and so many characters in all (one more isn't sent): each
@@ -208,6 +217,8 @@ const noAnswer = (r: Reply): { unsure?: true } => (!r.error && !r.unsent && (r.t
 
 export class HostChats {
   chats: ChatSummary[] = [];
+  /** whether this host's chat.events leave out what tools were given and gave, for whoever opens that row (null: not known yet) */
+  brief: boolean | null = null;
   /** the number of the last chat.list asked for, and of the one `chats` is from */
   private listAsked = 0;
   private listGot = 0;
@@ -251,7 +262,7 @@ export class HostChats {
   /** Nothing waits for this message any more. */
   private settled(p: Sent) { if (p.place) this.order.over(p.place); delete p.place; }
 
-  constructor(private client: Caller, public on: { list?: () => void; /** much came in one since it was read here: from now on only its end is here */ behind?: (conversation: string) => void; /** puts what's read before what's here of one there (the page keeps what it shows in its place) */ put?: (conversation: string) => (f: () => void) => void; /** (`old`: what's new here of it isn't new in it) */ change?: (conversation: string, old?: true) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with */ back?: (conversation: string, text: string, mark?: number) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
+  constructor(private client: Caller, public on: { list?: () => void; /** much came in one since it was read here: from now on only its end is here */ behind?: (conversation: string) => void; /** what was left out of a tool's row is here now */ filled?: (conversation: string) => void; /** puts what's read before what's here of one there (the page keeps what it shows in its place) */ put?: (conversation: string) => (f: () => void) => void; /** (`old`: what's new here of it isn't new in it) */ change?: (conversation: string, old?: true) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with */ back?: (conversation: string, text: string, mark?: number) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
 
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
@@ -461,15 +472,18 @@ export class HostChats {
       if (got) await null;
       let whole = false;
       try {
-        let max = EVENTS_PAGE, end = true, has = this.chats.find((x) => x.id === conversation)?.last ?? 0;
+        // (`on`: what's here is read on, each page after the last)
+        let forward = false, max = EVENTS_PAGE, end = true, has = this.chats.find((x) => x.id === conversation)?.last ?? 0;
         do {
           c.again = false;
           for (;;) {
             // (a host from before `end` gives as many events, however big: the last ones too, as the list says how many it has)
-            const after = end ? Math.max(c.last, has - TAIL) : c.last;
-            const r = got ?? await this.client.call("chat.events", end ? { conversation, after, max: Math.min(max, TAIL), bytes: FIRST_BYTES, end: true, ...(after > c.last || !c.last || (c.from && !c.waiting) ? { waiting: true } : {}) } : { conversation, after, max });
+            // (…what a copy here doesn't say, which messages wait before it, only a question for the end is told)
+            const tail = this.brief ? BRIEF.tail : TAIL, news = has - c.last, on = c.last > 0 && news <= (this.brief === false ? TAIL : FAR) && (forward || !(c.from && !c.waiting && news <= tail)), after = end && !on ? Math.max(c.last, has - tail) : c.last;
+            const r = got ?? await this.client.call("chat.events", { conversation, after, brief: true, ...(end && !on ? { max: this.brief && max === EVENTS_PAGE ? tail : Math.min(max, tail), bytes: !this.brief ? FIRST_BYTES : c.last > 0 && news <= tail ? PAGE_BYTES : BRIEF.bytes, end: true, ...(after > c.last || !c.last || (c.from && !c.waiting) ? { waiting: true } : {}) } : { max: this.brief && max === EVENTS_PAGE ? 2000 : max, ...(on ? { bytes: PAGE_BYTES } : {}) }) });
             got = undefined;
-            const res = r.result as { events?: unknown[]; last?: number; waiting?: unknown } | undefined;
+            const res = r.result as { events?: unknown[]; last?: number; waiting?: unknown; brief?: unknown } | undefined;
+            if (res) this.brief = res.brief === true;
             whole = false;
             if (!res) {
               // (a reply too big for the connection: smaller pages, down to one event; anything else is said)
@@ -488,12 +502,19 @@ export class HostChats {
             }
             const events = (res.events ?? []).filter(isEvent);
             // (…which this browser's list may not say, or not yet: asked again, now that the answer has)
-            if (end && events.length && events.at(-1)!.seq < (res.last ?? 0) && res.last! - TAIL > after) { has = res.last!; continue; }
+            if (end && !on && events.length && events.at(-1)!.seq < (res.last ?? 0) && res.last! - tail > after) { has = res.last!; continue; }
+            has = Math.max(has, res.last ?? 0);
             const had = c.last, waiting = Array.isArray(res.waiting) ? res.waiting.filter(isEvent) : undefined;
             if (events.length && events[0].seq > c.last + 1) {
               // (what became of a message in doubt has to be known: all that came is read, unless its end says that)
               const its = new Set(events.map((e) => (e.method === "chat.message" ? e.params.id : "")));
               if (this.of(conversation).some((p) => (p.doubt || p.taken) && !its.has(p.id) && !this.logged(p))) { end = false; continue; }
+              // (more than a page since: all of it is read on, so that nothing here goes)
+              if (c.last && !forward && news <= (this.brief ? FAR : TAIL)) {
+                forward = true;
+                if (waiting && c.from && !c.waiting) { c.waiting = waiting; if (waiting.length && c.events) this.partly(c, c.from, c.events); }
+                continue;
+              }
               if (c.last) this.on.behind?.(conversation);
               c.waiting = waiting;
               this.partly(c, events[0].seq - 1, events, true);
@@ -569,7 +590,7 @@ export class HostChats {
       const t0 = performance.now(), r = await this.before(c, from, bytes);
       if (typeof r === "string") { no = r; break; }
       parts.unshift(r.events); from = r.from;
-      bytes = Math.max(MORE_BYTES, Math.min(ALL_BYTES, 3 * bytes, Math.round((bytes * 600) / Math.max(1, performance.now() - t0))));
+      bytes = nextPiece(bytes, performance.now() - t0);
     }
     await c.up;
     if (parts.length && c.from && c.from <= start && from < c.from && this.convs.get(conversation) === c) put(() => { this.partly(c, from, [...parts.flat().filter((e) => e.seq <= c.from!), ...c.events!]); this.endCut(conversation); this.on.change?.(conversation, true); });
@@ -580,6 +601,19 @@ export class HostChats {
   private async findWaiting(c: Conv) {
     const id = c.thread.id, here = () => { const its = new Map<unknown, unknown>(); for (const e of c.events ?? []) if (e.method === "chat.receipt") its.set(e.params.id, e.params.state); return [...its.values()].filter((x) => x === "queued").length; };
     for (let n = MORE_BYTES; c.from && !c.waiting && this.convs.get(id) === c && here() < ((this.chats.find((x) => x.id === id) as { queued?: number } | undefined)?.queued ?? 0); n = Math.min(2 * n, ALL_BYTES)) if (await this.earlier(id, this.on.put?.(id), n)) return;
+  }
+  /** An event whole, whose tool's input or output was left out: put in its place where the chat has it. Or why not. */
+  async fill(conversation: string, seq: number): Promise<LogEvent | string> {
+    const r = await this.client.call("chat.body", { conversation, seq }), e = (r.result as { event?: unknown } | undefined)?.event;
+    if (!isEvent(e) || e.seq !== seq || e.params.conversation !== conversation) return r.result ? "it isn't there any more" : why(r);
+    const c = this.convs.get(conversation);
+    if (c) {
+      const i = c.events?.findIndex((x) => x.seq === seq) ?? -1;
+      if (i >= 0) c.events![i] = e;
+      fillIn(c.thread, e);
+      this.on.filled?.(conversation);
+    }
+    return e;
   }
   private before(c: Conv, to: number, bytes: number) { return eventsUpTo((m, p) => this.client.call(m, p), c.thread.id, to, bytes); }
   /** Its agent's files, where only its end is here. (An older host doesn't say them: those of what's read.) */
@@ -1247,7 +1281,7 @@ export class HostChats {
         const back = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id && x.cut?.by === "nobody" && x.error?.code === "host_stopped");
         if (back) { delete back.outcome; delete back.error; delete back.finished; back.state = "running"; delete back.cut; }
         c.turnSeq += 1;
-        apply(t, { ...ev, seq: c.turnSeq, turn_id: p.turn_id } as Parameters<typeof apply>[1], e.t);
+        apply(t, { ...ev, ...(leftOf(ev) ? { at: e.seq } : {}), seq: c.turnSeq, turn_id: p.turn_id } as Parameters<typeof apply>[1], e.t);
         const turn = t.entries.findLast((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id);
         // (a new session's, that a sensor started: none of what the conversation's agent knows)
         if (turn && ev.type === "turn_started" && Array.isArray(p.messages) && p.messages.some((m) => { const u = user(m); return !!u?.fresh; })) turn.fresh = true;
@@ -1308,7 +1342,7 @@ const wroteTo = (from: string, text: string): string => { const s = text.replace
 export async function eventsUpTo(call: (method: string, params: unknown) => Promise<Reply>, conversation: string, to: number, bytes: number): Promise<{ from: number; to: number; events: LogEvent[] } | string> {
   for (let max = Math.max(TAIL, Math.ceil(bytes / 300)); ; ) {
     max = Math.min(max, to, 2000);
-    const r = await call("chat.events", { conversation, after: to - max, before: to + 1, max, bytes, end: true });
+    const r = await call("chat.events", { conversation, after: to - max, before: to + 1, max, bytes, end: true, brief: true });
     if (r.error?.code === INTERNAL && max > 1) { max = Math.max(1, Math.floor(max / 8)); continue; }
     const l = (r.result as { events?: unknown[] } | undefined)?.events;
     if (!Array.isArray(l)) return why(r);
@@ -1316,6 +1350,23 @@ export async function eventsUpTo(call: (method: string, params: unknown) => Prom
     if (events.at(-1)?.seq !== to || events.some((e, i) => i && e.seq !== events[i - 1].seq + 1)) return "its log there isn't what it was";
     return { from: events[0].seq - 1, to, events };
   }
+}
+/** Whether something was left out of an event. */
+export const leftOf = (ev: Record<string, unknown> | undefined) => ev?.input_left !== undefined || ev?.body_left !== undefined || ev?.diff_left !== undefined;
+/** The numbers of the events of one tool call, by one of them, that something was left out of. */
+export function leftAround(events: readonly LogEvent[], seq: number): number[] {
+  const of = (e: LogEvent | undefined) => (e?.method === "turn.event" ? (e.params.event as Record<string, unknown> | undefined) : undefined), e = events.find((x) => x.seq === seq), ev = of(e);
+  if (!e || (ev?.type !== "tool_call_started" && ev?.type !== "tool_call_finished")) return [];
+  return events.filter((x) => x.params.turn_id === e.params.turn_id && of(x)?.call === ev.call && leftOf(of(x))).map((x) => x.seq);
+}
+/** What was left out of a tool's row, put into it: from its event, whole. */
+export function fillIn(t: Thread, e: LogEvent): void {
+  const ev = e.params.event as Record<string, unknown> | undefined, turn = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === e.params.turn_id), tools = turn?.tools ?? {}, call = String(ev?.call), tool = Object.hasOwn(tools, call) ? tools[call] : undefined;
+  if (!tool?.left) return;
+  const { in: given, out, diff } = tool.left;
+  if (ev?.type === "tool_call_started" && given === e.seq) { tool.input = toolInput(tool.tool, tool.name, ev.input); tool.left = out ? { out, ...(diff ? { diff } : {}) } : undefined; }
+  if (ev?.type === "tool_call_finished" && out === e.seq) { if (typeof ev.body === "string") tool.output = ev.body; tool.diff = ev.diff as typeof tool.diff; tool.left = given ? { in: given } : undefined; }
+  if (!tool.left) delete tool.left;
 }
 const begunIn = (events: readonly LogEvent[]) => new Set(events.map((e) => (e.method === "turn.event" && (e.params.event as { type?: unknown } | undefined)?.type === "turn_started" ? e.params.turn_id : "")));
 /** Words of a message that began before what's here: its beginning, as an event, so they're shown. */

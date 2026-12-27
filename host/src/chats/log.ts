@@ -14,6 +14,7 @@
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
+import { briefPage } from "./brief.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 
 export type LogEvent = { seq: number; t: number; method: string; params: Record<string, unknown> };
@@ -322,10 +323,13 @@ export class ConversationLog {
 
   /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest
    *  is had by asking again after the last one given. */
-  after(n: number, max = 2000, maxBytes = Infinity): LogEvent[] {
+  after(n: number, max = 2000, maxBytes = Infinity, brief = false): LogEvent[] {
     const out: LogEvent[] = [];
+    const add = brief ? briefPage(out, maxBytes, false) : null;
     let bytes = 0;
-    const take = (e: LogEvent, size: number) => {
+    const take = (e: LogEvent, line?: string) => {
+      if (add) return add(e) && out.length < max;
+      const size = Buffer.byteLength(line ?? JSON.stringify(e));
       if (out.length && bytes + size > maxBytes) return false;
       out.push(e); bytes += size;
       return out.length < max;
@@ -335,29 +339,33 @@ export class ConversationLog {
       for (const l of readFileSync(c.file, "utf8").split("\n")) {
         if (!l.trim()) continue;
         const e: LogEvent = JSON.parse(l);
-        if (e.seq > n && !take(e, Buffer.byteLength(l))) return out;
+        if (e.seq > n && !take(e, l)) return out;
       }
     }
-    for (const e of this.live) if (e.seq > n && !take(e, Buffer.byteLength(JSON.stringify(e)))) return out;
+    for (const e of this.live) if (e.seq > n && !take(e)) return out;
     return out;
   }
 
   /** The last of the events after `n` (and before `before`), in order: at most `max` of them and about `maxBytes` of JSON
    *  (always at least one). */
-  end(n: number, max: number, maxBytes: number, before = Infinity): LogEvent[] {
+  end(n: number, max: number, maxBytes: number, before = Infinity, brief = false): LogEvent[] {
     const out: LogEvent[] = [];
+    const add = brief ? briefPage(out, maxBytes, true) : null;
     let bytes = 0;
-    const take = (e: LogEvent, size: number) => {
+    const take = (e: LogEvent, line?: string) => {
       if (e.seq >= before) return true;
-      if (e.seq <= n || out.length >= max || (out.length && bytes + size > maxBytes)) return false;
+      if (e.seq <= n || out.length >= max) return false;
+      if (add) return add(e) && out.length < max;
+      const size = Buffer.byteLength(line ?? JSON.stringify(e));
+      if (out.length && bytes + size > maxBytes) return false;
       out.push(e); bytes += size;
       return true;
     };
-    for (const e of [...this.live].reverse()) if (!take(e, Buffer.byteLength(JSON.stringify(e)))) return out.reverse();
+    for (const e of [...this.live].reverse()) if (!take(e)) return out.reverse();
     for (const c of [...this.chunks].reverse()) {
       if (c.b <= n) break;
       if (c.a >= before) continue;
-      for (const l of readFileSync(c.file, "utf8").split("\n").reverse()) if (l.trim() && !take(JSON.parse(l), Buffer.byteLength(l))) return out.reverse();
+      for (const l of readFileSync(c.file, "utf8").split("\n").reverse()) if (l.trim() && !take(JSON.parse(l), l)) return out.reverse();
     }
     return out.reverse();
   }

@@ -119,13 +119,21 @@ const past = hostPast({
     return last ? { from: l!.chats.part(id)?.from ?? 0, last } : { from: k?.from ?? 0, last: k?.last ?? 0 };
   },
   whole: (id) => endHere(id),
+  brief: (id) => hostOf(id)?.chats.brief === true,
+  async fill(id, seq) {
+    const l = hostOf(id);
+    if (!l) return "that chat is no longer here";
+    if (!l.link.client && !(await openLink(l.record, l.link, true))) return `${l.record.name} can't be reached now`;
+    return l.chats.fill(id, seq);
+  },
   part: (id) => hostOf(id)?.chats.part(id) ?? null,
   events: (id) => hostOf(id)?.chats.eventsOf(id) ?? null,
-  async earlier(id) {
+  thread: (id) => hostOf(id)?.chats.thread(id) ?? null,
+  async earlier(id, bytes) {
     const l = hostOf(id);
     if (!l) return "that chat is no longer here";
     if (!l.link.client && !(await openLink(l.record, l.link, true))) return "not connected";
-    return l.chats.earlier(id, putIn(l, id));
+    return l.chats.earlier(id, putIn(l, id), bytes);
   },
   take(id, blank, from, events) {
     const l = hostOf(id);
@@ -407,7 +415,7 @@ function sync() {
     // (of one taken back in another tab: where the person is)
     const said = (was: "begun" | "ran" | "old", theirs?: boolean) => { if (!theirs || !document.hidden) toast(toldWords(r.name, was), 8000); };
     // (a tab the person looks at goes first when several would give a message back)
-    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c, old) => drawn(l, c, old), behind: (c) => past.behind(c), put: (c) => putIn(l, c), landed: (c, text) => landed(c, text), back: (c, text, at) => back(c, text, at ?? ++sends), unsent: () => toast(`Your message never reached ${r.name}: it's back in its chat's box.`, 8000), begun: (_c, _t, theirs, was) => said(was, theirs), old: (_c, _t, theirs) => said("old", theirs), shared: { fates, claim: async (m, asked) => { if (document.hidden && !asked) await new Promise((f) => setTimeout(f, 400)); return claim(m); }, share: (p, how) => fated(l, p, how), note: (p, went) => noted({ host: id, chat: p.conversation, id: p.id, text: p.text }, went) } }), models: modelsFrom(readJson<Record<string, unknown>>(HOST_MODELS, {})[id]), open: null, call: proxy.call as Call, forgotten: new AbortController(), gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
+    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c, old) => drawn(l, c, old), behind: (c) => past.behind(c), filled: (c) => keep(l, c), put: (c) => putIn(l, c), landed: (c, text) => landed(c, text), back: (c, text, at) => back(c, text, at ?? ++sends), unsent: () => toast(`Your message never reached ${r.name}: it's back in its chat's box.`, 8000), begun: (_c, _t, theirs, was) => said(was, theirs), old: (_c, _t, theirs) => said("old", theirs), shared: { fates, claim: async (m, asked) => { if (document.hidden && !asked) await new Promise((f) => setTimeout(f, 400)); return claim(m); }, share: (p, how) => fated(l, p, how), note: (p, went) => noted({ host: id, chat: p.conversation, id: p.id, text: p.text }, went) } }), models: modelsFrom(readJson<Record<string, unknown>>(HOST_MODELS, {})[id]), open: null, call: proxy.call as Call, forgotten: new AbortController(), gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
     const has = written();
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c: Listed) => c && typeof c.id === "string" && (!c.bare || has(c.id))).map((c) => ({ ...c, running: false, approvals: undefined }));
     const onNotify = (m: string, p: unknown) => {
@@ -1698,6 +1706,7 @@ const hostAgents: import("./state").HostAgents = {
   whole: (id) => drafts.has(id) || wholeHere(id),
   part: (id) => hostOf(id)?.chats.part(id) ?? null,
   earlier: (id, all) => partOf(id, all),
+  fill: (id, seq) => past.fill(id, seq),
   async read(id) {
     const l = hostOf(id);
     if (!l) return drafts.has(id) ? null : "its chat isn't here any more.";
