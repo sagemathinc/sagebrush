@@ -11,13 +11,13 @@ import type { Workspace, Entry } from "../workspace/api";
 import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
-import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
+import { engineInputs, admitInput, includedCount, namesIn, type Known } from "./inputs";
 import { AutoSaver, type SaveState } from "./autosave";
 import { bundle, moreButton, textHistory, type TextHistoryOptions } from "../timetravel/text-history";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
 import { type Token } from "./gate";
-import { createEditor, keep } from "./editor";
+import { createEditor, keep, type Editor } from "./editor";
 
 // (William's L1, Nov 10: a plot in a slide is as wide, relative to the slide, as in the PDF, in the preview and in
 //  Present alike: a plot drawn without a width of its own keeps its natural width as --w, which the slide's rule
@@ -86,7 +86,7 @@ const viewUrl = new URL("sagebrush-latex-view.js", import.meta.url).href;
 const readerUrl = new URL("sagebrush-latex-reader.js", import.meta.url).href;
 let readerMod: Promise<typeof import("./reader")> | null = null, readerTries = 0;
 const reader = () => (readerMod ??= (import(readerTries++ ? `${readerUrl}?try=${readerTries}` : readerUrl) as Promise<typeof import("./reader")>).catch((e) => { readerMod = null; throw e; }));
-const printPreview = (say: (t: string) => void) => reader().then((m) => m.printPreview(), () => say("Couldn't load what printing needs. Check the network, then try again."));
+const printPreview = (say: (t: string) => void, E?: Editor | null) => reader().then((m) => m.printPreview(say, E), () => say("Couldn't load what printing needs. Check the network, then try again."));
 let interactMod: Promise<typeof import("./interact")> | null = null, interactTries = 0;
 const loadInteract = () => (interactMod ??= (import(interactTries++ ? `${interactUrl}?try=${interactTries}` : interactUrl) as Promise<typeof import("./interact")>).catch((e) => { interactMod = null; throw e; }));
 const loadRun = () => (runMod ??= (import(runTries++ ? `${runUrl}?try=${runTries}` : runUrl) as Promise<typeof import("./run-core.mjs")>).catch((e) => { runMod = null; throw e; }));
@@ -108,7 +108,8 @@ const pairAgent = (ws: Workspace) => (agentPairing ??= (import(agentTries++ ? `$
 })))
   .catch((e) => { agentPairing = null; throw e; });
 
-export { PATCH_BUDGET, FOLLOW_KEY } from "./editor";
+export { FOLLOW_KEY } from "./editor";
+export { PATCH_BUDGET } from "./drawn";
 // the source's font size (px) and the preview's zoom (%): their ranges, defaults and keys in localStorage
 /** The largest results file read (`sagebrush latex run`'s, beside the .tex). */
 const RESULTS_MAX = 32 * 2 ** 20;
@@ -428,7 +429,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  unless the text is written (a file that can't be saved here, a failed write, the bar asking). Share… saves only
   //  once there is text, so the saver below exists then)
   let textNow: () => string | null = () => null;
-  const fileKey = host.fileMenu?.(fileMenu, { print: () => void printPreview(say), close: () => showFile(false), text: () => textNow(), save: async () => { if (!saveable || !(await saver?.flush())) throw Error("not saved"); } });
+  const fileKey = host.fileMenu?.(fileMenu, { print: () => void printPreview(say, ed), close: () => showFile(false), text: () => textNow(), save: async () => { if (!saveable || !(await saver?.flush())) throw Error("not saved"); } });
   fileBtn.disabled = !host.fileMenu;
   fileBtn.onclick = (ev) => { ev.stopPropagation(); showFile(fileMenu.hidden); };
   document.addEventListener("click", (ev) => { if (!fileMenu.hidden && !fileMenu.contains(ev.target as Node)) showFile(false); }, on);
@@ -547,7 +548,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   };
   // (what the address has for the file shown: in the pane's frame, the frame's own name)
   const inAddress = host.embedMenu ? new URLSearchParams(location.search).get("tex") : host.fid;
-  let inDoc: ReturnType<typeof import("./reader").links> | null = null;
+  let ed: Editor | null = null, inDoc: ReturnType<typeof import("./reader").links> | null = null;
   const decodeHash = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
   // Back and Forward among those entries: the same question first; declined, the history is taken back to the entry
   // shown and the editor, its text unsaved, stays as it is
@@ -702,9 +703,11 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       //  that failed or was malformed is read again at the next chance, the correctness review's #519 advisory)
       resultsDeps = checked.deps;
       resultsSeen = checked.seen ?? undefined;
+      // (none, and none before: what is drawn already is right)
+      const same = !next.saved.length && !results.saved.length;
       results.wrapper = next.wrapper; results.saved = next.saved;
       if (checked.stale) say(`The SageTeX results aren't used: ${staleWhy(checked.stale)}; press Run`);
-      request();
+      if (!same) request();
       if (checked.seen === null && e && recheck++ < 3) setTimeout(() => void loadResults(), 1000);
       else if (checked.seen !== null) recheck = 0;
     } catch {}
@@ -713,18 +716,26 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (from this file's folder, ../, a leading "/" for the top), read by identity as images are, bounded, given to the
   // engine; one reader at a time; a change to any of them (another tab, Python, an agent) reads it again
   const inputs = { docPath: where.path, known: new Map<string, Known>(), version: 0 };
-  let inputBytes = 0, readingInputs = false;
+  let inputBytes = 0, readingInputs = false, inputsAsked: string[] = [];
   const inputsWanted = new Set<string>();
+  // (all that can be known now, before the document is rendered again: where a name's first place holds no file, the next)
+  const moreInputs = () => { if (inputs.known.size < 1024) for (const p of engineInputs(where.path, inputs.known).wanted(inputsAsked)) inputsWanted.add(p); return inputsWanted.size; };
+  // A long document takes seconds to render: the files its text names are looked for before the first time, so that it is
+  // rendered once (not waited for longer than a second), and what they and the images bring later comes in one go
+  const long = opened.text.length > 2 ** 18;
+  let bring = false;
+  const brought = () => { if (bring && !(long && (readingInputs || resolving))) { bring = false; request(); } };
   const readInputs = async (refs: string[], tok: Token) => {
-    for (const p of engineInputs(where.path, inputs.known).wanted(refs)) inputsWanted.add(p);
-    if (readingInputs || !inputsWanted.size) return;
+    inputsAsked = refs;
+    if (!moreInputs() || readingInputs) return;
     readingInputs = true;
     let changed = false;
     try {
-      for (const p of inputsWanted) {
+      for (let at = new Map<string, Promise<Entry | undefined>>(); inputsWanted.size || moreInputs();) for (const p of inputsWanted) {
+        for (const q of inputsWanted) if (!at.has(q) && at.size < 1024) at.set(q, host.ws.stat(q).catch(() => undefined));
         inputsWanted.delete(p);
         if (inputs.known.has(p) || inputs.known.size >= 1024) continue;
-        const e = await host.ws.stat(p).catch(() => undefined);
+        const e = await at.get(p);
         if (!alive(tok)) { inputsWanted.clear(); return; }
         let k: Known;
         if (!e || e.kind !== "file" || e.trashed) k = { absent: true };
@@ -745,7 +756,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         inputs.known.set(p, k); changed = true;
       }
     } finally { readingInputs = false; }
-    if (changed && alive(tok)) { inputs.version++; request(); }
+    if (changed && alive(tok)) { inputs.version++; bring = true; }
+    brought();
   };
   // (a file the document read, or looked for, changed: forgotten, so the next render asks for it and it is read again)
   const unwatchInputs = host.ws.watch((c) => {
@@ -761,10 +773,11 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     left, right, preview, text: opened.text, large: read.content.length > 2 ** 20, say, images, sage: results, run: !!host.sandbox,
     workerUrl: new URL("sagebrush-latex-worker.js", import.meta.url),
     onImageRefs: (refs, tok) => void resolveImages(refs, tok),
-    inputs, onInputRefs: (refs, tok) => void readInputs(refs, tok),
+    inputs, onInputRefs: (refs, tok) => void readInputs(refs, tok), later: long,
     // (an edit: its draft durable now, its write scheduled (autosave.ts); the last message is stale)
     onEdit: () => { edits++; saver?.edited(); tt.typed(src.value); if (!saving) say(""); },
   });
+  ed = E;
   // (a link in the document followed: an entry of its own, so that Back goes back to where it was, the contents)
   void reader().then((m) => { if (live()) inDoc = m.links(E, (id) => {
     history.replaceState({ ...(history.state ?? {}), sbTexPlace: inDoc?.place() ?? null }, "");
@@ -882,13 +895,13 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (one wait for the chunk per page at most: renders while it comes add none, and once it comes the preview as it is
   //  then is coloured; the correctness review's SEC on #1009)
   let hlWait = false;
-  E.onRendered(() => { if (!hlWait && preview.querySelector("pre.sageblock:not([data-hl])")) { hlWait = true; (hlMod ??= import(hlUrl).catch(() => null)).then((m) => { hlWait = false; if (m && live()) m.colour(preview, life.signal); }); } });
+  E.onRendered(() => { if (!hlWait && preview.querySelector("pre.sageblock:not([data-hl])")) { hlWait = true; (hlMod ??= import(hlUrl).catch(() => null)).then((m) => { hlWait = false; if (m && live()) m.colour(preview, life.signal); }); } }, true);
   // (the preview's interacts, drawn after each render that has one not drawn yet; the slide being presented shown again,
   //  so its copy has them)
   E.onRendered(() => {
     if (!preview.querySelector(".sageinteract-at")) return;
     void loadInteract().then((m) => { if (live() && m.draw(preview, sageSession as any, liveFid === host.fid ? liveIds : new Set()) && presenting) { const a = presenting.at(); presenting.go(a.frame, a.step); } }, () => {});
-  });
+  }, true);
   life.signal.addEventListener("abort", () => { presenting?.stop(); liveIds.over = 1; liveIds = new Set(); });
 
   // ---- Run (run-core.mjs): the SageTeX items of the text in the editor now (the preview's own list of them, so only
@@ -1018,7 +1031,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     life.signal.addEventListener("abort", () => made.close());
     E.onRendered(askRun);
   }
-  const agentTarget = { file: () => where.path, text: () => src.value, lastCheck: E.lastCheck, current: E.posCurrent, preview, images, css: PAGE_CSS, refresh: loadResults };
+  const agentTarget = { file: () => where.path, text: () => src.value, lastCheck: E.lastCheck, current: E.posCurrent, preview, whole: E.whole, images, css: PAGE_CSS, refresh: loadResults };
   registerLatexTools(); setTarget(agentTarget);
   life.signal.addEventListener("abort", () => clearTarget(agentTarget));
 
@@ -1078,8 +1091,13 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         blobs.add(url); images[name] = url; changed = true;
       }
     } finally { resolving = false; }
-    if (changed && alive(tok)) request();
+    if (changed && alive(tok)) bring = true;
+    brought();
   };
+  if (long) {
+    const n = namesIn(opened.text, inputs.docPath), tok = gate.token();
+    void Promise.race([Promise.all([readInputs(n.files, tok), resolveImages(n.images, tok)]), new Promise((f) => setTimeout(f, 1000))]).then(() => E.begin());
+  }
   const dropImages = () => { for (const u of blobs) URL.revokeObjectURL(u); blobs.clear(); };
   // (back in this tab, an image not found is looked for again: the file may have been moved or added meanwhile)
   window.addEventListener("focus", () => {
@@ -1139,7 +1157,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // printMode(true) puts the page in its print layout for a browser an agent drives, whose own print-to-PDF (CDP
   // Page.printToPDF) then makes the file, and printMode(false) puts it back)
   const sb = ((globalThis as any).sagebrush ??= {});
-  const handle = { print: () => { if (inDoc) inDoc.print(); else void printPreview(say); }, printMode: (on: boolean) => { if (inDoc) inDoc.printMode(!!on); else void reader().then((m) => m.printMode(!!on), () => {}); }, fid: host.fid };
+  const handle = { print: () => { if (inDoc) inDoc.print(); else void printPreview(say, ed); }, printMode: (on: boolean) => { if (inDoc) inDoc.printMode(!!on); else void reader().then((m) => m.printMode(!!on), () => {}); }, fid: host.fid };
   sb.latex = handle;
   // (left in its print layout, by an agent's printMode(true) then the page left or another file opened: put back, as
   //  the layout hides all but this preview, and the slide page would stay the next page's paper)

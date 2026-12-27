@@ -17,6 +17,8 @@ export interface ToolTarget {
   /** Whether the preview shown is of the source now in the editor. */
   current: () => boolean;
   preview: HTMLElement;
+  /** All of a long document drawn, till the function given back is called (editor.ts); none: it is. */
+  whole?: () => Promise<() => void>;
   images: Record<string, string | { why: string }>;
   /** The page's own styles (style.ts PAGE_CSS), for the pictures. */
   css: string;

@@ -78,6 +78,21 @@ export function engineInputs(docPath: string, known: Map<string, Known>, relativ
   return { files, resolve, wanted, jobname, bbl: undefined as string | undefined, cited: undefined as Cited | undefined };
 }
 
+/** The files a document's text names, as the engine will ask for them once it has read it (the names \input, \include,
+ * \bibliography, \usepackage and \documentclass have there), and its pictures: for the host to look for beforehand. */
+export function namesIn(text: string, docPath: string) {
+  const files = new Set<string>(), images = new Set<string>();
+  for (const m of text.matchAll(/\\(documentclass|usepackage|RequirePackage|input|include|bibliography|includegraphics)\b\*?\s*(?:\[[^\]]{0,2000}\]\s*)?(?:\{([^{}]{0,4000})\}|(?<=\\input\s+)([\w./-]{1,200}))/g)) {
+    if (files.size > 256 || images.size > 256) break;
+    // (in a comment)
+    if (/(^|[^\\])(\\\\)*%/.test(text.slice(text.lastIndexOf("\n", m.index) + 1, m.index))) continue;
+    const c = m[1], names = (m[2] ?? m[3]).split(/graphics|in|class/.test(c) ? "\n" : ",").map((n) => n.trim()).filter((n) => n && !/[\\#]/.test(n));
+    if (c === "bibliography" && names.length) files.add(engineInputs(docPath, new Map()).jobname + ".bbl");
+    for (const n of names) if (c === "includegraphics") images.add(n); else files.add(/^in/.test(c) ? n : c === "bibliography" ? (/\.bib$/i.test(n) ? n : n + ".bib") : n + (c === "documentclass" ? ".cls" : ".sty"));
+  }
+  return { files: [...files], images: [...images] };
+}
+
 /** An included file's bytes as the engine's text, or why not, against what is already kept (`kept` bytes, `count`
  * files). */
 /** Whether a render cited other keys than a .bbl was made for (a \\cite inside a macro, a \\nocite inside \\verb): then the
