@@ -200,6 +200,9 @@ async function run(seed) {
     reads.end();
     await until(() => first === 30);
     ok(same(before, [40, null]) && (await until(() => reads, 500)) && (reads.end(), await until(() => first === 0, 500)) && w.arrived()?.time === id(0), "gone further back while a step is read: that one comes too, without another touch", [before, first]);
+    // (the place is gone meanwhile: this browser's own still come)
+    first = 40; w.goTo(5); w.drop(); const left = w.arrived(); reads.end();
+    ok(left === null && (await until(() => first === 5, 500)) && w.arrived()?.time === id(5), "…and where the page that has the other browsers' is closed meanwhile, this browser's own comes", [left, first]);
     first = 40; broken = true;
     w.goTo(3);
     const waits = w.arrived();

@@ -87,7 +87,8 @@ export class Everywhere<D> {
     // (what was being read is let go of, and the look that waits for it ends)
     this.done?.ok(); this.done = null;
     this.from = ""; this.want = this.asking = null;
-    this.before = 0; this.more = false; this.wanted = null; this.opened = null;
+    // (one gone to is still to come, from this browser's own)
+    this.before = 0; this.more = false; this.opened = null;
     this.rev++;
   }
 

@@ -2844,7 +2844,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     void h!.back!(n).then(() => { if ($("tt").hidden || h !== boardHistory || all) return; ttBack(); ttUpdate(); }).catch((e) => { ttTo = null; ttUpdate(); fail(e); });
   }
   slider.oninput = () => {
-    const n = Number(slider.value), h = boardHistory, v = all?.goTo(n);
+    const n = Number(slider.value), v = all?.goTo(n);
     if (v) ttAt = { time: v.time, end: slider.value === slider.max };
     else if (!all) {
       ttTo = n;
