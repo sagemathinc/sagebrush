@@ -93,7 +93,8 @@ export function make(j: Make): Made {
     // (for people: relative addresses, which a reader of Markdown opens beside it)
     f.add("transcript.md", `# ${title}\n${events.flatMap((e) => {
       const p = e.params as Record<string, any>, m = e.method, run = fresh.has(p.turn_id ?? p.id);
-      const says = m === "chat.message" ? (p.author === "person" ? `${p.theirs ? "Someone else" : "Person"}${unsent.has(p.id) ? " (it never reached the agent)" : ""}` : p.author === "agent" ? `@${p.from}` : run ? "What started a run of its own, for a sensor" : "What woke the agent") : m === "chat.ask" ? "The agent asks" : p.event?.type === "text_delta" || p.event?.picture ? (run ? "That run" : "Agent") : null;
+      const status = unsent.get(p.id), note = status === "waiting" ? " (not sent yet)" : status === "dropped" ? " (it never reached the agent)" : "";
+      const says = m === "chat.message" ? (p.author === "person" ? `${p.theirs ? "Someone else" : "Person"}${note}` : p.author === "agent" ? `@${p.from}` : run ? "What started a run of its own, for a sensor" : "What woke the agent") : m === "chat.ask" ? "The agent asks" : p.event?.type === "text_delta" || p.event?.picture ? (run ? "That run" : "Agent") : null;
       const words = `${p.event?.picture ? `![A picture it drew](${p.event.picture.path})` : p.text ?? p.event?.text}${(p.options ?? []).map((o: any) => `\n- ${o.label}${o.description ? `: ${o.description}` : ""}`).join("")}`;
       return says ? [`\n**${says}**, ${new Date(e.t).toISOString().slice(0, 16).replace("T", " ")} UTC\n\n${words.replaceAll("agentfile:files/", "files/")}\n`] : [];
     }).join("")}`);

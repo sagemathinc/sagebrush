@@ -68,6 +68,19 @@ try {
   await cli(home, "import", their.f, "--theirs", "--again"); await say(newest("Numbats"), "hi");
   ok(told().includes("The last thing") && !/TAKEN BACK|NEVER HAD|WAKE WORDS/.test(told()), "…and their agent isn't told either", told());
 
+  // ---- held for an update: the chat is idle, but one message hasn't reached its agent yet
+  const waiting = H.chats.create("claude", "While updating").id;
+  await say(waiting, "Before the update");
+  writeFileSync(join(att, "later.txt"), "LATER FILE");
+  H.chats.paused = "updating";
+  try {
+    H.chats.send(waiting, { id: "later", text: `AFTER THE UPDATE: \`${att}/later.txt\`` });
+    const mine = await out(waiting), shared = await out(waiting, "--for-other");
+    ok(/\*\*Person \(not sent yet\)\*\*[^\n]*\n\nAFTER THE UPDATE/.test(mine.z["transcript.md"]) && String(mine.z["files/later.txt"]) === "LATER FILE" && JSON.parse(mine.z["manifest.json"]).counts.messages === 2, "for oneself, the waiting message is marked and has its attachment", String(mine.z["transcript.md"]));
+    ok(!/AFTER THE UPDATE|later\.txt|LATER FILE|"id":"later"/.test(whole(shared.z)) && JSON.parse(shared.z["manifest.json"]).counts.messages === 1 && /1 message to the agent/.test(shared.r.out), "for someone else, neither the waiting message nor its file travels or counts", shared.r.out);
+  } finally { H.chats.paused = null; }
+  await idle(waiting);
+
   // ---- a file that has them all the same (made by an earlier host, or by anyone)
   const raw = [msg("p1", "One"), ...answer("t1", ["p1"], "FIRST WORDS", "Better words"), msg("p2", "GONE"), receipt("p2", "queued"), receipt("p2", "dropped", { reason: "withdrawn" }), msg("p3", "UNSENT"), receipt("p3", "dropped", { reason: "restart" }),
     msg("p4", "Held up"), receipt("p4", "dropped"), msg("p4", "Held up"), ...answer("t4", ["p4"], "Fine"), msg("h1", "SENSOR SAYS", { author: "host", fresh: { sensor: "s1", title: "x", instructions: "PRIVATE ORDERS" }, turn_id: "th" }), ...answer("th", ["h1"], "RUN SAYS").toSpliced(1, 0, { t: T0 + n++, method: "chat.ask", params: { id: "qh", text: "RUN ASKS", turn_id: "th" } }), msg("p5", "Steer", { steer: true }), receipt("p5", "possibly_delivered")];

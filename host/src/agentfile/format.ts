@@ -109,9 +109,9 @@ export function eventOf(x: any): Event | null {
  *  only for that one; one sent again stands where it went last; of a text the agent revised, only its last words, whole,
  *  where it began. Used where a file is made and again where one is read. `unsent`: the messages that never reached the
  *  agent; `fresh`: those that a sensor's own runs answered, and their turns. */
-export function asSeen(all: Iterable<Event>): { events: Event[]; unsent: Set<string>; fresh: Set<string> } {
+export function asSeen(all: Iterable<Event>): { events: Event[]; unsent: Map<string, "waiting" | "dropped">; fresh: Set<string> } {
   type Said = { i: number; e: Event; rev: number; text: string[]; cut: boolean };
-  const l = [...all], gone = new Set<number>(), at = new Map<string, number[]>(), unsent = new Set<string>(), fresh = new Set<string>(), said = new Map<string, Said>(), thinks = new Map<string, string[]>(), thought = new Map<number, string[]>();
+  const l = [...all], gone = new Set<number>(), at = new Map<string, number[]>(), unsent = new Map<string, "waiting" | "dropped">, fresh = new Set<string>(), said = new Map<string, Said>(), thinks = new Map<string, string[]>(), thought = new Map<number, string[]>();
   const turns = new Map<string, { events: number[]; for: Set<string>; did: boolean }>(), turnOf = (id: string) => turns.get(id) ?? turns.set(id, { events: [], for: new Set(), did: false }).get(id)!;
   const drop = (id: string) => { for (const i of at.get(id) ?? []) gone.add(i); at.delete(id); unsent.delete(id); };
   l.forEach((e, i) => {
@@ -125,12 +125,14 @@ export function asSeen(all: Iterable<Event>): { events: Event[]; unsent: Set<str
       if (!its) return void gone.add(i);
       its.push(i);
       if (p.state === "dropped" && p.reason === "withdrawn") drop(id);
-      else if (p.state === "dropped") unsent.add(id);
-      else if (["started", "delivered", "possibly_delivered"].includes(p.state)) unsent.delete(id);
+      else if (p.state === "dropped") unsent.set(id, "dropped");
+      // A host held for an update can export while messages still wait for their turn.
+      else if (["queued", "held", "dispatching"].includes(p.state)) unsent.set(id, "waiting");
+      else if (["started", "delivered", "possibly_delivered", "read"].includes(p.state)) unsent.delete(id);
     } else if (e.method === "turn.event") {
       const ev = p.event, t = turnOf(p.turn_id), key = `${p.turn_id}\n${ev.message}`, had = said.get(key), rev = Number(ev.revision) || 0;
       t.events.push(i);
-      if (ev.type === "turn_started") for (const m of p.messages ?? []) { t.for.add(m); if (fresh.has(m)) fresh.add(p.turn_id); }
+      if (ev.type === "turn_started") for (const m of p.messages ?? []) { t.for.add(m); unsent.delete(m); if (fresh.has(m)) fresh.add(p.turn_id); }
       if (!["turn_started", "turn_info", "turn_finished", "turn_meta"].includes(ev.type)) t.did = true;
       if (ev.type === "thinking_delta") {
         // (its pieces as one, up to the next thing the turn does)
