@@ -28,6 +28,8 @@ const CASES = [
   ["4-3", A, "\\section{A}\\begin{equation}y\\end{equation}\\begin{gather*}x\\label{s}\\end{gather*}\\autoref{s}", "Equation 1"],
   ["4-4", A, "\\section{A}\\begin{equation}y\\end{equation}\\subsection{B}\\begin{gather}x\\notag\\label{s}\\end{gather}\\autoref{s}", "subsection 1.1"],
   ["4-5", A, "\\begin{enumerate}\\item E \\begin{gather*}x\\label{s}\\end{gather*}\\end{enumerate}\\autoref{s}", "item 1"],
+  ["4-6", A, "\\begin{equation}y\\end{equation}\\begin{gather}x\\nonumber\\\\z\\nonumber\\end{gather}\\begin{equation}w\\label{s}\\end{equation}\\ref{s}", "2"],
+  ["4-7", A, "\\begin{equation}y\\end{equation}\\begin{gather}x\\notag\\end{gather}\\begin{equation}w\\label{s}\\end{equation}\\ref{s}", "2"],
   ["5b", "\\setbeamertemplate{enumerate item}{\\number\\value{enumi}.}", "\\begin{enumerate}\\item A\\end{enumerate}", "1. A"],
   ["5c", "\\setbeamertemplate{enumerate item}{\\the\\value{enumi}.}", "\\begin{enumerate}\\item A\\end{enumerate}", "1. A"],
   ["6", P, "\\setcounter{thm}{4}\\refstepcounter{thm}\\label{s}See [\\ref{s}]", "See [5]"],
