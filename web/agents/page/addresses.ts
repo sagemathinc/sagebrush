@@ -143,8 +143,10 @@ function start() {
   // (a chip in chat: its file opened; not in the composer, where a click is to write)
   // (by the event's path: the composer's own click handler has put its field in the chip's place by now)
   const chipOf = (e: Event) => { const c = (e.target as Element | null)?.closest?.<HTMLElement>(".sb-chip"); return c && !e.composedPath().some((x) => x instanceof Element && x.id === "editor") ? c : null; };
-  document.addEventListener("click", (e) => { const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(c.dataset.addr ?? ""); });
-  document.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(c.dataset.addr ?? ""); });
+  // (the address as it was written: shown as ~/… since, it would name another file once its machine has another home folder)
+  const askedBy = (c: HTMLElement) => c.dataset.written ?? c.dataset.addr ?? "";
+  document.addEventListener("click", (e) => { const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(askedBy(c)); });
+  document.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(askedBy(c)); });
   installChipCopy();
   // (a place registered, gone or changed state: the chat's addresses made chips where they now can be, and every chip's
   //  badge repainted, at the next frame; only when the places or their states did change, not on each file's)

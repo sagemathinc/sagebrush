@@ -36,7 +36,7 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 
 // (the host: its home a temp folder with a project in it, removed at the end unless KEEP=1; its own folder inside that
 //  home)
-const real = realpathSync(mkdtempSync(join(tmpdir(), "sb-agents-hostlhome-"))), home = real + "-link";
+const real = realpathSync(mkdtempSync(join(tmpdir(), "sb-agents-hostlhome-"))), home = real + "-link", other = mkdtempSync(join(tmpdir(), "sb-agents-hostlother-"));
 // (a link, as a home folder on another disk often is)
 symlinkSync(real, home);
 mkdirSync(join(real, ".bell", "in"), { recursive: true });
@@ -48,7 +48,7 @@ writeFileSync(join(home, "proj", "long.py"), LONG);
 writeFileSync(join(home, "proj", "a b.log"), "spaced out\n");
 writeFileSync(join(home, "proj", "old.txt"), "an old recent one\n");
 const empty = LONG.replace(/^line_500 = .*$/m, "");
-for (const name of ["twice", "put", "first", "late"]) writeFileSync(join(home, "proj", name + ".txt"), `restored ${name}`);
+for (const name of ["twice", "put", "first", "late", "moved"]) writeFileSync(join(home, "proj", name + ".txt"), `restored ${name}`);
 for (const name of ["empty.py", "empty.txt"]) writeFileSync(join(home, "proj", name), empty);
 writeFileSync(join(home, "proj", "other.py"), LONG);
 writeFileSync(join(home, "proj", "middle.txt"), "restored background");
@@ -114,7 +114,7 @@ try {
   const savedTab = (path) => ({ id: `loc:${LOC}:${path}`, title: path.split("/").pop(), path, location: LOC, body: "", turn_id: "", kind: "code", lang: "txt" });
   const kept = { current: "c1", threads: [{ id: "c1", title: "Links", applied_seq: 4, artifacts: [savedTab("~/proj/middle.txt"), savedTab(`${home}/proj/whole.txt`), savedTab("~/proj/old.txt"), savedTab("/proj/twice.txt"), savedTab("~/proj/twice.txt"), { ...savedTab("~/proj/put.txt"), path: "/proj/put.txt" }, savedTab(`${home}/proj/first.txt`)], entries: [
     { kind: "user", id: "u1", text: `See lab-box:~/proj/fit.py:2 and lab-box:~/proj/long.py:500 and browser:/mine.py:700-702 and lab-box:/etc/hosts and lab-box:~/.bell and lab-box:~/proj/middle.txt and lab-box:~/proj/whole.txt and lab-box:~${home}/proj/whole.txt and lab-box:~/proj/empty.py:500 and lab-box:~/proj/empty.txt:498-500 and lab-box:~/many/${last} and lab-box:~/proj/other.py:500`, mode: "sent", time: 1 },
-    turn("T1", `I read \`lab-box:${home}/proj/fit.py\`, then \`lab-box:${real}/proj/a b.log\` and \`lab-box:~/proj/long.py:300-302\`.`, { c1: { call: "c1", tool: "file", name: "Read", summary: `lab-box:~/.bell/codex-1`, status: "ok", output: "x" } }),
+    turn("T1", `I read \`lab-box:${home}/proj/fit.py\`, then \`lab-box:${real}/proj/a b.log\` and \`lab-box:~/proj/long.py:300-302\`; also \`lab-box:${home}/proj/moved.txt\`.`, { c1: { call: "c1", tool: "file", name: "Read", summary: `lab-box:~/.bell/codex-1`, status: "ok", output: "x" } }),
     woke("lab-box:~/.bell/codex-1"), woke("lab-box:~/proj/a b.log"), woke("lab-box:~/proj/a b" + "x".repeat(170)),
   ] }, { id: "c2", title: "Other", applied_seq: 1, artifacts: [], entries: [{ kind: "user", id: "u2", text: "lab-box:~/proj/other.py", mode: "sent", time: 2 }] }] };
   await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), localStorage.setItem("sagebrush-agents-preview-v1", ${JSON.stringify(JSON.stringify(kept))}), localStorage.setItem("sb-files-recent-v1", ${JSON.stringify(JSON.stringify(["lab-box:/proj/old.txt", `lab-box:${home}/proj/fit.py`, "lab-box:~/proj/fit.py:9"]))}), true)`);
@@ -279,6 +279,18 @@ try {
   ok("HL-late-tree", await seen(`/restored late/.test(${pane})`) && await count("late.txt") === 1, "…opened from Files: that tab, with its file", [await tabs(), await ev(pane)]);
   await press(`[...document.querySelectorAll("#artifacts [data-tab]")].find((t) => t.dataset.tab.endsWith("/proj/typed.txt"))`);
   ok("HL-typed", await seen(`${on(`${home}/proj/typed.txt`)} && ${shownHost}?.querySelector("textarea.lf-edit")?.value === "words of mine"`), "one with text of the person's that isn't saved stays as it is, with that text", [await tabs(), await ev(pane)]);
+
+  // ---- the same host with another home folder, the page as it was
+  await go(`${origin}/agents/?speed=20&chat=c1`);
+  const moved = chip("#log .turn .msg", "moved.txt"), asHome = await seen(`${moved}?.dataset.addr === "lab-box:~/proj/moved.txt" && ${moved}.querySelector(".chip-badge.live")`);
+  H.stop();
+  await until(`${moved}?.classList.contains("offline")`, 10000);
+  mkdirSync(join(other, "proj"), { recursive: true });
+  writeFileSync(join(other, "proj", "moved.txt"), "another home's");
+  H = startHost({ ...hostOpts, home: other, port: hostPort });
+  await until(`!!${moved}?.querySelector(".chip-badge.live")`, 60000);
+  await press(moved);
+  ok("HL-moved", asHome && await seen(`/moved\\.txt is outside the home folder of lab box/.test(${toasted})`) && await count("moved.txt") === 0, "a file given by its whole path, its host's home folder another one since: refused, never the new home's file of that name", [asHome, await ev(toasted), await tabs(), await ev(pane)]);
   ok("HL-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
@@ -291,6 +303,6 @@ try {
   server?.kill("SIGKILL");
   await sleep(200);
   rmSync(profile, { recursive: true, force: true });
-  if (process.env.KEEP !== "1") { rmSync(home, { force: true }); rmSync(real, { recursive: true, force: true }); }
+  if (process.env.KEEP !== "1") { rmSync(home, { force: true }); rmSync(real, { recursive: true, force: true }); rmSync(other, { recursive: true, force: true }); }
 }
 process.exit(code);
