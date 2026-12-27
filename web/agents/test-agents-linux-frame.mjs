@@ -429,7 +429,7 @@ try {
   await press("#log .drawn");
   ok("LF-drawn-beside", await until(`[...document.querySelectorAll("#artifacts img")].some((i) => i.naturalWidth === 90)`, 8000).catch(notYet), "  ...a click opens it beside", await ev(`document.querySelector("#artifacts")?.innerText`));
   // (shut again: what is open is told to the agent with the next message, below)
-  await ev(`(document.querySelector('#artifacts [data-close]').click(), true)`); await until(`!document.querySelector('#artifacts [data-close]')`);
+  await ev(`(document.querySelector('#artifacts [data-close]').click(), true)`); await until(`!document.body.classList.contains('has-artifact')`);
   await draws("d2", `async () => new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>")`);
   ok("LF-drawn-not", await until(`/drawn, but it isn't a picture that can be shown here/.test(document.querySelector("#log").textContent)`, 8000).catch(notYet) && (await keptHere()).length === 1 && await ev(`document.querySelectorAll("#log .drawn").length === 1`), "  ...one that isn't a picture: said, and nothing kept", await keptHere());
   await fe(`(__f.send({ event: { turn: ${t7.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);

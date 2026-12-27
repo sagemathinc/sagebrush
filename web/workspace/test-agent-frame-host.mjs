@@ -9,6 +9,7 @@
 // steer once read, only to a frame that takes them, and said when they don't go. A picture Codex drew: kept, then its step's
 // end. A stand-in frame on real MessagePorts.
 //   bun web/workspace/test-agent-frame-host.mjs
+import { readFileSync } from "node:fs";
 import { CLOUD_ROOT } from "./cloud-at.ts";
 import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame, MAX_DRAWN, MAX_PROMPT, MAX_FILE_OPS } from "./agent-frame-host.ts";
 import { DRAWN_MAX } from "./drawn.ts";
@@ -177,6 +178,7 @@ function setup(over = {}) {
   for (let i = 0; i <= MAX_DRAWN; i++) { start(e.id, `k${i}`); pic(e.id, `k${i}`); end(e.id, `k${i}`); }
   over(e.id); await tick(60);
   ok(ends(e.got).filter((x) => x.picture).length === MAX_DRAWN && ends(e.got).filter((x) => x.status === "error").length === 1 && last(e.got) === "turn_finished", `more than ${MAX_DRAWN} in one turn: the rest said, not kept`, ends(e.got).length);
+  ok(readFileSync(new URL("../cloud/linux/src/frame-client.js", import.meta.url), "utf8").includes(`const DRAWN_MAX = ${String(DRAWN_MAX).replace(/\B(?=(\d{3})+$)/g, "_")};`), "the frame's own limit for a picture is this one");
   const old = setup(); old.hello(); await tick();
   const seen = []; old.host.turn({ chat: "c1", agent: "codex", model: "", effort: "", prompt: "draw" }, (x) => seen.push(x)); await tick();
   const oid = old.seen.findLast((m) => m.turn).turn.id;
