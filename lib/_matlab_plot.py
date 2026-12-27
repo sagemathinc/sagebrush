@@ -1304,6 +1304,8 @@ class Patch(GObj):
                 "DiffuseStrength": 0.6, "SpecularStrength": 0.9, "SpecularExponent": 10.0, "VertexNormals": np.zeros((0, 0))}
 
     def set_prop(self, k, value):
+        if k == "CDataMapping":
+            value = _one_of(k, value, ("scaled", "direct"))
         GObj.set_prop(self, k, value)
         if k in ("Faces", "Vertices"):
             self._sync_xyz()
@@ -1391,6 +1393,20 @@ class Patch(GObj):
             return None
         v = [x for x in C.reshape(-1).tolist() if x == x]
         return (min(v), max(v)) if v else None
+
+
+def _one_of(k, value, words):
+    """the property k's value, one of the words"""
+    t = _m._text(value).lower() if _m._istext(value) else ""
+    if t not in words:
+        raise _m._err("%s must be '%s' or '%s'." % (k, words[0], words[1]))
+    return _m.Char(t)
+
+
+def _direct(v, m, first=1):
+    """the color of m that the value v names itself (CDataMapping 'direct'), from 0: v's whole part, first being the
+    first color's, and the first or last color for what is below or above them; None for a NaN"""
+    return None if v != v else int(math.floor(min(max(v, first), first + m - 1))) - first
 
 
 def _value_rows(v, rows):
@@ -1555,6 +1571,12 @@ class Surface(Contour):
         return d
 
     def set_prop(self, k, value):
+        if k == "CDataMode":
+            value = _one_of(k, value, ("auto", "manual"))
+        elif k == "CDataMapping":
+            value = _one_of(k, value, ("scaled", "direct"))
+        elif k == "CData" and (not _m._isnumlike(value) or _m._istext(value) or _m._arr(value).dtype.kind == "c"):
+            raise _m._err("CData must be a real numeric array.")
         Contour.set_prop(self, k, value)
         if k == "CData":
             self.props["CDataMode"] = _m.Char("manual")
@@ -1569,6 +1591,9 @@ class Surface(Contour):
         return Contour.extent(self, axis)
 
     def crange(self):
+        if _m._text(self.props["CDataMapping"]) == "direct" or len(_m._dims(self.props["CData"])) == 3:
+            # (no value of theirs is looked up between the color limits)
+            return None
         v = [x for x in _vec(self.props["CData"]) if x == x]
         return (min(v), max(v)) if v else Contour.crange(self)
 
@@ -3394,6 +3419,13 @@ def _surface(args, mesh):
         d = _m._dims(Z)
         X = _colvec(list(range(1, d[1] + 1)))
         Y = _colvec(list(range(1, d[0] + 1)))
+    if len(pos) == 2 or len(pos) > 3:
+        C, d = pos[3] if len(pos) > 3 else pos[1], _m._dims(Z)
+        if _m._dims(C) not in (d, d + (3,)):
+            raise _m._err("%s: C must have the size of Z, or be an array of RGB triplets, m-by-n-by-3. (An image of another size, "
+                          "FaceColor 'texturemap', is not supported in Sagebrush.)" % ("mesh" if mesh else "surf"))
+        if not _m._isnumlike(C) or _m._istext(C) or _m._arr(C).dtype.kind == "c":
+            raise _m._err("%s: C must be a real numeric array." % ("mesh" if mesh else "surf"))
     view3 = not ax.holding()
     ax.newplot()
     s = Surface(ax, XData=_m.cp(X), YData=_m.cp(Y), ZData=_m.cp(Z), CData=_m.cp(pos[3] if len(pos) > 3 else pos[1] if len(pos) == 2 else Z),
@@ -5734,7 +5766,8 @@ def _draw_image(c, mx, cmap, clim):
             lo, hi = clim
             k = np.floor((M - lo) / (hi - lo) * m) if hi > lo else np.zeros(M.shape)
         else:
-            k = np.floor(M) - 1
+            # (an integer class counts the colors from 0)
+            k = np.floor(M) - (0 if _m.class_(C) in _m._INTS or _m.class_(C) == "logical" else 1)
         k = np.where(np.isnan(M), 0, np.clip(k, 0, m - 1)).astype(np.uint8)
         palette = []
         for r in cmap.M:
@@ -5887,6 +5920,11 @@ def _surface_swatch(c, cmap, clim):
     # (a surface of one color value has that color: a ribbon's, a bar series')
     r = c.crange() if isinstance(c, Surface) else None
     mid = pal[_cindex(r[0] if r is not None and r[0] == r[1] else (lo + hi) / 2, lo, hi, len(pal))]
+    if isinstance(c, Surface) and r is None:
+        # (colors that the color limits say nothing of: their mean)
+        d = _m._dims(c.props["ZData"])
+        got = _grid_colors(c, d[0], d[1], cmap, clim, None) if len(d) == 2 else None
+        mid = (got[1]([v for row in got[0] for v in row if v == v]) if got is not None else None) or mid
 
     def one(v):
         mode = _m._text(v).lower() if _m._istext(v) else None
@@ -5906,6 +5944,42 @@ def _cindex(v, lo, hi, m):
     return min(m - 1, max(0, int(math.floor((v - lo) / (hi - lo) * m)))) if hi > lo else m // 2
 
 
+def _grid_colors(c, m, n, cmap, clim, z):
+    """(values, color) of a surface of m-by-n points: its color data, a list for each row, and the function from a list of
+    them to their mean's color, '#rrggbb' or None where one is missing.  The data are values for the colormap, between
+    the color limits or (CDataMapping 'direct') the colors' numbers, or RGB triplets; the heights z when there are none;
+    None when their size isn't the surface's, which isn't drawn then"""
+    C = c.props.get("CData")
+    d = _m._dims(C) if C is not None and _m._numel(C) else None
+    if d is not None and d not in ((m, n), (m, n, 3)):
+        _m.warning_once("A surface is not drawn: its CData must have the size of its ZData, or be an array of RGB triplets, "
+                        "m-by-n-by-3.", "Sagebrush:plot:surfaceCData", id(c))
+        return None
+    if d is not None and len(d) == 3:
+        A = np.asarray(_m._farr(C).real, dtype=float)
+        t = _m.class_(C)
+        if t in _m._INTS:
+            # (an integer class: from black to white over its whole range)
+            _, lo, hi = _m._INTS[t]
+            A = (A - lo) / (float(hi) - lo)
+        # (stored with the axes reversed: A[channel, column, row])
+        rgb = [A[k].T.tolist() for k in range(3)]
+
+        def mixed(vs):
+            t = [sum(v[k] for v in vs) / len(vs) for k in range(3)] if vs else [math.nan]
+            return None if any(u != u for u in t) else _hex(tuple(min(1.0, max(0.0, u)) for u in t))
+        return [list(zip(*rows)) for rows in zip(*rgb)], mixed
+    pal = _palette(cmap)
+    lo, hi = (clim[0], clim[1]) if len(clim) == 2 else (0.0, 1.0)
+    direct = _m._text(c.props.get("CDataMapping", _m.Char("scaled"))) == "direct"
+
+    def color(vs):
+        v = vs[0] if len(vs) == 1 else sum(vs) / len(vs) if vs else math.nan
+        k = _direct(v, len(pal)) if direct else _cindex(v, lo, hi, len(pal))
+        return pal[k] if k is not None else None
+    return _m._mat(C).tolist() if d is not None else z, color
+
+
 def _surface_faces(c, proj, cmap, clim, shade=None):
     """a Surface's faces as (depth, points, fill, edge): its grid's quadrilaterals,
     colored as FaceColor and EdgeColor say ('flat': the face's first vertex's CData,
@@ -5916,10 +5990,10 @@ def _surface_faces(c, proj, cmap, clim, shade=None):
         return []
     z = Zm.real.tolist() if Zm.dtype.kind == "c" else Zm.tolist()
     GX, GY = _grid_xy(c.props["XData"], c.props["YData"], m, n)
-    C = c.props.get("CData")
-    cz = _m._mat(C).tolist() if C is not None and _m._numel(C) == m * n else z
-    pal = _palette(cmap)
-    lo, hi = (clim[0], clim[1]) if len(clim) == 2 else (0.0, 1.0)
+    got = _grid_colors(c, m, n, cmap, clim, z)
+    if got is None:
+        return []
+    cz, color = got
     fc, ec = c.props["FaceColor"], c.props["EdgeColor"]
     fmode = _m._text(fc).lower() if _m._istext(fc) else None
     emode = _m._text(ec).lower() if _m._istext(ec) else None
@@ -5933,11 +6007,9 @@ def _surface_faces(c, proj, cmap, clim, shade=None):
             if any(v[0] != v[0] or v[1] != v[1] for v in vs):
                 continue
             if fmode == "interp" or emode == "interp":
-                cv = (cz[i][j] + cz[i][j + 1] + cz[i + 1][j + 1] + cz[i + 1][j]) / 4
+                col = color([cz[i][j], cz[i][j + 1], cz[i + 1][j + 1], cz[i + 1][j]])
             else:
-                cv = cz[i][j]
-            k = _cindex(cv, lo, hi, len(pal))
-            col = pal[k] if k is not None else None
+                col = color([cz[i][j]])
             fill = col if fmode in ("flat", "interp", "texturemap") else ffix
             edge = col if emode in ("flat", "interp") else efix
             if fill is None and edge is None:
@@ -5979,7 +6051,9 @@ def _patch_colors(c, which, cmap, clim, nf, nv, rows):
     else:
         M = cmap.M
         if _m._text(c.props["CDataMapping"]) == "direct":
-            rgb = [tuple(M[min(len(M) - 1, max(0, int(math.floor(t)) - 1))]) if t == t else None for t in C[:, 0].tolist()]
+            # (an integer class counts the colors from 0)
+            first = 0 if _m.class_(D) in _m._INTS or _m.class_(D) == "logical" else 1
+            rgb = [tuple(M[k]) if k is not None else None for k in (_direct(t, len(M), first) for t in C[:, 0].tolist())]
         else:
             lo, hi = (clim[0], clim[1]) if len(clim) == 2 else (0.0, 1.0)
             rgb = [tuple(M[k]) if k is not None else None for k in (_cindex(t, lo, hi, len(M)) for t in C[:, 0].tolist())]
@@ -6379,10 +6453,10 @@ def _scene_surface(c, cmap, clim, objs, budget):
     budget[0] -= 4 * m * n
     z = Zm.real.tolist() if Zm.dtype.kind == "c" else Zm.tolist()
     GX, GY = _grid_xy(c.props["XData"], c.props["YData"], m, n)
-    C = c.props.get("CData")
-    cz = _m._mat(C).tolist() if C is not None and _m._numel(C) == m * n else z
-    pal = _palette(cmap)
-    lo, hi = (clim[0], clim[1]) if len(clim) == 2 else (0.0, 1.0)
+    got = _grid_colors(c, m, n, cmap, clim, z)
+    if got is None:
+        return True
+    cz, color = got
     fc, ec = c.props["FaceColor"], c.props["EdgeColor"]
     fmode = _m._text(fc).lower() if _m._istext(fc) else None
     emode = _m._text(ec).lower() if _m._istext(ec) else None
@@ -6393,8 +6467,7 @@ def _scene_surface(c, cmap, clim, objs, budget):
         return all(math.isfinite(v) for v in (GX[i][j], GY[i][j], z[i][j]))
 
     def rgb(v):
-        k = _cindex(v, lo, hi, len(pal))
-        h = pal[k] if k is not None else None
+        h = color([v])
         return [int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)] if h else None
 
     def vert(i, j):
