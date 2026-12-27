@@ -7,6 +7,7 @@ Minkowski sums, intersections, products, prisms, pyramids, plots and the
 polytopes catalog."""
 
 import itertools
+import math
 from fractions import Fraction as _F
 
 
@@ -104,6 +105,115 @@ def _rank(rows):
 
 def _iszero(x):
     return abs(x) < 1e-9 if isinstance(x, float) else x == 0
+
+
+# --------------------------------------------- sizes and signs over RDF
+#
+# Doubles carry rounding errors in proportion to their size, so a sign over
+# RDF is decided against the size of the numbers it came from. S[i] is the
+# size of coordinate i (the largest |v[i]| of a vertex v), and the size of
+# A x + b at x is the sum of |A[i]| max(S[i], |x[i]|): a facet touches a
+# vertex, so b is no larger.
+
+_ZERO = 1e-9            # what the construction takes for zero, size 1
+_SLACK = 2.0 ** -40     # some thousand rounding errors: a point counts as on the facet
+_COARSE = 2.0 ** -20    # past this a sign needs no care
+
+
+def _extents(points, n):
+    """The size of each coordinate. A coordinate that is zero, or only the
+    rounding error of a zero, has the size of the smallest other one (1 if
+    there is none)."""
+    S = [max((abs(float(p[i])) for p in points), default=0.0) for i in range(n)]
+    M = max(S, default=0.0)
+    if not M:
+        return [1.0] * n
+    noise = max(_ZERO * min(1.0, M), 2.0 ** -48 * M)
+    least = min(x for x in S if x >= noise)
+    return [x if x >= noise else least for x in S]
+
+
+def _exponent(size):
+    # (ordinary sizes are left as they are)
+    return 0 if 2.0 ** -10 <= size <= 2.0 ** 13 else math.frexp(size)[1]
+
+
+def _check_narrow(points, S):
+    """Refuse a polyhedron whose width in some direction is lost, or nearly,
+    in the rounding of its distance from the origin."""
+    M = max(S, default=0.0)
+    for i, size in enumerate(S):
+        x = [p[i] for p in points]
+        width = max(x) - min(x)
+        if width < _COARSE * size and not _is_flat(width, size, M):
+            raise ArithmeticError("over RDF the polyhedron is too small for its distance from the origin: a coordinate of size %.3g varies by %.3g only; move it nearer to the origin or use base_ring=QQ" % (size, width))
+
+
+def _check_hull(points, eqs, ieqs, S):
+    """Refuse a conversion that puts one of the points outside a facet."""
+    for rows, eq in ((eqs, True), (ieqs, False)):
+        for r in rows:
+            for p in points:
+                x = _dot(r[:-1], p) + r[-1]
+                if (x < 0 or eq) and not abs(x) <= _COARSE * sum(abs(a) * max(t, abs(y)) for a, t, y in zip(r, S, p)):
+                    raise ArithmeticError("the vertices and inequalities of this polyhedron can't be computed consistently over RDF; use base_ring=QQ")
+
+
+def _is_flat(width, size, M):
+    # (a width that is the rounding error of a zero, M the largest size)
+    return width <= max(_ZERO * min(1.0, M), 2.0 ** -44 * size)
+
+
+def _frame(points, S):
+    """(c, e): coordinates y = (x - c) / 2^e in which the points have size 1.
+    c = 0 and e = 0 for a coordinate of ordinary size; c is the middle of
+    one that varies by a small part of its size (x - c is exact then)."""
+    M = max(S, default=0.0)
+    cs, es = [], []
+    for i, size in enumerate(S):
+        lo, hi = min(p[i] for p in points), max(p[i] for p in points)
+        narrow = not _is_flat(hi - lo, size, M) and hi - lo < size / 64
+        cs.append(lo + (hi - lo) / 2 if narrow else 0.0)
+        es.append(math.frexp(hi - lo)[1] if narrow else _exponent(size))
+    return cs, es
+
+
+def _into(p, cs, es):
+    return tuple(math.ldexp(x - c, -e) for x, c, e in zip(p, cs, es))
+
+
+def _out_of(y, cs, es):
+    return tuple(math.ldexp(x, e) + c for x, c, e in zip(y, cs, es))
+
+
+def _row_into(r, cs, es):
+    """The row (A, b) in the coordinates y, up to a positive factor."""
+    return _unit([_F(a) * _F(2) ** e for a, e in zip(r, es)]
+                 + [_F(r[-1]) + sum(_F(a) * _F(c) for a, c in zip(r, cs))])
+
+
+def _row_out_of(r, cs, es):
+    A = [_F(a) / _F(2) ** e for a, e in zip(r, es)]
+    return _unit(A + [_F(r[-1]) - sum(a * _F(c) for a, c in zip(A, cs))])
+
+
+def _unit(r):
+    top = max(abs(x) for x in r)
+    return tuple(float(x / top) for x in r) if top else tuple(map(float, r))
+
+
+def _facet_exponents(rows, n):
+    """Exponents for the coordinates from inequalities (b, A): the facet
+    crosses the axis i at distance |b/A[i]|, and the size is taken midway
+    between the smallest and the largest such distance."""
+    es = []
+    for i in range(1, n + 1):
+        cut = [abs(r[0] / r[i]) for r in rows
+               if r[0] and abs(r[i]) > _ZERO * max(abs(x) for x in r[1:])]
+        far = max(cut, default=0.0)
+        cut = [x for x in cut if x >= _ZERO * far and 0 < x < float("inf")]
+        es.append(_exponent(math.sqrt(min(cut)) * math.sqrt(max(cut))) if cut else 0)
+    return es
 
 
 # ------------------------------------------- the double description method
@@ -366,6 +476,7 @@ class _HRep:
 
     def __init__(self, P, row, eq, index):
         self._P, self._row, self._eq, self._index = P, tuple(row), eq, index
+        self._slack_cache = None
 
     def _a(self):
         return self._row[:-1]
@@ -500,6 +611,43 @@ class _HRep:
         from _sage_ff import FiniteFieldElement, IntegerMod
         return isinstance(v, tuple) and any(isinstance(x, (IntegerMod, FiniteFieldElement)) for x in v)
 
+    def _size(self, v):
+        """The size of the numbers that _value adds up at v (see _extents)."""
+        S, a = self._P._extent(), [abs(float(x)) for x in self._a()]
+        if isinstance(v, _VRep) and v._kind != "vertex":
+            return _dot(a, S) * max((abs(float(x)) / t for x, t in zip(v._v, S)), default=0.0)
+        c = v._v if isinstance(v, _VRep) else v
+        return sum(x * max(t, abs(float(y))) for x, t, y in zip(a, S, c))
+
+    def _is_zero_at(self, v, x):
+        """Whether x = _value(v) is a zero of the construction."""
+        return abs(x) <= _ZERO * self._size(v) if isinstance(x, float) else x == 0
+
+    def _slack(self):
+        """How far the polyhedron's own vertices on this facet, or beyond
+        it, are off it: the conversion's error, measured."""
+        if self._slack_cache is None:
+            t = 0.0
+            for v in self._P.vertices():
+                x = self._value(v)
+                if x < 0 or self._is_zero_at(v, x):
+                    t = max(t, abs(x))
+            self._slack_cache = t
+        return self._slack_cache
+
+    def _sign(self, v):
+        """The sign of A x + b. Over RDF it is 0 within 2^-40 of the size of
+        the numbers added (rounding of the point and of the sum), together
+        with the distance of the own vertices from their facet: these are
+        always on it, and a point off it by a millionth never is."""
+        x = self._value(v)
+        if self._P._ring == "RDF" and x != 0:
+            size = self._size(v)
+            if math.isfinite(size) and abs(x) <= _COARSE * size and (
+                    abs(x) <= _SLACK * size or abs(x) <= _SLACK * size + self._slack()):
+                return 0
+        return 1 if x > 0 else 0 if x == 0 else -1
+
     def _value(self, v):
         """A x + b at a point, A x at a ray or a line: a plain number."""
         if isinstance(v, _VRep):
@@ -525,8 +673,8 @@ class _HRep:
             # (every residue is >= 0, as its lift is)
             x = self.eval(v)
             return bool(x == 0) if self._eq else True
-        x = self._value(v)
-        return bool(x == 0 if self._eq else x >= 0)
+        x = self._sign(v)
+        return x == 0 if self._eq else x >= 0
 
     def interior_contains(self, v):
         """Whether a point satisfies the inequality strictly.
@@ -540,8 +688,7 @@ class _HRep:
         if self._over_residues(v):
             x = self.eval(v)
             return False if self._eq else bool(x != 0)
-        x = self._value(v)
-        return False if self._eq else bool(x > 0)
+        return False if self._eq else self._sign(v) > 0
 
     def is_incident(self, other):
         """Whether the H-representation object and a V-representation object
@@ -556,7 +703,7 @@ class _HRep:
         if isinstance(other, _HRep):
             P = self._P
             return any(self.is_incident(v) and other.is_incident(v) for v in P.Vrepresentation())
-        return _iszero(_dot(self._row, other._homog()))
+        return self._is_zero_at(other, self._value(other))
 
     def incident(self):
         """The incident V-representation objects.
@@ -823,6 +970,21 @@ class Polyhedron_:
     def _ringobj(self):
         return getattr(_sa(), self._ring)
 
+    def _extent(self):
+        """The size of each coordinate (see _extents)."""
+        if getattr(self, "_extent_cache", None) is None:
+            self._extent_cache = _extents([v._v for v in self._V if v._kind == "vertex"], self._n)
+        return self._extent_cache
+
+    def _own_frame(self):
+        if self._empty or not self.is_compact():
+            return None
+        return _frame([[float(x) for x in v._v] for v in self._V], self._extent())
+
+    def _integral_slack(self, i):
+        """How far a coordinate over RDF may be from a whole number."""
+        return min(_COARSE, _SLACK * max(1.0, self._extent()[i])) if self._ring == "RDF" else 0
+
     # -- printing and basic data
     def __repr__(self):
         if self._empty:
@@ -919,7 +1081,7 @@ class Polyhedron_:
         for v in self._V:
             for h in other._H:
                 x = _dot(h._a(), v._v) + (h._b() if v._kind == "vertex" else 0)
-                if _iszero(x):
+                if h._is_zero_at(v, x):
                     continue
                 if h._eq or v._kind == "line" or x < 0:
                     return False
@@ -1227,8 +1389,14 @@ class Polyhedron_:
 
             sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); P.is_lattice_polytope(), (P/2).is_lattice_polytope()
             (True, False)
+            sage: polytopes.regular_polygon(4, exact=False).is_lattice_polytope()
+            True
         """
-        return self.is_compact() and all(_F(x).denominator == 1 for v in self.vertices() for x in v._v) if self._ring != "RDF" else False
+        if not self.is_compact():
+            return False
+        if self._ring == "RDF":
+            return all(abs(x - round(x)) <= self._integral_slack(i) for v in self.vertices() for i, x in enumerate(v._v))
+        return all(_F(x).denominator == 1 for v in self.vertices() for x in v._v)
 
     # -- containment
     def contains(self, point):
@@ -1238,6 +1406,13 @@ class Polyhedron_:
 
             sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); P.contains([1/3, 1/3]), P.contains([1, 1])
             (True, False)
+
+        Over RDF the boundary counts to rounding, so that a polyhedron has
+        its own vertices::
+
+            sage: Q = polytopes.regular_polygon(3, exact=False).polar()
+            sage: [Q.contains(v) for v in Q.vertices()], Q.contains([1, 1.7])
+            ([True, True, True], False)
         """
         if self._empty:
             return False
@@ -1347,7 +1522,8 @@ class Polyhedron_:
             return ()
         import math
         vs = [v._v for v in self.vertices()]
-        rngs = [range(math.ceil(min(v[i] for v in vs)), math.floor(max(v[i] for v in vs)) + 1) for i in range(self._n)]
+        t = [self._integral_slack(i) for i in range(self._n)]
+        rngs = [range(math.ceil(min(v[i] for v in vs) - t[i]), math.floor(max(v[i] for v in vs) + t[i]) + 1) for i in range(self._n)]
         pts = [p for p in itertools.product(*rngs) if self.contains(p)]
         return tuple(_sa().vector(_sa().ZZ, list(p)) for p in sorted(pts))
 
@@ -1402,12 +1578,15 @@ class Polyhedron_:
         inc = self._incidence()
         nH = len(self.inequalities())
 
+        S = self._extent() if self._ring == "RDF" else [1] * self._n
+        at = [[x / t for x, t in zip(v._v, S)] for v in self._V]
+
         def faces_below(face, d):
             # facets of a face (set of vertex indices) of dimension d
             out = []
             for j in range(nH):
                 sub = frozenset(i for i in face if j in inc[i])
-                if sub and sub != face and _affine_rank([self._V[i]._v for i in sub]) == d - 1:
+                if sub and sub != face and _affine_rank([at[i] for i in sub]) == d - 1:
                     if sub not in out:
                         out.append(sub)
             return out
@@ -1568,21 +1747,43 @@ class Polyhedron_:
 
     # -- constructions
     def polar(self, in_affine_span=False):
-        """The polar: {w : <w, v> + 1 >= 0 for all v in P} for a full
-        dimensional polytope containing the origin in its interior.
+        """The polar: every w with <w, v - c> <= 1 for all v of the polytope, c its
+        center. A lattice polytope is taken about the origin, with <w, v> >= -1.
 
         EXAMPLES::
 
-            sage: P1 = Polyhedron(vertices = [[-5,2], [4,4], [3,0], [1,0], [2,-4], [-3,-1], [-5,-3]])
-            sage: P1.polar()
-            A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 4 vertices
+            sage: polytopes.cube().polar().n_vertices()
+            6
+            sage: Polyhedron([(0, 0), (4, 0), (0, 4)], base_ring=QQ).polar().vertices()
+            (A vertex at (3/4, 3/4), A vertex at (0, -3/4), A vertex at (-3/4, 0))
         """
-        if not self.is_compact() or self.dim() < self._n:
-            raise ValueError("not a compact full-dimensional polyhedron")
-        if not self.interior_contains([0] * self._n):
-            raise ValueError("The polytope must have the IP property.")
-        verts = [[x / h._b() if isinstance(x, float) else _F(x) / h._b() for x in h._a()] for h in self.inequalities()]
-        return Polyhedron(vertices=verts, base_ring=_sa().QQ if self._ring != "RDF" else _sa().RDF)
+        lattice = self._ring == "ZZ"
+        if lattice:
+            if in_affine_span:
+                raise TypeError("__call__() got an unexpected keyword argument 'in_affine_span'")
+            if not self.is_compact() or not self.interior_contains([0] * self._n):
+                raise ValueError("the polytope must have the IP property")
+        elif not self.is_compact():
+            raise ValueError("not a polytope")
+        elif not self.is_full_dimensional() and not in_affine_span:
+            raise ValueError("not full-dimensional; try with 'in_affine_span=True'")
+        if self.is_empty():
+            raise ZeroDivisionError("rational division by zero")
+        if self.dim() == 0:
+            return self
+        vertices = [v._v for v in self.vertices()]
+        if lattice:
+            rows = [[1] + list(v) for v in vertices]
+        else:
+            center = self.center()
+            rows = [[1] + [_q(c) - x for c, x in zip(center, v)] for v in vertices]
+        eqs = [[0] + list(h._a()) for h in self.equations()]
+        ring = "RDF" if self._ring == "RDF" else "QQ"
+        dual = _make_H(rows, eqs, self._n, ring,
+                       ([0.0] * self._n, [_exponent(1 / t) for t in _extents([r[1:] for r in rows], self._n)]) if ring == "RDF" else None)
+        if lattice and dual.is_lattice_polytope():
+            dual._ring = "ZZ"
+        return _set_class(dual, None)
 
     def minkowski_sum(self, other):
         """The Minkowski sum.
@@ -1688,7 +1889,8 @@ class Polyhedron_:
         ie = [h.vector() for h in self.inequalities()] + [h.vector() for h in other.inequalities()]
         eq = [h.vector() for h in self.equations()] + [h.vector() for h in other.equations()]
         ring = "RDF" if "RDF" in (self._ring, other._ring) else "QQ"
-        P = _make_H([[_q(x) for x in r] for r in ie], [[_q(x) for x in r] for r in eq], self._n, ring)
+        P = _make_H([[_q(x) for x in r] for r in ie], [[_q(x) for x in r] for r in eq], self._n, ring,
+                    self._own_frame() or other._own_frame() if ring == "RDF" else None)
         if self._ring == other._ring == "ZZ" and all(_F(x).denominator == 1 for v in P._V for x in v._v):
             P._ring = "ZZ"
         return P
@@ -2099,6 +2301,9 @@ def _det(M):
     for c in range(n):
         p = next((i for i in range(c, n) if not _iszero(A[i][c])), None)
         if p is None:
+            # (nothing but small numbers: a small simplex)
+            p = max(range(c, n), key=lambda i: abs(A[i][c]))
+        if A[p][c] == 0:
             return 0
         if p != c:
             A[c], A[p] = A[p], A[c]
@@ -2143,8 +2348,65 @@ def _make_V(vertices, rays, lines, n, ring):
             pts = [[0] * n]
         else:
             return Polyhedron_(ring, n, [], [], [], None)
+    if ring == "RDF":
+        return _make_V_doubles(pts, rs, ls, n)
     eqs, ieqs, L, gens = _v_to_h(pts, rs, ls, n)
     return _cdd_order(Polyhedron_(ring, n, eqs, ieqs, L, gens))
+
+
+def _make_V_doubles(pts, rs, ls, n):
+    """_make_V over RDF, converted where the points have size 1 (_frame)."""
+    S = _extents(pts, n)
+    _check_narrow(pts, S)
+    cs, es = _frame(pts, S)
+    if (rs or ls) and any(es):
+        # (directions mix the coordinates: one factor for all of them)
+        T = _extents([[x - c for x, c in zip(p, cs)] for p in pts], n)
+        if min(T) < _COARSE * max(T):
+            raise ArithmeticError("over RDF the coordinates of an unbounded polyhedron can't differ this much in size; use base_ring=QQ")
+        es = [_exponent(max(T))] * n
+    if not any(es):
+        eqs, ieqs, L, gens = _v_to_h(pts, rs, ls, n)
+    else:
+        # (rs and ls are directions: one factor changes nothing in them)
+        given = {_into(p, cs, es): tuple(p) for p in pts}
+        eqs, ieqs, L, gens = _v_to_h(list(given), rs, ls, n)
+        eqs, ieqs = [_row_out_of(r, cs, es) for r in eqs], [_row_out_of(r, cs, es) for r in ieqs]
+        gens = [g if _iszero(g[-1]) else (given.get(g[:-1]) or _out_of(g, cs, es)) + g[-1:] for g in gens]
+    _check_hull(pts, eqs, ieqs, S)
+    return _cdd_order(Polyhedron_("RDF", n, eqs, ieqs, L, gens))
+
+
+def _make_H_doubles(ieqs, eqns, n, frame):
+    """_make_H over RDF, converted where the result has size 1: in the given
+    frame or one guessed from the inequalities, and once more in the frame
+    of what comes out as long as that isn't of size 1 there."""
+    cs, es = frame or ([0.0] * n, _facet_exponents(ieqs + eqns, n))
+    turn = lambda r: _row_into(tuple(r[1:]) + (r[0],), cs, es)
+    for _ in range(4):
+        if any(es) or any(cs):
+            r = _h_to_v([(t[-1],) + t[:-1] for t in map(turn, ieqs)], [(t[-1],) + t[:-1] for t in map(turn, eqns)], n)
+        else:
+            r = _h_to_v(ieqs, eqns, n)
+        if r is None:
+            return Polyhedron_("RDF", n, [], [], [], None)
+        eqs, ies, L, gens = r
+        ys = [tuple(x / g[-1] for x in g[:-1]) for g in gens if not _iszero(g[-1])]
+        c, e = _frame(ys, _extents(ys, n))
+        if not any(c) and not any(e):
+            break
+        cs, es = _frame([_out_of(y, cs, es) for y in ys], _extents([_out_of(y, cs, es) for y in ys], n))
+    if any(es) or any(cs):
+        eqs, ies = [_row_out_of(r, cs, es) for r in eqs], [_row_out_of(r, cs, es) for r in ies]
+        zero = [0.0] * n
+        L = [_lnorm(_out_of(r, zero, es) + (0.0,)) for r in L]
+        gens = [_norm(_out_of(g, zero, es) + (0.0,)) if _iszero(g[-1])
+                else _out_of([x / g[-1] for x in g[:-1]], cs, es) + (1.0,) for g in gens]
+    P = _cdd_order(Polyhedron_("RDF", n, eqs, ies, L, gens))
+    pts = [v._v for v in P.vertices()]
+    _check_narrow(pts, P._extent())
+    _check_hull(pts, [tuple(r[1:]) + (r[0],) for r in eqns], [tuple(r[1:]) + (r[0],) for r in ieqs], P._extent())
+    return P
 
 
 def _cdd_order(P):
@@ -2156,13 +2418,14 @@ def _cdd_order(P):
     return P
 
 
-def _make_H(ieqs, eqns, n, ring):
+def _make_H(ieqs, eqns, n, ring, frame=None):
     if ring != "RDF":
         ieqs = [[_exact(x) for x in r] for r in ieqs]
         eqns = [[_exact(x) for x in r] for r in eqns]
     if ring == "RDF":
         ieqs = [[float(x) for x in r] for r in ieqs]
         eqns = [[float(x) for x in r] for r in eqns]
+        return _make_H_doubles(ieqs, eqns, n, frame)
     r = _h_to_v(ieqs, eqns, n)
     if r is None:
         return Polyhedron_(ring, n, [], [], [], None)
@@ -2454,18 +2717,80 @@ class _Polytopes:
         P._ring = "QQ"
         return _with_backend(P, backend)
 
-    def regular_polygon(self, n, exact=True, base_ring=None, backend=None):
-        """The regular n-gon (inexact).
+    def regular_polygon(self, n, exact=None, base_ring=None, backend=None):
+        """The regular polygon with n vertices on the unit circle, one of them (0, 1).
+        The square is exact, over QQ. The others have irrational coordinates: they
+        are over RDF, and exact=True or base_ring=AA is refused.
 
         EXAMPLES::
 
-            sage: polytopes.regular_polygon(5, exact=False)  # sagebrush only
-            A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 5 vertices
+            sage: P = polytopes.regular_polygon(4, base_ring=ZZ); P.n_vertices(), P.volume()
+            (4, 2)
+            sage: polytopes.regular_polygon(5, base_ring=RDF).n_vertices()
+            5
+            sage: polytopes.regular_polygon(4).vertices()
+            (A vertex at (0, -1), A vertex at (1, 0), A vertex at (-1, 0), A vertex at (0, 1))
         """
-        import math
-        n = int(n)
-        vs = [[math.sin(2 * math.pi * k / n), math.cos(2 * math.pi * k / n)] for k in range(n)]
-        return Polyhedron(vertices=vs, base_ring=_sa().RDF)
+        sa = _sa()
+        n = int(sa.ZZ(n))
+        if n < 3:
+            raise ValueError("n (=%d) must be an integer greater than 2" % n)
+        from _capacity import heap_figure
+        limit = heap_figure() // 4
+        if n * 1024 > limit:
+            from _memguard import memory_guard
+            raise memory_guard("Regular polygon", n * 1024, limit, "one polyhedron")
+        if base_ring is sa.AA or (base_ring is None and (exact or (exact is None and n == 4))):
+            if n != 4:
+                raise NotImplementedError("the regular polygon with %d vertices has irrational coordinates, and polyhedra over the algebraic reals aren't available; exact=False or base_ring=RDF gives it in floating point" % n)
+            P = Polyhedron(vertices=[[0, 1], [1, 0], [0, -1], [-1, 0]], base_ring=sa.QQ, backend=backend)
+            # (the order of the square over the algebraic reals)
+            V = {tuple(v._v): v for v in P._V}
+            H = {tuple(x / h._b() for x in h._a()): h for h in P._H}
+            P._V = [V[v] for v in ((0, -1), (1, 0), (-1, 0), (0, 1))]
+            P._H = [H[a] for a in ((-1, 1), (-1, -1), (1, 1), (1, -1))]
+            for items in (P._V, P._H):
+                for k, x in enumerate(items):
+                    x._index = k
+            return P
+        if base_ring is None:
+            base_ring = sa.RDF
+        if base_ring is sa.ZZ or base_ring is sa.QQ:
+            if n != 4:
+                raise ValueError("the regular polygon has irrational coordinates")
+            return Polyhedron(vertices=[[0, 1], [1, 0], [0, -1], [-1, 0]],
+                              base_ring=base_ring, backend=backend)
+        if base_ring is not sa.RDF:
+            raise ValueError("no default backend for computations with %s" % base_ring)
+        _backend_ring("RDF", backend)
+        vertices = [self._unit_double(j, n) for j in range(n)]
+        # Clockwise vertices. Round each supporting half-space out to
+        # include both endpoints under the same dot product as contains().
+        facets = []
+        for i, v in enumerate(vertices):
+            w = vertices[(i + 1) % n]
+            normal = _norm((w[1] - v[1], v[0] - w[0]))
+            if not any(normal):
+                raise ArithmeticError("the floating-point hull lost a polygon vertex")
+            bound = -min(_dot(normal, v), _dot(normal, w))
+            facets.append(normal + (bound,))
+        gens = [tuple(v) + (1.0,) for v in vertices]
+        return _set_class(Polyhedron_("RDF", 2, [], facets, [], gens), backend)
+
+    @staticmethod
+    def _unit_double(j, n):
+        if 4 * j % n == 0:
+            return [(0., 1.), (1., 0.), (0., -1.), (-1., 0.)][4 * j // n]
+        bits = 80
+        while True:
+            R = _sa().RealField(bits)
+            theta = R.pi() * (2 * j) / n
+            # |theta| < 7. Three roundings and a 1-Lipschitz function.
+            error = _F(64, 1 << bits)
+            values = [_F(t.exact_rational()) for t in (theta.sin(), theta.cos())]
+            if all(float(t - error) == float(t + error) for t in values):
+                return [float(t) for t in values]
+            bits *= 2
 
     def permutahedron(self, n, project=False, backend=None):
         """The permutahedron: the convex hull of the permutations of (1, ..., n).
