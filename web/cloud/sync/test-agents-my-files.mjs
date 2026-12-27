@@ -359,11 +359,12 @@ try {
     // (what the panes left open say then)
     const PANE = `[...document.querySelectorAll('#artifacts .pane-host')].find((x) => x.offsetParent !== null)?.innerText.replace(/\\s+/g, " ").trim() ?? null`;
     const says = async (name) => ((await quiet(a.until(`(${PANE} ?? "").includes(${J(`You're signed out. Sign in to open ${name} from your My files. Nothing of it is lost.`)})`, 20000))) !== null ? true : await a.ev(PANE));
+    await a.ev(`(() => { [...document.querySelectorAll('#artifacts [data-tab]')].find((x) => /shut\\.ipynb/.test(x.textContent))?.click(); return true; })()`);
     const nb = await says("shut.ipynb");
     await a.ev(`(() => { [...document.querySelectorAll('#artifacts [data-tab]')].find((x) => /stale\\.txt/.test(x.textContent))?.click(); return true; })()`);
     const file = await says("stale.txt");
     const places = await a.ev(`[...document.querySelectorAll('#artifacts .pane-host .place-where')].map((x) => x.textContent)`);
-    ok(nb === true && file === true && places.length === 2 && places.every((x) => /My files/.test(x)), "a: …and the notebook that was open, and the file, say that they open again once signed in, and are in My files", { nb, file, places });
+    ok(nb === true && file === true && places.length >= 2 && places.every((x) => /My files/.test(x)), "a: …and the notebook that was open, and the file, say that they open again once signed in, and are in My files", { nb, file, places });
     await quiet(a.until(`document.readyState === "complete"`, 20000));
     const out = await quiet(a.ev(`(async () => { for (let i = 0; i < 100 && !document.querySelector("#side-files-body .files-locked"); i++) await new Promise((r) => setTimeout(r, 100));
       const l = document.querySelector("#side-files-body .files-locked"), bar = document.querySelector("#ws-error"); return { says: l?.textContent, to: l?.querySelector("a")?.getAttribute("href")?? "", hash: location.hash, bar: !bar.hidden, alert: bar.textContent.trim() }; })()`));

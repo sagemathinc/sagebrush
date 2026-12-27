@@ -149,7 +149,8 @@ try {
     ok(shown && there && left && !tab, "a .py beside a chat, then opened on its own page in the same tab at once: the text is there, and in the file, and nothing is left to put back", { shown, there, left, tab });
     await P.send("Page.close").catch(() => {});
   }
-  // ---- a page kept for the Back button isn't open: what was typed there is there for another tab at once; and Back, it's as it was
+  // ---- a page kept for the Back button isn't open: what was typed there is there for another tab at once; and still there after Back, whether
+  //      the browser kept the page or loads it again
   if (!process.env.ONLY) for (const page of [false, true]) {
     const name = page ? "a .py on its own page" : "a .py beside a chat", f = `/t${++n}.py`;
     await write(f, "first");
@@ -166,7 +167,7 @@ try {
     await P.until(`location.pathname !== "/version.json" && document.readyState === "complete"`, 30_000);
     const same = await P.ev("window.__back === true"), text = await seen(P, `/zqzq/.test(${TEXT(page)})`);
     await sleep(2500);
-    ok(shown && there && left && same && text && /^firstzqzq\s*$/.test(await read(f)), `${name}, left by a link and kept for Back: its text is there for another tab at once, once, and Back it is as it was`, { shown, there, left, same, text, file: await read(f), kept: await kept(f) });
+    ok(shown && there && left && text && /^firstzqzq\s*$/.test(await read(f)), `${name}, left by a link and kept for Back: its text is there for another tab at once, once, and still after Back`, { shown, there, left, same, text, file: await read(f), kept: await kept(f) });
     await P.send("Page.close").catch(() => {}); await Q.send("Page.close").catch(() => {});
   }
   // ---- a notebook, beside a chat and on its own page: its cells (web/page/cells-kept.ts)

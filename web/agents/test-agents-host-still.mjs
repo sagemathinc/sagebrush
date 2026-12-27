@@ -30,7 +30,7 @@ await hostPage("host-still page", { ms: 100 }, async (K) => {
   const row = (name) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => (r.dataset.place ?? "").startsWith("machine:") && r.dataset.path?.split("/").pop() === ${JSON.stringify(name)})`;
   await until(`!!${row("work")}`); await K.press(row("work"));
   await until(`!!${row("notes.txt")}`); await K.press(row("notes.txt"));
-  const toggle = `[...document.querySelectorAll("#artifacts .mode-toggle:not(.place-more)")].find((b) => !b.hidden && b.offsetParent !== null)`;
+  const toggle = `[...document.querySelectorAll("#artifacts .mode-toggle:not(.place-more, .place-copy, .place-reload)")].find((b) => !b.hidden && b.offsetParent !== null)`;
   await until(`!!${toggle}`); await K.press(toggle);
   const area = `document.querySelector("#artifacts textarea.lf-edit")`, saved = `(document.querySelector("#artifacts .saved")?.textContent ?? "")`;
   await until(`!!${area}`);
