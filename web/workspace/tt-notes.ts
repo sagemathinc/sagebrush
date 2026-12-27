@@ -10,14 +10,20 @@ export type Sent = {
   left?: string[];
   /** how much was sent since a whole document last was (tt-history.ts linesFor); null: not known */
   since: number | null;
+  /** the file they are of, by the id its place gave with it (a host's): it holds as long as the version `through` is here */
+  h?: string;
+  /** the versions up to and with this one are another file's, whose place this one took (Anew `before`) */
+  cut?: string;
 };
-/** A file's history in the drive: which, and the path it had there when that was last read back. `pulled`: the file was made
- *  here by a sync, from the drive's: its history is the one the drive has for its path. */
-export type FileNote = { h?: string; path: string; pulled?: true };
-/** A rename here the drive's index doesn't have yet. */
-export type Rename = { seq: number; path: string; to: string; folder: boolean };
+/** This document is the drive's file at `path` (tt-names.ts life), as of the last sync, noted once for all of them (the place's
+ *  row "at"). `at`: it was, in that commit, and isn't known to be since: in Trash, renamed, or gone from the drive. `h`: the
+ *  history its versions here went to. */
+export type FileNote = { h?: string; path: string; at?: number };
+/** A folder renamed here that the drive's index doesn't have yet. */
+export type Rename = { seq: number; path: string; to: string };
 
-type What = "sent" | "file" | "rename" | "place" | "again";
+/** ("owner": whose what is kept here of a host's files is, by the host: web/agents/host-timetravel.ts) */
+type What = "sent" | "file" | "rename" | "place" | "again" | "owner";
 const wrap = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 
 export class Notes {
@@ -40,11 +46,22 @@ export class Notes {
   get<T>(what: What, place: string, name: string): Promise<T | undefined> { return this.tx("readonly", (st) => st.get([what, place, name])); }
   put(what: What, place: string, name: string, v: Sent | FileNote | Rename | Waits | string | number): Promise<unknown> { return this.tx("readwrite", (st) => st.put(v, [what, place, name])); }
   drop(what: What, place: string, name: string): Promise<unknown> { return this.tx("readwrite", (st) => st.delete([what, place, name])); }
+  async putAll(what: What, place: string, l: Iterable<[name: string, v: FileNote]>): Promise<void> {
+    const tx = (await this.open()).transaction("notes", "readwrite"), st = tx.objectStore("notes");
+    for (const [name, v] of l) st.put(v, [what, place, name]);
+    await new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });
+  }
   /** Every one of a place's, by its name. */
   async all<T>(what: What, place: string): Promise<Map<string, T>> {
     const tx = (await this.open()).transaction("notes", "readonly"), st = tx.objectStore("notes"), range = IDBKeyRange.bound([what, place, ""], [what, place, "\uffff"]);
     const [keys, values] = await Promise.all([wrap(st.getAllKeys(range)), wrap(st.getAll(range))]);
     return new Map(keys.map((k, i) => [(k as string[])[2], values[i] as T]));
+  }
+  /** Those of every place under a name, and under what is in it if it's a folder, forgotten. */
+  async dropUnder(what: What, name: string): Promise<void> {
+    const tx = (await this.open()).transaction("notes", "readwrite"), st = tx.objectStore("notes"), done = new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });
+    for (const k of await wrap(st.getAllKeys(IDBKeyRange.bound([what, ""], [what, []]))) as string[][]) if (k[2] === name || k[2].startsWith(name + "/")) st.delete(k);
+    await done;
   }
   close() { void this.db?.then((db) => db.close(), () => {}); this.db = null; }
 }

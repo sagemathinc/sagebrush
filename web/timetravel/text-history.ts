@@ -1,4 +1,4 @@
-// TimeTravel for a text file (Markdown, LaTeX, code), or a whiteboard's: what a view of one keeps of it, and its item in the ⋯ menu.
+// TimeTravel for a text file (Markdown, LaTeX, code), a whiteboard's or a space's: what a view of one keeps of it, and its item in the ⋯ menu.
 // The history is the notebooks' own: patchflow patches in this browser's history database, written by the same store
 // (web/notebook/stores.js), with its limits, its refusals, its telling the other tabs and its reset; nothing of it is
 // sent anywhere. What keeps and shows it (log.ts, panel.ts) is a bundle of its own, fetched at the first change, or as
@@ -8,6 +8,7 @@
 // came from elsewhere, with who made it where that is known.
 import { singleEdit } from "../latex/posmap";
 import type { Author } from "../workspace/author";
+import type { Look } from "./space-look";
 
 /** Who a version is by, as it is kept with it: none, the person here. `at`: when, where that isn't when it was kept. */
 export type By = { author?: Author; step?: "before" | "after"; elsewhere?: true; at?: number };
@@ -20,6 +21,9 @@ export type TextHistoryOptions = {
   key(): string | null | Promise<string | null>;
   /** done when what is kept under the key can be read (a rename under way) */
   ready?(): Promise<unknown>;
+  /** whether the file is another one by now, with the same name; `leave`: called first, done when what is kept of the one
+   *  before is written, and let go */
+  another?(leave: () => Promise<void>): Promise<boolean>;
   /** who made this change that came from elsewhere, if that's known */
   who?(text: string): By | null | Promise<By | null>;
   /** what the file had before, since `ms` */
@@ -27,10 +31,10 @@ export type TextHistoryOptions = {
   name: string;
   /** the text as it is now; null: not here yet */
   text(): string | null;
-  /** whether it can be written in now */
-  may(): boolean;
-  /** an old text made the file's, as an edit of the person's */
-  revert(text: string): void;
+  /** whether it can be written in now; or why not */
+  may(): boolean | string;
+  /** an old text made the file's, as an edit of the person's; done when it is, or why it isn't */
+  revert(text: string): void | Promise<string | void>;
   /** the panel put in its place, once */
   place(panel: HTMLElement): void;
   /** the panel is there (the file's own view isn't), or gone */
@@ -39,7 +43,9 @@ export type TextHistoryOptions = {
   looks?(el: HTMLElement, text: string): void;
   source?(el: HTMLElement, text: string): void;
   /** a whiteboard's file: what shows it as it was, made as TimeTravel is shown */
-  board?(): { el: HTMLElement; show(text: string): void; end(): void };
+  board?(): Look;
+  /** a space's (space-form.ts): the same */
+  space?(): Look;
   /** done when what is being written is in the text */
   settled?(): Promise<unknown>;
   say(text: string): void;
@@ -58,10 +64,18 @@ export type TextHistory = {
   /** done once all of it is written */
   close(): Promise<void>;
 };
-type Kept = import("./main").Kept;
+/** What keeps one history and shows it, open. */
+export type Kept = {
+  typed(text: string, base: string): Promise<void>;
+  came(text: string, base: string, by: By): Promise<void>;
+  show(on: boolean, text: string): Promise<void>;
+  close(): Promise<void>;
+};
+/** The bundle (main.ts, which says that it is this). */
+export type Bundle = { keep(key: string, o: TextHistoryOptions, show: (on: boolean) => unknown): Promise<Kept>; moreMenu: typeof import("./menu").moreMenu; ownHistory: typeof import("./own-files").ownHistory };
 
 export type MenuLook = { button: string; menu: string; css?: string };
-export const bundle = (module: string) => import(/* @vite-ignore */ module) as Promise<typeof import("./main")>;
+export const bundle = (module: string) => import(/* @vite-ignore */ module) as Promise<Bundle>;
 const NOT_LOADED = "TimeTravel couldn't be loaded. Check the network, then try again.";
 const AFTER_MS = 500; // (a notebook's: notebook.js's "change")
 
@@ -114,6 +128,12 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
     last = text;
     if (base !== text) edit(text, base, (k, t, b) => k.typed(t, b));
   };
+  const leave = async () => {
+    const k = await kept?.catch(() => null);
+    kept = null;
+    if (on) { on = false; await k?.show(false, ""); }
+    await k?.close();
+  };
   async function show(x: boolean) {
     if (over || x === on) return;
     if (x && o.settled) { await o.settled().catch(() => {}); if (over || on) return; }
@@ -140,7 +160,11 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
       last = text;
       // (asked at once: who is at work now may not be, a moment later)
       const by = Promise.resolve(o.who?.(text)).catch(() => null);
-      if (base !== null) edit(text, base, async (k, t, b) => k.came(t, b, (await by) ?? { elsewhere: true }));
+      if (base === null) return;
+      // (another file: none of this is a change to the one before, and its own versions are its history's)
+      const other = (turn ?? o.ready?.() ?? Promise.resolve()).then(async () => !!(await o.another?.(leave))).catch(() => true);
+      turn = other;
+      edit(text, base, async (k, t, b) => { if (!(await other)) await k.came(t, b, (await by) ?? { elsewhere: true }); });
     },
     flush,
     get shown() { return on; },

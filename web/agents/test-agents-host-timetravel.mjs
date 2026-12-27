@@ -66,7 +66,7 @@ const every = went[0] + went[1] - 1;
   const before = (await C.sent())["/proj/late.md"], url = await C.ev("location.href.replace(/#.*/, '')");
   await C.send("Page.navigate", { url: "about:blank" }); await sleep(300); HOST.silent = false;
   await C.go(url);
-  ok("HT-closed", before === undefined && await C.all("/proj/late.md", 40000) >= 2, "the page closed in the middle of it: they go once it's open again", [before, await C.kept(), await C.sent()]);
+  ok("HT-closed", !before && await C.all("/proj/late.md", 40000) >= 2, "the page closed in the middle of it: they go once it's open again", [before, await C.kept(), await C.sent()]);
 
   // ---- a sign-out
   HOST.old = true;

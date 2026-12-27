@@ -19,7 +19,7 @@ function versions() {
   if (here?.of !== of) {
     void here?.v.then((v) => v.again.stop(), () => {});
     // (never another account's My files, whoever is signed in by then)
-    const it = (here = { of, v: load().then(async (m) => new m.HostVersions(await hash(of), () => ((ownerNow() ?? "") === of ? mine() : null))) });
+    const it = (here = { of, v: load().then(async (m) => new m.HostVersions(of && (await hash(of)), () => ((ownerNow() ?? "") === of ? mine() : null))) });
     it.v.catch(() => { if (here === it) here = null; });
   }
   return here.v;
@@ -34,6 +34,15 @@ export function followVersions(id: string, conn: HostConn): () => void {
 }
 /** A file or folder has another name now, or another place. */
 export const versionsMoved = (from: TreeAddr, to: TreeAddr) => void here?.v.then((v) => { v.moved(); return v.again.moved(from, to); }).catch((e) => console.warn("history:", e));
+/** Whether the file at a place's path is another one by now than what is kept here under `key` (a host's; of no other place is
+ *  that known), `ms` waited at most: host-timetravel.ts. */
+export async function anotherFile(key: string, leave?: () => Promise<unknown>, ms = 3000): Promise<boolean> {
+  if (!key.startsWith("place:machine:")) return false;
+  // (once it's begun it's waited for)
+  let asked = true, begun = false;
+  const p = versions().then((x) => x.another(key, () => asked, async () => { begun = true; await leave?.(); })).catch((e) => { console.warn("history:", e); return false; });
+  return Promise.race([p, new Promise<boolean>((ok) => setTimeout(() => { if (begun) return ok(p); asked = false; ok(false); }, ms))]);
+}
 /** Before a sign-out: what no host has yet, sent, `ms` at most. */
 export const flushVersions = async (ms: number) => { await here?.v.then((v) => v.flush(ms), () => {}); };
 /** …and what of it stays here then, in words ("": nothing). */

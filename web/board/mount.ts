@@ -110,7 +110,10 @@ export interface BoardTimeTravel {
   record(d: BoardDoc, base: BoardDoc | { noVersions: true }): unknown;
   /** the history's head as a board, the base of a catch-up to a newer one (none: no versions yet) */
   docOfHead?(): BoardDoc | { noVersions: true };
+  /** those that are read; how many there are before them (none said: 0), and those too, back to number `n` */
   versions(): Version[];
+  earlier?(): number;
+  back?(n: number): Promise<unknown>;
   docAt(time: string): BoardDoc;
   on(f: () => void): () => void;
   close?(): void;
@@ -2758,6 +2761,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   on(window, "pagehide", recordPending);
   on(document, "visibilitychange", () => { if (document.visibilityState === "hidden") recordPending(); });
   // (the history of the document shown, its versions recorded; another shown meanwhile: its)
+  const wholeHistory = async () => { const h = await currentHistory(); await h?.back?.(0); return h; };
   async function currentHistory(): Promise<BoardTimeTravel | null> {
     for (;;) {
       const g = historyGen, h = await recordNow();
@@ -2797,12 +2801,16 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   function ttUpdate() {
     const vs: (Version & { where?: string; same?: string[] })[] = (all ?? boardHistory)?.versions() ?? [];
     // (the one shown stays, whatever came before it; the newest, if that was it)
+    // (the earlier ones come as the slider is moved to them: web/timetravel/everywhere.ts)
+    const before = all?.earlier ?? 0, gone = all?.arrived();
+    slider.max = String(Math.max(0, before + vs.length - 1));
+    if (gone === null) { $("ttwhen").textContent = "Loading earlier versions…"; ($("ttrevert") as HTMLButtonElement).disabled = true; return; }
+    if (gone) ttAt = { time: gone.time, end: gone.index === vs.length - 1 };
     const at = !ttAt || ttAt.end ? vs.length - 1 : vs.findIndex((x) => x.time === ttAt!.time || x.same?.includes(ttAt!.time)), i = at < 0 ? vs.length - 1 : at, v = vs[i];
-    slider.max = String(Math.max(0, vs.length - 1));
-    slider.value = String(i);
+    slider.value = String(before + i);
     if (!v) return;
     ttAt = { time: v.time, end: i === vs.length - 1 };
-    $("ttwhen").textContent = [`Version ${i + 1} of ${vs.length}`, new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }), v.where, all?.words].filter(Boolean).join(" · ");
+    $("ttwhen").textContent = [`Version ${(before + i + 1).toLocaleString()} of ${(before + vs.length).toLocaleString()}`, new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }), v.where, all?.words].filter(Boolean).join(" · ");
     const d = (all ?? boardHistory!).docAt(v.time);
     ($("ttrevert") as HTMLButtonElement).disabled = i === vs.length - 1 || !d;
     // (another browser's: on its way, or not to be read)
@@ -2827,7 +2835,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (now) redraw().catch(fail);
   }
   let ttFrame = 0;
-  slider.oninput = () => { const v = ((all ?? boardHistory)?.versions() ?? [])[Number(slider.value)]; if (v) ttAt = { time: v.time, end: slider.value === slider.max }; if (!ttFrame) ttFrame = requestAnimationFrame(() => { ttFrame = 0; ttUpdate(); }); };
+  slider.oninput = () => { const n = Number(slider.value), v = all ? all.goTo(n) : boardHistory?.versions()[n]; if (v) ttAt = { time: v.time, end: slider.value === slider.max }; if (!ttFrame) ttFrame = requestAnimationFrame(() => { ttFrame = 0; ttUpdate(); }); };
   $("timetravel").onclick = () => (host.timeTravel ? host.timeTravel() : openTimeTravel());
   $("ttclose").onclick = () => closeTimeTravel();
   $("ttrevert").onclick = async () => {
@@ -2967,9 +2975,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       /** Turn Edit mode on or off. */
       editing: (on: boolean) => editor.setOn(on),
       /** TimeTravel: the versions kept in this browser, oldest first ({index, ms}). */
-      versions: async () => (await currentHistory())?.versions().map(({ index, ms }) => ({ index, ms })) ?? [],
+      versions: async () => (await wholeHistory())?.versions().map(({ index, ms }) => ({ index, ms })) ?? [],
       /** The board at version i (a document, as load() takes it). */
-      version: async (i: number) => { const h = await currentHistory(), v = h?.versions()[i]; return v ? h!.docAt(v.time) : null; },
+      version: async (i: number) => { const h = await wholeHistory(), v = h?.versions()[i]; return v ? h!.docAt(v.time) : null; },
     },
   };
 }

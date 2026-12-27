@@ -12,8 +12,8 @@ const A = "7e7e7e7e-0001-4a9f-8a9f-a9f1a9f1c001";
 const { ok, done } = checks();
 const J = JSON.stringify, same = (a, b) => J(a) === J(b);
 const code = [["../timetravel/log.ts", "TextLog"], ["../notebook/stores.js", "IdbPatchStore, openHistoryDb, openBoardHistoryDb"], ["../board/history.ts", "BoardHistory"],
-  ["tt-logs.ts", "readLogs, addTo, newId, TT"], ["tt-history.ts", "historyOf, openHistory, valueAt"], ["tt-store.ts", "parted"], ["tt-drive.ts", "DRIVE"], ["tt-sender.ts", "SENDER"], ["tt-carry.ts", "carry"], ["tt-ask.ts", "ask, onNews, ASK"], ["tt-hidden.ts", "withoutHistories, whole"],
-  ["cloud-volume.ts", "volumeFetch"], ["tt-board.ts", "boardCodec"], ["my-files-ws.ts", "identOf"], ["../notebook/history.js", "* as hist"]];
+  ["tt-logs.ts", "readLogs, addTo, newId, TT"], ["tt-snap.ts", "SNAP, newestFirst"], ["tt-reader.ts", "Reader"], ["tt-history.ts", "historyOf, openHistory, valueAt"], ["tt-store.ts", "parted"], ["tt-drive.ts", "DRIVE"], ["tt-sender.ts", "SENDER"], ["tt-carry.ts", "carry"], ["tt-ask.ts", "ask, askOpen, onNews, ASK"], ["tt-hidden.ts", "withoutHistories, whole"],
+  ["cloud-volume.ts", "volumeFetch, INDEX"], ["tt-board.ts", "boardCodec"], ["my-files-ws.ts", "identOf"], ["../notebook/history.js", "* as hist"]];
 /** On the page: `edit(path, text)` as an editor of texts does it, a version kept and the file saved; `log(path)`, the texts of
  *  every version the account has of it, as a page that shows TimeTravel is given them (null: none, or why not). */
 const HELP = `(async () => {
@@ -42,6 +42,16 @@ const HELP = `(async () => {
     const r = await m.readLogs(a.files), p = m.parted(r), codec = kind === "text" ? TEXT : kind === "board" ? m.boardCodec : hist.notebookCodec, h = m.historyOf(p.versions, codec), s = await m.openHistory(h, codec);
     window.last = { names: [...p.who.values()], kinds: p.kinds, whole: h.whole, logs: p.who.size };
     return h.envs.map((e) => kind === "text" ? textOf(s, e.time) : JSON.stringify(m.valueAt(s, [e.time]).get().map((x) => x.input ?? x.text ?? x.title ?? "").filter(Boolean)));
+  };
+  /** …read from its end, as a panel does: what is shown first, then all, and how many files each took */
+  window.steps = async (path) => {
+    const a = await m.askOpen(await keyOf(path));
+    if (a.why || !a.opened) return a.why ?? null;
+    const x = await m.Reader.open(a.opened, TEXT), text = async (v) => (await x.value(v.env.time))?.getOne({ type: "text" })?.text ?? null, l = x.list(), first = { n: l.length, earlier: x.earlier, last: await text(l.at(-1)), files: x.read.files, of: a.opened.parts.length, snaps: a.opened.snaps.length };
+    while (await x.back());
+    await x.settle();
+    const all = []; for (const v of x.list()) all.push(await text(v));
+    return { first, all, whole: x.whole };
   };
   window.own = async (path) => { const db = await m.openHistoryDb(), k = await keyOf(path); return await new Promise((ok) => { const q = db.transaction("history").objectStore("history").count(IDBKeyRange.bound([k, ""], [k, []])); q.onsuccess = () => ok(q.result); }); };
   window.sent = async () => { await mf.flush(20000); return (await mf.versionsWaiting()); };
@@ -166,6 +176,60 @@ try {
   l = await c.ev(`log("/texts/again.md")`);
   ok(same(l, ["the second file's"]), "a file made at the name of a deleted one has a history of its own", l);
 
+  // ---- a file's own history, whoever has it first, and whatever this browser remembers of it
+  await a.ev(`put("/own/up.md", "uploaded")`); await a.ev(`sent()`); await pull(b);
+  await b.ev(`edit("/own/up.md", "b one", "b two")`); await b.ev(`sent()`); await pull(a);
+  l = [await a.ev(`log("/own/up.md")`)];
+  await a.ev(`edit("/own/up.md", "a three")`); await a.ev(`sent()`); await pull(b); await pull(c);
+  l.push(await b.ev(`log("/own/up.md")`), await c.ev(`log("/own/up.md")`));
+  ok(has(l[0], "b one", "b two") && has(l[1], "b one", "b two", "a three") && has(l[2], "b one", "b two", "a three"), "a file uploaded here and first edited in another browser: one history, there and here", l);
+  await a.ev(`put("/own/crash.md", "")`); await a.ev(`sent()`); await pull(b);
+  await a.ev(`(m.DRIVE.readMs = 600000, edit("/own/crash.md", "before the crash"))`); await a.ev(`mf.flush(4000)`);
+  await crash(a).catch(() => {});
+  await pull(b); await b.ev(`edit("/own/crash.md", "b's")`); await b.ev(`sent()`);
+  a = await start(r, 0, "dev-a"); await a.ev(`sent()`); await pull(a); await pull(c); await a.ev(`sent()`); await pull(c);
+  l = await c.ev(`log("/own/crash.md")`);
+  ok(has(l, "before the crash", "b's"), "the page gone once its first version was sent, before it was read back: still one history", l);
+  // (another file at the name of one deleted: while the others look, and between two looks of theirs)
+  for (const looks of [true, false]) {
+    const f = `/own/gone${looks}.md`, g = `/own/moved${looks}.md`;
+    await a.ev(`edit("${f}", "the first file's")`); await a.ev(`sent()`); await pull(b);
+    if (looks) { await b.ev(`edit("${f}", "the first file's", "b's of the first")`); await b.ev(`sent()`); await pull(a); }
+    await a.ev(`ws.remove("${f}").then(() => sent())`); if (looks) await pull(b);
+    await a.ev(`put("${f}", "another file")`); await a.ev(`sent()`); await pull(b); await pull(c);
+    l = [await b.ev(`get("${f}")`), await b.ev(`log("${f}")`), await c.ev(`log("${f}")`)];
+    ok(l[0] === "another file" && !has(l[1], "the first file's") && !has(l[2], "the first file's"), `another file uploaded at a deleted one's name${looks ? "" : ", both between two looks"}: its history isn't the deleted one's`, l);
+    await b.ev(`ws.rename("${f}", "${g}").then(() => sent())`); await b.ev(`edit("${g}", "b's of the second")`); await b.ev(`sent()`); await pull(c);
+    l = await c.ev(`log("${g}")`);
+    ok(same(l, ["b's of the second"]), "…nor once it is renamed and edited there", l);
+  }
+
+  // (…where this browser has versions of the first, whose document the second's text is put into; and with no time to read the
+  //  index as the files go)
+  for (const ms of [8000, 0]) {
+    const f = `/own/over${ms}.md`;
+    await a.ev(`edit("${f}", "the first file's")`); await a.ev(`sent()`); await pull(b);
+    await b.ev(`edit("${f}", "b's of the first")`); await b.ev(`sent()`); await pull(a);
+    await a.ev(`(m.DRIVE.alongMs = ${ms}, ws.remove("${f}").then(() => mf.flush(3000)))`); await a.ev(`put("${f}", "another file").then(() => mf.flush(3000))`);
+    await a.ev(`(m.DRIVE.alongMs = 8000, sent())`); await pull(b);
+    l = [await b.ev(`get("${f}")`), await b.ev(`log("${f}")`)];
+    // (A takes in what is written to the second, and sends the first, in one sync: neither is taken for the other)
+    await offline(a);
+    await b.ev(`edit("${f}", "b's of the second", "and more")`); const left = await b.ev(`sent()`); await pull(c);
+    l.push(await c.ev(`log("${f}")`), await c.ev(`last.whole`), left);
+    ok(same(l, ["another file", null, ["b's of the second", "and more"], true, []]), `a file changed to another between two looks${ms ? "" : ", said without the index"}: what is written to it next is in a history of its own`, l);
+    // (the first is in A's Trash, and has its own history again when it's put back)
+    await a.ev(`ws.list(m.TRASH).then((l) => ws.restore(l.find((e) => /over${ms}/.test(e.path)).path)).then(() => true)`);
+    await offline(a, false); await a.until("settled()", 30000); await a.ev(`sent()`); await pull(c);
+    l = await c.ev(`ws.list("/own").then((l) => Promise.all(l.filter((e) => /over${ms}/.test(e.path)).map(async (e) => [await get(e.path), await log(e.path)])))`);
+    ok(l.length === 2 && has(l.find(([t]) => t === "b's of the first")?.[1], "the first file's", "b's of the first") && has(l.find(([t]) => t === "and more")?.[1], "and more"), "…and the first, put back from Trash, has the first's", l);
+  }
+  await a.ev(`edit("/own/back.md", "a's")`); await a.ev(`sent()`); await pull(b);
+  await b.ev(`ws.remove("/own/back.md").then(() => sent())`); await pull(c);
+  await b.ev(`ws.list(m.TRASH).then((l) => ws.restore(l.find((e) => /back/.test(e.path)).path)).then(() => sent())`); await b.ev(`edit("/own/back.md", "b's")`); await b.ev(`sent()`); await pull(c);
+  l = await c.ev(`log("/own/back.md")`);
+  ok(same(l, ["a's", "b's"]), "deleted and put back in a browser that never changed it: its history again", l);
+
   // ---- the page gone in the middle of a push
   for (const [what, at] of [["as it uploads", /\/objects\//], ["as it commits", /\/commit/]]) {
     let gone = false;
@@ -195,7 +259,7 @@ try {
   l = await c.ev(`log("/n.ipynb", "notebook")`);
   ok(same(l, ['["1+1"]', '["1+2"]', '["1+3"]']), "a notebook's versions are there, the one its last save left beside it too", l);
 
-  // ---- a long one: a whole document goes along now and then, and all of it stays small
+  // ---- a long one: the steps go, not the documents, and all of it stays small
   await a.ev(`(async () => {
     const lines = Array.from({ length: 2000 }, (_, i) => "line " + i + " " + Math.random().toString(36).slice(2)), texts = [];
     for (let i = 0; i < 60; i++) { for (let k = 0; k < 150; k++) lines[(i * 150 + k) % 2000] += " " + i; texts.push(lines.join("\\n")); }
@@ -203,7 +267,40 @@ try {
   await a.ev(`sent()`); await pull(c);
   l = await c.ev(`log("/texts/long.md").then((l) => l.map((t) => t.length))`);
   const long = await a.ev(`keyOf("/texts/long.md").then(async (k) => { const f = await mf.versions.drive.read(await mf.versions.fileOf(k)), r = await m.readLogs(f); return { texts: texts.map((t) => t.length), whole: [...r.lines.keys()].filter((x) => x.startsWith("v ")).length, bytes: [...f.values()].reduce((n, b) => n + b.length, 0), all: texts.reduce((n, t) => n + t.length, 0) }; })`);
-  ok(same(l, long.texts) && long.bytes < long.all / 10 && long.whole > 0 && long.whole < 20, "60 versions of a long text: all there, a whole document among them now and then, and a tenth of what they come to at most", [l.length, long.bytes, long.all, long.whole]);
+  ok(same(l, long.texts) && long.bytes < long.all / 10 && long.whole === 0, "60 versions of a long text: all there, by their steps alone, and a tenth of what they come to at most", [l.length, long.bytes, long.all, long.whole]);
+
+  // ---- one of many versions: with snapshots in the drive, made by the browsers that write it (tt-snap.ts), a page reads its
+  //      end first. One that doesn't know of them reads the logs, whole
+  await b.ev(`edit("/texts/many.md", "b's first")`); await b.ev(`sent()`); await pull(a);
+  const few = `(Object.assign(m.SNAP, { every: 40 }), Object.assign(m.SENDER, { look: 10 }), Object.assign(m.TT, { tail: 400, fan: 4 }), Object.assign(m.DRIVE, { look: 1500 }), true)`, many = ["b's first"];
+  const snaps = (P) => P.ev(`keyOf("/texts/many.md").then(async (k) => (await mf.versions.drive.open(await mf.versions.fileOf(k))).snaps.length)`);
+  await a.ev(few);
+  for (let i = 0; i < 4; i++) {
+    const l = Array.from({ length: 45 }, (_, k) => `version ${i}.${k} ${((i * 45 + k + 1) * 2654435761 >>> 0).toString(36)}`);
+    many.push(...l);
+    await a.ev(`version("/texts/many.md", ...${J(l)})`); await a.ev(`sent()`);
+    await a.until(`keyOf("/texts/many.md").then(async (k) => (await mf.versions.drive.open(await mf.versions.fileOf(k))).snaps.length > ${i})`, 15000).catch(() => {});
+  }
+  const made = await snaps(a);
+  await pull(c);
+  l = [await c.ev(`steps("/texts/many.md")`), await c.ev(`log("/texts/many.md")`), await c.ev("last.whole")];
+  ok(made >= 2 && l[0].first?.last === many.at(-1) && l[0].first.n < 100 && l[0].first.n + l[0].first.earlier === many.length && l[0].first.files <= 3 && l[0].first.of > 4, "a history of many versions: snapshots of it are in the drive, and its last versions are shown with a few of its files read", [made, l[0].first]);
+  ok(l[0].whole && same(l[0].all, many) && l[2] && same(l[1], many), "…all of it a step at a time, and the same to a page that knows of no snapshots: nothing damaged, none missing", [l[0].all?.length, l[1]?.length, l[2]]);
+  // (made while the file got another history: it's of the one it was read from, and no other file ever shows it)
+  await a.ev(`edit("/texts/other.md", "quite another file")`); await a.ev(`sent()`);
+  l = await a.ev(`(async () => { const d = mf.versions.drive, f = async (p) => mf.versions.fileOf(await keyOf(p)), o = await d.open(await f("/texts/many.md")), x = m.newestFirst(o.snaps)[0], name = x.name.replace(/[0-9a-f]{32}/, m.newId());
+    const took = await d.snap(await f("/texts/other.md"), name, (await o.get([x.name])).get(x.name), o); await d.now(); return [took, (await d.open(await f("/texts/many.md"))).snaps.length - o.snaps.length, (await d.open(await f("/texts/other.md"))).snaps.length]; })()`);
+  ok(same(l, [true, 1, 0]), "a snapshot goes to the history it was made of, whatever file it's sent for", l);
+  // (one whose last version is from before all of these: the snapshots have its document, for nothing was made on it since)
+  await b.ev(few); await b.ev(`version("/texts/many.md", "b's first, and more")`); await b.ev(`sent()`); await pull(c);
+  l = await c.ev(`steps("/texts/many.md")`);
+  ok(l.whole && l.first.last === "b's first, and more" && l.first.n < 100 && l.first.files < l.first.of && same([...l.all].sort(), [...many, "b's first, and more"].sort()), "a browser back after all of them: its version is shown as soon, and is in the same history", [l.first, l.all?.length]);
+  // (a page that opens a file and has a version of it: of what is in the drive no more is read than the end of its own log)
+  await a.send("Page.reload"); a = await start(r, 0, "dev-a");
+  await a.ev(few);
+  await a.ev(`version("/texts/many.md", "typed after the reload")`);
+  l = [await a.ev(`sent()`), await a.ev(`(() => { const l = [...mf.versions.drive.bytes.keys()].filter((k) => /history.doc/.test(k)); return l.length; })()`), await a.ev(`keyOf("/texts/many.md").then(async (k) => (await mf.versions.drive.open(await mf.versions.fileOf(k))).parts.length)`)];
+  ok(same(l[0], []) && l[1] > 0 && l[1] <= 6 && l[2] > 2 * l[1], "a version of it made after a reload: only the end of its log is read to send it", l);
 
   // ---- the drive's index files: few, whatever goes along; with no place to spare the versions wait for a push of files
   await a.ev(`(m.DRIVE.room = 1000, version("/texts/long.md", "waits for a place"))`);
@@ -214,7 +311,14 @@ try {
   ok(same(l, [["texts/long.md"], false, true]), "no place to spare in the index: a version waits, and goes along with the next file", l);
   await a.ev(`(m.DRIVE.room = 50, true)`);
   l = await a.ev(`mf.client.head(mf.view.vid).then((h) => [h.generation, h.index.length])`);
-  ok(l[0] > 25 && l[1] < 20, "after many pushes the drive has few index files", l);
+  // (eight of about one size are made one with a push of files (cloud-volume.ts small), so how many there are depends on their
+  //  sizes and on how many pushes went by themselves since, which make none one: no fixed number, but never one for each push)
+  ok(l[0] > 30 && l[1] < l[0] / 2, "after many pushes the drive has few index files", l);
+  // (all has gone, and one more push makes one of any two of about one size)
+  await a.ev(`(m.INDEX.many = 2, put("/texts/other.md", "a file, again"))`); await a.ev(`sent()`);
+  l = [l, await a.ev(`mf.client.head(mf.view.vid).then((h) => h.index.length)`)];
+  await a.ev(`(m.INDEX.many = 8, true)`);
+  ok(l[1] <= 5, "…and once all has gone and they are made one again, a handful at most", l);
 
   // ---- this browser's storage wiped
   await a.ev(`edit("/texts/wiped.md", "before the wipe")`); await a.ev(`sent()`);
@@ -289,7 +393,7 @@ try {
   await pull(b);
   const came = await b.ev(`log("/notes/came.md")`);
   ok(same(l[0], []) && l[1] < 20000 && has(came, "mine alone", "mine again"), "a file that comes from another volume: its versions are in the drive, and soon; another browser has them", [l, came]);
-  const a2 = await r.tab(0); await a2.ev(HELP); await a2.ev(`boot("dev-a")`); await a2.until(`!!mf.versionsSide()`, 20000);
+  const a2 = await r.tab(0); await a2.ev(HELP); await a2.ev(`boot("dev-a2")`); await a2.until(`!!mf.versionsSide()`, 20000);
   l = await a2.ev(`(async () => { m.DRIVE.aloneMs = 45000; window.their = await mf.versionsSide().own("/texts/mine.md"); await put("/notes/came2.md", "mine again"); const t = performance.now(), left = await m.carry(${X}, mf.versionsSide(), [{ from: "/there/a.md", to: "/notes/came2.md" }]); return [left, performance.now() - t, window.their.length]; })()`);
   await a.ev(`mf.flush(20000)`); await pull(b);
   const came2 = await b.ev(`log("/notes/came2.md")`);

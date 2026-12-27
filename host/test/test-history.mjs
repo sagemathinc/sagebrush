@@ -6,63 +6,23 @@
 // ci: checks.1 order=59 runner=bun
 import "../../web/workspace/tt-on-suites.mjs";
 import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 import { ERR } from "../src/protocol.ts";
-import { startHost } from "../src/main.ts";
-import { Histories, HistoryError } from "../src/history/history.ts";
-import { addTo, bigName, docFolder, newId, pack, readLogs, sha256 } from "../../web/workspace/tt-logs.ts";
-import { parted } from "../../web/workspace/tt-store.ts";
+import { Histories, HistoryError, LIMITS } from "../src/history/history.ts";
+import { addTo, bigName, docFolder, newId, pack, packOne } from "../../web/workspace/tt-logs.ts";
+import { Changed, parted } from "../../web/workspace/tt-store.ts";
+import { snapFolder } from "../../web/workspace/tt-snap.ts";
 import { hostTimeTravel } from "../../web/workspace/tt-host.ts";
-import { Again } from "../../web/workspace/tt-again.ts";
-import { carry } from "../../web/workspace/tt-carry.ts";
-import { newDevice, pairedClient } from "./client.mjs";
+import { all, browser, host, idsOf, line, linesOf, md, same, start, why } from "./history-kit.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("history");
 const root = tempHome("sbhist-"), home = join(root, "home"), dir = join(home, ".sagebrush-host"), store = join(dir, "history");
 mkdirSync(join(home, "notes"), { recursive: true });
-const STUBS = new URL("./stubs/", import.meta.url).pathname, said = [];
-const start = () => startHost({ dir, name: "Test Box", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: (l) => said.push(l) });
-let H = start();
-const at = (H1 = H) => ({ url: `ws://127.0.0.1:${H1.transport.loopbackPort}/sagebrush`, hostId: H1.transport.keys.id, hostKey: H1.transport.keys.noise.raw });
-
-/** A browser: its connection as the page has it, and its place for this host's histories. */
-async function browser(name, on = () => H) {
-  const device = newDevice(), notify = new Set(), state = new Set(), calls = [];
-  let client = null, n = 0, timer = null, code = on().pairingLink().code;
-  const B = {
-    calls, change: null, get client() { return client; },
-    async connect() {
-      const r = await pairedClient({ ...at(on()), device }, { kind: "browser", name, ...(code ? { code } : {}) });
-      if (!r.reply?.result) throw new Error(JSON.stringify(r));
-      code = undefined; client = r.client; n++;
-      let fed = 0;
-      clearInterval(timer);
-      timer = setInterval(() => { for (; fed < client.notes.length; fed++) for (const f of notify) f(client.notes[fed].method, client.notes[fed].params); }, 10);
-      for (const f of state) f();
-    },
-    off() { clearInterval(timer); client?.close(); client = null; for (const f of state) f(); },
-    conn: {
-      call: async (m, p, ms) => { calls.push(m); return B.change?.(m, p) ?? client.call(m, p, ms); },
-      online: () => !!client, ensure: async () => !!client, gen: () => n,
-      onNotify: (f) => (notify.add(f), () => notify.delete(f)), onState: (f) => (state.add(f), () => state.delete(f)),
-    },
-  };
-  await B.connect();
-  B.tt = hostTimeTravel(B.conn, { host: "h1", account: "acc" });
-  return B;
-}
-const md = (path) => ({ path, kind: "text" });
-let clock = Date.now();
-const line = (text = "x", extra = {}) => { const time = `${(clock++).toString(36).padStart(11, "0")}_${newId().slice(0, 8)}`; return { id: `e ${time}`, at: { time, parents: [], patch: [text], ...extra } }; };
-const linesOf = async (files) => (files ? await readLogs(files) : null);
-const idsOf = async (files) => [...((await linesOf(files))?.lines.keys() ?? [])].filter((id) => id.startsWith("e ")).sort();
-const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
-const all = (d) => (existsSync(d) ? readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)) : []);
+let H = (host.now = start(home));
 const put = (p, text) => writeFileSync(join(home, p), text);
-const why = (p) => p.then((v) => ({ got: v }), (e) => e);
-
 const A = await browser("Laptop"), B = await browser("Tablet");
 
 // ---- two browsers
@@ -202,76 +162,11 @@ ok((await B.tt.read(md("/papers/b.md"))) === null, "to the Trash, and a new file
   ok((await why(C.tt.read(md("/x3.md")))).why === "gone" && C.calls.length === m, "a place that was closed asks nothing and gives nothing");
 }
 
-// ---- to another volume: a second host
+// ---- by its name
 {
-  const home2 = join(root, "home2"); mkdirSync(home2);
-  const H2 = startHost({ dir: join(home2, ".sagebrush-host"), name: "Other Box", work: join(home2, "work"), home: home2, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
-  const D = await browser("Laptop", () => H2), files = [{ from: "/moved.md", to: "/m.md" }, { from: "/none.md", to: "/none.md" }];
-  writeFileSync(join(home2, "m.md"), "m\n"); put("none.md", "none\n");
-  const l0 = line("there"); await D.tt.add(md("/m.md"), [l0]);
-  const left = await carry({ place: A.tt }, { place: D.tt }, files);
-  ok(!left.length && same(await idsOf(await D.tt.read(md("/m.md"))), [...both, l0.id]), "a file that goes to another host: its versions are read back there", left);
-  ok(same(await idsOf(await A.tt.read(md("/moved.md"))), both) && (await D.tt.read(md("/none.md"))) === null, "…the one it came from keeps its own; one without versions gets none");
-  ok(!A.calls.slice(A.calls.lastIndexOf("history.which")).includes("history.add"), "…and nothing is written to it");
-  D.change = (m) => (m.startsWith("history.") ? { error: { code: ERR.UNKNOWN_METHOD, message: "no method" } } : null);
-  D.off(); await D.connect();
-  ok(same(await carry({ place: A.tt }, { place: D.tt }, files), ["/moved.md"]) && same(await carry({ place: A.tt }, null, files), ["/moved.md"]), "to one that can't keep them (an older host): said which didn't go");
-  ok(!(await carry({ place: D.tt }, { place: A.tt }, [{ from: "/m.md", to: "/x3.md" }])).length, "from one that has none: nothing to say");
-  D.change = (m) => (m === "history.add" ? { result: { h: newId(), kept: [both[0]] } } : null);
-  D.off(); await D.connect();
-  ok(same(await carry({ place: A.tt }, { place: D.tt }, files), ["/moved.md"]), "not all read back there: said too");
-  D.change = (m) => (m === "history.add" ? new Promise((r) => setTimeout(r, 800, {})) : null);
-  D.off(); await D.connect();
-  ok(same(await carry({ place: A.tt }, { place: D.tt }, files, 300), ["/moved.md"]), "no answer in time: the move goes on, and it's said");
-
-  // ---- what was left behind follows later
-  const side = (X) => ({ place: X.tt, mark: (p) => X.tt.idOf(p), marked: async (h) => ({ files: await X.tt.byId(h) }), there: (p) => X.tt.there(p) });
-  const rows = new Map(), row = (w, p, n) => `${w}|${p}|${n}`, notes = {
-    put: async (w, p, n, v) => void rows.set(row(w, p, n), structuredClone(v)), drop: async (w, p, n) => void rows.delete(row(w, p, n)),
-    all: async (w, p) => new Map([...rows].filter(([k]) => k.startsWith(`${w}|${p}|`)).map(([k, v]) => [k.slice(`${w}|${p}|`.length), v])),
-  };
-  const here = { one: side(A), two: side(D) }, again = new Again({ notes, account: "acc", side: (p) => here[p] ?? null }), other = new Again({ notes, account: "someone", side: (p) => here[p] ?? null });
-  const old = () => { D.change = (m) => (m.startsWith("history.") ? { error: { code: ERR.UNKNOWN_METHOD, message: "no method" } } : null); };
-  const can = async () => { D.change = null; D.off(); await D.connect(); }, cannot = async () => { old(); D.off(); await D.connect(); };
-  const go = async (names) => { const l = [], left = await carry(here.one, here.two, names, 5000, (x) => l.push(x)); return { left, noted: await again.keep("one", "two", l), l }; };
-  await cannot();
-  put("w1.md", "w1\n"); put("w2.md", "w2\n"); put("w3.md", "w3\n");
-  const w = [line("w1 a"), line("w1 b")], w2 = line("w2"), w3 = line("w3");
-  await A.tt.add(md("/w1.md"), w); await A.tt.add(md("/w2.md"), [w2]); await A.tt.add(md("/w3.md"), [w3]);
-  const r = await go([{ from: "/w1.md", to: "/w1.md" }, { from: "/w2.md", to: "/w2.md" }, { from: "/w3.md", to: "/w3.md" }]);
-  ok(r.left.length === 3 && r.noted === 3 && r.l.every((x) => /^[0-9a-f]{32}$/.test(x.mark)) && !/w1 a|w1 b/.test(JSON.stringify([...rows])), "moved to one that can't keep them yet: noted, by the history's id, and none of the text", r);
-  for (const n of ["w1.md", "w2.md"]) { writeFileSync(join(home2, n), "w\n"); await fs("fs.trash", { path: join(home, n) }); }
-  writeFileSync(join(home2, "w3.md"), "w\n");
-  await again.go();
-  ok(rows.size === 3, "still not: still noted");
-  put("w1.md", "another file\n"); const later1 = line("another"); await A.tt.add(md("/w1.md"), [later1]);
-  const other1 = line("w3, later"); await A.tt.add(md("/w3.md"), [other1]);
-  renameSync(join(home2, "w1.md"), join(home2, "w9.md")); await again.moved({ place: "two", path: "/w1.md" }, { place: "two", path: "/w9.md" });
-  unlinkSync(join(home2, "w2.md"));
-  await can(); const n0 = D.calls.length; await other.go();
-  ok(rows.size === 3 && D.calls.length === n0, "another account's are never touched");
-  const away = here.one; here.one = null; await again.go(); here.one = away;
-  ok(rows.size === 3 && D.calls.length === n0, "one of the two out of reach: they wait");
-  await again.go();
-  ok(same(await idsOf(await D.tt.read(md("/w9.md"))), w.map((x) => x.id)), "both there: they follow, to the name the file has by now, and not those of a new file under the old name", await idsOf(await D.tt.read(md("/w9.md"))));
-  ok((await D.tt.read(md("/w2.md"))) === null && (await D.tt.read(md("/w1.md"))) === null, "a file gone from its new place: nothing is made for it, and it's no longer noted");
-  ok(same(await idsOf(await D.tt.read(md("/w3.md"))), [w3.id]), "what a file that stayed was given since isn't the other's");
-  ok(!rows.size, "…and it's done once", [...rows]);
-  const n1 = A.calls.length + D.calls.length; await again.go(); ok(A.calls.length + D.calls.length === n1, "with nothing noted, nothing is asked");
   ok((await A.tt.byId(newId())) === null, "a history that isn't there: none");
-  {
-    const bad = await A.client.call("history.read", { h: "../../state.json" }), un = await A.client.call("history.read", { h: "ab".repeat(16) }), two = await A.client.call("history.read", {});
-    ok(bad.error?.code === ERR.BAD_PARAMS && two.error?.code === ERR.BAD_PARAMS && !un.error && !(un.result?.files?.length), "by id, over the wire: only an id is taken", [bad, un, two]);
-  }
-  // (a folder of them, renamed meanwhile, and this page's timer)
-  await cannot();
-  mkdirSync(join(home, "dd")); put("dd/a.md", "a\n"); const da = line("dd a"); await A.tt.add(md("/dd/a.md"), [da]);
-  await go([{ from: "/dd/a.md", to: "/dd/a.md" }]);
-  mkdirSync(join(home2, "ee")); writeFileSync(join(home2, "ee/a.md"), "a\n"); await again.moved({ place: "two", path: "/dd" }, { place: "two", path: "/ee" });
-  await can(); await again.go();
-  ok(same(await idsOf(await D.tt.read(md("/ee/a.md"))), [da.id]) && !rows.size, "its folder renamed there meanwhile: found", [...rows]);
-  again.stop(); other.stop();
-  D.off(); H2.stop();
+  const bad = await A.client.call("history.read", { h: "../../state.json" }), un = await A.client.call("history.read", { h: "ab".repeat(16) }), two = await A.client.call("history.read", {});
+  ok(bad.error?.code === ERR.BAD_PARAMS && two.error?.code === ERR.BAD_PARAMS && !un.error && !(un.result?.files?.length), "by id, over the wire: only an id is taken", [bad, un, two]);
 }
 
 // ---- the host's folder lost, or another file under the name
@@ -282,15 +177,163 @@ ok((await B.tt.read(md("/papers/b.md"))) === null, "to the Trash, and a new file
   ok((await A.tt.add(md("/z.md"), l, { all: true })).size === 2 && (await A.tt.add(md("/z.md"), [line("3")], { all: false })).size === 1, "…and then only the new ones");
 }
 
+// ---- which file, by its id: a browser that was away, or doesn't know what became of it
+{
+  const file = (path, h) => ({ path, kind: "text", ...(h ? { h } : {}) }), add = async (P, path, l, h, all = true) => { let is = null; const got = await P.tt.add(file(path, h), l, { all, is: (x) => (is = x) }); return { is, got }; };
+  const ids = async (path, P = A) => { const f = await P.tt.read(md(path)); return f && idsOf(f); }, its = async (P, h) => { const f = await P.tt.byId(h); return f && idsOf(f); }, away = [line("away 1"), line("away 2")], theirs = line("another file's");
+  put("i1.md", "one\n");
+  const one = await add(A, "/i1.md", [away[0]]);
+  await fs("fs.rename", { from: join(home, "i1.md"), to: join(home, "i2.md") });
+  put("i1.md", "quite another\n"); await add(B, "/i1.md", [theirs]);
+  const late = await add(A, "/i1.md", away, one.is);
+  ok(late.got.size === 2 && late.is === one.is && same(await ids("/i2.md"), away.map((l) => l.id)) && same(await ids("/i1.md"), [theirs.id]), "a file renamed while a browser was away, and another one under its name: what was made of the first goes to the first", [await ids("/i1.md"), await ids("/i2.md")]);
+
+  put("i3.md", "never edited\n");
+  const given = await A.tt.fileId("/i3.md");
+  ok(/^[0-9a-f]{32}$/.test(given ?? "") && given === (await B.tt.fileId("/i3.md")) && (await A.tt.read(md("/i3.md"))) === null && (await A.tt.idOf("/i3.md")) === null, "a file without versions has an id too, the same for every browser, and no history");
+  await fs("fs.rename", { from: join(home, "i3.md"), to: join(home, "i4.md") });
+  put("i3.md", "quite another\n"); const t3 = line("its own"); await add(B, "/i3.md", [t3]);
+  const l3 = line("the first, made away"), r3 = await add(A, "/i3.md", [l3], given);
+  ok(r3.got.size === 1 && r3.is === given && same(await ids("/i4.md"), [l3.id]) && same(await ids("/i3.md"), [t3.id]), "…its first version, made away: the same", [await ids("/i3.md"), await ids("/i4.md")]);
+  mkdirSync(join(home, "i5")); put("i5/x.md", "x\n"); const g5 = await A.tt.fileId("/i5/x.md");
+  await fs("fs.rename", { from: join(home, "i5"), to: join(home, "i6") });
+  for (const x of [A, B, C]) x.off();
+  H.stop(); H = host.now = start(home); await A.connect(); await B.connect();
+  const l5 = line("in a folder"); await add(A, "/i5/x.md", [l5], g5);
+  ok((await A.tt.fileId("/i6/x.md")) === g5 && same(await ids("/i6/x.md"), [l5.id]), "…its folder renamed, and the host started again: the same");
+  const no = newId(), l6 = line("of a history that is lost"); put("i7.md", "i7\n");
+  ok((await add(A, "/i7.md", [l6], no)).got.size === 1 && same(await ids("/i7.md"), [l6.id]), "an id this host doesn't know (its folder was lost): by the name");
+
+  // (two renames, and a browser that knows nothing of either, nor the id)
+  mkdirSync(join(home, "e")); put("e/a.md", "a\n"); const e0 = line("e"); await add(A, "/e/a.md", [e0]);
+  await fs("fs.rename", { from: join(home, "e"), to: join(home, "f") }); await fs("fs.rename", { from: join(home, "f"), to: join(home, "g") });
+  const e1 = line("under the name between"); await add(B, "/f/a.md", [e1]);
+  ok(same(await ids("/g/a.md"), [e0.id, e1.id]), "its folder renamed twice: a sending under the name it had in between finds it", await ids("/g/a.md"));
+
+  // (a copy, where a file was that another program took away)
+  put("c1.md", "gone soon\n"); const c0 = line("of the one that is gone"), c1 = await add(A, "/c1.md", [c0]);
+  unlinkSync(join(home, "c1.md")); put("other.md", "nothing to do with it\n"); await fs("fs.copy", { from: join(home, "other.md"), to: join(home, "c1.md") });
+  const l7 = line("the copy's"); const seen = await ids("/c1.md"); await add(B, "/c1.md", [l7]);
+  ok(seen === null && same(await ids("/c1.md"), [l7.id]) && same(await its(A, c1.is), [c0.id]), "a copy where another file was: not that one's versions, which are still there by its id", [seen, await ids("/c1.md")]);
+  mkdirSync(join(home, "d1")); put("d1/x.md", "gone soon\n"); await add(A, "/d1/x.md", [line("gone")]); rmSync(join(home, "d1"), { recursive: true });
+  mkdirSync(join(home, "d2")); put("d2/x.md", "another\n"); await fs("fs.copy", { from: join(home, "d2"), to: join(home, "d1") });
+  ok((await ids("/d1/x.md")) === null, "…a folder copied: the same", await ids("/d1/x.md"));
+  put("d1/x.md", "of its own by now\n"); await add(A, "/d1/x.md", [line("gone too")]); const had = (await ids("/d1/x.md"))?.length;
+  rmSync(join(home, "d1"), { recursive: true }); await fs("fs.rename", { from: join(home, "d2"), to: join(home, "d1") });
+  ok(had === 1 && (await ids("/d1/x.md")) === null, "…or renamed to there", [had, await ids("/d1/x.md")]);
+  mkdirSync(join(home, "real2")); symlinkSync(join(home, "real2"), join(home, "link2")); put("s1.md", "s\n"); const s0 = line("s"); await add(A, "/s1.md", [s0]);
+  await fs("fs.rename", { from: join(home, "s1.md"), to: join(home, "link2/s1.md") });
+  ok(same(await ids("/link2/s1.md") ?? [], [s0.id]) && same(await ids("/real2/s1.md") ?? [], [s0.id]), "moved into a folder through a link: its history goes along");
+}
+
 // ---- a restart
 {
   const n = all(store).length;
   for (const x of [A, B, C]) x.off();
-  H.stop(); H = start();
+  H.stop(); H = host.now = start(home);
   await A.connect(); await B.connect();
   ok(same(await idsOf(await A.tt.read(md("/moved.md"))), both) && all(store).length === n, "the host started again: all there");
   const l = line("after"); both.push(l.id); await A.tt.add(md("/moved.md"), [l]);
   ok(same(await idsOf(await B.tt.read(md("/moved.md"))), both) && parted(await linesOf(await B.tt.read(md("/moved.md")))).who.size === 2, "…and each browser goes on with its own log");
+}
+
+// ---- snapshots: what a file was at a version, made by a browser and kept beside the versions
+const snapOf = async (text, bytes = null, lines = 3, id = newId()) => ({ name: `${lines}.${text.length}.300.${line().at.time.slice(0, 11)}.${id}.snap.gz`, bytes: bytes ?? (await packOne({ id: `s ${id}`, at: { form: 1, text } })) });
+const b64 = (b) => Buffer.from(b).toString("base64");
+{
+  put("snap.md", "s\n"); const l = [line("s1"), line("s2")], f = md("/snap.md"), p = join(home, "snap.md");
+  await A.tt.add(f, l); await B.tt.add(f, [line("s3")]);
+  const O = await B.tt.open(f), { h } = (await A.client.call("history.read", { path: p })).result, at = (o) => A.client.call("history.snap", { h, ...o }, 60000);
+  const names = O.parts.map((x) => x.name);
+  ok(O.parts.length === 2 && !O.snaps.length && O.parts.every((x) => x.size > 0 && x.tag), "a history opened: its files by name and size, and no snapshots yet", O);
+  const n = B.calls.length, one = await O.get([names[0]]), again = await O.get([names[0]]);
+  ok(same(one.keys(), [names[0]]) && Buffer.compare(one.get(names[0]), again.get(names[0])) === 0 && B.calls.slice(n).join() === "history.get", "only the files asked for are given, and one read before isn't asked for again", B.calls.slice(n));
+  ok((await B.tt.open(md("/none-yet.md"))) === null, "a file without versions: nothing to open");
+  const s1 = await snapOf("as it was"), told = A.client.notes.length;
+  ok((await B.tt.snap(f, s1.name, s1.bytes)) === true, "a snapshot is taken, once it was read again from the disk");
+  const o2 = await A.tt.open(f), got = (await o2.get([s1.name])).get(s1.name);
+  ok(same(o2.snaps.map((x) => x.name), [s1.name]) && Buffer.compare(got, s1.bytes) === 0, "…and another browser finds it by its name and gets it", o2.snaps);
+  const r0 = (await A.client.call("history.read", { path: p })).result, rh = (await A.client.call("history.read", { h, snaps: true })).result;
+  ok(!("snaps" in r0) && !r0.unknown && r0.files.length === 2 && same(rh.snaps.map((x) => x.name), [s1.name]), "who doesn't ask for them is told nothing of them, and nothing counts as unknown", [r0, rh]);
+  ok(same(await idsOf(await A.tt.read(f)), (await idsOf(await B.tt.read(f)))) && (await linesOf(await A.tt.read(f))).unread.length === 0 && !A.client.notes.slice(told).some((x) => x.method === "history.changed"), "it is no version: the history reads as before, and nobody is told of a change");
+  ok((await at({ name: s1.name, data: b64(s1.bytes) })).result?.kept === true, "the same one again: it's there");
+  ok((await at({ name: s1.name, data: b64((await snapOf("other", null, 3, s1.name.split(".")[4])).bytes) })).error?.data?.reason === "refused" && Buffer.compare((await (await A.tt.open(f)).get([s1.name])).get(s1.name), s1.bytes) === 0, "another one by its name is refused, and it stays as it is");
+  const long = await snapOf("x", new Uint8Array(17 << 20)), to = newId(), bad = await snapOf("cut"), two = await snapOf("two", await pack('["a","b"]\n'));
+  const putLong = await A.client.call("history.put", { to, name: long.name, offset: 0, size: long.bytes.length, data: "AAAA" });
+  ok(putLong.error?.data?.reason === "too_large", "one longer than 16 MB isn't taken", putLong);
+  const bomb = await at({ name: (await snapOf("b")).name, data: gzipSync(Buffer.alloc(65 << 20, 32)).toString("base64") });
+  const cut = await at({ name: bad.name, data: b64(bad.bytes.subarray(0, bad.bytes.length - 9)) }), sum = await at({ name: two.name, data: b64(two.bytes) });
+  ok([bomb, cut, sum].every((r) => r.error?.data?.reason === "refused"), "nor one that unpacks to far more, was cut short, or isn't a snapshot", [bomb, cut, sum]);
+  const form = await Promise.all(["../../state.json", `0${s1.name}`, names[0], s1.name.toUpperCase()].map((name) => at({ name, data: b64(s1.bytes) })));
+  ok(form.every((r) => r.error?.code === ERR.BAD_PARAMS), "only by a snapshot's name", form);
+  const none = newId(), k = await A.client.call("history.snap", { h: none, name: s1.name, data: b64(s1.bytes) });
+  ok(k.result?.kept === false && !existsSync(join(store, "snap", none.slice(0, 2), none.slice(2, 4), none)), "of a history that isn't there: said so, and no folder is made", k);
+  const inAdd = await A.client.call("history.add", { path: p, kind: "text", files: [{ name: s1.name, data: b64(s1.bytes) }] });
+  ok(inAdd.error?.code === ERR.BAD_PARAMS, "a snapshot isn't taken for versions", inAdd);
+
+  // one too long for a call
+  const rnd = randomBytes(7 << 20).toString("base64"), big = await snapOf(rnd);
+  const m = B.calls.length, kept = big.bytes.length < 16 << 20 && big.bytes.length > 4 << 20 && await B.tt.snap(f, big.name, big.bytes);
+  const three = await snapOf(rnd + rnd.slice(0, 5 << 20));
+  const kept3 = await B.tt.snap(f, three.name, three.bytes), calls = B.calls.slice(m), back = (await (await A.tt.open(f)).get([three.name, big.name])).get(three.name);
+  ok(kept && three.bytes.length > 8 << 20 && kept3 && calls.includes("history.put") && Buffer.compare(back, three.bytes) === 0, "a long one goes in parts, and comes back whole", [big.bytes.length, three.bytes.length, calls]);
+  const h1 = await snapOf("half"), t1 = newId();
+  await A.client.call("history.put", { to: t1, name: h1.name, offset: 0, size: h1.bytes.length, data: b64(h1.bytes.subarray(0, 30)) });
+  ok((await at({ name: h1.name, put: newId() })).error?.data?.reason === "refused" && (await at({ name: h1.name, put: t1 })).error?.data?.reason === "refused", "one that was never put, or not all of it, isn't added");
+
+  // renamed, and another file in its place
+  const ren = await A.client.call("fs.rename", { from: p, to: join(home, "snap2.md") });
+  ok(!ren.error && (await A.tt.open(md("/snap2.md"))).snaps.length === 3, "a renamed file's snapshots go along with its history", ren);
+  put("snap.md", "another\n"); await A.tt.add(f, [line("other")]);
+  const sB = await snapOf("of the first file");
+  await B.tt.snap(f, sB.name, sB.bytes);
+  ok(!(await A.tt.open(f)).snaps.length && (await A.tt.open(md("/snap2.md"))).snaps.length === 4, "a snapshot goes to the history it was made of, not to the one that has its path now");
+  await B.tt.open(f);
+  const sC = await snapOf("of which?");
+  ok((await B.tt.snap(f, sC.name, sC.bytes)) === false && !(await A.tt.open(f)).snaps.length, "…and where two were opened by one path, none is sent");
+
+  // an older host, and changes on the way
+  if (!C.client) await C.connect();
+  C.tt.close(); C.tt = hostTimeTravel(C.conn, { host: "h1", account: "acc" });
+  C.change = (m, p) => (m === "history.read" && p.snaps ? C.client.call(m, { path: p.path }) : m === "history.snap" ? { error: { code: ERR.UNKNOWN_METHOD, message: "no method" } } : null);
+  const f2 = md("/snap2.md"), old = await C.tt.open(f2), oldSnap = await C.tt.snap(f2, s1.name, s1.bytes);
+  ok(old.parts.length === 2 && !old.snaps.length && oldSnap === false && (await C.tt.read(f2)).size === 2, "a host from before snapshots: its files are all read, and it's sent none");
+  C.change = null;
+  await A.tt.add(f2, [line("s4")]);
+  C.tt.close(); C.tt = hostTimeTravel(C.conn, { host: "h1", account: "acc" });
+  const o5 = await C.tt.open(f2), folder = join(store, docFolder(h).split("/").slice(2).join("/")), last = o5.parts[0].name, bytes = readFileSync(join(folder, last));
+  writeFileSync(join(folder, last), Buffer.concat([bytes, Buffer.alloc(1)]));
+  const ch = await why(o5.get([last]));
+  writeFileSync(join(folder, last), bytes);
+  ok(ch instanceof Changed && (await why(o5.get(["f".repeat(32) + ".9.jsonl.gz"]))) instanceof Changed, "a file that is another one by now: to be opened again, never half of each", String(ch?.why ?? ch));
+
+  // what a program does there
+  const sf = join(store, snapFolder(h).split("/").slice(2).join("/")), link = (await snapOf("l")).name;
+  symlinkSync(join(dir, "host-keys.json"), join(sf, link)); writeFileSync(join(sf, "notes.txt"), "mine"); writeFileSync(join(sf, (await snapOf("h")).name), Buffer.alloc((16 << 20) + 1));
+  const o6 = await A.tt.open(f2), g = await A.client.call("history.get", { h, want: [{ name: link }] });
+  const raw = (await A.client.call("history.read", { h, snaps: true })).result.snaps;
+  A.change = (m, q) => (m === "history.read" && q.snaps ? A.client.call(m, q).then((x) => ({ result: { ...x.result, snaps: [...raw, { name: link, size: (16 << 20) + 1, etag: "e" }, { name: "../x", size: 1, etag: "e" }] } })) : null);
+  ok(raw.length === 4 && (await A.tt.open(f2)).snaps.length === 4, "…by the host, nor looked at by the page if it is", raw);
+  A.change = null;
+  ok(o6.snaps.length === 4 && !o6.parts.some((x) => x.name === "?") && !!g.error && !JSON.stringify(g).includes("host-keys"), "a link, another file or one too long put among them: not given, and the history is as it was", [o6.snaps.length, g]);
+  const away = join(root, "snaps-away"); renameSync(sf, away); symlinkSync(away, sf);
+  const n0 = readdirSync(away).length, sD = await snapOf("d"), w = await A.client.call("history.snap", { h, name: sD.name, data: b64(sD.bytes) }), o7 = await A.tt.open(f2);
+  ok(w.error?.data?.reason === "damaged" && readdirSync(away).length === n0 && !o7.snaps.length && o7.parts.length === 2, "their folder a link now: nothing goes through it, and the versions are all there", w);
+  unlinkSync(sf); rmSync(away, { recursive: true });
+  ok((await idsOf(await A.tt.read(f2))).length === 4, "without its snapshots a history reads the same");
+  mkdirSync(sf); for (let i = 0; i < 1999; i++) writeFileSync(join(sf, `${i}.1.1.00000000000.${"0".repeat(32)}.snap.gz`), "");
+  const reads = async () => idsOf(await A.tt.read(f2)), were = await reads(), there = () => readdirSync(sf).filter((n) => n.endsWith(".snap.gz")), give = async (k) => (await A.client.call("history.snap", { h, name: k.name, data: b64(k.bytes) })).result?.kept;
+  const last2 = there().sort((a, b) => parseInt(a) - parseInt(b)).slice(-2), at2000 = (await give(sD)) && there().length, more = (await give(sC)) && there();
+  ok(at2000 === 2000 && more.length === 1002 && [...last2, sC.name].every((n) => more.includes(n)) && same(await reads(), were), "more than 2,000: a new one is taken, every second older one goes, never the two newest, and the history reads the same", [at2000, more?.length]);
+  rmSync(sf, { recursive: true }); mkdirSync(sf);
+  const was2 = LIMITS.snapsAll, names6 = Array.from({ length: 6 }, (_, i) => `${10 + i}.1.1.0000000000${i}.${"0".repeat(32)}.snap.gz`); LIMITS.snapsAll = 700;
+  for (const n of names6) writeFileSync(join(sf, n), Buffer.alloc(100));
+  const o8 = await A.tt.open(f2), sE = await snapOf("e".repeat(200), null, 20), took = await give(sE), left = there(); LIMITS.snapsAll = was2;
+  ok(sE.bytes.length <= 100 && took && left.length === 7, "as long together as they may be: all stay", [sE.bytes.length, left]);
+  LIMITS.snapsAll = 650; const sF = await snapOf("f".repeat(200), null, 21), took2 = await give(sF), left2 = there().sort(); LIMITS.snapsAll = was2;
+  ok(took2 && left2.includes(sF.name) && [names6[5], sE.name].every((n) => left2.includes(n)) && !left2.includes(names6[0]) && left2.length < 8 && same(await reads(), were), "…and longer: every second older one makes room, and the history reads the same", left2);
+  ok((await why(o8.get([names6[0], o8.parts[0].name]))) instanceof Changed && (await A.tt.open(f2)).snaps.every((x) => x.name !== names6[0]), "one that went after it was listed: said, and opened again it isn't there");
+  rmSync(sf, { recursive: true });
 }
 
 // ---- the folder changed by a program on this host
@@ -341,6 +384,24 @@ const plant = async (path) => { const { h } = (await A.client.call("history.read
   const Y = new Histories({ dir }), e = await why(Y.read(join(home, "r.md").slice(1)));
   ok(e instanceof HistoryError && e.reason === "newer" && JSON.parse(readFileSync(s, "utf8")).v === 2, "written by a newer host: refused, and left as it is", String(e));
 }
+// ---- a disk that is full in the middle of a rename, and names that change faster than they're written down
+{
+  const d4 = join(root, "h4"), who = { key: "k", name: "K" }, n = (p) => join(home, p).slice(1), sent = async (l) => (await addTo(new Map(), newId(), l)).write;
+  mkdirSync(d4); let X = new Histories({ dir: d4 }); const l = line("a"), more = line("b"), last = line("c");
+  put("fa.md", "a\n"); const { h } = await X.append(n("fa.md"), "text", await sent([l]), who);
+  const write = X.write; let full = true;
+  X.write = async function (folder, ...x) { if (full && folder.includes("/names/p/")) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); return write.call(this, folder, ...x); };
+  renameSync(join(home, "fa.md"), join(home, "fb.md")); X.moved(join(home, "fa.md"), join(home, "fb.md")); await X.idle();
+  const now = await X.read(n("fb.md")).catch(String);
+  X = new Histories({ dir: d4 });
+  const then = await X.read(n("fb.md")), r = await X.append(n("fb.md"), "text", await sent([more]), who);
+  ok(now?.h === h && then?.h === h && r.h === h && r.kept.length === 1, "a disk full in the middle of writing down a rename: one history, before and after a restart", [h, now, then, r.h]);
+  const Y = new Histories({ dir: d4 });
+  ok((await Y.read(n("fb.md"))).h === h && !JSON.parse(readFileSync(join(d4, "history", "state.json"), "utf8")).data.say, "…and it's written down once there is room");
+  renameSync(join(home, "fb.md"), join(home, "fc.md")); Y.moved(join(home, "fb.md"), join(home, "fc.md")); renameSync(join(home, "fc.md"), join(home, "fd.md")); Y.moved(join(home, "fc.md"), join(home, "fd.md"));
+  put("fd.md", "changed since\n"); await Y.idle();
+  ok((await Y.read(n("fd.md")))?.h === h && (await Y.append(n("fd.md"), "text", await sent([last]), who)).h === h, "renamed twice at once: its history goes along");
+}
 // ---- a disk that doesn't keep what it was given
 {
   const d3 = join(root, "h3"), X = new Histories({ dir: d3 }), l = line("lost"), sent = (await addTo(new Map(), newId(), [l])).write, write = X.write;
@@ -350,6 +411,10 @@ const plant = async (path) => { const { h } = (await A.client.call("history.read
   ok(!r.kept.length, "only what was read again from the disk is answered as there", r);
   X.write = write;
   ok((await X.append(name, "text", sent, { key: "k", name: "K" })).kept.join() === l.id, "…and it is taken the next time");
+  const { h } = await X.read(name), sn = await snapOf("lost");
+  X.write = async () => {};
+  ok((await X.snap(h, sn.name, sn.bytes)) === false, "a snapshot isn't said to be there either");
+  X.write = write;
   const away = join(root, "away2"); renameSync(join(d3, "history", "doc"), away); mkdirSync(join(root, "empty")); symlinkSync(join(root, "empty"), join(d3, "history", "doc"));
   put("s2.md", "s2\n");
   const e = await why(X.append(join(home, "s2.md").slice(1), "text", sent, { key: "k", name: "K" }));

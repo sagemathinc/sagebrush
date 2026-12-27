@@ -7,6 +7,7 @@
 // it was read back from there, never because sending it didn't fail.
 import type { PatchEnvelope as Env } from "patchflow";
 import type { Line, LogFiles, Read } from "./tt-logs.ts";
+import type { Listed, Opened } from "./tt-snap.ts";
 
 export type { Env };
 /** What a document is: which records its versions are made of (tt-history.ts's codec). */
@@ -15,7 +16,7 @@ export const KINDS: readonly Kind[] = ["notebook", "board", "text"];
 /** A file, by its path in its place: in My files as the drive has it ("a/b.md", no leading "/"), on a host as its location
  *  has it. `doc`: its identity in this browser, where it has one (My files'): the path is then the one it has when it's asked
  *  for, wherever it went meanwhile. */
-export type TtFile = { path: string; kind: Kind; doc?: string };
+export type TtFile = { path: string; kind: Kind; doc?: string; /** on a host: the file's id, as the host gave it with the file: its path only finds it */ h?: string };
 /** A version, as a line of a log. */
 export const versionLine = (e: Env): Line => ({ id: `e ${e.time}`, at: e });
 
@@ -26,8 +27,12 @@ export class NotNow extends Error {
   constructor(readonly why: "later" | "old" | "gone", message = "TimeTravel's versions can't be reached now") { super(message); this.name = "NotNow"; }
 }
 
-/** The file has another history now, which has none of this browser's versions of it: all of them are to go there. */
-export class Anew extends Error { constructor() { super("this file has another history now"); this.name = "Anew"; } }
+/** The file has another history now, which has none of this browser's versions of it: all of them are to go there.
+ *  `before`: another file is in its place since then; what was sent before, or made before, was the other's. */
+export class Anew extends Error { constructor(readonly before?: number) { super("this file has another history now"); this.name = "Anew"; } }
+
+/** The history has other files by now than those that were listed: it is opened again. */
+export class Changed extends Error { constructor() { super("this file's history has changed meanwhile"); this.name = "Changed"; } }
 
 /** What became of files, in the order it did. (A file changed is nobody's business here: its versions say it.) */
 export type Moved =
@@ -46,12 +51,18 @@ export interface TtPlace {
   /** All there is of this file's history: the files of its folder as they lie there, every browser's logs (tt-logs.ts).
    *  Null: it has none. An error (NotNow, or another) says that it isn't known, never null. */
   read(file: TtFile, o?: { signal?: AbortSignal }): Promise<LogFiles | null>;
+  /** …the same, without reading it: its files by name and size, its snapshots among them (tt-snap.ts), and those of them that
+   *  are asked for. A place without this is read whole. */
+  open?(file: TtFile, o?: { signal?: AbortSignal }): Promise<Opened | null>;
+  /** A snapshot of the file's history put beside it: of the one that was opened as `of`, whichever the file has by now; false:
+   *  there is no such history (any more). */
+  snap?(file: TtFile, name: string, bytes: Uint8Array, of: Opened): Promise<boolean>;
   /** These lines put into this browser's own log of the file's history, which is begun if it has none. The ids of those that
    *  were READ BACK from there since: only they may be let go of here. It may take a while (the drive's go along with the files'
    *  next push); lines asked for twice are there once. What isn't in the answer is asked for again some other time. `all`:
    *  these are all the versions this browser has of the file; where they aren't, and the file has another history now than
    *  the one the others went to, it says so (Anew), and all are asked for. */
-  add(file: TtFile, lines: Line[], o?: { all?: boolean }): Promise<Set<string>>;
+  add(file: TtFile, lines: Line[], o?: { all?: boolean; /** told the file's id, once lines are in its history */ is?: (h: string) => void }): Promise<Set<string>>;
   /** Of these files, those that have a history there, where that is cheaper to say than `read` for each. */
   which?(paths: string[]): Promise<string[]>;
   /** What became of files. Done once it is written down there, or kept here for when it can be. */
@@ -60,6 +71,12 @@ export interface TtPlace {
   watch?(f: (path: string | null) => void): () => void;
   /** Nothing of it is held here any more: signed out, the host unpaired, another account signed in. */
   close(): void;
+}
+
+/** What was read whole, as if it had been opened. */
+export function openedOf(files: LogFiles): Opened {
+  const parts: Listed[] = [...files].map(([name, b]) => ({ name, size: b.length, tag: "" }));
+  return { parts, snaps: [], get: async (names) => new Map(names.flatMap((n) => { const b = files.get(n); return b ? [[n, b] as const] : []; })) };
 }
 
 // ---- lines that say something of the history itself (the versions' are tt-history.ts's)

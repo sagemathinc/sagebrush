@@ -5,14 +5,18 @@
 //   kept a moment after its file was sent, goes in a commit of its own once it has waited a while, or at once before a
 //   sign-out (`now`).
 // - It counts as there once it was read back from the drive (`confirm`), and only then is it noted, or said (`add`).
-// - Whose history a file here has is known by the file's identity (tt-notes.ts FileNote), and by what the index says of its
-//   path. A path alone doesn't say it: the person may have made a new file at a deleted one's path.
+// - Which file a history is of is settled in the drive, for every browser: it is that of the file that was at a path from one
+//   commit to another (tt-names.ts life), and the push that takes a file away, or puts another in its place, says so in its
+//   own commit. This browser notes which of its documents is the drive's file at which path, as of the last sync
+//   (tt-notes.ts FileNote): so one renamed, deleted and put back, or moved aside is known whatever was said of its path since.
+//   How old a file is, or whether this browser ever sent a version of it, says nothing.
 import { CloudError, type CloudClient } from "./cloud-client.ts";
 import { MAX_INDEX_FILES, type Bytes, type Change, type Fetch, type Node, type Repo, type Snapshot } from "./cloud-core.ts";
 import { holding, volumeFetch } from "./cloud-volume.ts";
 import { addTo, bigName, docFolder, idsIn, newId, parseName, readLogs, sha256, unpack, type Line, type LogFiles } from "./tt-logs.ts";
-import { MOVES, Names, byHistory, give, isPath, numbered, placed, renameFolder, type Entry, type Move } from "./tt-names.ts";
-import { Anew, NotNow, kindLine, whoLine, type Kind, type Moved, type TtFile, type TtPlace } from "./tt-store.ts";
+import { snapFolder, type Listed, type Opened } from "./tt-snap.ts";
+import { MOVES, Names, end, give, isPath, numbered, placed, renameFolder, type Ended, type Entry, type Move } from "./tt-names.ts";
+import { Anew, Changed, NotNow, kindLine, whoLine, type Kind, type Moved, type TtFile, type TtPlace } from "./tt-store.ts";
 import type { FileNote, Notes, Rename } from "./tt-notes.ts";
 import type { Along } from "./tt-hidden.ts";
 
@@ -32,16 +36,23 @@ export const DRIVE = {
   room: 50,
   /** how much goes in one commit (packed), and is held in memory of the packs read */
   bytes: 8 << 20, held: 16 << 20,
+  /** what this browser's log there has already is looked for so far back from its end (packed bytes), and as far as was sent last:
+   *  the rest is noted to be there, and a line twice is no harm */
+  look: 256 << 10,
+  /** one asked for now whose file isn't in the drive yet is looked at again this long after, this many times */
+  soonMs: 1_500, soon: 12,
 };
-/** A file of the signed-in account's here: where, and when it was made. */
-export type Here = { path: string; created: number };
+/** A file of the signed-in account's here. */
+export type Here = { path: string };
 export type DriveOptions = {
   vid: string; client: CloudClient; device: string; notes: Notes;
   /** a repository of its own, with the histories in it (tt-hidden.ts whole) */
   open(): Promise<Repo>;
   /** the account's files here that go to the drive, by identity */
   files(): Promise<Map<string, Here>>;
-  /** the files and folders renamed here since the operation `after`, and the last one there is */
+  /** the last state of the drive this browser's files agreed with (cloud-volume.ts agreed) */
+  agreed(): { generation: number; files: Record<string, string> } | null;
+  /** the folders renamed here since the operation `after`, and the last one there is */
   renamed(after: number | null): Promise<{ last: number; l: Rename[] }>;
   /** whether the account is the one signed in here, the drive open; and whether this tab may send now */
   still(): boolean; sends(): boolean;
@@ -51,9 +62,13 @@ export type DriveOptions = {
   gather?(): Promise<unknown>;
 };
 /** The drive as it was at one commit. */
-type At = { repo: Repo; snap: Snapshot | null; fetch: Fetch; generation: number; dirs: Map<string, Promise<Node[]>> };
+type At = { repo: Repo; snap: Snapshot | null; fetch: Fetch; generation: number; dirs: Map<string, Promise<Node[]>>; said: Map<string, Promise<Line[]>> };
 type Item = { file: TtFile; lines: Map<string, Line>; all: boolean; left: Set<string>; done: { ids: string[]; ok(ids: Set<string>): void; no(e: unknown): void }[] };
-type Tried = { files: Map<string, { h: string; path: string; doc: string }>; said: { seq: number; folder: string; id: string }[] };
+/** What was tried last: by what waited for it, by the folders' renames, and by the documents that are files of other paths now
+ *  (`is`: once that path has this history; `seq`: once this rename is there). */
+type Tried = { files: Map<string, { h: string; path: string; doc: string; bytes: number }>; said: { seq: number; folder: string; id: string }[]; moved: Map<string, { note: FileNote; is?: string; seq?: number }> };
+type Mine = Entry | Move | Ended;
+const none = (): Tried => ({ files: new Map(), said: [], moved: new Map() });
 
 const above = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf("/")));
 const last = (p: string) => p.slice(p.lastIndexOf("/") + 1);
@@ -61,7 +76,7 @@ const last = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 export class TtDrive implements TtPlace {
   readonly id: string;
   private readonly queue = new Map<string, Item>();
-  private tried: Tried = { files: new Map(), said: [] };
+  private tried: Tried = none();
   private repo: Promise<Repo> | null = null;
   private readonly fetch: Fetch;
   private readonly forget: () => void;
@@ -69,15 +84,22 @@ export class TtDrive implements TtPlace {
   private readonly bytes = new Map<string, Bytes>();
   private readonly ids = new Map<string, Map<string, string[]>>();
   private readonly bigs = new Set<string>();
+  /** snapshots to be put into the drive, by name, and of which history */
+  private readonly snaps = new Map<string, { h: string; bytes: Bytes }>();
+  /** which history was opened */
+  private readonly of = new WeakMap<Opened, string>();
   private readonly kept = new Map<string, Bytes>();
   private turns: Promise<unknown> = Promise.resolve();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly subs = new Set<(p: string | null) => void>();
   private closed = false;
   private log: string | null = null;
-  /** histories went along with a push of files that hasn't ended well yet; how long the next push of its own waits after one
-   *  that failed */
-  private risked = false;
+  /** histories went along with a push of files that hasn't ended well yet (1: all that waited, 2: the least); how long the next
+   *  push of its own waits after one that failed */
+  private risked = 0;
+  /** documents here that a sync wrote the drive's file into since the notes were last brought up to date, and at which path:
+   *  each is that file as the commit that is being synced has it, whatever its note says */
+  private readonly fresh = new Map<string, string>();
   private waits = DRIVE.aloneMs;
   constructor(private readonly o: DriveOptions) {
     this.id = `drive:${o.vid}`;
@@ -109,6 +131,36 @@ export class TtDrive implements TtPlace {
       return got && got.size ? got : null;
     });
   }
+  async open(file: TtFile): Promise<Opened | null> {
+    const l = await this.turn(async () => {
+      const at = await this.head(), h = await this.historyOf(at, file), parts = h ? await this.listed(at, docFolder(h)) : [], snaps = h && parts.length ? await this.listed(at, snapFolder(h)) : [];
+      this.check();
+      return h && parts.length ? { h, parts, snaps } : null;
+    });
+    if (!l) return null;
+    const { h, parts, snaps } = l, tags = new Map([...parts.map((f) => [f.name, { ...f, folder: docFolder(h) }] as const), ...snaps.map((f) => [f.name, { ...f, folder: snapFolder(h) }] as const)]);
+    const opened: Opened = { parts, snaps, get: (names) => this.turn(async () => {
+      const at = await this.head(), out: LogFiles = new Map();
+      for (const name of names) {
+        const f = tags.get(name), n = f && (await this.ls(at, f.folder)).find((x) => x.name === name);
+        if (!f || !n || tagOf(n) !== f.tag) throw new Changed();
+        out.set(name, await this.bytesOf(at, f.folder, n));
+      }
+      this.check();
+      return out;
+    }) };
+    this.of.set(opened, h);
+    return opened;
+  }
+  private async listed(at: At, folder: string): Promise<Listed[]> { return (await this.ls(at, folder)).filter((n) => n.type === "file").map((n) => ({ name: n.name, size: n.size ?? 0, tag: tagOf(n) })); }
+  /** (it goes with the next push, or by itself after a while: nothing waits for it) */
+  async snap(_file: TtFile, name: string, bytes: Bytes, of: Opened): Promise<boolean> {
+    const h = this.of.get(of);
+    if (!h || this.closed) return false;
+    this.snaps.set(name, { h, bytes });
+    this.later("alone", DRIVE.aloneMs, () => this.alone());
+    return true;
+  }
   /** The history this file has there; null: none. */
   idOf(file: TtFile): Promise<string | null> { return this.turn(async () => { const h = await this.historyOf(await this.head(), file); this.check(); return h; }); }
   /** What is in a history, by its name. */
@@ -128,6 +180,7 @@ export class TtDrive implements TtPlace {
     this.timers.clear();
     for (const x of this.queue.values()) for (const d of x.done) d.no(new NotNow("later"));
     this.queue.clear();
+    this.snaps.clear();
     this.lock();
   }
   private check() { if (this.closed || !this.o.still()) throw new NotNow("gone"); }
@@ -144,28 +197,56 @@ export class TtDrive implements TtPlace {
 
   // ---- what is told to it by the sync
   /** A sync ended: what it took along is read back. `moved`: the drive has something new, another browser's perhaps. */
-  synced(moved: boolean) {
-    this.risked = false;
+  async synced(moved: boolean): Promise<void> {
+    this.risked = 0;
+    const waits = await this.turn(() => this.agree());
     if (moved) for (const f of [...this.subs]) f(null);
-    if (this.tried.files.size || this.tried.said.length) this.later("read", DRIVE.readMs, () => this.turn(async () => this.confirm(await this.head())));
+    const { files, said, moved: docs } = this.tried;
+    if (files.size || said.length || docs.size) this.later("read", DRIVE.readMs, () => this.turn(async () => this.confirm(await this.head())));
+    if (this.queue.size || this.snaps.size) this.later("alone", DRIVE.aloneMs, () => this.alone());
+    if (waits) this.later("moved", DRIVE.aloneMs, async () => { if (await this.turn(() => this.agree())) await this.alone(); });
   }
   /** Goes along with a push of files by the sync's `repo` (tt-hidden.ts): the changes of the histories' folder. */
   along(repo: Repo): Along {
-    return async (snap, _changes, fetch, { generation, time_ms }) => {
+    return async (snap, changes, fetch, { generation, time_ms }) => {
       if (this.closed || generation === undefined || !this.o.still()) return [];
+      const at = (): At => ({ repo, snap, fetch, generation: generation - 1, dirs: new Map(), said: new Map() }), soon = <T>(p: Promise<T>, ms: number) => Promise.race([p.catch((e) => { if (!(e instanceof NotNow)) console.warn("history:", e); return null; }), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
       // (the last push with some of them came to nothing, the account's room being used up, say: the files go without them)
-      if (this.risked) { this.risked = false; return []; }
-      // (the versions just made too, if they're soon at hand)
-      await Promise.race([this.o.gather?.(), new Promise((r) => setTimeout(r, DRIVE.gatherMs))]);
-      const plan = this.turn(() => this.plan({ repo, snap, fetch, generation: generation - 1, dirs: new Map() }, time_ms));
-      const more = await Promise.race([plan, new Promise<Change[]>((r) => setTimeout(() => r([]), DRIVE.alongMs))]);
-      this.risked = more.length > 0;
-      return more;
+      const without = this.risked;
+      this.risked = 0;
+      if (without > 1) return [];
+      if (!without) {
+        // (the versions just made too, if they're soon at hand)
+        await soon(this.o.gather?.() ?? Promise.resolve(), DRIVE.gatherMs);
+        const more = await soon(this.turn(() => this.plan(at(), time_ms, changes)), DRIVE.alongMs);
+        if (more) { this.risked = more.length ? 1 : 0; return more; }
+      }
+      const least = (await soon(this.least(at(), time_ms, changes), DRIVE.gatherMs)) ?? [];
+      this.risked = least.length ? 2 : 0;
+      return least;
     };
+  }
+  /** What must be said in the files' own commit, whatever else can't: that files went, or others came in their place. It needs
+   *  nothing of the index read. */
+  private async least(at: At, time: number, push: readonly Change[]): Promise<Change[]> {
+    const files = await this.o.files(), known = await this.known(), docs = new Map([...files].map(([d, f]) => [f.path, d])), others = rivals(known, files), gone: string[] = [];
+    for (const { path, bytes } of push) {
+      if (!isPath(path)) continue;
+      const d = docs.get(path);
+      if (!bytes || (d && !known.has(d) && others.has(path))) gone.push(path);
+    }
+    if (!gone.length) return [];
+    const log = newId(), out: Change[] = [];
+    for (const [name, bytes] of (await addTo(new Map(), log, (await placed({ ...end([], log, gone, time), at: at.generation + 1, k: 0 })).map((x) => x.line))).write) out.push({ path: `${MOVES}/${name}`, bytes, mtime_ms: time });
+    return out;
   }
   /** What waits sent now, by itself, and read back. `any`: also by a tab that isn't the one that sends (each commit is made on
    *  the one it read, or not at all): what came from another volume is in this tab only. */
-  now(any = false): Promise<void> { return this.alone(any); }
+  async now(any = false, tries = DRIVE.soon): Promise<void> {
+    await this.alone(any);
+    // (a file made a moment ago isn't in the drive yet, and its versions come after it)
+    if (any && this.queue.size && tries > 0) this.later("soon", DRIVE.soonMs, () => this.now(any, tries - 1));
+  }
   /** …if so much of it waits that it's a push's worth, or `all`. */
   async some(all = false): Promise<void> {
     let n = 0;
@@ -208,7 +289,7 @@ export class TtDrive implements TtPlace {
     await repo.loadIndex(h.index, this.fetch);
     const snap = h.snapshot ? await repo.snapshot(h.snapshot, this.fetch) : null;
     this.check();
-    return { repo, snap, fetch: this.fetch, generation: h.generation, dirs: new Map(), index: h.index.length };
+    return { repo, snap, fetch: this.fetch, generation: h.generation, dirs: new Map(), said: new Map(), index: h.index.length };
   }
   /** What is in a folder of the drive: nothing only when the folders above it, read, don't have it. */
   private ls(at: At, dir: string): Promise<Node[]> {
@@ -218,6 +299,12 @@ export class TtDrive implements TtPlace {
       return at.repo.list(at.snap, dir, at.fetch);
     })()));
     return l;
+  }
+  private async has(at: At, path: string): Promise<boolean> { return (await this.ls(at, above(path))).some((n) => n.type !== "dir" && n.name === last(path)); }
+  /** The files of a folder, and of those in it. */
+  private async under(at: At, dir: string): Promise<string[]> {
+    const l = (await this.ls(at, dir)).map(async (n) => (n.type === "dir" ? this.under(at, `${dir}/${n.name}`) : [`${dir}/${n.name}`]));
+    return (await Promise.all(l)).flat();
   }
   private async bytesOf(at: At, folder: string, n: Node): Promise<Bytes> {
     const p = `${folder}/${n.name}`, k = `${p} ${n.size} ${n.mtime_ms}`;
@@ -232,6 +319,11 @@ export class TtDrive implements TtPlace {
     }
     return b;
   }
+  /** The files of one folder of logs, each to be got as it's needed; `log`: only that log's, and the long texts. */
+  private async files(at: At, folder: string, log: string) {
+    const l = (await this.ls(at, folder)).filter((n) => { const x = parseName(n.name); return n.type === "file" && x && ("big" in x || x.log === log); });
+    return { list: l.map((n) => ({ name: n.name, size: n.size ?? 0 })), get: (name: string) => this.bytesOf(at, folder, l.find((n) => n.name === name)!) };
+  }
   /** The files of one folder of logs; `log`: only that log's. */
   private async folder(at: At, folder: string, log?: string): Promise<LogFiles> {
     const out: LogFiles = new Map();
@@ -241,23 +333,32 @@ export class TtDrive implements TtPlace {
     }
     return out;
   }
-  private names(at: At, mine: readonly (Entry | Move)[] = []): Names {
-    return new Names(async (folder) => {
-      const r = await readLogs(await this.folder(at, folder));
-      if (r.damaged.length || r.unread.length) throw new Error("the index of histories can't be read whole");
-      return r.lines.values();
+  private names(at: At, mine: readonly Mine[] = []): Names {
+    return new Names((folder) => {
+      let l = at.said.get(folder);
+      if (!l) at.said.set(folder, (l = (async () => {
+        const r = await readLogs(await this.folder(at, folder));
+        if (r.damaged.length || r.unread.length) throw new Error("the index of histories can't be read whole");
+        return [...r.lines.values()];
+      })()));
+      return l;
     }, at.generation, mine);
   }
-  /** The lines of this browser's own log there, by id, each with the long texts it has: only what can be read. */
-  private async own(at: At, folder: string, log: string): Promise<Set<string>> {
-    const out = new Set<string>();
-    for (const n of await this.ls(at, folder)) {
-      const x = parseName(n.name);
-      if (!x || !("log" in x) || x.log !== log) continue;
+  /** The parts of this browser's own log there, the last first. */
+  private async parts(at: At, folder: string, log: string): Promise<Node[]> {
+    return (await this.ls(at, folder)).flatMap((n) => { const x = parseName(n.name); return n.type === "file" && x && "log" in x && x.log === log ? [{ n, k: x.k }] : []; }).sort((a, b) => b.k - a.k).map((x) => x.n);
+  }
+  /** Which of these lines this browser's own log there has, each with the long texts it has: only what can be read. Looked for
+   *  from its end, `look` bytes far. */
+  private async own(at: At, folder: string, log: string, want: Iterable<string>, look = Infinity): Promise<Set<string>> {
+    const out = new Set<string>(), left = new Set(want);
+    for (const n of await this.parts(at, folder, log)) {
+      if (!left.size || look <= 0) break;
+      look -= n.size ?? 0;
       const k = `${folder}/${n.name} ${n.size} ${n.mtime_ms}`;
       let ids = this.ids.get(k);
       if (!ids) this.ids.set(k, (ids = (await idsIn(await this.bytesOf(at, folder, n))).ids));
-      for (const [id, bigs] of ids) if (await this.allOf(at, folder, bigs)) out.add(id);
+      for (const [id, bigs] of ids) if (left.has(id) && (await this.allOf(at, folder, bigs))) { out.add(id); left.delete(id); }
     }
     return out;
   }
@@ -274,20 +375,54 @@ export class TtDrive implements TtPlace {
   }
 
   // ---- which history a file has
-  private note(doc: string) { return this.o.notes.get<FileNote>("file", this.id, doc); }
-  /** To read it: the one the file had here, wherever it is now; else the one the drive has for its path. */
-  private async historyOf(at: At, file: TtFile): Promise<string | null> {
-    const here = file.doc ? (await this.o.files()).get(file.doc) : { path: file.path, created: 0 }, n = file.doc ? await this.note(file.doc) : undefined;
-    if (!here) return null;
-    const h = isPath(here.path) ? await this.names(at).at(here.path) : undefined;
-    if (h && (!n || n.h === h || n.pulled || n.path === here.path) && (n || here.created <= (await this.began()))) return h;
-    return n?.h ?? null;
+  /** The commit all the notes here are of that name none. */
+  private async noted(at: number): Promise<number> { return (await this.o.notes.get<number>("place", this.id, "at")) ?? at; }
+  /** Which of the drive's files each document here is, or was. */
+  private async known(): Promise<Map<string, FileNote>> {
+    const l = await this.o.notes.all<FileNote>("file", this.id);
+    for (const [doc, n] of l) if (n.at !== undefined && this.fresh.get(doc) === n.path) l.set(doc, { ...(n.h ? { h: n.h } : {}), path: n.path });
+    return l;
   }
-  /** Since when this browser notes which history its files have: a file from before has the one its path has. */
-  async began(): Promise<number> {
-    let t = await this.o.notes.get<number>("place", this.id, "began");
-    if (t === undefined) await this.o.notes.put("place", this.id, "began", (t = Date.now()));
-    return t;
+  /** To read it: that of the drive's file this document is, or was. */
+  private async historyOf(at: At, file: TtFile): Promise<string | null> {
+    const names = this.names(at);
+    if (!file.doc) return isPath(file.path) ? (await names.at(file.path)) ?? null : null;
+    const files = await this.o.files(), path = files.get(file.doc)?.path;
+    if (path === undefined || !isPath(path)) return null;
+    const known = await this.known(), n = known.get(file.doc), since = await this.noted(at.generation), agreed = this.o.agreed();
+    if (n && (n.at !== undefined || n.path !== path)) return (n.path === path && agreed && Object.hasOwn(agreed.files, path) ? await names.at(path) : undefined) ?? (await names.life(n.path, n.at ?? (this.fresh.get(file.doc) === n.path ? at.generation : since), n)).h ?? null;
+    if (!agreed || !Object.hasOwn(agreed.files, path)) return null;
+    // (not the file that was at this path, which this one takes the place of: a history of its own, once there is one)
+    if (!n) for (const [, x] of rivals(known, files).get(path) ?? []) { const l = await names.life(path, x.at ?? since, x); if (l.h && !l.over) return null; }
+    return (await names.life(path, agreed.generation)).h ?? null;
+  }
+  /** A sync wrote the drive's file at `path` here, into this document; `made`: a new one. */
+  async pulled(path: string, doc: string, made: boolean) {
+    this.fresh.set(doc, path);
+    if (made) await this.o.notes.put("file", this.id, doc, { path });
+  }
+  /** The notes as of what this browser's files and the drive last agreed on. Whether there is something to be said in the
+   *  drive that wasn't yet. */
+  private async agree(): Promise<boolean> {
+    const { notes } = this.o, agreed = this.o.agreed();
+    if (!agreed) return false;
+    const files = await this.o.files(), known = await notes.all<FileNote>("file", this.id), since = await this.noted(agreed.generation), put = new Map<string, FileNote>(), left = new Set<string>();
+    for (const [doc, n] of known) {
+      if (n.at === undefined && (files.get(doc)?.path !== n.path || !Object.hasOwn(agreed.files, n.path))) put.set(doc, { ...n, at: this.fresh.get(doc) === n.path ? agreed.generation : since });
+      else if (n.at !== undefined && this.fresh.get(doc) === n.path && Object.hasOwn(agreed.files, n.path)) { put.set(doc, { ...(n.h ? { h: n.h } : {}), path: n.path }); continue; }
+      if (n.at !== undefined || put.has(doc)) left.add(n.path);
+    }
+    let waits = (await notes.all("rename", this.id)).size > 0;
+    for (const [doc, { path }] of files) {
+      if (!Object.hasOwn(agreed.files, path) || !isPath(path)) continue;
+      const n = put.get(doc) ?? known.get(doc);
+      // (where another document was: whose history that is has to be said first)
+      if (!n && !left.has(path)) put.set(doc, { path }); else if (!n || n.at !== undefined) waits = true;
+    }
+    if (put.size) await notes.putAll("file", this.id, put);
+    if (since !== agreed.generation || (await notes.get("place", this.id, "at")) === undefined) await notes.put("place", this.id, "at", agreed.generation);
+    this.fresh.clear();
+    return waits;
   }
   private async mine(): Promise<string> {
     if (this.log) return this.log;
@@ -295,41 +430,29 @@ export class TtDrive implements TtPlace {
     if (!kept) await this.o.notes.put("place", this.id, "log", (this.log = newId()));
     return (this.log ??= kept!);
   }
-  /** A file made here by a sync, from the drive's: its history is the drive's for its path. */
-  async pulled(doc: string, path: string) { await this.o.notes.put("file", this.id, doc, { path, pulled: true }); }
-  /** To write to it: the same, but a file has one of its own from its first version on, begun or said anew in `mine`. */
-  private async toWrite(at: At, doc: string, here: Here, files: Map<string, Here>, mine: (Entry | Move)[], log: string): Promise<string> {
-    const names = this.names(at, mine), n = await this.note(doc), said = await names.at(here.path);
-    const say = async (h: string, from?: string) => { mine.push(await give(names, mine, log, h, here.path, from)); return h; };
-    if (n?.h && n.path !== here.path) {
-      if (said === n.h) return said;
-      // (it went from there, and nothing of the drive's is there now: moved. Else the drive's file kept the name and the
-      //  history, and this one, moved aside, begins its own)
-      const other = [...files].find(([d, f]) => d !== doc && f.path === n.path);
-      if (!other || !(await this.note(other[0]))?.pulled) return say(n.h);
-      return say(newId(), n.h);
-    }
-    if (said && (n || here.created <= (await this.began()))) return said;
-    // (none yet; or another file's of before, that this new one has the name of; or its own went elsewhere with a rename in
-    //  another browser)
-    return say(newId(), said ? undefined : n?.h);
-  }
 
   // ---- writing
   /** What was tried last, as the drive has it now: what is there is said to those who wait for it, and noted. */
   private async confirm(at: At): Promise<void> {
-    const { notes } = this.o, log = await this.mine(), { files, said } = this.tried;
+    const { notes } = this.o, log = await this.mine(), { files, said, moved } = this.tried, names = this.names(at);
     for (const s of [...said]) {
-      if (!(await this.own(at, s.folder, log)).has(s.id)) continue;
+      if (!(await this.own(at, s.folder, log, [s.id])).has(s.id)) continue;
       await notes.drop("rename", this.id, String(s.seq));
       said.splice(said.indexOf(s), 1);
     }
-    for (const [key, { h, path, doc }] of [...files]) {
-      const there = await this.own(at, docFolder(h), log), item = this.queue.get(key);
+    const now = new Map<string, FileNote>();
+    for (const [doc, { note, is, seq }] of [...moved]) {
+      if (!(await this.has(at, note.path)) || (is !== undefined && (await names.at(note.path)) !== is) || said.some((x) => x.seq === seq)) continue;
+      now.set(doc, note);
+      moved.delete(doc);
+    }
+    this.check();
+    if (now.size) await notes.putAll("file", this.id, now);
+    for (const [key, { h, path, doc, bytes }] of [...files]) {
+      const item = this.queue.get(key), there = await this.own(at, docFolder(h), log, item?.left ?? [], Math.max(DRIVE.look, 2 * bytes));
       this.check();
-      if (!there.size || (await this.names(at).at(path)) !== h) continue;
-      const was = await this.note(doc);
-      await notes.put("file", this.id, doc, { h, path, ...(was?.pulled && was.path === path ? { pulled: true as const } : {}) });
+      if (!(await this.parts(at, docFolder(h), log)).length || (await names.at(path)) !== h) continue;
+      await notes.put("file", this.id, doc, { h, path });
       files.delete(key);
       if (!item) continue;
       for (const id of [...item.left]) if (there.has(id)) { item.left.delete(id); item.lines.delete(id); }
@@ -337,67 +460,148 @@ export class TtDrive implements TtPlace {
       if (!item.left.size) this.queue.delete(key);
     }
   }
-  /** The changes that put what waits into the drive as it is at `at`, in the commit after it. */
-  private async plan(at: At, time: number): Promise<Change[]> {
+  /** The changes that put what waits into the drive as it is at `at`, in the commit after it. `push`: the files' that go in
+   *  that commit too. */
+  private async plan(at: At, time: number, push?: readonly Change[]): Promise<Change[]> {
     const { notes, device } = this.o, log = await this.mine();
     await this.renames();
     await this.confirm(at);
-    const files = await this.o.files(), mine: (Entry | Move)[] = [], out: Change[] = [], tried: Tried = { files: new Map(), said: [] }, seqs = new Map<Entry | Move, number>();
+    const files = await this.o.files(), known = await this.known(), since = await this.noted(at.generation), agreed = this.o.agreed(), docs = new Map([...files].map(([d, f]) => [f.path, d]));
+    const comes = new Set<string>(), goes = new Set<string>();
+    for (const c of push ?? []) if (isPath(c.path)) (c.bytes ? comes : goes).add(c.path);
+    /** whether the drive has a file at this path once this commit is made */
+    const after = async (path: string) => comes.has(path) || (!goes.has(path) && (await this.has(at, path)));
+    /** …and it is the one that is here */
+    const landed = async (path: string) => (push || !!(agreed && Object.hasOwn(agreed.files, path))) && (await after(path));
+    const g = (doc: string, n: FileNote) => n.at ?? (this.fresh.get(doc) === n.path ? at.generation : since);
+    const mine: Mine[] = [], out: Change[] = [], tried = none(), seqs = new Map<Mine, number>(), others = rivals(known, files);
+    let made = this.names(at, mine), of = 0;
+    const names = () => (mine.length === of ? made : ((of = mine.length), (made = this.names(at, [...mine]))));
+    /** the history the document had, as the drive's file it was */
+    const its = async (doc: string, n: FileNote) => (await names().life(n.path, g(doc, n), n)).h;
     const write = async (folder: string, lines: Line[]) => {
-      const p = await addTo(await this.folder(at, folder, log), log, lines);
+      const p = await addTo(await this.files(at, folder, log), log, lines);
       let n = 0;
       for (const [name, bytes] of p.write) { out.push({ path: `${folder}/${name}`, bytes, mtime_ms: time }); n += bytes.length; }
       for (const name of p.remove) out.push({ path: `${folder}/${name}`, bytes: null, mtime_ms: time });
       return n;
     };
+
+    // ---- the folders renamed: one line for all that was in one, if nothing here is in it any more
+    const cur = new Map([...known].map(([d, n]) => [d, { path: n.path, seq: undefined as number | undefined }])), moves: string[] = [];
     for (const r of [...(await notes.all<Rename>("rename", this.id)).values()].sort((a, b) => a.seq - b.seq)) {
-      const is = await this.renamed(at, r, files, mine, log);
-      if (is) { mine.push(is); seqs.set(is, r.seq); } else await notes.drop("rename", this.id, String(r.seq));
+      const inside = [...files].filter(([d, f]) => { const c = cur.get(d); return c && c.path !== f.path && c.path.startsWith(r.path + "/"); });
+      const now = await Promise.all(inside.map(([, f]) => landed(f.path)));
+      if (inside.length && isPath(r.path) && isPath(r.to)) {
+        if (!now.some(Boolean)) break; // (not in the drive yet)
+        const there = [...(await readLogs(await this.folder(at, MOVES, log))).lines.values()].some((l) => (l.at as { seq?: number }).seq === r.seq);
+        if (there || !(await this.under(at, r.path)).some((p) => docs.has(p))) {
+          if (!there) { const m = { ...renameFolder(mine, log, r.path, r.to), seq: r.seq } as Move; mine.push(m); seqs.set(m, r.seq); moves.push(r.path + "/"); }
+          for (const [d] of inside) { const c = cur.get(d)!; c.path = r.to + c.path.slice(r.path.length); c.seq = r.seq; }
+          if (!there) continue;
+        }
+      }
+      await notes.drop("rename", this.id, String(r.seq));
     }
+
+    // ---- other files at the paths of some that are gone
+    const over: string[] = [], stay = new Set<string>();
+    for (const path of new Set([...comes, ...[...files].filter(([d]) => !known.has(d)).map(([, f]) => f.path)])) {
+      const d = docs.get(path), n = d === undefined ? undefined : known.get(d), c = d === undefined ? undefined : cur.get(d);
+      if (c?.path === path && c.seq !== undefined) continue; // (moved with its folder)
+      // (one of ours was here, and its history still is)
+      let other = false;
+      if (!n) for (const [e, x] of others.get(path) ?? []) { const l = await names().life(path, g(e, x), x); if (l.h && !l.over) other = true; }
+      // (as long as the drive has that one: this one's versions wait for the push of files that puts it there)
+      if (other && !(push ? comes.has(path) : others.get(path)!.every(([, x]) => x.at !== undefined) && (await landed(path)))) { stay.add(path); continue; }
+      if (other) { over.push(path); continue; }
+      if (comes.has(path) && !(await this.has(at, path))) { const h = await names().at(path); if (h && (!n || (await its(d!, n)) !== h)) over.push(path); }
+      else if (d && !n && !push && (await landed(path))) tried.moved.set(d, { note: { path } });
+    }
+    if (over.length) mine.push(end(mine, log, over, time));
+
+    // ---- the documents that are files of other paths now, or are the drive's again
+    const from = new Map<string, string>();
+    for (const [doc, n] of known) {
+      const path = files.get(doc)?.path, again = path === n.path && comes.has(path) && !(await this.has(at, path));
+      if (path === undefined || !isPath(path) || !(n.at !== undefined || n.path !== path || again) || !(await landed(path))) continue;
+      const c = cur.get(doc)!, all = names();
+      if (c.path === path && c.seq !== undefined && !(await all.life(n.path, g(doc, n))).over) { tried.moved.set(doc, { note: { ...(n.h ? { h: n.h } : {}), path }, seq: c.seq }); continue; }
+      const h = await its(doc, n), is = await all.at(path), e = h === undefined ? undefined : await all.entry(h);
+      // (it had none; or the path has one, its own or that of the file it was changed to since)
+      if (!h || is || !e || !("path" in e)) { tried.moved.set(doc, { note: { ...(h && is === h ? { h } : n.h ? { h: n.h } : {}), path }, ...(is ? { is } : {}) }); continue; }
+      // (the drive's file kept the name and the history, and this one was moved aside: it begins its own with its next version)
+      const there = docs.get(e.path);
+      if (!e.gone && e.path !== path && (there === undefined ? e.path !== n.path : known.get(there)?.path === e.path) && (await after(e.path))) { from.set(doc, h); tried.moved.set(doc, { note: { h, path } }); continue; }
+      mine.push(await give(all, mine, log, h, path));
+      tried.moved.set(doc, { note: { h, path }, is: h });
+    }
+
+    // ---- those that go
+    const gone: string[] = [];
+    for (const path of goes) if (!moves.some((m) => path.startsWith(m)) && (await names().at(path))) gone.push(path);
+    if (gone.length) mine.push(end(mine, log, gone, time));
+
+    // ---- the versions
     let size = 0;
     for (const [key, item] of [...this.queue]) {
       if (size > DRIVE.bytes) break;
-      const doc = key.startsWith("path:") ? [...files].find(([, f]) => f.path === item.file.path)?.[0] : key, here = doc ? files.get(doc) : undefined;
+      const doc = key.startsWith("path:") ? docs.get(item.file.path) : key, path = doc && files.get(doc)?.path;
       // (not there (yet), another account's, in Trash: it waits)
-      if (!doc || !here || !isPath(here.path)) continue;
-      const was = (await this.note(doc))?.h, h = await this.toWrite(at, doc, here, files, mine, log);
-      if (was !== h && !item.all && was) {
+      if (!doc || !path || !isPath(path) || stay.has(path) || !(await landed(path))) continue;
+      // (the file here is one from before what the drive has there now, till the next sync)
+      const later = !push && agreed ? (await names().life(path, agreed.generation)).over : undefined;
+      if (later && later.by !== log) continue;
+      const was = known.get(doc)?.h ?? from.get(doc);
+      let h = await names().at(path);
+      if (was && h !== was && !from.has(doc)) {
+        const e = h ? await names().entry(h) : undefined, over = await names().endedAt(path);
+        // (a copy's history has all this browser has of it; another file that took this one's place, none of what was before)
+        if (over && !(e && "path" in e && e.from === was)) {
+          await notes.put("file", this.id, doc, { path });
+          tried.moved.delete(doc);
+          this.queue.delete(key);
+          for (const d of item.done) d.no(new Anew(over.ms));
+          continue;
+        }
+      }
+      if (h !== was && !item.all && was) {
         this.queue.delete(key);
         for (const d of item.done) d.no(new Anew());
         continue;
       }
-      const folder = docFolder(h), there = await this.own(at, folder, log), lines = [...item.lines.values()].filter((l) => !there.has(l.id));
-      tried.files.set(key, { h, path: here.path, doc });
-      if (lines.length) size += await write(folder, there.size ? lines : [whoLine({ log, name: device }), kindLine(item.file.kind as Kind), ...lines]);
+      if (!h) mine.push(await give(names(), mine, log, (h = newId()), path, from.get(doc)));
+      const folder = docFolder(h), begun = (await this.parts(at, folder, log)).length > 0, there = await this.own(at, folder, log, item.lines.keys(), item.all ? Infinity : DRIVE.look), lines = [...item.lines.values()].filter((l) => !there.has(l.id));
+      const bytes = lines.length ? await write(folder, begun ? lines : [whoLine({ log, name: device }), kindLine(item.file.kind as Kind), ...lines]) : 0;
+      tried.files.set(key, { h, path, doc, bytes });
+      size += bytes;
     }
     const by = new Map<string, Line[]>();
     for (const [i, x] of numbered(mine, at.generation + 1, log).entries()) {
-      for (const { folder, line } of await placed(x)) by.set(folder, [...(by.get(folder) ?? []), line]);
-      const seq = seqs.get(mine[i]);
-      if (seq !== undefined) tried.said.push({ seq, folder: "move" in x ? MOVES : byHistory((x as Entry).h), id: (await placed(x))[0].line.id });
+      const l = await placed(x), seq = seqs.get(mine[i]);
+      for (const { folder, line } of l) by.set(folder, [...(by.get(folder) ?? []), line]);
+      if (seq !== undefined) tried.said.push({ seq, folder: l[0].folder, id: l[0].line.id });
     }
     for (const [folder, lines] of by) await write(folder, lines);
+    // ---- the snapshots, once their history is there; one that is there has gone
+    for (const [name, x] of [...this.snaps]) {
+      const path = `${snapFolder(x.h)}/${name}`;
+      if (!(await this.ls(at, docFolder(x.h))).length || (await this.has(at, path))) this.snaps.delete(name); else out.push({ path, bytes: x.bytes, mtime_ms: time });
+    }
     this.tried = tried;
     return out;
   }
-  /** The renames since they were last looked for, noted. */
+  /** The folders renamed since they were last looked for, noted. */
   private async renames() {
     const { notes } = this.o, after = await notes.get<number>("place", this.id, "ops"), { last, l } = await this.o.renamed(after ?? null);
     if (after !== undefined) for (const r of l) await notes.put("rename", this.id, String(r.seq), r);
     if (last !== after) await notes.put("place", this.id, "ops", last);
   }
-  /** What the index is to say of a rename; null: nothing (there already, or not a move of the drive's file). */
-  private async renamed(at: At, r: Rename, files: Map<string, Here>, mine: readonly (Entry | Move)[], log: string): Promise<Entry | Move | null> {
-    if (!isPath(r.path) || !isPath(r.to)) return null;
-    // (each with its number here, so that one that is there already isn't said again)
-    if (r.folder) {
-      const there = [...(await readLogs(await this.folder(at, MOVES, log))).lines.values()].some((l) => (l.at as { seq?: number }).seq === r.seq);
-      return there ? null : { ...renameFolder(mine, log, r.path, r.to), seq: r.seq } as Move;
-    }
-    // (moved aside by a sync, for the drive's own file of that name)
-    const now = [...files].find(([, f]) => f.path === r.path);
-    if (now && (await this.note(now[0]))?.pulled) return null;
-    const names = this.names(at, mine), h = await names.at(r.path);
-    return h && (await names.at(r.to)) !== h ? give(names, mine, log, h, r.to) : null;
-  }
+}
+const tagOf = (n: Node) => `${n.size}-${n.mtime_ms}`;
+/** The documents noted as the drive's file at a path that aren't there (any more), by that path, with their notes. */
+function rivals(known: Map<string, FileNote>, files: Map<string, Here>): Map<string, [doc: string, n: FileNote][]> {
+  const out = new Map<string, [string, FileNote][]>();
+  for (const [d, n] of known) if (files.get(d)?.path !== n.path) out.set(n.path, [...(out.get(n.path) ?? []), [d, n]]);
+  return out;
 }

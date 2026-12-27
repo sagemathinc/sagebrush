@@ -463,10 +463,9 @@ export const openBlobDb = ({ onVersionChange } = {}) => open("sagebrush-blobs", 
 /** @param {{ onVersionChange?: () => void }} [opts] */
 export const openShareSentDb = ({ onVersionChange } = {}) => open("sagebrush-share-sent", { records: { keyPath: "key" } }, onVersionChange);
 
-/** The histories kept under `from`, and under what is in it if it's a folder, go on under `to` (IdbPatchStore's renameTo),
- * but for those in `open`: a page has them open, and sees to them itself.
- * @param {IDBDatabase} db @param {string} from @param {string} to @param {Set<string>} open */
-export async function renameHistories(db, from, to, open) {
+/** The histories kept under `from`, and under what is in it if it's a folder, by their names.
+ * @param {IDBDatabase} db @param {string} from */
+export async function historiesUnder(db, from) {
   /** @type {string[]} */ const ids = [];
   await new Promise((ok, no) => {
     const r = db.transaction("history", "readonly").objectStore("history").openKeyCursor(IDBKeyRange.bound([from, ""], [from + "/\uffff", "\uffff"]));
@@ -474,12 +473,17 @@ export async function renameHistories(db, from, to, open) {
       const c = r.result;
       if (!c) return ok(undefined);
       const id = /** @type {[string, string]} */ (c.key)[0];
-      if ((id === from || id.startsWith(from + "/")) && !open.has(id)) ids.push(id);
+      if (id === from || id.startsWith(from + "/")) ids.push(id);
       c.continue([id, "\uffff"]);
     };
     r.onerror = () => no(r.error);
   });
-  for (const id of ids) await new IdbPatchStore(db, id).renameTo(to + id.slice(from.length));
+  return ids;
+}
+/** …go on under `to` (IdbPatchStore's renameTo), but for those in `open`: a page has them open, and sees to them itself.
+ * @param {IDBDatabase} db @param {string} from @param {string} to @param {Set<string>} open */
+export async function renameHistories(db, from, to, open) {
+  for (const id of await historiesUnder(db, from)) if (!open.has(id)) await new IdbPatchStore(db, id).renameTo(to + id.slice(from.length));
 }
 
 /** The SHA-256 of bytes, in hex (a 53-bit hash, "c53:...", where there is no crypto.subtle: not a secure context). */
@@ -928,6 +932,73 @@ export class IdbPatchStore {
     const rows = both.rows ?? [];
     return { patches: rows.map((r) => r.env), hasMore: false };
   }
+  // Snapshots of a history of many versions (patch-history.js: a text's, a board's): the document at one of them, so that
+  // a page begins there and not with the first. A row among its versions', {nb, time, snap}, `time` a number, not a text:
+  // how many versions there are up to that one, itself too. No range of texts has it, and what deletes a history whole
+  // takes it along. Only ever a shortcut: `snap` is {form: 1, at, env, doc, sum} (the version's id, what is kept of it but
+  // for its patch, the document and its sum), and it is used only while exactly so many versions are before it.
+  snapRange(id = this.id, below = null) { return below === null ? IDBKeyRange.bound([id, -Infinity], [id, ""], false, true) : IDBKeyRange.bound([id, -Infinity], [id, below], false, true); }
+  /** The versions since the last snapshot that has `least` after it and is of `most` versions at most, or all of them (`from`
+   *  null); `to`, a snapshot: those up to that one, and only a snapshot before it. All as it is at one moment.
+   *  @param {{ least?: number, most?: number, to?: { n: number, at: string } | null }} [o] */
+  async loadFrom({ least = 0, most = Infinity, to = null } = {}) {
+    if (!this.db) return { patches: [], from: null };
+    const wrap = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const tx = this.db.transaction("history", "readonly"), st = tx.objectStore("history"), end = to ? to.at : "\uffff", bad = [];
+    const rowsAfter = (at) => IDBKeyRange.bound([this.id, at], [this.id, end], at !== "");
+    const [f, keys] = await Promise.all([wrap(st.get([FENCE, ""])), wrap(st.getAllKeys(this.snapRange(this.id, to ? to.n : null)))]);
+    if (this.fence === undefined) this.bindFence(f?.fence);
+    let got = null;
+    for (const k of keys.reverse()) {
+      const n = k[1];
+      if (typeof n !== "number" || n > most) continue;
+      const { snap } = (await wrap(st.get(k))) ?? {};
+      if (snap?.form !== 1 || typeof snap.at !== "string" || typeof snap.doc !== "string" || snap.env?.time !== snap.at) { bad.push(k); continue; }
+      // (one was put in among those it is of, or some of them are gone)
+      const [upTo, itself, after] = await Promise.all([wrap(st.count(IDBKeyRange.bound([this.id, ""], [this.id, snap.at]))), wrap(st.getKey([this.id, snap.at])), wrap(st.count(rowsAfter(snap.at)))]);
+      if (upTo !== n || !itself) { bad.push(k); continue; }
+      if (after < least || (to && snap.at >= to.at)) continue;
+      const envs = (await wrap(st.getAll(rowsAfter(snap.at)))).map((r) => r.env), known = new Set([snap.at, ...envs.map((e) => e?.time)]);
+      // (one made on a version from before it)
+      if (envs.some((e) => (e?.parents ?? []).some((p) => !known.has(p)))) continue;
+      got = { patches: [{ ...snap.env, isSnapshot: true, snapshot: snap.doc }, ...envs], from: { n, at: snap.at, sum: snap.sum } };
+      break;
+    }
+    got ??= { patches: (await wrap(st.getAll(rowsAfter("")))).map((r) => r.env), from: null };
+    if (bad.length) this.dropSnaps(bad);
+    return got;
+  }
+  /** Snapshots that are of no use any more (all of this history's), taken away. */
+  dropSnaps(keys = null) {
+    if (this.db) this.queue(() => idb(this.db, "history", "readwrite", (st) => { if (!keys) return st.delete(this.snapRange()); let r; for (const k of keys) r = st.delete(k); return r; })).catch((e) => console.warn("history:", e));
+  }
+  /** One kept, if the versions up to `at` are the `n` it is of, now too, and none was since `last` (another tab's). The last
+   *  one there is then, or null.
+   *  @param {number} n @param {{ at: string, env: object, doc: string, sum: string }} snap @param {number} last
+   *  @returns {Promise<{ n: number, at: string } | null>} */
+  putSnap(n, { at, env, doc, sum }, last = 0) {
+    return this.queue(async () => {
+      if (!this.db || this.journal || (await this.allowed().then(() => false, () => true))) return null;
+      return underLock(!this.owned || lockedUpdates.has(this), async () => {
+        if (this.owned && (await primaryRefusal(this.db, this.fence))) return null;
+        return new Promise((ok) => {
+          const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), f = st.get([FENCE, ""]);
+          let is = null;
+          f.onsuccess = () => {
+            if (this.owned && fenceRefusal(f.result?.fence, this.fence, this.phase)) return;
+            const c = st.count(IDBKeyRange.bound([this.id, ""], [this.id, at])), k = st.getKey([this.id, at]), other = st.openCursor(IDBKeyRange.bound([this.id, last], [this.id, ""], true, true), "prev");
+            other.onsuccess = () => {
+              const o = other.result?.value;
+              if (o?.snap?.form === 1) is = { n: o.time, at: o.snap.at };
+              else if (c.result === n && k.result) { is = { n, at }; st.put({ nb: this.id, time: n, snap: { form: 1, at, env, doc, sum } }); }
+            };
+          };
+          tx.oncomplete = () => ok(is);
+          tx.onabort = () => ok(null);
+        });
+      });
+    });
+  }
   append(env, earliest = "") {
     // (not while the page refuses saves, nor when the fence says no, checked in the write's own transaction)
     if (!this.db || (this.owned && refusal())) return false;
@@ -1109,9 +1180,11 @@ export class IdbPatchStore {
             refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
             if (refused) return;
             for (const mark of ["", UNSAVED]) {
-              st.delete(this.range(mark + id));
-              const r = st.openCursor(this.range(mark + this.id));
-              r.onsuccess = () => { const c = r.result; if (!c) return; st.put({ ...c.value, nb: mark + id }); c.delete(); c.continue(); };
+              for (const range of mark ? [(i) => this.range(mark + i)] : [(i) => this.snapRange(i), (i) => this.range(i)]) {
+                st.delete(range(id));
+                const r = st.openCursor(range(this.id));
+                r.onsuccess = () => { const c = r.result; if (!c) return; st.put({ ...c.value, nb: mark + id }); c.delete(); c.continue(); };
+              }
             }
           };
           tx.oncomplete = () => { if (refused) return no(new Error(`not done: ${refused}`)); this.id = id; ok(undefined); };
@@ -1175,6 +1248,8 @@ export class IdbPatchStore {
       f.onsuccess = () => {
         refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
         if (refused) return;
+        // (its snapshots hold the text too)
+        st.delete(this.snapRange());
         st.delete(this.range());
         st.delete(this.range(UNSAVED + this.id));
         // (a journal store's drop takes the document's journal rows with it, charges and all, or nothing goes; a clear

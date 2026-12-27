@@ -1291,6 +1291,52 @@ await suite(async () => {
         await A.close();
         await send("Page.bringToFront");
       }
+      // JT: TimeTravel in the pane's own ⋯, of the versions the journal keeps: as the pane writes the notebook, as another
+      // tab does, and a version put back from the pane then
+      {
+        const path = "/travel.ipynb", T = `document.querySelector('${PANE} .hnb-tt:not([hidden])')`, info = `(${T}?.querySelector(".hnb-ttinfo")?.textContent ?? "")`;
+        const past = () => ev(`[...(${T}?.querySelectorAll(".nb-root .cell") ?? [])].map((c) => c.cell?.code ?? c.querySelector("textarea")?.value ?? c.textContent)[0] ?? null`);
+        const button = (t) => ev(`([...${T}.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(t)}).click(), true)`);
+        const first = async () => { for (let i = 0; i < 12 && !/^Version 1 of /.test(await ev(info)); i++) { await button("◀"); await sleep(150); } };
+        await call("workspace.create", { path, content: docFor(path, [{ code: "d = 1" }]), mode: "python" });
+        const ref = await refOf(path), code = async (w) => { for (let i = 0; i < 60; i++) { if ((await record(ref))?.cells?.[0]?.code === w) return true; await sleep(100); } return false; };
+        // (the new page, whose notebooks have the notebook page's toolbar)
+        await ev(`(document.querySelector("#new")?.click(), true)`);
+        await sleep(700);
+        await pair({ ui: "next", run: false });
+        await until(`!!document.querySelector("#editor :is(textarea, [role=textbox])")`, 15000);
+        notes.length = 0;
+        await ev(`(document.querySelector("#editor :is(textarea, [role=textbox])").focus(), true)`);
+        await send("Input.insertText", { text: "travel" });
+        await sleep(200);
+        await ev(`(document.querySelector("#send").click(), true)`);
+        for (const t = Date.now(); !notes.some((m) => m.method === "chat.message") && Date.now() - t < 10000; ) await sleep(50);
+        const row = (path) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place === "browser" && r.dataset.path === ${JSON.stringify(path)})`;
+        if (!(await until(`!!${row(path)}`, 3000).catch(() => false))) await ev(`([...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === "browser")?.click(), true)`);
+        await until(`!!${row(path)}`, 10000);
+        await ev(`(${row(path)}.click(), true)`);
+        await until(`!!document.querySelector('${PANE} .nb-root .cell') && !!document.querySelector('[data-nb="timetravel"]')`, 20000);
+        const typed = await ev(`(() => { const t = document.querySelector('${PANE} .nb-root .cell').cell.ta; t.focus(); t.value = "d = 2"; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`) && await code("d = 2");
+        await ev(`(document.querySelector('[data-nb="timetravel"]').click(), true)`);
+        const list = await until(`/^Version 2 of 2 /.test(${info})`, 15000).catch(() => false), last = await past();
+        await first();
+        ok(typed && list && last === "d = 2" && (await past()) === "d = 1", "JT1: under sync's journal the pane has the notebook's versions, and stepping back shows it as it was", { typed, info: await ev(info), last, past: await past() });
+        const P = await tab(`${site}/?nb=${ref}`);
+        await P.until(`!!(${NB}?.store?.journaled && ${NB}.store.readOnly === "other")`, 20000);
+        await typeIn(P, "7");
+        const more = await until(`/ of 3 /.test(${info})`, 15000).catch(() => false);
+        ok(more && await code("d = 27") && (await past()) === "d = 1", "JT2: typed in a notebook tab, which writes it now: a version more in the pane's list, what's looked at staying", { info: await ev(info), past: await past() });
+        await send("Page.bringToFront");
+        await button("Revert to this version");
+        const back = await code("d = 1"), shows = await P.until(`${NB}.snapshot().cells[0]?.code === "d = 1"`, 10000);
+        await ev(`(document.querySelector('[data-nb="timetravel"]').click(), true)`);
+        const four = await until(`/^Version 4 of 4 /.test(${info})`, 15000).catch(() => false);
+        ok(back && shows && four && (await past()) === "d = 1", "JT3: put back from the pane, which takes the notebook over for it: a new version, in the journal and in the other tab", { back, shows, info: await ev(info), tab: await tabCode(P), bar: await barText() });
+        await ev(`(document.querySelector('[data-nb="timetravel"]').click(), true)`);
+        await P.close();
+        await send("Page.bringToFront");
+        await ev(`(localStorage.setItem("sb-ui", "classic"), true)`);
+      }
     } finally {
       for (const x of tabs) await x.close().catch(() => {});
       if (fence0) await putRecord(fence0);

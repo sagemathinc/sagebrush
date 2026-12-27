@@ -5,23 +5,33 @@
 // shown once (once.ts).
 //
 // In the order of their ids: a version's is later than that of each it was made on, whatever the browsers' clocks say.
-import { ask, onNews } from "../workspace/tt-ask";
+import { askOpen, onNews } from "../workspace/tt-ask";
+import type { Opened } from "../workspace/tt-snap";
 import { needed, once, signOf, type Listed } from "./once";
 import { filesBound } from "../workspace/signed-in";
 import type { Kind } from "../workspace/tt-store";
 import type { FromWorker, Theirs, ToWorker } from "./worker";
 
 type Own = { time: string; ms: number; index: number };
-/** Which version the slider is on: the one it was on, whatever came before it since; the newest, if that was it. */
-export function sliderAt(slider: HTMLInputElement, vs: Shown[], was: { time: string; end: boolean } | null): Shown | undefined {
-  const last = vs.length - 1, i = !was || was.end ? last : vs.findIndex((x) => isAt(x, was.time));
-  slider.max = String(Math.max(0, last));
-  slider.value = String(i < 0 ? last : i);
-  return vs[+slider.value];
+/** Which version the slider is on: the one it was on, whatever came before it since; the newest, if that was it. The slider goes
+ *  over all versions, those before the ones that are here too (`all.earlier`); where the person moved it to one of these it
+ *  stays, and there is none until it's here. */
+export function sliderAt(slider: HTMLInputElement, vs: Shown[], was: { time: string; end: boolean } | null, all?: Everywhere<any> | null): Shown | undefined {
+  const before = all?.earlier ?? 0, last = vs.length - 1, got = all?.arrived();
+  slider.max = String(Math.max(0, before + last));
+  if (got === null) return undefined;
+  const to = got?.time ?? (!was || was.end ? null : was.time), i = to === null ? last : vs.findIndex((x) => isAt(x, to)), at = i < 0 ? last : i;
+  slider.value = String(before + Math.max(0, at));
+  return vs[at];
 }
-/** This browser's own history, open (web/notebook/history.js, web/board/history.ts, log.ts). */
-export type Local<D> = { versions(): Own[]; docAt(time: string): D; metaOf?(time: string): unknown };
+/** This browser's own history, open (web/notebook/history.js, web/board/history.ts, log.ts). `earlier`: how many versions
+ *  before those it has read; `back`: those too, from that number on. */
+export type Local<D> = { versions(): Own[]; docAt(time: string): D; metaOf?(time: string): unknown; earlier?(): number; back?(from: number): Promise<unknown> };
 export type Shown = { time: string; ms: number; index: number; meta: unknown; base: string | null;
+  /** the version it was made on isn't here (yet): nothing to compare it with */
+  gap?: true;
+  /** …nor read yet: it is when it's asked for (docAt) */
+  far?: true;
   /** the browser that made it, where others' are shown too */
   where: string;
   /** the versions with the same document it stands for (once.ts) */
@@ -40,6 +50,11 @@ export class Everywhere<D> {
   /** whether they were looked for once */
   looked = false;
   private theirs = new Map<string, Theirs>();
+  /** versions of the place before those read; whether there are any; and the number of one the person went to that isn't here */
+  private before = 0;
+  private more = false;
+  private wanted: number | null = null;
+  private opened: Opened | null = null;
   private from = "";
   private list: { key: string; l: Shown[] } | null = null;
   private rev = 0;
@@ -68,7 +83,10 @@ export class Everywhere<D> {
     this.worker = null;
     this.theirs.clear(); this.docs.clear(); this.signs.clear();
     this.signing?.done(); this.signing = null;
+    // (what was being read is let go of, and the look that waits for it ends)
+    this.done?.ok(); this.done = null;
     this.from = ""; this.want = this.asking = null;
+    this.before = 0; this.more = false; this.wanted = null; this.opened = null;
     this.rev++;
   }
 
@@ -77,7 +95,7 @@ export class Everywhere<D> {
     if (this.looking) { this.again = true; return; }
     this.looking = true;
     try {
-      const key = this.o.key(), a = key === null ? { why: "none" } : await ask(key);
+      const key = this.o.key(), a = key === null ? { why: "none" } : await askOpen(key);
       if (this.closed) return;
       if ("why" in a) {
         const none = a.why === "none" || (a.why === "nobody" && !filesBound());
@@ -87,7 +105,7 @@ export class Everywhere<D> {
       } else {
         this.placed = true;
         this.from = a.name;
-        if (a.files) await this.read({ files: a.files, kind: this.o.kind }); else this.words = "";
+        if (a.opened) await this.readAll(a.opened); else this.words = "";
         // (which are the same is mostly known in a moment: they aren't shown twice first)
         this.versions();
         if (this.signing) await Promise.race([new Promise<void>((ok) => { this.signing!.done = ok; }), new Promise((ok) => setTimeout(ok, EVERYWHERE.signMs))]);
@@ -98,6 +116,20 @@ export class Everywhere<D> {
       if (!this.closed) this.o.changed();
       if (this.again) { this.again = false; void this.look(); }
     }
+  }
+  /** (its files changed as they were read: once more with those of now) */
+  private async readAll(o: Opened) {
+    const sig = (x: Opened) => JSON.stringify([x.parts, x.snaps]), was = this.opened, to = this.theirs.size ? this.before : undefined;
+    this.opened = o;
+    // (nothing new: what was read of it stays. A place that gives no tags can't say so)
+    if (was && this.worker && to !== undefined && this.words === "" && o.parts.every((p) => p.tag) && sig(was) === sig(o)) return;
+    await this.read({ open: { parts: o.parts, snaps: o.snaps }, kind: this.o.kind, ...(to !== undefined ? { to } : {}) });
+  }
+  private async give(n: number, names: string[]) {
+    const w = this.worker, o = this.opened;
+    let m: ToWorker;
+    try { m = { got: n, files: await o!.get(names) }; } catch (e) { m = { got: n, files: null, why: (e as Error)?.name === "Changed" ? "changed" : String((e as Error)?.message ?? e) }; }
+    if (this.worker === w) w?.postMessage(m);
   }
   private done: { ok(): void; no(e: unknown): void } | null = null;
   private read(m: ToWorker): Promise<void> {
@@ -114,7 +146,8 @@ export class Everywhere<D> {
     return w;
   }
   private heard(m: FromWorker) {
-    if ("records" in m) {
+    if ("get" in m) void this.give(m.n, m.get);
+    else if ("records" in m) {
       this.asking = null;
       this.docs.set(m.value, m.records && this.o.doc(m.records));
       if (this.docs.size > EVERYWHERE.kept) this.docs.delete(this.docs.keys().next().value!);
@@ -132,24 +165,62 @@ export class Everywhere<D> {
       this.theirs = new Map(m.list.map((x) => [x.time, x]));
       for (const [t, s] of this.signs) if (s.startsWith("?")) this.signs.delete(t);
       this.words = m.whole ? "" : PART;
-      this.docs.clear();
+      this.before = m.earlier; this.more = m.more;
       this.rev++;
+      // (those before the ones there were: what is shown stays)
+      if (m.again) return this.o.changed();
+      this.docs.clear();
       this.done?.ok();
-    } else if ("error" in m) { this.asking = null; this.done?.no(new Error(m.error)); }
+    } else if ("error" in m) {
+      this.asking = null;
+      if (m.changed) this.again = true;
+      this.done?.no(new Error(m.error));
+      // (as a step back was read, or a document: opened again as it is now)
+      if (m.changed && !this.looking) { this.again = false; void this.look(); }
+    }
   }
   private get(time: string) { this.asking = time; this.worker?.postMessage({ value: time } satisfies ToWorker); }
 
+  /** How many versions there are before those in the list. (This browser's own are mostly the place's too: not both.) */
+  get earlier(): number { return Math.max(this.before, this.o.local()?.earlier?.() ?? 0); }
+  /** The person went to version number `n` of all: it, or null, and it is read (`changed` is called). */
+  goTo(n: number): Shown | null {
+    const l = this.versions(), before = this.earlier;
+    if (n >= before) { this.wanted = null; return l[Math.min(n - before, l.length - 1)] ?? null; }
+    this.wanted = n;
+    this.backTo(n);
+    return null;
+  }
+  /** Those before the list are read too, back to number `n` (`changed` is called); none: the last of them. */
+  backTo(n = this.earlier - 1) {
+    if (n < 0) return;
+    if (this.before > n) this.worker?.postMessage({ back: n } satisfies ToWorker);
+    const own = this.o.local();
+    if ((own?.earlier?.() ?? 0) > n) void own!.back?.(n).then(() => { this.rev++; if (!this.closed) this.o.changed(); }).catch((e) => console.warn("history:", e));
+  }
+  /** The version gone to, once it is here; null: not yet; undefined: none was. */
+  arrived(): Shown | null | undefined {
+    if (this.wanted === null) return undefined;
+    return this.found(this.wanted);
+  }
+  private found(n: number): Shown | null {
+    const l = this.versions(), before = this.earlier;
+    if (n < before) return null;
+    this.wanted = null;
+    return l[Math.min(n - before, l.length - 1)] ?? null;
+  }
+
   /** The versions, oldest first. */
   versions(): Shown[] {
-    const local = this.o.local(), own = local?.versions() ?? [], key = `${this.rev} ${own.length} ${own.at(-1)?.time ?? ""}`;
+    const local = this.o.local(), own = local?.versions() ?? [], key = `${this.rev} ${this.earlier} ${own.length} ${own.at(-1)?.time ?? ""}`;
     if (this.list?.key === key) return this.list.l;
     const others = [...this.theirs.values()], mine = new Set(own.map((v) => v.time));
     const all: (Omit<Shown, "index"> & Listed)[] = [...own.map((v) => ({ ...v, ms: this.theirs.get(v.time)?.ms ?? v.ms, meta: local!.metaOf?.(v.time) ?? null, base: this.theirs.get(v.time)?.base ?? null, where: "this browser", log: "" })),
       ...others.filter((v) => !mine.has(v.time)).map((v) => ({ ...v, where: v.name || "another browser" }))].sort((a, b) => (a.time < b.time ? -1 : 1));
     // (no one else's: none is said)
-    const alone = all.length === own.length;
+    const alone = all.length === own.length, here = new Set(all.map((v) => v.time));
     if (!alone) this.sign(all, mine);
-    const l = (alone ? all : once(all)).map((v, index) => ({ time: v.time, ms: v.ms, index, meta: v.meta, base: v.base, where: alone ? "" : v.where, ...(v.same ? { same: v.same } : {}) }));
+    const l = (alone ? all : once(all)).map((v, index) => ({ time: v.time, ms: v.ms, index, meta: v.meta, base: v.base, ...(v.base !== null && !here.has(v.base) ? this.more ? { far: true as const } : { gap: true as const } : {}), where: alone ? "" : v.where, ...(v.same ? { same: v.same } : {}) }));
     this.list = { key, l };
     return l;
   }

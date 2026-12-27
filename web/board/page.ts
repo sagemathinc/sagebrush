@@ -1659,7 +1659,7 @@ const host: BoardHost = {
   // (the board journal: the journal store's versions, the ones from before it first, through a facade)
   history: file ? undefined : journalOn ? journalHistory : async (id) => {
     const [mod, db] = await Promise.all([import(new URL("../sagebrush-history.js", import.meta.url).href) as Promise<HistoryModule>, openBoardHistoryDb()]);
-    return db ? new BoardHistory(mod, new IdbPatchStore(db, historyKey(id), { followPhase: true }), pageMerge).init() : null;
+    return db ? new BoardHistory(mod, new IdbPatchStore(db, historyKey(id), { followPhase: true }), pageMerge, { recent: !!local }).init() : null;
   },
   everywhere: file || !local ? undefined : async (id, own, changed) => {
     const [tt, mod] = await Promise.all([import(new URL("../sagebrush-tt.js", import.meta.url).href) as Promise<typeof import("../timetravel/view")>, import(new URL("../sagebrush-history.js", import.meta.url).href) as Promise<HistoryModule>]);

@@ -870,6 +870,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     chrome?.wire();
     // (its saves leave their versions beside it, as on the notebook page: kept as they come. Under the journal its store keeps them)
     if (!jstore && chrome) { const drain = chrome.keepHistory(ref, db); inner.onHistoryCommit = async () => { await (await drain)?.(); }; }
+    if (jstore) chrome?.showHistory(jstore.history, writable);
     const owned = () => alive && nb === comp && comp.store === mine;
     ui.saved("Saved");
     if (jstore) showWriter(comp);

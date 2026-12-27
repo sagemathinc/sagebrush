@@ -1,6 +1,6 @@
 // A text file's history: its versions as patches of one record {type: "text", text} (web/notebook/patch-history.js, the
 // notebooks' and the boards'), the text patched character by character. Or a whiteboard's, whose file is open beside a chat:
-// the records of the board page's own history (board-form.ts).
+// the records of the board page's own history (board-form.ts); or a space's (space-form.ts).
 import { mergeText, resolveText } from "../workspace/review/merge3";
 import type { By } from "./text-history";
 
@@ -8,10 +8,10 @@ export type Doc = { get(w: object): any[]; getOne(w: object): any; set(r: object
 export type Version = { time: string; ms: number; index: number; by: By };
 type Patches = {
   init(): Promise<unknown>; on(f: () => void): () => void; committed(): Doc | null; commit(d: Doc, meta?: object): unknown; metaOf(t: string): unknown;
-  versions(): { time: string; ms: number; index: number }[]; valueAt(t: string): Doc; clear(): Promise<void>; close(): void;
+  versions(): { time: string; ms: number; index: number }[]; valueAt(t: string): Doc; earlier(): number; back(n: number): Promise<void>; clear(): Promise<void>; close(): void;
   store: { appending?: Promise<unknown> };
 };
-export type HistoryModule = { PatchHistory: new (store: unknown, codec: unknown) => Patches; createImmerDbCodec(schema: object): unknown };
+export type HistoryModule = { PatchHistory: new (store: unknown, codec: unknown, opts?: { recent?: boolean }) => Patches; createImmerDbCodec(schema: object): unknown };
 /** How a file's text is kept as records, and had back from them. */
 export type Form = {
   schema: object;
@@ -24,7 +24,7 @@ export type Form = {
   /** whether two texts are the same file */
   same(a: string, b: string): boolean;
 };
-const TEXT: Form = {
+export const TEXT: Form = {
   schema: { primaryKeys: ["type"], stringCols: ["text"] },
   put: (c, text) => c.set({ type: "text", text }),
   // (by lines)
@@ -32,7 +32,8 @@ const TEXT: Form = {
   textOf: (c) => c.getOne({ type: "text" })?.text ?? null,
   same: (a, b) => a === b,
 };
-/** How far back a text is looked for as one of the versions (another tab's edits, made on it). */
+/** How far back a text is looked for as one of the versions (another tab's edits, made on it): patch-history.js always reads
+ *  so many (SNAPSHOTS.least). */
 const BACK = 50;
 
 export class TextLog {
@@ -41,11 +42,15 @@ export class TextLog {
   private fresh = true;
   /** `form`: none, a text */
   constructor(mod: HistoryModule, private store: unknown, private form: Form = TEXT) {
-    this.h = new mod.PatchHistory(store, mod.createImmerDbCodec(form.schema));
+    // (from its end: a text of a hundred thousand versions has a first edit too)
+    this.h = new mod.PatchHistory(store, mod.createImmerDbCodec(form.schema), { recent: true });
   }
   async init() { await this.h.init(); return this; }
   on(f: () => void) { return this.h.on(f); }
   versions(): Version[] { return this.h.versions().map((v) => { const by = (this.h.metaOf(v.time) ?? {}) as By; return { ...v, by, ms: Number.isFinite(by.at) ? by.at! : v.ms }; }); }
+  /** How many versions there are before those; and those too, back to number `n` (patch-history.js). */
+  earlier(): number { return this.h.earlier(); }
+  back(n: number): Promise<void> { return this.h.back(n); }
   byOf(time: string): By { return (this.h.metaOf(time) ?? {}) as By; }
   textAt(time: string): string { return this.form.textOf(this.h.valueAt(time)) ?? ""; }
   /** the last version's text; null: none yet */
