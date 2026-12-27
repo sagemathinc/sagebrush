@@ -26,3 +26,7 @@ for (u, v) in ((5000, 9000), (9000, 5000), (6000, 6000)):
 # values, a derivative of a polynomial too long for one call of the engine
 f = (t + 1)^11000; print(f.degree(), f(1) == 2^11000, f(1/2) == (3/2)^11000, parent(f(-1)), parent(f(1/2)))
 d = f.derivative(); print(d.degree(), d[0], d[1] == 11000*10999, d(1) == 11000*2^10999, d.parent() is f.parent())
+# powers of one term, over fields whose zero is an element of its own; c^e may be 0 modulo n
+K.<a> = NumberField(QQ["X"].gen()^2 + 5); N.<y> = K[]; C.<w> = CC[]; F.<b> = PolynomialRing(GF(9, 'c')); M8.<e> = Zmod(8)[]
+for f in ((a*y)^3, y^4, (2*y^2)^3, w^5, (-w)^3, (2*w^2)^2, r^4, (3*r)^2, r^0, (GF(9, 'c').gen()*b)^5, b^8, (3*g^2)^4, (2*e)^2, (2*e)^3, (2*e)^5, (3*e^2)^3, (2*e + 4*e^2)^2): print(f, "|", f.degree(), f.parent())
+print((y^(2^12))(a) == a^(2^12), (g^(2^14)).degree(), ((3*g)^(2^14))(1) == GF(7)(3)^(2^14))

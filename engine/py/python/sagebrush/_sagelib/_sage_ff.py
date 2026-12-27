@@ -6025,6 +6025,12 @@ class Polynomial_ff:
             if j:
                 from _sage_poly import _EACH_MADE, _admit_terms
                 _admit_terms(j * e + 1, "A power of degree %d of a polynomial" % (j * e), _EACH_MADE)
+            raw = self._raw
+            if j == _flen(self) - 1 and not any((self._c if raw is None else raw)[:-1]):
+                # (c x^j with c^e != 0: no product of long lists of zeros)
+                if raw is None:
+                    return Polynomial_ff(self._ring, [B.zero()] * (j * e) + [self._c[-1] ** e])
+                return _from_words(self._ring, _array.array("Q", bytes(8 * j * e)) + _array.array("Q", [pow(raw[-1], e, _engine_prime(B))]))
         while e:
             if e & 1:
                 r = r * b

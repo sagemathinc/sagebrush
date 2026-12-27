@@ -1149,6 +1149,9 @@ class PolynomialInexact:
         if len(self._c) <= 1:
             return PolynomialInexact(R, [self._c[0] ** n] if self._c else [])
         _admit((len(self._c) - 1) * n + 1, "A power of degree %d of a polynomial" % ((len(self._c) - 1) * n))
+        if self._c[-1] == 1 and not any(self._c[:-1]):
+            # (t^d: no rounding, and no product of long lists of zeros)
+            return PolynomialInexact(R, [R._base(0)] * ((len(self._c) - 1) * n) + [R._base(1)])
         r, b = None, self
         while n:
             if n & 1:

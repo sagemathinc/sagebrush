@@ -34,3 +34,21 @@ t^7 - 7*t^6 + 21*t^5 - 35*t^4 + 35*t^3 - 21*t^2 + 7*t - 1 32/243*x^5 - 80/81*x^4
 5999 5999 True 0 0 499125002729/3 -499124997229/3 -1 -1 1 4000 64048011994/3
 11000 True True Integer Ring Rational Field
 10999 11000 True True True
+-5*a*y^3 | 3 Univariate Polynomial Ring in y over Number Field in a with defining polynomial X^2 + 5
+y^4 | 4 Univariate Polynomial Ring in y over Number Field in a with defining polynomial X^2 + 5
+8*y^6 | 6 Univariate Polynomial Ring in y over Number Field in a with defining polynomial X^2 + 5
+w^5 | 5 Univariate Polynomial Ring in w over Complex Field with 53 bits of precision
+-w^3 | 3 Univariate Polynomial Ring in w over Complex Field with 53 bits of precision
+4.00000000000000*w^4 | 4 Univariate Polynomial Ring in w over Complex Field with 53 bits of precision
+r^4 | 4 Univariate Polynomial Ring in r over Real Field with 53 bits of precision
+9.00000000000000*r^2 | 2 Univariate Polynomial Ring in r over Real Field with 53 bits of precision
+1.00000000000000 | 0 Univariate Polynomial Ring in r over Real Field with 53 bits of precision
+2*c*b^5 | 5 Univariate Polynomial Ring in b over Finite Field in c of size 3^2
+b^8 | 8 Univariate Polynomial Ring in b over Finite Field in c of size 3^2
+4*g^8 | 8 Univariate Polynomial Ring in g over Finite Field of size 7
+4*e^2 | 2 Univariate Polynomial Ring in e over Ring of integers modulo 8
+0 | -1 Univariate Polynomial Ring in e over Ring of integers modulo 8
+0 | -1 Univariate Polynomial Ring in e over Ring of integers modulo 8
+3*e^6 | 6 Univariate Polynomial Ring in e over Ring of integers modulo 8
+4*e^2 | 2 Univariate Polynomial Ring in e over Ring of integers modulo 8
+True 16384 True
