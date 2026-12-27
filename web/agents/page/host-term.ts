@@ -120,7 +120,7 @@ const byItself = (d: Uint8Array) => /^\x1b(\[(\?|>)?[\d;]*[cnRty]|\[\?[\d;]+\$y|
 const reasonOf = (r: Reply) => (r.error?.data as { reason?: string } | undefined)?.reason;
 const lifeOf = (r: Reply) => (r.error?.data as { life?: string } | undefined)?.life;
 /** why a shell ended, as the host says it when it stops itself (host/src/term/terms.ts, stop) */
-const STOPPING = "the host is stopping", NEW_ONE = "The host restarted: this is a new shell.";
+const STOPPING = "the host is stopping", NEW_ONE = "The host restarted: this is a new shell.", OTHER = "The shell ended: this is another one.";
 
 /** One terminal of a host's, as this page has it. */
 class Session {
@@ -183,7 +183,7 @@ class Session {
    *  and that this is a new one is said until the person types */
   private life: string | undefined;
   private cutOff = false;
-  private anew = false;
+  private anew = "";
   /** some of the output never came, and the person hasn't typed since */
   skipped = false;
   private off: () => void;
@@ -301,7 +301,8 @@ class Session {
     this.tries = 0;
     this.whole = !j.joined || (j.run === this.run && (this.whole || this.have > 0)) || this.unsure;
     const other = this.endLost && j.run !== this.run, mine = this.me !== undefined && j.by === this.me;
-    const anew = this.cutOff && j.run !== this.run;
+    // (also one that another window opened first, or opened since the last ended: what's typed goes to it from now on)
+    const anew = !this.run || j.run === this.run || this.endLost ? "" : this.cutOff || (!!j.life && !!this.life && j.life !== this.life) ? NEW_ONE : OTHER;
     this.cutOff = false; this.life = j.life;
     if (j.run !== this.run) this.begin(j.run);
     // (End pressed before it was open: ended first, on the way it was opened, which stays till that's answered)
@@ -311,7 +312,7 @@ class Session {
     this.ahead?.hide(j.hidden);
     this.me = j.me;
     this.anew = anew;
-    this.say(j.note ?? (anew ? NEW_ONE : other ? "The shell you pressed End on has ended: this is another one." : this.endLost ? "The shell wasn't ended: it's still running." : ""), other || this.endLost);
+    this.say(j.note ?? (anew ? anew : other ? "The shell you pressed End on has ended: this is another one." : this.endLost ? "The shell wasn't ended: it's still running." : ""), other || this.endLost);
     this.endLost = false;
     // (the shell of the host's is everybody's: was this one there when End was pressed? Its age is by the host's own clock,
     //  so it began at least that long before now. One that may be newer than End isn't ended)
@@ -401,7 +402,7 @@ class Session {
     const own = !byItself(d);
     if (this.ending) { if (own) this.ending.typed = true; return; }
     if (own && this.skipped) { this.skipped = false; this.changed(); }
-    if (own && this.anew) { this.anew = false; if (this.words === NEW_ONE) this.say(""); }
+    if (own && this.anew) { if (this.words === this.anew) this.say(""); this.anew = ""; }
     if (this.held && own) {
       // (Ctrl+C gives the line up, whatever of it has arrived: that goes on too, without the mouse)
       if (d.length !== 1 || d[0] !== 3 || !this.run || !this.client) return;

@@ -726,6 +726,24 @@ try {
     await press(btn("Type again", D));
     await line("echo on''wards");
     ok("HT-anew-on", await has(/^onwards$/m) && !/important/.test(await ev(text)) && kinds() === "folder,shell", "…typing goes on", [await ev(text), kinds()]);
+    // (another window opens the new one first, and closes: this page joins that one, and says that it's new)
+    for (const [id, stop, words] of [["HT-anew-joined", () => { H.stop(); again(); }, anew], ["HT-other-joined", () => H.terms.endOne({ key: "" }, "main"), "The shell ended: this is another one."]]) {
+      await line("cd proj; echo th''ere");
+      await has(/^there$/m);
+      cut();
+      await seen(`/reconnecting/.test(${said})`);
+      stop();
+      const other = { id: "other", key: Buffer.alloc(32, 7).toString("base64url"), notify: () => true, onClose: () => {} };
+      for (let i = 0; i < 100 && H.terms.list({ key: "" }).some((t) => t.kind === "shell"); i++) await sleep(20);
+      await H.terms.open(other, "main", { cols: 100, rows: 30 });
+      link.down = false;
+      const told = await seen(`${said} === ${JSON.stringify(words)}`, 25000);
+      H.terms.close(other, "main");
+      await sleep(400);
+      const still = await ev(said);
+      await line("echo ne''xt");
+      ok(id, told && still === words && await has(/^next$/m) && await seen(`${said} === ""`, 3000), "…and one that another window opened first: this page says that it's new, until the person types", [told, still, await ev(said), await ev(text)]);
+    }
     // (one that ended by itself, the host running: it's said, as before)
     cut();
     await seen(`/reconnecting/.test(${said})`);
