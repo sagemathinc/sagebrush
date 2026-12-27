@@ -93,7 +93,24 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   ok("TT-reload", /^Version 5 of 5/.test(await info()), "the page loaded again: all of them there", await info());
   await press(P(0, "button.primary")).catch(() => {});
   ok("TT-same", await ev(`!!${P(0)} && ${P(0, "button.primary")}.disabled`), "nothing to revert to at the text the file has");
-  await ev(`[...${P(0)}.querySelectorAll("button")].find((b) => /Clear/.test(b.textContent)).click()`);
+  // (the browser stops the deletion after it has been requested)
+  const forget = () => ev(`[...${P(0)}.querySelectorAll("button")].find((b) => /Clear/.test(b.textContent)).click()`);
+  await ev(`(() => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function (...args) {
+      const r = remove.apply(this, args);
+      if (this.name === "history") {
+        IDBObjectStore.prototype.delete = remove;
+        const tx = this.transaction;
+        r.onsuccess = () => tx.abort();
+      }
+      return r;
+    };
+    return true;
+  })()`);
+  await forget();
+  ok("TT-clear-stopped", await seen(`/Couldn't clear history/.test(document.body.innerText)`, 3000) && /^Version 5 of 5/.test(await info()) && await keptIs("host:/proj/ideas.md", 5), "a stopped deletion is explained and all versions stay available", [await info(), await kept()]);
+  await forget();
   ok("TT-clear", await keptIs("host:/proj/ideas.md", 1) && has("ideas.md") === "from nowhere\n", "Clear history…: only the text as it is, the file untouched", await kept());
   await leave();
 
@@ -102,11 +119,29 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   await travel(); await older();
   ok("TT-code", (await ev(`${P(0, ".tt-body pre")}.textContent`)) === PY && await ev(`!${P(0, '[data-view="looks"]')} && !!${P(0, ".tt-body pre span")}`), "code: its source in colour, and no view it hasn't", await body());
   await shot("code"); await leave();
+  // (the browser accepts the request but aborts its transaction, then takes writes again)
+  await ev(`(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (v, ...args) {
+      const r = put.call(this, v, ...args);
+      if (this.name === "history" && v.nb?.endsWith("/proj/prog.py")) {
+        IDBObjectStore.prototype.put = put;
+        this.transaction.abort();
+      }
+      return r;
+    };
+    return true;
+  })()`);
+  await typeAtEnd(" b"); await travel();
+  ok("TT-write-stopped", /^Version 2 of 2/.test(await info()) && /couldn't keep/i.test(await info()) && await keptIs("host:/proj/prog.py", 2), "a stopped write is explained and the missing version isn't offered", [await info(), await kept()]);
+  await leave(); await typeAtEnd(" c"); await travel();
+  ok("TT-write-back", /^Version 3 of 3/.test(await info()) && (await body()).includes(" b c") && await keptIs("host:/proj/prog.py", 3), "the next version is based on a stored version and includes both edits", [await info(), await body(), await kept()]);
+  await leave();
   // (typed, and closed at once)
   await ev(`(() => { const t = ${FIELD}; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
   await send("Input.insertText", { text: "# last" });
   await press(`document.querySelector("#artifacts .tab-wrap.on [data-close], #artifacts .tab-wrap.on .tab-x, #artifacts .tab-wrap.on button:last-child")`);
-  ok("TT-close", await keptIs("host:/proj/prog.py", 3) && await (async () => { for (const t = Date.now(); Date.now() - t < 5000; await sleep(100)) if (/# last$/.test(has("prog.py"))) return true; return false; })(), "typed, and closed at once: the last words are a version", [await kept(), has("prog.py")]);
+  ok("TT-close", await keptIs("host:/proj/prog.py", 4) && await (async () => { for (const t = Date.now(); Date.now() - t < 5000; await sleep(100)) if (/# last$/.test(has("prog.py"))) return true; return false; })(), "typed, and closed at once: the last words are a version", [await kept(), has("prog.py")]);
 
   // ---- LaTeX
   await openFile("paper.tex");

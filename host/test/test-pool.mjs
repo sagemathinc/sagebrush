@@ -86,16 +86,25 @@ for (const x of [-0.01, 1.01, NaN, Infinity]) q.sample(x);
 ok(q.samples.length === before, "samples outside 0..1 (and not numbers) are dropped");
 q.sample(0); q.sample(1);
 ok(q.samples.length === before + 2, "samples of exactly 0 and 1 are kept");
-// ---- a number that is no longer to be trusted doesn't decide between subscriptions
+// ---- what's used of a window only grows until its reset: however long ago it was heard, it counts till then
 {
-  const MIN = 60_000, full = (heard, resets = now + 2 * H) => { const p = new Pool(null, ["a", "b"]); p.report("a", { rateLimitType: "five_hour", utilization: 1, resetsAt: s(resets) }, heard); return p; };
-  ok(full(now - 29 * MIN).pick("a", now).id === "b", "a full window heard 29 minutes ago: the other subscription is taken");
-  ok(full(now - 31 * MIN).pick("a", now).id === "a", "heard 31 minutes ago: it doesn't decide, the conversation stays where it is");
-  ok(full(now - 20 * MIN, now - 5 * MIN).pick("a", now).id === "a", "its reset has passed: it doesn't decide either, however lately it was heard");
-  const l = new Pool(null, ["a", "b"]); l.report("a", { status: "rejected", rateLimitType: "five_hour", resetsAt: s(now + 2 * H) }, now - 60 * MIN);
-  ok(l.pick("a", now).id === "b", "a limit it hit holds till its reset, however long ago that was");
-  const f = join(home, "undated.json"); writeFileSync(f, JSON.stringify({ v: 1, data: { members: [{ id: "a", five_hour: { utilization: 1, resets_at: s(now + 2 * H) } }, { id: "b" }], samples: [] } }));
-  ok(new Pool(f, ["a", "b"]).pick("a", now).id === "a", "one kept from before it was noted when it was heard: too old to decide");
+  const MIN = 60_000, W = 72 * H;
+  // (what was reported of each: [5 hours, week, minutes ago])
+  const of = (said) => { const p = new Pool(null, Object.keys(said)); for (const [id, [five, week, ago]] of Object.entries(said)) for (const [type, u, at] of [["five_hour", five, now + 4 * H], ["seven_day", week, now + W]]) if (u !== null) p.report(id, { rateLimitType: type, utilization: u, resetsAt: s(at) }, now - ago * MIN); return p; };
+  const none = (x) => x.id === undefined;
+  ok(none(of({ a: [0.92, null, 0], b: [0.99, null, 31] }).pick("a", now)), "on one at 92%, the other's 99% heard 31 minutes ago: that one isn't taken for empty");
+  ok(of({ a: [0.4, 0.5, 0], b: [null, 1, 60] }).pick(undefined, now).id === "a", "a new conversation: not the one whose week was full an hour ago");
+  ok(of({ a: [0.5, 0.7, 0], b: [null, 0.95, 120] }).pick("a", now).id === "a", "the other's week at 95%, heard two hours ago: the conversation stays");
+  ok(of({ a: [0.97, null, 40], b: [0.1, null, 40] }).pick("a", now).id === "b", "both heard 40 minutes ago, its own at 97% and the other at 10%: the other");
+  {
+    const p = of({ a: [0.95, null, 0], b: [0.95, null, 0] }), on = [];
+    let mine = "a";
+    for (let i = 0; i < 6; i++) { const at = now + i * 16 * MIN; mine = p.pick(mine, at).id ?? mine; on.push(mine); p.report(mine, { rateLimitType: "five_hour", utilization: 0.95, resetsAt: s(now + 4 * H) }, at); }
+    ok(on.join("") === "aaaaaa", "both nearly full, a turn every 16 minutes: it doesn't go back and forth", on);
+  }
+  ok(of({ a: [1, null, 300], b: [0.5, null, 0] }).pick("a", now).id === "b" && of({ a: [1, null, 0], b: [0.5, null, 0] }).pick("a", now + 4 * H + MIN).id === "a", "a full window holds till its reset, and no longer");
+  const f = join(home, "kept.json"); writeFileSync(f, JSON.stringify({ v: 1, data: { members: [{ id: "a", five_hour: { utilization: 1, resets_at: s(now + 2 * H) } }, { id: "b" }], samples: [] } }));
+  ok(new Pool(f, ["a", "b"]).pick("a", now).id === "b", "…also one kept over a restart");
 }
 // (review #11: turns reserved hold until the window's reset when that comes first)
 {

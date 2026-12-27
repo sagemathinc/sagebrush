@@ -138,8 +138,13 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
   };
   clear.onclick = async () => {
     if (!confirm(`Forget every past version of "${o.name}"? The file itself stays as it is.`)) return;
-    await log.clear(o.text() ?? "");
-    draw(true);
+    clear.disabled = true;
+    try {
+      await log.clear(o.text() ?? "");
+      draw(true);
+    } catch (e) {
+      o.say(`Couldn't clear history. ${e instanceof Error ? e.message : String(e)}`);
+    } finally { clear.disabled = false; }
   };
   close.onclick = () => at.close();
   const off = log.on(() => draw());

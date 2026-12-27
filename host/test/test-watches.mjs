@@ -1166,14 +1166,15 @@ await part("a wake over a restart", async () => {
   }
   });
   await part("stopped, a wake on its way", async () => {
-    // (an ordinary stop, its worker still starting, and once it was given the wake)
+    // (an ordinary stop, its worker still starting, and once it was given the wake: as soon as the stand-in has noted that
+    //  it has it, however slow it was to read it)
     for (const may of [false, true]) {
-      let a, n = 0;
-      const name = `stopped-${may}`, stop = (root, e) => { if ((may ? onWay(e) : e.params.event?.type === "turn_started") && !n++) setTimeout(() => a.stop(), 20); };
+      let a, n = 0, over = false;
+      const name = `stopped-${may}`, stop = (root, e) => { if ((may ? onWay(e) : e.params.event?.type === "turn_started") && !n++) void (async () => { if (may) await until(() => got() === "A", 15_000, 2); else await sleepMs(20); a.stop(); over = true; })(); };
       fresh();
       a = open(name, { event: stop }); const id = a.C.create("codex", "k").id;
       a.W.wake(id, "wake A");
-      await until(() => n > 0); await sleepMs(200);
+      await until(() => over, 20_000); await sleepMs(200);
       const first = got(); fresh();
       const b = open(name);
       if (!may) await free(b, id, 1); else { await settle(); b.W.tick(); await settle(); }
@@ -1279,15 +1280,16 @@ await part("a wake over a restart", async () => {
     const t0 = at; let from = "loop-0", id, given = 0, gave = 0;
     for (let i = 1; i <= 7; i++) {
       let cut = false; const to = `loop-${i}`;
-      const h = open(from, { daily: 1, gaveUp: () => gave++, event: (root, e) => { if (e.params.event?.type === "turn_started") { given++; if (!cut) { cut = true; copy(root, to); } } } });
+      const h = open(from, { daily: 1, gaveUp: () => gave++, event: (root, e) => { if (e.params.event?.type === "turn_started") { given++; if (!cut) { cut = true; copy(root, to); if (i === 2) copy(root, "loop-second"); } } } });
       if (i === 1) { id = h.C.create("claude", "k").id; h.W.wake(id, "wake A"); }
-      await settle(); h.W.tick(); await settle(); h.stop();
+      await until(() => { h.W.tick(); return cut || gave; }, 15_000); await settle(); h.stop();
       if (i === 1) at = t0 + 23 * 3_600_000;
       if (!cut) { from = null; break; }
       from = to;
     }
     ok(given === 4 && gave === 1 && from === null, "a wake whose turn ends the host each time it begins: given 4 times, then given up, said", { given, gave });
-    const b = open("loop-2"); // (killed as it went the second time, at 23 h)
+    // (killed as it went the second time, at 23 h: a copy of its own, since the third round went on in loop-2)
+    const b = open("loop-second");
     await free(b, id, 1);
     at = t0 + 24 * 3_600_000 + 1; b.W.wake(id, "wake B"); await settle(); b.W.tick(); await settle(); const early = ran(b.C, id).join();
     at = t0 + 47 * 3_600_000 + 1; await free(b, id, 2);

@@ -23,18 +23,18 @@ export async function keep(key: string, o: TextHistoryOptions, show: (on: boolea
   let view: ReturnType<typeof import("./view").panel> | null = null, over = false;
   const panel = async () => {
     const m = await shows();
-    if (!over) view ??= m.panel(log, o, { key, why: () => why, close: () => show(false) });
+    if (!over) view ??= m.panel(log, o, { key, why: () => why || log.problem, close: () => show(false) });
   };
   // (first, what the file had while nobody had it open here: its agents' changes, then the text as it was opened)
   let begun: Promise<void> | null = null;
   const begin = (text: string) => (begun ??= (async () => {
     const last = log.versions().at(-1);
-    for (const e of (await o.earlier?.(last?.ms ?? 0).catch(() => [])) ?? []) log.came(e.text, e.by);
-    log.begin(text, (await Promise.resolve(o.who?.(text)).catch(() => null)) ?? null);
+    for (const e of (await o.earlier?.(last?.ms ?? 0).catch(() => [])) ?? []) await log.came(e.text, e.by);
+    await log.begin(text, (await Promise.resolve(o.who?.(text)).catch(() => null)) ?? null);
   })().catch((e) => console.warn("history:", e)));
   return {
-    async typed(text, base) { await begin(base); log.typed(text, base); },
-    async came(text, base, by) { await begin(base); log.came(text, by); },
+    async typed(text, base) { await begin(base); await log.typed(text, base); },
+    async came(text, base, by) { await begin(base); await log.came(text, by); },
     async show(on, text) { if (on) await Promise.all([begin(text), panel()]); view?.show(on); },
     async close() { over = true; off(); view?.close(); await log.close(); db?.close(); },
   };

@@ -9,7 +9,7 @@
 (() => {
   const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])$/;
   // (a whole pairing link of a host's, with its code: what workspace/hostlink/pair-url.ts readPairing takes, which this
-  //  script, no module, can't import. test-agents-pair-link.mjs holds the two together)
+  //  script, no module, can't import. test-agents-pair-link.mjs holds the two together); or an agent outside's link
   const relayed = (r) => {
     const m = /^wss?:\/\/[^/]*(\/.*)?$/i.exec(r), path = (m?.[1] ?? "").replace(/\/+$/, "");
     if (!m || /[?#\\\x00-\x20\x7f]/.test(r) || (path && !path.slice(1).split("/").every((s) => /^[\w.~-]+$/.test(s) && s !== "." && s !== ".."))) return false;
@@ -21,7 +21,7 @@
     return !["host", "key", "relay"].some((k) => q.has(k)) && is("pair", /^[A-Z2-7]{26}$/) && is("host", /^[a-z2-7]{26}$/) && is("key", /^[\w-]{43}$/)
       && (port !== null || relay !== null) && (port === null || (/^\d{1,5}$/.test(port) && port >= 1 && port <= 65535)) && (relay === null || relayed(relay));
   };
-  const linked = () => { try { return link(); } catch { return false; } }, kept = () => { try { return localStorage.getItem("sb-ui") === "classic"; } catch { return false; } };
+  const linked = () => { try { return h.has("outside") || link(); } catch { return false; } }, kept = () => { try { return localStorage.getItem("sb-ui") === "classic"; } catch { return false; } };
   const ui = q.get("ui"), old = ui === "old" || ui === "classic", now = ui === "next" || ui === "new";
   window.__sbNext = !old && (now || !kept() || linked());
   if (!window.__sbNext) return;

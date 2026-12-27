@@ -7,9 +7,9 @@ import type { By } from "./text-history";
 export type Doc = { get(w: object): any[]; getOne(w: object): any; set(r: object): Doc; withRecords?(l: object[]): Doc };
 export type Version = { time: string; ms: number; index: number; by: By };
 type Patches = {
-  init(): Promise<unknown>; on(f: () => void): () => void; committed(): Doc | null; commit(d: Doc, meta?: object): unknown; metaOf(t: string): unknown;
+  init(): Promise<unknown>; on(f: () => void): () => void; committed(): Doc | null; commit(d: Doc, meta?: object): { time: string } | null; emit(): void; metaOf(t: string): unknown;
   versions(): { time: string; ms: number; index: number }[]; valueAt(t: string): Doc; earlier(): number; back(n: number): Promise<void>; clear(): Promise<void>; close(): void;
-  store: { appending?: Promise<unknown> };
+  store: { appending?: Promise<unknown>; appended?(time: string): Promise<{ kept?: true; refused?: string }> };
 };
 export type HistoryModule = { PatchHistory: new (store: unknown, codec: unknown, opts?: { recent?: boolean }) => Patches; createImmerDbCodec(schema: object): unknown };
 /** How a file's text is kept as records, and had back from them. */
@@ -41,9 +41,17 @@ export class TextLog {
   /** nothing was kept by this page yet: what the file had when it was opened may be newer than the last version */
   private fresh = true;
   /** `form`: none, a text */
-  constructor(mod: HistoryModule, private store: unknown, private form: Form = TEXT) {
+  constructor(mod: HistoryModule, store: object, private form: Form = TEXT) {
+    // A clear in another tab makes PatchHistory reopen the store. Queue that reload with our
+    // edits so none runs while there is no document, and close waits for the reload too.
+    const ordered = new Proxy(store, { get: (target, key) => {
+      const value = Reflect.get(target, key);
+      if (typeof value !== "function") return value;
+      if (key === "onClear") return (reload: () => Promise<void>) => value.call(target, () => this.run(reload));
+      return value.bind(target);
+    } });
     // (from its end: a text of a hundred thousand versions has a first edit too)
-    this.h = new mod.PatchHistory(store, mod.createImmerDbCodec(form.schema), { recent: true });
+    this.h = new mod.PatchHistory(ordered, mod.createImmerDbCodec(form.schema), { recent: true });
   }
   async init() { await this.h.init(); return this; }
   on(f: () => void) { return this.h.on(f); }
@@ -56,35 +64,66 @@ export class TextLog {
   /** the last version's text; null: none yet */
   head(): string | null { const c = this.h.committed(); return c && this.form.textOf(c); }
   same(a: string, b: string): boolean { return a === b || this.form.same(a, b); }
+  // Wait for each write's outcome before making a patch based on it. Stores with synchronous
+  // appends (and no appended method) need no wait.
+  private pending: Promise<void> | null = null;
+  private run(f: () => void | Promise<void>) {
+    const p = this.pending ? this.pending.then(f) : f();
+    if (p) {
+      const done = p.catch(() => {}).finally(() => { if (this.pending === done) this.pending = null; });
+      this.pending = done;
+    }
+    return p;
+  }
+  problem = "";
+  private commit(d: Doc, by?: By) {
+    const env = this.h.commit(d, by && Object.keys(by).length ? by : undefined);
+    if (!env || !this.h.store.appended) return;
+    return this.h.store.appended(env.time).then(async (out) => {
+      if (out.kept) {
+        if (this.problem) { this.problem = ""; this.h.emit(); }
+        return;
+      }
+      // A transaction can abort after append accepted it. Drop the tentative patch and
+      // start the next change from the stored history, even if it edits a different line.
+      this.problem = "TimeTravel couldn't keep this change in browser storage.";
+      await this.h.init();
+      this.h.emit();
+    });
+  }
   private put(text: string, by?: By) {
     const c = this.h.committed(), was = c && this.form.textOf(c);
     // (no text yet, and an empty one: a version all the same)
     if (!c || (was !== null && this.same(was, text))) return;
     const d = this.form.put(c, text);
-    if (d) this.h.commit(d, by && Object.keys(by).length ? by : undefined);
+    if (d) return this.commit(d, by);
   }
   /** What the file had as this page opened it, a version if it isn't one: changed since the last one, or the first. */
   begin(text: string, by: By | null) {
-    if (!this.fresh) return;
-    this.fresh = false;
-    const head = this.head();
-    if (head !== null && this.same(head, text)) return;
-    // (one of the versions, not the last: another tab has it open, and went on from there)
-    if (head !== null && this.h.versions().slice(-BACK).some((v) => this.same(this.textAt(v.time), text))) return;
-    this.put(text, head === null ? by ?? undefined : by ?? { elsewhere: true });
+    return this.run(() => {
+      if (!this.fresh) return;
+      this.fresh = false;
+      const head = this.head();
+      if (head !== null && this.same(head, text)) return;
+      // (one of the versions, not the last: another tab has it open, and went on from there)
+      if (head !== null && this.h.versions().slice(-BACK).some((v) => this.same(this.textAt(v.time), text))) return;
+      return this.put(text, head === null ? by ?? undefined : by ?? { elsewhere: true });
+    });
   }
   /** What the person made of `base`: put together with what another tab kept meanwhile. */
   typed(text: string, base: string) {
-    const c = this.h.committed(), head = this.head();
-    if (c && head !== null && !this.same(head, base) && !this.same(head, text)) {
-      const m = this.form.merged(c, text, base);
-      if (m) return void this.h.commit(m);
-    }
-    this.put(text);
+    return this.run(() => {
+      const c = this.h.committed(), head = this.head();
+      if (!this.problem && c && head !== null && !this.same(head, base) && !this.same(head, text)) {
+        const m = this.form.merged(c, text, base);
+        if (m) return this.commit(m);
+      }
+      return this.put(text);
+    });
   }
   /** The file's text as it is now, whoever changed it. */
-  came(text: string, by: By) { this.put(text, by); }
+  came(text: string, by: By) { return this.run(() => this.put(text, by)); }
   /** Every version forgotten but the text as it is now. */
-  async clear(text: string) { await this.h.clear(); this.fresh = false; this.put(text); }
-  async close() { await this.h.store.appending; this.h.close(); }
+  async clear(text: string) { await this.run(async () => { await this.h.clear(); this.fresh = false; await this.put(text); }); }
+  async close() { await this.pending; await this.h.store.appending; this.h.close(); }
 }

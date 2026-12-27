@@ -7,6 +7,7 @@ import { calledTag, projectNames } from "../project-names";
 import { showChat } from "./home";
 import { hooks } from "./hooks";
 import { openMemoryWindow } from "./memory";
+import { onOutside, openOutside, theirs } from "./outside";
 import { activity, localActivity, type Agent, agentsIn, coordinatorOf, worksWith } from "./project-who";
 import { coordinate, dialog, rename } from "./projects";
 import { isRunning, state } from "./session";
@@ -80,6 +81,24 @@ export function openProjectPage(id: string) {
     try { no = (await coordinate(id, a?.handle ? { host: a.host.id, chat: a.chat, name: a.handle } : null)) ?? ""; } catch (e) { no = String((e as Error)?.message ?? e); }
     busy = false; offered = ""; draw();
   };
+  // ---- those of its agents that are outside (host/docs/outside.md): a press shows one
+  const outs = el("div", { className: "pp-list pp-outs" }), outCount = el("span", { className: "hp-v" });
+  let outWas = "";
+  function drawOutside() {
+    const l = theirs().filter((x) => x.projects.includes(id)).map((x) => ({ key: x.key, name: x.called, at: x.computer, on: x.hosts.some((h) => h.connected), gone: !!x.ended }));
+    const now = JSON.stringify(l);
+    if (now === outWas) return;
+    outWas = now;
+    const had = (document.activeElement as HTMLElement | null)?.dataset.agent, n = l.length ? String(l.length) : "";
+    outs.replaceChildren(...l.map((x) => {
+      const b = button("", () => { d.close(); void openOutside({ key: x.key }); }, "pp-row");
+      b.dataset.agent = x.key;
+      b.append(el("span", { className: "pp-name", textContent: x.name }), el("span", { className: "pp-as", textContent: ` @${x.name}@outside` }), el("span", { className: "pp-at", textContent: ` on ${x.at}` }), el("span", { className: "pp-now", textContent: x.gone ? " its last day has passed" : x.on ? " connected" : " not connected" }));
+      return b;
+    }));
+    outs.hidden = !l.length; outCount.textContent = n;
+    if (had) outs.querySelector<HTMLElement>(`[data-agent="${CSS.escape(had)}"]`)?.focus();
+  }
   const together = el("dd"), key = el("dd", { textContent: id });
   together.style.minHeight = "2lh";
   /** Which of the computers that have its agents work together, as they say (asked while Details is open). */
@@ -111,6 +130,7 @@ export function openProjectPage(id: string) {
     el("p", { className: "pp-what", textContent: "A group of your agents that work on one thing, on any of your computers." }),
     el("div", { className: "pp-h" }, el("h4", { textContent: "Agents" }), count), none, list,
     el("div", { className: "pp-lead" }, el("h4", { textContent: "Coordinator" }), pick), leads,
+    el("div", { className: "pp-h" }, el("h4", { textContent: "Agents outside" }), outCount, button("Connect one…", () => { d.close(); void openOutside({ connect: true }); }, "pp-link")), outs,
     lines("What it gives them",
       "Those that have a name can write to each other, also from one computer to another when the two work together.",
       "What an agent writes reaches the others as its word, never as yours.",
@@ -128,15 +148,15 @@ export function openProjectPage(id: string) {
     for (const [chat, r] of rows) if (!l.some((a) => a.chat === chat)) { r.el.remove(); rows.delete(chat); }
     const c = coordinatorOf(id), lead = c?.here && c.chat;
     for (const a of l) row(a, lead);
-    drawLead(l);
+    drawLead(l); drawOutside();
     if (details.open) void drawTogether(l);
     none.hidden = l.length > 0;
     const on = l.filter((a) => a.running && a.host.state === "on").length, t = l.length ? `${l.length}${on ? ` · ${on} working now` : ""}` : "";
     if (count.textContent !== t) count.textContent = t;
   }
-  hooks.sideRender.push(draw); hooks.activity.push(draw);
+  hooks.sideRender.push(draw); hooks.activity.push(draw); onOutside.add(draw);
   const clock = setInterval(draw, 30_000);
-  d.addEventListener("close", () => { clearInterval(clock); for (const l of [hooks.sideRender, hooks.activity]) { const i = l.indexOf(draw); if (i >= 0) l.splice(i, 1); } });
+  d.addEventListener("close", () => { clearInterval(clock); onOutside.delete(draw); for (const l of [hooks.sideRender, hooks.activity]) { const i = l.indexOf(draw); if (i >= 0) l.splice(i, 1); } });
   draw();
   d.showModal();
 }

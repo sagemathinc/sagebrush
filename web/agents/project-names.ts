@@ -5,10 +5,21 @@ import { copyHidden, PROJECTS_KEY } from "../workspace/hostlink/sign-out";
 
 export type Named = { id: string; name: string; gone?: true; /** which chat coordinates it, on which host, and its name there; null: none any more */ coordinator?: { host: string; chat: string; name: string } | null };
 let was: string | null = null, l: Named[] = [];
+// If the cache is full the open page still has the list from its own copy. Release it when that copy closes.
+let uncached: Named[] | null = null;
+export function cacheProjectNames(names: Named[] | null) {
+  uncached = null;
+  if (!names) return;
+  try {
+    if (names.length) localStorage.setItem(PROJECTS_KEY, JSON.stringify(names));
+    else localStorage.removeItem(PROJECTS_KEY);
+  } catch { uncached = names; }
+}
 /** All of them, by name. (None while an account's notes and board are out of sight here, as nobody, or not certainly that
  *  one, is signed in: the names are kept with them.) */
 export function projectNames(): Named[] {
   if (copyHidden()) return [];
+  if (uncached) return uncached;
   let s: string | null = null;
   try { s = localStorage.getItem(PROJECTS_KEY); } catch {}
   if (s === was) return l;
