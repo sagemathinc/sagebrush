@@ -97,7 +97,7 @@ export function flush() {
     for (const s of [...(v.sent ? [JSON.stringify({ ...row, sent: v.sent })] : []), JSON.stringify(row)]) if (!kept && bytes(s) + MARKS <= Math.min(ONE, room)) try { localStorage.setItem(key, s); kept = true; } catch {}
     // (what's kept there is an earlier text then)
     const was = kept ? undefined : rows().find((r) => r.key === key);
-    if (was && !was.row.old) try { localStorage.setItem(key, JSON.stringify({ ...was.row, old: true })); } catch { localStorage.removeItem(key); }
+    if (was && !was.row.old) try { localStorage.setItem(key, JSON.stringify({ ...was.row, old: true })); } catch {} // (not even for that: it stays as it is, for it's all there is)
     say(k, kept ? "" : bytes(JSON.stringify(row)) + MARKS > ONE ? "This text is too long to be kept if the page is closed before it's saved." : "This browser has no room to keep this text if the page is closed before it's saved.");
   }
 }

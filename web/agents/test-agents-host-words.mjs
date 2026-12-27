@@ -103,6 +103,15 @@ try {
   ok(/^Add this host\?/.test(far) && /reached through relay\.sagebrush\.example, encrypted end to end/.test(far) && !/wss?:/.test(far), "one behind another site's relay: said so, with its name", far);
   await P.ev(`(${DLG}?.querySelector(".sb-no").click(), true)`);
 
+  // (known as it was asked, and no more by the time it's pressed: the warning comes into sight, and that press adds nothing)
+  const look = () => P.ev(`(() => { const d = ${DLG}; return d && [d.querySelector("h3").textContent, d.querySelector(".sb-hosts-warn").getClientRects().length > 0, d.querySelector(".sb-yes").textContent, d.querySelector(".sb-yes").disabled]; })()`), n = H.transport.sessions.list().devices.length;
+  const before = await asked(real);
+  await P.ev(`(window.__hosts = localStorage.getItem("sb-hosts-v1"), localStorage.removeItem("sb-hosts-v1"), ${DLG}.querySelector(".sb-yes").click(), true)`);
+  await seen(`${DLG}?.querySelector(".sb-yes").textContent !== "Adding…"`, 5000);
+  const now = await look();
+  ok(before.h === "Add lab box again?" && JSON.stringify(now) === JSON.stringify(["Add this host?", true, "Add", false]) && H.transport.sessions.list().devices.length === n, "known at first, then not: one press adds nothing, and the warning is in sight", [before, now]);
+  await P.ev(`(localStorage.setItem("sb-hosts-v1", window.__hosts), true)`); await drop();
+
   // ---- it's stopped: why, in words
   H.stop();
   await P.until(`!document.querySelector("#threads .thost .conn.on")`, 15_000);
@@ -113,6 +122,12 @@ try {
   const STATE = `document.querySelector("dialog.host-page-dlg[open] .hp-state .hp-v")?.textContent ?? ""`;
   ok(await seen(`/^offline$/.test(${STATE}) && /^Turn lab box on; this page connects by itself\\.$/.test(document.querySelector("dialog.host-page-dlg[open] .hp-now").textContent) && /^lab box may be off, or its host program not running$/.test(document.querySelector("dialog.host-page-dlg[open] .hp-now").title)`, 15_000), "a host that isn't there: said so, without a code", await P.ev(STATE));
   ok(!/computer/i.test(await P.ev(text(`document.querySelector("dialog.host-page-dlg[open]")`))), "…and its page calls it a host");
+  // (somebody else is signed in, as another tab found: the name goes at once)
+  await P.ev(`(document.querySelector("dialog.host-page-dlg[open]").close(), true)`);
+  const was = await asked(real);
+  await P.ev(`(localStorage.removeItem("sb-hosts-v1"), window.dispatchEvent(new CustomEvent("sb-hosts-forgotten", { detail: "other" })), true)`);
+  const gone = await look();
+  ok(was.h === "Add lab box again?" && gone?.[0] === "Add this host?" && gone[1], "…forgotten for somebody else as it's asked: its name goes, and the warning is in sight, before any press", [was, gone]);
   ok(P.errors.length === 0, "no exceptions on the page", P.errors);
 } catch (e) {
   ok(false, "stopped", String(e?.stack ?? e).slice(0, 500));

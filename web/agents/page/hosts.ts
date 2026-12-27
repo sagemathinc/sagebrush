@@ -332,11 +332,13 @@ function askToPair(link: Pairing) {
   const again = () => { if (advice && !yes.disabled && document.visibilityState === "visible") ask(); };
   addEventListener("focus", again); document.addEventListener("visibilitychange", again);
   d.addEventListener("close", () => { if (!d.isConnected || dropped) { removeEventListener("focus", again); document.removeEventListener("visibilitychange", again); } });
-  const forgotten = (e: Event) => { if ((e as CustomEvent).detail !== "other") drop(); };
+  // (somebody else is signed in: the last person's name for it goes at once)
+  const forgotten = (e: Event) => { if ((e as CustomEvent).detail !== "other") drop(); else name(); };
   window.addEventListener(HOSTS_FORGOTTEN, forgotten);
   d.addEventListener("close", () => { if (!d.isConnected || dropped) window.removeEventListener(HOSTS_FORGOTTEN, forgotten); });
   yes.onclick = async () => {
     yes.disabled = true; yes.textContent = "Adding…"; msg.textContent = ""; advice = false;
+    const unread = !!warn.hidden;
     let r: Awaited<ReturnType<typeof pairFromLink>>;
     let relays: readonly string[] | null = null, out = false;
     // (another tab said who is signed in while the site was asked for its relays, and the link is still this person's:
@@ -359,6 +361,8 @@ function askToPair(link: Pairing) {
     }
     if (!relays) { msg.textContent = UNSURE; yes.disabled = false; yes.textContent = "Try again"; return; }
     name();
+    // (the warning came into sight only since the press: it's read first, then pressed again)
+    if (unread && !warn.hidden) { yes.disabled = false; yes.textContent = "Add"; return; }
     try { r = await pairFromLink(link, { relays, token: hostLinkAuth.token, name: browserName(), signal: stop.signal, onCode: () => { sent = true; no.disabled = true; } }); }
     catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
     finally { sent = false; no.disabled = false; }
