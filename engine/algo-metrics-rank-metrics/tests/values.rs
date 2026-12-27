@@ -107,7 +107,11 @@ fn losses() {
         let l = log_loss(LY, LP, 3, w, e, &mut never).unwrap();
         near(&format!("log loss {w:?} {e:?}"), &[l.mean, l.sum], &[mean, sum], 8.0);
         assert_eq!(l.off, off, "{w:?} {e:?}");
+        assert_eq!(rows_off(LP, 3, w, e, &mut never), Ok(off), "{w:?} {e:?}");
     }
+    let two = [0.6, 0.6, 0.1, 0.9, 0.5, 0.4];
+    assert_eq!(rows_off(&two, 2, None, Precision::Double, &mut never), Ok(2));
+    assert_eq!(rows_off(&two, 2, Some(&[1.0, 1.0, 0.0]), Precision::Double, &mut never), Ok(1));
     for &(w, e, mean, sum, _) in BINARY_LOG_LOSS {
         let l = binary_log_loss(BY, BP, w, e, &mut never).unwrap();
         near(&format!("binary log loss {w:?} {e:?}"), &[l.mean, l.sum], &[mean, sum], 8.0);

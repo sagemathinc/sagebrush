@@ -459,7 +459,7 @@ print(run(interp1d([0., 1., 2.], [[0., 10., 30.]], fill_value='extrapolate'), [0
     `${E} | [7.0] ['overflow encountered in subtract'] | [[7.0, 7.0]] ['overflow encountered in subtract']`,
     "[[]] []",
     E,
-    "[[nan, 2.5]] []",
+    "[[nan, 2.5]] ['invalid value encountered in divide']",
     "[[5.0, 20.0, 50.0]] []",
     "",
   ].join("\n"));
@@ -556,4 +556,21 @@ print(q(.5), 1*(1 - .5) + 3*.5, q.derivative().c.tolist())
 print(p(at).tolist() == q(at).tolist(), p.integrate(0, 2) == q.integrate(0, 2), p.antiderivative().c.tolist() == q.antiderivative().c.tolist())
 `);
   assert.equal(out, "2.0 2.0 [[2.0, 2.0]]\nTrue True True\n");
+});
+
+test("make_interp_spline with a NaN in x and check_finite=False: coefficients that are NaN", () => {
+  // (SciPy 1.18.1 writes outside its matrix here, so scipy-tests/test_splines.py doesn't compare it)
+  const code = `
+import numpy as np
+from scipy.interpolate import make_interp_spline
+y = np.array([1., -1, 2, .5, 3, 0, 1])
+for p in range(1, 7):
+    x = [0., 1, 2, 3, 4, 5, 6]
+    x[p] = np.nan
+    for k in (2, 3, 5):
+        c = make_interp_spline(x, y, k, check_finite=False).c
+        assert c.shape == (7,) and np.isnan(c).all(), (p, k, c)
+print("ok")
+`;
+  assert.equal(py(code), "ok\n");
 });

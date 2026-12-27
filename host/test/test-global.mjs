@@ -350,7 +350,7 @@ const A = await browser(), B = await browser(), X = await browser();
   ok(many.took.length === VERSIONS_MAX && many.refused.length === 40 - VERSIONS_MAX, `unsigned versions of one note: ${VERSIONS_MAX}`);
   ok(G.add([await A.sign("note", nid(3), note({ confirmed: true }))]).took.length === 1, "…and the person's still comes in");
   ok(checkRec(good).ok && idOf(good) === idOf(JSON.parse(JSON.stringify({ data: good.data, by: good.by, after: [], n: 1, of: good.of, kind: "note", v: 2 }))), "an id is the content's, whatever the order of its fields");
-  ok(COPY_MAX === 20_000, "a copy's limit is what the page counts on");
+  ok(COPY_MAX === 50_000, "a copy's limit is what the page counts on");
 }
 {
   // (full of others' notes, and then of the person's words on their browsers: put there as the copy writes them, but not one

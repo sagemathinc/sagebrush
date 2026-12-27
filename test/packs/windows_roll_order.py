@@ -109,6 +109,32 @@ for stat in ("max", "min", "median"):
         show(f"mov{stat} {ends}", np.stack([moving(A, kb, kf, stat, omit, ends) for kb, kf in ((120, 119), (0, 239)) for omit in (False, True)]))
 show("movmedian, past the ends", moving(A, 1500, 700, "median", True, 3.0))
 
+# windows longer than an int64 holds
+for stat in ("max", "min", "median"):
+    for ends in ("shrink", "discard", "fill", 3.0):
+        for kb, kf in ((10**20, 10**20), (10**20, 0), (0, 2**63)):
+            v = moving(A, kb, kf, stat, True, ends)
+            show(f"mov{stat} {ends} {kb} {kf}", np.reshape(v, (-1, 2)) + 0.0)
+
+
+# the sign of a minimum or maximum that is 0: that of the window's last zero, in long windows as in short ones.  (MathWorks'
+# pages on movmin and movmax don't say which it is.)
+def last_zero(A, kb, kf, stat, ends):
+    got = by_sorting(A, kb, kf, stat, False, ends)
+    for i, j in zip(*np.nonzero(got == 0)):
+        w = [A[k, j] if 0 <= k < len(A) else ends for k in range(i - kb, i + kf + 1) if 0 <= k < len(A) or not isinstance(ends, str)]
+        got[i, j] = [v for v in w if v == 0][-1]
+    return got
+
+
+Z = np.where(rng.random((600, 2)) < 0.02, rng.normal(size=(600, 2)), np.where(rng.random((600, 2)) < 0.5, 0.0, -0.0))
+Z[:, 1] = np.abs(Z[:, 1]) * np.where(np.arange(600) % 2, 1, -1)
+for stat in ("max", "min"):
+    for ends in ("shrink", "fill", 0.0, -0.0, 5.0):
+        for kb, kf in ((100, 99), (0, 180), (250, 3)):
+            v = moving(Z, kb, kf, stat, False, ends) if r else last_zero(Z, kb, kf, stat, ends)
+            print("zeros", stat, ends, kb, kf, int(np.sum(np.signbit(v) * (np.arange(1200).reshape(600, 2) + 1))), int(np.sum(v == 0)))
+
 # ---- memory: a new instance gets what `need` says and no more, so a need that is too small ends the call halfway.  (One that
 # has grown hides it: a tiny call gives up one that is much larger than itself.)
 def halfway():

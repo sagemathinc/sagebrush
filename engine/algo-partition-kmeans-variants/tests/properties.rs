@@ -67,6 +67,44 @@ fn runs_can_be_continued() {
     assert!(seen > rounds(1300), "{seen}");
 }
 
+/// So are the replacements, if the rows since the last test for light centres go along.
+#[test]
+fn replacements_go_on() {
+    let go = |m: &Mini, since: usize| {
+        let b = Batches { rows: &m.rows, ends: &m.ends, picks: &m.picks };
+        mini_batch_from(&dense(&m.x, m.n, m.d), m.w.as_deref(), &m.start, m.counts.as_deref(), since, m.k, &b, &m.o, &mut { GO }).unwrap()
+    };
+    // scikit-learn 1.9.1's partial_fit has the centres 1.9047619 and 2 and the weights 21 and 21 after these 11 batches
+    let o = MiniBatchOptions { reassignment_ratio: 0.1, max_no_improvement: None, ..Default::default() };
+    let rows: Vec<u32> = [0, 1].into_iter().chain([2; 20]).collect();
+    let m = Mini { x: vec![0.0, 10.0, 2.0], n: 3, d: 1, k: 2, w: None, start: vec![0.0, 10.0], counts: None, rows, ends: (1..=11).map(|t| 2 * t).collect(), picks: vec![0; 11], o };
+    let whole = m.run();
+    assert_eq!((&whole.counts[..], whole.replaced), (&[21.0, 21.0][..], 1));
+    let (mut r, mut seen, mut some) = (Rng(24), 0, 0);
+    for round in 0..rounds(2000) {
+        let mut m = if round == 0 { m.clone() } else { random_mini(&mut r, false) };
+        (m.o.tol, m.o.max_no_improvement) = (0.0, None);
+        if m.ends.len() < 2 {
+            continue;
+        }
+        let (whole, cut) = (m.run(), m.ends.len() / 2);
+        let at = m.ends[cut - 1];
+        let picks: usize = if m.o.reassignment_ratio > 0.0 { (0..cut).map(|t| picks_needed(m.k, m.ends[t] - if t > 0 { m.ends[t - 1] } else { 0 })).sum() } else { 0 };
+        let (mut a, mut b) = (m.clone(), m.clone());
+        (a.rows, a.ends, a.picks) = (m.rows[..at].to_vec(), m.ends[..cut].to_vec(), m.picks[..picks].to_vec());
+        let first = go(&a, 0);
+        (b.rows, b.ends, b.picks) = (m.rows[at..].to_vec(), m.ends[cut..].iter().map(|e| e - at).collect(), m.picks[picks..].to_vec());
+        (b.start, b.counts) = (first.centers.clone(), Some(first.counts.clone()));
+        let second = go(&b, first.since);
+        assert!(second.since < 10 * m.k);
+        // (else a tie was turned by rounding)
+        seen += usize::from(second.since == whole.since && first.replaced + second.replaced == whole.replaced && close(&second.centers, &whole.centers, 1e-8) && close(&second.counts, &whole.counts, 1e-9));
+        some += usize::from(second.replaced > 0 && first.since > 0);
+        assert!(round > 0 || seen == 1);
+    }
+    assert!(seen > rounds(1300) && some > rounds(50), "{seen} {some}");
+}
+
 /// Worked by hand, as in check/tests/refuses.rs: weights, half a batch at most, the smallest weight kept, and the order of the picks.
 #[test]
 fn replacements() {

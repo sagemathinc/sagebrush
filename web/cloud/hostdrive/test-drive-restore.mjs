@@ -7,6 +7,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { plainName, restore } from "../../../host/src/drive/restore.ts";
+import { withoutHardLinks } from "../../../host/src/files/place.ts";
 import { settings } from "../../../host/src/drive/settings.ts";
 import { check } from "../../../host/test/kit.mjs";
 import { workshop } from "./drive-kit.mjs";
@@ -14,6 +15,21 @@ import { workshop } from "./drive-kit.mjs";
 const { ok, done } = check("drive-restore");
 const root = mkdtempSync(join(tmpdir(), "sbdriveb-"));
 const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(root);
+
+{
+  // Two files in one large pack. The core asks for each part separately, the store gives the whole pack.
+  const v = await store.volume(), W = join(root, "parts-src"), T = join(root, "parts"), a = randomBytes(1 << 20), b = randomBytes(1 << 20);
+  put(W, "a", a); put(W, "b", b); await saveIn(v, W);
+  const source = await volumeStore(v, "ro"), get = source.get.bind(source);
+  let packs = 0;
+  source.get = async (key) => {
+    const r = await get(key);
+    if (key.startsWith("repo/data/") && r?.body.length > a.length) packs++;
+    return r;
+  };
+  const r = await restore({ folder: T, password: PASS, never: [], homes: [], generation: 0 }, { store: source, core }).catch((error) => ({ error }));
+  ok(r.files === 2 && packs === 1 && readFileSync(join(T, "a")).equals(a) && readFileSync(join(T, "b")).equals(b), "two parts restored from one fetch of their pack", [packs, r.error?.kind ?? r]);
+}
 
 {
   // a copy put back: what's there is never replaced, and nothing is written elsewhere
@@ -38,6 +54,70 @@ const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(r
     const shut = join(root, "back-shut"); mkdirSync(join(shut, "sub"), { recursive: true }); chmodSync(join(shut, "sub"), 0o555);
     const r4 = await back(shut); chmodSync(join(shut, "sub"), 0o755);
     ok(r4.missing === 2 && r4.kept === 2 && r4.files === 6 && r3.missing === 3, "what couldn't be put back is told apart from what's there under its name", [r4, r3]);
+  }
+  {
+    // the disk fails at a step, each step in turn: it ends there and says so, and another time brings the rest
+    const at = async (what, nth, code, folder) => {
+      let n = 0;
+      const e = await restore({ folder, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(v, "ro"), core, disk: (w) => { if (w === what && ++n === nth) throw Object.assign(new Error(code), { code }); } }).catch((x) => ({ error: x }));
+      return e.error ? e.error.code : e.missing ? "missing" : "whole";
+    };
+    const all = [];
+    for (const what of ["folder", "file", "name", "sync"]) for (const [code, said] of [["ENOSPC", "room"], ["EDQUOT", "room"], ["EIO", "EIO"], ["EROFS", "EROFS"]]) {
+      const D = join(root, `fails-${what}-${code}`), got = [await at(what, 2, code, D), await at("none", 0, "", D)];
+      all.push([what, code, got.join(), JSON.stringify(list(D)) === JSON.stringify(list(W))]);
+      if (got[0] !== said) all.at(-1).push("FIRST");
+    }
+    ok(all.every((x) => x.length === 4 && x[2].endsWith(",whole") && x[3]), "no room, a quota, an error of the disk, a disk that's read only, at a folder, a file, its name or the end: it stops and says so, and the next time brings the rest", all.filter((x) => x.length > 4 || !x[2].endsWith(",whole") || !x[3]));
+    const D = join(root, "fails-one");
+    ok((await at("folder", 1, "EACCES", D)) !== "room" && (await at("name", 1, "EACCES", join(root, "fails-two"))) === "missing", "what fails for one of them alone leaves out that one, and it's counted");
+    // (looked at before anything is made: room for the bytes, and for the names where the disk has a number of them)
+    const has = async (n, free) => { const F = join(root, `has-${n}`), e = await restore({ folder: F, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(v, "ro"), core, free: () => ({ bavail: 1e6, bsize: 4096, files: 1000, ffree: 1000, ...free }) }).catch((x) => ({ error: x })); return [e.error?.code ?? e.files, readdirSync(F).length > 0].join(); };
+    const looks = [await has(1, { bavail: 10 }), await has(2, { ffree: 11 }), await has(3, { ffree: 12 }), await has(4, { files: 0, ffree: 0 })];
+    ok(looks.join(" ") === "room,false room,false 8,true 8,true", "too few bytes, or too few names left for its files and folders: said before the first is made", looks);
+    {
+      // (only what can be put there takes room: not what a file, a link or a folder that can't be written is in the way of)
+      const vp = await store.volume(), S = join(root, "room-src"), got = [];
+      put(S, "a", "a\n"); put(S, "sub/b", "b\n"); put(S, "sub/in/c", Buffer.alloc(9000)); await saveIn(vp, S);
+      const ways = { file: (p) => writeFileSync(p, "a file\n"), link: (p) => symlinkSync(root, p), ...(process.getuid?.() !== 0 ? { shut: (p) => mkdirSync(p, { mode: 0o555 }) } : {}) };
+      for (const [n, make] of Object.entries(ways)) {
+        const F = join(root, `room-${n}`); mkdirSync(F); make(join(F, "sub"));
+        const e = await restore({ folder: F, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(vp, "ro"), core, free: () => ({ bavail: 1, bsize: 4096, files: 1000, ffree: 2 }) }).catch((x) => ({ error: x }));
+        got.push(e.error?.code ?? `${e.files} ${e.missing} ${existsSync(join(F, "a"))}`);
+      }
+      ok(got.every((x) => x === "1 2 true"), "little room, and most of the copy behind something in its way: the rest is put back, and that is counted as missing", got);
+    }
+    {
+      // the disk fails as it's looked at, or its room is asked for: that isn't known then, so it stops, till another time
+      const vr = await store.volume(), S = join(root, "look-src"), got = [], T2 = join(root, "deep", "er", "still"), D2 = join(root, "look");
+      put(S, "a", "a\n"); put(S, "b", "b\n"); await saveIn(vr, S);
+      const go = async (folder, o) => { const r = await restore({ folder, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(vr, "ro"), core, ...o }).catch((x) => ({ error: x })); return r.error?.code ?? `${r.files} ${r.had} ${r.missing} ${r.kept}`; };
+      const fail = (what, code, on = "") => ({ disk: (w, p) => { if (w === what && p.endsWith(on)) throw Object.assign(new Error(code), { code }); } });
+      await go(D2, {}); rmSync(join(D2, "b"));
+      for (const o of [fail("read", "EIO", "a"), fail("look", "EIO", "a"), { free: () => { throw Object.assign(new Error("EIO"), { code: "EIO" }); } }]) got.push(await go(D2, o), existsSync(join(D2, "b")));
+      ok(got.join() === "EIO,false,EIO,false,EIO,false" && (await go(D2, {})) === "1 1 0 0", "a file that the disk can't read, or look at, or its room that can't be asked for: it stops and says so, and nothing is taken for back or for another file", got);
+      // (a folder on the way that wasn't written out, however often it's tried)
+      const s = [await go(T2, fail("sync", "EIO", "deep")), await go(T2, fail("sync", "EIO", "deep")), await go(T2, fail("sync", "ENOSPC", "er")), await go(T2, {})];
+      ok(s.join() === "EIO,EIO,room,0 2 0 0", "the folders on the way couldn't be written out: tried again each time, and not done before", s);
+      // (a disk without hard links, asked what it can do as it fills up)
+      withoutHardLinks(true);
+      const p = [];
+      for (const nth of [1, 2]) for (const code of ["ENOSPC", "EIO"]) { const F = join(root, `probe-${nth}-${code}`); let n = 0; p.push(await go(F, { disk: (w) => { if (w === "probe" && ++n === nth) throw Object.assign(new Error(code), { code }); } }), readdirSync(F).length, await go(F, {})); }
+      withoutHardLinks(false);
+      ok(p.join() === "room,0,2 0 0 0,EIO,0,2 0 0 0,room,0,2 0 0 0,EIO,0,2 0 0 0", "a disk without hard links that fails as it's asked for another way: it stops there, leaves nothing, and another time brings all of it", p);
+    }
+    // (what's put back is on the disk before it's said to be: each folder, after the last file)
+    const T2 = join(root, "new", "deep", "back"), did = [];
+    await restore({ folder: T2, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(v, "ro"), core, disk: (w, p) => did.push([w, p]) });
+    const last = did.findLastIndex(([w]) => w !== "sync"), synced = did.slice(last + 1).map(([, p]) => p);
+    ok(["", "sub", "sub/deep", "link", "link/in"].every((p) => synced.includes(join(T2, p))) && [root, join(root, "new"), join(root, "new", "deep")].every((p) => synced.includes(p)), "at the end every folder is written out, with the ones made on the way to it", synced);
+  }
+  {
+    // (a copy with something else than files in it, which no host's save writes)
+    const more = { ...core, open: async (...a) => { const r = await core.open(...a), list = r.list.bind(r); return Object.assign(Object.create(r), { loadIndex: r.loadIndex.bind(r), snapshot: r.snapshot.bind(r), read: r.read.bind(r), list: async (s, d, f) => (d === "none" ? [] : [...(await list(s, d, f)), ...(d ? [] : [{ name: "none", type: "dir" }, { name: "to", type: "symlink" }])]) }); } };
+    const D = join(root, "back-more"), put2 = async () => restore({ folder: D, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(v, "ro"), core: more }).catch((e) => ({ error: e }));
+    const a = await put2(); rmSync(join(D, "none"), { recursive: true, force: true }); writeFileSync(join(D, "none"), "in its way\n"); const b = await put2();
+    ok(a.files === 8 && a.missing === 1 && a.names.join() === "to" && b.missing === 2 && b.names.includes("none"), "a link in a copy, or an empty folder that can't be made: counted as missing, and named", [a.error?.message ?? a, b.error?.message ?? b]);
   }
   {
     // (a list that says a file is bigger than any that's saved: never read into memory)
