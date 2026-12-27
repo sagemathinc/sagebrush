@@ -2,6 +2,7 @@
 # of rows, against scikit-learn 1.9.1, whose output (`python3` on this file, with the class below) is
 # metrics_rank_metrics.expected.
 import random
+import warnings
 from fractions import Fraction
 
 import numpy as np
@@ -22,6 +23,7 @@ except ImportError:
             return *(M.roc_curve if kind == "roc" else M.det_curve)(y, s, sample_weight=w, drop_intermediate=drop), None
 
         def average(measure, y, s, w=None, how="macro", max_fpr=1.0):
+            s = np.asarray(s)
             f = M.average_precision_score if measure == "average_precision" else M.roc_auc_score
             more = {"max_fpr": max_fpr} if measure == "partial_auc" else {}
             if y.shape[1] == 1:
@@ -35,10 +37,13 @@ except ImportError:
             if kind == "log":
                 return M.log_loss(y, p, sample_weight=w), M.log_loss(y, p, sample_weight=w, normalize=False), 0
             f = 0.5 if p.ndim == 1 else 1
-            mean = f * M.brier_score_loss(y, p, sample_weight=w, scale_by_half=False)
-            return mean, mean * (len(y) if w is None else np.sum(w)), 0
+            with warnings.catch_warnings(record=True) as said:
+                warnings.simplefilter("always")
+                mean = f * M.brier_score_loss(y, p, sample_weight=w, scale_by_half=False, labels=range(max(2, np.shape(p)[-1])) if np.ndim(p) == 2 else None)
+            return mean, mean * (len(y) if w is None else np.sum(w)), sum("not sum to one" in str(x.message) for x in said)
 
         def rows(kind, right, s, k=None, last=False, weights=None):
+            s = np.asarray(s)
             if kind == "top_k":
                 return M.top_k_accuracy_score(right, s, k=k, sample_weight=weights, labels=range(s.shape[1])), None
             f = {"dcg": M.dcg_score, "ndcg": M.ndcg_score, "coverage": M.coverage_error, "ranking_loss": M.label_ranking_loss,
@@ -119,6 +124,9 @@ print("pairs", show(side.pairs(c, P), side.pairs(c, P, True)))
 for kind in ("log", "brier"):
     print(kind, *(show(*side.loss(kind, *a)[:2]) for a in ((c, P), (c, P, v), (c % 2, P[:, 0]), (c % 2, P[:, 0], v))))
 print("log at 0 and 1", show(side.loss("log", np.array([0, 1, 1]), np.array([1.0, 0.0, 1.0]))[0]))
+# rows that don't add up to 1 (scikit-learn says that there are some, not how many: one here)
+for a in (([0, 1], np.array([[.6, .6], [.1, .9]])), ([0, 1], np.array([[.4, .6], [.1, .9]])), ([2, 1, 0], np.array([[.5, .25, .25], [.1, .3, .5], [1, 0, 0]]), np.array([1, 2, .5]))):
+    print("brier, rows off", show(*side.loss("brier", *a)))
 R = np.round(g.random((30, 4)) * 5)
 for kind, right in (("dcg", R), ("ndcg", R), ("coverage", Y), ("ranking_loss", Y), ("ranking_average_precision", Y)):
     print(kind, *(show(side.rows(kind, right, S, k, weights=x)[0]) for k in ((None, 1, 3, 99) if "cg" in kind else (None,)) for x in (None, w)))
@@ -144,6 +152,14 @@ for _ in range(100):
     right += late is None or side.average("roc_auc", np.array(y)[:, None], np.array(s)[:, None], w)[0] == exact(y, s, w)
 print("areas rounded once:", right)
 
+# whole scores that float64 can't tell apart (thresholds are float64)
+for base in (2**53, 2**60, -2**62):
+    y, s = [0, 1, 1, 0, 1, 0, 1], [base + v for v in (0, 1, 3, 2, -1, 1, 2)]
+    print("whole", *(show(side.average(m, np.array(y)[:, None], [[v] for v in s])[0]) for m in ("roc_auc", "average_precision")),
+          *(show(*side.curve(k, y, s)[:3]) for k in ("roc", "precision_recall", "det")),
+          *(show(side.rows(k, [y], [s])[0]) for k in ("ndcg", "coverage", "ranking_loss", "ranking_average_precision")), show(side.rows("top_k", [3], [s], 3, True)[0]), sep=" | ")
+print("whole and not", show(side.average("roc_auc", np.array([[0], [1], [0]]), np.array([[2**53], [2**53 + 1], [0.5]], dtype=object) if late is not None else np.array([[1], [2], [0]]))[0]))
+
 # what a caller may hand over: read-only, every other element, float32, integers
 y, s = np.array([0, 1, 0, 1, 1, 0]), np.array([1.0, 3, 2, 2, 5, 4])
 s.setflags(write=False)
@@ -152,6 +168,7 @@ for a, b in ((y, s), (np.repeat(y, 2)[::2], np.repeat(s, 2)[::2]), (y.astype(boo
 # wrong ones
 nan = np.array([1.0, np.nan, 2, 3, 4, 5])
 for name, words, f in (("nan", "is NaN", lambda: side.curve("roc", y, nan)), ("lengths", "lengths", lambda: side.curve("roc", y, s[:4])),
+                       ("complex", "Complex data", lambda: side.curve("roc", y, s + 0j)),
                        ("weights 0", "positive weight", lambda: side.curve("roc", y, s, np.zeros(6))),
                        ("probability", "between 0 and 1", lambda: side.loss("log", y, s)),
                        ("one class", "one class", lambda: side.curve("det", y * 0, s)), ("k", "k must", lambda: side.rows("ndcg", R, S, 0))):

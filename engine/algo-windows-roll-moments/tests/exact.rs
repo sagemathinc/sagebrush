@@ -122,6 +122,7 @@ fn one_column() {
             windows += out.len();
         }
     }
+    assert!(worst[0].1 == 0, "a sum isn't the nearest f64");
     println!("{windows} windows of one column");
     for (s, w) in STATS.iter().zip(worst) {
         println!("{:?}: largest error over its bound {:.4}, not the nearest f64: {}", s.0, w.0, w.1);
@@ -251,7 +252,8 @@ fn huge_and_cancelling() {
         chk::rolling(Kind::Cov(1), &x, &y, &any.start, &any.end, 1, &out).unwrap_or_else(|e| panic!("{e:?} {x:?} {y:?}"));
         for b in [&any, &b] {
             let out = rolling(&near, &b.start, &b.end, Stat::Sum, &o, &mut never()).unwrap();
-            chk::rolling(Kind::Sum, &near, &[], &b.start, &b.end, 1, &out).unwrap_or_else(|e| panic!("{e:?} {near:?}"));
+            let t = chk::rolling(Kind::Sum, &near, &[], &b.start, &b.end, 1, &out).unwrap_or_else(|e| panic!("{e:?} {near:?}"));
+            assert!(t.1 == 0, "{near:?}");
         }
         for (stat, k) in PAIRS {
             let out = rolling_pair(&x, &y, &b.start, &b.end, stat, &o, &mut never()).unwrap();

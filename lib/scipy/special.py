@@ -5,8 +5,9 @@ For the SciPy 1.18 ufuncs:
 - Its result type is SciPy's loop for the arguments: the first of float32,
   float64, complex64 and complex128 (the complex ones only where SciPy has
   them) that every argument casts to safely.  Python scalars are weak, as
-  under NumPy 2 (NEP 50).  A float32 loop computes in double precision and
-  rounds the result once, as SciPy's do.
+  under NumPy 2 (NEP 50).  The arguments are converted to the loop's types
+  first (_loop, for every function here and in lib/_packs).  A float32 loop
+  computes in double precision and rounds the result once, as SciPy's do.
 - A scalar argument gives a NumPy scalar; an array gives an array of the
   broadcast shape.
 - At a pole or outside the function's domain it returns SciPy's value
@@ -97,6 +98,12 @@ _SQRT2 = 1.4142135623730951
 
 # ------------------------------------------------------------------ the ufunc layer
 
+@np._quiet
+def _as_result(values, dtype):
+    # (a value past float32's range is infinite without a word, as in C)
+    return np.array(values, dtype=dtype)
+
+
 def _weak(a):
     # (a Python scalar, which NumPy 2's ufuncs treat as weak, NEP 50)
     return type(a) in (int, float, complex)
@@ -108,13 +115,26 @@ def _unsupported(name):
         "coerced to any supported types according to the casting rule ''safe''" % name)
 
 
-def _loop(name, args, complex_ok):
-    """SciPy's loop for these arguments: 'f', 'd', 'F' or 'D'."""
+def _loop(name, args, complex_ok, real=0, whole=False):
+    """SciPy's loop for these arguments, 'f', 'd', 'F' or 'D', and the arguments as arrays of the loop's types.  This is
+    the one place where a function's arguments are converted, before any of it is evaluated, as NumPy converts them: a
+    Python number or an int16 beside a float32 is rounded to float32.
+    real: how many of the first arguments are real in the complex loops too (SciPy's fF->F and dD->D), where a complex
+    one is refused; whole: SciPy has an ld->d loop before the others, for a first argument of integers."""
     if all(type(a) is float or type(a) is np.float64 for a in args):
         return "d", [np.asarray(a) for a in args]
+    c, arrs = _loop_type(name, args, complex_ok, real, whole)
+    r = c.lower()
+    return c, [a if a.dtype.char == t else a.astype(t) for a, t in zip(arrs, [r] * real + [c] * (len(arrs) - real))]
+
+
+def _loop_type(name, args, complex_ok, real, whole):
+    # (SciPy's loop, and the arguments as they are; test/packs/special_loops.py has the tables)
     if any(isinstance(a, (str, bytes)) for a in args):
         raise _unsupported(name)
     arrs = [np.asarray(a) for a in args]
+    if real and any(a.dtype.kind == "c" for a in arrs[:real]):
+        raise _unsupported(name)
     strong = [a for a, x in zip(arrs, args) if not _weak(x)]
     weak_complex = any(type(x) is complex for x in args)
     order = ["f", "d"] + (["F", "D"] if complex_ok else [])
@@ -135,7 +155,15 @@ def _loop(name, args, complex_ok):
             # (all-weak arguments: a Python float or int needs double precision)
             if not strong and c in "fF":
                 continue
+            if c == "f" and (whole and np.can_cast(arrs[0].dtype, "l", "safe")
+                             or any(type(x) is int for x in args) and all(a.dtype.kind == "b" for a in strong)):
+                # (the ld->d loop; and a Python integer makes booleans alone the default integer)
+                c = "d"
             return c, arrs
+    if len(args) > 1 and not strong and any(a.dtype.kind == "O" for a in arrs) and not (whole and arrs[0].dtype.kind == "O"):
+        # (beside another argument a Python integer that no integer type holds is a weak number like any other; an order
+        # that has to be a C long isn't)
+        return _loop_type(name, [float(x) if type(x) is int else x for x in args], complex_ok, real, whole)
     raise _unsupported(name)
 
 
@@ -188,26 +216,11 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
                 if name == "eval_hermite" or np.asarray(args[0]).dtype.kind not in "fu":
                     raise _unsupported(name)
                 raise NotImplementedError("scipy.special.%s: non-integer degree dtype" % shown)
-        if bessel and np.asarray(args[0]).dtype.kind == "c":
-            raise _unsupported(shown)
         confluent = shown in ("hyp1f1", "hyperu")
-        c, arrs = _loop(shown, args, confluent or cplx is not None)
-        if confluent:
-            if c in "FD":
-                raise NotImplementedError("scipy.special.%s: complex arguments are not in Sagebrush yet" % shown)
-            # Booleans with a Python integer and no other array take the default
-            # integer's loop.
-            if (any(type(x) is int for x in args)
-                    and all(v.dtype.kind == "b" for x, v in zip(args, arrs) if not _weak(x))):
-                c = "d"
-        # A weak integer promotes a boolean operand to the default
-        # integer before these ufuncs choose their floating loop.
-        if (c in "fd" and any(type(x) is int for x in args)
-                and all(a.dtype.kind == "b" for x, a in zip(args, arrs) if not _weak(x))):
-            c = "d"
-        # An ld->d (or lddd->d) loop precedes the all-floating loops.
-        if (integer or name in ("eval_legendre", "yn", "kn")) and np.can_cast(arrs[0].dtype, "l", "safe") and c in "fd":
-            c = "d"
+        c, arrs = _loop(shown, args, confluent or cplx is not None, real=1 if bessel else 0,
+                        whole=integer or name in ("eval_legendre", "yn", "kn"))
+        if confluent and c in "FD":
+            raise NotImplementedError("scipy.special.%s: complex arguments are not in Sagebrush yet" % shown)
         kernel = pack is not None and c in "fd"
         # (shapes that broadcast whatever they are: a kernel's call needs no more of them)
         plain = kernel and (nin == 1 or nin == 2 and (arrs[0].shape == arrs[1].shape or not arrs[0].shape or not arrs[1].shape))
@@ -238,7 +251,7 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
         if confluent:
             from _numpy import _confluent
             _admit_work(b[0].size * (nin + 2) * 16, "scipy.special." + shown)
-            cols = [(a if a.dtype.char == c else a.astype(c)).ravel() for a in b]
+            cols = [a.ravel() for a in b]
             result = _confluent(shown, *cols)
             if type(result) is int:
                 raise NotImplementedError("scipy.special.%s(%r, %r, %r): an accurate value needs more work than one element may take"
@@ -256,7 +269,7 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
                 return tuple(np._ufunc_result(f, args, v.reshape(shape), subok, index=j) for j, v in enumerate(got))
         one = cplx if is_c else real
         conv = complex if is_c else float
-        cols = [x.astype(c).ravel().tolist() for x in b]
+        cols = [x.ravel().tolist() for x in b]
         if work is not None and not is_c:
             _admit(shown, work, cols)
         out = []
@@ -268,7 +281,7 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
             c = "F" if c in "fF" else "D"
 
         def result(values, index=0):
-            res = np.array(values, dtype=c).reshape(shape)
+            res = _as_result(values, c).reshape(shape)
             if finish is not None:
                 res = finish(arrs[0], res)
             return np._ufunc_result(f, args, res, subok, index=index)
@@ -931,19 +944,14 @@ ellipe = _ufunc("ellipe", 1, _guard("ellipe", _ellipe))
 
 def _pack(name, plain=None):
     """name's complex loop: the kernel of engine/algo-cylinder-bessel-complex, for the whole arrays.  Where its code can't be
-    had (no connection), plain(order, z), which has fewer values."""
-    def whole(order, z):
-        try:
-            from _packs.cylinder_bessel_complex import scipy
-            return scipy(name, order, z)
-        except (ImportError, RuntimeError) as e:
-            if plain is None or isinstance(e, NotImplementedError):
-                raise
-            try:
-                return plain(order, z)
-            except (NotImplementedError, TypeError):  # (a value it doesn't have, or a complex z for a loop of real ones)
-                raise e from None
-    return whole
+    had (no connection), plain(order, z)."""
+    def kernel(order, z):
+        from _packs.cylinder_bessel_complex import scipy
+        return scipy(name, order, z)
+    if plain is None:
+        return kernel
+    # (plain has fewer values, and may be a loop of real ones, which a complex z is no argument for)
+    return lambda order, z: _from_kernel(lambda: kernel(order, z), lambda: plain(order, z), (NotImplementedError, TypeError))
 
 
 def _j0_plain(v, z):
@@ -1059,9 +1067,7 @@ def _bessel(which, order=None):
     """the real loops of a Bessel function by the kernel of engine/algo-bessel-bessel-int; order: a fixed one"""
     def loop(c, *arrays):
         from _packs.bessel_bessel_int import values
-        # (SciPy's float32 loop: float32 arguments, computed in double precision, the result rounded once)
-        if c == "f":
-            arrays = [a.astype(c) for a in arrays]
+        # (SciPy's float32 loop: computed in double precision, the result rounded once)
         r = values(which, *arrays) if order is None else values(which, order, *arrays)
         return r.astype(c) if c == "f" else r
     return loop
@@ -1072,13 +1078,14 @@ def _integer_order(name, which):
     loop = _bessel(which)
 
     def cut(c, n, x):
-        if n.dtype.kind == "f":
-            m = np.trunc(n)
-            if ((m != n) & (n == n)).any():
-                import warnings
-                warnings.warn("floating point number truncated to an integer", RuntimeWarning, stacklevel=3)
-            return loop(c, m, x)
-        return loop(c, n, x)
+        # (n is in the loop's type already: 1.99999999 beside a float32 is the order 2)
+        if n.size == 1 and n.item().is_integer():
+            return loop(c, n, x)
+        m = np.trunc(n)
+        if ((m != n) & (n == n)).any():
+            import warnings
+            warnings.warn("floating point number truncated to an integer", RuntimeWarning, stacklevel=3)
+        return loop(c, m, x)
     return _ufunc(name, 2, None, pack=cut)
 
 
@@ -1148,16 +1155,11 @@ _struve_series = _ufunc("struve", 2, _struve, work=_bessel_work)
 
 
 def struve(*args, **kw):
-    try:
+    def kernel():
         from _packs import cylinder_kelvin_struve as side
-    except ImportError:
-        # (the kernels' code isn't there without a connection: small x, by the power series)
-        try:
-            return _struve_series(*args, **kw)
-        except NotImplementedError:
-            pass
-        raise
-    return side.ufunc(struve, "struve", 2, args, kw)
+        return side.ufunc(struve, "struve", 2, args, dict(kw))
+    # (without the kernel: small x, by the power series)
+    return _from_kernel(kernel, lambda: _struve_series(*args, **kw))
 
 
 def _cylinder(name, nin=1):
@@ -1381,15 +1383,19 @@ def _spherical(name, n, z, derivative, second):
     return out[()] if x.shape == () else out
 
 
-def _from_kernel(name, otherwise, *args):
-    """`name`'s value from the Bessel kernels; `otherwise()` where they can't be had (no connection, a downloaded board)"""
+def _from_kernel(kernel, otherwise, none=NotImplementedError):
+    """kernel(), a value from a pack; otherwise() where the pack can't be had (no connection, a downloaded board): its
+    Python file (ImportError), or that file is there and its compiled code isn't (RuntimeError).  Where otherwise() has no
+    value either, by an error of `none`, what is missing is the kernel, and that is said."""
     try:
-        from _packs import bessel_bessel_deriv_zeros as side
-        return getattr(side, name)(*args)
+        return kernel()
     except NotImplementedError:
         raise
-    except (ImportError, RuntimeError):
-        return otherwise()
+    except (ImportError, RuntimeError) as e:
+        try:
+            return otherwise()
+        except none:
+            raise e from None
 
 
 def spherical_jn(n, z, derivative=False):
@@ -1404,7 +1410,11 @@ def _spherical_real(name, n, z, derivative, second):
     # (the kernel's are real)
     if np.asarray(z).dtype.kind == "c":
         return _spherical(name, n, z, derivative, second)
-    return _from_kernel("spherical", lambda: _spherical(name, n, z, derivative, second), name, n, z, derivative)
+
+    def kernel():
+        from _packs import bessel_bessel_deriv_zeros as side
+        return side.spherical(name, n, z, derivative)
+    return _from_kernel(kernel, lambda: _spherical(name, n, z, derivative, second))
 
 
 def spherical_in(n, z, derivative=False):
@@ -1450,10 +1460,11 @@ def _bessel_zeros(name, n, nt):
     if nt <= 0:
         raise ValueError("nt > 0")
     n, nt = abs(int(n)), int(nt)
-    if name == "ynp_zeros":
+
+    def kernel():
         from _packs import bessel_bessel_deriv_zeros as side
         return side.zeros(name, n, nt)
-    return _from_kernel("zeros", lambda: _bracketed_zeros(name, n, nt), name, n, nt)
+    return kernel() if name == "ynp_zeros" else _from_kernel(kernel, lambda: _bracketed_zeros(name, n, nt))
 
 
 def _bracketed_zeros(name, n, nt):
@@ -1857,17 +1868,10 @@ def _few_harmonics(n, m, theta, phi, diff_n):
 
 def sph_harm_y(n, m, theta, phi, *, diff_n=0):
     if _few_harmonics(n, m, theta, phi, diff_n):
-        diff_n = 0
-    else:
-        try:
-            kernel = _harmonics_kernel("sph_harm_y")
-        except ImportError:
-            # (without a connection: what the recurrence below covers)
-            if diff_n:
-                raise
-        else:
-            return kernel(n, m, theta, phi, diff_n)
-    return _legendre_family("sph_harm_y", (n, m, theta, phi), diff_n, True)
+        return _legendre_family("sph_harm_y", (n, m, theta, phi), 0, True)
+    # (without the kernel: what the recurrence covers)
+    return _from_kernel(lambda: _harmonics_kernel("sph_harm_y")(n, m, theta, phi, diff_n),
+                        lambda: _legendre_family("sph_harm_y", (n, m, theta, phi), diff_n, True))
 
 
 def sph_harm_y_all(n, m, theta, phi, *, diff_n=0):
@@ -1957,8 +1961,6 @@ def _packed(n, mass, weight, *params):
     from _packs.orthogonal_golub_welsch import classical
     # (for parameters in single precision SciPy's weights add up to a sum in single precision)
     single = any(np.asarray(v).dtype.itemsize < 8 for v in params)
-    if weight == "gegenbauer":
-        weight, params = "jacobi", (float(params[0]) - 0.5,) * 2
     return classical(weight, n, *map(float, params), mass=float(mass) if single else None)
 
 
@@ -2084,7 +2086,7 @@ def roots_jacobi(n, alpha, beta, mu=False):
         # (the total mass from its logarithm)
         from _packs.orthogonal_golub_welsch import rule
         r = rule("jacobi", n, a, b)
-        return (r.nodes, r.weights) + ((np.float64(_math.exp(r.log_mass) if r.log_mass < 709.78 else _INF),) if mu else ())
+        return (r.nodes, r.weights) + ((np.float64(r.mass),) if mu else ())
     # Keep scalar subexpressions in their input types until they meet
     # the double k array. In particular, the first diagonal entry uses
     # scalar division, while the remaining denominators start with 2*k.
@@ -3235,12 +3237,8 @@ def hyp2f1(*args, **kw):
     if all(type(x) is float or type(x) is int and -2**53 <= x <= 2**53 for x in args):
         # (weak Python numbers: the d loop on one row)
         return _hyp2f1_values([np.array([x], dtype="d") for x in args])[0]
-    dtype, arrs = _loop("hyp2f1", args, True)
-    if dtype == "f" and any(type(x) is int for x in args) and all(a.dtype.kind == "b" for a, x in zip(arrs, args) if not _weak(x)):
-        dtype = "d"  # (a weak integer makes booleans alone int64)
+    dtype, arrs = _loop("hyp2f1", args, True, real=3)
     if dtype in "FD":
-        if any(a.dtype.kind == "c" for a in arrs[:3]):
-            raise _unsupported("hyp2f1")
         raise NotImplementedError("scipy.special.hyp2f1: a complex x is not in Sagebrush yet")
     try:
         cols = np.broadcast_arrays(*arrs)
@@ -3250,6 +3248,7 @@ def hyp2f1(*args, **kw):
     shape = cols[0].shape
     # (the broadcast columns, their casts and the result)
     _admit_work(cols[0].size * 6 * 16, "scipy.special.hyp2f1")
+    # (astype copies: the kernel takes no part of a larger array, as ravel() of a slice is)
     cols = [a.astype(dtype).ravel() for a in cols]
     y = _hyp2f1_values(cols).reshape(shape)
     return np._ufunc_result(hyp2f1, args, y, True, index=0)

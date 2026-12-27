@@ -23,7 +23,7 @@ _WHICH = {name: i for i, name in enumerate(_KELVIN + ("itstruve0", "it2struve0",
 
 
 def _arguments(name, args, kw, nin, nout):
-    """the loop's type, the arguments broadcast, and subok, after the checks of scipy.special's other functions"""
+    """the loop's type, the arguments in it, the shape they broadcast to, and subok, after the checks of scipy.special's other functions"""
     subok = np._check_subok(kw.pop("subok", True))
     if kw:
         raise NotImplementedError("scipy.special.%s: keyword arguments (%s) are not supported in Sagebrush" % (name, ", ".join(sorted(kw))))
@@ -32,8 +32,6 @@ def _arguments(name, args, kw, nin, nout):
     if len(args) != nin:
         raise TypeError("%s() takes from %d to %d positional arguments but %d %s given" % (name, nin, nin + nout, len(args), "was" if len(args) == 1 else "were"))
     c, arrs = _sc._loop(name, args, False)
-    if c == "f" and any(type(x) is int for x in args) and all(a.dtype.kind == "b" for x, a in zip(args, arrs) if not _sc._weak(x)):
-        c = "d"  # (a Python integer makes booleans alone the default integer)
     try:
         shape = np.broadcast_shapes(*(a.shape for a in arrs))
     except ValueError:
@@ -42,11 +40,11 @@ def _arguments(name, args, kw, nin, nout):
     return c, arrs, shape, subok
 
 
-def _column(a, c, shape):
-    # (as the loop reads it: a float32 loop rounds a number to float32 first; what is one number is given once)
+def _column(a, shape):
+    # (what is one number is given once)
     if a.size != 1 and a.shape != shape:
         a = np.broadcast_to(a, shape)
-    return np.ascontiguousarray(a.astype(c), dtype=np.float64).reshape(-1)
+    return np.ascontiguousarray(a, dtype=np.float64).reshape(-1)
 
 
 def _inside(name, outside, cols):
@@ -64,7 +62,7 @@ def ufunc(f, name, nin, args, kw):
     if n == 0:
         return np._ufunc_result(f, args, np.empty(shape, c), subok, index=0)
     _admit_work(8 * n * (nin + 2), "scipy.special." + name)
-    cols = [_column(a, c, shape) for a in arrs]
+    cols = [_column(a, shape) for a in arrs]
     values, outside = _algos.call("cylinder", "kelvin-struve", cols, (_WHICH[name],))
     if nin == 2:
         # (as SciPy: any order at 0, also NaN, and an infinite one at small x)
@@ -81,7 +79,7 @@ def kelvin(f, args, kw):
     if x.size == 0:
         return tuple(np._ufunc_result(f, args, np.empty(shape, c), subok, index=i) for i in range(4))
     _admit_work(8 * x.size * 10, "scipy.special.kelvin")
-    x = _column(x, c.lower(), shape)
+    x = _column(x, shape)
     *got, outside = _algos.call("cylinder", "kelvin", (x,), ())
     _inside("kelvin", outside, (x,))
     out = []

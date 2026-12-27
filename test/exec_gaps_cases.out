@@ -98,3 +98,60 @@ NameError: name 'builtins' is not defined [('old', 'anything', None), ('old', 'o
 None True 98
 TypeError: 'NoneType' object is not callable
 TypeError: 'NoneType' object is not callable
+docstring '"doc"\nx = 1' -1 ['doc'] None
+docstring '"doc"\nx = 1' 0 ['doc'] None
+docstring '"doc"\nx = 1' 1 ['doc'] None
+docstring '"doc"\nx = 1' 2 ['old'] None
+docstring by exec '"doc"\nx = 1' doc
+docstring 'x = 1' -1 ['old'] None
+docstring 'x = 1' 0 ['old'] None
+docstring 'x = 1' 1 ['old'] None
+docstring 'x = 1' 2 ['old'] None
+docstring by exec 'x = 1' None
+docstring '"  a\\n    b\\n  c"' -1 ['a', '  b', 'c'] None
+docstring '"  a\\n    b\\n  c"' 0 ['a', '  b', 'c'] None
+docstring '"  a\\n    b\\n  c"' 1 ['a', '  b', 'c'] None
+docstring '"  a\\n    b\\n  c"' 2 ['old'] None
+docstring by exec '"  a\\n    b\\n  c"' a
+  b
+c
+docstring 'f"x"' -1 ['old'] None
+docstring 'f"x"' 0 ['old'] None
+docstring 'f"x"' 1 ['old'] None
+docstring 'f"x"' 2 ['old'] None
+docstring by exec 'f"x"' None
+docstring 'b"x"' -1 ['old'] None
+docstring 'b"x"' 0 ['old'] None
+docstring 'b"x"' 1 ['old'] None
+docstring 'b"x"' 2 ['old'] None
+docstring by exec 'b"x"' None
+docstring '"a" "b"' -1 ['ab'] None
+docstring '"a" "b"' 0 ['ab'] None
+docstring '"a" "b"' 1 ['ab'] None
+docstring '"a" "b"' 2 ['old'] None
+docstring by exec '"a" "b"' ab
+docstring '' -1 ['old'] None
+docstring '' 0 ['old'] None
+docstring '' 1 ['old'] None
+docstring '' 2 ['old'] None
+docstring by exec '' None
+docstring '"d"\nfrom __future__ import annotations\n__doc__ += "z"' -1 ['dz'] None
+docstring '"d"\nfrom __future__ import annotations\n__doc__ += "z"' 0 ['dz'] None
+docstring '"d"\nfrom __future__ import annotations\n__doc__ += "z"' 1 ['dz'] None
+docstring '"d"\nfrom __future__ import annotations\n__doc__ += "z"' 2 ['oldz'] None
+docstring by exec '"d"\nfrom __future__ import annotations\n__doc__ += "z"' dz
+docstring '"d"; y = __doc__' -1 ['d'] d
+docstring '"d"; y = __doc__' 0 ['d'] d
+docstring '"d"; y = __doc__' 1 ['d'] d
+docstring '"d"; y = __doc__' 2 ['old'] old
+docstring by exec '"d"; y = __doc__' d
+docstring 'x = 1\n"late"' -1 ['old'] None
+docstring 'x = 1\n"late"' 0 ['old'] None
+docstring 'x = 1\n"late"' 1 ['old'] None
+docstring 'x = 1\n"late"' 2 ['old'] None
+docstring by exec 'x = 1\n"late"' None
+docstring in the locals None {'__doc__': 'doc'}
+docstring in a class doc
+'shown'
+the script's own None
+docstring, then global __doc__ hi 1

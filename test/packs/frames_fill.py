@@ -55,6 +55,15 @@ for f in (ffill, bfill):
         show(f"groups, limit {limit}", f, x, by=by, limit=limit)
     show("groups of integers", f, np.arange(10), by=by)
 
+# None and NaN where no value reaches (above, both print as nan, as pandas makes strings of its own of a column of text)
+mixed = np.empty(6, dtype=object)
+mixed[:] = [None, nan, 1, None, nan, None]
+for f in (ffill, bfill):
+    for a in (mixed, mixed[1:], mixed[:2], mixed.reshape(3, 2)):
+        for kw in ({}, {"limit": 1}, {"limit_area": "inside"}, {"limit_area": "outside", "limit": 1}):
+            print("objects", a.shape, kw, *map(repr, np.asarray(f(a, **kw)).reshape(-1)))
+    print("objects, groups", *map(repr, f(mixed, by=np.array([0, 0, 0, 1, 1, 0]))))
+
 index = {"even": np.arange(10), "uneven": np.cumsum([1, 2, .5, 3, 1, 1, 4, 1, 2, 1]), "unsorted": np.array([3., 9, 1, 0, 7, 5, 2, 8, 6, 4]),
          "days": np.arange(10) * 86400 * 10 ** 9 + 86400 * 10 ** 9 * 20000}
 for method in ("linear", "index", "values", "slinear", "nearest", "zero"):
@@ -144,6 +153,12 @@ for method in ("linear", "previous", "next", "nearest"):
             kw["miss"] = [r.random() < .5 for _ in range(n)]
             y = [r.gauss(0, 1) for _ in range(n)]
         line(f"{method} {k}", fillmissing(y, method, **kw))
+# MaxGap at sample points that aren't whole numbers
+for k in range(24):
+    n, step = r.choice([2, 6, 12]), r.choice([0.5, 0.1, 1 / 3])
+    y = [nan if r.random() < .5 else r.gauss(0, 1) for _ in range(n)]
+    t = [float(v) * step for v in sorted(r.sample(range(40), n))]
+    line(f"linear, MaxGap {k}", fillmissing(y, "linear", t=t, maxgap=r.choice([3.4, 7.6]) * step, ends=r.choice(["extrap", "nearest", "none", 7.0])))
 line("far apart", fillmissing([-1.7e308, nan, 1.7e308], "linear"))
 line("near zero", fillmissing([0.1, nan, nan, -0.2000000000000001], "linear"))
 line("tie", fillmissing([1.0, nan, 3.0], "nearest"))
