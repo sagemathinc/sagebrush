@@ -129,3 +129,14 @@ test("curves over a field given by a polynomial, and points of two curves: count
   assert.match(out, /^ ?13 /, out);
   assert.match(out, /\(6 : 6 : 1\) $/, out);
 });
+
+test("coefficients in the prime field go into any field of the characteristic, also from a field given by a polynomial (Sage 10.10)", () => {
+  // (Magma 2.18-5 refuses these: it knows no embedding of such a field)
+  const out = run(
+    "R<t> := PolynomialRing(GF(2)); K<a> := ext<GF(2)|t^2+t+1>; E := EllipticCurve([K|1,0,0,0,1]);",
+    "#ChangeRing(E,GF(16)); #ChangeRing(E,GF(4)); #BaseExtend(E,GF(16));",
+    "R<t> := PolynomialRing(GF(3)); F<b> := ext<GF(3)|t^2+1>; E := EllipticCurve([F|1,1]); #ChangeRing(E,GF(81));",
+    "#ChangeRing(EllipticCurve([GF(9)|1,2]),F);",
+  );
+  assert.equal(out, "16\n8\n16\n64\n16\n");
+});
