@@ -294,9 +294,9 @@ def remove(A, x):
     if A._null():
         return A
     k = A._find(x, "'Remove'", None)
+    A = A._copy()
+    A.tag = object()
     if k in A.vals:
-        A = A._copy()
-        A.tag = object()
         _m._remember(A.keys)
         A.keys.remove(A.keys.keys[k])
         del A.vals[k]
