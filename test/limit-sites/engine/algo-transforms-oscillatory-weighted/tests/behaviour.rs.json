@@ -84,7 +84,7 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: overflow :: assert!(r.value.is_nan() && r.abserr == f64::INFINITY && r.status == Status::Limit); #0": {
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: overflow :: assert!(r.value.is_nan() && r.abserr == f64::INFINITY && r.status == Status::Limit, \"{r:?}\"); #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
@@ -100,6 +100,11 @@
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: paths :: let r = run(&mut f, 0.0, 1.0, &tol(1e-300, 0.0, limit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: rising_cycles_have_no_limit :: fn rising_cycles_have_no_limit() { #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"

@@ -9,7 +9,7 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "engine/algos-transforms/src/oscillatory_weighted.rs :: lists :: Need { work: lists(limit) + 80.0 * cycles + FIXED, largest: 16.0 * limit.max(cycles) + FIXED, results: 20.0 * cycles + FIXED } #0": {
+ "engine/algos-transforms/src/oscillatory_weighted.rs :: lists :: Need { work: lists(limit) + 16.0 * limit + 104.0 * cycles + FIXED + 81920.0, largest: 16.0 * limit.max(cycles) + FIXED, results: 20.0 * cycles + FIXED } #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
