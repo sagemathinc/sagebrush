@@ -64,6 +64,8 @@ export type Draft = TurnEvent extends infer E ? (E extends unknown ? Omit<E, "se
 // What the person wrote, kept beside the agent's events.
 export interface UserEntry {
   kind: "user";
+  /** Written by someone else in a chat imported from an agent's file. */
+  theirs?: true;
   id: string;
   text: string;
   // "sent": to the agent now; "queued": after the running turn; "note": never sent; "steer": into the running turn

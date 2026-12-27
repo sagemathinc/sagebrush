@@ -78,7 +78,7 @@ export function lastExchanges(t: Thread, n: number): string {
   const begin = (k: string, order: number): Ex | undefined => {
     const e = said.get(k);
     if (!e || of.has(k)) return of.get(k);
-    const x: Ex = { said: [`**${e.from ? `@${e.from.handle}` : "Person"}:** ${e.text}`], order };
+    const x: Ex = { said: [`**${e.from ? `@${e.from.handle}` : e.theirs ? "Someone else" : "Person"}:** ${e.text}`], order };
     ex.push(x);
     of.set(k, x);
     return x;
