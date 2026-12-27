@@ -1,6 +1,7 @@
 // The Agents page (web/agents/page.ts): the sidebar's Files, the handle between its sections, and its toggle.
 import { fileOpened } from "./hooks";
 import type { Entry } from "../../workspace/api";
+import type { Thread } from "../../workspace/agent-chat/events";
 import { FILES_TAB } from "../../workspace/mode-switch";
 import { icon as panelIcon } from "../../workspace/files-toggle";
 import { entryUrl } from "../../workspace/entry-url";
@@ -144,20 +145,21 @@ export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = 
 /** Whether somebody was chosen for this chat: an open model, Claude or Codex in the browser, a host's agent. A new chat
  *  asked for is never this one: its first message would go to them. */
 const picked = (id: string) => !!pageAgent?.has(id) || !!agentChosen(id) || !!hostAgents?.has(id);
-/** The chat shown, a first visit's own: this browser's only one, and nobody has used it yet: nothing said in it, no file,
- *  no agent, name or places of its own, and nothing in its box. */
+/** Nobody has used this chat yet: nothing said in it, no file, no agent, name or places of its own, and nothing in its box
+ *  (it's the one shown). */
+const unused = (t: Thread) => !picked(t.id) && !hasPlaces(t.id) && !t.entries.length && !t.artifacts.length && !t.pinned && t.title === "New chat" && !(editor.value.trim() || (draftsPending.get(t.id) ?? readDrafts()[t.id] ?? "").trim());
+/** The chat shown, a first visit's own: this browser's only one, and unused. */
 export function shownUnused(): boolean {
   const t = state.threads.find((x) => x.id === state.current);
-  return !!t && state.threads.length === 1 && !picked(t.id) && !hasPlaces(t.id) && !t.entries.length && !t.artifacts.length && !t.pinned && t.title === "New chat" && !(editor.value.trim() || (draftsPending.get(t.id) ?? readDrafts()[t.id] ?? "").trim());
+  return !!t && state.threads.length === 1 && unused(t);
 }
-// (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
-//  own fresh chat, say, with no draft in its composer and nobody chosen for it), rather than a second empty one beside it; `starting`: asked for
+// (a new chat asked for from the Files page's Agents section: the chat shown, if nobody has used it yet (the first visit's
+//  own fresh chat, say), rather than a second empty one beside it; `starting`: asked for
 //  by the address the page opened with)
 export const newFromFiles = (starting = false): void => {
   // (the next UI: Home shown is left for the chat first)
   if (fileMode) { void leaveFiles().then((ok) => { if (ok) newFromFiles(); }); return; }
-  const id = current().id, draft = editor.value.trim() || (draftsPending.get(id) ?? readDrafts()[id] ?? "").trim();
-  if (delegateUi.showing() === null && current().entries.length === 0 && !draft && !picked(id)) { setOpenArtifact(null); renderAll(); editor.focus(); return; }
+  if (delegateUi.showing() === null && unused(current())) { setOpenArtifact(null); renderAll(); editor.focus(); return; }
   // (the next UI, as the page starts: made at once, with nothing open yet to leave, so the address never names the chat
   //  before it and Back goes to where the person came from)
   if (starting && uiNext()) { session.newThread(); setOpenArtifact(null); return; }

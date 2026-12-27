@@ -19,14 +19,25 @@ export function toast(text: string, ms = 1500, action?: { label: string; run: ()
   // (near: at the foot of the side panel, out of the document's way, closed with its ✕ or by itself (a transfer's end:
   //  William, Dec 19, the progress toast sat "right in the middle of the document I'm looking at"))
   t.classList.toggle("near", near);
-  const beside = Math.max(0, Math.round(($("nav.side") as HTMLElement | null)?.getBoundingClientRect().right ?? 0)) + 12, left = innerWidth - beside - 12 < TOAST_ROOM ? 12 : beside;
-  t.style.left = near ? `${left}px` : "";
-  t.style.maxWidth = near ? `${Math.min(420, innerWidth - left - 12)}px` : "";
+  placeToast();
   if (near) { const x = Object.assign(document.createElement("button"), { type: "button", className: "toast-x", textContent: "✕", title: "Close" }); x.setAttribute("aria-label", "Close"); x.onclick = () => { t.hidden = true; }; t.append(x); }
   if (action) { const b = Object.assign(document.createElement("button"), { type: "button", className: "toast-act", textContent: action.label }); b.onclick = () => { t.hidden = true; void action.run(); }; t.append(b); }
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (t.hidden = true), ms);
+}
+
+/** The toast where its kind goes, in the window as it is now. */
+function placeToast() {
+  const t = $("#toast"), near = t.classList.contains("near");
+  const beside = Math.max(0, Math.round(($("nav.side") as HTMLElement | null)?.getBoundingClientRect().right ?? 0)) + 12, left = innerWidth - beside - 12 < TOAST_ROOM ? 12 : beside;
+  t.style.left = near ? `${left}px` : "";
+  t.style.maxWidth = near ? `${Math.min(420, innerWidth - left - 12)}px` : "";
+}
+// (the window made another size: at once, and once the side panel has slid to its place in it)
+if (typeof window !== "undefined") {
+  let slid = 0;
+  window.addEventListener("resize", () => { if ($("#toast")?.hidden !== false) return; placeToast(); clearTimeout(slid); slid = window.setTimeout(placeToast, 250); });
 }
 
 let hush = 0;

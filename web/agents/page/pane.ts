@@ -484,6 +484,8 @@ export async function closeTab(threadId: string, id: string) {
     }
   }
 }
+/** the dialog of a chat's artifacts, while it's open: it goes with its chat */
+let listing: { of: string; dlg: HTMLDialogElement } | null = null;
 /** #1792: everything this chat has produced, closed tabs included: a click opens it (its tab back). */
 export function artifactBrowser() {
   const t = current(), closed = closedOf(t);
@@ -501,7 +503,7 @@ export function artifactBrowser() {
       Object.assign(document.createElement("span"), { className: "t", textContent: x.title }),
       Object.assign(document.createElement("small"), { textContent: [artifactLabel(x).replace(/&[a-z]+;|&#\d+;/g, ""), closed.has(x.id) ? "closed" : x.id === openArtifact ? "shown" : ""].filter(Boolean).join(" · ") }),
     );
-    b.onclick = () => { dlg.close(); if (current().id !== t.id) return; setOpenArtifact(x.id); fileOpened(t, x.id); renderArtifacts(); };
+    b.onclick = () => { dlg.close(); if (paneOf().id !== t.id) return; setOpenArtifact(x.id); fileOpened(t, x.id); renderArtifacts(); };
     list.append(b);
   }
   if (!t.artifacts.length) list.append(Object.assign(document.createElement("p"), { textContent: "Nothing yet: what the agent makes, and the files it opens, show here." }));
@@ -513,8 +515,9 @@ export function artifactBrowser() {
   // (the hosts forgotten while it's open: their files with them)
   const forgotten = () => { for (const b of list.querySelectorAll("[data-at-host]")) b.remove(); };
   window.addEventListener(HOSTS_FORGOTTEN, forgotten);
-  dlg.addEventListener("close", () => { window.removeEventListener(HOSTS_FORGOTTEN, forgotten); dlg.remove(); }, { once: true });
+  dlg.addEventListener("close", () => { window.removeEventListener(HOSTS_FORGOTTEN, forgotten); if (listing?.dlg === dlg) listing = null; dlg.remove(); }, { once: true });
   document.body.append(dlg);
+  listing = { of: t.id, dlg };
   dlg.showModal();
   (list.querySelector<HTMLElement>(".arts-item.on") ?? list.querySelector<HTMLElement>(".arts-item"))?.focus();
 }
@@ -524,6 +527,7 @@ export function renderArtifacts() {
   //  release would land elsewhere and the press make no click; it opens on the release, #18052)
   if (sidebarPressed) { setArtifactsPending(true); return; }
   const thread = paneOf();
+  if (listing && listing.of !== thread.id) listing.dlg.close();
   const pane = $("#artifacts");
   const a = thread.artifacts.find((x) => x.id === openArtifact);
   // (the next UI: Home's classes, its tab kept, the address following the place: page/home.ts)

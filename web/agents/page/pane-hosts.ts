@@ -83,9 +83,10 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     // (the next UI: the notebook page's toolbar above it, its line saying where it runs and whether it's saved)
     let chrome: NotebookChrome | null = null;
     const path = a.path, ws = workspace;
+    let at = path; // (its name now)
     const extras: NotebookExtras = bh ? {
       reactive: true,
-      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
+      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: () => placeAddress(locations().find((l) => l.id === "browser")!, at), workspace: async () => ws, toast, history: null })),
     } : {};
     const ui: NotebookUi = {
       saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),
@@ -115,9 +116,9 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       h.stay = nb.stay;
       h.moved = (path) => {
         if (!nb.moved(path)) return false;
-        const address = placeAddress(locations().find((l) => l.id === "browser")!, path);
-        bh.moved(path, address);
-        chrome?.renamed(path, address, null);
+        at = path;
+        bh.moved(path, placeAddress(locations().find((l) => l.id === "browser")!, path));
+        chrome?.renamed(path, null);
         return true;
       };
     }
@@ -245,7 +246,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     //  as only that one asks the pairing whether it may run once by itself: workspace/agent-made-tex.ts)
     const p = pairing, agents = !!a.turn_id && p?.state === "granted" && [p.created, p.built].some((c) => c?.kind === "file" && c.path === a.path);
     const loc = uiNext() && !agents ? locations().find((l) => l.id === "browser") : undefined;
-    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body, threadId === FILES.id || uiNext());
+    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: () => placeAddress(loc, a.path!) ?? a.path!, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body, threadId === FILES.id || uiNext());
     h.copy = f.text;
     h.settle = f.settle;
     h.stay = f.stay;
@@ -261,7 +262,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const bh = browserHead(a.path);
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
     else h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span></div><div class="file-body"></div>`;
-    const f = mountFile(threadId, a, $(".file-body", h.el), $(".saved", h.el));
+    const f = mountFile(threadId, a, $(".file-body", h.el), $(".saved", h.el), () => pinHost(h, a));
     h.leave = f.leave;
     h.unsaved = f.unsaved;
     h.copy = f.text;

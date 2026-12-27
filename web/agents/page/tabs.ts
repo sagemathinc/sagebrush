@@ -50,14 +50,18 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
   if (!a || back) {
     const was = a;
     a = was ?? ({ ...art } as TabArt);
-    // (the tree's: beside the tab shown, or in the preview tab's place, that tab gone)
-    let at = how.preview || how.pin ? thread.artifacts.findIndex((x) => x.id === openArtifact) + 1 : 0;
+    // (the tree's: beside the tab shown, or in the preview tab's place, that tab gone; -1: last)
+    const beside = () => (how.preview || how.pin ? thread.artifacts.findIndex((x) => x.id === openArtifact) + 1 || -1 : -1);
+    let at = beside();
     // (two pages of this chat may each have had a preview tab: this one takes the place of one, any other is kept)
-    const [old, ...more] = how.preview ? (thread.artifacts as TabArt[]).filter((x) => x.preview && x.id !== art.id).sort((x, y) => Number(y.id === openArtifact) - Number(x.id === openArtifact)) : [];
+    const shut = (x: TabArt) => Array.isArray(thread.closed) && thread.closed.includes(x.id), rank = (x: TabArt) => (x.id === openArtifact ? 0 : shut(x) ? 2 : 1);
+    const [old, ...more] = how.preview ? (thread.artifacts as TabArt[]).filter((x) => x.preview && x.id !== art.id).sort((x, y) => rank(x) - rank(y)) : [];
     for (const x of more) delete x.preview;
     if (old) {
-      const i = thread.artifacts.indexOf(old);
-      if (await dropPreview(thread, old)) at = thread.artifacts.includes(old) ? i + 1 : i;
+      // (one that was closed has no place among the tabs to give)
+      const i = thread.artifacts.indexOf(old), had = !shut(old);
+      const gone = await dropPreview(thread, old);
+      if (!had) at = beside(); else if (gone) at = thread.artifacts.includes(old) ? i + 1 : i;
     }
     const now = thread.artifacts.find((x) => x.id === art.id) as TabArt | undefined;
     // (one opened meanwhile, by another way: that one)
@@ -66,7 +70,7 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
       if (how.preview && uiNext()) a.preview = true; else delete a.preview;
       // (one closed: moved where a new one goes)
       if (now) { const j = thread.artifacts.indexOf(now); thread.artifacts.splice(j, 1); if (j < at) at--; }
-      if (at > 0 && at <= thread.artifacts.length) thread.artifacts.splice(at, 0, a);
+      if (at >= 0 && at <= thread.artifacts.length) thread.artifacts.splice(at, 0, a);
       else thread.artifacts.push(a);
     }
   } else if (a.preview && !how.preview) delete a.preview;

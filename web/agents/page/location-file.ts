@@ -485,7 +485,11 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   // (a view that takes no text (a picture, the LaTeX editor's frame) leaves it waiting, the page still asking)
   const waits = handed.get(key) ?? readKept(key), takes = !loc || (viewOf(a) !== null && (waits?.as ?? viewOf(a)) === viewOf(a));
   const before = carry?.kept ?? (takes ? waits : null);
-  const head = placeHead({ name, place: here ? (loc ? hereName : "My files") : loc?.label ?? before?.place ?? a.location ?? "", path, address: loc ? placeAddress(loc, path) : null });
+  // (its place as it's registered now: one renamed is registered anew, under the same id)
+  let known = loc;
+  const locNow = () => (known = locations().find((l) => l.id === a.location) ?? known);
+  const addressNow = () => { const l = locNow(); return l ? placeAddress(l, path) : null; };
+  const head = placeHead({ name, place: here ? (loc ? hereName : "My files") : loc ? () => locNow()!.label : before?.place ?? a.location ?? "", path, address: loc ? addressNow : null });
   // (Reload, Try again and the rest are the person's: its place is reached for first, if it's away)
   const ask = () => askFor(a);
   head.reloadB.addEventListener("click", ask);
@@ -566,7 +570,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     return;
   }
   const ext = extOf(path), other = loc.kind !== "browser";
-  const address = placeAddress(loc, path) ?? `${loc.label}: ${path}`;
+  const address = () => addressNow() ?? `${locNow()!.label}: ${path}`;
   const use = (f: { text: () => string; flush: () => Promise<void>; release: Host["release"]; dispose: () => Promise<void>; download: Host["download"]; leave?: Host["leave"]; unsaved?: Host["unsaved"] }) => {
     h.copy = f.text; h.flush = f.flush; h.release = f.release; h.dispose = f.dispose; h.download = f.download;
     h.leave = f.leave; h.unsaved = f.unsaved;
@@ -583,7 +587,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     let old = !!before?.old;
     const nbNow = (): Kept | null => (nb.unsaved() ? { text: nb.text(), base: nb.baseSha(), sent: nb.doc.unanswered(), place: loc.label, ...(old ? { old } : {}) } : null);
     const nb = mountPlaceNotebook({
-      box, loc, path, host: hostPlace(loc), address: placeAddress(loc, path), toast, copied: (as, text) => sayKept(loc, as, text), workspace: async () => workspace, kept: before,
+      box, loc, path, host: hostPlace(loc), address: addressNow, toast, copied: (as, text) => sayKept(loc, as, text), workspace: async () => workspace, kept: before,
       state: () => { if (letGo) return; const st = nb.doc.state(); tooLargeOver(box, following(loc), path, st.kind === "gone" && st.large ? st.why : null); bar(); keepNb(); guardLeave(); },
       touched: () => { if (!letGo && (takes || !handed.has(key))) keepFile(key, nbKept); },
       edited: (changed) => { if (letGo) return; keepNb(); guardLeave(); if (changed) { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } },
@@ -625,7 +629,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       own = null;
       drops.get(h)!.key = key;
       unsavedDocs.set(unsaved, key);
-      head.moved(to, placeAddress(at, to));
+      head.moved(to, addressNow);
       keepNb();
       look();
       return true;
@@ -710,6 +714,8 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   };
   const edited = (t: string) => {
     if (closing) return;
+    // (however it was changed (a key, a paste, a button): a preview's tab is kept)
+    if (t !== doc.text()) { const on = threadOfKey(h.key); if (on) pinTab(on, a.id); }
     doc.edit(t);
     keep();
     // ("Saving…" only where a save will go: not while asked, or away, nor once what was typed is undone)
@@ -756,13 +762,18 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   // (the place registered again under its id (a machine back, Cloud loaded again), or gone: the doc on the old one is let
   //  go, never written through again, and the tab opened on the new one, the person's text and place in it carried over)
   const moved = () => {
-    if (gone || closing || shownAsIs || hosts.get(h.key) !== h || locations().find((l) => l.id === a.location) === loc) return;
+    const now = locations().find((l) => l.id === a.location);
+    if (gone || closing || hosts.get(h.key) !== h || now === loc) return;
+    // (shown as it is, not as text: opened anew on the new one, where it may be text by now)
+    if (shownAsIs) { if (now) anew(); return; }
     const c: Carry = { kept: isUnsaved() ? keptNow() : null, edit: mode === "edit", sel: isMd ? null : [ta.selectionStart, ta.selectionEnd], focus: box.contains(document.activeElement) };
     keep();
     letGo();
     doc.dispose();
     again(c);
   };
+  /** What's shown as it is opened again, from its place as it is now. */
+  const anew = () => { const was = shownAsIs; letGo(); doc.dispose(); void was?.dispose(); again(null); };
   const off = onLocations(moved);
   onUnkept.add(paintState);
   const letGo = () => { gone = true; ed?.destroy(); pictures.end(); off(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); };
@@ -806,6 +817,8 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
       shownAsIs = mountShownFile(box, { loc: following(loc), path, head });
       return;
     }
+    // (text now, where it wasn't: opened anew, as text)
+    if (shownAsIs && doc.holds()) return anew();
     if (shownAsIs) return;
     if (dl) dl.hidden = !doc.holds();
     // (too large to be shown, now and at every try: said, with Download)

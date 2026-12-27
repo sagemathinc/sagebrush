@@ -418,6 +418,14 @@ try {
   await pick("Show hidden files");
   await until(`!!${row("/.secret.txt")}`, 5000);
   ok("FT-show-hidden", true, "Show hidden files: shown");
+  // (a file whose whole name is ".ipynb" is no notebook)
+  await make("/.ipynb", "plain");
+  await until(`!!${row("/.ipynb")}`, 5000);
+  await rightClick(row("/.ipynb"));
+  await until(`!!document.querySelector('.ft-menu')`, 5000);
+  const bare = (await menuItems()).map((x) => x.t);
+  ok("FT-bare-ipynb", bare.includes("Open") && !bare.includes("View in 3D"), "a plain file named .ipynb: not offered as a notebook in 3D", bare);
+  await ev(`(document.querySelector('.ft-menu')?.remove(), true)`);
 
   // ---- a large folder: only the rows in view are drawn, every one reachable by scrolling
   await ev(`(async () => { for (let i = 0; i < 420; i++) await ${REG}.create('/many/f' + String(i).padStart(3, '0') + '.txt', new Uint8Array([65])); return true; })()`);

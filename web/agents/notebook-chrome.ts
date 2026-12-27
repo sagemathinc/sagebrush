@@ -82,7 +82,7 @@ export type NotebookChrome = {
   /** once the notebook is attached: the toolbar wired to it */
   wire(): void;
   /** the file has another name now (`history`: the key its TimeTravel is kept under then) */
-  renamed(path: string, address: string | null, history: string | null): void;
+  renamed(path: string, history: string | null): void;
   /** TimeTravel: an edit recorded (doc, its base), and the history opened (after wire) */
   record(doc: unknown, base: unknown): void;
   startHistory(): void;
@@ -107,7 +107,7 @@ export function notebookChrome(o: {
   comp(): any; mod(): any; kernel(): any; flush(): Promise<void>;
   /** the notebook as it is when asked, whole (notebook-whole.ts): for a file or a copy of it; refused before it's loaded */
   whole(): Promise<Whole>;
-  address?: string | null; saveCopy?: (name: string, bytes: Uint8Array) => Promise<string>;
+  address?: () => string | null; saveCopy?: (name: string, bytes: Uint8Array) => Promise<string>;
   history?: string | null; pyFiles?: boolean; workspace?: () => Promise<unknown>;
   toast?: (text: string, ms?: number) => void;
 }): NotebookChrome {
@@ -213,7 +213,7 @@ export function notebookChrome(o: {
   // (the function search: the notebook's language's functions; a result's examples go into a new cell)
   const ds = mountDocSearch({
     input: T.search, list: T.results, dlg: docDlg, mode: () => o.comp()?.mode ?? "python", base: SITE.href, idPrefix: T.results.id + "o", within: () => top.parentElement, signal: ac.signal,
-    insert: (code) => { const cell = o.comp()?.addCell(code, null, true); cell?.el?.scrollIntoView({ block: "center" }); },
+    insert: (code) => { if (o.comp()?.readOnly) { say("This notebook is read only here.", 4000); return; } const cell = o.comp()?.addCell(code, null, true); cell?.el?.scrollIntoView({ block: "center" }); },
   });
   // (the language: as the page's, asked first when the notebook has code)
   const showMode = (m: string) => {
@@ -239,7 +239,7 @@ export function notebookChrome(o: {
     attr: "data-f", hideDisabled: true,
     keys: { ...(o.saveCopy ? { saveCopy: "duplicate" } : {}) },
     downloads: [{ key: "ipynb", label: ".ipynb" }, { key: "py", label: ".py" }],
-    extra: o.address ? [{ after: "saveCopy", key: "copyaddr", label: "Copy address", title: o.address }] : [],
+    extra: o.address?.() ? [{ after: "saveCopy", key: "copyaddr", label: "Copy address", title: o.address() ?? "" }] : [],
     chosen: () => toggleFile(false),
   });
   // (what doesn't apply isn't there at all, not even hidden: its items, an empty group and its box, a rule left over)
@@ -255,6 +255,8 @@ export function notebookChrome(o: {
   // (its .ipynb, made at the click from the notebook as it is then: closed meanwhile, it's still that)
   const file = async () => { const mod = o.mod(), w = await o.whole(); return { text: mod.toIpynb(w.doc) as string, but: w.but }; };
   const why = (err: unknown) => String((err as Error)?.message ?? err).slice(0, 200);
+  // (the address as it is when the menu opens: its file, or its place, may have another name by then)
+  T.fileBtn.addEventListener("click", () => { const copy = T.fileMenu.querySelector<HTMLElement>('[data-f="copyaddr"]'); if (copy) copy.title = o.address?.() ?? ""; });
   T.fileMenu.addEventListener("click", (e) => {
     const k = (e.target as Element).closest("[data-f]")?.getAttribute("data-f");
     if (!k) return;
@@ -263,7 +265,7 @@ export function notebookChrome(o: {
     if (k === "ipynb") void file().then((f) => { download(fileName(".ipynb"), f.text, "application/x-ipynb+json"); if (f.but) say(`Downloaded${f.but}`, 8000); }).catch((err) => say(`Not downloaded: ${why(err)}`, 5000));
     else if (k === "py" && !(mod && comp?.cells().length)) say("Not downloaded: the notebook isn't loaded", 5000);
     else if (k === "py") download(fileName(".py"), mod.toScript(comp.snapshot()), "text/x-python;charset=utf-8");
-    else if (k === "copyaddr" && o.address) void navigator.clipboard.writeText(o.address).then(() => say(`Copied ${o.address}`, 2000), () => say("Couldn't copy"));
+    else if (k === "copyaddr") { const a = o.address?.(); if (a) void navigator.clipboard.writeText(a).then(() => say(`Copied ${a}`, 2000), () => say("Couldn't copy")); }
     else if (k === "duplicate" && o.saveCopy) {
       void (async () => {
         const made = file();
@@ -302,6 +304,8 @@ export function notebookChrome(o: {
     return b;
   });
   figuresGroup.box.append(...figureItems);
+  /** What changes the notebook itself: off while it's read only. */
+  const mayEdit = () => { const ro = !!o.comp()?.readOnly; for (const b of [addMd, T.add, T.mode, ...figureItems]) b.disabled = ro; tt?.mayRevert(); };
   function syncFigures() { const f = o.comp()?.figures?.() ?? "auto"; for (const b of figureItems) b.setAttribute("aria-checked", String(b.dataset.figures === f)); }
   M.append(el("hr"));
   // (the notebook page's section of tools, as far as each means something here: its files (Python's), its Console, its
@@ -437,12 +441,14 @@ export function notebookChrome(o: {
     let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<void> | null = null;
     const queue: { doc: any; base: any }[] = [];
     const versions = () => h?.versions() ?? [];
+    // (not the newest, and not while the notebook is read only)
+    const mayRevert = () => { const vs = versions(), v = vs[+slider.value]; revert.disabled = !v || v.index === vs.length - 1 || !!o.comp()?.readOnly; };
     function draw(toEnd = false) {
       const vs = versions(), atEnd = +slider.value === +slider.max;
       slider.max = String(Math.max(0, vs.length - 1));
       if (toEnd || atEnd) slider.value = slider.max;
       const v = vs[+slider.value];
-      revert.disabled = !v || v.index === vs.length - 1;
+      mayRevert();
       prev.disabled = !v || v.index === 0;
       next.disabled = !v || v.index === vs.length - 1;
       if (!v) { info.textContent = why || (h ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
@@ -456,7 +462,7 @@ export function notebookChrome(o: {
     next.onclick = () => { slider.value = String(Math.min(+slider.max, +slider.value + 1)); draw(); };
     revert.onclick = () => {
       const vs = versions(), v = vs[+slider.value], comp = o.comp();
-      if (!v || !comp) return;
+      if (!v || !comp || comp.readOnly) return;
       const old = h.docAt(v.time);
       // (a cell whose code is unchanged keeps its output, until it is computed again)
       const now = new Map<string, any>(comp.snapshot().cells.map((c: any) => [c.id, c]));
@@ -484,6 +490,7 @@ export function notebookChrome(o: {
     return {
       get shown() { return !sec.hidden; },
       show,
+      mayRevert,
       /** the history opened (this notebook's, in this browser's history database), from the document as it opened */
       start() { return (begun = this.open()); },
       async open() {
@@ -547,14 +554,14 @@ export function notebookChrome(o: {
       const comp = o.comp();
       showMode(comp.mode);
       comp.on("mode", (m: string) => showMode(m));
+      comp.on("readonly", mayEdit);
+      mayEdit();
       const show = reactiveControls({ nb: comp, autorun: T.autorun, runStale: T.runStale, about: () => { aboutDlg.isConnected || document.body.append(aboutDlg); aboutDlg.showModal(); }, shown: (on) => { howRuns.hidden = !on; } });
       show();
       syncFigures();
     },
-    renamed(path, address, history) {
-      o.path = path; o.address = address;
-      const copy = T.fileMenu.querySelector<HTMLElement>('[data-f="copyaddr"]');
-      if (copy) copy.title = address ?? "";
+    renamed(path, history) {
+      o.path = path;
       if (!kpop.hidden) drawPop();
       if (history) tt?.renamed(history);
     },

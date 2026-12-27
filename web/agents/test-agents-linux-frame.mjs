@@ -123,6 +123,13 @@ try {
   await until(`!!document.querySelector('.lp-dlg .lp-two .lp-agent')`);
   const cards = await ev(`[...document.querySelectorAll('.lp-dlg .lp-two .lp-agent')].map((b) => b.querySelector('b')?.textContent)`);
   ok("LF-chooser", JSON.stringify(cards.slice(0, 2)) === JSON.stringify(["Claude", "Codex"]), "the chooser: Claude and Codex (and the open models' card)", cards);
+  {
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 320, deviceScaleFactor: 1, mobile: false }); await sleep(200);
+    const at = (q) => ev(`(() => { const e = ${q}; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })()`);
+    const s = { head: await at(`document.querySelector('.lp-dlg h2')`), cancel: await at(`[...document.querySelectorAll('.lp-dlg button')].find((b) => b.textContent === 'Cancel')`) };
+    ok("LF-chooser-small", s.head && s.cancel, "the chooser in a window of 390 by 320: its heading and Cancel can both be reached", s);
+    await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(200);
+  }
   await ev(`([...document.querySelectorAll('.lp-dlg .lp-agent')].find((b) => b.querySelector('b')?.textContent === 'Claude').click(), true)`);
   await until(`[...document.querySelectorAll('.lp-dlg .lp-opt b')].some((b) => b.textContent === 'Claude in your browser')`);
   const ways = await ev(`[...document.querySelectorAll('.lp-dlg .lp-opt b')].map((b) => b.textContent)`);
