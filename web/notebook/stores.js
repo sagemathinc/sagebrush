@@ -507,6 +507,7 @@ function historiesOf(db, id, under = false) {
  * one that is here now; null stays where nobody is shown it. Nothing is deleted.
  * `parted` (history.js) keeps every version whole as those it was made from go elsewhere.
  * @param {IDBDatabase} db @param {string} id @param {() => string} who @param {() => (at: number, out: boolean) => string | null} made
+ * (any: the versions as they are stored, whose shape only history.js knows)
  * @param {(envs: any[], of: Map<string, string | null>, times: string[]) => Promise<Map<string, any>>} parted */
 export async function settleHistory(db, id, who, made, parted) {
   const all = (/** @type {string} */ nb) => idb(db, "history", "readonly", (st) => st.getAll(IDBKeyRange.bound([nb, ""], [nb, "\uffff"])));
