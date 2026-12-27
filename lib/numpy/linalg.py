@@ -531,7 +531,7 @@ def _complex_svals(A, hermitian=False):
     embedding [[Re, -Im], [Im, Re]], whose singular values are A's, each twice; float32 for complex64, as NumPy's.
     hermitian: the Hermitian matrix of A's lower triangle (its diagonal's real part), as NumPy's eigvalsh reads it.
     Not finite (not hermitian), as LAPACK leaves it: a NaN entry with no infinite part is "SVD did not converge", else
-    every value NaN (rank 0); hermitian ones go to the real eigvalsh as they are"""
+    every value NaN (matrix_rank refuses those); hermitian ones go to the real eigvalsh as they are"""
     t = _np.float32 if A.dtype.name == "complex64" else _np.float64
     if hermitian:
         if A.shape[-1] != A.shape[-2]:
@@ -586,7 +586,9 @@ def _vector_rank(v, tol, rtol):
 
 def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
     """As NumPy 2.5's: singular values above tol (or rtol, default max(M, N) eps of the singular values' dtype, times
-    the largest), tol and rtol broadcast against the stack ([..., newaxis])."""
+    the largest), tol and rtol broadcast against the stack ([..., newaxis]).  A matrix with a NaN singular value (an Inf
+    in it), or an infinite one to which the cutoff is relative, has no rank we know: LinAlgError, where NumPy counts
+    none and says 0, the rank of a zero matrix (numpy#4280)."""
     if rtol is not None and tol is not None:
         raise ValueError("`tol` and `rtol` can't be both set.")
     A = _np.asarray(A)
@@ -598,6 +600,8 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
         S = _complex_svals(A, hermitian)
     else:
         S = _to(_svd(A, False, False, hermitian), _real_t(A))
+    if _np.any(_np.isnan(S) if tol is not None else ~_np.isfinite(S)):
+        raise LinAlgError("the singular values are not finite, so the rank is not known")
     if tol is None:
         if rtol is None:
             rtol = max(A.shape[-2:]) * _np.finfo(S.dtype).eps

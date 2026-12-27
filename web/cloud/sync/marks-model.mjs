@@ -943,6 +943,31 @@ const CASES = {
     await a.sync(), await b.sync(), await a.sync();
     return state({ y: "three", "y (conflict, dev-a)": "one", z: "two", notes: "four" });
   },
+  "a file that isn't here is moved to a name that something not synced takes just before it is sent: its old path stays, until it is moved on": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("w", "two"), await a.sync(), await b.sync(), await b.letGo("w");
+    await b.ws.remove("/x"), await b.ws.rename("/w", "/x/y");
+    const { list } = b.files;
+    let n = 0;
+    b.files.list = async (skipped, others, ...more) => { const l = await list(skipped, others, ...more); if (++n > 1) others?.add("x/n.ipynb"); return l; };
+    await b.sync(), await b.sync(), await a.sync();
+    const bad = await state({ x: "one", w: "two" }, [a]);
+    if (bad || n < 2) return bad ?? "not looked at again before the push";
+    b.files.list = list;
+    await b.ws.rename("/x/y", "/v"), await b.sync(), await a.sync(), await b.sync();
+    return state({ x: "one", v: "two" });
+  },
+  "…and a folder is made where it was: that waits too, and both go up once the file is moved on": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("w", "two"), await a.sync(), await b.sync(), await b.letGo("w");
+    await b.ws.remove("/x"), await b.ws.rename("/w", "/x/y"), await b.make("w/in", "three");
+    const { list } = b.files;
+    b.files.list = async (skipped, others, ...more) => { const l = await list(skipped, others, ...more); others?.add("x/n.ipynb"); return l; };
+    await b.sync(), await b.sync(), await a.sync();
+    const bad = await state({ x: "one", w: "two" }, [a]);
+    if (bad) return bad;
+    b.files.list = list;
+    await b.ws.rename("/x/y", "/v"), await b.sync(), await a.sync(), await b.sync();
+    return state({ x: "one", v: "two", "w/in": "three" });
+  },
 };
 async function one(M, f) {
   const { VolumeSync, CloudError, CoreError, mockCore, myFilesFiles, mergeBoth } = M;

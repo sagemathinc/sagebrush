@@ -378,13 +378,14 @@ fn sigma_table(req: &str, op: &SeriesOp) -> Result<String, String> {
 }
 
 /// A call's memory from the memory ledger, as its word ledger grows
-/// ([`Lender`]): one reservation, for the bytes lent and not yet allocated
-/// (those that are count in the ledger's own measure of the memory in use).
+/// ([`Lender`]): one reservation, for the bytes lent and not yet allocated,
+/// and the allocated ones registered beside it: the engine's share counts
+/// both, the memory left on the machine the first only.
 struct Loan {
     what: &'static str,
     /// the bytes lent in all
     lent: std::cell::Cell<u64>,
-    held: std::cell::RefCell<Option<sagebrush_ledger::Reservation>>,
+    held: std::cell::RefCell<Option<(sagebrush_ledger::Reservation, sagebrush_ledger::Resident)>>,
 }
 
 impl Loan {
@@ -393,21 +394,25 @@ impl Loan {
     }
 }
 
+/// (tests/loan_count.rs)
+#[doc(hidden)]
+pub fn loan(what: &'static str) -> Lent {
+    Loan::new(what)
+}
+
 impl Lender for Loan {
     fn lend(&self, need: u64, live: u64) -> Option<u64> {
         if need <= self.lent.get() {
             return Some(self.lent.get());
         }
         self.held.borrow_mut().take();
-        // (where the memory in use can't be measured, the ledger counts the
-        // residents alone, and what this call allocated stays reserved)
-        let live = live.min(sagebrush_ledger::live_estimate().saturating_sub(sagebrush_ledger::resident_bytes()));
         // (a quarter more where there is room, so that a growing call asks a
         // few times only)
         let more = need.saturating_add(need / 4);
-        let (all, r) = match sagebrush_ledger::reserve(self.what, more.saturating_sub(live)) {
+        let ask = |all: u64| sagebrush_ledger::reserve_beside(self.what, all.saturating_sub(live), live);
+        let (all, r) = match ask(more) {
             Ok(r) => (more, r),
-            Err(_) => (need, super::op_reserve(self.what, need.saturating_sub(live)).ok()?),
+            Err(_) => (need, ask(need).map_err(|e| super::op_error(self.what, e)).ok()?),
         };
         self.lent.set(all);
         *self.held.borrow_mut() = Some(r);

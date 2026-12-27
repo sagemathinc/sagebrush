@@ -5707,7 +5707,7 @@ def differential_evolution(func, bounds, args=(), strategy='best1bin', maxiter=1
     the best point with minimize(method="L-BFGS-B") at the end.  Returns an
     OptimizeResult with x, fun, nit, nfev, success, message, population and
     population_energies."""
-    from scipy import _differentialevolution as _de
+    from _packs import diffevol as _de
     return _de.solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombination,
                      _de._DEFAULT if rng is _NOT_GIVEN else rng, _de._DEFAULT if seed is _NOT_GIVEN else seed,
                      callback, disp, polish, init, atol, updating, workers, constraints, x0, integrality, vectorized)

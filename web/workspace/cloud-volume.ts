@@ -2032,7 +2032,7 @@ export class VolumeSync {
     };
     // (a file of ours the volume can't take beside one that isn't here: kept, and said, for the person to rename)
     const beside = (more: Iterable<string> = []) => { const absent = [...away, ...Object.keys(unread), ...more]; return (p: string) => absent.some((q) => q === p || inWay(q, p, false) !== null); };
-    const cant = beside(), held = [...ours.keys()].filter((p) => ours.get(p) !== null && cant(p));
+    const cant = beside(), held = [...ours.keys()].filter((p) => ours.get(p) !== null && cant(p)), heldAs = new Set(held.map((p) => ours.get(p)!));
     for (const p of held) ours.delete(p);
     // (a conflict copy the person has deleted or renamed since is dealt with: not reported)
     const standing = async () => {
@@ -2145,12 +2145,24 @@ export class VolumeSync {
           changes.splice(changes.indexOf(c), 1);
           held.push(c.path);
           const from = c.from !== undefined && pushed[c.path] === agreed[c.from] ? changes.findIndex((x) => x.path === c.from && removes(x)) : -1;
+          if (c.from === undefined) heldAs.add(pushed[c.path]!);
           delete pushed[c.path];
           if (from < 0) continue;
           delete pushed[c.from!];
           changes.splice(from, 1);
           staying.add(c.from!);
           more = true;
+        }
+      }
+      // (one whose contents are here, too: with its old path gone, and no other file there with the same, they would be on this
+      //  device alone. Not where that name is needed by what goes up)
+      if (heldAs.size) {
+        const there = new Set([...Object.keys(agreed).filter((p) => !(p in pushed)).map((p) => agreed[p]), ...Object.values(pushed)]);
+        for (const { path: p } of changes.filter(removes)) {
+          if (!heldAs.has(agreed[p]) || there.has(agreed[p]) || changes.some((c) => !removes(c) && inWay(p, c.path, false) !== null)) continue;
+          changes.splice(changes.findIndex((c) => c.path === p), 1);
+          delete pushed[p];
+          there.add(agreed[p]);
         }
       }
       // (kept before it is said: with the name free again, the file is one that comes back, not one deleted here)
