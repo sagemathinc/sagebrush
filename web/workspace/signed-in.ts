@@ -12,6 +12,11 @@
 // it is signed in here: signed out, or another account in, the workspace doesn't open (filesLocked; Workspace.open), and a
 // page that had it open lets it go (account.ts). The account that is known here without the network counts as signed in,
 // so all of it works offline.
+//
+// Several tabs may have their answers within a few milliseconds of each other, and the newer one (the one asked for later)
+// counts. localStorage can't settle that: what one tab writes reaches another's view of it a moment later, also inside a
+// Web Lock, and nothing says when. IndexedDB can: a transaction sees all that those before it wrote. So the newest answer
+// is kept there too (Newest), and each answer is compared with it, and written, in one transaction (inOrder).
 import { accountHash } from "../sync-protocol/protocol";
 
 export const SIGNED_IN_KEY = "sagebrush-signed-in";
@@ -34,6 +39,45 @@ export const DOUBT_EVENT = "sagebrush:signed-in-doubt";
 /** One account's (or nobody's, "") time here: `read`, when a page read it; `from`, since when it may have been signed in
  *  (the first page that asked and had no answer yet, before `read`); `to`, when another took over (null: still). */
 type Turn = { who: string; read: number; from: number; to: number | null };
+
+/** What localStorage has of the newest answer that counted, as the tab that wrote it knew it: another's view may be older. */
+type Newest = { asked: number; who: string; turns: Turn[] };
+const NEWEST_DB = "sagebrush-signed-in", NEWEST = "newest";
+/** …and how long an answer waits for its turn there: then it goes by this tab's view of localStorage alone. After a wait
+ *  that was for nothing the next ones are short, till one has its turn. */
+const TURN_MS = 1000, SHORT_MS = 100;
+let turnMs = TURN_MS;
+/** `f`, given the newest answer kept in this browser (null: none, or it can't be read), after every tab's that came before
+ *  it and before any that comes after. What `f` returns is kept as the newest (null: as it was). `f` runs once. */
+function inOrder(f: (kept: Newest | null) => Newest | null): Promise<void> {
+  return new Promise((done) => {
+    let over = false, t: IDBTransaction | undefined;
+    const run = (kept: Newest | null) => { over = true; clearTimeout(timer); return f(kept); };
+    // (no database here, none that opens or can be written, or no turn in time: as with localStorage alone)
+    const without = () => { if (over) return; run(null); try { t?.abort(); } catch {} done(); };
+    const timer = setTimeout(() => { turnMs = SHORT_MS; without(); }, turnMs);
+    try {
+      const r = indexedDB.open(NEWEST_DB, 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore("answers"); };
+      r.onerror = (e) => { e.preventDefault(); without(); };
+      r.onsuccess = () => {
+        const db = r.result;
+        try {
+          if (over) { db.close(); return; }
+          t = db.transaction("answers", "readwrite");
+          const s = t.objectStore("answers"), q = s.get(NEWEST);
+          t.oncomplete = t.onabort = () => { db.close(); if (over) done(); else without(); };
+          q.onsuccess = () => {
+            if (over) return;
+            turnMs = TURN_MS;
+            const v = q.result, now = run(v && typeof v.asked === "number" && typeof v.who === "string" && Array.isArray(v.turns) ? v : null);
+            if (now) s.put(now, NEWEST);
+          };
+        } catch { db.close(); without(); }
+      };
+    } catch { without(); }
+  });
+}
 
 /** The account this page itself read last ("" none; null: it has read none): what is made on a page that never asks is
  *  nobody's by this. */
@@ -68,20 +112,49 @@ function answered(asked: number) {
   if (u && asked >= u.first) put(UNREAD_KEY, u.last <= asked ? null : `${asked + 1} ${u.last}`);
 }
 
-/** Written as a page reads the account: its hash, or "" (signed out, or leaving to sign in or out). `asked`: when it was
- *  asked for; an answer older than what is known here is left out. */
-export async function setSignedInHere(account: string | null, asked = Date.now()): Promise<void> {
+/** Written as a page reads the account: its hash, or "" (signed out). `asked`: when it was asked for; an answer older than
+ *  what is known in this browser is left out. False when it was, and says something else than what is known: nothing may
+ *  be shown, or done, by it. With no `asked`: this page itself says so (it leaves, to sign in or out), at once. */
+export async function setSignedInHere(account: string | null, asked?: number): Promise<boolean> {
   const who = account ? await accountHash(account) : "";
-  const all = turns(), cur = all.at(-1), now = Date.now();
+  if (asked === undefined) {
+    // (written before this returns, as the page may be gone a moment later)
+    const n = settle(who, Date.now(), null).kept;
+    await inOrder((kept) => (n && (!kept || kept.asked <= n.asked || kept.asked > Date.now()) ? n : null));
+    return true;
+  }
+  let r = { counts: false } as ReturnType<typeof settle>;
+  await inOrder((kept) => (r = settle(who, asked, kept)).kept ?? null);
+  return r.counts;
+}
+/** What is known here, by the newest answer kept and by this tab's view of localStorage: `ahead`, the kept one where that
+ *  view hasn't it yet; `at`, what an answer has to be asked for after; `known`, whose it says this is. (One from later than
+ *  now is from before the clock was set back.) */
+function newest(kept: Newest | null, now: number) {
+  const ahead = kept && kept.asked <= now && kept.asked > lastAsked(now) ? kept : null;
+  return { ahead, at: Math.max(ahead?.asked ?? 0, lastRead(now), lastAsked(now)), known: ahead ? ahead.who : signedInHere() };
+}
+/** The answer `who` to what was asked at `asked`, given the newest one kept (inOrder): written if it is the newer one.
+ *  `kept`: what is the newest then. `counts`: it is, or says the same. */
+function settle(who: string, asked: number, kept: Newest | null): { counts: boolean; kept?: Newest } {
+  const now = Date.now();
+  const { ahead, at, known } = newest(kept, now), all = ahead ? ahead.turns : turns(), cur = all.at(-1);
   readHere = who;
   // (it says what is known: what was asked by then has its answer all the same)
-  if (cur && olderThanKnown(asked)) { if (cur.who === who && signedInHere() === who) answered(asked); return; }
-  if (!cur || cur.who !== who || signedInHere() !== who) {
-    if (cur && cur.to === null) cur.to = Math.max(now, cur.read);
-    all.push({ who, read: now, from: Math.min(now, unread()?.first ?? now), to: null });
+  if (cur && (asked > now || at > asked)) {
+    const same = cur.who === who && known === who;
+    if (same) answered(asked);
+    return { counts: same };
+  }
+  // (`ahead`: what this tab's view hasn't yet is written again, for the view may also have been emptied)
+  const anew = !cur || cur.who !== who || known !== who;
+  if (anew || ahead) {
+    if (anew && cur && cur.to === null) cur.to = Math.max(now, cur.read);
+    if (anew) all.push({ who, read: now, from: Math.min(now, unread()?.first ?? now), to: null });
+    const was = signedInHere();
     put(TURNS_KEY, JSON.stringify(all.slice(-MAX_TURNS)));
     put(SIGNED_IN_KEY, who);
-    if (typeof dispatchEvent === "function") dispatchEvent(new Event(SIGNED_IN_EVENT));
+    if ((anew || was !== who) && typeof dispatchEvent === "function") dispatchEvent(new Event(SIGNED_IN_EVENT));
   }
   // (the same one's, read before the clock was set back: read now)
   else if (cur.read > now) { cur.read = now; cur.from = Math.min(cur.from, now); put(TURNS_KEY, JSON.stringify(all)); }
@@ -91,6 +164,7 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
   const d = doubt();
   if (get(DOUBT_KEY) !== null && (!d || asked >= d.asked || d.asked > now)) setDoubt(null);
   answered(asked);
+  return { counts: true, ...(asked <= now ? { kept: { asked, who, turns: all.slice(-MAX_TURNS) } } : {}) };
 }
 type Doubt = { id: string; asked: number };
 function doubt(): Doubt | null {
@@ -102,7 +176,8 @@ const setDoubt = (d: Doubt | null) => { put(DOUBT_KEY, d && JSON.stringify(d)); 
 /** `id` was the answer to what was asked at `asked`, and the site is asked once more. (One that is out of date by what is
  *  known here says nothing.) */
 export async function doubtHere(id: string, asked: number): Promise<void> {
-  if (!olderThanKnown(asked) || signedInHere() === (await accountHash(id))) setDoubt({ id, asked });
+  const who = await accountHash(id);
+  await inOrder((kept) => { const now = Date.now(), n = newest(kept, now); if (!(asked > now || n.at > asked) || n.known === who) setDoubt({ id, asked }); return null; });
 }
 /** Whether what is `owner`'s here is out of sight for that: another account was read, and no answer has come to what was asked
  *  since. (When it was asked counts, never when it came: one asked for before may come late.) */
@@ -118,7 +193,9 @@ export const olderThanKnown = (asked: number): boolean => asked > Date.now() || 
  *  may go by it. (Asked before it's written, which makes it the newest.) */
 export const outdated = async (account: string | null, asked: number): Promise<boolean> => {
   const who = account ? await accountHash(account) : "";
-  return olderThanKnown(asked) && signedInHere() !== who;
+  let out = false;
+  await inOrder((kept) => { const now = Date.now(), n = newest(kept, now); out = (asked > now || n.at > asked) && n.known !== who; return null; });
+  return out;
 };
 /** Cloud answered as the account `who` to what was asked at `asked`: it is still the one signed in. Whether that decided
  *  anything. */

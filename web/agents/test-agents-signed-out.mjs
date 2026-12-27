@@ -55,6 +55,11 @@ const tab = async (name = "") => {
   P.go = (q = "") => P.load(() => P.open(`${origin}/agents/?ui=next&speed=20${q}`));
   // (looked at again: the page asks the site, not more than once in five seconds)
   P.look = async () => { await sleep(5100); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`); };
+  /** From its next document on, how often its account's place says one of `words` (__wrong, from 0 in each). Its end. */
+  P.counts = async (words) => {
+    const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__wrong = 0; setInterval(() => { if (${words}.test(document.querySelector("#acctslot")?.innerText ?? "")) window.__wrong++; }, 20);` });
+    return () => P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  };
   P.type = async (t) => {
     await seen(P, `!!document.querySelector("#editor textarea, #editor .mb-block")`, 8000);
     if (!(await P.ev(`!!document.querySelector("#editor textarea")`))) { const [x, y] = await P.ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); await seen(P, `!!document.querySelector("#editor textarea")`, 5000); }
@@ -91,6 +96,8 @@ try {
   await seen(P, `/on lab box/.test(document.querySelector("#who").innerText)`);
   await P.say("first words");
   ok(await seen(P, `document.querySelectorAll("#log .turn").length === 1 && /first words/.test(${LOG}) && /first words/.test(${SIDE})`, 20_000), "(a chat there, answered)", said);
+  // (its address has this page's own id for the chat till the host has given it one, of 16 characters)
+  ok(await seen(P, `new URLSearchParams(location.search).get("chat")?.length === 16`), "(its address has the host's id for it)", said);
   const chat = new URLSearchParams(await P.ev("location.search")).get("chat");
   await sleep(1500);
   await P.type("half a thought");
@@ -282,10 +289,9 @@ try {
     let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
     const NOW = `localStorage.getItem("sagebrush-signed-in") + JSON.parse(localStorage.getItem("sagebrush-signed-in-turns")).length`, before = await P.ev(NOW);
     await sleep(5100); const not = await R.page(); next.push({ tab: "R", not, who: late, held, asked: asked1 }, { tab: "R", not, who: then });
-    const loads = R.go("&home");
-    await Promise.race([asked, sleep(5000)]);
     // (not for a moment)
-    await R.ev(`(window.__wrong = 0, setInterval(() => { if (/Ben|Sign in/.test(document.querySelector("#acctslot")?.innerText ?? "")) window.__wrong++; }, 20), true)`);
+    const over = await R.counts("/Ben|Sign in/"), loads = R.go("&home");
+    await Promise.race([asked, sleep(5000)]);
     const was = await P.ev(`localStorage.getItem("sagebrush-signed-in-asked")`);
     await sleep(300); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
     const newer = await seen(P, `localStorage.getItem("sagebrush-signed-in-asked") !== ${JSON.stringify(was)}`, 5000);
@@ -293,7 +299,7 @@ try {
     await sleep(700);
     const wrong = await R.ev("window.__wrong"), side = await R.ev(`document.querySelector("#acctslot").innerText`), after = await P.ev(NOW), k = await kept(P);
     ok(newer && !next.length && after === before && k.hosts === 1 && k.lists && k.dbs === 2 && wrong === 0 && !/Sign in/.test(side) && (then === "?" || /Ada/.test(side)) && !(await P.ev(`!!${NOTICE}`)), `…told ${late ? "another account" : "nobody"} so late, and ${then === "?" ? "nothing" : "the account"} as it asks again: who is signed in stays as it was, in every tab and in the side, with their pairings and chats`, { newer, k, left: next.length, before, after, side, wrong });
-    next.length = 0;
+    next.length = 0; await over();
   }
   // (…and a page looked at again asks again too: they are signed out by now)
   {
@@ -379,8 +385,7 @@ try {
     who = since === "signed in" ? "acct-1" : "acct-2"; await P.go("&home"); await seen(P, OWNER(who)); await sleep(500);
     let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
     const not = await R.page(); next.push({ tab: "R", not, who: "acct-1", held, asked: asked1 }, { tab: "R", not, who: then });
-    const loads = R.go("&home"); await Promise.race([asked, sleep(5000)]);
-    await R.ev(`(window.__wrong = 0, setInterval(() => { if (/Ada/.test(document.querySelector("#acctslot")?.innerText ?? "")) window.__wrong++; }, 20), true)`);
+    const over = await R.counts("/Ada/"), loads = R.go("&home"); await Promise.race([asked, sleep(5000)]);
     const LAST = `localStorage.getItem("sagebrush-signed-in-asked")`, was = await P.ev(LAST);
     await sleep(300); who = "acct-2"; await P.go("&home"); const second = await seen(P, `${OWNER("acct-2")} && ${LAST} !== ${JSON.stringify(was)}`); await sleep(500);
     const facts = await P.ev(FACTS);
@@ -388,7 +393,30 @@ try {
     await sleep(1500);
     const after = await P.ev(FACTS), wrong = await R.ev("window.__wrong");
     ok(second && !next.length && after === facts && wrong === 0, `the first account's late answer, after the second one has ${since === "signed in" ? "signed in in another tab" : "been read again there"}: neither shown nor written (asked again: ${then === "?" ? "no answer" : "the second"})`, { second, left: next.length, facts, after, wrong });
-    next.length = 0;
+    next.length = 0; await over();
+  }
+  // (the same within a moment of each other: the newer answer is written, and this page's view of localStorage hasn't it yet,
+  //  as another tab's has it a moment later. Here that view stays as it was when the page loaded, but for its own writes.
+  //  And with that view as it is, but no database to settle it by: one that can't be opened, and one that never answers)
+  for (const [late, how] of [["acct-1", "lag"], [null, "lag"], ["acct-1", "none"], ["acct-1", "silent"]]) {
+    const FACTS = `["sagebrush-signed-in", "sagebrush-signed-in-turns", "sb-hosts-owner"].map((k) => localStorage.getItem(k)).join(" ")`, LAST = `localStorage.getItem("sagebrush-signed-in-asked")`;
+    who = "acct-1"; await P.go("&home"); await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-1"`); await sleep(500);
+    let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; }), D = await tab("D");
+    await D.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const get = Storage.prototype.getItem, set = Storage.prototype.setItem, was = new Map(); window.__lag = ${how === "lag"}; const open = IDBFactory.prototype.open;
+      if (!window.__lag) IDBFactory.prototype.open = function (n, ...v) { if (n !== "sagebrush-signed-in") return open.call(this, n, ...v); window.__askedDb = true; if (${how === "none"}) throw new DOMException("no", "UnknownError"); return new EventTarget(); };
+      try { for (const k of ["sagebrush-signed-in", "sagebrush-signed-in-turns", "sagebrush-signed-in-asked", "sb-hosts-owner"]) was.set(k, get.call(localStorage, k)); } catch {}
+      Storage.prototype.getItem = function (k) { return window.__lag && this === localStorage && was.has(k) ? was.get(k) : get.call(this, k); };
+      Storage.prototype.setItem = function (k, v) { if (this === localStorage && was.has(k)) was.set(k, String(v)); return set.call(this, k, v); }; }` });
+    await D.counts(late ? "/Ada/" : "/Sign in/");
+    next.push({ tab: "D", who: late, held, asked: asked1 });
+    const loads = D.go("&home"); await Promise.race([asked, sleep(5000)]);
+    const was = await P.ev(LAST);
+    who = "acct-2"; await P.go("&home"); const second = await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2" && ${LAST} !== ${JSON.stringify(was)}`); await sleep(500);
+    const facts = await P.ev(FACTS);
+    go(); await loads; const shows = await seen(D, `/Ben/.test(document.querySelector("#acctslot").innerText)`, 8000); await sleep(500);
+    const after = await P.ev(FACTS), wrong = await D.ev("window.__wrong");
+    ok(second && !next.length && after === facts && wrong === 0 && shows && (how === "lag" || await D.ev("window.__askedDb")), how !== "lag" ? `the first account's late answer, with a database for whose turn it is that ${how === "none" ? "can't be opened" : "never answers"}: neither shown nor written, and the second's is` : `${late ? "the first account's" : "an answer that nobody is signed in"}, a moment after the second one's newer answer, which this page's view of the storage hasn't yet: neither shown nor written, and the second's is`, { second, wrong, shows, same: after === facts, left: next.length });
+    await D.send("Page.close").catch(() => {}); next.length = 0;
   }
 
   // ---- the computer's clock was set back since (what is kept here was read an hour from now), and then somebody else
