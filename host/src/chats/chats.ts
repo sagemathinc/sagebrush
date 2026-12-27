@@ -201,12 +201,15 @@ const cut = (s: string, max: number) => { const c = [...s]; return c.length > ma
  *  a title, a notice). Keep only the first line of the agent's latest message as it streams. */
 class Activity {
   turn?: string;
-  lastReply = "";
+  /** the line said last, as it came, and as the list shows it: made when it's asked for, not at each piece of text */
+  private raw = "";
+  private shown: string | null = "";
+  get lastReply() { return (this.shown ??= cut(scrubCredentials(firstLine(this.raw)), 180)); }
   private message?: unknown;
   private line = "";
   constructor(public activeSince: number) {}
   apply(e: LogEvent) {
-    if (e.method === "chat.cleared") { this.lastReply = this.line = ""; return; }
+    if (e.method === "chat.cleared") { this.shown = this.line = ""; return; }
     if (e.method !== "turn.event") return;
     const ev = e.params.event as { type?: string; message?: unknown; text?: string } | undefined;
     if (ev?.type === "turn_started" || ev?.type === "turn_finished") {
@@ -220,7 +223,7 @@ class Activity {
       if (this.message !== ev.message) { this.message = ev.message; this.line = ""; }
       if (this.line.length >= 400 || this.line.includes("\n")) return;
       this.line = (this.line + ev.text).trimStart().slice(0, 400).replace(/[\r\u0085\u2028\u2029]/g, "\n");
-      if (this.line) this.lastReply = cut(scrubCredentials(firstLine(this.line)), 180);
+      if (this.line) { this.raw = this.line; this.shown = null; }
     }
   }
 }
@@ -485,7 +488,9 @@ export class Chats {
     const qs = new Questions(() => { if (ready && this.logs.get(l.meta.id) === l) this.o.onList?.(); });
     const ends = new Endings(), theirs = new TheirTurns(), turnEnds = new TurnEnds(this.times.soon), activity = new Activity(l.meta.created);
     this.activity.set(l, activity);
-    if (!made) { for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) { qs.apply(e); ends.apply(e); theirs.apply(e); turnEnds.apply(e); activity.apply(e); } ends.over(); }
+    // (read once, for both passes: every conversation is read as the host starts)
+    const events = made ? [] : l.after(0, Number.MAX_SAFE_INTEGER);
+    if (!made) { for (const e of events) { qs.apply(e); ends.apply(e); theirs.apply(e); turnEnds.apply(e); activity.apply(e); } ends.over(); }
     this.questions.set(l.meta.id, qs);
     this.endings.set(l.meta.id, ends);
     this.turnEnds.set(l.meta.id, turnEnds);
@@ -534,7 +539,7 @@ export class Chats {
       rmSync(this.freshDir(l.meta.id), { recursive: true, force: true });
       const own = new Map<string, string>();
       let notes: Note[] = [], offered = 0;
-      for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) {
+      for (const e of events) {
         if (e.method === "chat.note") {
           const { text, delivery } = e.params;
           if (e.params.over === true) {
