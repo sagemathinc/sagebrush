@@ -5,6 +5,7 @@ cyclotomic fields.  Values, errors and printing are the same whenever this loads
 import math as _math
 from fractions import Fraction as _F
 
+from _sage_poly import hash_key
 from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order,
                       _cyclotomic, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial,
                       _nf_embedded, _real_order, _prime_divisors, _refuse_inexact, _sa)
@@ -266,7 +267,7 @@ def _hash(x):
         a, b = c
     else:
         if not _nf_embedded(K):
-            return hash(tuple(c))
+            return hash(tuple([hash_key(z) for z in c]))
         if K._n != 2:
             return _embedded_hash(x)
         a, b, D = _quadratic_parts(x)
@@ -274,8 +275,10 @@ def _hash(x):
         if r is None:
             return _embedded_hash(x)
         b = b * r
-    from _sage_expr import _gaussian_hash
-    return _gaussian_hash(_F(a), _F(b))
+    # (that of QQbar's elements, by the minimal polynomial x^2 - 2 a x + a^2 + b^2; the symbolic a + b*I has it too)
+    t, m = _F(-2 * a), _F(a * a + b * b)
+    d = _math.lcm(t.denominator, m.denominator)
+    return hash(("QQbar", (int(m * d), int(t * d), d)))
 
 
 # The largest order of a cyclotomic field in which a constant of SR is computed.

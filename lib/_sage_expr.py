@@ -192,6 +192,22 @@ def _double_s(v):
     return "h%s,%s;" % (_bits(z.real), _bits(z.imag))
 
 
+def _value_hash(v):
+    """hash(v), but for an exact rational number, of whatever parent, the
+    hash of the float of its value: 1/2, SR(1/2), AA(1/2) and 0.5 alike; for
+    a + b*I with rational a and b, that of the complex number."""
+    h = v._value_hash() if type(v).__name__ in ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP") else hash(v)
+    if isinstance(v, Expression):
+        v = v._h[2]
+    if _algebraic(v):
+        if v._gen is None:
+            v = v._q()
+        elif (ab := v._gaussian_coords()) is not None:
+            from _sage_real import _complex_hash
+            return _complex_hash(hash(_Fraction(ab[0])), hash(_Fraction(ab[1])))
+    return hash(_Fraction(v)) if isinstance(v, _Fraction) else h
+
+
 def _hash_form(s):
     """The serialization s with each float as its value only, for hashing: the
     parent (f RR, d RDF, g CC, h CDF) is not part of the value, so sin(x + RR(1.5))
@@ -1393,13 +1409,6 @@ def _ring_roots(f, x, ring):
     return p.roots()
 
 
-def _gaussian_hash(a, b):
-    """The hash of a + b*I, b != 0, for rational a and b: the equal complex number's.  The equal elements of number
-    fields and of QQbar have it too (I == QQbar(I), and I in {j} for the generator j of QuadraticField(-1))."""
-    from _sage_real import _complex_hash
-    return _complex_hash(hash(a), hash(b))
-
-
 class Expression:
     """An element of Sage's symbolic ring.
 
@@ -1688,11 +1697,6 @@ class Expression:
                 h = hash(value)
             except ValueError:
                 pass
-        elif s.startswith("z") and s.count("/") == 2 and "." not in s:
-            try:
-                h = _gaussian_hash(*(_Fraction(int(n), int(d)) for n, d in (t.split("/") for t in s[1:-1].split(";"))))
-            except ValueError:
-                pass
         if h is None:
             h = _log_form(self, hashing=True)
             if isinstance(h, tuple):
@@ -1744,7 +1748,7 @@ class Expression:
 
         left, right = getattr(self, "_sides", (a, b))
         try:
-            same = key(left) == key(right)
+            same = _value_hash(left) == _value_hash(right)
         except TypeError:
             return None
         if all(not isinstance(v, Expression) or v._h[1] for v in (left, right)):
@@ -3588,6 +3592,7 @@ class Expression:
     def _algebraic_terms(self, x):
         if not isinstance(self._s, _AlgebraicWire) or "P{" not in self._s:
             return None
+        from _sage_poly import hash_key
         name = _sym_s(_var_name(x))
         terms = {}
         held = False
@@ -3606,6 +3611,8 @@ class Expression:
                 else:
                     c *= f
             k = n.pyobject()
+            if _algebraic(k) and k._gen is None:
+                k = hash_key(k._q())  # (QQbar(2) and 2 are one exponent, with two hashes)
             if k in terms:
                 c += terms[k][0]
             terms[k] = [c, n]
