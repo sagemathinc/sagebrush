@@ -138,8 +138,11 @@ try {
   const REF = `[...(${page}?.document.querySelectorAll('.tex-preview a[href^="#"]') ?? [])].find((x) => x.textContent === "2")`, third = `${named("three.tex")} && /The third/.test(${src}?.value ?? "") && !${page}.document.querySelector(".tex-gone")`;
   await until(`${named("three.tex")} && !!${REF}`);
   await ev(`(Object.assign(${src}, { __same: 1 }), ${REF}.scrollIntoView({ block: "center" }), true)`);
-  const to = await ev(`${REF}.getAttribute("href")`), spot = await ev(`(() => { const f = ${shown}.querySelector("iframe.tex-frame").getBoundingClientRect(), r = ${REF}.getClientRects()[0]; return { x: f.x + r.x + r.width / 2, y: f.y + r.y + r.height / 2 }; })()`);
-  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...spot, button: "left", clickCount: 1 });
+  // (once it keeps still, the same link at the same place: while the preview is drawn anew a click between two links follows nothing)
+  const to = await ev(`${REF}.getAttribute("href")`), at3 = () => ev(`(() => { const f = ${shown}.querySelector("iframe.tex-frame").getBoundingClientRect(), a = ${REF}, r = a.getClientRects()[0], x = r.x + r.width / 2, y = r.y + r.height / 2; const same = window.__link === a; window.__link = a; return { x: f.x + x, y: f.y + y, on: same && a.contains(${page}.document.elementFromPoint(x, y)) }; })()`);
+  let spot = await at3();
+  for (let n = 0, k = 0; n < 3 && k < 100; k++) { await sleep(100); const now = await at3(); n = now.on && now.x === spot.x && now.y === spot.y ? n + 1 : 0; if (!now.on) await ev(`(${REF}.scrollIntoView({ block: "center" }), true)`); spot = now; }
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: spot.x, y: spot.y, button: "left", clickCount: 1 });
   const went = await seen(`${page}.location.hash === ${JSON.stringify(to)}`);
   await sleep(1500);
   ok("TP-ref", went && (await ev(`${third} && ${src}.__same === 1`)), "a reference followed in the preview: the document is still open, in the same editor", await ev(`[${page}.location.hash, ${page}.document.querySelector(".tex-gone")?.textContent ?? null]`));
