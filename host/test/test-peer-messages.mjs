@@ -82,6 +82,9 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(/no agent @nobody/.test(await tool(A, docs, "send_message", { to: "nobody@big-server", text: "x" })) && /shares a tag/.test(await tool(A, docs, "send_message", { to: "secret@big-server", text: "x" })) && /shares a tag/.test(await tool(A, loner, "send_message", { to: "tests@big-server", text: "x" })), "nobody there, or no shared tag: not sent");
   ok(/no host "elsewhere"/.test(await tool(A, docs, "send_message", { to: "tests@elsewhere", text: "x" })) && /no agent @docs@x@studio here/.test(await tool(A, loner, "send_message", { to: "docs@x@studio", text: "x" })) && /no agent @tests@big-server@x here/.test(await tool(A, docs, "send_message", { to: "tests@big-server@x", text: "x" })), "no such host, or what isn't an address: not sent");
   ok(/credential/.test(await tool(A, docs, "send_message", { to: "tests@big-server", text: `use ghp_${"a".repeat(36)}` })) && came(B, tests).length === 1, "what looks like a credential: never sent");
+  // (a host that doesn't look itself, as one of another version: this one does)
+  const put = (id, text) => A.peers.call(B.transport.keys.id, "peer.message", { id, from: "docs", tags: [tagOf(A, B, "landing")], to: "tests", text }), took = await put("with-a-key", `use ghp_${"a".repeat(36)}`);
+  ok(took.result?.no === "credential" && came(B, tests).length === 1, "…nor taken from a host that sends it all the same", took);
   ok(/no handle/.test(await tool(B, plain, "send_message", { to: "docs@studio", text: "x" })) && /no handle/.test(await tool(B, plain, "list_agents")), "a conversation the person gave no handle: sends none, and is told of nobody");
   const e = await tool(A, docs, "send_message", { to: "secret", text: "x" });
   ok(/no agent @secret here/.test(e), "a handle with no host is one here", e);
@@ -159,7 +162,15 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   B.chats.interrupt(tests);
   const s2 = await send("Never mind the docs.");
   ok(/it waits there/.test(s1) && /^Delivered to @tests@big-server/.test(s2) && await until(() => had(B, tests).filter((x) => x === "Never mind the docs.").length === 1, 15_000) && told().filter((x) => /the person stopped @tests before it got to it\. It began: "Never mind/.test(x)).length === 1, "the person stops that agent: what waited there is said not to have come, and the same sent again does", [s1, s2, told()]);
+  // (the host ends its turns itself, for an upgrade that can't wait)
+  await until(() => !B.chats.busy());
+  B.chats.send(tests, { id: "from-the-person-3", text: "ask touch approved.txt" });
+  await until(() => B.chats.openApprovals(tests).length === 1, 20_000);
+  const s3 = await send("Mind the docs after all."), id3 = came(B, tests).at(-1).id;
+  B.chats.interruptAll();
+  ok(/it waits there/.test(s3) && B.chats.became(tests, id3) === "queued", "that host ends its turns itself: what waited there goes on waiting, and isn't said to be stopped by the person", [s3, B.chats.became(tests, id3)]);
   await until(() => !B.chats.busy()); B.stop(); B = start("b", "Big server");
+  ok(await until(() => had(B, tests).includes("Mind the docs after all."), 15_000) && had(B, tests).filter((x) => x === "Mind the docs after all.").length === 1, "…and its agent gets it once that host has started again, one time", had(B, tests).slice(-3));
   ok(B.chats.became(tests, id) === "stopped", "…which that host knows after a start too", B.chats.became(tests, id));
   await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000);
 }

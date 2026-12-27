@@ -14,9 +14,9 @@ import math
 
 from . import mem
 from .args import DOTS, Closure, Primitive, check_required, match
-from .eval import (EMPTY_DOT, NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, Jump, LazyArg, NotSupported, RError,
+from .eval import (EMPTY_DOT, NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, Jump, LazyArg, Life, NotSupported, RError,
                    Sentence, Target, _alias_frames, _AliasCall, _aliased, _any_class, _as_method, _dollar_name,
-                   _ErrorCondition, _Literal, _LoopJump, _named, _Promise, _ReturnJump)
+                   _Element, _ErrorCondition, _Literal, _LoopJump, _named, _Promise, _ReturnJump)
 from .mem import reserve
 from .statjoin import QUANTILE_BYTES, as_double, has_class
 from .parts import FUNCTIONS, OPS, PARTS
@@ -276,8 +276,11 @@ def _order(sess, joined, how, call, plan, generic=None, given=None, args=None):
     whole, count = call, len(plan)
     if args is None:
         args = call.args
-    if len(call.args) != count or any(w is sym(DOTS) or isinstance(w, _Promise) for _, w in call.args):
-        call = _with(call, [(tag, _written_out(v)) for tag, v in args])
+    wrote = sess._expand_dots(_as_shown(call), True, generic or joined.name)
+    if len(wrote) == count:
+        # (the call has what was written where a generic has only the values left)
+        args = [(tag, v if w is sym(DOTS) or is_empty(w) else w) for (tag, w), (_, v) in zip(wrote, args)]
+    call = _with(call, [(tag, _written_out(v)) for tag, v in args])
     if given is not None:
         plan, call = [plan[j] for j in given], _with(call, [call.args[j] for j in given])
 
@@ -293,7 +296,7 @@ def _order(sess, joined, how, call, plan, generic=None, given=None, args=None):
                     err.call, err.frames = _named_by_r(joined, generic, whole)
             raise
         finally:
-            now.ended = True
+            now.life.ended = True
             _RUNNING.pop()
 
     order = asked(how.order, call, plan)
@@ -306,6 +309,9 @@ def _written_out(v):
     """An argument that came through `...` as its call would have it: its expression, its value where that isn't known."""
     while isinstance(v, (LazyArg, _Promise)):
         v = v.expr
+    if isinstance(v, _Element):
+        from .apply import FUN_CALL
+        return FUN_CALL.args[0][1]
     return MISSING if is_empty(v) else v.value if isinstance(v, _Literal) else v
 
 
@@ -357,12 +363,16 @@ class _Running(tuple):
     """A call in _RUNNING, with what R shows of it: joined and generic as run() has them; level, how many evaluations
     ran when it began or went on; shown and names, once asked for, the call and its names on the line "Calls:";
     given, its arguments in the call's order, as pairs (formal, value) and as run() got them, and their names there if
-    run() was told, or None while one of Rill's own functions works for it; ended: whether the call is over, and with it
+    run() was told, or None while one of Rill's own functions works for it; life: whether the call is over, and with it
     the targets it made (jump_target); lost: a jump to somewhere further out that was raised in it."""
-    ended, lost = False, None
+    lost = None
+
+    def over(self):
+        """Its end: a target it made may be kept, but not its arguments."""
+        self.life.ended, self.given = True, None
 
     def passed(self, jump):
-        if not (isinstance(jump.target, Target) and jump.target.maker is self):
+        if not (isinstance(jump.target, Target) and jump.target.maker is self.life):
             self.lost = jump
 
     def may_end(self):
@@ -389,6 +399,7 @@ class _Running(tuple):
 
 def _began(seen, call, joined, generic):
     out = _Running((seen, call))
+    out.life = Life()
     out.joined, out.generic, out.shown, out.level, out.given = joined, generic, UNFORCED, len(seen.rill.stacks), None
     return out
 
@@ -624,7 +635,8 @@ def run(joined, sess, call, args, generic=None, tags=None, empty=False, order=No
     except Jump as jump:
         result = _landed(jump, now)
     finally:
-        now.ended = not goes_on
+        if not goes_on:
+            now.over()
         _RUNNING.pop()
     if goes_on:
         return Callback(_driven(result, now), True, *now.named(), jumps=True)
@@ -707,20 +719,21 @@ def _each(call, args):
                                                for (_, w), (_, v) in zip(call.args, args))
 
 
+def _as_shown(call):
+    """A call's arguments; for the value lapply() or the like put there, what R shows: X[[i]]."""
+    from .apply import FUN_CALL
+    return FUN_CALL.args[:1] + call.args[1:] if getattr(call, "shown", None) is FUN_CALL else call.args
+
+
 def _written(sess, call, args, generic):
     """The arguments of a method, or a replacement function, that takes them unevaluated: promises of what the caller
     wrote, as substitute() shows it, already evaluated (Rill's own generics evaluate their arguments first).  A Promise
     its generic was given stays as it is."""
-    shown = getattr(call, "written", call).args
-    dots = next((i for i, (_, w) in enumerate(shown) if w is sym(DOTS)), len(shown))
+    each = _as_shown(call) if generic is not None and _each(call, args) else None
     out = []
     for i, (name, v) in enumerate(args):
         if v is not MISSING and not isinstance(v, LazyArg):
-            w = call.args[i][1] if generic is not None and _each(call, args) else sym(DOTS)
-            if generic in ("$", "@") and i:
-                w = _Literal(v)
-            elif isinstance(w, _Literal) and i < dots:
-                w = shown[i][1]         # (X[[i]], as lapply() writes it)
+            w = _Literal(v) if generic in ("$", "@") and i else sym(DOTS) if each is None else each[i][1]
             p = _Promise(_Unwritten(v) if w is sym(DOTS) else w, w.env if isinstance(w, _Promise) else sess.frame)
             p.value = v
             v = p
@@ -941,12 +954,13 @@ class _driven:
         finally:
             if close:
                 self.steps.close()
-            self.now.ended = over
+            if over:
+                self.now.over()
         sess.visible = True
         raise StopIteration(_given(sess, result))
 
     def close(self):
-        self.now.ended = True
+        self.now.over()
         self.steps.close()
 
 
@@ -987,12 +1001,12 @@ def jump_target():
     between is left as by an error.  The jump comes out of the call's yield, where it may catch it; if it doesn't,
     value is what the call gives.  Once the call is over the jump is refused, before any frame is left."""
     _here()
-    return Target(_RUNNING[-1])
+    return Target(_RUNNING[-1].life)
 
 
 def _landed(jump, here):
     """The value of a jump that nothing in the call `here` caught, if that is where it leads."""
-    if isinstance(jump.target, Target) and jump.target.maker is here:
+    if isinstance(jump.target, Target) and jump.target.maker is here.life:
         here[0].rill.visible = True
         return jump.value
     raise jump

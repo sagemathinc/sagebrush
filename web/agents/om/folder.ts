@@ -2,13 +2,13 @@
 // in a new folder, named only by what is sent after the clear; the folder before it, and its files, stay where they are.
 // Its files' tabs stay open for the person, but the agent isn't told of them (their names are from before the clear)
 // until the person opens one again. Pure, over the chat's record: the page and the open models' chunk both use it.
-import type { Thread } from "../../workspace/agent-chat/events";
+import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
 import type { OMThread } from "./label";
 
 type Chat = Pick<OMThread, "id" | "omFolder" | "omFolderAt" | "omOld" | "omBack"> & { entries?: Thread["entries"] };
 
 /** The last "Context cleared" line's id ("" for a chat never cleared). */
-export const lastClear = (t: { entries?: Thread["entries"] }): string => (t.entries ?? []).findLast((e) => e.kind === "user" && e.marker === "context-cleared")?.id ?? "";
+export const lastClear = (t: { entries?: Thread["entries"] }): string => (t.entries ?? []).findLast((e): e is UserEntry => e.kind === "user" && e.marker === "context-cleared")?.id ?? "";
 const lastClearAt = (t: { entries?: Thread["entries"] }) => (t.entries ?? []).findLastIndex((e) => e.kind === "user" && e.marker === "context-cleared");
 
 /** What a chat's working folder is named by, as the model is told the name: the first message sent since the context was

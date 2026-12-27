@@ -18,10 +18,11 @@ import { FolderWatch } from "./folder-watch.ts";
 import type { Creds } from "./s3.ts";
 import { CACHED } from "./cached.ts";
 import type { Restored } from "./restore.ts";
-import type { SaveCode, Saved } from "./save.ts";
+import type { Full, SaveCode, Saved } from "./save.ts";
+import type { Looked } from "./look.ts";
 import type { Order, Refusal } from "./saver.ts";
 import { settings } from "./settings.ts";
-import { skipRule, SKIP_MAX, type Left, type Rules, type Walked } from "./walk.ts";
+import { skipRule, SKIP_MAX, type Left, type Rules } from "./walk.ts";
 
 export const VOLUME_RE = /^[A-Za-z0-9_-]{1,64}$/, GRANT_RE = /^hd_[A-Za-z0-9_-]{43}$/, READ_GRANT_RE = /^hr_[A-Za-z0-9_-]{43}$/;
 export const RATE_DEFAULT = 1_000_000, RATE_MIN = 50_000, RATE_MAX = 1_000_000_000;
@@ -57,7 +58,10 @@ export type Status = {
   /** off; paused; saving; saved (nothing to do); changed (a save is on its way); offline (it'll be tried again); stopped */
   state: "off" | "paused" | "saving" | "saved" | "changed" | "offline" | "stopped";
   /** ("restore": this copy isn't back whole in the folder yet, so nothing is saved from there) */
-  why?: Stop | "error" | "restore"; folder?: string; site?: string; volume?: string;
+  why?: Stop | "error" | "restore";
+  /** ("many": the folders in it that have too many files, where these are why) */
+  full?: Full[];
+  folder?: string; site?: string; volume?: string;
   saved?: Kept["saved"]; progress?: { files: number; bytes: number; ofFiles: number; ofBytes: number };
   git?: boolean; skip?: string[]; rate?: number;
   /** a copy being put back into a folder here, or the last one that was, since the host started */
@@ -103,6 +107,8 @@ export class Drive {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private firstChange = 0; private lastChange = 0; private lastEnd = 0;
   private stop: Stop | "error" | null = null;
+  /** the folders for which the last save ended ("many") */
+  private full: Full[] = [];
   private offline = false; private failures = 0; private tryAt = 0;
   private progress: Status["progress"];
   /** the next save may take an empty folder as it is */
@@ -139,7 +145,7 @@ export class Drive {
     const held = this.held;
     const state: Status["state"] = !k.on ? "off" : k.paused ? "paused" : this.child ? "saving" : held || this.stop ? "stopped" : this.offline ? "offline" : this.firstChange || !k.saved ? "changed" : "saved";
     return {
-      on: k.on, state, ...(state === "stopped" ? { why: held ? "restore" as const : this.stop! } : {}), folder: k.folder, site: k.site, volume: k.volume, saved: k.saved,
+      on: k.on, state, ...(state === "stopped" ? { why: held ? "restore" as const : this.stop!, ...(!held && this.stop === "many" && this.full.length ? { full: this.full } : {}) } : {}), folder: k.folder, site: k.site, volume: k.volume, saved: k.saved,
       ...(state === "saving" && this.progress ? { progress: this.progress } : {}), git: k.git, skip: k.skip, rate: k.rate, ...restore,
     };
   }
@@ -196,16 +202,16 @@ export class Drive {
     return this.on(o);
   }
   /** How much there is to save, before anything is turned on. */
-  async look(o: { folder: string; git: boolean; skip: string[] }): Promise<Omit<Walked, "unknown" | "big" | "unknownIds"> & { folder: string }> {
+  async look(o: { folder: string; git: boolean; skip: string[] }): Promise<Looked & { folder: string }> {
     const folder = this.folderOf(o.folder);
     // (one at a time, and the last asked for is the one that's wanted)
     this.looker?.kill("SIGTERM");
     let mine: ChildProcess | null = null;
     try {
-      const r = await this.run({ look: { folder, rules: this.rules(o.git, o.skip), ms: this.t.look } }, { started: (c) => { mine = this.looker = c; } });
+      const r = await this.run({ look: { folder, rules: this.rules(o.git, o.skip), ms: this.t.look, ...(this.kept?.folder === folder && this.stop === "many" && this.full.length ? { stopped: this.full } : {}) } }, { started: (c) => { mine = this.looker = c; } });
       if (this.looker !== mine) throw new FsError("another folder was asked for since", "conflict");
       if ("failed" in r) throw new FsError("that folder can't be read");
-      return { ...(r.done as Omit<Walked, "unknown" | "big" | "unknownIds">), folder };
+      return { ...(r.done as Looked), folder };
     } finally { if (this.looker === mine) this.looker = null; }
   }
   /** Turn it on. The same volume goes on with its password; another starts afresh. */
@@ -395,7 +401,7 @@ export class Drive {
     else if (stops.includes(f.code as Stop)) { this.stop = f.code as Stop; wait = Math.max(wait, Math.min(600_000, this.t.retryMost)); }
     else if (f.status !== undefined) this.offline = true;
     else this.stop = "error";
-    this.tryAt = Date.now() + wait;
+    this.tryAt = Date.now() + wait; this.full = f.full ?? [];
     this.o.log(`[drive] not saved: ${f.message}${this.stop && this.stop !== "error" && !LATER.includes(this.stop) ? "" : `; again in ${Math.max(1, Math.round(wait / 60_000))} min`}`);
   }
 

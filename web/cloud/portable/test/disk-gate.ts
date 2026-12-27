@@ -658,6 +658,34 @@ async function killWhileArmed(root: string) {
     i3.close();
     const named = [integrityCheck([], [b2]), integrityCheck([], [b3])];
     ok(named.every((x) => x.length === 1) && /0123: missing/.test(named[0][0]) && /index\.sqlite/.test(named[1][0]), `an index with any table in it is no unused bucket's: what is missing is named (${named})`);
+    // (a bucket is complete, or it isn't opened)
+    const b4 = join(root, "incomplete-bucket"), index4 = join(b4, "index.sqlite"), one = new PortableDiskBucket(b4);
+    await one.put("k", "v");
+    one.close();
+    const whole = [integrityCheck([], [b4]).length, readdirSync(join(b4, "data")).length];
+    for (const x of ["", "-wal", "-shm"]) rmSync(index4 + x, { force: true });
+    const said = integrityCheck([], [b4]);
+    let no = "";
+    try { new PortableDiskBucket(b4); } catch (e) { no = (e as Error).message; }
+    // (nor with an index that has nothing in it, or not its table of files; the index stays as it is too)
+    const others: string[] = [];
+    for (const make of [() => writeFileSync(index4, ""), () => { const d = new Database(index4); d.run("CREATE TABLE other (x)"); d.close(); }]) {
+      rmSync(index4, { force: true });
+      make();
+      const before = readFileSync(index4).toString("hex");
+      let why = "opened";
+      try { new PortableDiskBucket(b4).close(); } catch (e) { why = (e as Error).message; }
+      others.push(`${/without its table of files, with 1 of.*Restore/.test(why)} ${integrityCheck([], [b4]).length} ${readFileSync(index4).toString("hex") === before} ${readdirSync(join(b4, "data")).length}`);
+    }
+    rmSync(index4);
+    ok(others.every((x) => x === "true 1 true 1"), `a bucket whose index doesn't list files isn't opened over them (${others})`);
+    // (one that isn't used yet, with a file that isn't its own: opened)
+    const b5 = join(root, "unused-bucket");
+    mkdirSync(join(b5, "data"), { recursive: true });
+    writeFileSync(join(b5, "data", "a note"), "x");
+    const unused = integrityCheck([], [b5]);
+    new PortableDiskBucket(b5).close();
+    ok(whole.join() === "0,1" && said.length === 1 && /index\.sqlite: missing/.test(said[0]) && /index\.sqlite: missing.*Restore/.test(no) && !existsSync(index4) && readdirSync(join(b4, "data")).length === 1 && !unused.length, `a bucket that isn't complete is named and not opened, and stays as it is (${said}; ${no.slice(-90)}; ${unused})`);
     ok(!empty.length && [lost, gone].every((x) => x.length === 1 && /index\.sqlite/.test(x[0])), `a bucket killed before its index had a table: nothing wrong, but with a file in it, or without its folder for them, named (${empty}; ${lost}; ${gone})`);
   }
   // (deleting the record clears nothing: the databases changed in this boot, so it counts as this boot's)

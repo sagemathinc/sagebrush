@@ -48,13 +48,15 @@ export type ConnectOptions = {
   signal?: AbortSignal;
 };
 /** Why a way in failed. `unopened`: its socket never opened; `silent`: and the browser closed it without an event, as
- *  WebKit does with a socket to this device from an https: page (loopback.ts). */
-export type Failed = { code: number; reason: string; unopened?: true; silent?: true };
+ *  WebKit does with a socket to this device from an https: page (loopback.ts); `unanswered`: the person closed the
+ *  browser's question about this device (hosts.ts dial). */
+export type Failed = { code: number; reason: string; unopened?: true; silent?: true; unanswered?: true };
 export const HANDSHAKE_MS = 10_000;
 export const ASK_MS = 60_000;
 /** the host's code for a call that came too late (host/src/protocol.ts ERR.LATE), and what its clocks may miss (beat.ts
  *  MARGIN_MS), with what this device's and the host's drift apart in OLD_MS (100 ms: 160 parts in a million) */
-const LATE = -32005, MARGIN_MS = 1100;
+export const LATE = -32005;
+const MARGIN_MS = 1100;
 /** a host's time older than this isn't counted on from: the host is asked first (a page in the background asks nothing for
  *  hours, and by then the clocks have drifted) */
 export const OLD_MS = 600_000;
@@ -91,7 +93,7 @@ export type HostClient = {
 
 /** Calls a host answers at once, so the time to the answer is the way there and back. (A host that doesn't know one says so
  *  as quickly.) */
-const QUICK = new Set(["ping"]);
+const QUICK = new Set(["ping", "term.input", "term.resize"]);
 /** …and how many of the last ones count: the middle one of them, so that a single slow one changes nothing. */
 const TRIPS = 7;
 

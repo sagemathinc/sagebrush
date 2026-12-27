@@ -1,0 +1,17 @@
+[package]
+name = "sagebrush-algos-optimize-dual-annealing-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent replay and check of dual annealing and basin hopping runs"
+
+[lib]
+name = "annealing_check"
+
+# the library uses the standard library only; the tests run the pack
+
+[dev-dependencies]
+annealing = { path = "../algo-optimize-dual-annealing", package = "sagebrush-algos-optimize-dual-annealing" }
+
+[lints]
+workspace = true
