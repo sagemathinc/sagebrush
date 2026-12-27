@@ -29,7 +29,7 @@ import { contextNote, type OpenItem } from "./context-note";
 import { locations as allLocations, type FileLocation } from "../../workspace/locations";
 import type { ToolOut, ToolSpec, Tools } from "./harness";
 import { authorOf, type Author } from "../../workspace/author";
-import { BROWSER_PLACE, resolve as resolveAddress } from "../../workspace/address";
+import { BROWSER_PLACE, names } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "./folder";
 import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
@@ -220,7 +220,7 @@ export function scrubKeys(s: string): string {
   return scrubSecrets(s, allKeys()).replace(KEYLIKE, "[key]");
 }
 /** Whether `a` is a file's address here: a place of the page's locations (never "data:2026.csv" or "https://…"). */
-const isAddress = (locs: FileLocation[]) => (a: string) => { try { resolveAddress(a, locs); return true; } catch { return false; } };
+const isAddress = (locs: FileLocation[]) => (a: string) => names(a, locs);
 /** A reply's code telling the person to run open(<address>): the address itself, since a file appears beside the chat
  *  by itself (the prototype's tidyReply); any other open(…) is the person's code, left as it is. */
 export function tidyReply(t: string, address: (a: string) => boolean = isAddress(allLocations())): string {
