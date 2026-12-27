@@ -32,7 +32,7 @@ const money = (x: number) => (x > 0 && x < 0.01 ? "under $0.01" : usdWords(x));
 /** A sum of money in a table: `none`, tokens of it no price is known of. */
 const cell = (usd: number, none = 0) => (none ? (usd ? `${usdWords(usd)}+` : "not known") : usd ? money(usd) : "–");
 /** One of the two totals: at the least so much, where some of it has no price known. */
-const total2 = (usd: number, none: number, sure: boolean) => (none ? (usd ? `At least ${usdWords(usd)}` : "Not known") : usd > 0 && usd < 0.01 ? "Under $0.01" : `${sure ? "" : "About "}${usdWords(usd)}`);
+const total2 = (usd: number, none: number, sure: boolean) => (none ? (usd ? `At least ${usdWords(usd)}` : "Not known") : usd > 0 && usd < 0.01 ? "Under $0.01" : `${sure || !usd ? "" : "About "}${usdWords(usd)}`);
 /** Rows by kind in two: what was charged by the token, and what a subscription's part would have cost (and what isn't known
  *  how it was paid). What ran in this browser is in neither: it costs nothing. */
 const two = (days: DayUse[]) => ({ paid: summed(days.filter((d) => isCharged(d.src, d.paid))), api: summed(days.filter((d) => !d.src && !isCharged(d.src, d.paid))) });

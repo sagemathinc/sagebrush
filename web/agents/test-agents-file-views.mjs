@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { TEXT as WRITTEN, words as wordsOf, writtenWhereRead } from "../board/written-where-read.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sb-agents-layout-v1";
@@ -470,17 +471,38 @@ try {
   await ev(`(window.__back(), true)`);
   ok("FV-pdf-back", await until(`!!${pages}?.querySelector('canvas')?.width && /Page 2 of 2/.test(${onPage})`, 20000).catch(() => false), "…there again: its pages, at the page it was at", await ev(`${shown}?.textContent.slice(0, 200)`));
 
-  // (the place away: the list stays where it is when the place is back)
+  // (the place away and back, the list scrolled down: what's looked at stays where it is in every frame painted, also with
+  //  a file above it gone or come meanwhile, and in a folder too large to be drawn whole. By where the rows are and not by
+  //  how far the list is scrolled, which has to change for them to stay)
   await until(`!!${row("doc.pdf")}`, 10000);
-  const list = `(() => { let e = ${row("words.md")} ?? ${row("z20.txt")}; while (e && !/auto|scroll/.test(getComputedStyle(e).overflowY)) e = e.parentElement; return e; })()`;
-  await ev(`(window.__list = ${list}, window.__list.scrollTop = 300, window.__testLoc.go(true), true)`);
-  await until(`${row("z20.txt")}?.classList.contains("off") || /offline/i.test(document.querySelector("#side-files-body").textContent)`, 5000).catch(() => {});
-  await ev(`(${row("z20.txt")}.focus(), true)`);
-  const before = await ev(`window.__list.scrollTop`);
-  await ev(`(window.__testLoc.go(false), true)`);
-  await until(`!${row("z20.txt")}?.classList.contains("off")`, 5000);
-  await sleep(700);
-  ok("FV-back-still", before > 100 && (await ev(`window.__list.scrollTop`)) === before, "…back: the Files list where it was scrolled to", { before, now: await ev(`window.__list.scrollTop`) });
+  await ev(`(() => { let e = ${row("words.md")}; while (e && !/auto|scroll/.test(getComputedStyle(e).overflowY)) e = e.parentElement; const L = window.__list = e, ch = new MessageChannel();
+    const at = window.__at = () => { const y = L.getBoundingClientRect().top; return Object.fromEntries([...L.querySelectorAll('.ft-row')].map((r) => [r.querySelector('.ft-name')?.textContent, r.getBoundingClientRect().top - y]).filter(([, t]) => t > -25 && t < L.clientHeight)); };
+    window.__from = null; window.__moves = []; ch.port1.onmessage = () => { if (!window.__from) return; const now = at(), same = Object.keys(now).filter((n) => n in window.__from); window.__moves.push(same.length ? Math.max(...same.map((n) => Math.abs(now[n] - window.__from[n]))) : "none of them"); };
+    const each = () => { ch.port2.postMessage(0); requestAnimationFrame(each); }; each(); return true; })()`);
+  const frames = () => ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0, true))))`);
+  const files = `[...window.__list.querySelectorAll('.ft-file[data-place="machine:test"]')]`;
+  /** `js` done with the list scrolled to `top` until `shown`: the farthest any row that was in view was from where it was, in any frame */
+  const farthest = async (top, js, shown) => {
+    await ev(`(window.__list.scrollTop = ${top}, true)`); await frames(); await frames();
+    await ev(`(window.__moves = [], window.__from = window.__at(), (() => { const T = window.__testLoc, F = T.files; ${js}; })(), true)`);
+    const there = await until(shown, 10000).catch(() => false); await frames(); await sleep(300); await frames();
+    const m = await ev(`(() => { const m = window.__moves; window.__from = null; return m; })()`);
+    return there && m.length && m.every((x) => typeof x === "number") ? Math.max(...m) : { there, m: m.slice(-4) };
+  };
+  // (its files all listed again: the list as tall as with all of them, or by a row of 25 px less)
+  const awayNow = `${files}.every((r) => r.classList.contains('off'))`, backNow = (h) => `${files}.every((r) => !r.classList.contains('off')) && Math.abs(window.__list.scrollHeight - ${h}) < 5`;
+  const still = [];
+  for (const [size, top] of [["", 300], ["large", 5000]]) {
+    if (size) { const h = await ev(`window.__list.scrollHeight`); await ev(`(() => { const T = window.__testLoc; for (let i = 100; i < 500; i++) T.files.set("/y" + i, { b: new Uint8Array([65]), v: 1 }); T.go(false); return true; })()`); await until(`window.__list.scrollHeight > ${h} + 9000`, 10000); }
+    const h = await ev(`window.__list.scrollHeight`);
+    still.push([size + " away", await farthest(top, `T.go(true)`, awayNow)], [size + " back", await farthest(top, `T.go(false)`, backNow(h))]);
+    await farthest(top, `T.go(true)`, awayNow);
+    still.push([size + " back, one above gone", await farthest(top, `window.__bin = F.get("/data.bin"); F.delete("/data.bin"); T.go(false)`, backNow(h - 25))]);
+    await farthest(top, `T.go(true)`, awayNow);
+    still.push([size + " back, one above come", await farthest(top, `F.set("/data.bin", window.__bin); T.go(false)`, backNow(h))]);
+  }
+  { const h = await ev(`window.__list.scrollHeight`); await ev(`(() => { const T = window.__testLoc; for (let i = 100; i < 500; i++) T.files.delete("/y" + i); window.__list.scrollTop = 0; T.go(false); return true; })()`); await until(`window.__list.scrollHeight < ${h} - 9000`, 10000); }
+  ok("FV-back-still", still.length === 8 && still.every(([, m]) => typeof m === "number" && m < 1), "a host away and back: the files looked at in the list stay where they are, whatever came or went above them", still);
 
   // (a 3D view: its file's head as any file's)
   await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Mine.space.json", new TextEncoder().encode(JSON.stringify({ format: "sagebrush-space", version: 1, title: "", nodes: [], edges: [] }))); return true; })()`);
@@ -717,8 +739,38 @@ try {
   await until(`!!${shown}.querySelector('.mb, .me')`, 5000).catch(() => {});
   const touch = await ev(`({ coarse: matchMedia("(pointer: coarse)").matches, plain: !!${shown}.querySelector('.mb-edit textarea'), menu: !${shown}.querySelector('.md-format').hidden || !${plain}.hidden })`);
   ok("FV-md-touch", touch.coarse && touch.plain && !touch.menu, "a touch screen: the plain editor", touch);
-  const line = await ev(`(() => { const e = ${shown}.querySelector('.mb-edit'), p = e?.querySelector('pre'), c = p && getComputedStyle(p); return e && { box: e.clientHeight, text: p.scrollHeight, bg: c.backgroundColor }; })()`);
+  const line = await ev(`(() => { const e = ${shown}.querySelector('.mb-edit'), p = e?.querySelector('pre'), c = p && getComputedStyle(p); return e && { box: e.clientHeight, text: p.scrollHeight * p.getBoundingClientRect().width / p.offsetWidth, bg: c.backgroundColor }; })()`);
   ok("FV-md-line", !!line && line.text <= line.box + 1 && /, 0\)$/.test(line.bg), "…the block being written isn't cut off, nor on grey", line);
+
+  // (what is written stands where it's read: a file, a notebook's text cell, the message box; at a phone's width and a tablet's)
+  const tap = async (x, y) => { await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
+  const cellBook = JSON.stringify({ cells: [{ cell_type: "markdown", id: "t1", metadata: {}, source: [WRITTEN] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 });
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: width < 900 });
+    await fresh(width, "&ui=next"); await register(); await make("written.md", WRITTEN); await make("written.ipynb", cellBook);
+    const at = width < 900 ? "390 wide" : "1440 wide";
+    await look("written.md"); await sleep(300);
+    let read = await wordsOf(ev, `${shown}.querySelector(".place-view")`);
+    await edit(".mb-edit textarea"); await sleep(300);
+    let r = await writtenWhereRead({ ev, tap, sleep, root: `${shown}.querySelector(".mb")`, read });
+    ok(`FV-touch-file-${width}`, r.looked > 100 && !r.off.length, `a touch screen, ${at}: every block of a Markdown file is written where it's read, the caret at its letters`, r.off);
+    await press(row("written.ipynb")); await until(`!!${shown}?.querySelector('.cell.markdown .mdout h1')`, 10000); await sleep(500);
+    read = await wordsOf(ev, `${shown}.querySelector(".cell.markdown .mdout")`);
+    await ev(`(${shown}.querySelector(".cell.markdown .mdout h1").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2, clientX: ${read.Big0[1]} + 2, clientY: ${read.Big0[0]} })), true)`);
+    await until(`!!${shown}.querySelector(".cell.markdown .mb-edit textarea")`, 5000); await sleep(300);
+    r = await writtenWhereRead({ ev, tap, sleep, root: `${shown}.querySelector(".cell.markdown .mb")`, read });
+    ok(`FV-touch-cell-${width}`, r.looked > 100 && !r.off.length, `…of a notebook's text (${at})`, r.off);
+  }
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: width < 900 });
+    await fresh(width, "&ui=next"); await until(`!!document.querySelector("#editor .mb-edit textarea, #editor .mb-block")`, 10000);
+    await ev(`(document.querySelector('#artifacts .pane-head button.icon[title="Close"]')?.click(), true)`); await sleep(300);
+    await ev(`(document.querySelector("#editor").style.maxHeight = "none", document.querySelector("#editor .mb-edit textarea")?.focus(), true)`);
+    await send("Input.insertText", { text: WRITTEN.trim() }); await sleep(200); await ev(`(document.activeElement.blur(), true)`); await sleep(400);
+    // (read as it's shown once it's left)
+    const read = await wordsOf(ev, `document.querySelector("#editor .mb")`), r = await writtenWhereRead({ ev, tap, sleep, root: `document.querySelector("#editor .mb")`, read });
+    ok(`FV-touch-box-${width}`, r.looked > 100 && !r.off.length, `…of the message box (${width} wide)`, r.off);
+  }
 
   // ---- the new editor can't be fetched: the plain one opens, at once, and the next Edit tries again; turned off: the plain one
   await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true }); await send("Network.setBlockedURLs", { urls: ["*/md-editor.js*"] });

@@ -1,6 +1,7 @@
 // `sagebrush-outside doctor`: what works between this agent outside and the person's hosts, what doesn't, and what to do.
 import { accessSync, constants, lstatSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { AGAIN } from "./howto.ts";
 
 type Check = { ok: boolean; what: string; do?: string };
 export async function doctor(dir: string, json: boolean, ask: (q: { cmd: string; id?: string }) => Promise<any>): Promise<number> {
@@ -13,7 +14,7 @@ export async function doctor(dir: string, json: boolean, ask: (q: { cmd: string;
   else if (r) {
     // (one just started has yet to connect)
     for (const t0 = Date.now(); Date.now() - t0 < 8000 && r.hosts.some((h: any) => h.why === "connecting"); ) { await new Promise((x) => setTimeout(x, 300)); r = await ask({ cmd: "status" }); }
-    add(!r.ended, r.ended ? `not let in any more: ${r.ended}` : `let in as ${r.called}@outside, in ${r.projects.join(", ")}`, "the person can let it in again on their Agents page");
+    add(!r.ended, r.ended ? r.ended.replace(/\.$/, "") : `let in as ${r.called}@outside, in ${r.projects.join(", ")}`, AGAIN[0].toLowerCase() + AGAIN.slice(1, -1));
     if (r.trouble) add(false, `this computer's disk can't be written: ${r.trouble}`, "make room");
     if (!r.hosts.length) add(false, "none of the person's hosts is known", "they may all have been removed; what waits here is kept");
     for (const h of r.hosts) { add(h.connected, `${h.name}: ${h.connected ? "connected" : h.why}`, "it's tried again by itself; what's for it waits here"); if (h.clock) add(false, `${h.name}'s clock is ${Math.abs(h.clock)} s ${h.clock > 0 ? "ahead of" : "behind"} this one`, "set the one that's wrong: last days and times to be back by go by them"); }

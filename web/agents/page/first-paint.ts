@@ -11,7 +11,7 @@ import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../
 import { $, toast } from "./dom";
 import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
 import { space3dHere } from "./files";
-import { fileMode } from "./home";
+import { fileBehind, fileMode } from "./home";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
 import { over } from "./left";
@@ -430,7 +430,7 @@ function write() {
     const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, listTop: Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);
-      Object.assign(rec, { chat: id, pane: is("has-artifact"), arts: $("#arts-top").hidden ? 0 : current().artifacts.length, full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
+      Object.assign(rec, { chat: id, pane: is("has-artifact") || (fileBehind() && openArtifact !== null), arts: $("#arts-top").hidden ? 0 : current().artifacts.length, full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
       if (!theirs) {
         rec.head = headShape();
         if (rec.head) rec.ph = document.querySelector<HTMLElement>("#editor [data-placeholder]")?.dataset.placeholder || document.querySelector<HTMLTextAreaElement>("#editor textarea")?.placeholder || "";

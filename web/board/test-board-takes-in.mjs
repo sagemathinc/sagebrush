@@ -162,6 +162,17 @@ try {
   d = await doc();
   check(d.edges.find((x) => x.from === "a")?.label === "then, MINE" && d.edges.find((x) => x.from === "b")?.label === "the agent's", "an arrow's words written while an agent adds one before it: they are that arrow's", d.edges);
 
+  // ---- an arrow selected, another between the same notes added, then the selected one removed
+  await start();
+  await mouse("mousePressed", e.x, e.y); await mouse("mouseReleased", e.x, e.y);
+  await agent(`(d) => { d.edges.unshift({ from: "a", to: "b", label: "other" }); }`);
+  check(await A.until(`${S}.doc.edges.length === 2 && window.board.selectedEdge === ${S}.edges.find(x => x.src === 1)?.id`), "the selected arrow follows its label past a new parallel arrow");
+  await agent(`(d) => { d.edges.pop(); }`);
+  await A.until(`${S}.doc.edges.length === 1`);
+  await press("Delete");
+  await saved();
+  check((await doc()).edges?.[0]?.label === "other" && (await file()).edges?.[0]?.label === "other", "Delete after the selected arrow is removed leaves the parallel arrow alone");
+
   // ---- both at the same moment, before either is saved: one board, now and after a reload
   await start();
   await A.ev(`(async () => { for (let i = 0; i < 5; i++) await window.sagebrush.board.personEditForTests((d) => { d.nodes.find((n) => n.id === "b").text = "MINE " + i; }); return 1; })()`);

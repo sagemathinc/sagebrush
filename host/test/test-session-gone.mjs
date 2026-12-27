@@ -110,16 +110,18 @@ await part("the host is killed meanwhile", async () => {
 
 for (const kind of ["claude", "codex"]) await part(`${kind}: more is written before the program has said that the session is gone`, async () => {
   const d = `i-${kind}`; let H = start(d);
-  const { id: c } = H.chats.create(kind, "Garden"); await say(H, c, "earlier words"); const its = session(H, c); H.stop();
+  const { id: c } = H.chats.create(kind, "Garden"), { id: other } = H.chats.create("claude", "Shed");
+  [c, other].forEach((x, i) => H.messages.setAgent(x, { handle: ["garden", "shed"][i], tags: ["t"] }));
+  await say(H, c, "earlier words"); const its = session(H, c); H.stop();
   if (kind === "codex") lose(d, c);
   const send = (text, steer = false) => { H.chats.send(c, { id: `p${++n}`, text, steer }); return `p${n}`; }, from = told().length, times = (x) => count(told().slice(from).join(" "), x);
   await env({ STUB_THINK_MS: "1000", ...(kind === "claude" ? { STUB_NO_SESSION: its } : { STUB_INIT_DELAY_MS: "400" }) }, async () => {
     H = start(d);
-    send("the first one"); send("the second, put in", true); send("the third, which waits"); const back = send("the fourth, taken back");
+    send("the first one"); send("the second, put in", true); send("the third, which waits"); const back = send("the fourth, taken back"); H.messages.send(other, "garden", "the fifth, another agent's");
     await until(() => told().length > from, 10_000, 5);
     const took = H.chats.withdraw(c, back);
-    await until(() => times("the third, which waits") && !H.chats.isRunning(c), 20_000);
-    ok(/earlier words/.test(told()[from]) && ["the first one", "the second, put in", "the third, which waits"].every((x) => times(x) === 1), "each goes to the new session once: none is in the end of the chat too", told().slice(from));
+    await until(() => times("the third, which waits") && times("the fifth, another agent's") && !H.chats.isRunning(c), 20_000);
+    ok(/earlier words/.test(told()[from]) && ["the first one", "the second, put in", "the third, which waits", "the fifth, another agent's"].every((x) => times(x) === 1), "each goes to the new session once: none is in the end of the chat too", told().slice(from));
     ok(took === "withdrawn" && times("the fourth, taken back") === 0, "…and one taken back while it waits, never", [took, times("the fourth, taken back")]);
   });
   H.stop();

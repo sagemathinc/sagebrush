@@ -460,7 +460,7 @@ export function startHost(o: HostOptions) {
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     // (and their versions, for TimeTravel in each of the person's browsers: only in the host's own folder)
     const history = everywhereOn() ? new Histories({ dir: o.dir, log }) : null;
-    place = new Place({ home, dir: o.dir, told: history === null ? undefined : (what, path, to) => (what === "wrote" ? history.wrote(path) : history[what](path, to!)) });
+    place = new Place({ home, dir: o.dir, told: history === null ? undefined : (what, path, to) => (what === "wrote" || what === "made" ? history[what](path) : history[what](path, to!)) });
     if (history) registerHistoryVerbs(verbs, { history, place, name: (key) => transport?.sessions.list().devices.find((d) => d.key === key)?.name ?? "" });
     const placeName = () => placeOf(o.name);
     files = registerFsVerbs(verbs, { place, placeName, log, moved: (from, to) => kernels?.moved(from, to) });
@@ -516,6 +516,7 @@ export function startHost(o: HostOptions) {
         return { agents: it.map((m) => m.id), wakes: it.filter((m) => x.to.length || m.updated > Date.now() - 7 * 86_400_000).map((m) => m.id) };
       },
       woken: (chat, key) => !!watches?.hasWake(chat, key),
+      waking: (chat, key) => !!watches?.waking(chat, key),
       wake: (chat, text, key) => { const had = !!watches?.hasWake(chat, key); return !!watches?.wakeSaved(chat, text, key) && (had ? "had" : "sent"); },
     });
     board.onChange((thread) => transport?.notify("board.changed", { thread }));
@@ -553,6 +554,7 @@ export function startHost(o: HostOptions) {
       ...o.jobs, dir: join(o.dir, "jobs"), log, onProcess: running.onProcess, changed: () => transport?.notify("job.changed", {}),
       env: () => Object.fromEntries(Object.entries(agentEnv()).filter(([, v]) => typeof v === "string" && !secrets().some((x) => x.length >= 8 && v.includes(x)))),
       tell: (chat, line, key) => !ch.get(chat) || watches!.wakeSaved(chat, line, key, undefined, true),
+      shown: (chat, keys) => watches!.shown(chat, keys),
       where: (chat) => {
         if (ch.freshRun(chat)) return { why: "a session a sensor started ends with its run, so it starts no jobs: use your own shell" };
         const meta = ch.get(chat)?.meta;

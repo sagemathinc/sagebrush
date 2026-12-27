@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { boardOf, check as checkRec, notesOf, textOf, tips } from "../src/global/records.ts";
 import { idOf, openGlobal } from "../src/global/store.ts";
 import { findBookmark } from "../src/tools/find-bookmark.ts";
+import { openOrders } from "../../web/agents/global/orders.ts";
 import { browser, clock, host, pair, settle, signer } from "../../web/agents/test-global-kit.mjs";
 import { check, tempHome } from "./kit.mjs";
 
@@ -64,6 +65,25 @@ const now = (l) => tips(l).at(-1)?.rec.data;
   await A.copy.make("mark", mk(TO), mark({ title: "Again" }), "person"); await give(A, B); await give(B, A);
   ok([A, B].every((X) => now(X.copy.of(mk(TO))).title === "Again"), "…and set again, in both");
   A.copy.stop(); B.copy.stop();
+}
+
+// ---- the order of a project's or a host's agents (kind order; web/agents/global/orders.ts)
+{
+  const PJ = `pj-${"a".repeat(16)}`, HO = "b".repeat(26), A = await browser(), B = await browser(), give = async (X, Y) => { const l = [...X.copy.all()].filter((k) => X.copy.ids().includes(k.id)); await Y.copy.add(l.map((k) => k.rec), "hostA", l.map((k) => X.copy.age(k))); };
+  const rec = (of, data, by = { key: A.key.key }) => checkRec(JSON.parse(JSON.stringify({ v: 2, kind: "order", of, after: [], n: 1, by, data, sig: by.key && "A".repeat(86) }))).ok;
+  ok(rec(`or-${PJ}`, { ids: ["a1", "b2"] }) && rec(`or-${HO}`, { ids: [] }) && rec(`or-${PJ}`, { ids: ["a1"], later: 1 }), "an order of a project's agents, of a host's, and one with a field of a later version are records");
+  ok(![[PJ, { ids: [] }], ["or-x", { ids: [] }], [`or-${PJ}`, {}], [`or-${PJ}`, { ids: ["a", "a"] }], [`or-${PJ}`, { ids: ["a b"] }], [`or-${PJ}`, { ids: Array.from({ length: 4000 }, (_, i) => `agent-${i}-long`) }]].some((x) => rec(...x)) && !rec(`or-${PJ}`, { ids: ["a"] }, { host: "hostA", name: "lite", conversation: "x" }), "…and not: another id, no list, one twice, words, too many, or an agent's");
+  await A.copy.vouch(B.key.key, true); await B.copy.vouch(A.key.key, true); await give(A, B); await give(B, A);
+  const X = openOrders(A.copy), Y = openOrders(B.copy), both = () => [X, Y].map((o) => (o.all().get(PJ) ?? []).join());
+  await X.set(PJ, ["a", "b", "c"]); await X.set(HO, ["h"]); await give(A, B);
+  ok(both().join(" ") === "a,b,c a,b,c" && Y.all().get(HO).join() === "h", "made in one browser, it's in the other", both());
+  await X.set(PJ, ["c", "a", "b"]); await Y.set(PJ, ["b", "a", "c"]); await give(A, B); await give(B, A);
+  ok(both()[0] === both()[1] && ["c,a,b", "b,a,c"].includes(both()[0]), "two at once: the same one counts in both", both());
+  await Y.set(PJ, []); const n = B.copy.rev; await Y.set(PJ, []); await give(B, A);
+  ok(both().join() === "," && A.copy.of(`or-${PJ}`).length === 1 && B.copy.rev === n, "taken back in one: by the latest activity in both, the older ones are gone, and nothing is written twice", [both(), A.copy.of(`or-${PJ}`).length]);
+  const H = host(home, "orders"), L = await pair(H); A.carry.met(L); await settle(A, L);
+  ok([...H.global.all()].filter((k) => k.rec.kind === "order").length === 2, "a host keeps them for the person's other browsers", [...H.global.all()].map((k) => k.rec.kind));
+  A.copy.stop(); B.copy.stop(); await H.stop();
 }
 
 // ---- after a year, in a host

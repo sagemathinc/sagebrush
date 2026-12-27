@@ -61,6 +61,8 @@ export type JobsOptions = {
   env: () => Record<string, string | undefined>;
   /** told to its agent (watches.ts wakeSaved): false, it couldn't be saved, and it's told later */
   tell: (chat: string, line: string, key: string) => boolean;
+  /** its agent has seen that itself: what waits under these keys isn't told any more */
+  shown?: (chat: string, keys: string[]) => void;
   onProcess?: (pid: number | undefined, on: boolean) => void;
   /** something changed that the person's lists show */
   changed?: () => void;
@@ -140,6 +142,13 @@ export function openJobs(o: JobsOptions) {
     if (j.told || stopped) return;
     const line = `[job ${j.id} ${quote(j.title, MAX_TITLE)}] ended after ${lasted((j.ended ?? now()) - j.started)}: ${howOf(j)}. Its output: ${out(j.id)}\n${printed(j.id)}`;
     if (o.tell(j.chat, line, `job:${j.id}:end`)) safely("a job's end couldn't be noted", () => put(j.id, { told: true }));
+  }
+
+  /** Its agent has just been shown how it stands (jobs): that it's quiet isn't told any more, nor, once it ended, its end. */
+  function seen(j: Job) {
+    const ended = j.state === "ended";
+    if (ended && !j.told) safely("a job's end couldn't be noted", () => put(j.id, { told: true }));
+    o.shown?.(j.chat, [`job:${j.id}:quiet`, ...(ended ? [`job:${j.id}:end`] : [])]);
   }
 
   function over(id: string, x: Live, exit: number | string, why?: string) {
@@ -234,7 +243,7 @@ export function openJobs(o: JobsOptions) {
 
   const lastOf = (j: Job) => { const x = live.get(j.id); return (x ? lastLines(x.tail, 1)[0] : j.last) ?? ""; };
   return {
-    start, end, tick,
+    start, end, tick, seen,
     /** A conversation's jobs, those that run first. */
     list: (chat: string) => st.jobs.filter((j) => j.chat === chat).sort((a, b) => Number(b.state === "running") - Number(a.state === "running") || b.started - a.started),
     get: (id: string) => st.jobs.find((j) => j.id === id) ?? null,

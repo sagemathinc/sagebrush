@@ -67,7 +67,7 @@ const plain = (s: string) => s.replace(/\s+/g, " ").trim();
 /** A text as the agent was given it, to be known again whole. */
 export const sumOf = (text: string) => short(plain(text));
 /** What it was given: a message's words, which what it was given has in it; and the sum of all of that, where it's known. */
-export type Given = { words: string; sum?: string };
+export type Given = { words: string; sum?: string; /** the same for those it was given as one: it has them all, or none */ as?: string };
 /** Whether the agent has a turn's messages, which it's given as one: it has them all, or none. l: the record after that
  *  place; null: it can't be told; "none": there's no record, nor was there one then. */
 export function hasTurn(l: Line[] | null | "none", its: readonly string[], sum: string | undefined, place: Mark): Has {
@@ -87,10 +87,16 @@ export function hasEach(l: Line[] | null | "none", its: readonly Given[], also: 
   // (…first of all those known whole, by their sums: nothing else is in such a line, whatever words of another's it quotes)
   const whole = (s: string, x: Given) => short(s) === x.sum;
   for (const is of [whole, (s: string, x: Given) => s.startsWith(x.words), (s: string, x: Given) => s.includes(x.words)])
-    for (const i of order) if (!had.has(i) && (all[i].words || is === whole)) for (const k of left) if (is(k[1], all[i])) { had.add(i); left.delete(k); if (is !== whole) more.push(k[1].replace(all[i].words, () => "")); break; }
+    for (const i of order) if (!had.has(i) && (all[i].words || is === whole)) for (const k of left) if (is(k[1], all[i])) {
+      let rest = k[1];
+      for (const [j, x] of all.entries()) if (j === i || x.as !== undefined && x.as === all[i].as) { had.add(j); rest = rest.replace(x.words, () => ""); }
+      left.delete(k); if (is !== whole) more.push(rest); break;
+    }
   const rest = left.size || l.some((x) => "anew" in x) ? "unknown" : absent(place);
   // (Codex is given those together that it refused in its turn: what's beside another's words may be this one)
   return its.map((_, i) => (had.has(i) ? "has" : more.some((s) => s.includes(all[i].words)) ? "unknown" : rest));
 }
+/** Whether it has a text it was given, for certain: a line of its record is just that (its sum: sumOf). */
+export const hadWhole = (l: Line[] | null | "none", sum: string) => Array.isArray(l) && l.some((x) => "said" in x && sumOf(x.said) === sum);
 /** What isn't there was never had, but for a computer that went down since: its last writes may be lost. */
 const absent = (p: Mark): Has => (p.boot && p.boot === bootNow() ? "hasnt" : "unknown");

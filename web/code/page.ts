@@ -24,7 +24,7 @@ import { langOf, type Lang } from "./langs";
 import { EDIT_BYTES, editableOf } from "./edit";
 import { codeUrl } from "./url";
 import { keepView, viewToRestore } from "../workspace/view-state";
-import { anyLeft, bound, fileUnkept, follow, inTab, isKept, keepFile, mayBeLeft, onUnkept, takeLeft, takeTab } from "../agents/page/kept-files";
+import { anyLeft, bound, fileUnkept, follow, inFile, inTab, isKept, keepFile, mayBeLeft, onUnkept, takeLeft, takeTab } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
 
@@ -208,12 +208,14 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (what the file hasn't yet, kept: read as it's written down, within half a second or as the page goes. `old`: it isn't the
   //  last text typed; `sent`: a write on its way, which may land once the page is gone. `dropped`: the person said to)
   let sent: Kept["sent"] = null, old = false, since = "", dropped = false; // (`since`: the earlier text put back, if `old`)
+  // (a text put back that isn't of the version the file has now: the one it is of, as long as that is asked)
+  let apart: Pick<Kept, "base" | "sent"> | null = null;
   const fileKey = () => UNSAVED_PREFIX + JSON.stringify(["browser", path]);
   let keptAt = fileKey();
   const keep = () => {
     // (renamed or moved: under its new name, and no more under the old one)
     if (keptAt !== fileKey()) { keepFile(keptAt, null); keptAt = fileKey(); }
-    keepFile(keptAt, dropped || !dirty() ? null : () => (dropped || !dirty() ? null : { text: live(), base: sha, sent, fid: host.fid, old: !old ? 0 : live() === since ? 1 : 2 }));
+    keepFile(keptAt, dropped || !dirty() ? null : () => (dropped || !dirty() ? null : { text: live(), ...(apart ?? { base: sha, sent }), fid: host.fid, old: !old ? 0 : live() === since ? 1 : 2 }));
   };
   const drop = () => { dropped = true; keep(); };
   // (the file as it was, typed while a write of something else is on its way: the file is about to have that)
@@ -247,16 +249,26 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       sent = { text: t, on: sha };
       keep(); // (undone since: that isn't in the file yet)
       const w = await ws.write(at.path, bytes, { fid: host.fid, base: rev });
-      saved = t; rev = w.rev; entry = w.entry; sha = next; sent = null; old = false;
+      saved = t; rev = w.rev; entry = w.entry; sha = next; sent = null; old = false; apart = null;
       if (at.path !== path) { path = at.path; showName(); }
       keep();
       return true;
     } catch (err) {
       sent = null;
-      if ((err as any)?.code === "conflict") stop("This file was changed elsewhere, so your edits here weren't saved over it.");
+      if ((err as any)?.code === "conflict") { if (!(await isThere())) stop("This file was changed elsewhere, so your edits here weren't saved over it."); }
       else say("Not saved: " + String((err as Error)?.message ?? err).slice(0, 200));
       return false;
     }
+  }
+  // (changed elsewhere, to the very text that is here: another tab put it back and saved it, say. Nothing is unsaved)
+  async function isThere(): Promise<boolean> {
+    const r = await ws.pathOfFile(host.fid).catch(() => null), f = r?.ok ? await ws.readUpTo(r.path, CODE.openBytes).catch(() => null) : null;
+    const its = f && f.entry.fid === host.fid ? openBytes(f.content) : null, itsSha = f ? await shaOf(f.content) : "";
+    if (!f || its?.kind !== "text" || its.text !== live() || stopped || life.signal.aborted) return false;
+    saved = its.text; eol = its.eol; rev = f.entry.rev ?? 0; entry = f.entry; sha = itsSha; sent = null; old = false;
+    keep();
+    say("Saved");
+    return true;
   }
   // (the save loop: while the text differs from what was saved, write it again; "Saved" only when they are the same.
   //  A flush while it runs waits for the same loop, which then writes the newer text too)
@@ -314,8 +326,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     bar.replaceChildren(el("span", "", why), reload, copy);
     bar.hidden = false;
   }
-  addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && dirty()) void flush(); }, { signal: life.signal });
-  addEventListener("pagehide", () => { if (dirty()) void flush(); }, { signal: life.signal });
+  addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && !dropped && dirty()) void flush(); }, { signal: life.signal });
+  addEventListener("pagehide", () => { if (!dropped && dirty()) void flush(); }, { signal: life.signal });
   // (a link, a reload or a closed tab inside the save delay: the save started, which isn't waited for on the way out; what it
   //  may not have written is kept. Where it can't be (too long, no room), or has no file to be put
   //  back in (changed or gone elsewhere: asked in the bar), the browser's leave prompt requested: staying lets
@@ -332,7 +344,10 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (!r || !r.ok) { if (!stopped) stop("This file was moved to Trash or deleted elsewhere."); return; }
     if (r.path !== path) { path = r.path; showName(); }
     if ((r.entry.rev ?? 0) === rev) return;
-    if (dirty()) { stop("This file was changed elsewhere while you were editing it here."); return; }
+    if (dirty()) {
+      if (await isThere() || stopped || life.signal.aborted) return;
+      if (dirty()) { stop("This file was changed elsewhere while you were editing it here."); return; }
+    }
     // (what this page has before the read: if any of it changed while the read waited (an edit typed, a save of this
     //  page's own), the read's bytes aren't installed: an edit stops following with the draft kept, anything else
     //  checks again; the correctness review on #773)
@@ -354,6 +369,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (mode === "edit") { const a = ta.selectionStart, b = ta.selectionEnd, top = ta.scrollTop; ta.value = text; ta.setSelectionRange(Math.min(a, text.length), Math.min(b, text.length)); ta.scrollTop = top; drawEditHl(); toggle.disabled = !editable; }
     else showMode();
     say("Updated: changed elsewhere");
+    // (what a page closed since wrote as it ended isn't there to put back any more)
+    void inFile(keptAt, text);
   };
   // (every op on this file carries its fid, whatever its path (the workspace's log): a write, a rename, a move to Trash)
   const unwatch = ws.watch((c) => {
@@ -471,6 +488,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     const same = !left.old && live() === was && !dirty() && (left.base === sha || (left.sent?.text === saved && left.sent.on !== sha));
     old = !!left.old;
     since = left.old === 2 ? "\0" : left.text;
+    if (!same) apart = { base: left.base, sent: left.sent };
     mode = "edit"; text = left.text; showMode();
     keep();
     if (same) { await flush(); if (!dirty()) say("What you typed here before, and wasn't saved, is back"); }

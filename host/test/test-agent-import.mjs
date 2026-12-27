@@ -73,8 +73,8 @@ try {
   ok(meta().model === "claude-opus-5-6" && meta().effort === "high" && meta().mode === undefined && meta().started && meta().session !== OLD, "its model and thinking level, a new session, and what it may do as any new chat of the person's here", meta());
   const texts = ev().filter((e) => e.method === "chat.message");
   ok(texts.map((e) => e.params.id).join() === "p1,p2,p3" && texts[0].t < Date.parse("2026-11-02") && ev().every((e, i) => e.seq === i + 1 && e.params.conversation === C), "every message, with its time, numbered from 1");
-  const pic = join(home, "Attachments", `${C.slice(0, 6)}-pics-a-b.png`);
-  ok(texts[0].params.text === `Look at the numbat list ![](${pic})` && readFileSync(pic).equals(PNG) && (statSync(pic).mode & 0o777) === 0o600, "a picture is a file here, and the message shows it from there", texts[0].params.text);
+  const pic = join(home, "Attachments", "pics-a b.png");
+  ok(texts[0].params.text === `Look at the numbat list ![](<${pic}>)` && readFileSync(pic).equals(PNG) && (statSync(pic).mode & 0o777) === 0o600, "a picture is a file here, and the message shows it from there", texts[0].params.text);
   ok(!/turn_usage|waits|chat\.(?:stop|note)|planted/.test(JSON.stringify(ev())) && ev().every((e) => e.t <= Date.now()), "what costs, waits or tells an agent something isn't taken from a file");
   const quiet = () => !H.chats.isRunning(C) && starts() === 0 && H.chats.openQuestions(C).length === 0;
   await Bun.sleep(300);
@@ -89,7 +89,7 @@ try {
   const t = told(), argv = lines(LOG).filter((x) => x.argv).at(-1).argv, kept = readFileSync(join(dir, "chats", C, "agent", "claude-transcript.jsonl"), "utf8");
   ok(argv[argv.indexOf("--resume") + 1] === meta().session && t.id === meta().session, "its first message goes on in its own session", argv);
   ok(t.words.includes("called attic") && !t.words.includes("OLD HOST"), "with this host's instructions");
-  ok(/you are a copy of @support on CoCalc \(old place\), made on 2026-11-01/.test(t.text) && t.text.includes("You are now @support-2 on attic") && /cocalc command aren't here/.test(t.text) && t.text.includes(`${join(home, "Attachments")}, their names beginning with ${C.slice(0, 6)}-`) && t.text.includes("What was in the list?"), "and told what it is now, and where", t.text);
+  ok(/you are a copy of @support on CoCalc \(old place\), made on 2026-11-01/.test(t.text) && t.text.includes("You are now @support-2 on attic") && /cocalc command aren't here/.test(t.text) && t.text.includes(`The files that came with the chat are in ${join(home, "Attachments")}.`) && t.text.includes("What was in the list?"), "and told what it is now, and where", t.text);
   await say(C, "And now?");
   ok(!told().text.includes("You are now"), "…once", told().text);
   ok(kept.includes("THE SUMMARY") && kept.includes("12 rows") && !/BEFORE THE SUMMARY|OLD HOST|side question|old\/place|huge|"attachment"/.test(kept) && !kept.includes(OLD), "its session: from the last summary on, the messages and tool calls, none of the old host's words, folder or id", kept);
@@ -103,9 +103,14 @@ try {
   const m1 = await cli(file, "--mine", "--moved", "--again"), M = H.chats.list().find((c) => c.title === "Numbat list" && c.id !== C).id;
   await say(M, "Go on");
   ok(/@support,/.test(m1.out) && H.messages.handleOf(M) === "support" && /you were moved here/.test(told().text) && /@support is stopped there, so you go on in its place/.test(told().text), "moved: under its old name, and told that it goes on for the old one", [m1.out, told().text]);
-  ok(existsSync(pic) && existsSync(join(home, "Attachments", `${M.slice(0, 6)}-pics-a-b.png`)), "a second import has files of its own");
+  ok(existsSync(pic) && existsSync(join(home, "Attachments", "pics-a b (2).png")), "a second import has files of its own");
   const named = await cli(file, "--mine", "--copy", "--again", "--name", "numbat"), late = await cli(file, "--mine", "--copy", "--again", "--name", "numbat"), bad = await cli(file, "--mine", "--copy", "--again", "--name", "N!");
   ok(/@numbat,/.test(named.out) && late.code === 1 && /@numbat is taken/.test(late.err) && bad.code === 1, "a name the person gives: that one, or it's said to be taken", [named, late, bad]);
+  const renamed = H.chats.list().find((c) => H.messages.handleOf(c.id) === "numbat").id;
+  H.messages.setAgent(renamed, { handle: "numbat-east" });
+  H.stop(); H = startHost(opts);
+  await say(renamed, "Go on");
+  ok(H.messages.handleOf(renamed) === "numbat-east" && told().text.includes("you are a copy of @support on") && told().text.includes("You are now @numbat-east on attic"), "renamed before its first message: told its current name after a restart, and who it came from", told().text);
 
   // ================= Codex, and one whose context isn't in the file
   const item = (role, text, type = role === "assistant" ? "output_text" : "input_text") => ({ timestamp: "2026-11-01T10:00:00.000Z", type: "response_item", payload: { type: "message", role, content: [{ type, text }] } });

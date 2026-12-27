@@ -37,7 +37,8 @@ export const DOUBT_EVENT = "sagebrush:signed-in-doubt";
 const COUNT_KEY = "sagebrush-signed-in-count";
 /** One account's (or nobody's, "") time here: `read`, when a page read it; `from`, since when it may have been signed in
  *  (the first page that asked and had no answer yet, before `read`); `to`, when another took over (null: still). */
-type Turn = { who: string; read: number; from: number; to: number | null };
+/** `left`: of an account's turn that covers nobody's after it too (shortened), when that one began. */
+type Turn = { who: string; read: number; from: number; to: number | null; left?: number };
 
 /** The account this page itself read last ("" none; null: it has read none): what is made on a page that never asks is
  *  nobody's by this. */
@@ -197,13 +198,29 @@ export function accountStill(who: string, asked: number): boolean {
  *  that account's; where there are none, the two oldest, which are nobody's own then (MIXED), so another's for each. */
 const MIXED = "*";
 function shortened(all: Turn[], max = MAX_TURNS): Turn[] {
-  const joined = (a: Turn, b: Turn): Turn => ({ who: a.who === b.who || !b.who ? a.who : !a.who ? b.who : MIXED, read: b.read, from: Math.min(a.from, b.from), to: b.to === null ? null : Math.max(a.to ?? 0, b.to) });
+  const joined = (a: Turn, b: Turn): Turn => {
+    const left = b.who ? b.left : a.who ? a.left ?? a.to ?? b.from : undefined;
+    return { who: a.who === b.who || !b.who ? a.who : !a.who ? b.who : MIXED, read: b.read, from: Math.min(a.from, b.from), to: b.to === null ? null : Math.max(a.to ?? 0, b.to), ...(left === undefined ? {} : { left }) };
+  };
   while (all.length > max) {
     // (never the last, the one that is now)
     const same = all.findIndex((a, i) => i < all.length - 2 && (a.who === all[i + 1].who || !a.who || !all[i + 1].who)), i = Math.max(same, 0);
     all = [...all.slice(0, i), joined(all[i], all[i + 1]), ...all.slice(i + 2)];
   }
   return all;
+}
+/** Whose what was made here at a time is, by the turns as they are now: the account that was signed in then, or the first that
+ *  was after, if nobody was; "": nobody's yet. null: it can't be told (two accounts may have been, turns that were joined, or
+ *  before there were any). `out`: it's known that nobody was signed in on the page that made it. */
+export function whoMade(): (at: number, out?: boolean) => string | null {
+  const all = turns(), one = (l: string[]) => (l.every((w) => w === l[0]) && l[0] !== MIXED ? l[0] : null);
+  // (no account was ever in here, as where the site has none: all of it is nobody's)
+  const never = !all.some((t) => t.who) && ownerNow() === null;
+  return (at, out = false) => {
+    const then = all.filter((t) => at >= t.from && at <= (t.to ?? Infinity)), l = then.flatMap((t) => (t.who === MIXED || at <= (t.left ?? Infinity) ? t.who || [] : []));
+    if (l.length) return one(l);
+    return at > 0 && (out || never || then.length) ? one([all.find((t) => t.who && t.from > at)?.who ?? ""]) : null;
+  };
 }
 const nameOf = (t: Turn): string => `${t.who} ${t.from} ${t.read} ${t.to}`;
 /** Whether another account than `who` was signed in here at `at` (null: a time not known, so at any time kept here).
@@ -216,6 +233,17 @@ export function awayFrom(who: string, at: number | null, past: readonly string[]
  *  list: this browser may have more than one copy, and another one's changes may still be unsent. */
 export function awayPast(who: string, before: number, past: readonly string[] = []): string[] {
   return turns().filter((t) => t.who !== "" && t.who !== who && ((t.to !== null && t.to < before) || past.includes(nameOf(t)))).map(nameOf);
+}
+/** The localStorage key with the id of the account this browser's hosts are of: the last one seen signed in here
+ *  (hostlink/sign-out.ts, which keeps it). */
+export const OWNER_KEY = "sb-hosts-owner";
+/** The id of the account this browser's hosts are of, as last known. */
+export const ownerNow = (): string | null => get(OWNER_KEY);
+/** Asked later: whether what is open since now is still that account's (what was nobody's is the one's that signs in then).
+ *  Another tab may have let another one in, or signed this one out, before this one hears it. */
+export function sameAccount(): () => boolean {
+  let whose = ownerNow();
+  return () => { const now = ownerNow(); whose ??= now; return now === whose; };
 }
 
 /** This browser's workspace is `account`'s copy of its My files (null: nobody's). */

@@ -862,7 +862,7 @@ export function createFiles(hooks: TreeHooks) {
     // (a name being typed: not redrawn under the typing; its end redraws)
     if (root.querySelector(TYPING) && editing) { pending = false; return; }
     syncHosts();
-    const were = rows, had = indexOfKey(focusKey), held = !!focusKey;
+    const were = rows, had = indexOfKey(focusKey), held = !!focusKey, seen = inView();
     rows = buildRows();
     keyIndex = null;
     followRows();
@@ -874,9 +874,48 @@ export function createFiles(hooks: TreeHooks) {
     // (a name to type: its row scrolled into view first; a row asked for, once it's there)
     const ed = editing ? rows.findIndex((r) => r.editing) : -1;
     if (ed >= 0) scrollToIndex(ed);
-    else if (revealWanted && indexOfKey(revealWanted) >= 0) { scrollToIndex(indexOfKey(revealWanted)); revealWanted = null; }
+    const reveal = ed < 0 && !!revealWanted && indexOfKey(revealWanted) >= 0;
+    if (reveal) { scrollToIndex(indexOfKey(revealWanted)); revealWanted = null; }
     paint();
     if (back) backTo();
+    else if (ed < 0 && !reveal && seen) stay(seen, were);
+  }
+  // (what the person looks at stays where it is while rows above it come or go. The browser sees to that by itself only
+  //  while it keeps the elements: as a host goes or is back every row is drawn anew, and the list jumped by what had
+  //  changed above. At the list's top nothing is held: what's new there is seen; nor at a large one's end, which paint()
+  //  keeps at the end)
+  type Seen = { key: string; dy: number }[];
+  /** the rows in view, from the top, and how far below the scroller's top edge each begins; null: nothing to hold */
+  function inView(): Seen | null {
+    if (!root || back || !rows.length) return null;
+    const { sc, y0 } = view();
+    if (sc.scrollTop <= 0 || !sc.clientHeight || rows.length > FULL && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2) return null;
+    const top = y0 + root.getBoundingClientRect().top, out: Seen = [];
+    for (let i = win.s; i < Math.min(win.e, rows.length); i++) {
+      const b = drawn.get(rows[i].key)?.el.getBoundingClientRect();
+      if (!b?.height || b.bottom <= top) continue;
+      if (b.top >= top + sc.clientHeight) break;
+      out.push({ key: rows[i].key, dy: b.top - top });
+    }
+    return out;
+  }
+  /** The first of them that's still in the tree put where it was, before the frame is painted. */
+  function stay(seen: Seen, were: Row[]) {
+    const r = seen.find((x) => indexOfKey(x.key) >= 0);
+    if (!r) return;
+    // (the places in another order: the list isn't taken along with the one that was looked at)
+    const places = (of: Row[], also: Row[]) => { const has = new Set(also.filter((x) => x.kind === "place").map((x) => x.key)); return of.filter((x) => x.kind === "place" && has.has(x.key)).map((x) => x.key).join("\u0003"); };
+    if (places(were, rows) !== places(rows, were)) return;
+    for (let n = 0; n < 3; n++) {
+      const { sc, y0 } = view(), d = elOf(r.key);
+      if (!d && (topsFor !== rows || topsStale)) measureTops();
+      const by = (d ? d.getBoundingClientRect().top - root!.getBoundingClientRect().top : tops[indexOfKey(r.key)]) - y0 - r.dy;
+      if (Math.abs(by) < .5) return;
+      const at = sc.scrollTop;
+      sc.scrollTop += by;
+      if (sc.scrollTop === at) return; // (the list is too short for it)
+      if (rows.length > FULL) paint();
+    }
   }
   // (a reload: the list where it was scrolled to, as soon as the row that was at its top is there, its host asked again;
   //  and kept there while more comes above it, till the person does anything in the list)

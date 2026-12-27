@@ -9,6 +9,7 @@ import { browserDb } from "./db";
 import { type History, keyOf, openHistory } from "./history";
 import { openMarks } from "./marks";
 import { openNotes } from "./notes";
+import { openOrders } from "./orders";
 import { openOutside } from "./outside";
 import { openProjects } from "./projects";
 import { openServe } from "./serve";
@@ -30,9 +31,10 @@ export async function openGlobal(theirs?: () => string[]) {
   const marks = openMarks(copy);
   let history: History | null = null;
   return {
-    copy, notes, board, carry, projects: openProjects(copy), marks, /** what they opened; `name`: what this browser is called there */ historyOf: (name: string) => (history ??= openHistory(copy, { name })), together: openTogether(copy), outside: openOutside(copy), call: openServe(notes, board), tools: openTools(notes, board, (a) => findBookmark(a, { marks: marks.all(), seen: history?.all() ?? seenIn(copy.all(), Date.now(), keyOf) })),
-    /** whether something here was written in this browser (not what it says of its hosts by itself) */
-    writtenHere: () => [...copy.rows()].some((r) => !r.from && r.rec.kind !== "host"),
+    copy, notes, board, carry, projects: openProjects(copy), orders: openOrders(copy), marks, /** what they opened; `name`: what this browser is called there */ historyOf: (name: string) => (history ??= openHistory(copy, { name })), together: openTogether(copy), outside: openOutside(copy), call: openServe(notes, board), tools: openTools(notes, board, (a) => findBookmark(a, { marks: marks.all(), seen: history?.all() ?? seenIn(copy.all(), Date.now(), keyOf) })),
+    /** whether something here was written in this browser (not what it says of its hosts by itself, nor how its list
+     *  is sorted, which has nothing to read and is worth no question) */
+    writtenHere: () => [...copy.rows()].some((r) => !r.from && r.rec.kind !== "host" && r.rec.kind !== "order"),
     /** …how many notes, posts and bookmarks, and the words of each: what's signed as the person's first (their yes makes that their
      *  word), and the newest first. */
     here() {

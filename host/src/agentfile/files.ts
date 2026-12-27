@@ -53,6 +53,7 @@ export function openAgentFiles(o: {
     return all[0].id;
   }
   async function make(chat: string, w: { other: boolean; context: boolean }, out: string): Promise<Made> {
+    o.imports.clean();
     const c = o.chats.get(chat);
     if (!c) throw new Error("no such conversation");
     const { agent, model, effort } = c.meta, known = o.known(), title = line(o.chats.titleOf(chat, (s) => scrubCredentials(s, known))) || "Chat", name = o.messages.handleOf(chat);
@@ -63,7 +64,7 @@ export function openAgentFiles(o: {
     o.log(`[export] ${chat}: ${made!.messages} messages, ${made!.files} files${w.other ? ", for someone else" : ""}`);
     return made!;
   }
-  async function look(path: string): Promise<Seen> { const l = (await inWorker({ look: path })).look!; return { ...l, here: o.imports.here(sourceOf(l.manifest)) }; }
+  async function look(path: string): Promise<Seen> { o.imports.clean(); const l = (await inWorker({ look: path })).look!; return { ...l, here: o.imports.here(sourceOf(l.manifest)) }; }
   async function take(path: string, how: How): Promise<TakenIn> {
     const l = await look(path), m = l.manifest, a = m.agent;
     room(l.bytes * 2);
@@ -86,7 +87,7 @@ export function openAgentFiles(o: {
       try { const { size } = fstatSync(fd), b = Buffer.alloc(Math.max(0, Math.min(max, size - offset))), n = readSync(fd, b, 0, b.length, offset); return { data: b.subarray(0, n), size }; } finally { closeSync(fd); }
     },
     put(id: string | null, offset: number, data: Uint8Array) {
-      if (id === null) room(data.length);
+      if (id === null) { o.imports.clean(); room(data.length); }
       const h = id === null ? place("up") : { id, path: at(id, true) }, fd = openSync(h.path, "a", 0o600);
       try {
         const { size } = fstatSync(fd);

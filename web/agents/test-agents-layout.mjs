@@ -146,9 +146,10 @@ try {
   //  always shown ⋯ neither); opened, all of it does; closed with the keyboard in it, that's on the button that opens it
   for (const [ui, width] of [["next&chat", 390], ["next&chat", 640], ["classic", 390]]) {
     await fresh(width, { query: `&ui=${ui}` });
+    // (the header, a new chat shown, says "New chat Choose an agent": that one is there to be read)
     // (each button and field in the list that takes the focus)
     const takes = () => ev(`(() => { const was = document.activeElement, l = [...document.querySelectorAll('nav.side :is(button, input, a[href], [tabindex="0"])')].filter((e) => (e.focus(), document.activeElement === e)).map((e) => e.id || e.className || e.textContent.slice(0, 20)); was?.focus?.(); return l; })()`);
-    const read = async () => (await send("Accessibility.getFullAXTree")).nodes.filter((x) => !x.ignored && x.role?.value === "button" && /New chat|^More for/.test(x.name?.value ?? "")).length;
+    const read = async () => (await send("Accessibility.getFullAXTree")).nodes.filter((x) => !x.ignored && x.role?.value === "button" && /New chat$|^More for/.test(x.name?.value ?? "")).length;
     await ev(`(document.activeElement?.blur(), true)`);
     const shut = await takes(), shutRead = await read();
     await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), true)`);

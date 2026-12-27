@@ -9,9 +9,11 @@ import { carry, kindOf, type Side } from "../workspace/tt-carry";
 import { hostTimeTravel, type HostPlace } from "../workspace/tt-host";
 import { Notes } from "../workspace/tt-notes";
 import { newId } from "../workspace/tt-logs";
-import { historiesUnder, IdbPatchStore, renameHistories } from "../notebook/stores.js";
+import { historyOfAccount, IdbPatchStore } from "../notebook/stores.js";
 import { HISTORIES, linesBy, snapBy } from "../workspace/tt-here";
+import { ownerNow, sameAccount } from "../workspace/signed-in";
 import { TtSender } from "../workspace/tt-sender";
+import { settledUnder } from "../workspace/tt-whose";
 import type { Line } from "../workspace/tt-logs";
 import { versionLine, type Env, type TtFile } from "../workspace/tt-store";
 import type { HostConn } from "../workspace/hostlink/host-location";
@@ -30,6 +32,7 @@ async function ownLines(key: string): Promise<Line[]> {
 type One = { place: HostPlace; sender: TtSender; stop(): void };
 export class HostVersions {
   private readonly notes = new Notes();
+  private readonly same = sameAccount();
   private readonly hosts = new Map<string, One>();
   /** the files whose versions are still to go to another volume */
   readonly again: Again;
@@ -41,27 +44,14 @@ export class HostVersions {
   /** This host's from now on, over its connection. Returns what ends it. */
   follow(id: string, conn: HostConn): () => void {
     let over = false, stop = () => {};
-    // (until it's known, nothing kept here of this host's files is sent, and a page that opens one waits)
-    this.owned(id).then(() => { if (!over) stop = this.begin(id, conn); }, (e) => console.warn("history:", e));
+    // (only what is kept here for this account is sent, and what is from before each had its own has gone to those it's of)
+    const seen = HISTORIES.map(async (h) => { const db = await h.open(); if (db) await settledUnder(db, `place:machine:${id}:`, ownerNow()); });
+    Promise.all(seen).then(() => { if (!over && this.same()) stop = this.begin(id, conn); }, (e) => console.warn("history:", e));
     return () => { over = true; stop(); };
-  }
-  /** What is kept here of a host's files is whoever's hosts these are. Another account's, who had the same host here before and
-   *  signed out, is set aside: it isn't shown, and doesn't go to the host, until they have it here again. */
-  private owned(id: string): Promise<void> {
-    const of = `place:machine:${id}:`, aside = (who: string) => `was:${who}:${of}`, me = this.account;
-    // (never over versions that are there)
-    const move = async (from: string, to: string) => { for (const h of HISTORIES) { const db = await h.open(); if (db) await renameHistories(db, from, to, new Set((await historiesUnder(db, to)).map((k) => from + k.slice(to.length)))); } };
-    const go = async () => {
-      const was = await this.notes.get<string>("owner", id, "");
-      if (was && was !== me) await move(of, aside(was));
-      if (was !== me) await this.notes.put("owner", id, "", me);
-      if (me) await move(aside(me), of);
-    };
-    return navigator.locks ? navigator.locks.request(`sagebrush-tt-owner ${id}`, go) : go();
   }
   private begin(id: string, conn: HostConn): () => void {
     this.hosts.get(id)?.stop();
-    const of = `place:machine:${id}:`, place = hostTimeTravel(conn, { host: id, account: this.account });
+    const of = historyOfAccount(this.account, `place:machine:${id}:`), place = hostTimeTravel(conn, { host: id, account: this.account });
     // (or of a file whose name another one has now: by its id)
     const fileOf = (key: string): TtFile | null => {
       const at = key.startsWith(of) ? key.slice(of.length) : "", h = /\n([0-9a-f]{32})[0-9a-f]{8}$/.exec(at), path = h ? at.slice(0, h.index) : at;
@@ -83,11 +73,11 @@ export class HostVersions {
     void this.again.go();
     return one.stop;
   }
-  /** The file a history here is kept for, by its key, asked for as it's opened, or changed there: whether it's another one by
+  /** The file a history here is kept for (historyOf in notebook-chrome.ts), asked for as it's opened, or changed there: whether it's another one by
    *  now under the same name. Then what is kept here stays the one's it was made of, and goes to its history; and this file's
    *  begins anew. `may`: still wanted; `leave`: done once nobody here writes to it. Out of reach: not known, and as it was. */
-  async another(key: string, may: () => boolean, leave: () => Promise<unknown> = async () => {}): Promise<boolean> {
-    const [, id, path] = /^place:machine:([^:]+):(\/.*)$/s.exec(key) ?? [];
+  async another(of: string, may: () => boolean, leave: () => Promise<unknown> = async () => {}): Promise<boolean> {
+    const [, id, path] = /^place:machine:([^:]+):(\/.*)$/s.exec(of) ?? [], key = historyOfAccount(this.account, of);
     // (as the page starts its hosts come one by one)
     while (id && !this.hosts.has(id) && may()) await new Promise((r) => setTimeout(r, 50));
     const it = this.hosts.get(id ?? "");
@@ -118,6 +108,6 @@ export class HostVersions {
   side(at: string): Side | null {
     if (at === "browser") return this.mine();
     const id = at.startsWith("machine:") ? at.slice("machine:".length) : "", place = this.hosts.get(id)?.place;
-    return place ? { place, own: (path) => ownLines(`place:${at}:${path}`), mark: (path) => place.idOf(path), marked: async (h) => ({ files: await place.byId(h) }), there: (path) => place.there(path) } : null;
+    return place ? { place, own: (path) => ownLines(historyOfAccount(this.account, `place:${at}:${path}`)), mark: (path) => place.idOf(path), marked: async (h) => ({ files: await place.byId(h) }), there: (path) => place.there(path) } : null;
   }
 }

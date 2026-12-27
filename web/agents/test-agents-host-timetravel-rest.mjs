@@ -56,9 +56,13 @@ await suite(async (first) => {
   // ---- a LaTeX document, in its own editor
   const doc = `document.querySelector("#artifacts .pane-host:not([hidden]) iframe").contentDocument`, src = `${doc}.querySelector(".tex-src")`, T = `${doc}.querySelector(".tt-panel:not([hidden])")`;
   const texOpen = async (P) => { await P.openFile("paper.tex"); await P.until(`!!${src} && /Hello/.test(${src}.value) && !${src}.readOnly`, 40000); };
+  // (its source beside the page: it opens on the page alone otherwise)
+  for (const P of [A, B]) await P.ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   await texOpen(A);
+  // (a document opens as its PDF alone: to type in it, its source is shown first)
+  await A.press(`${doc}.querySelector('.tex-view [data-view="source"]')`); await A.until(`${src}.offsetParent !== null`, 5000);
   await A.ev(`(() => { const t = ${src}, k = t.value.indexOf("there."); t.focus(); t.setSelectionRange(k, k); ${doc}.execCommand("insertText", false, "again, "); return true; })()`);
-  await wait(async () => (await A.all("/proj/paper.tex")) >= 2);
+  ok("HT-tex-typed", !!(await wait(async () => (await A.all("/proj/paper.tex")) >= 2)), "(typed in one browser, and sent to the host)", await A.ev(`${src}.value`));
   await texOpen(B);
   await B.press(`${doc}.querySelector(".tex-more")`); await B.until(`!!${doc}.querySelector('[data-f="timetravel"]')`, 5000); await B.press(`${doc}.querySelector('[data-f="timetravel"]')`);
   ok("HT-tex", await B.seen(`/^Version 2 of 2 · .* · Chrome on Linux/.test(${T}?.querySelector(".tt-info")?.textContent ?? "")`, 15000), "a LaTeX document: another browser's versions are in its editor", await B.ev(`${T}?.querySelector(".tt-info")?.textContent`));
@@ -108,15 +112,15 @@ await suite(async (first) => {
   await as("acct-2"); HOST.silent = false; await hostAgain(); await A.online(); await B.online();
   await A.openFile("theirs.md"); await A.type("\nThe second's.\n"); await A.all("/proj/theirs.md"); await A.travel(); await sleep(1500);
   const secret = /Only the first/;
-  ok("HT-account", had >= 3 && !(await A.back(secret)), "another account signs in here and has the same host: the first one's versions, which hadn't gone, aren't shown to them", [had, await A.info()]);
+  ok("HT-account", had >= 3 && !(await A.back(secret)), "another account with the same host here: each has its own versions, also those no host has yet", [had, await A.info()]);
   await A.leave();
   await B.openFile("theirs.md"); await B.travel(); await B.manyAre(2); await sleep(1000);
-  ok("HT-account-host", await B.many() >= 2 && !(await B.back(secret)), "…nor sent to the host as theirs", await B.info());
+  ok("HT-account-host", await B.many() >= 2 && !(await B.back(secret)), "…and only its own go to the host", await B.info());
   await B.leave();
   await as("acct-1");
 
   const back = await wait(async () => { await B.openFile("theirs.md"); await B.travel(); await sleep(1000); const r = await B.back(secret); await B.leave(); return r; }, 30000);
-  ok("HT-account-back", !!back, "the first one back: theirs are here again, and go to the host", [back, await A.kept(), await A.sent()]);
+  ok("HT-account-back", !!back, "the first one back: its own are here again, and go to the host", [back, await A.kept(), await A.sent()]);
   ok("HT-rest-quiet", ![A, B].flatMap((P) => P.exceptions).length, "nothing thrown in the pages", [A, B].map((P) => P.exceptions));
   H2.stop(); rmSync(far, { recursive: true, force: true });
 });

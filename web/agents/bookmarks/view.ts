@@ -111,7 +111,7 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
   }
   /** One line of the history. */
   function line(m: Seen, n: Now): HTMLElement {
-    const title = n.title || m.title || m.to, where = n.where ?? m.where, at = new Date(m.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const title = n.title || m.title || m.to, where = n.where ?? m.where, at = new Date(m.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
     const go = el("button", "k-go", { type: "button", "data-to": `${m.at} ${m.to}` }, icons(m, title), el("span", "k-x k-one", { dir: "auto" }, el("span", "k-w", {}, title), " ", el("span", "k-s", {}, [where, n.gone ?? n.off, !m.here && `on ${m.device.name}`].filter(Boolean).join(" · "))), el("span", "k-t", {}, time(m.at, at)));
     go.onclick = () => o.go(m);
     const x = el("button", "k-del", { type: "button", title: "Remove from history", "aria-label": `Remove ${title} from history` }, "×");

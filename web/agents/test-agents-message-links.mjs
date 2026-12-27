@@ -7,7 +7,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-message-links.mjs
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -44,7 +44,13 @@ const links = [`[near](message:${LONG}/p${N - 2})`, `[ten](message:${LONG}/p10)`
   `[<img src=x onerror=window.__bad=1>**bold**](message:${LONG}/p11)`, `[quote](message:${LONG}/p1"onmouseover="window.__bad=1)`, `[dots](message:../../p1)`, "[js](javascript:window.__bad=1)", `<message:${LONG}/p13>`, `[tell](message:${LONG}/p${N - 3})`];
 synthChat(chatsDir, { id: LONG, title: "Fleet plan", turns: N, at: Date.now() - day, say: (i) => (i === N ? { agent: links.join("\n\n") } : i === 10 || i === N - 3 ? { person: "run the <b>tell</b> script <img src=x onerror=window.__bad=1> at ten" } : { calls: 0, agent: `Answer ${i}, short` }) });
 synthChat(chatsDir, { id: FAR, title: "Another one", turns: 300, at: Date.now() - 3 * day, say: (i) => (i === 7 ? { person: "the numbat plan" } : i === 8 ? { calls: 0, agent: "see [first](message:mine/u1)" } : i === 300 ? { agent: `see [this](message:${LONG}/p30)` } : { calls: 0 }) });
-synthChat(chatsDir, { id: PLAIN, title: "Plain", turns: 2, at: Date.now() - 5 * day });
+const { session } = synthChat(chatsDir, { id: PLAIN, title: "Plain", turns: 2, at: Date.now() - 5 * day });
+{
+  // (its agent's own record of it: the program doesn't go on with a chat it has none of)
+  mkdirSync(join(home, "work"), { recursive: true });
+  const records = join(process.env.HOME, ".claude", "projects", realpathSync(hostOpts.work).replace(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(records, { recursive: true }); writeFileSync(join(records, `${session}.jsonl`), JSON.stringify({ type: "user", message: { role: "user", content: "earlier" }, sessionId: session }) + "\n");
+}
 synthChat(chatsDir, { id: SLOW, title: "Slow one", turns: 60, at: Date.now() - 6 * day });
 synthChat(chatsDir, { id: OLD, title: "Old host", turns: 300, at: Date.now() - 8 * day });
 synthChat(chatsDir, { id: UNREAD, title: "Unread one", turns: 300, at: Date.now() - 8 * day });

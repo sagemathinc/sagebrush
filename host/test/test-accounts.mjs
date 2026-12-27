@@ -193,7 +193,8 @@ ok(a2.result?.id === "m-ller-lab-work" && folderOf("claude", "m-ller-lab-work") 
 
 // ---- names, and what's refused
 ok((await call("accounts.add", { agent: "claude", name: "Müller Lab / Work!" })).result?.id === "m-ller-lab-work-2", "a name taken gets the next number");
-ok((await call("accounts.add", { agent: "claude", name: "default" })).result?.id === "default-2" && (await call("accounts.add", { agent: "codex", name: "../../etc" })).result?.id === "etc" && (await call("accounts.add", { agent: "codex", name: "実験室" })).result?.id === "codex", "never the default's name, never a path, and a name with none of a-z still gets one");
+{ const id = (await call("accounts.add", { agent: "codex" })).result?.id; ok(id === "codex-2", "one without a name is the program's next: codex-2", id); await call("accounts.remove", await chosen("codex", id)); }
+ok((await call("accounts.add", { agent: "claude", name: "default" })).result?.id === "default-2" && (await call("accounts.add", { agent: "codex", name: "../../etc" })).result?.id === "etc" && (await call("accounts.add", { agent: "codex", name: "実験室" })).result?.id === "codex-2", "never the default's name, never a path, and a name with none of a-z still gets one");
 for (const [what, m, p] of [["an unknown program", "accounts.add", { agent: "gemini" }], ["a folder in the call", "accounts.add", { agent: "claude", configDir: "/tmp/x" }], ["a name that isn't text", "accounts.add", { agent: "claude", name: 7 }], ["an environment", "accounts.signout", { agent: "claude", id: "default", env: {} }], ["no id", "accounts.remove", { agent: "claude" }], ["no key", "accounts.remove", { agent: "claude", id: "m-ller-lab-work" }], ["no key", "accounts.signout", { agent: "claude", id: "m-ller-lab-work" }], ["a field on the list", "accounts.list", { all: true }]]) {
   r = await call(m, p);
   ok(r.error?.code === ERR.BAD_PARAMS, `refused: ${what}`, r);

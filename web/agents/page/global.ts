@@ -36,10 +36,13 @@ const tellProjects = () => { for (const f of [...onProjects]) f(part); };
 /** Told as a bookmark or a line of history changes in it (of the copy itself: onProjects). */
 export const onMarks = new Set<() => void>();
 const MARKS = new Set(["mark", "seen"]);
+/** Told as the order of a project's or a host's agents changes in it (of the copy itself: onProjects). */
+export const onOrders = new Set<() => void>();
 /** Something of the copy changed: the board's threads one by one, anything else all of it. */
 function news(ids: string[]) {
   const l = ids.map((id) => part?.copy.get(id)?.rec);
   if (l.some((r) => r && MARKS.has(r.kind))) { for (const f of [...onMarks]) f(); if (l.every((r) => r && MARKS.has(r.kind))) return; }
+  if (l.some((r) => r?.kind === "order")) { for (const f of [...onOrders]) f(); if (l.every((r) => r?.kind === "order")) return; }
   if (!l.length || l.some((r) => !r || r.kind === "project" || r.kind === "browser")) tellProjects();
   if (!l.length || l.some((r) => !r || !BOARD.has(r.kind))) return changed();
   for (const thread of new Set(l.map((r) => r!.of))) for (const f of [...link.notify]) { try { f("board.changed", { thread }); } catch (e) { console.warn("global:", e); } }

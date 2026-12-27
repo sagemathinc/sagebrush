@@ -614,9 +614,9 @@ export class ClaudeDriver {
     if (!p) return null;
     try { return markOf({ id, in: configBase(p.account.configDir), file: findTranscript(id, p.account.configDir, p.cwd) }); } catch { return null; }
   }
-  /** What that transcript says after a mark; null while its program runs, or where it can't be told. */
-  after(p: Mark): Line[] | null | "none" {
-    if (!this.ended(p)) return null;
+  /** What that transcript says after a mark; null while its program runs (`live`: also then, for what's there already), or where it can't be told. */
+  after(p: Mark, live = false): Line[] | null | "none" {
+    if (!live && !this.ended(p)) return null;
     const f = this.record(p);
     // (it had none then: whatever there is now is all of it)
     return f === null ? null : f === "" ? "none" : linesAfter(f, p.f === undefined ? 0 : p.size, lineOf);

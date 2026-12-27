@@ -197,6 +197,8 @@ export interface BoardFrame {
   hasCode(): boolean;
   /** whether something is being written there that isn't an edit yet */
   writing(): boolean;
+  /** what a page gone before had typed in an open note of it, put back there */
+  typed(text: string): void;
   dispose(): void;
 }
 
@@ -289,11 +291,12 @@ export function boardLook(name: string): { el: HTMLElement; show(text: string): 
 }
 
 /** The frame.  `edited`: the file's new text, by the person; `say`: what's wrong with the board as it is, or null. */
-export function boardFrame(o: { name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void; /** its menu's TimeTravel */ travel?: () => void }): BoardFrame {
+export function boardFrame(o: { name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void; /** its menu's TimeTravel */ travel?: () => void; /** what is typed in an open note, no edit yet, to be kept; null: it's an edit by now, or nothing */ typing?: (text: string | null) => void }): BoardFrame {
   const el = Object.assign(document.createElement("div"), { className: "board-host" });
   let cover: ReturnType<typeof openingOver> | null = null;
   let frame: HTMLIFrameElement | null = null, nonce = "", port: MessagePort | null = null, board: BoardFile | null = null;
   let text: string | null = null, can = false, why = "", alive = true, writing = false, ran = false, code = false, shownOnly = "";
+  let note: string | null = null; // (what is typed in an open note there: a frame begun again gets it back)
   let rev = 0, last = 0, timer = 0, waiting: Change[] | null = []; // (null: the whole board is to be sent)
   const settling = new Map<string, (ok: boolean) => void>(), enginePart = engineParts();
   const post = (m: object, t: Transferable[] = []) => port?.postMessage({ version: 1, ...m }, t);
@@ -331,7 +334,8 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
       port.onmessage = (e) => { if (f === frame) from(e.data); };
       // (as it is by now: what came while the frame was loading is in it)
       waiting = []; last = Date.now();
-      f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: board.shown(), name: o.name, revision: `r${++rev}`, edit: true, pictures: "by-reference", ...(o.travel ? { timetravel: true } : {}) }, "*", [ch.port2]);
+      f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: board.shown(), name: o.name, revision: `r${++rev}`, edit: true, pictures: "by-reference", ...(o.travel ? { timetravel: true } : {}), ...(o.typing ? { typing: true } : {}) }, "*", [ch.port2]);
+      if (note !== null) post({ sagebrush: "typed", text: note });
     };
     cover?.done(); cover = openingOver(f);
     el.replaceChildren(f, cover.el);
@@ -391,6 +395,9 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
       case "timetravel": if (navigator.userActivation?.isActive !== false) o.travel?.(); return;
       case "resync": waiting = null; later(); return;
       case "writing": writing = m.on === true; return;
+      case "typing":
+        if (m.text !== null && (typeof m.text !== "string" || m.text.length > 2 ** 20)) return;
+        return o.typing?.((note = m.text));
       case "settled": settling.get(id)?.(m.ok === true); settling.delete(id); return;
       case "imageGet": {
         const images: { name: string; type: string; bytes: ArrayBuffer }[] = [], missing: string[] = [], more: string[] = [];
@@ -415,6 +422,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
   return {
     el,
     writing: () => writing,
+    typed(t) { note = t; post({ sagebrush: "typed", text: t }); },
     hasCode: () => board?.hasCode() ?? code,
     show(t) {
       if (t === text) return !shownOnly;
