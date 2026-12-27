@@ -174,6 +174,10 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (/^_matlab_(sets|random|colon|pow2)$/.test(top)) return "matlab-arrays";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (/^_matlab/.test(top)) return "matlab-more";
+  // (rational functions with the parts and families of polynomials; and Sort with the row and column operations: a
+  // group each, so that magma-more's other users don't fetch them)
+  if (/^_magma_(ratfun|polyparts|polyfamilies)$/.test(top)) return "magma-polys";
+  if (top === "_magma_inplace") return "magma-inplace";
   if (/^_magma/.test(top)) return "magma-more";
   // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse (with sparse.linalg): each a group of its own,
   // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, so that
