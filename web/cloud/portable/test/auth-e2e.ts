@@ -11,6 +11,7 @@ import { bootstrap, byEmail } from "../auth/store";
 import { makeOtp, makeVerifier, normalizeOtp } from "../auth/password";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { freePort } from "./free-port.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: auth-e2e.ts <run-dir>");
@@ -28,12 +29,7 @@ const ok = (c: unknown, what: string) => {
 
 const PLAN = JSON.stringify({ storage_bytes: 5 * 2 ** 30, max_file_bytes: 50 * 2 ** 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } });
 // (a free port first: the site's origin, which every change must come from, is this server's own)
-const port = await new Promise<number>((res) => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const p = l.port;
-  l.stop(true);
-  res(p);
-});
+const port = freePort();
 const origin = `http://127.0.0.1:${port}`;
 const s = await startSyncServer({
   port,
