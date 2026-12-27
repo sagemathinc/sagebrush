@@ -88,8 +88,6 @@ def _design(sess, terms, data, call):
     attrs = terms.attrs
     if attrs["response"].data[0] != 1:
         raise NotSupported("lm() without a response")
-    if any(o != 1 for o in attrs["order"].data):
-        raise NotSupported("lm() with interaction terms (model.matrix comes later)")
     exprs = [e for _, e in attrs["variables"].args]
     labels = attrs["term.labels"].data
     if fmt.deparse(exprs[0]) in labels:
@@ -106,6 +104,9 @@ def _design(sess, terms, data, call):
             n = len(v.data)
         elif len(v.data) != n:
             raise RError("variable lengths differ (found for '%s')" % fmt.deparse(e), call)
+    # (after the variables, whose errors come first in R 4.5.3: lm(y ~ x * z) without y is "object 'y' not found")
+    if any(o != 1 for o in attrs["order"].data):
+        raise NotSupported("lm() with interaction terms (model.matrix comes later)")
     p = len(labels) + (1 if attrs["intercept"].data[0] else 0)
     if p == 0:
         raise NotSupported("lm() with no coefficients")

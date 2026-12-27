@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=52 runner=bun chrome
+// ci: web-artifacts-files.1 order=52 runner=bun chrome
 // A notebook beside a chat whose Markdown cell is written in the new Markdown editor, with the message box in that editor
 // too (?ui=next, which has it with nothing asked for), whichever was opened first:
 // - nothing moves as the cell is opened to be written in: each kind of block sits where it was shown, to half a pixel, and

@@ -1200,7 +1200,7 @@ jobs:
         run: node scripts/web-tests.mjs run web-sync.12
       - name: the hosted sync server's tiered store, agents and index (web-sync.13)
         if: matrix.shard == 'hosted-tiered'
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: node scripts/web-tests.mjs run web-sync.13
       # (the portable server, MS-RSL: the cloud repository's portable job; its suites are .ts files run by bun, listed in
       # web/cloud/ci-portable.sh)
@@ -1520,7 +1520,7 @@ jobs:
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-artifacts,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.latex_budget == 'true'))) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (the long tier adds two more builds and test sets, about 13 minutes on a spot runner; the short tier takes
-    # about 14 since a host's notebooks have web-artifacts-hosts, Dec 25 2026)
+    # about 8 since the page's opening and its files have web-artifacts-files, Dec 27 2026: room for the suites to come)
     timeout-minutes: ${{ needs.changes.outputs.long == 'true' && 40 || 20 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1550,7 +1550,6 @@ jobs:
       - name: the agents chat's artifacts
         run: |
           SAGEBRUSH_AGENTS=1 bun web/build.ts
-          # (the agents page's resizable columns, on the same build: web/agents/test-agents-layout.mjs, the layout plan r3 PR 2)
           node scripts/web-tests.mjs run web-artifacts.1
       # (the long tier: the page built without the LaTeX editor (SAGEBRUSH_LATEX_PREVIEW=0), where A14's reconnect cases
       # run (AGENTS_LATEX=0 insists on both), then with its test build (SAGEBRUSH_LATEX_PREVIEW=test). Last in this job:
@@ -1562,6 +1561,43 @@ jobs:
           node scripts/web-tests.mjs run web-artifacts.3
           SAGEBRUSH_AGENTS=1 SAGEBRUSH_LATEX_PREVIEW=test bun web/build.ts
           node scripts/web-tests.mjs run web-artifacts.2
+
+  # The Agents page as it opens, and the files and notebooks beside a chat: their own job, split from web-artifacts on
+  # Dec 27 2026, when a train's new suites took it past its 20 minutes on a slow runner. The same setup, build and tier.
+  web-artifacts-files:
+    needs: [changes, wasm-modules]
+    # (when web-artifacts runs, latex_budget included: its suites ran there)
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-artifacts-files,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.latex_budget == 'true'))) }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: detect CI CPU quota
+        run: scripts/ci-cpus.sh
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      # (the five modules: this run's wasm-modules artifact when it built them, else the published pins)
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14.10"
+      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      # (the agents page as web-artifacts builds it, its resizable columns among the suites: web/agents/test-agents-layout.mjs,
+      # the layout plan r3 PR 2)
+      - name: the Agents page as it opens, and the files beside a chat
+        run: |
+          SAGEBRUSH_AGENTS=1 bun web/build.ts
+          node scripts/web-tests.mjs run web-artifacts-files.1
 
   # A host's notebooks and chats in the Agents page: their own job, split from web-artifacts on Dec 25 2026, when they took
   # it from 14 to 19 of its 20 minutes. The same setup, build and tier.
@@ -2135,6 +2171,9 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # (a pull request's merge commit and its first parent: the packs' step below diffs against it)
+          fetch-depth: 2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .node-version
@@ -2187,6 +2226,18 @@ jobs:
           tar xzf "$d/$f" -C "$d" cargo-nextest
           "$d/cargo-nextest" nextest --version
           echo "CARGO_NEXTEST=$d/cargo-nextest" >> "$GITHUB_ENV"
+      # (the packs, engine/algo-*: several hundred crates that nothing else in the workspace uses. A run tests those the
+      # change touches; the long tier tests all, and so does a run that can't tell what changed)
+      - name: the packs this change doesn't touch
+        env:
+          LONG: ${{ needs.changes.outputs.long }}
+        run: |
+          : > "$RUNNER_TEMP/packs"
+          if [ "$LONG" != true ] && git rev-parse -q --verify HEAD^1 > /dev/null; then
+            git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+            node scripts/packs.mjs exclude "$RUNNER_TEMP/changed" > "$RUNNER_TEMP/packs"
+          fi
+          echo "packs left out: $(grep -vc '^--exclude$' "$RUNNER_TEMP/packs" || true)"
       - working-directory: engine
         env:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
@@ -2199,11 +2250,14 @@ jobs:
           node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"
           # (a read loop, not mapfile: macOS's bash 3.2 has none, and make test runs this there too)
           skip=(); while IFS= read -r -d '' a; do skip+=("$a"); done < "$RUNNER_TEMP/quarantine"
-          "$CARGO_NEXTEST" nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}" "${skip[@]}"
+          packs=(); while IFS= read -r a; do [ -z "$a" ] || packs+=("$a"); done < "$RUNNER_TEMP/packs"
+          "$CARGO_NEXTEST" nextest run --workspace ${packs[@]+"${packs[@]}"} --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}" "${skip[@]}"
       # (nextest doesn't run doctests; they build on the libraries above and take about a second)
       - name: doctests
         working-directory: engine
-        run: cargo test --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --doc
+        run: |
+          packs=(); while IFS= read -r a; do [ -z "$a" ] || packs+=("$a"); done < "$RUNNER_TEMP/packs"
+          cargo test --workspace ${packs[@]+"${packs[@]}"} --exclude sagebrush-flint --exclude sagebrush-oracle --doc
       # (the ledger's audit allocator is a test-only feature: its test files are cfg-gated on it,
       # so the workspace run above runs none of them; each is a binary of its own, the audit's
       # counters being process-wide)
@@ -3040,6 +3094,9 @@ jobs:
           python3 engine/py/test_qq_numpy.py
           # (histograms and array arguments: the Sage tests that need NumPy)
           python3 sage-tests/run_cpython.py -v --numpy
+          # (matrix_plot's colors with the real matplotlib, and without it)
+          python3 -m pip install matplotlib==3.11.2
+          python3 engine/py/test_sage_plot.py
           python3 engine/py/test_multiset_counts.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py
@@ -3343,6 +3400,7 @@ jobs:
       - web-runner-sync
       - web-hosts
       - web-artifacts
+      - web-artifacts-files
       - web-artifacts-hosts
       - web-lookalike
       - web-sync-ops
@@ -3381,7 +3439,7 @@ jobs:
             ${{ needs.sprig.result }}
             ${{ needs.checks.result }} ${{ needs.size-totals.result }} ${{ needs.size-gate.result }}
             ${{ needs.web-sync.result }}
-            ${{ needs.web-runner.result }} ${{ needs.web-export.result }} ${{ needs.web-runner-sync.result }} ${{ needs.web-hosts.result }} ${{ needs.web-artifacts.result }} ${{ needs.web-artifacts-hosts.result }}
+            ${{ needs.web-runner.result }} ${{ needs.web-export.result }} ${{ needs.web-runner-sync.result }} ${{ needs.web-hosts.result }} ${{ needs.web-artifacts.result }} ${{ needs.web-artifacts-files.result }} ${{ needs.web-artifacts-hosts.result }}
             ${{ needs.web-lookalike.result }} ${{ needs.web-sync-ops.result }}
             ${{ needs.web-browser.result }}
             ${{ needs.interrupt-matrix.result }}

@@ -7,6 +7,7 @@ field's.
 rewritten from public sources: printed Sage answers.
 """
 
+import operator as _operator
 import sys as _sys
 from _parents import polynomial_member as _member
 from fractions import Fraction as _F
@@ -192,13 +193,24 @@ def _embedded(B):
 
 
 def _quadratic_embedding(K, F):
-    """Coefficient map for a QuadraticField with its standard embedding."""
+    """Coefficient map for a QuadraticField, by its embedding: the square root of either sign.
+
+    EXAMPLES::
+
+        sage: h = QuadraticField(2, 'h', embedding=-1).gen(); (polygen(h.parent(), 't') + h)(RDF(0))
+        -1.414213562373095
+        sage: i = QuadraticField(-2, 'i', embedding=CC(0, -1)).gen(); (polygen(RDF, 's') + 1)(i)
+        1.0 - 1.4142135623730951*I
+    """
     if (not _number_field(K) or not K._emb or K._n != 2 or K._f[1]
             or not is_inexact_field(F)):
         return None
     d = -K._f[0]
     double, complex_field, prec = _info(F)
-    if d < 0 and not complex_field:
+    if not complex_field and not K._real_embedding():
+        if d > 0:
+            # (a real number, but the field was embedded in the complex numbers)
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (K, F))
         F = _field(double, True, prec)
     root = F(d).sqrt()
     if prec == 53:
@@ -213,6 +225,9 @@ def _quadratic_embedding(K, F):
                 if math.isfinite(s):
                     mid = (_F(r) + _F(s))/2
                     root = F(0, mid) if d < 0 else F(mid)
+    from _sage_nf_more import _side
+    if _side(K) < 0:
+        root = -root
     return lambda c: F(c._c[0]) + F(c._c[1])*root
 
 
@@ -339,16 +354,11 @@ def _conv(F, x):
 
 
 def _admit(n, what):
-    """Refuse, before any coefficient list is built, a dense polynomial of more than the
-    exact polynomials' _MAX_DENSE_COEFFS coefficients (the memory guard's error, at 8 bytes a
-    coefficient, a lower bound), as _sage_poly refuses converting one (examples: the
-    ring's __call__).
+    """Refuse, before any coefficient list is built, a dense polynomial of n coefficients that
+    the memory left cannot hold, as _sage_poly does (examples: the ring's __call__).
     """
     import _sage_poly
-    cap = _sage_poly._MAX_DENSE_COEFFS
-    if n > cap:
-        import _memguard
-        raise _memguard.memory_guard(what, n * 8, cap * 8, "one polynomial", fixed=True)
+    _sage_poly._admit_terms(n, what, _sage_poly._EACH_NEW)
 
 
 def _one(B):
@@ -568,32 +578,33 @@ class PolynomialRingInexact:
             3.1415926535897932384626433833*t + 1.0000000000000000000000000000
 
         A polynomial is admitted before its coefficients are built, as _sage_poly's
-        conversion (a fixed limit of 2^20 coefficients)::
+        conversion::
 
             sage: R.<t> = RR[]
             sage: try:  # sagebrush only
-            ....:     R(SR.var('t')^1048577)
+            ....:     R(SR.var('t')^(2^40))
             ....: except MemoryError as e:
-            ....:     print(str(e).splitlines()[1])
-            Converting an expression of degree 1048577 to a dense polynomial needs about 8.4 MB, but Sagebrush has a fixed limit of about 8.3 MB for one polynomial.
+            ....:     print(str(e).splitlines()[1].split(",")[0])
+            Converting an expression of degree 1099511627776 to a dense polynomial needs about 35185 GB
             sage: R(SR.var('t')^2 + 1)
             t^2 + 1.00000000000000
 
         Growing operations are admitted before their coefficients are built: a shift and a power
-        past the bound, and (with the bound lowered to 11 for the example) a product and a square::
+        past the memory, and (with the memory taken for almost none, for the example) a product and a square::
 
             sage: def refused(f):  # sagebrush only
             ....:     try:
             ....:         f()
             ....:     except MemoryError as e:
             ....:         return str(e).splitlines()[1].split(" needs")[0]
-            sage: refused(lambda: t.shift(2^20)), refused(lambda: (t + 1)^(2^20))  # sagebrush only
-            ('Shifting a polynomial of degree 1 by 1048576', 'A power of degree 1048576 of a polynomial')
-            sage: import _sage_poly; cap = _sage_poly._MAX_DENSE_COEFFS; _sage_poly._MAX_DENSE_COEFFS = 11  # sagebrush only
+            sage: refused(lambda: t.shift(2^40)), refused(lambda: (t + 1)^(2^40))  # sagebrush only
+            ('Shifting a polynomial of degree 1 by 1099511627776', 'A power of degree 1099511627776 of a polynomial')
+            sage: import _sage_poly, _capacity; asked, room = _sage_poly._TERMS_ASKED, _capacity.room  # sagebrush only
+            sage: _sage_poly._TERMS_ASKED = 11; _capacity.room = lambda: 100  # sagebrush only
             sage: f, g = t^5 + 1, t^6 + 1  # sagebrush only
             sage: refused(lambda: f*g), refused(lambda: g*g), f*f  # sagebrush only
             ('A product of polynomials of degrees 5 and 6', 'A square of a polynomial of degree 6', t^10 + 2.00000000000000*t^5 + 1.00000000000000)
-            sage: _sage_poly._MAX_DENSE_COEFFS = cap  # sagebrush only
+            sage: _sage_poly._TERMS_ASKED, _capacity.room = asked, room  # sagebrush only
         """
         B = self._base
         if type(x).__name__ == "MPolynomial":
@@ -1612,6 +1623,67 @@ def _known(t, table):
     return False
 
 
+_REAL_COMPLEX = _LIFT_NUMBERS + (("_sage_real", ("RealIntervalElement", "_WideComplex")),
+                                 ("_sage_qqbar", ("AlgebraicNumber", "AlgebraicReal")))
+_DOUBLES = (("_sage_rdf", ("RealDoubleElement", "ComplexDoubleElement")),)
+_FINITE = (("_sage_ff", ("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement")),)
+
+
+def equals_number(coeffs, other, op=_operator.eq, univariate=True):
+    """Whether the polynomial over ZZ or QQ with these coefficients (an
+    iterator, the constant term first) equals other, a number of another
+    parent (op _operator.ne: differs from it); None where other isn't one.
+    They compare in the polynomials over other's parent, as in Sage, each
+    coefficient converted first: over RDF and CDF (a Python float or complex
+    too) one that underflows is 0 and drops out, and ZZ[t] meets GF(p) by its
+    residues.  A NaN imaginary part is no difference, and a NaN is 0 as a
+    coefficient over CDF, as in Sage.
+
+    EXAMPLES::
+
+        sage: R.<t> = QQ[]
+        sage: R(1/2) == 0.5, R(1/3) == RR(1/3), CC(1) == R(1), t == 0.0
+        (True, True, True, False)
+        sage: 1 + t/10^400 == RDF(1), 1 + t/10^400 == RR(1)
+        (True, False)
+        sage: S.<x,y> = ZZ[]
+        sage: S(6) == GF(5)(1), 5*x + 1 == GF(5)(1), S(1) == QQbar(1)
+        (True, True, True)
+    """
+    t = type(other)
+    finite = _known(t, _FINITE)
+    if not (finite or t is float or t is complex or _known(t, _REAL_COMPLEX)):
+        return None
+    sa = _sa()
+    c = next(coeffs, 0)
+    ne = op is _operator.ne
+    if finite:
+        P = other.parent()
+        return (bool(P(sa.Integer(c)) == other) and all(P(sa.Integer(a)) == 0 for a in coeffs)) != ne
+    if t is float or t is complex or _known(t, _DOUBLES):
+        double = sa._q_double
+        if any(double(a) != 0 for a in coeffs):
+            return ne
+        c = double(c)
+        if t is float or t.__name__ == "RealDoubleElement":
+            return (c == float(other)) != ne
+        z = complex(other)
+        x, y = z.real, z.imag
+        real = y == 0 or y != y
+        if c == 0 or real and (x == 0 or x != x):
+            return (c == 0 and real and (x == 0 or x != x)) != ne
+        return (real and x == c) != ne
+    if any(a != 0 for a in coeffs):
+        return ne
+    if t.__name__ in ("ComplexNumber", "ComplexNumberMP") and other.imag() != other.imag():
+        if c == 0 and not univariate:
+            # (no term of a multivariate polynomial, against one with a nonzero coefficient)
+            return ne
+        other = other.parent()(other.real())
+    # (a rational, not an integer: it rounds to other's field)
+    return bool(op(sa.QQ(c), other))
+
+
 def lift(p, other):
     """An exact polynomial p (ZZ[t], QQ[t]) as one over the field of an inexact scalar
     other, as Sage's coercion (QQ[t] times RR(1.5) is over RR), else None.
@@ -1630,6 +1702,9 @@ def lift(p, other):
         P = t.parent(other)
         if not _known(type(P), _LIFT_FIELDS):
             return None
+        if _rounding(P) != "RNDN":
+            # (a field that rounds up, down or to zero rounds the coefficients so too)
+            return PolynomialRing_inexact(P, p.variable_name())(p)
         s = _info(P)
     else:
         return None
