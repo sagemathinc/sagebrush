@@ -62,7 +62,9 @@ enum Command {
 struct Edit {
     #[serde(flatten)]
     change: Change,
-    write: bool,
+    // Whether its bytes are the next argument. A row with a `from` has none, and leaves this out: a core from before
+    // `from` then refuses the whole edit, where it would have taken the row for a delete.
+    write: Option<bool>,
 }
 #[derive(Default)]
 struct State {
@@ -165,7 +167,10 @@ impl State {
                 let changes = changes
                     .into_iter()
                     .map(|Edit { mut change, write }| {
-                        if write {
+                        if write.is_some() == change.from.is_some() {
+                            return Err(Unsupported);
+                        }
+                        if write == Some(true) {
                             change.bytes = Some(next()?);
                         }
                         Ok(change)

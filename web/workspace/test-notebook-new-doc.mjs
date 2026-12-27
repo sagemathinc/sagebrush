@@ -429,9 +429,11 @@ const cases = {
     await two.call("kick", X);
     await settle(one, two);
     const g = await one.call("going", X), sv = await one.call("served", account, W), f = await fresh("TF", account, X);
+    // (what the server took from each of them, one version at a time)
+    const sent = [await one.call("events"), await two.call("events")].map((l) => l.filter((e) => e.t === "ack" && e.as === W).map((e) => [e.patch, e.n]));
     check(J([...new Set([...(await one.call("docsAsked")), ...(await two.call("docsAsked"))])].filter((d) => d !== X)) === J([W]), "tabs: two tabs starting at once: one new id");
-    // (one tab may read what waits just before the other's answer takes it off: sent twice then, and stored once here, below)
-    check(sv.patches >= 4 && sv.patches <= 6, "tabs: and what the server has is its four versions, hardly one of them twice: " + J(sv));
+    // (one tab may read what waits just before the other's answer takes it off: sent twice then, each of the four at most, and stored once here, below)
+    check(sv.patches >= 4 && sv.patches <= 8 && sent.flat().length >= 4 && sent.every((l) => l.every(([, n]) => n === 1) && new Set(l.map(([p]) => p)).size === l.length), "tabs: and what the server has is its four versions, none sent more than once by a tab: " + J({ sv, sent }));
     check(g.lrows === 0 && !(await one.call("stopped"))[X] && !(await two.call("stopped"))[X] && f.codes === J([["a", "FOUR"]]) && J(f.times) === J(await one.call("times", X)), "tabs: neither stops, and it is there whole, each version once in its history: " + J({ stopped: [await one.call("stopped"), await two.call("stopped")], g, sv, f }));
     // (another device's edit, told to both: one tab's answer comes when the other has stored the same page)
     const C = await browser("TC", account);

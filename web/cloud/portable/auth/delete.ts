@@ -92,7 +92,8 @@ export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBy
     const until = Date.now() + (o.waitMs ?? 5000);
     for (;;) {
       await scheduled(env);
-      await hostDriveScheduled(env as HostDriveEnv, o.waitMs ?? 5000);
+      const ms = o.waitMs ?? 5000;
+      await hostDriveScheduled(env as HostDriveEnv, { all: 2 * ms, owed: ms, going: ms });
       // (its sign-in identities, once the purge has used them: the account's own row can't go while one names it)
       if (db.query("SELECT 1 FROM purges WHERE account_hash = ? AND kind = 'admin' AND status IN ('files', 'done')").get(h)) db.query("DELETE FROM identities WHERE account_id = ?").run(account);
       const l = await left(account);

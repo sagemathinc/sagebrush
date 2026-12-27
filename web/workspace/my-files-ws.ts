@@ -57,7 +57,7 @@ export type MyFilesOptions = {
   adopt?: (e: Entry) => Promise<void>;
   /** whether another account was signed in here at that time (null: not known when): what was changed then isn't the
    *  bound account's change */
-  away?: (at: number | null) => boolean;
+  away?: (at: number | null) => Promise<boolean>;
   /** a file of the bound account's, changed under another: held back from now on */
   disown?: (e: Entry) => Promise<void>;
   /** where the aliases and the unreadable documents are kept (the page's localStorage by default) */
@@ -156,6 +156,30 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     here();
     return e && e.kind !== "folder" ? e : null;
   };
+  // (how many entries there were at the last listing, in all and in each folder: `fits`. Counted when first asked)
+  let last: { entries: Entry[]; total: number; trash: boolean } | null = null, room: { left: number; folders: Set<string>; in: Map<string, number> } | null = null;
+  const up = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
+  const fits = (rel: string): boolean => {
+    if (last) {
+      // (Trash isn't listed, and has a place at the top)
+      room = { left: ws.limits.maxEntries - last.total, folders: new Set(["/"]), in: new Map([["/", last.trash ? 1 : 0]]) };
+      for (const e of last.entries) { room.in.set(up(e.path), (room.in.get(up(e.path)) ?? 0) + 1); if (e.kind === "folder") room.folders.add(e.path); }
+      last = null;
+    }
+    if (!room) return true;
+    const { folders, in: held } = room, p = at(rel), made: string[] = [];
+    if (folders.has(p)) return true; // (in a folder's place: it takes that one)
+    let d = up(p);
+    for (; !folders.has(d); d = up(d)) made.push(d);
+    // (its folders that aren't there yet have room for it)
+    if (made.length + 1 > room.left || (held.get(d) ?? 0) + 1 > ws.limits.maxFolderEntries) return false;
+    room.left -= made.length + 1;
+    for (const f of made) folders.add(f);
+    for (const x of [p, ...made]) held.set(up(x), (held.get(up(x)) ?? 0) + 1);
+    return true;
+  };
+  /** Refused for how many are here, in all or in a folder: not for what it is. */
+  const full = (x: unknown) => { const c = (x as { current?: { folderFull?: unknown; workspaceFull?: unknown } } | null)?.current; return codeOf(x) === "limit" && !!(c?.folderFull || c?.workspaceFull); };
   // (the folders a path needs, made first: a pulled file may be the first in its folder here. False if something else has
   //  the name of one)
   const parents = async (rel: string) => {
@@ -189,6 +213,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     async list(skipped, _others, apart) {
       const out = new Map<string, string>();
       const entries = await ws.list("/", { recursive: true });
+      last = { entries, total: await ws.entryCount(), trash: !!(await ws.stat(TRASH)) };
       here();
       const ours = await owned(entries);
       odd = new Map(entries.filter((e) => e.path.normalize("NFC") !== e.path).map((e) => [e.path.normalize("NFC"), e.path]));
@@ -214,13 +239,14 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     fresh() { docSha.clear(); },
     saved(ref) { saves.set(ref, (saves.get(ref) ?? 0) + 1); },
     listed: (rel) => rel.normalize("NFC"),
+    fits,
     maxPath: MAX_PATH - 1, // (without its leading "/")
     refuses(rel) {
       const p = abs(rel.normalize("NFC"));
       try { return normPath(p) !== p || within(p, TRASH) || DRIVE_FOLDER.test(p.slice(1)); } catch { return true; }
     },
     async foreign(rel) {
-      if (!o.away || !o.away(null)) return false;
+      if (!o.away || !(await o.away(null))) return false;
       const e = await statFile(rel);
       if (e) return o.away(e.updated);
       // (removed: when it, or a folder it was in, was put in Trash; not in Trash any more: when isn't known)
@@ -295,7 +321,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (!w) return false;
         ({ entry: written, rev } = w);
       } else {
-        if (typeof expect === "string" || !(await parents(rel))) return false;
+        if (typeof expect === "string") return false;
+        try { if (!(await parents(rel))) return false; } catch (x) { if (full(x)) return "full"; throw x; }
         const folder = await ws.stat(p);
         if (folder && (folder.kind !== "folder" || !(await dropEmpty(ws, folder)))) return false;
         // (new here: made only if nothing is at its path, never over a file another tab made meanwhile; the account's)
@@ -304,6 +331,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
           if (!(await makeAt(ws, p, async () => { made = await ws.create(p, { content, ...(ident === undefined ? {} : { ident }) }); }))) return false;
         } catch (x) {
           if (codeOf(x) === "invalid" && kind !== "file") return "unread";
+          if (full(x)) return "full";
+          if (codeOf(x) === "limit" && kind !== "file") return "unread"; // (itself larger than one may be here)
           throw x;
         }
         written = made!;
@@ -333,6 +362,40 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       if (!(await mine(e))) return false;
       const was = await still(rel, e, expect);
       return !!was && unless(ws.remove(at(rel), was));
+    },
+    async removeFolder(folder, files) {
+      here();
+      const f = await ws.stat(at(folder));
+      if (f?.kind !== "folder") return false;
+      // (each as it is now, if its contents are those: that revision is what may go)
+      // (null: a folder in it holds none of `files`, and the volume says nothing of that one: somebody made it here)
+      const theirs = new Set<string>();
+      for (const p of files.keys()) for (let i = p.lastIndexOf("/"); i > 0; i = p.lastIndexOf("/", i - 1)) theirs.add(p.slice(0, i));
+      const inIt = async () => {
+        const all = await ws.list(f.path, { recursive: true });
+        return all.every((e) => e.kind !== "folder" || theirs.has(relOf(e.path) ?? "")) ? all.filter((e) => e.kind !== "folder") : null;
+      };
+      const l = await inIt(), ours = await owned(l ?? []);
+      if (l?.length !== files.size) return false;
+      const was = new Map<string, ReturnType<typeof asRead> & { rev: number }>();
+      for (const e of l) {
+        const rel = relOf(e.path), sha = rel === null ? undefined : files.get(rel), r = sha === undefined || e.remote || e.missing || !ours(e) ? null : await still(rel!, e, sha);
+        if (!r) return false;
+        was.set(e.path, r);
+      }
+      // (asked again as it goes, holding the lock that every change of them waits for)
+      const same = async () => {
+        const now = await inIt();
+        if (now?.length !== was.size) return false;
+        for (const e of now) {
+          const w = was.get(e.path);
+          if (!w || e.kind !== w.kind || e.ref !== w.ref || e.fid !== w.fid || e.created !== w.created || (e.kind === "file" ? e.rev ?? 0 : ((await ws.contents(e)) as { rev?: number } | undefined)?.rev ?? 0) !== w.rev) return false;
+        }
+        return true;
+      };
+      // (Trash can't take it whole: too deep there, or its name with " (2)" too long. Refused before anything moved: its
+      //  files then go one by one)
+      return unless(ws.remove(f.path, asRead(f), undefined, { still: same })).catch((x) => { if (["invalid", "limit"].includes(codeOf(x) ?? "")) return false; throw x; });
     },
     async rename(from, to, expect) {
       here();

@@ -879,7 +879,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: set_printoptions's threshold, a print option stored; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
  },
- "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
+ "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false, O.truth(stable)); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944); keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
@@ -1058,5 +1058,10 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "not a cap: NumPy's own UFuncTypeError: the bitwise operators and shifts have no loop for floats, a NumPy number beside a Sage Rational, in NumPy's words"
+ },
+ "src/runtime/numpy.ts :: fpAccumulate :: const t = moveAxisToEnd(x, normAxis(ax, x.ndim)), o = moveAxisToEnd(out, normAxis(ax, out.ndim)), n = o.shape[o.ndim - 1]; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: the name normAxis; the accumulated axis moved last to look at the partial results"
  }
 }

@@ -27,9 +27,15 @@ UNMEASURED_OPERATION_BYTES = 1 << 28
 ELEMENT_BYTES = {"logical": 8, "integer": 32, "double": 64, "complex": 128, "character": 136,
                  # a list's slot: one reference to a value the list shares, never copies (a 64-bit pointer)
                  "list": 8}
-# the parser's tokens and tree per character of source, held while a program runs (an upper bound: at most one
-# token per character, each with its tree node)
-PARSE_BYTES_PER_CHAR = 256
+# the parser's tokens and tree per character of source, which there must be room for before a program is read: measured, 315 to 670 bytes a
+# character; too small a figure lets a long source pass the check and then end the whole process
+PARSE_BYTES_PER_CHAR = 700
+# what of it stays reserved while a statement runs, for each character still to be read (the tokens and the tree that
+# there are already count as memory in use: reserved as well, they would count twice)
+UNREAD_BYTES_PER_CHAR = 256
+# a character's share of the cap where the host's memory can't be observed: programs up to 1,048,576 characters are read,
+# which takes at most 0.7 GB
+UNMEASURED_BYTES_PER_CHAR = 256
 # a vector's element as a value of its own, an argument or a list's element: its RVector, its list, its pair, and
 # their places in the result and in a call built of them (360 bytes measured in the CLI's engine)
 PART_BYTES = 400
@@ -43,6 +49,7 @@ R_ELEMENT_BYTES = {"logical": 4, "integer": 4, "double": 8, "complex": 16, "char
 time = None
 
 _open = [0]     # the bytes reserved by operations still running in this session
+_unread = [0]   # those kept for the rest of the program that runs (_Program.unread): only a large operation meets them
 # the last reading of the host's memory: [bytes (None: no figure), when (None: take a new one)]. A reading costs some 0.1 ms,
 # a small reservation 0.001, and a loop over 200,000 elements that holds more than SMALL_BYTES makes one for each. So a
 # reading is used again until SMALL_BYTES more would have been reserved on it, or for READING_SECONDS (at 0.1 ms each,
@@ -70,7 +77,7 @@ def _allowance():
         _since[0] = _returned[0] = 0
     if _reading[0] is None:
         return None, "no memory figure"
-    return max(0, _reading[0] - _open[0] - _returned[0]), None
+    return max(0, _reading[0] - _open[0] - _returned[0] - _unread[0]), None
 
 
 def r_size(nbytes):
@@ -105,8 +112,9 @@ class Reservation:
                 avail, unmeasured = _allowance()
             if unmeasured is not None:
                 # A staged operation may hold several reservations at once. They share the fallback cap,
-                # just as _allowance subtracts the open balance from an observed memory figure.
-                total = _open[0] + need
+                # just as _allowance subtracts the open balance from an observed memory figure, and what is kept for the
+                # rest of the program with them.
+                total = _open[0] + _unread[0] + need
                 if total > UNMEASURED_OPERATION_BYTES:
                     e = _memguard.memory_guard(self.what, total, UNMEASURED_OPERATION_BYTES, "one operation", fixed=True,
                                                unmeasured=unmeasured)
@@ -124,6 +132,49 @@ class Reservation:
         _open[0] -= self.nbytes
         _returned[0] += self.nbytes
         return False
+
+
+class _Program(Reservation):
+    """reserve_program()'s, refused in words of its own (e.first, before the guard's sentence)."""
+    rest = 0
+
+    def __enter__(self):
+        try:
+            return Reservation.__enter__(self)
+        except _memguard.SagebrushMemoryError as e:
+            if e.unmeasured is None:
+                e.first = "%s is too long to be read with the memory there is" % self.program
+                raise
+        # (no memory figure: UNMEASURED_BYTES_PER_CHAR against the fixed cap)
+        self.nbytes = self.chars * UNMEASURED_BYTES_PER_CHAR
+        try:
+            return Reservation.__enter__(self)
+        except _memguard.SagebrushMemoryError as e:
+            e.first = "%s is too long to be read here" % self.program
+            raise
+
+    def unread(self, chars):
+        """A statement has been read and is to run, with this many characters behind it: give back the rest."""
+        _open[0] -= self.nbytes
+        _returned[0] += self.nbytes
+        _unread[0] += chars * UNREAD_BYTES_PER_CHAR - self.rest
+        self.nbytes, self.rest = 0, chars * UNREAD_BYTES_PER_CHAR
+
+    def __exit__(self, *exc):
+        _unread[0] -= self.rest
+        return Reservation.__exit__(self, *exc)
+
+
+def reserve_program(src):
+    """A reservation for reading a program, its tokens and tree, refused before anything runs; unread() gives it back as
+    the statements are read."""
+    # (its size as a file, counted in pieces: no second copy of a long one before the check)
+    size = sum(len(src[i:i + 65536].encode("utf-8", "surrogatepass")) for i in range(0, len(src), 65536))
+    shown = "%.1f MB" % max(0.1, size / 1e6)
+    held = _Program(len(src) * PARSE_BYTES_PER_CHAR, None, "Reading %s of source" % shown)
+    held.chars = len(src)
+    held.program = "this program, %s of source," % shown
+    return held
 
 
 NOUNS = {"logical": "logical values", "integer": "integers", "double": "numbers", "complex": "complex numbers",
@@ -200,4 +251,4 @@ def text_bytes(s):
 
 def open_bytes():
     """The bytes reserved by operations still running (0 between statements; the pins check it)."""
-    return _open[0]
+    return _open[0] + _unread[0]
