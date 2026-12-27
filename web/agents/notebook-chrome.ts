@@ -14,7 +14,10 @@ import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
 import type { Whole } from "./notebook-whole";
-import { openHistoryDb, renameHistories } from "../notebook/stores.js";
+import { historiesFor, openHistoryDb, renameHistories } from "../notebook/stores.js";
+import { accountHash } from "../sync-protocol/protocol";
+import { ownerNow } from "../workspace/hostlink/sign-out";
+import { inHereAt } from "../workspace/signed-in";
 import { type At, finish } from "./moves";
 
 const SITE = new URL("../", import.meta.url);
@@ -52,8 +55,11 @@ export function movedHistories(from: At, to: At, open: Set<string>): Promise<unk
 }
 async function renamedIn(from: At, to: At, open: Set<string>) {
   const db = await openHistoryDb();
-  if (db) try { await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), open); } finally { db.close(); }
+  if (db) try { for (const p of new Set([from.place, to.place])) await ours(db, p); await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), open); } finally { db.close(); }
 }
+/** What is kept here of a place's notebooks is kept for the account it was made by (seen to before any of it is read, or gets
+ *  another name). */
+const ours = async (db: IDBDatabase, place: string) => { const id = ownerNow(); await historiesFor(db, historyOf(place, ""), id ? await accountHash(id) : "", inHereAt); };
 /** Where a place's notebook has its history in this browser. */
 export const historyOf = (place: string, path: string) => `place:${place}:${path}`;
 // (first, those that a page before didn't get to)
@@ -437,6 +443,9 @@ export function notebookChrome(o: {
     let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<void> | null = null;
     const queue: { doc: any; base: any }[] = [];
     const versions = () => h?.versions() ?? [];
+    // (the account has changed, and this page, of the one before, hasn't heard it yet: it adds nothing here)
+    let whose = ownerNow();
+    const others = () => { const now = ownerNow(), is = !!now && !!whose && now !== whose; if (!is) whose = now ?? whose; return is; };
     function draw(toEnd = false) {
       const vs = versions(), atEnd = +slider.value === +slider.max;
       slider.max = String(Math.max(0, vs.length - 1));
@@ -493,8 +502,10 @@ export function notebookChrome(o: {
         try {
           const [hmod, db] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href), mod.openHistoryDb()]);
           await histories;
-          if (!alive) return;
+          if (!alive || others()) return;
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
+          const place = /^place:(.+?):\//.exec(at)?.[1];
+          if (place) await ours(db, place);
           const hh = new hmod.NotebookHistory((store = new mod.IdbPatchStore(db, at)));
           await hh.init();
           if (!alive) return hh.close();
@@ -510,7 +521,10 @@ export function notebookChrome(o: {
         const p: Promise<void> = Promise.resolve(begun).then(() => store?.renameTo(now)).catch((e: unknown) => console.warn("history:", e)).finally(() => taking.delete(p));
         taking.add(p);
       },
-      record(doc: any, base: any) { if (!base) return; if (h) h.record(doc, base); else queue.push({ doc, base }); },
+      record(doc: any, base: any) {
+        if (!base || others()) return;
+        if (h) h.record(doc, base); else queue.push({ doc, base });
+      },
       close() { try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
     };
   }
