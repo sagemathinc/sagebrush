@@ -156,6 +156,10 @@ pub(crate) fn plateau(a: f64, b: f64, c: f64) -> bool {
 }
 
 const MAX_HELD: f64 = 20.0;
+/// An atol from here on means that the unknown has none
+pub const NO_TOLERANCE: f64 = 1e100;
+/// (sqrt(5) - 1)/2: the fractional parts of its multiples are far apart
+const GOLDEN: f64 = 0.618_033_988_749_894_9;
 
 pub(crate) enum Fail {
     Singular,
@@ -259,11 +263,23 @@ impl<'a, 'b, E> Stepper<'a, 'b, E> {
         }
     }
 
+    /// atol_j where it says something of the size of y_j. From `NO_TOLERANCE` on it does not: then as if y_j were as large
+    /// as the largest unknown, or 1.
+    pub(crate) fn telling(&self, y: &[f64], j: usize) -> f64 {
+        if self.atol[j] < NO_TOLERANCE {
+            self.atol[j]
+        } else {
+            self.rtol[j] * y.iter().fold(1.0f64, |m, y| m.max(y.abs()))
+        }
+    }
+
     /// The increment of y_j, or of y'_j if not `in_y`, for differences.
     fn increment(&self, y: &[f64], yp: &[f64], h: f64, j: usize, in_y: bool, sign: f64) -> f64 {
         // (atol / rtol is the size of y_j below which its relative value no longer matters)
-        let q = self.atol[j] / self.rtol[j];
-        let least = (1.0 / self.w[j]).max(if q < 1.0 { q } else { 1.0 });
+        let a = self.telling(y, j);
+        let q = a / self.rtol[j];
+        let w = if a == self.atol[j] { 1.0 / self.w[j] } else { self.rtol[j] * y[j].abs() + a };
+        let least = w.max(if q < 1.0 { q } else { 1.0 });
         let (c, size) = if in_y { (y[j], y[j].abs().max((h * yp[j]).abs()).max(least)) } else { (yp[j], yp[j].abs().max(least / h.abs())) };
         // (a boosted one no larger than 2^-10 of max(|c|, 1), unless it was before)
         let d = f64::EPSILON.sqrt() * size;
@@ -272,7 +288,7 @@ impl<'a, 'b, E> Stepper<'a, 'b, E> {
     }
 
     /// Does the user's matrix m = p F_y + q F_y' agree with F along one direction
-    /// (p d, q d), d_j = +- an increment? False only if a row of F shows another derivative,
+    /// (p d, q d), d_j = +- 1/2 to 1 increment? False only if a row of F shows another derivative,
     /// or doesn't move where m says it must. `terms`:
     /// the size of the terms of F. SPEC.md, "The user's Jacobian".
     #[allow(clippy::too_many_arguments)]
@@ -283,16 +299,24 @@ impl<'a, 'b, E> Stepper<'a, 'b, E> {
             self.seed ^= self.seed << 13;
             self.seed ^= self.seed >> 7;
             self.seed ^= self.seed << 17;
-            *x = self.increment(y, yp, h, j, p != 0.0, if self.seed >> 63 == 0 { 1.0 } else { -1.0 });
+            // (all lengths different: equal entries of a row must not cancel, whatever their signs)
+            let part = 1.0 - 0.5 * (j as f64 * GOLDEN).fract();
+            *x = self.increment(y, yp, h, j, p != 0.0, if self.seed >> 63 == 0 { part } else { -part });
         }
-        // M d and sum |M_ij d_j|
-        let (mut g, mut size) = (vec![0.0; n], vec![0.0; n]);
+        // M d, and how far from it a derivative of F may be: relative to M d itself, and beside it to the size that a sum of
+        // terms like these has when their signs are random, never to the sum of their moduli, which M d can be far below
+        let (mut g, mut allowed) = (vec![0.0; n], vec![0.0; n]);
         for i in 0..n {
+            let (mut sum, mut top, mut squares) = (0.0f64, 0.0f64, 0.0f64);
             for j in s.cols(i) {
-                let x = m[s.at(i, j)] * d[j];
-                g[i] += x;
-                size[i] += x.abs();
+                sum += m[s.at(i, j)] * d[j];
+                top = top.max((m[s.at(i, j)] * d[j]).abs());
             }
+            if top > 0.0 {
+                squares = s.cols(i).map(|j| (m[s.at(i, j)] * d[j] / top).powi(2)).sum();
+            }
+            g[i] = sum;
+            allowed[i] = 0.1 * sum.abs() + 0.01 * top * squares.sqrt();
         }
         let shifted = |s: &mut Self, c: f64| -> Result<Vec<f64>, Halt<E>> {
             let y1: Vec<f64> = y.iter().zip(&d).map(|(a, d)| a + c * p * d).collect();
@@ -302,7 +326,7 @@ impl<'a, 'b, E> Stepper<'a, 'b, E> {
             Ok(out)
         };
         let r1 = shifted(self, 1.0)?;
-        let near = |i: usize| (r1[i] - r[i] - g[i]).abs() <= 0.1 * size[i] + 64.0 * f64::EPSILON * (terms[i] + r[i].abs() + r1[i].abs());
+        let near = |i: usize| (r1[i] - r[i] - g[i]).abs() <= allowed[i] + 64.0 * f64::EPSILON * (terms[i] + r[i].abs() + r1[i].abs());
         let mut open: Vec<usize> = (0..n).filter(|&i| !near(i)).collect();
         if open.is_empty() {
             return Ok(true);
@@ -324,7 +348,7 @@ impl<'a, 'b, E> Stepper<'a, 'b, E> {
                         return true;
                     }
                     // (either side will do where F has a corner)
-                    against |= d1[i].iter().all(|q| (q - g[i]).abs() > 0.1 * size[i] + 0.2 * q.abs());
+                    against |= d1[i].iter().all(|q| (q - g[i]).abs() > allowed[i] + 0.2 * q.abs());
                     false
                 });
                 if against {
@@ -350,7 +374,7 @@ impl<'a, 'b, E> Stepper<'a, 'b, E> {
             return Ok(true);
         }
         // y_j can be meant to be much larger than it is now: atol / rtol shows it. So once more there.
-        let far = (0..n).map(|j| self.atol[j] / self.rtol[j] / if p != 0.0 { 1.0 } else { h.abs() } / d[j].abs()).filter(|x| x.is_finite()).fold(0.0, f64::max) / 128.0;
+        let far = (0..n).map(|j| self.telling(y, j) / self.rtol[j] / if p != 0.0 { 1.0 } else { h.abs() } / d[j].abs()).filter(|x| x.is_finite()).fold(0.0, f64::max) / 128.0;
         if far > c / 8.0 {
             let (hi, lo) = (shifted(self, far)?, shifted(self, -far)?);
             open.retain(|&i| still(i, far, (hi[i] - r[i]).abs() + (lo[i] - r[i]).abs()));

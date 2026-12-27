@@ -168,8 +168,10 @@ def _solve(solver, nargout, args):
                 raise _err("%s: the Jacobian must be %d by %d." % (solver, n, n))
             return J
         J = np.zeros((n, n))
+        # (AbsTol/RelTol stands for the size of a y_j near 0; AbsTol Inf says nothing of it: the size of the largest, or 1)
+        most = max(1.0, float(np.max(np.abs(y)))) if n else 1.0
         for j in range(n):
-            hj = _math.sqrt(_EPS) * max(abs(y[j]), atol[j] / rtol if rtol > 0 else 1.0, 1e-8)
+            hj = _math.sqrt(_EPS) * max(abs(y[j]), most if atol[j] == _math.inf else atol[j] / rtol if rtol > 0 else 1.0, 1e-8)
             yj = y.copy()
             yj[j] += hj
             J[:, j] = (fun(t, yj) - fy) / (yj[j] - y[j])
@@ -270,16 +272,16 @@ def _solve(solver, nargout, args):
     if solver == "ode23tb":
         origin(y0)
         stepper = _implicit_steps(fun, given, took, origin, t0, tf, y0, rtol, atol, maxstep, None if Mv is None else M, o)
-        if jopt is None:
-            njac[0] = stepper.npds
+        if stepper.jac is None:
+            njac[0] += stepper.npds
     elif solver == "ode23s" and n:
         origin(y0)
         stepper = _kernel_steps(fun, given, took, t0, tf, y0, rtol, atol, M, o, njac)
     if stepper is None:
         stepper = begin(y0)
         first = None
-        if Mv is not None and n and not np.all(np.any(M != 0, axis=0)):
-            # (an algebraic component: when no first step is possible, y0 is a guess, as the page on solving
+        if Mv is not None and n:
+            # (algebraic equations, with a singular M: when no first step is possible, y0 is a guess, as the page on solving
             # differential-algebraic equations says, and a consistent start near it is tried)
             first = stepper.step(tf, maxstep, direction)
             if first is None:
@@ -380,6 +382,9 @@ def _implicit_steps(fun, given, took, origin, t0, tf, y0, rtol, atol, maxstep, m
     """ode23tb's steps, all by the kernel (lib/_packs/ode_sdirk.py)"""
     from _packs import ode_sdirk as _side
     first = float(_m._scalar(o("InitialStep"))) if o("InitialStep") is not None else None
+    if given is not None and y0.size and _side.contradicts(fun, given, mass, t0, tf, y0, rtol, atol):
+        _m.warning_("ode23tb: the Jacobian doesn't agree with the function at the start; finite differences are used instead.")
+        given = None
 
     def go(y0):
         t, y = t0, y0.copy()
@@ -644,7 +649,11 @@ def ode15s_(nargout, *args):
     differential-algebraic system) by the variable-order numerical differentiation formulas of Shampine and
     Reichelt (BDF 'on' for the backward differentiation formulas, MaxOrder up to 5). Options: RelTol, AbsTol,
     InitialStep, MaxStep, Refine (1 by default), Stats, Events, Jacobian (a matrix or a function of t and y), Mass
-    (a constant matrix), MaxOrder and BDF."""
+    (a constant matrix), MaxOrder and BDF.  A component that starts far below AbsTol and
+    grows can end wrong in size, time or sign, without a warning: lower AbsTol for such a component, below the smallest amount
+    that matters.
+    With a singular Mass from whose y0 no step is possible, a y0 near it with the same Mass*y0 that satisfies the algebraic
+    equations is taken."""
     return _solve("ode15s", nargout, list(args))
 
 
@@ -664,8 +673,12 @@ def ode23s_(nargout, *args):
 def ode23tb_(nargout, *args):
     """[t, y] = ode23tb(odefun, tspan, y0, options), with Events and sol as ode15s: a stiff system by TR-BDF2, an implicit
     Runge-Kutta formula of a trapezoidal and a BDF2 stage (second order, with a third-order error estimate and cubic
-    interpolation), for crude tolerances.  Options as ode15s's but MaxOrder and BDF.  With a singular Mass matrix y0
-    is a guess: a start near it that satisfies the algebraic equations is taken."""
+    interpolation), for crude tolerances.  Options as ode15s's but MaxOrder and BDF.  A Jacobian that contradicts the function
+    at the start is not used, as with ode23s.  With a singular Mass matrix y0
+    is a guess: a start near it, with the same Mass*y0, that satisfies the algebraic equations is taken.
+    A component that starts far below AbsTol and
+    grows can end wrong in size, time or sign, without a warning: lower AbsTol for such a component, below the smallest amount
+    that matters."""
     return _solve("ode23tb", nargout, list(args))
 
 
@@ -676,7 +689,10 @@ def ode15i_(nargout, *args):
     consistent initial values y0 and yp0, by the backward differentiation formulas of order 1 to 5. Initial values that
     are not consistent, and systems of index 2 or more, are refused. Options: RelTol, AbsTol, NormControl, InitialStep, MaxStep,
     MinStep, MaxOrder, Refine (1 by default), Stats, Events, OutputFcn, OutputSel and Jacobian ({dfdy, dfdyp} or a function
-    [dfdy, dfdyp] = J(t, y, yp), either of them []). JPattern and Vectorized are taken and change nothing."""
+    [dfdy, dfdyp] = J(t, y, yp), either of them []). JPattern and Vectorized are taken and change nothing.
+    A component that starts far below AbsTol and
+    grows can end wrong in size, time or sign, without a warning: lower AbsTol for such a component, below the smallest amount
+    that matters."""
     from _packs import implicit_dae_bdf
     return implicit_dae_bdf.solve(nargout, list(args))
 
@@ -684,10 +700,10 @@ def ode15i_(nargout, *args):
 @_bi("decic")
 def decic_(nargout, *args):
     """[y0_new, yp0_new, resnrm] = decic(odefun, t0, y0, fixed_y0, yp0, fixed_yp0, options): consistent initial
-    conditions near the guesses y0 and yp0 for a fully implicit system, odefun(t0, y0_new, yp0_new) = 0. fixed_y0 and
+    conditions near the guesses y0 and yp0 for a fully implicit system, odefun(t0, y0_new, yp0_new) = 0. Each result has the class of its guess. fixed_y0 and
     fixed_yp0: 1 for each component that must stay as it is, at most length(y0) in all, or []. Options: RelTol
     (1e-3), AbsTol (1e-6) and Jacobian ({dfdy, dfdyp} or a function that returns both; [] for one that isn't known).
-    resnrm is the norm of odefun there. If it stays large, that is an error unless resnrm is asked for. For ode15s or ode23s: odefun = @(t, y, yp) M*yp - f(t, y)."""
+    resnrm is the norm of odefun at the values returned. If it stays large, that is an error unless resnrm is asked for. For ode15s or ode23s: odefun = @(t, y, yp) M*yp - f(t, y)."""
     from _packs import implicit_consistent_ic as _side
     return _side.decic(nargout, args)
 

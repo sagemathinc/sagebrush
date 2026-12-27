@@ -46,6 +46,13 @@ impl Tol {
             s
         }
     }
+    /// The largest boundary residual, of complex conditions the largest modulus.
+    fn boundary(&self, g: &[f64]) -> f64 {
+        if !self.opts.complex_pairs {
+            return max_abs(g);
+        }
+        max_abs(&g.chunks(2).map(|c| c.iter().fold(0.0, |a: f64, b| a.hypot(*b))).collect::<Vec<_>>())
+    }
     fn norm(&self, mean: f64, h: f64) -> f64 {
         match self.opts.norm {
             IntervalNorm::L2 => mean.sqrt() * h.abs().sqrt(),
@@ -143,7 +150,7 @@ enum End {
 /// scipy/integrate/_bvp.py (BSD, LICENSE-SCIPY.txt); PROVENANCE.md lists what differs.
 /// `bold`: when no trial step passes the test, take the shortest one instead of stopping (SciPy's choice).
 fn newton<B: Bvp>(m: &mut Model<'_, B>, mesh: &Mesh, tol: &Tol, s: &mut State, bold: bool) -> Result<End, Error<B::Error>> {
-    let solved = |s: &State, sizes: &Sizes, step: &Step| max_abs(&s.g) <= tol.bc && sizes.small(step, tol.rtol) && tol.defect(mesh, s) <= 0.05 * tol.rtol;
+    let solved = |s: &State, sizes: &Sizes, step: &Step| tol.boundary(&s.g) <= tol.bc && sizes.small(step, tol.rtol) && tol.defect(mesh, s) <= 0.05 * tol.rtol;
     let (most, shortest) = if bold { (BOLD_JACOBIANS, 1.0 / 16.0) } else { (MAX_JACOBIANS, 1.0 / 64.0) };
     let mut jacobians = 0;
     let mut factor = None;
@@ -471,7 +478,7 @@ pub fn advance<B: Bvp>(problem: &mut B, stage: Stage, opts: &Options, stop: Stop
     }
     let res = residuals(&mut m, &mesh, &tol, &s)?;
     let fits = res.iter().all(|t| *t <= tol.rtol);
-    let bc_fits = max_abs(&s.g) <= tol.bc;
+    let bc_fits = tol.boundary(&s.g) <= tol.bc;
     // a step at rounding level counts only if the equations themselves are satisfied
     let good = end == End::Solved || (end == End::Tiny && bc_fits && tol.defect(&mesh, &s) <= tol.rtol);
     let mut status = match end {
@@ -509,7 +516,7 @@ pub fn advance<B: Bvp>(problem: &mut B, stage: Stage, opts: &Options, stop: Stop
         residuals: res,
         norm: opts.norm,
         status: status.unwrap_or(Status::IterationLimit),
-        max_bc: max_abs(&s.g),
+        max_bc: tol.boundary(&s.g),
         newton_converged: good,
         rtol_used: tol.rtol,
         counters: m.count,

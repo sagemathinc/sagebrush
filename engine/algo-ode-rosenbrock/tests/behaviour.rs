@@ -438,3 +438,32 @@ fn no_growth_after_a_refusal() {
         assert!(seen > 1, "{m:?} {seen}");
     }
 }
+
+/// Jacobians whose rows cancel along +-1: far too large ones are noticed, right ones are kept.
+#[test]
+fn coupled_jacobians() {
+    for m in METHODS {
+        for n in [2, 3, 8, 40] {
+            for c in [-1e9, 1e6, -1e4] {
+                let wrong = solve(&mut FunJac(|_: f64, y: &[f64], o: &mut [f64]| o.iter_mut().zip(y).for_each(|(o, y)| *o = -y), |_: f64, _: &[f64], j: &mut [f64]| j.fill(c)), m, 0.0, 1.0, &vec![1.0; n], &tol(1e-3));
+                assert!(matches!(wrong, Err(Error::Jacobian { .. })), "{m:?} {n} {c:e}");
+                // y' = c (y1 + .. + yn) (1, .., 1) - y, stiff and right
+                let c = -c.abs();
+                let f = move |_: f64, y: &[f64], o: &mut [f64]| {
+                    let s: f64 = y.iter().sum();
+                    o.iter_mut().zip(y).for_each(|(o, y)| *o = c * s - y);
+                };
+                let j = move |_: f64, _: &[f64], j: &mut [f64]| {
+                    j.fill(c);
+                    j.iter_mut().step_by(n + 1).for_each(|j| *j -= 1.0);
+                };
+                let y0: Vec<f64> = (0..n).map(|i| (i as f64).cos()).collect();
+                let mean = y0.iter().sum::<f64>() / n as f64;
+                let s = solve(&mut FunJac(f, j), m, 0.0, 1.0, &y0, &tol(1e-5)).unwrap();
+                for (y, y0) in s.y_end.iter().zip(&y0) {
+                    assert!((y - (y0 - mean) * (-1f64).exp()).abs() < 1e-3, "{m:?} {n} {c:e} {y}");
+                }
+            }
+        }
+    }
+}

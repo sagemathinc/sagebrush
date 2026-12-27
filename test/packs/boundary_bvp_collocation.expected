@@ -40,6 +40,10 @@ nan_f 2 5 []
 nan_y 2 5 []
 singular 2 5 []
 empty_p 0 5 []
+modulus True True
+strided p True [2. 1.]
+strided True 0.56975
+strided, complex True [3.-1.j]
 ours
 complex 2+1j 0 True
 a missed NaN False 2

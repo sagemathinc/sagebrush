@@ -290,3 +290,104 @@ test("ode45's and ode23's solution structures: stats with tfinal, as MATLAB's", 
   assert.equal(r.status, 0, r.err);
   assert.equal(r.out, "nsteps,nfailed,nfevals,tfinal 2\nnsteps,nfailed,nfevals,tfinal 2\n");
 });
+
+const FAMILY = "{@ode45, @ode23, @ode113, @ode15s, @ode23s, @ode23tb}";
+
+test("AbsTol Inf, no tolerance: every solver of the family takes it", () => {
+  const r = run([
+    `for s = ${FAMILY}`,
+    "  [t, y] = s{1}(@(t, y) [1; 2], [0 1], [0; 0], odeset('AbsTol', [1e-6; Inf])); [u, z] = s{1}(@(t, y) [-y(1); y(1) - 2*y(2)], [0 1], [1; 0], odeset('AbsTol', Inf, 'RelTol', 1e-6));",
+    "  fprintf('%.6f ', t(end), y(end, :)); fprintf('%.2f ', u(end), z(end, :)); fprintf('\\n')",
+    "end",
+    "[t, y] = ode15i(@(t, y, p) p - [1; 2], [0 1], [0; 0], [1; 2], odeset('AbsTol', [1e-6; Inf])); fprintf('%.6f ', t(end), y(end, :))",
+    "s = dde23(@(t, y, z) [1; 2], 1, [0; 0], [0 1], ddeset('AbsTol', [1e-6; Inf])); fprintf('%.6f ', s.y(:, end))",
+    "s = bvp4c(@(x, y) [y(2); 0], @(a, b) [a(1); b(1) - 1], bvpinit([0 1], [0; 0]), bvpset('AbsTol', [1e-6; Inf])); fprintf('%.6f ', s.y(:, end))",
+    // (decic must not take any residual for 0 then)
+    "[y, p, r] = decic(@(t, y, p) p - [1; 2], 0, [0; 0], [1; 1], [0; 0], [0; 0], odeset('AbsTol', [1e-6; Inf])); fprintf('%.6f ', y, p, r)",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "1.000000 1.000000 2.000000 1.00 0.37 0.23 \n".repeat(6) + "1.000000 1.000000 2.000000 1.000000 2.000000 1.000000 1.000000 0.000000 0.000000 1.000000 2.000000 0.000000 ");
+});
+
+test("a wrong Jacobian whose rows cancel is noticed, a right one of the same shape kept", () => {
+  const r = run([
+    "warning('off', 'all')",
+    "for n = [2 7]",
+    "  lastwarn(''); [t, y] = ode23s(@(t, y) -y, [0 1], ones(n, 1), odeset('Jacobian', -1e9*ones(n))); fprintf('%.3f %d\\n', max(y(end, :)), isempty(lastwarn))",
+    "  lastwarn(''); [t, y] = ode23tb(@(t, y) -y, [0 1], ones(n, 1), odeset('Jacobian', -1e9*ones(n))); fprintf('%.3f %d\\n', max(y(end, :)), isempty(lastwarn))",
+    "  lastwarn(''); [t, y] = ode15i(@(t, y, p) p + y, [0 1], ones(n, 1), -ones(n, 1), odeset('Jacobian', {1e9*ones(n), eye(n)})); fprintf('%.3f %d\\n', max(y(end, :)), isempty(lastwarn))",
+    "  A = -1e4*ones(n) - eye(n); y0 = (1:n)' - (n + 1)/2;",
+    "  lastwarn(''); [t, y] = ode23s(@(t, y) A*y, [0 1], y0, odeset('Jacobian', A)); fprintf('%d %d\\n', norm(y(end, :)' - y0*exp(-1)) < 1e-2, isempty(lastwarn))",
+    "  lastwarn(''); [t, y] = ode23tb(@(t, y) A*y, [0 1], y0, odeset('Jacobian', A)); fprintf('%d %d\\n', norm(y(end, :)' - y0*exp(-1)) < 1e-2, isempty(lastwarn))",
+    "  lastwarn(''); [t, y] = ode15i(@(t, y, p) p - A*y, [0 1], y0, -y0, odeset('Jacobian', {-A, eye(n)})); fprintf('%d %d\\n', norm(y(end, :)' - y0*exp(-1)) < 1e-2, isempty(lastwarn))",
+    "end",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "0.368 0\n0.368 0\n0.368 0\n1 1\n1 1\n1 1\n".repeat(2));
+});
+
+test("a singular mass matrix without a column of zeros: a consistent start with the same M*y0", () => {
+  const r = run([
+    "f = @(t, y) [1; y(1) - y(2)];",
+    "for s = {@ode15s, @ode23s, @ode23tb}",
+    "  for M = {[1 1; 0 0], sparse([1 1; 0 0]), 1e-12*[1 1; 0 0]}",
+    "    [t, y] = s{1}(@(t, y) [M{1}(1); 1].*f(t, y), [0 1], [1; 3], odeset('Mass', M{1})); fprintf('%.4f ', y(1, :), y(end, :))",
+    "  end",
+    "  [t, y] = s{1}(f, [1 0], [1; 3], odeset('Mass', [1 1; 0 0], 'Jacobian', [0 0; 1 -1])); fprintf('%.4f ', y(1, :), y(end, :))",
+    // (the rows of M depend on each other)
+    "  [t, y] = s{1}(@(t, y) [1; 2 + y(1) - y(2); y(1) - y(2)], [0 1], [1; 3; 5], odeset('Mass', [1 1 0; 2 2 0; 0 0 1])); fprintf('%.4f ', y(1, :), y(end, :)); fprintf('\\n')",
+    "end",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  const row = "2.0000 2.0000 2.5000 2.5000 ".repeat(3) + "2.0000 2.0000 1.5000 1.5000 2.0000 2.0000 5.0000 2.5000 2.5000 5.0000 \n";
+  assert.equal(r.out, row.repeat(3));
+});
+
+test("a terminal event at the end of a step is the last row, with requested times too", () => {
+  const r = run([
+    `for s = ${FAMILY}`,
+    "  [t, y, te, ye] = s{1}(@(t, y) 1, [0 .9 1], 1, odeset('MaxStep', .0625, 'Events', @(t, y) deal(t - .125, 1, 0))); fprintf('%g ', t, y, te, ye); fprintf('\\n')",
+    "end",
+    "[t, y, te, ye] = ode15i(@(t, y, p) p - 1, [0 .9 1], 1, 1, odeset('MaxStep', .0625, 'Events', @(t, y, p) deal(t - .125, 1, 0))); fprintf('%g ', t, y, te, ye); fprintf('\\n')",
+    "[t, y, te] = ode113(@(t, y) 1, [0 .125 1], 1, odeset('MaxStep', .0625, 'Events', @(t, y) deal(t - .125, 1, 0))); fprintf('%g ', t, y, te)",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "0 0.125 1 1.125 0.125 1.125 \n".repeat(7) + "0 0.125 1 1.125 0.125 ");
+});
+
+test("deval at sol.x(end) of a solution in single, where that lies beyond the interval; farther points are refused", () => {
+  const r = run([
+    `for s = ${FAMILY}`,
+    "  for b = [.1 -.3 .7], q = s{1}(@(t, y) 1, [0 b], single(1)); fprintf('%.4f ', deval(q, q.x([1 end]))); end",
+    "  try, deval(q, .7001), catch, fprintf('refused\\n'), end",
+    "end",
+    "q = ode15i(@(t, y, p) p - 1, [0 .1], single(1), 1); fprintf('%.4f ', deval(q, q.x(end)))",
+    "q = dde23(@(t, y, z) 1, 1, single(1), [0 .1]); r = dde23(@(t, y, z) 1, 1, q, [q.x(end) .3]); fprintf('%.4f ', deval(q, q.x(end)), r.y(end))",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "1.0000 1.1000 1.0000 0.7000 1.0000 1.7000 refused\n".repeat(6) + "1.1000 1.1000 1.3000 ");
+});
+
+test("decic: a fixed value stays as it is whatever the class of the others, and resnrm is that of the values returned", () => {
+  const r = run([
+    "[y, p, r] = decic(@(t, y, p) p - 1, 0, 100000001, 1, single(0), 0); fprintf('%d %d %g %s %s\\n', y, p, r, class(y), class(p))",
+    "[y, p, r] = decic(@(t, y, p) p - 1, single(0), 100000001, 1, 0, 0); fprintf('%d %d %g %s %s\\n', y, p, r, class(y), class(p))",
+    "f = @(t, y, p) 1e9*(3*double(p) - 1); [y, p, r] = decic(f, 0, single(1), 1, single(0), 0); fprintf('%.8f %s %d\\n', r, class(p), r == norm(f(0, y, p)))",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "100000001 1 0 double single\n100000001 1 0 double double\n29.80232239 single 1\n");
+});
+
+test("expmv: only the product must fit into a double; A('real', []) of a function handle", () => {
+  const r = run([
+    "g = @(v) fprintf('%s\\n', sprintf('%.9g ', v));",
+    "g(expmv(720, 1e-100)); g(expmv([720 0; 0 0], [0; 1])); g(expmv(diag([720 -720 1]), [1e-100; 1; 0], [1 0]))",
+    "g(expmv([720 5; -5 720], [1e-100; 0])); z = expmv(720 - 5i, 1e-100); g([real(z) imag(z)]); g(expmv(diag([2000 1]), [-1; 1]))",
+    "g(expmv(@op, [1; 2]))",
+    "function r = op(flag, X)",
+    "  if strcmp(flag, 'real'), assert(isempty(X)); r = true; else, r = 0*X; end",
+    "end",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "4.92070093e+212 \n0 1 \n4.92070093e+212 2.0322308e-313 0 1e-100 1 0 \n1.39581678e+212 4.71857957e+212 \n1.39581678e+212 4.71857957e+212 \n-Inf 2.71828183 \n1 2 \n");
+});

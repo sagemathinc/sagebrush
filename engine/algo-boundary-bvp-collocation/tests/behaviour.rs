@@ -336,3 +336,16 @@ fn removal_saves_nodes_and_runs_repeat() {
     let u = solve(&mut mk(), &g, &o).unwrap();
     assert!(s.y().iter().zip(u.y()).all(|(a, b)| a.to_bits() == b.to_bits()) && s.counters == u.counters);
 }
+
+#[test]
+fn complex_boundary_residuals_by_their_modulus() {
+    // z' = 0, z(0) = 1.000008 + 1.000008i from 1 + i: each part misses by 8e-6, the modulus by 1.13e-5
+    let mut c: P = FnProblem::new(|_, _, _, _, f| { f.fill(0.0); Ok(()) }, |a, _, _, g| { g[0] = a[0] - 1.000008; g[1] = a[1] - 1.000008; Ok(()) });
+    let guess = Guess::constant(vec![0.0, 1.0], &[1.0, 1.0], vec![]).unwrap();
+    let o = |bc| Options { complex_pairs: true, bc_tol: Some(bc), ..Options::solve_bvp() };
+    let s = solve(&mut c, &guess, &o(1e-5)).unwrap();
+    assert!(s.converged() && (s.y()[0] - 1.000008).abs() < 1e-15 && s.max_bc < 1e-15, "{:e}", s.max_bc);
+    // where the guess is within the tolerance it stays, and the modulus is what is reported
+    let s = solve(&mut c, &guess, &o(1.2e-5)).unwrap();
+    assert!(s.converged() && s.y()[0] == 1.0 && (s.max_bc - 8e-6 * 2f64.sqrt()).abs() < 1e-15, "{:e}", s.max_bc);
+}

@@ -100,7 +100,8 @@ def solve(nargout, args):
     atol = np.array(_m._arr(o("AbsTol", 1e-6)), dtype=float).reshape(-1)
     if atol.size not in (1, n):
         raise _err("ode15i: AbsTol must be a scalar or have one value per solution component.")
-    atol = np.ascontiguousarray(np.broadcast_to(atol, n))
+    # (Inf, no tolerance at all, as a number larger than any error, which the kernel takes)
+    atol = np.ascontiguousarray(np.minimum(np.broadcast_to(atol, n), 1e200))
     t0, tf = float(tspan[0]), float(tspan[-1])
     least = number("MinStep", 0.0)
     longest = number("MaxStep", max(0.1 * abs(tf - t0), least))

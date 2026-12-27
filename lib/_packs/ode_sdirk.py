@@ -11,6 +11,7 @@ import _algos
 from _matlab import _err
 
 _NAN = float("nan")
+_EPS = np.finfo(float).eps
 _PAIRS = {"ode23tb": 0}
 
 
@@ -24,6 +25,55 @@ def interp(step, s):
         y = (y + p[k - 1][:, None]) * s
     # (at the step's end its value, not the polynomial's rounding of it)
     return np.where(s == 1, y1[:, None], y0[:, None] + y), yp / h
+
+
+def contradicts(fun, jac, M, t0, tf, y0, rtol, atol):
+    """whether jac(t0, y0) contradicts fun there.  With one far too large every step is short and passes its test, and the
+    small errors of thousands of them add up without a sign.  The test is ode23s's (engine/algo-ode-rosenbrock/SPEC.md, "The
+    test of the Jacobian"): J v against difference quotients along v, twice where a row's terms cancel along the first v"""
+    n, f0, J = y0.size, fun(t0, y0), jac(t0, y0)
+    if not (np.isfinite(f0).all() and np.isfinite(J).all()):
+        return False
+    atol, largest, span = np.minimum(atol, 1e200), np.max(np.abs(y0)), abs(tf - t0)
+    size = np.maximum(np.abs(y0), np.minimum(atol, largest))
+    if M is None:
+        size = np.maximum(size, np.minimum(1e-6 * span * np.abs(f0), largest or 1.0))
+    size = np.maximum(np.where(size > 0, size, np.minimum(atol, 1.0)), 1e-290)
+    # (a rate that moves y by less than its tolerance over the whole interval is of no account)
+    small = (atol + rtol * np.abs(y0)) / span
+    small = small if M is None else np.abs(M) @ small
+
+    def trial(y):
+        # (away from the solution, where fun may have no value)
+        try:
+            f = fun(t0, y)
+        except MemoryError:
+            raise
+        except Exception:
+            return None
+        return f if np.isfinite(f).all() else None
+
+    def against(v, rows):
+        given, noise = J @ v, small + 1e-6 * (np.abs(J) @ np.abs(v))
+        for part in (1e-5, 1e-7, 1e-3):
+            ahead, back = trial(y0 + part * v), trial(y0 - part * v)
+            found = [(ahead - f0) / part] if ahead is not None else []
+            if back is not None:
+                found.append((f0 - back) / part)
+            if not found:
+                return False
+            for d in (*found, sum(found) / len(found)):
+                rows = rows & (np.abs(d - given) > 0.1 * np.maximum(np.abs(given), np.abs(d)) + noise + 1e3 * _EPS * np.abs(f0) / part)
+            if not rows.any():
+                return False
+        return True
+
+    golden = 0.6180339887498949 * np.arange(n)
+    v = np.where(golden * 7 % 1 < 0.5, size, -size)
+    if against(v, np.ones(n, bool)):
+        return True
+    cancel = np.abs(J @ v) < 0.1 * (np.abs(J) @ np.abs(v))
+    return bool(cancel.any()) and against(v * (1 - golden % 1 / 2), cancel)
 
 
 class Solver:

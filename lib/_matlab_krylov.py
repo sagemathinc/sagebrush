@@ -1224,7 +1224,7 @@ def _expmv_matrix(A, n):
     """A's rows, columns and values, and its class; a function handle's matrix from its products with the unit vectors,
     some columns at a time"""
     if _m._iscallable(A):
-        real = _vec(_m._call(A, [_m.Char("real"), _m._unmat(np.zeros((n, 1)))]))
+        real = _vec(_m._call(A, [_m.Char("real"), _m._unmat(np.zeros((0, 0)))]))
         rows, cols, vals, step = [], [], [], max(1, min(n, (1 << 22) // n))
         for a in range(0, n, step):
             I = np.zeros((n, min(n, a + step) - a))
@@ -1250,6 +1250,27 @@ def _expmv_matrix(A, n):
     M = _m._mat(A)
     r, c = np.nonzero(M)
     return r, c, M[r, c], _m.class_(A)
+
+
+def _exponential_times(M, b):
+    """expm(M)*b.  Where that isn't finite, by a way on which only the product must fit into a double, not expm(M)"""
+    def expm(M):
+        return _m._mat(_m._B["expm"].call(1, [_m._unmat(M)]))
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        y = expm(M) @ b
+    if np.isfinite(y).all():
+        return y
+    from scipy.sparse.linalg._solve import _exponential_times as careful
+    if not (np.iscomplexobj(M) or np.iscomplexobj(b)):
+        return careful(M, b, y, expm)
+    # [[re, -im], [im, re]] acts on (re, im) as the complex matrix does
+    n = b.size
+    pair = careful(np.block([[M.real, -M.imag], [M.imag, M.real]]), np.concatenate((b.real, b.imag)),
+                   np.concatenate((y.real, y.imag)), expm)
+    y = np.empty(n, np.complex128)
+    y.real, y.imag = pair[:n], pair[n:]
+    return y
 
 
 @_bi("expmv")
@@ -1287,6 +1308,6 @@ def expmv_(nargout, *args):
         _admit_work(48 * wide * n * n, "expm(t*A)")
         M = np.zeros((n, n), dtype=v.dtype)
         M[r, c] = v
-        cols = [_m._mat(_m._B["expm"].call(1, [_m._unmat(x * M)])) @ b for x in t.tolist()]
+        cols = [_exponential_times(x * M, b) for x in t.tolist()]
         F = np.stack(cols, axis=1)
     return _m._finish(np.ascontiguousarray(F.T), cls)

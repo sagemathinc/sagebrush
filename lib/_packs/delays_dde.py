@@ -167,10 +167,13 @@ def dde23(nargout, args):
         prior = data.a[0].get("_steps") if type(data) is _m.Struct else None
         if not isinstance(prior, Solution):
             raise err("dde23: a history given as a solution must come from dde23 in Sagebrush.")
+        single = single or _m.class_(args[2].a[0]["x"]) == "single"
+        if single:
+            # (sol.x(end) in single can lie beyond the solution's end)
+            t0 = float(_o._within(np.array([t0]), prior.start, prior.end)[0])
         if not prior.start <= t0 <= prior.end:
             raise err("dde23: tspan must start in the interval of the solution given as the history.")
         shown, history, n = shown.a[0]["history"], prior.history, prior.n
-        single = single or _m.class_(args[2].a[0]["x"]) == "single"
     elif _m._iscallable(shown):
         fn, n = shown, None
 
@@ -207,8 +210,10 @@ def dde23(nargout, args):
     two = given.get("NormControl") is not None and _m._text(given["NormControl"]).lower() == "on"
     if atol.size not in (1, 1 if two else n):
         raise err("dde23: AbsTol must be a scalar%s." % (" with NormControl" if two else " or have one value per solution component"))
-    if not (np.all(np.isfinite(atol)) and np.isfinite(rtol)):
-        raise err("dde23: the tolerances must be finite.")
+    if np.any(np.isnan(atol)) or not np.isfinite(rtol):
+        raise err("dde23: RelTol must be finite, and AbsTol must not be NaN.")
+    # (Inf, no tolerance at all, as a number larger than any error, which the kernel takes)
+    atol = np.minimum(atol, 1e200)
     jumps = vector(given.get("Jumps", np.zeros(0)), "Jumps must be a vector of times")
     if not np.all(np.isfinite(jumps)):
         raise err("dde23: Jumps must be finite.")

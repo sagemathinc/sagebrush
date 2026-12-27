@@ -2274,6 +2274,9 @@ def solve_bvp(fun, bc, x, y, p=None, S=None, fun_jac=None, bc_jac=None, tol=1e-3
 
     It succeeds when every residual, relative to 1 + abs(fun), and every boundary residual is within its tolerance.  That
     doesn't prove that the problem has a solution: distrust one that is very large, or changes much with a smaller tol.
+    A linear problem at an eigenvalue, such as y'' = -pi**2 y, y(0) = 0, y(1) = 1, has none, but on a mesh its equations are
+    only badly conditioned, no more than those of solvable problems near it: the result is then large and can be a success,
+    as in SciPy.
     The digits below tol, and now and then the mesh, differ from SciPy's: a success also asks for a converged Newton
     iteration, and a NaN in a residual is never within the tolerance."""
     from _packs.boundary_bvp_collocation import solve_bvp as solve

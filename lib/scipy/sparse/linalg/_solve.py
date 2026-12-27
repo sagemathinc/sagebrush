@@ -238,18 +238,85 @@ def minres(A, b, x0=None, *, rtol=1e-5, shift=0., maxiter=None, M=None, callback
     return x, maxiter
 
 
+def _times_power(m, e):
+    """m 2^e, e whole and within +-1100 (in two factors: a power of 2 alone can be too large for a float)"""
+    half = np.floor(e / 2)
+    return m * 2.0 ** half * 2.0 ** (e - half)
+
+
+def _parts(x):
+    """(m, e) with x = m 2^e exactly, 1 <= |m| < 2 or a little beside it, both float64; e is -inf for a 0"""
+    none = x == 0
+    e = np.floor(np.log2(np.abs(np.where(none, 1.0, x))))
+    return _times_power(x, -e), np.where(none, -np.inf, e)
+
+
+def _exponential_times(a, b, y, expm):
+    """e^a b for a finite real a, where the plain product y = expm(a) @ b isn't finite though e^a b may be: e^a can be too
+    large for a float where b is small or doesn't reach the large entries.  An entry that is itself too large is an infinity
+    of its sign.  y if that can't be computed (e^(a/64) is too large too)."""
+    if np.isfinite(y).all() or not (np.isfinite(a).all() and np.isfinite(b).all()):
+        return y
+    n, wide = a.shape[0], b.reshape(b.shape[0], -1)
+    # what b's entries don't reach through a stays 0, however large e^a is there
+    reached = (wide != 0).any(axis=1)
+    new = reached
+    while new.any():
+        new = (a[:, new] != 0).any(axis=1) & ~reached
+        reached = reached | new
+    at = np.nonzero(reached)[0]
+    if not at.size:
+        return np.zeros_like(y)
+    a, (m, e) = a[np.ix_(at, at)].astype(np.float64), _parts(wide[at].astype(np.float64))
+    # e^(a/s), s times, each number m 2^e with an e of its own
+    for s in (1, 2, 4, 8, 16, 32, 64):
+        with np.errstate(all="ignore"):
+            power = expm(a / s)
+        if np.isfinite(power).all():
+            break
+    else:
+        return y
+    pm, pe = _parts(power)
+    for _ in range(s):
+        columns = []
+        for j in range(m.shape[1]):
+            f = pe + e[:, j]
+            top = f.max(axis=1)
+            top[top == -np.inf] = 0
+            # (what is 2^-1000 of the largest term is nothing)
+            total, more = _parts((pm * m[:, j] * 2.0 ** np.maximum(f - top[:, None], -1000)).sum(axis=1))
+            columns.append((total, top + more))
+        m, e = (np.stack(c, axis=1) for c in zip(*columns))
+    out = np.zeros((n, m.shape[1]))
+    with np.errstate(over="ignore", under="ignore"):
+        out[at] = _times_power(m, np.clip(e, -1100, 1100))
+    return out.reshape(y.shape)
+
+
+def _expm_times(a, b):
+    with np.errstate(over="ignore", invalid="ignore"):
+        y = linalg.expm(a) @ b
+        return y if np.isfinite(y).all() else _exponential_times(a, b, y, linalg.expm).astype(y.dtype, copy=False)
+
+
 def _action(a, b, exponential=False):
     # (linalg._solve and not solve: SciPy's sparse functions don't warn of a condition number)
     # Real block representation of a complex-linear map. Both inversion
     # and the exponential commute with this embedding.
     if not (np.iscomplexobj(a) or np.iscomplexobj(b)):
-        return linalg.expm(a) @ b if exponential else linalg._solve(a, b)
+        return _expm_times(a, b) if exponential else linalg._solve(a, b)
     n = a.shape[0]
     _admit_work(16 * (16 * n * n + 4 * b.size), "complex linear system")
     block = np.vstack((np.hstack((a.real, -a.imag)), np.hstack((a.imag, a.real))))
     rhs = np.concatenate((b.real, b.imag))
-    y = linalg.expm(block) @ rhs if exponential else linalg._solve(block, rhs)
-    return y[:n] + 1j * y[n:]
+    if not exponential:
+        y = linalg._solve(block, rhs)
+        return y[:n] + 1j * y[n:]
+    y = _expm_times(block, rhs)
+    # (part by part: 1j times an infinity has a NaN)
+    out = np.empty(y[:n].shape, np.result_type(y.dtype, np.complex64))
+    out.real, out.imag = y[:n], y[n:]
+    return out
 
 
 def inv(A):
@@ -299,8 +366,8 @@ def norm(x, ord=None, axis=None):
     return np.linalg.norm(a, ord=ord, axis=axis)
 
 
-def _krylov(A, B, times):
-    """e^(tA) B at the times by the kernel (lib/_packs/dynamics_exponential.py), or None: for the matrix exponential."""
+def _krylov(A, B, times, dtype):
+    """e^(tA) B at the times, of this type, by the kernel (lib/_packs/dynamics_exponential.py), or None: for the matrix exponential."""
     n = A.shape[0]
     if np.iscomplexobj(times) or n * (2 if "c" in (A.dtype.kind, B.dtype.kind) else 1) < 200:
         return None  # (the kernel would take longer to load than it saves)
@@ -314,8 +381,7 @@ def _krylov(A, B, times):
         return None
     if out is None:
         return None
-    dtype = np.result_type(A.dtype, B.dtype)
-    return out.reshape(len(times), *B.shape).astype(dtype if dtype.kind in "fc" else float, copy=False)
+    return out.reshape(len(times), *B.shape).astype(dtype, copy=False)
 
 
 def expm_multiply(A, B, start=None, stop=None, num=None, endpoint=None, traceA=None):
@@ -348,11 +414,17 @@ def expm_multiply(A, B, start=None, stop=None, num=None, endpoint=None, traceA=N
         if num < 2:
             raise ValueError("at least two time points are required")
         times = np.linspace(start, stop, num, endpoint=True if endpoint is None else endpoint)
-    result = _krylov(A, B, times) if sparse or type(A) is np.ndarray else None
+    # (one time: the type of A and B; an interval: at least float64)
+    dtype = np.result_type(A.dtype if once and A.dtype.kind in "fc" else np.result_type(A.dtype, float), B.dtype)
+    result = _krylov(A, B, times, dtype) if sparse or type(A) is np.ndarray else None
     if result is None:
         if not once:
             _admit_work(32 * num * B.size, "matrix exponential products")
         a = _dense(A)
+        if not once or a.dtype.kind not in "fc":
+            a = a.astype(np.result_type(a.dtype, float))
+        if not once:
+            B = B.astype(np.result_type(B.dtype, float))
         result = [_action(a if once else t * a, B, True) for t in times]
     if not once:
         return np.stack(result) if type(result) is list else result

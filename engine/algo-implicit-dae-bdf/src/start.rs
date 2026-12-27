@@ -55,7 +55,13 @@ pub(crate) fn check<E>(s: &mut Stepper<E>, h: f64, index_test: bool) -> Result<S
     let sh = s.shape;
     let mut ratio = 0.0f64;
     for i in 0..n {
-        let scale: f64 = sh.cols(i).map(|j| fy[sh.at(i, j)].abs() * (s.rtol[j] * y[j].abs() + s.atol[j]) + fp[sh.at(i, j)].abs() * (s.rtol[j] * yp[j].abs() + s.atol[j])).sum();
+        let scale: f64 = sh
+            .cols(i)
+            .map(|j| {
+                let a = s.telling(&y, j);
+                fy[sh.at(i, j)].abs() * (s.rtol[j] * y[j].abs() + a) + fp[sh.at(i, j)].abs() * (s.rtol[j] * yp[j].abs() + a)
+            })
+            .sum();
         if r[i] != 0.0 {
             ratio = ratio.max(r[i].abs() / scale);
         }
@@ -194,7 +200,7 @@ fn small<E>(s: &mut Stepper<E>, t: f64, y: &[f64], yp: &[f64], m: &mut [f64]) ->
         // the columns of this group with a small y_j, and their steps
         let cols: Vec<(usize, f64)> = (g..n)
             .step_by(group)
-            .map(|j| (j, STEP * y[j].abs().max(s.rtol[j] * y[j].abs() + s.atol[j])))
+            .map(|j| (j, STEP * y[j].abs().max(s.rtol[j] * y[j].abs() + s.telling(y, j))))
             .filter(|&(_, h)| h > 0.0 && h < 0.5 * STEP)
             .collect();
         if cols.is_empty() {

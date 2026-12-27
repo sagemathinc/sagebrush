@@ -62,7 +62,7 @@ def _check(name, v, who="bvpset"):
             raise _err("%s: RelTol must be a positive scalar." % who)
     elif name == "AbsTol":
         a = _vector(v) if _is_real(v) else np.zeros(1)
-        if not np.all((a > 0) & (a < np.inf)):
+        if not np.all(a > 0):
             raise _err("%s: AbsTol must be a positive scalar or vector." % who)
     elif name == "Nmax":
         if not _is_real(v) or _m._numel(v) != 1 or not _m._scalar(v) >= 1 or _m._scalar(v) != _math.floor(_m._scalar(v)):
@@ -376,7 +376,8 @@ def bvp4c_(nargout, *args):
     rtol = _option(opts, "RelTol")
     rtol = 1e-3 if rtol is None else _m._scalar(rtol)
     atol = _option(opts, "AbsTol")
-    atol = np.array([1e-6]) if atol is None else _vector(atol)
+    # (Inf, no tolerance at all, as a number larger than any error, which the kernel takes)
+    atol = np.array([1e-6]) if atol is None else np.minimum(_vector(atol), 1e200)
     if atol.size not in (1, n):
         raise _err("bvp4c: AbsTol must be a scalar or have one value per solution component.")
     most = _option(opts, "Nmax")

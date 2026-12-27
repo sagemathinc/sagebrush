@@ -71,7 +71,7 @@ check/ also evaluates the residual at the middle of each interval, with s' at th
 - `Guess`: `new` (values), `constant`, `from_fn` (called with the region number, from 0), `resample` (linear interpolation), `extend` (bvpinit(sol,[a b]), bvpxtend).
 - `Options`: `rtol` (default 1e-3; raised to 100 eps if smaller, reported in `rtol_used`), `atol` (1 or n values, all > 0, default 1e-6), `bc_tol` (default rtol), `max_nodes` (bvp4c floor(1000/n), solve_bvp 1000), `max_meshes` (100), `singular_term`, `remove_nodes`, `typical_y`, `typical_p`, `complex_pairs`.
 - Missing Jacobians: forward differences with step sqrt(eps) max(|v|, typical v), backward if the forward point gives a non-finite value. Typical values default to 1.
-- `complex_pairs`: components 2j, 2j+1 are the real and imaginary part of one complex component; weights use its modulus, as SciPy does.
+- `complex_pairs`: components 2j, 2j+1 are the real and imaginary part of one complex component; weights use its modulus, as SciPy does, and so does the test of the boundary residuals 2j, 2j+1 against `bc_tol` (`max_bc`).
 
 ## Mesh
 Intervals with R > rtol get 1 new node, with R >= 100 rtol 2 (as SciPy documents it for `solve_bvp`).

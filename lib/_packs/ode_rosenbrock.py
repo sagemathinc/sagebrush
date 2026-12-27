@@ -50,6 +50,8 @@ def run(fun, jac, each, t0, tf, y0, rtol, atol, mass, maxstep, most, doubt):
         lost[0] = None
         return stop if each(t, y, t1, y1, (t, t1 - t, y, y1, k1, k1 + more)) else go_on
 
+    # (no tolerance at all: larger than any error.  The kernel takes finite ones)
+    atol = np.minimum(atol, 1e200)
     check = True
     while True:
         # arrays, numbers, functions and results: ODE23S in engine/algos-ode/src/rosenbrock.rs

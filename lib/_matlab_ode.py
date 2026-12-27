@@ -746,6 +746,9 @@ def ode113_(nargout, *args):
     """ode113 as its documentation page describes it: as ode45 (the same interface and options, Refine 1 by default),
     with the Adams-Bashforth-Moulton PECE formulas of variable order (1 to 13) and step of Shampine and Gordon.  For
     nonstiff problems with tight tolerances or a function that takes long: it calls the function twice a step at most.
+    A component that starts far below AbsTol and
+    grows can end wrong in size, time or sign, without a warning: lower AbsTol for such a component, below the smallest amount
+    that matters.
     Mass, NonNegative, MinStep and the DAE options are refused"""
     from _packs import ode_adams_pece as _side
     return _side.solve(nargout, list(args))
@@ -774,9 +777,11 @@ def deval_(nargout, *args):
         return _components(*_matlab_bvp.values(sol, np.array(_m._arr(x), dtype=float).reshape(-1)), idx, nargout)
     data = dd.get("idata")
     sd = data.a[0].get("_steps") if type(data) is _m.Struct else None
+    # (sol.x in single: its ends are the interval's, rounded, and can lie beyond it)
+    single = "x" in dd and _m.class_(dd["x"]) == "single"
     if hasattr(sd, "at"):
         # (a solution of dde23, lib/_packs/delays_dde.py)
-        return _deval_dde(nargout, sd, x, idx)
+        return _deval_dde(nargout, sd, x, idx, single)
     if not isinstance(sd, _StepData):
         raise _err("deval: the solution structure must come from ode45, ode23, ode113, ode15s, ode23s, ode23tb, ode15i, bvp4c or dde23 in Sagebrush.")
     xs = np.array(_m._arr(x), dtype=float).reshape(-1)
@@ -788,6 +793,8 @@ def deval_(nargout, *args):
     # it ends where a terminal event ended it, inside its last step)
     lo = min(steps[0][0], sd.end)
     hi = max(steps[0][0], sd.end)
+    if single:
+        xs = _within(xs, lo, hi)
     Y = np.zeros((n, xs.size))
     YP = np.zeros((n, xs.size))
     ends = np.array([st[0] + st[1] for st in steps])
@@ -804,6 +811,12 @@ def deval_(nargout, *args):
         yv, ypv = _interp(sd.solver, st, [s])
         Y[:, j], YP[:, j] = yv[:, 0], ypv[:, 0]
     return _components(Y, YP, idx, nargout)
+
+
+def _within(xs, lo, hi):
+    """points between lo and hi rounded to single, those beyond lo and hi moved there"""
+    a, b = float(np.float32(lo)), float(np.float32(hi))
+    return np.where((xs < lo) & (xs >= a), lo, np.where((xs > hi) & (xs <= b), hi, xs))
 
 
 def _components(Y, YP, idx, nargout):
@@ -823,11 +836,13 @@ def _deval_out(nargout, Y, YP, idx):
     return out[0] if nargout <= 1 else out[:nargout]
 
 
-def _deval_dde(nargout, sol, x, idx):
+def _deval_dde(nargout, sol, x, idx, single=False):
     if not _real_vector(x):
         raise _err("deval: the points must be real numbers.")
     xs = np.array(_m._arr(x), dtype=float).reshape(-1)
     lo, hi = sol.start, sol.end
+    if single:
+        xs = _within(xs, lo, hi)
     # (a few spacings of the numbers there beyond an end are the end, rounded)
     slack = 4 * np.spacing(max(abs(lo), abs(hi)))
     if not np.all((xs >= lo - slack) & (xs <= hi + slack)):

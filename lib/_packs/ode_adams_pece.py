@@ -172,15 +172,16 @@ def solve(nargout, args):
         before = after
         return end
 
-    def chunk(step, s_end, t_end, y_end, tn):
-        """the output of a step: times, and y in columns"""
+    def chunk(step, ended, t_end, y_end):
+        """the output of a step: times, and y in columns.  ended: a terminal event ends the solution there, which is a row
+        of its own if tspan doesn't have that time"""
         nonlocal k_out
         t, h = step[:2]
         if times:
             k = int(np.searchsorted(along, direction * t_end, side="right"))
             ts, k_out = tspan[k_out:k], k
             inside = ts[:-1] if ts.size and ts[-1] == t_end else ts
-            last = inside.size < ts.size or s_end < 1 or t_end != tn
+            last = inside.size < ts.size or ended
         else:
             inside = t + np.arange(1, refine) / refine * h
             # (a step of a few spacings of t has no room for all)
@@ -208,12 +209,12 @@ def solve(nargout, args):
         c = X[0, 2 + n:].reshape((n, -1))
         step = (t, tn - t, c[:, 0] if c.size else None, c)
         end = located(step, tn, y) if events is not None else None
-        s_end, reached, y_end = end or (1.0, tn, y)
+        _, reached, y_end = end or (1.0, tn, y)
         if structure:
             steps.append(step)
             ends_t.append(reached)
             ends_y.append(y_end)
-        new = chunk(step, s_end, reached, y_end, tn) if not structure or outfn is not None else None
+        new = chunk(step, end is not None, reached, y_end) if not structure or outfn is not None else None
         halt = end is not None
         if new is not None:
             if not structure:

@@ -587,3 +587,39 @@ fn the_refusal_names_the_remedies() {
     let s = e.to_string();
     assert!(["exact Jacobian", "index_test", "wrong values"].iter().all(|w| s.contains(w)), "{s}");
 }
+
+/// Coupled Jacobians, whose rows can cancel along +-1; and an unknown without a tolerance (1e200 for "infinite").
+#[test]
+fn coupled_jacobians_and_no_tolerance() {
+    for n in [2usize, 3, 8, 40, 200] {
+        for c in [1e9, -1e6, 1e3] {
+            let f = |_: f64, y: &[f64], p: &[f64], r: &mut [f64]| -> R { (0..y.len()).for_each(|i| r[i] = p[i] + y[i]); Ok(()) };
+            let j = Jacobian::Parts(Box::new(move |_: f64, _: &[f64], _: &[f64], a: &mut [f64], b: &mut [f64]| -> Result<Filled, Infallible> {
+                a.fill(c);
+                b.iter_mut().step_by(n + 1).for_each(|b| *b = 1.0);
+                Ok(Filled::Both)
+            }));
+            let s = solve(f, j, None, &vec![1.0; n], &vec![-1.0; n], &steps(0.0, 1.0), &tight(1e-6, 1e-6)).unwrap();
+            assert_eq!(s.stats.jac_rejected, 1, "{n} {c:e}");
+            s.y.last().unwrap().iter().for_each(|y| near(*y, (-1f64).exp(), 1e-5));
+            // the same shape, right
+            let c = c.abs();
+            let f = move |_: f64, y: &[f64], p: &[f64], r: &mut [f64]| -> R { let s: f64 = y.iter().sum(); (0..y.len()).for_each(|i| r[i] = p[i] + y[i] + c * s); Ok(()) };
+            let j = Jacobian::Parts(Box::new(move |_: f64, _: &[f64], _: &[f64], a: &mut [f64], b: &mut [f64]| -> Result<Filled, Infallible> {
+                a.fill(c);
+                a.iter_mut().step_by(n + 1).for_each(|a| *a += 1.0);
+                b.iter_mut().step_by(n + 1).for_each(|b| *b = 1.0);
+                Ok(Filled::Both)
+            }));
+            let s = solve(f, j, None, &vec![0.0; n], &vec![0.0; n], &steps(0.0, 1.0), &tight(1e-6, 1e-6)).unwrap();
+            assert_eq!(s.stats.jac_rejected, 0, "{n} {c:e}");
+        }
+    }
+    // y1' = -y1^2, y2' = y1, no tolerance for y2; a start that isn't consistent is still seen
+    let f = |_: f64, y: &[f64], p: &[f64], r: &mut [f64]| -> R { r[0] = p[0] + y[0] * y[0]; r[1] = p[1] - y[0] + 0.0 * y[1] * y[1]; Ok(()) };
+    let o = Options { atol: Tol::Vector(vec![1e-6, 1e200]), ..Options::default() };
+    let s = solve(f, Jacobian::Differences, None, &[1.0, 0.0], &[-1.0, 1.0], &steps(0.0, 1.0), &o).unwrap();
+    near(s.y.last().unwrap()[0], 0.5, 1e-3);
+    near(s.y.last().unwrap()[1], 2f64.ln(), 1e-2);
+    assert!(matches!(solve(f, Jacobian::Differences, None, &[1.0, 0.0], &[-1.0, 7.0], &steps(0.0, 1.0), &o), Err(Error::Inconsistent(_))));
+}

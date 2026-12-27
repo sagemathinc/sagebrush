@@ -169,10 +169,10 @@
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "lib/_matlab_ode_stiff.py :: ode15s_ :: (a constant matrix), MaxOrder and BDF.\"\"\" #0": {
+ "lib/_matlab_ode_stiff.py :: ode15s_ :: (a constant matrix), MaxOrder and BDF. A component that starts far below AbsTol and #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
  "lib/_matlab_ode_stiff.py :: ode15s_ :: InitialStep, MaxStep, Refine (1 by default), Stats, Events, Jacobian (a matrix or a function of t and y), Mass #0": {
   "class": "none",
@@ -189,7 +189,7 @@
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "lib/_matlab_ode_stiff.py :: ode23tb_ :: interpolation), for crude tolerances. Options as ode15s's but MaxOrder and BDF.  With a singular Mass matrix y0 #0": {
+ "lib/_matlab_ode_stiff.py :: ode23tb_ :: interpolation), for crude tolerances. Options as ode15s's but MaxOrder and BDF.  A Jacobian that contradicts the function #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"

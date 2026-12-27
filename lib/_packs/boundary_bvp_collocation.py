@@ -33,7 +33,8 @@ def run(x, y, p, functions, *, regions=1, rtol, bc_tol, atol=1.0, max_nodes, one
 
     calls = [flat(f or functions[0]) for f in functions]
     atol = np.ascontiguousarray(np.atleast_1d(np.asarray(atol, float)))
-    x, y = np.ascontiguousarray(x), np.ascontiguousarray(y)
+    x, y, p = np.ascontiguousarray(x), np.ascontiguousarray(y), np.ascontiguousarray(p)
+    S = None if S is None else np.ascontiguousarray(S)
     while True:
         got = _algos.call("boundary", "bvp-collocation", (x, y, p if p.size else None, S, kept, atol),
                           (n, regions, one_plus, mean, rtol, bc_tol, max_nodes, remove, complex_pairs, meshes, failed,
@@ -220,14 +221,14 @@ def solve_bvp(fun, bc, x, y, p, S, fun_jac, bc_jac, tol, max_nodes, verbose, bc_
                                           boundary_jac if bc_jac is not None else None),
                 # (a tolerance of 0 is met by 0 alone)
                 rtol=min(float(tol), 1e300), bc_tol=min(max(float(bc_tol), 5e-324), 1e300), max_nodes=float(max_nodes),
-                one_plus=True, mean=True, S=None if S is None else np.ascontiguousarray(derivatives(S.T)),
+                one_plus=True, mean=True, S=None if S is None else derivatives(S.T),
                 complex_pairs=is_complex, each=each if verbose == 2 else None)
     if r is None:
         # nothing can be solved from values like these: they come back as they are, as SciPy's do
         r = Run()
         given = np.concatenate((np.zeros(1), parts(p), x, np.ascontiguousarray(parts(y.T)).ravel()))
         r.x, r.y, r.yp, r.p, r.meshes, r.status = x, parts(y.T), rhs(given), parts(p), 1, NOT_FINITE
-        r.max_bc = np.max(np.abs(boundary(np.concatenate((parts(p), parts(y[:, 0]), parts(y[:, -1]))))))
+        r.max_bc = np.max(np.abs(whole(boundary(np.concatenate((parts(p), parts(y[:, 0]), parts(y[:, -1])))))))
         r.res = np.full(m - 1, np.nan)
 
     y, yp, iteration = whole(r.y).T, whole(r.yp).T, r.meshes

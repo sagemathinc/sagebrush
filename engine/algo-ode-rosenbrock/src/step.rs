@@ -8,6 +8,8 @@ use crate::{Error, Method, Plan, Stats, Step, System, Tableau, Weight};
 const ARNOLDI: usize = 12;
 /// Increments tried along a slow mode.
 const PARTS: usize = 9;
+/// (sqrt(5) - 1)/2: the fractional parts of its multiples are far apart
+const GOLDEN: f64 = 0.618_033_988_749_894_9;
 
 pub(crate) enum Attempt {
     /// the weighted error estimate
@@ -241,13 +243,41 @@ impl<'a, S: System> Stepper<'a, S> {
     fn contradiction(&mut self) -> Result<Option<(usize, f64, f64)>, S::Error> {
         let n = self.y.len();
         let mut rng = 0x9E37_79B9_7F4A_7C15u64;
-        let v: Vec<f64> = self
+        let mut v: Vec<f64> = self
             .scales()
             .into_iter()
             .map(|s| {
                 if eig::next(&mut rng) >> 63 == 0 { s } else { -s }
             })
             .collect();
+        let found = self.against(&v, (0..n).collect())?;
+        if found.is_some() || !self.exact {
+            return Ok(found);
+        }
+        // Rows of a given f_y whose terms cancel along v, as equal ones do, say nothing there: once more along lengths that
+        // are all different. (Differences agree with the function where the lengths are their own.)
+        let open: Vec<usize> = (0..n)
+            .filter(|&i| {
+                let (sum, size) = self.product(i, &v);
+                sum.abs() < 0.1 * size
+            })
+            .collect();
+        if open.is_empty() {
+            return Ok(None);
+        }
+        v.iter_mut().enumerate().for_each(|(j, v)| *v *= 1.0 - 0.5 * (j as f64 * GOLDEN).fract());
+        self.against(&v, open)
+    }
+
+    /// row i of f_y times v, and the sum of the terms' moduli
+    fn product(&self, i: usize, v: &[f64]) -> (f64, f64) {
+        let n = v.len();
+        self.jac[i * n..(i + 1) * n].iter().zip(v).fold((0.0, 0.0), |(s, m), (r, v)| (s + r * v, m + (r * v).abs()))
+    }
+
+    /// the first of the rows `open` in which f_y v and the difference quotients of f along v contradict each other
+    fn against(&mut self, v: &[f64], mut open: Vec<usize>) -> Result<Option<(usize, f64, f64)>, S::Error> {
+        let n = v.len();
         // a rate of f_i that moves y by less than its tolerance over the whole interval is of no account
         let span = (self.p.tf - self.t).abs();
         let w: Vec<f64> = (0..n).map(|j| (self.p.atol[j] + self.p.rtol * self.y[j].abs()) / span).collect();
@@ -255,7 +285,6 @@ impl<'a, S: System> Stepper<'a, S> {
             None => w,
             Some(m) => m.chunks_exact(n).map(|r| r.iter().zip(&w).map(|(m, w)| (m * w).abs()).sum()).collect(),
         };
-        let mut open: Vec<usize> = (0..n).collect();
         let mut found = None;
         let (mut x, mut a, mut b) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
         for part in [1e-5, 1e-7, 1e-3] {
@@ -272,8 +301,7 @@ impl<'a, S: System> Stepper<'a, S> {
             }
             found = None;
             open.retain(|&i| {
-                let r = &self.jac[i * n..(i + 1) * n];
-                let (given, size) = r.iter().zip(&v).fold((0.0, 0.0f64), |(s, m), (r, v)| (s + r * v, m + (r * v).abs()));
+                let (given, size) = self.product(i, v);
                 let f = self.f0[i];
                 let one = ahead.then(|| (a[i] - f) / part);
                 let two = back.then(|| (f - b[i]) / part);

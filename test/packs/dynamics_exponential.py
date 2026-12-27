@@ -69,6 +69,18 @@ show("tiny", expm_multiply(random(200, 5, 3), b[:200] * 1e-200))
 show("times", expm_multiply(A, b[:400], start=0, stop=2, num=5))
 show("times below 0", expm_multiply(A, b[:400], start=-1, stop=1, num=4, endpoint=False))
 show("times, columns", expm_multiply(lap(700), b[:1400].reshape(700, 2), start=0.5, stop=3, num=3))
+# the type: an interval's is at least float64, and e^90 doesn't fit into a float32
+for n in (3, 200):
+    for wrap in (np.asarray, sp.csr_array):
+        single, one = wrap(90 * np.eye(n, dtype=np.float32)), np.ones(n, np.float32)
+        r = expm_multiply(single, one, start=0, stop=1, num=3)
+        print(r.dtype, "%.9e" % r[-1, -1], expm_multiply(single / 9, one).dtype, expm_multiply(wrap(np.eye(n, dtype=np.int8)), one).dtype,
+              expm_multiply(single / 9, one * 1j).dtype, expm_multiply(single / 9, one * 1j, start=0, stop=1, num=2).dtype)
+# e^A doesn't fit into a float, the product does (exactly e^720 1e-100 and so on; SciPy's shift by the mean of the diagonal overflows)
+print("[0. 1.] 4.920700930e+212 -4.128820054e+212 4.140627058e+212" if side is None else
+      " ".join([str(expm_multiply(np.diag([720.0, 0.0]), np.array([0.0, 1.0]))), "%.9e" % expm_multiply(720 * np.eye(2), np.array([1e-100, 0.0]))[0],
+                "%.9e" % expm_multiply(sp.csr_array(np.array([[360.0, 5.0], [-5.0, 360.0]])), np.array([1e-100, 0.0]), start=0, stop=2, num=3)[2, 0],
+                "%.9e" % expm_multiply(np.diag([720.0 + 1j, 0.0]), np.array([1e-100, 1.0]))[0].imag]))
 r = expm_multiply(A, sp.csr_array(b[:400].reshape(400, 1)))
 print(type(r).__name__, r.format, r.shape)
 print(np.isnan(expm_multiply(random(200, 5, 3), np.full(200, np.nan))).all())

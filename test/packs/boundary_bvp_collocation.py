@@ -73,6 +73,17 @@ for tag, h in dict(
         singular=lambda: solve_bvp(f, lambda ya, yb: np.array([ya[0], ya[0]]), x, z), empty_p=lambda: solve_bvp(f, b, x, z, p=[])).items():
     said(tag, h)
 
+# a complex boundary residual counts by its modulus; p, x, y and S as strided views
+r = solve_bvp(lambda x, y: 0 * y, lambda a, b: a - (1.000008 + 1.000008j), [0, 1], [[1 + 1j, 1 + 1j]], bc_tol=1e-5)
+print("modulus", r.success, bool(abs(r.y[0, 0] - (1.000008 + 1.000008j)) < 1e-14))
+r = solve_bvp(lambda x, y, p: 0 * y + p[0], lambda a, b, p: [a[0] - 1, b[0] - 3, p[1] - 1], [0, 1], [[1, 3]], p=np.arange(4.)[::2])
+print("strided p", r.success, r.p)
+r = solve_bvp(lambda x, y: np.vstack([y[1], -y[0]]), lambda a, b: np.array([a[0], b[0] - 1]), np.linspace(0, 1, 21)[::2], np.zeros((4, 22))[::2, ::2],
+              S=np.zeros((4, 4))[::2, ::2])
+print("strided", r.success, "%.5f" % r.sol(0.5)[0])
+r = solve_bvp(lambda x, y, p: 0 * y + p[0], lambda a, b, p: [a[0] - 1j, b[0] - 3], [0, 1], np.ones((2, 4), complex)[::2, ::2], p=np.ones(4, complex)[::4])
+print("strided, complex", r.success, r.p)
+
 print("ours")
 WANT = """complex 2+1j 0 True
 a missed NaN False 2

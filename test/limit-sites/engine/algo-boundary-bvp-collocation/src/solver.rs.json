@@ -19,17 +19,12 @@
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "engine/algo-boundary-bvp-collocation/src/solver.rs :: advance :: let bc_fits = max_abs(&s.g) <= tol.bc; #0": {
-  "class": "none",
-  "owner": "the packs' kernels",
-  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
- },
  "engine/algo-boundary-bvp-collocation/src/solver.rs :: advance :: match refine(&mesh, &s, n, (!fits).then_some(&res[..]), &tol, remove, good, opts.max_nodes) { #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "engine/algo-boundary-bvp-collocation/src/solver.rs :: advance :: max_bc: max_abs(&s.g), #0": {
+ "engine/algo-boundary-bvp-collocation/src/solver.rs :: advance :: max_bc: tol.boundary(&s.g), #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
@@ -40,6 +35,16 @@
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
  "engine/algo-boundary-bvp-collocation/src/solver.rs :: advance :: status: status.unwrap_or(Status::IterationLimit), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/src/solver.rs :: boundary :: max_abs(&g.chunks(2).map(|c| c.iter().fold(0.0, |a: f64, b| a.hypot(*b))).collect::<Vec<_>>()) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/src/solver.rs :: boundary :: return max_abs(g); #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
@@ -80,11 +85,6 @@
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
  "engine/algo-boundary-bvp-collocation/src/solver.rs :: newton :: let (most, shortest) = if bold { (BOLD_JACOBIANS, 1.0 / 16.0) } else { (MAX_JACOBIANS, 1.0 / 64.0) }; #0": {
-  "class": "none",
-  "owner": "the packs' kernels",
-  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
- },
- "engine/algo-boundary-bvp-collocation/src/solver.rs :: newton :: let solved = |s: &State, sizes: &Sizes, step: &Step| max_abs(&s.g) <= tol.bc && sizes.small(step, tol.rtol) && tol.defect(mesh, s) <= 0.05 * tol.rtol; #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
