@@ -254,7 +254,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   }
   /** (tests, of the account's object: the leases its volumes told of have run out) */
   async testRunOut(): Promise<void> {
-    if (testMode(this.env)) this.sql.exec("UPDATE volume_held SET until = 0");
+    if (testMode(this.env)) this.sql.exec("UPDATE push_held SET until = 0");
   }
   /** (tests: counting fails here, or never answers, until told "") */
   private fault: "" | "throws" | "silent" = "";
@@ -582,8 +582,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     await this.faulty();
     this.accountUse.told(a.vid, a.told);
   }
-  /** (the account's object) Whether `more` of `device`'s push, held in `told`, has room; and what the account has stored. */
-  async volumeAsks(a: { owner: string; vid: string; told: Told; device: string; more: More; deletes: boolean }): Promise<{ stored: number; full: Full | null }> {
+  /** (the account's object) Whether `more` of `push`, held in `told`, has room; and what the account has stored. */
+  async volumeAsks(a: { owner: string; vid: string; told: Told; push: string; more: More; deletes: boolean }): Promise<{ stored: number; full: Full | null }> {
     await this.faulty();
     // (a push of another volume's that ran out: what it sent is asked for. No answer: what it said counts for nothing until there is one)
     const ns = this.env.SYNC_VOLUME;
@@ -591,7 +591,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       const told = await this.known("another volume", () => ns.get(ns.idFromName("vol:" + vid)).useNow({ owner: a.owner }), VOLUME.useMs / 2);
       if (told) this.accountUse.told(vid, told);
     }));
-    return this.accountUse.ask(a.vid, a.told, a.device, a.more, a.deletes, limitsOf(this.env), Date.now());
+    return this.accountUse.ask(a.vid, a.told, a.push, a.more, a.deletes, limitsOf(this.env), Date.now());
   }
   /** This volume's numbers, for its account's object. */
   async useNow(a: { owner: string }): Promise<Told> {
@@ -647,12 +647,17 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     return run;
   }
   private askTail: Promise<void> = Promise.resolve();
+  /** Whether there is room for `more` of `push`: asked once what this volume's ended pushes sent is counted (known). */
+  private async asks(what: string, owner: string, vid: string, push: string, more: More, deletes: boolean): Promise<{ stored: number; full: Full | null } | null> {
+    await this.known("pushes", () => this.pushesOver(vid));
+    return this.known(what, async () => this.accountObject(owner).volumeAsks({ owner, vid, told: this.use.tell(Date.now(), VOLUME.leaseCapMs), push, more, deletes }));
+  }
   /** A push that another of its browser's was begun after asks for room again, before it adds anything: what refuses it, or null. */
   private async awake(owner: string, vid: string, push: string, device: string): Promise<VolErr | null> {
     if (!this.livePush(push, device)) return null;
     return this.asking(async () => {
       const m = this.noted("awake", () => this.use.wake(push));
-      const answer = m && (await this.known("awake", async () => this.accountObject(owner).volumeAsks({ owner, vid, told: this.use.tell(Date.now(), VOLUME.leaseCapMs), device, more: m.more, deletes: m.deletes })));
+      const answer = m && (await this.asks("awake", owner, vid, push, m.more, m.deletes));
       if (!answer?.full) return null;
       this.noted("awake", m!.undo);
       return this.refused(answer.full);
@@ -706,7 +711,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
         // (its pushes from before are mostly given up, and ask again if not)
         this.use.sleep(device, this.busy);
         this.use.begin(id, device, said, deletes);
-        return this.accountObject(a.owner).volumeAsks({ owner: a.owner, vid: o.ok, told: this.use.tell(now, VOLUME.leaseCapMs), device, more: { stored: said ?? 0, sent: said ?? 0, for: "begins" }, deletes });
+        return this.accountObject(a.owner).volumeAsks({ owner: a.owner, vid: o.ok, told: this.use.tell(now, VOLUME.leaseCapMs), push: id, more: { stored: said ?? 0, sent: said ?? 0, for: "begins" }, deletes });
       });
       const after = this.ownToWrite(a.owner);
       if (answer?.full || "error" in after) { this.noted("push", () => this.use.forget(id)); this.endPush(id); }
@@ -738,7 +743,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (more === "said") return err(413, "limit", "this is more than the push said it would upload");
     // (a client that doesn't say how much it will send: what it is about to is asked for each time)
     if (more && more.more > 0) {
-      const answer = await this.asking(() => this.known("upload", async () => this.accountObject(a.owner).volumeAsks({ owner: a.owner, vid: o.ok, told: this.use.tell(Date.now(), VOLUME.leaseCapMs), device: a.device, more: { stored: more.more, sent: more.more, for: "sends" }, deletes: more.deletes })));
+      const answer = await this.asking(() => this.asks("upload", a.owner, o.ok, a.push_id, { stored: more.more, sent: more.more, for: "sends" }, more.deletes));
       if (answer?.full) { this.noted("sends", more.undo); return this.refused(answer.full); }
       if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease has ended");
     }
