@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-windows-roll-order"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Rolling minimum, maximum, median, quantile and rank over monotone windows, O(n log w) in the worst case"
+
+[lib]
+name = "roll_order"
+
+[lints]
+workspace = true

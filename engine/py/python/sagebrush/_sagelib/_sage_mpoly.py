@@ -2896,6 +2896,8 @@ class MPolynomial:
         elif type(o) in (float, complex) and (_ring_kind(self._ring._base) in ("mod", "ff") or type(self._ring._base).__name__ == "RingExtension_ff"):
             # (a Python float or complex is in no ring with these polynomials: only the zeros are equal, as in Sage)
             return o == 0 and not self
+        elif getattr(type(o), "_no_scalar", False):
+            return NotImplemented
         else:
             t = type(o)
             if self._ring._engine == "q" and t is not MPolynomial and t is not int:

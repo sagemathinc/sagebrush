@@ -575,6 +575,32 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     return { ok: { snapshot: h.head.snapshot, generation: h.head.generation, etag: h.etag, index: h.head.index, locator: locatorOf(h.head), sealed_meta: h.head.sealed_meta } };
   }
 
+  /** What the volume takes in storage: every object of it, as stored (sealed), with the versions it keeps. Listed once for
+   *  each HEAD, by its etag: a compaction stores other objects in the same generation (a page is 1000 objects); asked by
+   *  many at once, listed once. */
+  async usage(a: { owner: string }): Promise<VolResult<{ bytes: number; generation: number }>> {
+    const o = this.own(a.owner);
+    if ("error" in o) return o;
+    const h = await this.readHead(o.ok);
+    if (!h) return err(404, "missing", "no such volume");
+    const { generation } = h.head;
+    if (this.used?.etag !== h.etag) {
+      const bytes = (async () => {
+        let n = 0;
+        for (let cursor: string | undefined; ; ) {
+          const page = await this.bucket().list({ prefix: keys.volume(o.ok), cursor, limit: 1000 });
+          for (const x of page.objects) n += x.size;
+          if (!page.truncated) return n;
+          cursor = page.cursor;
+        }
+      })();
+      const used = (this.used = { etag: h.etag, bytes });
+      bytes.catch(() => { if (this.used === used) this.used = null; });
+    }
+    return { ok: { bytes: await this.used!.bytes, generation } };
+  }
+  private used: { etag: string; bytes: Promise<number> } | null = null;
+
   private get accountUse(): AccountUse { return (this.accountUse_ ??= new AccountUse(this.sql)); }
   private accountUse_: AccountUse | null = null;
   /** (the account's object) A volume's numbers, told by it. */

@@ -1,0 +1,12 @@
+{
+ "engine/algo-descent-curve-fit/src/model.rs :: judge :: let mut grain = (i + 1..p.len()).map(|j| gap(i, j) * p[j].h).fold(p[i].noise, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/src/model.rs :: probe :: let most = (0..n).map(|i| (fp[i] - c.f0[i]).abs().max((fq[i] - c.f0[i]).abs())).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

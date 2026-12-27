@@ -28,18 +28,19 @@
 import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
 import type { Repo } from "./cloud-core";
-import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
+import { sha256, VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
+import { DriveHistory, type Deleted, type Version } from "./cloud-history";
 import { IndexStore } from "./index-store";
 import { mergeBoth } from "./merge-both";
 import { RecordStore } from "./record-store";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
-import { myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
+import { docText, myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
 import { isElsewhere } from "./row-meta";
 import { notePast, readMyFiles, readPast, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
 import { accountStill, awayFrom, awayPast, setFilesBound, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
 import { WS_DB } from "./db";
-import { TRASH } from "./paths";
+import { TRASH, freePath, kindOf, nameOf as fileName, parentOf, splitExt, within } from "./paths";
 import { gatherPresence } from "../shell/presence";
 import { syncOffIf } from "./sync-pins";
 import { bindHere, contentHere, finishMove, otherSync, sayInstead, type FinishRead, type OtherSync, type Shown, type Was } from "./my-files-other";
@@ -76,6 +77,10 @@ export const MY_FILES = {
   askMs: 1_000,
   /** what the pages that show one document (a notebook's, a board's) have open is asked for this long */
   pagesMs: 500,
+  /** what My files takes in Cloud is asked at most this often, and only once something changed there */
+  usedMs: 60_000,
+  /** what was read to look back is kept this long after the last look */
+  pastMs: 120_000,
 };
 
 /** What has to happen before My files opens in this browser. */
@@ -174,6 +179,8 @@ export type MyFilesView = {
   /** of what the account may keep in Cloud, so many percent are used: said from 80 on */
   stored?: number;
   vid?: string;
+  /** what My files takes in Cloud's storage, in bytes, earlier versions with it (not there: not known) */
+  used?: number;
 };
 
 export type MyFilesHost = {
@@ -230,7 +237,7 @@ const LOCKED: Record<Need, string> = {
 };
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong" | "full" | "stored">): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong" | "full" | "stored"> & { held?: number }): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
@@ -247,6 +254,8 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pendin
     case "missing": s = "My files is missing in Cloud: every file is kept here, nothing is synced"; break;
     case "compaction": s = `Cloud needs tidying before more changes go up: your files are kept here${waiting ? ` · ${waiting}` : ""}`; break;
   }
+  // (also after Not now, or while the notice says something else: "saved" alone would be taken for these too)
+  if (v.held && v.state !== "other-account" && v.state !== "unavailable") s += ` · ${plural(v.held, "file")} only in this browser`;
   if (v.stored && v.stored >= 80 && !v.full) s += ` · Cloud is ${v.stored} % full`;
   if (v.conflicts.length) s += ` · conflict: both versions kept (${v.conflicts.length === 1 ? nameOf(v.conflicts[0]) : plural(v.conflicts.length, "copy", "copies")})`;
   if (v.tooLarge?.length) s += ` · kept only here, too large for Cloud (over 64 MiB): ${v.tooLarge.length === 1 ? nameOf(v.tooLarge[0]) : plural(v.tooLarge.length, "file")}`;
@@ -266,6 +275,8 @@ type Msg =
   | { t: "look" }
   /** the binding changed in another tab (files moved into My files): counted again, synced by the holder */
   | { t: "changed" }
+  /** the sync just kept both versions of these files: each tab may say so */
+  | { t: "copied"; paths: string[] }
   /** this browser's keys changed in another tab (set up, approved): each looks again */
   | { t: "keys" }
   /** another tab is about to delete this browser's copies: the files open here are let go of first… */
@@ -275,6 +286,8 @@ type Msg =
   /** another tab deletes this browser's copies: this one stops, and starts again once that is done */
   | { t: "clear" };
 
+/** (the workspace's own limits, api.ts LIMITS: of a folder, or in all) */
+const NO_ROOM = "its folder here, or this browser, has as many files as it can hold";
 /** Whether Cloud refused for this browser isn't, or is no longer, one of the account's. */
 const noAccess = (e: unknown) => e instanceof CloudError && (e.code === "device" || e.code === "removed");
 
@@ -289,6 +302,8 @@ export class MyFiles {
   private readonly client: CloudClient;
   private readonly store: BaseStore | null;
   private subs = new Set<(v: MyFilesView) => void>();
+  /** Told the paths of conflict copies a sync just made, in every tab. */
+  onCopied: ((paths: string[]) => void) | null = null;
   private ch: BroadcastChannel | null = null;
   private holderView: MyFilesView | null = null;
   private stopped = false;
@@ -571,6 +586,7 @@ export class MyFiles {
    *  account signed in again, it's opened again. */
   private lockIfAway() {
     if (!this.sync || !this.away()) return;
+    this.forgetPast();
     this.h.keys.close();
     this.client.forget();
     this.keysAt = 0;
@@ -698,6 +714,7 @@ export class MyFiles {
       const files = await read.files();
       const stay = open.filter((p) => files.delete(p.slice(1).normalize("NFC")));
       this.quiet();
+      this.forgetPast();
       // (first: a file missing here is no removal from then on)
       await sync.forget(files);
       read.forget();
@@ -1012,6 +1029,7 @@ export class MyFiles {
       this.recount();
     }
     else if (m.t === "flush" && this.view.holder) { const pending = await this.flush(); this.post({ t: "flushed", id: m.id, pending }); }
+    else if (m.t === "copied") this.onCopied?.(m.paths);
     else if (m.t === "look") { if (this.view.holder) this.lookNow?.(); }
     else if (m.t === "changed") { this.recount(); this.kick(0); }
     else if (m.t === "keys") { if (!this.sync || (this.view.holder && !this.sync.unlocked)) await this.unlock(true); }
@@ -1030,7 +1048,7 @@ export class MyFiles {
       const hv = this.holderView;
       // (none has said anything yet, nor may there be one: "saved" is only ever said once Cloud was asked)
       const alone = this.view.state === "locked" ? "locked" : "syncing";
-      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, ...(hv?.quota ? { quota: true } : { quota: undefined }), full: hv?.full, stored: hv?.stored });
+      this.set({ used: hv?.used, state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, ...(hv?.quota ? { quota: true } : { quota: undefined }), full: hv?.full, stored: hv?.stored });
       return;
     }
     if (!this.sync.unlocked) return this.set({ state: "locked" });
@@ -1051,7 +1069,11 @@ export class MyFiles {
         // (told of a newer one after this look began)
         if (this.told && this.told.generation > this.at && this.askedAt <= this.told.at) this.kick(0);
         else this.told = null;
-        if (s.conflicts.length) this.addConflicts(s.conflicts);
+        if (s.conflicts.length) {
+          const kept = new Set(this.keptConflicts()), paths = s.conflicts.filter((c) => !kept.has(c));
+          this.addConflicts(s.conflicts);
+          if (paths.length) { this.onCopied?.(paths); this.post({ t: "copied", paths }); }
+        }
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
         this.set({ state: "saved", message: undefined, quota: undefined, full: undefined, stored: s.stored && Math.min(100, Math.floor((100 * s.stored.used) / s.stored.max)), unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long });
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
@@ -1059,6 +1081,7 @@ export class MyFiles {
         if (accountStill(this.me, this.askedAt)) this.kick(0);
         this.readSoon();
         this.recount();
+        this.askUsed();
         break;
       case "error": {
         // (not one of the account's browsers any more, perhaps: its own keys say)
@@ -1067,7 +1090,7 @@ export class MyFiles {
         this.set(offline ? { state: "offline" } : { state: "error", message: s.message, full: s.full, ...(s.quota ? { quota: true } : { quota: undefined }) });
         break;
       }
-      case "volume-missing": this.set({ state: "missing" }); break;
+      case "volume-missing": this.set({ state: "missing", used: undefined }); break;
       case "needs-compaction": this.set({ state: "compaction" }); break;
     }
   }
@@ -1081,6 +1104,140 @@ export class MyFiles {
       if (this.sync.busy) return this.readSoon();
       void this.read?.check().catch((e) => console.warn("my files: read back", e));
     }, MY_FILES.readMs);
+  }
+
+  /** What My files takes in Cloud, asked once the volume has changed since it was last asked, at most every usedMs. It is
+   *  only said: a failure is tried again after the next sync, and a site that doesn't tell isn't asked again. */
+  private askUsed() {
+    const { sync } = this;
+    if (this.askingUsed || !sync || this.stopped || this.usedAt >= this.at) return;
+    this.askingUsed = setTimeout(async () => {
+      this.usedAsked = Date.now();
+      let known = false;
+      try {
+        const u = await this.client.usage(sync.vid);
+        if (this.stopped || this.sync !== sync || this.away()) return;
+        this.usedAt = u.generation;
+        known = true;
+        this.set({ used: u.bytes });
+      } catch (e) {
+        if (e instanceof CloudError && e.status === 404) this.usedAt = Infinity;
+      } finally {
+        this.askingUsed = null;
+        if (known && this.usedAt < this.at) this.askUsed(); // (changed since: a failure waits for the next sync)
+      }
+    }, Math.max(0, this.usedAsked + MY_FILES.usedMs - Date.now()));
+  }
+  private askingUsed: ReturnType<typeof setTimeout> | null = null;
+  private usedAsked = 0;
+  /** the generation what is said is of */
+  private usedAt = -1;
+
+  // ---- looking back: a file's earlier versions (cloud-history.ts)
+  private before: { of: DriveHistory; until: ReturnType<typeof setTimeout> } | null = null;
+  private forgetPast() { if (this.before) clearTimeout(this.before.until); this.before = null; }
+  /** What My files was, read from Cloud (it needs the network). Any tab's: the sync isn't asked, nor in its way. */
+  async history(): Promise<DriveHistory> {
+    const { sync } = this;
+    if (!sync || this.away()) throw new Error("My files isn't open here");
+    if (!this.online()) throw new Error("this browser is offline, and earlier versions are in Cloud");
+    if (!this.before) {
+      const o = await this.h.keys.open(sync.vid).catch((e) => { if (e instanceof NeedsKeys) return null; throw e; });
+      if (!o || this.sync !== sync || this.stopped) throw new Error("My files isn't open here yet");
+      this.before ??= { of: new DriveHistory(o.repo, this.client, sync.vid, () => this.sync === sync && !this.stopped && !this.away()), until: setTimeout(() => {}, 0) };
+    }
+    clearTimeout(this.before.until);
+    this.before.until = setTimeout(() => this.forgetPast(), MY_FILES.pastMs);
+    return this.before.of;
+  }
+  /** The file at `path` ("/a/b.txt") made what it was in `v`, as a new version. What is there now has to be in Cloud
+   *  first, so it stays one of the file's versions: a file with changes Cloud doesn't have is left as it is. Null when it is
+   *  that already; else what undoes it, as long as nobody changed the file since. */
+  async bringBack(path: string, v: Pick<Version, "snapshot" | "path">): Promise<(() => Promise<void>) | null> {
+    const h = await this.history(), bytes = await h.read(v), { sync, copy } = this, rel = path.slice(1).normalize("NFC");
+    if (!sync || !copy) throw new Error("My files isn't open here");
+    // (written as a change of the person's: in Cloud for certain only once it is read back)
+    const { files } = sync, write = (files.put ?? files.write) as typeof files.write, to = await sha256(bytes);
+    if (!(await files.owned(rel))) throw new Error("this file isn't in My files yet");
+    for (let tries = 0; tries < 3; tries++) {
+      await this.flush();
+      files.fresh?.();
+      const now = await files.sha(rel);
+      if (now === to) return null;
+      if (now !== null && (await sync.pending()).paths.some((p) => p.normalize("NFC") === rel)) throw new Error("its last changes aren't in Cloud yet; try again once they are");
+      const was = now === null ? null : await h.newest();
+      if (this.away()) throw new Error("My files isn't open here any more");
+      const done = await write(rel, bytes, now);
+      if (done === "unread") throw new Error("this browser can't open that version");
+      if (done === "full") throw new Error(NO_ROOM);
+      // (changed meanwhile, by the person or a sync: looked at again)
+      if (!done) continue;
+      // (what this wrote, as it is here: `to` is what it is known by until it's read, so what somebody wrote over it since
+      //  isn't taken for it. Then read once: a document is known by its text here from now on, the same before and after
+      //  it is sent)
+      const mine = await copy.peek(rel), after = mine?.sha === to ? await sha256(mine.bytes) : null;
+      if (after !== null) await files.read(rel);
+      return async () => {
+        const changed = () => new Error("it was changed since; what it was is in its earlier versions");
+        if (after === null) throw changed();
+        if (now === null) { if (!(await files.remove(rel, after))) throw changed(); return; }
+        const before = await h.read({ snapshot: was!, path: rel });
+        if ((await sha256(before)) !== now || (await write(rel, before, after)) !== true) throw changed();
+      };
+    }
+    throw new Error("it keeps changing; try again in a moment");
+  }
+
+  /** The files deleted from My files that this browser's Trash doesn't have (deleted on another device before this browser
+   *  had them, or gone from its Trash since), the last deleted first; null for each change looked through. */
+  async *deletedElsewhere(): AsyncGenerator<(Deleted & { size: number }) | null> {
+    const h = await this.history(), { ws } = this.h;
+    // (this browser's Trash, by where each file was: a folder put there has its files with it)
+    const here = new Map<string, Entry[]>(), all = await ws.list(TRASH, { recursive: true }), tops = all.filter((e) => e.trashed);
+    for (const e of all) {
+      const top = e.kind === "folder" ? undefined : tops.find((t) => within(e.path, t.path));
+      if (!top) continue;
+      const from = (top.trashed!.from + e.path.slice(top.path.length)).slice(1).normalize("NFC");
+      here.set(from, [...(here.get(from) ?? []), e]);
+    }
+    // (a file is the same by its bytes; a document by what is in it: its text here is not always, letter for letter, what
+    //  Cloud has. One that can't be compared is told, twice at worst)
+    const isHere = async (d: Deleted, size: number) => {
+      for (const e of here.get(d.path.normalize("NFC")) ?? []) {
+        if (e.kind === "notebook" || e.kind === "board") {
+          const c = e.remote ? undefined : await ws.contents(e).catch(() => undefined), kind = e.kind;
+          if (c === undefined) continue;
+          const [a, b] = [c, await h.read(d)].map((x) => { try { return docText(kind, x); } catch { return null; } });
+          if (a !== null && a === b) return true;
+          continue;
+        }
+        if (!e.missing && !e.remote && e.size === size && (e.sha256 ?? "") === (await sha256(await h.read(d)))) return true;
+      }
+      return false;
+    };
+    for await (const d of h.deleted()) {
+      if (!d || DRIVE_FOLDER.test(d.path)) { yield null; continue; }
+      const size = await h.size(d);
+      if (size === null || await isHere(d, size)) continue;
+      yield { ...d, size };
+    }
+  }
+  /** A deleted file made again from its last version, where it was, or beside what has its name now: its path. */
+  async putBack(d: Pick<Deleted, "snapshot" | "path">): Promise<string> {
+    const bytes = await (await this.history()).read(d), { sync } = this, { ws } = this.h;
+    if (!sync) throw new Error("My files isn't open here");
+    const from = "/" + d.path.normalize("NFC"), folder = parentOf(from), [base, ext] = splitExt(fileName(from));
+    for (let tries = 0; tries < 5; tries++) {
+      const names = new Set((await ws.list(folder).catch(() => [] as Entry[])).map((e) => e.path.normalize("NFC")));
+      const to = names.has(from) ? freePath(folder, base, ext, (x) => names.has(x.normalize("NFC"))) : from;
+      if (!to) break;
+      if (this.away()) throw new Error("My files isn't open here any more");
+      const done = await ((sync.files.put ?? sync.files.write) as typeof sync.files.write)(to.slice(1), bytes, null);
+      if (done === "unread") throw new Error(`this browser can't open it as a ${kindOf(to)}`);
+      if (done === "full") throw new Error(NO_ROOM);
+      if (done) return to;
+    }
+    throw new Error(`there is no place for it in ${folder}`);
   }
 
   private conflictKey() { return `sagebrush-myfiles-conflicts:${this.sync?.vid ?? ""}`; }
@@ -1183,6 +1340,7 @@ export class MyFiles {
     // (the lock is let go of below: another tab's from then on, until this one has it again)
     this.view = { ...this.view, holder: false };
     this.quiet();
+    this.forgetPast();
     // (another tab syncs only once no sync of this one's runs)
     const release = this.releaseLock;
     this.releaseLock = null;
@@ -1199,7 +1357,8 @@ export class MyFiles {
   }
   private quiet() {
     for (const f of this.timers.splice(0)) try { f(); } catch {}
-    for (const t of [this.settle, this.reading]) if (t) clearTimeout(t);
-    this.settle = this.reading = null;
+    for (const t of [this.settle, this.reading, this.askingUsed]) if (t) clearTimeout(t);
+    this.settle = this.reading = this.askingUsed = null;
+    this.usedAt = -1;
   }
 }
