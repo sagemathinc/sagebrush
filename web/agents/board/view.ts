@@ -336,7 +336,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       words.textContent = wakes ? `Wake them now (${plural(wakes, "agent")})` : of ? "Wake them now (none was active this week)" : "Wake them now (no agent there yet)";
     }
     void draw();
-    return { el: l, /** as the host is asked: at once; not at all, the person says; or as it finds best */ asked: () => (c.checked ? { wake: true } : touched ? { wake: false } : {}), draw, off: () => { c.checked = touched = false; } };
+    return { el: l, on: () => c.checked, /** as the host is asked: at once; not at all, the person says; or as it finds best */ asked: () => (c.checked ? { wake: true } : touched ? { wake: false } : {}), draw, off: () => { c.checked = touched = false; } };
   }
   const send = (e: KeyboardEvent) => e.key === "Enter" && !e.isComposing && (e.shiftKey || e.ctrlKey || e.metaKey);
   const why = (a: Extract<Answer, { no: string }>) => (a.unsure ? `${a.no} It may have arrived all the same: look at the thread before you send it again. Your words are still here.` : a.no);
@@ -382,7 +382,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       if (host === at && (draft("new/scope") || "host") === scope) set(l);
     }
     function forScope() {
-      who = whom(host, () => scopePick.value, [], () => { draft("new/host", host); void wake.draw(); }, "new/to");
+      who = whom(host, () => scopePick.value, [], () => { draft("new/host", host); void wake.draw().then(sayMore); }, "new/to");
       wake = waker(host, () => ({ scope: scopePick.value || "host", ...(who.to().length ? { to: who.to() } : {}) }), there, () => who.to().length > 0);
       slot.replaceChildren(who.el); wslot.replaceChildren(wake.el);
     }
@@ -419,7 +419,9 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) post.click(); } };
     // (what is chosen under More is said on it: a wake never goes with a post unseen)
     const sum = el("summary", "", {}, "More"), more = el("details", "more", { open: !!until.value }, sum, el("div", "opts", {}, el("label", "", {}, "Until ", until), wslot));
-    more.ontoggle = () => { sum.textContent = more.open ? "More" : ["More", until.value && `until ${until.value}`, wake.on() && "wakes them now"].filter(Boolean).join(" · "); };
+    // (also as an agent is chosen: that may tick Wake, folded in here)
+    function sayMore() { sum.textContent = more.open ? "More" : ["More", until.value && `until ${until.value}`, wake.on() && "wakes them now"].filter(Boolean).join(" · "); }
+    more.ontoggle = sayMore;
     const body = el("div", "posts form", {}, title, text,
       el("div", "opts", {}, el("label", "", {}, "Host ", hostPick), el("label", "", {}, "For ", scopePick), slot),
       more, off, say, el("div", "acts", {}, el("span", "grow"), button("Cancel", () => go(null)), post), limit);

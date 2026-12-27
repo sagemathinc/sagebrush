@@ -190,7 +190,8 @@ try {
   await type(WORDS, "Rebase first."); await has(FOR, /group algebra/, 5000);
   await choose(FOR, "group:algebra"); await tick(FORM, "builder"); await choose(`${FORM} input[type=date]`, new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10));
   const MORE = `${FORM} details.more`, more = (open) => ev(`(document.querySelector(${JSON.stringify(MORE)}).open = ${open}, true)`);
-  ok("B-form-more", await ev(`!document.querySelector(${JSON.stringify(MORE)}).open`) && await more(true) && await has(`${MORE} .wake`, /Wake them now \(/, 5000) && await more(false) && await has(`${MORE} > summary`, /^More · until \d{4}-\d\d-\d\d$/, 2000), "its end date and Wake are under More, which says what is chosen there", await text(MORE));
+  ok("B-form-wakes", await has(`${MORE} > summary`, /^More.* · wakes them now$/, 5000) && !(await ev(`document.querySelector(${JSON.stringify(MORE)}).open`)), "an agent chosen: it is woken at once, and the folded More says so", await text(MORE));
+  ok("B-form-more", await ev(`!document.querySelector(${JSON.stringify(MORE)}).open`) && await more(true) && await has(`${MORE} .wake`, /Wake them now \(/, 5000) && await more(false) && await has(`${MORE} > summary`, /^More · until \d{4}-\d\d-\d\d · wakes them now$/, 2000), "its end date and Wake are under More, which says what is chosen there", await text(MORE));
   const kept0 = [await val(FOR), await sum(FORM), await val(`${FORM} input[type=date]`)];
   await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await newOne();
   ok("B-form", /For @builder on lab box/.test(kept0[1]) && JSON.stringify([await val(FOR), await sum(FORM), await val(`${FORM} input[type=date]`)]) === JSON.stringify(kept0) && kept0[0] === "group:algebra" && (await val(WORDS)) === "Rebase first.", "the form opened again: its words, its agents, its group and its date", [kept0, await sum(FORM), await val(FOR)]);
