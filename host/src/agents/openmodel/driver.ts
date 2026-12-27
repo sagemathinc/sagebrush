@@ -25,7 +25,7 @@ import { withoutCutLine } from "../../chats/endings.ts";
 import { stoppedAt } from "../../../../web/workspace/message-link.ts";
 import { dollarsOf } from "../../../../web/workspace/agent-chat/long-turn.ts";
 import { openEnd } from "../../../../web/workspace/agent-chat/turn-end.ts";
-import { EMPTY_NUDGE, LAST_REPLY, STEPS_CUT, keptOf, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, TOLD_PREFIX, textToolCall, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
+import { EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, STEPS_CUT, keptOf, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, TOLD_PREFIX, textToolCall, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
 import { BATCH_ONLY, errText, isBatchId, scrub, WordsError } from "./words.ts";
@@ -383,10 +383,12 @@ export class OpenModelDriver {
     };
     t.used = used;
     let runs = 0, prefillMs = 0, decodeMs = 0, inSp = 0, outSp = 0;
-    const msgId = (turn: number) => `om${runs}-${turn}-${turnId.slice(-6)}`;
+    // (a reply that goes on with one cut off at its length: the same message, `from` its characters so far)
+    const joined = new Map<string, { id: string; from: number }>(), ownId = (turn: number) => `om${runs}-${turn}-${turnId.slice(-6)}`;
+    const msgId = (turn: number) => joined.get(ownId(turn))?.id ?? ownId(turn);
     // (a message's text is scrubbed whole as it grows, its last HOLD characters held back until it ends: a key split
     //  across two streamed pieces is still replaced)
-    const streamed = new Set<string>();
+    const streamed = new Set<string>(), heardOf = new Set<string>();
     const raw = new Map<string, string>(), sent = new Map<string, number>();
     const flushTo = (id: string, final: boolean) => {
       const full = this.scrub(raw.get(id) ?? ""), n = sent.get(id) ?? 0, upto = final ? full.length : Math.max(n, full.length - HOLD);
@@ -418,12 +420,18 @@ export class OpenModelDriver {
       for (;;) {
         runs++;
         const r = await runAgentPi(spec, tools, text, {
-          maxSteps, maxTokens: 2048, temperature, signal: t.ac.signal, system, specs,
+          maxSteps, maxTokens: m.provider === "openrouter" ? ROOM : ROOM_OWN, temperature, signal: t.ac.signal, system, specs,
           ...(session ? { session } : {}),
           steer: () => take(),
           onMessage: kept,
-          onText: (turn, delta) => { heard(); say(msgId(turn), delta); },
-          onRetract: (turn) => { step({ runs: true }); const id = msgId(turn); if (streamed.has(id)) { raw.delete(id); if (open === id) open = null; emit({ type: "message_revised", message: id, revision: 2 }); } },
+          onText: (turn, delta) => { heard(); heardOf.add(ownId(turn)); say(msgId(turn), delta); },
+          onCut: (turn) => { const id = msgId(turn); joined.set(ownId(turn + 1), { id, from: (raw.get(id) ?? "").length }); },
+          onRetract: (turn) => { step({ runs: true }); const id = msgId(turn); if (!streamed.has(id) || !heardOf.has(ownId(turn))) return;
+            const was = this.scrub((raw.get(id) ?? "").slice(0, joined.get(ownId(turn))?.from ?? 0));
+            raw.delete(id); if (open === id) open = null;
+            emit({ type: "message_revised", message: id, revision: 2 });
+            if (was) emit({ type: "text_delta", message: id, revision: 2, text: was });
+          },
           onUse: (u) => { sum.add({ model: m.model, from: m.provider === "openrouter" ? "openrouter" : "own", ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)); if (Date.now() - told > USED_MS) used(); },
           onSpeed: (s) => { inSp += s.input; outSp += s.output; prefillMs += s.prefillMs; decodeMs += s.decodeMs; },
           onCall: (s) => {
@@ -440,7 +448,7 @@ export class OpenModelDriver {
           onStep: (s) => {
             const c = calls.get(s);
             if (c && s.result) emit({ type: "tool_call_finished", call: c.id, status: s.result.isError ? "error" : "ok", summary: s.result.why ?? this.scrub(s.result.text.split("\n")[0]).slice(0, 200), ...toolBody(this.scrub(JSON.stringify(s.args ?? {})), this.scrub(s.result.text)), duration_ms: Date.now() - c.at });
-            else if (s.tool === "final" && s.args?.answer && !streamed.has(msgId(s.turn))) say(msgId(s.turn), String(s.args.answer));
+            else if (s.tool === "final" && s.args?.answer && !heardOf.has(ownId(s.turn))) say(msgId(s.turn), String(s.args.answer));
           },
         });
         flush();
