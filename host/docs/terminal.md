@@ -24,8 +24,8 @@ among them, as it can their files. Separate users or a container are what keep a
 - **A sign-in**: the page names which of the host's sign-ins, and the host works out what to run. A page can't name a program, an
   argument or a variable.
 
-The last two are kept 10 minutes for their browser when its connection goes, then ended. Closing them, or removing that
-device from the host, ends them at once. The shell isn't ended when a device is removed.
+The last two are kept 10 minutes for their browser when its connection goes, then ended. Closing them, signing that browser
+out while it's connected, or removing it from the host, ends them at once. The shell isn't ended when a device is removed.
 Ending one is a hang-up, as when an ssh connection ends; the shell and the program in front in it, if they ignore that, are
 killed 3 seconds later (at once when the host itself stops, also one that was ended just before). What was left to go on in the background (`nohup`, `tmux`)
 goes on.
