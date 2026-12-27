@@ -131,3 +131,44 @@ for c in ("operator.index(NA())", "int(NB())", "float(NC())", "math.sqrt(NC())",
         warnings.simplefilter('always')
         out = show(c)
     print(c, '->', out, [str(x.message)[:50] for x in w])
+
+
+# attributes of a list or tuple subclass named as an array's own: length, 0
+import copy
+import pickle
+class V(list):
+    def __init__(self, *a):
+        super().__init__(a)
+        self.length = 10
+        self.name = "v"
+    def grow(self): self.length += 1; return self.length
+class P(tuple): pass
+v = V(1, 2, 3)
+print(v.length, len(v), v, v.grow(), vars(v), sorted(k for k in dir(v) if not k.startswith("_") and k in ("length", "name", "grow")))
+v.append(4); print(v.length, len(v), hasattr(v, "length"), getattr(v, "length"))
+v.__dict__["length"] = 5; print(v.length, "length" in v.__dict__, len(v.__dict__), list(v.__dict__.items()))
+for c in (copy.copy(v), copy.deepcopy(v), pickle.loads(pickle.dumps(v))): print(type(c).__name__, c, c.length, c.name, len(c))
+v.length = lambda: "called"; print(v.length(), [v.length() for _ in range(3)])
+del v.length
+print(hasattr(v, "length"), vars(v))
+try: v.length
+except AttributeError as e: print(e)
+try: del v.length
+except AttributeError as e: print(e)
+v.__dict__ = {"length": 1, "0": 2, "b": 3}; print(v.length, getattr(v, "0"), v.b, vars(v), v[0], len(v)); v.__dict__.clear(); print(vars(v), v)
+p = P((1, 2)); p.length = 7; p.x = 1; print(p.length, p, len(p), vars(p))
+class W(list): length = 3
+w = W("ab"); print(w.length, len(w)); w.length = 4; print(w.length, W.length); del w.length; print(w.length)
+class X(list):
+    @property
+    def length(self): return len(self) * 2
+x = X("abc"); print(x.length)
+try: x.length = 1
+except AttributeError as e: print(e)
+class N:
+    def __init__(self): self.length = 1
+def read(o): return o.length
+print([read(o) for o in (N(), V(1), N(), w, V(), P.__new__(P)) if hasattr(o, "length")])
+class S(list): __slots__ = ("length",)
+s = S("ab"); s.length = 9; print(s.length, len(s))
+v = V(1, 2); setattr(v, "0", "zero"); setattr(v, "12", "x"); print(getattr(v, "0"), v[0], vars(v), v, v == [1, 2], sorted(v), v[:], v + [3]); v.clear(); print(vars(v), v)
