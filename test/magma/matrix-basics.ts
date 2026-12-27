@@ -180,11 +180,13 @@ IsConsistent(ZeroMatrix(2,2),ZeroMatrix(1,2));
 "end";
 `, ["--max-old-space-size=96"]);
   assert.equal(text.match(/Not enough memory for this computation/g)?.length, 8, text);
-  const refused = ["InsertBlock", "HorizontalJoin", "VerticalJoin", "DirectSum", "ScalarMatrix", "Adjoint", "IsConsistent"];
+  const refused = ["InsertBlock", "DirectSum", "ScalarMatrix", "Adjoint", "IsConsistent"];
   for (const name of refused) {
     assert.ok(text.includes(`Runtime error in '${name}'`), text);
   }
   assert.equal(text.match(/not\s+supported\s+yet/g)?.length, refused.length, text);
+  assert.match(text, /Runtime error in 'HorizontalJoin': Matrices have incompatible numbers of rows\n/);
+  assert.match(text, /Runtime error in 'VerticalJoin': Matrices have incompatible numbers of columns\n/);
   assert.match(text, /\nend\n$/);
 });
 
