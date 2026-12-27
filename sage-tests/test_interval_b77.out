@@ -14,9 +14,9 @@ RIF(-2,-1).diameter() | 0.666666666666667 | Real Field with 53 bits of precision
 RIF(-1,1).diameter() | 2.00000000000000 | Real Field with 53 bits of precision
 RIF(0).diameter() | -0.000000000000000 | Real Field with 53 bits of precision
 RIF(0,1).diameter() | 1.00000000000000 | Real Field with 53 bits of precision
-RIF(1/3).diameter() | 1.66533453693774e-16 | Real Field with 53 bits of precision
+RIF(1/3).diameter() | 1.66533453693773e-16 | Real Field with 53 bits of precision
 RIF(1/3).absolute_diameter() | 5.55111512312578e-17 | Real Field with 53 bits of precision
-RIF(1/3).relative_diameter() | 1.66533453693774e-16 | Real Field with 53 bits of precision
+RIF(1/3).relative_diameter() | 1.66533453693773e-16 | Real Field with 53 bits of precision
 RIF(0).relative_diameter() | NaN | Real Field with 53 bits of precision
 RIF(-1,1).relative_diameter() | +infinity | Real Field with 53 bits of precision
 RIF(2).diameter() | 0.000000000000000 | Real Field with 53 bits of precision

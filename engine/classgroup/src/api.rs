@@ -40,10 +40,16 @@ pub fn is_prime(n: &BigInt) -> bool {
 /// The x in [0, q) with g^x = h modulo p, in the subgroup of prime order q
 /// of (Z/p)^*: p an odd prime of at most 1024 bits, q prime, g of order q
 /// and h a power of g, each checked (nf::dlog).  h and g are any integers,
-/// taken modulo p.  The powers of g are tried in turn for q below 2^16.
-/// Beyond, the first sqrt(q) / 8 or so are tried and then Pollard's rho
-/// finds x, in about sqrt(q) products; Stop interrupts it.
+/// taken modulo p.  The powers of g are tried in turn for q below 2^16;
+/// for larger q, a short prefix of powers is tried, then index calculus over
+/// an imaginary quadratic field (nf::gsieve, for p up to 208 bits when q is
+/// large enough) or Pollard's rho; Stop interrupts it.
 pub fn dlog(h: &BigInt, g: &BigInt, p: &BigInt, q: &BigInt) -> Result<BigInt, String> {
+    dlog_typed(h, g, p, q).map_err(|e| e.to_string())
+}
+
+/// dlog, with a memory refusal kept typed (the engine call's "memory" reply).
+pub fn dlog_typed(h: &BigInt, g: &BigInt, p: &BigInt, q: &BigInt) -> Result<BigInt, crate::nf::factor::FactorError> {
     // (a p or q below 1 gets the refusal of one that is not prime)
     let (pu, qu) = match (p.to_biguint(), q.to_biguint()) {
         (Some(p), _) if p.is_zero() => return Err("dlog: p must be an odd prime of at most 1024 bits".into()),
@@ -52,7 +58,7 @@ pub fn dlog(h: &BigInt, g: &BigInt, p: &BigInt, q: &BigInt) -> Result<BigInt, St
         (_, None) => return Err("dlog: q must be a prime below p".into()),
     };
     let residue = |a: &BigInt| a.mod_floor(p).to_biguint().unwrap_or_default();
-    crate::nf::dlog::dlog(&residue(h), &residue(g), &pu, &qu).map(BigInt::from)
+    crate::nf::dlog::dlog_typed(&residue(h), &residue(g), &pu, &qu).map(BigInt::from)
 }
 
 /// A number field and its maximal order.
