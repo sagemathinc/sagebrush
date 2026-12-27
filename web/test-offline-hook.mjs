@@ -142,7 +142,7 @@ async function deploy(settings = {}, edit = (t) => t) {
 // a path of an item, and the item's paths (the inventory's rules, as the service worker applies them)
 const itemPaths = (id) => {
   const it = inv.items.find((x) => x.id === id), gs = new Set(it.groups ?? []);
-  return LAZY.filter((p) => it.rule === "engine" ? p === "/sagebrush-engine.wasm" : it.rule === "plotly" ? p === "/sagebrush-plotly.js" : it.rule === "pdf" ? /^\/sagebrush-pdf[.-]/.test(p) : it.rule === "myst" ? p === "/sagebrush-myst.js" : it.rule === "docs" ? /^\/docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p) : it.rule === "tzdata" ? p.startsWith("/lib/tzdata/") : gs.has(/\/lib\/([a-z0-9-]+)\.(?:src|pre)\.[0-9a-f]{16}\.json$/.exec(p)?.[1]));
+  return LAZY.filter((p) => it.rule === "engine" ? p === "/sagebrush-engine.wasm" : it.rule === "myst" ? p === "/sagebrush-myst.js" : it.rule === "docs" ? /^\/docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p) : it.rule === "tzdata" ? p.startsWith("/lib/tzdata/") : gs.has(/\/lib\/([a-z0-9-]+)\.(?:src|pre)\.[0-9a-f]{16}\.json$/.exec(p)?.[1]));
 };
 const bound = (c) => {
   // (§13 R3-2: at most one copy of a path outside... one in flight: at most one path with two copies; bytes within
@@ -568,7 +568,7 @@ for (const [name, stop, corrupt] of [["after the put, before the verify", { op: 
     const d = DIGESTS["offline-inventory.json"], sha = createHash("sha256").update(text).digest("hex");
     return {
       file,
-      edit: (t) => t.replace(`"offline-inventory.json":{"sha256":"${d.sha256}","size":${d.size},`, `"offline-inventory.json":{"sha256":"${sha}","size":${Buffer.byteLength(text)},`),
+      edit: (t) => t.replace(`"offline-inventory.json":{"sha256":"${d.sha256}","size":${d.size}}`, `"offline-inventory.json":{"sha256":"${sha}","size":${Buffer.byteLength(text)}}`),
     };
   };
   const at = async (stored, transfer, settings = {}, extra = false) => {
@@ -627,7 +627,7 @@ for (const [name, stop, corrupt] of [["after the put, before the verify", { op: 
 // carry-over with catalog-cap; serving is unchanged
 {
   const big = LAZY[0].slice(1), d = DIGESTS[big];
-  const { v } = await deploy({}, (t) => t.replace(`${J(big)}:{"sha256":"${d.sha256}","size":${d.size},`, `${J(big)}:{"sha256":"${d.sha256}","size":${17 * MiB},`));
+  const { v } = await deploy({}, (t) => t.replace(`${J(big)}:{"sha256":"${d.sha256}","size":${d.size}}`, `${J(big)}:{"sha256":"${d.sha256}","size":${17 * MiB}}`));
   ok(await until(async () => (await rec("migration"))?.error === "catalog-cap", 60000), "N1: the carry-over is refused with catalog-cap: " + J(await rec("migration")));
   const f = await api({ offline: "fetch", build: v, items: ["docs"] }, 15000);
   const st = await status();
