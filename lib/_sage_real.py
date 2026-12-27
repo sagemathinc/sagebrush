@@ -5911,6 +5911,10 @@ def _certified_n(expr, prec):
             if any(ends[i] != ends[i + 1] and ends[i][0] <= 0 <= ends[i + 1][0] for i in (0, 2)):
                 proof = "proof"
         if w == limit:
+            # (enclosures never decide that algebraic numbers cancel: CC((AA(2).sqrt() - sqrt(2))^(1/3)) is 0)
+            t = _sage_expr._atoms()._without_zeros(expr._s) if "@aa:" in expr._s else None
+            if t is not None:
+                return _certified_n(_sage_expr.Expression(t), prec)
             raise NotImplementedError("cannot certify numerical approximation to %s bits at %s working bits" % (prec, w))
         w = min(limit, 2 * w)
 

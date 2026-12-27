@@ -1217,9 +1217,12 @@ class AlgebraicNumber:
                 return r
             e = self._symbolic_()
             if e is None:
-                # (AA(2).sqrt() - SR(2) is in SR, as SR(2) - AA(2).sqrt(): its cube root is the principal one, not AA's)
-                x = None if op == "**" or type(self) is not AlgebraicReal else self._coerce(o)
-                return NotImplemented if x is None or not x._is_real() else _apply(op, _sa().SR(self), o, rev)
+                # (AA(2).sqrt() - SR(2) is in SR, as SR(2) - AA(2).sqrt(): its cube root is the principal one, not AA's.
+                # A power with a rational exponent in SR is there too)
+                x = None if type(self) is not AlgebraicReal or op == "**" and rev else self._coerce(o)
+                if x is None or not (x._is_rational() if op == "**" else x._is_real()):
+                    return NotImplemented
+                return _apply(op, _sa().SR(self), o, rev)
             import _sage_expr
             return _apply(op, _sage_expr._expr(e), o, rev)
         if type(o) is float and type(self) is AlgebraicReal:
@@ -1703,7 +1706,12 @@ class AlgebraicNumber:
             digits *= 2
         if self._gen is None and (2 * re * s).denominator == 1 and (2 * re * s).numerator % 2:
             return _sa().RDF(round(float(self), n))
-        return _sa().RDF(_double(a / s) if a or re >= 0 else -0.0)
+        if a or not self:
+            return _sa().RDF(_double(a / s))
+        while abs(re) <= err:  # (0.0 or -0.0: the sign of the number itself, which is not 0)
+            digits *= 2
+            re, _, err = self._ball(digits)
+        return _sa().RDF(0.0 if re > 0 else -0.0)
 
     def __complex__(self):
         return self._complex()

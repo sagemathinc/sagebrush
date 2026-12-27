@@ -2518,6 +2518,8 @@ class Expression:
 
             sage: pi.n(), sqrt(2).n(), (1 + I).n(), exp(1).N()  # sagebrush only
             (3.14159265358979, 1.41421356237310, 1.00000000000000 + 1.00000000000000*I, 2.71828182845905)
+            sage: erf(1).n(prec=53, digits=3)
+            0.842700792949715
             sage: m = integrate(exp(-x^2)*log(x), x, 4, 5)
             sage: m.n()
             1.93316631591500e-8
@@ -2526,6 +2528,8 @@ class Expression:
             ...
             NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits
         """
+        if prec is not None:
+            digits = None  # (prec counts, as in Sage)
         if self.is_relational():
             return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n())._s, _expr(self.rhs().n())._s)
         if _atom(self._s) is not None:
