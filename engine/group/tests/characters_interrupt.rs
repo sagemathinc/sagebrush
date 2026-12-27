@@ -25,7 +25,7 @@ fn stop_and_reservations() {
         assert!(stopped.is_err(), "Stop ignored on task {task}");
     }
     set_total(Some(Total {
-        bytes: 1 << 16,
+        bytes: 1 << 13,
         status: TotalStatus::Observed,
         joint: false,
         uncertified: false,

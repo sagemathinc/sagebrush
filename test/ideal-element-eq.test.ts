@@ -176,16 +176,19 @@ test("another ring's element is unequal before any conversion; a large generator
   const r = sage([
     "R.<t> = QQ[]; S = PolynomialRing(QQ, 't,w')",
     // (R(f) of this one, an element of QQ[t,w] in R's variable, is refused
-    // by the memory guard, 2^40 coefficients; I == f does not
-    // convert it: unequal, as in Sage)
+    // by the dense conversion's memory guard; I == f does not convert it:
+    // unequal, as in Sage)
     "f = S.gen(0)^(2^40)",
     "print(R.ideal(t) == f)",
-    "try:\n    R(f)\nexcept MemoryError as e:\n    print('R(f):', str(e).splitlines()[1])",
+    "try:\n    R(f)\nexcept MemoryError as e:\n    print('R(f):', str(e).splitlines()[1].split(',')[0])",
     // (associates of degree 4000: one pass over the coefficients, no division)
     "g = R([QQ(k + 1) / (k + 2) for k in range(4001)])",
     "print(R.ideal(3*g) == g, R.ideal(3*g) == g + 1, R.ideal(g) == t*g)",
   ].join("\n"));
   assert.equal(r.stderr, "");
-  // (the allowance grows with memory)
-  assert.match(r.stdout, /^False\nR\(f\): Converting this polynomial of degree 1099511627776 to a dense one needs about \d+ GB, but Sagebrush allows about .* for one polynomial here\.\nTrue False False\n$/);
+  assert.equal(r.stdout, [
+    "False",
+    "R(f): Converting this polynomial of degree 1099511627776 to a dense one needs about 35185 GB",
+    "True False False", "",
+  ].join("\n"));
 });

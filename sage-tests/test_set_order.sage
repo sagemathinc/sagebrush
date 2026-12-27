@@ -198,6 +198,37 @@ message(lambda: Set([1]).issubset(Set([[]])))
 message(lambda: Set(int(2)))
 check(lambda: Set([1]).issuperset(Set([2, []])))
 check(lambda: Set([1]).issubset(Set([1, []])))
+check(lambda: [Set([1, 2]).issubset(Set(iter(v))) for v in ([1, 2, []], [2, 1, 1], [1, 4, 1])])
+check(lambda: Set([1]).issubset(Set([[], 1])))
+check(lambda: Set([1]).issuperset(Set([[], 2])))
+check(lambda: [Set().issubset(Set(iter(v))) for v in ([], [1])])
+check(lambda: Set([1, 2]).issubset(Set([1, [], 2])))
+check(lambda: Set([1, 2]).issuperset(Set([1, 2, []])))
+
+
+# A comparison goes through an iterator only as far as it needs to.
+def walks(a, b):
+    out = []
+    for method in ("issubset", "issuperset"):
+        for wrap in (iter, list, Set):
+            other = wrap(b)
+            try:
+                r = getattr(Set(a), method)(other)
+            except TypeError:
+                r = "TypeError"
+            out.append((r, len(list(other))) if wrap is iter else r)
+    return out
+
+
+for b in ([], [1], [[]], [1, []], [[], 1], [[], 1, []], [[], 2, []], [2, 1, [], 3], [1, [], 2], [1, 1, 2, []], [2, 3, 1, 4], [1/2, 1],
+          [1, vector([1])], [vector([1]), 1], [2, matrix([[1]])], [matrix([[1]])]):
+    check(lambda: [walks(a, b) for a in ([], [1], [1, 2], [2, 1, 3], [1/2])])
+check(lambda: (Set([1, 2]).issubset(iter(NonNegativeIntegers())), Set([1, 2]).issuperset(iter(NonNegativeIntegers()))))
+check(lambda: Set([Mod(1, 4), Mod(1, 6)]).issubset(iter([1, 1])))
+check(lambda: Set([Mod(1, 4), Mod(1, 6)]).issuperset(iter([1, 1, 2])))
+check(lambda: (Set([1/2]).issubset(iter([0.5, 1/2])), Set([1/2]).issubset(iter([0.5])), Set([1/2]).issuperset(iter([1/2, 0.5]))))
+check(lambda: Set(IntegerRange(3)).issubset(iter([2, 0, 5, 1, []])))
+check(lambda: (Set([vector([1])]), Set([matrix([[1]]), 1]).cardinality(), 1 in Set([1, vector([1])])))
 check(lambda: {1} in Set([frozenset([1])]))
 check(lambda: [Set(IntegerRange(n)).an_element() for n in [1, 2, 3, 4]])
 check(lambda: (Set(IntegerRange(2, 10, 2)).list(), Set(IntegerRange(2, 10, 2)).an_element()))

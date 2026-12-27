@@ -1,0 +1,668 @@
+== values
+complex(1, 0) | []
+complex(1, 0) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+complex(1, 0) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+complex(1, 0) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+complex(1, 2) | []
+complex(1, 2) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+complex(1, 2) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+complex(1, 2) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+CC(1, 0) | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+CC(1, 0) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+CC(1, 0) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0)]]
+CC(1, 0) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (0.8776, 0.4794), (0.5403, 0.8415)]]
+CC(1, 2) | []
+CC(1, 2) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+CC(1, 2) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+CC(1, 2) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+CDF(1, 0) | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+CDF(1, 0) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+CDF(1, 0) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0)]]
+CDF(1, 0) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (0.8776, 0.4794), (0.5403, 0.8415)]]
+CDF(1, 2) | []
+CDF(1, 2) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+CDF(1, 2) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+CDF(1, 2) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+I | []
+I for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+I in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+I as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+I^2 | [[(-1.0, -1.0), (-0.5, -1.0), (0.0, -1.0), (0.5, -1.0), (1.0, -1.0)]]
+I^2 for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, -1.0), (1.0, -1.0)]]
+I^2 in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (-1.0, 0.5), (-1.0, 1.0)]]
+I^2 as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (-0.8776, -0.4794), (-0.5403, -0.8415)]]
+sqrt(2) | [[(-1.0, 1.4142), (-0.5, 1.4142), (0.0, 1.4142), (0.5, 1.4142), (1.0, 1.4142)]]
+sqrt(2) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.4142), (1.0, 1.4142)]]
+sqrt(2) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (1.4142, 0.5), (1.4142, 1.0)]]
+sqrt(2) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (1.2411, 0.678), (0.7641, 1.19)]]
+x | []
+x for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+x in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+x as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+None | []
+None for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+None in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+None as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+'1' | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+'1' for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+'1' in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0)]]
+'1' as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (0.8776, 0.4794), (0.5403, 0.8415)]]
+'a' | []
+'a' for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+'a' in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+'a' as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+'nan' | []
+'nan' for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+'nan' in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+'nan' as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+b'1' | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+b'1' for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+b'1' in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0)]]
+b'1' as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (0.8776, 0.4794), (0.5403, 0.8415)]]
+True | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+True for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+True in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0)]]
+True as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (0.8776, 0.4794), (0.5403, 0.8415)]]
+False | [[(-1.0, 0.0), (-0.5, 0.0), (0.0, 0.0), (0.5, 0.0), (1.0, 0.0)]]
+False for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 0.0), (1.0, 0.0)]]
+False in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (0.0, 0.5), (0.0, 1.0)]]
+False as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (0.0, 0.0), (0.0, 0.0)]]
+array([1.]) | []
+array([1.]) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+array([1.]) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+array([1.]) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+array([[1.]]) | []
+array([[1.]]) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+array([[1.]]) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+array([[1.]]) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+array(1.) | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+array(1.) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+array(1.) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0)]]
+array(1.) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (0.8776, 0.4794), (0.5403, 0.8415)]]
+array([1., 2.]) | []
+array([1., 2.]) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+array([1., 2.]) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+array([1., 2.]) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+array([]) | []
+array([]) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+array([]) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+array([]) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+[1.] | []
+[1.] for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+[1.] in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+[1.] as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+(1.,) | []
+(1.,) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+(1.,) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+(1.,) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+(1., 2.) | []
+(1., 2.) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+(1., 2.) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+(1., 2.) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+(1, 2, 3) | []
+(1, 2, 3) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+(1, 2, 3) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+(1, 2, 3) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+vector([1]) | []
+vector([1]) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+vector([1]) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+vector([1]) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+vector([1, 2]) | []
+vector([1, 2]) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+vector([1, 2]) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+vector([1, 2]) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+matrix([[1]]) | []
+matrix([[1]]) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+matrix([[1]]) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+matrix([[1]]) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+nan | []
+nan for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+nan in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+nan as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+inf | []
+inf for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+inf in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+inf as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+-inf | []
+-inf for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+-inf in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+-inf as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+oo | []
+oo for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+oo in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+oo as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+-oo | []
+-oo for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+-oo in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+-oo as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+float64(nan) | []
+float64(nan) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+float64(nan) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+float64(nan) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+bool_(True) | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+bool_(True) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+bool_(True) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0)]]
+bool_(True) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (0.8776, 0.4794), (0.5403, 0.8415)]]
+int8(1) | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+int8(1) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)]]
+int8(1) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0)]]
+int8(1) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (0.8776, 0.4794), (0.5403, 0.8415)]]
+Fraction(1, 3) | [[(-1.0, 0.3333), (-0.5, 0.3333), (0.0, 0.3333), (0.5, 0.3333), (1.0, 0.3333)]]
+Fraction(1, 3) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 0.3333), (1.0, 0.3333)]]
+Fraction(1, 3) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (0.3333, 0.5), (0.3333, 1.0)]]
+Fraction(1, 3) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (0.2925, 0.1598), (0.1801, 0.2805)]]
+1/3 | [[(-1.0, 0.3333), (-0.5, 0.3333), (0.0, 0.3333), (0.5, 0.3333), (1.0, 0.3333)]]
+1/3 for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 0.3333), (1.0, 0.3333)]]
+1/3 in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (0.3333, 0.5), (0.3333, 1.0)]]
+1/3 as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (0.2925, 0.1598), (0.1801, 0.2805)]]
+QQbar(2).sqrt() | [[(-1.0, 1.4142), (-0.5, 1.4142), (0.0, 1.4142), (0.5, 1.4142), (1.0, 1.4142)]]
+QQbar(2).sqrt() for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.4142), (1.0, 1.4142)]]
+QQbar(2).sqrt() in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (1.4142, 0.5), (1.4142, 1.0)]]
+QQbar(2).sqrt() as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (1.2411, 0.678), (0.7641, 1.19)]]
+QQbar(-1).sqrt() | []
+QQbar(-1).sqrt() for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+QQbar(-1).sqrt() in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+QQbar(-1).sqrt() as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+AA(2).sqrt() | [[(-1.0, 1.4142), (-0.5, 1.4142), (0.0, 1.4142), (0.5, 1.4142), (1.0, 1.4142)]]
+AA(2).sqrt() for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 1.4142), (1.0, 1.4142)]]
+AA(2).sqrt() in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (1.4142, 0.5), (1.4142, 1.0)]]
+AA(2).sqrt() as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (1.2411, 0.678), (0.7641, 1.19)]]
+GF(7)(3) | [[(-1.0, 3.0), (-0.5, 3.0), (0.0, 3.0), (0.5, 3.0), (1.0, 3.0)]]
+GF(7)(3) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0), (0.5, 3.0), (1.0, 3.0)]]
+GF(7)(3) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0), (3.0, 0.5), (3.0, 1.0)]]
+GF(7)(3) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0), (2.6327, 1.4383), (1.6209, 2.5244)]]
+10^400 | []
+10^400 for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+10^400 in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+10^400 as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+-10^400 | []
+-10^400 for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+-10^400 in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+-10^400 as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+{} | []
+{} for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+{} in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+{} as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+{1} | []
+{1} for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+{1} in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+{1} as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+... | []
+... for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+... in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+... as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+RR(oo) | []
+RR(oo) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+RR(oo) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+RR(oo) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+RR(nan) | []
+RR(nan) for t > 0 | [[(-1.0, 1.0), (-0.5, 1.0), (0.0, 1.0)]]
+RR(nan) in x(t) | [[(1.0, -1.0), (1.0, -0.5), (1.0, 0.0)]]
+RR(nan) as a radius | [[(0.5403, -0.8415), (0.8776, -0.4794), (1.0, 0.0)]]
+a pair that moves | []
+== errors
+ZeroDivisionError | [[(-1.0, -1.0), (-0.5, -0.5), (0.0, 0.0)]]
+ZeroDivisionError in a radius | [[(-0.5403, 0.8415), (-0.4388, 0.2397), (0.0, 0.0)]]
+ValueError | [[(-1.0, -1.0), (-0.5, -0.5), (0.0, 0.0)]]
+ValueError in a radius | [[(-0.5403, 0.8415), (-0.4388, 0.2397), (0.0, 0.0)]]
+TypeError | [[(-1.0, -1.0), (-0.5, -0.5), (0.0, 0.0)]]
+TypeError in a radius | [[(-0.5403, 0.8415), (-0.4388, 0.2397), (0.0, 0.0)]]
+ArithmeticError | [[(-1.0, -1.0), (-0.5, -0.5), (0.0, 0.0)]]
+ArithmeticError in a radius | [[(-0.5403, 0.8415), (-0.4388, 0.2397), (0.0, 0.0)]]
+OverflowError | [[(-1.0, -1.0), (-0.5, -0.5), (0.0, 0.0)]]
+OverflowError in a radius | [[(-0.5403, 0.8415), (-0.4388, 0.2397), (0.0, 0.0)]]
+FloatingPointError | [[(-1.0, -1.0), (-0.5, -0.5), (0.0, 0.0)]]
+FloatingPointError in a radius | [[(-0.5403, 0.8415), (-0.4388, 0.2397), (0.0, 0.0)]]
+RuntimeError | RuntimeError from f
+RuntimeError in a radius | RuntimeError from f
+KeyError | KeyError 'from f'
+KeyError in a radius | KeyError 'from f'
+AttributeError | AttributeError from f
+AttributeError in a radius | AttributeError from f
+NameError | NameError from f
+NameError in a radius | NameError from f
+NotImplementedError | NotImplementedError from f
+NotImplementedError in a radius | NotImplementedError from f
+AssertionError | AssertionError from f
+AssertionError in a radius | AssertionError from f
+MemoryError | MemoryError from f
+MemoryError in a radius | MemoryError from f
+== a hole has no marker
+nan 5 | 0 0
+nan 101 | 0 0
+nan 200 | 0 0
+inf 5 | 0 0
+inf 101 | 0 0
+inf 200 | 0 0
+error 5 | 0 0
+error 101 | 0 0
+error 200 | 0 0
+jump 5 | 0 0
+jump 101 | 0 0
+jump 200 | 0 0
+sin(t)/t 5 | 0 0
+sin(t)/t 101 | 0 0
+sin(t)/t 200 | 0 0
+gap 5 | 0 0
+gap 101 | 0 0
+gap 200 | 0 0
+step 5 | 0 0
+step 101 | 0 0
+step 200 | 0 0
+steep 5 | 0 0
+steep 101 | 0 0
+steep 200 | 0 0
+one side 5 | 0 0
+one side 101 | 0 0
+one side 200 | 0 0
+1/t 101 | 1 0
+1/t 200 | 1 0
+1/(t - 0.123) 101 | 1 0
+1/(t - 0.123) 200 | 1 0
+== unknown options
+plot |
+RuntimeError error in line(): option 'foo' not valid
+plot, fill |
+RuntimeError error in line(): option 'foo' not valid
+plot of a list |
+RuntimeError error in line(): option 'foo' not valid
+plot of an expression |
+RuntimeError error in line(): option 'foo' not valid
+plot, nothing to draw |
+made Graphics object consisting of 0 graphics primitives
+saved
+parametric_plot |
+RuntimeError error in line(): option 'foo' not valid
+polar_plot |
+RuntimeError error in line(): option 'foo' not valid
+polar_plot of a list |
+RuntimeError error in line(): option 'foo' not valid
+plot facecolor |
+RuntimeError error in line(): option 'facecolor' not valid
+plot edgecolor |
+RuntimeError error in line(): option 'edgecolor' not valid
+plot dash |
+RuntimeError error in line(): option 'dash' not valid
+plot width |
+RuntimeError error in line(): option 'width' not valid
+plot size |
+RuntimeError error in line(): option 'size' not valid
+plot opacity |
+RuntimeError error in line(): option 'opacity' not valid
+plot lw |
+RuntimeError error in line(): option 'lw' not valid
+plot drawstyle |
+RuntimeError error in line(): option 'drawstyle' not valid
+matrix_plot |
+made Graphics object consisting of 1 graphics primitive
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+saved
+matrix_plot, two |
+made Graphics object consisting of 1 graphics primitive
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'aaa'=3
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'aaa'=3
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'aaa'=3
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+saved
+matrix_plot + point |
+made Graphics object consisting of 2 graphics primitives
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+saved
+matrix_plot, colorbar |
+made Graphics object consisting of 1 graphics primitive
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 2 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 2 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 2 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+saved
+matrix_plot interpolation |
+made Graphics object consisting of 1 graphics primitive
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'interpolation'=nearest
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'interpolation'=nearest
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'interpolation'=nearest
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+saved
+graphics_array |
+TypeError graphics_array() got an unexpected keyword argument 'foo'
+graphics_array of matrix_plot |
+made Graphics Array of size 1 x 1
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+verbose 0 (162: primitive.py, options) WARNING: Ignoring option 'cmapp'=gray
+verbose 0 (162: primitive.py, options) 
+The allowed options for MatrixPlot defined by a 1 x 1 data grid are:
+    cmap           the name of a predefined colormap,
+                        a list of colors, or an instance of a
+                        matplotlib Colormap. Type: import matplotlib.cm; matplotlib.cm.datad.keys()
+                        for available colormap names.
+    colorbar       Include a colorbar indicating the levels (dense matrices only)
+    colorbar_optionsa dictionary of options for colorbars                       
+    flip_y         If False, draw the matrix with the first row on the bottom of the graph
+    marker         The marker for sparse plots                                 
+    markersize     The marker size for sparse plots                            
+    norm           The normalization function                                  
+    subdivision_optionsOptions (boundaries and style) of the subdivisions          
+    subdivisions   If True, draw subdivisions of the matrix                    
+    vmax           The maximum value                                           
+    vmin           The minimum value                                           
+    zorder         The layer level in which to draw                            
+
+saved
+plot save | TypeError Graphics.matplotlib() got an unexpected keyword argument 'foo'
+plot save | TypeError Graphics.matplotlib() got an unexpected keyword argument 'cmapp'
+matrix_plot save | TypeError Graphics.matplotlib() got an unexpected keyword argument 'foo'
+matrix_plot save | TypeError Graphics.matplotlib() got an unexpected keyword argument 'cmapp'
+graphics_array save | TypeError Graphics.matplotlib() got an unexpected keyword argument 'foo'
+graphics_array save | TypeError Graphics.matplotlib() got an unexpected keyword argument 'cmapp'
+multi_graphics save | TypeError Graphics.matplotlib() got an unexpected keyword argument 'foo'
+multi_graphics save | TypeError Graphics.matplotlib() got an unexpected keyword argument 'cmapp'
