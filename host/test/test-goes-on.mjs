@@ -46,7 +46,7 @@ const cut = async (H, handle, text, kind) => { const c = agent(H, handle, kind);
   ok(againOf({ at: "x", n: 1 }) === undefined && againOf({ at: 5, n: 0 }) === undefined && againOf(null) === undefined && againOf({ at: 5, n: 1, x: 1 }).at === 5, "a plan in a log that isn't one is none");
 }
 await part("the tries, and what the agent is told", async () => {
-  const H = start("a", { waits: [250, 300, 350] }), boss = agent(H, "boss");
+  const H = start("a", { waits: [250, 300, 350], look: 60 }), boss = agent(H, "boss");
   for (const kind of ["claude", "codex"]) {
     const c = agent(H, `${kind}-a`, kind); await send(H, boss, `${kind}-a`, "do:step,overloaded the parser"); await ended(H, c, 4); await sleep(900);
     const e = ends(H, c), a = again(H, c), l = lines(H, boss).filter((x) => x.includes(`@${kind}-a's`));
@@ -73,6 +73,8 @@ await part("what ends it", async () => {
   ok(/^\[From this host, not the person's words: your last turn was cut short at .* UTC: the provider was overloaded\. The message below came before you could go on with it\. Its commands may have run.*unless the person's message here says otherwise\.\]\n\ngood morning/.test(t), "the person writes first: their message goes at once, and says before it what was cut short", t);
   all.other = await cut(H, "other", "sort the desk"); await send(H, boss, "other", "and mine"); await ended(H, all.other, 2); t = told().at(-1);
   ok(/your last turn was cut short/.test(t) && /Then go on with that work too\.\]/.test(t), "…another agent's too, which changes nothing of it", t);
+  const k = agent(H, "counts"); down(); person(H, k, "one"); await ended(H, k, 1); await send(H, boss, "counts", "two"); await ended(H, k, 2); person(H, k, "three"); await ended(H, k, 3); up();
+  ok(ends(H, k).map((e) => e.again?.n).join() === "1,2,1", "cut short again: one try more, but from one when the person has written", ends(H, k)); H.chats.interrupt(k);
   all.stop = agent(H, "stop"); down(); await send(H, boss, "stop", "sort the attic"); await ended(H, all.stop, 1); up();
   ok(H.chats.interrupt(all.stop, ends(H, all.stop)[0].turn) && !row(H, all.stop).stopped, "the person's Don't go on"); await until(() => lines(H, boss).length, 5000);
   ok(lines(H, boss).length === 1 && /the person stopped it/.test(lines(H, boss)[0]), "…its sender hears that they stopped it", lines(H, boss));

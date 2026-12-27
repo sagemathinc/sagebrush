@@ -1177,13 +1177,13 @@ export class Chats {
     if (kind === "limit") try { free = this.o.freeAt?.(l.meta) ?? null; } catch {}
     return planOf(kind, (person ? 0 : t.left.at(-1)?.again?.n ?? 0) + 1, free, this.times);
   }
-  /** Its timer, as the log has it now. (Looked at every minute at most: a computer that slept, or its clock set anew.) */
+  /** Its timer, as the log has it now. */
   private setTimer(chat: string, blocked = false) {
     const of = this.turnEnds.get(chat)?.goesOn ?? null, was = this.timers.get(chat);
     if (!blocked && (was?.of ?? null) === of) return;
     clearTimeout(was?.t); this.timers.delete(chat);
     if (!of || !this.up || this.stopping) return;
-    const left = of.again.at - Date.now(), t = setTimeout(() => this.goesOnNow(chat), blocked ? this.times.blocked : Math.min(60_000, Math.max(0, left)));
+    const left = of.again.at - Date.now(), t = setTimeout(() => this.goesOnNow(chat), blocked ? this.times.blocked : Math.min(this.times.look, Math.max(0, left)));
     (t as { unref?: () => void }).unref?.();
     this.timers.set(chat, { of, t });
   }

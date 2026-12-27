@@ -16,9 +16,10 @@ import { END_ROW, type EndKind } from "../../../web/workspace/agent-chat/turn-en
 export type Again = { at: number; n: number };
 /** waits: before each try after a passing fault, so there are as many; limit: after a limit is over; soon: a wait shorter
  *  than this is nobody's news; late: one this much overdue (the computer was off) isn't taken up; blocked: how soon it
- *  looks again when it can't start now. */
-export type GoesOnTimes = { waits: readonly number[]; limit: number; soon: number; late: number; blocked: number };
-export const GOES_ON: GoesOnTimes = { waits: [30_000, 120_000, 480_000, 1_200_000, 3_600_000], limit: 60_000, soon: 600_000, late: 86_400_000, blocked: 15_000 };
+ *  looks again when it can't start now; look: how often it looks at the clock at least (a computer that slept, or whose
+ *  clock was set anew). */
+export type GoesOnTimes = { waits: readonly number[]; limit: number; soon: number; late: number; blocked: number; look: number };
+export const GOES_ON: GoesOnTimes = { waits: [30_000, 120_000, 480_000, 1_200_000, 3_600_000], limit: 60_000, soon: 600_000, late: 86_400_000, blocked: 15_000, look: 60_000 };
 const WEEK = 7 * 86_400_000 + 3_600_000;
 
 /** When a turn that ended so goes on, if it does. n: which try; free: when a sign-in for it has room again, if known.
