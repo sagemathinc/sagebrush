@@ -11,7 +11,7 @@ from fractions import Fraction as _F
 import _sage_ff as _ff
 from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _nf_ring, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring,
                          _mod_ring, _never_meets, _num_kind, _pushout, _real_numeric_kind, _real_part_field, _rhs_entries,
-                         _ring_class, _scalar_parent, _vector_pushout, identity_matrix, _sa, _vec_base)
+                         _ring_class, _scalar_parent, _vector_matrix, _vector_pushout, identity_matrix, _sa, _vec_base)
 
 
 def _check_mutable(M):
@@ -1437,8 +1437,18 @@ class FFVectorMethods:
             sage: vector(GF(101), [1, 3]).outer_product(vector(GF(101), [2, 5]))
             [ 2  5]
             [ 6 15]
+
+        Over the ring where the two vectors' rings meet::
+
+            sage: vector(Zmod(4), [2, 3]).outer_product(vector(GF(2), [1])).list(), vector(GF(5), [3]).outer_product(vector(ZZ, [7]))
+            ([0, 1], [1])
         """
-        o = [self._base(x) for x in other]
+        S = _vec_base(other)
+        if S is None:
+            raise AttributeError("'%s' object has no attribute 'row'" % type(other).__name__)
+        if S is not self._base:
+            return _vector_matrix(self, True) * _vector_matrix(other)
+        o = list(other)
         return FFMatrix(self._base, [[a * b for b in o] for a in self._e], len(o))
 
     def monic(self):
