@@ -70,11 +70,19 @@ export class AutoSaver {
   /** whether the last edit's draft is durable (a large one: when its transaction completes) */
   private putting: Promise<boolean> = Promise.resolve(true);
 
+  private draftError?: string;
+
   constructor(private io: SaverIO, private drafts: DraftStore, readonly id: { fid: string; writerId: string; path: () => string },
     private ui: SaverUI, private timers: Timers, private now: () => number = Date.now) {}
 
-  private show(s: SaveState) { this.state = s; if (!this.disposed) this.ui.state(s); }
-  get failed(): boolean { return this.state.k === "failed"; }
+  private show(s: SaveState) {
+    // A conflict stops the file write. If the browser couldn't keep a copy either, the
+    // leave warning is still needed until the file or the next draft is durable.
+    if (s.k === "saved") this.draftError = undefined;
+    if (this.draftError && (s.k === "blocked" || s.k === "readonly" || s.k === "edited")) s = { k: "failed", why: this.draftError };
+    this.state = s; if (!this.disposed) this.ui.state(s);
+  }
+  get failed(): boolean { return this.state.k === "failed" || !!this.draftError; }
   private fail(why: string) { this.show({ k: "failed", why }); }
   private schedule() {
     if (this.timer !== null) this.timers.clear(this.timer);
@@ -88,8 +96,12 @@ export class AutoSaver {
     // (the draft from before that stays as it is, the next page's to recover)
     const why = this.io.shut?.();
     if (why) { this.putting = Promise.resolve(false); this.fail(why); return; }
+    this.draftError = undefined;
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
-    const kept = (e: unknown) => this.fail("this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")");
+    const kept = (e: unknown) => {
+      this.draftError = "this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")";
+      this.fail(this.draftError);
+    };
     try {
       const r = this.drafts.put(d);
       this.putting = r === true ? Promise.resolve(true) : r.then(() => true, (e) => (kept(e), false));
