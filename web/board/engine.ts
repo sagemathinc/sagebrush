@@ -131,6 +131,16 @@ export function fetched(base: string): Bytes {
   };
 }
 
+/** The engine's parts by way of the page this one is a frame of (`ask`: that page's answer, null if it gives none): a
+ * frame with an origin of its own has no cache of the browser's to share, and would download them at every opening. What
+ * that page doesn't give is fetched from the site. Either way each part is checked against its hash (checked). */
+let given: ((engine: string, name: string) => Promise<ArrayBuffer | null>) | null = null;
+export const engineFromParent = (ask: typeof given) => { given = ask; };
+const siteParts = (id: string, site: string): Bytes => {
+  const own = fetched(new URL(`engine/${id}/`, site).href);
+  return async (name) => (await given?.(id, name).catch(() => null)) ?? own(name);
+};
+
 /** Why a file's code can't run, an engine part `name` missing (what follows "The code can't run here:"). */
 export function whyNoEngine(e: EnginePartError, name: string): string {
   let host = e.site;
@@ -195,7 +205,7 @@ export async function chooseEngine(ref: EngineRef, use: "pinned" | "latest" | un
   }
   // (a part the file doesn't carry, e.g. the Sage library in a file made
   // before offline mode carried every language's: from the site, checked the same)
-  const carried = embedded(), site = fetched(new URL(`engine/${own.id}/`, ref.site).href);
+  const carried = embedded(), site = siteParts(own.id, ref.site);
   return { bytes: checked(carried ? (name) => carried(name).catch(() => site(name)) : site, own.files), id: own.id, names: Object.keys(own.files) };
 }
 
