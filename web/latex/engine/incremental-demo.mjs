@@ -53,13 +53,19 @@ function readersKey(ck, main) { return ck.readers.map((r) => r.path + "@" + (r.p
 const unitDigest = (u) => u.out.h1 + ":" + u.out.h2 + ":" + u.out.n;
 
 // ---------------------------------------------------------------- runs
-export function coldRun(files, main, opts = {}) {
+// (a generator's last value: the whole of it at once)
+export const whole = (g) => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+// (the machine to its end, given up where opts.pause says so; the time limit is the run's own, not the pause's)
+function* steps(m, pause) { while (m.run(pause)) { yield m; m.timeSrc = undefined; } }
+export const coldRun = (files, main, opts) => whole(coldSteps(files, main, opts));
+export const incremental = (prev, edit) => whole(incrementalSteps(prev, edit));
+export function* coldSteps(files, main, opts = {}) {
   const intern = opts.intern || new Intern();
   const m = new Machine({ files, main, known: opts.known, limits: opts.limits, intern, stopFlag: opts.stopFlag, Tmin: opts.Tmin });
   const t0 = process.hrtime.bigint();
   let outcome = "ok", err = null;
   if (!m.openFile(main)) return { m, intern, files, main, ms: 0, outcome: "NO-MAIN", err: null, checkpoints: [], units: [], final: "", unitDigests: [], opts, counters: {} };
-  try { m.run(); }
+  try { yield* steps(m, opts.pause); }
   catch (e) {
     if (e instanceof BoundError) outcome = e.code; else if (e instanceof StopError) outcome = "STOPPED";
     else { outcome = "EXCEPTION"; err = String(e && e.stack || e).split("\n").slice(0, 3).join(" | "); }
@@ -79,7 +85,7 @@ export function applyEdit(prev, edit) {
   return { files, delta: edit.text.length - (edit.end - edit.start) };
 }
 
-export function incremental(prev, edit) {
+export function* incrementalSteps(prev, edit) {
   const { files, delta } = applyEdit(prev, edit);
   const s = edit.start, e = edit.end;
   const oldMain = prev.files.get(prev.main);
@@ -110,7 +116,7 @@ export function incremental(prev, edit) {
   for (const x of mapped) if (x.state === "before") r = x.i;
   const t0 = process.hrtime.bigint();
   if (r < 0) {
-    const res = coldRun(files, prev.main, Object.assign({}, prev.opts, { intern: prev.intern }));
+    const res = yield* coldSteps(files, prev.main, Object.assign({}, prev.opts, { intern: prev.intern }));
     return { res, stats: { mode: "full", ms: res.ms, reexpandedUnits: res.units.length, reusedUnits: 0, patchedKeys: 0, lineEndScans, lineEndScanned } };
   }
   // (the last unit that reads each counter-class key, latest first: what is read after a checkpoint, without a set of
@@ -163,8 +169,8 @@ export function incremental(prev, edit) {
       throw new Converged({ oldIndex: cand.i, newCk: ck });
     } });
   m.restore(base, files, 0);
-  let outcome = "ok", conv = null, err = null;
-  try { m.run(); }
+  let outcome = "ok", conv = null, err = null; const undo = [];
+  try { yield* steps(m, prev.opts.pause); }
   catch (x) {
     if (x instanceof Converged) conv = x.info;
     else { if (x instanceof BoundError) outcome = x.code; else if (x instanceof StopError) outcome = "STOPPED"; else { outcome = "EXCEPTION"; err = String(x && x.stack || x).split("\n").slice(0, 3).join(" | "); } m.finishUnit(null); }
@@ -181,7 +187,7 @@ export function incremental(prev, edit) {
     //  old ones, so those take the new places and stand in the new units)
     newCk.groups.forEach((g, i) => {
       const n = g.bm, o = oldCk.groups[i]?.bm; if (!n || !o || n === o) return;
-      Object.assign(o, n);
+      undo.push([o, { ...o }]); Object.assign(o, n);
       for (const u of m.units) for (let j = 0; j < (u.ev?.length ?? 0); j++) if (u.ev[j] === n) u.ev[j] = o;
       for (const c of m.checkpoints) for (const h of c.groups) if (h.bm === n) h.bm = o;
     });
@@ -217,7 +223,7 @@ export function incremental(prev, edit) {
   }
   const res = { m, intern: prev.intern, files, main: prev.main, ms, outcome, err, checkpoints, units, finalA, finalC,
     final: finalA.hashString() + "/" + finalC.hashString(), unitDigests: units.map(unitDigest), opts: prev.opts, counters };
-  return { res, stats: { declined, mode: conv ? "converged" : "to-end", ms, reexpandedUnits: m.units.length, reusedUnits: conv ? prev.units.length - conv.oldIndex - 1 : 0, resumedFrom: r, patchedKeys, lineEndScans, lineEndScanned } };
+  return { res, undo, stats: { declined, mode: conv ? "converged" : "to-end", ms, reexpandedUnits: m.units.length, reusedUnits: conv ? prev.units.length - conv.oldIndex - 1 : 0, resumedFrom: r, patchedKeys, lineEndScans, lineEndScanned } };
 }
 
 // The oracle: an incremental (or replayed) result against a cold reference that may use a DIFFERENT intern.

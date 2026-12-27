@@ -665,10 +665,13 @@ export class Machine {
   }
 
   // ---------------- the stomach (main loop)
-  run() {
+  // (true: stopped at a checkpoint, as pause() asked: called again, it goes on from there)
+  run(pause) {
     setCurrentIntern(this.intern);
     for (;;) {
+      const n = this.checkpoints.length;
       if (this.inBody && this.groups.length >= this.docLevel) this.maybeCheckpoint();
+      if (pause && this.checkpoints.length > n && pause()) return true;
       const t = this.nextX();
       if (t === null) break;
       this.step(t);

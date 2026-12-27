@@ -10,6 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; KATEX_KNOWN.clear(); }
+import { whole } from "./incremental-demo.mjs";
 import { Machine, SPACE_TOK, CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
@@ -300,7 +301,8 @@ export const NEWPAGE = '<div class="newpage" role="separator" aria-label="Page b
 let Z = null;
 // (a long document's edits drawn from the place before them to where the page is as it was, engine/redraw.mjs)
 let redraw = null;
-export function installRedraw(m) { redraw = m.install({ Renderer, quiet: () => !Z }); }
+export let starter = null;
+export function installRedraw(m) { redraw = m.install({ Renderer, quiet: () => !Z }); starter = m.starter((...a) => whole(renderSteps(...a))); }
 export const installStale = (z) => { Z = z; };
 const zst = (st) => (Z ? Z.s(st) : st);
 class Flow {
@@ -1043,7 +1045,7 @@ class Renderer {
         case "SN": case "NC": case "C+": case "C": this.ctrNode(n); break;
         case "e": {
           const t0e = this.target, e0 = this.listSt, ts = this.tikzStyles, tb = this.tikzBytes;
-          try { this.env(n, ctx, flow); } catch (err) { this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
+          try { this.env(n, ctx, flow); } catch (err) { if (err?.pause) throw err; this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
           this.groupTarget(t0e); this.tikzStyles = ts; this.tikzBytes = tb;
           if (n.user || !this.isList(n.env)) this.listSt = e0;   // (a list leaves its own: list)
           break;
@@ -2163,11 +2165,13 @@ class Renderer {
 
 
 
-  run(events, I) {
+  *run(events, I) {
     this.I = I;
     this.sageItems = []; this.sageStates = (this.opts.sage && Array.isArray(this.opts.sage.states)) ? this.opts.sage.states : [];
     this.sageShown = new Set(); this.mathFails = []; this.mathStale = false; Z?.on();
+    yield this;   // (the parts below take a long document's time each)
     const nodes = this.nodes = buildTree(events, this.sageItems);
+    yield this;
     // (one pass over a long document's events)
     let isExam = false; for (const e of events) if (typeof e === "object") { if (e.k === "internals") this.needInternals = true; else if (e.k === "cls" && e.cls === "exam") isExam = true; }
     if (isExam) {
@@ -2186,6 +2190,7 @@ class Renderer {
     if (this.stale) return [];
     if (!re?.from) { this.envEnds(pre, true); this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false; }
     if (!re?.from) this.envEnds(body);
+    yield this;
     // (KaTeX's cache is keyed by the macros' text, hashed: two 32-bit hashes and the length, so a macro whose body
     //  changes and keeps its length (a math \cite's [?] becoming [1]) isn't taken for the old one)
     this.macroSig = macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";"));
@@ -2196,10 +2201,11 @@ class Renderer {
     // (inside a minipage, a break leaves the page's footnotes where they are: they are the page's, not the minipage's)
     flow.onBreak = (f) => { if (!this.inMini) this.flushFootnotes(f); };
     const c0 = { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, exam: ctx.exam };
-    if (re) re.walk(body, c0, flow); else this.walk(body, c0, flow);
+    if (re) yield* re.walk(body, c0, flow); else this.walk(body, c0, flow);
     if (this.stale) return [];
     // (amsart's and amsproc's translators and author addresses: at the article's end, before the first page's notes and footnotes)
     if (this.ams() && this.cls !== "amsbook") { const { tr, info } = this.meta; if (tr) flow.block('<div class="p" style="text-align:right">Translated by ' + this.andList(tr) + "</div>"); if (info) flow.block(this.authorInfoHtml()); }
+    yield this;
     this.flushFootnotes(flow);
     let chunks = flow.finish();
     this.chunkPos = chunks.map((_, k) => flow.rootPos[k] ?? -1);
@@ -2605,25 +2611,25 @@ Renderer.prototype.parseColor = function (model, spec) {
 };
 
 // ------------------------------------------------------------------ entry
-export function render(events, intern, opts) {
+export function* renderSteps(events, intern, opts) {
   let R = new Renderer(opts), chunks;
   // (after an edit, the last render's labels and bibliography for a reference ahead of its label: one run instead of two,
   //  kept when each such reference is what this run's own give. Otherwise as from the start)
   if (opts.refs) {
     R.prior = opts.refs; R.fromPrior = [];
-    chunks = R.run(events, intern); R.prior = null;
+    chunks = yield* R.run(events, intern); R.prior = null;
     const same = !R.stale && R.fromPrior.every(([n, nat, s]) => { const was = R.nat; R.nat = nat; try { return R.resolveRef(n, "tex") === s; } finally { R.nat = was; } });
     if (!same) { opts = { ...opts, last: null }; R = new Renderer(opts); chunks = null; }
   }
-  chunks ??= R.run(events, intern);
+  chunks ??= yield* R.run(events, intern);
   // (a \cite or \ref in math ahead of its entry or label: a second run, as LaTeX's, with the first's labels and
   //  bibliography for those (mathRef): only when one of their keys is known by the end; once, so a document costs at most two
   //  runs, three with a \tag that holds one)
   if (R.mathAhead?.some((n) => R.refKeys(n).some(Boolean))) {
-    const again = () => { const R2 = new Renderer({ ...opts, last: null }); R2.prior = { labels: R.labels, bib: R.bib }; R2.fromPrior = []; chunks = R2.run(events, intern); return R2; }, was = R;
-    R = again();
+    const again = function* () { const R2 = new Renderer({ ...opts, last: null }); R2.prior = { labels: R.labels, bib: R.bib }; R2.fromPrior = []; chunks = yield* R2.run(events, intern); return R2; }, was = R;
+    R = yield* again();
     // (a \tag whose own \ref or \cite was ahead is right in the second run's labels: a third, as LaTeX's)
-    for (const [k, L] of R.labels) if (L.tex !== was.labels.get(k)?.tex) { R = again(); break; }
+    for (const [k, L] of R.labels) if (L.tex !== was.labels.get(k)?.tex) { R = yield* again(); break; }
   }
   // (hyperref's targets: the first of each name in the page kept, later ones dropped, as a link goes to one place)
   const seen = new Set();

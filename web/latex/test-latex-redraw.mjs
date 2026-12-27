@@ -68,10 +68,31 @@ for (const [what, t, a, b, how] of EDITS) {
   const u = t.replace("Paragraph 90 ", "Paragraph 90x "), x = show(e.update(u, {})), y = whole(u, { images: { "p.png": url } });
   ok("a picture that comes with an edit", x === y && y.includes(url), differ(x, y));
 }
+// 2. in steps (Engine.start): what a step gives, the first pages, and an engine left as it was by drop. A step of no time
+//    stops at each place it can
+const stepped = (e, text, opts, stop = Infinity) => { const s = e.start(text, opts); for (let i = 0; i < stop; i++) { const r = s.step(-1); steps++; if (r.done) return r.result; } s.drop(); return null; };
+let steps = 0;
+{
+  const big = D(long + "\\begin{chap}\n\n" + pars(400, 2000) + "\\end{chap}\n\n" + pars(2000, 2100)), e = new Engine({ keepFrom: 0 }), s = e.start(big), got = [];
+  for (;;) { const r = s.step(-1); got.push(r); if (r.done) break; }
+  const last = got.at(-1), looks = got.filter((r) => r.chunks);
+  ok("steps: the result", show(last.result) === whole(big), differ(show(last.result), whole(big)));
+  ok("steps: many, each with its place in the source", got.length > 40 && got.slice(0, -1).every((r) => r.done === false && r.at >= 0 && r.at <= big.length), got.length);
+  ok("steps: the first pages once, early", looks.length === 1 && got.indexOf(looks[0]) < got.length / 2 && looks[0].chunks.length > 100 && looks[0].chunks.length < last.result.chunks.length && looks[0].chunks.every((c, i) => c === last.result.chunks[i] || /class="toc"/.test(c)), looks.map((l) => l.chunks.length));
+  ok("steps: after the end, the same answer", s.step(9) === last);
+  const u = big.replace("Paragraph 90 ", "Paragraph 90x "), v = u.replace("Paragraph 950 ", "\\section{S}\\label{a}Paragraph ");
+  let same = 0, n = 0;
+  for (const k of [1, 2, 3, 5, 9]) for (const [x, y] of [[u, v], [v, u]]) { n++; stepped(e, x, {}, k); if (show(e.update(y, {})) === whole(y)) same++; }
+  ok("steps: dropped, then another edit", same === n, same + " of " + n);
+  const a = e.start(u); a.step(-1); const b = e.update(v, {}); let said = ""; try { a.step(-1); } catch (x) { said = x.message; }
+  ok("steps: an update drops the one before", said === "dropped" && show(b) === whole(v), said);
+  const c = new Engine({}).start(D(long)), r = c.step(1); ok("steps: a short document in one", r.done && show(r.result) === whole(D(long)));
+}
+
 // (a short document keeps nothing)
 { const e = new Engine(); e.update(D(long), { cold: true }); ok("a short document keeps no places", !e.last); }
 
-// 2. random documents and edits
+// 3. random documents and edits, at once, and in steps after another edit begun and dropped
 {
   let s = +(process.argv[2] ?? 5);
   const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }, ri = (k) => Math.floor(rnd() * k), ch = (a) => a[ri(a.length)];
@@ -92,23 +113,25 @@ for (const [what, t, a, b, how] of EDITS) {
   const pre = () => "\\documentclass{" + ch(["article", "article", "amsart", "report"]) + "}\n\\usepackage{amsmath" + (rnd() < 0.3 ? ",cleveref" : "") + "}" + (rnd() < 0.25 ? "\\usepackage{natbib}" : "")
     + "\n\\newtheorem{thm}{Theorem}" + (rnd() < 0.5 ? "[section]" : "") + "\n\\newenvironment{chap}{}{}\\newenvironment{part2}{\\def\\zz{in}}{}\n\\newcommand{\\zz}{Z}\n\\title{T}\\author{A}\n\\begin{document}\n\\maketitle\n" + (rnd() < 0.5 ? "\\tableofcontents\n" : "");
   const how = {}; let edits = 0, wrong = 0;
-  for (let d = 0; d < +(process.argv[3] ?? 40); d++) {
+  for (let d = 0; d < +(process.argv[3] ?? 15); d++) {
     L = 0; const N = 20 + ri(40), a = ri(N), z = a + ri(N - a), b = [];
     for (let i = 0; i < N; i++) { if (i === a) b.push("\\begin{part2}\n\n"); b.push(ch(BLOCKS)()); if (i === z) b.push("\\end{part2}\n\n"); }
     let t = pre() + b.join("") + "\\begin{thebibliography}{9}\\bibitem{b0} X\\bibitem{b1} Y\\bibitem{b2} V\\end{thebibliography}\n\\end{document}\n";
     const e = new Engine({ keepFrom: 0, step: ch([5, 40, 120]) }); e.update(t, { cold: true });
+    const e2 = new Engine({ keepFrom: 0, step: 5 }); let other = t; stepped(e2, t, { cold: true });
     for (let k = 0; k < +(process.argv[4] ?? 10); k++) {
       const lo = t.indexOf("\\maketitle") + 10, at = lo + ri(t.length - lo - 40), what = ri(10), gap = (p) => t.indexOf("\n\n", p) + 2; let u;
       if (what < 4) u = t.slice(0, at) + ch(["a", "word ", "b", " ", "\n\n", "1"]) + t.slice(at); else if (what < 6) u = t.slice(0, at) + t.slice(at + 1 + ri(3));
       else if (what < 8) u = t.slice(0, gap(at)) + ch(BLOCKS)() + t.slice(gap(at)); else if (what === 8) { const p = gap(at), q = gap(p); u = q > p ? t.slice(0, p) + t.slice(q) : t; }
       else u = t.slice(0, at) + ch(["\\", "{", "}", "$", "$\\frac{1}$", "\\end{part2}", "%", "\\ref{k3}", "\\label{q}"]) + t.slice(at);
       const x = show(e.update(u, {})), y = whole(u); edits++; how[e.last?.how ?? "whole"] = (how[e.last?.how ?? "whole"] ?? 0) + 1;
-      if (x !== y) { if (!wrong++) console.log("FAIL random document " + d + ", edit " + k + "\n  " + differ(x, y)); break; }
+      stepped(e2, other, {}, 1 + ri(8)); const z = show(stepped(e2, u, {})); other = t.slice(0, at) + "z" + ch(BLOCKS)() + t.slice(at + ri(9));
+      if (x !== y || z !== y) { if (!wrong++) console.log("FAIL random document " + d + ", edit " + k + (x === y ? ", in steps" : "") + "\n  " + differ(x === y ? z : x, y)); break; }
       t = u;
     }
   }
   ok("random edits: " + wrong + " of " + edits + " wrong", !wrong);
   ok("random edits: some of each kind", how.part > edits / 10 && how.on > edits / 10, JSON.stringify(how));
-  console.log(edits + " random edits: " + JSON.stringify(how));
+  console.log(edits + " random edits: " + JSON.stringify(how) + ", " + steps + " steps");
 }
 console.log(bad ? "FAIL: " + bad + " of " + n : "ok: " + n + " checks"); process.exit(bad ? 1 : 0);

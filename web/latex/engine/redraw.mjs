@@ -1,4 +1,5 @@
-// A long document's edits, drawn from the place before them to where the page is as it was. A chunk of its own
+// A long document: its edits, drawn from the place before them to where the page is as it was, and its drawing in steps
+// (starter, at the end). A chunk of its own
 // (dist/sagebrush-latex-redraw.js), fetched for a long document; without it an edit draws the whole page again.
 //
 // The renderer walks the document's main line, the body and the author's own environments that only hold text, in steps
@@ -20,6 +21,8 @@ const STEP = 1500, PLACES = 400;
 const APART = 48;
 
 class No extends Error {}
+// (a drawing stopped at a quiet place; what the environments around it put back)
+const PAUSE = { pause: true }, HELD = ["target", "listSt", "tikzStyles", "tikzBytes", "floatKind", "contd", "inLong", "inSub"];
 const node = (x) => typeof x.t === "string";
 const proto = Object.getPrototypeOf;
 // (a copy; the tree's nodes, which don't change, shared; what is one object twice stays one)
@@ -109,7 +112,7 @@ export function install({ quiet }) {
     const met = new Map(); let ended = null;
     if (from) for (const x of old.places) if (old.events.length - x.ei <= S - APART) met.set(events.length - (old.events.length - x.ei), x);
     const step = R.opts.step ?? Math.max(STEP, events.length / PLACES);
-    const frames = []; let flow = null, last = from ? from.ei : -Infinity;
+    const frames = []; let held = null, flow = null, last = from ? from.ei : -Infinity;
     const place = (ei) => {
       if (rec.off || !rest(flow)) return false;
       const o = met.get(ei);
@@ -140,8 +143,12 @@ export function install({ quiet }) {
     const line = (f) => {
       frames.push(f);
       const { nodes: list, ctx } = f;
+      let on = true;
       while (!ended && f.i < list.length) {
         const ei = list[f.i].ei;
+        // (time to stop, and at a quiet place: walk, below, goes on from the frames; at least one step each time)
+        if (!on && rest(flow) && R.opts.pause?.()) { held = HELD.map((k) => R[k]); throw PAUSE; }
+        on = false;
         if (ei !== undefined && place(ei)) break;
         // (up to the next place asked for, or an environment of the author's; one node at a time while a place is wanted)
         let k = f.i;
@@ -166,29 +173,35 @@ export function install({ quiet }) {
       R.groupTarget(save.t); R.tikzStyles = save.ts; R.tikzBytes = save.tb; R.listSt = save.e;
     };
 
-    const walk = (body, c0, fl) => {
+    const walk = function* (body, c0, fl) {
       flow = fl;
       const t0 = R.target;
       try {
-        if (!from) line({ nodes: body, i: 0, ctx: c0, ei: -1, save: { t: t0 } });
-        else {
+        let way = [{ nodes: body, i: 0, ctx: c0, ei: -1, save: { t: t0 } }];
+        if (from) {
           rec.places = old.places.slice(0, old.places.indexOf(from) + 1);
           Object.assign(flow, from.flow); flow.root.items = old.items.slice(0, from.items); flow.rootPos = old.rootPos.slice(0, from.items);
           // the way in, then the rest of each environment on it
-          const way = []; let list = body;
+          way = []; let list = body;
           rec.frames.forEach((f, i) => {
             const ei = from.path[i] ?? from.ei, x = { ...f, nodes: list, i: find(list, ei), ei: i ? from.path[i - 1] : -1 };
             way.push(x); if (i < from.path.length) list = list[x.i].kids;
           });
-          for (let i = way.length - 1; i >= 0; i--) {
-            const f = way[i]; if (i < way.length - 1) f.i++;
-            frames.length = 0; frames.push(...way.slice(0, i));
-            line(f); if (ended) break;
-            if (i) leave(f);
-          }
-          if (ended) join(ended);
-          R.groupTarget(way[0].save.t);
         }
+        for (let i = way.length - 1; i >= 0; i--) {
+          const f = way[i]; if (i < way.length - 1) f.i++;
+          frames.length = 0; frames.push(...way.slice(0, i));
+          try { line(f); } catch (e) {
+            if (e !== PAUSE) throw e;
+            // (what the environments around it put back as the throw passed them: as it was here)
+            way = frames.slice(); i = way.length;
+            yield R; HELD.forEach((k, j) => { R[k] = held[j]; }); continue;
+          }
+          if (ended) break;
+          if (i) leave(f);
+        }
+        if (ended) join(ended);
+        R.groupTarget(way[0].save.t);
       } catch (e) {
         if (!(e instanceof No)) throw e;
         R.stale = true;
@@ -251,3 +264,49 @@ export function install({ quiet }) {
     return { from: !!from, walk, meet };
   };
 }
+
+const now = () => performance.now();
+// (the events of a first look at a document being read, about ten pages)
+const FIRST = 20000;
+/** (render) => starter(engine, text, opts) => {step(ms), drop()}: engine/pipeline.mjs Engine.start */
+export const starter = (render) => (E, text, opts) => {
+  const was = { ...E }, g = E.steps(text, opts);
+  let over = null, first = true, broken = null;
+  // the first pages of what is read so far: a drawing of their own, with "?" where the rest would tell. Not of an edit,
+  // whose page is there, and none that asks for a chunk or says more than the whole will
+  const look = (m) => {
+    if (!m.units || was.prev || !first) return null;
+    const ev = []; for (const u of m.units) for (const e of u.ev) ev.push(e);
+    if (ev.length < FIRST) return null;
+    first = false;
+    const s = render(ev, m.intern, E.opts);
+    return Object.entries(s).some(([k, v]) => v === true && k.startsWith("need")) ? null : { chunks: s.chunks, chunkPos: s.chunkPos };
+  };
+  const drop = () => {
+    if (E.running !== self) return;
+    // (the places in the last result, moved for the new text, moved back)
+    const { epoch } = E;
+    if (E.moved !== was.moved) {
+      const { shift, undo, epoch } = E.moved;
+      for (const [o, x] of undo ?? []) Object.assign(o, x);
+      for (const u of was.prev.units) for (const e of u.mk ?? []) if (e.ep === epoch) { const f = e.k === "pos" || e.k === "bpos" ? "at" : "h"; if (e[f] >= shift.end + shift.d) e[f] -= shift.d; }
+    }
+    for (const k of Object.keys(E)) delete E[k];
+    Object.assign(E, was, { epoch });
+  };
+  const self = {
+    step(ms) {
+      if (over) return over;
+      if (broken || E.running !== self) throw broken ?? new Error("dropped");
+      E.until = now() + ms;
+      try {
+        const r = g.next();
+        if (r.done) { delete E.until; delete E.running; return (over = { done: true, result: r.value }); }
+        return { done: false, at: Math.max(0, r.value.lastPos ?? r.value.mainPos?.() ?? 0), ...look(r.value) };
+      } catch (e) { broken = e; drop(); throw e; }
+    },
+    drop,
+  };
+  E.running = self;
+  return self;
+};
