@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
 import { wokenBy } from "../workspace/hostlink/host-chats.ts";
 import { plainBox } from "./plain-box.mjs";
 
@@ -267,7 +268,7 @@ try {
   // ---- the page starts with such a tab shown, its host away: it's the file's own once the host is back
   await send("Page.navigate", { url: `${origin}/agents/build.json` });
   await until(`location.pathname === "/agents/build.json" && document.readyState === "complete"`);
-  await ev(`(() => { const k = "sagebrush-agents-preview-v1", v = JSON.parse(localStorage.getItem(k)); v.current = "c3"; v.threads.push(${JSON.stringify({ id: "c3", title: "Late", applied_seq: 1, artifacts: [savedTab(`${home}/proj/late.txt`)], entries: [{ kind: "user", id: "u3", text: "hello", mode: "sent", time: 3 }] })}); localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
+  await ev(`(() => { const k = "sagebrush-agents-preview-v1", v = JSON.parse(localStorage.getItem(k)); v.current = "c3"; v.threads.push(${JSON.stringify({ id: "c3", title: "Late", applied_seq: 1, artifacts: [savedTab(`${home}/proj/typed.txt`), savedTab(`${home}/proj/late.txt`)], entries: [{ kind: "user", id: "u3", text: "hello", mode: "sent", time: 3 }] })}); localStorage.setItem(k, JSON.stringify(v)); sessionStorage.setItem(${JSON.stringify(UNSAVED_PREFIX + JSON.stringify([LOC, `${home}/proj/typed.txt`]))}, JSON.stringify({ text: "words of mine", base: null })); return true; })()`);
   await go(`${origin}/agents/?speed=20&chat=c3`);
   const awayFirst = await seen(`${shownHost}?.querySelector(".file-path, .place-head, .file-body") && !/restored late/.test(${pane})`);
   await sleep(1000);
@@ -276,6 +277,8 @@ try {
   await press(`${row("late.txt")} ? null : ${row("proj/")}`).catch(notYet);
   await press(row("late.txt"));
   ok("HL-late-tree", await seen(`/restored late/.test(${pane})`) && await count("late.txt") === 1, "…opened from Files: that tab, with its file", [await tabs(), await ev(pane)]);
+  await press(`[...document.querySelectorAll("#artifacts [data-tab]")].find((t) => t.dataset.tab.endsWith("/proj/typed.txt"))`);
+  ok("HL-typed", await seen(`${on(`${home}/proj/typed.txt`)} && ${shownHost}?.querySelector("textarea.lf-edit")?.value === "words of mine"`), "one with text of the person's that isn't saved stays as it is, with that text", [await tabs(), await ev(pane)]);
   ok("HL-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
