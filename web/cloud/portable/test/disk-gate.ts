@@ -647,6 +647,17 @@ async function killWhileArmed(root: string) {
     const lost = index();
     rmSync(join(b, "data"), { recursive: true });
     const gone = index();
+    // (one that holds any table is no new one: here its file is gone, and the table's name is in capitals)
+    const b2 = join(root, "renamed-bucket"), b3 = join(root, "other-bucket");
+    for (const x of [b2, b3]) mkdirSync(join(x, "data"), { recursive: true });
+    const i2 = new Database(join(b2, "index.sqlite"), { create: true }), i3 = new Database(join(b3, "index.sqlite"), { create: true });
+    i2.run("CREATE TABLE OBJECTS (key BLOB, id TEXT, size INTEGER)");
+    i2.run("INSERT INTO objects VALUES (x'61', '0123', 1)");
+    i3.run("CREATE TABLE other (x)");
+    i2.close();
+    i3.close();
+    const named = [integrityCheck([], [b2]), integrityCheck([], [b3])];
+    ok(named.every((x) => x.length === 1) && /0123: missing/.test(named[0][0]) && /index\.sqlite/.test(named[1][0]), `an index with any table in it is no unused bucket's: what is missing is named (${named})`);
     ok(!empty.length && [lost, gone].every((x) => x.length === 1 && /index\.sqlite/.test(x[0])), `a bucket killed before its index had a table: nothing wrong, but with a file in it, or without its folder for them, named (${empty}; ${lost}; ${gone})`);
   }
   // (deleting the record clears nothing: the databases changed in this boot, so it counts as this boot's)

@@ -457,6 +457,16 @@ ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.
     const c2 = looked(), i2 = run(...half2);
     ok(c2.status !== 0 && i2.status !== 0 && !/no first admin/.test(c2.stdout) && !/One-time password/.test(i2.stdout) && readFileSync(file).equals(whole) && existsSync(`${file}-journal`), `an undo journal of a first write beside a whole database: check and init stop, and leave it as it is (${c2.status} ${c2.stderr.trim().slice(0, 150)}; ${i2.status} ${i2.stderr.trim().slice(0, 150)})`);
     for (const x of [`${file}-journal`, first, `${first}-journal`]) rmSync(x, { force: true });
+    // (nor a whole one, without a log by now, killed in a later transaction: it isn't a new one, and what the record says
+    // of its disk stays)
+    const record = join(half, "state", "disk-state.json"), was = readFileSync(record);
+    const k3 = spawnSync(process.execPath, ["-e", `const { Database } = require("bun:sqlite"), d = new Database(process.argv.at(-1)); d.run("PRAGMA journal_mode = DELETE"); d.run("PRAGMA cache_size = 2"); d.run("BEGIN"); d.run("CREATE TABLE t (x)"); for (let i = 0; i < 100; i++) d.run("INSERT INTO t VALUES (randomblob(3000))"); process.kill(process.pid, "SIGKILL");`, file]);
+    const poisoned = JSON.stringify({ state: "poisoned", boot_id: "an-earlier-boot", at: "earlier", reason: "test" }), cut = readFileSync(file);
+    writeFileSync(record, poisoned);
+    const i3 = run(...half2);
+    ok(k3.signal === "SIGKILL" && existsSync(`${file}-journal`) && i3.status === 1 && readFileSync(record, "utf8") === poisoned && readFileSync(file).equals(cut), `init on a whole database killed in a later transaction: it stops, and the disk's record stays (${i3.status} ${i3.stderr.trim().slice(0, 150)})`);
+    writeFileSync(record, was);
+    rmSync(`${file}-journal`, { force: true });
   }
   for (const x of ["-wal", "-shm"]) rmSync(file + x, { force: true });
   writeFileSync(file, whole);

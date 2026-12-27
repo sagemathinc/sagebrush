@@ -584,8 +584,8 @@ export function integrityCheck(dirs: string[], buckets: string[], say: (line: st
     try {
       const d = new Database(idx, { readonly: true });
       try {
-        // (killed before its index had a table: a bucket never used, if its folder for files, made first, is there and empty)
-        if (!d.query("SELECT 1 FROM sqlite_master WHERE name = 'objects'").get() && existsSync(join(b, "data")) && !readdirSync(join(b, "data")).length) continue;
+        // (killed before its index had anything in it: a bucket never used, if its folder for files, made first, is there and empty)
+        if (!d.query("SELECT 1 FROM sqlite_master").get() && existsSync(join(b, "data")) && !readdirSync(join(b, "data")).length) continue;
         for (const r of d.query("SELECT key, id, size FROM objects").iterate() as Iterable<{ key: Uint8Array; id: string; size: number }>) {
           const f = join(b, "data", r.id);
           const size = existsSync(f) ? statSync(f).size : -1;
