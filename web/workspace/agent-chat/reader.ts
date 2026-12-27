@@ -43,6 +43,8 @@ export interface ReaderDeps {
   redraw(): void;
   /** the log is about to show an item just opened, or the whole chat, from where this puts it */
   going?(): void;
+  /** the chat has more before what's here of it: what loads some of that, or all; null: it's all here */
+  before?(t: Thread): ((all: boolean) => Promise<void>) | null;
 }
 
 const ROW = 56;
@@ -128,6 +130,10 @@ const CSS = `
   #reader-list .rl-star { flex: none; border: 0; background: none; font-size: 15px; color: light-dark(#c9c5b8, #7d817e); cursor: pointer; padding: 2px 4px; border-radius: 6px; }
   #reader-list .rl-star.on { color: light-dark(#d19a00, #a47800); }
   #reader-list .rl-star:hover { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); }
+  #reader-list .rl-before { max-width: 860px; margin: 0 auto; padding: 8px 4px; font-size: 13px; color: var(--muted); }
+  #reader-list .rl-before[hidden] { display: none; }
+  #reader-list .rl-before button { font: inherit; font-size: 12.5px; padding: 2px 10px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; cursor: pointer; color: var(--ink); }
+  #reader-list .rl-before button:disabled { color: var(--muted); cursor: progress; }
   #reader-list .rl-none { max-width: 860px; margin: 40px auto; text-align: center; color: var(--muted); font-size: 14px; }
   #reader-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px max(16px, calc((100% - 860px) / 2)); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
   body.reader-item #log:focus { outline: none; }
@@ -166,7 +172,7 @@ export function mountReader(d: ReaderDeps) {
   const list = el("div", { id: "reader-list", hidden: true, tabIndex: 0 });
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", "Turns");
-  list.innerHTML = `<div class="rl-head"><span class="rl-count"></span><button type="button" class="rl-unread" title="Go to the first unread turn (u)"></button><span class="grow"></span><button type="button" class="rl-allread">Mark all read</button><label class="rl-high" title="Only the turns the agent marked high, and those that need you"><input type="checkbox" class="rl-hi"> High only</label><label title="In this browser, open every chat you haven't set either way in the Turns view"><input type="checkbox" class="rl-dflt"> Open chats in Turns</label></div><div class="rl-body"></div><div class="rl-none" hidden>No high-priority turns. <button type="button" class="rl-showall">Show all</button></div>`;
+  list.innerHTML = `<div class="rl-head"><span class="rl-count"></span><button type="button" class="rl-unread" title="Go to the first unread turn (u)"></button><span class="grow"></span><button type="button" class="rl-allread">Mark all read</button><label class="rl-high" title="Only the turns the agent marked high, and those that need you"><input type="checkbox" class="rl-hi"> High only</label><label title="In this browser, open every chat you haven't set either way in the Turns view"><input type="checkbox" class="rl-dflt"> Open chats in Turns</label></div><div class="rl-before" hidden><span></span> <button type="button" class="rl-more">Load more</button> <button type="button" class="rl-all">Load all</button></div><div class="rl-body"></div><div class="rl-none" hidden>No high-priority turns. <button type="button" class="rl-showall">Show all</button></div>`;
   log.after(list);
   const body = list.querySelector<HTMLElement>(".rl-body")!;
 
@@ -308,7 +314,11 @@ export function mountReader(d: ReaderDeps) {
     const first = listOf !== t.id;
     const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < ROW;
     if (first) { listOf = t.id; rowsSig = ""; listScroll = selected.has(t.id) ? "sel" : "end"; }
-    (list.querySelector(".rl-count") as HTMLElement).textContent = `${vis.length} turn${vis.length === 1 ? "" : "s"}`;
+    const more = d.before?.(t) ?? null, bf = list.querySelector<HTMLElement>(".rl-before")!;
+    (list.querySelector(".rl-count") as HTMLElement).textContent = `${more ? "Latest " : ""}${vis.length} turn${vis.length === 1 ? "" : "s"}`;
+    bf.hidden = !more;
+    bf.querySelector("span")!.textContent = loading.has(t.id) ? "Loading earlier turns…" : "Earlier turns aren't loaded.";
+    for (const b of bf.querySelectorAll("button")) b.disabled = loading.has(t.id);
     const ub = list.querySelector<HTMLButtonElement>(".rl-unread")!;
     ub.textContent = unreadWords(unread.length, high);
     ub.title = high ? "Go to the first unread high-priority turn (u)" : "Go to the first unread turn (u)";
@@ -323,6 +333,15 @@ export function mountReader(d: ReaderDeps) {
     else if (listScroll === "sel") { const k = vis.findIndex((it) => it.id === selected.get(t.id)); listScroll = null; if (k >= 0) scrollRow(k); else list.scrollTop = list.scrollHeight; }
     rows(t, vis, st);
   }
+  /** the chats whose earlier turns are on their way */
+  const loading = new Set<string>();
+  for (const [cls, all] of [[".rl-more", false], [".rl-all", true]] as const) list.querySelector<HTMLButtonElement>(cls)!.onclick = () => {
+    const t = cur?.t, more = t && d.before?.(t), end = list.scrollHeight - list.scrollTop;
+    if (!t || !more || loading.has(t.id)) return;
+    loading.add(t.id);
+    redraw();
+    void more(all).finally(() => { loading.delete(t.id); redraw(); if (cur?.t.id === t.id && !cur.open) { list.scrollTop = list.scrollHeight - end; redraw(); } });
+  };
   function scrollRow(k: number) {
     const head = (list.querySelector(".rl-head") as HTMLElement).offsetHeight;
     const top = body.offsetTop + k * ROW, bot = top + ROW;

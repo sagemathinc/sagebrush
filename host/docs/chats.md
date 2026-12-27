@@ -168,9 +168,11 @@ conversation. While the index is still being made it reads the conversations ins
 chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
 chat.list {changes?: true}                                  -> {n?, chats: [meta + handle?, tags?, last, running, turn?, queued, cut?, stopped?], claudeModels}
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
-chat.events {conversation, after, max?}                     -> {events, last}
+chat.events {conversation, after, max?, bytes?, end?, before?, waiting?} -> {events, last, waiting?}   (the first page after `after`; end: true, the last one; before: …of those before that one)
+chat.follow {conversations}                                 -> {}   (the chats whose events this connection is told from now on)
+chat.files {conversation}                                   -> {files}   (the latest event of each of its agent's files, the latest 100)
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}
-chat.place {conversation, entry, part?}                     -> {seq}   (the event a message began with: a link to one; null: not found)
+chat.place {conversation, entry, part?}                     -> {seq, gone?}   (the event a message began with: a link to one; null: not found; gone: it isn't in it)
 chat.questions {conversation}                               -> {questions}   (its agent's open questions: docs/tools.md)
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}
@@ -238,10 +240,11 @@ tool calls (`cut` names the conversations with more). With `conversation`: that 
 snippets, at most 2,000. A newer search on the same connection ends the last one.
 
 **Notifications to every paired client:**
-- `chat.event {event}`, for each new event;
+- `chat.event {event}`, for each new event (of the chats a connection follows, once it said which: `chat.follow`);
 - `chat.changed {n, chats, gone}`, when the list changes, to a connection that asked for it with `changes: true`: the
   chats that are new or changed, the ids of those that are gone, and the list's number, one more than the last. One that
-  finds a number missing asks for the list again;
+  finds a number missing asks for the list again. A chat that only got more events (`last`, `updated`, `lastReply` while its turn runs) comes with its next
+  change, or with another's a minute later;
 - `chat.list {chats}`, the whole list, when it changes, to every other (an older page);
 - `accounts.changed {}`, when an agent's program was installed on the host, whoever waited for it: `chat.models` may
   have more to say now;
@@ -249,5 +252,17 @@ snippets, at most 2,000. A newer search on the same connection ends the last one
   when a program or a sign-in here changed) and said something else.
 
 A client that was away asks `chat.events` from its last seq. A page holds at most `max` events and about 4 MiB of
-them, so it always fits the channel; the client asks again after the last event given until it reaches `last`. Only the person's own devices may call these verbs: the
+them (`bytes`: fewer; always one event at least), so it always fits the channel; the client asks again after the last
+event given until it reaches `last`. With `end` it gets the last such page instead: what a page shows of a long chat. Those before it (`before`) come only as the person
+scrolls up to them, a piece at a time: a month of an agent's work is tens of megabytes, and nobody waits for them, or
+pays for them on a phone, to see how it is. The files it made come in short beside them (`chat.files`), and a search is
+the host's (`chat.search`). What the person sent before that and still waits for its turn comes with the end too
+(`waiting`: each message's event, and a receipt that it's queued), from what the host knows of the chat, not from its log:
+nobody has to scroll up to see it, or to take it back.
+
+Each event goes to the person's pages as it's logged (`chat.event`): to one that said which chats it shows
+(`chat.follow`), only those chats'; of the others it's told what the list says, when that changes. A page that never
+says, an older one, gets them all.
+
+Only the person's own devices may call these verbs: the
 transport checks the device before any verb runs, and a peer host can't call them.

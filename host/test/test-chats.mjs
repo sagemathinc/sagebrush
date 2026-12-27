@@ -14,7 +14,8 @@ import { Chats } from "../src/chats/chats.ts";
 import { ConversationLog, validOption } from "../src/chats/log.ts";
 import { ERR } from "../src/protocol.ts";
 import { startTransport } from "../src/transport.ts";
-import { registerChatVerbs } from "../src/verbs/chat.ts";
+import { FILES_MAX, FOLLOW_MAX, registerChatVerbs } from "../src/verbs/chat.ts";
+import { ListChanges } from "../src/chats/list-changes.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { openXchat } from "../src/xchat/xchat.ts";
 import { AccountError } from "../src/agents/accounts.ts";
@@ -904,6 +905,25 @@ C.stopAll();
   });
 }
 
+// ================= who is told what happens in a chat
+{
+  const conn = (id) => ({ id, onClose(f) { this.close = f; } }), old = conn("old"), one = conn("one"), none = conn("none"), got = {};
+  const L = new ListChanges(() => [], (f) => { for (const c of [old, one, none]) { const m = f(c.id); if (m) (got[c.id] ??= []).push(m.params.event); } });
+  L.follow(one, ["a"]); L.follow(none, []);
+  L.happened("a", 1); L.happened("b", 2);
+  L.follow(one, ["b"]); L.happened("a", 3); L.happened("b", 4);
+  ok(JSON.stringify(got) === JSON.stringify({ old: [1, 2, 3, 4], one: [1, 4] }), "a page is told what happens in the chats it follows, from when it says so; one that says nothing, an older one, in all", got);
+  // (and the list: a chat that only went on says so with its next change, or a minute later)
+  const row = (id, o = {}) => ({ id, title: "", updated: 600_000, last: 5, ...o }), said = [];
+  let all = [row("a"), row("b"), row("c", { last: 0 })];
+  const M = new ListChanges(() => all, (f) => { const m = f("one"); if (m) said.push([m.params.n, m.params.chats.map((c) => c.id).join()]); });
+  M.whole(one, true); said.length = 0;
+  all = [row("a", { last: 9, updated: 620_000 }), row("b", { running: true, last: 6 }), row("c", { last: 0 })]; M.tell(); M.tell();
+  all = [row("a", { last: 10, updated: 630_000 }), row("b", { running: true, last: 8, lastReply: "so far" }), row("c", { last: 1 })]; M.tell();
+  all = [row("a", { last: 99, updated: 661_000 }), ...all.slice(1)]; M.tell();
+  ok(JSON.stringify(said) === JSON.stringify([[2, "b"], [3, "c"], [4, "a"]]), "a change of one chat tells of that one, not of every other whose agent went on", said);
+}
+
 // ================= the verbs, over the transport
 await part("the verbs", async () => {
   const verbs = new VerbTable();
@@ -947,6 +967,11 @@ await part("the verbs", async () => {
     ["an agent this host doesn't run", "chat.create", { agent: "gpt" }],
     ["steer that isn't true or false", "chat.send", { conversation: id, id: "a4", text: "x", steer: "yes" }],
     ["max over 2000", "chat.events", { conversation: id, after: 0, max: 5000 }],
+    ["an end of more bytes than a page has", "chat.events", { conversation: id, after: 0, end: true, bytes: 1e9 }],
+    ["an end of no bytes", "chat.events", { conversation: id, after: 0, end: true, bytes: 0 }],
+    ["before the first event", "chat.events", { conversation: id, after: 0, end: true, before: 0 }],
+    ["more chats to follow than one page shows", "chat.follow", { conversations: Array(FOLLOW_MAX + 1).fill(id) }],
+    ["no list of chats to follow", "chat.follow", { conversations: id }],
   ]) {
     const r = await client.call(method, params);
     ok(r.error?.code === ERR.BAD_PARAMS, `${what}: refused (BAD_PARAMS)`, r);
@@ -956,6 +981,37 @@ await part("the verbs", async () => {
   for (let i = 0; i < 30; i++) LW.append("chat.message", { id: `big${i}`, text: "文".repeat(64_000) });
   const big = await client.call("chat.events", { conversation: id, after: 0 });
   ok(big.result && big.result.events.length > 0 && big.result.events.length < big.result.last, "chat.events over big events: a page that fits the channel (fewer events, ask again for the rest)", big.error ?? big.result?.events.length);
+  // (its end: the last ones, however far behind the page is)
+  const L1 = LW.last, end = async (p) => { const r = (await client.call("chat.events", { conversation: id, end: true, ...p })).result; return r && [r.events.map((e) => e.seq), r.last]; };
+  const run = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), e1 = await end({ after: 0, max: 3, bytes: 4_000_000 }), e2 = await end({ after: 0, max: 500, bytes: 500_000 }), e3 = await end({ after: L1 - 1, max: 500, bytes: 500_000 }), e4 = await end({ after: 0, max: 500, bytes: 1 }), e5 = await end({ after: L1, max: 500, bytes: 9 }), e6 = await end({ after: 0, max: 2, before: L1 - 4 }), e7 = await end({ after: L1 - 6, max: 500, before: L1 - 4 }), e8 = await end({ after: 0, before: 1 });
+  ok(JSON.stringify([e1, e2, e3, e4, e5, e6, e7, e8]) === JSON.stringify([[run(L1 - 2, L1), L1], [run(L1 - 1, L1), L1], [[L1], L1], [[L1], L1], [[], L1], [run(L1 - 6, L1 - 5), L1], [[L1 - 5], L1], [[], L1]]), "chat.events with `end`: the last ones after N, in order, at most max and about so many bytes, one at least; and of those before one", { L1, e1, e2, e3, e4, e5, e6, e7, e8 });
+  // (what waits there of the messages before its end: said with that end, by what the host knows of the chat)
+  {
+    const w = C2.create("claude", "waits").id, L = C2.get(w), ask = async (p) => { const r = (await client.call("chat.events", { conversation: w, after: 0, end: true, max: 5, ...p })).result; return r.waiting?.map((e) => [e.method, e.params.id, e.params.state ?? e.params.text]); };
+    C2.send(w, { id: "w0", text: "slower one" }); C2.send(w, { id: "w1", text: "then this" });
+    const before = await ask({ max: 500 });
+    for (let i = 0; i < 700; i++) L.append("turn.event", { turn_id: "x", event: { type: "text_delta", text: `${i}` } });
+    C2.send(w, { id: "w2", text: "and that" });
+    const l = [before, await ask({}), await ask({ after: L.last - 2 }), (await ask({ after: L.last - 2, waiting: true }))?.[0][1], await ask({ before: 400 })];
+    ok(JSON.stringify(l) === JSON.stringify([null, [["chat.message", "w1", "then this"], ["chat.receipt", "w1", "queued"]], null, "w1", null]), "chat.events with `end`: what waits still of the messages before it comes beside it, as soon as the page won't have what's between, or asks", l);
+    C2.interrupt(w);
+    ok(!(await ask({}))?.length, "…none, once nothing waits", await ask({}));
+    await until(() => !C2.isRunning(w), 8000); await client.call("chat.remove", { conversation: w });
+  }
+  const S = C2.get(cr.result.conversation.id) && C2.create("claude", "sealed");
+  for (let i = 0; i < 900; i++) C2.get(S.id).append("chat.message", { id: `s${i}`, text: `${i} ${"y".repeat(3000)}` });
+  const all = C2.get(S.id).after(0, 1e6), last = C2.get(S.id).end(100, 700, 1e9);
+  ok(all.length === C2.get(S.id).last && JSON.stringify(last) === JSON.stringify(all.slice(-700)) && JSON.stringify(C2.get(S.id).end(all.length - 5, 700, 1e9)) === JSON.stringify(all.slice(-5)), "…the same events as read from the beginning, also those written away long ago", { n: last.length, first: last[0]?.seq });
+  ok(JSON.stringify(C2.get(S.id).end(0, 50, 1e9, 400)) === JSON.stringify(all.slice(349, 399)), "…and those before one far back");
+  // (its agent's files: the latest event of each, without the text of one the page can read itself)
+  const file = (name, o = {}) => C2.get(S.id).append("turn.event", { turn_id: "f", agent: "claude", event: { type: "artifact", id: name, name, kind: "code", body: `text of ${name}`, ...o } });
+  file("a.py", { path: "/w/a.py" }); file("b.md"); file("a.py", { path: "/w/a.py", body: "newer" }); file("long", { body: "x".repeat(5000) });
+  const files = async () => (await client.call("chat.files", { conversation: S.id })).result?.files.map((e) => [e.seq - all.length, e.params.event.id, e.params.event.body]), [f1, f2] = await Promise.all([files(), files()]);
+  ok(JSON.stringify(f1) === JSON.stringify([[2, "b.md", "text of b.md"], [3, "a.py", ""], [4, "long", ""]]) && JSON.stringify(f1) === JSON.stringify(f2), "chat.files: the latest of each of its files, in order, with no long text", [f1, f2]);
+  for (let i = 0; i < 120; i++) file(`n${i}`);
+  const f3 = await files();
+  ok(f3.length === FILES_MAX && f3.at(-1)[1] === "n119" && f3[0][1] === "n20", "…the latest hundred, what came since with them", [f3.length, f3[0], f3.at(-1)]);
+  await client.call("chat.remove", { conversation: S.id });
   const slow = await client.call("chat.send", { conversation: id, id: "w2", text: "slow one" });
   await sleep(200);
   const swap = await client.call("chat.set", { conversation: id, agent: "codex" });

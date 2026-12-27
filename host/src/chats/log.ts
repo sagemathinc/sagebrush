@@ -277,6 +277,27 @@ export class ConversationLog {
     if (this.last > upto) yield { events: this.live.filter((e) => e.seq > upto && has(JSON.stringify(e))), upto: this.last };
   }
 
+  /** What the agent's files are: the latest event of each, the latest `max` of them, in order. A long log is read a chunk
+   *  at a time, the host's other work going on between them, and only what came since the next time. */
+  async files(max: number): Promise<LogEvent[]> {
+    for (const { events, upto } of this.having(this.filesTo, ['"type":"artifact"'])) {
+      for (const e of events) {
+        const x = e.params.event as { type?: unknown; id?: unknown; path?: unknown; body?: unknown } | undefined;
+        // (asked for twice at once: what's newer stays)
+        if (x?.type !== "artifact" || typeof x.id !== "string" || (this.filesAt.get(x.id)?.seq ?? 0) > e.seq) continue;
+        // (its text isn't kept: the page reads the file itself; that of one it can't, if it's short)
+        const body = x.path === undefined && typeof x.body === "string" && x.body.length <= 4000 ? x.body : "";
+        this.filesAt.delete(x.id);
+        this.filesAt.set(x.id, { ...e, params: { ...e.params, event: { ...x, body } } });
+      }
+      this.filesTo = Math.max(this.filesTo, upto);
+      await new Promise((r) => setImmediate(r));
+    }
+    return [...this.filesAt.values()].slice(-max).sort((a, b) => a.seq - b.seq);
+  }
+  private filesAt = new Map<string, LogEvent>();
+  private filesTo = 0;
+
   /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest
    *  is had by asking again after the last one given. */
   after(n: number, max = 2000, maxBytes = Infinity): LogEvent[] {
@@ -297,5 +318,25 @@ export class ConversationLog {
     }
     for (const e of this.live) if (e.seq > n && !take(e, Buffer.byteLength(JSON.stringify(e)))) return out;
     return out;
+  }
+
+  /** The last of the events after `n` (and before `before`), in order: at most `max` of them and about `maxBytes` of JSON
+   *  (always at least one). */
+  end(n: number, max: number, maxBytes: number, before = Infinity): LogEvent[] {
+    const out: LogEvent[] = [];
+    let bytes = 0;
+    const take = (e: LogEvent, size: number) => {
+      if (e.seq >= before) return true;
+      if (e.seq <= n || out.length >= max || (out.length && bytes + size > maxBytes)) return false;
+      out.push(e); bytes += size;
+      return true;
+    };
+    for (const e of [...this.live].reverse()) if (!take(e, Buffer.byteLength(JSON.stringify(e)))) return out.reverse();
+    for (const c of [...this.chunks].reverse()) {
+      if (c.b <= n) break;
+      if (c.a >= before) continue;
+      for (const l of readFileSync(c.file, "utf8").split("\n").reverse()) if (l.trim() && !take(JSON.parse(l), Buffer.byteLength(l))) return out.reverse();
+    }
+    return out.reverse();
   }
 }

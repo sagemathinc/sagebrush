@@ -106,7 +106,8 @@ async function page(c) {
   const had = seen.get(c.id);
   if (had?.last === c.l.last) return had.fields;
   const H = had?.H ?? new HostChats({ call: (m, p) => Promise.resolve({ result: m === "chat.events" ? { events: c.l.after(p.after, p.max), last: c.l.last } : { chats: [] } }) });
-  if (had) await H.catchUp(c.id); else await H.open(c.id);
+  if (!had) await H.open(c.id);
+  await H.whole(c.id);
   const fields = [...fieldsOf(H.thread(c.id))], pieces = new Map();
   for (const f of fields) if (f.kind === "turn" && f.field === "text") { const k = `${f.entry} ${f.key}`; pieces.set(k, [...(pieces.get(k) ?? []), f]); }
   const out = new Map(fields.map((f) => [f, { conversation: c.id, entry: f.entry, kind: f.kind, field: f.field, key: f.key, piece: 0, text: scrubCredentials(f.text) }]));

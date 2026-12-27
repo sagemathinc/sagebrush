@@ -128,7 +128,7 @@ try {
     at["chat.events"] = (p) => (p.conversation === LONG ? held.then(() => undefined) : undefined);
     await openHit("quokka");
     for (let t = Date.now(); !asked(LONG).length && Date.now() - t < 5000; ) await sleep(30);
-    const waited = asked(LONG).length === 1;
+    const waited = asked(LONG).length > 0;
     await key("Escape", "Escape", 27);
     await pick(OTHER);
     delete at["chat.events"]; go1(); await sleep(800);
@@ -153,7 +153,7 @@ try {
   ok("HP-opens", opened && f1.thread === LONG && f1.marked.join() === "quokka" && f1.y, "a result 2,000 turns back opens in its chat, the match marked and in view", f1);
   await sleep(500);
   const got = asked(LONG);
-  ok("HP-part", p1?.shown && p1.from > 3000 && got.every((p) => p.after > 2000) && got.reduce((n, p) => n + (p.max ?? 500), 0) <= 1600, "…with only what's around it loaded", { p1, got });
+  ok("HP-part", p1?.shown && p1.from > 3000 && got.length > 0 && got.every((p) => p.bytes <= 60_000) && got.reduce((n, p) => n + p.bytes, 0) <= 500_000, "…with only what's around it loaded", { p1, got });
   ok("HP-button", await ev(`document.querySelector("#past-jump button")?.getClientRects().length === 1 && !document.querySelector("#log-tools").getClientRects().length`), "Jump to latest is offered, and nothing over the log speaks of the whole chat");
   await key("Escape", "Escape", 27);
 
@@ -179,7 +179,7 @@ try {
     if (!stayed(x, y)) { still = false; moved ??= { x, y }; }
   }
   const p3 = await past(), l3 = await answers();
-  ok("HP-up", p3.from <= p2.from - 2000 && gapless(l3) && l3[0] < 200, "scrolling up loads what's before it, without a gap", { p2, p3, first: l3[0] });
+  ok("HP-up", p3.from <= p2.from - 700 && gapless(l3) && l3[0] < 320, "scrolling up loads what's before it, without a gap", { p2, p3, first: l3[0] });
   ok("HP-up-still", still, "…and what's on the screen stays where it is", moved);
   still = true; moved = null;
   for (let i = 0; i < 6; i++) {
@@ -192,7 +192,7 @@ try {
     if (!stayed(x, y)) { still = false; moved ??= { x, y }; }
   }
   const p4 = await past(), l4 = await answers();
-  ok("HP-down", p4.to >= p3.to + 2000 && gapless(l4), "scrolling down loads what's after it, without a gap", { p3, p4 });
+  ok("HP-down", p4.to >= p3.to + 700 && gapless(l4), "scrolling down loads what's after it, without a gap", { p3, p4 });
   ok("HP-down-still", still, "…and what's on the screen stays where it is", moved);
   const said = await ev(`[...document.querySelectorAll("#said > *")].map((x) => x.textContent)`);
   ok("HP-quiet", !said.length, "…and nothing of what is loaded is said to a screen reader as if it had just happened", said);
@@ -212,30 +212,44 @@ try {
   await H.tools.call(LONG, "ask_person", { question: "Which colour?" });
   ok("HP-question", await seen(`/Which colour\\?/.test(document.querySelector("main").innerText)`, 5000) && stayed(x5, (await places()).filter(([t]) => x5.some((q) => q[0] === t)).length ? await places() : []), "a question asked meanwhile is shown", { x5, now: await places() });
 
-  // ---- Jump to latest: the end at once, also while the rest is still read
-  let free, holding = new Promise((r) => (free = r));
-  at["chat.events"] = (p) => (p.conversation === LONG && p.after < 5000 ? holding.then(() => undefined) : undefined);
+  // ---- Jump to latest: the end at once, and no more than that is read for it
+  let free, holding;
+  const n6 = calls.length;
   await click("#past-jump button");
   const tail = await seen(`/hello from elsewhere/.test(${log}) && ${atEnd}`, 5000), p6 = await past();
-  ok("HP-latest", tail && p6?.latest === true && p6.to === p6.last, "Jump to latest shows the chat's end at once, while the rest of it is still read", p6);
+  await sleep(600);
+  const a6 = asked(LONG, n6), l6 = await answers();
+  ok("HP-latest", tail && p6 === null && a6.length < 8 && a6.every((p) => p.end && p.bytes <= 60_000) && gapless(l6) && l6[0] > 2200, "Jump to latest shows the chat's end at once, the live chat, and only that is read for it", { p6, a6, first: l6[0] });
   H.chats.send(LONG, { id: "live2", text: "and once more" });
   ok("HP-latest-live", await seen(`/stub reply to: and once more/.test(${log}) && ${atEnd}`, 8000), "…what's said now comes there");
   await sleep(300);
-  await ev(`(document.querySelector("#log").scrollTop -= 150, true)`);
-  await sleep(100);
-  const x7 = await places();
-  free(); delete at["chat.events"];
-  const whole = await seen(`window.__sbFind.past() === null`, 60000);
-  await sleep(300);
-  // (what's above it is drawn while the page is idle)
-  await seen(`document.querySelectorAll("#log > .turn").length >= ${TURNS}`, 60000);
-  const l7 = await answers();
-  ok("HP-live-again", whole && l7.length === TURNS - 3 && !(await ev(atEnd)) && stayed(x7, await places()), "then the live chat, whole, in its place: nothing moves, a little above its end too", { n: l7.length, x7, y7: await places() });
   ok("HP-once", await ev(`[...document.querySelectorAll("#log .user .bubble")].filter((b) => /and once more/.test(b.textContent)).length`) === 1, "…each message in it once");
 
-  // ---- a result in a chat that's all here opens in the live one
-  await openHit("quokka");
-  ok("HP-here", (await seen(`window.__sbFind.state().current?.entry === "t400"`)) && (await past()) === null && (await find()).y, "a result in a chat that's here is gone to in it");
+  // ---- a part that isn't far from the chat's end, read on down to it: the live chat from there on
+  await ev(`(() => { document.querySelector(".sb-find-btn").click(); const i = document.querySelector(".sb-find input"); i.value = "Answer 2300:"; i.dispatchEvent(new Event("input")); return true; })()`);
+  await until(`window.__sbFind.past()?.shown && window.__sbFind.state().current?.entry === "t2300"`, 8000);
+  await key("Escape", "Escape", 27);
+  await sleep(300);
+  still = true; moved = null;
+  for (let i = 0; i < 40 && (await past()); i++) {
+    const b = await past();
+    await ev(`(() => { const l = document.querySelector("#log"); l.scrollTop = l.scrollHeight - l.clientHeight - ${b.to === b.last ? 10 : 500}; return true; })()`);
+    const x = await places();
+    await seen(`(window.__sbFind.past()?.to ?? 1e9) > ${b.to}`, 3000);
+    await sleep(150);
+    const y = await places();
+    if (!stayed(x, y)) { still = false; moved ??= { x, y }; }
+  }
+  const l7 = await answers(), q7 = await ev(`window.__sbFind.part()`);
+  ok("HP-live-again", (await past()) === null && l7.includes(2300) && gapless(l7) && q7?.from > 0 && (await ev(`/once more/.test(document.querySelector("#log").lastElementChild.previousElementSibling?.textContent + document.querySelector("#log").lastElementChild.textContent)`)), "read on to the chat's end: the live chat, with all that was read on the way", { p: await past(), n: l7.length, first: l7[0], q7: q7?.from });
+  ok("HP-live-still-there", still, "…and nothing moves as it takes its place", moved);
+
+  // ---- a result in what's here of the live chat opens there
+  await ev(`(document.querySelector("#log").scrollTop = 0, true)`);
+  await seen(`/the last wombat/.test(${log})`, 5000); await sleep(400);
+  const n7 = calls.length;
+  await openHit("the last wombat");
+  ok("HP-here", (await seen(`window.__sbFind.state().current?.entry === "p2390"`)) && (await past()) === null && (await find()).y && asked(LONG, n7).every((p) => p.end && p.before), "a result in what's here of a chat is gone to in it", { f: await find(), p: await past(), a: asked(LONG, n7) });
 
   // ---- two tool calls of one turn with the same words: each result is its own; one that isn't shown
   const pressHit = (q, k) => ev(`(() => { const i = document.querySelector(".sb-cs input[type=search]"); i.focus(); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event("input")); return true; })()`).then(() => until(`window.__sbFind.search().query === ${JSON.stringify(q)} && document.querySelectorAll(".sb-cs-hit").length > ${k}`, 10000)).then(() => ev(`(document.querySelectorAll(".sb-cs-hit")[${k}].click(), true)`));
@@ -383,6 +397,11 @@ try {
   // ---- a long chat that's all here: its end first, the rest while the page is idle (here, when it's let)
   await pick(PLAIN);
   await pick(OFF);
+  await click(".rd-toggle [data-view=turns]");
+  await until(`!!document.querySelector(".rl-all")?.getClientRects().length`, 5000);
+  await click(".rl-all");
+  await until(`document.querySelector("#reader-list .rl-count").textContent === "1200 turns"`, 60000);
+  await click(".rd-toggle [data-view=log]");
   await until(`/^Answer 1:/.test(document.querySelector("#log .msg")?.textContent ?? "")`, 60000);
   await ev(`(window.IDLE = [], window.requestIdleCallback = (f) => IDLE.push(f), true)`);
   /** The chat shown anew, with only its end drawn so far. */

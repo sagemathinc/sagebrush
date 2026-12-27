@@ -146,8 +146,25 @@ const LIST = "";
 /** why guidance for a turn isn't sent, once that one isn't running (the host says the same: chats.ts TurnOver) */
 const TURN_OVER = "the turn it was for has ended";
 /** A conversation as this browser keeps it: its thread, and the last event in it. */
-export type KeptChat = { thread: Thread; last: number; turnSeq: number };
-type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string>; /** the turn that has each message, where the host said so */ turnOf?: Map<string, string> };
+/** (`from`: only what came after that is in it; `events`: its events; `waiting`: as a Conv's) */
+export type KeptChat = { thread: Thread; last: number; turnSeq: number; from?: number; events?: LogEvent[]; waiting?: LogEvent[] };
+type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string>;
+  /** what's here of it begins after this event (0, or none: it's here from its beginning), and these are its events (none
+   *  for a copy an older page kept) */
+  from?: number; events?: LogEvent[];
+  /** the messages before that which waited still when its host was asked, each as its event and a receipt (none: not asked) */
+  waiting?: LogEvent[];
+  /** its agent's files, as the host has them in short, where not all of it is here */
+  files?: LogEvent[];
+  /** what's before it, on its way */
+  up?: Promise<string | null>;
+  /** the turn that has each message, where the host said so */
+  turnOf?: Map<string, string> };
+/** What's asked for first of a chat, and once what's here is far behind: its last events, so many at most, in about so many
+ *  bytes; more of them as they're needed, a piece at a time; and to have all of it, larger ones. */
+const TAIL = 200, FIRST_BYTES = 40_000, MORE_BYTES = 60_000, ALL_BYTES = 1_000_000;
+/** …and as many characters of the end of one too big to be kept whole */
+const KEPT_END = 1_000_000;
 
 const EVENTS_PAGE = 500;
 /** at most this many messages to a host are without an answer, and so many characters in all (one more isn't sent): each
@@ -227,7 +244,7 @@ export class HostChats {
   /** Nothing waits for this message any more. */
   private settled(p: Sent) { if (p.place) this.order.over(p.place); delete p.place; }
 
-  constructor(private client: Caller, public on: { list?: () => void; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with */ back?: (conversation: string, text: string, mark?: number) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
+  constructor(private client: Caller, public on: { list?: () => void; /** much came in one since it was read here: from now on only its end is here */ behind?: (conversation: string) => void; /** puts what's read before what's here of one there (the page keeps what it shows in its place) */ put?: (conversation: string) => (f: () => void) => void; /** (`old`: what's new here of it isn't new in it) */ change?: (conversation: string, old?: true) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with */ back?: (conversation: string, text: string, mark?: number) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
 
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
@@ -243,7 +260,7 @@ export class HostChats {
     if (method === "chat.event" && isEvent(p?.event)) {
       const e = p.event, c = this.convs.get(e.params.conversation as string);
       if (!c) return; // (not opened here: it's fetched when it is)
-      if (e.seq === c.last + 1 && !c.loading) { this.ingest(c, e); this.on.change?.(c.thread.id); this.settle(c.thread.id, false); }
+      if (e.seq === c.last + 1 && !c.loading) { this.next1(c, e); this.on.change?.(c.thread.id); this.settle(c.thread.id, false); }
       // (one that isn't the next: what's missing is fetched first; during a catch-up, it asks again once it's done)
       else if (e.seq > c.last) { if (c.loading) c.again = true; else void this.catchUp(e.params.conversation as string); }
     }
@@ -307,10 +324,21 @@ export class HostChats {
     return c.thread;
   }
 
+  /** One the list hasn't named yet (it isn't here): whether this host has it, and then it's here, from its end. */
+  async find(conversation: string): Promise<boolean> {
+    if (this.convs.has(conversation)) return true;
+    const r = await this.client.call("chat.events", { conversation, after: 0, max: TAIL, bytes: FIRST_BYTES, end: true, waiting: true });
+    if (!r.result || this.convs.has(conversation)) return this.convs.has(conversation);
+    this.convs.set(conversation, { thread: newThread(conversation, ""), last: 0, turnSeq: 0, loading: null });
+    this.showDoubts(conversation);
+    await this.catchUp(conversation, r);
+    return true;
+  }
+
   /** A conversation as this browser kept it, shown before the host has answered; the host's own events come after it. */
   seed(conversation: string, k: KeptChat): Thread {
     let c = this.convs.get(conversation);
-    if (!c) this.convs.set(conversation, (c = { thread: k.thread, last: k.last, turnSeq: k.turnSeq, loading: null }));
+    if (!c) this.convs.set(conversation, (c = { thread: k.thread, last: k.last, turnSeq: k.turnSeq, loading: null, from: k.from, events: k.events, waiting: k.waiting }));
     this.showDoubts(conversation);
     return c.thread;
   }
@@ -332,12 +360,27 @@ export class HostChats {
     // (a file opened beside it meanwhile stays)
     const files = c.thread.artifacts.filter((a) => !a.turn_id && !k.thread.artifacts.some((x) => x.id === a.id));
     c.thread.artifacts = [...k.thread.artifacts, ...files]; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq; c.thread.asked = k.thread.asked;
-    c.last = k.last; c.turnSeq = k.turnSeq;
+    c.last = k.last; c.turnSeq = k.turnSeq; c.from = k.from; c.events = k.events; c.waiting = k.waiting;
   }
   /** What to keep of a conversation: null while a message in it hasn't reached the host. */
   kept(conversation: string): KeptChat | null {
     const c = this.convs.get(conversation);
-    return !c || c.sending?.size ? null : { thread: c.thread, last: c.last, turnSeq: c.turnSeq };
+    return !c || c.sending?.size ? null : { thread: c.thread, last: c.last, turnSeq: c.turnSeq, ...(c.events ? { from: c.from ?? 0, events: c.events, ...(c.from && c.waiting ? { waiting: c.waiting } : {}) } : {}) };
+  }
+  /** …of one too big for that: its end alone, as if no more were here. */
+  keptEnd(conversation: string): KeptChat | null {
+    const c = this.convs.get(conversation), l = c?.events;
+    if (!l?.length || c!.sending?.size) return null;
+    let i = l.length;
+    for (let n = 0; i > 0 && (i === l.length || n < KEPT_END); i--) n += JSON.stringify(l[i - 1]).length;
+    if (!i) return null;
+    const h = new HostChats({ call: async () => ({}) }), n: Conv = { thread: { ...c!.thread, entries: [], artifacts: [...c!.thread.artifacts] }, last: 0, turnSeq: 0, loading: null };
+    h.chats = this.chats;
+    // (what waits there goes with it)
+    const waits = new Set(c!.thread.entries.flatMap((x) => (x.kind === "user" && (x.mode === "queued" || x.receipt === "queued") ? [x.id] : [])));
+    n.waiting = [...(c!.waiting ?? []), ...l.slice(0, i)].filter((e) => (e.method === "chat.message" || e.method === "chat.receipt") && waits.has(e.params.id as string));
+    h.partly(n, l[i].seq - 1, l.slice(i));
+    return { thread: n.thread, last: n.last, turnSeq: n.turnSeq, from: n.from, events: n.events, waiting: n.waiting };
   }
   /** The last event in a conversation opened here (0: none yet). */
   lastOf(conversation: string): number { return this.convs.get(conversation)?.last ?? 0; }
@@ -346,6 +389,10 @@ export class HostChats {
     const c = this.convs.get(conversation);
     return c?.sending?.size ? c.thread.entries.filter((x): x is UserEntry => x.kind === "user" && c.sending!.has(x.id)) : [];
   }
+  /** The event before the first that's here of it (0: it's here from its beginning), and what's here, if that isn't all. */
+  part(conversation: string): { from: number; events: readonly LogEvent[]; files: boolean } | null { const c = this.convs.get(conversation); return c?.from ? { from: c.from, events: c.events!, files: !!c.files } : null; }
+  /** …and its events, all of what's here of it. */
+  eventsOf(conversation: string): { from: number; events: readonly LogEvent[] } | null { const c = this.convs.get(conversation); return c?.events?.length ? { from: c.from ?? 0, events: c.events } : null; }
   /** One is let go: it was removed on the host. */
   close(conversation: string) { this.convs.delete(conversation); this.looks.delete(conversation); for (const p of this.of(conversation)) this.forget(p); }
   /** The conversations opened here. */
@@ -395,20 +442,27 @@ export class HostChats {
     return this.convs.get(conversation)?.asking ?? this.chats.find((x) => x.id === conversation)?.asking;
   }
 
-  /** Everything after the last event applied (again after a dropped connection: call it for each open conversation). */
-  catchUp(conversation: string): Promise<void> {
+  /** Everything after the last event applied (again after a dropped connection: call it for each open conversation). Of
+   *  one that isn't here, or is far behind, only its end: what's before that comes with earlier(), as the person goes
+   *  there. `got`: the host's answer to its first question, where that's here already. */
+  catchUp(conversation: string, got?: Reply): Promise<void> {
     const c = this.convs.get(conversation);
     if (!c) return Promise.resolve();
     if (c.loading) return c.loading;
     c.loading = (async () => {
+      // (with its answer here already it would be over before `loading` is set)
+      if (got) await null;
       let whole = false;
       try {
-        let max = EVENTS_PAGE;
+        let max = EVENTS_PAGE, end = true, has = this.chats.find((x) => x.id === conversation)?.last ?? 0;
         do {
           c.again = false;
           for (;;) {
-            const r = await this.client.call("chat.events", { conversation, after: c.last, max });
-            const res = r.result as { events?: unknown[]; last?: number } | undefined;
+            // (a host from before `end` gives as many events, however big: the last ones too, as the list says how many it has)
+            const after = end ? Math.max(c.last, has - TAIL) : c.last;
+            const r = got ?? await this.client.call("chat.events", end ? { conversation, after, max: Math.min(max, TAIL), bytes: FIRST_BYTES, end: true, ...(after > c.last || !c.last || (c.from && !c.waiting) ? { waiting: true } : {}) } : { conversation, after, max });
+            got = undefined;
+            const res = r.result as { events?: unknown[]; last?: number; waiting?: unknown } | undefined;
             whole = false;
             if (!res) {
               // (a reply too big for the connection: smaller pages, down to one event; anything else is said)
@@ -419,15 +473,28 @@ export class HostChats {
             c.problem = undefined;
             // (the host's record is shorter than what's here: it isn't the one this was read from. Read again whole)
             if (typeof res.last === "number" && res.last < c.last) {
-              c.last = 0; c.turnSeq = 0;
+              c.last = 0; c.turnSeq = 0; c.from = 0; delete c.events; delete c.files; delete c.waiting;
               c.thread.entries.splice(0, c.thread.entries.length, ...c.thread.entries.filter((x) => x.kind === "user" && c.sending?.has(x.id)));
               c.thread.artifacts.splice(0, c.thread.artifacts.length, ...c.thread.artifacts.filter((a) => !a.turn_id)); // (the files the person opened beside it stay)
               c.thread.applied_seq = 0; delete c.thread.asked;
               continue;
             }
             const events = (res.events ?? []).filter(isEvent);
-            const had = c.last;
-            for (const e of events) if (e.seq === c.last + 1) this.ingest(c, e);
+            // (…which this browser's list may not say, or not yet: asked again, now that the answer has)
+            if (end && events.length && events.at(-1)!.seq < (res.last ?? 0) && res.last! - TAIL > after) { has = res.last!; continue; }
+            const had = c.last, waiting = Array.isArray(res.waiting) ? res.waiting.filter(isEvent) : undefined;
+            if (events.length && events[0].seq > c.last + 1) {
+              // (what became of a message in doubt has to be known: all that came is read, unless its end says that)
+              const its = new Set(events.map((e) => (e.method === "chat.message" ? e.params.id : "")));
+              if (this.of(conversation).some((p) => (p.doubt || p.taken) && !its.has(p.id) && !this.logged(p))) { end = false; continue; }
+              if (c.last) this.on.behind?.(conversation);
+              c.waiting = waiting;
+              this.partly(c, events[0].seq - 1, events, true);
+            } else {
+              for (const e of events) if (e.seq === c.last + 1) this.next1(c, e);
+              // (what waited before what's here, for a copy that didn't say, or a part read elsewhere)
+              if (waiting && c.from && !c.waiting) { c.waiting = waiting; if (waiting.length && c.events) this.partly(c, c.from, c.events); }
+            }
             // (a page may be short of max when its events are big (the host keeps a page to a few MiB): ask again
             //  until the host's last is reached, or a page brings nothing new)
             if ((res.last ?? 0) <= c.last || c.last === had) { whole = (res.last ?? 0) <= c.last; break; }
@@ -437,16 +504,119 @@ export class HostChats {
       this.endCut(conversation);
       this.on.change?.(conversation);
       this.settle(conversation, whole);
+      if (whole && c.from && !c.files) void this.listFiles(c);
+      if (whole && c.from && !c.waiting) void this.findWaiting(c);
     })();
     return c.loading;
   }
+  /** The next event of one. */
+  private next1(c: Conv, e: LogEvent) { if (!c.last && !c.from) c.events ??= []; this.ingest(c, e); c.events?.push(e); }
+  /** Only a part of one is here: these events, after `from`. What the page has beside them stays: a message on its way, the
+   *  files, which of them are closed. What waited before them (c.waiting) comes after the turn it waited for. */
+  private partly(c: Conv, from: number, events: LogEvent[], news = false) {
+    const t = c.thread, was = new Map(t.artifacts.map((a) => [a.id, a])), h = new HostChats({ call: async () => ({}) });
+    const n: Conv = { thread: newThread(t.id, t.title), last: from, turnSeq: 0, loading: null, from };
+    h.chats = this.chats;
+    const begun = begunIn(events), first = events.findIndex((e) => e.method === "turn.event"), cut = first >= 0 && !begun.has(events[first].params.turn_id) ? first + 1 : 0;
+    const waiting = (c.waiting ?? []).filter((e) => e.seq <= from);
+    if (from && c.waiting) c.waiting = waiting; else delete c.waiting;
+    const waited = () => { const last = n.last; for (const e of waiting) h.ingest(n, e); n.last = last; };
+    for (const [i, e] of events.entries()) { if (i === cut) waited(); const m = from ? cutOff(n.thread, e) : null; if (m) h.ingest(n, m); h.ingest(n, e); }
+    if (cut === events.length) waited();
+    const have = new Set(n.thread.entries.map((x) => (x.kind === "user" ? x.id : "")));
+    for (const x of n.thread.entries) if (x.kind === "turn" && x.finished && !begun.has(x.turn_id)) x.started = x.finished;
+    t.entries = [...n.thread.entries, ...t.entries.filter((x) => x.kind === "user" && c.sending?.has(x.id) && !have.has(x.id))];
+    for (const id of have) c.sending?.delete(id);
+    // (one written again since: put in its place anew, as apply does)
+    if (news) for (const a of n.thread.artifacts) { const x = was.get(a.id); if (x) { if (a.id.startsWith("host:")) delete x.location; Object.assign(x, a); } }
+    t.artifacts = [...n.thread.artifacts.filter((a) => !was.has(a.id)), ...t.artifacts];
+    t.applied_seq = n.thread.applied_seq;
+    if (n.thread.asked) t.asked = { ...t.asked, ...n.thread.asked };
+    c.asking = n.asking; c.turnSeq = n.turnSeq; c.last = n.last; c.from = from;
+    c.events = events;
+    if (n.turnOf) c.turnOf = new Map([...(c.turnOf ?? []), ...n.turnOf]);
+    if (news || !from) delete c.files;
+  }
+  /** More of one, before what's here: about `bytes` of it. Null: it came (or there's none); else why not. `put`: does what
+   *  puts it there (the page keeps what it shows in its place). */
+  earlier(conversation: string, put = (f: () => void) => f(), bytes = MORE_BYTES): Promise<string | null> {
+    const c = this.convs.get(conversation);
+    if (!c?.from) return Promise.resolve(null);
+    return (c.up ??= (async () => {
+      const r = await this.before(c, c.from!, bytes);
+      if (typeof r === "string") return r;
+      // (begun anew meanwhile, or here: not these)
+      if (c.from === r.to && this.convs.get(conversation) === c) put(() => { this.partly(c, r.from, [...r.events, ...c.events!]); this.endCut(conversation); });
+      return null;
+    })().finally(() => { c.up = undefined; }));
+  }
+  /** All of one: what's before is read a piece after the other, and put there at once. */
+  async whole(conversation: string, put = (f: () => void) => f()): Promise<string | null> {
+    await this.catchUp(conversation);
+    const c = this.convs.get(conversation);
+    if (!c?.from) return c?.problem ?? null;
+    await c.up;
+    const parts: LogEvent[][] = [], start = c.from;
+    let from = start, bytes = MORE_BYTES, no: string | null = null;
+    while (from && c.from && c.from <= start) {
+      const t0 = performance.now(), r = await this.before(c, from, bytes);
+      if (typeof r === "string") { no = r; break; }
+      parts.unshift(r.events); from = r.from;
+      bytes = Math.max(MORE_BYTES, Math.min(ALL_BYTES, 3 * bytes, Math.round((bytes * 600) / Math.max(1, performance.now() - t0))));
+    }
+    await c.up;
+    if (parts.length && c.from && c.from <= start && from < c.from && this.convs.get(conversation) === c) put(() => { this.partly(c, from, [...parts.flat().filter((e) => e.seq <= c.from!), ...c.events!]); this.endCut(conversation); this.on.change?.(conversation, true); });
+    return no;
+  }
+  /** The messages that wait, where the host only says how many (one from before it gave them with a chat's end): read back
+   *  till they're here. */
+  private async findWaiting(c: Conv) {
+    const id = c.thread.id, here = () => { const its = new Map<unknown, unknown>(); for (const e of c.events ?? []) if (e.method === "chat.receipt") its.set(e.params.id, e.params.state); return [...its.values()].filter((x) => x === "queued").length; };
+    for (let n = MORE_BYTES; c.from && !c.waiting && this.convs.get(id) === c && here() < ((this.chats.find((x) => x.id === id) as { queued?: number } | undefined)?.queued ?? 0); n = Math.min(2 * n, ALL_BYTES)) if (await this.earlier(id, this.on.put?.(id), n)) return;
+  }
+  private before(c: Conv, to: number, bytes: number) { return eventsUpTo((m, p) => this.client.call(m, p), c.thread.id, to, bytes); }
+  /** Its agent's files, where only its end is here. (An older host doesn't say them: those of what's read.) */
+  private async listFiles(c: Conv) {
+    const r = await this.client.call("chat.files", { conversation: c.thread.id }), l = (r.result as { files?: unknown } | undefined)?.files;
+    if (!Array.isArray(l) || !c.from) return;
+    c.files = l.filter(isEvent);
+    const t = foldEvents(c.thread.id, "", "claude", c.files, true), had = new Set(c.thread.artifacts.map((a) => a.id)), more = t.artifacts.filter((a) => !had.has(a.id));
+    if (!more.length) return;
+    c.thread.artifacts = [...more, ...c.thread.artifacts];
+    this.on.change?.(c.thread.id, true);
+  }
+  /** A part of one that reaches its end, read elsewhere on the page (host-past.ts): it's here from there on. */
+  reached(conversation: string, from: number, events: LogEvent[]) {
+    const c = this.convs.get(conversation), to = events.at(-1)?.seq ?? 0;
+    if (!c || c.loading || to < c.last) return;
+    if (c.last > from && (c.from ?? 0) <= from) { for (const e of events) if (e.seq === c.last + 1) this.next1(c, e); }
+    else { delete c.waiting; this.partly(c, from, [...events]); }
+    this.endCut(conversation);
+    this.on.change?.(conversation);
+    this.settle(conversation, false);
+    // (what waits from before that, its host says)
+    if (c.from && !c.waiting) void this.catchUp(conversation);
+  }
+  /** The conversations whose events the host is asked for as they come, on this connection: the one shown, and those with
+   *  a message whose fate isn't known. (An older host tells them all.) */
+  follow(shown: string | null) {
+    const l = [...new Set([...(shown ? [shown] : []), ...[...this.sent.values()].map((p) => p.conversation)])].sort().slice(0, 200), way = this.client.way, was = this.follows;
+    this.follows = new Set(l);
+    if (was && way === this.followed && was.size === l.length && l.every((x) => was.has(x))) return;
+    this.followed = way;
+    void this.client.call("chat.follow", { conversations: l });
+  }
+  /** the connection that was said on; null: none */
+  private followed: unknown = null;
+  private follows: Set<string> | null = null;
 
   /** After the connection comes back: what was taken back is said first of all, then the list, and each open conversation's
    *  events since; and those with a message in doubt, open or not. */
   async resume() {
     this.looks.clear();
     for (const p of this.sent.values()) { p.refused = false; p.looks = 0; }
-    await this.look([...this.sent.values()], [...this.convs.keys()]);
+    // (one that isn't shown is read on once it is)
+    await this.look([...this.sent.values()], [...this.convs.keys()].filter((k) => !this.follows || this.follows.has(k)));
   }
   /** After the host answers again on the same connection, a call having got no answer: what isn't sure is looked into, as
    *  above, and what wasn't read is read; not over and over, where the host is only slow: each message, each chat and the
@@ -484,16 +654,19 @@ export class HostChats {
       }
     } finally { this.into = false; }
   }
+  /** what was taken back is said, on this connection: then a chat can be read */
+  said: Promise<unknown> = Promise.resolve();
   private into = false;
   private anew = false;
   /** What was taken back among these is said; then the list and these chats are read, and those of the ones in doubt. */
   private async look(l: Sent[], chats: string[] = []) {
     this.hear();
-    await Promise.all(l.filter((p) => p.taken).map((p) => this.say(p)));
+    await (this.said = Promise.all(l.filter((p) => p.taken).map((p) => this.say(p))));
     const doubts = () => l.filter((p) => p.at !== undefined && this.sent.get(p.id) === p).map((p) => p.conversation);
-    // (a list that doesn't come holds up no chat that's open here)
+    // (a list that doesn't come holds up no chat that's open here; nor does it go before the one being opened)
+    const soon = () => new Promise<void>((r) => setTimeout(r, 0));
     const now = new Set([...chats, ...doubts().filter((k) => this.convs.has(k))]);
-    await Promise.all([...[...now].map((k) => this.open(k)), this.refresh().then(() => Promise.all([...new Set(doubts())].filter((k) => !now.has(k) && this.chats.some((c) => c.id === k)).map((k) => this.open(k))))]);
+    await Promise.all([...[...now].map((k) => this.open(k)), soon().then(() => this.refresh()).then(() => Promise.all([...new Set(doubts())].filter((k) => !now.has(k) && this.chats.some((c) => c.id === k)).map((k) => this.open(k))))]);
   }
 
   /** A new conversation. `key`: the same one again gives the one it made, when the answer was lost on the way. */
@@ -621,7 +794,7 @@ export class HostChats {
   /** The first of the person's messages in a conversation that its host took and that stands, as far as it's read here. */
   firstOf(conversation: string): UserEntry | undefined {
     const c = this.convs.get(conversation);
-    return c?.thread.entries.find((x): x is UserEntry => x.kind === "user" && x.mode !== "note" && x.receipt !== "rejected" && !x.answers && !c.sending?.has(x.id));
+    return c?.from ? undefined : c?.thread.entries.find((x): x is UserEntry => x.kind === "user" && x.mode !== "note" && x.receipt !== "rejected" && !x.answers && !c.sending?.has(x.id));
   }
   /** Whether the host's log, as far as it's read here, has it. */
   private logged(p: Sent): boolean { return !!this.entry(p) && !this.convs.get(p.conversation)!.sending?.has(p.id); }
@@ -978,7 +1151,7 @@ export class HostChats {
         const steer = p.steer === true && !!runningTurn(t);
         const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t, ...(p.theirs === true ? { theirs: true as const } : {}) };
         if (steer) entry.receipt = "steering";
-        if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) entry.answers = t.asked?.[p.answers]?.text ?? p.answers;
+        if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) entry.answers = t.asked?.[p.answers]?.text ?? (c.from ? "an earlier question" : p.answers);
         // (an answer that never reached the agent, sent again: here now, not where it was)
         if (user(p.id)) {
           t.entries = t.entries.filter((x) => !(x.kind === "user" && x.id === p.id));
@@ -1102,6 +1275,30 @@ export function wokenBy(text: string, fresh = false, into = false): string {
 }
 /** What another agent wrote to this chat's, in a line. */
 const wroteTo = (from: string, text: string): string => { const s = text.replace(/\s+/g, " ").trim(); return `Woken by a message from @${from.slice(0, 100)}: “${s.length > 240 ? `${s.slice(0, 239)}…` : s}”`; };
+/** The last events of a conversation up to one, in about so many bytes; or why not. (Of a host from before `end`, so many
+ *  of them, however big.) */
+export async function eventsUpTo(call: (method: string, params: unknown) => Promise<Reply>, conversation: string, to: number, bytes: number): Promise<{ from: number; to: number; events: LogEvent[] } | string> {
+  for (let max = Math.max(TAIL, Math.ceil(bytes / 300)); ; ) {
+    max = Math.min(max, to, 2000);
+    const r = await call("chat.events", { conversation, after: to - max, before: to + 1, max, bytes, end: true });
+    if (r.error?.code === INTERNAL && max > 1) { max = Math.max(1, Math.floor(max / 8)); continue; }
+    const l = (r.result as { events?: unknown[] } | undefined)?.events;
+    if (!Array.isArray(l)) return why(r);
+    const events = l.filter(isEvent);
+    if (events.at(-1)?.seq !== to || events.some((e, i) => i && e.seq !== events[i - 1].seq + 1)) return "its log there isn't what it was";
+    return { from: events[0].seq - 1, to, events };
+  }
+}
+const begunIn = (events: readonly LogEvent[]) => new Set(events.map((e) => (e.method === "turn.event" && (e.params.event as { type?: unknown } | undefined)?.type === "turn_started" ? e.params.turn_id : "")));
+/** Words of a message that began before what's here: its beginning, as an event, so they're shown. */
+function cutOff(t: Thread, e: LogEvent): LogEvent | null {
+  const x = e.method === "turn.event" ? (e.params.event as Record<string, unknown> | undefined) : undefined;
+  if (x?.type !== "text_delta") return null;
+  // (only a turn whose own beginning isn't here has one)
+  const turn = t.entries.find((y) => y.kind === "turn" && y.turn_id === e.params.turn_id);
+  if (t.entries.some((y) => y.kind === "turn" && y !== turn) || (turn?.kind === "turn" && turn.parts.some((p) => p.kind === "message" && p.id === x.message))) return null;
+  return { ...e, params: { ...e.params, event: { type: "message_revised", message: x.message, revision: x.revision } } };
+}
 /** A stretch of a conversation's log as a thread of its own, wherever in the log it is: what a person looks at far back
  *  (page/host-past.ts). What began before it is missing from it, and a turn it doesn't see the end of is drawn as over,
  *  unless the log ends there too (`end`). */
@@ -1110,7 +1307,7 @@ export function foldEvents(conversation: string, title: string, agent: AgentKind
   h.chats = [{ id: conversation, title, agent, created: 0, updated: 0 }];
   const t = h.fold(newThread(conversation, title), events);
   // (one whose start isn't here: how long it took isn't known)
-  const begun = new Set(events.map((e) => (e.method === "turn.event" && (e.params.event as { type?: unknown } | undefined)?.type === "turn_started" ? e.params.turn_id : "")));
+  const begun = begunIn(events);
   for (const e of t.entries) if (e.kind === "turn" && e.finished && !begun.has(e.turn_id)) e.started = e.finished;
   if (!end) for (const e of t.entries) {
     if (e.kind === "user") {

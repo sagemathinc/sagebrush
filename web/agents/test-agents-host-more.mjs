@@ -443,12 +443,14 @@ try {
   await ev(`(() => { const k = "sb-host-chat-lists-v1", l = JSON.parse(localStorage.getItem(k)); for (const h in l) l[h] = l[h].filter((c) => c.id !== "${F.id}"); localStorage.setItem(k, JSON.stringify(l)); return true; })()`);
   let heard = false;
   at["chat.list"] = async () => { await sleep(2500); heard = true; };
+  // (nor its end, which is asked for beside the list)
+  at["chat.events"] = async () => { await sleep(2500); };
   await go(`${origin}/agents/?speed=20&chat=${F.id}`);
   const early1 = !heard;
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: 800, y: 300, button: "left", clickCount: 1 });
   await until(`${onPage}.includes("${F.id}")`, 8000); await sleep(600);
   ok("HM-wanted-not", early1 && (await shownId()) !== F.id, "…but not once the person has done something in the page", { early1, shown: await shownId() });
-  delete at["chat.list"];
+  delete at["chat.list"]; delete at["chat.events"];
   await pick(E.id);
 
   // ---- a chat removed from elsewhere, with words in its box here
