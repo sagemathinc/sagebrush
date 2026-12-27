@@ -29,7 +29,7 @@ let account: string | null = null, email = "";
 let mf: MyFiles | null = null;
 let ui: KeysUI | null = null;
 let chunk: { showVersions(mf: MyFiles, path: string, ui: HistoryUI): Promise<void>; showDeleted(mf: MyFiles, box: HTMLElement, draw: (t: TrashItem, into: HTMLElement) => void): Promise<void> } | null = null;
-let view: MyFilesView | null = null;
+let view: MyFilesView | null = null, told: MyFilesView | null = null; // (as My files says it; `told`: without `late`)
 let starting: Promise<void> | null = null;
 /** its code couldn't be loaded */
 let failed = false;
@@ -37,6 +37,10 @@ const subs = new Set<() => void>();
 
 /** My files' view while it's on here (null: not offered here, the tree shows This browser as before). */
 export const myFilesView = (): MyFilesView | null => view;
+/** The account's sync waits for the code that carries notebooks (workspace/page-sync.ts), or no longer: said in My files' line. */
+let late = false;
+export function notebooksLate(on: boolean) { if (late === on) return; late = on; seen(); for (const f of [...subs]) f(); }
+const seen = () => { view = told && late ? { ...told, line: `${told.line} · notebooks aren't syncing yet: trying again` } : told; };
 /** What Files calls this browser's files now. */
 export const hereName = () => (view ? "My files" : "This browser");
 /** Why this browser's file `name` can't be shown while its files are closed here. */
@@ -125,7 +129,7 @@ function maybeStart() {
     ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), finishRead: confirmedIndex(ws), leave: letFilesGo }));
     mf.onCopied = copied;
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
-    mf.onChange((v) => { view = v.state === "unavailable" ? null : v; tell(); });
+    mf.onChange((v) => { told = v.state === "unavailable" ? null : v; seen(); tell(); });
     ui.onChange(tell);
   }).catch((e) => { failed = !mf; console.warn("my files:", e); }).finally(() => { starting = null; });
 }

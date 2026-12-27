@@ -91,7 +91,7 @@ import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
 import { mountPlus } from "./page/plus-menu";
 import { startPageSync } from "../workspace/page-sync";
-import { workspaceOpened } from "./page/my-files";
+import { notebooksLate, workspaceOpened } from "./page/my-files";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { followFiles } from "../workspace/account";
@@ -503,7 +503,7 @@ async function openWorkspace(again = false): Promise<boolean> {
     // (the next UI, signed in: My files, this workspace its local copy, where the site has it)
     workspaceOpened();
     // (the account's sync, where it's on in this browser: what is changed here goes up with no other page open)
-    if (workspace) void startPageSync(workspace);
+    if (workspace) void startPageSync(workspace, notebooksLate);
     // (the next UI: ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as
     //  Files locations), so the Files tree beside the chat shows them)
     if (uiNext() && workspace) bootCloudFromAddress(workspace);

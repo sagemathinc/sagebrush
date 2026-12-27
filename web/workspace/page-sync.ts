@@ -6,23 +6,46 @@
 // cleared (the notebook page's owner does that), and Files asks what is to become of it (my-files-other.ts).
 import type { Workspace } from "./api";
 import { SyncOwner } from "./sync-owner";
-import { DocSync } from "./doc-sync";
-import { pageDocKeys } from "./doc-keys";
 import { docSyncAllowed, followDocSync, docSyncChannel } from "./doc-sync-switch";
 import { detectOldSync } from "./sync-old";
 import { docsSyncHere } from "./doc-tell";
 
-/** Starts `w`'s sync owner, and follows the notebooks' switch: whether it did. */
-export async function startPageSync(w: Workspace): Promise<boolean> {
+declare const __SB_NOTEBOOK_SYNC__: string | undefined;
+/** What carries notebooks' contents: a file of its own, fetched only by a page whose sync runs (signed in, and on here), and
+ *  this page's own build of it (it's among those the service worker keeps). A fetch that fails is tried again, after a while
+ *  and once the browser is online again; `late` is told. What is changed meanwhile is in the journal, and goes up then. */
+async function notebookSync(late: (on: boolean) => void): Promise<typeof import("./notebook-sync")> {
+  const at = `./${typeof __SB_NOTEBOOK_SYNC__ === "string" ? __SB_NOTEBOOK_SYNC__ : "notebook-sync.js"}`;
+  for (let i = 0; ; i++) {
+    try {
+      // (asked for by another address each time: a browser may keep a module's failure)
+      const m = await import(/* @vite-ignore */ new URL(at + (i ? `?again=${i}` : ""), import.meta.url).href);
+      late(false);
+      return m;
+    } catch (e) {
+      console.warn("sync: notebooks on this page:", e);
+      late(true);
+      await new Promise<void>((r) => {
+        const go = () => { clearTimeout(t); removeEventListener("online", go); r(); }, t = setTimeout(go, Math.min(60_000, 2000 * 2 ** i));
+        addEventListener("online", go);
+      });
+    }
+  }
+}
+
+/** Starts `w`'s sync owner, and follows the notebooks' switch: whether it did. `late`: whether notebooks wait for the code
+ *  that carries them, a fetch of it having failed. */
+export async function startPageSync(w: Workspace, late: (on: boolean) => void = () => {}): Promise<boolean> {
   if ((await detectOldSync(w)).old) return false;
   const owner = SyncOwner.of(w).start();
-  void docSyncHere(w, owner).catch((e) => console.warn("sync: notebooks on this page's connection:", e));
+  void docSyncHere(w, owner, late).catch((e) => console.warn("sync: notebooks on this page's connection:", e));
   return true;
 }
 
-async function docSyncHere(w: Workspace, owner: SyncOwner) {
+async function docSyncHere(w: Workspace, owner: SyncOwner, late: (on: boolean) => void) {
   const allowed = await docSyncAllowed({ origin: location.origin, fetch: globalThis.fetch.bind(globalThis), clientRunning: () => owner.clientRunning() });
   if (!allowed) return;
+  const { DocSync, pageDocKeys } = await notebookSync(late);
   await followDocSync({
     // (a document's changes stored from another device: its Files entry's last-modified time, here too; and the
     // account's end-to-end keys, read now, from the client the owner started (doc-keys.ts))

@@ -57,6 +57,7 @@ async function browserOf(id) {
 const NB = "window.__sbTestWs", AG = "window.__pageFiles.w";
 const text = (w, p) => `${w}.read(${J(p)}).then((r) => new TextDecoder().decode(r.content), () => null)`;
 const meta = (P, w, k) => P.ev(`new Promise((r) => { const q = ${w}.ws.transaction("meta").objectStore("meta").get(${J(k)}); q.onsuccess = () => r(q.result ?? null); })`);
+const CARRIER = `performance.getEntriesByType("resource").some((e) => /\\/agents\\/notebook-sync-[0-9a-f]{16}\\.js$/.test(e.name))`;
 const settle = (ms) => new Promise((r) => setTimeout(r, ms));
 
 try {
@@ -65,6 +66,7 @@ try {
   {
     const no = await browserOf(A), g = await no.agents("classic");
     await settle(2500);
+    ok(!(await g.ev(CARRIER)), "1: …nor fetches what carries notebooks");
     ok(no.o.upgrades() === 0 && (await meta(g, AG, "sync:current")) === null, "1: sync not turned on in this browser: the Agents page connects to nothing", no.o.upgrades());
     await g.close();
   }
