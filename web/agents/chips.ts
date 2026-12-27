@@ -57,6 +57,9 @@ export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElemen
 function paintChip(c: HTMLElement, p: ChipPlaces) {
   const a = parseKnown(c.dataset.addr ?? "", () => true);
   if (!a) return;
+  // (made before its place had said where its home folder is: as it's written now)
+  const text = shownAddress(a, p), dir = c.querySelector(".chip-dir");
+  if (text !== c.dataset.addr) { c.dataset.written ??= c.dataset.addr!; c.dataset.addr = text; if (dir) dir.textContent = folderText(a, p); }
   const st = p.state(a), off = st === "offline" || st === "ambiguous";
   c.classList.toggle("offline", off);
   const b = c.querySelector(".chip-badge");
@@ -83,6 +86,26 @@ export function chipify(root: ParentNode, p: ChipPlaces) {
     const frag = document.createDocumentFragment();
     let at = 0;
     for (const h of hits) { frag.append(s.slice(at, h.start), chipFor(h.addr, p, s.slice(h.start, h.end))); at = h.end; }
+    frag.append(s.slice(at));
+    t.replaceWith(frag);
+  }
+}
+/** In a line across the chat (what woke its agent): an address in quotation marks made a chip, which stands for them too.
+ *  One cut short ("…") isn't one. */
+export function chipQuoted(line: Element, p: ChipPlaces) {
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const texts: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (MAYBE.test(n.nodeValue ?? "")) texts.push(n as Text);
+  for (const t of texts) {
+    const s = t.nodeValue ?? "", frag = document.createDocumentFragment();
+    let at = 0;
+    for (const m of s.matchAll(/"(?:[^"\\]|\\.)*"/g)) {
+      let text = "";
+      try { text = JSON.parse(m[0]); } catch {}
+      const a = text.endsWith("…") ? null : parseKnown(text, p.known);
+      if (a) { frag.append(s.slice(at, m.index), chipFor(a, p, text)); at = m.index + m[0].length; }
+    }
+    if (!at) continue;
     frag.append(s.slice(at));
     t.replaceWith(frag);
   }
