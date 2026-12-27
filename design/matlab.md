@@ -60,7 +60,9 @@ and runs on a runtime library with MATLAB's semantics:
     import it on the first call): function functions: the optimization options
     (optimset, optimget, from their documentation pages: the eight
     documented options, each solver's documented defaults, a default that
-    depends on the problem left empty for the solver to apply) and the
+    depends on the problem left empty for the solver to apply; and
+    Algorithm, GradObj, Jacobian and TolCon, which fsolve, fminunc,
+    lsqcurvefit and linprog read, a field only when they are set) and the
     solvers: fzero is Brent's method (Brent 1973, chapter 4; Forsythe,
     Malcolm and Moler 1976, section 7.2), which its page cites, after an
     outward search for a sign change whose steps the published iterative
@@ -296,6 +298,14 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     0.1 s per GB", William, Oct 25 2026). Sagebrush's own code still checks
     for Stop at least every 250 ms; the exception covers only engine
     garbage-collection pauses longer than that.
+  - Subscripts and many functions work on the stored elements, so that they
+    take a matrix too large to be made full (lib/_matlab_sparse_large.py):
+    a sparse logical subscript (`S(S < 0) = 0`), `isequal`, `max`, `min`,
+    `prod`, `sort`, `unique`, `trace`, `dot`, `sum(S, 'omitnan')`,
+    `circshift`, `rot90`, `permute`, `accumarray` with a sparse result, and
+    elementwise functions that take 0 to 0 (`mod(S, 3)`, `max(S, 0)`,
+    `round(S, 2)`, `single(S)`). An option these don't know goes to the full
+    matrix's function, as everything below does.
   - Every other function sees the full matrix a sparse one stands for. The
     first sparse matrix a program makes wraps the built-ins for this, so
     programs without one pay nothing. Those MATLAB keeps sparse convert
@@ -441,8 +451,8 @@ then enumerations, events and dynamic properties).
 - **Refused when the class loads, with a clear error:** superclasses
   (handle classes and inheritance), events, enumerations, property
   validation, `Dependent` and `Abstract` members, property get and set
-  methods, and the class attributes `InferiorClasses` and
-  `AllowedSubclasses`.
+  methods, the method `subsindex`, and the class attributes
+  `InferiorClasses` and `AllowedSubclasses`.
 - **Arrays of objects** (`_m.ObjArr`, of one class; 1-by-1 is the object
   itself): made by concatenation, `repmat`, `repelem`, `reshape` and
   `Name.empty`, indexed, assigned and deleted as struct arrays are, and
@@ -452,6 +462,46 @@ then enumerations, events and dynamic properties).
   with values of another class converts them with the leftmost object's
   class's constructor, and is refused (`MATLAB:UnableToConvert`) only when
   that constructor fails.
+- **A class's own indexing:** where code outside the class indexes an
+  object whose class has `subsref` or `subsasgn`, the method is called once,
+  with the whole chain from the object on: `s.obj.a(3).b` calls
+  `subsref(s.obj, S)` with a 1-by-3 `S`, method calls `obj.m(x)` included.
+  - The emitted code nests, level by level, as for any value. An inner level
+    (`field_b`, `mfield`, `brace_b`, `paren` with `nargout` True) of such an
+    object gives an `_m.Pend`, the object and the levels so far; the
+    outermost level calls the method. Other values take the same path as
+    before, and nothing is emitted twice.
+  - An assignment has its path already: `_asg` calls `subsasgn` at the first
+    object of the path whose class has one, and stores its result. `x(i) =
+    obj` for a new `x` calls it with `[]`.
+  - The class's methods, the local functions of its file and the files of
+    its @-folder index the built-in way (the context `Name` or `Name>`), and
+    so does `builtin('subsref', ...)` or `builtin('subsasgn', ...)`, for the
+    object it is given. A handle to `builtin`, or its name given to `feval`,
+    has the access of the class whose code made the handle or named it.
+  - A call of `builtin` passes on what the built-in functions read of the code
+    that calls them (`nargin`, `mfilename`, `exist`, `who`, a function's name
+    as text; `Emitter.builtinCall`). Through a handle that code isn't known,
+    so those that need it are refused.
+  - `end` in any index, of an array too, counts the values of each
+    comma-separated list among the subscripts (`Emitter.argList`): in
+    `x(a{:}, end)` with two values in `a` it is the third of three. Lists after
+    the first `end` are evaluated before it.
+  - `end` calls the class's method `end`, else takes the size. After part of
+    a chain, `obj.a(end)`, the class's `subsref` is called for `obj.a` first.
+  - Where the program doesn't say how many values it takes, `nargout` is the
+    number of elements that a last name or braces select
+    (`_matlab_classdef.count`).
+  - **Refused,** since MathWorks' pages leave them open: a statement by
+    itself (`obj.a`, `obj.m(x);`) when the method reads `nargout` or gives
+    no value; a number of values that isn't clear; the method
+    `numArgumentsFromSubscript`; one assignment to several values; an object
+    assigned into an `x` that is `[]` already, or into a new field; `for`
+    over such objects, and the built-ins that pick elements (`arrayfun`,
+    `repmat`, `flip`, ...); such an object found inside the value that the
+    functions `subsref` and `subsasgn` are given; `end` when the class has
+    its own `size` or `numel` and no `end`; `[]` assigned to `()` through
+    the function `subsasgn`.
 
 ## Display
 
@@ -1144,7 +1194,16 @@ The rest:
 - the random sparse matrices' exact places and values: `sprand`'s and
   `sprandn`'s follow MATLAB's documented behaviour, and `sprandsym`'s
   construction is Sagebrush's own (exactly the requested number of
-  nonzeros);
+  nonzeros). With `rc`, a diagonal matrix with the eigenvalues is turned in
+  random planes, the page's "random Jacobi rotations", until it is as full
+  as `density` asks (about); its angles, and how the eigenvalues between 1
+  and `rc` lie (evenly in their logarithms), are Sagebrush's own. With
+  `kind` 2 or 3 the matrix is a sum of outer products, one for each place,
+  shifted so that the condition number is 1/`rc`: exactly up to n = 500, and
+  about above that, as the page promises;
+- a single sparse matrix' sum is added in double and rounded once, the
+  single nearest to the exact sum; the full matrix' sum is added in single,
+  so the last digit can differ;
 - automatic histogram edges: MATLAB documents what its bins do but not how
   it picks "nice" edges, so Sagebrush's rules are its own (Scott's width
   rounded to Heckbert's nice numbers, 1, 2, 5 or 10 times a power of 10)
@@ -1202,7 +1261,19 @@ The rest:
   largest coefficient, finds none either. That attempt's point, and its
   direction when it is unbounded, must satisfy the rows as given to 1e-12 of
   the size of their terms, after a move into the bounds. A limit on the
-  iterations that the user sets is for both attempts;
+  iterations that the user sets is for both attempts. The answer
+  counts as proved when it satisfies the constraints as given and its
+  multipliers show that no point is cheaper. Where that fails, the rows, the
+  columns and the costs are divided by powers of 2 near the geometric middle
+  of their coefficients, since the tolerances are for coefficients near 1,
+  and the answer found then needs the same proof.
+  So a row of tiny coefficients counts as much as any other:
+  `linprog(1,-1e-13,-1e-13,[],[],0,2)` is 1, the least x with
+  -1e-13 x <= -1e-13, where MATLAB R2026b prints 0, off by less than its
+  absolute tolerance;
+- expm of a matrix of independent blocks is taken block by block. Where a
+  block of very large entries is tied to one of small ones, the small one's
+  result can still lose digits, as its size sets the number of squarings;
 - fminunc's first search starts with a step as long as the gradient. When
   the step it ends with is at least that long, or it finds none, and
   max(1, norm(x)) is shorter, the function is evaluated at that distance
@@ -1246,4 +1317,17 @@ The rest:
   method (the estimate ||S x|| for a unit x) with MATLAB's documented
   stopping rule, and MATLAB documents neither its own estimate formula
   nor its starting vector, so the iterations, and an estimate stopped
-  early by a loose tolerance, can differ from MATLAB's.
+  early by a loose tolerance, can differ from MATLAB's. The method stays
+  at a smaller singular value when the starting vector is in its space, as
+  ones is for [1 -.999;-.999 1], so a second start without a pattern and
+  the unit vector of the largest column are tried too, and the largest
+  estimate is returned.
+- Data far from 1, or of very different sizes: where a square, a sum, a
+  slope or a pivot leaves the range of doubles on the way to a result
+  inside it, the step is done again in numbers whose exponents have no
+  bounds: _Wide in lib/_matlab_numeric.py (spline, pchip, makima, interp1,
+  integers of up to 2200 bits times a power of 2) and the pairs (m, e) of
+  lib/_matlab_matfun._wnorm (expm, rref). Statistics scale the deviations
+  from the mean, not the data. Ordinary data take the usual arithmetic, with
+  the same digits as before. Equal values have deviations of exactly 0 in
+  zscore (whose page asks for zeros) and corrcoef (NaN beside them).

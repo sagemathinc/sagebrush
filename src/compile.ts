@@ -12,7 +12,7 @@ import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { PyScanner } from "./py-scan";
 import { analyze, SyntaxErr } from "./scope";
-import { Emitter, Compiled } from "./emit";
+import { Emitter, Compiled, cleanDoc } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState, type ScriptInfo } from "./runtime/index";
 import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
@@ -69,6 +69,8 @@ export interface CompileOptions {
   auto?: boolean;
   /** its functions know their script: a person's code, whose cells define a name again and again */
   stamped?: boolean;
+  /** a module of the library or of a package (src/emit.ts Emitter) */
+  library?: boolean;
   /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
   warn?: (w: ParseWarning) => void;
 }
@@ -104,8 +106,17 @@ export function compile(source: string, filename: string, moduleName: string, ev
   const hook = opts.sage ? "__pyjs_sage_displayhook__" : "__pyjs_displayhook__";
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
+  else if (!evalMode && !opts.library && !((opts.optimize ?? -1) >= 2)) {
+    // (a module's docstring is its __doc__, set where it stands, as CPython's compiler has it. Not the library's own
+    // files', whose texts are about this implementation)
+    const [st] = mod.body;
+    if (st?.k === "Expr" && st.value.k === "Const" && st.value.value.t === "str") {
+      const value: typeof st.value = { ...st.value, value: { t: "str", v: cleanDoc(st.value.value.v) } };
+      mod.body[0] = { k: "Assign", doc: true, line: st.line, targets: [{ k: "Name", line: st.line, id: "__doc__" }], value };
+    }
+  }
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped).module(mod.body, evalMode);
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
@@ -428,12 +439,13 @@ function compileCached(given: Source, filename: string, name: string, sage: bool
   const pre = kept ? null : precompiled(source, filename, name, sage);
   if (pre !== null) return { compiled: pre, script: new Script(pre.code, { filename: jsName }) };
   if (recording !== null && precompiledPath(filename) !== null) {
-    const compiled = compile(source, filename, name, false, false, strippedDocs(precompiledPath(filename)!) ? { sage, transform: stripDocstrings } : { sage });
+    const compiled = compile(source, filename, name, false, false, strippedDocs(precompiledPath(filename)!) ? { sage, library: true, transform: stripDocstrings } : { sage, library: true });
     recording[precompiledKey(name, sage)] = { code: compiled.code, lineMap: encodeLineMap(compiled.lineMap) as any, path: precompiledPath(filename)! };
     return { compiled, script: new Script(compiled.code, { filename: jsName }) };
   }
   // (a package's module too, by its checked bytes, which the key covers)
-  const dir = filename.startsWith(libDir()) || mounted.has(filename) ? compileCacheDir() : null;
+  const library = libRelPath(filename) !== null || mounted.has(filename);
+  const dir = library ? compileCacheDir() : null;
   if (dir !== null) {
     const key = createHash("sha256").update(name + "\0" + (sage ? "1" : "0") + "\0" + (kept ? "lib\0" + filename : source)).digest("hex").slice(0, 32);
     const jsonPath = join(dir, key + ".json");
@@ -450,7 +462,7 @@ function compileCached(given: Source, filename: string, name: string, sage: bool
     } catch {}
     if (compiled === null) {
       if (kept) source = textOf(given);
-      compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
+      compiled = compile(source, filename, name, false, false, { sage, library: true, warn: syntaxWarnings(filename) });
       writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
     // V8's data is checked against the SHA-256 written before it: V8 checks its version, flags and source length but
@@ -472,8 +484,7 @@ function compileCached(given: Source, filename: string, name: string, sage: bool
     }
     return { compiled, script };
   }
-  const own = watching(source) && !filename.startsWith(libDir()) && !mounted.has(filename);
-  const compiled = compile(source, filename, name, false, false, { sage, auto: own, stamped: true, warn: syntaxWarnings(filename) });
+  const compiled = compile(source, filename, name, false, false, { sage, auto: !library && watching(source), stamped: true, library, warn: syntaxWarnings(filename) });
   return { compiled, script: new Script(compiled.code, { filename: jsName }) };
 }
 

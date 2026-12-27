@@ -54,7 +54,8 @@ writeFileSync(join(home, "proj", "walk.ipynb"), JSON.stringify({ ...JSON.parse(n
 const mark = (name, what) => `open("${name}.txt", "a").write(str(${what}) + " ")`;
 Object.assign(CODE, { l1: `y = [1]\n${mark("made", "y[0]")}`, l2: mark("used", "len(y)"), l3: mark("other", 3), l4: `import os, time as t4\ny.append(2)\nprint("on", flush=True)\nwhile not os.path.exists("go"):\n    t4.sleep(0.1)\nprint("over")` });
 CODE.l1theirs = CODE.l1.replace("[1]", "[7]"); CODE.l2theirs = `${CODE.l2} # theirs`; CODE.l4theirs = `${CODE.l4} # theirs`;
-Object.assign(CODE, { s1: `import os, time as t5\n${mark("s", 1)}\nprint("s on", flush=True)\nwhile not os.path.exists("go"):\n    t5.sleep(0.1)\nprint("s over")`, s1never: `import os, time as t5\n${mark("s", 1)}\nprint("s on", flush=True)\nwhile not os.path.exists("go"):\n    try:\n        t5.sleep(0.1)\n    except KeyboardInterrupt:\n        print("s no", flush=True)`, s1theirs: `print(123)`, s2: `print("s2 ran")` });
+// (s1never: its whole wait inside the try, for a Stop that lands between two sleeps ended the cell)
+Object.assign(CODE, { s1: `import os, time as t5\n${mark("s", 1)}\nprint("s on", flush=True)\nwhile not os.path.exists("go"):\n    t5.sleep(0.1)\nprint("s over")`, s1never: `import os, time as t5\n${mark("s", 1)}\nprint("s on", flush=True)\nwhile not os.path.exists("go"):\n    try:\n        while not os.path.exists("go"):\n            t5.sleep(0.1)\n    except KeyboardInterrupt:\n        print("s no", flush=True)`, s1theirs: `print(123)`, s2: `print("s2 ran")` });
 const late = (...ids) => writeFileSync(join(home, "proj", "late.ipynb"), JSON.stringify({ ...JSON.parse(notebook), cells: ids.map((k) => ({ cell_type: "code", id: k.slice(0, 2), metadata: {}, source: CODE[k], execution_count: null, outputs: [] })) }));
 late("l1", "l2", "l3");
 // (three more, of one short cell)

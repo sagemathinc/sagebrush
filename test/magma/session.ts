@@ -22,10 +22,10 @@ test("a call through a variable an earlier input assigned is located at its '(' 
   assert.equal(b.get("f"), "var");
   assert.deepEqual(s.touched, ["f"]);
   assert.equal(located(magmaToPython("f(1, 2);", "<stdin>", { recover: "session", session: s })), true);
-  // (a function defined later is the user's own again)
+  // (a function defined later is the user's own again; the number of its arguments is checked at the "(")
   magmaToPython("function f(x) return x; end function;", "<stdin>", { recover: "session", session: s });
   assert.equal(b.get("f"), "fn");
-  assert.equal(located(magmaToPython("f(1, 2);", "<stdin>", { recover: "session", session: s })), false);
+  assert.equal(located(magmaToPython("f(1, 2);", "<stdin>", { recover: "session", session: s })), true);
   // (an input that doesn't translate, a cell's syntax error, runs nothing and leaves the bindings as they were)
   assert.throws(() => magmaToPython("k := ChangeRing; f := 1; k(;", "<cell>", { session: s }), MagmaSyntaxError);
   assert.equal(b.has("k"), false);
@@ -180,4 +180,27 @@ test("Magma previous values persist across separately translated notebook cells"
   const out = (id: number) => msgs.filter((m) => m.id === id && m.stream === "stdout").map((m) => m.text).join("");
   assert.equal(out(2), "8 7\n");
   assert.equal(out(3), "16\n");
+});
+
+test("a session keeps the names of unresolved forwards only, and a later input resolves one", async () => {
+  const { magmaToPython, MagmaSyntaxError, MagmaSession } = require("../../src/magma");
+  const { magmaSessionRan } = require("../../src/magma-session");
+  const s = new MagmaSession();
+  for (let k = 0; k < 20; k++) {
+    magmaToPython(`forward v${k}; delete v${k};`, "<cell>", { session: s });
+    magmaSessionRan(s, {});
+    assert.throws(() => magmaToPython(`forward w${k}; w${k}(;`, "<cell>", { session: s }), MagmaSyntaxError);
+  }
+  assert.equal(s.forwards.size, 0);
+  const { notebookSession } = require("../../src/notebook-session");
+  const msgs: any[] = [];
+  const n = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  await n.ready;
+  const cells = ["forward a, b; g := func<k | a(k)>;", "a := 5;", "a := func<k | k + 1>; g(1);", "a := 7; g(1), a; b;"];
+  for (const [k, code] of cells.entries()) await n.handle({ id: k + 1, code, magma: true });
+  const out = (id: number) => msgs.filter((m) => m.id === id && (m.stream === "stdout" || m.stream === "stderr")).map((m) => m.text).join("");
+  assert.equal(out(1), "");
+  assert.match(JSON.stringify(msgs.filter((m) => m.id === 2)), /Forward declared variable must be resolved to a user(?: |\\n)+program/);
+  assert.equal(out(3), "2\n");
+  assert.equal(out(4), "2 7\nUnresolved user program\n");
 });
