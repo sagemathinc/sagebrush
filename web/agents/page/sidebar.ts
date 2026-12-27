@@ -4,6 +4,7 @@ import { $, toast } from "./dom";
 import { dropDraft } from "./drafts";
 import { blankAsks, blankHosts, blankRows } from "./first-paint";
 import { hooks } from "./hooks";
+import { ran } from "./left";
 import { lastOpen, mayEndThread, mayLeaveThread, renderArtifacts } from "./pane";
 import { fileMode, overPlace, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
@@ -271,6 +272,9 @@ function overList(e: PointerEvent) {
   overTimer = window.setTimeout(renderSidebar, overUntil ? 1510 : 0);
 }
 export function renderSidebar() {
+  // (while the page still waits for its chats, the hosts' notes may be counted (page/memory.ts): what the list is drawn
+  //  with isn't there yet. page.ts draws it as it starts, with all that)
+  if (!ran) return;
   for (const f of hooks.sideRender) f();
   sayTitle();
   const list = $("#threads");

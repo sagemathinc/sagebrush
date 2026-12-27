@@ -111,6 +111,20 @@ try {
     const there = await seen(Q, `/first words/.test(${SIDE}) && !!document.querySelector("#threads .thost .conn.on")`), errors = Q.errors.slice(from);
     ok(await Q.ev("window.__early") === 1 && !errors.length && there, `another tab's doings while the page still loads (${what}): no error, and its hosts are there`, { said, errors });
   }
+  // (…and the person: Memory pressed before the chats are there, which counts the hosts' notes. The chats' store answers
+  //  once they are counted, or after 3 s)
+  {
+    const { identifier } = await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { window.__counted = null; const open = IDBFactory.prototype.open;
+      for (const k of ["__sbChatsEarlyValue", "__sbChatsEarly"]) Object.defineProperty(window, k, { get: () => undefined, set() {} });
+      const counted = (async () => { while (!document.querySelector("#side-memory")?.onclick) await new Promise((r) => setTimeout(r, 5)); document.querySelector("#side-memory").click();
+        for (const t = Date.now(); !(window.__counted = !!document.querySelector("#side-memory .bcount").title) && Date.now() - t < 3000; ) await new Promise((r) => setTimeout(r, 20)); })();
+      IDBFactory.prototype.open = function (name, ...a) { const r = open.call(this, name, ...a); if (name !== "sagebrush-agents-chats") return r; let f = null;
+        Object.defineProperty(r, "onsuccess", { configurable: true, get: () => f, set(g) { f = g; r.addEventListener("success", (e) => { void counted.then(() => g.call(r, e)); }, { once: true }); } }); return r; }; })()` });
+    const from = Q.errors.length;
+    await Q.go("&home"); await Q.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    const there = await seen(Q, `/first words/.test(${SIDE}) && !!document.querySelector("#threads .thost .conn.on")`), errors = Q.errors.slice(from), counted = await Q.ev("window.__counted");
+    ok(counted && !errors.length && there, "Memory pressed while the page still loads: the hosts' notes are counted with no error, and its hosts are there", { said, errors, counted });
+  }
 
   who = "?";
   await P.look(); await sleep(700);
