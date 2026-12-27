@@ -7,7 +7,7 @@
 // - Nothing is assumed of a call that got no answer: what was typed stays, and the page says so.
 // - What the person types is theirs until it's posted: kept in the tab through a redraw, another thread and a reload.
 import { calledScope } from "../project-names";
-import type { Answer, Board, Boards, Head, Note, Post, Who } from "./data";
+import type { Answer, Board, Boards, Head, Note, Post, Seen, Who } from "./data";
 import { endedAt, EVERY, isPerson, needs } from "./data";
 import css from "./board.css" with { type: "text" };
 
@@ -141,9 +141,14 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   /** The person's posts that hold now (`holds`: how many; `post`: the latest) or are in doubt, by thread. */
   type Mine = { post: Post; holds: number };
   const holdsNow = (p: Post) => p.holds !== false && !(p.until && p.until <= Date.now());
+  /** Theirs in a thread an agent began. (A host that doesn't say: by who began it, where its thread is listed) */
+  const inTheirs = (b: Board, p: Post) => p.reply ?? (p.as !== undefined || (p.n !== 1 && !isPerson(b.threads.get(p.thread!)?.by ?? { person: true })));
+  /** …that hold there: what they marked as an instruction, and what they said before that was asked. (An answer is said once.) */
+  const inOthers = (b: Board) => b.mine.filter((p) => !p.doubt && holdsNow(p) && p.as !== "answer" && inTheirs(b, p)).sort((x, y) => y.at - x.at);
   function instructions(b: Board): Map<string, Mine> {
     const out = new Map<string, Mine>();
     for (const p of b.mine) {
+      if (!p.doubt && inTheirs(b, p)) continue;
       const now = holdsNow(p), was = out.get(p.thread!);
       if (!now && !p.doubt) continue;
       if (!was || (now && !was.holds)) out.set(p.thread!, { post: p, holds: now ? 1 : 0 });
@@ -151,20 +156,28 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     }
     return out;
   }
+  /** One of theirs in an agent's thread, as a row of its own: their words, then whose thread it's in. */
+  function ownRow(b: Board, p: Post): HTMLElement {
+    const on = chosen(b.id, p.thread!), r = el("button", `th${on ? " on" : ""}`, { type: "button", "data-key": `${b.id}/${p.thread}/${p.id}` },
+      el("div", "t", {}, el("span", "", {}, snippet(p.text)), time(p.at)),
+      el("div", "m", {}, `You · ${forWhom(b.name, p.scope!, p.to).replace(/^for /, "")} · ${p.until ? `until ${day(p.until)}` : "no end date"} · in “${p.title ?? "a thread"}”`));
+    r.onclick = () => go({ kind: "thread", host: b.id, id: p.thread! });
+    return r;
+  }
   const mineWords = (b: Board, { post: p, holds }: Mine) => (holds ? `You · ${forWhom(b.name, p.scope!, p.to).replace(/^for /, "")} · ${p.until ? `until ${day(p.until)}` : "no end date"}${holds > 1 ? ` · and ${holds - 1} more` : ""}` : `Marked as yours, on ${b.name} · not in force`);
-  type Row = { b: Board; t: Head; mine?: Mine; need: Need };
+  type Row = { b: Board; t: Head; mine?: Mine; need: Need; /** a reply of theirs in it that still holds, from before it was asked what it is */ left?: Post };
   function rows(): Row[] {
     const out: Row[] = [];
     for (const b of boards.all()) {
-      const mine = instructions(b), need = needs(b), all = new Map(b.threads);
+      const mine = instructions(b), need = needs(b), all = new Map(b.threads), left = new Map(inOthers(b).filter((p) => !p.as).reverse().map((p) => [p.thread!, p]));
       for (const p of b.proposals) if (!all.has(p.thread.id)) all.set(p.thread.id, p.thread);
       // (one of theirs whose thread has been quiet a while: the host doesn't list it, what they posted still holds)
       for (const [id, { post: p }] of mine) if (!all.has(id)) all.set(id, { id, title: p.title!, scope: p.scope!, created: p.at, updated: p.at, by: { person: true } });
-      for (const t of all.values()) out.push({ b, t, mine: mine.get(t.id), need: need.get(t.id) ?? {} });
+      for (const t of all.values()) out.push({ b, t, mine: mine.get(t.id), need: need.get(t.id) ?? {}, left: left.get(t.id) });
     }
     return out.sort((x, y) => y.t.updated - x.t.updated);
   }
-  const rowFor = (r: Row) => rowOf(r.b, r.t, r.need, r.mine ? mineWords(r.b, r.mine) : undefined);
+  const rowFor = (r: Row) => rowOf(r.b, r.t, r.need, r.mine ? mineWords(r.b, r.mine) : undefined, r.left && !r.mine ? `Your reply still holds: “${snippet(r.left.text)}”` : undefined);
   const group = (title: string, kids: Node[], cls = "") => (kids.length ? el("div", cls, {}, el("h2", "group", {}, title), ...kids) : null);
   const none = (text: string) => el("p", "none", {}, text);
   function drawList() {
@@ -199,9 +212,11 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       const pick = show === "Needs an answer" ? need : show === "Claimed" ? rs.filter((r) => r.t.state === "claimed") : rs;
       const mine = pick.filter((r) => r.mine?.holds), doubt = pick.filter((r) => r.mine && !r.mine.holds), rest = show === "Your instructions" ? [] : pick.filter((r) => !r.mine);
       out.push(group("Not known to be yours", doubt.map(rowFor)));
-      out.push(group(show === "Your instructions" || show === "All" ? "Your instructions in force" : "In your threads", mine.map(rowFor), "mine"));
+      const own = show === "Your instructions" || show === "All" ? all.flatMap((b) => inOthers(b).map((p) => ({ b, p }))) : [], rules = own.filter((x) => x.p.as === "rule"), left = show === "All" ? [] : own.filter((x) => x.p.as !== "rule");
+      out.push(group(show === "Your instructions" || show === "All" ? "Your instructions in force" : "In your threads", [...mine.map(rowFor), ...rules.map((x) => ownRow(x.b, x.p))], "mine"));
+      if (left.length) out.push(group("Your replies that still hold", [el("p", "none", {}, "Agents still follow these. Open one to withdraw it."), ...left.map((x) => ownRow(x.b, x.p))]));
       out.push(group("From agents", rest.map(rowFor)));
-      const empty = !mine.length && !doubt.length && !rest.length, done = show === "All" ? ended() : [];
+      const empty = !mine.length && !doubt.length && !rest.length && !own.length, done = show === "All" ? ended() : [];
       if (empty && all.some((b) => b.has)) out.push(none(show === "All" ? done.length ? "No thread is open now." : "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
       if (show === "All" && all.some((b) => b.more)) out.push(none("Only the latest threads are listed: search finds the others."));
       if (done.length) out.push(...fold(done, unfolded ?? empty));
@@ -292,24 +307,27 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   }
   /** Who a post is for: everyone there, or the agents ticked, which stay with the draft (`key`): a post meant for one never
    *  goes to all because its form was drawn again, or is for another computer or group now. */
-  function whom(host: string, scope: () => string, to: string[], changed: () => void, key: string) {
+  function whom(host: string, scope: () => string, to: string[], changed: () => void, key: string, nobody?: () => string) {
     const name = boards.get(host)?.name ?? "that computer", chosen = new Set(host === EVERY ? [] : chosenIn(key) ?? to), sum = el("summary", "", {}), box = el("div", "whom-l", {}), d = el("details", "whom", {}, sum, box);
-    const say = () => { sum.textContent = `${forWhom(name, scope(), [...chosen]).replace(/^for/, "For")}`; };
+    const say = () => { sum.textContent = (!chosen.size && nobody?.()) || `${forWhom(name, scope(), [...chosen]).replace(/^for/, "For")}`; };
     async function draw() {
       const g = groupOf(scope()), l = (await agentsOf(host)).filter((a) => a.handle && (!g || a.tags?.includes(g)));
       for (const h of [...chosen]) if (!l.some((a) => a.handle === h)) l.push({ conversation: "", handle: h });
-      box.replaceChildren(...(l.length ? l.map((a) => { const c = el("input", "", { type: "checkbox", checked: chosen.has(a.handle!) }); c.onchange = () => { if (c.checked) chosen.add(a.handle!); else chosen.delete(a.handle!); draft(key, JSON.stringify([...chosen])); say(); changed(); }; return el("label", "", {}, c, `@${a.handle}`); }) : [el("span", "", {}, "No agent there has a name you could choose, so it's for all of them.")]));
+      box.replaceChildren(...(l.length ? l.map((a) => { const c = el("input", "", { type: "checkbox", checked: chosen.has(a.handle!) }); c.onchange = () => { if (c.checked) chosen.add(a.handle!); else chosen.delete(a.handle!); draft(key, JSON.stringify([...chosen])); say(); changed(); }; return el("label", "", {}, c, `@${a.handle}`); }) : [el("span", "", {}, "No agent is there yet that you could choose.")]));
     }
     d.ontoggle = () => { if (d.open && d.closest("[aria-busy]")) d.open = false; else if (d.open) void draw(); };
     say();
-    return { el: d, to: () => [...chosen], again: () => { chosen.clear(); draft(key, ""); say(); d.open = false; } };
+    return { el: d, to: () => [...chosen], say, again: () => { chosen.clear(); draft(key, ""); say(); d.open = false; } };
   }
   /** "Wake them now", with how many agents that is, said before it's pressed. */
-  function waker(host: string, what: () => { thread?: string; scope?: string; to?: string[] }, there = true) {
+  //  (`named`: it's to agents the person chose: ticked by itself then, as a message to them would reach them at once)
+  function waker(host: string, what: () => { thread?: string; scope?: string; to?: string[] }, there = true, named: () => boolean = () => false) {
     const c = el("input", "", { type: "checkbox" }), words = el("span", "", {}, "Wake them now"), l = el("label", "wake", { title: "Without this, each agent gets it as its next turn starts." }, c, words);
-    let n = 0;
+    let n = 0, touched = false;
+    c.onchange = () => { touched = true; };
     async function draw() {
       if (!there) return;
+      if (!touched) c.checked = named();
       const mine = ++n, r = await boards.call<{ agents: number; wakes: number }>(host, "board.reach", what());
       if (mine !== n) return;
       if (!("ok" in r)) { words.textContent = "Wake them now"; c.disabled = false; return; }
@@ -318,13 +336,13 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       words.textContent = wakes ? `Wake them now (${plural(wakes, "agent")})` : of ? "Wake them now (none was active this week)" : "Wake them now (no agent there yet)";
     }
     void draw();
-    return { el: l, on: () => c.checked, draw, off: () => { c.checked = false; } };
+    return { el: l, /** as the host is asked: at once; not at all, the person says; or as it finds best */ asked: () => (c.checked ? { wake: true } : touched ? { wake: false } : {}), draw, off: () => { c.checked = touched = false; } };
   }
   const send = (e: KeyboardEvent) => e.key === "Enter" && !e.isComposing && (e.shiftKey || e.ctrlKey || e.metaKey);
-  const why = (a: Extract<Answer, { no: string }>) => (a.unsure ? `${a.no} It may have it all the same: look at the thread before you send it again. Your words are still here.` : a.no);
+  const why = (a: Extract<Answer, { no: string }>) => (a.unsure ? `${a.no} It may have arrived all the same: look at the thread before you send it again. Your words are still here.` : a.no);
   /** what the host adds to an answer */
   const also = (r: { warn?: string }) => (r.warn ? `${r.warn[0].toUpperCase()}${r.warn.slice(1)}` : "");
-  const woke = (r: { wakes?: number; had?: number }) => (r.wakes === undefined ? "" : r.wakes ? `Waking ${plural(r.wakes, "agent")}` : r.had ? "They have it, or were woken with it before" : "No agent was woken");
+  const woke = (r: { wakes?: number; had?: number }) => (r.wakes === undefined ? "" : r.wakes ? `Waking ${plural(r.wakes, "agent")}` : r.had ? "They received it, or were woken with it, before" : "No agent was woken");
   const grow = (t: HTMLTextAreaElement) => { t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight + 2, innerHeight * 0.4)}px`; };
   function area(key: string, label: string, rows = 1) {
     const t = el("textarea", "", { rows, placeholder: label, "aria-label": label, value: draft(key) });
@@ -365,7 +383,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     }
     function forScope() {
       who = whom(host, () => scopePick.value, [], () => { draft("new/host", host); void wake.draw(); }, "new/to");
-      wake = waker(host, () => ({ scope: scopePick.value || "host", ...(who.to().length ? { to: who.to() } : {}) }), there);
+      wake = waker(host, () => ({ scope: scopePick.value || "host", ...(who.to().length ? { to: who.to() } : {}) }), there, () => who.to().length > 0);
       slot.replaceChildren(who.el); wslot.replaceChildren(wake.el);
     }
     /** The computers there are to choose, as they come and go. */
@@ -388,7 +406,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       say.hidden = true;
       if (!title.value.trim() || !text.value.trim()) { say.textContent = title.value.trim() ? "It needs a text." : "It needs a title."; say.hidden = false; (title.value.trim() ? text : title).focus(); return; }
       me.busy = true; body.inert = true; body.setAttribute("aria-busy", "true");
-      const at = host, r = await boards.call<{ thread: Head; post: Post; wakes?: number; had?: number; warn?: string }>(at, "board.post", { title: title.value, text: text.value, scope: scopePick.value || "host", ...(who.to().length ? { to: who.to() } : {}), ...(until.value ? { until: endOf(until.value) } : {}), ...(wake.on() ? { wake: true } : {}) });
+      const at = host, r = await boards.call<{ thread: Head; post: Post; wakes?: number; had?: number; warn?: string }>(at, "board.post", { title: title.value, text: text.value, scope: scopePick.value || "host", ...(who.to().length ? { to: who.to() } : {}), ...(until.value ? { until: endOf(until.value) } : {}), ...wake.asked() });
       me.busy = false; body.inert = false; body.removeAttribute("aria-busy");
       if (form !== me) return;
       const here = shown?.kind === "new";
@@ -417,13 +435,13 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
 
   // ---- a thread
   let drawing = 0, cards = new Map<string, { key: string; el: HTMLElement }>(), pane: Pane | null = null;
-  type Pane = { host: string; id: string; posts: HTMLElement; head: HTMLElement; all: Post[]; more: boolean; t?: Head; editing: Set<string>; wake: ReturnType<typeof waker> | null; ending?: boolean };
+  type Pane = { host: string; id: string; posts: HTMLElement; head: HTMLElement; all: Post[]; more: boolean; t?: Head; editing: Set<string>; wake: ReturnType<typeof waker> | null; ending?: boolean; seen?: Seen; readers: HTMLElement };
   async function drawThread(host: string, id: string, fresh = false) {
     const mine = ++drawing, b = boards.get(host);
     if (!pane || pane.host !== host || pane.id !== id) {
       cards = new Map();
       const head = el("div", "head", {}, back(), heading(b?.threads.get(id)?.title ?? "…"));
-      pane = { host, id, head, posts: el("div", "posts", { tabIndex: -1 }), all: [], more: false, editing: new Set(), wake: null };
+      pane = { host, id, head, posts: el("div", "posts", { tabIndex: -1 }), all: [], more: false, editing: new Set(), wake: null, readers: el("details", "readers", { hidden: true }) };
       main.replaceChildren(head, pane.posts);
     }
     const p = pane;
@@ -447,12 +465,34 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     p.all = r.ok.posts; p.more = r.ok.more;
     p.t = r.ok.thread;
     drawHead(p); drawPosts(p);
+    void readers(p);
     if (!main.querySelector(".reply")) main.append(replyBox(p)); else if (fresh) void p.wake?.draw();
     if (first || end) p.posts.scrollTop = p.posts.scrollHeight;
   }
+  /** Which agents have read the thread, for the person: a line under its title, all of them named when it's opened. Its host
+   *  says it, or for a thread of every host each of them for its own. (An older one doesn't: then there's no line) */
+  async function readers(p: Pane) {
+    const from = p.host === EVERY ? boards.all().filter((b) => b.id !== EVERY && b.on && b.answers) : boards.all().filter((b) => b.id === p.host && b.answers);
+    if (!from.length || p.t?.untrusted) return;
+    const got = (await Promise.all(from.map(async (b) => { const r = await boards.call<Seen>(b.id, "board.seen", { thread: p.id }); return "ok" in r && Array.isArray(r.ok.agents) ? { b, s: r.ok } : null; }))).filter((x) => !!x);
+    if (pane !== p || !got.length) return;
+    const was = JSON.stringify(p.seen?.posts), many = p.host === EVERY && got.length > 1;
+    p.seen = { agents: got.flatMap(({ b, s }) => s.agents.map((a) => ({ ...a, handle: `${a.handle ? `@${a.handle}` : "an agent without a name"}${many ? ` on ${b.name}` : ""}` }))), posts: Object.assign({}, ...got.map(({ s }) => s.posts)) };
+    const l = p.seen.agents, of = (...is: string[]) => l.filter((a) => is.includes(a.is)).map((a) => a.handle!), read = of("read"), told = of("told"), part = of("part"), not = of("not");
+    p.readers.hidden = !l.length;
+    p.readers.replaceChildren(el("summary", "", {}, `Read by ${read.length === l.length ? (l.length === 1 ? l[0].handle : `all ${l.length} agents`) : `${read.length} of ${plural(l.length, "agent")}`}`),
+      ...[[read, "Read it"], [part, "Read some of it"], [told, "Told of it, not read yet"], [not, "Not told yet: each is as its next turn starts"]].flatMap(([names, words]) => (names.length ? [el("p", "", {}, `${words}: ${list(names as string[])}`)] : [])));
+    if (JSON.stringify(p.seen.posts) !== was) drawPosts(p);
+  }
+  /** Whom an agent's post went to as a message. */
+  function wentTo(p: Pane, x: Post) {
+    const l = p.seen?.posts[x.id] ?? [], of = (is: string) => l.filter((y) => y.is === is).map((y) => `@${y.name}`), sent = of("sent"), held = [...of("held"), ...of("going")];
+    const t = [sent.length ? `Sent to ${list(sent)} as a message` : "", held.length ? `Waits to be sent to ${list(held)}` : "", ...l.filter((y) => y.is === "no").map((y) => `Not sent to @${y.name}${y.why ? `: ${y.why.replace(/\.$/, "")}` : ""}`)].filter(Boolean).join(". ");
+    return t ? el("p", "seen", {}, `${t}.`) : null;
+  }
   const nameHere = (p: Pane) => p.host === EVERY ? "This browser" : boards.get(p.host)?.name ?? "that computer";
   function drawHead(p: Pane) {
-    const t = p.t!, done = t.state === "done", at = document.activeElement, focus = p.head.contains(at) && (at!.tagName === "BUTTON" ? at!.textContent! : ""), n = boards.get(p.host)?.mine.filter((x) => x.thread === p.id && holdsNow(x)).length ?? 0;
+    const t = p.t!, done = t.state === "done", at = document.activeElement, focus = p.head.contains(at) && (at!.tagName === "BUTTON" ? at!.textContent! : ""), n = boards.get(p.host)?.mine.filter((x) => x.thread === p.id && holdsNow(x) && x.as !== "answer").length ?? 0;
     if (done || !n) p.ending = false;
     // (what it ends is said before it does: opening the thread again doesn't bring it back)
     const mark = button(done ? "Open again" : "Mark done", async (b) => {
@@ -464,7 +504,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       p.ending = false; void again(p);
     });
     p.head.replaceChildren(back(), el("div", "title-row", {}, heading(t.title), t.untrusted || p.ending ? null : mark),
-      el("div", "sub", {}, stateChip(t), el("span", "", {}, `${t.replies === 1 ? "1 reply" : `${t.replies ?? 0} replies`} · last one ${when(t.updated)} · ${place(nameHere(p), t.scope)}`)),
+      el("div", "sub", {}, stateChip(t), el("span", "", {}, `${t.replies === 1 ? "1 reply" : `${t.replies ?? 0} replies`} · last one ${when(t.updated)} · ${place(nameHere(p), t.scope)}`)), p.readers,
       ...(t.untrusted ? [el("p", "b-trouble", {}, "This thread's file was changed outside the host program, so who wrote what isn't known. It takes no more posts.")] : []),
       ...(p.ending ? [el("div", "acts ending", {}, el("span", "", {}, `This ends your ${n === 1 ? "instruction" : `${n} instructions`} in it, and agents are told so.`), mark, button("Not now", () => { p.ending = false; drawHead(p); }))] : []));
     if (focus !== false) ([...p.head.querySelectorAll("button")].find((b) => focus && b.textContent === focus) ?? p.head.querySelector("h2"))?.focus({ preventScroll: true });
@@ -489,7 +529,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       const own = !("person" in x.by) && x.by.conversation === (t.claim?.by as { conversation?: string } | undefined)?.conversation, began = !p.more && x === p.all[0];
       if (!said && (x.at > t.claim!.at || (x.at === t.claim!.at && own && !began))) { out.push(claim!); said = true; }
       // (one the person is changing stays as it is under their hands; any other is drawn again only when it changed)
-      const key = JSON.stringify([x, nameHere(p), Math.floor(Date.now() / 60_000), busy(p, x)]), was = cards.get(x.id);
+      const key = JSON.stringify([x, nameHere(p), Math.floor(Date.now() / 60_000), busy(p, x), p.seen?.posts[x.id]]), was = cards.get(x.id);
       const c = was && (p.editing.has(x.id) || was.key === key) ? was : { key, el: card(p, x) };
       next.set(x.id, c); out.push(c.el);
     }
@@ -513,7 +553,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   const saving = new Set<string>(), busy = (p: Pane, x: Post) => saving.has(`${p.host}/${p.id}/${x.id}`);
   const waiting = () => el("p", "seen", { role: "status" }, "What you did here is being saved…");
   function card(p: Pane, x: Post): HTMLElement {
-    return isPerson(x.by) ? yours(p, x) : x.kind === "proposal" ? rule(p, x) : el("article", "post", { "data-post": x.id }, el("div", "by", {}, el("b", "", {}, nameOf(x.by)), el("span", "", {}, x.kind === "question" ? "a question from an agent" : "information from an agent"), time(x.at, when(x.at))), quote(x.text));
+    return isPerson(x.by) ? yours(p, x) : x.kind === "proposal" ? rule(p, x) : el("article", "post", { "data-post": x.id }, el("div", "by", {}, el("b", "", {}, nameOf(x.by)), el("span", "", {}, x.kind === "question" ? "a question from an agent" : "information from an agent"), time(x.at, when(x.at))), quote(x.text), wentTo(p, x));
   }
   /** Run a call from a card: its buttons wait, what went wrong is said in it (and `refused` done, at once: true if it put a
    *  question there), and the thread is read again. */
@@ -545,12 +585,14 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
 
   /** A post of the person's: an instruction while it holds. */
   function yours(p: Pane, x: Post): HTMLElement {
-    const host = nameHere(p), c = el("article", `instr${x.holds ? "" : " over"}${x.doubt ? " doubt" : ""}`, { "data-post": x.id });
+    const host = nameHere(p), c = el("article", `instr${x.holds ? "" : " over"}${x.doubt ? " doubt" : ""}${x.as === "answer" ? " answer" : ""}`, { "data-post": x.id });
     // (its words aren't on this computer: only that a thread says there was one)
     if (x.text === "" && x.doubt && !x.thread) { c.append(el("div", "by", {}, el("b", "", {}, "Marked as yours"), time(x.at, when(x.at))), el("p", "seen", {}, `${host} has no such post of yours, so no agent follows it.`)); return c; }
-    const kind = x.doubt ? "is this yours?" : x.ended ? (x.ended.how === "done" ? "ended: you marked the thread done" : `withdrawn ${when(x.ended.at)}`) : !x.holds ? "ended: its date has passed" : "instruction";
+    const kind = x.doubt ? "is this yours?" : x.ended ? (x.ended.how === "done" ? "ended: you marked the thread done" : `withdrawn ${when(x.ended.at)}`) : !x.holds ? "ended: its date has passed" : x.as === "answer" ? "your answer, said once" : "instruction";
     const by = el("div", "by", {}, el("span", "", {}, el("b", "", {}, "You"), ` · ${kind} · ${forWhom(host, x.scope!, x.to).replace(/^for /, "")}${x.until && x.holds ? ` · until ${day(x.until)}` : ""}`), el("span", "grow"));
-    if (x.holds && !busy(p, x)) by.append(button("Withdraw", () => act(p, c, "board.withdraw", { ...one(p, x) }, () => "Withdrawn. Agents that had it are told.")), button("Edit", () => edit(p, x, c)));
+    // (an answer that was received is said: there's nothing to take back)
+    if (x.holds && !busy(p, x) && x.as !== "answer") by.append(button("Withdraw", () => act(p, c, "board.withdraw", { ...one(p, x) }, () => "Withdrawn. Agents that received it are told.")), button("Edit", () => edit(p, x, c)));
+    else if (x.holds && !busy(p, x) && x.seen && !x.seen.n) by.append(button("Withdraw", () => act(p, c, "board.withdraw", { ...one(p, x) }, () => "Withdrawn.")));
     // (one to say yes or no to: its words as they are, whole, never as Markdown, which can leave some out)
     const asks = !!x.doubt || (!!x.unpaired && !!x.holds), reads = x.reads ?? x.text;
     c.append(by, asks ? el("div", "text words", {}, reads) : quote(x.text, "text"));
@@ -563,7 +605,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       return c;
     }
     if (x.unpaired && x.holds) c.append(el("p", "ask", {}, "Posted from a device that's no longer paired with this computer. It still holds."), el("div", "acts", {}, button("It's still right: keep it", () => act(p, c, "board.keep", { ...one(p, x), seen: x.text }), "btn")));
-    const seen = x.seen && (x.seen.of === 0 ? "no agent there yet" : x.seen.n === 0 ? "no agent has had it yet: each gets it as its next turn starts" : x.seen.n === x.seen.of ? (x.seen.of === 1 ? "the agent it's for has it" : `all ${x.seen.of} agents have it`) : `${x.seen.n} of ${x.seen.of} agents have it; the others get it as their next turn starts`);
+    const seen = x.seen && (x.seen.of === 0 ? "no agent there yet" : x.seen.n === 0 ? "no agent has received it yet: each gets it as its next turn starts" : x.seen.n === x.seen.of ? (x.seen.of === 1 ? "the agent it's for has received it" : `all ${x.seen.of} agents have received it`) : `${x.seen.n} of ${x.seen.of} agents have received it; the others get it as their next turn starts`);
     const foot = el("div", "seen", {}, el("span", "", { title: exactly(x.at) }, `Posted ${when(x.at)}${x.changed && x.changed.at !== x.at ? `, changed ${when(x.changed.at)}` : ""}${seen ? ` · ${seen}` : ""}`));
     c.append(foot);
     if (x.holds && x.seen && x.seen.n < x.seen.of) foot.append(el("span", "grow"), button("Wake them now…", async (b) => {
@@ -627,7 +669,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
         // (these very words are there: saved by a call whose answer was lost)
         if (now.text === mine) return Object.keys(rest).length ? call(rest) : { ok: {} };
         return { no: "Not saved: it was changed elsewhere since you began this. What you typed is kept." };
-      }, null, (r) => { clear(); return `Changed. Agents that had it get it again, marked as changed.${r.warn ? ` ${also(r)}.` : ""}`; }, () => {
+      }, null, (r) => { clear(); return `Changed. Agents that received it get it again, marked as changed.${r.warn ? ` ${also(r)}.` : ""}`; }, () => {
         // (left, or cancelled, meanwhile: its draft is as that made it)
         if (pane !== p || !c.isConnected || !now || now.text === x.text || now.text === what.text) return false;
         // (what the person typed and chose stays in its boxes; what they left alone is as it is now)
@@ -684,24 +726,31 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   const sending = new Set<string>();
   function replyBox(p: Pane): HTMLElement {
     const key = `${p.host}/${p.id}`, text = area(key, "Reply to this thread"), say = el("p", "say", { role: "alert", hidden: true }), scope = p.t!.scope;
-    const who = whom(p.host, () => scope, [], () => void wake.draw(), `${key}/to`), wake = (p.wake = waker(p.host, () => ({ thread: p.id, ...(who.to().length ? { to: who.to() } : {}) })));
+    // (in a thread an agent began, what the person writes answers it: said once, to the agents in it. Ticked, it's an
+    //  instruction like those of their own threads. A host from before that takes any as an instruction)
+    const asks = !isPerson(p.t!.by) && !!boards.get(p.host)?.answers, rule = el("input", "", { type: "checkbox", checked: draft(`${key}/rule`) === "1" }), answers = () => asks && !rule.checked;
+    const inIt = () => { const h = new Set(p.all.flatMap((x) => (!isPerson(x.by) && !x.by.place && x.by.handle ? [x.by.handle] : []))); return [...h]; };
+    const words = el("span", "", {}, ""), sayWhat = () => { words.textContent = answers() ? "They get your answer once." : "Agents take your reply as an instruction."; };
+    const who = whom(p.host, () => scope, [], () => void wake.draw(), `${key}/to`, () => (answers() ? "For the agents in this thread" : "")), to = () => (who.to().length ? who.to() : answers() ? inIt() : []), wake = (p.wake = waker(p.host, () => ({ thread: p.id, ...(to().length ? { to: to() } : {}) }), true, () => who.to().length > 0));
+    rule.onchange = () => { draft(`${key}/rule`, rule.checked ? "1" : ""); sayWhat(); who.say(); void wake.draw(); };
+    sayWhat();
     const reply = button("Reply", async () => {
       say.hidden = true;
       if (sending.has(key)) return;
       if (!text.value.trim()) { text.focus(); return; }
       sending.add(key); wait(true);
-      const sent = text.value, r = await boards.call<{ wakes?: number; had?: number; warn?: string }>(p.host, "board.post", { thread: p.id, text: sent, ...(who.to().length ? { to: who.to() } : {}), ...(wake.on() ? { wake: true } : {}) });
+      const sent = text.value, r = await boards.call<{ wakes?: number; had?: number; warn?: string }>(p.host, "board.post", { thread: p.id, text: sent, ...(who.to().length ? { to: who.to() } : {}), ...(asks ? { answer: answers() } : {}), ...wake.asked() });
       sending.delete(key); wait(false);
       if (!("ok" in r)) { say.textContent = why(r); say.hidden = false; if (pane !== p) { o.toast(`Your reply wasn't posted. ${why(r)}`, 8000); fresh(); } return; }
-      text.value = ""; draft(key, ""); grow(text); wake.off(); who.again();
+      text.value = ""; draft(key, ""); grow(text); wake.off(); rule.checked = false; draft(`${key}/rule`, ""); sayWhat(); who.again();
       if (r.ok.wakes !== undefined || r.ok.warn) o.toast(`${[woke(r.ok), also(r.ok)].filter(Boolean).join(". ")}.`, r.ok.warn ? 6000 : 3000);
       if (pane !== p) { fresh(); return; }
       void wake.draw();
       await again(p);
       if (pane === p) p.posts.scrollTop = p.posts.scrollHeight;
     }, "btn primary");
-    const box = el("div", "box", {}, text, say, el("div", "acts", {}, el("span", "", {}, "Agents take your reply as an instruction."), who.el, el("span", "b-end", {}, wake.el, reply)));
-    const wait = (on: boolean) => { reply.disabled = on; text.readOnly = on; who.el.inert = wake.el.inert = on; };
+    const box = el("div", "box", {}, text, say, asks ? el("label", "wake b-rule", {}, rule, el("span", "", {}, "An instruction: it holds until you withdraw it")) : null, el("div", "acts", {}, words, who.el, el("span", "b-end", {}, wake.el, reply)));
+    const wait = (on: boolean) => { reply.disabled = on; text.readOnly = on; who.el.inert = wake.el.inert = on; rule.disabled = on; };
     // (the thread was left and opened again meanwhile: its box there as it is now)
     const fresh = () => { if (pane?.host === p.host && pane.id === p.id) main.querySelector(".reply")?.replaceWith(replyBox(pane)); };
     wait(sending.has(key));

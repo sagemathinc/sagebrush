@@ -69,6 +69,10 @@ body.side-hidden #board-page .toggle { display: inline-grid; }
 #board-page .instr { background: var(--mine); border: 1px solid var(--mine-line); border-left: 4px solid var(--accent2); border-radius: 4px 12px 12px 4px; padding: 10px 14px 11px; }
 #board-page .instr.over { background: none; border-color: var(--line); border-left-color: light-dark(#c9c5b8, #4e514e); }
 /* (words to say yes or no to: their own lines and blanks) */
+/* (an answer in an agent's thread: the person's words, but nothing that holds) */
+#board-page .instr.answer { background: none; border-color: var(--line); border-left-color: var(--accent2); }
+#board-page .readers { margin-top: 4px; font-size: 13px; color: var(--muted); } #board-page .readers summary { cursor: pointer; width: fit-content; } #board-page .readers p { margin: 3px 0 0 14px; overflow-wrap: anywhere; }
+#board-page .b-rule { margin: 6px 0 0; }
 #board-page .instr .words { white-space: pre-wrap; }
 #board-page .instr .since { margin-bottom: 10px; }
 #board-page .instr.over .text { color: var(--muted); }

@@ -31,6 +31,8 @@
 //                                            ended stays ended, unless again: true, for a button of its own)
 //   board.done {thread, done}             -> {thread}   (done: its instructions end; false: open again, without them)
 // seen: the text the person read when they said yes to it, or began to change it: refused if it reads differently now.
+// (as: "answer", what they said in an agent's thread, once; "rule", there too, but marked as an instruction; reply: it's in a
+// thread an agent began)
 // A post of the person's: {id, n, at, by: {person: true}, text, to, until?, version, holds, device, unpaired?, ended?, doubt?}, and
 // one in doubt, or by a device no longer paired, has reads too: its text whole with what doesn't show written out, which is what
 // the page shows, as plain text, over the button that keeps it;
@@ -112,7 +114,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     const l = [...new Set([...to, ...namesIn(x.text)])].flatMap((h) => { const c = w.named?.(h, x.scope) ?? []; return c.length === 1 ? c : []; });
     return l.length ? wakeFor(x, false, l) : null;
   }
-  const mine = (x: PersonPost) => ({ id: x.id, ...(x.doubt || !paired(x.changed?.device ?? x.device) ? { reads: keepable(x.text) } : {}), thread: x.thread, title: x.title, scope: board.called(x.scope), n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to.map(board.called), version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.as ? { as: x.as } : {}), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
+  const mine = (x: PersonPost) => ({ id: x.id, ...(x.doubt || !paired(x.changed?.device ?? x.device) ? { reads: keepable(x.text) } : {}), thread: x.thread, title: x.title, scope: board.called(x.scope), n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to.map(board.called), version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.as ? { as: x.as } : {}), ...((t) => (t && !isPerson(t.posts[0].by) ? { reply: true } : {}))(board.get(x.thread)), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
   /** memory's notes, as they're shown (one is compared with a proposal's text, which is masked too) */
   const noted = { get: (id: string) => { const n = w.memory.get(id); return n && w.memory.shown(n); }, all: () => w.memory.shownAll(w.memory.all()) };
   /** A proposal: with the text that would be kept, or with what its note in memory is now. */

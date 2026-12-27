@@ -18,7 +18,10 @@ export type Post = {
   /** the person's */
   /** one to say yes or no to: its text with what doesn't show written out */
   reads?: string;
-  thread?: string; title?: string; scope?: string; to?: string[]; until?: number; version?: number; holds?: boolean; unpaired?: boolean; doubt?: boolean; changed?: { at: number }; ended?: { at: number; how: "withdrawn" | "done" }; seen?: { n: number; of: number };
+  thread?: string; title?: string; scope?: string; to?: string[]; until?: number; version?: number; holds?: boolean; unpaired?: boolean; doubt?: boolean; changed?: { at: number }; ended?: { at: number; how: "withdrawn" | "done" };
+  /** in a thread an agent began: "answer", said once to those it's for; "rule", marked as an instruction; neither: from before
+   *  that was asked, an instruction */
+  as?: "answer" | "rule"; reply?: boolean; seen?: { n: number; of: number };
 };
 export const isPerson = (w: Who): w is { person: true } => "person" in w;
 export type Note = { id: string; kind: string; scope: string; description: string; body: string; updated: number; author?: { by: string }; provenance?: string };
@@ -34,7 +37,11 @@ export type Board = {
   ended: Head[]; endedMore: boolean;
   mine: Post[]; proposals: { thread: Head; post: Post }[];
   trouble: string | null; limit: string;
+  /** it knows an answer from an instruction, and who has read what */
+  answers?: boolean;
 };
+/** Who of a thread's agents has come how far with it (board.seen), and whom its posts went to as a message. */
+export type Seen = { agents: { conversation: string; handle?: string; is: "read" | "part" | "told" | "not"; left: number }[]; posts: Record<string, { name: string; is: "sent" | "held" | "no" | "going"; why?: string }[]> };
 const NO_METHOD = -32601, PAGE = 200;
 /** how many of the ended threads are read with the open ones */
 const ENDED = 50;
@@ -118,8 +125,8 @@ export function openBoards(o: BoardsOptions) {
       b.failed = why; retry.set(id, { n, timer: setTimeout(() => void load(id), Math.min(60_000, 2500 * 2 ** n)) }); o.changed(id); return;
     }
     retry.delete(id);
-    const a = open.result as { threads: Head[]; more: boolean }, m = mine.result as { posts: Post[]; trouble: string | null; limit: string }, e = over.result as { threads: Head[]; more: boolean }, p = rules.result as { proposals: { thread: Head; post: Post }[] };
-    Object.assign(b, { has: true, loaded: true, failed: undefined, threads: new Map(a.threads.map((t) => [t.id, t])), more: a.more, ended: e.threads.sort((x, y) => endedAt(y) - endedAt(x)), endedMore: e.more, mine: m.posts, trouble: m.trouble, limit: m.limit, proposals: p.proposals });
+    const a = open.result as { threads: Head[]; more: boolean }, m = mine.result as { posts: Post[]; trouble: string | null; limit: string; answers?: boolean }, e = over.result as { threads: Head[]; more: boolean }, p = rules.result as { proposals: { thread: Head; post: Post }[] };
+    Object.assign(b, { has: true, loaded: true, failed: undefined, threads: new Map(a.threads.map((t) => [t.id, t])), more: a.more, ended: e.threads.sort((x, y) => endedAt(y) - endedAt(x)), endedMore: e.more, mine: m.posts, trouble: m.trouble, limit: m.limit, answers: m.answers === true, proposals: p.proposals });
     o.changed(id);
     // (a thread changed while it was being read)
     if (late.has(id)) void load(id);
