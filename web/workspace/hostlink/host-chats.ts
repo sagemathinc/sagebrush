@@ -846,6 +846,8 @@ export class HostChats {
         if (typeof p.id !== "string" || typeof p.text !== "string") break;
         // (the host's own, a wake: a line across the chat, never a message of the person's)
         if (p.author === "host" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wokenBy(p.text, !!p.fresh), mode: "note", time: e.t, marker: "woken", ...(p.fresh ? { fresh: true as const } : {}) });
+        // (another agent's: the same, with who wrote it, by the host's word)
+        if (p.author === "agent" && typeof p.from === "string" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wroteTo(p.from, p.text), mode: "note", time: e.t, marker: "woken" });
         if (p.author !== "person") break;
         // (a steer with no turn running started one: it's an ordinary message; one into a running turn waits for the
         //  agent's receipt)
@@ -957,6 +959,8 @@ export function wokenBy(text: string, fresh = false): string {
   }
   return !said.length ? "Woken by its computer" : `${fresh ? "New session for" : "Woken by"} ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
 }
+/** What another agent wrote to this chat's, in a line. */
+const wroteTo = (from: string, text: string): string => { const s = text.replace(/\s+/g, " ").trim(); return `Woken by a message from @${from.slice(0, 100)}: “${s.length > 240 ? `${s.slice(0, 239)}…` : s}”`; };
 /** A stretch of a conversation's log as a thread of its own, wherever in the log it is: what a person looks at far back
  *  (page/host-past.ts). What began before it is missing from it, and a turn it doesn't see the end of is drawn as over,
  *  unless the log ends there too (`end`). */

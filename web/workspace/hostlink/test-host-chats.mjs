@@ -368,6 +368,14 @@ try {
   const tw = await W.open(wid);
   ok(tw.entries.length === 1 && tw.entries[0].marker === "woken" && tw.entries[0].mode === "note" && !tw.entries[0].receipt, "in the chat, a line once, whatever is said of it after; and no one else's message", tw.entries);
 
+  // ---- another agent's message: a line that says who wrote and what, once; one that waited, where it came
+  {
+    const id = "defghijklmnopqrs", w = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: id, ...params } });
+    const l = [w(1, "chat.message", { id: "a1", author: "agent", from: "lite-docs", text: "The relay\nis ready. " + "x".repeat(300) }), w(2, "chat.receipt", { id: "a1", state: "delivered" }), w(3, "chat.message", { id: "a1", author: "agent", from: "lite-docs", text: "again" }), w(4, "chat.message", { id: "a2", author: "agent", from: "relay@studio", text: "Done." })];
+    const t = await new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: l.filter((x) => x.seq > p.after), last: 4 } } : { result: { chats: [] } }) }).open(id), says = t.entries.map((e) => e.text);
+    ok(t.entries.length === 2 && t.entries.every((e) => e.marker === "woken" && e.mode === "note" && !e.receipt) && says[0].startsWith("Woken by a message from @lite-docs: “The relay is ready. xxx") && says[0].endsWith("…”") && says[0].length < 300 && says[1] === "Woken by a message from @relay@studio: “Done.”", "another agent's message is a line of its own in the chat it came to: who wrote, and what", says);
+  }
+
   // ---- a wake that a new session answers, not the chat's agent
   {
     const id = "defghijklmnopqrs", fresh = { sensor: "s0123abcd", title: "disk", instructions: "Tidy." }, log = [];
