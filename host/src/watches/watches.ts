@@ -821,14 +821,16 @@ export function openWatches(o: WatchesOptions) {
         try { if (!lstatSync(abs).isFile()) return { ok: false, why: "path is a plain file (not a folder, a link, a pipe or a device)" }; } catch (e: any) { missing = e?.code === "ENOENT"; }
       }
       const w: Watch = { id: "w" + randomBytes(4).toString("hex"), chat, kind: v.kind, created: now(), until: v.until, state: "armed", spec: v.spec, ...(v.seen ? { seen: v.seen } : missing ? { seen: { offset: 0 } } : {}) };
-      try { apply((s) => { s.watches.push(s === st ? w : structuredClone(w)); }); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
+      // Save an existing file’s baseline in the same write as the watch.
+      if (!st.paused && w.kind === "file" && !missing) fileSeen(w);
+      try { apply((s) => { s.watches.push(s === st ? w : structuredClone(w)); }); } catch (e) { checks.delete(w.id); return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
       changed();
       // (the baseline at once, so what happens from now on is seen; while the person pauses, nothing is read: the
       //  first look comes after they resume)
       if (!st.paused) {
         if (w.kind === "pr") void pollPrs([`${w.spec.repo}#${w.spec.number}`]);
         if (w.kind === "repo") void pollRepos([w.spec.repo]);
-        if (w.kind === "file") fileSeen(w);
+        if (w.kind === "file" && missing) fileSeen(w);
       }
       return { ok: true, watch: w, text: `Watching: ${describe(w)}. You'll get a message from this host when it fires; you don't need to check.${missing ? ` There's no file there now: every line counts once it appears. If you meant another file, unwatch this and give its ${names ? "address" : "path"}.` : ""}` };
     },

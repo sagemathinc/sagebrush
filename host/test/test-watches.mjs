@@ -27,6 +27,7 @@ if (process.argv[2] === "--kill-watch") {
     H.watches.tick();
     await until(() => existsSync(join(dir, "handed")) || /sav.*try/i.test(H.watches.held()[0]?.why ?? ""), 5000);
   }
+  if (kind === "file" && !H.watches.add(id, { kind, path: "baseline.log" }).ok) throw new Error("file watch refused");
   process.kill(process.pid, "SIGKILL");
 }
 
@@ -196,6 +197,16 @@ await part("validation, PRs, repos, files", async () => {
     ok(!joins && delivered.length === 1 && /first[\s\S]*second/.test(delivered[0].text), "a failed save never steers the running turn or reorders the waiting wakes", { joins, delivered });
     t = start;
     ws.stop();
+  }
+  {
+    const path = join(work, "baseline.log");
+    writeFileSync(path, "old\n");
+    killHost("kill-baseline", "file");
+    appendFileSync(path, "after restart\n");
+    const again = harness("kill-baseline/watches", { now: Date.now });
+    again.ws.tick(); await settle();
+    ok(again.delivered.length === 1 && /after restart/.test(again.delivered[0].text) && !/\bold\b/.test(again.delivered[0].text), "killed immediately after arming: the first append is still noticed", again.delivered);
+    again.ws.stop();
   }
   // ---- reminders, files
   {
