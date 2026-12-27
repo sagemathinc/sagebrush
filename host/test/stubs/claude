@@ -8,7 +8,7 @@
 //   "fail …"    the result is an error
 //   "limit …"   a rate-limit event (rejected), then an error result
 //   "compact …" its context is compacted before the reply
-//   "hold …"    a Bash call that takes 1.5 s, and its result, a moment before the reply
+//   "hold …"    a Bash call that takes 1.5 s ("hold for long": 5 s), and its result, a moment before the reply
 //   "exits N"   a Bash call that goes on, and then the program itself exits with that code, saying nothing
 //   (SIGINT, as Claude Code 2.1.358 takes it with a tool running: its record says the person interrupted it, it gives its
 //               result, and exits 0)
@@ -152,7 +152,7 @@ async function handle(x) {
   if (text.startsWith("compact")) out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150000 } });
   if (text.startsWith("hold")) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
-    await sleep(1500);
+    await sleep(text.startsWith("hold for long") ? 5000 : 1500);
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: "made" }] } });
     await sleep(300);
     // (what came meanwhile goes to the model with its next request)

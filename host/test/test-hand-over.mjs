@@ -26,7 +26,7 @@ const times = (dir, words) => told(dir).filter((t) => t.includes(words)).length;
 
 if (process.argv[2]) {
   // ---- a host: `begin` gives the message and ends at that point; `again` is its next start
-  const [, , mode, dir, agent, who, how, point, words] = process.argv, running = runningPrograms(join(dir, "programs")), alone = running.endLeft() && mode !== "notalone", acc = join(dir, "accounts"), open = agent === "open";
+  const [, , mode, dir, agent, who, how, point, words, many] = process.argv, running = runningPrograms(join(dir, "programs")), alone = running.endLeft() && mode !== "notalone", acc = join(dir, "accounts"), open = agent === "open";
   for (const d of ["work", "accounts", "store"]) mkdirSync(join(dir, d), { recursive: true });
   const models = new ModelStore(join(dir, "store"), { openRouterBase: process.env.OR }), m1 = open ? models.list()[0]?.id ?? models.add({ provider: "openrouter", model: "a/b", name: "A", key: "sk-or-v1-0123456789abcdef0123" }).id : "";
   const C = new Chats({
@@ -36,7 +36,9 @@ if (process.argv[2]) {
     open: { models, tools: () => ({ tools: { call: async () => ({ text: "", isError: false }) }, specs: [] }), standing: "stub", hostName: "h", strict: () => true },
   });
   const M = who === "away" || who === "far" ? "ap-1" : "m1";
-  const give = (id, m, more = "") => who === "wake" ? C.wake(id, { id: m, text: words }) : who === "into" ? C.wakeInto(id, { id: m, text: words }) : C.send(id, { id: m, text: more ? `next: ${words.replace("words", "then")}` : words, ...(who === "away" || who === "far" ? { from: "docs@studio" } : who === "agent" || who === "told" ? { from: "docs", fromConversation: C.list().find((c) => c.title === "from").id } : who === "steer" ? { steer: true } : {}) });
+  // (three of one sender's, one right behind the other: the host ends, or the person stops the turn, at a point of the second's)
+  const three = !!many, AT = three ? `${M}-b` : M, theirs = three ? ["", "-b", "-c"].map((x) => M + x) : [M];
+  const give = (id, m, more = "") => who === "wake" ? C.wake(id, { id: m, text: words }) : who === "into" ? C.wakeInto(id, { id: m, text: words }) : C.send(id, { id: m, text: more === "c" ? `last: ${words.replace("words", "end")}` : more ? `next: ${words.replace("words", "then")}` : words, ...(who === "away" || who === "far" ? { from: "docs@studio" } : who === "agent" || who === "told" ? { from: "docs", fromConversation: C.list().find((c) => c.title === "from").id } : who === "steer" ? { steer: true } : {}) });
   if (mode === "begin") {
     C.create("claude", "from");
     const c = C.create(agent, "to"), l = C.get(c.id), append = l.append, into = INTO.includes(who);
@@ -44,20 +46,22 @@ if (process.argv[2]) {
     if (into) { C.send(c.id, { id: "m0", text: START }); await until(() => evs(C, c.id).some((e) => e.params.event?.type === "tool_call_started" || open && e.params.event?.type === "text_delta"), 15_000); }
     let over = false;
     const update = async () => { C.paused = "restarting"; C.interruptAll(); await until(() => !C.isRunning(c.id), 5000); C.stopAll(); process.exit(0); };
-    const end = () => { if (over) return; over = true; if (how === "update") return void update(); if (how === "kill") process.kill(process.pid, "SIGKILL"); setTimeout(() => { C.stopAll(); process.exit(0); }, 0); };
+    const end = () => { if (over) return; over = true; if (how === "update") return void update(); if (how === "halt" || how === "halted") return void setTimeout(() => { C.interrupt(c.id); setTimeout(() => process.kill(process.pid, "SIGKILL"), 300); }, 0); if (how === "kill") process.kill(process.pid, "SIGKILL"); setTimeout(() => { C.stopAll(); process.exit(0); }, 0); };
     let mine = false;
     l.append = (method, p, ...r) => {
-      if (point === "reading" && method === "chat.receipt" && p.id === M && p.state === "read") { if (how === "kill") process.kill(process.pid, "SIGKILL"); end(); }
+      if (point === "reading" && method === "chat.receipt" && p.id === AT && p.state === "read") { if (how === "kill") process.kill(process.pid, "SIGKILL"); end(); }
       const x = append.call(l, method, p, ...r);
-      if (method === "chat.message" && p.id === M) mine = true;
-      const at = !mine ? "" : method === "chat.message" ? "said" : method === "chat.receipt" && p.id === M ? p.state : method === "chat.given" ? "noted" : p.event?.type === "turn_started" ? "began" : "";
+      if (how === "halted" && method === "chat.stop") process.kill(process.pid, "SIGKILL");
+      if (method === "chat.message" && p.id === AT) mine = true;
+      const at = !mine ? "" : method === "chat.message" ? "said" : method === "chat.receipt" && p.id === AT ? p.state : method === "chat.given" ? "noted" : p.event?.type === "turn_started" ? "began" : "";
       if (at === point) end();
       if (point === "written" && (at === "noted" || at === "dispatching")) setTimeout(end, 60);
       return x;
     };
     give(c.id, M);
     // (and one more of the same sender's, right behind it)
-    if (process.env.BEHIND && !["steer", "into", "wake"].includes(who)) give(c.id, `${M}-b`, "b");
+    if (three || process.env.BEHIND && !["steer", "into", "wake"].includes(who)) give(c.id, `${M}-b`, "b");
+    if (three) give(c.id, `${M}-c`, "c");
     if (point === "taken") await until(() => (open ? evs(C, c.id).length && existsSync(join(dir, "asked")) : times(acc, words) > 0), 15_000).then(end);
     await new Promise(() => setTimeout(() => { console.log("no such point"); process.exit(3); }, 20_000));
   }
@@ -72,7 +76,7 @@ if (process.argv[2]) {
   if (mode === "anew") give(id, `${M}-2`);
   await until(() => idle(), 20_000); await Bun.sleep(150); await until(() => idle(), 20_000);
   const from = C.list().find((c) => c.title === "from").id;
-  console.log(JSON.stringify({ was, had, now: C.became(id, M), notices: evs(C, id).flatMap((e) => (e.method === "chat.notice" ? e.params.text : [])), notes: evs(C, from).flatMap((e) => (e.method === "chat.note" ? e.params.text : [])), states: evs(C, id).flatMap((e) => (e.method === "chat.receipt" && e.params.id === M ? e.params.state : [])) }));
+  console.log(JSON.stringify({ was, had, now: C.became(id, M), each: theirs.map((m) => C.became(id, m)), notices: evs(C, id).flatMap((e) => (e.method === "chat.notice" ? e.params.text : [])), notes: evs(C, from).flatMap((e) => (e.method === "chat.note" ? e.params.text : [])), states: evs(C, id).flatMap((e) => (e.method === "chat.receipt" && e.params.id === M ? e.params.state : [])) }));
   C.stopAll(); process.exit(0);
 }
 
@@ -87,6 +91,8 @@ const home = tempHome();
   // (…and some given as one, beside another)
   const as = (l) => hasEach(l, [{ words: "one", sum: sumOf("one and two"), as: "m1" }, { words: "two", sum: sumOf("one and two"), as: "m1" }, { words: "go on" }], [], at).join(), u = [as(said("one and two")), as(said("one and two, a note", "go on")), as(said("go on")), as(said("one and two", "else"))];
   ok(u.join(" ") === "has,has,hasnt has,has,has hasnt,hasnt,has has,has,unknown", "…some that were given as one: all of them, or none", u);
+  // (the same words twice: the line there is that of the one it's known to have)
+  ok(hasEach(said("yes"), g("yes"), [{ words: "yes", had: true }], at).join() === "hasnt" && hasEach(said("yes", "yes"), g("yes"), [{ words: "yes", had: true }], at).join() === "has", "…the same words said again: had only by a line of their own");
   const t = (l, more = {}) => hasTurn(l, ["one", "two"], sumOf("one two and a note"), { ...at, ...more }), s = [t(said("one two and a note")), t(said("before that: two")), t([]), t([{ did: true, at: at.at - 5 }]), t([{ did: true, at: at.at + 5 }]), t(said("another")), t("none"), t(null), t([], { boot: "x" })];
   ok(s.join() === "has,has,hasnt,hasnt,unknown,unknown,hasnt,unknown,unknown", "…and a turn's own, which go as one", s);
 }
@@ -109,9 +115,9 @@ const run = async (mode, dir, slow, ...a) => {
 let n = 0;
 const jobs = [], at = (f) => jobs.push(f);
 /** A message at a point where the host ends, then its next start(s). between: what happens while it's off. */
-async function one(agent, who, how, point, between, next = ["again"], behind = !between) {
+async function one(agent, who, how, point, between, next = ["again"], behind = !between, three = false) {
   const dir = join(home, `h${++n}`), words = `words ${n} for ${agent}`; mkdirSync(dir);
-  const slow = point === "taken" ? "think" : point === "written" || point === "dispatching" || point === "delivered" ? "take" : "", a = [agent, who, how, point, words];
+  const slow = point === "taken" ? "think" : point === "written" || point === "dispatching" || point === "delivered" ? "take" : "", a = [agent, who, how, point, words, three ? "3" : ""];
   process.env.BEHIND = behind ? "1" : ""; const first = await run("begin", dir, slow, ...a);
   between?.(dir, words);
   const r = [];
@@ -123,7 +129,8 @@ async function one(agent, who, how, point, between, next = ["again"], behind = !
   for (const f of files(join(dir, "accounts"))) chmodSync(f, 0o600);
   // (what came behind it: once, and after it)
   const all = told(dir).join("\n"), then = `next: ${words.replace("words", "then")}`, sent = files(join(dir, "chats")).some((f) => f.endsWith(".jsonl") && readFileSync(f, "utf8").includes(then)), b = times(dir, then);
-  return { n: times(dir, words), all, order: !sent || b === 1 && all.lastIndexOf(words) < all.indexOf(then), sent, r, first, words };
+  const l = told(dir), w3 = [words, then, `last: ${words.replace("words", "end")}`];
+  return { ns: w3.map((w) => times(dir, w)), pos: w3.map((w) => all.indexOf(w)), record: l.length, n: times(dir, words), all, order: !sent || b === 1 && all.lastIndexOf(words) < all.indexOf(then), sent, r, first, words };
 }
 const WHO = { person: "the person's message", agent: "another agent's", away: "another host's", wake: "a wake", steer: "the person's guidance into a running turn", into: "a wake into a running turn", told: "another agent's into a running turn", far: "another host's into a running turn" };
 const POINTS = { said: "as it's in the log", began: "as its turn begins", noted: "as it's noted what is given", dispatching: "as it's noted that it goes", written: "as it was written to its agent", delivered: "as it went in", taken: "as its agent took it", reading: "as its agent had read it", read: "as that's noted" };
@@ -137,9 +144,33 @@ for (const [agent, whos] of [["claude", ["person", "agent", "away", "wake", "ste
     })));
     ok(!wrong.length, `${agent}: ${WHO[who]}, its host killed or stopped ${points.map((p) => POINTS[p]).join(", ")}: its agent has it, once${["wake", "steer", "into"].includes(who) ? "" : ", and before the next one of the same sender's"}`, wrong);
   });
+// ================= three of one sender's on their way at once
+const doubts = (r) => r.notices?.filter((t) => /isn't known whether|may not have been/.test(t)).length;
+// (an open model's stand-in answers whole, so the first begins a turn of its own there, and the others go into that one. The
+//  first isn't looked at: a turn that had begun to answer counts as had what began it, whoever sent that, but an open
+//  model's session is written only as its turn ends, so after a kill the model doesn't remember it)
+const first = (agent) => (agent === "open" ? 1 : 0);
+const BETWEEN = ["dispatching", "written", "delivered", "reading", "read"];
+for (const [agent, who] of [["claude", "told"], ["claude", "far"], ["codex", "told"], ["open", "told"]]) at(async () => {
+  const wrong = [];
+  await Promise.all(BETWEEN.flatMap((p) => ["kill", "stop"].map(async (how) => {
+    const x = await one(agent, who, how, p, undefined, ["again", "again"], false, true), r = x.r[1];
+    // (what the host hadn't got to when it was killed was never sent)
+    const sent = r.each?.map((s) => s !== undefined && s !== null) ?? [], pos = x.pos.filter((k) => k >= 0);
+    if (!sent[0] || !sent[1] || sent.some((s, i) => i >= first(agent) && x.ns[i] !== (s ? 1 : 0)) || r.each.some((s, i) => sent[i] && s !== "had") || pos.some((k, i) => i && k < pos[i - 1]) || r.states.includes("possibly_delivered") || doubts(r)) wrong.push([p, how, x.ns, x.pos, r, x.first]);
+  })));
+  ok(!wrong.length, `${agent}: three of ${WHO[who]}, its host killed or stopped at any point of the second's: its agent has each once, in their order`, wrong);
+});
+for (const agent of ["claude", "codex", "open"]) at(async () => {
+  const wrong = [], seen = new Set();
+  await Promise.all(BETWEEN.flatMap((p) => ["halt", "halted"].map(async (how) => {
+    const x = await one(agent, "told", how, p, undefined, ["again", "again"], false, true), [a, b] = x.r;
+    for (const r of [a, b]) for (const [i, s] of (r.each ?? ["none"]).entries()) { if (i < first(agent) || s === undefined || s === null) continue; seen.add(s); if (x.ns[i] > 1 || (s === "had") !== (x.ns[i] === 1) || s === "unsure" || s === "queued") wrong.push([p, how, i, x.ns, r, x.first]); }
+  })));
+  ok(!wrong.length && seen.has("stopped"), `${agent}: three on their way, and the person's Stop at any point of the second's, its host killed after or right then: those its record has were read, the others are dropped, and none comes again`, { seen: [...seen], wrong: wrong.slice(0, 3), n: wrong.length });
+});
 // ================= it can't be told: its record is shorter than it was, so it isn't the same one
 const lost = (dir) => { for (const f of files(join(dir, "accounts"))) if (f.endsWith(".jsonl")) chmodSync(f, 0); };
-const doubts = (r) => r.notices?.filter((t) => /isn't known whether|may not have been/.test(t)).length;
 for (const [agent, who] of [["claude", "person"], ["claude", "agent"], ["claude", "away"], ["claude", "wake"], ["claude", "steer"], ["claude", "told"], ["claude", "far"], ["codex", "away"]]) at(async () => {
   const x = await one(agent, who, "kill", INTO.includes(who) ? "written" : "taken", lost, ["again", "again"]), [a, b] = x.r;
   ok(x.n <= 1 && x.r.every((r) => who === "wake" || r.now === "unsure") && doubts(a) === 1 && doubts(b) === 1 && b.states.filter((s) => s === "possibly_delivered").length === 1, `${agent}: ${WHO[who]} ${INTO.includes(who) ? "written to its agent" : "its agent took"}, whose record can't be read: it isn't given again, and the person is told so, once, also over another start`, x);

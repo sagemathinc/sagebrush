@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { toolBody, type Emit, type Turn } from "../turn.ts";
-import { type Mark, markOf } from "../given.ts";
+import { type Line, type Mark, markOf } from "../given.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
 import { stoppedAt } from "../../../../web/workspace/message-link.ts";
@@ -156,12 +156,16 @@ export class OpenModelDriver {
   /** (given.ts) Its session is written once a turn is over: one cut off by its host's end isn't in it, nor what that had. */
   mark(_chat: string): Mark { return markOf(); }
   after(_m: Mark): "none" | null { return this.unwinding.size ? null : "none"; }
+  /** What went into its requests of what the conversation's last turn was given as it ran: the session it goes on with has that. */
+  seen(_m: Mark, chat: string): Line[] | null { return this.taken.get(chat) ?? null; }
+  private taken = new Map<string, { said: string }[]>();
   settled(_m: Mark, _until: number) { return true; }
 
   /** The conversation is gone or starts afresh: its turns end, its session is forgotten. */
   drop(chat: string) {
     for (const t of [...this.unwinding]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); }
     for (const t of [...this.live]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
+    this.taken.delete(chat);
     try { rmSync(this.file(chat), { force: true }); } catch {}
   }
   /** Every turn, running or waiting, ends interrupted, and nothing is delivered after (the host is stopping). */
@@ -203,6 +207,7 @@ export class OpenModelDriver {
       if (t.ended) return;
       if (this.stopped) return t.end("interrupted");
       began = true;
+      this.taken.set(chat, []);
       emit({ type: "turn_started" });
       this.unwinding.add(t);
       void this.run(chat, turnId, prompt, emit, t, steers, this.o.opts(chat), handing).catch((e) => t.end("error", "open_model", errText(e))).finally(() => { this.unwinding.delete(t); freeSlot(); });
@@ -222,7 +227,7 @@ export class OpenModelDriver {
   private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], { model: modelId, temperature = 0, maxSteps = this.o.maxSteps ?? MAX_STEPS }: { model?: string; temperature?: number; maxSteps?: number }, handing?: (text: string) => string): Promise<void> {
     // (steers taken into the next request: the model has them once it answers that one)
     let went: Steer[] = [];
-    const take = (between = true) => { const l = steers.splice(0); went.push(...l); return l.map((x) => (!x.person ? TOLD_PREFIX : between ? STEER_PREFIX : "") + x.text); };
+    const take = (between = true) => { const l = steers.splice(0); went.push(...l); this.taken.get(chat)?.push(...l.map((x) => ({ said: x.text }))); return l.map((x) => (!x.person ? TOLD_PREFIX : between ? STEER_PREFIX : "") + x.text); };
     const heard = () => { if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
     const m = modelId ? this.o.models.get(modelId) : null;
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");

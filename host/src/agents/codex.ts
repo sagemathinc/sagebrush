@@ -194,6 +194,8 @@ export class CodexDriver {
     const f = this.record(m);
     return f === null ? null : f === "" ? "none" : linesAfter(f, m.f === undefined ? 0 : m.size, lineOf);
   }
+  /** What it says after a mark as far as it's written now, its program running or not: what's there the agent has. */
+  seen(m: Mark): Line[] | null { const f = this.record(m); return f ? linesAfter(f, m.f === undefined ? 0 : m.size, lineOf, true) : null; }
   /** The host is stopping (stopAll): whether that rollout is on the disk as it stays (given.ts, settled). */
   settled(m: Mark, until: number): boolean { const f = this.record(m); return f !== null && settled(this.of(m).map((x) => x.p.pid), f || null, until); }
   /** (one that was told to end does, in a moment) */

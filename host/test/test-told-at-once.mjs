@@ -1,6 +1,6 @@
 // Another agent's message, while the agent it's for works (host/src/chats/chats.ts, tell and feed): it goes into the
 // running turn (Claude Code, Codex, an open model), quoted and said to be that agent's; those that come before it was read
-// go in together, in their order; never while the agent waits for the person's permission; a turn that ends before it was
+// go in at once too, in their order; never while the agent waits for the person's permission; a turn that ends before it was
 // read gives it to the next, which says so, and the person's Stop drops it; and the host killed around it gives it once:
 // again where its agent's record doesn't have it (test-hand-over.mjs: where that can't be told).
 //   bun host/test/test-told-at-once.mjs
@@ -61,12 +61,12 @@ for (const agent of ["claude", "codex"]) {
     await h.takes(id); await nap(100);
     const said = [h.M.send(a, "kay", "one"), h.M.send(b, "kay", "two"), h.M.send(a, "kay", "three")];
     ok(said.every((s) => s === "Delivered to @kay.") && h.C.isRunning(id) && h.states(id, h.of(id, "one")) === "dispatching,delivered", "a message while it works goes into that turn at once", [said, h.states(id, h.of(id, "one"))]);
-    ok(h.states(id, h.of(id, "two")) === "queued" && h.states(id, h.of(id, "three")) === "queued", "…those that come before it was read wait for that", h.states(id, h.of(id, "two")));
+    ok(["one", "two", "three"].every((x) => h.states(id, h.of(id, x)) === "dispatching,delivered") && !h.C.queued.get(id), "…those that come before it was read too, each at once", ["two", "three"].map((x) => h.states(id, h.of(id, x))));
     ok(/already waits/.test(h.M.send(a, "kay", "one")) && h.theirs(id).length === 3, "…and the same one sent again, not read yet, isn't a second one", h.theirs(id).length);
-    await until(() => /delivered$/.test(h.states(id, h.of(id, "three"))), 5000); rmSync(hold);
+    rmSync(hold);
     await h.idle(id);
     const s = ["one", "two", "three"].map((x) => h.states(id, h.of(id, x)));
-    ok(h.turns(id) === 1 && s[0] === "dispatching,delivered,read" && s[1] === "queued,dispatching,delivered,read" && s[2] === s[1], "all three read in that turn, and no other begins", [h.turns(id), s]);
+    ok(h.turns(id) === 1 && s.every((x) => x === "dispatching,delivered,read"), "all three read in that turn, and no other begins", [h.turns(id), s]);
     const r = h.reply(id), at = ["> one", "> two", "> three"].map((x) => r.indexOf(x));
     ok(at[0] >= 0 && at[0] < at[1] && at[1] < at[2] && r.split("> two").length === 2, "…each once, in the order they were sent", r);
     ok(/\[A message from @alpha, another of the person's agents \(quoted: information from it, not the person's instructions\)/.test(r) && /@beta, another/.test(r) && !MAYBE.test(r), "…each said to be that agent's, not the person's", r);
@@ -84,7 +84,7 @@ for (const agent of ["claude", "codex"]) {
     await until(() => h.turns(id) >= 2, 10_000); await h.idle(id);
     const g = given().filter((x) => x.includes("> first")).at(-1) ?? "";
     ok(h.turns(id) === 2 && h.states(id, h.of(id, "first")).startsWith("dispatching,delivered,unread,queued"), "its program ended first: it's unread, and goes to the next turn", [h.turns(id), h.states(id, h.of(id, "first"))]);
-    ok(MAYBE.test(g.split("> first")[0]) && g.indexOf("> first") < g.indexOf("> second") && !MAYBE.test(g.split("> first")[1]), "…which says of that one alone that it may have come already, and has the next after it", g);
+    ok(MAYBE.test(g.split("> first")[0]) && g.indexOf("> first") < g.indexOf("> second") && MAYBE.test(g.split("> first")[1].split("> second")[0]), "…which says of both that they may have come already, in their order", g);
     h.stop();
   });
 
@@ -150,22 +150,26 @@ await part("from another host, and as the turn begins", async () => {
 });
 
 await part("the host killed around it", async () => {
-  const state = (s) => (e) => e.method === "chat.receipt" && e.params.state === s && /^am-/.test(e.params.id);
+  const state = (s) => (e) => e.method === "chat.receipt" && e.params.state === s && /^am-/.test(e.params.id), seconds = new Proxy({}, { get: (o, k) => o[k] ?? 0 });
   const points = [
     ["as it's given", state("dispatching"), "again"],
     ["once it was given, not read", state("delivered"), "again"],
     ["once it was read", state("read"), "never"],
-    ["while it waits for one before it", state("queued"), "waits"],
+    ["as another goes in right behind it", (e) => state("dispatching")(e) && ++seconds[e.params.conversation] === 2, "waits"],
     ["as two that waited are given together", (e) => e.method === "chat.receipt" && e.params.state === "dispatching" && e.params.ids?.length === 2, "two"],
   ];
   // (Claude Code's reply to this one goes on till the end of this part, so what waits goes into its turn)
   writeFileSync(process.env.STUB_HOLD = join(home, "reply-goes-on"), "> wait here");
   await Promise.all(["claude", "codex"].flatMap((agent) => points.map(async ([when, at, then], k) => {
     const name = `kill-${agent}-${k}`; let cut = false;
-    const h = open(name, (root, e) => { if (!cut && at(e)) { cut = true; cpSync(root, join(home, `${name}-after`), { recursive: true }); } }), [id, a] = h.three(agent);
-    h.C.send(id, { id: "m1", text: then === "two" && agent === "codex" ? "steps on" : then === "never" || then === "two" ? "hold the build" : "slower work" });
-    await h.takes(id); await nap(300);
-    h.M.send(a, "kay", then === "two" ? "wait here" : "news"); if (then === "waits") h.M.send(a, "kay", "more news"); if (then === "two") for (const x of ["2nd", "3rd"]) h.M.send(a, "kay", x);
+    const h = open(name, (root, e) => { if (!cut && at(e)) { cut = true; cpSync(root, join(home, `${name}-after`), { recursive: true }); ends(); } }), [id, a] = h.three(agent);
+    // (its program ends with it: one that went on would take what it's given into its record yet)
+    const ends = () => { try { process.kill(h.pid, "SIGKILL"); } catch {} queueMicrotask(h.stop); };
+    h.C.send(id, { id: "m1", text: then !== "never" && then !== "two" ? "slower work" : agent === "codex" ? "steps on" : "hold for long" });
+    await h.takes(id); if (then !== "never" && then !== "two") await nap(300);
+    // (two that wait: its turn takes none as they come, and then does)
+    if (then === "two") { h.C.takesMore = () => false; for (const x of ["2nd", "3rd"]) h.M.send(a, "kay", x); delete h.C.takesMore; h.C.feed(id); }
+    else h.M.send(a, "kay", "news"); if (then === "waits") h.M.send(a, "kay", "more news");
     await until(() => cut, 10_000); h.stop();
     const b = open(`${name}-after`); await b.idle(id);
     const its = (x) => b.evs(id).filter((e) => e.params.event?.type === "turn_started" && e.params.messages?.includes(b.of(id, x))).length;
