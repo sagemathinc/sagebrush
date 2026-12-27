@@ -16,6 +16,21 @@ const root = mkdtempSync(join(tmpdir(), "sbdriveb-"));
 const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(root);
 
 {
+  // Two files in one large pack. The core asks for each part separately, the store gives the whole pack.
+  const v = await store.volume(), W = join(root, "parts-src"), T = join(root, "parts"), a = randomBytes(1 << 20), b = randomBytes(1 << 20);
+  put(W, "a", a); put(W, "b", b); await saveIn(v, W);
+  const source = await volumeStore(v, "ro"), get = source.get.bind(source);
+  let packs = 0;
+  source.get = async (key) => {
+    const r = await get(key);
+    if (key.startsWith("repo/data/") && r?.body.length > a.length) packs++;
+    return r;
+  };
+  const r = await restore({ folder: T, password: PASS, never: [], homes: [], generation: 0 }, { store: source, core }).catch((error) => ({ error }));
+  ok(r.files === 2 && packs === 1 && readFileSync(join(T, "a")).equals(a) && readFileSync(join(T, "b")).equals(b), "two parts restored from one fetch of their pack", [packs, r.error?.kind ?? r]);
+}
+
+{
   // a copy put back: what's there is never replaced, and nothing is written elsewhere
   const v = await store.volume(), W = join(root, "back-src"), T = join(root, "back"), far = join(root, "far");
   put(W, "a.txt", "alpha\n"); put(W, "sub/b.txt", "beta\n"); put(W, "sub/deep/c.bin", randomBytes(300_000)); put(W, "run.sh", "#!/bin/sh\n"); chmodSync(join(W, "run.sh"), 0o750); put(W, "ro.txt", "ro\n"); chmodSync(join(W, "ro.txt"), 0o400); put(W, "link/d.txt", "delta\n"); put(W, "link/in/e.txt", "eps\n"); put(W, "empty", "");

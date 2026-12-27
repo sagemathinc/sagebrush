@@ -15,7 +15,7 @@
 import { Database } from "bun:sqlite";
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { Change, Core, Repo, Snapshot } from "../../../web/workspace/cloud-core.ts";
+import { partsOf, type Change, type Core, type Repo, type Snapshot } from "../../../web/workspace/cloud-core.ts";
 import { under } from "../files/place.ts";
 import { CACHED } from "./cached.ts";
 import { mergeIndexes, RepoKey } from "./repo-key.ts";
@@ -223,14 +223,14 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     let head = read ? parseHead(read.body) : null, etag = read?.etag ?? null;
     if (head && head.host !== job.host) throw new SaveError("other-host", "another host saves there");
     const staged = new Map<string, Uint8Array>();
-    const fetch = async (k: string) => {
+    const fetch = partsOf(async (k: string) => {
       const kept = staged.get(k) ?? cache.get(k);
       if (kept) return kept;
       const r = await store.get(`repo/${k}`);
       if (!r) throw Object.assign(new Error("not there"), { status: 404 });
       cache.put(k, r.body);
       return r.body;
-    };
+    });
     /** `f`, once more without what the cache has if it was damaged */
     const trusted = async <T>(f: () => Promise<T>): Promise<T> => {
       try { return await f(); } catch (e) { if ((e as { kind?: string }).kind !== "CorruptBlob") throw e; cache.clear(); return f(); }
