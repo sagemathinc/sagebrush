@@ -164,8 +164,9 @@ class FitDataError(ValueError):
 
 class FitUniformFixedScaleDataError(FitDataError):
     def __init__(self, ptp, fscale):
-        self.args = ("Invalid values in `data`.  Maximum likelihood estimation with the uniform distribution and fixed "
-                     f"scale requires that np.ptp(data) <= fscale, but np.ptp(data) = {ptp} and fscale = {fscale}.",)
+        ValueError.__init__(self, "Invalid values in `data`.  Maximum likelihood estimation with the uniform "
+                            "distribution and fixed scale requires that np.ptp(data) <= fscale, but "
+                            f"np.ptp(data) = {ptp} and fscale = {fscale}.")
 
 
 class FitError(RuntimeError):
