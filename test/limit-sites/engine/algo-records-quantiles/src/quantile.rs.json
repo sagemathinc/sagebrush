@@ -1,0 +1,22 @@
+{
+ "engine/algo-records-quantiles/src/quantile.rs ::  :: use crate::{ask, filled, room, Cancel, Error, NanPolicy, Prob, Status, BLOCK, MAX_LEN}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/src/quantile.rs :: five_number :: Ok(FiveNumber { min: v[0], lower_hinge: v[1], median: v[2], upper_hinge: v[3], max: v[4], n, dropped_nan, status }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/src/quantile.rs :: position :: if n > MAX_LEN { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/src/quantile.rs :: quantiles :: pub max: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -99,6 +99,10 @@ def _line_extents(s, size, dpi, bold=False):
     return width, a, total - a, d
 
 
+_FUNCTIONS = frozenset("""arccos arcsin arctan arg cos cosh cot coth csc deg det dim exp gcd hom inf ker lg lim liminf limsup ln
+    log max min sec sin sinh sup tan tanh""".split())
+
+
 def _measure(line, size, dpi, bold=False):
     """A line's (width, ascent, descent): as text_metrics, or for mathtext (an even number of unescaped $, as
     matplotlib's Text decides it) a log axis's tick label 10^k as matplotlib's mathtext lays it out, any other near
@@ -114,7 +118,17 @@ def _measure(line, size, dpi, bold=False):
     if m and key in powers and -30 <= int(m.group(1).replace("\u2212", "-")) <= 30:
         a, d, widths = powers[key]
         return float(widths[int(m.group(1).replace("\u2212", "-")) + 30]), a / 64.0, d / 64.0
-    plain = lambda t: re.sub(r"\\mathdefault|\\mathrm|[{}^_$\\]", "", t)
+    # (a fraction as wide as the wider of its two parts, at 0.7 of the size; a symbol as one letter)
+    fracs = re.findall(r"\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}", line)
+    if fracs:
+        rest = re.sub(r"\\d?frac\s*\{[^{}]*\}\s*\{[^{}]*\}", "", line)
+        w, a, d = _measure(rest, size, dpi, bold) if rest.replace("$", "").strip() else (0.0, 0.0, 0.0)
+        parts = [[_measure("$%s$" % t, 0.7 * size, dpi, bold) if t else (0.0, 0.0, 0.0) for t in f] for f in fracs]
+        px = size * dpi / 72.0
+        return (w + sum(max(n[0], m[0]) + 0.1 * px for n, m in parts), max([a] + [0.77 * px + n[1] for n, _ in parts]),
+                max([d] + [m[1] - 0.12 * px for _, m in parts]))
+    symbol = lambda m: m.group(0) if m.group(1) in _FUNCTIONS else "a"
+    plain = lambda t: re.sub(r"[{}^_$\\]", "", re.sub(r"\\([A-Za-z]+)", symbol, re.sub(r"\\(mathdefault|math\w+|text\w*)", "", t)))
     if bold and "\\mathdefault" not in line:
         # (a bold text's $...$ parts in the regular weight, as matplotlib's mathtext; their widths added)
         ms = [text_metrics(plain(t), size, dpi, i % 2 == 0) for i, t in enumerate(re.split(r"(?<!\\)\$", line)) if plain(t)]
@@ -170,6 +184,7 @@ def axes_tight_bbox(ax, dpi):
     x0, y0, x1, y1 = ax["box"]
     pt = dpi / 72.0
     out = [(x0, y0, x1, y1)]
+    top = y1  # (what a title is over: the Axes, or labels above it)
     if ax["axison"]:
         # spines with ticks reach out by the ticks' length (Spine.get_window_extent); a spine without is a line
         sp = {}
@@ -186,22 +201,43 @@ def axes_tight_bbox(ax, dpi):
         right = ax.get("yright", False)
         side = "right" if right else "left"
         sp[side] = (x1, y0, x1 + ty, y1) if right else (x0 - ty, y0, x0, y1)
-        for name in ("bottom", side):
+        # (ticks on the other side too: above, right of the axes, left of a twin's)
+        far = "left" if right else "right"
+        fx, fy = (max([0.0] + [ax[a + k + "_len"] * pt for k in ("tick", "minor") if ax["far_" + a + k] and ax.get(a + k + "s" * (k == "tick"))])
+                  for a in "xy")
+        sp["top"] = (x0, y1, x1, y1 + fx)
+        sp[far] = (x0 - fy, y0, x0, y1) if right else (x1, y0, x1 + fy, y1)
+        for name in ("bottom", side, "top", far):
             if ax["spines"].get(name, True) and _sized(sp[name]):
                 out.append(sp[name])
         # x: the tick labels under the axes, centered on their ticks; the label under them (and the bottom spine)
         # (an empty label is its point, as matplotlib's Text.get_window_extent: it moves the axis label, and is
         # no extent of its own)
         size, ya = ax["xtick_size"], y0 - (ax["xtick_len"] + ax["xtick_pad"]) * pt
-        xl = [text_box(t, size, dpi, px, ya, "center", "top", ax["xrot"], bold=ax.get("xtick_bold", False)) or (px, ya, px, ya)
+        ha, va, mode = ax["xtick_place"]
+        xl = [text_box(t, size, dpi, px, ya, ha, va or "top", ax["xrot"], mode, ax.get("xtick_bold", False)) or (px, ya, px, ya)
               for px, t in ax["xticks"]] if ax["xtick_labels"] else []
+        mha, mva, mmode = ax["xminor_place"]
         if ax.get("xminor") and ax["xminor_labels"]:
             # (the minor labels under their shorter ticks, turned their own angle)
             ym = y0 - (ax["xminor_len"] + ax["xminor_pad"]) * pt
-            xl += [b for b in (text_box(t, size, dpi, px, ym, "center", "top", ax["xminor_rot"],
-                                        bold=ax.get("xminor_bold", False)) for px, t in ax["xminor"] if t)
+            xl += [b for b in (text_box(t, ax["xminor_size"], dpi, px, ym, mha, mva or "top", ax["xminor_rot"], mmode,
+                                        ax.get("xminor_bold", False)) for px, t in ax["xminor"] if t)
                    if b is not None]
         boxes = [b for b in xl if _sized(b)]
+        # (labels above the Axes, labeltop: matplotlib's label2)
+        above = []
+        if ax["xtick_top"]:
+            yt = y1 + (ax["xtick_len"] + ax["xtick_pad"]) * pt
+            above += [text_box(t, size, dpi, px, yt, ha, va or "bottom", ax["xrot"], mode, ax.get("xtick_bold", False))
+                      for px, t in ax["xticks"]]
+        if ax["xminor_top"]:
+            yt = y1 + (ax["xminor_len"] + ax["xminor_pad"]) * pt
+            above += [text_box(t, ax["xminor_size"], dpi, px, yt, mha, mva or "bottom", ax["xminor_rot"], mmode,
+                               ax.get("xminor_bold", False)) for px, t in ax["xminor"]]
+        above = [b for b in above if _sized(b)]
+        boxes += above
+        top = max([b[3] for b in above] + [y1])
         if ax["xlabel"]:
             below = _union(xl + [sp["bottom"]])[1]
             at, ha, va, turn, mode = ax.get("xlabel_at") or (0.5, "center", "top", 0.0, None)
@@ -219,10 +255,17 @@ def axes_tight_bbox(ax, dpi):
               for py, t in ax["yticks"]] if ax["ytick_labels"] else []
         if ax.get("yminor") and ax["yminor_labels"]:
             xm = x1 + (ax["yminor_len"] + ax["yminor_pad"]) * pt if right else x0 - (ax["yminor_len"] + ax["yminor_pad"]) * pt
-            yl += [b for b in (text_box(t, size, dpi, xm, py, "left" if right else "right", "center_baseline", ax["yminor_rot"],
+            yl += [b for b in (text_box(t, ax["yminor_size"], dpi, xm, py, "left" if right else "right", "center_baseline", ax["yminor_rot"],
                                         bold=ax.get("yminor_bold", False))
                                for py, t in ax["yminor"] if t) if b is not None]
         ybox = [b for b in yl if _sized(b)]
+        # (their labels there)
+        for k, turn in (("tick", ax["yrot"]), ("minor", ax["yminor_rot"])):
+            if ax["far_y%s_labels" % k]:
+                out_ = (ax["y%s_len" % k] + ax["y%s_pad" % k]) * pt
+                ybox += [b for b in (text_box(t, ax["y%s_size" % k], dpi, x0 - out_ if right else x1 + out_, py, "right" if right else "left",
+                                              "center_baseline", turn, bold=ax.get("y%s_bold" % k, False))
+                                     for py, t in ax["yticks" if k == "tick" else "yminor"] if t) if _sized(b)]
         if ax["ylabel"] and right:
             edge = _union(yl + [sp["right"]])[2]
             at, ha, va, turn, mode = ax.get("ylabel_at") or (0.5, "center", "top", 90.0, None)
@@ -242,7 +285,7 @@ def axes_tight_bbox(ax, dpi):
         out.extend(b for b in (_union(boxes), _union(ybox)) if b is not None)
     for text, size, bold, (tx, ty, ha, va, turn, mode) in ax["titles"]:
         # (ty None: over the axes, never into it, as matplotlib's _update_title_position)
-        b = text_box(text, size, dpi, x0 + tx * (x1 - x0), (y1 if ty is None else y0 + ty * (y1 - y0)) + ax["titlepad"] * pt, ha, va,
+        b = text_box(text, size, dpi, x0 + tx * (x1 - x0), (top if ty is None else y0 + ty * (y1 - y0)) + ax["titlepad"] * pt, ha, va,
                      turn, mode or "default", bold)
         if b is not None and b[2] - b[0] > 0:
             up = max(0.0, y1 - b[1]) if ty is None else 0.0
@@ -388,12 +431,17 @@ def _layout_input(ax, dpi):
     xticks, yticks = [] if twin else _drawn_ticks(ax, "x", box), _drawn_ticks(ax, "y", box)
     # (the minor ticks drawn, with their labels, as matplotlib's layout counts them too)
     xminor, yminor = [] if twin else _drawn_ticks(ax, "x", box, True), _drawn_ticks(ax, "y", box, True)
+    minor_size = lambda a: _pt(o.get(a + "minor_size", sizes.get(a + "tick_size", sizes["tick_size"])))
+    usual = ("center", None, "default")
     lost = lambda a, rot, ticks: o.get(a + "tick_labels", True) is not False and not math.isfinite(rot) and any(t for _, t in ticks)
     return dict(
         box=box, axison=o.get("axes", True) is not False or ax._pie_ticks(), yright=twin,
         xticks=xticks, yticks=yticks,
         xtick_labels=o.get("xtick_labels", True) is not False and math.isfinite(xrot),
         ytick_labels=o.get("ytick_labels", True) is not False and math.isfinite(yrot),
+        **{"far_%s%s" % (a, k): bool(o.get("%s%s_%s" % (a, k, "top" if a == "x" else "left" if twin else "right"))) for a in "xy" for k in ("tick", "minor")},
+        far_ytick_labels=bool(o.get("ytick_labels_left" if twin else "ytick_labels_right")) and math.isfinite(yrot),
+        far_yminor_labels=bool(o.get("yminor_labels_left" if twin else "yminor_labels_right")),
         xtick_marks=o.get("xtick_marks", True) is not False, ytick_marks=o.get("ytick_marks", True) is not False,
         xminor=xminor, yminor=yminor,
         # (minor tick marks turned off (tick_params(which='minor', bottom=False)) reach out by nothing)
@@ -406,6 +454,9 @@ def _layout_input(ax, dpi):
         xtick_len=reach("x", "major"), ytick_len=reach("y", "major"),
         xtick_pad=ax._tick_geometry("x")[3], ytick_pad=ax._tick_geometry("y")[3],
         xtick_size=xtick, ytick_size=ytick,
+        xminor_size=minor_size("x"), yminor_size=minor_size("y"),
+        xtick_place=o.get("xtick_place") or usual, xminor_place=o.get("xminor_place") or usual,
+        xtick_top=bool(o.get("_xtick_labels_other")) and math.isfinite(xrot), xminor_top=bool(o.get("_xminor_labels_other")),
         xtick_bold=ax._tick_weight("x") == "bold", ytick_bold=ax._tick_weight("y") == "bold",
         xminor_bold=ax._tick_weight("x", "minor") == "bold", yminor_bold=ax._tick_weight("y", "minor") == "bold",
         xlabel_bold=ax._label_bold("x"), ylabel_bold=ax._label_bold("y"),

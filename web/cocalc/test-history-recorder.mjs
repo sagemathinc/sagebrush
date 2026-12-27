@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { fakeSession } from "./fake-session.js";
-import { HistoryRecorder, holdHistories, sealHistories } from "./history-recorder.js";
+import { HistoryRecorder, historyId, holdHistories, sealHistories } from "./history-recorder.js";
 import { toIpynb } from "../notebook/ipynb.js";
 import { CocalcProjectStore } from "./store.js";
 import { ENTRY_WRITES } from "./entry-boot.js";
@@ -59,7 +59,7 @@ function setup({ write = true, store, initial = [] } = {}) {
   const history = historyOf(...initial), io = [];
   for (const verb of ["create", "writeIfUnchanged"]) {
     const send = f.files[verb];
-    f.files[verb] = (p, b, base) => { io.push({ verb, p, base }); return send(p, b, base); };
+    f.files[verb] = (p, b, base) => { io.push({ verb, p, base: verb === "create" ? undefined : base }); return send(p, b, base); };
   }
   const make = (h) => new HistoryRecorder({ ...f, env, history: h, store, path });
   const r = make(history);
@@ -1449,5 +1449,87 @@ await row("history held and the project refusing it: tried again after 5 s, 10 s
   h.store.closed = true;
   assert.deepEqual(waits.slice(0, 6), [5000, 10_000, 20_000, 40_000, 60_000, 60_000]);
 });
+// (TimeTravel's Clear in another tab, as the browser tells of it)
+const clearing = new BroadcastChannel("sagebrush-history");
+const cleared = async (t) => {
+  clearing.postMessage({ from: "another tab", id: historyId(t.session, path), clear: true });
+  for (let i = 0; i < 200 && !t.r.cleared.size; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(t.r.cleared.size, "told of the clearing");
+};
+const timesIn = (t) => [...t.sealed(), ...(t.open() ? [t.open()] : [])].flatMap((f) => f.data.envs.map((e) => e.time));
+for (const how of ["seal", "flush"]) for (const [hold, empty] of [[false, false], [false, true], [true, false]]) {
+  await row(`a history cleared while a ${how} of it is under way${hold ? ", its versions held" : empty ? ", and empty before the recorder is told" : ""}: none of it is written, and what comes later is`, async () => {
+    const t = setup({ initial: [envelope(1), envelope(2)] }), list = t.files.list.bind(t.files);
+    let go; const held = new Promise((r) => { go = r; }); let asked = 0;
+    await t.r.queue.done;
+    if (hold) t.r.hold();
+    t.files.list = async (d) => { if (++asked === 2) await held; return list(d); };
+    const saving = t.r[how]();
+    for (let i = 0; i < 200 && asked < 2; i++) await new Promise((r) => setTimeout(r, 5));
+    assert.equal(asked, 2);
+    if (empty) t.history.patches().splice(0);
+    await cleared(t); go(); await saving;
+    assert.deepEqual(timesIn(t), []);
+    await t.r.seal();
+    assert.deepEqual(timesIn(t), []); // (…though its history still has them)
+    if (hold) return;
+    t.history.patches().splice(0);
+    t.history.add(envelope(3));
+    await t.r.seal();
+    assert.deepEqual(timesIn(t), ["id3"]);
+    assert.ok(!t.r.hasUnsealed());
+  });
+}
+await row("a history cleared of which the project has a part already: that part is sealed as ever", async () => {
+  const t = setup({ initial: [envelope(1)] });
+  await t.r.flush();
+  t.history.add(envelope(2));
+  await cleared(t);
+  await t.r.seal();
+  assert.deepEqual(t.sealed().map((f) => f.data.envs.map((e) => e.time)), [["id1"]]);
+  assert.ok(!t.r.hasUnsealed());
+});
+await row("a history cleared after a save that got no answer: it isn't sent again, and what comes later is saved", async () => {
+  const t = setup({ initial: [envelope(1)] });
+  t.fail("OFFLINE", { verbs: ["create"] });
+  await t.r.seal();
+  assert.ok(t.r.uncertain);
+  await cleared(t);
+  t.history.patches().splice(0);
+  t.history.add(envelope(3));
+  await t.r.seal(); // (at the first try: a sign-out asks for one)
+  assert.deepEqual(timesIn(t), ["id3"]);
+  assert.ok(!t.r.hasUnsealed());
+});
+for (const how of ["seal", "flush"]) for (const part of [false, true]) {
+  await row(`a history cleared while a ${how} the project refused waits to be sent again${part ? ", with a part of it in the project" : ""}: it isn't, and what comes later is`, async () => {
+    const t = setup({ initial: [envelope(1)] });
+    if (part) { await t.r.flush(); t.history.add(envelope(2)); }
+    const verb = part && how === "flush" ? "writeIfUnchanged" : "create", send = t.files[verb];
+    // (as session.js does it: refused, a renewal, and asked whether it's still wanted)
+    t.files[verb] = async (...args) => {
+      t.files[verb] = send;
+      await cleared(t);
+      t.history.patches().splice(0);
+      t.history.add(envelope(3));
+      if (!args.at(-1).wanted()) throw { code: "OFFLINE" };
+      return send(...args);
+    };
+    await t.r[how]();
+    assert.deepEqual(timesIn(t), part ? ["id1", "id3"] : ["id3"]);
+    await t.r.seal();
+    assert.deepEqual(timesIn(t), part ? ["id1", "id3"] : ["id3"]);
+    assert.ok(!t.r.hasUnsealed());
+  });
+}
+await row("cleared twice in a row: a version made from the start of the first is forgotten too, though its time is later and its parent isn't known here", async () => {
+  const at = (time, parents) => ({ ...envelope(1), time, parents }), t = setup({ initial: [at("id6", ["id3"]), at("id7", ["id6"])] });
+  clearing.postMessage({ from: "another tab", id: historyId(t.session, path), clear: true, at: "id5" });
+  for (let i = 0; i < 200 && !t.r.cleared.size; i++) await new Promise((r) => setTimeout(r, 5));
+  t.history.add(at("id8", ["id5"]));
+  await t.r.seal();
+  assert.deepEqual(timesIn(t), ["id8"]);
+});
+clearing.close();
 console.log((checks - failed) + "/" + checks + " passed");
 if (failed) process.exit(1);

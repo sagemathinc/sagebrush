@@ -1,4 +1,4 @@
-// ci: web-hosts.1 order=55 runner=bun chrome
+// ci: web-artifacts-hosts.1 order=8 runner=bun chrome
 // A paired host's files in the Agents page's next UI (page/host-files.ts, P4's page side), in headless Chromium
 // against the assembled host (host/src/main.ts): with the hosts preview on, the page pairs over loopback from the
 // host's link, and the host's home folder is a node of the Files tree beside the chat. Its folders open in place; a
@@ -11,7 +11,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-files.mjs
 import "../own-home.mjs";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, readdirSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readdirSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -91,7 +91,8 @@ try {
   const ROWS = "#side-files-body .ft-row:not(.ft-place):not(.ft-trashrow):not(.ft-note)";
   const row = (name, loc = LOC) => `[...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.dataset.place === ${JSON.stringify(loc)} && r.dataset.path.split("/").pop() === ${JSON.stringify(name.replace(/\/$/, ""))})`;
   const place = `[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === ${JSON.stringify(LOC)})`;
-  const says = (word) => `/${word}/.test(${place}?.textContent ?? "")`;
+  // (its line, or, when all is as it should be, its dot: the words are the dot's title)
+  const says = (word) => `/${word}/.test((${place}?.textContent ?? "") + (${place}?.querySelector(".ft-dot")?.title ?? ""))`;
   const names = (loc = LOC) => ev(`[...document.querySelectorAll(${JSON.stringify(ROWS)})].filter((r) => r.dataset.place === ${JSON.stringify(loc)}).map((r) => r.dataset.path.split("/").pop())`);
   // (found and clicked in one go, once it's there: a row is drawn when its folder's listing comes, and drawn again as its
   //  host connects)
@@ -114,6 +115,8 @@ try {
   const top = await names();
   ok("HF-top", top.includes("proj") && top.includes("work") && !top.some((x) => /sagebrush-host/.test(x)), "its entries: the home folder's, never the host's own folder", top);
   ok("HF-label", await ev(`[...document.querySelectorAll('#side-files-body *')].some((el) => el.children.length === 0 && el.textContent === "lab box")`), "the node is named for the host");
+  const places = await ev(`[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].map((r) => r.dataset.place)`);
+  ok("HF-order", places[0] === LOC && places.length > 1 && !places.slice(1).some((p) => p.startsWith("machine:")), "…above this browser's own files, just paired as after a reload", places);
   await press(row("proj/"));
   ok("HF-deep", await seen(`!!${row("notes.txt")} && !!${row("sub/")}`), "a host folder opens in place", await names());
 
@@ -136,6 +139,14 @@ try {
   //  the file before the host's change)
   const savedWord = `document.querySelector('#artifacts .saved')?.textContent ?? ""`;
   ok("HF-saved-said", await seen(`/^Saved/.test(${savedWord})`, 10000), "…and the page says so", await ev(savedWord));
+  // ---- the host's port learned, or another one: the page only notes it, and what's open stays
+  const FIELD = `document.querySelector('#artifacts textarea.lf-edit')`;
+  const newPort = (by) => ev(`(() => { const l = JSON.parse(localStorage.getItem("sb-hosts-v1")); for (const r of l) r.port += ${by}; localStorage.setItem("sb-hosts-v1", JSON.stringify(l)); window.dispatchEvent(new Event("sb-hosts-changed")); return true; })()`);
+  await ev(`(${FIELD}.stays = ${row("proj/")}.stays = true)`);
+  await newPort(1); await sleep(700);
+  const stays = await ev(`[${FIELD}?.stays === true, ${row("proj/")}?.stays === true, document.activeElement === ${FIELD}]`);
+  await newPort(-1); await sleep(300);
+  ok("HF-port", stays.every(Boolean), "another port of the host's own in its record: the open file's field, with its undo and the keyboard, and the tree stay as they are", stays);
   await send("Input.insertText", { text: " again" });
   writeFileSync(file, "# Notes\n\ntheirs");
   ok("HF-conflict-bar", await seen(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 10000), "a change made on the host while the person's text isn't saved: the bar asks");
@@ -335,11 +346,12 @@ try {
     await reopen("dead.ipynb", `/x = 10  # mine/.test(${cell}?.value ?? "")`);
     let nbSaved = false; for (let i = 0; i < 100 && !nbSaved; i++) { nbSaved = /x = 10  # mine/.test(readFileSync(f2, "utf8")); await sleep(100); }
     ok("HF-dead-notebook", nbSaved, "a notebook's cell typed in while the host was away, in a tab that died: put back and saved", { file: readFileSync(f2, "utf8").slice(0, 200), cell: await ev(`${cell}?.value`) });
-    // (its page not quite ended as the file is opened, its lock still held: waited for)
+    // (its page not quite ended as the file is opened, its lock still held: waited for. That of late1 ends 0.6 s after it's
+    //  first looked for: a file open in Home is shown as the page loads, before its host answers)
     const late = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
       const k = Object.keys(localStorage).find((x) => x.startsWith("sb-host-file-kept:") && /late[12]/.test(x)), l = navigator.locks, query = l.query.bind(l);
       if (!k) return;
-      window.__asked = 0; l.query = () => { window.__asked++; return query(); };
+      window.__asked = 0; l.query = () => { if (!window.__asked++ && k.includes("late1")) setTimeout(() => window.__ended?.(), 600); return query(); };
       void l.request("sb-file-kept-" + JSON.parse(k.slice("sb-host-file-kept:".length))[2], () => new Promise((ok) => (window.__ended = ok)));
     })()` });
     const openLate = async (name) => {
@@ -348,16 +360,17 @@ try {
       T = await typedElsewhere(name, " and mine");
       T.again();
       await go(`${origin}/agents/?speed=20&home`);
-      await until(`${says("connected")} && !!${row("proj/")}`, 20000);
-      if (!(await seen(`!!${row(name)}`, 4000))) await press(row("proj/"));
-      await until(`!!${row(name)}`, 15000);
-      if (!(await seen(`window.__asked > 0`, 1000))) await press(row(name));
+      // (open in Home still: looked for as the page loads, before its host answers, as this browser keeps the file)
+      if (!(await seen(`window.__asked > 0`, 3000))) {
+        await until(`${says("connected")} && !!${row("proj/")}`, 20000);
+        if (!(await seen(`!!${row(name)}`, 4000))) await press(row("proj/"));
+        await until(`!!${row(name)}`, 15000);
+        if (!(await seen(`window.__asked > 0`, 1000))) await press(row(name));
+      }
       return await seen(`window.__asked > 0 && !!window.__ended`, 10000);
     };
     let heldOn = await openLate("late1.txt");
-    await sleep(500);
-    await ev(`(window.__ended(), true)`);
-    ok("HF-dead-late", heldOn && await on(join(home, "proj", "late1.txt"), "late base and mine", 6000) && /late base and mine/.test(await ev(shown)), "…also when that tab hasn't quite ended as the file is opened", { heldOn, file: readFileSync(join(home, "proj", "late1.txt"), "utf8"), pane: await ev(shown) });
+    ok("HF-dead-late", heldOn && await on(join(home, "proj", "late1.txt"), "late base and mine", 20000) && /late base and mine/.test(await ev(shown)), "…also when that tab hasn't quite ended as the file is opened", { heldOn, file: readFileSync(join(home, "proj", "late1.txt"), "utf8"), pane: await ev(shown) });
     // (…and its view closed while that's waited for: there when it's opened again)
     await until(`!Object.keys(localStorage).some((k) => k.startsWith("sb-host-file-kept:"))`, 8000).catch(notYet);
     heldOn = await openLate("late2.txt");
@@ -365,8 +378,9 @@ try {
     const shut = await seen(`!${vis(`#artifacts [data-close$="/late2.txt"]`)}`, 5000);
     await ev(`(window.__ended(), true)`);
     await sleep(1000);
-    await press(row("late2.txt"));
-    ok("HF-dead-shut", heldOn && shut && await on(join(home, "proj", "late2.txt"), "late base and mine", 6000) && /late base and mine/.test(await ev(shown)), "…its view closed meanwhile: the text is there when the file is opened again", { heldOn, shut, file: readFileSync(join(home, "proj", "late2.txt"), "utf8"), pane: await ev(shown) });
+    await until(`!!${row("proj/")}`, 20000); if (!(await seen(`!!${row("late2.txt")}`, 4000))) await press(row("proj/"));
+    await until(`!!${row("late2.txt")}`, 15000); await press(row("late2.txt"));
+    ok("HF-dead-shut", heldOn && shut && await on(join(home, "proj", "late2.txt"), "late base and mine", 20000) && /late base and mine/.test(await ev(shown)), "…its view closed meanwhile: the text is there when the file is opened again", { heldOn, shut, file: readFileSync(join(home, "proj", "late2.txt"), "utf8"), pane: await ev(shown) });
     await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: late.identifier });
     // (a tab still open keeps its own text: another that opens the file sees the file)
     T = await typedElsewhere("alive.txt", " of a tab still open", { alive: true });
@@ -418,8 +432,8 @@ try {
     await inT(`!!${inp}`, 5000); await T.ev(`(${inp}.select(), true)`); await T.send("Input.insertText", { text: "base9b.txt" }); await key("Enter", 13);
     await inT(`!!${row("base9b.txt")}`, 10000); await sleep(500);
     await T.press(row("base9b.txt"));
-    const back9 = await inT(`/base just left/.test(${shown})`, 8000), its9 = await T.ev(`Object.keys(localStorage).filter((k) => /base9/.test(k)).map((k) => k + localStorage.getItem(k)).join(" ")`);
-    ok("HF-nolocks-moved", back9 && /base9b/.test(its9) && !/"gone"/.test(its9), "…a closed page's text, its file renamed: put back at once when it's opened, and this page's then", { back9, its9, there: readdirSync(join(home, "proj")).filter((x) => /base9/.test(x)) });
+    const back9 = await inT(`/base just left/.test(${shown})`, 8000), its9 = await T.ev(`Object.keys(localStorage).filter((k) => /base9/.test(k)).map((k) => k + localStorage.getItem(k)).join(" ")`), on9 = await T.ev(`Object.keys(localStorage).filter((k) => /base9/.test(k)).every((k) => JSON.parse(localStorage.getItem(k)).on > Date.now() - 60000)`);
+    ok("HF-nolocks-moved", back9 && /base9b/.test(its9) && on9, "…a closed page's text, its file renamed: put back at once when it's opened, and this page's then", { back9, its9, there: readdirSync(join(home, "proj")).filter((x) => /base9/.test(x)) });
     await T.die();
 
     // (an earlier text left, the last one too long: offered, never saved by itself)
@@ -494,6 +508,8 @@ try {
     if (!(await seen(`!!${row("base6.csv")}`, 4000))) await press(row("proj/"));
     await until(`!!${row("base6.csv")} && !!${row("base7.ipynb")}`, 15000);
     const mine = `[...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === "browser")`;
+    // (it was saved a moment before this page loaded: cut once the tree has it as it is on the host)
+    { const s = statSync(at("base6.csv")); await until(`(localStorage.getItem("sb-files-v1") ?? "").includes("${s.ino}-${s.size}-${s.mtimeMs}-${s.ctimeMs}")`, 10000); }
     await ev(`(${row("base6.csv")}.focus(), true)`); await keys("x", "KeyX", 88, 2); await ev(`(${mine}.focus(), true)`); await keys("v", "KeyV", 86, 2);
     const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
     for (let i = 0; i < 100 && existsSync(at("base6.csv")); i++) await sleep(100);
@@ -586,7 +602,7 @@ try {
         await open(); await X.until(`/^base11/.test(${ask})`, 8000).catch(notYet);
         const was = await look();
         // (and another tab, where such a text was given up for the file's, with words typed since)
-        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0].replace("base11b.csv", "base6.csv"))}, ${JSON.stringify(rec11[1])}), true)`);
+        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0].replace("base11b.csv", "base6.csv").replace(/"[^"]*"\]$/, '"d-six"]'))}, ${JSON.stringify(rec11[1])}), true)`);
         const Y = await anotherTab(), six = row("base6.csv", "browser");
         const openSix = () => opened(Y, six);
         await openSix(); await Y.until(`/^base6/.test(${ask})`, 8000);
@@ -599,7 +615,7 @@ try {
         //  the file then renamed, every name a copy could have taken)
         const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`, NB = JSON.stringify({ ...JSON.parse(rec11[1]), text: "waiting notebook words", as: "notebook" });
         await ev(`Promise.all(["/base17.csv", ...${JSON.stringify(Array.from({ length: 50 }, (_, i) => copyPath("/base17b.csv", i + 1)))}].map((p) => ${REG}.create(p, new TextEncoder().encode("base")))).then(() => true)`);
-        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}.replace(/\\/[^"]*base11b\\.csv/, "/base17.csv"), ${JSON.stringify(NB)}), true)`);
+        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}.replace(/\\/[^"]*base11b\\.csv/, "/base17.csv").replace(/"[^"]*"\\]$/, '"d-17"]'), ${JSON.stringify(NB)}), true)`);
         const Z = await anotherTab(), waits = `/can't be shown in this view/.test(${ask})`, held = `[localStorage, sessionStorage].map((s) => Object.keys(s).map((k) => s.getItem(k)).filter((v) => /waiting notebook words/.test(v)).join()).join("|")`;
         await opened(Z, row("base17.csv", "browser"));
         const third = [await Z.until(waits, 8000).then(() => true, notYet)];
@@ -609,7 +625,7 @@ try {
         third.push(await Z.ev(held));
         // (…and one more, where words of this browser's own can't be saved beside such a text)
         await ev(`${REG}.create("/base18.csv", new TextEncoder().encode("base")).then(() => true)`);
-        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}.replace(/\\/[^"]*base11b\\.csv/, "/base18.csv"), ${JSON.stringify(NB)}), true)`);
+        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}.replace(/\\/[^"]*base11b\\.csv/, "/base18.csv").replace(/"[^"]*"\\]$/, '"d-18"]'), ${JSON.stringify(NB)}), true)`);
         const W = await anotherTab(); await opened(W, row("base18.csv", "browser")); await W.until(`/base18.*can't be shown in this view/.test(${ask})`, 8000).catch(notYet);
         for (let i = 0; i < 5 && !(await W.ev(`!!${box}`)); i++) { await W.ev(`(${toggle}?.click(), true)`); await W.until(`!!${box}`, 2000).catch(notYet); }
         await W.ev(`((r) => { r.write = async () => { throw new Error("refused for the test"); }; })(${REG}), true`);
@@ -664,6 +680,88 @@ try {
 
       const inProj = async (P, name) => { if (!(await P.until(`!!${row(name)}`, 4000).catch(notYet))) await P.press(row("proj/")); await P.until(`!!${row(name)}`, 15000); };
       const forget = (name) => ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("${name}")).forEach((k) => localStorage.removeItem(k)), true)`);
+      // (a page just loaded, or a host just back, shows an open folder's rows from before: they stay there while its host is
+      //  asked for them again. One may be another thing by then: it's deleted, renamed or cut only once the host has said)
+      {
+        const put = (n) => writeFileSync(at(n), "a file"), swap = (n) => { rmSync(at(n)); mkdirSync(join(home, "proj", n)); writeFileSync(at(`${n}/important.txt`), "kept"); };
+        put("swap.txt"); put("same.txt"); put("swap2.txt"); put("swap3.txt"); put("menu.txt"); put("drag.txt");
+        const X = await anotherTab(); await inProj(X, "swap2.txt"); await sleep(1500); await X.die();
+        swap("swap.txt"); swap("swap3.txt"); swap("menu.txt");
+        const call0 = VerbTable.prototype.call; let held = 0, go, till;
+        const hold = () => { held = 0; till = new Promise((r) => { go = r; }); };
+        VerbTable.prototype.call = async function (name, raw, ctx) { if (/^fs\.(list|page)$/.test(name) && /\/proj$/.test(raw?.path ?? "")) { held++; await till; } return call0.call(this, name, raw, ctx); };
+        hold();
+        let Y;
+        const isFile = (n) => `/ft-file/.test(${row(n)}?.className ?? "")`, isDir = (n) => `/ft-dir/.test(${row(n)}?.className ?? "")`;
+        const key = async (n, key, vk, modifiers = 0) => { await Y.send("Page.bringToFront"); await Y.until(`(() => { const r = ${n ? row(n) : `[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === "browser")`}; r?.focus(); return !!r && document.activeElement === r; })()`, 5000); for (const type of ["rawKeyDown", "keyUp"]) await Y.send("Input.dispatchKeyEvent", { type, key, code: vk > 100 || vk === 46 ? key : `Key${key.toUpperCase()}`, windowsVirtualKeyCode: vk, modifiers }); };
+        const open = async (n) => { await Y.until(`!!${row(n)}`, 5000); await Y.ev(`(${row(n)}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 60, clientY: 60 })), true)`); return Y.ev(`!!document.querySelector(".ft-menu")`); };
+        const choose = (what) => Y.ev(`(() => { const b = [...document.querySelectorAll(".ft-menu button")].find((b) => b.firstElementChild.textContent === ${JSON.stringify(what)}); if (b && !b.disabled) b.click(); return !!b && !b.disabled; })()`);
+        const says1 = (t, ms = 5000) => Y.until(`told.some((x) => x.startsWith(${JSON.stringify(t)}))`, ms).then(() => true, notYet);
+        const asking = async (ms) => { for (const end = Date.now() + ms; Date.now() < end && !held; ) await sleep(50); return held > 0; };
+        const off = async (n) => { for (const end = Date.now() + 8000; Date.now() < end; await sleep(100)) if (!existsSync(at(n))) return true; return false; };
+        try {
+          Y = await anotherTab(`{ const has = () => [...document.querySelectorAll("#side-files-body .ft-row")].some((r) => (r.dataset.path ?? "").endsWith("/proj/notes.txt")); window.had = 0; window.gone = 0; window.boxes = 0; window.told = [];
+            setInterval(() => { if (has()) had++; else if (had) gone++; if (document.querySelector("#side-files-body input.ft-input")) boxes++; }, 20);
+            new MutationObserver((l) => { for (const c of l) for (const n of [c.target, ...c.addedNodes, ...c.removedNodes]) for (const m of n === document.body || n === document.documentElement ? [] : (n.textContent ?? "").match(/(Not deleted: )?\\w+[.]txt: it[^.;]*/g) ?? []) if (!told.includes(m)) told.push(m); }).observe(document, { childList: true, characterData: true, subtree: true }); }`);
+          // the request held: the rows from before are there to be seen
+          const asked = await asking(10000), here = await Y.until(`${isFile("notes.txt")} && ${isFile("swap.txt")}`, 5000).then(() => true, notYet), h0 = await Y.ev("had");
+          await sleep(300);
+          const stays = asked && here === true && (await Y.ev("had")) > h0;
+          await key("same.txt", "Delete", 46); await key("swap.txt", "Delete", 46); await key("swap3.txt", "x", 88, 2); await key("", "v", 86, 2); await key("swap.txt", "F2", 113); await sleep(500);
+          const menuOn = await open("menu.txt");
+          const waits = existsSync(at("same.txt")) && existsSync(at("swap.txt/important.txt")) && (await Y.ev("boxes")) === 0;
+          go();
+          const now = await Y.until(isDir("swap.txt"), 10000).then(() => true, notYet), [had, gone] = await Y.ev("[had, gone]");
+          ok("HF-rows-stay", stays && now === true && gone === 0, "a page just loaded: an open folder's files are shown while its host lists them again, and then as they are now", { asked, here, stays, now, had, gone });
+          const went = await off("same.txt"); await sleep(500);
+          const [boxes, told] = await Y.ev("[boxes, told]"), kept = ["swap.txt", "swap3.txt"].every((n) => existsSync(at(`${n}/important.txt`)));
+          ok("HF-rows-sure", waits && went && kept && boxes === 0 && ["swap", "swap3"].every((n) => told.some((t) => t.startsWith(`${n}.txt: it's a folder now`))), "…Delete, Rename and a move wait for that list: a file that's the same is deleted; one that's a folder by now stays, and it's said", { waits, went, kept, boxes, told });
+          // (a menu opened on what was there before, its list here by now: it's that file the menu stands for)
+          {
+            const still = await Y.until(isDir("menu.txt"), 5000).then(() => true, notYet), chose = await choose("Delete"), told1 = await says1("menu.txt: it's a folder now"); await sleep(500);
+            const safe = { Delete: menuOn && still === true && chose && told1 === true && existsSync(at("menu.txt/important.txt")) };
+            for (const what of ["Rename", "Cut"]) {
+              const n = `menu${what}.txt`; put(n); await Y.until(isFile(n), 10000); const on = await open(n), b0 = await Y.ev("boxes");
+              swap(n); await Y.until(isDir(n), 10000).catch(notYet);
+              const c = await choose(what); if (what === "Cut") await key("", "v", 86, 2);
+              const t = await says1(`${n}: it's a folder now`); await sleep(500);
+              safe[what] = on && c && t === true && existsSync(at(`${n}/important.txt`)) && (await Y.ev("boxes")) === b0;
+            }
+            ok("HF-rows-menu", Object.values(safe).every(Boolean), "a menu opened on a file, a folder by the time Delete, Rename or Cut (and a paste) is chosen: nothing is done to the folder, and it's said", safe);
+            // (of two selected, one is another by then)
+            put("one.txt"); put("two.txt"); await Y.until(`${isFile("one.txt")} && ${isFile("two.txt")}`, 10000);
+            await Y.ev(`(${row("one.txt")}.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })), true)`); await Y.ev(`(${row("two.txt")}.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })), true)`);
+            const on = await Y.ev(`[...document.querySelectorAll("#side-files-body .ft-row.sel")].map((r) => r.dataset.path.split("/").pop())`); await open("one.txt");
+            swap("two.txt"); await Y.until(isDir("two.txt"), 10000).catch(notYet);
+            await choose("Delete"); const both = await says1("Not deleted: two.txt: it's a folder now"), gone1 = await off("one.txt"); await sleep(500);
+            ok("HF-rows-some", both === true && gone1 && existsSync(at("two.txt/important.txt")), "two files selected, one of them a folder by the time Delete is chosen: the other goes, that one stays, both said", { on, both, gone1 });
+          }
+          await key("swap.txt", "Delete", 46);
+          ok("HF-rows-then", await off("swap.txt"), "…which is deleted when asked for after that");
+          // a host away and back: what's shown is from before it went
+          await Y.until(isFile("swap2.txt"), 5000);
+          const port = H.transport.loopbackPort;
+          H.stop(); await Y.until(says("offline"), 10000);
+          swap("swap2.txt"); rmSync(at("drag.txt")); writeFileSync(at("drag.txt"), "another file by that name"); hold();
+          H = startHost({ ...hostOpts, port });
+          await Y.until(says("connected"), 30000);
+          const seenFile = await Y.until(isFile("swap2.txt"), 3000).then(() => true, notYet), again = await asking(5000);
+          await key("swap2.txt", "Delete", 46); await sleep(500);
+          const safe = existsSync(at("swap2.txt/important.txt"));
+          // (a drag begun before the list is here, and dropped after)
+          await Y.ev(`(window.dt = new DataTransfer(), window.dragOf = (type, r) => r.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt })), dragOf("dragstart", ${row("drag.txt")}), true)`);
+          go();
+          await Y.until(isDir("swap2.txt"), 10000).catch(notYet); await sleep(500);
+          const said2 = await Y.ev("told");
+          await Y.ev(`(dragOf("dragover", ${row("sub/")}), dragOf("drop", ${row("sub/")}), true)`);
+          const dropped = await says1("drag.txt: it has changed since it was last read"); await sleep(500);
+          ok("HF-rows-drag", dropped === true && existsSync(at("drag.txt")) && !existsSync(at("sub/drag.txt")), "a drag begun on a file shown from before, another file by that name when it's dropped: it isn't moved, and it's said", { dropped, here: existsSync(at("drag.txt")), told: await Y.ev("told") });
+          await Y.ev(`(dragOf("dragstart", ${row("drag.txt")}), dragOf("dragover", ${row("sub/")}), dragOf("drop", ${row("sub/")}), true)`);
+          ok("HF-rows-drag-then", await off("drag.txt") && existsSync(at("sub/drag.txt")), "…dragged again, as it is now: moved");
+          ok("HF-rows-back", seenFile === true && again && safe && existsSync(at("swap2.txt/important.txt")) && said2.some((t) => /^swap2\.txt: it's a folder now/.test(t)), "a host just back: a file shown from before it went, a folder by now, isn't deleted either, and it's said", { seenFile, again, safe, said2 });
+        } finally { go(); VerbTable.prototype.call = call0; await Y?.die(); for (const n of ["swap.txt", "same.txt", "swap2.txt", "swap3.txt", "menu.txt", "menuRename.txt", "menuCut.txt", "one.txt", "two.txt", "drag.txt", "sub/drag.txt"]) rmSync(at(n), { recursive: true, force: true }); }
+        await until(says("connected"), 30000);
+      }
       // (renamed to a kind whose view can't take the text, and back while a copy's name is still being looked for: every one
       //  is taken, each asked for on a slow line)
       {
@@ -932,6 +1030,10 @@ try {
   const made = () => H.chats.list().find((c) => /about this file/.test(c.title));
   ok("HF-first-made", await (async () => { for (let i = 0; i < 100 && !made(); i++) await sleep(100); return !!made(); })() && await seen(`new URLSearchParams(location.search).get("chat") === ${JSON.stringify(made()?.id ?? "")}`, 10000), "the first message makes the chat on the host", await ev("location.href"));
   ok("HF-first-file", await seen(`/second third/.test(${artText})`, 10000), "…the file open beside it still is", await ev(artText));
+  await send("Page.reload");
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  ok("HF-first-reload", await seen(`/second third/.test(${artText})`, 10000), "…and after a reload at once", await ev(artText));
 
   // ---- the file open beside this host chat renamed in the tree: its tab goes with it, what's typed is saved to it, and it
   //      opens again after a reload
@@ -976,6 +1078,27 @@ try {
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   ok("HF-rename-at-once", /last\.txt/.test(keptTabs) && !/plan\.txt/.test(keptTabs) && await seen(`/second third fourth/.test(${artText}) && /last\\.txt/.test(${tabs})`, 20000), "renamed, and the page loaded again at once: open still, by its new name", [keptTabs, await ev(tabs)]);
+
+  // ---- a reload: the Files list where it was scrolled to
+  // (the folder, open before, is opened again by the page: pressed only if it isn't, for a press then would close it)
+  if (!(await seen(`!!${row("last.txt")}`, 10000))) await press(row("proj/"));
+  for (let i = 10; i < 60; i++) writeFileSync(join(home, "proj", `list${i}.txt`), "x");
+  await until(`!!${row("list59.txt")}`, 15000);
+  const scroller = `document.querySelector("#side-files-body .ft-scroll")`;
+  /** the row at the list's top, and where it is */
+  const atTop = () => ev(`(() => { const y = ${scroller}.getBoundingClientRect().top, r = [...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.getBoundingClientRect().bottom > y); return r && [r.dataset.path, Math.round(r.getBoundingClientRect().top - y)]; })()`);
+  await ev(`(${scroller}.scrollTop = ${row("list30.txt")}.getBoundingClientRect().top - ${scroller}.getBoundingClientRect().top + ${scroller}.scrollTop + 7, true)`);
+  await sleep(200);
+  const top0 = await atTop();
+  await send("Page.reload");
+  await sleep(500);
+  await seen(`!!${row("list59.txt")}`, 20000);
+  let top1 = null;
+  for (let i = 0; i < 40 && JSON.stringify(top1) !== JSON.stringify(top0); i++) { await sleep(100); top1 = await atTop(); }
+  await sleep(1500);
+  ok("HF-reload-scroll", top0?.[0] === "/proj/list30.txt" && JSON.stringify(await atTop()) === JSON.stringify(top0), "…and the Files list is scrolled to where it was", { top0, now: await atTop() });
+  for (let i = 10; i < 60; i++) rmSync(join(home, "proj", `list${i}.txt`));
+  await until(`!${row("list59.txt")}`, 15000);
 
   // ---- the host's Trash: an item restored from the tree (its Restore button, by the mouse or the keyboard), beside a newer
   //      file of the same name

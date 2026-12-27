@@ -18,6 +18,14 @@ import sys as _sys
 
 # name -> (areas, summary), written for Sagebrush
 TABLE = {
+    "PowerSeriesRing": (["power and Laurent series"], "Power series in a named variable, optionally truncated at absolute precision prec."),
+    "LaurentSeriesRing": (["power and Laurent series"], "Laurent series in a named variable, allowing negative exponents."),
+    "O": (["power and Laurent series"], "The series error term starting at the indicated power of the variable."),
+    "Precision": (["power and Laurent series"], "A power series element is an invalid argument to Precision in Magma 2.18-5."),
+    "ComplexField": (["rationals and reals"], "Complex numbers at a given decimal precision, initially 30 digits."),
+    "Real": (["rationals and reals"], "The real component at the precision of the complex field."),
+    "Imaginary": (["rationals and reals"], "The imaginary component at the precision of the complex field."),
+    "SetDefaultRealField": (["rationals and reals"], "Set the field used by RealField() in the current session."),
     "Vector": (["matrices"], "A row vector over the integers or the rationals, which a matrix multiplies on the right."),
     "Solution": (["matrices"], "The vector v with v * A = w, for a matrix A and a vector w."),
     "VectorSpace": (["matrices"], "The full vector space of degree n over a finite field or the rationals. V.i is its i-th unit vector."),
@@ -66,6 +74,8 @@ TABLE = {
     "Subgroups": (["structures"], "The subgroups of G up to conjugacy, for counting with #."),
     "Ngens": (["structures"], "The number of generators of a permutation group or an abelian group."),
     "ConjugacyClasses": (["structures"], "The conjugacy classes of a symmetric group: tuples <order, length, representative>, printed as a table."),
+    "NumberOfClasses": (["structures"], "The number of conjugacy classes of a symmetric or an abelian group."),
+    "Nclasses": (["structures"], "The number of conjugacy classes of a symmetric or an abelian group: NumberOfClasses."),
     "IsIsomorphic": (["structures"], "Whether two quadratic fields, or the symmetric and dihedral groups, are isomorphic (the isomorphism itself is not given)."),
     "Identity": (["structures"], "The identity element of a group."),
     # structures and types
@@ -73,7 +83,7 @@ TABLE = {
     "IntegerRing": (["structures"], "The ring of integers (the same as Integers())."),
     "Rationals": (["structures", "rationals and reals"], "The field of rational numbers."),
     "RationalField": (["structures", "rationals and reals"], "The field of rational numbers (the same as Rationals())."),
-    "RealField": (["rationals and reals"], "The real numbers to a given number of significant digits (30 by default)."),
+    "RealField": (["rationals and reals"], "The real numbers at the requested precision or the session default (initially 30 digits)."),
     "Parent": (["structures"], "The structure an object belongs to."),
     "Type": (["structures"], "The category of an object, such as RngIntElt or SeqEnum."),
     "ISA": (["structures"], "Whether one type is also another, as a square matrix (AlgMatElt) is a matrix (MtrxS)."),
@@ -112,11 +122,11 @@ TABLE = {
     "Binomial": (["integers"], "The binomial coefficient n choose k."),
     "Factorial": (["integers"], "The factorial n! = 1 * 2 * ... * n of a non-negative integer n."),
     "Fibonacci": (["integers"], "The n-th Fibonacci number."),
-    "IsSquare": (["integers", "rationals and reals"], "Whether a number is a square (and a square root)."),
+    "IsSquare": (["integers", "rationals and reals", "polynomials"], "Whether a number, a polynomial or a rational function is a square (and a square root)."),
     "Isqrt": (["integers"], "The integer part of the square root of n."),
     "IsEven": (["integers"], "Whether an integer is even."),
     "IsOdd": (["integers"], "Whether an integer is odd."),
-    "Valuation": (["integers"], "The exponent of the prime p in n."),
+    "Valuation": (["integers", "power and Laurent series"], "The exponent of the prime p in n, or the least exponent with a nonzero coefficient in a series."),
     "Intseq": (["integers"], "The digits of n in a base (10 by default), least significant first."),
     "Seqint": (["integers"], "The integer with given digits in a base (the inverse of Intseq)."),
     "ChineseRemainderTheorem": (["integers"], "The integer congruent to given residues modulo given moduli."),
@@ -132,10 +142,10 @@ TABLE = {
     "Ceiling": (["rationals and reals"], "The least integer at least x."),
     "Round": (["rationals and reals"], "The nearest integer to x."),
     "Truncate": (["rationals and reals"], "The integer part of x, rounded toward zero."),
-    "Numerator": (["rationals and reals"], "The numerator of a rational number."),
-    "Denominator": (["rationals and reals"], "The denominator of a rational number."),
+    "Numerator": (["rationals and reals", "polynomials", "function fields"], "The numerator of a rational number or a rational function."),
+    "Denominator": (["rationals and reals", "polynomials", "function fields"], "The denominator of a rational number or a rational function."),
     "Sqrt": (["rationals and reals"], "The square root of a real number."),
-    "Exp": (["rationals and reals"], "The exponential function."),
+    "Exp": (["rationals and reals", "power and Laurent series"], "The exponential of a real number or of a truncated series with positive valuation."),
     "Log": (["rationals and reals"], "The natural logarithm, or the logarithm to a given base."),
     "Pi": (["rationals and reals"], "The number pi, to the precision of a real field."),
     "Max": (["integers", "rationals and reals", "sequences and sets"], "The largest of its arguments."),
@@ -156,7 +166,9 @@ TABLE = {
     "Remove": (["sequences and sets"], "A sequence without its i-th element."),
     "Insert": (["sequences and sets"], "A sequence with an element inserted at position i."),
     "Reverse": (["sequences and sets"], "A sequence in reverse order."),
-    "Sort": (["sequences and sets"], "A sequence in increasing order, or by a comparison function."),
+    "Sort": (["sequences and sets"], "A sequence in increasing order, or in the order of a comparison function; the permutation too."),
+    "ParallelSort": (["sequences and sets"], "Sort a sequence and move the entries of a second one the same way, by reference."),
+    "Prune": (["sequences and sets"], "A sequence, list, tuple or string without its last element."),
     "Index": (["sequences and sets"], "The first position of an element in a sequence (0 if absent)."),
     "Position": (["sequences and sets"], "The same as Index."),
     "IsEmpty": (["sequences and sets"], "Whether a set or sequence is empty."),
@@ -167,7 +179,7 @@ TABLE = {
     "Set": (["sequences and sets"], "The set of the elements of a sequence or other collection."),
     "Eltseq": (["sequences and sets", "polynomials"], "The sequence of an object's coefficients or elements."),
     "Universe": (["sequences and sets"], "The structure containing the elements of a set or sequence."),
-    "Random": (["sequences and sets"], "A random element of a set, sequence or structure."),
+    "Random": (["sequences and sets"], "A random element of a set, sequence or structure; Random(n): an integer from 0 to n; Random(a, b): one from a to b."),
     # records
     "Names": (["records"], "The field names of a record format or a record."),
     "Format": (["records"], "The format of a record."),
@@ -175,15 +187,43 @@ TABLE = {
     "Polynomial": (["polynomials"], "A univariate polynomial from its coefficients, constant term first."),
     "PolynomialRing": (["polynomials"], "A polynomial ring in one variable or in n variables with lexicographic order."),
     "TotalDegree": (["polynomials"], "The largest total degree of a term in the multivariate polynomial f."),
-    "Terms": (["polynomials"], "The nonzero terms of f in descending lexicographic order."),
-    "Monomials": (["polynomials"], "The monomials of f in descending lexicographic order, each with coefficient one."),
+    "Terms": (["polynomials"], "The nonzero terms of f: in several variables in descending lexicographic order, in one variable from the constant one up."),
+    "Monomials": (["polynomials"], "The monomials of f in descending lexicographic order, each with coefficient one; in one variable all powers up to the degree."),
+    "LeadingMonomial": (["polynomials"], "The first monomial of a nonzero polynomial in several variables, with coefficient one."),
+    "Content": (["polynomials"], "The greatest common divisor of the coefficients over the integers; over a field 1, and 0 for the zero polynomial."),
+    "PrimitivePart": (["polynomials"], "The polynomial divided by its content; over a field the polynomial itself."),
+    "ContentAndPrimitivePart": (["polynomials"], "The content of a polynomial and the polynomial divided by it."),
+    "Contpp": (["polynomials"], "The same as ContentAndPrimitivePart."),
+    "HasRoot": (["polynomials"], "Whether f has a root in R (without R, in its coefficient ring), and one if so: 0 if it is a root, else over the integers and rationals the least."),
+    "IsMonic": (["polynomials"], "Whether the leading coefficient of a polynomial in one variable is 1."),
+    "Reductum": (["polynomials"], "The polynomial without its leading term."),
+    "TrailingTerm": (["polynomials"], "The last term of a polynomial that isn't 0, the one of least degree in one variable."),
+    "TrailingCoefficient": (["polynomials"], "The coefficient of the last term."),
+    "Exponents": (["polynomials"], "In one variable the exponents from the lowest one with a nonzero coefficient to the degree; the exponents of a term in several variables."),
+    "Support": (["polynomials"], "In one variable the exponents with a nonzero coefficient; for a term in several variables the numbers of the variables in it."),
+    "SquarefreePart": (["polynomials"], "The product of the different irreducible factors of f; f itself if it has no factor twice."),
+    "IsDivisibleBy": (["polynomials"], "Whether b divides a in their ring, and the quotient if so."),
+    "Interpolation": (["polynomials"], "The polynomial of degree less than #I with the value V[i] at I[i], over the rationals or a finite field."),
+    "ChebyshevT": (["polynomials"], "The Chebyshev polynomial of the first kind of degree n, with the value cos(n*t) at cos(t)."),
+    "ChebyshevFirst": (["polynomials"], "The same as ChebyshevT."),
+    "ChebyshevU": (["polynomials"], "The Chebyshev polynomial of the second kind of degree n - 1, with the value sin(n*t)/sin(t) at cos(t)."),
+    "ChebyshevSecond": (["polynomials"], "The same as ChebyshevU."),
+    "HermitePolynomial": (["polynomials"], "The Hermite polynomial of degree n, orthogonal for exp(-x^2), with leading coefficient 2^n."),
+    "LegendrePolynomial": (["polynomials"], "The Legendre polynomial of degree n, with the value 1 at 1."),
+    "BernoulliPolynomial": (["polynomials"], "The Bernoulli polynomial of degree n."),
+    "CyclotomicPolynomial": (["polynomials"], "The polynomial whose roots are the primitive n-th roots of unity."),
+    "SwinnertonDyerPolynomial": (["polynomials"], "The minimal polynomial of the sum of the square roots of the first n primes."),
+    "LaguerrePolynomial": (["polynomials"], "The Laguerre polynomial of degree n with parameter a, 0 if it is left out."),
+    "GegenbauerPolynomial": (["polynomials"], "The Gegenbauer (ultraspherical) polynomial of degree n with parameter a."),
+    "DicksonFirst": (["polynomials"], "The Dickson polynomial of the first kind of degree n, with the value u^n + (a/u)^n at u + a/u."),
+    "DicksonSecond": (["polynomials"], "The Dickson polynomial of the second kind of degree n, with parameter a."),
     "LeadingTerm": (["polynomials"], "The first term of a nonzero multivariate polynomial in lexicographic order, including its coefficient."),
     "GroebnerBasis": (["polynomials"], "The reduced lexicographic Gröbner basis of the polynomial ideal I."),
     "Degree": (["polynomials", "finite fields"], "The degree of a polynomial (total degree in several variables) or field. Degree(E, k) gives the degree over the subfield k."),
     "Coefficients": (["polynomials"], "The coefficients in ascending degree for one variable, or nonzero coefficients in descending lexicographic order for several variables."),
-    "Coefficient": (["polynomials"], "The coefficient of x^i in a polynomial."),
+    "Coefficient": (["polynomials", "power and Laurent series"], "The coefficient of x^i in a polynomial or series."),
     "LeadingCoefficient": (["polynomials"], "The coefficient of the highest power."),
-    "Evaluate": (["polynomials"], "A polynomial's value at a point."),
+    "Evaluate": (["polynomials", "function fields"], "The value of a polynomial or a rational function at a point; in several variables also Evaluate(f, v, x), with x put for the variable v."),
     "Derivative": (["polynomials"], "The derivative of a polynomial, or its partial derivative with respect to a generator."),
     "Integral": (["polynomials"], "The integral of a polynomial over the rationals, with constant term 0."),
     "Normalize": (["polynomials"], "A polynomial over the rationals divided by its leading coefficient (monic)."),
@@ -193,7 +233,7 @@ TABLE = {
     "Resultant": (["polynomials"], "The resultant of two polynomials."),
     "IsIrreducible": (["polynomials"], "Whether a polynomial is irreducible."),
     "Roots": (["polynomials"], "The roots of a polynomial with their multiplicities."),
-    # rational function fields (R0a)
+    # rational function fields
     "FunctionField": (["function fields"], "The univariate rational function field over a supported constant ring or field."),
     "RationalFunctionField": (["function fields"], "The univariate rational function field over a supported constant ring or field: the same as FunctionField."),
     "FieldOfFractions": (["function fields"], "The fraction field of a univariate polynomial ring over the integers, rationals or a prime field."),
@@ -264,9 +304,17 @@ TABLE = {
     "RamificationIndex": (["number fields"], "How many times a prime ideal divides the rational prime below it."),
     "Norm": (["number fields", "finite fields"], "The norm of an element of a number field, or of a finite field (optionally over a subfield)."),
     "Trace": (["number fields", "matrices"], "The trace of an element or of a square matrix, by the type of its argument."),
-    "MinimalPolynomial": (["number fields", "finite fields"], "The minimal polynomial of an algebraic number, or of a finite field element (optionally over a subfield)."),
+    "MinimalPolynomial": (["number fields", "finite fields", "matrices"], "The minimal polynomial of an algebraic number, of a finite field element (optionally over a subfield), or of a square matrix."),
     # matrices
-    "Matrix": (["matrices"], "A matrix from rows or from a size and entries."),
+    "Matrix": (["matrices"], "A matrix from rows, from a size and entries, or from a matrix, over another ring too."),
+    "SwapRows": (["matrices"], "A matrix with two rows exchanged."),
+    "SwapColumns": (["matrices"], "A matrix with two columns exchanged."),
+    "AddRow": (["matrices"], "A matrix with a multiple of one row added to another."),
+    "AddColumn": (["matrices"], "A matrix with a multiple of one column added to another."),
+    "MultiplyRow": (["matrices"], "A matrix with one row multiplied by a scalar."),
+    "MultiplyColumn": (["matrices"], "A matrix with one column multiplied by a scalar."),
+    "RemoveRow": (["matrices"], "A matrix without one of its rows."),
+    "RemoveColumn": (["matrices"], "A matrix without one of its columns."),
     "HermiteForm": (["matrices"], "The Hermite normal form of an integer matrix."),
     "EchelonForm": (["matrices"], "The echelon form of a matrix."),
     "Kernel": (["matrices"], "The kernel {v : v * A = 0} of a matrix, a subspace with its echelonized basis, and its inclusion map."),
@@ -286,6 +334,10 @@ TABLE = {
     "Codomain": (["maps"], "The codomain of a map."),
     "Image": (["maps"], "The set of images of a map given by its graph."),
     "Inverse": (["maps"], "The inverse of a map given by a rule; applying it needs an inverse rule."),
+    "Error": (["structures"], "An error object whose Object is x, for the error statement; try ... catch e gives one for the error it caught."),
+    "SetVerbose": (["structures"], "Sets the verbose flag to level n; vprint, vprintf and vtime with this flag, and a level up to n, then print. User1 to User5 are for programs."),
+    "GetVerbose": (["structures"], "The level that the verbose flag is set to; 0 to begin with."),
+    "IsVerbose": (["structures"], "Whether the verbose flag is set to level n or higher; without n, whether it is set to 1 or higher."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -296,6 +348,42 @@ TABLE = {
 # lists where the two differ.
 EXAMPLES = {
     "AbelianGroup": "> A := AbelianGroup([4, 6]); B, g := quo<A | A.1*2>; #B;\n12",
+    "PowerSeriesRing": """\
+> P<q> := PowerSeriesRing(Rationals()); P;
+Power series ring in q over Rational Field""",
+    "LaurentSeriesRing": """\
+> L<t> := LaurentSeriesRing(Rationals()); L;
+Laurent series field in t over Rational Field""",
+    "O": """\
+> P<q> := PowerSeriesRing(Rationals()); f := 1 + q + O(q^5); f; f^2; 1/f;
+1 + q + O(q^5)
+1 + 2*q + q^2 + O(q^5)
+1 - q + q^2 - q^3 + q^4 + O(q^5)""",
+    "Precision": """\
+> P<q> := PowerSeriesRing(Rationals());
+> f := 1 + q + O(q^5); f; f^2; 1/f; Precision(f);
+1 + q + O(q^5)
+1 + 2*q + q^2 + O(q^5)
+1 - q + q^2 - q^3 + q^4 + O(q^5)
+
+>> f := 1 + q + O(q^5); f; f^2; 1/f; Precision(f);
+                                              ^
+Runtime error in 'Precision': Bad argument types
+Argument types given: RngSerPowElt[FldRat]""",
+    "ComplexField": """\
+> C<i> := ComplexField(10); C; z := 1 + 2*i; z; z^2;
+Complex field of precision 10
+1.000000000 + 2.000000000*i
+-3.000000000 + 4.000000000*i""",
+    "Real": """\
+> C<i> := ComplexField(10); z := 1 + 2*i; Real(z), Imaginary(z);
+1.000000000 2.000000000""",
+    "Imaginary": """\
+> C<i> := ComplexField(10); z := 1 + 2*i; Real(z), Imaginary(z);
+1.000000000 2.000000000""",
+    "SetDefaultRealField": """\
+> SetDefaultRealField(RealField(20)); Pi(RealField());
+3.1415926535897932385""",
     "Vector": """\
 > Vector(Rationals(), [1, 2, 3]);
 (1 2 3)""",
@@ -795,7 +883,26 @@ FF""",
 [ 3, 2, 1 ]""",
     "Sort": """\
 > Sort([5, 1, 4]);
-[ 1, 4, 5 ]""",
+[ 1, 4, 5 ]
+> Sort(["pear", "fig", "apple"], func<a, b | #a - #b>);
+[ fig, pear, apple ]
+(1, 2)
+> S := [30, 10, 20];
+> Sort(~S, ~p);
+> S;
+[ 10, 20, 30 ]
+> p;
+(1, 2, 3)""",
+    "ParallelSort": """\
+> S := [3, 1, 2]; T := ["c", "a", "b"];
+> ParallelSort(~S, ~T);
+> S;
+[ 1, 2, 3 ]
+> T;
+[ a, b, c ]""",
+    "Prune": """\
+> Prune([1, 2, 3]);
+[ 1, 2 ]""",
     "Index": """\
 > Index([7, 8, 9], 8);
 2""",
@@ -881,6 +988,95 @@ y^5 + 1""",
     x*y^2,
     1
 ]""",
+    "LeadingMonomial": """\
+> P<x,y> := PolynomialRing(Rationals(), 2); LeadingMonomial(3*x*y^2 - 5*x);
+x*y^2""",
+    "Content": """\
+> P<x> := PolynomialRing(Integers()); Content(6*x^2 - 9*x + 3);
+3""",
+    "PrimitivePart": """\
+> P<x> := PolynomialRing(Integers()); PrimitivePart(-6*x^2 + 9*x - 3);
+-2*x^2 + 3*x - 1""",
+    "ContentAndPrimitivePart": """\
+> P<x> := PolynomialRing(Integers()); ContentAndPrimitivePart(6*x^2 - 9*x + 3);
+3 2*x^2 - 3*x + 1""",
+    "Contpp": """\
+> P<x> := PolynomialRing(Integers()); Contpp(10*x - 4);
+2 5*x - 2""",
+    "HasRoot": """\
+> P<x> := PolynomialRing(Rationals()); HasRoot(x^2 - 1/4); HasRoot(x^2 + 1);
+true -1/2
+false""",
+    "IsMonic": """\
+> P<x> := PolynomialRing(Integers()); IsMonic(x^2 - 3), IsMonic(2*x);
+true false""",
+    "Reductum": """\
+> P<x> := PolynomialRing(Integers()); Reductum(3*x^4 - x + 5);
+-x + 5""",
+    "TrailingTerm": """\
+> P<x> := PolynomialRing(Integers()); TrailingTerm(3*x^4 - 2*x);
+-2*x""",
+    "TrailingCoefficient": """\
+> P<x> := PolynomialRing(Integers()); TrailingCoefficient(3*x^4 - 2*x);
+-2""",
+    "Exponents": """\
+> P<x> := PolynomialRing(Integers()); Exponents(x^5 + 2*x^3);
+[ 3 .. 5 ]""",
+    "Support": """\
+> P<x> := PolynomialRing(Integers()); Support(x^5 + 2*x^3);
+[ 3, 5 ]""",
+    "SquarefreePart": """\
+> P<x> := PolynomialRing(Integers()); SquarefreePart((x - 1)^3*(2*x + 1)^2); SquarefreePart(4*x^2 - 4);
+2*x^2 - x - 1
+4*x^2 - 4""",
+    "IsDivisibleBy": """\
+> P<x> := PolynomialRing(Integers()); IsDivisibleBy(x^3 - 1, x - 1); IsDivisibleBy(x^2 + 1, x - 1);
+true x^2 + x + 1
+false""",
+    "Interpolation": """\
+> P<x> := PolynomialRing(Rationals()); Interpolation([Rationals() | 1, 2, 3], [Rationals() | 1, 4, 9]);
+x^2""",
+    "ChebyshevT": """\
+> P<x> := PolynomialRing(Integers()); ChebyshevT(5);
+16*x^5 - 20*x^3 + 5*x""",
+    "ChebyshevFirst": """\
+> P<x> := PolynomialRing(Integers()); ChebyshevFirst(3);
+4*x^3 - 3*x""",
+    "ChebyshevU": """\
+> P<x> := PolynomialRing(Integers()); ChebyshevU(5);
+16*x^4 - 12*x^2 + 1""",
+    "ChebyshevSecond": """\
+> P<x> := PolynomialRing(Integers()); ChebyshevSecond(3);
+4*x^2 - 1""",
+    "HermitePolynomial": """\
+> P<x> := PolynomialRing(Integers()); HermitePolynomial(4);
+16*x^4 - 48*x^2 + 12""",
+    "LegendrePolynomial": """\
+> P<x> := PolynomialRing(Rationals()); LegendrePolynomial(4);
+35/8*x^4 - 15/4*x^2 + 3/8""",
+    "BernoulliPolynomial": """\
+> P<x> := PolynomialRing(Rationals()); BernoulliPolynomial(4);
+x^4 - 2*x^3 + x^2 - 1/30""",
+    "CyclotomicPolynomial": """\
+> P<x> := PolynomialRing(Integers()); CyclotomicPolynomial(12);
+x^4 - x^2 + 1""",
+    "SwinnertonDyerPolynomial": """\
+> P<x> := PolynomialRing(Integers()); SwinnertonDyerPolynomial(3);
+x^8 - 40*x^6 + 352*x^4 - 960*x^2 + 576""",
+    "LaguerrePolynomial": """\
+> P<x> := PolynomialRing(Rationals()); LaguerrePolynomial(3); LaguerrePolynomial(2, 1/2);
+-1/6*x^3 + 3/2*x^2 - 3*x + 1
+1/2*x^2 - 5/2*x + 15/8""",
+    "GegenbauerPolynomial": """\
+> P<x> := PolynomialRing(Rationals()); GegenbauerPolynomial(3, 1/2); GegenbauerPolynomial(2, 3);
+5/2*x^3 - 3/2*x
+24*x^2 - 3""",
+    "DicksonFirst": """\
+> P<x> := PolynomialRing(Integers()); DicksonFirst(4, 3);
+x^4 - 12*x^2 + 18""",
+    "DicksonSecond": """\
+> P<x> := PolynomialRing(Integers()); DicksonSecond(4, 3);
+x^4 - 9*x^2 + 9""",
     "LeadingTerm": """\
 > P<x,y> := PolynomialRing(Rationals(), 2);
 > f := x^2*y + 3*x*y^2 - 1;
@@ -1137,6 +1333,12 @@ true""",
 5
 > ConjugacyClasses(G)[3];
 <2, 6, (1, 2)>""",
+    "NumberOfClasses": """\
+> NumberOfClasses(Sym(5));
+7""",
+    "Nclasses": """\
+> Nclasses(CyclicGroup(12));
+12""",
     "TraceOfFrobenius": """\
 > E := EllipticCurve([0, -1, 1, 0, 0]);
 > TraceOfFrobenius(E, 7);
@@ -1253,6 +1455,46 @@ Rational Field""",
 > K<w> := QuadraticField(7);
 > MinimalPolynomial(1 + w);
 $.1^2 - 2*$.1 - 6""",
+    "SwapRows": """\
+> A := Matrix(2, 2, [1, 2, 3, 4]);
+> SwapRows(A, 1, 2);
+[3 4]
+[1 2]""",
+    "SwapColumns": """\
+> A := Matrix(2, 2, [1, 2, 3, 4]);
+> SwapColumns(A, 1, 2);
+[2 1]
+[4 3]""",
+    "AddRow": """\
+> A := Matrix(2, 2, [1, 2, 3, 4]);
+> AddRow(A, 10, 1, 2);
+[ 1  2]
+[13 24]""",
+    "AddColumn": """\
+> A := Matrix(2, 2, [1, 2, 3, 4]);
+> AddColumn(A, 10, 1, 2);
+[ 1 12]
+[ 3 34]""",
+    "MultiplyRow": """\
+> A := Matrix(2, 2, [1, 2, 3, 4]);
+> MultiplyRow(A, 5, 2);
+[ 1  2]
+[15 20]""",
+    "MultiplyColumn": """\
+> A := Matrix(2, 2, [1, 2, 3, 4]);
+> MultiplyColumn(A, 5, 2);
+[ 1 10]
+[ 3 20]""",
+    "RemoveRow": """\
+> A := Matrix(3, 2, [1, 2, 3, 4, 5, 6]);
+> RemoveRow(A, 2);
+[1 2]
+[5 6]""",
+    "RemoveColumn": """\
+> A := Matrix(2, 3, [1, 2, 3, 4, 5, 6]);
+> RemoveColumn(A, 1);
+[2 3]
+[5 6]""",
     "Matrix": """\
 > A := Matrix(Integers(), 2, 3, [1, 2, 3, 4, 5, 6]);
 > A;
@@ -1347,6 +1589,21 @@ Rational Field""",
 > g := Inverse(f);
 > g(10);
 6""",
+    "Error": """\
+> e := Error("too small"); e`Object; try error e; catch f print "caught:", f`Object; end try;
+too small
+caught: too small""",
+    "SetVerbose": """\
+> SetVerbose("User1", 1); vprint User1: "working"; SetVerbose("User1", 0); vprint User1: "silent";
+working""",
+    "GetVerbose": """\
+> GetVerbose("User1"); SetVerbose("User1", 1); GetVerbose("User1");
+0
+1""",
+    "IsVerbose": """\
+> SetVerbose("LLL", 2); IsVerbose("LLL"); IsVerbose("LLL", 3);
+true
+false""",
 }
 
 
@@ -1383,9 +1640,15 @@ SIGNATURES = {
                       "> G := Sym(3);\n> p := G!(1, 2, 3);\n> [i^p : i in [1..3]];\n[ 2, 3, 1 ]"),
         "SetEnum": ("All permutations of the given set, which must be {1..n} with n positive.",
                     "> Sym({1,2,3});\nSymmetric group acting on a set of cardinality 3\nOrder = 6 = 2 * 3"),
+        "Cat, RngIntElt": ("Sym(GrpPerm, n): the same group as Sym(n); another category is refused.",
+                           "> #Sym(GrpPerm, 4);\n24"),
+        "Cat, SetEnum": ("Sym(GrpPerm, S): the same group as Sym(S); another category is refused.",
+                         "> #Sym(GrpPerm, {1,2,3});\n6"),
     },
     "Alt": {
         "RngIntElt": ("The alternating group on 1 .. n.", "> Order(Alt(5));\n60"),
+        "Cat, RngIntElt": ("Alt(GrpPerm, n): the same group as Alt(n); another category is refused.",
+                           "> #Alt(GrpPerm, 5);\n60"),
     },
     "CyclicGroup": {
         "RngIntElt": ("The cyclic group of order n, generated by (1, 2, ..., n).", "> #CyclicGroup(7);\n7"),
@@ -1421,6 +1684,10 @@ SIGNATURES = {
         "RngIntElt": ("The symmetric group on 1 .. n, also written Sym(n).", "> G := SymmetricGroup(4); #G;\n24"),
         "SetEnum": ("All permutations of the given set, which must be {1..n} with n positive.",
                     "> SymmetricGroup({1,2,3});\nSymmetric group acting on a set of cardinality 3\nOrder = 6 = 2 * 3"),
+        "Cat, RngIntElt": ("SymmetricGroup(GrpPerm, n): the same group as SymmetricGroup(n); another category is refused.",
+                           "> #SymmetricGroup(GrpPerm, 4);\n24"),
+        "Cat, SetEnum": ("SymmetricGroup(GrpPerm, S): the same group as SymmetricGroup(S); another category is refused.",
+                         "> #SymmetricGroup(GrpPerm, {1,2,3});\n6"),
     },
     "SylowSubgroup": {
         "GrpPerm, RngIntElt": ("A subgroup of order the largest power of the prime p dividing the group order.", "> G := SymmetricGroup(4); S := SylowSubgroup(G, 2); #S;\n8"),
@@ -1448,6 +1715,12 @@ SIGNATURES = {
         "GrpPerm": ("A symmetric group's conjugacy classes, one for each cycle type, by the order of their elements, then their length.",
                     "> #ConjugacyClasses(Sym(5));\n7"),
     },
+    "NumberOfClasses": {
+        "GrpPerm": ("The number of conjugacy classes of a symmetric or an abelian group.", "> NumberOfClasses(Sym(5));\n7"),
+    },
+    "Nclasses": {
+        "GrpPerm": ("The number of conjugacy classes, as NumberOfClasses.", "> Nclasses(CyclicGroup(12));\n12"),
+    },
     "Identity": {
         "GrpPerm": ("The identity permutation of a symmetric group.", "> Order(Identity(Sym(5)));\n1"),
     },
@@ -1462,6 +1735,8 @@ SIGNATURES = {
                          "> P<x> := PolynomialRing(Integers());\n> ChangeRing(P, GF(25));\nUnivariate Polynomial Ring over GF(5^2)\nMapping from: RngUPol: P to Univariate Polynomial Ring over GF(5^2)"),
         "RngUPolElt, Rng": ("The polynomial with each coefficient coerced into R; between finite fields into an overfield or a subfield.",
                             "> K<b> := GF(16); U<u> := PolynomialRing(K); F<a> := GF(4);\n> ChangeRing(u^2 + b^5*u + 1, F);\n$.1^2 + a*$.1 + 1"),
+        "Mtrx, Rng": ("The matrix with each entry coerced into R (the integers, the rationals or a finite field); of a vector, the vector.",
+                      "> A := Matrix(2, 2, [1, 2, 3, 9]);\n> ChangeRing(A, GF(7));\n[1 2]\n[3 2]"),
         "CrvEll, FldFin": ("An elliptic curve over the rationals reduced modulo the field's characteristic (# is its number of points); where the model is singular, a plane curve.",
                            "> E := EllipticCurve([0, -1, 1, -10, -10]);\n> #ChangeRing(E, GF(101));\n111"),
     },

@@ -1,0 +1,7 @@
+{
+ "lib/_matlab_rank.py :: _add :: np.maximum(x[1], y[1]))) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the larger of two exponents, np.maximum"
+ }
+}

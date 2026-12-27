@@ -914,6 +914,11 @@ for (const gone of [false, true]) {
   { const L = stand({ "/u13.txt": "A" }); let p = page(L, "/u13.txt"); await clean(p.d); await L.theirs("/u13.txt", "odd"); await until(() => p.d.text() === "odd"); p.d.edit("mine"); p.d.dispute();
     const kept = { text: p.d.text(), base: p.d.baseSha() }; p.d.dispose(); const { d } = open(L, "/u13.txt"); void d.restore(kept.text, kept.base); await asked(d, "changed");
     ok(L.now("/u13.txt") === "odd" && d.text() === "mine", "L15: asked about a version the view can't show, put back after a rename: asked again", { file: L.now("/u13.txt"), st: d.state() }); }
+  // (a version the view can't show, then one it can: a change on each side is joined again)
+  { const L = stand({ "/u18.txt": "A" }); const d = new LocationDoc(L, "/u18.txt", { text: (t) => { if (t === "odd") d.cantShow(); }, state: () => {}, merge: (_b, m, t) => `${m}+${t}` }); await clean(d);
+    await L.theirs("/u18.txt", "odd"); await until(() => d.unshown()); await L.theirs("/u18.txt", "B"); await until(() => d.text() === "B"); await clean(d);
+    L.quiet = true; await L.theirs("/u18.txt", "C"); L.quiet = false; d.edit("BB"); await d.save(); await clean(d);
+    ok(L.now("/u18.txt") === "BB+C", "L18: after a version the view couldn't show, changes on both sides are joined as before", { file: L.now("/u18.txt"), st: d.state() }); }
   // (gone, typed over, back)
   { const L = stand({ "/u14.txt": "A" }); const { d } = open(L, "/u14.txt"); await clean(d); await L.theirs("/u14.txt", null); await until(() => d.state().kind === "gone"); d.edit("AB");
     ok(d.state().kind === "conflict" && d.state().why === "missing" && d.unsaved(), "L16: typed over a file that went: asked (Save as new)", d.state());
@@ -1179,6 +1184,35 @@ for (const theirs of [false, true]) {
   await d2.restore("kept", "old");
   ok(d2.state().kind === "conflict" && d2.text() === "kept" && d2.unsaved(), "text kept over a reload of the page, the file too large since: asked, never can't be reached", d2.state());
   d2.dispose();
+}
+
+// a place out of reach that gives its saved copy instead: the person's unsaved text is never weighed against that, maybe
+// an older one; with nothing unsaved the copy is shown, and the place itself once it's back
+{
+  let copied = null;
+  const L = stand({ "/s.txt": "from the place" }, { copied: () => copied, status: () => (copied ? "offline" : "online") });
+  const { d, shown } = open(L, "/s.txt");
+  await until(() => d.state().kind === "clean");
+  copied = { time: 1 }; L.canWrite = false;
+  d.edit("from the place, and mine");
+  await L.theirs("/s.txt", "an older text, saved");
+  await sleep(50);
+  ok(d.text() === "from the place, and mine" && d.unsaved() && d.state().kind !== "conflict" && !shown.includes("an older text, saved"), "unsaved text while a saved copy stands in: not asked about, not replaced", { st: d.state(), text: d.text() });
+  copied = null; L.canWrite = true;
+  await L.theirs("/s.txt", "from the place");
+  await until(() => d.state().kind === "conflict" || !d.unsaved());
+  ok(d.state().kind === "conflict" || L.now("/s.txt") === "from the place, and mine", "the place back: written, or asked about if it changed", { st: d.state(), file: L.now("/s.txt") });
+  d.dispose();
+  // (text put back after a reload of the page, the place still out of reach)
+  const L2 = stand({ "/s.txt": "an older text, saved" }, { copied: () => copied, status: () => (copied ? "offline" : "online") });
+  copied = { time: 1 }; L2.canWrite = false;
+  const o = open(L2, "/s.txt");
+  await o.d.restore("typed before the reload", "x");
+  await sleep(50);
+  ok(o.d.text() === "typed before the reload" && o.d.unsaved() && o.d.state().kind !== "conflict", "unsaved text put back after a reload: kept, the copy not asked about", o.d.state());
+  copied = null; L2.canWrite = true; L2.poke();
+  ok(await until(() => o.d.state().kind === "conflict") && o.d.text() === "typed before the reload", "…and weighed against the place's own file once it's back", o.d.state());
+  o.d.dispose();
 }
 
 console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} passed`);

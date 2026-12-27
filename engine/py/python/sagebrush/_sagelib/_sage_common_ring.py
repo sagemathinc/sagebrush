@@ -77,7 +77,13 @@ def _poly(R):
     return _c._is_poly_ring(R) or type(R).__name__ == "_TowerRing"
 
 
-def describe(R):
+def layered(R):
+    """Whether R is a ring of polynomials, over a ring of series too: K[[z]][y], which has no common ring here
+    beside fractions, but can contain other rings."""
+    return _poly(R) or type(R).__name__ == "_SeriesPolynomialRing"
+
+
+def describe(R, poly=_poly, numbers=True):
     """(ring of numbers, layers from inside to outside) of the ring R, a layer (kind, names); a series
     variable whose name its own coefficients have already is a variable of its own, x' for x.
 
@@ -97,12 +103,12 @@ def describe(R):
                 raise _unsupported(R)
             out.append((L if R._laurent else S, (str(R._name),)))
             R = R._base
-        elif _poly(R):
+        elif poly(R):
             out.append((P, tuple(str(n) for n in _s._names(R))))
             R = R.base_ring()
         else:
             break
-    if _c._kind(R) is None and not is_quotient(R):
+    if numbers and _c._kind(R) is None and not is_quotient(R) and not (numbers == "symbols" and R is _s._sa().SR):
         raise _unsupported(R)
     layers, seen = [], set()
     for kind, names in reversed(out):
@@ -111,6 +117,184 @@ def describe(R):
         seen.update(names)
         layers.append((kind, names))
     return R, tuple(layers)
+
+
+def _describe(R):
+    """describe(R), the symbolic ring a ring of numbers too: for polynomials and fractions over SR beside series over
+    such (over_symbols)."""
+    return describe(R, _poly, "symbols")
+
+
+def over_symbols(R, Q):
+    """Whether R is a ring of series and Q one of polynomials or fractions, both with SR below: they meet by the names of
+    their variables, SR being the ring of numbers.  Nothing in Q is the series variable because of its place.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: y = SR['y'].gen(); v = PowerSeriesRing(Frac(SR['y']), 't').gen(); u = PowerSeriesRing(SR['x'], 't').gen()
+        sage: v + y, v*y, v/y, y/(1 + y) + v, v == y, u == y, u - SR['t'].gen()
+        (y + t, y*t, 1/y*t, y/(y + 1) + t, False, False, 0)
+        sage: try: u + y
+        ....: except TypeError: print("TypeError")
+        TypeError
+        sage: v.parent()(y), u.parent()(y)
+        (y, t)
+    """
+    SR = _s._sa().SR
+    return isinstance(R, _s.SeriesRing_) and _poly(Q.ring() if _c._is_fraction_field(Q) else Q) and _c._bottom(R) is SR and _c._bottom(Q) is SR
+
+
+def known(R):
+    """Whether describe() knows the ring R, its numbers and its layers.  Where it doesn't, as for SR or K[[z]][y],
+    the rules by the names of the variables have nothing to say, and the other rules go on.
+
+    EXAMPLES::
+
+        sage: from _sage_common_ring import known  # sagebrush only
+        sage: known(QQ['x']['y']), known(SR), known(QQ[['z']]['y'])  # sagebrush only
+        (True, False, False)
+        sage: x = PowerSeriesRing(SR, 'x').gen(); x + QQ['y']['x'].gen(), x == QQ['y']['x'].gen()
+        (x + x, False)
+    """
+    try:
+        describe(R)
+        return True
+    except NotImplementedError:
+        return False
+
+
+def outer_variable(R, Q):
+    """Whether the outer variable of Q is the series variable of R, though the coefficients of R have a variable
+    of that name: Q is a ring of polynomials A[x], or its fractions, R one of series in x, and the coefficients of R
+    have the variables of A and x in another order than A[x] has, so that A[x] doesn't lie in them.  Then x is the
+    series variable, and the coefficients in A go into those of R by the names of their variables.
+
+    rewritten from public sources: Sage's reference manual (Coercion), printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: from _sage_common_ring import outer_variable  # sagebrush only
+        sage: S = Frac(QQ['x']['y'])[['x']]; outer_variable(S, QQ['y']['x']), outer_variable(S, QQ['x']['y'])  # sagebrush only
+        (True, False)
+        sage: U = QQ['y']['x']; x = S.gen(); x + U.gen(), x + U(QQ['y'].gen()), x == U.gen()
+        (2*x, y + x, True)
+    """
+    if not isinstance(R, _s.SeriesRing_):
+        return False
+    known = _s._facts(R, Q)
+    if "outer" not in known:
+        known["outer"] = _outer_variable(R, Q)
+    return known["outer"]
+
+
+def _outer_variable(R, Q):
+    P0 = Q.ring() if _c._is_fraction_field(Q) else Q
+    if not _poly(P0) or [str(n) for n in _s._names(P0)] != [str(R._name)]:
+        return False
+    if _twice(P0):
+        # (y over k(y): the outer y is the series variable, unless the coefficients contain the whole ring)
+        return not lies_in(Q, R._base)
+    if not _poly(P0.base_ring()) and not (over_symbols(R, Q) and _c._is_fraction_field(P0.base_ring()) and lies_in(P0.base_ring(), R._base)):
+        return False
+    if not known(R._base) and not over_symbols(R, Q):
+        # (SR has no levels that an element of A[x] could lie in; K[[y]][z] has, but no common ring here)
+        return _by_terms(R, P0) and not lies_in(Q, R._base)
+    return _keeps_order(_describe(P0)[1], _describe(R._base)[1]) is False
+
+
+def _twice(Q):
+    """Whether two variables of Q have one name, as in k(y)[y]: no names tell which is which."""
+    try:
+        names = _names_of(_describe(Q)[1])
+    except NotImplementedError:
+        return False
+    return len(set(names)) < len(names)
+
+
+def _keeps_order(q, c):
+    """Whether the layers c have the variables of the layers q in the same order, those of one layer of both in any:
+    k[z,y][x] lies in k[y,z][x], k[y][x] not in k[x,y].  None when a variable is missing."""
+    at = {n: (i, j) for i, (_, names) in enumerate(c) for j, n in enumerate(names)}
+    before = []
+    for _, names in q:
+        if not set(names) <= set(at):
+            return None
+        for j, n in enumerate(names):
+            if any(at[p] > at[n] for p in before) or any(at[p] > at[n] and at[p][0] != at[n][0] for p in names[:j]):
+                return False
+        before += names
+    return True
+
+
+def lies_in(Q, C):
+    """Whether the ring of polynomials Q, or its fractions, lies in the coefficient ring C as it stands: C has the
+    variables of Q in the same order, fractions where Q has them, and the numbers; polynomials lie in series too.  Another polynomial converts to a
+    series over C by its coefficients.
+
+    EXAMPLES::
+
+        sage: from _sage_common_ring import lies_in  # sagebrush only
+        sage: F = Frac(QQ['x']['y']); lies_in(QQ['x']['y'], F), lies_in(QQ['y']['x'], F), F[['t']](QQ['y']['x'](QQ['y'].gen()))  # sagebrush only
+        (True, False, y)
+    """
+    if Q is C or _s._same_ring(Q, C):
+        return True
+    if _poly(Q) and _c._is_fraction_field(Q.base_ring()) and _s._series_base(C) and _s._names(Q) == (C._name,):
+        # (F(x)[y] in F(x)[[y]])
+        return lies_in(Q.base_ring(), C._base) or _s._ring_coerces(Q.base_ring(), C._base)
+    try:
+        (A, q), (B, c) = _describe(Q), describe(C, layered, "symbols")
+    except NotImplementedError:
+        return False
+    if _twice(Q):
+        # (it lies only in what is built on it)
+        while _c._is_fraction_field(C) or layered(C):
+            C = C.ring() if _c._is_fraction_field(C) else C.base_ring()
+            if _s._same_ring(Q, C):
+                return True
+        return False
+    if any(k in (S, L) for k, _ in c):
+        # (level by level too where one of C is a ring of series: k[z][y] in k[[z]][[y]])
+        kind = {n: (P, S, L).index(k) for k, names in c if k != F for n in names}
+        if not _keeps_order(q, c) or any(k == F or (P, S, L).index(k) > kind[n] for k, names in q for n in names or (None,)):
+            return False
+    elif not _lies_in(q, c) or A is _s._sa().SR and (i := _closed(q[:len(q) - 1 - (q[-1:] == ((F, ()),))])) and q[:i] != c[:i]:
+        return False  # (SR(x)[y] is no part of the fractions of SR['x,y'] in Sage)
+    sa = _s._sa()
+    return A is B or _closed(c) and A is sa.QQ and B is sa.ZZ or _c.coerces(A, B)
+
+
+def _lies_in(q, c):
+    """lies_in for two lists of layers, their numbers aside; q has no series."""
+    if any(k in (S, L) for k, _ in q) or not _keeps_order(q, c):
+        return False
+    return not _closed(q) or bool(_closed(c)) and set(_names_of(q[:_closed(q)])) <= set(_names_of(c[:_closed(c)]))
+
+
+def described(R1, R2):
+    """describe() of two rings that meet; an outer variable that is the series variable of the other ring
+    (outer_variable) has the name that it has there."""
+    known = _s._facts(R1, R2)
+    if "described" not in known:
+        out = [*map(_describe if over_symbols(R1, R2) or over_symbols(R2, R1) else describe, (R1, R2))]
+        for i, (R, Q) in enumerate(((R2, R1), (R1, R2))):
+            if outer_variable(R, Q):
+                base, layers = out[i]
+                top = tuple(l for l in layers if l[0] == F and l is layers[-1])
+                if top and not R._laurent and not _twice(Q):
+                    raise NoCommonRing("the fractions in %s are Laurent series there" % R._name)
+                out[i] = base, layers[:len(layers) - len(top) - 1] + ((P, (str(R._name) + "'",)),) + top
+            elif over_symbols(R, Q) and R._laurent and R._name in _all_names(Q) and R._name not in _all_names(R._base) and _all_names(Q)[-1] != R._name:
+                # (a Laurent series takes a polynomial whose outermost variable is one of its coefficients' for a
+                # coefficient, its other variables too: x of SR['x,y'] beside a series in x over SR['y'])
+                if _all_names(Q)[-1] not in _all_names(R._base):
+                    raise NoCommonRing("the outermost variable is none of the Laurent series'")
+                base, layers = out[1 - i]
+                out[1 - i] = base, layers[:-1] + ((L, (R._name + "'",)),)
+        known["described"] = tuple(out)
+    return known["described"]
 
 
 def _names_of(layers):
@@ -282,7 +466,15 @@ def merge(a, b, R1, R2):
     if B is sa.QQ and _closed(r) and not set(ns) & set(_names_of(r[:_closed(r)])):
         B = sa.ZZ
     base = _numbers(A, B, R1, R2)
-    order = _order(r, s, nr, ns)
+    try:
+        always = base is sa.SR and not any(over_symbols(R, Q) and _flat(Q) and set(m) <= set(n) for R, Q, n, m in ((R1, R2, nr, ns), (R2, R1, ns, nr)))
+        order = _order(r, s, nr, ns, always)
+    except NoCommonRing:
+        # (one of them lies in the other as it stands, k[x,y][z] in the fractions of k[x,y,z])
+        for (K, q), (T, c) in ((b, a), (a, b)):
+            if base is T and _lies_in(q, c):
+                return T, c
+        raise
     kind, marks, numbers = _kinds(r, s, order)
     if numbers and base is sa.ZZ:
         base = sa.QQ
@@ -291,9 +483,15 @@ def merge(a, b, R1, R2):
     return _spelling(base, order, kind, marks, a, b)
 
 
-def _order(r, s, nr, ns):
+def _flat(Q):
+    """Whether Q is a ring of polynomials in several variables at once."""
+    return _poly(Q) and len(_s._names(Q)) > 1
+
+
+def _order(r, s, nr, ns, always=False):
     """The one list of the variables that keeps the order of both rings.  A layer of several variables
-    orders them only if the other ring lacks one of them: K[x,y] and K[y][x] have the same elements."""
+    orders them only if the other ring lacks one of them, or always (over SR): K[x,y] and K[y][x] have the same
+    elements."""
     after = {n: set() for n in nr + ns}
     shared = {frozenset(names) for _, names in r if len(names) > 1} & {frozenset(names) for _, names in s}
     for mine, others, left in ((r, set(ns), True), (s, set(nr), False)):
@@ -301,7 +499,7 @@ def _order(r, s, nr, ns):
         for i, names in enumerate(named):
             for n in names:
                 after[n].update(named[i - 1] if i else ())
-            if len(names) > 1 and (not set(names) <= others or left and frozenset(names) in shared):
+            if len(names) > 1 and (always or not set(names) <= others or left and frozenset(names) in shared):
                 for p, q in zip(names, names[1:]):
                     after[q].add(p)
     order = []
@@ -438,15 +636,18 @@ class Levels:
     name, and the maps by name into them."""
 
     def __init__(self, d, dp, rings=(), v=None):
-        # (v: the variable that goes to its class in the quotient ring of numbers)
+        # (v: the variable that goes to its class in the quotient ring of numbers; outer: the rings
+        # whose outer variable is the series variable, outer_variable)
+        self.outer = [Q for R in rings for Q in rings if outer_variable(R, Q)]
         self.base, self.layers = d
         self.v = v
         self.dp = dp
+        self.poles = False  # (whether 1/x of A[x] has an image over SR and any coefficients: _pole)
         R = self.base
         self.rings = [R]
         known, self.inner_dp = {}, {}
         for Q in rings:
-            q = describe(Q)
+            q = _describe(Q)
             B = Q
             while B is not q[0]:
                 if isinstance(B, _s.SeriesRing_):
@@ -551,6 +752,9 @@ class Levels:
         ring of numbers, a fraction as the quotient of the images."""
         if R is self.rings[j] or R == self.rings[j]:
             return x
+        if type(x).__name__ == "FractionFieldElement" and not _c._is_fraction_field(R):
+            # (the coefficients of a numerator over k[y] can be written as fractions)
+            R = x.parent()
         if _c._is_fraction_field(R):
             n, d = x.numerator(), x.denominator()
             if d == 1:
@@ -559,7 +763,8 @@ class Levels:
             d1 = self.value(d, R.ring(), f)
             if not d1:
                 raise NoImage("the denominator %s is zero in %r" % (d, self.rings[f]))
-            return self.up(self.value(n, R.ring(), f) / d1, f, j)
+            q = self.value(n, R.ring(), f) / d1
+            return self.up(self._pole(q, x, R, f) if isinstance(q, _s.Series) else q, f, j)
         if isinstance(R, _s.SeriesRing_):
             i = self.level(_all_names(R), False)
             return self.up(_s.Series(self.rings[i], x._v, [self.value(c, R._base, i - 1) for c in x._c], x._prec), i, j)
@@ -595,10 +800,14 @@ class Levels:
         coefficient."""
         if R is self.ring:
             return x
+        if R in self.outer:
+            return self._by_powers(x, R)
         top = len(self.layers) - 1
         t = self.name
         A = self.rings[top]
         M = self.ring
+        if isinstance(R, _s.SeriesRing_) and self.base is _s._sa().SR and t == R._name + "'":
+            t = R._name  # (described: the x of the other ring is a coefficient)
         if type(x) is int or t not in _all_names(R):
             return self.value(x, R, top)
         if isinstance(R, _s.SeriesRing_):
@@ -607,7 +816,7 @@ class Levels:
             n, d = self.image(x.numerator(), R.ring()), self.image(x.denominator(), R.ring())
             if _s._is_zero(d):
                 raise NoImage("the denominator %s is zero in %r" % (x.denominator(), M))
-            return n * inverse(d, self.dp)
+            return self._pole(n * inverse(d, self.dp), x, R)
         # a polynomial: collected by the powers of t, so that a constant coefficient keeps no trace of t
         names = [str(n) for n in _s._names(R)]
         K = R.base_ring()
@@ -632,6 +841,24 @@ class Levels:
         return _s.Series(M, 0, [rest.get(k, zero) for k in range(n)], None)
 
 
+    def _pole(self, r, x, R, level=None):
+        """r, the image of the fraction x of R: over SR one with a pole, 1/x of A[x], only where A are the coefficients."""
+        if self.base is _s._sa().SR and not self.poles and r._v < 0 and any(r._c):
+            k, i = _describe(R.ring().base_ring()), len(self.layers) if level is None else level
+            if self.layers[:i - 1] not in (k[1], closed(k)[1]):
+                raise NoCommonRing("%s has no image in %r" % (x, self.ring))
+        return r
+
+    def _by_powers(self, x, R):
+        """The element x of a ring whose outer variable is the series variable (outer_variable)."""
+        if _c._is_fraction_field(R):
+            n, d = self._by_powers(x.numerator(), R.ring()), self._by_powers(x.denominator(), R.ring())
+            if _s._is_zero(d):
+                raise NoImage("the denominator %s is zero in %r" % (x.denominator(), self.ring))
+            return self._pole(n * inverse(d, self.dp), x, R)
+        K, top = R.base_ring(), len(self.layers) - 1
+        return _s.Series(self.ring, 0, [self.value(c, K, top) for c in x.list()], None)
+
     def whole(self, x):
         """Whether the image x is a series of this ring, no coefficient (which may be a series too)."""
         return isinstance(x, _s.Series) and (x._R is self.ring or x._R != self.rings[-2])
@@ -642,7 +869,7 @@ class Levels:
 
 
 def _all_names(R):
-    return _names_of(describe(R)[1])
+    return _names_of(_describe(R)[1])
 
 
 def _terms(x, n):
@@ -693,12 +920,24 @@ def _acts(Q, R):
 def _described(R1, R2, op):
     """The descriptions of the rings of two operands; for an action of residues (_acts) the series ring over ZZ,
     whose fractions have the same images."""
-    a, b = describe(R1), describe(R2)
+    a, b = described(R1, R2)
     if op in ("*", "/") and isinstance(R1, _s.SeriesRing_) and not _s._series_base(R2) and _acts(R2, R1) and not (op == "/" and b[1]):
         a = _s._sa().ZZ, a[1]
     elif op == "*" and isinstance(R2, _s.SeriesRing_) and not _s._series_base(R1) and _acts(R1, R2):
         b = _s._sa().ZZ, b[1]
     return a, b
+
+
+def _keep_laurent(r, q, d):
+    """NoCommonRing where the ring d of series over SR has other coefficients than r, a ring of Laurent series, had and
+    polynomials q in its variable bring them: Laurent series keep their coefficients, or take those with the same
+    outermost variable."""
+    outer = lambda layers, n: ([None] + [m for m in _names_of(layers) if m != n])[-1]
+    for i, (k, names) in enumerate(r):
+        at = next((j for j, l in enumerate(d) if l == (k, names)), None)
+        below = [j for j, (_, ns) in enumerate(q) if names[-1:] == ns[-1:]]
+        if k == L and at is not None and below and d[:at] != r[:i] and outer(d[:at], names[0]) == outer(q[:below[0]], names[0]) != outer(r[:i], names[0]):
+            raise NoCommonRing("the coefficients of the Laurent series don't hold those of the polynomial")
 
 
 def _common(R1, R2, op=None):
@@ -707,8 +946,26 @@ def _common(R1, R2, op=None):
     if by_numbers(R1, R2) == "apart":
         raise NoCommonRing("their numbers have none that both rings go into")
     a, b = with_quotient(R1, R2)[:2] if by_numbers(R1, R2) == "quotient" else _described(R1, R2, op)
-    d = merge(a, b, R1, R2)
+    if a != b and any(len(set(_names_of(q))) < len(_names_of(q)) for _, q in (a, b)):
+        # (k[y][y]: no names tell the two variables y apart, so only a ring built on it holds it)
+        x, y = sorted((a, b), key=lambda q: len(q[1]))
+        if by_numbers(R1, R2) == "quotient":
+            raise NotImplementedError("%r and %r have two variables of one name; this is not available in sagebrush yet" % (R1, R2))
+        if x[0] is y[0] and y[1][:len(x[1])] == x[1]:
+            d = y
+        elif any(type(R).__name__ == "_TowerRing" and _twice(R) and set(_names_of(x[1])) & set(_s._names(R)) for R in (R1, R2)) and (_closed(x[1]) or _closed(y[1])):
+            raise NoCommonRing("two variables of one ring have the same name")
+        else:
+            try:
+                d = merge(a, b, R1, R2)
+            except KeyError:
+                raise NoCommonRing("two variables of one ring have the same name") from None
+    else:
+        d = merge(a, b, R1, R2)
     names = _names_of(d[1])
+    for R, Q, r, q in ((R1, R2, a[1], b[1]), (R2, R1, b[1], a[1])):
+        if over_symbols(R, Q):
+            _keep_laurent(r, q, d[1])
     kinds = {n: k for k, ns in d[1] for n in ns}
     first = next((i for i, (k, _) in enumerate(d[1]) if k in (S, L)), 0)
     if any(k not in (S, L) for k, _ in d[1][first + 1:]) and any(kinds[n] != P for n in names[:-1]):
@@ -731,6 +988,67 @@ def _nested(R):
     return False
 
 
+def _under(R):
+    """The rings of coefficients of the ring R of series, from the outside in."""
+    while isinstance(R, _s.SeriesRing_) or layered(R) or _c._is_fraction_field(R):
+        R = R.ring() if _c._is_fraction_field(R) else R.base_ring()
+        yield R
+
+
+def _by_terms(R, Q):
+    """Whether the ring R of series meets the ring Q of polynomials in two levels in no ring that is known here,
+    the coefficients of R being polynomials over series, K[[y]][z], or numbers such as intervals: _equal_terms."""
+    SR = _s._sa().SR
+    return type(Q).__name__ == "_TowerRing" and _c._bottom(Q) is not SR and not known(R._base) and not _s._symbolic_base(R._base)
+
+
+def beside_symbols(R, o):
+    """Whether o is a polynomial or a fraction of such, over numbers of characteristic 0, beside series whose
+    coefficients are polynomials, fractions or series over SR: a constant there, value_beside_symbols.  (Over SR
+    itself every element is one symbol, by SR's own rule.)"""
+    if type(R._base).__name__ == "_SymbolicRing" or not _s._symbolic_base(R._base) or isinstance(o, (int, _s.Series)) or not hasattr(o, "parent"):
+        return False
+    return _of_symbols(_parent(o))
+
+
+def _of_symbols(Q):
+    """Whether Q is a ring of polynomials or fractions whose variables are symbols beside SR."""
+    if Q is None or not _poly(Q.ring() if _c._is_fraction_field(Q) else Q):
+        return False
+    return _c._kind(_c._bottom(Q)) not in (None, "finite", "padic")
+
+
+def constant_of_symbols(B, e):
+    """The symbolic expression e as a constant of the ring B of polynomials, fractions or series over SR."""
+    chain = [B]
+    while type(chain[-1]).__name__ != "_SymbolicRing":
+        T = chain[-1]
+        chain.append(T.ring() if _c._is_fraction_field(T) else T.base_ring())
+    for T in reversed(chain[:-1]):
+        n = len(_s._names(T)) if hasattr(T, "variable_names") else 1
+        e = T(e) if _c._is_fraction_field(T) else _s.Series(T, 0, [e], None) if isinstance(T, _s.SeriesRing_) else T({(0,) * n: e}) if n > 1 else T([e])
+    return e
+
+
+def value_beside_symbols(R, o):
+    """The polynomial or fraction o (beside_symbols) as a constant of the ring R of series: all of it is one symbolic
+    expression, a variable called as one of R or of its coefficients too.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: S = PowerSeriesRing(SR['y'], 'x'); t = S.gen(); a, b = QQ['x,y'].gens()
+        sage: t + QQ['y'].gen(), t - QQ['z']['x'].gen(), t == QQ['x'].gen()
+        (y + x, -x + x, False)
+        sage: S(a + b)[0], S(a + b)[1], (t + (a + b))[1], ((a + b) + t)[1], S(1/(1 - a*b), prec=3)[1]
+        (x + y, 0, 1, 1, 0)
+        sage: S(b)[0].degree(), S(SR['y'].gen())[0].degree(), S(a + b) == S(QQ['y']['x'].gen() + b)
+        (0, 1, True)
+    """
+    return _s.Series(R, 0, [constant_of_symbols(R._base, _c.symbols(o))], None)
+
+
 def _has_numbers(R, Q):
     """Whether Q is ZZ, or QQ and R, which has a fraction field, contains it."""
     return Q is _s._sa().ZZ or Q is _s._sa().QQ and involved(R) and not R.characteristic()
@@ -746,9 +1064,15 @@ def ours(f, o, op):
     if Q is not None and not (op == "==" and type(o).__name__ == "RealIntervalElement"):
         if by_numbers(R, Q):
             return Q
-    if Q is None or Q is _s._sa().SR or _c._bottom(R) is _s._sa().SR or _c.beside_quotient(R, Q) or op == "==" and type(o).__name__ == "RealIntervalElement":
+    if Q is not None and over_symbols(R, Q):
+        return Q
+    if Q is None or _s._sa().SR in (_c._bottom(Q), _c._bottom(R)) or _c.beside_quotient(R, Q) or op == "==" and type(o).__name__ == "RealIntervalElement":
         return None  # (symbolic expressions, intervals and quotients of polynomial rings have rules of their own)
+    if _by_terms(R, Q):
+        return Q if op == "==" else None  # (_equal_terms; the rest by the older rules)
     if not (involved(R) or involved(Q)):
+        if outer_variable(R, Q) or _s._series_base(R._base) and outer_variable(R._base, Q):
+            return Q
         if type(R._base).__name__ != "_TowerRing" or _s._series_base(Q):
             return None
         return Q if op == "/" and R._name not in _all_names(Q) or op == "*" and _acts(Q, R) else None
@@ -781,18 +1105,53 @@ def common_parent(R1, R2):
     return _levels(d, dp, R1, R2).ring
 
 
-def convert(x, R, M):
+def convert(x, R, M, poles=False):
     """The element x of R in the ring of series M that contains R, by the names of the variables."""
-    ring = Levels(describe(M), M._dp, (M, R))
+    ring = Levels(_describe(M), M._dp, (M, R))
+    ring.poles = poles
     r = ring.image(x, R)
     return r if ring.whole(r) else _s.Series(M, 0, [r], None)
+
+
+def variables(M):
+    """The variables of the coefficients of the ring of series M, by name, as elements of the coefficient ring."""
+    L = Levels(_describe(M), M._dp, (M,))
+    return L.gens[len(L.layers) - 1]
 
 
 def by_names(A, M):
     """The map of the coefficient ring A into the coefficients of the ring of series M, by the names of the
     variables."""
-    L = Levels(describe(M), M._dp, (M,))
+    L = Levels(_describe(M), M._dp, (M,))
     return lambda c: L.value(c, A, len(L.layers) - 1)
+
+
+def _equal_among_polynomials(f, R, o, Q):
+    """f == o for a series f in x and o in SR['x,y'], or f over SR, SR((y)) or SR[[z]] and o in SR(x)[y], which meet in
+    polynomials in y over the series, a ring that is not available here: only an o without y can be equal to f.  None
+    for other rings."""
+    if not over_symbols(R, Q) or not _poly(Q):
+        return None
+    if _flat(Q) and str(_s._names(Q)[0]) == R._name and not R._laurent and not set(map(str, _s._names(Q))) & _c._bound(R._base):
+        return all(not any(e[1:]) for e in o.dict()) and f == R(o)
+    B, K = R._base, Q.base_ring()
+    if not _c._is_fraction_field(K) or _s._names(K.ring()) != (R._name,) or _s._names(Q) == (R._name,):
+        return None
+    if type(B).__name__ == "_SymbolicRing" or _s._series_base(B) and not R._laurent and (B._laurent or not {R._name, _s._names(Q)[0]} & _c._bound(B)):
+        return len(o.list()) < 2 and f == (o.list() or [0])[0]
+    return None
+
+
+def _doubled(R, Q, d, op, left):
+    """Whether a op b for power series in x over SR['x,y'] and an element of Q leads into the fractions of these
+    polynomials, where Sage takes the series variable for the coefficient x: refused here.  The fractions of that very
+    ring keep the rule by the names, but for a quotient by the series."""
+    (k, names), q = _describe(R)[1][0], _describe(Q)[1]
+    if k != P or len(names) < 2 or R._name not in names or not _s._poly_base(R._base):
+        return False
+    if q[0] == (k, names):
+        return op == "/" and not left and len(q) > 1
+    return op == "/" and not left and not _closed(d[1]) or (merge(d, closed((d[0], q)), R, Q) if op == "/" and left else d)[1][:2] == ((k, names), (F, ()))
 
 
 def _with_coefficients(op, a, b, R1, R2):
@@ -800,9 +1159,10 @@ def _with_coefficients(op, a, b, R1, R2):
     variables, in its coefficients: the rule for the ring of coefficients and the other ring, then the
     operation of the series with a coefficient.  None for other operands."""
     for f, o, R, Q, f_left in ((a, b, R1, R2, True), (b, a, R2, R1, False)):
-        if not (isinstance(R, _s.SeriesRing_) and _s._series_base(R._base)) or _nested(R._base):
+        if not (isinstance(R, _s.SeriesRing_) and _s._series_base(R._base)) or _nested(R._base) or outer_variable(R, Q):
             continue
         if set(_all_names(Q)) <= set(_all_names(R._base)):
+            poles = op == "/"
             if op == "/" and f_left and not isinstance(o, _s.Series) and not _s._is_zero(o):
                 # (the fraction 1/b, exact, before it becomes a series)
                 o, op = 1 / o, "*"
@@ -811,37 +1171,82 @@ def _with_coefficients(op, a, b, R1, R2):
             if not _s._series_base(T):
                 return None
             f = f._over(T)
-            c = convert(o, Q, T)
+            c = convert(o, Q, T, poles)
             if op == "*":
-                return f * c
+                return times(f, c) if _c._bottom(T) is _s._sa().SR else f * c
             # (on the left c is taken into the ring of f: c + f would be the same question again)
-            x, y = (f, c) if f_left else (_s.Series(f._R, 0, [c], None), f)
+            c = c if f_left and T._name != f._R._name else _s.Series(f._R, 0, [c], None)
+            x, y = (f, c) if f_left else (c, f)
             return x + y if op == "+" else x - y if op == "-" else x * y if op == "*" else x / y if op == "/" else x == y
     return None
 
 
+def _apart(op, a, b):
+    return a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b if op == "/" else a == b
+
+
 def operate(op, a, b, R1, R2):
     """a op b for op one of + - * / ==, a in R1 and b in R2, one of them a series."""
+    if isinstance(R1, _s.SeriesRing_) and isinstance(R2, _s.SeriesRing_) and R1._name == R2._name and R1 is not R2:
+        for R, Q, c in ((R1, R2, b), (R2, R1, a)):
+            names = _all_names(R) if _s._ring_coerces(Q._base, R._base) else []
+            constant = c._prec is None and not c._v and len(c._c) < 2
+            if len({n.rstrip("'") for n in names}) < len(names) and (constant or R._name + "'" not in names):
+                # (a constant of Z[[y]] beside F(y)((y)); no name tells which y the variable of Z[[y]] is)
+                T = R.laurent_series_ring() if Q._laurent else R
+                a, b = (_s.Series(T, f._v, [T._base(e) for e in f._c], f._prec) for f in (a, b))
+                return _apart(op, a, b)
+    if op == "/" and _flat(R2) and over_symbols(R1, R2) and _poly(R1._base) and set(_all_names(R2)) <= set(_all_names(R1._base)) and not lies_in(R2, R1._base):
+        return a / _s.Series(R1, 0, [by_names(R2, R1)(b)], None)  # (the polynomials go into SR(y)[x], their fractions don't)
     try:
+        if op == "==":
+            z = _equal_among_polynomials(*(a, R1, b, R2) if isinstance(R1, _s.SeriesRing_) else (b, R2, a, R1))
+            if z is not None:
+                return z
+        if any(over_symbols(R, Q) and _nested(R) and _flat(Q.ring() if _c._is_fraction_field(Q) else Q) for R, Q in ((R1, R2), (R2, R1))):
+            raise NoCommonRing("polynomials in several variables over SR have none with series over series")
+        if op == "==" and any(type(Q).__name__ == "_TowerRing" and isinstance(R, _s.SeriesRing_) and _s._names(Q) == (R._name,)
+                              and _twice(Q) and not involved(Q) for R, Q in ((R1, R2), (R2, R1))):
+            # (k[x][x] beside a series in x: the inner x is the series variable, the outer one another)
+            z = _equal_terms(a, b, R1, R2)
+            if z is not None:
+                return z
         if any(isinstance(R, _s.SeriesRing_) and _s._series_base(R._base) for R in (R1, R2)):
             z = _with_coefficients(op, a, b, R1, R2)
             if z is not None:
                 return z
         known = _s._facts(R1, R2)
         if ("common", op) not in known:
-            known["common", op] = _common(R1, R2, op)
+            try:
+                known["common", op] = _common(R1, R2, op)
+            except NotImplementedError:
+                z = _equal_known(a, b, R1, R2) if op == "==" else None
+                if z is None and not (op == "==" and (over_symbols(R1, R2) or over_symbols(R2, R1))):
+                    raise
+                return bool(z)
         d, dp = known["common", op]
+        if any(over_symbols(R, Q) and not R._laurent and _doubled(R, Q, d, op, R is R1) for R, Q in ((R1, R2), (R2, R1))):
+            raise NoCommonRing("the name %s stands for two variables" % d[1][-1][1][0].rstrip("'"))
+        if op == "/" and _c._is_fraction_field(R2) and over_symbols(R1, R2) and _s._series_base(R1._base) and d[1][-1][1][0] not in _names_of(described(R1, R2)[1][1]) and b:
+            return operate("*", a, 1 / b, R1, R2)  # (exact, before it becomes a series over fractions that nothing reduces)
         if op == "/" and by_numbers(R1, R2) != "quotient":
             return _divide(a, b, R1, R2, d, dp)
         try:
             M = _levels(d, dp, R1, R2)
             x, y = M.image(a, R1), M.image(b, R2)
         except NotImplementedError:
-            z = _equal_fractions(a, b, R1, R2, d, dp) if op == "==" and by_numbers(R1, R2) == "quotient" else None
+            if op != "==":
+                raise
+            if by_numbers(R1, R2) == "quotient":
+                z = _equal_fractions(a, b, R1, R2, d, dp)
+                if z is None:
+                    raise
+                return z
+            z = _equal_known(a, b, R1, R2)
             if z is None:
                 raise
             return z
-        if op == "/" and by_numbers(R1, R2) == "quotient" and not describe(R2)[1] and b:
+        if op == "/" and by_numbers(R1, R2) == "quotient" and not _describe(R2)[1] and b:
             # (a number of the quotient ring: its inverse is one, if it has any)
             c = M.number(b, 0)
             return times(M.series_of(x), M.up(1 / c, 0, len(M.layers) - 1))
@@ -849,6 +1254,9 @@ def operate(op, a, b, R1, R2):
         if op == "==":
             return False
         if isinstance(e, NoCommonRing):
+            pair = _c.other_order(a, b, R1, R2)
+            if pair is not None:
+                return _apart(op, *pair)
             # (Sage's text, the parents in the order of the operands, then the reason)
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r' (%s)" % (op, R1, R2, e)) from None
         raise ZeroDivisionError(str(e)) from None
@@ -857,6 +1265,163 @@ def operate(op, a, b, R1, R2):
         return times(x, y) if sx else times(y, x)
     x, y = M.series_of(x), M.series_of(y)
     return x + y if op == "+" else x - y if op == "-" else x * y if op == "*" else x / y if op == "/" else x == y
+
+
+def _equal_flat(a, b, R1, R2):
+    """a == b where this program has not the common ring itself, k[y][x][z] in three levels or k[[y]][x]: in the
+    series over the fractions of the polynomials in all the other variables at once, into which that ring goes
+    injectively.  None when there are series among the coefficients, or no fraction field of the numbers.
+
+    EXAMPLES::
+
+        sage: s = Frac(QQ['x']['z'])[['t']]; U = QQ['y']['x']; x = U.gen(); y = U(QQ['y'].gen())
+        sage: s(QQ['x'].gen()) == x, 1 + s.gen() == x^2*y, s(1) != U(1)
+        (True, False, False)
+        sage: s = Frac(QQ['z'])[['y']]; s.gen() == y, s(1) + O(s.gen()^3) == 1 + y^5, s(1) + O(s.gen()^3) == 1 + x*y^5
+        (True, True, False)
+    """
+    if by_numbers(R1, R2) == "quotient":
+        return None
+    known = _s._facts(R1, R2)
+    if "flat" not in known:
+        base, layers = merge(*_described(R1, R2, "=="), R1, R2)
+        series = [i for i, (k, _) in enumerate(layers) if k in (S, L)]
+        names = tuple(n for k, ns in layers for n in ns if k == P)
+        if len(series) != 1 or not names or _s._is_padic(base) or not base.is_integral_domain():
+            known["flat"] = None
+        else:
+            M = Levels((base, ((P, names), (F, ()), (L, layers[series[0]][1]))), 20, (R1, R2))
+            known["flat"] = M, [names.index(n) for n in _names_of(layers[series[0] + 1:])], len(names)
+    if known["flat"] is None:
+        return None
+    M, above, n = known["flat"]
+    x, y = M.series_of(M.image(a, R1)), M.series_of(M.image(b, R2))
+    prec = _s._minp(x._prec, y._prec)
+    if above and prec is not None:
+        # (a polynomial in x over series in y has a precision in each of its coefficients, and those that are 0
+        # are exact: x*y^5 is not O(y^3); as Sage prints it, O(y^2) equals 0 alone, not y^2)
+        zero = [all(_s._is_zero(c) for c in f._c) for f in (x, y)]
+        if any(zero):
+            return all(zero)
+        for f in (x, y):
+            for c in f._c[max(prec - f._v, 0):]:
+                if any(e[i] for p in (c.numerator(), c.denominator()) for e, _ in _terms(p, n) for i in above):
+                    return False
+    return x == y
+
+
+def _equal_known(a, b, R1, R2):
+    """a == b by _equal_flat, or by _equal_terms where that has no ring either.  A polynomial in several variables at
+    once beside a series over series, fractions among their coefficients, has the common ring that it has without the
+    fractions (_sage_series_coerce._outer_variables), or none.
+
+    EXAMPLES::
+
+        sage: S = PowerSeriesRing(PowerSeriesRing(Frac(QQ['u']), 'y'), 'x'); S.gen() == QQ['x,z'].gen(0), S.gen() == QQ['u,z'].gen(0)
+        (True, False)
+    """
+    f, R, o, Q = (a, R1, b, R2) if isinstance(R1, _s.SeriesRing_) else (b, R2, a, R1)
+    if type(Q).__name__ == "MPolynomialRing_" and _s._series_base(R._base) and not involved(Q) and by_numbers(R1, R2) is None:
+        return _c._outer_variables(R, Q) and _c._equal_polynomial(f, o)
+    try:
+        z = _equal_flat(a, b, R1, R2)
+    except NotImplementedError:
+        z = None
+    return _equal_terms(a, b, R1, R2) if z is None else z
+
+
+def _equal_terms(a, b, R1, R2):
+    """a == b for a series and a polynomial whose common ring this program has not, not even a larger one
+    (Frac(CC['y'])[['x']]; series over K[[y]][z]): by their terms, numbers times powers of the variables, by name.
+    A Laurent series has a common ring only with a polynomial in its variable whose coefficients lie in its own, by
+    the names; with another it is unequal.  None when the terms leave it open: a fraction, a name for two
+    variables, terms beyond a precision.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: x = PowerSeriesRing(CC, 'x').gen(); p = Frac(QQ['y'])['x'].gen(); x == p, x == p + 1, p == x
+        (True, False, True)
+        sage: x = QQ[['y']]['z'][['x']].gen(); p = QQ['z']['x'].gen(); x == p, x + 1 == p
+        (True, False)
+    """
+    if isinstance(R1, _s.SeriesRing_) is isinstance(R2, _s.SeriesRing_):
+        return None
+    f, R, o, Q = (a, R1, b, R2) if isinstance(R1, _s.SeriesRing_) else (b, R2, a, R1)
+    if not _poly(Q):
+        return None
+    t = str(R._name)
+    try:
+        inner, outer = describe(R._base, layered, False), describe(Q)
+    except NotImplementedError:
+        return None
+    (A, _), (B, _) = inner, outer
+    rational = B is _s._sa().ZZ or B is _s._sa().QQ
+    decided = True
+    try:
+        T = _c.common_ring(A, B)
+    except (NotImplementedError, _c.Undecided):
+        # (p-adic numbers hold the rational ones; of others, intervals say, it is not known here which numbers are
+        # equal, but they hold no residues and no floating-point numbers)
+        T = A if _s._is_padic(A) and rational else None
+        decided = T is not None or not rational
+    if T is None and decided:
+        return False
+    mine, theirs = _names_of(inner[1]), _names_of(outer[1])
+    if R._laurent:
+        if theirs[-1:] != [t] or len(outer[1][-1][1]) > 1:
+            return False
+        if mine[-1:] != theirs[-2:-1] and not (_holds(inner[1], outer[1][:-1]) and (T is None or _s._same_ring(T, A))):
+            return False
+    if t in mine or len(set(mine)) < len(mine):
+        return None
+    x, y = _flat_terms(f, R), _flat_terms(o, Q)
+    if x is None or y is None:
+        return None
+    left = [dict(e) for e in set(x) | set(y) if (e not in x or e not in y if T is None else T(x.get(e, 0)) != T(y.get(e, 0)))]
+    if f._prec is None:
+        return False if left else None if T is None else True
+    if any(e.get(t, 0) < f._prec for e in left):
+        return False
+    return None if T is None or any(set(e) - set(mine) - {t} for e in left) else True
+
+
+def _holds(c, q):
+    """Whether the layers c hold the polynomials and fractions of the layers q by their names: fractions in a
+    fraction field, or in Laurent series."""
+    kind = {n: (k, i < _closed(c)) for i, (k, names) in enumerate(c) for n in names}
+    names = _names_of(q)
+    return all(n in kind for n in names) and all(kind[n][1] or kind[n][0] == L for n in _names_of(q[:_closed(q)]))
+
+
+def _flat_terms(x, R):
+    """{powers of the variables, by name: number} of the element x of R; None for a fraction whose denominator has
+    a variable, and for a series among the coefficients that has a precision.  The outer x of k[x][x] is x'."""
+    if _c._is_fraction_field(R):
+        n, d = _flat_terms(x.numerator(), R.ring()), _flat_terms(x.denominator(), R.ring())
+        if n is None or d is None or set(d) != {frozenset()}:
+            return None
+        return {e: c / d[frozenset()] for e, c in n.items()}
+    if isinstance(R, _s.SeriesRing_):
+        names, terms = [str(R._name)], [((x._v + i,), c) for i, c in enumerate(x._c)]
+    elif layered(R):
+        names = [str(n) for n in _s._names(R)]
+        terms = _terms(x, len(names))
+        under = _names_of(describe(R.base_ring(), layered, False)[1])
+        names = [n + "'" if n in under else n for n in names]
+    else:
+        return {} if _s._is_zero(x) else {frozenset(): x}
+    K, out = R.base_ring(), {}
+    for e, c in terms:
+        if isinstance(K, _s.SeriesRing_) and c._prec is not None:
+            return None
+        inner = _flat_terms(c, K)
+        if inner is None:
+            return None
+        here = frozenset((n, k) for n, k in zip(names, e) if k)
+        out.update((here | d, a) for d, a in inner.items())
+    return out
 
 
 def _equal_fractions(a, b, R1, R2, d, dp):
@@ -906,11 +1471,11 @@ def _divide(a, b, R1, R2, d, dp):
     """a/b.  By a series, or anything in the series variable, as two elements of the common ring, by that ring's
     own rule: the quotient stays there when the first coefficient of b is a unit.  By a coefficient: in the
     common ring with the fractions of b's ring, where every divisor but 0 has an inverse."""
-    if d[1][-1][0] != P and d[1][-1][1][0] in _all_names(R2):
+    k = described(R1, R2)[1]
+    if d[1][-1][0] != P and d[1][-1][1][0] in _names_of(k[1]):
         M = _levels(d, dp, R1, R2)
         x, y = M.series_of(M.image(a, R1)), M.series_of(M.image(b, R2))
         return x / y
-    k = describe(R2)
     # (an integer beside residues is one of them, not one of QQ)
     q = merge(d, k if not k[1] and _s._finite(d[0]) else closed(k), R1, R2)
     laurent = d[1][-1][0] == L

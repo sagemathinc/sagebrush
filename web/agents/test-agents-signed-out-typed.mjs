@@ -42,12 +42,12 @@ const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); re
 const SHOWN = `JSON.stringify([location.search.slice(0, 60), document.readyState, document.querySelector("#threads")?.innerText.slice(0, 200), document.querySelector("#log")?.innerText.slice(-200), document.querySelector("dialog[open]")?.innerText.slice(0, 200), document.querySelector("#threads .thost .conn")?.outerHTML, JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length])`;
 // (all of the page's text and labels: what a person, or a screen reader, could find in it)
 const ALL = `(document.body.innerText + [...document.querySelectorAll("[title], [aria-label], textarea, input")].map((e) => e.title + e.getAttribute("aria-label") + (e.value ?? "")).join(" "))`;
-const NOTICE = `document.getElementById("signed-out")`, HID = `(!!${NOTICE} && !/lab box|first words/.test(${ALL}))`;
+const NOTICE = `document.getElementById("signed-out")`, HID = `(${NOTICE}?.dataset.why === "out" && !/lab box|first words/.test(${ALL}))`; // (not the one that says that the site is asked still)
 const asks = []; // (each question the page asked: answered yes)
 const tab = async () => {
   const P = await B.tab();
   B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asks.push(m.params.message); void P.send("Page.handleJavaScriptDialog", { accept: true }); } });
-  P.go = (q = "") => P.load(() => P.send("Page.navigate", { url: `${origin}/agents/?ui=next&speed=20${q}` }));
+  P.go = (q = "") => P.load(() => P.open(`${origin}/agents/?ui=next&speed=20${q}`));
   // (looked at again: the page asks the site, not more than once in five seconds)
   P.look = async () => { await sleep(5100); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`); };
   P.type = async (t) => {
@@ -125,9 +125,10 @@ try {
   const T = await tab();
   await T.go("&home");
   const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => /^machine:/.test(r.dataset.place) && /(^|\\/)plan\\.txt$/.test(r.dataset.path ?? ""))`;
-  ok(await seen(T, `(() => { const r = ${row}; r?.click(); return !!r; })()`, 15_000), "(a file of the host's, opened in Home)", said);
+  ok(await seen(T, `(() => { const r = window.__row = ${row}; r?.click(); return !!r; })()`, 15_000), "(a file of the host's, opened in Home)", said);
   const EDIT = `[...document.querySelectorAll(".mode-toggle:not(.place-copy):not(.place-reload)")].find((b) => !b.hidden && b.offsetParent !== null)`;
-  if (!(await seen(T, `(() => { if (document.querySelector("textarea.lf-edit")) return true; ${EDIT}?.click(); return false; })()`, 15_000))) throw new Error(`the file's text can't be edited: ${said}`);
+  // (one click opens it. Only where the list was built anew since, and the row clicked is no longer in the page, once more)
+  if (!(await seen(T, `(() => { if (document.querySelector("textarea.lf-edit")) return true; const e = ${EDIT}, r = ${row}; if (e) e.click(); else if (r && !window.__row.isConnected) (window.__row = r).click(); return false; })()`, 15_000))) throw new Error(`the file's text can't be edited: ${said}`);
   await T.ev(`(() => { const t = document.querySelector("textarea.lf-edit"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
   await T.send("Input.insertText", { text: "mine" });
   writeFileSync(join(home, "plan.txt"), "theirs\n");
@@ -174,8 +175,11 @@ try {
     who = null; await T.look();
     await seen(T, `!!${NOTICE}`, 6000);
     await P.go();
-    const ada = `/\\bada/i.test(${ALL} + JSON.stringify({ ...localStorage, ...sessionStorage }))`;
-    ok(await seen(P, `!!${NOTICE}`, 8000) && (await sleep(500), await P.ev(TYPED)) === "[]" && !(await P.ev(ada)), "its sign-in ends, and the first tab comes back: nothing of what the one before wrote is shown, or kept", await P.ev(`JSON.stringify(sessionStorage)`));
+    // (a whole word: a random id in the storage may begin with those letters)
+    const ada = `/\\bada\\b/i.test(${ALL} + JSON.stringify({ ...localStorage, ...sessionStorage }))`;
+    const asked = await seen(P, `!!${NOTICE}`, 8000); await sleep(500);
+    const listed = await P.ev(TYPED), left = await P.ev(ada);
+    ok(asked && listed === "[]" && !left, "its sign-in ends, and the first tab comes back: nothing of what the one before wrote is shown, or kept", { asked, listed, left, tab: await P.ev(`JSON.stringify(sessionStorage)`) });
     asks.length = 0;
     await P.ev(`(document.querySelector("#signed-out .so-remove").click(), true)`);
     await seen(P, `!${NOTICE}`, 8000);

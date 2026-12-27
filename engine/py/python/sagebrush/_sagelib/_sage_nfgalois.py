@@ -286,6 +286,9 @@ class FieldGroup(PermutationGroup):
         _check_table(self._size)
         return sorted(super().list(), key=lambda g: g._im[0])
 
+    def __iter__(self):
+        return iter(self.list())
+
     def subgroup(self, gens):
         return _Subgroup(self, gens)
 
@@ -379,7 +382,7 @@ def _residue(P):
     # Modulo p, the multiples of pi span P/pO inside O/pO. Use the
     # integral basis even at primes dividing the index of the power basis.
     sa = _sa()
-    B = P.number_field().integral_basis()
+    B = P.number_field()._integers_basis()
     M = sa.matrix(sa.QQ, [b.list() for b in B]).inverse()
 
     def coords(b):

@@ -65,6 +65,11 @@
   "owner": "poly_mul",
   "reason": "poly_mul's fixed caps (request bytes <= 2^24, transform points <= 2^19, product bits <= 2^25, peak <= 64 MiB, work <= 2^28 word operations), admitted before any allocation; each refusal names the cap and the way around it"
  },
+ "engine/arith/src/zmul.rs ::  :: pub const NO_CAPS: Caps = Caps { request: u64::MAX, n: u64::MAX, o: u64::MAX, peak: u64::MAX, work: u64::MAX }; #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "no cap: a product of polynomials is admitted by the memory ledger alone (#25226)"
+ },
  "engine/arith/src/zmul.rs ::  :: pub const N_MAX: u64 = 1 << 19; #0": {
   "class": "1+3",
   "disposition": {
@@ -179,5 +184,10 @@
   },
   "owner": "poly_mul",
   "reason": "poly_mul's fixed caps (request bytes <= 2^24, transform points <= 2^19, product bits <= 2^25, peak <= 64 MiB, work <= 2^28 word operations), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/arith/src/zmul.rs :: scan_any :: scan_with(text, usize::MAX, true, usize::MAX) #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "no cap: a product of polynomials is admitted by the memory ledger alone (#25226)"
  }
 }

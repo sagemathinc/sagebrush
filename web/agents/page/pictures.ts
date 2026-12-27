@@ -8,7 +8,7 @@ import { imageSizeOf, PixelBudget } from "../../image-size";
 import { safeImage } from "../../safe-html";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
 import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
-import type { FileLocation } from "../../workspace/locations";
+import { type FileLocation, isGone } from "../../workspace/locations";
 import { hostAgents, workspace } from "./state";
 
 export type Shown = { url: string; w: number; h: number };
@@ -115,7 +115,7 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
     }, (err) => {
       if (!on()) return;
       if (err?.code !== "too_large") asked.delete(p); else if (held.has(id + p)) { drop(id + p); drawn(); }
-      if (err?.code === "missing" || err?.code === "not_found") gone(p);
+      if (isGone(err)) gone(p);
     })));
   };
   // (told that something changed there: which of them did is asked, LOOK_MS after it at the soonest)

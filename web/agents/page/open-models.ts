@@ -22,6 +22,7 @@ import { personName } from "./account";
 import { locations, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { addressOf, resolve } from "../../workspace/address";
 import { mayUse, pinPlaces, placesFor } from "./may-use";
+import { myFilesView } from "./my-files";
 
 type Chunk = typeof import("../om/chunk");
 const thread = (id: string) => state.threads.find((t) => t.id === id) as OMThread | undefined;
@@ -38,6 +39,7 @@ const fileDeps = {
   // (into the chat whose agent asked: another may be shown by the time the call answers)
   open: (loc: FileLocation, e: LocationEntry, _shown: string, chat?: string) => openLocationFile(loc, e, chat),
   person: personName,
+  cloud: () => { const v = myFilesView(); return !!v && v.state !== "other-account"; },
   katex: () => (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<{ renderToString?: (tex: string, o: Record<string, unknown>) => string }>)
     .then((m) => (typeof m.renderToString === "function" ? { renderToString: m.renderToString } : null), () => null),
 };
@@ -66,6 +68,9 @@ const stillOpen = (chat: string, files: { address: string; shown?: boolean }[]) 
  *  in the notebook's language (`mode`), as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
 export const runCellsHere = (cells: string[], signal?: AbortSignal, mode?: string) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.runCells(cells, signal, mode), () => null);
+/** My files as Claude's or Codex's Linux has them (page/linux.ts), in the same chunk. */
+export const linuxCloudHere = (...a: ConstructorParameters<Chunk["LinuxCloud"]>) =>
+  (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => new c.LinuxCloud(...a));
 /** The person opened a file beside a chat (its tab, its card, the Files tree). */
 hooks.fileOpened.push((t, id) => { if (openedAgain(t as OMThread, t.artifacts.find((a) => a.id === id)?.path)) save(); });
 let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = null;
@@ -79,19 +84,19 @@ function load() {
 }
 
 /** A turn answered by the chunk's loop, started at once (the session needs its handle now): what the person does
- *  before the chunk is here (Stop, a steer) is kept and given to it. `opened`: the files open beside the chat as the
- *  person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads. */
+ *  before the chunk is here (Stop; a steer, with the files open as they sent it) is kept and given to it. `opened`: the
+ *  files open beside the chat as the person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads. */
 function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat)): LocalTurn {
   pinPlaces(chat);
-  let inner: LocalTurn | null = null, stopped = false;
+  let inner: ReturnType<ReturnType<Chunk["openModels"]>["turn"]> | null = null, stopped = false;
   const end = (outcome: "interrupted" | "error") => { emit({ type: "turn_finished", outcome }); doneR(); };
-  const steers: string[] = [];
+  const steers: { text: string; opened: ReturnType<typeof openFiles> }[] = [];
   let doneR!: () => void;
   const done = new Promise<void>((r) => (doneR = r));
   load().then(({ om }) => {
     if (stopped) return;
     inner = om.turn(prompt, emit, chat, stillOpen(chat, opened));
-    for (const s of steers.splice(0)) inner.steer?.(s);
+    for (const s of steers.splice(0)) inner.steer(s.text, stillOpen(chat, s.opened));
     void inner.done.then(doneR);
   }, (e) => {
     if (stopped) return;
@@ -104,7 +109,7 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
     interrupt() { if (inner) return inner.interrupt(); if (stopped) return; stopped = true; emit({ type: "turn_started" }); end("interrupted"); },
     answer(id, approve) { inner?.answer(id, approve); },
     done,
-    steer(text) { if (inner) return inner.steer?.(text) ?? false; if (stopped) return false; steers.push(text); return true; },
+    steer(text) { if (inner) return inner.steer(text, openFiles(chat)); if (stopped) return false; steers.push({ text, opened: openFiles(chat) }); return true; },
   };
 }
 
@@ -162,7 +167,7 @@ function drawForChat(t: { id: string }) {
   info.querySelector(".om-who")?.remove();
   const box = document.createElement("p");
   box.className = "om-who";
-  const b = (cls: string, text: string, run: () => void) => { const x = document.createElement("button"); x.type = "button"; x.className = cls; x.textContent = text; x.onclick = () => { info.hidden = true; run(); }; return x; };
+  const b = (cls: string, text: string, run: () => void) => { const x = document.createElement("button"); x.type = "button"; x.className = cls; x.textContent = text; x.onclick = () => { info.hidden = true; $("#who").setAttribute("aria-expanded", "false"); $("#who").focus(); run(); }; return x; };
   if (m) {
     info.textContent = `This chat's agent is ${labelOf(m)}, running in this tab (only while it's open). Your key stays in this browser.`;
     box.append(b("om-who-change", "Change the model…", () => void chooseOpenModel()), " ", b("om-who-stop", "Stop using it", () => stopOpenModel()));

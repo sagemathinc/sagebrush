@@ -239,15 +239,16 @@ def minres(A, b, x0=None, *, rtol=1e-5, shift=0., maxiter=None, M=None, callback
 
 
 def _action(a, b, exponential=False):
+    # (linalg._solve and not solve: SciPy's sparse functions don't warn of a condition number)
     # Real block representation of a complex-linear map. Both inversion
     # and the exponential commute with this embedding.
     if not (np.iscomplexobj(a) or np.iscomplexobj(b)):
-        return linalg.expm(a) @ b if exponential else linalg.solve(a, b)
+        return linalg.expm(a) @ b if exponential else linalg._solve(a, b)
     n = a.shape[0]
     _admit_work(16 * (16 * n * n + 4 * b.size), "complex linear system")
     block = np.vstack((np.hstack((a.real, -a.imag)), np.hstack((a.imag, a.real))))
     rhs = np.concatenate((b.real, b.imag))
-    y = linalg.expm(block) @ rhs if exponential else linalg.solve(block, rhs)
+    y = linalg.expm(block) @ rhs if exponential else linalg._solve(block, rhs)
     return y[:n] + 1j * y[n:]
 
 
@@ -259,13 +260,18 @@ def inv(A):
         raise ValueError(f"matrix must be square (has shape {A.shape})")
     a = _dense(A)
     try:
-        result = _action(a, np.eye(a.shape[0], dtype=a.dtype)) if np.iscomplexobj(a) else linalg.inv(a)
+        result = _action(a, np.eye(a.shape[0], dtype=a.dtype)) if np.iscomplexobj(a) else linalg._silent_inv(a)
     except np.linalg.LinAlgError:
         raise RuntimeError("Factor is exactly singular")
     try:
         return type(A)(result) if A.format in ("csr", "csc") else csc_array(result)
     except (TypeError, ValueError):
         _unsupported("reconstructing this sparse format")
+
+
+def _doubles(a):
+    # SciPy computes the norms of single precision reals in double.
+    return a.astype(float) if np.can_cast(a.dtype, float) else a
 
 
 def norm(x, ord=None, axis=None):
@@ -286,15 +292,20 @@ def norm(x, ord=None, axis=None):
             if x.format in ("coo", "dok"):
                 raise IndexError("tuple index out of range")
             return x.count_nonzero()
-        return np.linalg.norm(_dense(x), ord=ord, keepdims=True)
+        # (SciPy keeps the axis for the orders 1, 2 and inf only)
+        return np.linalg.norm(_doubles(_dense(x)), ord=ord, keepdims=ord in (None, 1, 2, np.inf, -np.inf))
     a = _dense(x)
     if axis is None or isinstance(axis, tuple) and len(axis) == 2:
         if ord == -2:
             _unsupported("smallest singular value norm")
         if ord not in (None, "fro", "f", 1, -1, 2, np.inf, -np.inf):
             raise ValueError("Invalid norm order for matrices.")
+        if ord not in (None, "fro", "f", 2):
+            a = _doubles(a)
     elif ord == 0:
         return np.count_nonzero(a, axis=axis).astype(np.int32)
+    else:
+        a = _doubles(a)
     return np.linalg.norm(a, ord=ord, axis=axis)
 
 

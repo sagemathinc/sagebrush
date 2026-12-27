@@ -14,13 +14,26 @@ import { join } from "node:path";
 import { mergeIndexes, poly1305, RepoKey } from "../../../host/src/drive/repo-key.ts";
 import { Pace, sign } from "../../../host/src/drive/s3.ts";
 import { settings } from "../../../host/src/drive/settings.ts";
-import { skipRule, walk } from "../../../host/src/drive/walk.ts";
+import { fileEntry, folderEntry, leaveOut, skipRule, walk } from "../../../host/src/drive/walk.ts";
+import { openCopy } from "../../workspace/copy-reader.ts";
 import { startStore, workshop } from "./drive-kit.mjs";
 import { check, spawnTracked, until } from "../../../host/test/kit.mjs";
 
 const { ok, done } = check("drive");
 const root = mkdtempSync(join(tmpdir(), "sbdrive-"));
 const { store, core, put, old, RULES, PASS, volumeStore, saveIn, copyOf, same } = await workshop(root);
+
+// ---- as a browser reads it: whether a file is the same in two versions
+{
+  const v = await store.volume(), D = join(root, "past-work"), state = join(root, "past-state"), t = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000), s = await volumeStore(v, "ro");
+  const as = async (text, mode = 0o644) => { const p = put(D, "in/a.txt", text); chmodSync(p, mode); utimesSync(p, t, t); put(D, "b.txt", randomBytes(8)); await saveIn(v, D, { state }); return JSON.parse(new TextDecoder().decode((await s.get("HEAD")).body)); };
+  const v1 = (await as("0123456789")).snapshot, v2 = (await as("0123456789")).snapshot, v3 = (await as("0123456789", 0o600)).snapshot, last = await as("9876543210", 0o600), v4 = last.snapshot;
+  const r = await openCopy({ password: PASS, object: async (k) => (await s.get(k)).body, keys: () => s.names("repo/keys/") });
+  await r.at(last);
+  for (const x of [v4, v3, v2]) await r.past(x);
+  const n = async (of) => (await r.list("in", of)).map((e) => `${e.size}:${e.mtime_ms}`).join();
+  ok((await n(v4)) === (await n(v3)) && (await r.same("in/a.txt", v3, v4)) === false && (await r.same("in/a.txt", v2, v3)) === true && (await r.same("in/a.txt", v1, v2)) === true, "a file in two versions: the same by its bytes, whatever its size, time and permissions say", [await n(v4), await n(v3)]);
+}
 
 // ---- the pieces
 {
@@ -38,7 +51,7 @@ const { store, core, put, old, RULES, PASS, volumeStore, saveIn, copyOf, same } 
   const p = new Pace(100_000), t0 = Date.now();
   for (let i = 0; i < 5; i++) await p.take(10_000);
   ok(Date.now() - t0 >= 380, "the pace: 50 kB at 100 kB/s waits for the first four fifths", Date.now() - t0);
-  ok(skipRule(" ./a/b/ ") === "a/b" && skipRule("*.iso") === "*.iso" && skipRule("../x") === null && skipRule("") === null && skipRule("a//b") === null && skipRule(7) === null, "a rule of the person's: tidied, or refused");
+  ok(skipRule(" ./a/b/ ") === "a/b" && skipRule("*.iso") === "*.iso" && skipRule("../x") === null && skipRule("") === null && skipRule("a//b") === null && skipRule(7) === null && skipRule("/data/") === "/data" && skipRule("/a/b") === "a/b" && skipRule("//") === null && skipRule("/..") === null, "a rule of the person's: tidied, or refused");
 }
 
 // ---- what's left out
@@ -77,6 +90,51 @@ const R = { rules: { skip: ["data/raw", "*.iso"], never: [join(F, "own")] } };
   const waits = spawnSync(process.execPath, ["-e", `const { walk } = await import(${JSON.stringify(new URL("../../../host/src/drive/walk.ts", import.meta.url).pathname)}); const w = await walk(${JSON.stringify(P)}, ${JSON.stringify(RULES)}); console.log(w.files, w.left.other)`], { encoding: "utf8", timeout: 15_000 });
   ok(waits.stdout?.trim() === "1 1", "a pipe with a cache mark's name: not waited for", [waits.stdout, waits.stderr?.slice(-300), waits.signal]);
   ok((await walk(F, RULES, { max: 3 })).stopped === "files", "too many files: said, not half a list");
+  const top = []; await walk(F, { ...RULES, skip: ["/notes", "/raw"] }, { file: (f) => top.push(f.path) });
+  ok(!top.some((p) => p.startsWith("notes/")) && top.includes("data/raw/r.csv"), "a rule with a slash before it: that one at the folder's top, and none of the name below it", top);
+}
+{
+  // (which folders to leave out when there are more files than can be saved)
+  const say = (o, max) => leaveOut(new Map(Object.entries(o)), max).map((x) => `${x.rule}:${x.files}`).join();
+  ok(say({ "": 5, src: 90, "data/frames": 400, "data/more": 30 }, 300) === "data/frames:400", "too many files: the smallest folder that's enough", say({ "": 5, src: 90, "data/frames": 400, "data/more": 30 }, 300));
+  ok(say({ src: 90, a: 500, "b/x": 200, "b/y": 200 }, 300) === "/a:500,b/x:200" && say({ src: 90, a: 100 }, 300) === "", "or a few, the largest first; none when it fits", say({ src: 90, a: 500, "b/x": 200, "b/y": 200 }, 300));
+  ok(say({ src: 10, "data/frames": 400, ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [`data/s${i}`, 50])) }, 260) === "data/frames:400,data/s1:50", "a few folders in one, and not all of that", say({ src: 10, "data/frames": 400, ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [`data/s${i}`, 50])) }, 260));
+  ok(say(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`d${i}`, 100])), 300) === "" && say({ "": 1000, a: 5 }, 300) === "" && say({ "a*": 1000, "b/ c": 10 }, 300) === "", "spread over many, right at the top, or a name that no rule can say: nothing is proposed");
+  const six = (d) => Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [`${d}/${i}`, 40_000]));
+  ok(say({ "": 250_000, ...six("a"), ...six("b") }) === "/b:240000,/a:240000", "two folders whose files are all in folders of theirs", say({ "": 250_000, ...six("a"), ...six("b") }));
+  ok(say({ "": 299_990, a: 9, b: 6, c: 5 }) === "/b:6,/c:5", "as few files as it takes", say({ "": 299_990, a: 9, b: 6, c: 5 }));
+  ok(leaveOut(new Map([["", 10], ["a", 5], ["b", 5]]), 10, 1).length === 0 && leaveOut(new Map([["", 10], ["a", 5], ["b", 5]]), 10, 2).length === 2 && leaveOut(new Map([["a", 5]]), 1, 0).length === 0, "no more of them than there's room for");
+  const spaced = leaveOut(new Map([["", 299_990], [" foo/data", 100], [" foo/more", 5], ["foo/data", 1]])), E = join(root, "spaced"), left = [];
+  put(E, " foo/data/x", "1"); put(E, "foo/data/y", "1"); put(E, "end /z", "1");
+  await walk(E, { ...RULES, skip: spaced.map((x) => skipRule(x.rule)) }, { file: (f) => left.push(f.path) });
+  ok(spaced.length === 1 && spaced[0].files === 100 && skipRule(spaced[0].rule) === spaced[0].rule && left.sort().join() === "end /z,foo/data/y", "a folder with a space at the start of its name: that very one is left out, not its neighbour", [spaced, left]);
+}
+
+// ---- a folder with more in it than its list can have
+{
+  // (what's counted for a list is never less than it is, and hardly more)
+  const v = await store.volume(), D = join(root, "lists"), names = ["a", "b".repeat(200), "naïve 日本.txt", "quo\"te\\.txt", "tab\t\n\u0001\u007f.txt", "it's <&> .md"];
+  names.forEach((n, i) => put(D, `in/${n}`, Buffer.alloc(i === 1 ? (2 << 20) + 5 : i, 1), 100.123)); put(D, "in/dir \"x\"/f", "1"); put(D, "in/日/f", "1");
+  await saveIn(v, D);
+  const s = await volumeStore(v, "ro"), head = JSON.parse(new TextDecoder().decode((await s.get("HEAD")).body)), [k] = await s.names("repo/keys/"), key = RepoKey.open((await s.get(`repo/keys/${k}`)).body, PASS);
+  const sizes = JSON.parse(key.unseal((await s.get(`repo/index/${head.index[0]}`)).body).toString()).packs.flatMap((p) => p.blobs).filter((b) => b.type === "tree").map((b) => b.length - 32);
+  const want = names.reduce((n, x) => n + fileEntry(x, statSync(join(D, "in", x)).size), 0) + folderEntry('dir "x"') + folderEntry("日"), is = Math.max(...sizes);
+  ok(is <= want + 12 && want - is < 20 * (names.length + 2), "how long a folder's list is: counted before it's made", [is, want]);
+}
+{
+  // (which are left out, and named: the saves of such folders are in test-drive-full.mjs)
+  const D = join(root, "crowd"), at = async (dir, list, o = {}) => { const files = []; return { ...(await walk(join(D, dir), RULES, { list, file: (f) => files.push(f.path), ...o })), got: files.sort().join() }; };
+  put(D, "one/a", "1"); put(D, "one/b", "1"); truncateSync(put(D, "one/z", ""), (64 << 20) + 1);
+  const one = await at("one", 400);
+  ok(one.got === "a,b" && one.left.big === 1 && one.left.full === 0, "a file that's too big itself takes no room in its folder's list", [one.got, one.left]);
+  put(D, "links/x", "1"); for (let i = 0; i < 20; i++) symlinkSync("x", join(D, `links/l${String(i).padStart(2, "0")}`)); for (let i = 0; i < 10; i++) put(D, `links/big/f${i}`, "1");
+  const links = await at("links", 1000);
+  ok(links.got === "x" && links.left.other === 20 && links.left.fullFiles === 10 && links.left.names.length === 20 && links.left.names[0].path === "big" && links.left.names[0].why === "full", "the folder with too many files is named first, however much else is left out", links.left);
+  for (const n of ["a", "b", "s1/x", "s2/x"]) put(D, `mixed/${n}`, "1");
+  const mixed = await at("mixed", 400), only = await at("mixed", 200), folders = await at("mixed", 1000);
+  ok(mixed.got === "s1/x,s2/x" && mixed.full?.get("") === 2 && mixed.left.names[0].path === "." && only.stopped === "files" && only.wide?.join() === "" && only.got === "" && folders.got === "a,b,s1/x,s2/x", "a folder's files and the folders in it are one list: the folders first; where these alone are too many, that's said", [mixed.got, mixed.left, only.stopped, only.wide, folders.got]);
+  const [x, y] = [await at("mixed", 1000, { max: 3 }), await at("mixed", 1000, { max: 3, own: () => {} })];
+  ok(x.stopped === "files" && y.stopped === "files" && y.files === 4 && y.counted && x.got === "", "more than can be saved: none is given, and all are counted where that's asked for", [x.stopped, y.stopped, y.files, y.counted]);
 }
 
 // ---- saved, and read back
@@ -117,20 +175,18 @@ let state;
   WANT["notes/a.md"] = "ALPHA 2\n";
   ok(!n.error && same((await copyOf(v)).files, WANT) && n.again === false, "a change that keeps the size and the time is seen", n.error?.message);
   // (written just now: saved, but looked at again)
-  // (its change time kept at now till the save has read it, however long a busy machine takes to get there)
-  const q = join(F, "now.txt");
-  writeFileSync(q, "one");
-  const touching = setInterval(() => chmodSync(q, statSync(q).mode & 0o777), 50);
-  const a = await saveIn(v, F, { ...R, state });
-  clearInterval(touching);
+  // (changed a second before the save reads it, however long a busy machine took to get there: when it first says how much
+  //  there is to read, the file is touched and the save held for that second, well inside the two that it takes for lately.
+  //  Only then: what the save keeps of the file is as it stays)
+  const written = (p) => { let first = true; writeFileSync(p, "one"); return () => { if (first) { chmodSync(p, statSync(p).mode & 0o777); Bun.sleepSync(1000); } first = false; }; };
+  const a = await saveIn(v, F, { ...R, state, progress: written(join(F, "now.txt")) });
   ok(a.again === true, "a file written this moment: saved, and looked at again");
   await Bun.sleep(2100);
   const b = await saveIn(v, F, { ...R, state });
   ok(b.again === false && b.generation === a.generation && b.steps === 0, "and once it's settled, HEAD stays: the same bytes are no new version", [a.generation, b.generation]);
   WANT["now.txt"] = "one";
   // (…also when it looks the same as then, a second write within the clock's tick: read again, not taken for saved)
-  writeFileSync(join(F, "tick.txt"), "one");
-  await saveIn(v, F, { ...R, state });
+  await saveIn(v, F, { ...R, state, progress: written(join(F, "tick.txt")) });
   let read = 0;
   await saveIn(v, F, { ...R, state, progress: (p) => { read = p.ofFiles; } });
   ok(read === 1, "a file saved in the moment it was written is read again, though nothing of it looks changed", read);
@@ -258,6 +314,12 @@ let state;
   for (let i = 0; i < 12; i++) { put(dir, `d${i % 3}/n${i}.txt`, `n${i}\n`); want[`d${i % 3}/n${i}.txt`] = `n${i}\n`; }
   const r = await saveIn(v4, dir, { state: s, step: { files: 1, index: 5 } }), c = await copyOf(v4);
   ok(!r.error && r.steps === 12 && c.head.index.length <= 5 && same(c.files, want), "a long list of index files is made short, and every file is still there", [r.error?.message, c.head.index.length]);
+  // (…in the versions before, too: each names the one it was made from, and is read by the list HEAD has now)
+  put(dir, "d0/n0.txt", "changed since\n"); want["d0/n0.txt"] = "changed since\n"; await saveIn(v4, dir, { state: s });
+  const now = await copyOf(v4), rs = await volumeStore(v4, "ro"), get = async (k) => (await rs.get(`repo/${k}`)).body, past = [], was = [];
+  for (let id = now.head.snapshot; id;) { const v = await now.repo.snapshot(id, get); past.push(v); id = v.parent; }
+  for (const v of past) was.push(await now.repo.read(v, "d0/n0.txt", get).then((b) => Buffer.from(b).toString(), (e) => e.kind));
+  ok(past.length === 13 && now.head.index.length < past.length && past.every((v, n) => !n || v.time_ms < past[n - 1].time_ms) && was[0] === "changed since\n" && was[1] === "n0\n" && was.slice(1).every((t, n, a) => t === "n0\n" || (t === "MissingBlob" && a[n + 1] !== "n0\n")), "every version before can still be read, back to the first", [past.length, now.head.index.length, was]);
   put(dir, "d0/more.txt", "more\n"); want["d0/more.txt"] = "more\n";
   const m = await saveIn(v4, dir, { state: s });
   ok(!m.error && same((await copyOf(v4)).files, want), "and saving goes on from it", m.error?.message);

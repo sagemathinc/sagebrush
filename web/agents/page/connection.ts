@@ -1,15 +1,17 @@
 // The Agents page (web/agents/page.ts): the connection to the agent, and the pairing.
 import type { Thread } from "../../workspace/agent-chat/events";
 import { parseReloadRecord, RELOAD_KEY, type Kept } from "../../workspace/agent-pair";
-import { mountAgentPairing, PAGE_LEFT, RELEASED, type RestoreState } from "../../workspace/agent-ui";
+import { mountAgentPairing, PAGE_LEFT, RELEASED, RESTORE_MS, type RestoreState } from "../../workspace/agent-ui";
 import { runVerbsFor } from "../../workspace/run-holder";
 import * as gitBranches from "../../workspace/git-branch";
 import type { Workspace } from "../../workspace/api";
 import { WS_DB } from "../../workspace/db";
+import { pairedAuthor } from "../../workspace/author";
 import { agentsTabLive, agentsTabRemembered, releaseAgentsTab } from "../../workspace/mode-switch";
 import { dropClaimedChoices } from "../delegate";
 import { grantField } from "../delegate-ui";
-import { agentMade, agentRuns, editNotebook, madeAt } from "./agent-pane";
+import { agentMade, agentRuns, editNotebook, madeAt, whoseTurn } from "./agent-pane";
+import { personName } from "./account";
 import { $, setText } from "./dom";
 import { renderHeader } from "./header";
 import { pairPasted } from "./hosts";
@@ -277,7 +279,10 @@ export function mountPairing(ws: Workspace) {
     otherTab: () => (otherTabLive ? OTHER_TAB : null),
     runVerbs: runVerbsFor(agentRuns(ws)),
     button: $("#connect"),
-    notebookEdit: editNotebook,
+    notebookEdit: (e, may, hold, turnId, by) => editNotebook(e, may, hold, turnId, by && pairedAuthor(by.actor, by.name, personName())),
+    // (its changes to a notebook, in TimeTravel: by the name the person allowed)
+    author: (actor, name) => pairedAuthor(actor, name, personName()),
+    missed: whoseTurn,
     // (the chat's web cards offer "for this turn" here, where they're drawn: egress.turn)
     egressTurn: true,
     onCreated: (c, p) => { if (c.kind === "notebook" && c.ref) void agentMade(c, p, madeAt(c, p)); },
@@ -355,6 +360,16 @@ export function mountPairing(ws: Workspace) {
 //  goes once that tab no longer does; asked at load, each time this tab is shown again, and every few seconds while
 //  the bar says so, #1550)
 let otherTabTimer = 0;
+/** Which agent this page has is known: whether another tab has it, and whether the one this browser remembers is back
+ *  (RESTORE_MS at most: one that takes a connection and never answers isn't waited for). Till then none is named. */
+export async function agentKnown() {
+  await Promise.all([checkOtherTab(), Promise.race([agentUi?.tried, new Promise((r) => setTimeout(r, RESTORE_MS))])]).catch(() => {});
+}
+/** Whether the agent this browser remembers has been tried to its end, back or not: what's sent as the page starts waits for
+ *  it, half a minute at most. */
+export async function agentTried() {
+  return Promise.race([Promise.resolve(agentUi?.tried).then(() => true, () => true), new Promise<boolean>((r) => setTimeout(r, 30_000, false))]);
+}
 export async function checkOtherTab() {
   const mine = !!pairing && pairing.state !== "closed";
   const was = otherTabLive;

@@ -9,6 +9,11 @@
   "owner": "series rings",
   "reason": "a fraction field that isn't available yet (an unsupported feature, not a cap)"
  },
+ "lib/_sage_common_ring.py :: _common :: raise NotImplementedError(\"%r and %r have two variables of one name; this is not available in sagebrush yet\" % (R1, R2)) #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a series beside an element whose ring has two variables of one name isn't available yet (an unsupported feature, not a cap)"
+ },
  "lib/_sage_common_ring.py :: _common :: raise NotImplementedError(\"%r and %r meet only in a ring with a series variable inside the coefficients; this is not available in \" #0": {
   "class": "coverage",
   "owner": "series rings",
@@ -18,6 +23,26 @@
   "class": "coverage",
   "owner": "series rings",
   "reason": "a division by this element isn't available yet (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_common_ring.py :: _equal_known :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "== of two elements without a common ring is then decided by their terms; nothing is refused here"
+ },
+ "lib/_sage_common_ring.py :: _equal_terms :: except (NotImplementedError, _c.Undecided): #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "no common ring of the numbers: whether two of them can be equal is decided by the kinds of the rings, else left open; nothing is refused here"
+ },
+ "lib/_sage_common_ring.py :: _equal_terms :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a ring that describe() doesn't know: the terms leave == open, and the refusal of the common ring stands"
+ },
+ "lib/_sage_common_ring.py :: _twice :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a ring that describe() doesn't know isn't said to have two variables of one name; the question is answered with False, nothing is refused here"
  },
  "lib/_sage_common_ring.py :: _unsupported :: def _unsupported(R): #0": {
   "class": "coverage",
@@ -39,12 +64,27 @@
   "owner": "series rings",
   "reason": "a series beside elements of a kind of ring that this module doesn't know (an unsupported feature, not a cap)"
  },
+ "lib/_sage_common_ring.py :: known :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "whether a ring is one that describe() knows, answered with False; nothing is refused here"
+ },
+ "lib/_sage_common_ring.py :: lies_in :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a ring that describe() doesn't know isn't said to lie in the other one; the question is answered with False, nothing is refused here"
+ },
  "lib/_sage_common_ring.py :: merge :: raise _unsupported(base) #0": {
   "class": "coverage",
   "owner": "series rings",
   "reason": "a series beside elements of a kind of ring that this module doesn't know (an unsupported feature, not a cap)"
  },
  "lib/_sage_common_ring.py :: operate :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "no common ring is available: == is still decided where the values themselves decide it, any other operation passes the refusal on (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_common_ring.py :: operate :: except NotImplementedError: #1": {
   "class": "none",
   "owner": "series rings",
   "reason": "== of two fractions without a map into the common ring is decided by cross products; otherwise the refusal goes on"

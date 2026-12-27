@@ -10,7 +10,7 @@
 //   and is tried again by whichever of the account's browsers sees it isn't done.
 import { accountHash } from "../sync-protocol/protocol";
 import type { CloudClient, CloudDevice } from "./cloud-client";
-import { b64, sha256, volumeFetch } from "./cloud-volume";
+import { b64, keepParts, sha256, volumeFetch } from "./cloud-volume";
 import type { Bytes, Core, Repo } from "./cloud-core";
 import type { FileLocation, FolderWalk } from "./locations";
 import { e2eAccountOf } from "./e2e-here";
@@ -50,10 +50,12 @@ export class DriveKeys implements MyFilesKeys {
   /** why a removal's last step isn't done yet, null when there is none */
   unfinished: Unfinished | null = null;
 
-  constructor(private readonly o: { account: string; core: Core; client: CloudClient; chunk?: () => Promise<Chunk> }) {}
+  /** `account`: the account's id; `hash`: its hash, for a page that knows only that. `reads`: only to read by: a change of
+   *  keys that isn't finished is left to My files. */
+  constructor(private readonly o: ({ account: string } | { hash: string }) & { reads?: boolean; core: Core; client: CloudClient; chunk?: () => Promise<Chunk> }) {}
 
   chunk(): Promise<Chunk> { return (this.o.chunk ?? (() => import(/* @vite-ignore */ new URL("/sagebrush-e2e.js", location.href).href) as Promise<Chunk>))(); }
-  async id(): Promise<string> { return e2eAccountOf(await accountHash(this.o.account)); }
+  async id(): Promise<string> { return e2eAccountOf("hash" in this.o ? this.o.hash : await accountHash(this.o.account)); }
   /** Told when what this browser's keys say changed. */
   onChange(f: () => void): () => void { this.subs.add(f); return () => this.subs.delete(f); }
   private tell() { for (const f of this.subs) try { f(); } catch (e) { console.warn("my files: keys", e); } }
@@ -138,7 +140,7 @@ export class DriveKeys implements MyFilesKeys {
     }
     try {
       const repo = await core.openWithKey(await client.read(own, "config"), got.mk);
-      if (!got.current) void this.finish();
+      if (!got.current && !this.o.reads) void this.finish();
       return { vid: own, repo };
     } finally { got.mk.fill(0); }
   }
@@ -154,12 +156,12 @@ export class DriveKeys implements MyFilesKeys {
     const mk = await new (await this.chunk()).VolumeKeys(this.device_!).openOlder(vid);
     let repo: Repo;
     try { repo = await core.openWithKey(await client.read(vid, "config"), mk); } finally { mk.fill(0); }
-    const head = await client.head(vid), fetch = volumeFetch(client, vid);
+    const head = await client.head(vid), fetch = keepParts(volumeFetch(client, vid), 32 << 20);
     await repo.loadIndex(head.index, fetch);
     const snap = head.snapshot ? await repo.snapshot(head.snapshot, fetch) : null;
     // (each file's size as it is listed: told before any of it is read, so one that is too large isn't read at all)
     const sizes = new Map<string, number>();
-    return {
+    const older: OlderFiles = {
       label: "My files",
       // (stopped: nothing more is read, and what comes of a read under way is dropped)
       async readInParts(path, part, o = {}) {
@@ -184,6 +186,9 @@ export class DriveKeys implements MyFilesKeys {
         return out;
       },
     };
+    // (whatever one ends with, but for its files: nothing that came is kept)
+    const done = (e: unknown) => { fetch.clear(); throw e; };
+    return { label: older.label, readInParts: (...x) => older.readInParts(...x).catch(done), walk: (...x) => older.walk(...x).catch(done) };
   }
   /** A new volume, one for all the tries to store its key. */
   private async make() {

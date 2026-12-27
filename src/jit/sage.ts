@@ -146,7 +146,7 @@ const modulo = (a: number, b: number) => {
 };
 const KERNELS: Record<string, Kernel> = {
   "gcd/2": gcd, "lcm/2": lcm, "isqrt/1": isqrt, "is_square/1": isSquare, "power_mod/3": powmod, "inverse_mod/2": inverse,
-  "valuation/2": valuation, "is_prime/1": isPrime as Kernel, "powermod/3": powmod, "mod/2": modulo,
+  "valuation/2": valuation, "is_prime/1": isPrime as Kernel, "powermod/3": powmod, "mod/2": (a, b) => (b > 0 ? modulo(a, b) : NaN),
   "is_even/1": n => n % 2 === 0, "is_odd/1": n => n % 2 !== 0, "is_one/1": n => n === 1, "is_zero/1": n => n === 0,
   "abs/1": Math.abs, "floor/1": n => n, "ceil/1": n => n,
   "divides/2": (a, b) => a === 0 ? b === 0 : b % a === 0,

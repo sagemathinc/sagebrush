@@ -50,6 +50,11 @@ def has_class(v, name):
     return cls is not None and name in cls.data
 
 
+def plain(v):
+    """Whether v has no attribute but names, which an argument may always have: m[1, 2] of a labelled matrix has one."""
+    return not v.attrs or set(v.attrs) == {"names"}
+
+
 class RList:
     """A list (R's generic vector): its elements, each a value (an RVector, an RList or NULL), and its attributes
     (A3's lists: names only).  A class of its own, not an RVector type, so every builtin written for atomic
@@ -121,6 +126,16 @@ class Lang:
         return "Lang(%r, %r)" % (self.fn, self.args)
 
 
+def head_of(e):
+    """The head of call e as text, a name or a string before its bracket ("f"(1) is f(1), and the constant
+    NA_character_ the name NA, R 4.5.3); None for any other head, and for what is no call.  Whatever reads a tree
+    without running it asks here."""
+    fn = e.fn if isinstance(e, Lang) else None
+    if isinstance(fn, RVector) and fn.type == "character":
+        return "NA" if fn.data[0] is None else fn.data[0]
+    return fn.name if isinstance(fn, Sym) else None
+
+
 class ShownCall(Lang):
     """A call a builtin makes to a function, evaluated as itself (fn, args) but named as R's own code makes it,
     shown: lapply's call of a function is FUN(X[[i]], ...) in an error's header and its frame FUN on the "Calls:"
@@ -145,6 +160,15 @@ class REnv:
 
     def __repr__(self):
         return "R_GlobalEnv" if self.frame is None else "REnv"
+
+    @property
+    def label(self):
+        """What search() shows for an environment on the search path; None for one that never had a place there."""
+        return getattr(self.frame, "label", None)
+
+    @label.setter
+    def label(self, text):
+        self.frame.label = text
 
 
 GLOBAL_ENV = REnv()

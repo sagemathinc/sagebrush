@@ -218,8 +218,15 @@ def radical(n, *args, **kwds):
         return Integer(1)
     if kwds.get("algorithm") not in (None, "pari", "flint", "qsieve", "kash", "magma", "ecm"):
         raise ValueError("algorithm is not known")
+    F = factor(n, *args, **kwds)
+    # (as Sage: of an integer the positive one; of a polynomial with its unit, 2*x for 2*x^2, but for a constant over ZZ
+    # or in characteristic p, and for one of degree p or more there)
     result = Integer(1)
-    for p, e in factor(n, *args, **kwds):
+    if _is_poly(n):
+        result, q = n.parent()(1), n.parent().characteristic()
+        if 0 < n.degree() < q if q else n.degree() > 0 or n.base_ring() is not ZZ:
+            result *= F.unit()
+    for p, e in F:
         if e < 1:
             raise ValueError("all exponents in the factorization must be positive")
         result *= p
@@ -1628,15 +1635,6 @@ def _inexact_field(args):
     return K
 
 
-def _inexact_fold(args, op):
-    K = _inexact_field(args)
-    args = [K(a) for a in args]
-    r = args[0] if len(args) > 1 else op(args[0], args[0])
-    for a in args[1:]:
-        r = op(r, a)
-    return r
-
-
 def _integral_reals(a, b):
     """The integers a and b are, in the real field where they meet, or None."""
     if _complex_kind(a) or not (a - a == 0 and b - b == 0 and a == a.floor() and b == b.floor()):
@@ -1644,20 +1642,12 @@ def _integral_reals(a, b):
     return int(a.floor()), int(b.floor())
 
 
-def _xgcd_field(K, a, b):
-    """xgcd in a field: the unit 1 = (1/a)*a, or (1/b)*b when a is 0."""
-    if a != 0:
-        return K(1), 1 / a, K(0)
-    return (K(1), K(0), 1 / b) if b != 0 else (K(0), K(0), K(0))
-
-
-def _xgcd_inexact(a, b):
-    """xgcd in a real or complex field, as Sage's: real integers have the integers' xgcd (gcd(-2.0, 4.0)
-    is 2.0); otherwise the field's."""
+def _gcd_inexact(a, b):
+    """gcd in a real or complex field, as Sage's: of real integers the integers' (gcd(AA(-2), 4) is 2), else 1."""
     K = _inexact_field((a, b))
     a, b = K(a), K(b)
     z = _integral_reals(a, b)
-    return _xgcd_field(K, a, b) if z is None else tuple(K(t) for t in _xgcd_int(*z))
+    return K(_math.gcd(*z) if z is not None else int(a != 0 or b != 0))
 
 
 def _lcm_inexact(a, b):
@@ -1668,40 +1658,9 @@ def _lcm_inexact(a, b):
     z = _integral_reals(a, b)
     if z is not None:
         return K(_math.lcm(*z))
+    if type(a).__name__ == "AlgebraicReal":
+        raise ValueError("lcm of an algebraic number that is no integer")  # (Sage's too)
     return K(0) if a == 0 or b == 0 else K(1)
-
-
-def _edge_log(x, base):
-    """log(x)/log(base) as Sage divides them, the base in x's field, where one of the two is not a finite
-    nonzero real number: x = 0, 1, +infinity or NaN, or the base 0, 1, infinite, negative (a complex
-    quotient) or NaN.  None otherwise.
-
-    EXAMPLES::
-
-        sage: RR(0).log(1/2), RR(1).log(1), RR(2).log(0), RR(0).log(-2)
-        (+infinity, NaN, -0.000000000000000, -infinity + +infinity*I)
-    """
-    from _sage_real import RealField_, _complex_mp_field, _complex_result
-    R = x._R
-    if x._special == "nan":
-        return x._nan()
-    b = R(base)
-    if b._special == "nan":
-        return x._nan()
-    if b._special == "-inf" or not b._special and b._m < 0:
-        C = _complex_mp_field(R._prec)
-        if b._special:
-            return _complex_result(R._prec, C._R(x._nan()), C._R(x._nan()))
-        if not x._special and x == 1:
-            return _complex_result(R._prec, C._R(0), C._R(0))
-        # lx / (lb + pi*I) = lx (lb - pi*I) / (lb^2 + pi^2), rounded once
-        W = RealField_(R._prec + 40)
-        lx, lb = (R(x).log() if x._special or x._m == 0 else W(x).log()), W(-b).log()
-        lx, d = W(lx), lb * lb + W.pi() * W.pi()
-        return _complex_result(R._prec, lx * (lb / d), -(lx * (W.pi() / d)))
-    if x._special or x._m == 0 or x == 1 or b._special or b._m == 0 or b == 1:
-        return x.log() / b.log()
-    return None
 
 
 # ------------------------------------------------------------------ residues

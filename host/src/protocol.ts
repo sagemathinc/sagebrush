@@ -69,9 +69,11 @@ export const FAMILIES = {
   ping: "P1", // is the connection alive, and the host's time
   "peer.": "P1", // pairing, peer hosts
   "device.": "P1",
+  "link.": "P1", // the connection itself: a direct way in, beside the relay
   "chat.": "P2", // conversations, turns, steering
   "accounts.": "P2", // Claude/Codex subscriptions on the host
   "term.": "P2",
+  "usage.": "P2", // what the agents used, added up
   "clone.": "P2", // cloning a conversation, with its authority
   "page.": "P4", // the page answering the host's reads and writes of its files
   "host.": "P3", // activity, sessions, upgrades
@@ -107,10 +109,10 @@ export function familyOf(method: string): string | null {
 // ---- bound contexts for wrapped keys
 
 /** What a wrap is for. A new purpose is a new value here, never a reuse of another's. */
-export const PURPOSES = ["epoch-to-device", "epoch-to-recovery", "volume-key", "volume-key-to-browser", "share"] as const;
+export const PURPOSES = ["epoch-to-device", "epoch-to-recovery", "volume-key", "volume-key-to-browser", "share", "account-record"] as const;
 export type Purpose = (typeof PURPOSES)[number];
 /** What kind of key is wrapped. */
-export const KEY_KINDS = ["epoch", "volume", "share"] as const;
+export const KEY_KINDS = ["epoch", "volume", "share", "record"] as const;
 export type KeyKind = (typeof KEY_KINDS)[number];
 /** Whom it's wrapped for (the Cloud drive's recipient_kind, cloud-drive-interfaces.md §7). */
 export const RECIPIENT_KINDS = ["account-epoch", "device", "recovery", "foreign"] as const;

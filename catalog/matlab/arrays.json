@@ -85,7 +85,7 @@
     "kind": "function",
     "signature": "y = linspace(x1, x2)\ny = linspace(x1, x2, n)",
     "summary": "A row of n evenly spaced points from x1 to x2, both included; 100 points by default.",
-    "doc": "The spacing is $(x_2 - x_1)/(n - 1)$ and the last point is x2 itself. `n` = 1 gives x2; `n` of 0 or less gives a 1-by-0 row; a non-integer `n` is rounded down. Complex and single endpoints work, the result being single when either endpoint is.",
+    "doc": "The spacing is $(x_2 - x_1)/(n - 1)$ and the last point is x2 itself. `n` = 1 gives x2; `n` of 0 or less gives a 1-by-0 row; a non-integer `n` is rounded down. Complex and single endpoints work, the result being single when either endpoint is; the endpoints enter as they are, and only the points are rounded to single. Between infinite or NaN endpoints the inner points are the limit of $(1-t) x_1 + t x_2$: the infinity, or NaN between opposite infinities and beside a NaN.",
     "examples": [
       {
         "code": "linspace(0, 1, 5)",
@@ -96,14 +96,37 @@
       "Integer-class endpoints (linspace(int8(0), int8(10), 3)) are refused rather than given a guessed class.",
       "Endpoints must be scalars: the vector form linspace([0 1], [1 2], n) is refused.",
       "Tables, timetables, datetime and duration arrays, and gpuArray or distributed arrays are not supported.",
-      "Infinite or NaN endpoints are refused: linspace's page does not give the result.",
-      "It refuses some inputs Octave accepts, e.g. linspace(NaN, 1, 5).",
+      "The result for infinite or NaN endpoints is Sagebrush's own rule: linspace's page does not give it.",
       "Found by a probe of edge values against GNU Octave 8.4.0 (scripts/catalog-probe-matlab.py; catalog/matlab/probes/octave.json)."
     ],
     "status": "partial",
     "see_also": [
       "colon",
       "logspace"
+    ],
+    "tags": [
+      "arrays"
+    ]
+  },
+  {
+    "name": "colon",
+    "kind": "function",
+    "signature": "x = j:k\nx = j:i:k\nx = colon(j, k)\nx = colon(j, i, k)",
+    "summary": "A row of regularly spaced numbers from j towards k, with step 1 or i.",
+    "doc": "Element n + 1 is j + n*i in double arithmetic, and the last one is k where the step lands on it. A step of 0, or one that leads away from k, gives an empty row. For a step that isn't whole, whether the step lands on k is decided by Sagebrush's own rule: numbers with at most 15 digits count as the decimals written.",
+    "examples": [
+      {
+        "code": "colon(1, 2, 9)",
+        "expected": "\nans =\n\n     1     3     5     7     9\n\n"
+      }
+    ],
+    "differs": [
+      "Elements of some ordinary ranges can differ from MATLAB in the last digit, so `==` on them can differ too: element 4 of `0:0.1:0.5` is 0.30000000000000004 here and 0.3 in a recorded MATLAB. Compare with a tolerance, as `find`'s page advises: `find(abs(y - 0.3) < 0.001)`."
+    ],
+    "status": "full",
+    "see_also": [
+      "linspace",
+      "find"
     ],
     "tags": [
       "arrays"

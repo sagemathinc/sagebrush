@@ -357,7 +357,7 @@ sudo systemctl start sagebrush
   ```
 
   A backup on this machine is lost with this machine: copy its folder, `<id>`, to another one.
-- `backup` refuses while the server runs. It also refuses if `check` reports a problem it would copy: an unfinished restore, an object the server refused, or a disk-state record that isn't "clean" (see "After a disk error").
+- `backup` refuses while the server runs. It also refuses if `check` reports a problem it would copy: an unfinished restore, an object the server refused, a file store that has none of the files the database lists, or a disk-state record that isn't "clean" (see "After a disk error"). When only some of the files are missing, it makes the backup and warns: run `check`.
 - Each backup is `<id>/backup.tar.age`, then `<id>/COMPLETE.json`, which is written last. An upload that didn't finish has no `COMPLETE.json` and is never restored.
 
 ### Restoring
@@ -451,11 +451,31 @@ What you get is the files as they were backed up (`MANIFEST.json` lists each wit
 
 Restore your latest backup into a scratch directory now and then, and run `check` on it. A backup you have never restored is a hope, not a backup.
 
+### When files are gone and there is no backup
+
+`serve` and `backup` refuse a site whose database lists files when its file store has none of them, and `check` counts those that are missing. First look for them: is the disk with `/var/lib/sagebrush/site/bucket` mounted, was the folder moved, is there a backup? If they are gone for good, one command lets the site go on without them:
+
+```sh
+sudo systemctl stop sagebrush
+sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server forget-files --data /var/lib/sagebrush/site
+```
+
+It changes nothing yet: it says how many files are gone. Run it again with that number, for example `--count 3`, and it takes those files out of the site's lists. Then start the server again.
+
+- No file is removed, and everything that is still there stays. The links to what is gone stop working, and a share with nothing left is removed. People can share it again.
+- A version of a share that lost only its list of files, and still has files, is left as it is: its link doesn't work, and `check` goes on counting its list as missing until its owner deletes that share.
+- Only what the disk says isn't there counts as gone. If the folder can't be read (another owner after a disk was mounted again, for example), the command stops: give it back to the `sagebrush` user.
+- It also stops when the store has files that its index doesn't name. The index is then probably older than the files: copied without `index.sqlite-wal`, or an old one put back. Put the right index back. Until then don't start the server: the site removes files its index doesn't name. If there is no other index, move the files the command names to a folder outside the site's directory, and keep them.
+- A file that is there with another size is left as it is. To go on without it, move it away, and run the command again.
+- It first copies the database beside itself, as `data/share.sqlite.before-…` (and `bucket/index.sqlite.before-…`, if that changes too). Delete these copies when all is well: people you delete later are still in them, and in every backup made while they are there.
+- If the store has files but its index is gone, nobody can say which file is which. The command then asks you to move the `bucket` folder out of the site's directory. Keep it.
+- It needs a disk-state record that says "clean", as `backup` does.
+
 ## 13. After a disk error
 
 The server keeps a record of what its disk may hold, in `/var/lib/sagebrush/site/state/disk-state.json`:
 - **"armed"** while the databases are in use. Before the first database statement (a read too) or bucket write after a quiet spell, the record is made "armed" and durable; only then does that statement run. It goes back to "clean" once there has been no statement and no open transaction for about 2 seconds.
-- **"poisoned"** after a disk error: an I/O error, a full disk or quota, a failed `fsync`, or a database that turns out to be damaged.
+- **"poisoned"** after a disk error: an I/O error, a full disk or quota, a failed `fsync`, a database that turns out to be damaged, or a stored file that is missing or not the size it was stored with (nothing of it is served).
   - At that moment the server stops serving altogether: while the process lives, every new request on both origins answers 503, and a WebSocket message closes its socket. If even the "poisoned" record can't be written, the process ends at once (SIGKILL).
   - It keeps every database open and unchanged until it is stopped. Don't restart the service: it would refuse to start until the machine has been rebooted, and people would see Caddy's "502" instead.
   - On a full disk it first frees `state/reserve` (1 MiB, made at `init`), so the record fits.
@@ -475,8 +495,9 @@ This takes about a second on a small site and minutes on a large one: it reads e
   - **ext4 and XFS** work, with their usual options (ext4 with its own journal, as it is made by default), on a local or cloud disk. ext4 is what we test every time.
   - **Docker** works when the data is in a volume, as in QUICKSTART.md, and the host's own file system is one of these.
   - **Everything else can't,** and is refused as before: ZFS, btrfs, ext4 mounted with `data=journal`, `tmpfs`, network file systems, and a Docker container's own layer. There a kill while the record is "armed" still needs a reboot, or a restart of the container's host.
-  - **To know before you need it:** `sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site` says whether this disk can be compared. It writes and removes a small file in each data directory to see.
+  - **To know before you need it:** `sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site` says whether this disk can be compared. It writes and removes a small file in each data directory to see, and fails if the disk takes no writes.
 - **When a check finds a problem,** it names it. Restore from a backup (section 12). This is so even when only one stored file is damaged: the server can't set it aside yet.
+- **When the reason names a file of the release** (`bucket read (engine/…)`): the installed program is damaged, not the site's data. `check` lists the files that are wrong. Remove that release's folder and unpack its download again (sections 1 and 2) before you reboot.
 
 systemd tries a few times and then gives up ("Start request repeated too quickly"). The reason is further up in `journalctl -u sagebrush`. A reboot starts the service again.
 
@@ -576,9 +597,15 @@ People's notebooks and boards are kept in their own browsers, under the site's a
 sudo systemctl disable --now sagebrush
 sudo rm /etc/systemd/system/sagebrush.service
 sudo systemctl daemon-reload
-sudo sed -i --follow-symlinks '\|^import /etc/caddy/sagebrush\.caddy$|d' /etc/caddy/Caddyfile
+sudo sed -i -E --follow-symlinks '\|^[[:space:]]*import[[:space:]]+["`]?/etc/caddy/sagebrush\.caddy["`]?([[:space:]]+#.*)?[[:space:]]*$|d' /etc/caddy/Caddyfile
+! sudo grep -nE '(^|[^[:alnum:]_.-])sagebrush\.caddy([^[:alnum:]_.-]|$)' /etc/caddy/Caddyfile
+```
+
+If the last command prints a line that imports `/etc/caddy/sagebrush.caddy` (or just `sagebrush.caddy`, the same file), take that line out of `/etc/caddy/Caddyfile` by hand. Leave every other line. Then:
+
+```sh
 sudo rm -f /etc/caddy/sagebrush.caddy /etc/caddy/sagebrush.crt /etc/caddy/sagebrush.key
-[ -s /etc/caddy/Caddyfile ] || echo "# no sites" | sudo tee /etc/caddy/Caddyfile
+sudo test -s /etc/caddy/Caddyfile || echo "# no sites" | sudo tee /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 sudo rm -r /opt/sagebrush
 ```
@@ -593,6 +620,14 @@ sudo rm -r /opt/sagebrush
 ### The data
 
 **This deletes every account and every file on the site.** Backups you keep in `/var/lib/sagebrush` go too, and so does the backup key, without which no backup can be restored.
+
+First see whether all of it is really there:
+
+```sh
+sudo find /var/lib/sagebrush /var/lib/sagebrush/ -type l -ls
+```
+
+If that prints a link, the data is where the link points, and the next command removes only the link. Note where that is, and delete that folder too, once you have looked at what else is in it.
 
 ```sh
 sudo rm -r /var/lib/sagebrush

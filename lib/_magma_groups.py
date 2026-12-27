@@ -191,6 +191,13 @@ def _known(G):
         G._order_value()
 
 
+def _named(G):
+    """Stabilizer, DerivedSubgroup and membership of another group's element (not #G) let Magma name a group that is all
+    of Sym(2) the symmetric group; of a higher degree its order does (MPermGroup.__repr__)."""
+    if isinstance(G, MPermGroup) and G._n == 2 and G._order == 2:
+        G._symmetric = True
+
+
 class _MapNotModelled:
     """The map PermutationGroup< ... > also returns (Magma
     prints it after the group when the constructor is printed): not
@@ -218,6 +225,7 @@ class MPermGroup:
         self._n, self.gens, self._order, self.kind = n, [tuple(g) for g in gens], order, kind
         self.up = up  # (the group it was made in as a subgroup, sub< G | ... >'s G; None for one made alone)
         self.computed = computed
+        self._symmetric = False  # (True: Magma has found it to be all of Sym(n), lib/_magma_classes.py)
         if computed and order == 1:
             self.gens = []
 
@@ -237,8 +245,8 @@ class MPermGroup:
         show_points(self)
         gens = self.public_gens()
         name = _global_name(self)
-        # (once its order is known to be n!, Magma names it the symmetric group; of degree 1, never)
-        kind = "Symmetric group" if self.n > 1 and self._order is not None and self._order == _m._math.factorial(self.n) else self.kind
+        # (once its order is known to be n!, Magma names it the symmetric group; of degree 1 or 2, once its classes are)
+        kind = "Symmetric group" if self._symmetric or self.n > 2 and self._order == _m._math.factorial(self.n) else self.kind
         lines = ["%s %sacting on a set of cardinality %d" % (kind, name + " " if name else "", self.n)]
         if self._order is not None:
             lines.append(_order_text(self._order))
@@ -274,6 +282,7 @@ class MPermGroup:
         if x.G is self:
             return True
         _known(self)
+        _named(self)
         return self._has(x.images)
 
     def _magma_coerce(self, x):
@@ -734,6 +743,20 @@ def cyclic(n):
     return MPermGroup(n, [tuple(list(range(2, n + 1)) + [1])], n)
 
 
+def abelian(orders):
+    """AbelianGroup(GrpPerm, orders): a cycle of each order, on consecutive
+    points; [] and [1] are Sym(1), as Magma's, and [2] is Sym(2)."""
+    n, gens = sum(orders), []
+    if n < 2 or orders == [2]:
+        return _MSymGroup(max(n, 1))
+    a = 1
+    for d in orders:
+        if d > 1:
+            gens.append(tuple(range(1, a)) + tuple(range(a + 1, a + d)) + (a,) + tuple(range(a + d, n + 1)))
+        a += d
+    return MPermGroup(n, gens, _m._math.prod(orders))
+
+
 def _gset(points):
     return GSet(points, "indexed")
 
@@ -790,6 +813,7 @@ def stabilizer(G, x, name="Stabilizer"):
         raise MagmaError("Cannot compute stabilizer of this object", "'%s'" % name, True, _m._call_pos(name))
     _refuse_private(G)
     _known(G)
+    _named(G)
     _used(G)
     r = _engine_group(G, "stabilizer", point=x - 1)
     return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G)
@@ -814,6 +838,7 @@ def index(G, H):
 
 def derived_subgroup(G):
     _known(G)
+    _named(G)
     _used(G)
     r = _engine_group(G, "derived_subgroup")
     return MPermGroup(G._n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G, computed=_private(G))
@@ -872,9 +897,9 @@ class _SubgroupRecords(_m._SubgroupData):
     order (with multiplicity), then by that order. For a tie or a non-singleton
     conjugacy class we know the order but not Magma's representative."""
 
-    def __init__(self, n, rows, name):
+    def __init__(self, G, rows, name):
         super().__init__(self._message, "'%s'" % name)
-        self.n = n
+        self.G = G
         self.rows = sorted(rows, key=lambda row: (_prime_count(row[0]), row[0]))
 
     def __len__(self):
@@ -887,7 +912,7 @@ class _SubgroupRecords(_m._SubgroupData):
         tied = (i > 1 and self.rows[i - 2][0] == size) or (i < len(self.rows) and self.rows[i][0] == size)
         group = None
         if gens is not None and not tied:
-            group = MPermGroup(self.n, [tuple(x + 1 for x in g) for g in gens], size, computed=True)
+            group = MPermGroup(self.G.n, [tuple(x + 1 for x in g) for g in gens], size, up=self.G, computed=True)
         return _m._SubgroupRecord(size, group, self.where)
 
     _magma_contains = __iter__ = _m._ValueNotModelled._refuse
@@ -900,7 +925,7 @@ class _SmallGroup:
 
     def __init__(self, G):
         m = order(G)
-        self.n, self.size = G.n, m
+        self.G, self.n, self.size = G, G.n, m
         self.cells = m * (m + G.n)
         _admit_points(self.cells)
         _m._heap_admit(self.cells * _m._COLLECT_COST, "A permutation group and its multiplication table")
@@ -945,13 +970,16 @@ class _SmallGroup:
         return frozenset(seen)
 
     def group(self, members):
-        """Keep only generators which enlarge the subgroup."""
+        """The subgroup of these members, made in G: G itself when they are all, as Magma's. Keep only generators which
+        enlarge it."""
         gens, H = [], {self.one}
         for x in members:
             if x not in H:
                 gens.append(x)
                 H = self.closure(gens)
-        return MPermGroup(self.n, [tuple(i + 1 for i in self.elements[g]) for g in gens], len(H), computed=True)
+        if len(H) == self.size:
+            return self.G
+        return MPermGroup(self.n, [tuple(i + 1 for i in self.elements[g]) for g in gens], len(H), up=self.G, computed=True)
 
     def center(self):
         return self.group(x for x, row in enumerate(self.mul) if all(row[g] == self.mul[g][x] for g in self.gens))
@@ -1017,7 +1045,7 @@ class _SmallGroup:
                 if singleton or not normal:
                     rows.append((len(K), [self.elements[g] for g in more] if singleton else None))
         name = "NormalSubgroups" if normal else "Subgroups"
-        return _SubgroupRecords(self.n, rows, name)
+        return _SubgroupRecords(self.G, rows, name)
 
     def mark_conjugates(self, K, seen):
         # Reserve one row of membership slots per subgroup before keeping

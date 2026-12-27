@@ -1,0 +1,7 @@
+{
+ "engine/algo-roots-poly-roots/tests/regressions.rs :: rel :: r.roots.iter().zip(&r.radius).map(|(z, d)| if *d == 0.0 { 0.0 } else { d / z.abs() }).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

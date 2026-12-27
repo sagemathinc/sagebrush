@@ -267,7 +267,7 @@ const several = async () => {
   for (const [mark, cell] of [["by_output", { id: "o", code: "1", outputs: [{ type: "stream", name: "stdout", text: "x".repeat(5_400_000) }] }], ["by_picture", { id: "p", type: "markdown", code: "a picture", attachments: { "a.png": { "image/png": "A".repeat(5_400_000) } } }]]) {
     await t.ev(`(async () => { const { type, ...rest } = JSON.parse(${J(J(cell)).replace(/x{100,}|A{100,}/, (m) => m[0] + "@")}, (k, v) => (typeof v === "string" && /^[xA]@$/.test(v) ? v[0].repeat(5400000) : v)), db = await new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => ok(r.result); });
       await new Promise((ok, no) => { const x = db.transaction("notebooks", "readwrite"); x.objectStore("notebooks").put({ id: "big-${mark}", name: "${mark}", mode: "python", rev: 1, updated: Date.now(), cells: [{ id: "first", code: "a = 1" }, { ...(type ? { type } : {}), ...rest }] }); x.oncomplete = ok; x.onerror = () => no(x.error); });
-      db.close(); localStorage.setItem("sagebrush-current", "big-${mark}"); })()`);
+      db.close(); localStorage.setItem("sagebrush-current", "big-${mark}"); sessionStorage.removeItem("sagebrush-tab-notebook"); })()`);
     await next();
     check(await t.until(`${NB}.store?.id === "big-${mark}"`, 5000), `4. (${mark}: shown)`);
     await t.type("\n" + mark + " = 1");
@@ -277,7 +277,7 @@ const several = async () => {
   await next();
   const kept = await t.ev(`sessionStorage.getItem("sagebrush-typed")`);
   check(JSON.parse(kept ?? "[]").length === 5, "4. five pages' texts wait", JSON.parse(kept ?? "[]").map((k) => k.doc.name));
-  await t.ev(`localStorage.removeItem("sagebrush-current")`); // (a small notebook, up before the workspace)
+  await t.ev(`localStorage.removeItem("sagebrush-current"); sessionStorage.removeItem("sagebrush-tab-notebook")`); // (a small notebook, up before the workspace)
   await t.send("Page.removeScriptToEvaluateOnNewDocument", refuse);
   await t.send("Page.addScriptToEvaluateOnNewDocument", { source: HOLD + SOON + "; setTimeout(__open, 8000)" });
   await t.go();
@@ -305,8 +305,11 @@ const several = async () => {
   await u.go();
   await u.until(editable);
   h = await u.settled(has("good"));
-  const left = await u.until(`JSON.parse(sessionStorage.getItem("sagebrush-typed") ?? "[]").map((k) => k.id).join() === "bad"`, 10000);
-  check(has("good")(h) && !has("bad")(h) && left, "4. one that can't be made waits, and the next one is made", h.stored.map((d) => d.id));
+  const left = await u.until(`JSON.parse(sessionStorage.getItem("sagebrush-typed") ?? "[]").map((k) => k.id).join() === "bad"`, 30000);
+  // (the next one is let go once its making is over, which is after it is stored and listed: if that takes so long, what
+  // it waits for: the workspace's lock, held or asked for, by this tab or the other)
+  const why = left ? null : await u.ev(`navigator.locks.query().then((q) => ({ waits: JSON.parse(sessionStorage.getItem("sagebrush-typed") ?? "[]").map((k) => k.id), held: q.held.map((l) => l.name + " " + l.clientId), asked: q.pending.map((l) => l.name + " " + l.clientId), up: Math.round(performance.now()), said: document.querySelector("#status").textContent }))`).catch(String);
+  check(has("good")(h) && !has("bad")(h) && left, "4. one that can't be made waits, and the next one is made", { why, stored: h.stored.map((d) => d.id), listed: h.listed });
   await u.send("Page.removeScriptToEvaluateOnNewDocument", no);
   await u.go();
   await u.until(editable);

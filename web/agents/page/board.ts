@@ -6,13 +6,13 @@ import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
-import { boardPlace, fileMode, placeMoves, syncPlaceUrl } from "./home";
+import { boardPlace, fileMode, placeMoves, stateOfNew, syncPlaceUrl } from "./home";
 import { boardWaits } from "./first-paint";
 import { heldHere, isKnown, knownHere, onBack, onShut, threadHere, withGlobal } from "./global";
 import { onOurs, openLink } from "./host-live";
 import { over } from "./left";
 import { keepPlace } from "./read-place";
-import { md, typeset } from "./render";
+import { md, renderThread, typeset } from "./render";
 import { state } from "./session";
 import { sayTitle } from "./sidebar";
 import { delegateUi, openArtifact } from "./state";
@@ -55,7 +55,7 @@ function address(push: boolean) {
   for (const k of ["home", "chat", "file", "task", "new", "board"]) q.delete(k);
   const extra = q.toString(), url = `${location.pathname}?board${at ? `=${encodeURIComponent(at).replace("%2F", "/")}` : ""}${extra ? `&${extra}` : ""}${location.hash}`;
   if (url === location.pathname + location.search + location.hash) return;
-  if (push) history.pushState(history.state, "", url); else history.replaceState(history.state, "", url);
+  if (push) history.pushState(stateOfNew(), "", url); else history.replaceState(history.state, "", url);
 }
 /** Show the board: what was shown stays as it is behind it. */
 async function show(thread = "", push = true) {
@@ -91,6 +91,9 @@ function hide(say = true) {
   document.body.classList.remove("board-on");
   drawRow();
   if (say) syncPlaceUrl();
+  // (the chat behind it is seen again: its turn is read now. Not where the same click goes on to another chat, or Home)
+  const chat = state.current;
+  setTimeout(() => { if (!boardPlace.on && !fileMode && state.current === chat) renderThread(); });
 }
 /** (a chat opened from elsewhere than the sidebar; `same`: the one behind the board, which nothing else draws: the
  *  address says it again; not with a task's view over it, which goes then, and the address with it: the task is no step
@@ -118,7 +121,8 @@ export function mountBoardPlace() {
   onOurs.add(sync);
   window.addEventListener(HOSTS_CHANGED, sync);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") sync(); });
-  window.addEventListener(HOSTS_FORGOTTEN, gone);
+  // (nothing of it was drawn yet: it stays at its address, for whoever is here next)
+  window.addEventListener(HOSTS_FORGOTTEN, () => { if (!boardPlace.on || view) return gone(); boards.sync(); void show(at, false); });
   onShut.add(() => { if (!boardPlace.on || view) return gone(); boards.sync(); waitsHere(); drawRow(); });
   onBack.add(() => { if (boardPlace.on && !view) void show(at, false); });
   sync();

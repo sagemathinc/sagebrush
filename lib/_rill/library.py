@@ -5,7 +5,7 @@ import collections
 
 from .eval import Callback, LazyArg, NotSupported, RError, _Literal, _Promise
 from .packages import DEFAULT, OTHER_BASE, PACKAGES, is_attached
-from .values import MISSING, Lang, RBuiltin, RVector, Sym, lgl, sym
+from .values import MISSING, Lang, RBuiltin, RVector, Sym, head_of, lgl, sym
 
 
 class Namespace:
@@ -90,7 +90,7 @@ def attach(sess, name, quietly=False, warn_conflicts=True):
         if not (quietly or quiet):
             text.append("Loading required package: %s\n" % d)
         text.append(attach(sess, d, quietly))
-    saved = (list(sess.attached), sess.builtins, sess.values, sess.formals, sess.preflight)
+    saved = (list(sess.attached), sess.builtins, sess.values, sess.formals, sess.preflight, sess.searched)
     done = False
     try:
         ns = namespace(sess, name)
@@ -100,12 +100,15 @@ def attach(sess, name, quietly=False, warn_conflicts=True):
         sess.formals = _push(sess.formals, {key[n]: ns.formals[n] for n in ns.entries if n in ns.formals})
         sess.preflight = _push(sess.preflight, {key[n]: ns.preflight[n] for n in ns.entries if n in ns.preflight})
         sess.values = _push(sess.values, dict({n: RBuiltin(key[n]) for n in ns.entries}, **ns.values))
+        sess.searched = sess.values.maps[:-1]
         startup = _text(sess, pkg.startup)
         conflicts = _text(sess, pkg.conflicts) if warn_conflicts else ""
         done = True
     finally:
         if not done:
-            sess.attached[:], sess.builtins, sess.values, sess.formals, sess.preflight = saved
+            sess.attached[:], sess.builtins, sess.values, sess.formals, sess.preflight, sess.searched = saved
+    if sess.search_path is not None:
+        sess.search_path.entered(name, sess.searched[0])
     if not quiet:
         text.append(startup + conflicts)
     return "".join(text)
@@ -169,11 +172,11 @@ def _package(sess, args, call):
     e = _expr(args["package"])
     if isinstance(e, Sym):
         return e.name
-    if isinstance(e, Lang) and isinstance(e.fn, Sym):
+    if head_of(e) is not None:
         # (as.character(substitute(package)): a call gives its function's name and each argument)
         if e.args:
             raise RError(_LENGTH, call)
-        return e.fn.name
+        return head_of(e)
     if isinstance(e, RVector) and len(e.data) == 1 and e.type in ("character", "logical", "integer", "double") \
             and not e.attrs:
         # (a constant's as.character(): "TRUE", "1", "1.5", "1e+20", "Inf", "NaN"; NA is no name)

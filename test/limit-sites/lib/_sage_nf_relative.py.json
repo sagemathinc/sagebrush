@@ -14,6 +14,11 @@
   "owner": "number fields",
   "reason": "A relative field has two degrees. Sage requires choosing relative_degree or absolute_degree."
  },
+ "lib/_sage_nf_relative.py :: NumberField_relative.extension :: raise NotImplementedError(\"extensions of a relative field whose polynomial has irrational coefficients\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The operation is not implemented for these elements or fields; no size is limited."
+ },
  "lib/_sage_nf_relative.py :: _FieldMap.is_surjective :: raise NotImplementedError(\"surjectivity queries for relative maps\") #0": {
   "class": "coverage",
   "owner": "number fields",
