@@ -44,6 +44,8 @@ const signer = (sk) => { const pub = ed25519.getPublicKey(sk); return { pub, sig
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "../../site/package.json"));
 const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
+// (a client whose connection can be cut; none when the portable server's suite runs this one, in Bun)
+const WebSocket = process.versions.bun ? null : createRequire(require.resolve("miniflare"))("ws");
 
 const SITE = "https://sagebrush.test";
 const ORIGIN = "wss://sagebrush.test";
@@ -90,7 +92,7 @@ function leg(ws) {
   ws.accept();
   const wake = () => { for (const w of L.waiters.splice(0)) w(); };
   ws.addEventListener("message", (e) => { L.got.push(typeof e.data === "string" ? e.data : new Uint8Array(e.data)); wake(); });
-  ws.addEventListener("close", (e) => { L.closed = e.code; wake(); });
+  ws.addEventListener("close", (e) => { L.closed = e.code; L.why = e.reason; wake(); });
   L.send = (t) => ws.send(t);
   L.next = async (ms = 3000) => {
     const end = Date.now() + ms;
@@ -253,6 +255,39 @@ const tokB = (await newToken(cb, "host B")).body;
   ok(await a.leg.next() === "ping", "text client to host, as it is");
   c.leg.close();
   ok((await a.leg.closedWith()) !== null, "one side's close closes the other");
+  // (each side's own close is answered with its own code and reason; the other side gets 1000, or a code of 4000 to 4999)
+  for (const side of ["client", "host"]) {
+    const c1 = await connect(id, { cookie: ca }), a1 = await accept(s, id, (await h.L.json())?.pipe), why = "a".repeat(121);
+    c1.leg.send("x"); await a1.leg.next();
+    const [by, peer] = side === "client" ? [c1.leg, a1.leg] : [a1.leg, c1.leg];
+    by.ws.close(1001, why);
+    const got = [await by.closedWith(), by.why, await peer.closedWith(), peer.why];
+    ok(JSON.stringify(got) === JSON.stringify([1001, why, 1000, why.slice(0, 120)]), `a ${side} closes with 1001: that is its own answer, 1000 the other's`, got);
+  }
+  // (a side that goes without a close: 1000 for the other too, with no words of the platform's. The host's side on a
+  //  connection of its own, which can be cut)
+  if (WebSocket) {
+    const c1 = await connect(id, { cookie: ca }), pipe = (await h.L.json())?.pipe, to = new URL(await mf.ready);
+    const cut = new WebSocket(`ws://${to.host}/relay/v1/accept?pipe=${pipe}&host=${id}`, { headers: { host: new URL(SITE).host } });
+    await new Promise((r, no) => { cut.on("open", r); cut.on("error", no); });
+    cut.send(JSON.stringify({ t: "accept", id, sig: s.sign(acceptText(ORIGIN.replace("wss:", "ws:"), pipe)) }));
+    cut.send("here");
+    const first = await c1.leg.next();
+    cut.terminate();
+    const got = [first, await c1.leg.closedWith(), c1.leg.why];
+    ok(JSON.stringify(got) === JSON.stringify(["here", 1000, ""]), "a host's side cut off: 1000 to the client, without a reason", got);
+  }
+  // (…and so is a socket that isn't in a pipe: a host's own, and one that hasn't connected or accepted yet)
+  const h3s = newSigner(), h3 = await register(h3s, tokA.token);
+  const early = await dial(`/relay/v1/connect?host=${id}`, { cookie: ca, origin: SITE });
+  const wait = await connect(id, { cookie: ca }), late = await dial(`/relay/v1/accept?pipe=${(await h.L.json())?.pipe}&host=${id}`);
+  for (const [what, l] of [["a registered host", h3.L], ["a client before its connect", early.leg], ["a host before its accept", late.leg]]) {
+    l.close();
+    const got = [await l.closedWith(), l.why];
+    ok(got[0] === 1000 && got[1] === "bye", `${what} closes: answered at once, 1000`, got);
+  }
+  wait.leg.close();
+  await wait.leg.closedWith();
   // (a close without a code is 1005 to the relay, which no close may carry: answered all the same)
   for (const side of ["client", "host"]) {
     const c1 = await connect(id, { cookie: ca }), a1 = await accept(s, id, (await h.L.json())?.pipe);

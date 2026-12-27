@@ -593,6 +593,27 @@ export class LocationDoc {
     await this.read();
   }
 
+  /** The file as it is now, asked of its place, and what's new in it taken in as any change elsewhere is. When this
+   *  resolves the view has it, or state() is why not (the person is asked, or it's gone). Throws when it can't be known
+   *  now: with the code "offline" till its place is connected again. */
+  async look(): Promise<void> {
+    for (let tries = 0; this.alive; await new Promise((r) => setTimeout(r, 50))) {
+      while (this.held) await this.held;
+      await this.queue;
+      if (!this.alive || this.st.kind === "conflict") return;
+      if (this.writing || this.ev.composing?.()) continue;
+      const off = () => Object.assign(new Error(`${this.loc.label} isn't connected`), { code: "offline" });
+      const before = this.done, v = (await within(this.loc.versions([this.path]), READ_MS, this.path).catch((e) => { throw e?.code ? e : off(); }))[0];
+      if (this.loc.copied?.()) throw off();
+      if (this.done !== before || this.writing || this.held || !this.alive) continue;
+      if (v && !("missing" in v) && v.version === this.base?.version) return;
+      await this.read();
+      const st = this.st as DocState;
+      if (st.kind === "gone") return;
+      if (st.kind === "away" && (this.loc.status() !== "online" || ++tries > 3)) throw this.loc.status() !== "online" ? off() : new Error(st.why);
+    }
+  }
+
   /** Reload theirs: the person's unsaved text dropped by their choice, the file as it is now shown. */
   async reloadTheirs(): Promise<void> {
     this.writeNo++; // (a write waiting in line is dropped)

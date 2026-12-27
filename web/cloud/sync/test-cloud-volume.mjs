@@ -61,6 +61,8 @@ function memFiles() {
   };
   const f = {
     files, trash, before: {},
+    /** folders here with nothing in them, and one whose path would be too long in Trash: neither goes whole */
+    empty: new Set(), long: new Set(),
     async list() {
       const out = new Map();
       for (const [p, b] of files) out.set(p, await sha256(b));
@@ -102,7 +104,7 @@ function memFiles() {
       for (const p of all.keys()) edit("remove", p);
       for (const [p, sha] of all) if (!(await still(p, sha))) return false;
       const go = inIt();
-      if (go.length !== all.size || !go.every((p) => all.has(p))) return false;
+      if (go.length !== all.size || !go.every((p) => all.has(p)) || f.long.has(d) || [...f.empty].some((e) => e.startsWith(d + "/"))) return false;
       f.whole.push(d);
       for (const p of go) { trash.push([p, files.get(p)]); files.delete(p); }
       return true;
@@ -2403,11 +2405,18 @@ try {
     if (folder !== "workspace") for (const [what, at, here, want, there, whole] of [
       ["at its name", "d", null, "d=file", "d=file", "d"], ["at the name of the one around it", "o", null, "o=file", "o=file", "o"],
       ["at its name, one inside changed here", "d", (b) => b.put("d/s/y", "mine"), "d=file", null, ""], ["at its name, one in it made here", "d", (b) => b.put("d/new", "mine"), "d=file", null, "d/s"],
+      ["at its name, one moved out of it here", "d", (b) => (b.put("e", b.text("d/x")), b.del("d/x")), "d=file e=x", "d=file e=x", "d"], ["at its name, one deleted here", "d", (b) => b.del("d/x"), "d=file", "d=file", "d"],
+      ["at its name, one in it that can't be read here", "d", "unread", "d=file", "d=file", "d"],
+      ["at its name, a folder in it emptied here", "d", (b) => (b.del("d/t/z"), b.empty.add("d/t")), "d=file", "d=file", "d/s"],
+      ["at its name, which is too long in Trash", "d", (b) => b.long.add("d"), "d=file", "d=file", "d/s,d/t"],
+      ["at the name of the one around it, emptied here but for one", "o", (b) => (b.del("o/d/x"), b.del("o/d/t/z"), b.empty.add("o/d/t")), "o=file", "o=file", "o/d/s"],
       ["at its name, the page closed as it's gone", "d", "closed", "d=file", "d=file", "d"] ]) {
-      const d = await pair(folder), o = at === "o" ? "o/d" : "d";
-      d.a.put(o + "/x", "x"); d.a.put(o + "/s/y", "y");
+      const d = await pair(folder), o = at === "o" ? "o/d" : "d", { write } = d.b.sync;
+      if (here === "unread") { d.b.sync.write = async (p, ...x) => (p === "d/n" ? "unread" : write(p, ...x)); d.a.put("d/n", "not here"); }
+      const more = /emptied|too long/.test(what);
+      d.a.put(o + "/x", "x"); d.a.put(o + "/s/y", "y"); if (more) { d.a.put(o + "/s/w", "w"); d.a.put(o + "/t/z", "z"); }
       await d.sa.sync(); await d.sb.sync();
-      d.a.del(o + "/x"); d.a.del(o + "/s/y"); d.a.put(at, "file");
+      d.a.del(o + "/x"); d.a.del(o + "/s/y"); if (more) { d.a.del(o + "/s/w"); d.a.del(o + "/t/z"); } if (here === "unread") d.a.del("d/n"); d.a.put(at, "file");
       await d.sa.sync();
       if (typeof here === "function") here(d.b);
       const f = d.b.sync, go = f.removeFolder;

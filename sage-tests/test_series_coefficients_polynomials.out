@@ -922,12 +922,12 @@ CC PS x][x g==s -> False | <class 'bool'>
 CC PS x][x S(g) -> TypeError
 CC PS x][x s-3 -> TypeError
 CC PS x][x s==h -> True | <class 'bool'>
-CC PS (y)[x s+g -> NotImplementedError
-CC PS (y)[x g*s -> NotImplementedError
+CC PS (y)[x s+g -> 2.00000000000000*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits 
+CC PS (y)[x g*s -> 1.00000000000000*x^2 | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits 
 CC PS (y)[x s==g -> True | <class 'bool'>
 CC PS (y)[x g==s -> True | <class 'bool'>
 CC PS (y)[x S(g) -> TypeError
-CC PS (y)[x s-3 -> NotImplementedError
+CC PS (y)[x s-3 -> -3.00000000000000 + 1.00000000000000*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits 
 CC PS (y)[x s==h -> False | <class 'bool'>
 CC PS (y)[y s+g -> TypeError
 CC PS (y)[y g*s -> TypeError
@@ -978,12 +978,12 @@ CC LS x][x g==s -> False | <class 'bool'>
 CC LS x][x S(g) -> TypeError
 CC LS x][x s-3 -> TypeError
 CC LS x][x s==h -> False | <class 'bool'>
-CC LS (y)[x s+g -> NotImplementedError
-CC LS (y)[x g*s -> NotImplementedError
-CC LS (y)[x s==g -> False | <class 'bool'>
-CC LS (y)[x g==s -> False | <class 'bool'>
+CC LS (y)[x s+g -> 2.00000000000000*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bit
+CC LS (y)[x g*s -> 1.00000000000000*x^2 | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bit
+CC LS (y)[x s==g -> True | <class 'bool'>
+CC LS (y)[x g==s -> True | <class 'bool'>
 CC LS (y)[x S(g) -> TypeError
-CC LS (y)[x s-3 -> NotImplementedError
+CC LS (y)[x s-3 -> -3.00000000000000 + 1.00000000000000*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bit
 CC LS (y)[x s==h -> False | <class 'bool'>
 CC LS (y)[y s+g -> TypeError
 CC LS (y)[y g*s -> TypeError
@@ -1370,12 +1370,12 @@ RDF PS x][x g==s -> False | <class 'bool'>
 RDF PS x][x S(g) -> TypeError
 RDF PS x][x s-3 -> TypeError
 RDF PS x][x s==h -> True | <class 'bool'>
-RDF PS (y)[x s+g -> NotImplementedError
-RDF PS (y)[x g*s -> NotImplementedError
+RDF PS (y)[x s+g -> 2.0*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+RDF PS (y)[x g*s -> 1.0*x^2 | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Real Double Field
 RDF PS (y)[x s==g -> True | <class 'bool'>
 RDF PS (y)[x g==s -> True | <class 'bool'>
 RDF PS (y)[x S(g) -> TypeError
-RDF PS (y)[x s-3 -> NotImplementedError
+RDF PS (y)[x s-3 -> -3.0 + 1.0*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Real Double Field
 RDF PS (y)[x s==h -> False | <class 'bool'>
 RDF PS (y)[y s+g -> TypeError
 RDF PS (y)[y g*s -> TypeError
@@ -1426,12 +1426,12 @@ RDF LS x][x g==s -> False | <class 'bool'>
 RDF LS x][x S(g) -> TypeError
 RDF LS x][x s-3 -> TypeError
 RDF LS x][x s==h -> False | <class 'bool'>
-RDF LS (y)[x s+g -> NotImplementedError
-RDF LS (y)[x g*s -> NotImplementedError
-RDF LS (y)[x s==g -> False | <class 'bool'>
-RDF LS (y)[x g==s -> False | <class 'bool'>
+RDF LS (y)[x s+g -> 2.0*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+RDF LS (y)[x g*s -> 1.0*x^2 | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+RDF LS (y)[x s==g -> True | <class 'bool'>
+RDF LS (y)[x g==s -> True | <class 'bool'>
 RDF LS (y)[x S(g) -> TypeError
-RDF LS (y)[x s-3 -> NotImplementedError
+RDF LS (y)[x s-3 -> -3.0 + 1.0*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Real Double Field
 RDF LS (y)[x s==h -> False | <class 'bool'>
 RDF LS (y)[y s+g -> TypeError
 RDF LS (y)[y g*s -> TypeError

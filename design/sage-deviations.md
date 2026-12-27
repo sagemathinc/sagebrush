@@ -863,7 +863,8 @@ Proofs:
   commute, so the first is wrong.  The same holds for `RDF`, `CC`, `AA` and `QQbar`.
 - **Quotients of `ZZ[t]`.**  The map `ZZ[t]/(f) -> QQ[t]/(f)` exists for every monic `f`; Sage uses it for
   `t^3 + 2`.  There `w*w = 1` for `f = t^2 - 1`, so `(1/2)/w = w/2`.
-- **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.
+- **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.  Over the
+  p-adics Sagebrush follows Sage here: `f.subs(0)` is `f`, unchanged, for `f` in `Qp(5)['x']`.
 - **Powers modulo 6.**  The text of Sage's power has terms `0*u^2*v` without a sign before them and does not parse.
 - **Order of coefficients.**  `f < g` and `g < f` can not both hold.  Sage compares the leading coefficients in the
   generator `a` only; where these are equal, the next ones decide here.
@@ -1165,6 +1166,9 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 In one case both answers are right. The Jordan form of `[[u, 1], [0, -u]]` with $u^2 = 2$, over a relative extension of
 $\mathbb{Q}(u)$, is diagonal; Sage lists the block of $-u$ first and Sagebrush that of $u$. The order of the blocks
 isn't part of the definition.
+
+With `w = SR.var('w')`, `QQ[sqrt(-2)]['w'](I*sqrt(2)*w)` is `a*w` in Sagebrush and a `TypeError` in Sage 10.10, which does
+convert `sqrt(-2)*w`, the same expression here (pinned by `sage-tests/test_polyconv_deviations.sage`).
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
@@ -1564,7 +1568,7 @@ for Conway polynomials, and then all triangles of such maps commute.
 | `GF(4, 'a')(v)`, `v` in `GF(9, impl='pari_ffelt')` | `a` | `TypeError` | The characteristics differ. |
 | `GF(4, 'a', check_irreducible=False) == GF(4, 'a')`, `proof=False` | `False` | `True` | The field is the same. |
 | `GF(4, 'a', modulus=x^2+1, check_irreducible=False)` | a "field" | `ValueError` | $x^2+1 = (x+1)^2$ over $\mathbb{F}_2$, so the quotient isn't a field. |
-| `GF(7, prefix='w') == GF(7)`, `impl='givaro'` | `False` | `True` | A prime field has no generator to name. |
+| `GF(7, prefix='w') == GF(7)` | `False` | `True` | A prime field has no generator to name. |
 | `GF(4, 'a', prefix=5)` | the field | `TypeError` | A prefix is text; without the name `a` Sage refuses it too. |
 | `GF(64, 'c').has_coerce_map_from(GF(8, 'd'))` after `GF(64, 'c').subfield(3, 'd')` | `True` | `False`, as before the call | An answer doesn't depend on what was asked earlier; `subfield(3, 'd', map=True)` gives the map. |
 | `GF(64).subfield(3, 'a') is GF(8, 'a')` | `False` | `True` | One field for one name and modulus. |
@@ -1718,6 +1722,23 @@ Pinned by `sage-tests/test_nf_edges`, `test_nf_review2`, `test_nf_scalars`, `tes
 fixed precision when that is its correct rounding; a rational number is compared with the exact value, so
 `AA(1/10) == RDF('0.1')` is False (True in Sage). Pinned by `sage-tests/test_b104_p1` and `test_b104_exact`.
 
+## gcd and resultant over inexact fields
+
+The coefficients of a polynomial over `RR`, `CC`, `RDF`, `CDF`, `RealField(n)` or `ComplexField(n)` are rational numbers, or Gaussian rationals. `gcd`, `xgcd`, `lcm`, `resultant`, `discriminant`, `is_squarefree`,
+`radical`, `squarefree_decomposition`, `valuation(p)`, `subresultants`, `pseudo_quo_rem` and `inverse_mod` are computed exactly with these numbers, and only the result is rounded. Sage rounds on the way.
+
+| Input, `x = RR['x'].gen()` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `((x-1)^2*(x-2)).discriminant()`, `((x-1)^2*(x-2)).resultant(x-1)` | `2.81892564846231e-18`, `1.08420217248550e-19` | `0.000000000000000` twice |
+| `f = 3*(x-1)^2*(x+2)^3; f.is_squarefree(), f.squarefree_decomposition()` | `True`, and `f` itself | `False`, `(3) * (x-1)^2 * (x+2)^3` |
+| `((x-1)^2*(x-2)).gcd(x^3-x)` | `1.00000000000000` | `x - 1.00000000000000` |
+| `((x-0.1)^2).is_squarefree()`; with `(x-1/2)^2` | `False` twice | `True`, for `0.1^2` is rounded in the product, which is then no square; `False` |
+| `xgcd(f, g)[0]` with the roots 1/2, 1/4, 3, 7 of `f` and 1/2, 1/4, 5, 11 of `g` | `1.00000000000000` | `x^2 - 0.750000000000000*x + 0.125000000000000` |
+| `matrix(RR, [[0]]).charpoly().is_gen()` | `False`, though it is `x` | `True` |
+| a coefficient that is infinite or NaN | `NaN`, `0` or `-infinity` | `ValueError` |
+
+Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage` and `test_inexact_poly_functions_dev.sage`; the answers that agree by `sage-tests/test_inexact_poly_gcd.sage` and `test_inexact_poly_functions.sage`.
+
 ## Rounding, norms and roots of algebraic numbers
 
 | Input | Sage 10.10 | Sagebrush |
@@ -1766,6 +1787,16 @@ The bounds of an integer variable (`set_min`, `set_max`) have no such tolerance:
 
 Pinned by `sage-tests/test_milp_kinds_dev.sage`, `test_milp_scales_dev.sage`, `test_milp_large_bounds_dev.sage` and two rows of `test_milp_backends.sage`; the answers that agree by `sage-tests/test_milp_kinds.sage`,
 `test_milp_numbers.sage`, `test_milp_doubles.sage`, `test_milp_large_bounds.sage` and `test_milp_repeated.sage`.
+
+## Finite fields: exponents in a string, and the map from Python's int
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `GF(9, 'a')['x']('4^0.5 == 2')` | `0`: the exponent is cut to 0 | `1`: `4^0.5` is 2 |
+| `GF(9).coerce_map_from(int).is_injective()` | `AttributeError` | `False` |
+| `GF(4)['x'](0)(matrix(GF(2), [[1]])).base_ring() == GF(4)` | `False`: a second field that also prints as `Finite Field in z2 of size 2^2` | `True`, as for every other polynomial of the ring |
+| `GF(7, modulus='primitive').hom(GF(49, 'a'))`, and the same map from `coerce_map_from` | `3 \|--> 1`, `im_gens()` is `[1]`, though it takes 3 to 3 | `3 \|--> 3`, `im_gens()` is `[3]` |
+| `G.hom(K) == G.hom([G.gen()], K)` for these two fields | `False` | `True`: GF(p) has one homomorphism into a field. Pinned by `sage-tests/test_ff_b6079_round3` |
 
 ## Sums of quotient ring elements and other elements
 
@@ -1867,3 +1898,20 @@ A constant whose value the certified logarithms give, such as `log(27)/log(3)`, 
 of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
 `test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
 doesn't commute with the factors; Sage 10.10 moves the unit to the front.
+
+## Functions of callable expressions keep the arguments
+
+With `a = var('a'); f(x) = a*x; h(y) = y + a`, a function of `f` is a callable expression with the arguments of `f`, so that `sin(f)(3)`
+is `sin(3*a)`. Sage 10.10 has this for `sin`, `exp`, `gamma` and its other older functions. It refuses `f` in the rest, or drops the
+arguments. Sagebrush does the same for every function; the arguments of several callables are joined as in Sage's `f + h`.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `erf(f)`, `sec(f)`, `sgn(f)`, `dilog(f)`, `erfc(f)` | `TypeError` | `x \|--> erf(a*x)`, … |
+| `arctan2(f, h)`, `max_symbolic(f, h)`, `beta(f, 2)` | `TypeError` | `(x, y) \|--> arctan2(a*x, a + y)`, … |
+| `floor(f)`, `ceil(f)`, `binomial(a, f)` | `floor(a*x)`, which has no arguments to call it with | `x \|--> floor(a*x)`, … |
+| `sin(f).simplify_full()`, `.expand_log()`, `factor(sin(f))` | `sin(a*x)`, which has no arguments to call it with | `x \|--> sin(a*x)` |
+| `matrix([[p, q]])` for `p(x) = x; q(y) = y` | over `SR`, so `(2, 3)` is a `ValueError`; in some longer sessions over the functions of `(x, y)` | always the functions of `(x, y)`, as for `vector([p, q])` |
+| `J.diff(2)` of a vector `J(x, y) = …` | the Jacobian with each entry differentiated by its own first variable | `TypeError` (the second derivatives are no matrix); of functions of one variable the derivatives |
+| `binomial(f, h)` | `x \|--> binomial(a*x, a + y)` | `(x, y) \|--> binomial(a*x, a + y)` |
+| `f == QQ['x'].gen()` | `RuntimeError` | `x \|--> a*x == x` |

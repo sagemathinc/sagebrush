@@ -1842,7 +1842,7 @@ const C_FILES = new Map<string, Set<string> | null>([
   ["functools.py", new Set(["partial", "_partial_new", "reduce", "_warn_python_reduce_kwargs", "cmp_to_key", "_lru_cache_wrapper", "_make_key"])],
   ["heapq.py", new Set(["heappush", "heappop", "heapify", "heapreplace", "heappushpop", "_siftdown", "_siftup"])],
   ["collections/__init__.py", new Set(["deque", "defaultdict", "OrderedDict", "_count_elements"])],
-  ["numpy/__init__.py", new Set(["fromiter"])],
+  ["numpy/__init__.py", new Set(["fromiter", "_fromiter_call"])],
 ]);
 function inC(f: Frame): boolean {
   const part = C_FILES.get(f.info.library ?? "");

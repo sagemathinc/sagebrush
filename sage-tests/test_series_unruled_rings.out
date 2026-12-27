@@ -10,10 +10,10 @@ w != X | False | <class 'bool'>
 X == w | True | <class 'bool'>
 w == Y | False | <class 'bool'>
 w == xx | False | <class 'bool'>
-lc == fx | False | <class 'bool'>
-fx != lc | True | <class 'bool'>
+lc == fx | True | <class 'bool'>
+fx != lc | False | <class 'bool'>
 lp == fx | False | <class 'bool'>
-ld == fx | False | <class 'bool'>
+ld == fx | True | <class 'bool'>
 P(CC, "x").gen() == fx | True | <class 'bool'>
 P(RDF, "x").gen() == fx | True | <class 'bool'>
 P(Frac(QQ["y"]), "x").gen() == xx | False | <class 'bool'>

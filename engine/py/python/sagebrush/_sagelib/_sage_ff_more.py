@@ -1,7 +1,7 @@
 """Less used parts of the finite fields (lib/_sage_ff.py), loaded when they
-are first asked for: named moduli, the Frobenius endomorphism, coercion maps
-from ZZ and Z/n, the sections and lists of field embeddings, and embeddings
-of fields whose modulus is not the Conway polynomial.
+are first asked for: named moduli, the Frobenius endomorphism, the sections
+and lists of field embeddings, and embeddings of fields whose modulus is not
+the Conway polynomial.
 
     sage: K.<a> = GF(4); K.frobenius_endomorphism()(a)
     a + 1
@@ -155,57 +155,6 @@ def frobenius_endomorphism(K, n=1):
     except (TypeError, ValueError):
         raise TypeError("n (=%s) is not an integer" % (n,))
     return FrobeniusEndomorphism(K, k)
-
-
-# ---- coercion maps that are not maps of fields
-
-class CoercionMap:
-    """The coercion of ZZ, int or Z/mZ into a finite field or Z/nZ.
-
-    EXAMPLES::
-
-        sage: f = GF(4).coerce_map_from(ZZ); f
-        Coercion map:
-          From: Integer Ring
-          To:   Finite Field in z2 of size 2^2
-        sage: f(3)
-        1
-        sage: GF(4).coerce_map_from(QQ) is None
-        True
-    """
-
-    def __init__(self, domain, codomain):
-        self._domain, self._codomain = domain, codomain
-
-    def domain(self):
-        return self._domain
-
-    def codomain(self):
-        return self._codomain
-
-    def __call__(self, x):
-        # (int(3/2) is 1, as Sage's map from Python's int)
-        D = self._domain
-        return self._codomain(int(x) if D is int else D(x))
-
-    def __eq__(self, other):
-        return isinstance(other, CoercionMap) and self._domain == other._domain and self._codomain is other._codomain
-
-    def __ne__(self, other):
-        return not self == other
-
-    def __hash__(self):
-        return hash(("CoercionMap", id(self._codomain)))
-
-    def __repr__(self):
-        D, C = self._domain, self._codomain
-        if D is int:
-            return "Coercion map:\n  From: Set of Python objects of class 'int'\n  To:   %r" % C
-        if isinstance(C, _sff.FiniteField_ext):
-            if isinstance(D, _sff.IntegerModRing_):
-                return "Ring morphism:\n  From: %r\n  To:   %r\n  Defn: 1 |--> 1" % (D, C)
-            return "Coercion map:\n  From: %r\n  To:   %r" % (D, C)
-        return "Natural morphism:\n  From: %r\n  To:   %r" % (D, C)
 
 
 # ---- embeddings of any two finite fields

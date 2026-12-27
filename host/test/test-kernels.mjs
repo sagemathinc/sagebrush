@@ -6,7 +6,7 @@
 //   bun host/test/test-kernels.mjs            (REAL="bun /path/to/pyjs.cjs": the real program's checks too)
 // ci: checks.1 order=88 runner=bun
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { dirname, join } from "node:path";
 import { badOverride, openKernels, sagebrushCommand } from "../src/kernels/kernels.ts";
@@ -272,6 +272,29 @@ mkdirSync(join(root, "h2", ".local", "bin"), { recursive: true }); writeFileSync
 ok(sagebrushCommand(dir, {}, none, join(root, "h2"))?.[0] === join(root, "h2", ".local", "bin", "sagebrush"), "or where its installer puts it, which a service's PATH may not have");
 mkdirSync(join(dir, "bin"), { recursive: true }); writeFileSync(join(dir, "bin", "sagebrush"), "");
 ok(sagebrushCommand(dir, {}, () => "/usr/bin/sagebrush")?.[0] === join(dir, "bin", "sagebrush"), "the host's own copy before the PATH's");
+{
+  // (a command the person set that can't run notebooks: what it is and what to change is said as it ends, and installing
+  //  another, which wouldn't be used, is refused before anything is downloaded; one that works: nothing said)
+  const was = process.env.SB_SAGEBRUSH, bad = join(root, "obsolete");
+  writeFileSync(bad, "#!/bin/sh\necho 'The sagebrush command.' >&2\nexit 2\n", { mode: 0o755 });
+  const tries = async (v) => {
+    if (v === undefined) delete process.env.SB_SAGEBRUSH; else process.env.SB_SAGEBRUSH = v;
+    const X = openKernels({ dir, place, log: () => {} }), notes = [];
+    X.start({ id: "s", device: "d", notify: (m, p) => (notes.push([m, p]), true) }, "s", nb);
+    const end = await until(() => notes.find(([m, p]) => m === "kernel.exit" || p.m?.ready), 10_000);
+    let no = null; try { X.install(true); } catch (e) { no = { m: e.message, r: e.reason }; }
+    let gone = null; try { X.attach({ id: "s", device: "d", notify: () => true }, "s", 0); } catch (e) { gone = e.more?.why; }
+    X.stopAll(); if (was === undefined) delete process.env.SB_SAGEBRUSH; else process.env.SB_SAGEBRUSH = was;
+    return { m: end?.[0], why: end?.[1].why ?? "", no, gone };
+  };
+  let r = await tries(bad);
+  ok(/^it didn't start: .+ ended with status 2: The sagebrush command\. .*SB_SAGEBRUSH=.*restart the host/.test(r.why) && r.no?.r === "no_program" && /SB_SAGEBRUSH=/.test(r.no.m) && r.gone === r.why, "SB_SAGEBRUSH names an obsolete program: said (also to a page that was away as it ended), and installing is refused", r);
+  r = await tries(JSON.stringify([process.execPath, new URL("./stubs/sagebrush", import.meta.url).pathname]));
+  ok(r.m === "kernel.msg" && !r.why, "…one that works: nothing said", r);
+  writeFileSync(join(dir, "bin", "sagebrush"), readFileSync(bad)); chmodSync(join(dir, "bin", "sagebrush"), 0o755);
+  r = await tries(undefined);
+  ok(/ended with status 2.*bin\/sagebrush.*move it away/.test(r.why) && /move it away/.test(r.no?.m) && readFileSync(join(dir, "bin", "sagebrush"), "utf8") === readFileSync(bad, "utf8") && !existsSync(join(dir, "agents")), "…and so the host's own bin/sagebrush, which stays as it is", r);
+}
 
 if (process.env.REAL) {
   writeFileSync(state, JSON.stringify({ v: 1, data: { servers: [] } }));
