@@ -8,7 +8,7 @@
 //  and the outermost line's and the page height's shares; bad: one the preview can't measure, with the command to say)
 const addLen = (x, y, k) => { if (x.bad || y.bad) return x.bad ? x : y; const o = { ...x }; for (const u of Object.keys(y)) o[u] = (o[u] || 0) + k * y[u]; return o; };
 // (LaTeX's own lengths a width is often reckoned with, as the standard classes set them)
-const LENS = Object.assign(Object.create(null), { "\\tabcolsep": { pt: 6 }, "\\fboxsep": { pt: 3 }, "\\fboxrule": { pt: 0.4 }, "\\arrayrulewidth": { pt: 0.4 }, "\\columnsep": { pt: 10 } });
+const LENS = Object.assign(Object.create(null), { "\\tabcolsep": { pt: 6 }, "\\fboxsep": { pt: 3 }, "\\fboxrule": { pt: 0.4 }, "\\arrayrulewidth": { pt: 0.4 }, "\\columnsep": { pt: 10 }, "\\baselineskip": { em: 1.2 } });
 // (a \dimexpr or \glueexpr's nesting in an assignment, its parentheses and the expressions inside it together: past
 //  this, the assignment isn't read (the text after the register shows) and that is said)
 export const EXPR_DEPTH = 32;
