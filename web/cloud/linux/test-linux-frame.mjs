@@ -676,6 +676,13 @@ try {
   ok(said780("it3")[0] === "Looked at" && said780("it3")[1][1] === "/root/plot.png" && said780("it4")[0] === "Waited" && said780("it4")[1][1] === "3 s" && !said780("it5").length, "  ...a picture it looked at, a pause: in words; what was said to the model alone: nothing", [said780("it3"), said780("it4"), said780("it5")]);
   ok(said780("it6")[0] === "Codex did something this version can't show:" && said780("it6")[1][1] === "teleport" && !said780("it7").length && said780("it8")[1][1] === "unnamed", "  ...a kind not known here: said, once a turn", [said780("it6"), said780("it7"), said780("it8")]);
 
+  // (at the limit: counted in bytes, as the page counts them)
+  await evalIn(G, `globalThis.__items = [${DRAWN_MAX - 1}, ${DRAWN_MAX}, ${DRAWN_MAX + 1}].map((n) => ({ type: "imageGeneration", status: "completed", revisedPrompt: "a wombat", result: "A".repeat(Math.ceil((n * 4) / 3)) + "=".repeat((3 - (n % 3)) % 3) })); true`);
+  await codexTurn(781, "d1", "", "", "items");
+  await until(() => finished(781, "completed"), 20000);
+  const sizes = JSON.parse(await ev(`(() => { const l = __h.log.filter((m) => m.drew?.turn === 781), r = [l.map((m) => m.drew.bytes.length), __h.log.filter((m) => m.event?.turn === 781 && m.event.draft.type === "tool_call_finished").map((m) => m.event.draft.summary)]; for (const m of l) __h.log.splice(__h.log.indexOf(m), 1); return JSON.stringify(r); })()`));
+  ok(JSON.stringify(sizes[0]) === JSON.stringify([DRAWN_MAX - 1, DRAWN_MAX]) && sizes[1].length === 3 && sizes[1][1] === "a wombat" && /^drawn, but too large/.test(sizes[1][2]), "  ...one of exactly the largest size goes to the page, one a byte larger doesn't", sizes);
+
   // ---- Clear while a turn's Codex is starting, that turn then finishing there: the next message is on a new thread
   await evalIn(G, "globalThis.__holdSpawn = new Promise((r) => (globalThis.__release = r)); true");
   const nx = await evalIn(G, "__fake.spawns.length");
