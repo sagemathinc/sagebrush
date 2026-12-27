@@ -2,15 +2,23 @@
 // number `n`; after that only what changed: chat.changed {n: the number before and 1, chats: those new or changed, gone: ids}.
 // One that finds a number missing asks for the whole again. A browser that doesn't ask so (an older page) gets the whole list
 // at each change, as chat.list, as ever: with many chats and windows that was most of what the host did.
-type Row = { id: string };
+// And a chat's events, as they come: to a page that says which chats it shows (chat.follow), only those chats' (with many
+// agents at work, a page that shows none of them got all they did); to one that doesn't say, an older one, all.
+type Row = { id: string; last?: number; updated?: number; running?: boolean };
 type Conn = { id: string; onClose(f: () => void): unknown };
 /** Something for each browser's connection, by its id (transport.ts). */
 type Each = (make: (conn: string) => { method: string; params: unknown } | null) => void;
+
+/** A chat's row, for whether it changed: how many events it has is no change of its own (but whether it has any is), nor
+ *  the words of a turn that runs, and when the last came one only to the minute. (With many agents at work, each change of
+ *  one would tell of them all again.) */
+const rowOf = (c: Row) => JSON.stringify({ ...c, last: !!c.last, updated: Math.floor((c.updated ?? 0) / 60_000), ...(c.running ? { lastReply: "" } : {}) });
 
 export class ListChanges {
   private n = 0;
   private told = new Map<string, string>();
   private takes = new Set<string>();
+  private follows = new Map<string, Set<string>>();
   constructor(private list: () => Row[], private each: Each) {}
 
   /** Something in the list may have changed: everyone is told. */
@@ -26,8 +34,19 @@ export class ListChanges {
     return { chats, n: this.n };
   }
 
+  /** The chats a connection is told the events of, from now on. */
+  follow(conn: Conn, chats: string[]) {
+    if (!this.follows.has(conn.id)) conn.onClose(() => this.follows.delete(conn.id));
+    this.follows.set(conn.id, new Set(chats));
+  }
+  /** Something happened in a chat. */
+  happened(chat: string, event: unknown) {
+    const m = { method: "chat.event", params: { event } };
+    this.each((conn) => (this.follows.get(conn)?.has(chat) ?? true ? m : null));
+  }
+
   private changed(all: Row[]) {
-    const now = new Map(all.map((c) => [c.id, JSON.stringify(c)])), chats = all.filter((c) => this.told.get(c.id) !== now.get(c.id)), gone = [...this.told.keys()].filter((id) => !now.has(id));
+    const now = new Map(all.map((c) => [c.id, rowOf(c)])), chats = all.filter((c) => this.told.get(c.id) !== now.get(c.id)), gone = [...this.told.keys()].filter((id) => !now.has(id));
     if (!chats.length && !gone.length) return;
     this.told = now; this.n++;
     const some = { method: "chat.changed", params: { n: this.n, chats, gone } }, whole = { method: "chat.list", params: { chats: all } };

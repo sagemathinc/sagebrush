@@ -37,8 +37,14 @@
 //                                                             asked; chat.list has them in short, `approvals`)
 //   chat.approve {conversation, approval, answer: "once"|"chat"|"no"} -> {done}   (false: it no longer waits, and nothing
 //                                                             was allowed; "chat": what its `chat` says, again too)
-//   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
-//                                                             about 4 MiB; ask again after the last one given)
+//   chat.events {conversation, after, max?, bytes?, end?, before?} -> {events, last}   (in order, a page at most max events
+//                                                             and about `bytes` (4 MiB), always one at least; ask again
+//                                                             after the last one given. end: true, the last such page
+//                                                             instead of the first; before: …of those before that one)
+//   chat.follow {conversations}                            -> {}   (this connection is told the events of these only, from
+//                                                             now on; one that never asks is told them all)
+//   chat.files {conversation}                              -> {files}   (the latest event of each of its agent's files, the
+//                                                             latest FILES_MAX of them)
 //   chat.search {query, matchCase?, wholeWord?, conversation?, max?}
 //                                                          -> {hits, more, cut, reading?, unread?}   (every conversation's
 //                                                             messages and tool calls, chats/search-index.ts. hits:
@@ -90,6 +96,8 @@ import { validateContext } from "../xchat/context-note.ts";
 const MSG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 /** a chat.events page's JSON, at most (well under the channel's 16 MiB, whatever the events hold) */
 export const EVENTS_BYTES = 4 * 1024 * 1024;
+/** as many chats' events one page follows at most; as many of a chat's files it's told */
+export const FOLLOW_MAX = 200, FILES_MAX = 100;
 const agentOf = (v: unknown): ChatAgent => {
   if (!CHAT_AGENTS.includes(v as ChatAgent)) throw new VerbError(ERR.BAD_PARAMS, `agent: one of ${CHAT_AGENTS.join(", ")}`);
   return v as ChatAgent;
@@ -199,10 +207,16 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   });
   t.register({
     name: "chat.events",
-    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: 2000, def: 500 }) }; },
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: 2000, def: 500 }), bytes: int(o, "bytes", { min: 1, max: EVENTS_BYTES, def: EVENTS_BYTES }), end: o.end === true, before: o.before === undefined ? undefined : int(o, "before", { min: 1 }) }; },
     // (a page fits the channel: at most max events and about EVENTS_BYTES of them; ask again after the last one given)
-    handler: (p) => { const l = known(p.conversation); return { events: l.after(p.after, p.max, EVENTS_BYTES), last: l.last }; },
+    handler: (p) => { const l = known(p.conversation); return { events: p.end ? l.end(p.after, p.max, p.bytes, p.before) : l.after(p.after, p.max, p.bytes), last: l.last }; },
   });
+  t.register({
+    name: "chat.follow",
+    params: (raw) => { const l = obj(raw).conversations; if (!Array.isArray(l) || l.length > FOLLOW_MAX) throw new VerbError(ERR.BAD_PARAMS, `conversations: a list of at most ${FOLLOW_MAX}`); return { all: l.map((c) => convOf({ conversation: c })) }; },
+    handler: (p, ctx) => { if (ctx.conn) changes?.()?.follow(ctx.conn, p.all); return {}; },
+  });
+  t.register({ name: "chat.files", params: (raw) => ({ conversation: convOf(obj(raw)) }), handler: async (p) => ({ files: await known(p.conversation).files(FILES_MAX) }) });
   t.register({
     name: "chat.search",
     params: (raw) => {
@@ -226,7 +240,12 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       const o = obj(raw), part = o.part === undefined ? undefined : str(o, "part", { max: 7 });
       return { conversation: convOf(o), entry: str(o, "entry", { max: 128 }), part };
     },
-    handler: (p) => { known(p.conversation); return { seq: index?.()?.seqOf(p.conversation, p.entry, p.part) ?? null }; },
+    handler: (p) => {
+      known(p.conversation);
+      const i = index?.(), seq = i?.seqOf(p.conversation, p.entry, p.part) ?? null;
+      // (gone: it isn't in it, not only not found yet; then the page needn't read all of it to know)
+      return { seq, ...(seq === null && i?.readAll(p.conversation) ? { gone: true } : {}) };
+    },
   });
   t.register({
     name: "chat.interrupt",

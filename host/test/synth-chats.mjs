@@ -28,6 +28,24 @@ export function turnEvents(i, say = {}) {
   return out;
 }
 
+/** A turn as an agent at work makes it: `calls` tool calls, their output about `body` characters, a few words between them
+ *  now and then, a file it wrote (`file`) and an answer. (About as big, and as hard to compress, as a real one's.) */
+export function workTurn(i, { calls = 20, body = 4000, file } = {}) {
+  const turn_id = `t${i}`, ev = (event) => ["turn.event", { turn_id, agent: "claude", event }], out = [["chat.message", { id: `p${i}`, author: "person", text: `Question ${i}: ${filler(i, 12)}`, turn_id }], ev({ type: "turn_started" })];
+  let x = i * 7919 + 1;
+  const rand = () => (x = (x * 48271) % 2147483647), odd = () => (rand() % 2147483647).toString(36), lines = (n) => { let s = ""; while (s.length < n) s += `src/${WORDS[rand() % WORDS.length]}/${WORDS[rand() % WORDS.length]}.ts:${rand() % 900}: const ${odd()} = ${WORDS[rand() % WORDS.length]}(${WORDS[rand() % WORDS.length]}, ${WORDS[rand() % WORDS.length]});\n`; return s; };
+  const message = (id, text) => out.push(ev({ type: "message_revised", message: id, revision: 1 }), ev({ type: "text_delta", message: id, revision: 1, text }));
+  for (let c = 0; c < calls; c++) {
+    if (c && c % 7 === 0) message(`m${i}_${c}`, `Note ${i}.${c}: ${filler(i + c, 40)}`);
+    out.push(ev({ type: "tool_call_started", call: `c${i}_${c}`, tool: "terminal", name: "Bash", summary: `grep -rn ${filler(i + c, 2)} src/part${i}.ts` }));
+    out.push(ev({ type: "tool_call_finished", call: `c${i}_${c}`, status: "ok", duration_ms: 12, body: lines(body / 2 + (rand() % body)) }));
+  }
+  if (file) out.push(ev({ type: "artifact", id: `host:${file}`, kind: "markdown", title: file, path: file, body: "" }));
+  message(`m${i}`, `Answer ${i}: ${filler(i + 3, 60)}`);
+  out.push(ev({ type: "turn_finished", outcome: "completed" }));
+  return out;
+}
+
 export function synthChat(chatsDir, { id, title, turns, at = Date.now() - 86_400_000, step = 1000, say = () => ({}), events = (i) => turnEvents(i, say(i)) }) {
   const dir = join(chatsDir, id);
   mkdirSync(join(dir, "chunks"), { recursive: true });

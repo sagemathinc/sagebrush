@@ -126,7 +126,9 @@ export async function hostPage(name, { ms = 100, chromeArgs = [], /** the page i
       async heard(word, n, ms = 20000) {
         const got = () => ev(`(() => { const c = document.querySelector("#log")?.cloneNode(true); c?.querySelectorAll(".user").forEach((x) => x.remove()); return [...(c?.textContent ?? "").matchAll(/${word} (\\d+)\\./g)].map((m) => Number(m[1])); })()`);
         let r = [];
-        for (const t = Date.now(); !(r = await got()).includes(n) && Date.now() - t < ms; ) await sleep(50);
+        const t = Date.now(); while (!(r = await got()).includes(n) && Date.now() - t < ms) await sleep(50);
+        // (after much came while it was away, only the chat's end is there: the rest as they scroll up)
+        if (r[0] > 1) { while ((r = await got())[0] > 1 && Date.now() - t < ms) { await ev(`(document.querySelector("#log").scrollTop = 0, true)`); await sleep(50); } await ev(`(document.querySelector("#log").scrollTop = 1e9, true)`); }
         return { ok: r.join() === Array.from({ length: n }, (_, i) => i + 1).join(), got: r };
       },
       /** written in the chat's box and sent, as a person does */

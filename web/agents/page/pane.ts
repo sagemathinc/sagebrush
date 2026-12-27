@@ -514,6 +514,8 @@ export function artifactBrowser() {
     list.append(b);
   }
   if (!t.artifacts.length) list.append(Object.assign(document.createElement("p"), { textContent: "Nothing yet: what the agent makes, and the files it opens, show here." }));
+  // (of a long chat on a host whose program doesn't say them all)
+  if (hostAgents?.part(t.id)?.files === false) list.append(Object.assign(document.createElement("p"), { textContent: "Only files from the part of this chat loaded here. Scroll up in the chat for older ones." }));
   const close = Object.assign(document.createElement("button"), { type: "button", textContent: "Close" });
   close.onclick = () => dlg.close();
   const menu = document.createElement("menu");

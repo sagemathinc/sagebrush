@@ -41,8 +41,8 @@ const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, wo
 // ---- the host's chats: a long one with links in its last message; one this browser never opens before it's linked to
 const LONG = chatId(1), FAR = chatId(2), PLAIN = chatId(3), SLOW = chatId(4), LATE = chatId(5), OLD = chatId(6), UNREAD = chatId(7), chatsDir = join(hostOpts.dir, "chats"), day = 86_400_000, N = 1500;
 const links = [`[near](message:${LONG}/p${N - 2})`, `[ten](message:${LONG}/p10)`, `[answer](message:${LONG}/t20/${partKey("m20")})`, `[bare](message:p12)`, `[gone](message:${LONG}/p99999)`, `[far](message:${FAR}/p7)`, `[nochat](message:${chatId(9)}/p1)`,
-  `[<img src=x onerror=window.__bad=1>**bold**](message:${LONG}/p11)`, `[quote](message:${LONG}/p1"onmouseover="window.__bad=1)`, `[dots](message:../../p1)`, "[js](javascript:window.__bad=1)", `<message:${LONG}/p13>`];
-synthChat(chatsDir, { id: LONG, title: "Fleet plan", turns: N, at: Date.now() - day, say: (i) => (i === N ? { agent: links.join("\n\n") } : i === 10 ? { person: "run the <b>tell</b> script <img src=x onerror=window.__bad=1> at ten" } : { calls: 0, agent: `Answer ${i}, short` }) });
+  `[<img src=x onerror=window.__bad=1>**bold**](message:${LONG}/p11)`, `[quote](message:${LONG}/p1"onmouseover="window.__bad=1)`, `[dots](message:../../p1)`, "[js](javascript:window.__bad=1)", `<message:${LONG}/p13>`, `[tell](message:${LONG}/p${N - 3})`];
+synthChat(chatsDir, { id: LONG, title: "Fleet plan", turns: N, at: Date.now() - day, say: (i) => (i === N ? { agent: links.join("\n\n") } : i === 10 || i === N - 3 ? { person: "run the <b>tell</b> script <img src=x onerror=window.__bad=1> at ten" } : { calls: 0, agent: `Answer ${i}, short` }) });
 synthChat(chatsDir, { id: FAR, title: "Another one", turns: 300, at: Date.now() - 3 * day, say: (i) => (i === 7 ? { person: "the numbat plan" } : i === 8 ? { calls: 0, agent: "see [first](message:mine/u1)" } : i === 300 ? { agent: `see [this](message:${LONG}/p30)` } : { calls: 0 }) });
 synthChat(chatsDir, { id: PLAIN, title: "Plain", turns: 2, at: Date.now() - 5 * day });
 synthChat(chatsDir, { id: SLOW, title: "Slow one", turns: 60, at: Date.now() - 6 * day });
@@ -60,14 +60,14 @@ const CHATS = [
   chat("mine", [
     user("u1", "the first one"), turn("t1", [said("a", "early words\n\n" + "x\n\n".repeat(60)), said("b", "the second of its messages"), { kind: "steer", id: "s1" }, said("c", "last of it")]), user("s1", "steered in", { mode: "steer", receipt: "delivered" }),
     ...Array.from({ length: 40 }, (_, i) => user(`f${i}`, `filler ${i}`)),
-    turn("t2", [said("d", [`[part](message:mine/t1/${partKey("b")})`, "[steer](message:mine/s1)", "[turn](message:mine/t1)", `[host](message:${FAR}/p7)`, `[slow](message:${SLOW}/p5)`, `[late](message:${LATE}/p5)`, `[old](message:${OLD}/p9)`, `[oldgone](message:${OLD}/p99999)`, `[unread](message:${UNREAD}/p99999)`, "[lost](message:turns/zzz)", "[inturns](message:turns/k2)"].join("\n\n"))]),
+    turn("t2", [said("d", [`[part](message:mine/t1/${partKey("b")})`, "[steer](message:mine/s1)", "[turn](message:mine/t1)", `[host](message:${FAR}/p7)`, `[slow](message:${SLOW}/p5)`, `[late](message:${LATE}/p5)`, `[old](message:${OLD}/p9)`, `[oldgone](message:${OLD}/p99999)`, `[unread](message:${UNREAD}/p99999)`, `[kept](message:${FAR}/p299)`, "[lost](message:turns/zzz)", "[inturns](message:turns/k2)"].join("\n\n"))]),
   ]),
   chat("turns", [user("k1", "one"), turn("tk1", [said("ka", "a1")]), user("k2", "two"), turn("tk2", [said("kb", "a2")]), user("k3", "three"), turn("tk3", [said("kc", "see [two](message:turns/k2)")])], { reader: { v: "turns", w: T0 * 2 } }),
 ];
 
 // (the host's calls: `at` one of them: held, or refused, before the host sees it)
-const at = {}, call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { const r = await at[name]?.(raw); return r ?? call0.call(this, name, raw, ctx); };
+const at = {}, heard = [], call0 = VerbTable.prototype.call;
+VerbTable.prototype.call = async function (name, raw, ctx) { heard.push([name, raw]); const r = await at[name]?.(raw); return r ?? call0.call(this, name, raw, ctx); };
 let H = startHost({ ...hostOpts, port: 0 });
 const hostPort = H.transport.loopbackPort;
 
@@ -134,13 +134,13 @@ try {
 
   // ---- how one is drawn
   const drawn = await ev(`[...document.querySelectorAll("#log .msg-link")].map((a) => [a.textContent, a.dataset.message, a.hasAttribute("href"), a.childElementCount, [...a.attributes].map((x) => x.name).sort().join()])`);
-  ok("ML-draws", drawn.length === 9 && drawn.every((d) => !d[2] && !d[3] && d[4] === "class,data-message,role,tabindex") && drawn.at(-1)[0] === "message" && drawn.at(-1)[1] === `message:${LONG}/p13`, "a link to a message: its words alone, no address of the web's, nothing else on it", drawn);
+  ok("ML-draws", drawn.length === 10 && drawn.every((d) => !d[2] && !d[3] && d[4] === "class,data-message,role,tabindex") && drawn.at(-2)[0] === "message" && drawn.at(-2)[1] === `message:${LONG}/p13`, "a link to a message: its words alone, no address of the web's, nothing else on it", drawn);
   const last = await ev(`document.querySelector('#log .turn:last-of-type')?.innerText ?? ""`);
   ok("ML-untrusted", ["quote", "dots", "js"].every((w) => last.includes(w)) && (await ev(`!window.__bad && ![...document.querySelectorAll("#log .turn:last-of-type a")].some((a) => /quote|dots|js/.test(a.textContent)) && !document.querySelector('#log .turn:last-of-type img')`)), "an address that isn't one: the words, and no link", last);
 
   // ---- near, and Back
-  // (all of the chat drawn, what's far up in it too: where the person was is read off the log's scroll)
-  await until(`/Question 1:/.test(document.querySelector("#log > .user")?.textContent ?? "")`);
+  // (what's here of the chat, its end, drawn: where the person was is read off the log's scroll)
+  await still(() => ev(`document.querySelectorAll("#log .user").length`));
   await place("near"); await sleep(150);
   const t0 = await topOf(), e0 = (await look()).entries;
   await press("near");
@@ -158,7 +158,7 @@ try {
   const t1 = await topOf();
   await press("ten");
   const ten = await marked("script");
-  ok("ML-far", !ten.never && ten.top < ten.room / 20, `a message ${2 * (N - 10)} messages back`, ten);
+  ok("ML-far", !ten.never && (await ev(`window.__sbFind.past()?.to`)) < 1000, `a message ${2 * (N - 10)} messages back`, ten);
   await sleep(2000);
   ok("ML-far-stays", await ev(inView("script <img")), "…and it stays in view", await look());
   await ev(`(history.back(), true)`);
@@ -167,6 +167,12 @@ try {
   await ev(`(history.forward(), true)`);
   ok("ML-forward", !(await marked("script")).never, "Forward: the message again");
   await ev(`(history.back(), true)`);
+  await sleep(1700);
+  // (from the chat's end itself)
+  await ev(`(document.querySelector("#log").scrollTop = 1e9, true)`); await sleep(300);
+  await press("ten"); await marked("script"); await sleep(300);
+  await ev(`(history.back(), true)`);
+  ok("ML-far-back-end", await seen(`window.__sbFind.past() === null && (() => { const l = document.querySelector("#log"); return l.scrollHeight - l.scrollTop - l.clientHeight < 5; })() && !!${link("ten")}`, 5000), "Back from far back to the chat's end, where they were", await look());
   await sleep(1700);
   await press("answer");
   ok("ML-answer", !(await marked("Answer 20, short")).never, "one of an agent's messages");
@@ -187,8 +193,10 @@ try {
 
   // ---- gone, and a chat that isn't here
   const g0 = await still();
+  const gone0 = heard.length;
   await press("gone");
   ok("ML-gone", await seen(`!document.querySelector("#toast").hidden && /isn't in its chat any more/.test(document.querySelector("#toast").textContent)`, 3000), "a message that isn't there: it says so", await look());
+  ok("ML-gone-quiet", !heard.slice(gone0).some(([n]) => n === "chat.events"), "…its host says so: nothing of the chat is read for it", heard.slice(gone0));
   await press("nochat");
   ok("ML-no-chat", await seen(`/a chat this browser doesn't have/.test(document.querySelector("#toast").textContent)`, 3000), "…and one in a chat that isn't here");
   const g1 = await look();
@@ -197,12 +205,15 @@ try {
   // ---- what it names, beside it
   const peek = `(() => { const p = document.querySelector("#msg-peek"); return p && !p.hidden ? { text: p.innerText, kids: p.querySelectorAll("img, a, script, i").length, h: p.offsetHeight, top: Math.round(p.getBoundingClientRect().top), room: document.querySelector("#log").scrollHeight } : null; })()`;
   const h0 = await ev(`document.querySelector("#log").scrollHeight`);
-  let p = await place("ten");
+  let p = await place("tell");
   await mouse("mouseMoved", 5, 5); await mouse("mouseMoved", p.x, p.y);
   await until(`!!${peek}`, 5000);
   const k1 = await ev(peek);
   await shot("peek");
   ok("ML-peek", /^You /.test(k1.text) && /\d{1,2}:\d\d/.test(k1.text) && k1.text.includes("run the <b>tell</b> script <img src=x") && k1.kids === 0 && k1.room === h0 && !(await ev("window.__bad")), "pointed at: who, when and its first words, as text, and the chat doesn't move", k1);
+  p = await place("ten");
+  await mouse("mouseMoved", p.x, p.y);
+  ok("ML-peek-far", await seen(`/^Click to go to it/.test(${peek}?.text)`, 5000), "…at one further up than what's here of the chat: that a click goes there", await ev(peek));
   p = await place("far");
   await mouse("mouseMoved", p.x, p.y);
   await until(`/Another one/.test(${peek}?.text)`, 5000);
@@ -214,7 +225,7 @@ try {
   // ---- the keyboard
   await ev(`(${link("near")}.focus(), true)`);
   await key("Tab", "Tab", 9);
-  ok("ML-key-peek", (await ev(`document.activeElement.textContent`)) === "ten" && (await seen(`/run the/.test(${peek}?.text) && document.activeElement.getAttribute("aria-describedby") === "msg-peek"`, 3000)), "Tab goes to one, and what it names shows", await ev(peek));
+  ok("ML-key-peek", (await ev(`document.activeElement.textContent`)) === "ten" && (await seen(`/^Click to go to it/.test(${peek}?.text) && document.activeElement.getAttribute("aria-describedby") === "msg-peek"`, 3000)), "Tab goes to one, and what it names shows", await ev(peek));
   await key("Enter", "Enter", 13, 0, "\r");
   const kt = await marked("script");
   ok("ML-key", !kt.never && kt.focus && !(await ev(peek)), "Enter: there, with the focus", kt);
@@ -240,8 +251,8 @@ try {
   await ev(`(history.back(), true)`);
   ok("ML-part-back", await seen(`new URLSearchParams(location.search).get("chat") === "${FAR}" && Math.abs((${link("first")})?.getBoundingClientRect().top - ${f0}) <= 3`, 10000), "…and Back to that place far back", { f0, now: await from(), l: await look(), past: await ev(`window.__sbFind.past()`), state: await ev(`history.state`) });
   await sleep(1700);
-  // (the page reloaded there: nothing of that chat's far back is loaded any more, and its host is slow with the whole of
-  //  it, read 500 events at a time)
+  // (the page reloaded there: nothing of that chat's far back is loaded any more, and its host is slow with its
+  //  end)
   await place("first"); await sleep(300);
   const f1 = await from();
   await press("first");
@@ -249,9 +260,9 @@ try {
   await send("Page.reload"); await sleep(400); await until(ready);
   await until(`new URLSearchParams(location.search).get("chat") === "mine"`);
   let whole; const slowly = new Promise((r) => (whole = r));
-  at["chat.events"] = (raw) => (raw?.conversation === FAR && raw.max >= 500 ? slowly.then(() => undefined) : undefined);
+  at["chat.events"] = (raw) => (raw?.conversation === FAR && raw.end && !raw.before ? slowly.then(() => undefined) : undefined);
   await ev(`(history.back(), true)`);
-  ok("ML-part-back-reload", await seen(`new URLSearchParams(location.search).get("chat") === "${FAR}" && Math.abs((${link("first")})?.getBoundingClientRect().top - ${f1}) <= 3`, 10000), "…also after a reload in between, the chat not read whole for it", { f1, now: await from(), l: await look(), past: await ev(`window.__sbFind.past()`) });
+  ok("ML-part-back-reload", await seen(`new URLSearchParams(location.search).get("chat") === "${FAR}" && Math.abs((${link("first")})?.getBoundingClientRect().top - ${f1}) <= 3`, 10000), "…also after a reload in between, its end not waited for", { f1, now: await from(), l: await look(), past: await ev(`window.__sbFind.past()`) });
   delete at["chat.events"];
   whole();
   await sleep(1700);
@@ -286,11 +297,10 @@ try {
   await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 800, y: 400, deltaX: 0, deltaY: 30 });
   await seen(`document.querySelector("#toast").hidden`, 2000);
   free();
-  await until(`/Question 5:/.test(document.querySelector("#log").textContent)`);
-  const l0 = await marked("Question 5:", 1500);
-  ok("ML-cancel", l0.never && !(await ev(inView("Question 5:"))), "the person does something else meanwhile: they aren't taken there after all", l0);
+  await sleep(1500);
+  const l0 = await look();
+  ok("ML-cancel", l0.chat === "mine" && !(await ev(inView("Question 5:"))), "the person does something else meanwhile: they aren't taken there after all", l0);
   ok("ML-cancel-quiet", !l0.toast, "…and nothing is said of it", l0.toast);
-  await ev(`(history.back(), true)`); await sleep(1700);
 
   // (slow to say where it is: the chat shown stays)
   held = new Promise((r) => (free = r));
@@ -308,7 +318,6 @@ try {
   await until(`document.querySelector("#toast").hidden`);
   await press("unread");
   ok("ML-unread-gone", await seen(`!document.querySelector("#toast").hidden && /isn't in its chat any more/.test(document.querySelector("#toast").textContent)`, 8000), "a message gone from a host's chat not read here before: said, once it's read", await look());
-  await ev(`(history.back(), true)`); await sleep(1700);
   await until(`!!${link("old")}`);
 
   // ---- a host too old to say where a message is
@@ -405,8 +414,11 @@ try {
   H.stop();
   await pick("mine");
   await until(`!document.querySelector("#threads .thost .conn.on")`);
+  await press("kept");
+  ok("ML-offline", !(await marked("Question 299:")).never, "its host stopped: a message this browser has of its chat is still gone to");
+  await ev(`(history.back(), true)`); await sleep(1700);
   await press("host");
-  ok("ML-offline", !(await marked("the numbat plan")).never, "its host stopped: a chat read before still goes to it");
+  ok("ML-offline-far", await seen(`/^Can't find that message: lab box is offline/.test(document.querySelector("#toast").textContent) && !document.querySelector("#toast").hidden`, 5000), "…one it doesn't have: that the host is offline", await look());
 
   // (something takes the call on its port and says nothing, till the page has said whom it asks; then nothing is there)
   const silent = createServer(), calls = new Set();
@@ -420,8 +432,8 @@ try {
   await until(ready);
 
   await go(`${origin}/agents/?speed=20&chat=mine`);
-  await press("host");
-  const kept = await marked("the numbat plan", 4000);
+  await press("kept");
+  const kept = await marked("Question 299:", 4000);
   ok("ML-offline-kept", !kept.never && kept.chat === FAR, "…also after a reload, from the copy this browser keeps", kept);
   await start();
   await pick(PLAIN);

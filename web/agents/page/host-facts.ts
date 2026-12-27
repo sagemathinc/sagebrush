@@ -151,12 +151,14 @@ function follow(link: HostLink) {
     // (which chats work now: their start and end change which sign-in is in use. And the next turn of the same chat, a
     //  message that waited, may run on another one, with the chat at work throughout)
     else if (method === "chat.list") {
-      const chats = (p as { chats?: unknown } | null)?.chats, now = Array.isArray(chats) ? chats.filter((x) => x?.running === true).map((x) => x.id).sort().join() : running;
+      const chats = (p as { chats?: unknown } | null)?.chats, now = Array.isArray(chats) ? chats.filter((x) => x?.running === true).map((x) => `${x.id} ${x.turn ?? ""}`).sort().join() : running;
       if (now !== running) { running = now; soon(); }
     } else if (method === "chat.changed") {
       const p2 = p as { chats?: unknown; gone?: unknown } | null, s = new Set(running ? running.split(",") : []);
-      for (const c of Array.isArray(p2?.chats) ? p2.chats : []) if (c?.running === true) s.add(c.id); else s.delete(c?.id);
-      for (const id of Array.isArray(p2?.gone) ? p2.gone : []) s.delete(id);
+      // (each with its turn: another chat's turns are told by the list alone, chat.follow)
+      const out = (id: unknown) => { for (const x of s) if (x.split(" ")[0] === id) s.delete(x); };
+      for (const c of Array.isArray(p2?.chats) ? p2.chats : []) { out(c?.id); if (c?.running === true) s.add(`${c.id} ${c.turn ?? ""}`); }
+      for (const id of Array.isArray(p2?.gone) ? p2.gone : []) out(id);
       const now = [...s].sort().join();
       if (now !== running) { running = now; soon(); }
     } else if (method === "chat.event") {
