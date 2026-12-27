@@ -36,7 +36,7 @@
     "web/workspace/e2e/account-record.ts",
     "web/workspace/account-list.ts",
     "web/workspace/agent-ui.ts",
-    "web/workspace/agent-relay.ts",
+    "web/workspace/agent-gate.ts",
     "web/workspace/agent-canon.ts",
     "web/workspace/agent-tags.ts",
     "web/workspace/agent-cards.ts",

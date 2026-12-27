@@ -79,8 +79,9 @@ export interface Files {
    *  nothing was written, and they stay the volume's only; "full": as little, for want of room (`fits`). A new file is made
    *  as `ident`, where that is given */
   write(path: string, bytes: Bytes, expect?: string | null, ident?: string): Promise<boolean | "unread" | "full">;
-  /** as `write`, for bytes that aren't the volume's yet: a file changed here and there, put together. Without it: `write` */
-  put?(path: string, bytes: Bytes, expect: string): Promise<boolean | "unread" | "full">;
+  /** as `write`, for bytes that aren't the volume's yet: a file changed here and there, put together, or this side's of it kept
+   *  beside that. Without it: `write` */
+  put?(path: string, bytes: Bytes, expect: string | null): Promise<boolean | "unread" | "full">;
   /** to Trash: recoverable; false if what's there isn't `expect` */
   remove(path: string, expect?: string): Promise<boolean>;
   /** "changed" if `from` isn't `expect` (without it: whatever file is there that isn't the volume's), "taken" if something
@@ -820,8 +821,9 @@ export type VolumeOptions = {
   /** attempts at one sync when HEAD keeps moving under it */
   attempts?: number;
   /** a file changed here (`mine`) and in the volume (`theirs`) since both had `base`: both changes in one, or null: both
-   *  files are kept (merge-both.ts). Without it, always both */
-  merge?: (path: string, base: Bytes, mine: Bytes, theirs: Bytes) => Bytes | null;
+   *  files are kept (merge-both.ts). Without it, always both. `keepCopy`:
+   *  as one, and `mine` as a conflict copy too */
+  merge?: (path: string, base: Bytes, mine: Bytes, theirs: Bytes) => { bytes: Bytes; keepCopy?: true } | null;
 };
 
 /** A file put together with the volume's version `sha`, of `snapshot`. `is`: what it is once written, noted before that; left
@@ -1355,6 +1357,17 @@ export class VolumeSync {
       this.conflicts.push(copy);
       return true;
     };
+    // (ours as it is now, kept as `copy` too, to be pushed under that name: before what is put together is written over it.
+    //  `was`: as the try before this one left that copy)
+    const copied = async (copy: string, bytes: Bytes, sha: string, was: string | null) => {
+      this.noted([copy]);
+      if ((await (this.files.put ? this.files.put(copy, bytes, was) : this.files.write(copy, bytes, was))) !== true) return false;
+      listed(copy, sha);
+      ours.set(copy, sha);
+      this.noted([copy]); // (as for `aside`)
+      if (was === null) this.conflicts.push(copy);
+      return true;
+    };
     // (a file that isn't the volume's moved to `copy`, still not the volume's: never pushed. With `sha`, the volume's own
     //  file as someone else left it, no longer the volume's from now on: said as a conflict. Disowned within the change, so
     //  a page closed in between has it in the journal, and never sends it)
@@ -1497,8 +1510,9 @@ export class VolumeSync {
         }
       };
       const merged = new Map<string, string>();
-      /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one; null: not to be had. */
-      const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<Bytes | null> => {
+      /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one, and `mine`, if that is to be kept
+       *  beside it; null: not to be had. */
+      const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<{ bytes: Bytes; mine: Bytes | null } | null> => {
         const was = baseFiles[p];
         // (what both were made from has to be sure)
         const from = joined[p] ? await repo.snapshot(joined[p].snapshot, this.fetch).catch(noLonger) : baseSnap;
@@ -1506,7 +1520,8 @@ export class VolumeSync {
         const mine = await this.files.read(p);
         if ((await sha256(mine)) !== now) return null;
         const base = await repo.read(from, p, this.fetch).catch(noLonger);
-        return base && (await sha256(base)) === was ? this.o.merge(p, base, mine, theirs) : null;
+        const both = base && (await sha256(base)) === was ? this.o.merge(p, base, mine, theirs) : null;
+        return both && { bytes: both.bytes, mine: both.keepCopy ? mine : null };
       };
       const readAhead = async (from: number) => {
         ahead.clear();
@@ -1557,6 +1572,7 @@ export class VolumeSync {
         if (unchanged(p, sha)) continue;
         twins.delete(p);
         // (each step only if the file is still what was just read here: an edit landing in between starts the file again)
+        let kept: { copy: string; sha: string } | null = null; // (what `copied` made of it)
         for (let tries = 0; ; tries++) {
           if (tries === FILE_TRIES) throw new Error(`${p} couldn't be written: it kept changing here, or something that isn't synced has its name`);
           const now = await this.files.sha(p);
@@ -1581,8 +1597,10 @@ export class VolumeSync {
           //  the person's is, and what it is put together with is noted before and after: were this sync cut short, the next
           //  one starts from there, or keeps both, so nothing deleted here meanwhile is back)
           if (now !== null && !known(p).includes(now)) {
-            const both = await bothOf(p, now, bytes, sha), is = both && (await sha256(both)), note = { sha, snapshot: head.snapshot! };
-            if (both && is && this.join(base, p, { ...note, is }) && (await this.noteKept())) {
+            const one = await bothOf(p, now, bytes, sha), both = one?.bytes, is = both && (await sha256(both)), note = { sha, snapshot: head.snapshot! };
+            const by = one?.mine ? kept?.copy ?? copyName(as(p)) : null, safe = !one?.mine || (by !== null && (await copied(by, one.mine, now, kept?.sha ?? null)));
+            if (by !== null && safe) kept = { copy: by, sha: now };
+            if (both && is && safe && this.join(base, p, { ...note, is }) && (await this.noteKept())) {
               const put = await (is !== sha && this.files.put ? this.files.put(p, both, now) : this.files.write(p, both, now));
               if (!put) continue;
               // (what the volume has, if nothing of ours is left to send)

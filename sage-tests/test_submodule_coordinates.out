@@ -1,0 +1,97 @@
+True
+True
+[12, 9, 12] True True False False False False False True
+(3, 12, 36) 1296 False 12 True True False False True True
+(3, 12, 36) 1296 False 12 True True False False True True
+(12,) 12 True 12 True True False False True True
+(3, 6, 36) 648 False 12 True True False False True True
+[5, 3, 4, 4] True True False False False False False True
+(4, 60) 240 False 30 True True False False True True
+(4, 60) 240 False 30 True True False False True True
+(30,) 30 True 30 True True False False True True
+(2, 30) 60 False 30 True True False False True True
+[4, 6, 11] True True False False False False False True
+(2, 132) 264 False 132 True True False False True True
+(2, 132) 264 False 132 True True False False True True
+(132,) 132 True 132 True True False False True True
+(132,) 132 True 132 True True False False True True
+[4, 7, 9] True True False False True True False True
+(252,) 252 True 84 True True False False True True
+(252,) 252 True 84 True True False False True True
+(84,) 84 True 84 True True False False True True
+(252,) 252 True 84 True True False False True True
+[12, 2] True True False False False False False True
+(2, 12) 24 False 6 True True False False True True
+(2, 12) 24 False 6 True True False False True True
+(6,) 6 True 6 True True False False True True
+(6,) 6 True 6 True True False False True True
+[9, 3, 11] True True False False True True False True
+(3, 99) 297 False 33 True True False False True True
+(3, 99) 297 False 33 True True False False True True
+(33,) 33 True 33 True True False False True True
+(3, 99) 297 False 33 True True False False True True
+[7, 9, 11, 2] True True False False True True False True
+(1386,) 1386 True 154 True True False False True True
+(1386,) 1386 True 154 True True False False True True
+(154,) 154 True 154 True True False False True True
+(1386,) 1386 True 154 True True False False True True
+[11, 4, 3, 8] True True False False False False False True
+(4, 264) 1056 False 88 True True False False True True
+(4, 264) 1056 False 88 True True False False True True
+(88,) 88 True 88 True True False False True True
+(2, 264) 528 False 88 True True False False True True
+[6, 5, 8] True True False False False False False True
+(2, 120) 240 False 60 True True False False True True
+(2, 120) 240 False 60 True True False False True True
+(60,) 60 True 60 True True False False True True
+(2, 60) 120 False 60 True True False False True True
+[3, 6, 6] True True False False False False False True
+(3, 6, 6) 108 False 3 True True False False True True
+(3, 6, 6) 108 False 3 True True False False True True
+(3,) 3 True 3 True True False False True True
+(3, 3, 3) 27 False 3 True True False False True True
+[5, 6] True True False False True True False True
+(30,) 30 True 10 True True False False True True
+(30,) 30 True 10 True True False False True True
+(10,) 10 True 10 True True False False True True
+(30,) 30 True 10 True True False False True True
+[5, 2] True True False False True True False True
+(10,) 10 True 2 True True False False True True
+(10,) 10 True 2 True True False False True True
+(2,) 2 True 2 True True False False True True
+(10,) 10 True 2 True True False False True True
+[7, 3, 9, 9] True True False False True True False True
+(3, 9, 63) 1701 False 63 True True False False True True
+(3, 9, 63) 1701 False 63 True True False False True True
+(63,) 63 True 63 True True False False True True
+(3, 9, 63) 1701 False 63 True True False False True True
+[12, 4, 6, 4] True True False False False False False True
+(2, 4, 12, 12) 1152 False 12 True True False False True True
+(2, 4, 12, 12) 1152 False 12 True True False False True True
+(12,) 12 True 12 True True False False True True
+(2, 6, 12) 144 False 12 True True False False True True
+[12, 10, 4, 5] True True False False False False False True
+(2, 20, 60) 2400 False 60 True True False False True True
+(2, 20, 60) 2400 False 60 True True False False True True
+(60,) 60 True 60 True True False False True True
+(10, 60) 600 False 60 True True False False True True
+[1] True True True True True True True True
+() 1 True 1 True True True False True True
+() 1 True 1 True True True False True True
+() 1 True 1 True True True False True True
+() 1 True 1 True True True False True True
+[] True True True True True True True True
+() 1 True 1 True True True False True True
+() 1 True 1 True True True False True True
+() 1 True 1 True True True False True True
+() 1 True 1 True True True False True True
+[2, 3] True True True True True True False True
+(6,) 6 True 6 True True False False True True
+(6,) 6 True 6 True True False False True True
+(6,) 6 True 6 True True False False True True
+(6,) 6 True 6 True True False False True True
+[4, 6] True True False False False False False True
+(2, 12) 24 False 12 True True False False True True
+(2, 12) 24 False 12 True True False False True True
+(12,) 12 True 12 True True False False True True
+(12,) 12 True 12 True True False False True True
