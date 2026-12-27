@@ -108,7 +108,6 @@ test("refused in words: what belongs to other parts, a class with its own way of
     // (the header is Rill's; R's error has none)
     ["round(factor(1), cbind(d = 2)[1, 1])", "Error in Math.factor(1L, c(d = 2)) : ‘round’ not meaningful for factors\n"],
     ["'[<-'(factor(1))", no("[<- of a classed value called by name without value =")],
-    ["e <- list2env(list(a = 1)); '$<-'(e, e, 4)", no("$<- with this kind of name")],
     ["'$<-'(data.frame(a = 1), 2, 1)", no("$<- with this kind of name")],
     // (an operator's own method for a class gets them in R)
     ["\"&\"(factor(1))", no("`&` with 1 argument for a value with a class")],
@@ -186,12 +185,52 @@ test("a function's own missing argument is an empty subscript of `[`, and an err
     // (R says "missing subscript" for `[[`, and assigns to all of x; Rill did and does stop here)
     ["f <- function(x, i) x[[i]]; f(1:3)", missing("i", "f(1:3)")],
     ["f <- function(x, i) { x[i] <- 0L; x }; f(1:3)", missing("i", "f(1:3)")],
-    // (R: argument "k" is missing)
-    ["f <- function(d, i, j, k) d[i, j, k]; f(mtcars, 1, 1)", "Error in d[i, j, k] : incorrect number of dimensions\nCalls: f\n"],
+    // (the third is a data frame's drop =)
+    ["f <- function(d, i, j, k) d[i, j, k]; f(mtcars, 1, 1)", missing("k", "f(mtcars, 1, 1)")],
     // (a second drop for a table: R's message, without a header of its own there)
     ["t <- table(c(1, 1, 2)); t[1, drop = TRUE, drop = FALSE]",
       'Error in t[1, drop = TRUE, drop = FALSE] : \n  formal argument "drop" matched by multiple actual arguments\n'],
   ]);
+});
+
+test("calls that lead to a read: a name as it is written, sample() of a table, NULL, a labelled cell as an argument", { timeout: 60000 }, () => {
+  // (what R 4.5.3 printed; the errors by their message)
+  const stops = (src: string) => `tryCatch({ ${src} }, error = function(e) cat(conditionMessage(e), "\\n"))`;
+  same([
+    ['x <- data.frame(a = 1, b = 2); b <- "a"; x <- "$<-"(x, b, NULL); names(x)', '[1] "a"\n'],
+    ['x <- data.frame(a = 1, b = 2); b <- "a"; `$<-`(x, b, 5)', "  a b\n1 1 5\n"],
+    ['x <- data.frame(a = 1); `$<-`(x, "b", 5)', "  a b\n1 1 5\n"],
+    ['v <- NA_character_; "$<-"(data.frame(a = 1), v, 2)', "  a v\n1 1 2\n"],
+    ["e <- list2env(list(a = 1)); y <- '$<-'(e, e, 4); e$e; e$a", "[1] 4\n[1] 1\n"],
+    ['x <- data.frame(a = 1); `$<-`(x, paste("b"), 5)', "Error: Sagebrush's R doesn't support $<- with this kind of name yet\n"],
+    ["t <- table(1:2); class(sample(t, 1)); dim(sample(t)); names(sample(t, 1)) %in% c('1', '2')", '[1] "integer"\n[1] 2\n[1] TRUE\n'],
+    ["t <- table('a') * 0L; sample(t)", "a \n0 \n"],
+    ["x <- array(1:4, 4, list(letters[1:4])); dim(sample(x)); names(sample(x, 1)) %in% letters", "[1] 4\n[1] TRUE\n"],
+    ["dim(sample(matrix(1:4, 2)))", "NULL\n"],
+    [stops("v <- cbind(a = TRUE)[1, 1]; with(v, 1)"), "invalid 'envir' argument of type 'logical' \n"],
+    [stops("v <- c(a = 'q'); with(v, 1)"), "invalid 'envir' argument of type 'character' \n"],
+    [stops("v <- cbind(a = 1)[1, 1]; d <- data.frame(y = numeric(0)); d$y <- v"), "replacement has 1 row, data has 0 \n"],
+    [stops("d <- data.frame(y = numeric(0)); d$y <- c(a = 1, b = 2)"), "replacement has 2 rows, data has 0 \n"],
+    [stops('lm(y ~ "*"(x, z))'), "object 'y' not found \n"],
+    [stops("x <- 1:5; z <- c(2, 1, 4, 3, 6); lm(y ~ x * z)"), "object 'y' not found \n"],
+    ["NULL[table(1), 2]; NULL[array(1, 1), 2]; NULL[table(1)]", "NULL\nNULL\nNULL\n"],
+    [stops("s <- summary(1:3)[1:2]; s[1, drop = TRUE, drop = FALSE]"), 'formal argument "drop" matched by multiple actual arguments \n'],
+    [stops("s <- summary(1:3)[1:2]; s[1, 2]"), "incorrect number of dimensions \n"],
+    ["m <- matrix(1L); m[c(1e300, 1)]; m[-1e300]", "[1] NA  1\n[1] 1\n"],
+    [stops("m <- matrix(1L); m[c(2^31, -1)]"), "only 0's may be mixed with negative subscripts \n"],
+    ["m <- matrix(1:4, 2); m[1e300, 1]", "[1] NA\nWarning message:\nNAs introduced by coercion to integer range \n"],
+    ['1:3 |> "+"(2)', "Error in +2 : \n  function '+' not supported in RHS call of a pipe (<input>:1:8)\n"],
+    ["library(dplyr, warn.conflicts = FALSE); v <- cbind(a = 3)[1, 1]; desc(v)", " a \n-3 \n"],
+  ]);
+});
+
+test("a subscript of large doubles stays within what is reserved for it", { timeout: 60000 }, () => {
+  // (as whole numbers they would take many times that: 1e300 has 300 digits)
+  const text = engine(["-c", `from _rill.parts.one_index import one_index as part
+extent = part.Extent(1, None, True, False, None, None)
+print(max(v.bit_length() for v in part.whole([1e300, -1e300, 1.0, None], extent) if v is not None))
+print(part.by_number(part.RVector("double", [1e300, 1.0, None]), extent), part.by_number(part.RVector("double", [-1e300]), extent))`]);
+  assert.equal(text, "54\n[None, 0, None] [0]\n");
 });
 
 test("no call with too few or too many arguments, of any function of base, ends in a Python exception", { timeout: 120000 }, () => {

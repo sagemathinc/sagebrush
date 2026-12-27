@@ -2,6 +2,7 @@
 // while something here isn't saved: the two put together where that is plain, as text; null: the person has to choose.
 //   - A cell is one side's whole, its code with what a run of it left (outputs, count, time): the side that changed it.
 //     Changed or removed on one side and changed on the other, by hand or by a run: asked, but for the same change on both.
+//     (`texts`: edited on both sides, its text put together by its lines, without results: neither side ran that)
 //   - Each side has results of cells the other didn't run: asked. They are of two interpreters. (`runs`: each kept with its
 //     cell, as for a notebook shown again from its file, where no result is of the interpreter there. One cell run on both
 //     sides, its code the same: `mine`, the one that is sent later; the other stays in the file's earlier versions. And a
@@ -44,8 +45,21 @@ function ran(b: Side, x: Side, id: string, runs = false): boolean {
   return wrote(c) !== wrote(was) || (count(c) !== count(was) && count(c) !== x.place.get(id)) || (runs && count(c) !== count(was) && count(was) !== b.place.get(id)) || (c.ms != null && (c.ms !== was?.ms || c.code !== was?.code)) || !!x.ended?.has(id);
 }
 const ASK = Symbol("the person chooses");
+/** How a cell's text edited on both sides is put together, or null; and `cells`, the ids of those that were. */
+export type Texts = { merge(base: string, mine: string, theirs: string): string | null; cells: string[] };
+/** The cell `was`, its text edited on both sides, as one: with no result. Whatever else of it changed on both: asked. */
+function joined(was: Cell, mine: Cell, there: Cell, texts: Texts): Cell | typeof ASK {
+  const [b, m, t] = [was, mine, there].map((c) => c.code), rest = (c: Cell) => words({ ...c, code: "" });
+  if (typeof b !== "string" || typeof m !== "string" || typeof t !== "string" || m === b || t === b || m === t) return ASK;
+  const from = rest(there) === rest(was) || rest(there) === rest(mine) ? mine : rest(mine) === rest(was) ? there : null;
+  const code = from && texts.merge(b, m, t);
+  if (!from || code === null) return ASK;
+  texts.cells.push(was.id);
+  const { ms: _t, metadata, ...cell } = from, { ms: _m, failed: _f, ...sagebrush } = markOf(from);
+  return { ...cell, code, outputs: [], n: null, ...(isObj(metadata) ? { metadata: isObj(metadata.sagebrush) ? { ...metadata, sagebrush } : metadata } : {}) };
+}
 /** Cell `id` as both sides leave it (undefined: gone). */
-function one(b: Side, m: Side, t: Side, id: string, own: boolean, runs: boolean): Cell | undefined | typeof ASK {
+function one(b: Side, m: Side, t: Side, id: string, own: boolean, runs: boolean, texts?: Texts): Cell | undefined | typeof ASK {
   const [was, mine, there] = [b, m, t].map((x) => x.by.get(id)), ranHere = ran(b, m, id, runs), ranThere = ran(b, t, id, runs);
   const edited = (c?: Cell) => (c && was ? words(c) !== words(was) : c !== was);
   const here = ranHere || edited(mine), elsewhere = ranThere || edited(there);
@@ -53,6 +67,7 @@ function one(b: Side, m: Side, t: Side, id: string, own: boolean, runs: boolean)
   if (!here) return there;
   if (!elsewhere) return mine;
   if (!mine && !there) return undefined;
+  if (texts && was && mine && there && words(mine) !== words(there)) return joined(was, mine, there, texts);
   if (!mine || !there || words(mine) !== words(there)) return ASK;
   // (the same code on both)
   if (!ranThere || (ranHere && wrote(mine) === wrote(there) && count(mine) === count(there))) return mine;
@@ -76,7 +91,7 @@ function fields(b: unknown, m: unknown, t: unknown, runs: boolean, at = ""): unk
 }
 
 /** `ended`: with `own`, the cells whose runs ended on this page: later than the save that came, whatever they wrote. */
-export function mergeNotebookText(mod: NotebookText, name: string, base: string, mine: string, theirs: string, own = false, ended?: ReadonlySet<string>, runs = false): string | null {
+export function mergeNotebookText(mod: NotebookText, name: string, base: string, mine: string, theirs: string, own = false, ended?: ReadonlySet<string>, runs = false, texts?: Texts): string | null {
   try {
     // (cells are told apart by their ids: with one missing, or there twice, which is which isn't known)
     for (const text of [base, mine, theirs]) {
@@ -94,7 +109,7 @@ export function mergeNotebookText(mod: NotebookText, name: string, base: string,
     const cells = new Map<string, Cell>();
     let ranHere = false, ranThere = false;
     for (const id of new Set([...B.ids, ...M.ids, ...T.ids])) {
-      const c = one(B, M, T, id, own, runs), here = ran(B, M, id, runs), there = ran(B, T, id, runs);
+      const c = one(B, M, T, id, own, runs, texts), here = ran(B, M, id, runs), there = ran(B, T, id, runs);
       if (c === ASK) return null;
       if (!c) continue;
       cells.set(id, c);

@@ -426,7 +426,7 @@ def qscale_checks(r):
     (refused before the bridge); and Sage mode's routes through them: -f,
     constants times f in either order, f / c, monic, derivative, integral
     and QQ factor's monic factors, each keeping its ring and its zero cases,
-    and one past each cap a typed refusal with no partial result."""
+    and results past the caps they once had."""
     from fractions import Fraction
     from sagebrush import _engine as E
 
@@ -841,18 +841,13 @@ def qscale_checks(r):
     finally:
         setattr(E, name, real)
     assert calls == [], calls
-    # one past each cap: a typed refusal naming it, no partial result
+    # past the caps these once had (a reply of 64 MiB, #25247)
     big = Fraction(1 << 16000, 3)
-    for g, what in ((lambda: R([1] * 20000) * big, "reply's bytes"), (lambda: R([1] * 20000) / big, "reply's bytes"),
-                    (lambda: R([1] * 70000).derivative(40000), "reply's bytes"),
-                    (lambda: R([Fraction(1, 3)] * 3000000).integral(), "memory needs more than")):
-        try:
-            g()
-        except ValueError as e:
-            assert what in str(e) and "a smaller polynomial per call" in str(e), e
-        else:
-            raise AssertionError("past a cap: accepted")
-        n += 1
+    ones = R([1] * 20000)
+    g = ones * big
+    assert len(g.list()) == 20000 and g[0] == g[12345] == g[19999] == big
+    assert g / big == ones
+    n += 2
     return n
 
 
@@ -861,8 +856,8 @@ def qadd_checks(r):
     against Fraction arithmetic (here only), results in lowest terms with
     trailing zeros dropped; their exact-type pins (refused before the
     bridge); and Sage mode's + and - through them: constants in either
-    order, ZZ and QQ and mixed, the zero results' rings, f - f, and one past
-    a cap a typed refusal with no partial result."""
+    order, ZZ and QQ and mixed, the zero results' rings, f - f, and one past the
+    request size there once was."""
     from fractions import Fraction
     from sagebrush import _engine as E
 
@@ -932,15 +927,10 @@ def qadd_checks(r):
         assert str(got.parent()) == str(ring), (got, ring)
         assert [Fraction(c) for c in got.list()] == [Fraction(c) for c in want], (got, want)
         n += 1
-    # one past a cap: a typed refusal naming it, no partial result
-    # (two 450,000-term operands of 20-byte tokens: a request over the 16 MiB cap)
+    # (two 450,000-term operands of 20-byte tokens: a request over the 16 MiB it once could have, #25247)
     big = R([Fraction(1, (1 << 64) + 2 * i + 1) for i in range(450000)])
-    try:
-        big + big
-    except ValueError as e:
-        assert "request" in str(e), e
-    else:
-        raise AssertionError("past a cap: accepted")
+    twice = big + big
+    assert twice[0] == Fraction(2, (1 << 64) + 1) and twice[449999] == Fraction(2, (1 << 64) + 899999) and twice - big == big
     n += 1
     return n
 
@@ -950,7 +940,7 @@ def qeval_checks(r):
     arithmetic (here only), one value in lowest terms; its exact-type pins
     (refused before the bridge); Sage mode's f(v) through it for an exact
     integer or rational v, in QQ when the ring or v is, as Sage; other
-    points on the old path; and one past the reply cap a typed refusal."""
+    points on the old path; and a point past the cap there once was."""
     from fractions import Fraction
     from sagebrush import _engine as E
     n = 0
@@ -1040,14 +1030,9 @@ def qeval_checks(r):
     assert E.call("qpoly_eval", a="1,0,1", b="1/3") == "a/9"
     assert E.call("qpoly_eval", a="2/4,1", b="0") == "1/2" and E.call("qpoly_eval", a="0/2,1", b="0") == "0"
     n += 1
-    # one past the reply cap: a typed refusal before any work
-    # (1000 terms at a 1,200,000-bit point: a value of about 2^30 bits)
-    try:
-        f.parent()([1] * 1000)(ZZ(1) << 1200000)
-    except ValueError as e:
-        assert "reply" in str(e), e
-    else:
-        raise AssertionError("past the reply cap: accepted")
+    # (a point of 10^7 hex digits, once refused, #25247)
+    v = ZZ(1) << 40000000
+    assert f.parent()([1, 1])(v) == v + 1
     n += 1
     return n
 

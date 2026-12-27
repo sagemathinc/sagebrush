@@ -20,6 +20,9 @@ which also runs in the browser at [sagebrush.space](https://sagebrush.space).
 >>> nf.factor_integer(2**128 + 1)       # the quadratic sieve
 [(59649589127497217, 1), (5704689200685129054721, 1)]
 
+>>> nf.dlog(9, 2, 23, 11)               # 2**5 == 9 mod 23, 2 of order 11
+5
+
 >>> nf.primes_above([-11, 0, 0, 1], 5)  # 5 = P_1 P_2 with residue degrees 1, 2
 [{'e': 1, 'f': 1, 'p': 5, 'pi': [-1, 1, 0], 'pi_den': 1}, {'e': 1, 'f': 2, 'p': 5, 'pi': [1, 1, 1], 'pi_den': 1}]
 
@@ -48,7 +51,7 @@ Polynomials are coefficient lists, constant term first.
 For Sage users, `sagebrush.sage` is a namespace with Sage's names, behaviour
 and printing, for what Sagebrush implements: number fields, polynomials,
 matrices, modular forms and symbols, elliptic curves, Dirichlet characters,
-integers, plotting.
+finite fields, integers, plotting.
 
 ```python
 >>> from sagebrush.sage import *
@@ -166,7 +169,7 @@ versions, the load average, and the median and range of each case;
   unconditional=True` for the independent certificate, or call
   `nf.bnf_certify` directly. Quadratic class groups to |D| ~ 10^60; integer factoring
   (ECM and the quadratic sieve); discrete logarithms in a subgroup of prime order modulo a
-  prime (`nf.dlog`, Pollard rho); Hermite and Smith forms, LLL; complex roots to any precision.
+  prime (`nf.dlog(h, g, p, q)`, index calculus and Pollard rho; general orders via `sage.discrete_log`); Hermite and Smith forms, LLL; complex roots to any precision.
 - `sagebrush.mf`: modular forms of weight k >= 2 with character:
   dimensions, exact Hecke characteristic polynomials, newform orbits, trace
   forms.

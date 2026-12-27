@@ -567,8 +567,9 @@ def _sample_steps(sess, call, a):
         return _sample_int(sess, call, n, x if size is MISSING else size, replace, prob, via="x")
     idx = _sample_int(sess, call, n, size, replace, prob, via="length(x)")
     from .access import index
-    if isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
-        # (x[i] with one index drops a matrix's dim and dimnames)
+    if isinstance(x, RVector) and x.attrs and "class" not in x.attrs and len(getattr(x.attrs.get("dim"), "data", ())) > 1:
+        # (x[i] with one index drops a matrix's dim and dimnames; a table, or an array of one extent, keeps its labels
+        # and, for more than one value, its extent)
         x = RVector(x.type, x.data, {k: v for k, v in x.attrs.items() if k not in ("dim", "dimnames")} or None)
     return index(sess, call, [(None, x), (None, idx)])
 

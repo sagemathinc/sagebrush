@@ -4,6 +4,7 @@ import itertools, math, sys, time
 try: import tracemalloc                # the engine has none
 except ImportError: tracemalloc = None
 import rill_stub as R
+from _rill import mem
 
 # what to run: all of it, or 'checks', 'million', or 'odd K N', part K (from 0) of N of the odd calls
 PART = sys.argv[1] if len(sys.argv) > 1 else "all"
@@ -228,8 +229,11 @@ plain = int_([]); plain.data = big.data
 kinds = {"numbers": int_(range(1, n + 1)), "doubles": dbl([float(k) for k in range(1, n + 1)]), "mask": lgl([k % 2 == 0 for k in range(n)]), "minus one": dbl([-1.0])}
 print("seconds for a million places, plain vector / matrix:",
       {k: "%.2f / %.2f" % (best(plain, i), best(big, i)) for k, i in kinds.items()}, "text: %.2f" % best(named, chr_(named.attrs["names"].data)))
+# (a billion values, under an allowance of its own: whether they fit doesn't depend on the machine's memory)
+allowance, mem._allowance = mem._allowance, lambda: (10 ** 9 - mem.open_bytes(), None)
 try: read(A, *[int_([1] * 1000)] * 3)
 except R.TooMuchMemory: got = "refused before it is made"
+finally: mem._allowance = allowance
 check("too much memory", got, "refused before it is made")
 # --- question 11, row 52: a class with its own way of reading is refused, never lost
 for name in ("Surv", "shingle"):

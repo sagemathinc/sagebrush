@@ -115,6 +115,17 @@ export class PyArray {
   }
 }
 
+// (frombytes' argument: its bytes as they lie, a class's own __buffer__ asked, a strided memoryview refused)
+function addBytes(r: PyArray, b: any): void {
+  if (b instanceof PyBytes && !Ty.pyExporter(b)) return r.frombytes(b.a.subarray(0, b.n));
+  const [data, release] = O.bytesHooks.take(b) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`);
+  try {
+    // (an array's own bytes: they may move as it grows)
+    r.frombytes(b === r ? data.slice() : data);
+  } finally {
+    release();
+  }
+}
 // (each item read when it is asked for, up to the array's length by then; at its end for good, as CPython's)
 class ArrayIter {
   i = 0;
@@ -235,7 +246,7 @@ newBuiltinModule("array", (m) => {
       } else if (typeof init === "string") {
         if (tc !== "u") raise(T.TypeError, `cannot use a str to initialize an array with typecode '${tc}'`);
         for (const ch of init) r.push(ch.codePointAt(0)!);
-      } else if (init instanceof PyBytes) r.frombytes(init.a.subarray(0, init.n));
+      } else if (init instanceof PyBytes) addBytes(r, init);
       else if (Array.isArray(init)) O.forEach(init, (v) => r.push(r.conv(v)));
       else O.forEach(init, (v) => r.insert(r.n, v));
     }
@@ -328,7 +339,7 @@ newBuiltinModule("array", (m) => {
     for (const v of vals) r.push(v);
     return null;
   });
-  M("frombytes", (r: PyArray, b: any) => (r.frombytes(O.bufferOf(b) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`)), null));
+  M("frombytes", (r: PyArray, b: any) => (addBytes(r, b), null));
   M("tobytes", (r: PyArray) => new PyBytes(r.bytes().slice()));
   M("fromunicode", (r: PyArray, s: string) => {
     if (r.tc !== "u") raise(T.ValueError, "fromunicode() may only be called on unicode type arrays");
