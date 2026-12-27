@@ -27,6 +27,7 @@ import {
   declaresProgramming,
   declaresTables,
   declaresLengths,
+  declaresRedraw,
   declaresRefNames,
   declaresSage,
 } from "./engine/pipeline.mjs";
@@ -41,6 +42,7 @@ import {
   installJournals,
   installLists,
   installInternals,
+  installRedraw,
   installDocNames,
   installMathfix,
   installNatbib,
@@ -90,6 +92,8 @@ const loadDocNames = once(() => import(/* @vite-ignore */ new URL("sagebrush-lat
 const loadNatbib = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-natbib.js", self.location.href).href).then(installNatbib));
 // (enumitem's and enumerate's lists and calc's expressions, engine/lists.mjs: the same)
 const loadLists = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-lists.js", self.location.href).href).then(installLists));
+// (a long document's edits drawn in part, engine/redraw.mjs: fetched when the text is long)
+const loadRedraw = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-redraw.js", self.location.href).href).then(installRedraw));
 const loadInternals = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-internals.js", self.location.href).href).then(installInternals));
 // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs: the same)
 const loadRefNames = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-refnames.js", self.location.href).href).then(installRefNames));
@@ -134,6 +138,7 @@ self.onmessage = async (e: MessageEvent) => {
       declaresProgramming(t0) && loadProgramming().catch(() => {}),
       declaresTables(t0) && loadTables().catch(() => {}),
       declaresLengths(t0) && loadLengths().catch(() => {}),
+      declaresRedraw(t0) && loadRedraw().catch(() => {}),
       declaresRefNames(t0) && loadRefNames().catch(() => {}),
       declaresSage(t0) && loadSageShow().catch(() => {}),
     ]);

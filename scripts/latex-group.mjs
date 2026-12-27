@@ -13,6 +13,7 @@ export const LATEX_LAZY = {
   AGENT: "dist/sagebrush-latex-agent.js",
   TABLES: "dist/sagebrush-latex-tables.js",
   LENGTHS: "dist/sagebrush-latex-lengths.js",
+  REDRAW: "dist/sagebrush-latex-redraw.js",
   TOOLS: "dist/sagebrush-latex-tools.js",
   PRESENT: "dist/sagebrush-latex-present.js",
   DOC: "dist/sagebrush-latex-doc.js",
@@ -130,6 +131,8 @@ export const LATEX_LAZY_CAPS = {
   PYTHONTEX: kib("the LaTeX PythonTeX results chunk", 6, 3),
   // (the preview's links, reader.ts: fetched as a file opens, never by latex_build)
   READER: kib("the LaTeX reader chunk", 6, 3),
+  // (a long document drawn in steps and its edits in part, engine/redraw.mjs: fetched when a text has 100,000 characters)
+  REDRAW: kib("the LaTeX partial drawing chunk", 13, 6),
   // (cleveref's and \nameref's texts, engine/refnames.mjs)
   REFNAMES: kib("the LaTeX reference names chunk", 6, 3),
   // (Run's code, run-core.mjs: fetched on the first Run. The page imports it only lazily, never eagerly)

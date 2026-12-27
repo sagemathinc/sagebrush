@@ -1,7 +1,7 @@
 // The demo pipeline: text -> D4 expansion (cold, or incremental from the previous version) -> events -> HTML chunks.
 // Used by the Web Worker (worker.mjs) and by the node CLI (tools/render-file.mjs).
-import { coldRun, incremental } from "./incremental-demo.mjs";
-import { render, installStale, algorithms, docNames, frontmatter } from "./render.mjs";
+import { coldRun, coldSteps, incrementalSteps, whole } from "./incremental-demo.mjs";
+import { renderSteps, starter, installStale, algorithms, docNames, frontmatter } from "./render.mjs";
 import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead, newClock, setClock, clockMoved, INTERNALS, hasInternals } from "./demo-machine.mjs";
 import { itemOf, itemKey, isPy, isCodeEnv, STALE_TITLE } from "./sagetex.mjs";
 
@@ -111,7 +111,7 @@ export const declaresTables = (text) => {
   return false;
 };
 // (and the lengths': a length made, an expression or a bare TeX space)
-export const declaresLengths = (text) => /\\(?:new(?:length|dimen|skip)|(?:dim|glue)expr|[hv]skip|kern)(?![A-Za-z@])/.test(text);
+export const declaresLengths = (text) => /\\(?:new(?:length|dimen|skip)|(?:dim|glue)expr|[hv]skip|kern|(?:par|make|frame|raise|s|save|use)box|symbol|char)(?![A-Za-z@])/.test(text);
 /** The same for cleveref's and \nameref's texts and footnotes' own formats (engine/refnames.mjs), and for how code items are shown (sageshow.mjs). */
 export const declaresRefNames = (text) => /\\(?:[cC]ref|nameref|the(?:mp)?footnote)(?![A-Za-z])/.test(text);
 export const declaresSage = (text) => /\\(?:begin *\{)?(?:sage|py|magma)/.test(text);
@@ -242,6 +242,9 @@ export function installPythontex(m) {
     coldRun: (files) => coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 }) });
 }
 
+// (a text this long keeps places in its page for the next edit: engine/redraw.mjs)
+const KEEP_FROM = 100000;
+export const declaresRedraw = (text) => text.length >= KEEP_FROM;
 export class Engine {
   constructor(opts = {}) { this.opts = opts; this.prev = null; this.text = null; this.epoch = 0; this.inputs = null; this.inputsKey = ""; }
   // sage: SageTeX S1's item states from the page's executor ({states}); kept until the next one is given
@@ -249,7 +252,15 @@ export class Engine {
   // the page's from the workspace, the CLI's from its folder); kept until the next is given; when they change, the
   // document is expanded again from the start (an included file's macros apply everywhere after it)
   // again: this call is update's own, the second run below
-  update(text, { cold = false, sage, inputs, again = false } = {}) {
+  update(text, opts) { this.running?.drop(); return whole(this.steps(text, opts)); }
+  // the same in steps, for a long document: {step(ms), drop()}, engine/redraw.mjs. step: about ms of it, then {done: false,
+  // at, chunks?} (chunks: the first pages, once, before the rest is known) or {done: true, result}; drop: the engine as
+  // before. Without that chunk, or for a short document, the first step is all of it.
+  start(text, opts) {
+    this.running?.drop();
+    return starter && text.length >= (this.opts.keepFrom ?? KEEP_FROM) ? starter(this, text, opts) : { step: () => ({ done: true, result: this.update(text, opts) }), drop() {} };
+  }
+  *steps(text, { cold = false, sage, inputs, again = false } = {}) {
     // A newly installed package command can change expansion from the preamble
     // onwards. Invalidate this engine's checkpoints and results pass together.
     if (this.docNames !== docNames) { this.docNames = docNames; cold = true; this.rp = null; }
@@ -274,6 +285,7 @@ export class Engine {
     setInputResolver(this.inputs ? this.inputs.resolve : null, this.inputs?.jobname ?? null);
     const files = new Map([["main.tex", text], ...(this.inputs ? [...this.inputs.files].filter(([k]) => k !== "main.tex") : [])]);
     let res, mode, inc = null;
+    const all = () => coldSteps(files, "main.tex", { limits: LIMITS, Tmin: 1500, pause: () => now() > this.until });
     // (the document's own packages are always tried first; a run that fell back to leaving them out is decided afresh at
     //  the next update, from the start (the edit may have removed the package, or made another fail))
     setLocalSty(true);
@@ -289,9 +301,9 @@ export class Engine {
     this.fellBack = null;
     const edit = this.prev && this.text !== null ? diffEdit(this.text, text) : null;
     if (!cold && this.prev && this.prev.outcome === "ok" && edit) {
-      inc = incremental(this.prev, edit); res = inc.res; mode = inc.stats.mode;
+      inc = yield* incrementalSteps(this.prev, edit); res = inc.res; mode = inc.stats.mode;
     } else if (!cold && this.prev && this.text === text) { res = this.prev; mode = "unchanged"; }
-    else { res = coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 }); mode = "cold"; }
+    else { res = yield* all(); mode = "cold"; }
     // (the packages of its own the document has read: a cold run's, plus those an incremental run read again)
     this.styRead = mode === "cold" ? localStyRead() : [...new Set([...(this.styRead || []), ...localStyRead()])];
     // (they took the expansion past a bound (a style's size commands in a loop, a ruler's counters), or swallowed the
@@ -301,7 +313,7 @@ export class Engine {
     const bound = res.outcome !== "ok" && /^E-BOUND/.test(String(res.outcome));
     if ((bound || !hasDoc(res)) && this.styRead.length) {
       setLocalSty(false);
-      const again = coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 });
+      const again = yield* all();
       if (again.outcome === "ok" && hasDoc(again)) {
         // (each package of its own the document asks for, said once: those left out, read or not before the failure)
         const names = new Set();
@@ -319,19 +331,22 @@ export class Engine {
     //  move by its length change; markers made in this run are already right; an \begin's line, "bpos", too,
     //  which an environment's error refers to)
     const shift = edit && mode !== "cold" ? { end: edit.end, d: edit.text.length - (edit.end - edit.start) } : null;
-    for (const u of res.units) if (u.ev) for (let k = 0; k < u.ev.length; k++) {
-      const e = u.ev[k];
-      // (and a code item's id, H: demo-machine.mjs item)
-      if (typeof e !== "number" && e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" || e.k === "bpos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
-      if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
-      events.push(e);
+    if (shift) this.moved = { shift, undo: inc.undo, epoch: this.epoch };   // (what drop puts back)
+    // (mk: a unit's events that aren't characters, kept with it)
+    for (const u of res.units) if (u.ev) {
+      for (const e of (u.mk ??= u.ev.filter((e) => typeof e !== "number"))) {
+        // (and a code item's id, H: demo-machine.mjs item)
+        if (e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" || e.k === "bpos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
+        if (e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
+      }
+      for (const e of u.ev) events.push(e);
     }
     // (only the package exclusion flags reach the renderer, for unsupported options/customizations; it retains no
     //  source text and neither this option nor the renderer's opts participates in an expansion or chunk-cache key)
     // (src: the text and its files, read during the render only, for a heading's afterskip given by a length: lengths.mjs)
-    const renderOpts = { ...this.opts, refs: mode === "cold" ? null : this.refs, algorithmExcluded: algorithms?.exclusions(events), src: () => [...files.values()].join("\n") };
-    let out = render(events, res.intern, renderOpts), outcome = res.outcome;
-    this.refs = out.refs;
+    const renderOpts = { ...this.opts, refs: mode === "cold" ? null : this.refs, keep: text.length >= (this.opts.keepFrom ?? KEEP_FROM), last: mode === "cold" ? null : this.last, shift, pause: () => now() > this.until, algorithmExcluded: algorithms?.exclusions(events), src: () => [...files.values()].join("\n") };
+    let out = yield* renderSteps(events, res.intern, renderOpts), outcome = res.outcome;
+    this.refs = out.refs; this.last = out.last;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)
     const tk = this.inputsKey + "\u0000" + text;
@@ -341,7 +356,7 @@ export class Engine {
     this.rp = rp && Object.assign(rp, { tk });
     if (rp) {
       const S = out;
-      out = render(rp.ev, rp.res.intern, Object.assign({}, renderOpts, { sage: { states: rp.states } }));
+      out = yield* renderSteps(rp.ev, rp.res.intern, Object.assign({}, renderOpts, { sage: { states: rp.states } }));
       out.sageItems = S.sageItems; out.sageStates = S.sageStates;
       if (rp.res.outcome !== "ok") outcome = rp.res.outcome;
       for (const e of rp.ev) if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
@@ -349,7 +364,7 @@ export class Engine {
     // (an \autoref whose name holds commands: only the name its label's kind has is run, and the kinds are known now: the
     //  document once more when they aren't those it was run with, as LaTeX's second run has them from its .aux)
     const kindsKey = JSON.stringify([...(out.autoKinds ?? [])].sort());
-    if (kindsKey !== (this.kindsKey ?? "[]") && !again) { this.kinds = out.autoKinds; this.kindsKey = kindsKey; return this.update(text, { cold: true, again: true }); }
+    if (kindsKey !== (this.kindsKey ?? "[]") && !again) { this.kinds = out.autoKinds; this.kindsKey = kindsKey; return yield* this.steps(text, { cold: true, again: true }); }
     // (each of the document's own packages left out, at its \usepackage: check says why; on the page as drawn last, the
     //  results pass's too)
     if (this.fellBack) for (const n of this.fellBack.names) out.problems.push({ kind: "localpkg", name: n, why: this.fellBack.why, at: -1 });

@@ -10,6 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; KATEX_KNOWN.clear(); }
+import { whole } from "./incremental-demo.mjs";
 import { Machine, SPACE_TOK, CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
@@ -187,9 +188,11 @@ export function buildTree(events, items = []) {
     else if (e.k === "ee") { let i = open.length - 1; while (i >= 0 && open[i].env !== e.env) i--; if (i >= 0) open.length = i; }
   }
   for (const e of open) unended.add(e);
+  root.kids.open = open; let ei = -1;   // (and each node's event, ei: engine/redraw.mjs)
   for (const e of events) {
+    ei++;
     const before = top().kids.length, at = top();
-    if (typeof e === "number") { top().kids.push({ t: "x", v: e }); if (at.hold) named(at, before); if (pos >= 0) { at.kids[before].p = pos; pos = -1; } if (fp !== undefined) { at.kids[before].fp = fp; fp = undefined; } continue; }
+    if (typeof e === "number") { top().kids.push({ t: "x", v: e, ei }); if (at.hold) named(at, before); if (pos >= 0) { at.kids[before].p = pos; pos = -1; } if (fp !== undefined) { at.kids[before].fp = fp; fp = undefined; } continue; }
     if (e.k === "pos") { pos = last = e.at; continue; }
     if (e.k === "fpos") { fp = e.file ? { file: e.file, line: e.line } : null; continue; }
     switch (e.k) {
@@ -241,6 +244,7 @@ export function buildTree(events, items = []) {
       case "err": top().kids.push({ t: "err", code: e.code, name: e.name, text: e.text, bm: e.bm, pkg: e.pkg }); break;
       default: break;
     }
+    if (at.kids.length > before) at.kids[before].ei = ei;
     if (at.hold && at.kids.length > before) named(at, before);
     if (fp !== undefined && at.kids.length > before) { at.kids[before].fp = fp; fp = undefined; }
     if (pos >= 0 && at.kids.length > before) { at.kids[before].p = pos; pos = -1; }
@@ -295,6 +299,10 @@ export const NEWPAGE = '<div class="newpage" role="separator" aria-label="Page b
 // (PythonTeX R3-4: what is drawn inside a stale result read back is faded, by the results pass's chunk
 //  (engine/pythontex.mjs, installStale): {on(on), s(style), b(block html)}; nothing without it)
 let Z = null;
+// (a long document's edits drawn from the place before them to where the page is as it was, engine/redraw.mjs)
+let redraw = null;
+export let starter = null;
+export function installRedraw(m) { redraw = m.install({ Renderer, quiet: () => !Z }); starter = m.starter(render); }
 export const installStale = (z) => { Z = z; };
 const zst = (st) => (Z ? Z.s(st) : st);
 class Flow {
@@ -1011,8 +1019,9 @@ class Renderer {
     };
     go(nodes);
   }
-  walk1(nodes, ctx, flow) {
-    for (let i = 0; i < nodes.length; i++) {
+  // (from node i up to end, for engine/redraw.mjs, which gets the place it came to)
+  walk1(nodes, ctx, flow, i = 0, end = nodes.length) {
+    for (; i < end; i++) {
       const n = nodes[i];
       this.mCur = this.mCs = null;
       if (n.p !== undefined) { this.lastPos = n.p; if (!flow.inline) flow.pos = n.p; }
@@ -1036,7 +1045,7 @@ class Renderer {
         case "SN": case "NC": case "C+": case "C": this.ctrNode(n); break;
         case "e": {
           const t0e = this.target, e0 = this.listSt, ts = this.tikzStyles, tb = this.tikzBytes;
-          try { this.env(n, ctx, flow); } catch (err) { this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
+          try { this.env(n, ctx, flow); } catch (err) { if (err?.pause) throw err; this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
           this.groupTarget(t0e); this.tikzStyles = ts; this.tikzBytes = tb;
           if (n.user || !this.isList(n.env)) this.listSt = e0;   // (a list leaves its own: list)
           break;
@@ -1116,6 +1125,7 @@ class Renderer {
         default: break;
       }
     }
+    return i;
   }
   // collect math between delimiters at this sibling level; returns [nodes, endIndex]
   until(nodes, i, pred) { const out = []; let j = i + 1; for (; j < nodes.length; j++) { if (pred(nodes[j], j)) return [out, j]; out.push(nodes[j]); } return [out, j - 1]; }
@@ -1559,7 +1569,7 @@ class Renderer {
       // falls through
       default:
         if (n.box) return this.boxEnv(n, c2, flow);
-        if (n.user) { this.walk(n.kids, c2, flow); return; }
+        if (n.user) { if (!this.main?.(n, c2, flow)) this.walk(n.kids, c2, flow); return; }
         if (n.algorithm && algorithms?.environment(this, n, c2, flow, noHt)) return;
         // (another environment from a package the preview doesn't draw: circuitikz, forest, xy)
         if (Object.hasOwn(ENV_PACKAGE, env)) { flow.block(this.envPlaceholder(env, true)); return; }
@@ -2026,7 +2036,8 @@ class Renderer {
   //  reference from the first run's labels and bibliography (render, below). A title's placeholders also need
   //  the list of references from the run that made the title.)
   refTex(n) { return this.mathRef(n).split(TAG_TEX).map((x, k) => (k % 2 ? x : texText(x))).join(""); }
-  mathRef(n) {
+  mathRef(n) { const s = this.mathRef1(n); this.mathRefs?.push([n, this.nat, s]); return s; }
+  mathRef1(n) {
     // (a label of the row being read: its number isn't known before the row's end, \notag or \tag)
     const inRow = this.rowHad !== undefined && this.labelKeys.indexOf(String(n.key), this.rowHad) >= 0;
     if (n.cmd === "nameref" && refNames) {
@@ -2167,13 +2178,16 @@ class Renderer {
 
 
 
-  run(events, I) {
+  *run(events, I) {
     this.I = I;
     this.sageItems = []; this.sageStates = (this.opts.sage && Array.isArray(this.opts.sage.states)) ? this.opts.sage.states : [];
     this.sageShown = new Set(); this.mathFails = []; this.mathStale = false; Z?.on();
+    yield this;   // (the parts below take a long document's time each)
     const nodes = this.nodes = buildTree(events, this.sageItems);
-    if (events.some((e) => e.k === "internals")) this.needInternals = true;
-    if (events.some((e) => e.k === "cls" && e.cls === "exam")) {
+    yield this;
+    // (one pass over a long document's events)
+    let isExam = false; for (const e of events) if (typeof e === "object") { if (e.k === "internals") this.needInternals = true; else if (e.k === "cls" && e.cls === "exam") isExam = true; }
+    if (isExam) {
       if (exam) this.exam = exam(this, nodes);
       else this.needExam = true;
     }
@@ -2185,8 +2199,11 @@ class Renderer {
     const pre = di >= 0 ? nodes.slice(0, di) : [];
     const body = di >= 0 ? nodes.slice(di + 1) : nodes;
     const ctx = { st: { al: "" } };
-    this.envEnds(pre, true); this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false;
-    this.envEnds(body);
+    const re = redraw && this.opts.keep ? redraw(this, events, nodes, di) : null;
+    if (this.stale) return [];
+    if (!re?.from) { this.envEnds(pre, true); this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false; }
+    if (!re?.from) this.envEnds(body);
+    yield this;
     // (KaTeX's cache is keyed by the macros' text, hashed: two 32-bit hashes and the length, so a macro whose body
     //  changes and keeps its length (a math \cite's [?] becoming [1]) isn't taken for the old one)
     this.macroSig = macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";"));
@@ -2196,9 +2213,12 @@ class Renderer {
     //  at the page's foot)
     // (inside a minipage, a break leaves the page's footnotes where they are: they are the page's, not the minipage's)
     flow.onBreak = (f) => { if (!this.inMini) this.flushFootnotes(f); };
-    this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, exam: ctx.exam }, flow);
+    const c0 = { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, exam: ctx.exam };
+    if (re) yield* re.walk(body, c0, flow); else this.walk(body, c0, flow);
+    if (this.stale) return [];
     // (amsart's and amsproc's translators and author addresses: at the article's end, before the first page's notes and footnotes)
     if (this.ams() && this.cls !== "amsbook") { const { tr, info } = this.meta; if (tr) flow.block('<div class="p" style="text-align:right">Translated by ' + this.andList(tr) + "</div>"); if (info) flow.block(this.authorInfoHtml()); }
+    yield this;
     this.flushFootnotes(flow);
     let chunks = flow.finish();
     this.chunkPos = chunks.map((_, k) => flow.rootPos[k] ?? -1);
@@ -2207,7 +2227,7 @@ class Renderer {
     // (a title field's items are shown if the title block is printed (a \maketitle or \titlepage chunk) and has that
     //  field, as titleHtml writes it)
     // eslint-disable-next-line no-control-regex
-    const titles = [...chunks.join("").matchAll(/\u0001TITLE(\d+)\u0002/g)].map((x) => this.titles[+x[1]]).filter((m) => this.hasTitle(m));
+    const titles = chunks.flatMap((c) => (c.includes("\u0001T") ? [...c.matchAll(/\u0001TITLE(\d+)\u0002/g)] : [])).map((x) => this.titles[+x[1]]).filter((m) => this.hasTitle(m));
     for (const m of titles) {
       for (const f of FIELDS) if (m[f] || m[f] === null) for (const k of m.sage[f] ?? []) this.sageShown.add(k);
       this.showNotes(m);
@@ -2224,7 +2244,7 @@ class Renderer {
     // (a \ref to a title's note: its mark in the last title that prints it, as the .aux's last \newlabel counts)
     const mark = new Map(); for (const m of this.titles.length ? this.titles : [this.meta]) for (const [k, n] of this.thanksOrder(m)) mark.set(k, this.noteSym(n, m));
     // eslint-disable-next-line no-control-regex
-    chunks = chunks.map((c) => marks(c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC(\d+)\u0002/g, (_, k) => this.linesHtml(this.tocNames[k][0], this.toc, this.tocNames[k][1])).replace(/\u0001LO(figure|table)(\d+)\u0002/g, (_, c, k) => this.linesHtml(this.tocNames[k][0], this.floatLines?.[c])).replace(/\u0001TITLE(\d+)\u0002/g, (_, k) => title(this.titles[+k])).replace(/\u0001TN(\d+)\u0002/g, (_, k) => (titled ? this.titleNotes(this.titles[+k]) : "")).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false)), (k) => mark.get(k) ?? (k < 0 ? this.noteSym(-1 - k, this.titles[this.titles.length - 1]) : ""))
+    chunks = chunks.map((c) => !/[\u0001\ufdd0]/.test(c) ? c : marks(c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC(\d+)\u0002/g, (_, k) => this.linesHtml(this.tocNames[k][0], this.toc, this.tocNames[k][1])).replace(/\u0001LO(figure|table)(\d+)\u0002/g, (_, c, k) => this.linesHtml(this.tocNames[k][0], this.floatLines?.[c])).replace(/\u0001TITLE(\d+)\u0002/g, (_, k) => title(this.titles[+k])).replace(/\u0001TN(\d+)\u0002/g, (_, k) => (titled ? this.titleNotes(this.titles[+k]) : "")).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false)), (k) => mark.get(k) ?? (k < 0 ? this.noteSym(-1 - k, this.titles[this.titles.length - 1]) : ""))
       // (beamer's headline (h), footline (f) or sidebar (s) of frame k: engine/beamer.mjs, once every section is known)
       .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")));
     // (last: a citation shows a natbib label's items, natbib.mjs; none is left out)
@@ -2243,7 +2263,6 @@ const st1 = (fn) => function (nodes, i, ctx, flow) {   // a style command with o
   this.group(a, c2, flow); return j;
 };
 const decl = (fn) => function (nodes, i, ctx) { fn(ctx.st); return i; };
-const box = (render) => function (nodes, i, ctx, flow) { return render.call(this, nodes, i, ctx, flow); };
 const setTo = function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i), [, j2] = this.arg(nodes, j); this.setLen(ctx, this.str(a).trim(), { bad: this.csName(nodes[i]) ?? "settowidth" }); return j2; };
 const arith = function (nodes, i, ctx) {
   let k = i + 1; while (this.isSp(nodes[k])) k++;
@@ -2392,45 +2411,6 @@ const CMDS = {
   fbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox">' + this.inline(a, this.inBox(ctx)) + "</span>", ctx.st); return j; },
   frame: function (nodes, i, ctx, flow) {
     if (this.cls === "beamer" && beamer) { const [a, j] = this.arg(nodes, this.opt(nodes, this.spec(nodes, i))[1]); this.frame(a, ctx, flow); return j; } const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox frame">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
-  shadowbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox shadow">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
-  doublebox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox double">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
-  ovalbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox oval">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
-  Ovalbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox oval">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
-  makebox: box(function (nodes, i, ctx, flow) { return this.makebox(nodes, i, ctx, flow, false); }),
-  // saved boxes (the correctness review's digest, gap 3: they were dropped, silently): \sbox{\name}{text}, \savebox{\name}[width][pos]{text}
-  // (as \makebox), and lrbox (the environments) kept, and \usebox{\name} shows the box; one never saved shows nothing,
-  // as TeX's empty box, and check says so
-  sbox: function (nodes, i, ctx) { const [a, j0] = this.arg(nodes, i), [b, j] = this.arg(nodes, j0); this.saveBox(a, () => this.inline(b, ctx)); return j; },
-  savebox: function (nodes, i, ctx) { const [a, j0] = this.arg(nodes, i); let j = j0; this.saveBox(a, () => { const f = new Flow(true); j = this.makebox(nodes, j0, ctx, f, false); return f.inlineHtml(); }); return j; },
-  usebox: function (nodes, i, ctx, flow) {
-    const [a, j] = this.arg(nodes, i), b = this.boxes.get(this.boxName(a));
-    if (!b) { this.problem("box", "\\usebox of a box not saved: " + this.boxName(a)); return j; }
-    // (every copy within one budget, BOX_MAX, checked before it's made: a box copied into a box, again and again, would
-    //  double each time (the correctness review, BOX653-EXPAND-1); its SageTeX items too, each once in the box (a box doubled into itself
-    //  with no HTML still doubled them, BOX653-EXPAND-1's residual); past it, left out, said once)
-    const cost = boxCost(b);
-    if (!fitsBoxes(this.boxUsed, cost)) { if (!this.boxOver) { this.boxOver = true; this.problems.push({ kind: "box", name: "saved boxes left out from here on: over the budget for their copies", at: this.lastPos }); } return j; }
-    this.boxUsed += cost;
-    // (its SageTeX seen as where it's used is: shown in the body, held in a field or another box until those are, never
-    //  in the preamble (the hardening review, BOX653-SAGE-CAPTURE-1))
-    for (const k of b.keys) this.sageSeen(k);
-    flow.html(b.h, ctx.st); return j;
-  },
-  framebox: box(function (nodes, i, ctx, flow) { return this.makebox(nodes, i, ctx, flow, true); }),
-  parbox: function (nodes, i, ctx, flow) {
-    let j = i, o, pos = "c", h = null, ipos = null;
-    [o, j] = this.opt(nodes, j); if (o) pos = this.str(o).trim()[0] || "c";
-    [o, j] = this.opt(nodes, j); if (o) h = this.dim(o, ctx);
-    [o, j] = this.opt(nodes, j); if (o) ipos = this.str(o).trim()[0] || null;
-    const [w, j2] = this.arg(nodes, j); const [a, j3] = this.arg(nodes, j2);
-    const width = this.dim(w, ctx) || "auto";
-    const f = new Flow(false); this.group(a, Object.assign({}, ctx, { boxw: this.boxw(w, ctx), pctw: undefined, st: Object.assign({}, ctx.st, { al: "" }) }), f);
-    const inner = f.finish().join("");
-    const ip = ipos || pos;
-    flow.html('<span class="parbox va-' + esc(pos === "m" ? "c" : pos) + '" style="width:' + width + (h ? ";height:" + h : "") + '"><span class="pbin ip-' + esc(ip === "m" ? "c" : ip) + '">' + inner + "</span></span>", ctx.st);
-    return j3;
-  },
-  raisebox: function (nodes, i, ctx, flow) { const [d, j] = this.arg(nodes, i); let j2 = j, o; [o, j2] = this.opt(nodes, j2); [o, j2] = this.opt(nodes, j2); void o; const [a, j3] = this.arg(nodes, j2); flow.html('<span style="display:inline-block;position:relative;bottom:' + (this.dim(d, ctx, true) || "0") + '">' + this.inline(a, this.inBox(ctx)) + "</span>", ctx.st); return j3; },
   phantom: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="phantom">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
   hphantom: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="phantom hph">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
   vphantom: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="phantom vph">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
@@ -2492,8 +2472,6 @@ const CMDS = {
     this.unknownLength(w, cw); this.unknownLength(h, ch);
     flow.html('<span class="rule" style="width:' + (cw || "0") + ";height:" + (ch || "0") + '"></span>', ctx.st); return j2;
   },
-  symbol: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const c = this.charCode(this.str(a)); if (c !== null) flow.text(String.fromCodePoint(c), ctx.st); return j; },
-  char: function (nodes, i, ctx, flow) { let s = "", j = i + 1; while (j < nodes.length && nodes[j].t === "x" && !isCs(nodes[j].v) && catOf(nodes[j].v) !== CAT.SPACE && /["'`0-9A-Fa-f]/.test(String.fromCodePoint(codeOf(nodes[j].v)))) { s += String.fromCodePoint(codeOf(nodes[j].v)); j++; } if (this.isSp(nodes[j])) j++; const c = this.charCode(s); if (c !== null) flow.text(String.fromCodePoint(c), ctx.st); return j - 1; },
   color: function (nodes, i, ctx) { const [o, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); const c = this.colorOf(this.str(a).trim(), o ? this.str(o) : null); if (c) ctx.st.color = c; return j; },
   textcolor: function (nodes, i, ctx, flow) { const [o, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); const [b, j2] = this.arg(nodes, j); const c = this.colorOf(this.str(a).trim(), o ? this.str(o) : null); const c2 = Object.assign({}, ctx, { st: Object.assign({}, ctx.st, c ? { color: c } : {}) }); this.group(b, c2, flow); return j2; },
   colorbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); const c = this.colorOf(this.str(a).trim(), null); flow.html('<span class="cbox"' + (c ? ' style="background:' + c + '"' : "") + ">" + this.inline(b, this.innerCtx(ctx)) + "</span>", ctx.st); return j2; },
@@ -2599,22 +2577,15 @@ for (const f of ["arabic", "roman", "Roman", "alph", "Alph", "fnsymbol"]) CMDS[f
   if (v === undefined || (f !== "arabic" && v < 0) || (/lph$/.test(f) && v > 26)) { this.unk(f, flow, ctx.st); return i; }
   flow.text(labelFill("\\" + f + "*", v), ctx.st); return j;
 };
-Renderer.prototype.makebox = function (nodes, i, ctx, flow, framed) {
-  let j = i, o, w = null, pos = "c";
-  [o, j] = this.opt(nodes, j); if (o) w = this.dim(o, ctx); const wide = w && o;
-  if (o) { const [p, j2] = this.opt(nodes, j); if (p) { pos = this.str(p).trim()[0] || "c"; j = j2; } }
-  const [a, j3] = this.arg(nodes, j);
-  const al = pos === "l" ? "left" : pos === "r" ? "right" : pos === "s" ? "justify" : "center";
-  flow.html('<span class="' + (framed ? "tex-fbox mkbox" : "mkbox") + '" style="' + (w ? "width:" + w + ";" : "") + "text-align:" + al + '">' + this.inline(a, this.inBox(ctx, wide)) + "</span>", ctx.st);
-  return j3;
-};
 // (the lengths' code, engine/lengths.mjs, is a chunk too, installed by the host (installLengths) as the tables' is: a
 //  document's own lengths, sums and expressions of them, \kern's and \hskip's amounts and the assignments. Until then such
 //  a length is none, an assignment not read, and the render says it needs it (needLengths). A number and a unit, or a share
-//  of the line, is read here)
-export function installLengths(m) { m.install(Renderer.prototype, { CMDS, LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }); }
+//  of the line, is read here. So are the boxes with a width or a place of their own, \makebox, \parbox, \raisebox,
+//  \shadowbox and the like, saved boxes and \char: BOXED)
+export function installLengths(m) { m.install(Renderer.prototype, { CMDS, LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim, esc, Flow, boxCost, fitsBoxes }); }
 Object.assign(Renderer.prototype, {
   setLen() {}, boxw() {}, gapRunin(s, ctx, was) { if ((s.match(/\\[A-Za-z@]+/g) ?? []).some((n) => this.lenNames.has(n))) this.needLengths = true; return was; }, dimText(s) { this.needLengths = true; return cssDim(s); }, theLen() { this.needLengths = true; return ""; },
+  boxed(nm, nodes, i) { this.needLengths = true; return i; }, makebox(nodes, i) { this.needLengths = true; return i; }, unknownLength(a, css) { if (!css && /\\/.test(typeof a === "string" ? a : this.str(a))) this.needLengths = true; },
   lengthAssign(nodes, i) { this.needLengths = true; return i; }, dimen(nodes, i) { this.needLengths = true; return ["", i]; },
 });
 // (a length for CSS, from its text. abs: a height or the like, where CSS has no share of the line)
@@ -2625,23 +2596,7 @@ Renderer.prototype.dim = function (a, ctx, abs) {
 // (the context of a box as wide as its text, \fbox's and \raisebox's, or of one of its own width, \makebox[w]'s: \linewidth
 //  is still the line's)
 Renderer.prototype.inBox = function (ctx, w) { return Object.assign(this.innerCtx(ctx), { pctw: (w && this.boxw(w, ctx)) || "none" }); };
-// (a length register given as an amount, \kern\parindent or \hspace{\parindent}: the preview doesn't keep registers'
-//  values, so the register is said, as it was before such registers went quiet in the text, and the space is none)
-// (\hspace{\parindent}, \vspace{-\baselineskip}: an amount the preview can't size, a register other than the widths
-//  cssDim knows, said; a written amount it can't read stays as before)
-Renderer.prototype.unknownLength = function (a, css) {
-  if (css) return;
-  const m = /^[-+\s]*(?:[0-9.]+\s*|\\numexpr[-\s\d]+\\relax\s*)?\\([A-Za-z@]+)\s*(?:(?:\\relax|plus|minus)[^]*)?$/i.exec(typeof a === "string" ? a : this.str(a));
-  if (m && LENGTHS.has(m[1])) this.problem("command", m[1]);
-};
-Renderer.prototype.charCode = function (s) {
-  s = s.trim(); let m;
-  if ((m = /^"([0-9A-Fa-f]+)$/.exec(s))) return parseInt(m[1], 16) <= 0x10ffff ? parseInt(m[1], 16) : null;
-  if ((m = /^'([0-7]+)$/.exec(s))) return parseInt(m[1], 8);
-  if ((m = /^`\\?(.)$/u.exec(s))) return m[1].codePointAt(0);
-  if ((m = /^([0-9]+)$/.exec(s))) return parseInt(m[1], 10) <= 0x10ffff ? parseInt(m[1], 10) : null;
-  return null;
-};
+for (const nm of ["makebox", "framebox", "parbox", "raisebox", "shadowbox", "doublebox", "ovalbox", "Ovalbox", "sbox", "savebox", "usebox", "symbol", "char"]) CMDS[nm] = function (nodes, i, ctx, flow) { return this.boxed(nm, nodes, i, ctx, flow); };
 Renderer.prototype.colorOf = function (name, model) {
   if (model) return this.parseColor(model.trim(), name);
   if (Object.hasOwn(this.colors, name)) return this.colors[name];
@@ -2681,25 +2636,26 @@ Renderer.prototype.parseColor = function (model, spec) {
 };
 
 // ------------------------------------------------------------------ entry
-export function render(events, intern, opts) {
+export const render = (...a) => whole(renderSteps(...a));
+export function* renderSteps(events, intern, opts) {
   let R = new Renderer(opts), chunks;
   // (after an edit, the last render's labels and bibliography for a reference ahead of its label: one run instead of two,
   //  kept when each such reference is what this run's own give. Otherwise as from the start)
   if (opts.refs) {
     R.prior = opts.refs; R.fromPrior = [];
-    chunks = R.run(events, intern); R.prior = null;
-    const same = R.fromPrior.every(([n, nat, s]) => { const was = R.nat; R.nat = nat; try { return R.resolveRef(n, "tex") === s; } finally { R.nat = was; } });
-    if (!same) { R = new Renderer(opts); chunks = null; }
+    chunks = yield* R.run(events, intern); R.prior = null;
+    const same = !R.stale && R.fromPrior.every(([n, nat, s]) => { const was = R.nat; R.nat = nat; try { return R.resolveRef(n, "tex") === s; } finally { R.nat = was; } });
+    if (!same) { opts = { ...opts, last: null }; R = new Renderer(opts); chunks = null; }
   }
-  chunks ??= R.run(events, intern);
+  chunks ??= yield* R.run(events, intern);
   // (a \cite or \ref in math ahead of its entry or label: a second run, as LaTeX's, with the first's labels and
   //  bibliography for those (mathRef): only when one of their keys is known by the end; once, so a document costs at most two
   //  runs, three with a \tag that holds one)
   if (R.mathAhead?.some((n) => R.refKeys(n).some(Boolean))) {
-    const again = () => { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib, refs: R.refs }; chunks = R2.run(events, intern); return R2; }, was = R;
-    R = again();
+    const again = function* () { const R2 = new Renderer({ ...opts, last: null }); R2.prior = { labels: R.labels, bib: R.bib, refs: R.refs }; R2.fromPrior = []; chunks = yield* R2.run(events, intern); return R2; }, was = R;
+    R = yield* again();
     // (a \tag whose own \ref or \cite was ahead is right in the second run's labels: a third, as LaTeX's)
-    for (const [k, L] of R.labels) if (L.tex !== was.labels.get(k)?.tex) { R = again(); break; }
+    for (const [k, L] of R.labels) if (L.tex !== was.labels.get(k)?.tex) { R = yield* again(); break; }
   }
   // (hyperref's targets: the first of each name in the page kept, later ones dropped, as a link goes to one place)
   const seen = new Set();
@@ -2725,7 +2681,7 @@ export function render(events, intern, opts) {
     needMath: !mathfix && !!R.needMath,
     needNatbib: !!R.needNatbib,
     needRefNames: !!R.needRefNames,
-    autoKinds: R.autoKinds, refs: { labels: R.labels, bib: R.bib },
+    autoKinds: R.autoKinds, refs: { labels: R.labels, bib: R.bib }, last: R.rec,
     needSageShow: !sageShow && R.sageItems.length > 0,
     stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }

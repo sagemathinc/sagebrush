@@ -88,6 +88,7 @@ const LATEX_BUNDLES = [
   ["share.ts", "sagebrush-latex-share.js"],
   ["engine/tables.mjs", "sagebrush-latex-tables.js"],
   ["engine/lengths.mjs", "sagebrush-latex-lengths.js"],
+  ["engine/redraw.mjs", "sagebrush-latex-redraw.js"],
   ["../timetravel/main.ts", "sagebrush-latex-timetravel.js"],
   ["tools.ts", "sagebrush-latex-tools.js"],
   ["reader.ts", "sagebrush-latex-reader.js"],
