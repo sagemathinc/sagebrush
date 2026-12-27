@@ -43,7 +43,7 @@ import numpy as np
 
 import _matlab as _m
 from _matlab import Cell, Char, Str, StrArr, NOVAL, _arr, _box, _dims, _err, _istext, _text
-from _matlab_fn import bi, bs
+from _matlab_fn import _register, bi, bs
 from _matlab_fn._files import identity, real
 
 _BLOCK = 2880
@@ -2782,11 +2782,11 @@ def _whole_or_not(fn):
                 b()
             raise
     call.__doc__ = fn.__doc__
-    call._takes_sparse = False
     return call
 
 
 for _n in ("writeKeyUnit", "writeKey", "writeComment", "writeHistory", "writeDate", "deleteKey", "deleteRecord", "createImg", "insertImg",
            "writeImg", "imgCompress", "createTbl", "insertBTbl", "insertATbl", "insertRows", "deleteRows", "deleteCol", "insertCol",
            "writeCol", "deleteHDU", "copyHDU", "writeChecksum"):
-    _m._B["matlab.io.fits." + _n].f = _whole_or_not(_m._B["matlab.io.fits." + _n].f)
+    _b = _m._B["matlab.io.fits." + _n]
+    _register((_b.name,), _whole_or_not(_b.f), (_b.lo, _b.hi), False)
