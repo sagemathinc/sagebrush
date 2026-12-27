@@ -1028,7 +1028,7 @@ def _series_multiple(v, s, left):
         T = sum(s * a for a in v).parent()
         return _sa().vector(T, [T(s) * a for a in v])
     F = _entry_ring(v)
-    P = _vector_ring(s._R, _acted_on(F, s._R))
+    P = _vector_ring(s._R, _acted_on(F, s._R), "r*")
     if P is False:
         a, b = (s._R, v.parent()) if left else (v.parent(), s._R)
         raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (a, b))
@@ -1056,14 +1056,22 @@ def _entry_ring(v):
 
 def _vector_ring(R, F, op=None):
     """The common ring of a ring of series and a ring of entries or scalars, False when there is none, None
-    where the parents alone do not tell.  op is "*" for a vector over R times one number of F."""
+    where the parents alone do not tell.  op is "*" for a vector over R times one number of F, "r*" for a vector
+    over F times one series of R, None for two vectors."""
     import _sage_common_ring
     from _sage_series_coerce import Undecided, beside_quotient, common_ring, interval_base, target
     if isinstance(F, SeriesRing_) and _inner_variable(R, F):
         return R if _same_ring(_constant_in(R, F.zero())._R, R) else None
     SR = _sa().SR
-    if F is SR and _numbers_under(R) is not SR or isinstance(F, SeriesRing_) and SR in (F._base, R._base) and F._base is not R._base:
+    if F is SR and _numbers_under(R) is not SR:
         return False  # (no vector of numbers or series becomes a symbolic one, as Sage)
+    if isinstance(F, SeriesRing_) and SR in (F._base, R._base) and F._base is not R._base:
+        v, c = (F, R) if op == "r*" else (R, F)
+        if op and _numbers_under(c) is SR and _numbers_under(v) is not SR:
+            return False  # (nor by a symbolic scalar; two vectors meet, and a symbolic one takes other scalars)
+        if any(A._base is SR and A._laurent and not B._laurent and _numbers_under(B) is SR for A, B in ((R, F), (F, R))):
+            return False  # (Laurent series over SR and power series over a ring above SR)
+        return _ring_of_sum(R, F)
     if beside_quotient(R, F) or _sage_common_ring.apart(R, F):
         return False
     p, q = _numbers_under(R), _numbers_under(F)
@@ -1092,6 +1100,32 @@ def _vector_ring(R, F, op=None):
     if P is None:
         return False
     return P if isinstance(P, SeriesRing_) else None
+
+
+def _ring_of_sum(R, F):
+    """The ring in which a series of R and one of F are added, SR below one of them; False when there is none.
+    Vectors meet in the same ring.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: q = ZZ[['q']].gen(); s = vector(ZZ[['q']], [2 + q, 0]); Q = SR[['q']].gen(); k = vector([0, 1 + Q])
+        sage: (s + k)[1], (k - s)[1], (s + k).base_ring()
+        (1 + q, 1 + q, Power Series Ring in q over Symbolic Ring)
+        sage: s*k, (s*k).parent(), vector(QQ[['q']], [0, 1])*k
+        (0, Power Series Ring in q over Symbolic Ring, 1 + q)
+        sage: try: s*(1 + Q)
+        ....: except TypeError: print("TypeError")
+        TypeError
+    """
+    known = _facts(R, F)
+    if "vectors" not in known:
+        try:
+            known["vectors"] = (R.gen() + F.gen()).parent()
+        except TypeError:
+            known["vectors"] = False
+    return known["vectors"]
 
 
 def _numbers_under(B):
@@ -1127,6 +1161,8 @@ def _is_scalar_ring(F):
 def _entry(P, a, F):
     """The entry a, of the ring F, in the ring of series P."""
     import _sage_common_ring
+    if isinstance(F, SeriesRing_) and _sa().SR in (P._base, F._base) and F._base is not P._base:
+        return P.zero() + a  # (_ring_of_sum: by the rule for one series beside another)
     if _sage_common_ring.involved(P) or type(a).__name__ == "_TowerPolynomial":
         # (by the names of the variables; P(a) could give a's coefficients to the series variable)
         return _sage_common_ring.convert(a, F, P)
