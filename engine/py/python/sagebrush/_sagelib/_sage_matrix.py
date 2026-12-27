@@ -453,7 +453,8 @@ def _zz_entries(xs):
 def _sr_out(x):
     """x as an element of SR when it is a rational number: a container over SR
     stores one as it is (for its arithmetic), but Sage hands it out in SR."""
-    return _sa().SR(x) if isinstance(x, (int, _F)) or type(x).__name__ == "Rational" else x
+    # (the name I is an element of QQ[I])
+    return _sa().SR(x) if isinstance(x, (int, _F)) or type(x).__name__ == "Rational" or x is _sa().I else x
 
 
 def _raw_entries(v):
@@ -2326,8 +2327,9 @@ class Matrix:
             # (a number in SR as Sage converts it, never kept as it is: a
             # Python float stays one, SR(0.1r); an inexact number is SR's; an
             # algebraic number its exact form, or NotImplementedError)
+            I = _sa().I  # (the name I is an element of QQ[I])
             number = lambda x: type(x) in (float, complex) or _inexact_parent(x) is not None or _algebraic_element(x)
-            self._rows = [[_sr_entry(x) if number(x) else _norm(x) for x in r] for r in rows]
+            self._rows = [[_sa().SR(x) if x is I else _sr_entry(x) if number(x) else _norm(x) for x in r] for r in rows]
             if any(SymbolicFunction in map(type, r) for r in self._rows):
                 # (one callable expression makes them all callable, with the arguments of all)
                 args = _common_arguments(x for r in self._rows for x in r)
