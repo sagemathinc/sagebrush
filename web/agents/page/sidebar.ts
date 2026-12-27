@@ -22,7 +22,7 @@ import { listedIn, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
 import { hasOpenModel, openModelSettings } from "./open-models";
 import { openProjectPage } from "./project-page";
-import { coordinatorOf } from "./project-who";
+import { activity, coordinatorOf, localActivity } from "./project-who";
 import { moveTo, projectMenu, projectWindow } from "./projects";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { focusBack } from "../../workspace/focus-back";
@@ -364,7 +364,7 @@ export function renderSidebar() {
   }
   /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it; `leads`: the project it's
    *  listed in, if it coordinates that; `place`: where, said on it in a project that has chats of several places. */
-  function row(t: Thread, on?: { running: boolean; waiting: boolean }, leads = "", place = "") {
+  function row(t: Thread, on?: OnHost, leads = "", place = "") {
     const wrap = Object.assign(document.createElement("div"), { className: "trow", draggable: groups.length > 0 });
     const lift = () => {
       const its = on ? hosts.find((h) => h.chats.some((c) => c.id === t.id)) : undefined;
@@ -391,6 +391,13 @@ export function renderSidebar() {
     a.append(Object.assign(document.createElement("span"), { className: "tname", textContent: t.title }));
     if (leads) a.append(leadSign(leads));
     a.title = place ? `${t.title}, ${place === "this browser" ? "in" : "on"} ${place}` : t.title;
+    if (on ? listedIn(on.tags) : listedHere(t)) {
+      const off = !!on && hosts.some((h) => h.state !== "on" && h.chats.includes(on));
+      const title = a.title;
+      const tip = () => { a.title = title + "\n" + activity(on ?? localActivity(t, isRunning(t)), off).tip; };
+      tip();
+      a.onpointerenter = a.onfocus = tip;
+    }
     if (place) a.append(Object.assign(document.createElement("small"), { className: "tplace", textContent: place }));
     // (before its name: a long one would push it out of sight)
     if (on ? on.waiting : asksHere(t)) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));

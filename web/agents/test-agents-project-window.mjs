@@ -45,6 +45,10 @@ await rig("agents-project-window", async (K) => {
   H1.chats.ask(loose, [{ text: "Which tests should I run?" }]);
   H2.chats.send(up, { id: "build", text: "slower Rebuild" });
   ok(await seen(`/waiting for you/.test(${text(loose)}) && /Which tests/.test(${text(loose)}) && /running since/.test(${text(up)})`, 1700), "PW-ask: what needs an answer", await rows());
+  ok(await P.ev(`["${up}", "${relay}", "${loose}"].every(id => {
+    const row = ${D}.querySelector('[data-agent="' + id + '"]'), tip = document.querySelector('#threads .thread[data-thread="' + id + '"]').title;
+    return !!row.title && tip.endsWith(row.title);
+  })`), "PW-tip: running, idle and waiting rows have the same words in the left panel");
   await K.dark(false); await K.shot("project-light"); await K.dark(true); await K.shot("project-dark"); await K.dark(false);
   await P.ev(`(${one(loose)}.click(), true)`);
   ok(await seen(`document.querySelector('#ask-drawer:not([hidden]) .ask-q')?.textContent.includes("Which tests")`, 2500), "PW-answer: press to go to the question");
