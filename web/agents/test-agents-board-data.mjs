@@ -4,7 +4,7 @@
 // while it's being read; an older host; one forgotten; what needs the person.
 //   bun web/agents/test-agents-board-data.mjs
 import { needs, openBoards } from "./board/data.ts";
-import { BOARD_DRAFTS, FILE_KEPT_PREFIX, FILES_MOVED, forgetKept, HOST_TERMS, NOTE_DRAFTS, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
+import { BOARD_DRAFTS, FILE_KEPT_PREFIX, FILES_AT_KEY, FILES_MOVED, forgetKept, HOST_TERMS, NOTE_DRAFTS, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
@@ -119,6 +119,11 @@ ok(typed({ "a/t1": "x", "new/host": "b", "new/text": "z", "last/host": "b" }) ==
 const notes = (host) => { sessionStorage.setItem(NOTE_DRAFTS, JSON.stringify({ "a/n1": { body: "x" }, "new a": { body: "y" }, "ab/n1": { body: "z" }, "new ab": { body: "w" } })); forgetKept(host); return sessionStorage.getItem(NOTE_DRAFTS); };
 ok(notes("a") === '{"ab/n1":{"body":"z"},"new ab":{"body":"w"}}', "a computer forgotten: what was typed for its notes goes, another's stays", sessionStorage.getItem(NOTE_DRAFTS));
 ok(notes() === "{}", "a sign-out: all of it goes", sessionStorage.getItem(NOTE_DRAFTS));
+{
+  // (where the Files list was, in the tab: a row of one's goes with it)
+  const left = (...x) => { sessionStorage.setItem(FILES_AT_KEY, JSON.stringify({ key: "machine:a\u0000/x", dy: 0 })); forgetKept(...x); return sessionStorage.getItem(FILES_AT_KEY); };
+  ok(left("a") === "{}" && left(undefined, true) === "{}" && /machine:a/.test(left("b")), "…and where the Files list was", [left("a"), left("b")]);
+}
 
 // (what's kept of text typed in the computers' files, also of one that is in this browser since: its computer's still)
 const files = (host) => {

@@ -1086,6 +1086,8 @@ def _product_ring(R, S, pos):
         return R
     if isinstance(R, _MModSpace) or isinstance(S, _MModSpace):
         return None
+    if isinstance(R, RealField_) and isinstance(S, RealField_):
+        return R if R.prec <= S.prec else S  # (reals meet at the lower precision, in either order)
     if isinstance(R, _MFinField) and isinstance(S, _MFinField):
         return _cat_field(MSeq([], R), MSeq([], S), pos)
     d, e = _udesc(R), _udesc(S)
@@ -1096,7 +1098,7 @@ def _product_ring(R, S, pos):
         if d == e:
             return R
         for u, v in ((d, e), (e, d)):
-            if u[0] == "Mat" and (v == ("Q",) or v[0] == "Mat"):
+            if u[0] == "Mat" and u[1] == u[2] and (v == ("Q",) or v[0] == "Mat"):  # (of a module over one ring only)
                 return _smat.MatrixSpace(_sa.QQ, u[1], u[2])
     for u, v in ((R, S), (S, R)):
         if v is _ZZ:
@@ -1705,6 +1707,17 @@ def _fun_whole(x):
     return _ratfun().whole(x)
 
 
+def _takes_numbers(w):
+    """Whether w is, or a tuple or collection w holds, an element of a finite field or a residue ring or a square matrix
+    over the integers or the rationals: beside one a number is that ring's element, equal to others than itself."""
+    if isinstance(w, MTuple):
+        return any(_takes_numbers(v) for v in w)
+    if isinstance(w, (MSeq, MRange, MSet)):
+        return _takes_numbers(_witness_elt(w))
+    return _is_ff(w) or isinstance(w, _MResElt) or (
+        isinstance(w, _smat.Matrix) and w.is_square() and not isinstance(w, _MModMat) and w.base_ring() in (_sa.ZZ, _sa.QQ))
+
+
 def _fun_constant(x):
     """The rational function x over GF(p) as the element of GF(p) that it equals, or None."""
     return _ratfun().constant(x)
@@ -1850,7 +1863,7 @@ def _into_universe(items, universe, kind, pos=None):
         # (each item coerced as Magma's: [K | w] of another field's w is
         # its error, or w in K where its field is in K; the correctness review CORR-E65-1)
         return _nf_items(items, universe, kind)
-    if isinstance(universe, (_MFFPolyRing, _MMRing, _MVectorSpace, _MPairUniverse, _MPolyQuotient, _AbGroup, _MOrder, _MOrderField)) or _is_perm_group(universe):
+    if isinstance(universe, (_MFFPolyRing, _MMRing, _MVectorSpace, _MSubspace, _MPairUniverse, _MPolyQuotient, _AbGroup, _MOrder, _MOrderField)) or _is_perm_group(universe):
         # (a polynomial ring, a full vector space, a product or a permutation group:
         # each item coerced, as R!x; Sagebrush's refusals stay refusals; an order
         # accepts integral elements even though explicit coercion O!x is not modelled)
@@ -1859,7 +1872,7 @@ def _into_universe(items, universe, kind, pos=None):
             count = sum(x is not _UNDEF and not (isinstance(x, _AbElt) and x.A is universe) for x in items)
             if count:
                 _heap_admit(count * (64 + 16 * len(universe.invs)), "An abelian group collection")
-        if isinstance(universe, _MVectorSpace):
+        if isinstance(universe, (_MVectorSpace, _MSubspace)):
             _vspace_admit(universe, len(items), _UNIVERSE_FAIL[kind])
         elif isinstance(universe, _MMRing):
             universe.admit_items(items)
@@ -3391,7 +3404,7 @@ def _coerce_struct(x, u):
     if isinstance(u, _MFinField):
         y = _ff_into(u, x)
         return _NOCOERCE if y is None else y
-    if isinstance(u, (_MResRing, _MFFPolyRing, _MMRing, _MVectorSpace, _MPolyQuotient, _AbGroup, _MOrder, _MOrderField)) or _is_perm_group(u):
+    if isinstance(u, (_MResRing, _MFFPolyRing, _MMRing, _MVectorSpace, _MSubspace, _MPolyQuotient, _AbGroup, _MOrder, _MOrderField)) or _is_perm_group(u):
         try:
             return u._collection_element(x) if isinstance(u, _MOrder) else u._magma_coerce(x)
         except MagmaError as e:
@@ -3420,6 +3433,16 @@ def _elt_ring(c):
     return None
 
 
+def _space_takes(S, x):
+    """S!x for a vector space or a subspace S, or _NOCOERCE."""
+    try:
+        return S._magma_coerce(x)
+    except MagmaError as e:
+        if "not supported yet" in str(e):
+            raise
+        return _NOCOERCE
+
+
 def _elt_into(x, c):
     """x as an element of the parent of the element c, or _NOCOERCE; None
     where Sagebrush doesn't know how Magma coerces into it."""
@@ -3435,9 +3458,20 @@ def _elt_into(x, c):
         return _NOCOERCE if isinstance(x, (bool, str)) else _coerce_struct(x, c.R)
     if isinstance(c, _MFunRatElt):
         return _more().fun_elt_into(c.F, x)
+    if isinstance(c, _MFFVec) and not (isinstance(x, _MFFVec) and x.F is c.F):
+        return _space_takes(Parent(c), x)  # (0, coordinates, a vector over another field)
     if isinstance(c, _FFLIN):
         y = _ffm_like(c, x)
         return _NOCOERCE if y is None else y
+    if isinstance(c, _MCoeffPoly):
+        return _more().coeff_poly_into(c.R, x)
+    if isinstance(c, _MAnalytic):
+        return x if getattr(x, "R", None) is c.R else _coerce_struct(x, c.R)
+    if isinstance(c, _MVector):
+        # (in c's subspace, or of the full space; a vector over another ring in neither)
+        if isinstance(x, _MVector) and (x._base is not c._base or _space_of(x) is _space_of(c) and len(x) == len(c)):
+            return x if x._base is c._base else _NOCOERCE
+        return _coerce_struct(x, Parent(c))
     d = _desc(c)
     if d is not None and d[0] != "elt":
         if (d[0] == "Z" or d[0] == "Q") and _is_ff(x):
@@ -3468,6 +3502,11 @@ def _fixed_universe(c):
         return c.universe
     inf = getattr(c, "_inf", None)
     return None if inf is _NOINF else inf
+
+
+def _maps_alike(f, g):
+    """Whether the value g is a map of f's domain and codomain, as one put in f's place has to be."""
+    return isinstance(g, MMap) and (g is f or _cmpeq(g.dom, f.dom) and _cmpeq(g.cod, f.cod))
 
 
 _LIKE_DEPTH_MAX = 100
@@ -3511,9 +3550,9 @@ def _like(c, val, refuse, depth=2, spent=None):
         u = _fixed_universe(c)
         if isinstance(u, _MMRing) and isinstance(c, MSeq):
             return MSeq(_into_universe(val, u, "seq"), u)
-        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse, _MResRing, _MFFPolyRing, _MVectorSpace, _MAnalyticRing))
+        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse, _MResRing, _MFFPolyRing, _MVectorSpace, _MSubspace, _MAnalyticRing))
                                    or _is_perm_group(u) or u is c.universe and isinstance(u, (MSet, MSeq, MRange)))
-        if isinstance(u, _MVectorSpace):
+        if isinstance(u, (_MVectorSpace, _MSubspace)):
             _vspace_admit(u, len(val), ":=")
         elif isinstance(u, _MPairUniverse):
             _more().admit_product(u, val, spent)
@@ -3567,6 +3606,10 @@ def _like(c, val, refuse, depth=2, spent=None):
         if not isinstance(val, MTuple) or len(val) != len(c):
             raise refuse()
         return MTuple([_fact_like(p, _like(p, q, refuse, depth + 1, spent)) for p, q in zip(c, val)])
+    if isinstance(c, MMap):
+        if not _maps_alike(c, val):
+            raise refuse()
+        return val
     if isinstance(val, (MSet, MTuple)) or isinstance(val, (MSeq, MRange)) and not isinstance(c, (_MVector, _MFFVec, _MPerm)):
         raise refuse()
     y = _more().element_like(c, val, spent)
@@ -3804,7 +3847,7 @@ def _assign_path(obj, path, val):
                     obj.universe.admit_length(i)
                 elif isinstance(val, _MMPoly):
                     val.R.admit_length(i)
-            if val is not _DELETE and isinstance(obj.universe, _MVectorSpace):
+            if val is not _DELETE and isinstance(obj.universe, (_MVectorSpace, _MSubspace)):
                 _vspace_admit(obj.universe, max(len(obj), i), ":=")  # (its length after the write)
             new = val if val is _DELETE else _own(_admit_element(obj, val, pos))
             was = _rows_level(obj)
@@ -4431,6 +4474,12 @@ def _map_takes(x, space):
         return space.coerce(x)
     if _is_perm_group(space):
         return _NOCOERCE if isinstance(x, MSet) else _coerce_struct(x, space)
+    if isinstance(space, (_MSubspace, _MVectorSpace, _MFFVecSpace)):
+        # (its element, whose parent the rule sees: V.1 of the full space goes into a subspace, a subspace's vector
+        # into the full space; a sequence of coordinates is a vector, one of vectors has an image for each)
+        if isinstance(x, (MSet, MTuple)) or isinstance(x, MSeq) and isinstance(_first_defined(x), (_MVector, _MFFVec, MSeq, MRange, MSet, MTuple)):
+            return _NOCOERCE
+        return _space_takes(space, x)
     if _is_ring(space) and not isinstance(space, _MOrder):
         return _ring_into(space, x)
     return x if _in(x, space) else _NOCOERCE
@@ -4484,7 +4533,7 @@ class MMap:
             if x.kind == "multi":
                 raise MagmaError("Element is not in the domain of the map", "map application", True, _CALLPOS[-1][0] if _CALLPOS else None)
             return _map_set_image(self, x)
-        if isinstance(x, (MSeq, MRange)) and isinstance(self.dom, (_MFFVecSpace, _MVectorSpace)) and len(x) and _int(x[0]):
+        if isinstance(x, (MSeq, MRange)) and isinstance(self.dom, (_MFFVecSpace, _MVectorSpace, _MSubspace)) and len(x) and _int(x[0]):
             return self._image(_coerce(self.dom, x))  # (a vector's coordinates: that vector)
         if isinstance(x, (MSeq, MRange)) and (
                 isinstance(self.dom, _MATRIX_SPACES) or _map_takes(x, self.dom) is _NOCOERCE):
@@ -5947,6 +5996,8 @@ def _eq_kind(x):
         return "grp"  # (permutation groups, lib/_magma_groups.py's too: one set or sequence holds any)
     if hasattr(x, "parent"):
         return "elt"
+    if isinstance(x, _MFFVec):
+        return "vector"  # (a subspace's vectors and the full space's compare)
     return "other " + type(x).__name__
 
 
@@ -6548,7 +6599,7 @@ def _universe(s, fixed=False):
     whole collection."""
     # Writes use the fixed universe even when it was inferred (CORR-D689-2).
     u = _fixed_universe(s) if fixed else getattr(s, "universe", None)
-    if u is not None and (_is_struct(u) or isinstance(u, (_MVectorSpace, _MOrder)) or (fixed and isinstance(u, _MAnalyticRing))):
+    if u is not None and (_is_struct(u) or isinstance(u, (_MVectorSpace, _MSubspace, _MOrder)) or (fixed and isinstance(u, _MAnalyticRing))):
         return ("struct", u)
     if isinstance(s, MRange):
         return ("struct", _ZZ) if fixed else ("elt", s.a)  # (an empty range's a is an integer still)
@@ -6636,6 +6687,22 @@ def _meets(x, s):
     return None if _common(dx, dy) is None else "U"
 
 
+def _over_algebra(x):
+    """Whether x is a collection over a matrix algebra, or a tuple with one, at any depth."""
+    todo = [x]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, MTuple):
+            todo.extend(y for y in x if isinstance(y, (MSeq, MSet, MTuple)))
+        elif isinstance(x, (MSeq, MSet)):
+            if _is_matrix_algebra(_fixed_universe(x)):
+                return True
+            y = _witness_elt(x)
+            if isinstance(y, (MSeq, MSet, MTuple)):
+                todo.append(y)
+    return False
+
+
 def _in(x, s, pos=None, op="in"):
     if isinstance(x, _sfrac.QuotientElement) and isinstance(s, _sp.PolynomialRing_):
         raise MagmaError("Bad argument types", "'%s'" % op, True, pos)
@@ -6677,6 +6744,15 @@ def _in(x, s, pos=None, op="in"):
             x = int(x)
     if isinstance(s, (MSeq, MRange, MSet)) and _RATFUN is not None and (_ratfun().holds_functions(x) or _ratfun().holds_functions(s)):
         return _ratfun().member(x, s, op, pos)
+    if isinstance(x, (MTuple, MSeq, MRange, MSet)) and isinstance(s, (MSeq, MSet)):
+        w = _witness_elt(s)
+        if w is not None and (_takes_numbers(w) or _takes_numbers(x)):
+            try:
+                x = _more().number_places(x, w)
+            except _more().Elsewhere:
+                return False
+            except _more().NoUniverse:
+                raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
     if isinstance(s, MSeq) and isinstance(s.universe, _MMRing):
         y = s.universe._magma_coerce(x)
         return any(z is not _UNDEF and y == z for z in s)
@@ -6696,13 +6772,22 @@ def _in(x, s, pos=None, op="in"):
         U = _groups().universe(s)
         if U is not None:
             return _groups().member(x, s, U, op, pos)
-    if isinstance(s, (MSeq, MRange, MSet)) and isinstance(getattr(s, "universe", None), _MVectorSpace):
+    if isinstance(s, (MSeq, MRange, MSet)) and isinstance(getattr(s, "universe", None), (_MVectorSpace, _MSubspace)):
         # (over a declared vector space: x coerced into it first, as V!x,
         # then compared; one that doesn't go in is Magma's error)
-        y = _coerce_struct(x, s.universe)
+        # (a subspace meets the other vectors in the full space: one outside it is in none of its collections)
+        y = _coerce_struct(x, s.universe.A if isinstance(s.universe, _MSubspace) and not s.universe.ff else s.universe)
+        if y is _NOCOERCE and isinstance(s.universe, _MSubspace) and isinstance(x, _MFFVec) and x.F.p == s.universe.base.p and len(x.v) == s.universe.n:
+            return False
         if y is _NOCOERCE:
             raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
         return any(_cmpeq(y, z) for z in (s.items if isinstance(s, MSet) else s))  # (in any order)
+    if (type(x) is int or isinstance(x, (MSeq, MRange))) and isinstance(s, (MSeq, MSet)) and isinstance(_witness_elt(s), (_MVector, _MFFVec)):
+        # (0 and coordinates go into the space the vectors are of: [1, 0] in [V.1])
+        y = _space_takes(Parent(_witness_elt(s)), x)
+        if y is _NOCOERCE:
+            raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+        return any(z is not _UNDEF and _cmpeq(y, z) for z in (s.items if isinstance(s, MSet) else s))
     if (_is_ff(x) or isinstance(x, _MResElt)) and (isinstance(s, MRange) or isinstance(s, (MSeq, MSet)) and _fixed_universe(s) is _ZZ):
         # (a prime field's element, or a residue, is the integer it lifts to among integers: GF(5)!0 is not in [5])
         try:
@@ -6776,6 +6861,18 @@ def _in(x, s, pos=None, op="in"):
             x = _matalg().ff_made_like(y, x)
             if x is None:
                 return False
+        elif y is not None and _over_algebra(y):
+            # ([1] in {[R | A]} for a matrix algebra R: over it first, as the elements are)
+            try:
+                x = _like(y, x, _Refused)
+            except _Refused:
+                # (what doesn't go in: false, as [1/2], or Magma's error, as ["a"])
+                try:
+                    return any(z is not _UNDEF and _eq(x, z) for z in (s.items if isinstance(s, MSet) else s))
+                except MagmaError as e:
+                    if "not supported yet" in str(e):
+                        raise
+                    raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
     if isinstance(s, (MSeq, MSet)) and isinstance(_witness_elt(s), (_MFunRatElt, _MResElt)):
         y = _elt_into(x, _witness_elt(s))
         if y is _NOCOERCE:
@@ -6841,7 +6938,8 @@ def _compatible(x, y):
         return _matalg().ff_meet(x, y) is not None
     dx, dy = _desc(x), _desc(y)
     if dx is not None and dy is not None:
-        return _common(dx, dy) is None
+        # (matrices of one shape that isn't square, over two rings, are in no universe)
+        return _common(dx, dy) is None and not (dx != dy and dx[0] == dy[0] == "Mat" and dx[1] != dx[2])
     if (dx is None) != (dy is None):
         return False
     kx, ky = _eq_kind(x), _eq_kind(y)
@@ -7551,7 +7649,7 @@ def _cat(a, b, pos=None, replacing=False):
                 # no representable product here. Keep ordinary cat for
                 # them, never using value compatibility for finite fields.
                 if target is None and len(left.rings) == len(right.rings) and all(
-                        d and e and _common(d, e) is None
+                        d and e and _common(d, e) is None and (d == e or d[0] != "Mat" or d[1] == d[2])
                         for d, e in zip(map(_udesc, left.rings), map(_udesc, right.rings))):
                     return MSeq(list(a) + list(b))
             else:
@@ -7648,8 +7746,8 @@ def _cat(a, b, pos=None, replacing=False):
                     t.append(y)
             return t
         ua, ub = _universe(a), _universe(b)
-        if any(w and isinstance(w[1], _MVectorSpace) for w in (ua, ub)):
-            raise MagmaError("concatenating sequences over a vector space is not supported yet", "'cat'", True, pos)
+        if any(w and (isinstance(w[1], (_MVectorSpace, _MSubspace, _MVector)) or isinstance(w[1], _MFFVec) and _space_of(w[1])) for w in (ua, ub)):
+            return _more().cat_vectors(a, b, ua, ub, pos)
         if not (P is R and (P is _ZZ or P is _QQ)) or isinstance(getattr(a, "universe", None), (MSet, MSeq, MRange)):
             t = _more().cat(a, b, pos)
             if t is not None:
@@ -7989,7 +8087,11 @@ def _gen_word(R, word, pos=None):
 
 def _gen_sequence(R, name, pos):
     """R<[t]> binds t to the generators in index order, named t[1], t[2], ..."""
-    if isinstance(R, (_MVectorSpace, _MFFVecSpace, _MSubspace)):
+    if isinstance(R, _MSubspace):
+        # (the generators as they were given, W.1, W.2, ..., not the echelonized basis)
+        _vspace_admit(R, R._gen_count(), "'AssignNames'")
+        return MSeq([R._magma_gen(i) for i in range(1, R._gen_count() + 1)], R)
+    if isinstance(R, (_MVectorSpace, _MFFVecSpace)):
         return Basis(R)  # includes admission of all the entries of a full basis
     if _is_perm_group(R):
         n = _ngens(R)
@@ -9827,6 +9929,8 @@ for _c in _CATEGORIES:
 def _type_name(x):
     if _is_err(x):
         return "Err"
+    if isinstance(x, (_Cell, _CellCall)):
+        return "UserProgram"  # (a name declared by forward)
     if isinstance(x, (_MSeries, _MSeriesRing, _MComplex, _MComplexField)):
         return x.category
     if isinstance(x, MModSym):
@@ -13118,7 +13222,7 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
-    "SetVerbose GetVerbose IsVerbose "
+    "SetVerbose GetVerbose IsVerbose Random "
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
@@ -14026,6 +14130,8 @@ def IsUnit(x):
         return bool(x)  # (every nonzero element of a field)
     if isinstance(x, _Fraction):
         return x != 0  # (a rational field element, Q!2 too: its field's rule)
+    if isinstance(x, _MOrderElt):
+        return abs(x.norm()) == 1  # (in an order: 2 is no unit there, 1 + sqrt(2) is)
     if isinstance(x, _NFElt):
         return x != 0  # (in a number field every nonzero element is a unit)
     if isinstance(x, _sp.Polynomial):
@@ -15259,11 +15365,13 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
         if isinstance(x, _MFFMat) and isinstance(e, _smat.Matrix):
             y = _matalg()._by_value(x, Parent(e))
             y = y if isinstance(y, _smat.Matrix) else _NOCOERCE
+        elif type(x) is int and not x and isinstance(e, _smat.Matrix) and (isinstance(e, _MModMat) or not e.is_square()):
+            y = e * 0
         elif isinstance(e, _MFFMat) and not e.is_algebra() and (_num(x) or _is_ff(x)):
             # (the integer 0 alone goes into a module of matrices, as Magma's)
             y = _ffm_new(e.F, [[e.F.K(0)] * e.ncols() for _ in range(e.nrows())]) if type(x) is int and not x else _NOCOERCE
             y = y if y is _NOCOERCE else _ffm_like(e, y)
-        elif _is_ff(e) or isinstance(e, (_MOrderElt, _MOrderFraction, _MFFPoly, _MFunRatElt, _MResElt, _AbElt, _sfrac.QuotientElement) + _FFLIN) or (_is_ff(x) and de in (("Z",), ("Q",))):
+        elif _is_ff(e) or isinstance(e, (_MOrderElt, _MOrderFraction, _MFFPoly, _MFunRatElt, _MResElt, _AbElt, _sfrac.QuotientElement, _MVector) + _FFLIN) or (_is_ff(x) and de in (("Z",), ("Q",))):
             # Coerce to the sample element's parent, as for a declared universe.
             y = _elt_into(x, e)
             if y is None:
@@ -15275,7 +15383,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             ok = ((kx == ke == "struct" and _struct_cat(x) == _struct_cat(e))
                   or (isinstance(e, _MPairUniverse) and e == x)
                   or (kx in ("set", "mset") and ke in ("set", "mset") and not (kx == "mset" and ke == "set"))
-                  or (kx == ke == "map") or (kx == ke == "grp")
+                  or (kx == ke == "map" and _maps_alike(e, x)) or (kx == ke == "grp")
                   or (type(x) is type(e) and isinstance(e, (_MModSpace, _MVectorSpace)) and x.base is e.base)
                   or (kx == ke == "tup" and len(x) == len(e)))
             if ke == "seq" and _row_depth(e) == 0 and name == "Index" and not (kx == "seq" and not len(x)):
@@ -15589,6 +15697,11 @@ def _index_of(name, s, x):
         return s.find(x) + 1
     if isinstance(s, (MSeq, MRange, MSet)) and _RATFUN is not None and (_ratfun().holds_functions(x) or _ratfun().holds_functions(s)):
         return _ratfun().index(name, s, x)
+    if isinstance(x, MTuple) and isinstance(s, (MSeq, MSet)) and _takes_numbers(_witness_elt(s)):
+        try:
+            x = _more().number_places(x, _witness_elt(s))
+        except (_more().Elsewhere, _more().NoUniverse):
+            raise MagmaError("Cannot coerce element into the universe", "'%s'" % name)
     x = _lift(name, s, x, "Cannot coerce element into the universe")
     if isinstance(s, MRange):
         # (by arithmetic: a range is never walked)
@@ -15754,7 +15867,7 @@ def Universe(s):
     if u is not None:
         return u
     w = _universe(s)
-    if w is not None and w[0] == "elt" and isinstance(w[1], _FFLIN):
+    if w is not None and w[0] == "elt" and (isinstance(w[1], _FFLIN) or isinstance(w[1], _MVector)):
         return Parent(w[1])
     if w is not None and w[0] == "elt":
         u = _more().universe_of(w[1], s)
@@ -15838,12 +15951,24 @@ def Random(s, b=None):
     if _SEEDED:
         raise MagmaError("Random after SetSeed or GetSeed is not supported yet: Sagebrush can't reproduce Magma's random numbers", "'Random'")
     if b is None:
+        if _int(s):
+            # (Random(n): an integer from 0 to n)
+            if s < 0:
+                raise MagmaError("Argument 1 (%d) should be >= 0" % s, "'Random'", True, _call_pos("Random"))
+            return random.randint(0, s)
+        if s is _ZZ or s is _QQ or isinstance(s, (bool, _Fraction, MReal, str)):
+            raise _bad_types("Random", (s,), _call_pos("Random"))
         return _random_elt(s, random)
+    if s is _ZZ and _int(b):
+        # (Random(Integers(), n): from -n to n)
+        if b < 0:
+            raise MagmaError("Random(Integers(), n) with n < 0 is not supported yet", "'Random'")
+        return random.randint(-b, b)
     # Random(a, b): an integer in [a, b]
     if not all(isinstance(v, int) and not isinstance(v, bool) for v in (s, b)):
         raise MagmaError("Bad argument types\nArgument types given: %s, %s" % (_type_of(s), _type_of(b)), "'Random'")
     if s > b:
-        raise MagmaError("Random(a, b) with a > b is not supported yet", "'Random'")
+        raise MagmaError("Argument 2 (%d) should be >= argument 1 (%d)" % (b, s), "'Random'", True, _call_pos("Random"))
     return random.randint(s, b)
 
 
@@ -18638,7 +18763,10 @@ def _ffm_like(c, x):
         n, z = c.nrows(), c.F.K(0)
         return _ffm_new(c.F, [[k if i == j else z for j in range(n)] for i in range(n)])
     if isinstance(x, _MFFVec) and x.F is c.F and len(x.v) == len(c.v):
-        return x
+        S = _space_of(c)
+        if _space_of(x) is S:
+            return x
+        return _MFFVec(x.F, x.v) if S is None else S._vec(x.v) if S._reduce(x.v) else None
     return None
 
 
@@ -19122,7 +19250,7 @@ _FF_SIGS = {
     "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1, "IsPrime": _P1,
     "Factorization": _P1, "Factorisation": _P1,
     # (a sequence over a product universe, or over a polynomial ring over a finite field: its universe)
-    "Universe": lambda a: (len(a) == 1 and (isinstance(_fixed_universe(a[0]), (_MPairUniverse, _MFFPolyRing, _MFFMatSpace)) or
+    "Universe": lambda a: (len(a) == 1 and (isinstance(_fixed_universe(a[0]), (_MPairUniverse, _MFFPolyRing, _MFFMatSpace, _MSubspace)) or
                                                isinstance(a[0], (MSeq, MSet)) and isinstance(_witness_elt(a[0]), _FFLIN))) or None,
     "Coefficient": lambda a: len(a) == 2 and isinstance(a[0], _MFFPoly) and _int(a[1]),
     "Derivative": lambda a: 1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _int(a[1])),
