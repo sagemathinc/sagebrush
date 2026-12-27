@@ -5203,7 +5203,8 @@ export class ReversedIter {
 iteratorType("reversed", ReversedIter, (sequence: any) => {
   // Retain the live array, with its initial length fixing the starting index.
   // (a list's own reverse iterator (ListRevIter), a tuple's the generic one, as CPython's: a tuple has no __reversed__)
-  if (Array.isArray(sequence)) return fresh(new ((sequence as any).$t ? ReversedIter : ListRevIter)(sequence, sequence.length - 1, (index) => (index < sequence.length ? sequence[index] : PAST_END), () => sequence.length));
+  // (a subclass of list or tuple with a __reversed__ of its own is asked for it, below)
+  if (Array.isArray(sequence) && ((sequence as any).$cls === undefined || lookupType(typeOf(sequence), "__reversed__") === undefined)) return fresh(new ((sequence as any).$t ? ReversedIter : ListRevIter)(sequence, sequence.length - 1, (index) => (index < sequence.length ? sequence[index] : PAST_END), () => sequence.length));
   // r is the reverse hook; gi below is the item getter. These local names
   // also occur in existing native errors for non-callable hooks.
   const r = lookupType(typeOf(sequence), "__reversed__");

@@ -621,7 +621,6 @@ an `Integer` in Sage 10.10 is one for the user, so that `K.degree()/2` is a rati
 
 | Values | Sage 10.10 | Python package |
 | --- | --- | --- |
-| Norm, trace and list of a number field element, the norm of an ideal | `Rational` | `Integer` if the value is integral, as in the browser. Quotients are the same. |
 | `AA(0).sign()` | `Integer` (`int` for other numbers) | `int` |
 | The rank and nullity of a graph's adjacency matrix | `Integer` (`int` for `matrix(ZZ, 2, 2, 1)`) | `int` |
 | The rank of a Cartan type written with an `int` once and with an `Integer` later | that of the first one of the session | that of the number given, `int` or `Integer` |
@@ -629,7 +628,14 @@ an `Integer` in Sage 10.10 is one for the user, so that `K.degree()/2` is a rati
 | `sqrt(4)` of a Python `int` | the symbolic 2 | `Integer` |
 
 `~n` is 1/n for an `Integer` in both, and Python's -n - 1 for an `int`. In the browser and in the JavaScript command line there is
-one type, and `~7` is -8.
+one type, and `~7` is -8. The norm, trace and list of a number field element and the norm of an ideal are `Rational` in Sage and in
+the Python package; in the browser they are an `Integer` if the value is integral, with the same quotients, but there
+`is_prime(P.norm())` is True for a prime ideal P of prime norm, where Sage and the package say, with a warning, that no rational number is prime.
+
+NumPy takes a `Rational` as a float64, or as an int64 if it is whole, as in Sage. A rational number that is not whole and past the
+doubles, as 10^400/3, stays an exact object in an array; Sage has `inf`. Beside an `Integer` from 2^63 to 2^64 - 1, which is a
+uint64 to NumPy here and an object in Sage, it makes a float64 array. Beside texts, `np.array([1/2, 'a'])` holds the text `'1/2'`,
+cut off after 32 characters, which is NumPy's length for a number; Sage raises `ValueError`. A list with `dtype=object` keeps its numbers.
 
 `deepcopy(F)` of a factorization is equal to F. Sage 10.10 loses the unit: `deepcopy(factor(-12))` is 2^2 * 3 there, with value 12.
 

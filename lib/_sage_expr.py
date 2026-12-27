@@ -8389,6 +8389,9 @@ def log(v, b=None, base=None):
             t, k = t * b, k + 1
         if t == v:
             return k
+    elif isinstance(v, _Fraction) and v._denominator == 1 or isinstance(b, _Fraction) and b._denominator == 1:
+        # (a whole rational, as the norm of an ideal, is an integer here)
+        return log(*(a._numerator if isinstance(a, _Fraction) and a._denominator == 1 else a for a in (v, b)))
     if _is_mp_real(v) and v < 0:
         return _negative_field_log(v, b)
     if type(v).__name__ == "RealDoubleElement" and v < 0:

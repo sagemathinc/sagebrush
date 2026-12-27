@@ -281,3 +281,17 @@ for i, x in enumerate(w):
     if i < 4:
         w[i + 1] = w[i + 1] + x
 print(w)
+# backwards an entry is what it is forwards, in every base ring; and it is read when it is asked for
+K = QuadraticField(5, 'a')
+for R in [ZZ, QQ, K, GF(7), RR, CC, QQ['x'], SR]:
+    L = [vector(R, [2, 3, 0]), 3*vector(R, [0, 1, 2])] + ([] if R is QQ['x'] else [matrix(R, 2, 2, [2, 0, 3, 4])[1], matrix(R, 2, 2, [2, 0, 3, 4]).column(0)])
+    print(R(0), all([(x, parent(x)) for x in reversed(v)] == [(x, parent(x)) for x in v][::-1] for v in L), {parent(x) is R for v in L for x in [*reversed(v), sum(reversed(v)), prod(reversed(v))]})
+print([x.is_unit() for x in reversed(vector(QQ, [2, 3]))], [form(x) for x in reversed(vector(QQ, [2, 1/2]))], [form(x) for x in reversed(vector(ZZ, [2, 3]))])
+v = vector(ZZ, [2, 3]); r = reversed(v); v[1] = 9; print(next(r), list(r), list(r), list(reversed(vector(QQ, []))))
+# a whole rational in a logarithm, a base that is None, and a rational number in NumPy
+are("Z", [log(QQ(8), 2), log(8, QQ(2)), log(QQ(9), QQ(3)), log(QQ(1), 2)])
+are("i", [log(int(8), two, base=None)])
+import numpy as np
+M, d = matrix(ZZ, [[1, 2], [3, 4]]), np.array([1., 2.])
+print(np.array([M.det()/3]).dtype, np.array([gcd(4, 6)/2]).dtype, np.array([[1/2, 3], [2, 2.5]]).tolist(), np.exp(M.det()/3).round(12), np.sin(d*(gcd(4, 6)/4)).round(12).tolist())
+print(np.linalg.inv(np.array([[x/2 for x in r] for r in M])).round(12).tolist(), np.histogram([d/2 for d in divisors(12)], 3)[0].tolist(), np.mean([euler_phi(n)/n for n in range(1, 6)]).round(12))

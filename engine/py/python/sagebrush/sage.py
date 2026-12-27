@@ -25,6 +25,7 @@ import sys as _sys
 from importlib.machinery import SourceFileLoader as _SourceFileLoader
 
 from . import _integers
+from ._integers import _Map, _SMALL, _Table, _integer, _rational, _resumed, _symbolic  # noqa: F401  (for pickle)
 
 _DIR = _os.path.join(_os.path.dirname(__file__), "_sagelib")
 # The layer's modules import each other by these top-level names (as in the

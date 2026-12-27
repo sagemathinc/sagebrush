@@ -14,16 +14,19 @@ import sys
 if sys.implementation.name == "pyjs":
     print("integers: skipped (this runtime has one type of integer)")
     sys.exit(0)
+import builtins
 import functools
 import inspect
 import io
+import operator
 import os
 import pickle
 import pydoc
 import signal
+import subprocess
 import threading
 import warnings
-from copy import deepcopy
+from copy import copy as copy_of, deepcopy
 
 import sagebrush.sage as S
 from sagebrush import _integers
@@ -55,7 +58,9 @@ for module, classes in _integers.METHODS.items():
         for name, places in _integers._table(text):
             f = vars(vars(m)[cls]).get(name) if cls in vars(m) else None
             check("%s.%s.%s is there and wrapped" % (module, cls, name), getattr(f, "_sagebrush_integers", None) == places)
-for name, places in _integers._table(_integers.FUNCTIONS):
+OWN_POW = hasattr(sage_all, "pow")  # (without one, pow is Python's)
+EXPORTED = [(name, places) for name, places in _integers._table(_integers.FUNCTIONS) if name != "pow" or OWN_POW]
+for name, places in EXPORTED:
     check("%s is wrapped" % name, getattr(S, name)._sagebrush_integers == places)
     check("the library's own %s is not" % name, not hasattr(getattr(sage_all, name), "_sagebrush_integers"))
 
@@ -70,15 +75,22 @@ for f, plain in ((gcd, sage_all.gcd), (euler_phi, sage_all.euler_phi), (factor, 
     check("pickle of %r" % f, pickle.loads(pickle.dumps(f)) is f)
 
 
+def signature(f, **kwds):
+    try:
+        return inspect.signature(f, **kwds)
+    except ValueError:  # (int.__round__ says nothing of its own before Python 3.14)
+        return None
+
+
 def is_kept(f):
     """Whether pickle finds f, and its name, docstring and signature are the plain function's, true also of a call by keyword."""
-    g, i, j = f.__wrapped__, inspect.signature(f), inspect.signature(f, follow_wrapped=False)
+    g, i, j = f.__wrapped__, signature(f), signature(f, follow_wrapped=False)
     named = [q.name for q in j.parameters.values() if q.kind not in (q.VAR_POSITIONAL, q.VAR_KEYWORD)]
-    return (pickle.loads(pickle.dumps(f)) is f and (f.__name__, f.__doc__) == (g.__name__, g.__doc__) and i == inspect.signature(g)
+    return (pickle.loads(pickle.dumps(f)) is f and (f.__name__, f.__doc__) == (g.__name__, g.__doc__) and i == signature(g)
             and (len(named) < len(j.parameters) or named == list(i.parameters)))
 
 
-for name, _ in _integers._table(_integers.FUNCTIONS):
+for name, _ in EXPORTED:
     check("%s is kept" % name, is_kept(getattr(S, name)))
 for module, classes in _integers.METHODS.items():
     for cls, text in classes.items():
@@ -158,13 +170,14 @@ check("all square roots", all(map(is_Z, S.sqrt(4, all=True))) and is_Z(S.sqrt(4)
 # the types of its elements once, a tuple all of them.
 PLAIN = {
     'i': """sum(vector(ZZ,[])); sum(vector(ZZ,[]),4); sum(ZZ['x'](0)); sum(matrix(ZZ,0,0)); sum([2,3],4); sum([True,True]); prod([],7); prod(iter([]),7);
-prod([],z=5); prod([2,3],7); prod(range(1,5)); prod(vector(ZZ,[]),7); log(8,2); log(8,base=2); log(1,10); log(2**60,2); prime_pi(100); real(3);
+prod([],z=5); prod([2,3],7); prod(range(1,5)); prod(vector(ZZ,[]),7); log(8,2); log(8,base=2); log(8,2,base=None); log(1,10); log(2**60,2); prime_pi(100); real(3);
 imag(3); conjugate(3); graphs.PathGraph(3).eccentricity(0); CartanType(['A',2]).rank(); CartanType(['A',2])[1]; rank(CartanType(['A',2]));
 CartanType(['A',18,1]).classical()[1]; CartanType(['F',ZZ(4)]).rank(); CartanType('E8').rank(); 1<<ZZ(2); 5>>ZZ(1); 1<<ZZ['x']([1,2,3]).degree(); ~7;
 matrix(ZZ,2,2,[2,0,0,3]).eigenvectors_left()[0][2]; matrix(ZZ,[[1,2],[3,4]]).nrows()""",
     'I': """sum(vector(ZZ,[]),ZZ(4)); sum(vector(ZZ,[2,3]),4); sum([2,3],ZZ(4)); sum(map(euler_phi,[3,5])); prod([],ZZ(7)); prod([2,ZZ(3)]);
 prod(vector(ZZ,[2,3]),7); prod(x=vector(ZZ,[2])); prod(x=[]); prod(range(0)); prod(frozenset()); prod(Graph()); prod({}.items()); prod(k for k in []);
-prod(map(euler_phi,[5,7])); prod([vector(ZZ,[1,2]),vector(ZZ,[2,3])]); log(8,ZZ(2)); log(ZZ(8),2); gcd(4,6); lcm(4,6); euler_phi(12); fibonacci(10);
+prod(map(euler_phi,[5,7])); prod([vector(ZZ,[1,2]),vector(ZZ,[2,3])]); log(8,ZZ(2)); log(ZZ(8),2); log(QQ(8),2); log(K.ideal(3).norm(),3); K.maximal_order()(2).norm(); K.maximal_order()(2).trace();
+prime_pi(QQ((7,2))); prod(iter(vector(ZZ,[]))); gcd(4,6); lcm(4,6); euler_phi(12); fibonacci(10);
 floor(2.5); ceil(QQ((7,2))); isqrt(17); moebius(30); moebius(n=30); sigma(12); valuation(12,2); dim(x=ZZ**2); rank(x=ZZ**2);
 CartanType(['B',ZZ(4)]).rank(); rank(CartanType(['B',ZZ(4)])); CartanType(['A',ZZ(17),1]).classical().rank(); CartanType(['A',5,2]).rank();
 CartanType([['A',19],['C',ZZ(20)]]).rank(); pow(ZZ(7),2,5); 7+ZZ(2); 7//ZZ(2); ZZ(1)<<2; ZZ(7)&3; round(RR(1.2),0); round(RDF(1.2),0);
@@ -179,7 +192,11 @@ list(ZZ['x']([1,2]))""",
     '[(I,i)]': """factor(2**63); factor(10**20); factor(QQ(12)); factor(12).gcd(factor(8)); factor(12).lcm(factor(8)); factor(12)*factor(3); factor(12)*2; factor(12)/2;
 factor(12)**2; factor(12).subs(); ~factor(12); -factor(12); factor(12).radical(); copy(factor(12)); Factorization([(ZZ(2),ZZ(3))]);
 prod([factor(12)]*2)""",
-    '[(-,i)]': """factor(ZZ['x']([-1,0,1]))**ZZ(2)""",
+    '[Q]': """list(reversed(vector(QQ,[2,3]))); list(reversed(vector(QQ,[2,QQ((1,2))]))); list(K(2)); K(2).list(); divisors(QQ(12))""",
+    '-': """diff(ZZ(2)); derivative(QQ(2)); (SR.var('x')**2).degree(SR.var('x'))""",
+    '[-]': """identity_matrix(SR,2).list(); list(reversed(vector(GF(7),[2,3]))); list(reversed(vector(K,[2,3])))""",
+    '[[-]]': """(2*SR.var('x')**2+3).coefficients()""",
+    '[(-,i)]': """factor(K(12)); factor(ZZ['x']([-1,0,1]))**ZZ(2)""",
     '[(i,i)]': """Factorization([(2,3)]); Factorization([(2,3)]).gcd(Factorization([(2,1)]))""",
     '(I,I)': """factor(12)[0]; ZZ(7).quo_rem(2); divmod(ZZ(7),ZZ(2)); divmod(ZZ(7),2); divmod(7,ZZ(2))""",
     '[i]': """graphs.PathGraph(3).eccentricity([0,1]); graphs.PathGraph(3).eccentricity(by_weight=True);
@@ -192,7 +209,9 @@ graphs.PathGraph(3).eccentricity(dist_dict={0:{0:0,1:1,2:2},1:{0:1,1:0,2:1},2:{0
     '(s,I,i)': """tuple(CartanType(['D',ZZ(5),ZZ(1)]))""",
     '[I,s]': """list(CartanType(['B',ZZ(4)]))""",
     '(i,i)': """divmod(7,2)""",
-    'Q': """~ZZ(7); ~ZZ(-1); ~matrix(ZZ,[[1,2],[3,5]]).det(); ZZ(12)/5; sage_eval("gcd(4,6)/lcm(4,6)")""",
+    'Q': """K.ideal(3).norm(); norm(K.ideal(3)); K(2).norm(); K(2).trace(); norm(K(2)); sum(K(2)); imag(QQ(2)); max(reversed(vector(QQ,[2,3])));
+sum(reversed(vector(QQ,[2,3]))); prod(reversed(vector(QQ,[2,3]))); next(reversed(matrix(QQ,2,2,[1,2,3,4])[0])); next(reversed(matrix(QQ,2,2,[1,2,3,4]).column(0)));
+~ZZ(7); ~ZZ(-1); ~matrix(ZZ,[[1,2],[3,5]]).det(); ZZ(12)/5; sage_eval("gcd(4,6)/lcm(4,6)")""",
     '[(i,I)]': """list(enumerate(vector(ZZ,[5,6])))""",
 }
 
@@ -212,8 +231,58 @@ def kinds(v):
 
 for kind, text in PLAIN.items():
     for e in text.replace("\n", " ").split("; "):
-        x = eval(e, {k: getattr(S, k) for k in S.__all__})
+        x = eval(e, {**{k: getattr(S, k) for k in S.__all__}, "K": QuadraticField(5, "a")})
         check("%s has the types %s, Sage has %s" % (e, kinds(x), kind), kinds(x) == kind)
+check("Python's pow(3, n, 7) is an Integer where Python asks n",
+      type(builtins.pow(3, ZZ(2), 7)) is (Integer if sys.version_info >= (3, 14) else int))
+check("pow with a modulus is an Integer if one of its arguments is", not OWN_POW or [
+    type(S.pow(*a)) for a in ((3, ZZ(2), 7), (3, 2, ZZ(7)), (3, -2, ZZ(7)), (3, 2, 7), (3, -2, 7), (3, ZZ(2)), (3, ZZ(2), 0))]
+      == [Integer] * 3 + [int] * 4)
+
+# ---------------------------------------------------------------- iterators: backwards as forwards, copied, pickled
+for R in (ZZ, S.QQ, S.GF(7), QuadraticField(5, "a"), S.RR, S.CC, S.SR, S.QQ["x"]):
+    v = vector(R, [2, 3, 0])
+    check("reversed over %s" % R, [(type(a), S.parent(a), a) for a in reversed(v)] == [(type(a), S.parent(a), a) for a in v][::-1] and S.parent(v[0]) is R)
+    for it in (iter(v), reversed(v), iter(R["t"]([2, 3, 4]))) if R is not S.QQ["x"] else ():
+        n, first = operator.length_hint(it), next(it)
+        copies = [copy_of(it), deepcopy(it)] + ([pickle.loads(pickle.dumps(it))] if R is not S.SR else [])
+        rest = list(it)
+        check("a copy of an iterator over %s goes on by itself" % R, n == 3 and len(rest) == 2 and all(list(c) == rest for c in copies))
+        check("at the end over %s too" % R, [operator.length_hint(it), list(copy_of(it)), list(deepcopy(it))] == [0, [], []])
+check("2 and 3 are units of QQ", [a.is_unit() for a in reversed(vector(S.QQ, [2, 3]))] == [True, True])
+v = vector(ZZ, [2, 3])
+r = reversed(v)
+v[1] = 9
+check("reversed reads an entry when it is asked for", next(r) == 9)
+data = pickle.dumps([iter(vector(ZZ, [2, 5000])), reversed(vector(S.QQ, [2, 5000]))])
+run = subprocess.run([sys.executable, "-c", "import pickle, sys; print([[(x, type(x).__name__) for x in i] for i in pickle.loads(sys.stdin.buffer.read())])"],
+                     input=data, stdout=subprocess.PIPE)
+check("pickled for another process", run.stdout.decode().strip() == "[[(2, 'Integer'), (5000, 'Integer')], [(5000, 'Rational'), (2, 'Rational')]]")
+
+# ---------------------------------------------------------------- NumPy: a rational is a number (values and dtypes from Sage 10.10)
+check("the array protocol without NumPy", S.QQ((1, 2)).__array_interface__["typestr"][1:] == "f8" and S.QQ(2).__array_interface__["typestr"][1:] == "i8"
+      and not hasattr(S.QQ(2**63), "__array_interface__") and not hasattr(S.QQ((10**400, 3)), "__array_interface__"))
+try:
+    import numpy as np
+except ImportError:
+    np = None
+if np is not None:
+    h, w, big = S.QQ((1, 2)), S.QQ(3), S.QQ(2**63)
+    for kind, arrays in {
+        "float64": [np.array(h), np.array([h]), np.array([h, 1]), np.array([1, h]), np.array([h, 1.5]), np.array([h, ZZ(1)]), np.array([h, w]), np.array([[h, 1], [2, 3]]),
+                    np.array([w, 1.5]), np.array([S.QQ((10**30, 7))]), np.array([1, 2])*h, h*np.array([1, 2]), np.array([1, 2])/w, np.array([1., 2.])**h, np.array([h]*2) - w],
+        "int64": [np.array(w), np.array([w]), np.array([w, 1]), np.array([w, ZZ(1)]), np.array([S.QQ(2**63 - 1)]), np.array([S.QQ(-2**63)]), np.array([1, 2])*w,
+                  np.array([gcd(4, 6)/Integer(2)]), np.array([ZZ(3)]), np.array([ZZ(3), 2])],
+        "object": [np.array(big), np.array([big]), np.array([big, 1]), np.array([h], dtype=object), np.array([h, None]), np.array([S.QQ(-2**63 - 1)]), np.array([ZZ(10**30)])],
+        "complex128": [np.array([h, 1j])], "bool": [np.array([1, 2]) < h, w == np.array([1, 3])], "uint64": [np.array([ZZ(2**63)])],
+    }.items():
+        check("NumPy has the dtype %s: %s" % (kind, [a.dtype.name for a in arrays]), all(a.dtype == kind for a in arrays))
+    check("exact past int64", np.array([big, 1]).tolist() == [2**63, 1] and type(np.array([big])[0]).__name__ == "Rational")
+    M, a = matrix(ZZ, [[1, 2], [3, 4]]), np.array([1., 2.])
+    check("NumPy's functions of a quotient", abs(np.exp(M.det()/Integer(3)) - 0.513417119032592) < 1e-15 and np.sin(a*(gcd(4, 6)/Integer(4))).round(8).tolist() == [0.47942554, 0.84147098]
+          and np.linalg.inv(np.array([[x/Integer(2) for x in r] for r in M])).round(12).tolist() == [[-4, 2], [3, -1]]
+          and np.histogram([d/Integer(2) for d in divisors(12)], 3)[0].tolist() == [4, 1, 1] and abs(np.mean([euler_phi(n)/Integer(n) for n in range(1, 6)]) - 0.6933333333333334) < 1e-15
+          and np.array([h, 3, 2.5]).tolist() == [0.5, 3, 2.5] and np.maximum(h, a).tolist() == [1, 2])
 
 # ---------------------------------------------------------------- no name is forgotten
 OBJECTS = """12; 3/4; 5/2; RR(2.5); RDF(2.5); RealField(100)(3); CC(2,1); QQbar(2); factor(360); factor(3/4); factor(x^2 - 1)
@@ -331,5 +400,5 @@ if hasattr(signal, "SIGALRM"):
             check("%s gives no int any more: take it out of INTS" % name, False)
 
 print("integers: %d classes, %d functions, %d names with an int: %s" % (
-    sum(map(len, _integers.METHODS.values())), len(_integers.FUNCTIONS.split()), len(INTS.split()), "%d wrong" % len(bad) if bad else "ok"))
+    sum(map(len, _integers.METHODS.values())), len(EXPORTED), len(INTS.split()), "%d wrong" % len(bad) if bad else "ok"))
 sys.exit(1 if bad else 0)

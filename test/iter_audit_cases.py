@@ -129,3 +129,12 @@ class HookOld:
 class RO(reversed):
     def __next__(self): return 'override'
 show("4 reverse hook's existing iterator", lambda: (next(RO(HookOld())), type(RO(HookOld())).__name__, type(RO((1, 2))).__name__))
+class LH(list):
+    def __reversed__(self): return iter(['hook'])
+class LHH(LH): pass
+class LS(list): pass
+class LN(list): __reversed__ = None
+class TH(tuple):
+    def __reversed__(self): return map(str, range(len(self)))
+show("4 reverse hook of a list or tuple subclass", lambda: (list(reversed(LH([1, 2]))), list(reversed(LHH())), list(reversed(LS([1, 2]))), [x for x in reversed(TH([7, 8]))]))
+show("4 reverse hook None", lambda: reversed(LN([1])))

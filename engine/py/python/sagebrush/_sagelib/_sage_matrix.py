@@ -867,6 +867,12 @@ class Vector(_FixedLength):
             return map(_qq_entry, list.__iter__(self))
         return list.__iter__(self)
 
+    def __reversed__(self):
+        # (the entries of the loop forward; the JavaScript runtime's list has no __reversed__ of its own)
+        if self._ring is _sa().QQ or not hasattr(list, "__reversed__"):
+            return map(self.__getitem__, range(len(self) - 1, -1, -1))
+        return list.__reversed__(self)
+
     def dict(self):
         """The nonzero entries, by position.
 
