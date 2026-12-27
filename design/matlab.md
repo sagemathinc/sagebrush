@@ -1028,8 +1028,8 @@ since it compares against the committed outputs.
   `double(2.5)` too: the page shows only an integer class. Integers keep
   all their digits. A precision that isn't a positive integer is refused.
 - **`interp1`** gives NaN for a NaN query point, also with a number for the
-  values outside the range, and a constant line's value at Inf. The
-  documentation settles neither.
+  values outside the range, a constant line's value at Inf, and -Inf between
+  the values -Inf and 3. The documentation settles none of these.
 - **`mat2str(zeros(1,0))`** is `zeros(1,0)` in MATLAB and `[]` in Octave.
 - **`contains`**, `split`, `replace` and string arrays are not in Octave 11.
 - **`dec2bin(-1.5)`** rounds down, to -2's `11111110`, as its page says.
@@ -1287,6 +1287,7 @@ The rest:
   bounds: _Wide in lib/_matlab_numeric.py (spline, pchip, makima, interp1,
   integers of up to 2200 bits times a power of 2) and the pairs (m, e) of
   lib/_matlab_matfun._wnorm (expm, rref). Statistics scale the deviations
-  from the mean, not the data. Ordinary data take the usual arithmetic, with
+  from the mean, not the data; zscore (lib/_matlab_rescale.py) scales the data
+  by powers of 2, the two parts of complex data each by its own. Ordinary data take the usual arithmetic, with
   the same digits as before. Equal values have deviations of exactly 0 in
   zscore (whose page asks for zeros) and corrcoef (NaN beside them).
