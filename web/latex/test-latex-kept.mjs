@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { startHost } from "../../host/src/main.ts";
-import { startServe } from "../test-port.mjs";
+import { descendants, devtoolsPort, devtoolsTargets, startServe } from "../test-port.mjs";
 import { browser } from "../agents/a14-cases.mjs";
 
 const { ok, done } = check("latex-kept"), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), J = JSON.stringify;
@@ -181,6 +181,22 @@ try {
       ok(await until(async () => /firstabcdefgh/.test(await read(p, f))), `${p.name}, the browser's small store full: the last of ${T} is back all the same, from its database`, { file: await read(p, f), text: await P.ev(text(p)), bar: await P.ev(bar(p)) });
       await P.send("Page.close");
     });
+    await step(p.name, async () => {
+      const f = await fresh(p), was = tex("The first.");
+      let P = await B.tab();
+      await open(P, p, f); await stop(P, p, "refuses");
+      await P.send("Page.bringToFront"); await caret(P, p, "first"); await keys(P, "back");
+      P = await close(P);
+      // (put back, and taken out again before it's written)
+      await open(P, p, f, "firstback"); await stop(P, p, "refuses");
+      await caret(P, p, "firstback"); await P.ev(`(() => { const t = ${src(p)}, i = t.value.indexOf("back"); t.setSelectionRange(i, i + 4); ${p.win}.document.execCommand("delete"); return true; })()`);
+      const beside = f.replace(".tex", " (unsaved).tex"), there = await until(async () => /firstback/.test(await Promise.resolve().then(() => read(p, beside)).catch(() => "")));
+      P = await close(P);
+      if ((await read(p, f)) !== was) await write(p, f, was);
+      await open(P, p, f); await sleep(2000);
+      ok(there && !/firstback/.test(await P.ev(text(p))) && (await read(p, f)) === was, `${p.name}: put back, and taken out again by the person: it doesn't come back by itself, and is kept beside the file`, { there, text: await P.ev(text(p)), file: await read(p, f) });
+      await P.send("Page.close");
+    });
   }
   if (!only || only.includes("rules")) {
     const p = PLACES.browser, q = PLACES.page;
@@ -259,6 +275,34 @@ try {
     }
     ok(!bad.length, `${N} texts typed, each page ended at a random moment (a link, a reload, closed, crashed): back but for the last half second at most, and in the file, with nothing asked (${lost} lacked anything, ${most} keys at most)`, bad.slice(0, 3));
   }
+  // ---- the whole browser ended (its small store loses its last seconds then), and started again with its profile
+  if (!only || only.includes("kills")) await step("the browser ended", async () => {
+    const dir = join(home, "profile");
+    const start = async () => {
+      rmSync(join(dir, "DevToolsActivePort"), { force: true });
+      const c = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+      const port = await devtoolsPort(dir, undefined, { child: c }), t = (await devtoolsTargets(port)).find((x) => x.type === "page"), s = new WebSocket(t.webSocketDebuggerUrl), wait = new Map();
+      await new Promise((r) => (s.onopen = r));
+      s.onmessage = (e) => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); };
+      let i = 0;
+      const P = { send: (method, params = {}) => new Promise((r) => { wait.set(++i, r); s.send(JSON.stringify({ id: i, method, params })); }) };
+      P.ev = async (expression) => (await P.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }))?.result?.value;
+      P.until = async (e, ms = 30_000) => { if (!(await until(() => P.ev(`(() => { try { return !!(${e}); } catch { return false; } })()`), ms))) throw new Error("timeout: " + e.slice(0, 200)); };
+      return { P, end: async () => { for (const x of [c.pid, ...descendants(c.pid)]) try { process.kill(x, "SIGKILL"); } catch {} await sleep(800); } };
+    };
+    const one = await start(), p = PLACES.page;
+    await go(one.P, "/agents/?ui=next&home", `!!window.__pageFiles?.w`);
+    const fid = await one.P.ev(`${W}.putFile("/k.tex", new TextEncoder().encode(${J(tex("The first."))})).then(() => ${W}.stat("/k.tex")).then((e) => e.fid)`), at = `/?latex=1&tex=${fid}`, ready = `/first/.test(${text(p)}) && !${src(p)}.readOnly && document.querySelector(".tex-page[data-view]")`;
+    await sleep(8000); // (the file itself is on the disk by then)
+    await go(one.P, at, ready); await one.P.ev(`(document.querySelector('.tex-view [data-view="both"]').click(), 1)`); await caret(one.P, p, "first"); await keys(one.P, "ended"); await sleep(300);
+    await one.end();
+    const two = await start();
+    try {
+      await go(two.P, at, ready);
+      const back = await until(() => two.P.ev(`/firstended/.test(${text(p)})`)), asks = await two.P.ev(bar(p));
+      ok(back && !asks, "the whole browser ended a third of a second after the last key: the text is back once it's started again", { text: await two.P.ev(text(p)), asks });
+    } finally { await two.end(); }
+  });
   // ---- a sign-out
   if (!only || only.includes("rules")) await step("a sign-out", async () => {
     const f = await fresh(PLACES.host);

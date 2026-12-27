@@ -7,6 +7,7 @@
 // the bar, settling, failures, two writers, recovery, closing.
 //   bun web/latex/test-latex-autosave.mjs
 import { AutoSaver, DEBOUNCE_MS } from "./autosave.ts";
+import { browserDrafts, LS_PREFIX } from "./drafts.ts";
 import { leaver } from "./leave.ts";
 
 const results = [];
@@ -603,14 +604,14 @@ for (const how of ["refused", "keep-mine", "use-theirs"]) {
   const st = e.saver.state.k, left = a.draft()?.text, safe = await e.saver.dispose(), n = await reopen(f, d, t);
   check("recovered-replaced-stays-" + how, f.text === (how === "use-theirs" ? "theirs" : "Only B") && left === "A" && st === "left" && !e.saver.failed && safe && n.recovered === 1 && n.text === "A" && n.stale === 1, { f: f.text, left, st, safe, n });
 }
-// (...undone: it doesn't come back)
+// (...undone: it doesn't come back, and is kept as a version)
 {
   const f = fakeFile("old"), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t);
   a.type("A"); t.q = [];
   const e = editor(f, d, t); d.putFail = new Error("full"); f.failNext = new Error("offline");
   await e.saver.recover(f.text); await settle();
   e.type("old"); await settle();
-  check("recovered-undone-is-over", !a.draft() && e.saver.state.k === "saved" && (await reopen(f, d, t)).text === "old", { a: a.draft(), st: e.saver.state });
+  check("recovered-undone-is-over", !a.draft() && f.versions.includes("A") && e.saver.state.k === "saved" && (await reopen(f, d, t)).text === "old", { a: a.draft(), st: e.saver.state });
 }
 // (typed and undone while a write is under way, with no room for the undo's draft: the write refused, or done)
 for (const refused of [true, false]) {
@@ -682,6 +683,61 @@ for (const refused of [true, false]) {
     finish?.(); f.hold = null; await soon();
   }
   check("drafts-in-many-orders", !bad && saved > 200 && left > 20, bad ?? { saved, left });
+}
+
+const full = () => new Error("quota");
+// ---- an earlier draft found on opening and turned down (the file's text restored) is never put in the editor by itself
+// again, whatever is cleaned up after it: drafts.ts itself, on a storage of `cap` characters (no database here)
+const storage = (cap) => {
+  const m = new Map(), size = () => [...m].reduce((n, [k, v]) => n + k.length + v.length, 0);
+  return { cap, get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, removeItem: (k) => { m.delete(k); }, used: size,
+    setItem(k, v) { if (size() - (m.has(k) ? k.length + m.get(k).length : 0) + k.length + v.length > this.cap) throw full(); m.set(k, v); } };
+};
+const noDb = { open() { const q = {}; queueMicrotask(() => { q.error = new Error("no database"); q.onerror?.(); }); return q; } };
+const ORIG = "o".repeat(7816), EARLY = "e".repeat(4000);
+for (const versions of [true, false]) for (const steps of ["short", "restored", "restored-gone", "typed-over", "room"]) for (const later of ["free", "full"]) {
+  const name = `turned-down-${steps}-${versions ? "versions" : "no-versions"}-${later}`;
+  const f = fakeFile(ORIG), ls = storage(Infinity), d = browserDrafts(ls, noDb), t = fakeTimers();
+  const old = editor(f, d, t); old.writerId; old.type(EARLY); t.q = []; old.saver.disposed = true;
+  const cap = ls.used() + 300; if (steps !== "room") ls.cap = cap;
+  if (!versions) f.keepFail = new Error("no room for a version");
+  const e = editor(f, d, t); await e.saver.recover(f.text);
+  const took = e.text === EARLY; e.type(ORIG);
+  if (steps !== "restored-gone") { await settle(); if (steps !== "restored") { e.type("Short"); if (steps !== "typed-over") e.type(ORIG); } t.fire(); await settle(); }
+  const left = steps === "restored-gone" ? true : await e.saver.dispose(), now = steps === "typed-over" ? "Short" : ORIG;
+  await settle(); if (later === "free") ls.cap = Infinity;
+  // (opened twice, a second apart, the bar unanswered)
+  const seen = [];
+  for (let i = 0; i < 2; i++) { const n = editor(f, d, t), rec = await n.saver.recover(f.text); t.fire(); await settle(); seen.push({ rec: rec.recovered, asked: n.stale, same: f.text === now }); t.q = []; n.saver.disposed = true; }
+  const found = f.versions.includes(EARLY) || [...Array(ls.length).keys()].some((i) => JSON.parse(ls.getItem(ls.key(i))).text === EARLY);
+  check(name, took && left && f.text === now && found && seen.every((x) => x.same && x.asked === x.rec) && (!versions || f.versions.includes(EARLY)), { took, left, found, seen, len: f.text.length });
+}
+// (neither the mark nor a version possible: not Saved, so leaving asks; and said again until one is)
+{
+  const f = fakeFile(ORIG), d = fakeDrafts(), t = fakeTimers(), old = editor(f, d, t);
+  old.type(EARLY); t.q = []; d.putFail = full(); f.keepFail = new Error("no room for a version");
+  const e = editor(f, d, t); await e.saver.recover(f.text); e.type(ORIG);
+  const left = await e.saver.settle(), st = e.saver.state, there = old.draft()?.text === EARLY;
+  f.keepFail = null; const then = await e.saver.settle(); await settle();
+  check("turned-down-unrecorded-asks", !left && st.k === "failed" && there && then && e.saver.state.k === "saved" && !old.draft() && f.versions.includes(EARLY), { left, st, there, then, now: e.saver.state });
+}
+// (its own editor still open, and typed in since: that newer draft is neither marked nor removed)
+{
+  const f = fakeFile(ORIG), ls = storage(Infinity), d = browserDrafts(ls, noDb), t = fakeTimers(), a = editor(f, d, t);
+  a.type(EARLY); t.q = []; const cap = ls.used() + 300; ls.cap = cap; f.keepFail = full();
+  const e = editor(f, d, t); await e.saver.recover(f.text); a.type("newer"); t.q = []; e.type(ORIG); await settle();
+  const rows = await d.all("F"), k = LS_PREFIX + "F:" + a.writerId;
+  check("turned-down-newer-stays", rows.length === 1 && rows[0].text === "newer" && !rows[0].down && ls.getItem(k) !== null, rows.map((x) => [x.text.slice(0, 9), x.down]));
+}
+// (offered with the bar's question, then answered: Keep mine writes it, Use theirs keeps the file's; either way it is over)
+for (const keep of [true, false]) {
+  const f = fakeFile(ORIG), ls = storage(Infinity), d = browserDrafts(ls, noDb), t = fakeTimers(), old = editor(f, d, t);
+  old.type(EARLY); t.q = []; f.keepFail = full(); ls.cap = ls.used() + 300;
+  const e = editor(f, d, t); await e.saver.recover(f.text); e.type(ORIG); await settle(); ls.cap = Infinity; f.keepFail = null;
+  const n = editor(f, d, t), p = n.page; await n.saver.recover(f.text); const asked = n.stale, g = n.saver.gen;
+  if (keep) f.outside(EARLY); else n.text = ORIG;
+  p.savedText = f.text; p.docRev = f.rev; p.conflict = false; n.saver.settled(g); await settle();
+  check("turned-down-answered-" + (keep ? "keep" : "theirs"), asked === 1 && f.text === (keep ? EARLY : ORIG) && (await d.all("F")).length === 0 && n.saver.state.k === "saved" && (keep || f.versions.includes(EARLY)), { asked, rows: (await d.all("F")).length, st: n.saver.state });
 }
 
 const failed = results.filter(([, ok]) => !ok);

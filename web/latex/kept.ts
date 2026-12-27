@@ -35,7 +35,7 @@ type File = {
   /** where file `fid` of this browser is now */
   where?(fid: string): Promise<string | null>;
 };
-type Row = { file: string; id: string; at: number; place: string; of?: string; seen?: any; text: string; base: string | null; sent?: Sent | null; old?: 0 | 1 | 2 | true };
+type Row = { file: string; id: string; at: number; place: string; of?: string; seen?: any; text: string; base: string | null; sent?: Sent | null; old?: 0 | 1 | 2 | true; /** put back, and undone by the person: only asked about */ down?: 1 };
 
 const DAYS = 30, LEFT = "left", SMALL = 64 * 1024;
 const lf = (t: string) => t.replace(/\r\n/g, "\n"), textOf = (b: Uint8Array) => lf(new TextDecoder("utf-8", { ignoreBOM: true }).decode(b));
@@ -150,6 +150,15 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
     stored.catch(() => {});
     return true;
   };
+  /** A text put back and undone: a row of its own from then on, which no later text of the file replaces. */
+  let turned: Row | null = null;
+  const turnDown = async (text: string) => {
+    const its = whose(k);
+    if (!its || !paired(file.place)) throw new Error(fileUnkept(k) || "nothing is kept of it here");
+    const row: Row = { file: rowFile, id: "down-" + (await sha256Hex(new TextEncoder().encode(text))).slice(0, 24), at: Date.now(), place: file.place, ...its, text, base: null, down: 1 };
+    turned = row;
+    await tx<void>(its.of || !mine ? TEX_KEPT_DB : OWN_DB, "readwrite", (st) => { st.put(row); });
+  };
   /** Nothing of this page's draft is kept any more: it's in the file, or let go. */
   const forget = async () => {
     const d = draftHere(k);
@@ -167,36 +176,41 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
     let v = mayBeLeft(k) ? await takeLeft(k, "text") : null;
     const its = v && draftHere(k);
     const all = (await Promise.all([TEX_KEPT_DB, OWN_DB].map(async (db) => (await rowsOf(db, rowFile)).map((row) => ({ db, row }))))).flat().sort((a, b) => b.row.at - a.row.at);
+    let down: Row | null = null;
     for (const { db, row } of all) {
       if (!(row.at > Date.now() - DAYS * 86_400_000) || settledSince(k, row.id, row.at)) { void dropRow(db, rowFile, row.id, row.at); continue; }
       if (!theirs(row.place, row)) continue;
+      if (row.down) { down ??= row; continue; }
       if (its ? row.id === its.id && row.at > its.at : !v && await claimDraft(k, row.id, row.at)) v = { text: row.text, base: row.old ? null : row.base, sent: row.old ? null : row.sent, old: row.old, ...(file.fid ? { fid: file.fid } : {}) };
     }
+    // (asked about when there's nothing else of it)
+    if (!v && down) { turned = down; return { text: (down as Row).text, base: null, old: 1 }; }
     return v;
   };
+  const drop = async (r: Row) => { turned = null; await Promise.all([TEX_KEPT_DB, OWN_DB].map((db) => dropRow(db, rowFile, r.id, r.at))); };
   addEventListener("compositionstart", () => { composing = true; }, true);
   addEventListener("compositionend", () => { composing = false; }, true);
   setTimeout(sweep, 3000);
 
   return { ws: wrapped, drafts: {
     get said() { return said; },
-    put,
+    put: (d) => (d.down && d.writerId === LEFT ? turnDown(d.text) : d.down ? before.put(d) : put(d)),
     async all() {
       const old = await before.all(fid);
       const v = kept(file.place) ? await left() : null;
       if (!v || !now) return old;
-      if (v.text === now.text) { await forget(); return old; }
+      if (v.text === now.text) { if (turned) await drop(turned); await forget(); return old; }
       // (written as an edit only over the version it was typed on, or over the page's own last write, which landed as it went)
       const same = !v.old && ((v.fid ?? undefined) === file.fid && v.base === now.sha || (!!v.sent && v.sent.text === now.text && v.sent.on !== now.sha));
       asked = same ? null : { rev: now.rev, base: v.old ? null : v.base };
       typed = v.text;
-      since = v.old ? (v.old === 2 ? "\0" : v.text) : null;
-      said = !v.old ? "" : v.old === 2 ? "You typed on from an earlier text of yours, and it isn't saved here: what you had typed after that one couldn't be kept." : "This is an earlier text of yours, not saved here: what you typed after it couldn't be kept.";
-      return [...old, { fid, writerId: LEFT, gen: 1, path: file.path, baseRev: same ? now.rev : -1, text: v.text, t: Date.now() }];
+      since = v.old && !turned ? (v.old === 2 ? "\0" : v.text) : null;
+      said = turned ? "You typed this here before and took it back, so it isn't in the file." : !v.old ? "" : v.old === 2 ? "You typed on from an earlier text of yours, and it isn't saved here: what you had typed after that one couldn't be kept." : "This is an earlier text of yours, not saved here: what you typed after it couldn't be kept.";
+      return [...old, { fid, writerId: LEFT, gen: 1, path: file.path, baseRev: same ? now.rev : -1, text: v.text, t: Date.now(), ...(turned ? { down: 1 as const } : {}) }];
     },
     async drop(f, writer, upTo) {
       // (what was put back is this page's own draft from then on: it goes with that, or, put in no editor, now)
-      if (writer === LEFT) { if (!last) await forget(); return; }
+      if (writer === LEFT) { if (turned) await drop(turned); if (!last) await forget(); return; }
       if (last && last.writerId === writer && last.gen <= upTo) await forget();
       await before.drop(f, writer, upTo);
     },
