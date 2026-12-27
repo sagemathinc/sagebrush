@@ -95,6 +95,8 @@ export class AutoSaver {
   get pending(): boolean { return !!this.under() || this.ui.dirty(); }
   /** What is being written now, by the saver or by the bar's choice */
   private under() { return this.writing ?? this.ui.acting(); }
+  /** A draft found on opening is asked about, and not answered yet */
+  get asked(): boolean { return !!this.adopted?.down; }
   get failed(): boolean { return this.state.k === "failed"; }
   private fail(why: string) { this.show({ k: "failed", why }); }
   /** A writer's drafts of this file up to gen `upTo` removed (its own) */

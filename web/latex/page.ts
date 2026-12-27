@@ -1258,9 +1258,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       // (a Save or Keep mine done while it read: what it read may be older than that; read again)
       if (docRev !== d0) { keepActor(by); again = true; return; }
       const rev = r.entry.rev ?? 0;
-      if (rev === conflict?.rev) return;
-      // (as it was when this text was read or saved: after a refused write now known, and what the bar asked about is gone)
-      if (rev === docRev) { if (conflict || saver?.unread) { conflict = null; bar.hidden = true; saver?.settled(0); } return; }
+      if (rev === (conflict ? conflict.rev : saver?.unread ? -1 : docRev)) return;
       if (r.entry.remote) { onItsWay(by); return; }
       waits = 0;
       const j = judge(r);
@@ -1274,6 +1272,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         if (!same) say(by === "elsewhere" ? "Updated elsewhere" : "Updated by " + by);
         return;
       }
+      // (it is as it was when this text was read or saved: nothing to ask, what is typed here goes over it as after any edit.
+      //  Not a draft found on opening that is asked about: that stays so till it's answered)
+      if (j.ok && j.o.kind === "text" && j.o.text === savedText && !saver?.asked) { docRev = rev; eol = j.o.eol; conflict = null; bar.hidden = true; saver?.settled(0); return; }
       showBar({ fid: r.entry.fid!, rev, theirs: j.o.kind === "text", by });
     } finally { checking = false; if (again && live()) void check(); }
   };
