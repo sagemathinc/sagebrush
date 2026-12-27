@@ -244,7 +244,12 @@ ok(await until(() => finishedTurns(C.get(k.id)).length === 1));
 const th = C.get(k.id).meta.thread;
 ok(typeof th === "string" && th.length > 0, "Codex's thread for it: kept in its meta");
 C.stopAll();
-C = make();
+{
+  const { after } = ConversationLog.prototype, read = [];
+  ConversationLog.prototype.after = function (...x) { read.push(this.meta.id); return after.apply(this, x); };
+  try { C = make(); } finally { ConversationLog.prototype.after = after; }
+  ok(read.length > 1 && read.length === new Set(read).size, "as the host starts, each conversation's log is read once", read);
+}
 ok(row(k.id).activeSince === finishedTurns(C.get(k.id))[0].t && row(k.id).lastReply === "codex reply to: hi codex", "after a restart the list still has the end time and only the first line of the reply", row(k.id).lastReply);
 C.send(k.id, { id: "k2", text: "again" });
 ok(await until(() => finishedTurns(C.get(k.id)).length === 2) && C.get(k.id).meta.thread === th, "after a restart, the same thread (resumed)");
