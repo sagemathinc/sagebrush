@@ -128,6 +128,21 @@ try {
     ok(await until(async () => !(await rows()).length, 6000), "…and nothing is left to put back", await rows());
   }
 
+  // ---- the note deleted here on purpose, and the page crashed at once, before the file may have that
+  if (/deleted/.test(ONLY) || !ONLY) {
+    const n = "deleted.board.json";
+    writeFileSync(file(n), board());
+    await typeIn(P, n, "b", " MINE");
+    const was = (await rows()).length;
+    await inBoard(P, `document.querySelector(".ip-bar .ip-delete").click(), 1`);
+    await sleep(60);
+    const kept = (await rows()).filter((r) => /a whiteboard's note/.test(r[0])).length;
+    await crash(P); P = await tab(); await page(P); await show(P, n); await sleep(3000);
+    const open = await inBoard(P, OPEN); await leave(P); await sleep(1500);
+    ok(was === 1 && kept === 0 && open === null && !/MINE/.test(J(read(n))), "a note deleted as it's written, and the page crashed at once: what was typed in it isn't put back", [was, kept, open, read(n).nodes]);
+    await P.ev(`(Object.keys(localStorage).filter((k) => k.startsWith(${J(KEPT)})).forEach((k) => localStorage.removeItem(k)), 1)`);
+  }
+
   // ---- the whiteboard renamed meanwhile, in another tab
   if (/renamed/.test(ONLY) || !ONLY) {
     const n = "before.board.json", to = "after.board.json";

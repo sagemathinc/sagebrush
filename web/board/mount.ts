@@ -69,7 +69,7 @@ import { track, active } from "./focus";
 import { shortcutMode, EDIT_TITLE, EDITING_TITLE } from "../doc-mode";
 import { versionLine } from "../workspace/author";
 import { keepView, viewToRestore, type View, type ViewKey } from "../workspace/view-state";
-import { hasTyped, pageOfTyped, putBack, readTyped, type TypedNote } from "./note-kept";
+import { givenUp, hasTyped, pageOfTyped, putBack, readTyped, type TypedNote } from "./note-kept";
 import css from "./board.css" with { type: "text" };
 
 // (a board's text: \(...\) is math in it, as in CoCalc's)
@@ -528,6 +528,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     for (const k of l) { given.delete(k); typing.delete(k); }
     tellTyped();
   }
+  /** The person's change is about to be kept: what they took out of the board by it (the note deleted, cut or undone) goes
+   * first, so that no crash in between brings it back. */
+  function dropGivenUp() {
+    for (const k of [...given]) { const t = typing.get(k)?.(); if (t && givenUp(doc!, t, editor.takingBack)) { given.delete(k); typing.delete(k); } }
+    tellTyped();
+  }
   /** What a page gone before left, `text`: the note open again with it, as it was, or, where it can't be (it's gone, or on
    * another page), put into the board as an edit. Where the board can't be edited now, once it can. It's kept as it was all
    * the while, typed when it was: only what is typed from here on is newer than another tab's. */
@@ -552,7 +558,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   function newOutputs(fresh: boolean) {
     // (first: what is being written was the document's before, CORR-A48-4)
     editor.drop();
-    if (fresh && typing.size) { typing.clear(); given.clear(); typedOn(); }
+    if (fresh && typing.size) { typing.clear(); given.clear(); tellTyped(); }
     const old = outputsId, was = docId;
     docId = host.store?.documentId?.(fresh) ?? null;
     outputsId = host.outputs ? docId : null;
@@ -1646,6 +1652,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     }
     // (the document as shown: its pictures' bytes are kept apart, by the
     // host's images; not kept, said, HARD-7F9-1)
+    if (given.size) dropGivenUp();
     try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); }
     if (!unkept) void typedSaved();
     if (!unkept && (prev?.title ?? "") !== (doc!.title ?? "")) host.titleEdited?.(doc!.title ?? "");
@@ -1654,7 +1661,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   editor.isActive = mine;
   editor.which = () => loadGen;
   editor.pageNow = () => { const id = doc?.pages?.[pageIx]?.id; return { at: pageIx, ...(id === undefined ? {} : { id }) }; };
-  editor.keepTyped = (key, now) => { if (now) typing.set(key, now); else typing.delete(key); typedOn(); };
+  editor.keepTyped = (key, now) => { if (now) { typing.set(key, now); typedOn(); } else if (typing.delete(key)) queueMicrotask(tellTyped); }; // (at once: a note deleted as it's written has nothing to keep; one left has given its text again by then)
   editor.typedGiven = (key) => { given.add(key); void typedSaved(); };
   on(window, "pagehide", tellTyped);
   opened?.then(() => { if (!destroyed && doc) host.typed?.left(typedLeft, (why) => say(`**${why}**`)); });
@@ -2959,7 +2966,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     closeTimeTravel(false);
     if (!inEdit()) return;
     // (an edit like any other: undoable, and a version itself; the toolbar's tools are a setting, left as they are)
-    await editor.commit((d) => { const tools = d.tools; for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(v))); if (tools) d.tools = tools; else delete d.tools; });
+    editor.takingBack = true;
+    try {
+      await editor.commit((d) => { const tools = d.tools; for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(v))); if (tools) d.tools = tools; else delete d.tools; });
+    } finally { editor.takingBack = false; }
   };
   on(window, "keydown", (e: KeyboardEvent) => { if (e.key === "Escape" && !$("tt").hidden && mine()) { e.preventDefault(); e.stopImmediatePropagation(); closeTimeTravel(); } }, true);
 

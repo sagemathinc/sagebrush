@@ -79,6 +79,11 @@ export function hasTyped(d: BoardDoc, t: TypedNote): boolean {
   putBack(c, t);
   return same(c, d);
 }
+/** Whether what was typed, in the board since, is wanted there no more: the person deleted its item, or took it back
+ * (`undone`). To put it back would be against that. */
+export function givenUp(d: BoardDoc, t: TypedNote, undone: boolean): boolean {
+  return !(d.pages?.length ? d.pages : [d]).some((p) => find(p, t.id)) || (undone && !hasTyped(d, t));
+}
 /** A text kept, read: only what is such a note. */
 export function readTyped(text: string): TypedNote[] {
   let l: unknown;

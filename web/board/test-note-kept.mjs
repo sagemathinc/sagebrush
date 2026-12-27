@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "../agents/a14-cases.mjs";
-import { fieldsOf, hasTyped, pageOfTyped, putBack, readTyped, typedNote } from "./note-kept.ts";
+import { givenUp, fieldsOf, hasTyped, pageOfTyped, putBack, readTyped, typedNote } from "./note-kept.ts";
 
 const { ok, done } = check("note-kept", { limitMs: 900_000 }), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), J = JSON.stringify, ONLY = process.env.ONLY ?? "";
 const part = async (name, f) => { if (name.includes(ONLY)) try { await f(); } catch (e) { ok(false, `${name}: ${String(e?.message ?? e).slice(-300)}`); } };
@@ -37,6 +37,8 @@ await part("rule", () => {
   ok(g.title === "G2" && g.children.length === 0, "a group deleted elsewhere: itself, not what was in it", g);
   const p = { ...t, page: { at: 0, id: "p1" } };
   ok(pageOfTyped({ pages: [{ id: "p0", nodes: [] }, { id: "p1", nodes: [node] }] }, p) === 1 && back({ pages: [{ id: "p0", nodes: [] }] }, p).pages[0].nodes[0].text.endsWith("MINE"), "its page moved: found; its page gone: on another");
+  const d0 = { nodes: [node] }, d1 = back(d0, t);
+  ok(givenUp({ nodes: [] }, t, false) && givenUp({ pages: [{ id: "p0", nodes: [] }] }, p, false) && givenUp(d0, t, true) && !givenUp(d0, t, false) && !givenUp(d1, t, true) && !givenUp({ nodes: [{ ...node, text: d1.nodes[0].text + "!" }] }, t, false), "given up: its note or page deleted, or its words undone; not the note written on in, nor something else undone");
   const code = { id: "c", code: "" };
   ok(back({ nodes: [code] }, typedNote("c", { at: 0 }, code, fieldsOf(code), { code: "1+1" })).nodes[0].code === "1+1", "code, in an empty code item");
   ok(readTyped(J([t])).length === 1 && [`{`, `{}`, `[1]`, J([{ ...t, id: "b" }]), J([{ ...t, now: { text: 5, onload: "x" } }]), J([{ ...t, page: { at: -1 } }])].every((x) => !readTyped(x).length), "what is no such text is nothing");
@@ -65,7 +67,7 @@ const seen = (P, e, ms = 8000) => P.until(e, ms).then(() => true, () => false);
 const OPEN = `(() => { const e = document.querySelector(".board-editing"); return e && [...e.querySelectorAll("textarea, .me-c, .be-block, [contenteditable]")].filter((x) => !x.parentElement.closest(".me-c")).map((x) => x.value ?? x.innerText).join("|"); })()`;
 const find = (d, id) => { let f; const walk = (l) => { for (const n of l ?? []) { if (n.id === id) f = n; walk(n.children); } }; for (const p of d.pages ?? [d]) walk(p.nodes); return f; };
 const node = async (P, id) => find((await P.ev(`${S}.doc`)), id);
-const key = async (P, key, mods = 0) => { const code = key.length === 1 ? "Key" + key.toUpperCase() : key, vk = key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Escape: 27, End: 35 }[key]; for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers: mods }); };
+const key = async (P, key, mods = 0) => { const code = key.length === 1 ? "Key" + key.toUpperCase() : key, vk = key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Escape: 27, End: 35, Delete: 46 }[key]; for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers: mods }); };
 const type = (P, text) => P.send("Input.insertText", { text });
 const saved = (P) => P.ev(`(async () => { const f = window.sagebrush.wsFlush; if (!f) return; for (let q; (q = f()), await q, f() !== q; ); })()`);
 
@@ -255,6 +257,52 @@ await part("order", async () => {
   await type(T, " THREE"); await sleep(600);
   ok((await at("THREE")) > one, "typed on in: newer", [one, await at("THREE")]);
   await key(T, "Escape"); await sleep(600); await saved(T); await close(T);
+});
+
+await part("given up", async () => {
+  // (a note deleted in it, or its words undone, cut or deleted right after it's left, while the board's save still waits:
+  //  the page crashing at once brings none of it back. The save waits for the files' lock, as with another tab writing)
+  const undo = (P) => P.ev(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })), 1`), crash = async (P) => { void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {}); };
+  const hold = async () => { await A.ev(`(window.letGo = null, void navigator.locks.request("sagebrush-workspace", () => new Promise((r) => (window.letGo = r))), 1)`); await A.until(`!!window.letGo`); return () => A.ev(`(window.letGo(), 1)`); };
+  const gone = (P, id) => P.until(`!JSON.stringify(${S}.doc.nodes).includes('"id":${J(id)}')`, 5000);
+  const WAYS = {
+    "deleted in the note": async (P) => { await P.ev(`document.querySelector(".ip-bar .ip-delete").click(), 1`); await gone(P, "b"); },
+    "left, and undone": async (P) => { await key(P, "Escape"); await P.until(`/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); await undo(P); await P.until(`!/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); },
+    "undone while it's written": async (P) => { await undo(P); await P.until(`!document.querySelector(".board-editing") && !/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); },
+    "left, selected and deleted": async (P) => { await key(P, "Escape"); await P.until(`/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); await key(P, "Delete"); await gone(P, "b"); },
+    "left, selected and cut": async (P) => { await key(P, "Escape"); await P.until(`/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); await P.ev(`(document.dispatchEvent(new ClipboardEvent("cut", { bubbles: true, cancelable: true, clipboardData: new DataTransfer() })), 1)`); await gone(P, "b"); },
+    "left, and an earlier version put back": async (P) => {
+      await key(P, "Escape"); await P.until(`/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000);
+      await P.ev(`document.querySelector('[data-sbb="timetravel"]').onclick(), 1`); await P.until(`!document.querySelector('[data-sbb="tt"]').hidden && Number(document.querySelector('[data-sbb="ttslider"]').max) > 0`, 8000);
+      await P.ev(`(() => { const s = document.querySelector('[data-sbb="ttslider"]'); s.value = "0"; s.dispatchEvent(new Event("input", { bubbles: true })); return 1; })()`);
+      await P.until(`!document.querySelector('[data-sbb="ttrevert"]').disabled`, 5000); await sleep(200);
+      await P.ev(`document.querySelector('[data-sbb="ttrevert"]').click(), 1`); await P.until(`!/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000);
+    },
+    "a new board instead": async (P) => { await P.ev(`window.sagebrush.board.load({ format: "sagebrush-board", version: 1, title: "Other", nodes: [{ id: "z", text: "another board", x: 0, y: 0 }], edges: [] }).then(() => 1)`); await gone(P, "b"); },
+  };
+  for (const [how, f] of Object.entries(WAYS)) for (const held of [false, true]) {
+    await forget();
+    const b = await make(), P = await typeIn(b, "b", " MINE");
+    await seen(A, `Object.keys(localStorage).some((k) => k.startsWith(${J(KEPT)}) && localStorage[k].includes("MINE"))`);
+    const letGo = held ? await hold() : null;
+    await f(P);
+    const kept = (await rows()).length;
+    if (!held) await saved(P);
+    await crash(P); if (letGo) await letGo();
+    const Q = await B.tab(); await open(Q, b, false); await sleep(2500); await saved(Q);
+    const at = JSON.stringify([await Q.ev(OPEN), await b.file()]);
+    ok(kept === 0 && !/MINE/.test(at) && (held || !/deleted|cut/.test(how) || !find(await b.file(), "b")), `${how}, and the page crashed ${held ? "before that was saved" : "at once"}: none of it is back`, [kept, at.slice(0, 500)]);
+    await close(Q);
+  }
+  // (left, and nothing else: kept till the board is saved, so the crash then loses nothing)
+  await forget();
+  const b = await make(), P = await typeIn(b, "b", " MINE"); await sleep(500);
+  const letGo = await hold(); await key(P, "Escape"); await P.until(`/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); await sleep(600);
+  const kept = (await rows()).length; await crash(P); await letGo();
+  const Q = await B.tab(); await open(Q, b, false);
+  // (in the note open again, or in the board, which keeps an edit whose save waits)
+  ok(kept === 1 && await seen(Q, `/MINE/.test((${OPEN} ?? "") + JSON.stringify(${S}.doc.nodes))`), "only left, and the page crashed before the board was saved: there again", [kept, await Q.ev(OPEN), await Q.ev(`${S}.doc.nodes`)]);
+  await close(Q);
 });
 
 await part("beside", async () => {

@@ -357,6 +357,8 @@ export class Editor {
     if (this.leaving || !this.on) return;
     await this.back(this.redos, this.undos);
   }
+  /** Whether the change being kept takes one back: what was typed and isn't in the board any more isn't wanted there. */
+  takingBack = false;
   /** The last step of `steps` taken, the board as it is now a step of `other`. */
   private async back(steps: Step[], other: Step[]) {
     const cur = this.doc();
@@ -369,7 +371,8 @@ export class Editor {
       if (canon(next) === canon(cur)) continue;
       other.push({ doc: JSON.stringify(cur), at: this.outsideNow });
       this.selectEdge(null);
-      await this.change(next);
+      this.takingBack = true;
+      try { await this.change(next); } finally { this.takingBack = false; }
       this.gone();
       return;
     }
