@@ -2006,6 +2006,20 @@ class Histogram(Bar):
                   "BinWidth": 0.0, "Normalization": _m.Char("count"), "FaceAlpha": 0.6})
         return d
 
+    def set_prop(self, k, value):
+        if k not in ("Normalization", "BinEdges", "Data") or not _m._numel(self.props["Values"]):
+            self.props[k] = value
+            return
+        new = {**self.props, k: value}
+        edges = _vec(new["BinEdges"])
+        norm = _hist_norm(new["Normalization"])
+        if k == "BinEdges" and (len(edges) < 2 or any(not b > a for a, b in zip(edges, edges[1:]))):
+            raise _m._err("histogram: the bin edges must be a vector of at least two increasing values.")
+        self.props["Values"] = _colvec(_hist_values(_counts([v for v in _vec(new["Data"]) if v == v], edges), edges, norm, _m._numel(new["Data"])))
+        self.props[k] = _colvec(edges) if k == "BinEdges" else _m.Char(norm) if k == "Normalization" else value
+        if k == "BinEdges":
+            self.props.update(NumBins=float(len(edges) - 1), BinWidth=float(edges[1] - edges[0]))
+
     def extent(self, axis):
         e = _vec(self.props["BinEdges"])
         v = _vec(self.props["Values"])
@@ -3326,6 +3340,31 @@ def _counts(data, edges):
     return c
 
 
+def _hist_norm(v):
+    """a Normalization of histogram or histcounts"""
+    t = _m._text(v).lower() if _m._istext(v) else ""
+    if t not in ("count", "probability", "percentage", "pdf", "countdensity", "cumcount", "cdf"):
+        raise _m._err("Invalid 'Normalization' value '%s'." % (_m._text(v) if _m._istext(v) else "?"))
+    return t
+
+
+def _hist_values(counts, edges, norm, total):
+    """the bins' values from their counts, by the formulas of histogram's and histcounts' pages; total: the number of
+    elements of the data"""
+    total = float(total) or 1.0
+    if norm in ("cumcount", "cdf"):
+        counts = list(itertools.accumulate(counts))
+    if norm in ("probability", "cdf"):
+        return [c / total for c in counts]
+    if norm == "percentage":
+        return [100.0 * c / total for c in counts]
+    if norm in ("pdf", "countdensity"):
+        n = total if norm == "pdf" else 1.0
+        # (n*w rounds once; past the largest double, step by step)
+        return [c / (n * w) if math.isfinite(n * w) else c / n / w for c, w in zip(counts, (b - a for a, b in zip(edges, edges[1:])))]
+    return counts
+
+
 @_fn("histogram")
 def histogram_(nargout, args):
     ax, args = _axes_arg(args)
@@ -3352,31 +3391,9 @@ def histogram_(nargout, args):
             del props[k]
     if edges is None:
         edges = _hist_edges(data, nbins, width=width, name="histogram")
-    vals = _counts(data, edges)
-    norm = "count"
-    for k, v in list(props.items()):
-        if k.lower() == "normalization":
-            norm = _m._text(v).lower()
+    norm = next((_hist_norm(v) for k, v in props.items() if k.lower() == "normalization"), "count")
     # (N in the page's formulas is the number of elements of the input data, NaNs among them)
-    total = _m._numel(pos[0])
-    if norm == "probability":
-        vals = [c / total for c in vals]
-    elif norm == "pdf":
-        vals = [c / (total * (edges[i + 1] - edges[i])) for i, c in enumerate(vals)]
-    elif norm == "cdf":
-        acc = 0.0
-        out = []
-        for c in vals:
-            acc += c
-            out.append(acc / total)
-        vals = out
-    elif norm == "cumcount":
-        acc = 0.0
-        out = []
-        for c in vals:
-            acc += c
-            out.append(acc)
-        vals = out
+    vals = _hist_values(_counts(data, edges), edges, norm, _m._numel(pos[0]))
     ax.newplot()
     h = Histogram(ax, Data=_m.cp(pos[0]), BinEdges=_colvec(edges), Values=_colvec(vals), NumBins=float(len(edges) - 1),
                   BinWidth=float(edges[1] - edges[0]), FaceColor=_rgb_value(ax.next_color()))
@@ -5674,8 +5691,8 @@ def _hc_args(args, name="histcounts"):
             last = k
     if "binmethod" in opts and _m._text(opts["binmethod"]).lower() not in ("auto", "integers", "scott", "fd", "sturges", "sqrt"):
         raise _m._err("%s: 'BinMethod', '%s' is not supported in Sagebrush." % (name, _m._text(opts["binmethod"])))
-    if "normalization" in opts and _m._text(opts["normalization"]).lower() not in ("count", "probability", "pdf", "countdensity", "cumcount", "cdf"):
-        raise _m._err("Invalid 'Normalization' value '%s'." % _m._text(opts["normalization"]))
+    if "normalization" in opts:
+        _hist_norm(opts["normalization"])
     if "binedges" in opts:
         edges = _vec(opts["binedges"])
     if "numbins" in opts:
@@ -5728,22 +5745,8 @@ def _bin_of(v, edges):
 def histcounts_(nargout, args):
     X, edges, opts = _hc_args(args)
     data = [v for v in _vec(X) if v == v]
-    N = _counts(data, edges)
-    norm = _m._text(opts.get("normalization", _m.Char("count"))).lower()
     # (N in the page's formulas is the number of elements of the input data, NaNs among them)
-    total = float(_m._numel(X)) or 1.0
-    if norm == "probability":
-        N = [c / total for c in N]
-    elif norm == "pdf":
-        N = [c / total / (edges[i + 1] - edges[i]) for i, c in enumerate(N)]
-    elif norm == "countdensity":
-        N = [c / (edges[i + 1] - edges[i]) for i, c in enumerate(N)]
-    elif norm in ("cumcount", "cdf"):
-        acc, out = 0.0, []
-        for c in N:
-            acc += c
-            out.append(acc / total if norm == "cdf" else acc)
-        N = out
+    N = _hist_values(_counts(data, edges), edges, _hist_norm(opts.get("normalization", _m.Char("count"))), _m._numel(X))
     row = lambda vs: np.array(vs, dtype=float).reshape((len(vs), 1))
     out = [row(N), row(edges)]
     if nargout >= 3:
@@ -6001,7 +6004,7 @@ def _draw_axes(ax, mx, mfig):
         if isinstance(c, Histogram):
             e = _vec(c.props["BinEdges"])
             v = _vec(c.props["Values"])
-            mx.bar([(e[k] + e[k + 1]) / 2 for k in range(len(v))], v, width=e[1] - e[0], color=_hex(_rgbof(c.props["FaceColor"])),
+            mx.bar([(e[k] + e[k + 1]) / 2 for k in range(len(v))], v, width=[e[k + 1] - e[k] for k in range(len(v))], color=_hex(_rgbof(c.props["FaceColor"])),
                    edgecolor="#000000", linewidth=_BAR_EDGE, label=label, alpha=_f(c.props["FaceAlpha"]))
         elif isinstance(c, Bar):
             _draw_bar(c, mx, label)
@@ -6792,9 +6795,10 @@ class _Faces(_Primitive):
     (None: alpha), a sixth its edge's width"""
     kind = "polygon"
 
-    def __init__(self, faces, what="surface", thickness=0.6, alpha=None, dash=None):
+    def __init__(self, faces, what="surface", thickness=0.6, alpha=None, dash=None, edge_alpha=None):
         _Primitive.__init__(self)
         self.dash = dash
+        self.edge_alpha = edge_alpha
         self.faces = faces
         self.what = what
         self.thickness = thickness
@@ -6821,7 +6825,8 @@ class _Faces(_Primitive):
             out.append('<path d="%s" fill="%s"%s%s%s/>' % (
                 d, _gesc(fill or "none"), op,
                 ' stroke="%s" stroke-width="%s" stroke-linejoin="round"' % (_gesc(stroke), _gfmt((f[5] if len(f) > 5 else self.thickness) if edge else 0.5)) if stroke else "",
-                ' stroke-dasharray="%s"' % self.dash if self.dash and edge else ""))
+                (' stroke-dasharray="%s"' % self.dash if self.dash and edge else "")
+                + (' stroke-opacity="%s"' % _gfmt(self.edge_alpha) if self.edge_alpha is not None and edge else "")))
         return "".join(out)
 
     def describe(self):
@@ -7171,7 +7176,10 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
             continue
         if hasattr(c, "faces3d"):
             # (a chart that knows its own order from far to near, or draws lines among the faces: _matlab_fn/graphics_charts3d.py)
-            faces += c.faces3d(ax, proj, cmap, clim, _shader(ax, proj, c))
+            new = c.faces3d(ax, proj, cmap, clim, _shader(ax, proj, c))
+            if hasattr(c, "face_look"):
+                looks.update((id(f), c.face_look()) for f in new)
+            faces += new
         elif isinstance(c, Surface):
             faces += _wide(c, _surface_faces(c, proj, cmap, clim, _shader(ax, proj, c)))
         elif isinstance(c, Patch):

@@ -1,0 +1,96 @@
+[
+  {
+    "name": "histcounts2",
+    "kind": "function",
+    "signature": "[N, Xedges, Yedges, binX, binY] = histcounts2(X, Y, Xedges, Yedges)",
+    "summary": "Counts the points (X(k), Y(k)) in a grid of rectangular bins whose edges are given.",
+    "doc": "X and Y are real numeric or logical arrays of the same size, and Xedges and Yedges are increasing vectors. N(i, j) is the number of points with Xedges(i) <= x < Xedges(i+1) and Yedges(j) <= y < Yedges(j+1); the last bin in each direction has its upper edge too. binX and binY have the size of X and give each element's bin, 0 where it is in none. NaN is in no bin, and an infinite value only where an edge is infinite. The edges can also be given as 'XBinEdges' and 'YBinEdges'. 'Normalization' is 'count', 'probability', 'percentage', 'countdensity', 'cumcount', 'pdf' or 'cdf'; the number of points it divides by has those outside the bins in it.",
+    "examples": [
+      {
+        "code": "N = histcounts2([1 2 2 7], [0 1 5 3], [0 2 8], [0 2 4 6])",
+        "expected": "\nN =\n\n     1     0     0\n     1     1     1\n\n"
+      },
+      {
+        "code": "[~, ~, ~, bx, by] = histcounts2([1 9 8], [0 0 6], [0 2 8], [0 2 4 6]); disp([bx; by])",
+        "expected": "     1     0     2\n     1     1     3\n"
+      }
+    ],
+    "differs": [
+      "Bins are never chosen: calls without edges, and NumBins, BinWidth, BinMethod, XBinLimits and YBinLimits, are refused.",
+      "The edges are returned as rows of class double, whatever they were given as; the documentation doesn't say.",
+      "Refused, as the documentation leaves them open: edges that don't increase, a normalization by the number of points without any, and single values with double edges (or the reverse) where the class of the comparison would decide a bin."
+    ],
+    "status": "partial",
+    "see_also": [
+      "histogram2",
+      "histcounts",
+      "discretize"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "histogram2",
+    "kind": "function",
+    "signature": "h = histogram2(X, Y, Xedges, Yedges)\nh = histogram2('XBinEdges', Xedges, 'YBinEdges', Yedges, 'BinCounts', counts)",
+    "summary": "Draws the counts of the points (X(k), Y(k)) in a grid of bins whose edges are given, as 3-D bars or flat tiles.",
+    "doc": "The bins and the normalizations are those of histcounts2; h.Values has them. With BinCounts, a matrix with a row for each bin of X and a column for each bin of Y, nothing is counted. An axes can come first. Options, which are also properties of h: DisplayStyle ('bar3', or 'tile' for tiles colored by value), ShowEmptyBins, Normalization, FaceColor ('auto', 'flat' for the colormap's color of each value, 'none' or a color), FaceLighting ('lit', 'flat' or 'none'), EdgeColor, FaceAlpha, EdgeAlpha, LineStyle and LineWidth. h.XBinEdges, h.YBinEdges, h.Data and h.BinCounts can be set later. An outer bin with an infinite edge is drawn twice as wide as the bin beside it.",
+    "examples": [
+      {
+        "code": "h = histogram2([1 2 2 7], [0 1 5 3], [0 2 8], [0 2 4 6]); disp(h.Values)",
+        "expected": "     1     0     0\n     1     1     1\n"
+      },
+      {
+        "code": "h = histogram2([1 2 2 7], [0 1 5 3], [0 2 8], [0 2 4 6], 'Normalization', 'percentage'); disp(h.Values)",
+        "expected": "    25     0     0\n    25    25    25\n"
+      },
+      {
+        "code": "h = histogram2('XBinEdges', 0:2, 'YBinEdges', [0 5], 'BinCounts', [4; 1], 'DisplayStyle', 'tile'); disp(h.FaceColor)",
+        "expected": "flat\n"
+      }
+    ],
+    "differs": [
+      "Bins are never chosen: calls without edges, and NumBins, BinWidth, BinMethod, XBinLimits and YBinLimits, are refused.",
+      "Refused, as the documentation leaves them open: with BinCounts the normalizations that divide by the number of points, X and Y of two classes of which neither holds all values, and infinite edges without a bin of finite edges beside them.",
+      "The bars touch, the sides of 'lit' bars are 0.7 and 0.85 as bright as the tops, a bin is drawn when its value isn't 0, and a new plot is seen from [-37.5 30], one of tiles from above: Sagebrush's choices, as the documentation gives none.",
+      "SeriesIndex 'none' is refused, and the plot can't be turned with the mouse."
+    ],
+    "status": "partial",
+    "see_also": [
+      "histcounts2",
+      "histogram",
+      "bar3",
+      "binscatter"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "fewerbins",
+    "kind": "function",
+    "signature": "N = fewerbins(h)",
+    "summary": "Gives a histogram a new set of fewer bins.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Sagebrush doesn't choose a histogram's bins: set the edges, h.BinEdges, or h.XBinEdges and h.YBinEdges of histogram2.",
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "morebins",
+    "kind": "function",
+    "signature": "N = morebins(h)",
+    "summary": "Gives a histogram a new set of more bins.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Sagebrush doesn't choose a histogram's bins: set the edges, h.BinEdges, or h.XBinEdges and h.YBinEdges of histogram2.",
+    "tags": [
+      "plots"
+    ]
+  }
+]
