@@ -1079,8 +1079,9 @@ A new function goes into a file of its own area, and no list names it, so that m
 meeting in a file:
 
 - **The function**: `lib/_matlab_fn/<subject>_<area>.py`, for example `numeric_realpow.py`. The subject is one of
-  those in `web/lib-chunks.mts` (`MATLAB_SUBJECTS`): a page fetches a subject's small files together, at the first call
-  of one of its functions, and a file of 12,000 characters or more by itself (`sizedGroup` there). Each function is defined under `@bs("name")` (its arguments, one result) or
+  those in `web/lib-chunks.mts` (`MATLAB_SUBJECTS`): a page fetches a subject's files together, at the first call of
+  one of its functions, but for the files of an area in `MATLAB_AREAS` there (HDF5, tables, dates, …), which are a group
+  of their own: a large new file goes into one, or a new area. Each function is defined under `@bs("name")` (its arguments, one result) or
   `@bi("name")` (`nargout` first, any number of results), on one line that starts at the margin; the names on those
   lines are the registration. MATLAB's start registers a stub for each, and the first call imports the file. A source
   tree reads the names from the files at the start; a build writes them into `_matlab_fn/_table.py`

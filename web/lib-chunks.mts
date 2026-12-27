@@ -19,7 +19,7 @@
 //           uses stays in theirs (design/rill.md §6.1)
 //   sprig   Sprig's start, checked last (design/sprig-mvp.md §6.1)
 // that it is in; files no start uses are grouped by family (sage-more,
-// matlab-more (and a large file of its own, matlab-file-<name>: sizedGroup), magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
+// matlab-more, or the area of MATLAB_AREAS it is in, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
 // is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
 // "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse are mod-scipy-special,
@@ -106,7 +106,8 @@ export function partGroup(folder: string): string {
 }
 
 /** the group of a file of lib/_matlab_fn/, matlab-fn-<subject>, by the first word of its name.  The subjects are these
- * few, so that a new small file adds nothing to the manifest every page loads but its own name (a large one: sizedGroup). */
+ * few, so that a new small file adds nothing to the manifest every page loads but its own name.  The files of an area in
+ * MATLAB_AREAS are apart from their subject. */
 const MATLAB_SUBJECTS = ["arrays", "data", "files", "geometry", "graphics", "graphs", "interp", "language", "linalg", "numeric", "sparse", "system", "tables", "text", "time"];
 function matlabFnGroup(path: string): string {
   const file = path.slice("_matlab_fn/".length);
@@ -116,14 +117,44 @@ function matlabFnGroup(path: string): string {
   return "matlab-fn-" + subject;
 }
 
-/** the group of a file of the library, of `size` characters, that groupOf puts into `group`: a large file of MATLAB's
- * is a group of its own, matlab-file-<name>, in place of matlab-more or its subject's, so that the first call of a
- * function fetches its file and not a megabyte of others.  The small ones stay together: each group has an entry in the
- * manifest every page loads. */
-export const MATLAB_OWN_SIZE = 12_000;
-export function sizedGroup(path: string, group: string, size: number): string {
-  if (size < MATLAB_OWN_SIZE || group !== "matlab-more" && !group.startsWith("matlab-fn-")) return group;
-  return "matlab-file-" + path.slice("_matlab_".length, -".py".length).toLowerCase().replace(/[^a-z0-9]+/g, "-");
+/** the areas of MATLAB whose files are a group of their own, matlab-<area>, in place of matlab-more or their subject's:
+ * files used together, so that the first call of a function fetches its area and not a megabyte of others.  A pattern is
+ * for the whole path without "_matlab_" and ".py", and a file is in the first area that has it; an area may name files
+ * that are not there yet.  Few areas rather than one group for each file: every group has an entry in the manifest each
+ * page loads and in the offline inventory (web/offline-inventory.mts, inventoryRaw). */
+const MATLAB_AREAS: [area: string, files: RegExp][] = [
+  ["hdf5", /^((fn\/)?_?hdf5|fn\/files_(hdf5|netcdf)\w*)$/],
+  ["fits", /^fn\/files_fits$/],
+  ["datastore", /^fn\/files_(datastore|dsfileset|archives)$/],
+  ["images", /^fn\/(_image_files|_tiff_files|files_(images|tiff))$/],
+  ["xml", /^fn\/(_xml_\w+|files_xml)$/],
+  ["sheets", /^fn\/(_|files_)spreadsheet$/],
+  ["textfiles", /^fn\/files_(readtable|writetable|lines)$/],
+  ["delimited", /^fn\/files_(delimited|savescript)$/],
+  ["dates", /^(datetime|dates_num|fn\/_zones|fn\/time_\w+)$/],
+  ["tables", /^fn\/(_table\w*|_timetable\w*|tables_\w+|data_group)$/],
+  ["classdef", /^classdef$/],
+  ["classes", /^fn\/language_(classes|abstract|names)$/],
+  ["unittest", /^fn\/language_unittest$/],
+  ["eval", /^fn\/language_eval$/],
+  ["publish", /^fn\/language_(publish|python|checkcode|memoize|inputparser)$/],
+  ["background", /^fn\/system_(background|session)$/],
+  ["odeobj", /^fn\/numeric_odeobj$/],
+  ["gallery", /^fn\/arrays_gallery$/],
+  ["graphs", /^fn\/_?graphs_\w+$/],
+  ["polyshape", /^fn\/(geometry_polyshape|_polyclip|_polyplot)$/],
+  ["tex", /^(tex|latexrun|textopts)$/],
+  ["polar", /^fn\/graphics_polar$/],
+  ["charts3d", /^fn\/graphics_(charts3d|surfaces|funplots|annotation)$/],
+  ["objects", /^fn\/graphics_(objects|interactions|regions|colors|animation)$/],
+  ["charts", /^fn\/graphics_(piechart|heatmap|bubble\w*|geo|binscatter|yyaxis|optimplot|histogram2|savefig)$/],
+  ["fields", /^fn\/graphics_(vector_fields|camera|contour3|fill3|alpha|fonts|tiles)$/],
+  ["print", /^fn\/_(print|paper|graphics_props)$/],
+];
+export function matlabAreaGroup(path: string): string | null {
+  const name = path.slice("_matlab_".length, -".py".length);
+  const area = MATLAB_AREAS.find(([, files]) => files.test(name))?.[0];
+  return area === undefined ? null : "matlab-" + area;
 }
 
 export function groupOf(path: string, sets: Record<string, Set<string>>): string {
@@ -191,8 +222,12 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (the set functions, with the array functions: setxor is one of these; and the random numbers)
   if (/^_matlab_(sets|random)$/.test(top)) return "matlab-arrays";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
-  if (top === "_matlab_fn") return matlabFnGroup(path);
-  if (/^_matlab/.test(top)) return "matlab-more";
+  // (the files of one area, used together: matlab-<area>, MATLAB_AREAS; the name of a file of _matlab_fn is checked first)
+  if (top === "_matlab_fn") {
+    const subject = matlabFnGroup(path);
+    return matlabAreaGroup(path) ?? subject;
+  }
+  if (/^_matlab/.test(top)) return matlabAreaGroup(path) ?? "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
   // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse (with sparse.linalg): each a group of its own,
   // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, so that
@@ -267,8 +302,7 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
   const pre = new Map<string, Recording["modules"]>();
   const tops = new Map<string, string>();
   for (const path of Object.keys(lib).sort()) {
-    const g = sizedGroup(path, groupOf(path, sets), lib[path].length);
-    if (g.startsWith("matlab-file-") && src.has(g)) throw new Error(`library chunks: ${path} and ${Object.keys(src.get(g)!)[0]} would both be ${g}`);
+    const g = groupOf(path, sets);
     // (a lazily embedded module is in no start: P3a's guard, the browser's half; web/test-cli-lazy-lib.mjs the CLI's)
     if ((PATHLIB_FAMILY.has(path.split("/")[0].replace(/\.py$/, "")) && g !== "mod-pathlib") || (XML_FAMILY.has(path.split("/")[0].replace(/\.py$/, "")) && g !== "mod-xml")) throw new Error(`library chunks: ${path} is lazily embedded but a mode's start imports it (${g})`);
     // (two top-level names that would share a group's name: never silently
