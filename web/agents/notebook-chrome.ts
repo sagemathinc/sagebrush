@@ -72,6 +72,8 @@ const historyModule = () => import(/* @vite-ignore */ new URL("sagebrush-history
 let histories: Promise<void> = finish("histories", (from, to, who) => renamedIn(from, to, who, new Set())).catch(() => {});
 /** the open notebooks that are taking theirs along, and its name as it was */
 const taking = new Map<Promise<void>, Promise<string>>();
+/** …and by whose, from where and to where: of two of one notebook the second brings only what it adds */
+const moves = new Map<string, Promise<void>>();
 /** What TimeTravel says on a page left open from before. */
 const OTHER_NOW = "The account signed in here has changed since this page was opened: reload it to use TimeTravel.";
 
@@ -542,9 +544,10 @@ export function notebookChrome(o: {
       },
       /** its file has another name now: its history goes on under that */
       renamed(now: string) {
-        const who = whose, was = key;
+        const who = whose, was = key, move = JSON.stringify([who, was, now]), first = moves.get(move);
         key = now;
-        const p: Promise<void> = Promise.resolve(begun).then(async () => store?.renameTo(await settled(store.db, now, who))).catch((e: unknown) => console.warn("history:", e)).finally(() => taking.delete(p));
+        const p: Promise<void> = Promise.all([begun, first]).then(async () => store?.renameTo(await settled(store.db, now, who), first ? "beside" : "over")).catch((e: unknown) => console.warn("history:", e)).finally(() => { taking.delete(p); if (moves.get(move) === p) moves.delete(move); });
+        moves.set(move, p);
         taking.set(p, hashOf(who).then((w) => historyOfAccount(w, was)));
       },
       record(doc: any, base: any) {

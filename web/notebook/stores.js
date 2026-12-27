@@ -535,7 +535,7 @@ export async function settleHistory(db, id, who, made, parted) {
 export async function renameHistories(db, from, to, who, open, settle) {
   const now = (/** @type {string} */ id) => to + id.slice(from.length);
   for (const id of new Set((await historiesOf(db, from, true)).flatMap((h) => [h.id, now(h.id)]))) await settle(id);
-  for (const h of await historiesOf(db, from, true)) if (!open.has(h.name)) await new IdbPatchStore(db, h.name).renameTo(h.who === null ? now(h.id) : historyOfAccount(h.who, now(h.id)), h.who === who);
+  for (const h of await historiesOf(db, from, true)) if (!open.has(h.name)) await new IdbPatchStore(db, h.name).renameTo(h.who === null ? now(h.id) : historyOfAccount(h.who, now(h.id)), h.who === who ? "over" : "free");
 }
 
 /** The SHA-256 of bytes, in hex (a 53-bit hash, "c53:...", where there is no crypto.subtle: not a secure context). */
@@ -1146,9 +1146,11 @@ export class IdbPatchStore {
     return this.deleteQueued(opts, true);
   }
   /** The notebook has another name now: its versions are kept under `id` from here on, those so far too, over what an
-   *  earlier notebook of that name left (`over` false: only where nothing is there); all of them, or none (then it rejects, and
-   *  they stay where they are). After the appends asked for before it. (No journal store's: its rows are the document's.) */
-  renameTo(id, over = true) {
+   *  earlier notebook of that name left (`where` "free": only if nothing is there; "beside": with what is there); all of them, or
+   *  none (then it rejects, and they stay where they are). After the appends asked for before it. (No journal store's: its rows
+   *  are the document's.)
+   *  @param {string} id @param {"over" | "free" | "beside"} [where] */
+  renameTo(id, where = "over") {
     id = admitId(id);
     return this.queue(async () => {
       if (!this.db || this.journal || id === this.id) return;
@@ -1156,12 +1158,12 @@ export class IdbPatchStore {
       await this.changed((st) => {
         const go = () => {
           for (const mark of ["", UNSAVED]) {
-            st.delete(this.range(mark + id));
+            if (where === "over") st.delete(this.range(mark + id));
             const r = st.openCursor(this.range(mark + this.id));
             r.onsuccess = () => { const c = r.result; if (!c) return; st.put({ ...c.value, nb: mark + id }); c.delete(); c.continue(); };
           }
         };
-        if (over) return go();
+        if (where !== "free") return go();
         const r = st.getKey(this.range(id));
         r.onsuccess = () => { if (r.result === undefined) go(); else taken = true; };
       });

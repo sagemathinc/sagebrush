@@ -149,28 +149,29 @@ async function any(tabs, seed) {
   const say = (...a) => log.push(a.join(" "));
   const settle = async () => { if (held) { await held.T.free(); held = null; } for (let i = 0; i < 2; i++) { await tabs[0].T.settled(); await sleep(40); } };
   const as = async (id, t = pick(tabs)) => { say("account", id); await t.T.account(id); who = id; ins.push({ id, n }); };
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 90; i++) {
     const t = pick(tabs), mine = [...open].filter(([, b]) => b.t === t), r = rnd(100);
     if (r < 14) { const id = pick(["a", "b", "c", null].filter((x) => x !== who)); await as(id, t); }
     else if (r < 32 && open.size < 6) { const k = `k${books++}`, path = pick(paths); say(tabs.indexOf(t), "open", k, path, who); await t.T.open(k, path); open.set(k, { t, path, of: who }); if (rnd(2)) await sleep(rnd(60)); }
-    else if (r < 68 && mine.length) {
+    else if (r < 72 && mine.length) {
       const [k, b] = pick(mine), text = `t${n++}`;
       if (b.of === null) b.of = who;
       say(tabs.indexOf(t), "type", k, b.path, text, b.of, who); await t.T.type(k, text);
-      texts.set(text, { of: b.of, late: b.of !== who, n: n - 1, k, path: b.path, t, maybe: false }); ever.get(b.path).add(b.of);
+      texts.set(text, { of: b.of, late: b.of !== who, n: n - 1, k, paths: new Set([b.path]), t, maybe: false }); ever.get(b.path).add(b.of);
       await sleep(2 + rnd(8));
-    } else if (r < 74 && mine.length) { const [k] = pick(mine); say("close", k); await t.T.close(k); open.delete(k); }
-    else if (r < 80) { if (held) { say("free"); await held.T.free(); held = null; } else { say("hold"); await t.T.hold(); held = t; } }
-    else if (r < 84 && mine.length) {
+    } else if (r < 77 && mine.length) { const [k] = pick(mine); say("close", k); await t.T.close(k); open.delete(k); }
+    else if (r < 83) { if (held) { say("free"); await held.T.free(); held = null; } else { say("hold"); await t.T.hold(); held = t; } }
+    else if (r < 85 && mine.length) {
       // (their own of that notebook goes, and no other's)
       const [k, b] = pick(mine);
-      if (b.of === who) { say("clear", k, b.path, b.of); await t.ev(`(T.clear(${J(k)}), true)`); for (const x of texts.values()) if (x.of === b.of || (b.of !== null && x.of === null)) if (x.path === b.path || ever.get(b.path).has(x.of)) x.maybe = true; }
-    } else if (r < 91) {
+      if (b.of === who) { say("clear", k, b.path, b.of); await t.ev(`(T.clear(${J(k)}), true)`); for (const x of texts.values()) if ((x.of === b.of || x.of === null) && x.paths.has(b.path)) x.maybe = true; }
+    } else if (r < 92) {
       const from = pick(paths), theirs = paths.filter((p) => p !== from && !ever.get(p).has(who) && !ever.get(p).has(null)), to = rnd(3) && theirs.length ? pick(theirs) : `/p${names++}.ipynb`;
       // (in this tab one open of another account's stays as it is, and one that nobody told goes on under its old name)
       say(tabs.indexOf(t), "rename", from, to, who); await t.T.rename(from, to);
       if (!paths.includes(to)) { paths.push(to); ever.set(to, new Set()); }
       for (const w of ever.get(from)) ever.get(to).add(w);
+      for (const x of texts.values()) if (x.paths.has(from)) x.paths.add(to);
       for (const [, b] of open) if (b.t === t && b.path === from) { b.path = to; ever.get(to).add(b.of); }
       ever.get(to).add(who);
     } else if (r < 94 && held !== t) {
@@ -194,7 +195,7 @@ async function any(tabs, seed) {
       for (const x of got) for (const t of x) { const m = texts.get(t), of = m.of ?? next(m.n) ?? null; if (m.late) wrong.push(`${v} sees ${t}, typed in a page left open`); else if (of !== v && (m.of !== null || x.length === 1)) wrong.push(`${v} sees ${t}, of ${of}, at ${p}`); }
     }
   }
-  for (const [t, m] of texts) { const of = m.of ?? next(m.n) ?? null; if (!m.late && !m.maybe && of !== null && !seen.get(of).has(t)) wrong.push(`${t}, of ${of}, made at ${m.path}, is lost`); }
+  for (const [t, m] of texts) { const of = m.of ?? next(m.n) ?? null; if (!m.late && !m.maybe && of !== null && !seen.get(of).has(t)) wrong.push(`${t}, of ${of}, made at ${[...m.paths][0]}, is lost`); }
   ok(`HA-any-${seed}`, !wrong.length, `${texts.size} versions in any order (${[...texts.values()].filter((x) => !x.late && !x.maybe).length} to find): everyone's own, and all of it`, wrong.slice(0, 6));
   if (wrong.length && process.env.LOG) console.log(log.join("\n"));
 }
