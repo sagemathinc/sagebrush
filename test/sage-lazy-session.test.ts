@@ -178,6 +178,74 @@ ${out(`[a, b, c, d, "Sandpile" in dir(), "Graph" in dir()]`)}`);
   assert.deepEqual(r, [true, false, false, true, false, true]);
 });
 
+test("a loop over globals() goes on when a name in it is used for the first time; a name of the user's own still ends it", () => {
+  // (Sage has all its names from the start, so nothing grows there: #25031's audit)
+  const r = sage(`from _sage_lazy import session_copy
+def told(f):
+    try:
+        return f()
+    except RuntimeError as e:
+        return str(e)
+def items():
+    n = 0
+    for k, v in globals().items():
+        n += Partitions(3).cardinality() == 3
+    return n >= len(start)
+def grows():
+    for k in globals():
+        globals()["own_" + k] = 1
+def both():
+    for k in globals():
+        globals()["other_" + k] = DihedralGroup(3)
+start = list(globals())
+a = told(lambda: [callable(EllipticCurve) for k in globals() if k == "__name__"])
+b = told(items)
+c = told(lambda: [callable(Graph) for v in globals().values() if v is ZZ])
+d = told(lambda: [callable(EllipticCurve) for k in session_copy(globals()) if k == "__name__"])
+e = eval("[callable(Permutation) for k in g if k == '__name__']", dict(g=globals(), Permutation=Permutation))
+h = session_copy(globals())
+i = eval("[callable(CuspForms) for k in globals() if k == 'ZZ']", h)
+j = told(grows), told(both), "DihedralGroup" in globals()
+${out("[a, b, c, d, e, i, j]")}`);
+  const changed = "dictionary changed size during iteration";
+  assert.deepEqual(r, [[true], true, [true], [true], [true], [true], [changed, changed, true]]);
+});
+
+test("a loop over globals() goes on by the count of names loaded: one deleted, assigned or stored beside them still ends it", () => {
+  // (#25757's review; Sage 10.10 prints the same for a to g; h: the module's dict is globals(), as in Sage's shell)
+  const r = sage(`it = None; old = Graph; marker = 1
+def told(f):
+    try:
+        next(it)
+        return f()
+    except RuntimeError as e:
+        return str(e)
+del Graph
+it = iter(globals())
+a = told(lambda: (globals().__setitem__("Graph", 42), next(it))[1])
+a, Graph = a, old
+it = iter(globals()); next(it)
+del marker
+b = told(lambda: next(it)) if (Partitions, DihedralGroup) else 0
+callable(Permutation)
+c = d = e = f = g = h = 0
+it = iter(globals())
+c = told(lambda: (globals().__setitem__("0", 42), next(it))[1])
+d = all([callable(CuspForms) for k in reversed(globals())])
+e = all([callable(Sandpile) for k in reversed(globals().values())])
+f = all([callable(EllipticCurve) for k, v in reversed(globals().items())])
+def own():
+    for k in reversed(globals()):
+        globals()["owned"] = callable(SymmetricGroup)
+it = iter([0])
+g = told(own)
+import __main__
+h = [callable(__main__.DirichletGroup) for k in vars(__main__) if k == "__name__"], [callable(getattr(__main__, "Poset")) for k in __main__.__dict__ if k == "__name__"]
+${out("[a, b, c, d, e, f, g, *h]")}`);
+  const changed = "dictionary changed size during iteration";
+  assert.deepEqual(r, [changed, changed, changed, true, true, true, changed, [true], [true]]);
+});
+
 test("the library's copies of the session are sessions: an interact input box's and a board check's text use a name not loaded yet", () => {
   // (lib/_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
   const r = sage(`from _interact import input_box

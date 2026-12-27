@@ -114,6 +114,8 @@ def colormap(t, name="viridis"):
     A name matplotlib lacks is viridis here: its callers check the names."""
     if not isinstance(name, str) and hasattr(name, "_color"):  # a matplotlib.colors colormap
         return name._color(0.0 if t != t else max(0.0, min(1.0, t)))
+    if not isinstance(name, str) and callable(name) and hasattr(name, "N"):  # the installed matplotlib's
+        return "#%02x%02x%02x" % tuple(round(float(c) * 255) for c in name(0.0 if t != t else float(t))[:3])
     tab = cmap_table(name if isinstance(name, str) else "viridis") or cmap_table("viridis")
     n = len(tab)
     i = 0 if t != t or t <= 0 else n - 1 if t >= 1 else min(n - 1, int(t * n))
