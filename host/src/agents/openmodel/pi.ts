@@ -16,8 +16,8 @@ import type { AssistantMessage, Model, ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { CREDIT_LIMIT, errText, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, NO_CREDITS, NO_PROVIDER, OPENROUTER, providerFailure, providerOf, retryMs, WordsError, type Privacy } from "./words.ts";
 import { chargedOf } from "../../../../web/workspace/agent-chat/prices.ts";
-import { CIRCLE_STOP, circling, EMPTY_NUDGE, LAST_REPLY, senderOf, STEER_PREFIX, TEXT_CALL_NUDGE, TOO_LONG } from "../../../../web/workspace/agent-chat/long-turn.ts";
-export { EMPTY_NUDGE, keptOf, LAST_REPLY, STEER_PREFIX, STEPS_CUT, TEXT_CALL_NUDGE, trimSession } from "../../../../web/workspace/agent-chat/long-turn.ts";
+import { CIRCLE_STOP, circling, EMPTY_NUDGE, LAST_REPLY, senderOf, TEXT_CALL_NUDGE, TOO_LONG } from "../../../../web/workspace/agent-chat/long-turn.ts";
+export { EMPTY_NUDGE, keptOf, LAST_REPLY, STEER_PREFIX, TOLD_PREFIX, STEPS_CUT, TEXT_CALL_NUDGE, trimSession } from "../../../../web/workspace/agent-chat/long-turn.ts";
 
 /** A tool as the model is told it (its arguments as JSON Schema properties). */
 export type ToolSpec = { name: string; args: Record<string, unknown>; required: string[]; doc: string;
@@ -232,7 +232,7 @@ export type RunOpts = {
   system: string; specs: ToolSpec[];
   /** the conversation's Pi transcript so far (tool calls and results too) */
   session?: AgentMessage[];
-  /** the person's words while the run works: taken at each model turn's end */
+  /** what came while the run works, each saying whose words it is (STEER_PREFIX, TOLD_PREFIX): taken at each model turn's end */
   steer?: () => string[];
   onText?: (turn: number, delta: string) => void;
   /** that model turn's streamed text is taken back (it was a tool call written as text, run for it instead) */
@@ -310,7 +310,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (stuck) return { action: "end" };
       if (calls >= cap) return { action: "end" };
       if (toolResults.length && calls === cap - 1) agent.steer({ role: "user", content: LAST_REPLY, timestamp: Date.now() });
-      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: STEER_PREFIX + t, timestamp: Date.now() });
+      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: t, timestamp: Date.now() });
       return undefined;
     },
   });

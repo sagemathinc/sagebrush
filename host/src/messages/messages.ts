@@ -284,7 +284,8 @@ export function openMessages(o: MessagesOptions) {
       const m = mask(held);
       const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from, ...(m.fromConversation ? { fromConversation: m.fromConversation } : {}) });
       // (a duplicate: a held one given before, whose delivery couldn't be recorded then: it's where it was)
-      const was = r === "duplicate" ? o.chats.messageState(m.toConversation, m.id) : null;
+      // (and one that went into the running turn waits there until it's read, however long its tool takes)
+      const was = r === "duplicate" || r === "delivered" ? o.chats.messageState(m.toConversation, m.id) : null;
       const queued = r === "queued" || was?.state === "queued";
       sends.set(keyOf(m), { id: m.id, to: m.toConversation, at: was?.at ?? now(), state: queued ? "queued" : "delivered", n: 0 });
       return { ok: true };
