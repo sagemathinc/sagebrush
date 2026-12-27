@@ -669,8 +669,8 @@ SetIndx
 
 test("permutation groups: generators given as groups count against the collection limit", () => {
   const program = "G := Sym(1000);\nfor k in [1..9] do G := PermutationGroup<1000 | G, G>; end for;\n";
-  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: program, encoding: "utf8", timeout: WALL(120000) });
-  assert.match(r.stdout + r.stderr, /A collection of more than 1000000 elements/);
+  const r = spawnSync(process.execPath, ["--max-old-space-size=512", CLI, "--magma"], { input: program, encoding: "utf8", timeout: WALL(120000) });
+  assert.match(r.stdout + r.stderr, /A collection of more than \d+ elements/);
 });
 
 test("permutation groups: a sequence made by an intrinsic keeps its group, and takes nothing from outside it (#22523)", () => {

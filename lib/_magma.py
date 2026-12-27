@@ -96,6 +96,20 @@ def _refuses(e):
     return getattr(e, "_memory_refusal", False) or "not supported yet" in str(e)
 
 
+def _engine_full(e, what=None):
+    """The memory error for an engine call's ValueError that says its
+    computation doesn't fit the engine's memory, or None for another error:
+    never to be read as an answer about the values.  what names the
+    computation in place of the engine's name for it."""
+    m = _re.match(r"(.*?): (\d+) more bytes do not fit\b(?:.*?: (\d+) in use(?:, (\d+) held by [a-z ]+)? and (\d+) reserved, against (\d+)| in the (\d+) )",
+                  str(e), _re.S) if type(e) is ValueError else None
+    if m is None:
+        return None
+    said, need, live, held, reserved, allowed, room = m.groups()
+    held = 0 if room else int(live) + int(held or 0) + int(reserved)
+    return _memory_error(_memguard.memory_guard(what or said[:1].upper() + said[1:], int(need) + held, int(room or allowed), "the engine's computations"))
+
+
 class MagmaError(Exception):
     """A Magma runtime error; `where` names what failed, as in Magma's
     "Runtime error in assert: ...".  Magma follows most runtime errors with
@@ -600,6 +614,9 @@ def _report(e, line, col):
             msg = "Variable '%s' has not been initialized" % _spelled(v)
         else:
             msg = str(e) if isinstance(e, MagmaError) else _unsupported_call(e) or "%s: %s" % (type(e).__name__, e)
+            full = _engine_full(e)
+            if full is not None:
+                msg = str(full)
         where = getattr(e, "where", None)
         blank = "\n" if getattr(e, "blank", True) else ""
         # (an error inside a user function: the calls it ended, and where in the innermost body, the error's own
@@ -6557,6 +6574,9 @@ def _cmpeq(a, b):
     except Exception as e:
         if getattr(e, "_memory_refusal", False):
             raise
+        full = _engine_full(e)
+        if full is not None:
+            raise full from None
         return a is b and _is_err(a)  # (error objects have no eq)
 
 

@@ -2643,12 +2643,12 @@ test("VectorSpace, KSpace and RSpace as Magma's: unit vectors, coercion, members
     ["V := VectorSpace(Rationals(), 2); for v in Generators(V) do v; end for;", "the order of a set of vectors is not supported yet"],
     ["x := Zero(VectorSpace(Rationals(), 0));", "a vector of degree 0 is not supported yet"],
     ["x := VectorSpace(Rationals(), 0)!0;", "a vector of degree 0 is not supported yet"],
-    ["x := VectorSpace(GF(5), 10^9);", "a vector space of degree more than"],
-    ["x := VectorSpace(Rationals(), 10^9);", "a vector space of degree more than"],
-    ["x := Basis(VectorSpace(Rationals(), 10^4));", "Basis of a vector space of degree more than"],
+    ["x := VectorSpace(GF(5), 10^9);", "A vector space of degree more than"],
+    ["x := VectorSpace(Rationals(), 10^9);", "A vector space of degree more than"],
+    ["x := Basis(VectorSpace(Rationals(), 10^4));", "Vectors with more than"],
     // (a full space over a finite field, a matrix row's parent: admitted by n^2 as the rational space's)
-    ["x := Basis(Parent(Matrix(GF(2), 1, 2000, [])[1]));", "Basis of a vector space of degree more than"],
-    ["x := Generators(RSpace(Integers(), 10^4));", "Generators of a vector space of degree more than"],
+    ["x := Basis(Parent(Matrix(GF(2), 1, 10^4, [])[1]));", "Vectors with more than"],
+    ["x := Generators(RSpace(Integers(), 10^4));", "Vectors with more than"],
     ["x := Generators(Sym(3));", "Generators of a GrpPerm is not supported yet"],
     ["V := VectorSpace(Rationals(), 2); x := V![true, false];", "coercion of a sequence of these elements into a vector space is not supported yet"],
     ["V := VectorSpace(Rationals(), 3); x := [V| [1,2]];", "Runtime error in [ ... ]: Coerce failed for sequence element"],
@@ -2663,7 +2663,7 @@ test("VectorSpace, KSpace and RSpace as Magma's: unit vectors, coercion, members
     ["V := VectorSpace(Rationals(), 3); S := [V| V.1]; x := \"a\" in S;", "Runtime error in 'in': No valid universe containing all elements"],
     ["V := VectorSpace(Rationals(), 3); S := [V| V.1]; x := Vector(Rationals(), [1,0]) in S;", "Runtime error in 'in': No valid universe containing all elements"],
     ["V := VectorSpace(Rationals(), 3); x := [V| V.1] cat [V| V.2];", "concatenating sequences over a vector space is not supported yet"],
-    ["V := VectorSpace(Rationals(), 10^4); v := V.1; x := [V| v : i in [1..101]];", "a collection of vectors with more than"],
+    ["V := VectorSpace(Rationals(), 10^4); v := V.1; x := [V| v : i in [1..1001]];", "A collection of vectors with more than"],
     // (the correctness review CORR-7E2-2: a multiset's enumeration, Sprint, a set in a tuple)
     ["V := VectorSpace(Rationals(),2); for v in {* V.1,V.2 *} do v; end for;", "the order of a set of vectors is not supported yet"],
     ["V := VectorSpace(Rationals(),2); for v in {* V.2,V.1 *} do v; end for;", "the order of a set of vectors is not supported yet"],
@@ -3456,7 +3456,7 @@ test("#17046: sequences of sequences: their elements need a common universe, int
     ["#[[Integers() | 1], [true]];", "User error: Could not find a valid universe for the sequence"],
     ["A := [1]; Remove(~A, 1); #[A, [true]];", "User error: Could not find a valid universe for the sequence"],
     ["S := [[], [1], [1/2]]; Append(~S, [true]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
-    ["A := [[1..10000] : i in [1..200]]; #[A, [[1/2]]];", "a sequence of more than"],
+    ["A := [[1..10^7]]; #[A, [[1/2]]];", "A sequence of more than"],
     // (Codex round 2: a row of no universe yet beside a nested float row, refused in Magma's words)
     ["S := [[], [[1/2]]]; Append(~S, [[1.5]]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
   ];

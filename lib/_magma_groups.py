@@ -83,6 +83,10 @@ def _admit_points(count):
         raise _m._collect_refusal()
 
 
+def _what_group(n, k):
+    return "A permutation group of degree %d with %d generator%s (its stabilizer chain and working space)" % (n, k, "" if k == 1 else "s")
+
+
 def _admit(n, gens, what=()):
     """The memory guard's refusal, before the engine is called, when the
     operation (its chain, generators and temporaries) may not fit the
@@ -90,8 +94,7 @@ def _admit(n, gens, what=()):
     need, allow, k = _engine_bytes(n, gens, what), _m._COLLECT_MAX * _m._COLLECT_COST, len(gens)
     if need > allow:
         import _capacity
-        e = _m._memory_error(_m._memguard.memory_guard("A permutation group of degree %d with %d generator%s (its stabilizer chain and working space)" % (n, k, "" if k == 1 else "s"), need, allow,
-                                                       "one computation"))
+        e = _m._memory_error(_m._memguard.memory_guard(_what_group(n, k), need, allow, "one computation"))
         e.capacity = _capacity.capacity()
         raise e
 
@@ -106,7 +109,11 @@ def _call(what, n, gens, **extra):
     _admit(n, gens, what)
     from _sagebrush_lib._engine import call
     g = [[x - 1 for x in im] for im in gens] or [list(range(n))]
-    return call("perm_group", n=n, gens=g, what=list(what), **extra)
+    try:
+        return call("perm_group", n=n, gens=g, what=list(what), **extra)
+    except ValueError as e:
+        # (the engine's memory is smaller than a large heap's allowance)
+        raise _m._engine_full(e, _what_group(n, len(gens))) or e
 
 
 def is_group(x):
