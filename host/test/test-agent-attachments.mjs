@@ -28,6 +28,7 @@ mkdirSync(dest);
 await unpack(file, { chat: dest, files, conversation: "abcdef1234567890", session: crypto.randomUUID(), cwd: home });
 const restored = JSON.parse(readFileSync(join(chunks, readdirSync(chunks)[0]), "utf8").split("\n")[0]);
 const paths = restored.params.text.split("\n").map((s) => s.split("`")[1]);
+ok(paths[5] === join(files, "a b.txt") && paths[6] === join(files, "a-b.txt") && paths[7] === join(files, "🌿.txt"), "a space, a dash and a drawing keep their names", paths);
 ok(paths[4].includes("𐐀") && paths[4].endsWith(".txt"), "the imported name keeps a letter made of a surrogate pair whole", paths[4]);
-ok(names.every((_, i) => paths[i].startsWith(join(files, "abcdef-")) && readFileSync(paths[i], "utf8") === String(i)), "each line refers to its own copy, even when two names shorten or flatten alike", paths);
+ok(names.every((_, i) => paths[i].startsWith(files + "/") && Buffer.byteLength(paths[i].slice(files.length + 1)) <= 200 && readFileSync(paths[i], "utf8") === String(i)), "each line refers to its own copy, even when two names shorten or flatten alike", paths);
 done();

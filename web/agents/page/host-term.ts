@@ -28,6 +28,7 @@ import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
+import { signInName } from "../../workspace/agent-chat/use-box";
 
 type Kit = Pick<typeof import("../../notebook/remote-terminal-view"), "attachXterm" | "predictor" | "ensureXtermCss" | "extraKeysRow" | "KEYS_CSS">;
 /** the most bytes of one call, the most waiting to go, and how much output is taken before the host is told */
@@ -749,7 +750,7 @@ if (typeof window !== "undefined" && uiNext()) {
   hooks.hostSignIn = (host, which, done) => {
     // (pressed in the host's page, a dialog in front of all else: the terminal would open behind it)
     for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.host-page-dlg[open]")) d.close();
-    void theDock().open(host, { signIn: which }, `Sign in to ${which.agent === "claude" ? "Claude Code" : "Codex"}${which.id === "default" ? "" : `: ${which.id}`}`, done);
+    void theDock().open(host, { signIn: which }, `Sign in to ${which.agent === "claude" ? "Claude Code" : "Codex"}${which.id === "default" ? "" : `: ${signInName(which.id)}`}`, done);
   };
   // (in a host chat's header: its host's shell, shown or hidden)
   hooks.start.push(() => {

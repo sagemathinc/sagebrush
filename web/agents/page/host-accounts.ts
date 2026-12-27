@@ -12,6 +12,7 @@
 //     for, or that isn't answered yet, has a way to ask again; the keyboard stays on that till it's known what came of it.
 import type { HostLink } from "./host-live";
 import { factsOf, text, type Program, type SignIn } from "./host-facts";
+import { signInName } from "../../workspace/agent-chat/use-box";
 import { hostAgents } from "./state";
 import { hooks } from "./hooks";
 import { type Limits, limits } from "../usage/limits";
@@ -29,7 +30,7 @@ export function signIns(link: HostLink, open: () => void): { rows: HTMLElement[]
   for (const p of [note, late]) p.setAttribute("role", "status");
   let busy = false, adding = false;
   /** A sign-in's name in the list: the host's own, or the name the person gave it. */
-  const nameOf = (s: SignIn) => (s.id === "default" ? `${host}'s own` : text(s.id, 64));
+  const nameOf = (s: SignIn) => (s.id === "default" ? `${host}'s own` : signInName(text(s.id, 64)));
   /** What came of something done here, till the next thing is done; `late`: the list couldn't be asked for again. */
   const say = (p: HTMLElement, t: string) => { if (p.textContent === t) return; p.textContent = t; if (t && p === note) p.scrollIntoView({ block: "nearest" }); };
 

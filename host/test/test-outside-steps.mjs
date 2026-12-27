@@ -108,7 +108,7 @@ async function one(name, says = {}, { up = true, more = () => [] } = {}) {
 }
 { // ---- ended, and no host is there to say so
   const X = await one("ended", {}, { up: false, more: async (me, key, yes) => [await me.sign("outside", key, { ...yes.data, on: false })] }), [r] = await X.p.send(["docs"], "one");
-  ok(!r.ok && /you aren't let in any more: the person ended it/.test(r.state) && !X.disk.outs.size, "the person ended it, and no host is connected: its records say so", r);
+  ok(!r.ok && /this agent was disconnected in Sagebrush/.test(r.state) && !X.disk.outs.size, "the person ended it, and no host is connected: its records say so", r);
   X.p.stop();
 }
 done();

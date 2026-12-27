@@ -75,7 +75,7 @@ const K = loadKeys(dir), to = { id: A.idOf, key: A.keyOf }, dial = (keys, more =
 { // ---- the person ends it: the relay doesn't take its key
   relay.noKey(K.id); await go("stop");
   const w = await go("inbox", "--wait", "--for", "20s");
-  ok(w.code === 4 && /the relay doesn't let it in/.test(w.out), "its key taken away at the relay, and no host was reached: it knows that it's ended", w);
+  ok(w.code === 4 && /disconnected in Sagebrush, or the person's account there was closed/.test(w.out), "its key taken away at the relay, and no host was reached: it knows that it's ended", w);
   const d = await go("disconnect"), c = await go("connect", "sagebrush", "--no-wait"), b = readAsking(new URL(linkIn(c.out)).hash, SITE, Date.now()).asks;
   ok(d.code === 0 && b.name === "sagebrush" && b.id !== a.id && b.key !== a.key, "it disconnected itself, and asks anew: with other keys", [d, c]);
   // too late

@@ -58,7 +58,7 @@ export function make(j: Make): Made {
         try {
           const p = join(j.attachments, n), size = statSync(p).size;
           if (bytes + size <= FILES) {
-            const name = `files/${attachmentName(n.replace(/[^\p{L}\p{N}._ -]+/gu, "-"), used)}`;
+            const name = `files/${attachmentName(n, used)}`;
             f.add(name, readFileSync(p)); bytes += size; to = name;
           }
         } catch { /* no longer readable */ }

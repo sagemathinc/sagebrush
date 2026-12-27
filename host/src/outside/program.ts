@@ -10,6 +10,7 @@
 //   - What went wrong after a command was answered comes to its inbox, as this program's own notice: nothing ends unsaid.
 //   - Which hosts are the person's is what the records say that a browser of theirs signed, by the rule the hosts go by. It
 //     pinned that browser as it was let in, so no host can name another.
+import { AGAIN } from "./howto.ts";
 import { randomBytes } from "node:crypto";
 import { trustedKeys } from "../global/records.ts";
 import { check, isSigned, type Kept, type Rec, type Signed } from "../global/records.ts";
@@ -41,7 +42,8 @@ type Line = { key: string; id: string; name: string; call?: HostCall; /** …and
 const NO: Record<string, string> = { message: "it isn't one it reads", agent: "no agent of that name there is in a project with you", several: "two agents there have that name: the person can give one another", credential: "it has what looks like a credential (a key or token) in it; those never go to other agents", repeat: "it's the same message a third time in a row" };
 const LATER: Record<string, string> = { paused: "the person paused messages between agents there", many: "you have written as many there as you may for now", rate: "you have written as many as you may for now", failed: "it couldn't be given to that agent now", order: "one you sent before it goes first" };
 const said = (l: Record<string, string>, k: unknown) => (typeof k === "string" && Object.hasOwn(l, k) ? l[k] : "it gave no reason this version knows");
-const ENDED: Record<string, string> = { off: "the person ended it", browser: "the browser that let it in was removed", over: "its last day has passed", relay: "the relay doesn't let it in: the person ended it, or their account" };
+/** Why it's connected to none of the person's hosts any more: a sentence its agent is told */
+const ENDED: Record<string, string> = { off: "This agent was disconnected in Sagebrush.", browser: "This agent was disconnected in Sagebrush: the browser that connected it was removed.", over: "This agent was connected to Sagebrush until a day that has passed.", relay: "This agent was disconnected in Sagebrush, or the person's account there was closed." };
 const HAVE = 1000, ASK = 200, WAITING_MAX = 1000, SAME_MS = 20_000;
 
 export type Sent = { id?: string; to: string; ok: boolean; state: string };
@@ -311,7 +313,7 @@ export function openProgram(o: ProgramOptions) {
   /** Why it's let in nowhere any more, if that's so: by the record, or by what every host that answers says. */
   function ended(): string | null {
     const x = self(), l = [...lines.values()];
-    if (disk.me.left) return `you disconnected yourself on ${new Date(disk.me.left).toISOString().slice(0, 10)}`;
+    if (disk.me.left) return `You disconnected yourself on ${new Date(disk.me.left).toISOString().slice(0, 10)}.`;
     if (x?.ended) return ENDED.over;
     if (l.some((y) => y.on)) return null;
     const why = x ? undefined : whyNot(all, whose(), me);
@@ -349,7 +351,7 @@ export function openProgram(o: ProgramOptions) {
     // (it may have been let in again since that was last asked)
     if (ended()) { kick(); await wait(() => !ended(), Math.min(waitMs, 3000)); }
     const over = ended(), t = now(), each = [...new Set(to.map((x) => x.trim()).filter(Boolean))], lot = lot1 && /^[0-9a-f]{16}$/.test(lot1) ? lot1 : randomBytes(8).toString("hex");
-    const no = !text.trim() ? "the message is empty" : text.length > MAX_TEXT ? `it's ${text.length.toLocaleString("en")} characters, and ${MAX_TEXT.toLocaleString("en")} is the most: put the long part where they can read it, and say where` : hasCredential(text) ? "it has what looks like a credential (a key or token) in it; those never go to other agents" : over ? `you aren't let in any more: ${over}` : within !== undefined && !(within > 0) ? "how long it's good for is a number of minutes" : null;
+    const no = !text.trim() ? "the message is empty" : text.length > MAX_TEXT ? `it's ${text.length.toLocaleString("en")} characters, and ${MAX_TEXT.toLocaleString("en")} is the most: put the long part where they can read it, and say where` : hasCredential(text) ? "it has what looks like a credential (a key or token) in it; those never go to other agents" : over ? `${over[0].toLowerCase()}${over.slice(1)} ${AGAIN.slice(0, -1)}` : within !== undefined && !(within > 0) ? "how long it's good for is a number of minutes" : null;
     if (!each.length) return [{ to: "", ok: false, state: "Not sent: say to whom." }];
     if (no) return each.map((x) => ({ to: x, ok: false, state: `Not sent: ${no}.` }));
     // (names it heard long ago: asked for anew where one isn't known, once the hosts it's just dialling are there)
@@ -428,7 +430,7 @@ export function openProgram(o: ProgramOptions) {
 }
 /** Why a host doesn't let it in, for the agent. */
 export const REFUSED: Record<string, string> = {
-  off: "the person ended this agent's access", relay: "the relay doesn't let this agent in any more: the person ended its access, or their account", browser: "the browser that let this agent in was removed: the person can allow it again from another", over: "this agent's last day has passed: the person can let it in for longer",
+  off: "this agent was disconnected in Sagebrush", relay: "this agent was disconnected in Sagebrush, or the person's account there was closed", browser: "the browser that connected this agent was removed: the person can connect it again from another", over: "this agent's last day has passed: the person can let it in for longer",
   unknown: "it hasn't heard yet that this agent is let in (or runs a version before agents outside: the person can update it)", alone: "it works with none of the person's other hosts, so it takes no agents outside (the host's window, Details, Other hosts)", elsewhere: "another program with this agent's key is connected to it",
 };
 export type Program = ReturnType<typeof openProgram>;

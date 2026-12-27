@@ -12,6 +12,8 @@ import { endOf } from "../xchat/xchat.ts";
 import { asSeen, checkManifest, type Event, eventOf, FILE_REF, known, LIMITS, line, type Manifest, Settle } from "./format.ts";
 
 const dec = new TextDecoder();
+/** Where a text names a file that came with it. */
+const REFS = /agentfile:files\/([^\s)>"'\]`]+)/g, plain = (rest: string) => { try { return decodeURIComponent(rest); } catch { return rest; } };
 export type Opened = { zip: ZipArchive; manifest: Manifest; bytes: number };
 export async function openFile(path: string): Promise<Opened> {
   const st = statSync(path);
@@ -55,7 +57,7 @@ export async function look(o: Opened, now = Date.now()): Promise<Look> {
   for (const n of Object.keys(o.manifest.files)) await member(o, n);
   let messages = 0, first = "", last = "";
   const { events: log, unsent } = asSeen((await events(o, now)).all);
-  for (const e of log) if (e.method === "chat.message") { messages++; if (e.params.author === "person" && !unsent.has(e.params.id as string)) { last = line(String(e.params.text).replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => `(a picture${alt ? `: ${alt}` : ""})`), 160); first ||= last; } }
+  for (const e of log) if (e.method === "chat.message") { messages++; if (e.params.author === "person" && !unsent.has(e.params.id as string)) { last = line(String(e.params.text).replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => `(a picture${alt ? `: ${alt}` : ""})`).replace(/`agentfile:files\/([^\s`]+)`/g, (_, f) => plain(f)).replace(REFS, (_, f) => plain(f)), 160); first ||= last; } }
   const c = `context/${o.manifest.agent.program}.jsonl`, x = o.zip.has(c) ? contextOf(o.manifest.agent.program, await lines(o, c), { id: "x", cwd: "/", now }) : null;
   return { manifest: o.manifest, bytes: o.bytes, messages, first, last, context: x && { messages: x.messages, compacted: x.compacted } };
 }
@@ -75,22 +77,23 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
     const fd = openSync(p, "wx", 0o600);
     try { writeFileSync(fd, b); fsyncSync(fd); } finally { closeSync(fd); }
   };
-  // (each under a name nothing else there has: all of one chat's begin the same)
+  // (each under its own name, with a number where another file there has it)
   const names = new Map<string, string>(), used = new Set<string>();
   for (const n of Object.keys(o.manifest.files)) if (n.startsWith("files/")) {
-    const flat = n.slice(6).replace(/[^\p{L}\p{N}._-]+/gu, "-");
-    const name = `${to.conversation.slice(0, 6)}-${attachmentName(flat, used)}`; names.set(n, name); put(join(to.chat, "files", name), await member(o, n));
+    const name = attachmentName(n.slice(6), used, (f) => existsSync(join(to.files, f)));
+    names.set(n, name); put(join(to.chat, "files", name), await member(o, n));
   }
   // (the log, numbered anew, in closed chunks: whole before the host opens it)
-  const settle = new Settle(), { all, dropped } = await events(o, now), texts = noTexts(), refs = /agentfile:files\/([^\s)>"'\]`]+)/g;
-  const here = (_: string, rest: string) => { let p = rest; try { p = decodeURIComponent(rest); } catch {} const n = names.get("files/" + p); return n ? join(to.files, n) : `${FILE_REF}${rest}`; };
+  const settle = new Settle(), { all, dropped } = await events(o, now), texts = noTexts();
+  // (a Markdown address with a space or a bracket in it has to stand in <>)
+  const here = (_: string, rest: string, at: number, all: string) => { const n = names.get("files/" + plain(rest)), p = n && join(to.files, n); return !p ? `${FILE_REF}${rest}` : all[at - 1] === "(" && all[at - 2] === "]" && /[\s()]/.test(p) ? `<${p}>` : p; };
   let seq = 0, cleared: number | undefined, chunk: string[] = [];
   const close = () => { if (chunk.length) put(join(to.chat, "chunks", `${pad(seq - chunk.length + 1)}-${pad(seq)}.jsonl`), chunk.join("\n") + "\n"); chunk = []; };
   const add = (e: Event) => {
-    for (const p of [e.params, e.params.event] as { text?: unknown }[]) if (typeof p?.text === "string" && p.text.includes(FILE_REF)) p.text = p.text.replace(refs, here);
+    for (const p of [e.params, e.params.event] as { text?: unknown }[]) if (typeof p?.text === "string" && p.text.includes(FILE_REF)) p.text = p.text.replace(REFS, here);
     // (a picture it drew: only one that came with it)
     const ev = e.params.event as { picture?: { path: string } } | undefined;
-    if (ev?.picture) { const p = ev.picture.path.replace(refs, here); if (p !== ev.picture.path && !p.startsWith(FILE_REF)) ev.picture.path = p; else delete ev.picture; }
+    if (ev?.picture) { const p = ev.picture.path.replace(REFS, here); if (p !== ev.picture.path && !p.startsWith(FILE_REF)) ev.picture.path = p; else delete ev.picture; }
     const x = { seq: ++seq, t: e.t, method: e.method, params: { ...e.params, conversation: to.conversation } };
     addText(texts, x); chunk.push(JSON.stringify(x)); if (chunk.length === CHUNK) close();
   };
