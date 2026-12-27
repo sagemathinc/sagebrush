@@ -656,6 +656,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
           if (run && now !== was.get(k) && now !== run.given) run.stale = true;
         }
       }
+      // Another tab can insert a page before the one being edited.
+      const id = by === "elsewhere" && doc?.pages?.[pageIx]?.id;
+      if (id && d.pages) {
+        const i = d.pages.findIndex((p) => p.id === id);
+        if (i >= 0) pageIx = i;
+      }
       doc = d;
     }
     board.onDecide = host.answers && !view ? decideWords : null;
@@ -1905,7 +1911,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   const PAGE_KEYS = ["intro", "layout", "columns", "direction", "slide", "background", "nodes", "edges", "steps"] as const;
   function paged(d: BoardDoc): BoardPage[] {
     if (!d.pages?.length) {
-      const p: any = { title: "Page 1" };
+      // Both tabs promote the same original canvas. Each added page, even blank, has its own id.
+      const p: any = { id: "page-1", title: "Page 1" };
       for (const k of PAGE_KEYS) if (d[k] !== undefined) { p[k] = d[k]; delete d[k]; }
       p.nodes ??= [];
       d.pages = [p];
@@ -1918,7 +1925,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (made from the template the page shown uses, or is)
     await editor.commit((d) => {
       const ps = paged(d), cur = ps[pageIx], uses = cur?.template ? cur.id : cur?.uses;
-      ps.splice(pageIx + 1, 0, { title: `Page ${ps.length + 1}`, nodes: [], ...(uses ? { uses } : {}) });
+      ps.splice(pageIx + 1, 0, { id: uuid(), title: `Page ${ps.length + 1}`, nodes: [], ...(uses ? { uses } : {}) });
       n = pageIx + 1;
     });
     await page(n);
