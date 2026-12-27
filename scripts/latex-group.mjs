@@ -88,7 +88,7 @@ export const LATEX_LAZY_CAPS = {
   DOCNAMES: kib("the LaTeX document names chunk", 19, 8),
   // (the preview's chunks in the page, which of a long document's are drawn, drawn.ts, and its printing, print.ts: fetched
   //  with the engine as a file opens, never by latex_build)
-  DRAWN: kib("the LaTeX preview's drawing chunk", 12, 6),
+  DRAWN: kib("the LaTeX preview's drawing chunk", 16, 7),
   // (the exam class's questions, points and answer space: fetched when a document is of that class)
   EXAM: kib("the LaTeX exam chunk", 7, 3),
   // (TikZ's drawing, engine/figures.mjs with tikz.mjs and tikz-plot.mjs: a document without pictures never pays for it)
@@ -110,7 +110,7 @@ export const LATEX_LAZY_CAPS = {
   // (the astronomy journal abbreviations' text, engine/journals.mjs: fetched when a document uses one)
   JOURNALS: kib("the LaTeX journal abbreviations chunk", 3, 1),
   // (lengths of the document's own, expressions and \kern's, engine/lengths.mjs: fetched when a document has one)
-  LENGTHS: kib("the LaTeX lengths chunk", 10, 5),
+  LENGTHS: kib("the LaTeX lengths chunk", 14, 7),
   // (the lists' options, engine/lists.mjs: enumitem's and enumerate's labels, resume and series, calc's expressions:
   //  fetched when a document loads one of them)
   LISTS: kib("the LaTeX lists chunk", 32, 13),

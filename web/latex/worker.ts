@@ -160,7 +160,7 @@ self.onmessage = async (e: MessageEvent) => {
     // (the first render of a long document: its first pages go to the page as soon as they are drawn, the rest after; what the
     //  page was given then is what the whole reply's changes start from)
     const draw = (o: any): any => {
-      if (!m.diff || sent) return eng!.update(text, o);
+      if (!m.first || sent) return eng!.update(text, o);
       for (const run = eng!.start(text, o);;) {
         const s: any = run.step(50);
         if (s.done) return s.result;

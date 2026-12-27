@@ -88,6 +88,7 @@ if (!checkOnly) {
     "sagebrush-latex-names.js",
     "sagebrush-latex-natbib.js",
     "sagebrush-latex-refnames.js",
+    "sagebrush-latex-redraw.js",
     "sagebrush-latex-sageshow.js",
     "sagebrush-latex-sandbox.js",
     "sagebrush-latex-present.js",

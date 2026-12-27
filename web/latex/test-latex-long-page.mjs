@@ -169,10 +169,12 @@ try {
   const before = await t.ev(`${list}.length`);
   await t.ev(`(() => { const w = window.__workers.at(-1); w.onmessage({ data: { doc: 1, rev: 1e6, ok: true, base: 12345, diff: [], pos: [] } }); return 1; })()`);
   const bogus = await t.ev(`window.__workers.length`);
+  await t.ev(`(() => { window.__least = 1e9; window.__mo = new MutationObserver(() => { window.__least = Math.min(window.__least, ${list}.length); }); window.__mo.observe(${P}, { childList: true, subtree: true, attributes: true }); return 1; })()`);
   await later((s, k) => (k === k0 ? s.replace("some words", "again other words") : e2(s, k)), "an edit after it");
   await t.ev(`(() => { const w = window.__workers[0], f = { ps: ["<div>NOBODY</div>"], bs: [17], t: "NOBODY", px: 20 }; if (window.__workers.length > 1) w.onmessage?.({ data: { doc: 1, rev: 1e6, ok: true, base: null, diff: [{ from: 0, drop: 0, add: [f] }], pos: [] } }); return 1; })()`);
   await sleep(400);
-  r = await t.ev(`({ n: ${list}.length, workers: ${bogus}, seen: ${inView("again other words")}, nobody: ${P}.textContent.includes("NOBODY") })`);
+  r = await t.ev(`({ n: ${list}.length, workers: ${bogus}, seen: ${inView("again other words")}, nobody: ${P}.textContent.includes("NOBODY"), least: window.__least })`);
+  check(r.least > N, `a worker replaced draws the whole document again, never its first pages alone over what is there (${r.least} chunks at least)`);
   check(r.n === before && r.seen && !r.nobody, `a reply that isn't of what the page has, or of a worker since replaced, changes nothing (${JSON.stringify(r)})`);
 
   // ---- after all these edits, what the page has is what the document opened anew gives

@@ -3,6 +3,8 @@
 
 /** `whole`: all of a long document drawn, until the function it gives back is called (drawn.ts); `long`: part of it isn't. */
 export function printing(whole: (now?: boolean) => Promise<() => void>, long: () => boolean) {
+  // (here, not as this file loads: the page's own module takes a constant from drawn.ts, and would have all of this with it)
+  if (!document.getElementById("sb-tex-print")) document.head.append(Object.assign(document.createElement("style"), { id: "sb-tex-print", textContent: PRINT_CSS }));
   const layout = (on: boolean) => { document.documentElement.classList.toggle("tex-print", on); slidePages(on); };
   let all: Promise<() => void> | null = null;
   return {
@@ -61,5 +63,3 @@ export const PRINT_CSS = `
   html.tex-print .tex-preview header.slide-title { display: block !important; }
 }
 `;
-
-if (!document.getElementById("sb-tex-print")) document.head.append(Object.assign(document.createElement("style"), { id: "sb-tex-print", textContent: PRINT_CSS }));
