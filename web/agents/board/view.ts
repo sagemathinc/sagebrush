@@ -399,10 +399,13 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       if (here) go({ kind: "thread", host: at, id: r.ok.thread.id });
     }, "btn primary");
     text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) post.click(); } };
+    // (what is chosen under More is said on it: a wake never goes with a post unseen)
+    const sum = el("summary", "", {}, "More"), more = el("details", "more", { open: !!until.value }, sum, el("div", "opts", {}, el("label", "", {}, "Until ", until), wslot));
+    more.ontoggle = () => { sum.textContent = more.open ? "More" : ["More", until.value && `until ${until.value}`, wake.on() && "wakes them now"].filter(Boolean).join(" · "); };
     const body = el("div", "posts form", {}, title, text,
-      el("div", "opts", {}, el("label", "", {}, "Host ", hostPick), el("label", "", {}, "For ", scopePick), slot, el("label", "", {}, "Until ", until)),
-      off, say, el("div", "acts", {}, wslot, el("span", "grow"), button("Cancel", () => go(null)), post), limit);
-    const me: Form = (form = { busy: false, hosts, parts: [el("div", "head", {}, back(), heading("Post an instruction"), el("p", "sub", {}, "Each agent it's for gets it whole as its next turn starts, and follows it as if you had sent it there. It holds until its end date, until you withdraw it, or until you mark its thread done.")), body] });
+      el("div", "opts", {}, el("label", "", {}, "Host ", hostPick), el("label", "", {}, "For ", scopePick), slot),
+      more, off, say, el("div", "acts", {}, el("span", "grow"), button("Cancel", () => go(null)), post), limit);
+    const me: Form = (form = { busy: false, hosts, parts: [el("div", "head", {}, back(), heading("Post an instruction"), el("p", "sub", {}, "Every agent it's for follows it until you mark it done.")), body] });
     main.replaceChildren(...me.parts);
     hosts();
     if (!there) void forHost();
