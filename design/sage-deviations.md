@@ -1710,3 +1710,16 @@ differently, by reasons, with the inputs, is in `sage-tests/test_matrix_entries.
 | `matrix([[q, 7], [0, 1]]).is_invertible()`, `q` = i in `ZZ['z'].quotient(z^2 + 1)` | `NotImplementedError` | `True` | The determinant i is a unit. |
 
 Pinned by `sage-tests/test_matrix_entries.sage` and the examples in `lib/_sage_matrix_sr.py`.
+
+## Matrices over Qp and Zp: what the precision decides
+
+An entry that is 0 only to its precision, such as `O(5^6)`, may be 0 or not. `K` is `Qp(5, 6)`.
+
+| Input | Sage 10.10 | Sagebrush | Why Sagebrush's is right |
+|---|---|---|---|
+| `matrix(QQ, 3, range(1, 10)).change_ring(K).rank()`, `pivots()`, `is_invertible()`, `right_kernel()` | `2`, `(0, 1)`, `False`, a line | `NotImplementedError` | The determinant is `O(5^6)`: the matrix may be invertible. |
+| `matrix(K, [[1, K(0, 6)], [0, 1]]).inverse()[0, 1]` | `0` | `O(5^6)` | It isn't known to be 0. |
+| `matrix(ZZ, [[1, 2], [3, 4]])/Zp(5)(5)` | `RuntimeError` | a matrix over `Qp` | `1/5` is in `Qp`. |
+
+An inverse over `Zp` can have more digits in Sage than the entries determine: row `p Z 13` of
+`sage-tests/test_matrix_entries_ops.sage`, whose deviations file has the reasons and all other differences between two rings.

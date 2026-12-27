@@ -1973,6 +1973,7 @@ nf, polyxy vector | ([s, y], Multivariate Polynomial Ring in x, y over Number Fi
 nf set polyxy | refused
 nf and GF5 | refused
 nf, GF5 vector | refused
+nf set GF5 | ([3, s], [4, s + 1], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
 nf and GF25 | refused
 nf, GF25 vector | refused
 nf set GF25 | refused
@@ -3707,6 +3708,18 @@ nf <- sqrt 2: vector | ([s, 0], True, Number Field in s with defining polynomial
 nf <- sqrt 2: set | ([1, s], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
 nf <- sqrt 2: set vector | ([1, s], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
 nf <- sqrt 2: change | ([s, s], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+nf <- GF5 3: rows | ([3, 0], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+nf <- GF5 3: scalar | ([3, 0, 0, 3], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+nf <- GF5 3: vector | ([3, 0], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+nf <- GF5 3: set | ([1, 3], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+nf <- GF5 3: set vector | ([1, 3], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+nf <- GF5 3: change | ([3, 3], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+nf <- GF7 3: rows | ([3, 0], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+nf <- GF7 3: scalar | ([3, 0, 0, 3], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+nf <- GF7 3: vector | ([3, 0], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+nf <- GF7 3: set | ([1, 3], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+nf <- GF7 3: set vector | ([1, 3], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+nf <- GF7 3: change | ([3, 3], True, Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
 nf <- GF25: rows | refused
 nf <- GF25: scalar | refused
 nf <- GF25: vector | refused
@@ -4405,6 +4418,8 @@ polyxy <- I: set vector | refused
 polyxy <- I: change | refused
 polyxy <- None: rows | ([0, 0], True, Multivariate Polynomial Ring in x, y over Rational Field)
 polyxy <- None: scalar | ([0, 0, 0, 0], True, Multivariate Polynomial Ring in x, y over Rational Field)
+polyxy <- None: vector | ([0, 0], True, Multivariate Polynomial Ring in x, y over Rational Field)
+polyxy <- None: set | ([1, 0], True, Multivariate Polynomial Ring in x, y over Rational Field)
 polyxy <- None: set vector | ([1, 0], True, Multivariate Polynomial Ring in x, y over Rational Field)
 polyxy <- None: change | refused
 polyxy <- str 3: rows | ([3, 0], True, Multivariate Polynomial Ring in x, y over Rational Field)
@@ -4787,6 +4802,7 @@ series <- None: set vector | ([1, 0], True, Power Series Ring in t over Rational
 series <- None: change | refused
 series <- str 3: rows | ([3, 0], True, Power Series Ring in t over Rational Field)
 series <- str 3: scalar | ([3, 0, 0, 3], True, Power Series Ring in t over Rational Field)
+series <- str 3: vector | ([3, 0], True, Power Series Ring in t over Rational Field)
 series <- str 3: set | ([1, 3], True, Power Series Ring in t over Rational Field)
 series <- str 3: set vector | ([1, 3], True, Power Series Ring in t over Rational Field)
 series <- str 3: change | refused
@@ -4966,6 +4982,7 @@ series5 <- None: set vector | ([1, 0], True, Power Series Ring in t over Finite 
 series5 <- None: change | refused
 series5 <- str 3: rows | ([3, 0], True, Power Series Ring in t over Finite Field of size 5)
 series5 <- str 3: scalar | ([3, 0, 0, 3], True, Power Series Ring in t over Finite Field of size 5)
+series5 <- str 3: vector | ([3, 0], True, Power Series Ring in t over Finite Field of size 5)
 series5 <- str 3: set | ([1, 3], True, Power Series Ring in t over Finite Field of size 5)
 series5 <- str 3: set vector | ([1, 3], True, Power Series Ring in t over Finite Field of size 5)
 series5 <- str 3: change | refused
@@ -5007,7 +5024,9 @@ series5 <- GF5 3: set vector | ([1, 3], True, Power Series Ring in t over Finite
 series5 <- GF5 3: change | ([3, 3], True, Power Series Ring in t over Finite Field of size 5)
 series5 <- GF7 3: rows | ([3, 0], True, Power Series Ring in t over Finite Field of size 5)
 series5 <- GF7 3: scalar | ([3, 0, 0, 3], True, Power Series Ring in t over Finite Field of size 5)
+series5 <- GF7 3: vector | ([3, 0], True, Power Series Ring in t over Finite Field of size 5)
 series5 <- GF7 3: set | ([1, 3], True, Power Series Ring in t over Finite Field of size 5)
+series5 <- GF7 3: set vector | ([1, 3], True, Power Series Ring in t over Finite Field of size 5)
 series5 <- GF7 3: change | ([3, 3], True, Power Series Ring in t over Finite Field of size 5)
 series5 <- nf: rows | refused
 series5 <- nf: scalar | refused
@@ -5701,6 +5720,7 @@ RIF <- I: set vector | refused
 RIF <- I: change | refused
 RIF <- None: rows | ([0, 0], True, Real Interval Field with 53 bits of precision)
 RIF <- None: scalar | ([0, 0, 0, 0], True, Real Interval Field with 53 bits of precision)
+RIF <- None: vector | ([0, 0], True, Real Interval Field with 53 bits of precision)
 RIF <- None: set | ([1, 0], True, Real Interval Field with 53 bits of precision)
 RIF <- None: set vector | ([1, 0], True, Real Interval Field with 53 bits of precision)
 RIF <- None: change | refused
@@ -5814,35 +5834,51 @@ RIF <- big: set vector | ([1, 1.1805916207174114?e21], True, Real Interval Field
 RIF <- big: change | ([1.1805916207174114?e21, 1.1805916207174114?e21], True, Real Interval Field with 53 bits of precision)
 Qp <- 7: rows | ([2 + 5 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 7: scalar | ([2 + 5 + O(5^4), 0, 0, 2 + 5 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- 7: vector | ([2 + 5 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 7: set | ([1 + O(5^4), 2 + 5 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- 7: set vector | ([1 + O(5^4), 2 + 5 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- 7: change | ([2 + 5 + O(5^4), 2 + 5 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- 1/2: rows | ([3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 1/2: scalar | ([3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), 0, 0, 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- 1/2: vector | ([3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 1/2: set | ([1 + O(5^4), 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- 1/2: set vector | ([1 + O(5^4), 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- 1/2: change | ([3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- 4/2: rows | ([2 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 4/2: scalar | ([2 + O(5^4), 0, 0, 2 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- 4/2: vector | ([2 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 4/2: set | ([1 + O(5^4), 2 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- 4/2: set vector | ([1 + O(5^4), 2 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- 4/2: change | ([2 + O(5^4), 2 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- 1/5: rows | ([5^-1 + O(5^3), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 1/5: scalar | ([5^-1 + O(5^3), 0, 0, 5^-1 + O(5^3)], True, 5-adic Field with capped relative precision 4)
+Qp <- 1/5: vector | ([5^-1 + O(5^3), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 1/5: set | ([1 + O(5^4), 5^-1 + O(5^3)], True, 5-adic Field with capped relative precision 4)
+Qp <- 1/5: set vector | ([1 + O(5^4), 5^-1 + O(5^3)], True, 5-adic Field with capped relative precision 4)
 Qp <- 1/5: change | ([5^-1 + O(5^3), 5^-1 + O(5^3)], True, 5-adic Field with capped relative precision 4)
 Qp <- 0.5: rows | ([3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 0.5: scalar | ([3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), 0, 0, 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- 0.5: vector | ([3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 0.5: set | ([1 + O(5^4), 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- 0.5: set vector | ([1 + O(5^4), 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- 0.5: change | ([3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- 2.0: rows | ([2 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 2.0: scalar | ([2 + O(5^4), 0, 0, 2 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- 2.0: vector | ([2 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 2.0: set | ([1 + O(5^4), 2 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- 2.0: set vector | ([1 + O(5^4), 2 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- 2.0: change | ([2 + O(5^4), 2 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- 0.1: rows | ([3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 0.1: scalar | ([3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3), 0, 0, 3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3)], True, 5-adic Field with capped relative precision 4)
+Qp <- 0.1: vector | ([3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- 0.1: set | ([1 + O(5^4), 3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3)], True, 5-adic Field with capped relative precision 4)
+Qp <- 0.1: set vector | ([1 + O(5^4), 3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3)], True, 5-adic Field with capped relative precision 4)
 Qp <- 0.1: change | ([3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3), 3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3)], True, 5-adic Field with capped relative precision 4)
 Qp <- float 0.1: rows | ([3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- float 0.1: scalar | ([3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3), 0, 0, 3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3)], True, 5-adic Field with capped relative precision 4)
+Qp <- float 0.1: vector | ([3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- float 0.1: set | ([1 + O(5^4), 3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3)], True, 5-adic Field with capped relative precision 4)
+Qp <- float 0.1: set vector | ([1 + O(5^4), 3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3)], True, 5-adic Field with capped relative precision 4)
 Qp <- float 0.1: change | ([3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3), 3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3)], True, 5-adic Field with capped relative precision 4)
 Qp <- CC 2: rows | refused
 Qp <- CC 2: scalar | refused
@@ -5856,10 +5892,13 @@ Qp <- I: vector | refused
 Qp <- I: set | refused
 Qp <- I: set vector | refused
 Qp <- I: change | refused
+Qp <- None: set vector | ([1 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- None: change | refused
 Qp <- str 3: rows | ([3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- str 3: scalar | ([3 + O(5^4), 0, 0, 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- str 3: vector | ([3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- str 3: set | ([1 + O(5^4), 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- str 3: set vector | ([1 + O(5^4), 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- str 3: change | refused
 Qp <- str bad: rows | refused
 Qp <- str bad: scalar | refused
@@ -5875,11 +5914,15 @@ Qp <- pi: set vector | refused
 Qp <- pi: change | refused
 Qp <- SR 3: rows | ([3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- SR 3: scalar | ([3 + O(5^4), 0, 0, 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- SR 3: vector | ([3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- SR 3: set | ([1 + O(5^4), 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- SR 3: set vector | ([1 + O(5^4), 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- SR 3: change | ([3 + O(5^4), 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- sqrt 4: rows | ([2 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- sqrt 4: scalar | ([2 + O(5^4), 0, 0, 2 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- sqrt 4: vector | ([2 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- sqrt 4: set | ([1 + O(5^4), 2 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- sqrt 4: set vector | ([1 + O(5^4), 2 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- sqrt 4: change | ([2 + O(5^4), 2 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- sqrt 2: rows | refused
 Qp <- sqrt 2: scalar | refused
@@ -5889,7 +5932,9 @@ Qp <- sqrt 2: set vector | refused
 Qp <- sqrt 2: change | refused
 Qp <- GF5 3: rows | ([3 + O(5), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- GF5 3: scalar | ([3 + O(5), 0, 0, 3 + O(5)], True, 5-adic Field with capped relative precision 4)
+Qp <- GF5 3: vector | ([3 + O(5), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- GF5 3: set | ([1 + O(5^4), 3 + O(5)], True, 5-adic Field with capped relative precision 4)
+Qp <- GF5 3: set vector | ([1 + O(5^4), 3 + O(5)], True, 5-adic Field with capped relative precision 4)
 Qp <- GF5 3: change | ([3 + O(5), 3 + O(5)], True, 5-adic Field with capped relative precision 4)
 Qp <- GF7 3: rows | refused
 Qp <- GF7 3: scalar | refused
@@ -5911,7 +5956,9 @@ Qp <- nf: set vector | refused
 Qp <- nf: change | refused
 Qp <- nf 3: rows | ([3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- nf 3: scalar | ([3 + O(5^4), 0, 0, 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- nf 3: vector | ([3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- nf 3: set | ([1 + O(5^4), 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- nf 3: set vector | ([1 + O(5^4), 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- nf 3: change | ([3 + O(5^4), 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- AA: rows | refused
 Qp <- AA: scalar | refused
@@ -5921,7 +5968,9 @@ Qp <- AA: set vector | refused
 Qp <- AA: change | refused
 Qp <- AA 3: rows | ([3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- AA 3: scalar | ([3 + O(5^4), 0, 0, 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- AA 3: vector | ([3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- AA 3: set | ([1 + O(5^4), 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- AA 3: set vector | ([1 + O(5^4), 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- AA 3: change | ([3 + O(5^4), 3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- poly: rows | refused
 Qp <- poly: scalar | refused
@@ -5968,7 +6017,9 @@ Qp <- matrix: set vector | refused
 Qp <- matrix: change | refused
 Qp <- big: rows | ([4 + 4*5 + 5^2 + 2*5^3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- big: scalar | ([4 + 4*5 + 5^2 + 2*5^3 + O(5^4), 0, 0, 4 + 4*5 + 5^2 + 2*5^3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- big: vector | ([4 + 4*5 + 5^2 + 2*5^3 + O(5^4), 0], True, 5-adic Field with capped relative precision 4)
 Qp <- big: set | ([1 + O(5^4), 4 + 4*5 + 5^2 + 2*5^3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
+Qp <- big: set vector | ([1 + O(5^4), 4 + 4*5 + 5^2 + 2*5^3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 Qp <- big: change | ([4 + 4*5 + 5^2 + 2*5^3 + O(5^4), 4 + 4*5 + 5^2 + 2*5^3 + O(5^4)], True, 5-adic Field with capped relative precision 4)
 ZZ series 1/2 | refused
 ZZ series vector 1/2 | refused

@@ -10,24 +10,18 @@ RIF90_set_GF5 RIF90_and_SR tower_and_quo tower,_quo_vector tower_set_poly5 tower
 tower_set_AA poly5_set_GF25 poly_and_RIF poly,_RIF_vector poly_and_RIF90 poly,_RIF90_vector poly_set_GF25 polyxy_and_RIF polyxy,_RIF_vector
 polyxy_and_RIF90 polyxy,_RIF90_vector polyxy_and_tower polyxy_and_frac polyxy,_frac_vector polyxy_set_GF5 frac_and_RIF frac,_RIF_vector frac_and_RIF90
 frac,_RIF90_vector frac_and_tower frac,_tower_vector frac_and_polyxy frac,_polyxy_vector frac_set_GF25 frac_and_nf frac,_nf_vector nf_set_poly5
-nf_and_frac nf,_frac_vector nf_set_frac nf_set_GF5 nf_and_RR nf,_RR_vector AA_and_RR AA,_RR_vector RR_and_series RR,_series_vector RR_and_seriesZ
+nf_and_frac nf,_frac_vector nf_set_frac nf_and_RR nf,_RR_vector AA_and_RR AA,_RR_vector RR_and_series RR,_series_vector RR_and_seriesZ
 RR,_seriesZ_vector RR_and_nf RR,_nf_vector RR_set_nf RR_and_AA RR,_AA_vector RR_set_AA SR_set_series SR_set_seriesZ SR_set_laurent SR_set_quo
 SR_and_RIF SR_set_RIF SR_and_RIF90 SR_set_RIF90 GF5_<-_1/2:_change GF5_<-_4/2:_change GF5_<-_None:_rows GF5_<-_None:_scalar GF5_<-_None:_vector
 GF5_<-_None:_set_vector RR_<-_None:_scalar RR_<-_nf RR_<-_AA RR_<-_poly_1/2:_rows RR_<-_poly_1/2:_scalar RR_<-_poly_1/2:_vector RR_<-_poly_1/2:_set
 RR_<-_poly_1/2:_set_vector RDF_<-_None:_scalar RDF_<-_sqrt_2 RDF_<-_nf RDF_<-_AA RDF_<-_poly_1/2:_rows RDF_<-_poly_1/2:_scalar RDF_<-_poly_1/2:_vector
 RDF_<-_poly_1/2:_set RDF_<-_poly_1/2:_set_vector SR_<-_float_0.1:_set SR_<-_series SR_<-_laurent SR_<-_RIF_1/3 SR_<-_matrix:_rows SR_<-_matrix:_vector
 SR_<-_matrix:_change AA_<-_None:_scalar AA_<-_poly_1/2:_rows AA_<-_poly_1/2:_scalar AA_<-_poly_1/2:_vector AA_<-_poly_1/2:_set
-AA_<-_poly_1/2:_set_vector nf_<-_None:_rows nf_<-_None:_scalar nf_<-_None:_vector nf_<-_None:_set nf_<-_GF5_3 nf_<-_GF7_3 nf_<-_poly5 nf_<-_frac
-tower_<-_AA tower_<-_poly5 tower_<-_frac poly_<-_GF25 poly5_<-_GF25 polyxy_<-_None:_vector polyxy_<-_None:_set polyxy_<-_GF5_3 polyxy_<-_GF7_3
-frac_<-_GF25 series_<-_str_3:_vector series_<-_GF5_3 series_<-_GF7_3 series_<-_GF25 series5_<-_str_3:_vector series5_<-_GF7_3:_vector
-series5_<-_GF7_3:_set_vector series5_<-_GF25 laurent_<-_GF5_3 laurent_<-_GF7_3 laurent_<-_GF25 quo_<-_I quo_<-_GF25 quoxy_<-_GF5_3 quoxy_<-_GF7_3
-RIF_<-_None:_vector RIF_<-_GF5_3 RIF_<-_GF7_3 RIF_<-_nf_3 RIF_<-_poly_1/2 Qp_<-_7:_vector Qp_<-_7:_set_vector Qp_<-_1/2:_vector Qp_<-_1/2:_set_vector
-Qp_<-_4/2:_vector Qp_<-_4/2:_set_vector Qp_<-_1/5:_vector Qp_<-_1/5:_set_vector Qp_<-_0.5:_vector Qp_<-_0.5:_set_vector Qp_<-_2.0:_vector
-Qp_<-_2.0:_set_vector Qp_<-_0.1:_vector Qp_<-_0.1:_set_vector Qp_<-_float_0.1:_vector Qp_<-_float_0.1:_set_vector Qp_<-_None:_rows Qp_<-_None:_scalar
-Qp_<-_None:_vector Qp_<-_None:_set Qp_<-_None:_set_vector Qp_<-_str_3:_vector Qp_<-_str_3:_set_vector Qp_<-_SR_3:_vector Qp_<-_SR_3:_set_vector
-Qp_<-_sqrt_4:_vector Qp_<-_sqrt_4:_set_vector Qp_<-_GF5_3:_vector Qp_<-_GF5_3:_set_vector Qp_<-_nf_3:_vector Qp_<-_nf_3:_set_vector Qp_<-_AA_3:_vector
-Qp_<-_AA_3:_set_vector Qp_<-_poly_1/2:_rows Qp_<-_poly_1/2:_scalar Qp_<-_poly_1/2:_vector Qp_<-_poly_1/2:_set Qp_<-_poly_1/2:_set_vector
-Qp_<-_big:_vector Qp_<-_big:_set_vector float_beside_series'''.split())
+AA_<-_poly_1/2:_set_vector nf_<-_None:_rows nf_<-_None:_scalar nf_<-_None:_vector nf_<-_None:_set nf_<-_poly5 nf_<-_frac tower_<-_AA tower_<-_poly5
+tower_<-_frac poly_<-_GF25 poly5_<-_GF25 polyxy_<-_GF5_3 polyxy_<-_GF7_3 frac_<-_GF25 series_<-_GF5_3 series_<-_GF7_3 series_<-_GF25 series5_<-_GF25
+laurent_<-_GF5_3 laurent_<-_GF7_3 laurent_<-_GF25 quo_<-_I quo_<-_GF25 quoxy_<-_GF5_3 quoxy_<-_GF7_3 RIF_<-_GF5_3 RIF_<-_GF7_3 RIF_<-_nf_3
+RIF_<-_poly_1/2 Qp_<-_None:_rows Qp_<-_None:_scalar Qp_<-_None:_vector Qp_<-_None:_set Qp_<-_poly_1/2:_rows Qp_<-_poly_1/2:_scalar
+Qp_<-_poly_1/2:_vector Qp_<-_poly_1/2:_set Qp_<-_poly_1/2:_set_vector float_beside_series'''.split())
 def ask(n, f):
     if n.replace(' ', '_') in SKIP or n.replace(' ', '_').split(':')[0] in SKIP: return
     try: r = f()
