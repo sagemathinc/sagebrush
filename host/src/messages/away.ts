@@ -75,7 +75,7 @@ export function openAway(c: Core, others: Others | undefined) {
       return [...two, ...(!has && !c.state().away?.[h.id]?.some((e) => e.tags.some((t) => mine.includes(t))) ? [`${h.place} ${h.connected ? "didn't say" : "isn't connected now, so it isn't known"} which agents there share a tag with you.`] : has && !whole.has(h.id) ? [`${h.place} may have others it doesn't list: an older version there leaves out an agent without a name.`] : [])];
     });
   }
-  const keyIs = (e: Named) => `${e.handle} ${e.two ? "two" : e.is ?? ""}`;
+  const keyIs = (e: Named) => `${e.handle} ${e.is ?? ""}`;
   /** Ask a host which agents there have one of these tags (handle: only of that one), and keep it. False: it can't say now. */
   async function askAway(id: string, tags: string[], handle?: string): Promise<boolean> {
     const by = new Map(tags.flatMap((t) => { const h = tagAs(id, t); return h ? [[h, t] as const] : []; })), found = new Map<string, Named>(), all = [...by.keys()];
@@ -84,7 +84,7 @@ export function openAway(c: Core, others: Others | undefined) {
       if (!Array.isArray(l)) return false;
       if (r.all === true) whole.add(id); else whole.delete(id);
       for (const e of l.slice(0, PAGE)) if (typeof e?.handle === "string" && HANDLE_RE.test(e.handle) && (!handle || e.handle === handle) && Array.isArray(e.tags)) {
-        const is = typeof e.is === "string" && /^[0-9a-f]{16}$/.test(e.is) ? e.is : undefined, one: Named = { handle: e.handle, tags: [], ...(e.two === true ? { two: true as const } : is ? { is } : {}) }, key = keyIs(one);
+        const is = typeof e.is === "string" && /^[0-9a-f]{16}$/.test(e.is) ? e.is : undefined, one: Named = { handle: e.handle, tags: [], ...(is ? { is } : {}) }, key = keyIs(one);
         const its = [...new Set([...(found.get(key)?.tags ?? []), ...e.tags.flatMap((t: unknown) => by.get(t as string) ?? [])])];
         if (its.length && (found.size < AWAY_MAX || found.has(key))) found.set(key, { ...one, tags: its });
       }
@@ -106,7 +106,7 @@ export function openAway(c: Core, others: Others | undefined) {
   /** The tags an agent there has too. is: of that one only, where its host says which is which. */
   const shared = (id: string, handle: string, tags: string[], is?: string) => tags.filter((t) => those(id, handle, tags).some((e) => e.tags.includes(t) && (!is || !e.is || e.is === is)));
   /** Which one that name is, for an agent with these tags. */
-  const isTwo = (id: string, handle: string, tags: string[]) => { const l = those(id, handle, tags); return l.length > 1 || l.some((e) => e.two); };
+  const isTwo = (id: string, handle: string, tags: string[]) => those(id, handle, tags).length > 1;
   const twoThere = (handle: string, place: string) => `two agents on ${place} are called @${handle} for you: the person can give one of them another name`;
   const whoIs = (id: string, handle: string, tags: string[]) => { const l = those(id, handle, tags); return l.length === 1 ? l[0].is : undefined; };
   /** …asked now, if that's a while ago. False: it can't say now. */
@@ -371,21 +371,23 @@ export function openAway(c: Core, others: Others | undefined) {
   /** Which agent one is, as that host is told: nothing it can use here but to say whom it means. */
   const isOf = (host: string, chat: string) => c.hash(`agent\0${host}\0${chat}`).slice(0, 16);
   /** Who here has one of those tags: of theirs, only those; in the order of their handles, so many at a time. Two of one name
-   *  (each with tags of its own) are one here, with the tags of both: receive tells them apart, or says that it can't.
+   *  are two here, each with its own of those tags: whether both are meant depends on who asks.
    *  all: none with one of those tags is left out for want of a name. */
   function sharing(host: string, p: { tags: string[]; to?: string; after?: string }): { agents: Named[]; more?: true; all: boolean } {
-    const by = new Map<string, Set<string>>(), who = new Map<string, string[]>();
+    const l: (Named & { is: string })[] = [];
     let all = true;
     for (const [chat, e] of Object.entries(c.state().agents)) {
       const its = theirs(host, e.tags, p.tags);
       if (its.length && !e.handle) all = false;
       if (!its.length || !e.handle || (p.to !== undefined && e.handle !== p.to) || (p.after !== undefined && e.handle <= p.after)) continue;
       c.known1(chat);
-      by.set(e.handle, new Set([...(by.get(e.handle) ?? []), ...its]));
-      who.set(e.handle, [...(who.get(e.handle) ?? []), isOf(host, chat)]);
+      l.push({ handle: e.handle, tags: its, is: isOf(host, chat) });
     }
-    const l = [...by].map(([handle, tags]) => ({ handle, tags: [...tags], ...(who.get(handle)!.length > 1 ? { two: true as const } : { is: who.get(handle)![0] }) })).sort((a, b) => (a.handle < b.handle ? -1 : 1));
-    return { agents: l.slice(0, PAGE), ...(l.length > PAGE ? { more: true as const } : {}), all };
+    l.sort((a, b) => (a.handle < b.handle ? -1 : a.handle > b.handle ? 1 : a.is < b.is ? -1 : 1));
+    // (those of one name go together: the next ones are asked for by the last name)
+    let n = Math.min(l.length, PAGE);
+    if (n < l.length && l[n].handle === l[n - 1].handle) n = l.findIndex((x) => x.handle === l[n].handle) || n;
+    return { agents: l.slice(0, n), ...(l.length > n ? { more: true as const } : {}), all };
   }
   /** A message is known by its host's own id for it, under that host: no other's can stand in its way. */
   const idHere = (host: string, id: string) => `${AWAY_ID}${c.hash(`${host}\0${id}`).slice(0, 32)}`;

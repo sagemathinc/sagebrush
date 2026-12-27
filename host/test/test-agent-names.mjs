@@ -90,7 +90,17 @@ const SB = "crew-a", CC = "crew-c";
     there.set("b", "relay", SB); there.set("d", "relay", GG); clock += 120_000;
     const list = await here.M.reachableAway(id("e")), no = await here.send("e", "relay@far", "which one"), n = there.sent.length; here.M.setPaused(true); const held = await here.send("e", "relay@far", "which one");
     ok(!list.some((x) => /relay/.test(x.to)) && here.M.unsure(id("e")).some((x) => /^Two agents on far are called @relay for you/.test(x)) && [no, held].every((x) => /^Not sent: two agents on far are called @relay for you/.test(x)) && there.sent.length === n && !here.M.held().length, "two there of one name that may both be meant: not sent, nor held, and it's said why, as list_agents does", [list, no, held, here.M.unsure(id("e"))]);
+    // (…which is so for the one that has both tags, not for one that has only the one)
+    here.set("d", "docs", GG); clock += 120_000; const sees = async (c) => [(await here.M.reachableAway(id(c))).map((x) => x.to), here.M.unsure(id(c))]; here.M.setPaused(false);
+    const d1 = await sees("d"), m1 = await here.send("d", "relay@far", "the first of them"), e1 = await sees("e"), d2 = await sees("d"), m2 = await here.send("d", "relay@far", "and another thing");
+    ok(d1[0].includes("relay@far") && !e1[0].includes("relay@far") && e1[1].length === 1 && JSON.stringify(d2) === JSON.stringify(d1) && [m1, m2].every((x) => /^Delivered/.test(x)) && there.sent.slice(-2).every((x) => x.c === id("d")), "…and what one that may mean both asked doesn't stop another that can only mean one of them", [d1, m1, e1, d2, m2, there.sent.slice(-2)]);
     here.M.stop(); there.M.stop(); }
+  // (more there than one answer brings, and two of one name just where the first ends)
+  { const there = open("many-there", { others }), HOME = "b".repeat(26), tag = (t) => createHmac("sha256", new Uint8Array(32)).update(t).digest("hex").slice(0, 32), put = (c, handle, t) => { there.chats.set(c, true); return there.M.setAgent(c, { handle, tags: [t] }); };
+    for (let i = 0; i < 199; i++) put(`n${String(i).padStart(15, "0")}`, `n${String(i).padStart(3, "0")}`, SB);
+    const last = [put("y".repeat(16), "same", SB), put("z".repeat(16), "same", CC)], tags = [SB, CC].map(tag), p1 = there.M.sharing(HOME, { tags }), p2 = there.M.sharing(HOME, { tags, after: p1.agents.at(-1).handle });
+    ok(last.every((r) => r.ok) && p1.more && p1.agents.length === 199 && !p2.more && p2.agents.length === 2 && new Set(p2.agents.map((e) => `${e.is} ${e.tags}`)).size === 2, "a long list of who's there is never cut between two of one name", [last, p1.agents.length, p2]);
+    there.M.stop(); }
   // (a file from before)
   mkdirSync(join(home, "v1")); writeFileSync(join(home, "v1/agents.json"), JSON.stringify({ v: 1, data: { agents: { [id("a")]: { handle: "tests", tags: ["old"] } }, paused: false, held: [], retired: ["gone-one"] } }));
   const o = open("v1");
