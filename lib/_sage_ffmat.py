@@ -426,12 +426,14 @@ class _NFCharge:
     def row(self, r):
         sizes = {}  # (one object at many places in a row is measured once, and charged at each)
         for x in r:
-            t = sizes.get(id(x), (None, None))[1]
-            if t is None:
+            kept = sizes.get(id(x))
+            if kept is not None and kept[0] is x:
+                t = kept[1]
+            else:
                 t = self.unit
                 for c in x._c:
                     t += 2 * (_int_heap(c.numerator) + _int_heap(c.denominator))
-                sizes[id(x)] = x, t  # (with x, so that no later object has its id)
+                sizes[id(x)] = x, t  # (with x: see str())
             self.total += t
         if self.total > self.limit:
             # (the memory guard's refusal, as _admit_size's: the charge so far
@@ -2973,12 +2975,15 @@ class FFMatrix:
             for x in r:
                 if rep_mapping is not None and self._base in (_sa().ZZ, _sa().QQ):
                     x = self._base(x)
-                s = texts.get(id(x), (None, None))[1] if cell is repr else None
-                if s is None:
+                kept = texts.get(id(x)) if cell is repr else None
+                if kept is not None and kept[0] is x:
+                    s = kept[1]
+                else:
                     s = cell(x)
                     if cell is repr:
-                        # (one object at many places, as in a character table, is written once; kept with its text, so
-                        # that no later object has its id: x may be made just above)
+                        # (one object at many places, as in a character table, is written once.  x may be made just above
+                        # and is kept, so that no later object gets its id; and two objects can have one id in
+                        # Sagebrush's Python, id(-1) == id(-2), so the kept one must be x itself)
                         texts[id(x)] = x, s
                 size += 64 + 4 * len(s)
                 if size > limit:
