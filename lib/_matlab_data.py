@@ -1563,7 +1563,7 @@ def zscore_(nargout, X, flag=None, dim=None):
     cls = _cls(X)
     if nargout <= 1:
         return _out(Z, cls)
-    return [_out(Z, cls), _out(mu, cls), _out(_shifted(sigma, -k) if np.any(k) else sigma, cls)]
+    return [_out(Z, cls), _out(mu, cls), _out(sigma, cls)]
 
 
 def _centred(M, ax, ok=None, constant=True):
