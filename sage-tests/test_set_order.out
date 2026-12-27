@@ -115,6 +115,12 @@ TypeError unhashable type: 'list'
 ValueError underlying object cannot be an integer
 False
 True
+[False, True, False]
+TypeError
+TypeError
+[True, True]
+TypeError
+TypeError
 True
 [0, 0, 2, 2]
 ([8, 2, 4, 6], 6)

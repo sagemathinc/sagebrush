@@ -2554,15 +2554,25 @@ class Set_object_enumerated:
     def issubset(self, other):
         other = _set(other)
         # A container with unhashable members is still an iterable.
-        # Each comparison can finish before reaching the offending item.
+        # Each comparison can finish before reaching the offending item,
+        # as set.issubset does from Python 3.12 on (older ones hash all
+        # the items first), and set.issuperset from Python 3.11 on.
         if isinstance(other, _UnhashableSet):
-            return self.set().issubset(other)
+            mine, found = self.set(), set()
+            for v in other:
+                hash(v)
+                if v in mine:
+                    found.add(v)
+                    if len(found) == len(mine):
+                        return True
+            return not mine
         return len(self) <= len(other) and all(other._has(v) for v in self)
 
     def issuperset(self, other):
         other = _set(other)
         if isinstance(other, _UnhashableSet):
-            return self.set().issuperset(other)
+            mine = self.set()
+            return all(mine.issuperset((v,)) for v in other)
         return other.issubset(self)
 
     def subsets(self, size=None):
