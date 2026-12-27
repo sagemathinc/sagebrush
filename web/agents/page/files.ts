@@ -7,6 +7,7 @@ import { langOf } from "../../code/langs";
 import { modeKey, modeOf, rememberMode, type DocMode } from "../../doc-mode";
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
+import { lineView } from "./to-line";
 import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
@@ -368,7 +369,8 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const resized = new ResizeObserver(fit);
         resized.observe(ta);
         // (let go with the editor, when the pane lets this file go)
-        destroyEditor = () => resized.disconnect();
+        const lines = lineView("browser", path, () => (mode === "edit" ? ta : view));
+        destroyEditor = () => { resized.disconnect(); lines.off(); };
         const show = () => {
           // (its label says what it does: no aria-pressed beside it, which would say the opposite)
           toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
@@ -404,6 +406,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
           paint(hl, t + "\n"); fit();
         };
         show();
+        lines.drawn();
       }
       drew();
       if (tt) { tt.opened(latest()); tt.more.hidden = false; }

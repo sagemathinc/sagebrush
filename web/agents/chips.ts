@@ -14,8 +14,8 @@ export type ChipPlaces = {
   /** a machine's: live or offline; ambiguous: two locations claim it, so it can't be opened; null: always there (Cloud,
    *  this browser) */
   state(a: Address): "live" | "offline" | "ambiguous" | null;
-  /** a machine's home folder, to show its paths with ~ (null: not known here) */
-  home(place: string): string | null;
+  /** the path of a machine's home folder that `path` is under, to show it with ~ (null: under none known here) */
+  home(place: string, path: string): string | null;
   /** the place as a person reads it: "Cloud", "This browser", a machine's name */
   label(place: string): string;
 };
@@ -29,12 +29,12 @@ const unbadged = (place: string) => place === CLOUD || place === BROWSER_PLACE;
 
 /** A path's folder as shown: ~ for the home folder on a machine. */
 export function folderText(a: Address, p: ChipPlaces): string {
-  const dir = a.path.replace(/\/[^/]*$/, "") || "/", home = unbadged(a.place) ? null : p.home(a.place);
+  const dir = a.path.replace(/\/[^/]*$/, "") || "/", home = unbadged(a.place) ? null : p.home(a.place, a.path);
   return home && (dir === home || dir.startsWith(home + "/")) ? "~" + dir.slice(home.length) : dir;
 }
 /** An address as shown and copied: as the tools write it (~/… under a machine's home, where it's known). */
 export function shownAddress(a: Address, p: ChipPlaces): string {
-  try { return format(a, unbadged(a.place) ? null : p.home(a.place)); } catch { return format(a); }
+  try { return format(a, unbadged(a.place) ? null : p.home(a.place, a.path)); } catch { return format(a); }
 }
 /** `written`: the address as the message has it, where that isn't its canonical text: what Find looks in. */
 export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElement {
