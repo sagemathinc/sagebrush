@@ -730,7 +730,7 @@ def comparison(sess, call, args):
 
 
 def difftime(sess, call, args):
-    from .operators import dated
+    from .parts.arithmetic.vector_ops import modulus
     x, y = _arg(args, "time1"), _arg(args, "time2")
     tz = _arg(args, "tz")
     if not _is_date(x) or not _is_date(y) or tz is not None and strings._string1(tz, "difftime(tz =)", call) not in ("", "UTC"):
@@ -738,7 +738,7 @@ def difftime(sess, call, args):
     u = _arg(args, "units")
     unit = "auto" if u is None else strings._string1(u, "difftime(units =)", call)
     out = _seconds_between(sess, x, y, call, "difftime")
-    least = min((abs(e) for e in out.data if not vecops._is_na(e)), default=0)
+    least = min((modulus(e) for e in out.data if not vecops._is_na(e)), default=0)
     matches = [name for name in ("auto", *UNIT_SECONDS) if name.startswith(unit)] if unit else []
     if len(matches) != 1:
         raise NotSupported("difftime() with these units")

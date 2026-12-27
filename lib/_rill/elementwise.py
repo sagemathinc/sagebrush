@@ -110,7 +110,13 @@ IN_PLACE_BYTES = 1 << 16
 
 
 def _in_place(texts):
-    return any(t is not None and len(t) > LONG_TEXT for t in texts)
+    return any(len(t) > LONG_TEXT for t in texts)
+
+
+def reserve_keys(texts):
+    """The reservation of what is compared in the place of these texts, none of them missing"""
+    from .collate import key_bytes
+    return mem.reserve(0, "logical", extra_bytes=IN_PLACE_BYTES if _in_place(texts) else key_bytes(texts))
 
 
 def text_order(texts):
@@ -138,7 +144,8 @@ def _size(v):
 def _beside(kind, values, ordered):
     """The reservation of what an operation on these values holds beside its result of type kind: a packed operand as a
     list, one of another type as numbers of the result's, a NaN or a missing value told apart, a shorter one repeated,
-    and for strings the numbers' texts and, where they are put in order, each different text's key."""
+    and for strings the numbers' texts and, where they are put in order, a list of the different ones (reserve_keys()
+    is for their keys)."""
     sizes = [_size(v) for v in values]
     n = max(sizes, default=0)
     # (whole numbers are looked at for an overflow, and may be written a second time)
@@ -155,17 +162,15 @@ def _beside(kind, values, ordered):
         if v.type != kind:
             need += size * mem.ELEMENT_BYTES["character" if text else kind]
         need += 8 * size + (8 * n if size != n else 0)
-        if text and ordered and v.type == "character":
-            from .collate import key_bytes
-            need += (IN_PLACE_BYTES if _in_place(v.data) else key_bytes(v.data)) + 100 * size
+        if text and ordered:
+            need += 200 * size
     return mem.reserve(n, kind, extra_bytes=need - n * mem.ELEMENT_BYTES[kind])
 
 
 def whole(f, kind, sess, call, args, ordered=False):
     """f under its reservation, its result packed if an operand is."""
     values = [v for _, v in args]
-    if max(map(_size, values), default=0) < FEW and not (
-            ordered and any(getattr(v, "type", None) == "character" for v in values)):
+    if max(map(_size, values), default=0) < FEW:
         result = f(sess, call, args)
     else:
         with _beside(kind(values), values, ordered):

@@ -44,7 +44,7 @@ if sys.argv[1] == "arithmetic":
         if op in "+-*==&":
             jobs += [(op, "complex", "complex", (x["complex"], x["complex"])), (op, "double", "complex", (gauss, x["complex"])), (op, "complex", "2", (x["complex"], one["2"]))]
         if op in ("==", "<", ">="):
-            jobs += [(op, a, "text", (x[a], one["text"])) for a in ("text", "few texts", "double", "whole", "truth")] + [(op, "text", "few texts", (x["text"], x["few texts"])), (op, "gaps", "few texts", (x["gaps"], x["few texts"]))]
+            jobs += [(op, a, "text", (x[a], one["text"])) for a in ("text", "few texts", "double", "whole", "truth")] + [(op, "text", "few texts", (x["text"], x["few texts"])), (op, "gaps", "few texts", (x["gaps"], x["few texts"])), (op, "complex", "text", (x["complex"], one["text"])), (op, "text", "complex", (x["text"], x["complex"]))]
     jobs += [(f, a, "", (x[a],)) for f in ("-", "+", "!", "any", "all", "abs", "sign") for a in numbers + (() if f in ("any", "all", "sign", "!", "+", "-") else ("complex",))]
     jobs += [("xor", a, b, (x[a], x[b])) for a in ("truth", "double", "gaps") for b in ("truth", "whole")]
     call = lambda f, args: (OPERATORS.get(f) or arithmetic.FUNCTIONS[f])(sess, Lang(sym(f), args), args)
@@ -55,6 +55,10 @@ else:
     jobs += [(op, "frame", "2", (frame, one["2"])) for op in ("/", "^", "%%", "%/%")]
     jobs += [(f, a, d, (x[a],) + w) for f in ("round", "signif") for a in numbers + ("complex",) for d, w in (("", ()), ("2 digits", (one["2"],)))]
     jobs += [(f, "frame", "", (frame, one["2"])) for f in ("round", "signif")]
+    # (as many different digits as values, and a list whose matrices make many columns of each one)
+    jobs += [(f, a, "many digits", (v, V.int_(list(range(-N // 2, N // 2))))) for f in ("round", "signif") for a, v in (("1.5", one["1.5"]), ("double", gauss))]
+    wide = V.RVector("double", gauss.data * 12, {"dim": V.int_([N, 12])})
+    jobs += [(op, "frame", "wide", (frame, V.RList([wide]))) for op in ("/", "%%")] + [("^", "wide", "frame", (V.RList([wide]), frame))]
     call = lambda f, args: (OPERATORS.get(f) or rounding.FUNCTIONS[f])(sess, Lang(sym(f), args), args)
 
 sess = Session(lambda text: None, lambda text: None)
