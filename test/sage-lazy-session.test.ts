@@ -198,6 +198,41 @@ ${out("[a, b, c, d, e, i, j]")}`);
   assert.deepEqual(r, [[true], true, [true], [true], [true], [true], [changed, changed, true]]);
 });
 
+test("a loop over globals() goes on by the count of names loaded: one deleted, assigned or stored beside them still ends it", () => {
+  // (#25757's review; Sage 10.10 prints the same for a to g; h: the module's dict is globals(), as in Sage's shell)
+  const r = sage(`it = None; old = Graph; marker = 1
+def told(f):
+    try:
+        next(it)
+        return f()
+    except RuntimeError as e:
+        return str(e)
+del Graph
+it = iter(globals())
+a = told(lambda: (globals().__setitem__("Graph", 42), next(it))[1])
+a, Graph = a, old
+it = iter(globals()); next(it)
+del marker
+b = told(lambda: next(it)) if (Partitions, DihedralGroup) else 0
+callable(Permutation)
+c = d = e = f = g = h = 0
+it = iter(globals())
+c = told(lambda: (globals().__setitem__("0", 42), next(it))[1])
+d = all([callable(CuspForms) for k in reversed(globals())])
+e = all([callable(Sandpile) for k in reversed(globals().values())])
+f = all([callable(EllipticCurve) for k, v in reversed(globals().items())])
+def own():
+    for k in reversed(globals()):
+        globals()["owned"] = callable(SymmetricGroup)
+it = iter([0])
+g = told(own)
+import __main__
+h = [callable(__main__.DirichletGroup) for k in vars(__main__) if k == "__name__"], [callable(getattr(__main__, "Poset")) for k in __main__.__dict__ if k == "__name__"]
+${out("[a, b, c, d, e, f, g, *h]")}`);
+  const changed = "dictionary changed size during iteration";
+  assert.deepEqual(r, [changed, changed, changed, true, true, true, changed, [true], [true]]);
+});
+
 test("the library's copies of the session are sessions: an interact input box's and a board check's text use a name not loaded yet", () => {
   // (lib/_sage_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
   const r = sage(`from _sage_interact import input_box

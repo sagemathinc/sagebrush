@@ -174,13 +174,12 @@ class _Session:
     tells it of ``del name`` there (_delete); only a session's namespace has
     one (session()), never a library module's."""
 
-    __slots__ = ("_ns", "_names", "_dead", "_loads")
+    __slots__ = ("_ns", "_names", "_dead")
 
     def __init__(self, ns, names, dead=()):
         self._ns = ns
         self._names = names
         self._dead = set(dead)
-        self._loads = set()
 
     def _has(self, name):
         # (a name a use would load: one of sage_all's, not deleted; bound or not)
@@ -195,12 +194,7 @@ class _Session:
         import sage_all
         value = getattr(sage_all, name)
         self._ns[name] = value
-        self._loads.add(name)
         return value
-
-    def _only_loads(self, names):
-        # (whether a first use put them all in the namespace: a loop over globals() isn't disturbed by those)
-        return self._loads.issuperset(names)
 
     def _unloaded(self):
         # (dir() at the session's top level lists these too: a use would load them)

@@ -4,7 +4,7 @@
 
 import * as SP from "./strpos";
 import {
-  T, NS_LAZY, ObjMap, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
+  T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
   dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, isNumericKey, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
   type Hash, bucketOf,
 } from "./object";
@@ -2187,12 +2187,17 @@ export class StrIter {
 const ENDED = new PyDict();
 const ENDED_META = dictMeta(ENDED);
 const NOTHING: Iterator<any> = [][Symbol.iterator]();
-// Sage mode's globals() grow when a name is used for the first time (NS_LAZY), which in Sage was there from the start:
-// n if d's newest n entries are all such names, so that a loop over it goes on; 0 otherwise.
-function lazyLoads(d: any, n: number): number {
-  const lazy = d.$m instanceof ObjMap ? d.$m.o[NS_LAZY] : d[NS_LAZY];
-  if (lazy === undefined || n <= 0) return 0;
-  return callObj(getattr(lazy, "_only_loads"), [tuple([...d.$m.keys()].slice(-n))]) === true ? n : 0;
+// The number of entries the dict has more than when the iterator began (or this was last asked), if they are names that
+// a first use loaded (Sage mode's globals(), where Sage has them from the start); any other change of its size is an error
+function onlyLoads(it: DictIter | DictRevIter): number {
+  const n = it.d.$m.size - it.size;
+  if (n <= 0 || n !== it.x.loads - it.loads) {
+    it.size = -1;
+    raise(T.RuntimeError, "dictionary changed size during iteration");
+  }
+  it.size += n;
+  it.loads += n;
+  return n;
 }
 export class DictIter {
   it: Iterator<any>;
@@ -2200,12 +2205,14 @@ export class DictIter {
   left: number;
   x: DictMeta;
   clears: number;
+  loads: number;
   constructor(public d: PyDict, public kind: number = 0) {
     const m = d.$m;
     this.it = kind === 1 ? m.values() : kind === 0 ? m.keys() : m.entries();
     this.size = this.left = m.size;
     this.x = dictMeta(d);
     this.clears = this.x.clears;
+    this.loads = this.x.loads;
   }
   // (each kind's $next has the checks written out: the hot path)
   $next(): any {
@@ -2249,13 +2256,7 @@ export class DictIter {
   changed(): void {
     const d = this.d, m = d.$m;
     if (m.size !== this.size) {
-      const loaded = lazyLoads(d, m.size - this.size);
-      if (loaded === 0) {
-        this.size = -1;
-        raise(T.RuntimeError, "dictionary changed size during iteration");
-      }
-      this.size = m.size;
-      this.left += loaded;
+      this.left += onlyLoads(this);
       if (this.x.clears === this.clears) return;
     }
     // (cleared: on in the new entries, from the position it had reached)
@@ -2356,6 +2357,7 @@ export class DictRevIter {
   clears: number;
   ver: number;
   live: boolean;
+  loads: number;
   constructor(public d: PyDict, public kind: number) {
     const m = d.$m;
     const x = (this.x = dictMeta(d));
@@ -2363,6 +2365,7 @@ export class DictRevIter {
     this.i = m.size - 1;
     this.clears = x.clears;
     this.ver = x.ver;
+    this.loads = x.loads;
     this.live = m.constructor !== Map || x.shared;
     if (kind === 1 && !this.live) {
       this.keys = null;
@@ -2404,8 +2407,8 @@ export class DictRevIter {
   changed(): void {
     const d = this.d, x = this.x;
     if (d.$m.size !== this.size) {
-      this.size = -1;
-      raise(T.RuntimeError, "dictionary changed size during iteration");
+      onlyLoads(this);
+      if (x.ver === this.ver) return;
     }
     this.ver = x.ver;
     if (x.rev?.deref() === this) x.rev = null;
