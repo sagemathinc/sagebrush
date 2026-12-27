@@ -9,6 +9,7 @@ import { file, ok, suite } from "./notebook-behind-rig.mjs";
 
 const path = join(dirname(file), "quota.py");
 writeFileSync(path, "original");
+writeFileSync(join(dirname(file), "newer.py"), "original");
 await suite(async ({ ev, seen, until, press, row, go }) => {
   const field = 'document.querySelector("#artifacts .pane-host:not([hidden]) textarea.lf-edit")';
   const open = async () => {
@@ -48,4 +49,32 @@ await suite(async ({ ev, seen, until, press, row, go }) => {
   await go(await ev("location.href")); await open();
   const asked = await seen(`/earlier text of yours/.test(document.body.innerText) && ${field}?.value === "short"`, 8000);
   ok("FQ-ask", asked && readFileSync(path, "utf8") === "original", "on reload an earlier draft requires a choice before saving");
+
+  // Only the tab's own storage is full: the browser has the last text, and that is the one that comes back, not the tab's
+  // earlier one (which then took the last one's place).
+  const field2 = field, name = "newer.py", key2 = `k.includes("${name}")`;
+  await until(`!!${row(name)}`); await press(row(name)); await until(`!!${edit}`); await press(edit); await until(`${field2}?.value === "original"`);
+  await ev(`(() => {
+    const loc = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${row(name)}.dataset.place);
+    loc.writeIfUnchanged = async () => { throw new Error("disk full"); };
+    return true;
+  })()`);
+  await replace("early");
+  await until(`Object.keys(localStorage).some((k) => ${key2} && /early/.test(localStorage.getItem(k)))`);
+  await ev(`(() => {
+    const put = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(k, v) {
+      if (this === sessionStorage && ${key2} && v.length > (this.getItem(k)?.length ?? 0)) throw new DOMException("full", "QuotaExceededError");
+      return put.call(this, k, v);
+    };
+    return true;
+  })()`);
+  const last = "the last of it".repeat(20);
+  await replace(last);
+  await until(`Object.keys(localStorage).some((k) => ${key2} && /the last of it/.test(localStorage.getItem(k)))`);
+  await go(await ev("location.href"));
+  if (!(await seen(`!!${field2}`, 3000))) { await until(`!!${row(name)}`); await press(row(name)); }
+  const back = await seen(`${field2}?.value === ${JSON.stringify(last)}`, 8000);
+  await seen(`!Object.keys(localStorage).some((k) => ${key2} && k.startsWith("sb-host-file-kept:"))`, 8000);
+  ok("FQ-newer", back && readFileSync(join(dirname(file), name), "utf8") === last, "with only the tab's storage full, the last text typed comes back on reload, and is saved", { back, file: readFileSync(join(dirname(file), name), "utf8").slice(0, 60), shown: await ev(`${field2}?.value.slice(0, 60) ?? null`) });
 });

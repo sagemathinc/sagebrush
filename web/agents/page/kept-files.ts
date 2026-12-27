@@ -246,10 +246,10 @@ export const settling = () => busy;
  *  this one's now. Or one still open, for a tab opened from another, or duplicated, begins with a copy of its storage: that
  *  page's text stays that page's, and the copy goes. */
 async function reclaim() {
-  const mine: { k: string; was: string; at: number; r: Left }[] = [];
+  const mine: { k: string; was: string; text: unknown; at: number; r: Left }[] = [];
   for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) try {
     const [place, path] = fileOf(k), was = sessionStorage.getItem(k)!, v = JSON.parse(was), r = rows().find((r) => r.key === keyOf(place, path, v?.page));
-    if (r && v.page !== page) mine.push({ k, was, at: v.at ?? 0, r });
+    if (r && v.page !== page) mine.push({ k, was, text: v.text, at: v.at ?? 0, r });
   } catch {}
   if (!mine.length) return;
   let gone = await closed();
@@ -259,8 +259,10 @@ async function reclaim() {
     if (!gone(x.r)) { if (locks && sessionStorage.getItem(x.k) === x.was) sessionStorage.removeItem(x.k); continue; }
     const r = rows().find((r) => r.key === x.r.key);
     if (!r) continue;
+    // (the tab's copy may be the older one, after a crash, or with no room for it there: it goes, and the last text stays a
+    //  closed page's, which the file's view takes (takeLeft))
+    if (r.row.at > x.at && r.row.text !== x.text) { if (sessionStorage.getItem(x.k) === x.was) sessionStorage.removeItem(x.k); continue; }
     const v = take(r);
-    // (after a crash the tab's copy may be the older one)
     if (r.row.at > x.at) try { sessionStorage.setItem(x.k, JSON.stringify({ ...v, ...(typedOn(x.k) ? { from: typedOn(x.k) } : {}), page, at: r.row.at })); } catch {}
   }
 }
