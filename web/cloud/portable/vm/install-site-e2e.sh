@@ -70,7 +70,7 @@ sudo install -d -o sagebrush -g sagebrush -m 0700 /var/lib/sagebrush $D; sudo -u
 ! run --download "$OLD" "${A[@]}" --local-ca && sudo test -e $D/config.json && [ ! -e $UNIT ]; ok $? "a first install that stops half way"
 sudo rm $D/data
 # (then one whose disk-state folder can't be made: a file is in the way again)
-sudo -u sagebrush touch $D/state; ! run --download "$OLD" "${A2[@]}" --local-ca && ! sudo -u sagebrush test -d $D/state; ok $? "…and again, at another place"
+sudo rm -r $D/state; sudo -u sagebrush touch $D/state; ! run --download "$OLD" "${A2[@]}" --local-ca && ! sudo -u sagebrush test -d $D/state; ok $? "…and again, at another place"
 sudo rm $D/state
 ! run --download "$OLD" && grep -q "run the same command again" "$W/out"; ok $? "…with only --download: refused, says what to run"
 ! run --download "$OLD" --site other.test --files files.test --admin-email admin@example.org && grep -q "is for --site sage.test --files files.test" "$W/out"; ok $? "…for another name: refused, says which"
