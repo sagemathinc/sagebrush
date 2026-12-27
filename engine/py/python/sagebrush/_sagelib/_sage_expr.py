@@ -1530,8 +1530,12 @@ class Expression:
                 if other._lo or other._hi:
                     raise TypeError("Use a real constant when comparing with a real interval.")
                 other = 0
-            elif other._lo != other._hi and not (self._s.startswith("z") or getattr(self, "_gaussian", False)):
+            elif other._lo != other._hi and not (self._s.startswith("z") or getattr(self, "_gaussian", False)
+                                                 or self._s in ("c+", "c-") and not getattr(self, "_sr_infinity", False)):
                 return _atoms()._IntervalRelation(self, other, op, left)
+            elif type(other._lo) is float and (self._s == ("c-" if other._lo > 0 else "c+")
+                                               and getattr(self, "_sr_infinity", False) or not self.variables() and _finite_real(self)):
+                return _atoms()._IntervalRelation(self, other, op, left)  # (RIF(oo) > pi, RIF(oo) > SR(-oo))
         if (self._s[:1] in ("z", "R", "g", "h", "w") or getattr(self, "_gaussian", False)
                 or self._s in ("c+", "c-") or isinstance(other, Expression)
                 and (other._s.startswith(("z", "g", "h", "w")) or getattr(other, "_gaussian", False))):
