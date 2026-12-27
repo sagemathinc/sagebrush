@@ -548,6 +548,9 @@ try {
   check(await ev(`${TA}.value === "v2 elsewhere\\nmine after\\nunsaved\\n"`) && (await ev(text("/follow.py"))) === "v3 elsewhere\n", "…the draft kept here, theirs in the file: " + JSON.stringify(await ev(`${TA}.value`)));
   // (renamed elsewhere: followed, its new name shown; then moved to Trash elsewhere: saving stops, said)
   check(await openCode("/follow.py"), "(the page again)");
+  check(await until(`${C}.stopped() && ${TA}?.value === "v2 elsewhere\\nmine after\\nunsaved\\n" && /changed elsewhere since you typed this/.test(document.querySelector(".code-page .code-bar").textContent)`, 10000) && (await ev(text("/follow.py"))) === "v3 elsewhere\n", "…opened again: the draft is back, theirs still in the file, and it's asked");
+  await ev(`([...document.querySelectorAll(".code-page .code-bar button")].find((b) => /theirs/.test(b.textContent)).click(), 1)`);
+  check(await until(`!${C}.stopped() && /v3 elsewhere/.test(document.querySelector(".code-page .code-body")?.innerText ?? "") + /v3 elsewhere/.test(${TA}?.value ?? "") > 0 && !Object.keys(localStorage).some((k) => k.startsWith("sb-host-file-kept:") && k.includes("/follow.py"))`, 10000), "…theirs chosen: it is shown, and the draft is gone");
   await ev(`${W}.rename("/follow.py", "/followed.py").then(() => 1)`);
   check(await until(`${C}.path === "/followed.py" && document.querySelector(".code-page .code-name").textContent === "followed.py"`, 10000), "renamed elsewhere: followed, the new name shown");
   await ev(`${W}.remove("/followed.py").then(() => 1)`);
