@@ -67,6 +67,8 @@ export class AutoSaver {
   /** whether the last edit's draft is durable (a large one: when its transaction completes) */
   private putting: Promise<boolean> = Promise.resolve(true);
   private draftError?: string;
+  /** another writer's draft put in the editor, not in this writer's own yet (no room): gone once the file has it */
+  private adopted?: Draft;
 
   constructor(private io: SaverIO, private drafts: DraftStore, readonly id: { fid: string; writerId: string; path: () => string },
     private ui: SaverUI, private timers: Timers, private now: () => number = Date.now) {}
@@ -95,7 +97,8 @@ export class AutoSaver {
     if (!this.writing && !this.ui.blocked() && !this.ui.dirty()) { this.settled(g); return; }
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
     const kept = (e: unknown) => {
-      if (g !== this.gen || !this.ui.dirty()) return;
+      // (undone to the file's text while a write is under way: that write changes the file, so it isn't saved)
+      if (g !== this.gen || (!this.writing && !this.ui.dirty())) return;
       this.draftError = "this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")";
       this.fail(this.draftError);
     };
@@ -138,7 +141,16 @@ export class AutoSaver {
     catch (e: any) { this.fail(String(e?.message ?? e).slice(0, 200)); return false; }
     if (r !== "saved") { this.show({ k: r }); return false; }
     await this.drafts.drop(this.id.fid, this.id.writerId, g).catch(() => {});
+    await this.dropAdopted();
     return true;
+  }
+
+  /** The recovered draft is in the file, in this writer's own draft, or was undone: it doesn't come back. (One its own
+   * tab has written since is newer, and stays.) */
+  private async dropAdopted(): Promise<void> {
+    const d = this.adopted;
+    this.adopted = undefined;
+    if (d) await this.drafts.drop(d.fid, d.writerId, d.gen).catch(() => {});
   }
 
   /** The page's bar is asking: nothing written until it is settled. */
@@ -152,6 +164,7 @@ export class AutoSaver {
   settled(upTo = this.gen): void {
     if (this.disposed) return;
     void this.drafts.drop(this.id.fid, this.id.writerId, upTo).catch(() => {});
+    void this.dropAdopted();
     if (this.ui.dirty()) { this.show({ k: "edited" }); this.schedule(); } else this.show({ k: "saved" });
   }
 
@@ -176,9 +189,10 @@ export class AutoSaver {
         //  chooses (the correctness review U8-RECOVERY-2))
         if (d.baseRev !== this.ui.rev()) this.ui.stale();
         this.ui.adopt(d.text);
+        this.adopted = d;
         this.edited();
         // (the text now in this writer's draft: the other writer's dropped once that is durable, and not if it failed)
-        if (await this.putting) await this.drafts.drop(d.fid, d.writerId, d.gen).catch(() => {});
+        if (await this.putting) await this.dropAdopted();
         return { recovered: 1, kept: 0, remaining: 0 };
       }
       // (several, or an edit made meanwhile: each kept as a version, none chosen)
