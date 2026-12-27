@@ -6,6 +6,12 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-waits-old.mjs
 import "../own-home.mjs";
 import { hostPage } from "./host-page-kit.mjs";
+import { VerbTable } from "../../host/src/verbs.ts";
+
+/** while there is one, no message comes further than the host's door */
+let door = null;
+const register = VerbTable.prototype.register;
+VerbTable.prototype.register = function (v) { return register.call(this, v.name !== "chat.send" ? v : { ...v, handler: async (p, c) => { await door; return v.handler(p, c); } }); };
 
 await hostPage("agents-host-waits-old", { ms: 5 }, async (K) => {
   const { ok, ev, seen, until, sleep } = K, js = JSON.stringify, DAY2 = 2 * 86_400_000;
@@ -95,4 +101,20 @@ await hostPage("agents-host-waits-old", { ms: 5 }, async (K) => {
   await at("WO-there", "l-old:list m-new:host", "in a chat that is there: a new one goes at once, the old one waits on");
   await press("l-old", "Don't send");
   await at("WO-there-dont", "l-old:box m-new:host", "…Don't send: in the box");
+
+  // ---- the browser dies with a message on its way (its host half a second off, each way)
+  const die = async (id, t, ready, msg) => {
+    await until(ready); const kept = await ev(`Object.keys(localStorage).filter((k) => localStorage.getItem(k).includes(${js(t)}))`), url = await ev(`location.href`);
+    void K.send("Page.crash"); await sleep(800); K.far.ms = 5; await K.go(url); await until(ON, 30000);
+    ok(`${id}-kept`, kept.length > 0, `${msg}: it's in the browser's storage on its way`, kept);
+    await at(id, `${t}:host`, "…the browser died then: it's at the host, once");
+  };
+  const slow = () => { K.far.ms = 550; }, NEW = `JSON.parse(localStorage.getItem("sb-host-new-v1") ?? "[]")`, shown = (t) => `document.querySelector("#log").innerText.includes(${js(t)})`;
+  // (held at the host's door till the page is back: then it comes twice, with one id)
+  await K.chat(H); let open; door = new Promise((r) => (open = r)); await K.say("n-there");
+  setTimeout(() => { door = null; open(); }, 4000); await die("WO-dies-there", "n-there", shown("n-there"), "sent in a chat that is there");
+  await fresh(); slow(); await K.say("o-making"); await die("WO-dies-making", "o-making", shown("o-making"), "a new chat's first message, the chat being made");
+  await fresh(); slow(); await K.say("p-sent"); await until(shown("p-sent")); await die("WO-dies-sent", "p-sent", `!${NEW}.some((x) => x.queue?.length)`, "…the chat made, the message sent");
+  await fresh(); await away(); await say("q-waited"); slow(); H = K.host(NAME); await until(`!${NEW}.some((x) => x.queue?.length)`, 30000);
+  await die("WO-dies-waited", "q-waited", `true`, "one that waited, sent as its host came back");
 });

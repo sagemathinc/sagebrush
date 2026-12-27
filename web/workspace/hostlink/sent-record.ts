@@ -48,6 +48,24 @@ export function keepHeld(m: { host: string; chat: string; id: string; text: stri
   return readSent().some((x) => x.id === m.id);
 }
 
+/** One that goes to its host now: written before it leaves the box or the list it waited in, as one in doubt, so it's in its
+ *  chat again if the browser dies on the way, and goes once, for it has its id. (One that waits, or is settled, is there.) */
+export function keepGoing(m: { host: string; chat: string; id: string; text: string; steer?: boolean; turn?: string }) {
+  const l = readSent(), at = Date.now();
+  if (l.some((x) => x.id === m.id && (x.done || x.taken || x.held !== undefined))) return;
+  writeSent([...l.filter((x) => x.id !== m.id), { host: m.host, chat: m.chat, id: m.id, text: m.text, at, doubt: at, ...(m.steer ? { steer: true as const } : {}), ...(m.turn ? { turn: m.turn } : {}) }]);
+}
+/** …which didn't go, for certain: its words are the box's. */
+export function notGoing(id: string) {
+  const l = readSent(), now = l.filter((x) => x.id !== id || x.done || x.taken || x.held !== undefined);
+  if (now.length < l.length) writeSent(now);
+}
+/** Chats that are no more, and what was on its way to them. */
+export function dropSent(chats: string[]) {
+  const l = readSent(), now = l.filter((x) => x.done || !chats.includes(x.chat));
+  if (now.length < l.length) writeSent(now);
+}
+
 /** What became of one here, for the other pages: at once. (One settled that was never written concerns none of them.) */
 export function shareFate(m: { host: string; chat: string; id: string; text: string }, f: Fate) {
   const l = readSent(), i = l.findIndex((x) => x.id === m.id), was = l[i];
