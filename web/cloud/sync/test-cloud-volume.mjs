@@ -2316,6 +2316,38 @@ try {
       const s = await rest(d.open(), d.sa);
       ok(s.state === "idle" && s.conflicts.length === 0 && all(d.a) === want && all(d.b) === want && d.b.whole.join() === whole, `${folder}: a folder ${what}: ` + JSON.stringify({ s, a: all(d.a), b: all(d.b), whole: d.b.whole }));
     }
+    // (…nor one with a file beside them that only the volume has, for it can't be read here)
+    if (folder !== "workspace") {
+      const d = await pair(folder), f = d.b.sync, write = f.write;
+      f.write = async (p, ...x) => (p === "d/n" ? "unread" : write(p, ...x));
+      d.a.put("d/x", "x"); d.a.put("d/n", "not here");
+      await d.sa.sync();
+      const first = await d.sb.sync();
+      d.a.del("d/x");
+      await d.sa.sync();
+      const s = await d.sb.sync();
+      ok(first.unread?.join() === "d/n" && s.unread?.join() === "d/n" && all(d.b) === "" && d.b.whole.length === 0 && all(d.a) === "d/n=not here", `${folder}: a folder's file removed there, one beside it only in the volume: that one goes by itself, not the folder: ` + JSON.stringify({ first, s, a: all(d.a), b: all(d.b), whole: d.b.whole }));
+    }
+    // (a folder removed there and a file made at its name, or above it: whole all the same, but for what was made or changed
+    //  here; closed right after it went, nothing of it is back)
+    if (folder !== "workspace") for (const [what, at, here, want, there, whole] of [
+      ["at its name", "d", null, "d=file", "d=file", "d"], ["at the name of the one around it", "o", null, "o=file", "o=file", "o"],
+      ["at its name, one inside changed here", "d", (b) => b.put("d/s/y", "mine"), "d=file", null, ""], ["at its name, one in it made here", "d", (b) => b.put("d/new", "mine"), "d=file", null, "d/s"],
+      ["at its name, the page closed as it's gone", "d", "closed", "d=file", "d=file", "d"] ]) {
+      const d = await pair(folder), o = at === "o" ? "o/d" : "d";
+      d.a.put(o + "/x", "x"); d.a.put(o + "/s/y", "y");
+      await d.sa.sync(); await d.sb.sync();
+      d.a.del(o + "/x"); d.a.del(o + "/s/y"); d.a.put(at, "file");
+      await d.sa.sync();
+      if (typeof here === "function") here(d.b);
+      const f = d.b.sync, go = f.removeFolder;
+      let shut = null;
+      const closed = new Promise((r) => (shut = r));
+      if (here === "closed") f.removeFolder = async (...x) => { f.removeFolder = go; await go(...x); shut(); return never(); };
+      await Promise.race([d.sb.sync(), closed]);
+      const s = await rest(d.open(), d.sa), b = all(d.b);
+      ok(s.state === "idle" && (there === null ? b.split(" ").includes(want) && b.includes("=mine") : b === want) && all(d.a) === b && d.b.whole.join() === whole, `${folder}: a folder removed there, a file ${what}: ` + JSON.stringify({ s, a: all(d.a), b, whole: d.b.whole }));
+    }
     // (a file brought, the next one's bytes unreadable; the first removed there, and a reload)
     const d = await pair(folder), read = d.repo.read;
     d.a.put("p", "one");
