@@ -52,7 +52,12 @@ def points(name, n, m, x, other, norm, diff, single):
     kind = _PLAIN if name == "legendre_p" else _ASSOCIATED
     got, = _call("scipy.special." + name, "legendre-points",
                  (_flat(n), _flat(m), _flat(x), None if other is None else _flat(other)), (kind, bool(norm), diff))
-    return got.reshape((diff + 1,) + x.shape).astype("f" if single else "d", copy=False)
+    got = got.reshape((diff + 1,) + x.shape)
+    if kind == _ASSOCIATED and other is None and not x.all():
+        # (a zero is 0.0 but for the degree |m| + 1, x times a number, which has SciPy's sign, that of _associated for one value)
+        at = np.flatnonzero((x == 0) & (np.abs(m) == n - 1))
+        got.reshape(-1)[at] = _flat(np.where((m > 0) & (m % 2 == 1), -x, x))[at]
+    return got.astype("f" if single else "d", copy=False)
 
 
 def ferrers(m, v, x):

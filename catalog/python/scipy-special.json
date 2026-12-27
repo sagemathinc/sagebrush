@@ -2798,7 +2798,8 @@
     "differs": [
       "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
       "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
-      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work."
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -2821,7 +2822,8 @@
     "differs": [
       "n - m may be larger than 198, which SciPy refuses.",
       "A negative m raises ValueError; SciPy gives numbers that are no characteristic values.",
-      "c and -c give the same value. SciPy gives that of c = 0 for a negative c."
+      "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -2844,7 +2846,8 @@
       "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
       "At x = 1 and -1 the result is the limit (the slope is infinite for m = 1), where SciPy gives nan.",
       "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
-      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work."
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -2869,7 +2872,8 @@
       "At x = 1 and -1 the result is the limit (the slope is infinite for m = 1), where SciPy gives nan.",
       "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
       "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
-      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv."
+      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -2893,7 +2897,8 @@
       "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
       "At x = 1 and at infinity the result is the limit, where SciPy gives nan.",
       "A negative c gives nan.",
-      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work."
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -2918,7 +2923,8 @@
       "At x = 1 and at infinity the result is the limit, where SciPy gives nan.",
       "A negative c gives nan.",
       "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
-      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv."
+      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -2943,7 +2949,8 @@
       "At x = 1 and at infinity the result is the limit, where SciPy gives nan. The second kind of c = 0 is -inf with slope inf; SciPy gives -1e300 and 0.",
       "A negative c gives nan.",
       "SciPy's values are often wrong without a sign of it: pro_rad2(1, 2, 1, 1.5) is -2.02962800321, SciPy gives -1.835.",
-      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work."
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -2969,7 +2976,8 @@
       "A negative c gives nan.",
       "SciPy's values are often wrong without a sign of it: pro_rad2(1, 2, 1, 1.5) is -2.02962800321, SciPy gives -1.835.",
       "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
-      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv."
+      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -2992,7 +3000,8 @@
     "differs": [
       "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
       "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
-      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work."
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3015,7 +3024,8 @@
     "differs": [
       "n - m may be larger than 198, which SciPy refuses.",
       "A negative m raises ValueError; SciPy gives numbers that are no characteristic values.",
-      "c and -c give the same value. SciPy gives that of c = 0 for a negative c."
+      "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3038,7 +3048,8 @@
       "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
       "At x = 1 and -1 the result is the limit (the slope is infinite for m = 1), where SciPy gives nan.",
       "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
-      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work."
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3063,7 +3074,8 @@
       "At x = 1 and -1 the result is the limit (the slope is infinite for m = 1), where SciPy gives nan.",
       "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
       "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
-      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv."
+      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3087,7 +3099,8 @@
       "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
       "At infinity the result is the limit 0, where SciPy gives nan.",
       "A negative c gives nan.",
-      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work."
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3112,7 +3125,8 @@
       "At infinity the result is the limit 0, where SciPy gives nan.",
       "A negative c gives nan.",
       "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
-      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv."
+      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3137,7 +3151,8 @@
       "At infinity the result is the limit 0, where SciPy gives nan. The second kind of c = 0 is -inf with slope inf; SciPy gives -1e300 and 0.",
       "A negative c gives nan.",
       "SciPy's values are often wrong without a sign of it: obl_rad2(0, 0, 1, 1) is -0.234387272910, SciPy gives about -2.6e-321. For n <= 40 and c <= 30 nearly half of them are off by more than 0.1%.",
-      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work."
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3163,7 +3178,8 @@
       "A negative c gives nan.",
       "SciPy's values are often wrong without a sign of it: obl_rad2(0, 0, 1, 1) is -0.234387272910, SciPy gives about -2.6e-321. For n <= 40 and c <= 30 nearly half of them are off by more than 0.1%.",
       "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
-      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv."
+      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3347,14 +3363,15 @@
     "summary": "Value of the Legendre polynomial P_n at x.",
     "examples": [
       {
-        "code": "from scipy.special import eval_legendre\nfloat(eval_legendre(3, 0.5))",
-        "expected": "-0.43749999999999994\n"
+        "code": "from scipy.special import eval_legendre\nfloat(eval_legendre(3, 0.25))",
+        "expected": "-0.3359375\n"
       }
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan).",
-      "At x = -1 and a degree that isn't whole the value is -inf or inf by the limit (SciPy: always inf), and nan at x < -1."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "At x = -1 and a degree that isn't whole the value is -inf or inf by the limit (SciPy: always inf), and nan at x < -1.",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
     ],
     "status": "partial",
     "see_also": [
@@ -3375,7 +3392,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3396,7 +3414,7 @@
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan)."
     ],
     "status": "partial",
     "see_also": [
@@ -3417,7 +3435,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3438,7 +3457,7 @@
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan)."
     ],
     "status": "partial",
     "see_also": [
@@ -3459,7 +3478,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3480,7 +3500,7 @@
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan)."
     ],
     "status": "partial",
     "see_also": [
@@ -3501,7 +3521,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3522,7 +3543,7 @@
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan)."
     ],
     "status": "partial",
     "see_also": [
@@ -3543,7 +3564,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3564,8 +3586,9 @@
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan).",
-      "At x = -1 and a degree that isn't whole the value is -inf or inf by the limit (SciPy: always inf), and nan at x < -1."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "At x = -1 and a degree that isn't whole the value is -inf or inf by the limit (SciPy: always inf), and nan at x < -1.",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
     ],
     "status": "partial",
     "see_also": [
@@ -3586,7 +3609,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3607,7 +3631,7 @@
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan)."
     ],
     "status": "partial",
     "see_also": [
@@ -3628,7 +3652,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3649,7 +3674,7 @@
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan)."
     ],
     "status": "partial",
     "see_also": [
@@ -3670,7 +3695,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3691,8 +3717,9 @@
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan).",
-      "At parameters at or below -1 and at negative degrees the value is the polynomial's or the limit (SciPy: mostly nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "At parameters at or below -1 and at negative degrees the value is the polynomial's or the limit (SciPy: mostly nan).",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
     ],
     "status": "partial",
     "see_also": [
@@ -3713,7 +3740,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3734,8 +3762,9 @@
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan).",
-      "At parameters at or below -1 and at negative degrees the value is the polynomial's or the limit (SciPy: mostly nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "At parameters at or below -1 and at negative degrees the value is the polynomial's or the limit (SciPy: mostly nan).",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
     ],
     "status": "partial",
     "see_also": [
@@ -3756,7 +3785,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3777,8 +3807,9 @@
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan).",
-      "eval_gegenbauer(0, 0, x) is 1 (SciPy: 0). At a negative whole degree given as a float it is the limit in the degree (SciPy: 0 or nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "eval_gegenbauer(0, 0, x) is 1 (SciPy: 0). At a negative whole degree given as a float it is the limit in the degree (SciPy: 0 or nan).",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
     ],
     "status": "partial",
     "see_also": [
@@ -3799,7 +3830,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3820,7 +3852,8 @@
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
     ],
     "status": "partial",
     "see_also": [
@@ -3841,7 +3874,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3862,7 +3896,8 @@
     ],
     "differs": [
       "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
     ],
     "status": "partial",
     "see_also": [
@@ -3883,7 +3918,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3898,13 +3934,14 @@
     "summary": "Value of the physicists' Hermite polynomial H_n at x.",
     "examples": [
       {
-        "code": "from scipy.special import eval_hermite\nfloat(eval_hermite(3, 0.5))",
-        "expected": "-5.000000000000001\n"
+        "code": "from scipy.special import eval_hermite\nfloat(eval_hermite(3, 0.25))",
+        "expected": "-2.875\n"
       }
     ],
     "differs": [
       "Whole degrees and real x only, as in SciPy. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "A whole degree above 8388608 can take hours; Stop ends it."
     ],
     "status": "partial",
     "see_also": [
@@ -3925,7 +3962,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [
@@ -3946,7 +3984,8 @@
     ],
     "differs": [
       "Whole degrees and real x only, as in SciPy. out=, where= and dtype= are not supported.",
-      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits; calls of a few values may differ in the last digits. At infinite x the value is the limit (SciPy: mostly nan)."
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "A whole degree above 8388608 can take hours; Stop ends it."
     ],
     "status": "partial",
     "see_also": [
@@ -3967,7 +4006,8 @@
     ],
     "differs": [
       "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
-      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families)."
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
     ],
     "status": "full",
     "see_also": [

@@ -52,12 +52,12 @@ for name, p in FAMILIES.items():
     for monic in (False, True):
         q = getattr(s, name)(4, *p, monic=monic)
         c = np.where(abs(q.coeffs) < 1e-10 * abs(q.coeffs).max(), 0.0, q.coeffs)
-        print(name, monic, type(q).__name__, q.order, short(c), short(q.normcoef), q.limits, short(q(0.31)), short(q.weight_func(0.3)), short(q.weights[-1]))
+        print(name, monic, type(q).__name__, q.order, short(c), short(q.normcoef), q.limits, short(q(0.31 if name != "laguerre" else 0.32)), short(q.weight_func(0.3)), short(q.weights[-1]))
 q = s.legendre(3)
 print(short((q * q + 1)(0.5)), short(q.deriv()(0.5)), isinstance(q, np.poly1d))
 
 # what SciPy hasn't right: next to a zero, large degrees, limits, exact coefficients (mpmath 1.4, 60 digits)
-near("zero", s.eval_legendre(1000, np.full(40, 0.0015699))[0], 2.7882610346473796e-06)  # (a shorter call is a loop in doubles, as SciPy)
+near("zero", s.eval_legendre(1000, np.full(40, 0.0015699))[0], 2.7882610346473796e-06)
 near("degree 10^6", s.eval_legendre(1000000, 0.3), -0.0005450618677707417)
 near("degree 2000000", s.eval_legendre(2000000, 0.3), -0.00014973808498966055)
 near("not whole", s.eval_legendre(2500.5, 0.3), 0.009023975236233025)
@@ -69,6 +69,21 @@ near("next to -1", s.eval_legendre(2.5, -1.0), -np.inf)
 near("coefficient", s.hermite(20).coeffs[-1], 670442572800.0)
 near("coefficient", s.legendre(50).coeffs[-2], 0.0)
 near("norm", s.hermite(200).normcoef, 4.739487198820899e+217)
+# one value and many are the same, the right one: next to 1, for a parameter next to -1, at every short call
+x = 1 - 2.0 ** -53
+for v in (s.eval_chebyt(1000000.0, x), s.eval_chebyt(1000000, x), s.eval_chebyt(1000000.0, [x, x])[1]):
+    near("degree 10^6 next to 1", v, 0.9998889797518475)
+a = -0.9999999999999999
+for v in (s.eval_jacobi(2.0, a, 0, 0.5), s.eval_jacobi(2, a, 0, 0.5), s.eval_jacobi(2.0, a, 0, np.full(5000, 0.5))[0], s.jacobi(2, a, 0)(0.5)):
+    near("parameter next to -1", v, -0.3125)
+grid = np.concatenate([np.linspace(-1, 1, 41), 1 - 10.0 ** -np.arange(3, 17), 10.0 ** -np.arange(3, 17) - 1, [1e-300, -0.0, 7.25, -1234.5]])
+for name, p in (("legendre", ()), ("chebyt", ()), ("hermite", ()), ("laguerre", ()), ("jacobi", (a, 3.5)), ("jacobi", (-1.5, 0.3)), ("jacobi", (1e-20, 40.0))):
+    f, differ = getattr(s, "eval_" + name), 0
+    for n in (0, 1, 2, 3, 7, 20, 41) + ((-2,) if name in ("legendre", "chebyt") else ()):
+        many = f(n, *p, np.tile(grid, 150))[:grid.size].tolist()
+        one = [float(f(n, *p, float(t))) for t in grid]
+        differ += sum(u != v or np.signbit(u) != np.signbit(v) for u, v in zip(one, many))
+    print("one and many", name, p, "ok" if not OURS or differ == 0 else "WRONG: %d differ" % differ)
 print("complex", "ok" if not OURS or tried(lambda: s.eval_legendre(2.5, 1j))[0] == "NotImplementedError" else "WRONG")
 
 # the memory a call says it needs is enough: with a set bound a call is refused before it starts or not at all

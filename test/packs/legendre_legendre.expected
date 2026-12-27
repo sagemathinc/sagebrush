@@ -55,7 +55,13 @@ true sc.lqmn(1, 1, [-1.05, 1e8]) = (d(2, 2, 2) -1.85678603335 1e-08 0.9496253350
 true sc.lqn(2, [-5, inf]) = (d(3, 2) -0.202732554054 0 0.0136627702704 0 -0.00110450000104 0, d(3, 2) -0.0416666666667 0 0.00560077927925 0 -0.000678355855434 0)
 true sc.lpmv(200, [300, 210], [0.5, 0.01]) = d(2,) inf -inf
 true sc.lpmv(230, 240, 0.1) = d() -inf
+true sc.assoc_legendre_p(21, -9, 0.9999999956399274) = d(1,) 2.90618801248e-45
+true sc.assoc_legendre_p(21, -9, [0.9999999956399274] * 5000)[0, 4999] = d() 2.90618801248e-45
+true sc.legendre_p(60, 0.9999999956399274) = d(1,) 0.999992021083
 true sc.sph_legendre_p(3600, 330, 0.1) = d(1,) 0.942056409123
+one and many legendre_p differ: 0
+one and many assoc_legendre_p differ: 0
+one and many lpmv differ: 0
 matlab d(3, 3) -0.5 0 3 -0.485 -0.298496231132 2.97 -0.44 -0.587877538268 2.88
 matlab unnorm True
 matlab norm True

@@ -14,8 +14,8 @@
 An array call builds one `Evaluator::of_degree(&family, n)` for each different `(n, parameters)` and calls its `eval` per point: the recurrence's
 coefficients and the gamma functions are then computed once, which saves most of the time of a call. `Evaluator::new(&family, n, k)` is the k-th derivative.
 Broadcasting, float32 loops (compute in double, round once) and dtypes are the shell's.
-What the engine had: `eval_legendre, eval_chebyt, eval_jacobi, eval_laguerre, eval_hermite` for whole degrees in Python (lib/scipy/special.py), up to a work limit. Those loops still
-serve short calls, where they are faster than loading the module, and calls without the module.
+What the engine had: `eval_legendre, eval_chebyt, eval_jacobi, eval_laguerre, eval_hermite` for whole degrees in Python (lib/scipy/special.py), up to a work limit. Short calls, for which
+loading the module would take longer, and calls without the module are exact in Python's integers and rounded once: one value and many give the same double.
 
 ## Definitions (DLMF 18.3, 18.5, 18.7, 15.9, 13.6)
 `C(r, n) = Gamma(r+1)/(Gamma(n+1) Gamma(r-n+1))`, `F` = 2F1, `z = (1-x)/2`.

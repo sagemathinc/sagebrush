@@ -1,6 +1,10 @@
 """scipy.special for Sagebrush: SciPy's names and conventions over lib/_special.py,
 the special functions MATLAB, Sage and this module share.
 
+Nothing here limits how long a call may take. A few can take seconds, minutes or longer, and Stop ends them: hyp0f1, hyp1f1,
+hyperu and hyp2f1 for parameters in the thousands and up, the eval_* functions for large degrees that aren't whole, the
+orthopoly1d objects of degrees in the thousands, and the spheroidal functions for n or c in the thousands and up.
+
 For the SciPy 1.18 ufuncs:
 - Its result type is SciPy's loop for the arguments: the first of float32,
   float64, complex64 and complex128 (the complex ones only where SciPy has
@@ -16,7 +20,7 @@ For the SciPy 1.18 ufuncs:
 
 Real zeta uses a native loop. The orthogonal polynomials (eval_* and the
 orthopoly1d objects) come from the kernel of lib/_packs/polynomials_orthopoly.py,
-short calls from loops here; exp1, expi, expn, sici and shichi from those of
+short calls from exact integers here, the same values; exp1, expi, expn, sici and shichi from those of
 engine/algo-expint-expint, finite up to the ends of the doubles, where SciPy's
 overflow or underflow early (its SPEC.md lists the differences); the real Bessel functions J, Y, I and K the
 kernel of engine/algo-bessel-bessel-int (lib/_packs/bessel_bessel_int.py): at
@@ -1752,9 +1756,15 @@ def _lpmv(m, v, x):
         v = -v - 1
     if m == 0 and abs(x) > 1:
         # (a polynomial, at every x; by abs(x), where no two terms of the recurrence cancel, past the doubles too)
-        r = _legendre(v, abs(x))
+        r = _recurrence("legendre", int(v), abs(x), 10 ** 4)
+        if r is None:
+            r = _legendre(v, abs(x))
         return -r if x < 0 and v % 2 == 1 else r
-    return float(_S.assoc_legendre_p(int(v), int(m), x))
+    if abs(m) <= v <= 300:
+        r = _ferrers_exact(int(v), int(m), x, False)
+        if r:
+            return r
+    return float(_S.assoc_legendre_p(int(v), int(m), x)) + 0.0  # (a zero is 0.0, as the kernel's)
 
 
 def _legendre_side():
@@ -1809,20 +1819,11 @@ _lpmv_real = _guard("lpmv", _lpmv)
 lpmv = _ufunc("lpmv", 3, _lpmv_real, work=_lpmv_work, every=_lpmv_every)
 
 
-# Integer loops of scipy.special.orthogonal_eval. The order of the
-# recurrence operations matters near roots and for signed zeros.
 def _poly_work(n, *args):
     return abs(int(n)), "degree exceeds recurrence work budget"
 
 
-def _chebyt(n, x):
-    a, b = -1.0, 0.0
-    for _ in range(abs(int(n)) + 1):
-        previous = a
-        a, b = b, (2 * x) * b - a
-    return (b - previous) / 2
-
-
+# (SciPy's recurrences, for the rules' weights)
 def _hermite(n, x):
     if n < 0 or x != x:
         return _NAN
@@ -1833,18 +1834,6 @@ def _hermite(n, x):
     if n == 0:
         return 1.0
     return (t if n == 1 else t * b - a) * (2.0 ** (n / 2))
-
-
-def _laguerre(n, x):
-    if x != x:
-        return _NAN
-    if n <= 0:
-        return 1.0 if n == 0 else 0.0
-    d, p = -x, 1 - x
-    for k in range(1, int(n)):
-        d = -x / (k + 1) * p + (k / (k + 1)) * d
-        p += d
-    return p
 
 
 def _jacobi(n, alpha, beta, x):
@@ -1873,83 +1862,190 @@ def _jacobi(n, alpha, beta, x):
     return _binom(n + alpha, n) * p
 
 
-# How long a Python loop may take before the kernel is asked, in microseconds, by its count of 5 a value and `cost` a term:
-# half of what the kernel's first call takes, for its module is loaded then.
-_POLY_SMALL = 40000
+# The polynomials of a whole degree at a float, exactly in integers and rounded once: the kernel's values, for short calls and
+# where the kernel can't be loaded; None where they take more than `most` microseconds, about.  x is X / 2^s; b and a are the
+# values of two neighbouring degrees k and k - 1 times 2^(k s), and k! too for Legendre's and Laguerre's.
+def _parts(x):
+    """X and s"""
+    X, D = x.as_integer_ratio()
+    return X, D.bit_length() - 1
 
 
-def _polynomial(name, nin, loop=None, cost=0.0, whole=False):
+def _recurrence(family, n, x, most):
+    if x != x:
+        return 1.0 if n in (0, -1) and family == "legendre" else _NAN
+    if n < 0:
+        if family in ("hermite", "laguerre"):
+            return _NAN if family == "hermite" else 0.0
+        n = -n if family == "chebyt" else -1 - n
+    if n == 0 or x == 1 and family == "legendre":
+        return 1.0
+    if _math.isinf(x):
+        return -_INF if n % 2 and (x < 0) != (family == "laguerre") else _INF
+    X, s = _parts(x)
+    if n + 4e-5 * n * n * (X.bit_length() + s) > most:
+        return None
+    d, below = 2 * s, 1 << n * s
+    if family == "legendre":
+        a, b = 1, X
+        for k in range(1, n):
+            a, b = b, (2 * k + 1) * X * b - (k * k * a << d)
+        below *= _math.factorial(n)
+    elif family == "laguerre":
+        D = 1 << s
+        a, b = 1, D - X
+        for k in range(1, n):
+            a, b = b, ((2 * k + 1) * D - X) * b - (k * k * a << d)
+        below *= _math.factorial(n)
+    else:
+        T, a, b = 2 * X, 1, X if family == "chebyt" else 2 * X
+        for k in range(1, n):
+            a, b = b, T * b - ((a if family == "chebyt" else 2 * k * a) << d)
+    if b == 0:
+        # (SciPy's sign of an odd polynomial's zero at 0, by the slope there)
+        return 0.0 if x != 0 or family == "legendre" and n > 1 else x if n % 4 == 1 else -x
+    return _quotient(b, below)
+
+
+def _quotient(a, b):
+    try:
+        return a / b
+    except OverflowError:
+        return _INF if a > 0 else -_INF
+
+
+def _jacobi_exact(n, alpha, beta, x, most):
+    if n == 0:
+        return 1.0
+    if n < 0 or not _math.isfinite(alpha) or not _math.isfinite(beta) or _math.isinf(x):
+        return None if n < 0 or x == x and alpha == alpha and beta == beta else _NAN
+    if x != x:
+        return _NAN
+    got = _jacobi_ratio(n, alpha, beta, x, most)
+    return got and _quotient(*got)
+
+
+def _jacobi_ratio(n, alpha, beta, x, most):
+    """The numerator and denominator of the sum over k of C(n, k) (n + alpha + beta + 1)_k (alpha + k + 1)_(n-k) ((x - 1) / 2)^k / n!
+    (DLMF 18.5.7)"""
+    X, s = _parts(x)
+    (A, r), (B, t) = _parts(alpha), _parts(beta)
+    e = max(r, t)
+    A, B, u = A << e - r, B << e - t, X - (1 << s)
+    if 3 * n + 1e-4 * n * n * (A.bit_length() + B.bit_length() + e + u.bit_length() + s) > most:
+        return None
+    total = term = 1
+    for k in range(1, n + 1):
+        term = term * (n + 1 - k) * ((n + k << e) + A + B) * u // k
+        total = (total * ((k << e) + A) << s + 1) + term
+    return total, _math.factorial(n) << n * (e + s + 1)
+
+
+def _legendre_ratio(n, k, x):
+    """The numerator and denominator of the k-th derivative of P_n at x, (n + k)! / (2^k n!) P_(n-k)^(k, k)(x) (DLMF 18.9.15)"""
+    if k > n:
+        return 0, 1
+    a, b = _jacobi_ratio(n - k, k, k, x, _INF)
+    return a * _math.perm(n + k, k), b << k
+
+
+def _legendre_exact(n, x, diff):
+    """P_n(x) and its derivatives up to the order `diff`"""
+    return [_recurrence("legendre", n, x, _INF)] + [_quotient(*_legendre_ratio(n, k, x)) for k in range(1, diff + 1)]
+
+
+def _ferrers_exact(n, m, x, norm):
+    """P_n^m(x) for |m| <= n and |x| <= 1, rounded once from its square"""
+    l = abs(m)
+    a, b = _legendre_ratio(n, l, x)
+    if a == 0 or l and abs(x) == 1:
+        return 0.0 * a
+    X, s = _parts(x)
+    low = a < 0
+    a, b = a * a * ((1 << 2 * s) - X * X) ** l, b * b << 2 * s * l
+    c = _math.perm(n + l, 2 * l)  # ((n + l)! / (n - l)!)
+    if norm:
+        a, b = a * (2 * n + 1), 2 * b * c
+    elif m < 0:
+        b *= c * c
+    # (67 bits of the root and one that says whether more follow)
+    t = 67 - (a.bit_length() - b.bit_length()) // 2
+    a, b = (a << 2 * t, b) if t > 0 else (a, b << -2 * t)
+    q, rest = divmod(a, b)
+    r = _math.isqrt(q)
+    r = 2 * r + (1 if rest or r * r != q else 0)
+    v = _quotient(r, 1 << t + 1) if t >= 0 else _quotient(r << -t, 2)
+    return -v if low != (m > 0 and m % 2 == 1) else v
+
+
+# How long the integers may take before the kernel is asked, in microseconds: for an array, a few of the kernel's calls (the first
+# loads its module, 80 ms); for one value less, as such calls come in loops.
+_POLY_SMALL, _POLY_ONE = 4000, 500
+
+
+def _polynomial(name, nin, loop=None, whole=False):
     """The ufunc name(n, ..., x) of an orthogonal polynomial, by the kernel (lib/_packs/polynomials_orthopoly.py).
-    loop: the Python loop above, for whole degrees and a real x, for short calls and where the kernel can't be loaded;
-    cost: of one of its terms.
+    loop: the integers above, for whole degrees and a real x, for short calls and where the kernel can't be loaded.
     whole: whole degrees and a real x only, as SciPy."""
-
-    failures = NotImplementedError, _S.NotCovered, OverflowError, ZeroDivisionError, ValueError
 
     def quick(args):
         # one value of plain numbers
         if type(args[0]) is not int or any(type(a) not in (int, float) for a in args) or abs(args[0]) > 10000:
             return None
         try:
-            r = loop(*map(float, args))
-        except failures:
+            r = loop(args[0], *map(float, args[1:]), _POLY_ONE)
+        except OverflowError:  # (an integer beyond the doubles)
             return None
-        return np.float64(r) if _math.isfinite(r) or args[-1] != args[-1] else None
+        return None if r is None else np.float64(r)
 
-    def by_loop(c, columns, most, points, cost):
-        # the values, or None if the loop has them not, or needs more than `most`
+    def by_loop(c, columns, most, one):
+        # the values, or None if the loop has them not, or needs more than `most`, or `one` for a value
         n = columns[0]
         if name == "eval_laguerre" and n.dtype.kind == "f" and np.any(n < 0):
             return None  # (0 is SciPy's value for an integer below 0 alone)
-        if loop is None or c in "FD" or columns[-1].size * points > most:
+        if loop is None or c in "FD" or n.size * 5 > most or not np.all(np.isfinite(n) & (n == np.floor(n))):
             return None
-        if not columns[-1].size * points + cost * float(np.abs(n[np.isfinite(n)]).sum(dtype=float)) <= most:
-            return None
-        out = []
-        cols = [a.astype(c).ravel().tolist() for a in columns]
-        try:
-            for vals in zip(*cols):
-                out.append(loop(*map(float, vals)))
-        except failures:
-            return None
-        return out, cols[-1]
+        out, one = [], min(one, most / max(n.size, 1))
+        for k, *vals in zip(n.ravel().tolist(), *[a.astype(c).ravel().tolist() for a in columns[1:]]):
+            r = loop(int(k), *vals, one)
+            if r is None:
+                return None
+            out.append(r)
+        return np.array(out, dtype=c).reshape(n.shape)
 
     def every(c, arrays, columns):
-        shape = columns[0].shape
-        if loop is not None and columns[0].size * 5 <= _POLY_SMALL and np.all(columns[0] == np.floor(columns[0])):
-            got = by_loop(c, columns, _POLY_SMALL, 5, cost)
-            # (at an infinity, or beyond the doubles, the loop has not the limit)
-            if got is not None and all(_math.isfinite(y) or x != x for y, x in zip(*got)):
-                return np.array(got[0], dtype=c).reshape(shape)
+        got = by_loop(c, columns, _POLY_SMALL, _POLY_ONE)
+        if got is not None:
+            return got
         try:
             from _packs import polynomials_orthopoly as _side
             return _side.evaluate(name[5:], c, arrays, columns)
         except NotImplementedError:
             raise
         except (ImportError, MemoryError, RuntimeError):
-            got = by_loop(c, columns, _WORK_MAX, 0, 1)
+            got = by_loop(c, columns, 10 ** 7, 10 ** 6)
             if got is None:
                 raise
-            return np.array(got[0], dtype=c).reshape(shape)
+            return got
 
-    return _ufunc(name, nin, loop, None if whole else loop or True, integer=whole, every=every, quick=loop and quick, degree=True)
+    return _ufunc(name, nin, None, None if whole else True, integer=whole, every=every, quick=loop and quick, degree=True)
 
 
 # (P_0 = P_-1 = 1 at every x, a NaN too, and P_n(1) = 1 for every n, as SciPy's)
-eval_legendre = _polynomial("eval_legendre", 2, lambda n, x: 1.0 if x == 1 or n in (0, -1) else _legendre(n, x) if x == x and n == n else _NAN, 1.5)
-eval_chebyt = _polynomial("eval_chebyt", 2, _chebyt, 0.03)
+eval_legendre = _polynomial("eval_legendre", 2, lambda *a: _recurrence("legendre", *a))
+eval_chebyt = _polynomial("eval_chebyt", 2, lambda *a: _recurrence("chebyt", *a))
 eval_chebyu = _polynomial("eval_chebyu", 2)
 eval_chebyc = _polynomial("eval_chebyc", 2)
 eval_chebys = _polynomial("eval_chebys", 2)
 eval_sh_legendre = _polynomial("eval_sh_legendre", 2)
 eval_sh_chebyt = _polynomial("eval_sh_chebyt", 2)
 eval_sh_chebyu = _polynomial("eval_sh_chebyu", 2)
-eval_jacobi = _polynomial("eval_jacobi", 4, _jacobi, 2.0)
+eval_jacobi = _polynomial("eval_jacobi", 4, _jacobi_exact)
 eval_sh_jacobi = _polynomial("eval_sh_jacobi", 4)
 eval_gegenbauer = _polynomial("eval_gegenbauer", 3)
-eval_laguerre = _polynomial("eval_laguerre", 2, _laguerre, 0.08)
+eval_laguerre = _polynomial("eval_laguerre", 2, lambda *a: _recurrence("laguerre", *a))
 eval_genlaguerre = _polynomial("eval_genlaguerre", 3)
-eval_hermite = _polynomial("eval_hermite", 2, _hermite, 0.2, whole=True)
+eval_hermite = _polynomial("eval_hermite", 2, lambda *a: _recurrence("hermite", *a), whole=True)
 eval_hermitenorm = _polynomial("eval_hermitenorm", 2, whole=True)
 
 
@@ -2109,6 +2205,10 @@ def _within(a, bound):
     return bool(np.all(np.abs(a) <= bound))
 
 
+def _largest_square(a):
+    return float(np.max(a.astype("d") ** 2)) if a.size else 0.0
+
+
 def _legendre_family(name, inputs, diff, norm=False, branch_cut=2):
     plain = name == "legendre_p"
     spherical = name == "sph_harm_y"
@@ -2157,7 +2257,8 @@ def _legendre_family(name, inputs, diff, norm=False, branch_cut=2):
     # called before.
     size = arrays[0].size
     able = (plain or not diff) and not (single and size) and (len(arrs) == 3 or name != "assoc_legendre_p")
-    small = able and size <= 2000 and _within(arrs[0], 50) and all(_within(a, 1e5) for a in args)
+    exact = not spherical and _within(arrs[0], 50) and all(_within(a, 1e5) for a in args)
+    small = able and exact and size * (diff + 1) <= 2000 and size * (diff + 1) * (10 + _largest_square(arrs[0]) / 20) <= 5000
     side = None if small or spherical else _legendre_side()  # (sph_harm_y asks its own kernel before it comes here)
     if side is None and not able and not spherical:
         from _packs import legendre_legendre as side  # (its ImportError says what is missing)
@@ -2175,13 +2276,15 @@ def _legendre_family(name, inputs, diff, norm=False, branch_cut=2):
     for values in zip(*cols):
         n = int(values[0])
         if plain:
-            out.append(_legendre_values(n, float(values[1]), diff))
+            out.append((_legendre_exact if exact and n >= 0 else _legendre_values)(n, float(values[1]), diff))
             continue
         if spherical and n < 0:
             out.append(0j)
             continue
         m = int(values[1])
-        p = _associated(n, m, float(values[2]), norm or spherical, spherical)
+        p = _ferrers_exact(n, m, float(values[2]), norm) if exact and abs(m) <= n and abs(values[2]) <= 1 else 0.0
+        if not p:  # (a zero's sign is the recurrence's)
+            p = _associated(n, m, float(values[2]), norm or spherical, spherical)
         if spherical:
             angle = m * float(values[3])
             if not _math.isfinite(angle):
@@ -2197,11 +2300,18 @@ def _legendre_family(name, inputs, diff, norm=False, branch_cut=2):
 
 def legendre_p(n, z, *, diff_n=0):
     """The Legendre polynomials P_n(z), with diff_n derivatives on the first axis."""
+    if type(n) is int and type(z) is float and type(diff_n) is int and diff_n == 0 <= n <= 50 and abs(z) <= 1e5:
+        return np.array([_recurrence("legendre", n, z, _INF)])  # (as _legendre_family, without the arrays)
     return _legendre_family("legendre_p", (n, z), diff_n)
 
 
 def assoc_legendre_p(n, m, z, *, branch_cut=2, norm=False, diff_n=0):
     """The associated Legendre functions P_n^m(z) of real z, with diff_n derivatives on the first axis."""
+    if type(n) is type(m) is type(branch_cut) is type(diff_n) is int and type(z) is float and type(norm) is bool \
+            and branch_cut == 2 and diff_n == 0 and abs(m) <= n <= 50 and abs(z) <= 1:
+        p = _ferrers_exact(n, m, z, norm)
+        if p:
+            return np.array([p])
     return _legendre_family("assoc_legendre_p", (n, m, z), diff_n, norm, branch_cut)
 
 
@@ -3115,7 +3225,9 @@ def _multifactorial(n, k):
     whole = n.dtype.kind in "iu"
     if k == 1:
         if whole:
-            return np.asarray(_factorials(np.minimum(n, 171).astype(np.int64))).reshape(n.shape)
+            # (171 is beyond an int8)
+            n = n if n.dtype.itemsize == 1 else np.minimum(n, 171)
+            return np.asarray(_factorials(n.astype(np.int64))).reshape(n.shape)
         x = n.astype(np.float64)
         if x.size <= 30:  # (sooner one by one)
             return np.array([_factorial(v) for v in x.ravel().tolist()], dtype=np.float64).reshape(n.shape)
@@ -3944,7 +4056,8 @@ def hyp2f1(*args, **kw):
     _admit_work(cols[0].size * 6 * 16, "scipy.special.hyp2f1")
     if dtype in "FD":
         from _packs import hypergeo_hyp2f1
-        cols = [a.astype(t).ravel() for a, t in zip(cols, "dddD")]
+        # (complex64: every argument in single precision first, as SciPy)
+        cols = [a.astype(t).astype(u).ravel() for a, t, u in zip(cols, "fffF" if dtype == "F" else "dddD", "dddD")]
         y, bad = hypergeo_hyp2f1.values(*cols[:3], cols[3].real.copy(), cols[3].imag.copy())
         if bad is not None:
             raise _hyp2f1_refused(cols, bad)

@@ -407,6 +407,7 @@ test("Stop answers within a second on inputs above the kernels' former size caps
   try {
     run(`
 import sys
+from scipy import special
 def stops(name, f):
     for ms in (1, 300, 1500):
         sys.after(ms)
@@ -427,6 +428,8 @@ while len(level) > 1:
     level = up + level[len(level) // 2 * 2:]
 Y = rng.random(n * (n - 1) // 2)
 stops("leaf order", lambda: hierarchy.optimal_leaf_ordering(Z, Y))
+# a series of large parameters, which has no limit but Stop
+stops("hyp2f1", lambda: special.hyp2f1(1e5, 2.28, 30, 0.5))
 # a round of k-means of 1.2 * 10**11 multiplications (the cap was 10**11)
 X = rng.random((60000, 100))
 stops("k-means", lambda: kmeans.fit(X, X[:20000]))

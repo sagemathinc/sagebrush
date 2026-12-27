@@ -89,8 +89,23 @@ sc.lqmn(1, 1, [-1.05, 1e8])
 sc.lqn(2, [-5, inf])
 sc.lpmv(200, [300, 210], [0.5, 0.01])
 sc.lpmv(230, 240, 0.1)
+sc.assoc_legendre_p(21, -9, 0.9999999956399274)
+sc.assoc_legendre_p(21, -9, [0.9999999956399274] * 5000)[0, 4999]
+sc.legendre_p(60, 0.9999999956399274)
 sc.sph_legendre_p(3600, 330, 0.1)""".split("\n"):
     show("true", call)
+
+# one value and many are the same doubles (a short call is exact in integers, a long one is the kernel's)
+grid = np.concatenate([np.linspace(-1, 1, 41), 1 - 10.0 ** -np.arange(3, 17), 10.0 ** -np.arange(3, 17) - 1, [1e-300, -0.0]])
+for name, orders in ("legendre_p", [()]), ("assoc_legendre_p", [(0,), (1,), (-2,), (9,), (-9,)]), ("lpmv", [(0,), (1,), (2,), (9,)]):
+    f, differ = getattr(sc, name), 0
+    for m in orders:
+        for n in (0, 1, 2, 3, 7, 21, 60):
+            order = (lambda t: f(m[0], n, t)) if name == "lpmv" else (lambda t: f(n, *m, t))
+            many = np.ravel(order(np.tile(grid, 150)))[:grid.size]
+            one = np.array([np.ravel(order(float(t)))[0] for t in grid])
+            differ += int(((many != one) & ~(np.isnan(many) & np.isnan(one)) | (np.signbit(many) != np.signbit(one))).sum())
+    print("one and many", name, "differ:", differ)
 
 # MATLAB's legendre: MathWorks' printed example, and against the lines above (its normalizations leave out the phase)
 from _packs import legendre_legendre as side

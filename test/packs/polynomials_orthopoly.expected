@@ -69,8 +69,8 @@ sh_chebyt False orthopoly1d 4 (dtype('float64'), (5,), ['128', '-256', '160', '-
 sh_chebyt True orthopoly1d 4 (dtype('float64'), (5,), ['1', '-2', '1.25', '-0.25', '0.0078125']) (dtype('float64'), (), ['0.0097915167']) (0, 1) (dtype('float64'), (), ['9.071e-05']) (dtype('float64'), (), ['2.1821789']) (dtype('float64'), (3,), ['0.961939766', '0.785398163', '0.150279432'])
 sh_chebyu False orthopoly1d 4 (dtype('float64'), (5,), ['256', '-512', '336', '-80', '5']) (dtype('float64'), (), ['0.626657069']) (0, 1) (dtype('float64'), (), ['-0.39917824']) (dtype('float64'), (), ['0.458257569']) (dtype('float64'), (3,), ['0.904508497', '0.0542696784', '0.184658183'])
 sh_chebyu True orthopoly1d 4 (dtype('float64'), (5,), ['1', '-2', '1.3125', '-0.3125', '0.01953125']) (dtype('float64'), (), ['0.00244787917']) (0, 1) (dtype('float64'), (), ['-0.00155929']) (dtype('float64'), (), ['0.458257569']) (dtype('float64'), (3,), ['0.904508497', '0.0542696784', '0.184658183'])
-laguerre False orthopoly1d 4 (dtype('float64'), (5,), ['0.0416666667', '-0.666666667', '3', '-4', '1']) (dtype('float64'), (), ['1']) (0, inf) (dtype('float64'), (), ['0.0288241337']) (dtype('float64'), (), ['0.740818221']) (dtype('float64'), (3,), ['9.39507091', '0.000539294706', '6.48714508'])
-laguerre True orthopoly1d 4 (dtype('float64'), (5,), ['1', '-16', '72', '-96', '24']) (dtype('float64'), (), ['24']) (0, inf) (dtype('float64'), (), ['0.69177921']) (dtype('float64'), (), ['0.740818221']) (dtype('float64'), (3,), ['9.39507091', '0.000539294706', '6.48714508'])
+laguerre False orthopoly1d 4 (dtype('float64'), (5,), ['0.0416666667', '-0.666666667', '3', '-4', '1']) (dtype('float64'), (), ['1']) (0, inf) (dtype('float64'), (), ['0.00579157333']) (dtype('float64'), (), ['0.740818221']) (dtype('float64'), (3,), ['9.39507091', '0.000539294706', '6.48714508'])
+laguerre True orthopoly1d 4 (dtype('float64'), (5,), ['1', '-16', '72', '-96', '24']) (dtype('float64'), (), ['24']) (0, inf) (dtype('float64'), (), ['0.13899776']) (dtype('float64'), (), ['0.740818221']) (dtype('float64'), (3,), ['9.39507091', '0.000539294706', '6.48714508'])
 hermite False orthopoly1d 4 (dtype('float64'), (5,), ['16', '0', '-48', '0', '12']) (dtype('float64'), (), ['26.0887385']) (-inf, inf) (dtype('float64'), (), ['7.53496336']) (dtype('float64'), (), ['0.913931185']) (dtype('float64'), (3,), ['1.65068012', '0.0813128354', '1.24022582'])
 hermite True orthopoly1d 4 (dtype('float64'), (5,), ['1', '0', '-3', '0', '0.75']) (dtype('float64'), (), ['1.63054616']) (-inf, inf) (dtype('float64'), (), ['0.47093521']) (dtype('float64'), (), ['0.913931185']) (dtype('float64'), (3,), ['1.65068012', '0.0813128354', '1.24022582'])
 hermitenorm False orthopoly1d 4 (dtype('float64'), (5,), ['1', '0', '-6', '0', '3']) (dtype('float64'), (), ['7.75622837']) (-inf, inf) (dtype('float64'), (), ['2.43263521']) (dtype('float64'), (), ['0.955997482']) (dtype('float64'), (3,), ['2.33441422', '0.114993715', '1.75394417'])
@@ -96,5 +96,19 @@ next to -1 ok
 coefficient ok
 coefficient ok
 norm ok
+degree 10^6 next to 1 ok
+degree 10^6 next to 1 ok
+degree 10^6 next to 1 ok
+parameter next to -1 ok
+parameter next to -1 ok
+parameter next to -1 ok
+parameter next to -1 ok
+one and many legendre () ok
+one and many chebyt () ok
+one and many hermite () ok
+one and many laguerre () ok
+one and many jacobi (-0.9999999999999999, 3.5) ok
+one and many jacobi (-1.5, 0.3) ok
+one and many jacobi (1e-20, 40.0) ok
 complex ok
 refused after the start: 0
