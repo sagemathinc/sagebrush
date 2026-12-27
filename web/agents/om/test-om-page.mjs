@@ -307,13 +307,14 @@ try {
     const there = async (expr) => { for (let i = 0; i < 400; i++) { if (await on(expr).catch(notYet)) return; await sleep(50); } throw new Error("timeout in the other tab: " + expr); };
     const pick = (model) => `(() => { const set = (s, v) => { const e = document.querySelector('.om-dlg ' + s); e.value = v; e.dispatchEvent(new Event('input')); }; set('.om-url', ${JSON.stringify(`${STUB}/api/v1`)}); set('.om-model', ${JSON.stringify(model)}); document.querySelector('.om-dlg .om-use').click(); return true; })()`;
     const otherTab = async (model) => {
+      await there(`!!document.querySelector('#who-info .om-who-change')`);
       await on(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-change').click(), true)`);
       await there(`!!document.querySelector('.om-dlg .om-model')`);
       await on(pick(model));
       await there(`!document.querySelector('.om-dlg')`);
       await until(`document.getElementById('log').innerText.includes(${JSON.stringify(`Switched to ${model.split("/")[1]}`)})`, 10000);
     };
-    await there(`/hi menu/.test(document.getElementById('log')?.innerText) && !!document.querySelector('#who-info')`);
+    await there(`/hi menu/.test(document.getElementById('log')?.innerText)`);
     await send("Page.bringToFront");
     await byMenu(".om-who-change");
     await otherTab("c/other");
@@ -324,7 +325,9 @@ try {
     ok("OM-switch-meanwhile", l5.length === l4.length + 2 && /^Switched to other/.test(l5.at(-2)) && /^Switched to small/.test(l5.at(-1)), "another tab's choice while the picker was open, then the model of before chosen here: a line for each", l5);
     await say("CREDIT please", `!!document.querySelector('#log button.retry[data-retry=other]') && document.querySelector('#stop').hidden`);
     const sent = () => seen.filter((r) => r.method === "POST" && r.url === "/api/v1/chat/completions").length, before = sent();
-    await ev(`(document.querySelector('#log button.retry[data-retry=other]').click(), true)`);
+    // (a press of the mouse: Retry takes no other)
+    const [x, y] = await ev(`(() => { const b = document.querySelector('#log button.retry[data-retry=other]'); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
     await until(`!!document.querySelector('.om-dlg .om-model')`);
     await otherTab("d/another");
     await ev(`([...document.querySelectorAll('.om-dlg .om-foot button')].find((b) => b.textContent === "Cancel").click(), true)`);
