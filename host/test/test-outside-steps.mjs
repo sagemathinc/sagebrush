@@ -31,11 +31,12 @@ async function one(name, says = {}, { up = true, more = () => [] } = {}) {
   X.start = () => {
     const life = { on: true }; X.life = life; X.disk = openDisk(dir, () => {});
     const inn = X.disk.in; X.disk.in = (v) => { if (X.full) throw new Error("ENOSPC: no space left on device"); inn(v); };
+    const out = X.disk.out; X.disk.out = (v) => { if (X.noOut?.(v)) throw new Error("ENOSPC: no space left on device"); out(v); };
     X.p = openProgram({ disk: X.disk, keys: K, version: "t", log() {}, times: { laterMs: 30, waitMs: 400, retryMs: 20, awayMs: 20 }, dial: async ({ onNote }) => {
       await sleep(X.slow ?? 0);
       if (!X.up) return { failed: { code: 4404, reason: "" } };
       X.note = onNote; let end; const closed = new Promise((r) => { end = r; });
-      return { closed, close: (code = 1000, reason = "") => end({ code, reason }), call: async (m, p) => { if (!life.on) return never; p = JSON.parse(JSON.stringify(p ?? {})); X.asked.push({ m, p }); const r = await (X.says[m]?.(p) ?? usual[m]?.(p) ?? {}); return life.on ? { result: r } : never; } };
+      return { closed, close: (code = 1000, reason = "") => end({ code, reason }), call: async (m, p) => { if (!life.on) return never; p = JSON.parse(JSON.stringify(p ?? {})); X.asked.push({ m, p }); const r = await (X.says[m]?.(p) ?? usual[m]?.(p) ?? {}); return !life.on ? never : r === null ? { error: { code: -32603, message: "no room" } } : { result: r }; } };
     } });
   };
   /** killed where it is: nothing more of it is done */
@@ -57,6 +58,31 @@ async function one(name, says = {}, { up = true, more = () => [] } = {}) {
   ok(!X.of("outside.took").some((p) => p.ids.includes("m1")) && !X.disk.ins.size, "its disk is full: its host isn't told that a message came", X.of("outside.took"));
   X.full = false; const twice = await until(() => { X.note("outside.news", {}); return X.of("outside.took").length > 2; });
   ok(twice && [...X.disk.ins.values()].filter((m) => m.id === "m1").length === 1 && X.of("outside.took").every((p) => p.ids.includes("m1")), "…there's room again: it comes, and brought again and again it's there once", [...X.disk.ins.values()]);
+  X.p.stop();
+}
+{ // ---- read while it connects again
+  let give; const box = [{ id: "m1", from: "docs", text: "hello", at: 1 }], X = await one("read", { "outside.take": () => ({ messages: box }), "outside.took": () => never }, { up: false });
+  X.up = true; X.p.kick(); await until(() => X.of("outside.took").length); X.kill(); X.asked.length = 0;
+  X.says["outside.hello"] = () => new Promise((r) => { give = () => r({ me: { called: "sagebrush", projects: [] }, host: { place: "studio" }, ticket: "t2" }); }); X.says["outside.take"] = () => ({ messages: [] });
+  X.start(); await until(() => X.of("outside.hello").length); const n = X.p.inbox().messages[0]?.n, d = X.p.done([n]); give();
+  const told = await until(() => X.of("outside.done").some((p) => p.ids.includes("m1"))); await sleep(40);
+  ok(X.of("outside.hello")[0].have.join() === "m1" && d.done.join() === String(n) && told && !X.p.inbox().messages.length, "marked as read while its host answers its hello: it stays read, and its host is told", [d, X.p.inbox(), X.asked.map((c) => c.m)]);
+  X.kill(); X.up = false; X.start();
+  ok(!X.p.inbox().messages.length && [...X.disk.ins.values()].every((m) => m.read && m.told), "…also as its program starts again", [...X.disk.ins.values()]);
+  X.p.stop();
+}
+{ // ---- one write that fails, on a line where nothing else happens
+  let fails = 1; const X = await one("once full"); await sleep(40); X.noOut = (v) => !!v.went && fails-- > 0;
+  const [r] = await X.p.send(["docs"], "one"), went = await until(() => X.of("outside.send").length === 1, 3000), m = [...X.disk.outs.values()][0];
+  ok(fails <= 0 && r.ok && went && await until(() => m && [...X.disk.outs.values()][0].state === "there", 3000), "that a message goes couldn't be written once: it goes a little later, by itself", [r, X.of("outside.send"), m]);
+  X.p.stop();
+}
+{ // ---- a host that can't do it now
+  let no = 1; const X = await one("host full"); await sleep(40); const had = X.of("outside.became").length;
+  X.says["outside.send"] = () => (no-- > 0 ? Promise.resolve(null) : { state: "started", turn: "runs" }); await X.p.send(["docs"], "one", { waitMs: 60 });
+  ok(await until(() => X.of("outside.send").length === 2, 3000) && X.of("outside.became").length > had && X.of("outside.send")[0].id === X.of("outside.send")[1].id, "its host answered with an error: it's asked again a little later what became of that one, and has it", X.asked.map((c) => c.m));
+  let box = [{ id: "m1", from: "docs", text: "hello", at: 1 }], notTook = 1; X.says["outside.take"] = () => ({ messages: box }); X.says["outside.took"] = () => (notTook-- > 0 ? Promise.resolve(null) : ((box = []), {})); X.note("outside.news", {});
+  ok(await until(() => X.of("outside.took").length === 2, 3000) && await until(() => [...X.disk.ins.values()][0]?.told, 3000) && X.disk.ins.size === 1, "…and that a message is here is said again", X.of("outside.took"));
   X.p.stop();
 }
 { // ---- what a host calls a writer is one line, whatever it is: nothing in it looks like more than a name
