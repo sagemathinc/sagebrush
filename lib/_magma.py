@@ -3790,7 +3790,7 @@ def _index(s, i, pos=None):
         return s._magma_index(i)
     if isinstance(s, _sp.Polynomial):
         raise bad()  # (f[1] is no coefficient, Coefficient(f, 1), and no value, Evaluate(f, 1), in Magma 2.18-5)
-    if type(s) in _PROGRAMS:
+    if type(s) in _PROGRAMS_HELD:
         raise bad()
     if callable(s):
         return s(i)
@@ -10351,6 +10351,7 @@ _ISA_UP = {t: frozenset(s.split()) for t, s in {
     "GrpPermElt": "", "GrpPerm": "Str",
     "CrvEll": "CrvPln Crv Sch Str", "CrvPln": "Crv Sch Str", "CrvHyp": "Crv Sch Str", "Crv": "Sch Str",
     "BoolElt": "", "MonStgElt": "", "Tup": "", "List": "", "Rec": "", "Cat": "", "RecFrmt": "",
+    "UserProgram": "", "Intrinsic": "",
     "SeqEnum": "Str", "RngIntEltFact": "SeqEnum Str", "SetEnum": "Str", "SetIndx": "Str", "GSetIndx": "SetIndx Str", "SetMulti": "Str",
     "Map": "Str",
     "RngInt": "Rng Str", "FldRat": "Fld Rng Str", "FldRe": "Fld Rng Str", "FldFin": "Fld Rng Str",
@@ -15553,6 +15554,13 @@ def Insert(s, i, x):
     if i >= 1 << 30:
         # (Magma's own bound on the position, said before anything is made)
         raise MagmaError("Argument 2 (%d) is too large" % i, "'Insert'", True, _located("Insert"))
+    if isinstance(s, MList):
+        # (a list has no universe: any value goes in, as Magma's)
+        if i > len(s) + 1:
+            raise MagmaError("Index out of range", "'Insert'", True, _located("Insert"))
+        t = _own(s)
+        t.insert(i - 1, _own(x))
+        return t
     x = _lift("Insert", s, x, "Cannot coerce element into the universe")
     s = _own(s) if isinstance(s, MSeq) else _as_seq(s)
     # (past the end: undefined elements up to position i, as Magma's (a
@@ -15640,7 +15648,8 @@ def _index_of(name, s, x):
         x = _fun_places(x, _witness_elt(s), name, None)
         if x is _NOCOERCE:
             raise MagmaError("Cannot coerce element into the universe", "'%s'" % name)
-    x = _lift(name, s, x, "Cannot coerce element into the universe")
+    if not isinstance(s, MList):  # (a list has no universe)
+        x = _lift(name, s, x, "Cannot coerce element into the universe")
     if isinstance(s, MRange):
         # (by arithmetic: a range is never walked)
         return (x - s.a) // s.c + 1 if _in_range(x, s) else 0
@@ -16192,7 +16201,7 @@ def Newforms(S):
 
 def qExpansion(f, prec=12):
     if not isinstance(f, MNewform):
-        raise MagmaError("qExpansion: a newform")
+        raise _no_curve("qExpansion", f, prec)
     return _PowerSeries(_qexp(f._known(prec - 1), prec))
 
 
@@ -16380,11 +16389,23 @@ def Conductor(E):
     return E.conductor()
 
 
+def _no_curve(name, *args):
+    """The error of an argument that is no curve (no form for qExpansion)."""
+    if isinstance(args[0], (bool, str, MSet, MTuple, MList) + (() if name == "jInvariant" else (int, _Fraction, MSeq, MRange))):
+        # (jInvariant takes a number of the upper half plane, or two periods, in Magma)
+        return _bad_types(name, args if name != "qExpansion" or args[1] != 12 else args[:1])
+    return MagmaError("%s of this argument is not supported yet" % name, "'%s'" % name)
+
+
 def aInvariants(E):
+    if not _is_curve(E):
+        raise _no_curve("aInvariants", E)
     return MSeq(E.a_invariants())
 
 
 def jInvariant(E):
+    if not _is_curve(E):
+        raise _no_curve("jInvariant", E)
     return _m_num(E.j_invariant())
 
 
@@ -20480,11 +20501,36 @@ def _takes(name, args):
     return known
 
 
-# the intrinsics that take a function or a procedure, the program's or an intrinsic, and the place of that argument (Magma
-# 2.18-5, each one asked): to print it, name its type or put it in a collection, or to order by it
-_PROGRAM_AT = {"Error": 0, "Parent": 0, "Sprint": 0, "Type": 0, "Append": 1, "Exclude": 1, "Include": 1, "Index": 1, "Position": 1, "Sort": 1,
-               "Insert": 2}
+# the intrinsics that take a function or a procedure, the program's or an intrinsic (Magma 2.18-5, each one asked): the
+# place of that argument, and for those with a collection first its types; to print it, name its type, put it in a
+# collection, or to order by it
+_PROGRAM_AT = {"Error": (0, None), "Parent": (0, None), "Sprint": (0, None), "Type": (0, None),
+               "Append": (1, ("SeqEnum", "RngIntEltFact", "List", "Tup")),
+               "Exclude": (1, ("SeqEnum", "RngIntEltFact", "SetEnum", "SetIndx", "SetMulti")),
+               "Include": (1, ("SeqEnum", "RngIntEltFact", "SetEnum", "SetIndx", "SetMulti")),
+               "Index": (1, ("SeqEnum", "RngIntEltFact", "SetIndx", "List")), "Position": (1, ("SeqEnum", "RngIntEltFact", "SetIndx", "List")),
+               "Sort": (1, ("SeqEnum", "RngIntEltFact", "SetIndx")), "Insert": (2, ("SeqEnum", "RngIntEltFact", "List"))}
 _PROGRAMS = (type(lambda: 0), type(len))
+_PROGRAMS_HELD = _PROGRAMS + (_Cell, _CellCall)
+
+
+def _program(x):
+    """x, or the program that the forward cell x holds."""
+    c = x.cell if type(x) is _CellCall else x
+    return c.value if type(c) is _Cell and c.value is not None else x
+
+
+def _program_arg(name, args, i):
+    """Refuses the call name(args) whose argument i is a program, unless Magma's intrinsic takes one there: never by
+    reference, and to order by only the program's own."""
+    rc = _REFCALL[0]
+    at, first = _PROGRAM_AT.get(name, (None, None))
+    if name == "Sprintf":
+        at = i
+    if (at != i or first is not None and _dispatch_type(args[0]) not in first or name in ("Type", "Parent") and len(args) != 1
+            or name == "Sort" and _program_type(args[i]) != "UserProgram"
+            or rc is not None and i in rc[1] and rc[0] is globals().get(name)):
+        raise _bad_types(name, args, _call_pos(name))
 
 
 def _guarded(name, f):
@@ -20494,8 +20540,11 @@ def _guarded(name, f):
 
     def intrinsic(*args, **kw):
         for i, a in enumerate(args):
-            if type(a) in _PROGRAMS and _PROGRAM_AT.get(name) != i and name != "Sprintf":
-                raise _bad_types(name, args, _call_pos(name))
+            if type(a) in _PROGRAMS_HELD:
+                a = _program(a)
+                if a is not args[i]:
+                    args = args[:i] + (a,) + args[i + 1:]
+                _program_arg(name, args, i)
             if getattr(a, "_marked", False) is True and name not in _MARKED_TAKEN:
                 _groups().show_points(a)
             if (isinstance(a, _MMPoly) and name in ("Append", "Insert", "Include")
@@ -20570,7 +20619,7 @@ for _n in _SIGNATURES:
 
 
 for _n, _f in list(globals().items()):
-    if _n[:1].isupper() and not _n.endswith("_") and type(_f) is type(_guarded) \
+    if (_n[:1].isupper() or _n in ("aInvariants", "jInvariant", "qExpansion")) and not _n.endswith("_") and type(_f) is type(_guarded) \
             and getattr(_f, "__module__", None) == __name__:
         globals()[_n] = _guarded(_n, _f)
 
