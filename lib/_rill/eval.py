@@ -850,7 +850,8 @@ class Session:
         if self.scopes and getattr(err, "passed", None) is not konts:
             # (once in each evaluation: a part's generator may raise again an error it caught)
             err.passed = konts
-            err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
+            # (a part's call that has its frame already names itself: adapt._Turn)
+            err.pending = tuple(k[1] for k in konts if k[0] == "args" and getattr(k[-1], "under", None) is None) + (getattr(err, "pending", None) or ())
         if not err.contextualized:
             self._call_context(err, konts)
         stop, handler = 0, None

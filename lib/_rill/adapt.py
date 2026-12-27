@@ -16,7 +16,7 @@ from . import mem
 from .args import DOTS, Closure, Primitive, check_required, match
 from .eval import (EMPTY_DOT, NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, Jump, LazyArg, Life, NotSupported, RError,
                    Sentence, Target, _alias_frames, _AliasCall, _aliased, _any_class, _as_method, _dollar_name, _dot_index,
-                   _Element, _ErrorCondition, _Literal, _LoopJump, _named, _Promise, _ReturnJump)
+                   _Element, _ErrorCondition, _Literal, _LoopJump, _named, _Promise, _ReturnJump, force_arg)
 from .mem import Held, reserve
 from .statjoin import QUANTILE_BYTES, as_double, has_class
 from .parts import FUNCTIONS, OPS, PARTS
@@ -812,7 +812,7 @@ def _unmatched(sess, joined, generic, call, args, err):
     and by its value what `...` or a function brought, and the name in x$name."""
     if err.message.startswith("unused "):
         plan = match_empty(Lang(call.fn, args), Closure(*spec(joined).signature.formals, DOTS), joined.name)
-        shown = [(tag, _shown(v, w, generic)) for (tag, v), w in zip(args, _arrived(call.args, len(args)))]
+        shown = [(tag, _shown(sess, v, w, generic)) for (tag, v), w in zip(args, _arrived(call.args, len(args)))]
         err = RError("unused " + unused_args([a for a, f in zip(shown, plan) if f is None], sess.options))
     err.call, frames = _named_by_r(joined, generic, call)
     err.frames = frames[:-1]
@@ -829,14 +829,15 @@ def _arrived(written, count):
     return [w for _, w in written for _ in range(each if w is sym(DOTS) else 1)]
 
 
-def _shown(v, w, generic):
-    """An argument in "unused argument (...)", which the call has as w (_arrived)."""
+def _shown(sess, v, w, generic):
+    """An argument in "unused argument (...)", which the call has as w (_arrived): what came through `...` or from a
+    function by its value, evaluated now if it wasn't yet."""
     if v is MISSING:
         return Lang(sym("alist"), [])
     if isinstance(v, LazyArg):
         p = v.expr
-        held = isinstance(p, _Promise) and p.value is not UNFORCED and (w is sym(DOTS) or isinstance(p.expr, _Unwritten))
-        return p.value if held else _expression(v)
+        brought = isinstance(p, _Promise) and (w is sym(DOTS) or isinstance(p.expr, _Unwritten))
+        return force_arg(sess, v) if brought else _expression(v)
     return w if isinstance(w, (Sym, Lang)) and w is not sym(DOTS) and generic not in ("$", "@") else _expression(v)
 
 
