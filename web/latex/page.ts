@@ -1169,8 +1169,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     // (a file that can't be saved here: Read-only, never Saved ✓ or Edited)
     if (!saveable && (st.k === "saved" || st.k === "edited")) st = { k: "readonly" };
     saveState.classList.toggle("failed", st.k === "failed");
-    saveState.textContent = st.k === "saving" ? "Saving…" : st.k === "saved" ? "Saved ✓" : st.k === "edited" ? "Edited" : st.k === "blocked" ? "Not saved yet: changed elsewhere" : st.k === "readonly" ? "Read-only" : "Not saved: " + st.why;
-    saveState.title = st.k === "failed" && !host.ws.others ? "Keep this page open until your edits are saved. Retry with Ctrl/Cmd+S." : st.k === "readonly" ? whyNot : "";
+    saveState.textContent = st.k === "saving" ? "Saving…" : st.k === "saved" ? "Saved ✓" : st.k === "edited" ? "Edited" : st.k === "blocked" ? "Not saved yet: changed elsewhere" : st.k === "readonly" ? "Read-only" : st.k === "left" ? "An earlier draft isn't saved" : "Not saved: " + st.why;
+    saveState.title = st.k === "failed" && !host.ws.others ? "Keep this page open until your edits are saved. Retry with Ctrl/Cmd+S." : st.k === "readonly" ? whyNot : st.k === "left" ? "The text here is in the file. Reopen it to see the draft." : "";
   };
 
   // ---- a change to this file made elsewhere (an agent through sagebrush-mcp, another tab, another device): with no
@@ -1205,14 +1205,14 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     return { o, ok, why: !o.saveable ? o.why : r.entry.remote ? "it is in the cloud; open it on the device that made it" : !ok ? "the whole file couldn't be read" : "" };
   };
   // (their text in the editor, as the text saved: the selection and scroll kept, clamped to its length)
-  const install = (text: string, rev: number, nextEol: "\n" | "\r\n", ok: boolean, why: string) => {
+  const install = (text: string, rev: number, nextEol: "\n" | "\r\n", ok: boolean, why: string, mine?: string) => {
     const a = src.selectionStart, b = src.selectionEnd, d = src.selectionDirection, top = src.scrollTop, lft = src.scrollLeft;
     E.setText(text);
     src.setSelectionRange(Math.min(a, text.length), Math.min(b, text.length), d);
     src.scrollTop = top; src.scrollLeft = lft;
     savedText = text; docRev = rev; eol = nextEol; setSaveable(ok, why);
     tt.came(text);
-    conflict = null; bar.hidden = true; saver?.settled();
+    conflict = null; bar.hidden = true; saver?.settled(undefined, mine);
   };
   const showBar = (c: NonNullable<typeof conflict>) => {
     conflict = c;
@@ -1293,7 +1293,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       savedText = t; docRev = w.rev; void cm?.saved(snap);
       if (c.text !== undefined) { tt.came(c.text); tt.typed(src.value); tt.flush(); }
       if (conflict === c) { conflict = null; bar.hidden = true; }
-      saver?.settled(g);
+      saver?.settled(g, t);
       say("Saved: yours kept, theirs is in TimeTravel");
     } catch (err) {
       if (!live()) return;
@@ -1330,7 +1330,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const j = judge(r);
       if (edits !== e0 || src.value !== t) { say(`Your text up to then is in ${kept}; you've typed since, so your text stays here`); return; }
       if (r.entry.fid !== host.fid || j.o.kind !== "text" || r.entry.remote) { say(`Your text is in ${kept}; theirs can't be shown here now, so your text stays here too`); return; }
-      install(j.o.text, r.entry.rev ?? 0, j.o.eol, j.ok, j.why);
+      install(j.o.text, r.entry.rev ?? 0, j.o.eol, j.ok, j.why, t);
       say(`Your text is in ${kept}`);
     } catch (err) {
       if (live()) say((made ? `Your text is in ${nameOf(made)}, but theirs couldn't be read: ` : "Not done: your text couldn't be kept as a copy (it is still here): ") + String((err as Error)?.message ?? err).slice(0, 160));
@@ -1375,8 +1375,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const notes = [];
       if (beside.length) notes.push(`What you wrote here before and wasn't saved is in ${beside.join(", ")}`);
       else if (r.kept) notes.push(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
-      if (r.remaining) notes.push((r.remaining === 1 ? "One unsaved draft remains" : r.remaining + " unsaved drafts remain") +
-        " in this browser. Reopen the file to try saving them again.");
+      if (r.remaining) notes.push(r.remaining === 1 ? "One unsaved draft remains in this browser. Reopening the file puts it in place of the text here."
+        : r.remaining + " unsaved drafts remain in this browser. Reopen the file to try saving them again.");
       if (notes.length) say(notes.join(" • "));
     });
   }
