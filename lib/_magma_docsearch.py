@@ -74,7 +74,6 @@ TABLE = {
     "IsNilpotent": (["structures"], "Whether a permutation group is nilpotent."),
     "Rep": (["structures"], "An element of a permutation group: the identity."),
     "Representative": (["structures"], "An element of a permutation group, as Rep."),
-    "Support": (["structures"], "The points that a permutation, or some element of a permutation group, moves."),
     "GSet": (["structures"], "The points on which a permutation group acts."),
     "GeneratorsSequence": (["structures"], "The generators of a permutation group as a sequence."),
     "NumberOfGenerators": (["structures"], "The number of generators of a permutation group; the same as Ngens."),
@@ -241,7 +240,7 @@ TABLE = {
     "TrailingTerm": (["polynomials"], "The last term of a polynomial that isn't 0, the one of least degree in one variable."),
     "TrailingCoefficient": (["polynomials"], "The coefficient of the last term."),
     "Exponents": (["polynomials"], "In one variable the exponents from the lowest one with a nonzero coefficient to the degree; the exponents of a term in several variables."),
-    "Support": (["polynomials"], "In one variable the exponents with a nonzero coefficient; for a term in several variables the numbers of the variables in it."),
+    "Support": (["polynomials", "structures"], "Of a polynomial in one variable the exponents with a nonzero coefficient; of a term in several variables the numbers of the variables in it; of a permutation, or a permutation group, the points moved."),
     "SquarefreePart": (["polynomials"], "The product of the different irreducible factors of f; f itself if it has no factor twice."),
     "IsDivisibleBy": (["polynomials"], "Whether b divides a in their ring, and the quotient if so."),
     "Interpolation": (["polynomials"], "The polynomial of degree less than #I with the value V[i] at I[i], over the rationals or a finite field."),
@@ -1499,9 +1498,6 @@ Id($)""",
     "Representative": """\
 > Representative(Sym(3));
 Id($)""",
-    "Support": """\
-> Support(Sym(6)!(1,4,2));
-{ 1, 2, 4 }""",
     "GSet": """\
 > GSet(Alt(4));
 GSet{@ 1, 2, 3, 4 @}""",
