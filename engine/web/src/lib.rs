@@ -801,6 +801,18 @@ pub fn json_tree_bound(req: &str) -> u64 {
     json_charges(req).0
 }
 
+/// Asks for Stop each time a scan of the request passes another 64 KB (`next`: where it asks again).  The host is asked
+/// each time ([`sagebrush_interrupt::check_coarse`]): 1024 checks of a host without a clock would be 64 MB of text.
+#[inline]
+fn poll_scan(i: usize, next: &mut usize) {
+    if i >= *next {
+        sagebrush_interrupt::check_coarse();
+        *next = i + SCAN_POLL;
+    }
+}
+
+const SCAN_POLL: usize = 0x10000;
+
 // The tree bound and the longest contiguous plain string in it.
 fn json_charges(req: &str) -> (u64, u64) {
     let mut plain = 0;
@@ -815,10 +827,7 @@ fn json_charges(req: &str) -> (u64, u64) {
     let mut next_check = 0usize;
     macro_rules! poll {
         () => {
-            if i >= next_check {
-                sagebrush_interrupt::check();
-                next_check = i + 0x10000;
-            }
+            poll_scan(i, &mut next_check);
         };
     }
     while i < b.len() {
@@ -976,10 +985,12 @@ fn fn_name_is(req: &str, name: &str) -> bool {
 /// serde keeps it), by a scan of the raw bytes that owns no text: strings
 /// are compared while their escapes are decoded, other values skipped.
 /// None for no match, a non-string fn, or malformed input (serde then
-/// reports it).
+/// reports it).  Stop is checked every 64 KB, inside long strings too.
 fn last_fn(req: &str, names: &[&str]) -> Option<usize> {
     let b = req.as_bytes();
     let mut i = 0;
+    // (a short request, the most frequent one, asks for nothing here)
+    let mut next = SCAN_POLL;
     let ws = |b: &[u8], i: &mut usize| {
         while *i < b.len() && matches!(b[*i], b' ' | b'\t' | b'\n' | b'\r') {
             *i += 1;
@@ -998,7 +1009,7 @@ fn last_fn(req: &str, names: &[&str]) -> Option<usize> {
             Some(b'"') => {}
             _ => return None,
         }
-        let is_fn = json_str_match(b, &mut i, &["fn"])?.is_some();
+        let is_fn = json_str_match(b, &mut i, &["fn"], &mut next)?.is_some();
         ws(b, &mut i);
         if b.get(i) != Some(&b':') {
             return None;
@@ -1006,12 +1017,12 @@ fn last_fn(req: &str, names: &[&str]) -> Option<usize> {
         i += 1;
         ws(b, &mut i);
         if is_fn && b.get(i) == Some(&b'"') {
-            found = json_str_match(b, &mut i, names)?;
+            found = json_str_match(b, &mut i, names, &mut next)?;
         } else {
             if is_fn {
                 found = None;
             }
-            if !json_skip(b, &mut i) {
+            if !json_skip(b, &mut i, &mut next) {
                 return None;
             }
         }
@@ -1027,8 +1038,10 @@ fn last_fn(req: &str, names: &[&str]) -> Option<usize> {
 /// Which of `names` (ASCII, at most 64) the JSON string at b[*i] (an
 /// opening quote) equals: decoded char by char (escapes included) and
 /// compared with all of them at once, never stored; *i ends past the
-/// closing quote.  None if malformed, Some(None) if it equals none.
-fn json_str_match(b: &[u8], i: &mut usize, names: &[&str]) -> Option<Option<usize>> {
+/// closing quote.  None if malformed, Some(None) if it equals none.  Once it
+/// can equal none, its text is passed over as bytes, up to the next escape or
+/// quote.  Stop is checked as the scan passes `next` ([`poll_scan`]).
+fn json_str_match(b: &[u8], i: &mut usize, names: &[&str], next: &mut usize) -> Option<Option<usize>> {
     *i += 1;
     debug_assert!(names.len() <= 64 && names.iter().all(|n| n.is_ascii()));
     let mut alive: u64 = if names.len() >= 64 { u64::MAX } else { (1u64 << names.len()) - 1 };
@@ -1039,6 +1052,19 @@ fn json_str_match(b: &[u8], i: &mut usize, names: &[&str]) -> Option<Option<usiz
         u32::from_str_radix(h, 16).ok()
     };
     loop {
+        poll_scan(*i, next);
+        if alive == 0 {
+            // (no byte of a longer UTF-8 character is a quote or a backslash)
+            let part = &b[(*i).min(b.len())..b.len().min((*i).saturating_add(SCAN_POLL))];
+            match part.iter().position(|&x| x == b'"' || x == b'\\') {
+                Some(n) => *i += n,
+                None if part.is_empty() => return None,
+                None => {
+                    *i += part.len();
+                    continue;
+                }
+            }
+        }
         let c: char = match *b.get(*i)? {
             b'"' => {
                 *i += 1;
@@ -1093,14 +1119,15 @@ fn json_str_match(b: &[u8], i: &mut usize, names: &[&str]) -> Option<Option<usiz
 
 /// Skip one JSON value at b[*i] (strings, objects and arrays by their
 /// brackets, outside strings; scalars to the next delimiter), owning
-/// nothing.  False if malformed.
-fn json_skip(b: &[u8], i: &mut usize) -> bool {
+/// nothing.  False if malformed.  Stop is checked as in [`json_str_match`].
+fn json_skip(b: &[u8], i: &mut usize, next: &mut usize) -> bool {
     let mut depth = 0usize;
     loop {
+        poll_scan(*i, next);
         match b.get(*i) {
             None => return false,
             Some(b'"') => {
-                if json_str_match(b, i, &[]).is_none() {
+                if json_str_match(b, i, &[], next).is_none() {
                     return false;
                 }
                 if depth == 0 {
@@ -3005,6 +3032,18 @@ mod tests {
         assert!(!super::fn_name_is(r#"{"fn": "nmod_charpoly", "fn": "mat_det"}"#, "nmod_charpoly"));
         assert!(super::fn_name_is(r#"{"a": [1, {"fn": "x", "s": "}]\""}], "fn": "nmod_charpoly", "b": 2.5e3}"#, "nmod_charpoly"));
         assert!(!super::fn_name_is(r#"{"fn": "nmod_charpoly""#, "nmod_charpoly"));
+        // (a value's text passed over as bytes, to and past the ends of its 64 KB parts)
+        for n in [0, 1, 0xfffe, 0xffff, 0x10000, 0x10001, 0x30000] {
+            let x = "x".repeat(n);
+            for end in ["", r"\\", r#"\""#, r"\u00e9", "\u{e9}", "\u{1f600}"] {
+                let req = format!(r#"{{"a": "{x}{end}", "fn": "nmod_charpoly"}}"#);
+                assert!(super::fn_name_is(&req, "nmod_charpoly"), "{n} {end}");
+            }
+            for end in ["", r"\", r"\u00", r#"\q", "fn": "nmod_charpoly"}"#] {
+                let req = format!(r#"{{"fn": "nmod_charpoly", "a": "{x}{end}"#);
+                assert!(!super::fn_name_is(&req, "nmod_charpoly"), "{n} {end}");
+            }
+        }
         // a whole request past NMOD_MAX_REQUEST is refused before serde
         let big = format!(r#"{{"fn":"nmod_charpoly","p":"7","m":"{}"}}"#, "0".repeat(super::NMOD_MAX_REQUEST));
         assert!(err(&big).contains("the request has"));
