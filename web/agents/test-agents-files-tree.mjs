@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=22 runner=bun chrome
+// ci: web-artifacts-files.1 order=22 runner=bun chrome
 // The Agents page's next UI (?ui=next), page landing N3: the Files tree (web/workspace/files-tree.ts) on This browser's
 // location (web/workspace/location-browser.ts, through place-io.ts). The New menu's nine items, each with what it makes;
 // New notebook typed in place, made as a notebook in this browser and opened beside the chat, its row marked as the file

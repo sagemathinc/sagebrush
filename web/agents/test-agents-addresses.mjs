@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=25 runner=bun chrome
+// ci: web-artifacts-files.1 order=25 runner=bun chrome
 // The next UI's file addresses in chat (page landing N6b: page/addresses.ts, chips.ts, at-menu.ts). An address of a
 // registered place (browser:/…, a machine's <place>:/… or ~/…) in the person's message, an agent's text and a tool's
 // row is a chip; a click on one opens its file beside the chat (This browser's as the Files section opens it, a

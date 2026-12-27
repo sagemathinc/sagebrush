@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=55 runner=bun chrome
+// ci: web-artifacts-files.1 order=55 runner=bun chrome
 // More of notebooks that go on when nobody looks at them (test-agents-notebook-behind.mjs): what must not end one, or make
 // a second of the same file. A click on another file, a deletion called off, many opened after it, Shut down and a Run
 // elsewhere; and what's said of one: its tab where another is shown, its interpreter's state, Activity over the board; and

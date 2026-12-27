@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=26 runner=bun chrome
+// ci: web-artifacts-files.1 order=26 runner=bun chrome
 // The Agents page's first paint (the next UI: first-paint.js, page/first-paint.ts), frame by frame, the page's script
 // held back as on a slow line. A reload shows the person's own chats and the chat they were in from the first frame,
 // never another agent's name, a demo or a greeting, and nothing in it moves as the real page takes over: the side panel,

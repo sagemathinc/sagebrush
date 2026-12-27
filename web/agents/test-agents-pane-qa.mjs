@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=46 runner=bun chrome
+// ci: web-artifacts-files.1 order=46 runner=bun chrome
 // The agents page as William tried it on DEV (Nov 22 2026): the composer's draft is kept by chat, through another chat,
 // a reload and a visit to Files, and goes once sent (#1615); an artifact's status says Saving… only while a change is
 // saved, never after a touch that changed nothing (#1617); a code file is shown in colour, read only, with ✎ Edit to

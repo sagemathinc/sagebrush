@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=23 runner=bun chrome
+// ci: web-artifacts-files.1 order=23 runner=bun chrome
 // The Agents page's next UI (?ui=next), page landing N4: files beside the chat and in Home, in their own views, as the
 // Agents prototype has them. From the Files tree, a place's file (here a stand-in machine registered in the page's own
 // Files registry, web/workspace/locations.ts, and This browser) opens beside the chat:

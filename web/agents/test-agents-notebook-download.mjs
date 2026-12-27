@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=53 runner=bun chrome
+// ci: web-artifacts-files.1 order=53 runner=bun chrome
 // A notebook beside a chat leaves it whole (web/agents/notebook-whole.ts). A picture pasted into a Markdown cell is a
 // file of this browser's: the .ipynb of File > Download, of a copy and of what a failed close kept has it inside, as
 // Jupyter keeps it (base64), and what couldn't be put in is said. The notebook closed meanwhile, or a Plotly figure

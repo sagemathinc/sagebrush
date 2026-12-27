@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=22 runner=bun chrome
+// ci: web-artifacts-files.1 order=22 runner=bun chrome
 // The Agents page's Files tree (web/workspace/files-tree.ts) when files change under it: what the person asks for is done
 // to the files they saw, or not at all, and said. A rename, its Undo and a delete's Undo mean that file, not another at
 // its name since; a move to another place leaves an original changed meanwhile; an action means what's shown selected; the
