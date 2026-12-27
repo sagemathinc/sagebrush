@@ -3,13 +3,15 @@
 // raster's, engine/nd's numerics module's and the multiprecision core's URLs with their ?h= exactly as the worker forms them (web/worker.ts), each ordinary library
 // chunk's name (web/lib-chunks.mts), and the zone data's index by name and SHA-256 (web/tzdata-chunks.mts);
 // the zone files themselves are admitted from that index at run time, after its hash and its grammar are
-// checked (parseTzIndex). The same list is written to dist/runner-fetch.json.
+// checked (parseTzIndex), and the packs' files the same way (web/algos-chunk.mts, parseAlgosIndex). The same list is written to dist/runner-fetch.json.
 
-export type RunnerFetch = { files: string[]; tzIndex: { file: string; sha256: string } | null };
+type Index = { file: string; sha256: string };
+export type RunnerFetch = { files: string[]; tzIndex: Index | null; algosIndex: Index | null };
 
-export function runnerFetchList(engineSha256: string, rasterSha256: string, ndSha256: string, mpSha256: string, skltreeSha256: string, algosSha256: string, chunkFiles: Iterable<string>, tz: { file: string; sha256: string } | null): RunnerFetch {
-  const files = [`sagebrush-engine.wasm?h=${engineSha256.slice(0, 16)}`, `sagebrush-raster.wasm?h=${rasterSha256.slice(0, 16)}`, `sagebrush-nd.wasm?h=${ndSha256.slice(0, 16)}`, `sagebrush-mp.wasm?h=${mpSha256.slice(0, 16)}`, `sagebrush-skltree.wasm?h=${skltreeSha256.slice(0, 16)}`, `sagebrush-algos.wasm?h=${algosSha256.slice(0, 16)}`, ...[...chunkFiles].filter((f) => !f.startsWith("lib/tzdata/")).sort()];
-  return { files, tzIndex: tz ? { file: tz.file, sha256: tz.sha256 } : null };
+export function runnerFetchList(engineSha256: string, rasterSha256: string, ndSha256: string, mpSha256: string, skltreeSha256: string, chunkFiles: Iterable<string>, tz: Index | null, algos: Index | null): RunnerFetch {
+  const files = [`sagebrush-engine.wasm?h=${engineSha256.slice(0, 16)}`, `sagebrush-raster.wasm?h=${rasterSha256.slice(0, 16)}`, `sagebrush-nd.wasm?h=${ndSha256.slice(0, 16)}`, `sagebrush-mp.wasm?h=${mpSha256.slice(0, 16)}`, `sagebrush-skltree.wasm?h=${skltreeSha256.slice(0, 16)}`, ...[...chunkFiles].filter((f) => !f.startsWith("lib/tzdata/")).sort()];
+  const index = (x: Index | null) => (x ? { file: x.file, sha256: x.sha256 } : null);
+  return { files, tzIndex: index(tz), algosIndex: index(algos) };
 }
 
 /** The build fails for a bundle that contains runner-worker.js but not the list: its broker would allow nothing,

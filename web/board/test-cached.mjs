@@ -62,6 +62,8 @@ const SETUP = `(async () => {
     return r;
   };
   window.cache = new m.IdbDocCache("test-board-docs");
+  // (an edit 200 ms after the copy is there: before that there is no document to edit, and on a slow machine 200 ms from the opening can be that early)
+  window.onceShown = (b, f) => { const tick = () => (b.agent.snapshot().doc ? setTimeout(f, 200) : setTimeout(tick, 10)); tick(); };
   // open: the board in a fresh element; resolves at its first paint, with what it showed then
   window.openWith = async (key, r, before) => {
     if (window.cur) { await window.cur.b.destroy(); window.cur.el.remove(); }
@@ -135,7 +137,7 @@ try {
 
   // an edit before the remote answers, and a change there meanwhile: merged
   await ev(`(window.R.doc.nodes[0].text = "their text", window.R.doc.nodes.push({ id: "n2", title: "Theirs", x: 400, y: 0 }), 1)`);
-  await ev(`openWith("k1", window.R, (b) => setTimeout(() => b.agent.edit((d) => { d.nodes[0].title = "My title"; }), 200))`);
+  await ev(`openWith("k1", window.R, (b) => onceShown(b, () => b.agent.edit((d) => { d.nodes[0].title = "My title"; })))`);
   check((await synced()) === "merged", "an edit before the remote answered, a change there: merged: " + await synced());
   await sleep(200);
   const merged = await ev("window.cur.b.agent.snapshot().doc");
@@ -154,7 +156,7 @@ try {
   // the same field: ours, and the caption says so
   await sleep(300);
   await ev(`(window.R.doc.nodes[0].title = "Their title", 1)`);
-  await ev(`openWith("k1", window.R, (b) => setTimeout(() => b.agent.edit((d) => { d.nodes[0].title = "Our title"; }), 200))`);
+  await ev(`openWith("k1", window.R, (b) => onceShown(b, () => b.agent.edit((d) => { d.nodes[0].title = "Our title"; })))`);
   check((await synced()) === "merged" && (await title()) === "Our title", "the same field changed on both sides: ours: " + await title());
   check(await until("/changed elsewhere/.test(document.querySelector('[data-sbb=say]')?.textContent ?? '') && !document.querySelector('[data-sbb=tour]').hidden", 3000), "...and the caption says so: " + await ev("document.querySelector('[data-sbb=say]')?.textContent"));
 
