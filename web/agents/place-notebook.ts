@@ -182,29 +182,32 @@ export function mountPlaceNotebook(o: {
   //  and nothing written to the file since. Kept from the first press till nothing runs, with each later press's own cells)
   let pressed: Seen | null = null, pressedBook = "";
   // (…and each of those Runs, in the order they were pressed: the cells it was for (none: Run all), what the person saw, and
-  //  whether the notebook was then already other than its file (`other`: the bar asks, or it can't be shown))
+  //  whether the notebook was then already other than its file (`other`: the bar asks, or it can't be shown); and how many
+  //  changes of the file had been taken in (`at`), and the notebook's language)
   type Seen = Map<string, { code?: string; version?: unknown }>;
-  type Press = { ids?: string[]; seen: Seen; other: boolean };
-  let presses: Press[] = [];
+  type Press = { ids?: string[]; seen: Seen; other: boolean; at: number; mode: string };
+  let presses: Press[] = [], taken = 0;
   const otherThanFile = () => ["conflict", "gone"].includes(doc.state().kind) || doc.unshown();
   const pressedNow = (ids: string[] | undefined, seen: Seen = comp.seenNow()): Press => {
     pressedBook = "";
-    const first = !pressed || !(comp.reactive?.busy || nbRoot.querySelector(".cell.running, .cell.queued")), p = { ids, seen, other: otherThanFile() };
+    const first = !pressed || !(comp.reactive?.busy || nbRoot.querySelector(".cell.running, .cell.queued")), p = { ids, seen, other: otherThanFile(), at: taken, mode: comp.mode };
     presses = [...(first ? [] : presses), p];
     if (first || !pressed) pressed = new Map(seen);
     else for (const id of ids ?? seen.keys()) if (seen.has(id)) pressed.set(id, seen.get(id)!);
     return p;
   };
   /** Those Runs asked for anew, their kernel gone: each by itself, in the order they were pressed, as a Run that waited its
-   *  turn, so a cell changed in the file since isn't run, and that's said. A Stop, or another kernel, ends it. */
+   *  turn, so a cell changed in the file since isn't run, nor one edited here since, and that's said. A Stop, or another
+   *  kernel, ends it. */
   let replays = 0;
   const replay = async (l: Press[]) => {
     const n = ++replays, on = () => alive && !closing && n === replays;
     // (the runs that ended with it first)
     await new Promise((r) => setTimeout(r));
     while (on() && comp.reactive?.busy) await new Promise((r) => setTimeout(r, 20));
-    for (const { ids, seen } of l) {
+    for (const { ids, seen, mode } of l) {
       if (!on()) return;
+      comp.leaveEdited(seen, mode);
       const one = ids?.length === 1 ? comp.cells().find((c: any) => c.id === ids[0] && c.type === "code") : null;
       if (!ids) void comp.runAll({ seen });
       else if (ids.length > 1) void comp.runCells(ids, { seen });
@@ -217,14 +220,15 @@ export function mountPlaceNotebook(o: {
   const anew = (end: () => void) => {
     const l = presses, waits = l.length ? [] : comp?.cells().filter((c: any) => c.el.matches(".running, .queued")).map((c: any) => c.id) ?? [];
     end();
-    if (l.length || waits.length) void replay(l.length ? l : [{ ids: waits, seen: comp.seenNow(), other: false }]);
+    if (l.length || waits.length) void replay(l.length ? l : [{ ids: waits, seen: comp.seenNow(), other: false, at: taken, mode: comp.mode }]);
   };
   /** …in this browser instead. */
   const runHere = () => anew(() => runOn(false));
-  /** Whether the notebook's cells aren't those, in that order and with those texts, that the person saw as they pressed Run. */
+  /** Whether the notebook's cells aren't those, in that order and with those texts, that the person saw as they pressed Run,
+   *  its file having changed; or one is gone. (Only edited here since: what they pressed Run on runs, as it was then.) */
   const otherNow = () => {
     const is = [...(comp.seenNow() as Seen)];
-    return presses.some(({ seen }) => seen.size !== is.length || [...seen].some(([id, c], i) => is[i][0] !== id || is[i][1].version !== c.version));
+    return presses.some(({ seen, at }) => (at !== taken || [...seen.keys()].some((id) => !is.some(([x]) => x === id))) && (seen.size !== is.length || [...seen].some(([id, c], i) => is[i][0] !== id || is[i][1].version !== c.version)));
   };
   /** …or whether, as the bar asks about it, its file has just those (what differs is what cells wrote, say). */
   const sameThere = async () => {
@@ -368,6 +372,7 @@ export function mountPlaceNotebook(o: {
     }
     chrome.unwarn();
     warned = false;
+    taken++;
     // (a result that came just now isn't in the file yet, and stays: what's shown is more than the file then)
     // (merged with it: the doc has it, and saves it)
     const more = !reloading && text !== merged && now() !== shownText;
@@ -427,7 +432,8 @@ export function mountPlaceNotebook(o: {
             if (!alive || closing || k.worker !== w) return null;
             if (otherThanFile() && !presses.some((p) => p.other) && !(doc.state().kind === "conflict" && (await sameThere()))) return no(doc.state().kind === "conflict" ? `${name} was changed in ${loc.label} too: choose which one to keep` : `${name} can't be shown as it is in ${loc.label} now`);
             if (!alive || k.worker !== w) return null;
-            if (!otherNow()) return false;
+            // (the first Run is sent as it was pressed. Those behind it take their texts as they begin: not one typed since)
+            if (!otherNow()) { for (const { seen, mode } of presses) comp.leaveEdited(seen, mode); return false; }
             anew(() => { k.close("\nNot run.\n"); k.emit("restart"); });
             return true;
           },

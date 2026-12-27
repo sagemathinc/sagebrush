@@ -216,6 +216,100 @@ await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
   told = await seen(`!${dlg} && /Not run: .*choose/.test(${at(MINE)}?.innerText) && ${quiet}`, 30000);
   await sleep(1000);
   ok("NI-asked", told && ran() === "" && await ev(`!!${at(MINE)}`), "the cell itself changed on both sides: not run till the person has chosen, which is said", [ran(), await says(MINE)]);
+  // (a cell that waits edited here while the file is read again: what was pressed runs, never the text typed since)
+  const edit = (from, to) => ev(`(() => { const t = ${at(from)}.querySelector("textarea"); t.value = ${JSON.stringify(to)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  const OTHER = cell("other"), EDITED = "not run: changed after you pressed Run", stop = `[...document.querySelectorAll("#artifacts button")].find((b) => b.offsetParent && b.textContent.trim() === "Stop")`;
+  for (const was of [false, true]) {
+    await asked({ a: A }, was, () => run(A));
+    go = await half();
+    slow = 1500;
+    go();
+    await until(`!${dlg}`, 20000); await sleep(400);
+    await edit(A, OTHER);
+    const early = ran();
+    await onHost(() => ran() !== "", 30000);
+    await seen(quiet, 20000);
+    slow = SLOW;
+    await sleep(1000);
+    ok(`NI-edited${was ? "-old" : ""}`, early === "" && ran() === "a" && await ev(`!!${at(OTHER)}`), "a waiting cell edited here as the file is read again: what Run was pressed on runs, not the new text, which stays", [early, ran(), await says(OTHER)]);
+  }
+  // (…and with another cell changed in the file: the edited one isn't run, which is said)
+  await asked({ a: A, b: B, x: X }, false, async () => { await run(A); await run(B); });
+  await theirs({ a: A, b: B, x: X2 }, `!!${at(X2)}`);
+  go = await half();
+  slow = 1500;
+  go();
+  await until(`!${dlg}`, 20000); await sleep(400);
+  await edit(A, OTHER);
+  await done(B, "b");
+  slow = SLOW;
+  await sleep(1000);
+  ok("NI-edited-both", ran() === "b" && (await says(OTHER)).includes(EDITED), "…another cell changed in the file too: the edited one isn't run, and that's said; the other is", [ran(), await says(OTHER)]);
+  // (as the file is read again, after `go`: `then` done, and all of it over)
+  const meanwhile = async (then) => {
+    go = await half();
+    slow = 1500;
+    go();
+    await until(`!${dlg}`, 20000); await sleep(400);
+    const none = ran() === "";
+    await then();
+    await sleep(500);
+    await seen(quiet, 30000); await sleep(4000); await seen(quiet, 20000);
+    slow = SLOW;
+    return none;
+  };
+  // (two Runs, the second cell edited; Run all; reactive running off; after a dropped connection)
+  await asked({ a: A, b: B }, false, async () => { await run(A); await run(B); });
+  let none = await meanwhile(() => edit(B, OTHER));
+  ok("NI-edited-second", none && ran() === "a" && (await says(OTHER)).includes(EDITED), "two Runs, the second cell edited: the first runs, the second doesn't, and that's said", [none, ran(), await says(OTHER)]);
+  for (const classic of [false, true]) {
+    if (classic) await ev(`(localStorage.setItem("sagebrush-reactive", "0"), true)`);
+    await asked({ a: A, b: B }, false, runAll);
+    none = await meanwhile(() => edit(B, OTHER));
+    ok(`NI-edited-all${classic ? "-classic" : ""}`, none && !ran().includes("other") && ran().split(" ")[0] === "a", `Run all${classic ? ", reactive running off" : ""}, a cell edited: its new text isn't run`, [none, ran(), await says(OTHER)]);
+    if (!classic) continue;
+    await asked({ a: A, b: B }, false, async () => { await run(B); await run(A); });
+    none = await meanwhile(() => edit(A, OTHER));
+    ok("NI-edited-classic", none && !ran().includes("other") && ran().split(" ")[0] === "b", "…and Runs pressed one by one", [none, ran(), await says(OTHER)]);
+    await ev(`(localStorage.removeItem("sagebrush-reactive"), true)`);
+  }
+  await asked({ a: A }, false, () => run(A));
+  go = await half();
+  await cut(true); await sleep(500);
+  go(); await there();
+  slow = 1500;
+  await cut(false); await onHost(() => H.kernels.count() > 0); await sleep(400);
+  const before = ran();
+  await edit(A, OTHER);
+  await onHost(() => ran() !== "", 30000); await sleep(2500);
+  slow = SLOW;
+  ok("NI-edited-drop", before === "" && ran() === "a", "…and after a dropped connection", [before, ran(), await says(OTHER)]);
+  // (a cell deleted here: one that needs it isn't run without it, nor is the deleted one)
+  const drop = (text) => press(`${at(text)}.querySelector('[data-a="del"]')`);
+  await asked({ c: C1, e: E, b: B }, false, async () => { await run(E); await run(B); });
+  none = await meanwhile(() => drop(C1));
+  ok("NI-dropped-needed", none && !(await says(E)).includes("NameError") && ran() === "b" && (await says(E)).includes("not run: a cell it needs changed after you pressed Run"), "a cell that a waiting one needs deleted here: that one isn't run, and that's said; the others are", [none, ran(), await says(E)]);
+  await asked({ a: A, b: B }, false, runAll);
+  none = await meanwhile(() => drop(A));
+  ok("NI-dropped", none && ran() === "b", "a waiting cell deleted here: it isn't run, the other is", [none, ran()]);
+  // (the language chosen here)
+  await asked({ x: X, p: P }, false, async () => { await run(X); await run(P); });
+  none = await meanwhile(() => ev(`(() => { const s = [...document.querySelectorAll('#artifacts select')].find((s) => s.offsetParent && [...s.options].some((o) => o.value === "sage")); s.value = "sage"; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`));
+  ok("NI-language-here", none && !ran().includes("8") && await ev(sage), "the language chosen here: nothing pressed before runs in it", [none, ran(), await says(P)]);
+  // (Stop then: nothing is sent; Run again runs it)
+  await asked({ a: A }, false, () => run(A));
+  go = await half();
+  slow = 1500;
+  go();
+  await until(`!${dlg}`, 20000); await sleep(400);
+  await press(stop);
+  told = await seen(`${at(A)}?.innerText.includes("Not run.") && ${quiet}`, 10000);
+  await sleep(4000);
+  slow = SLOW;
+  const stopped = ran();
+  await run(A);
+  await done(A, "a");
+  ok("NI-stop", told && stopped === "" && ran() === "a", "Stop as the file is read again: nothing runs, and that's said; Run again runs it, once", [told, stopped, ran()]);
   // (the file gone)
   await asked({ a: A }, false, () => run(A));
   go = await half();

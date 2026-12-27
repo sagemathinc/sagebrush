@@ -27,7 +27,8 @@ installing replaces it. When the pin moves to another version, the old one's `ex
 What waited for it runs once the program is there. The page reads the notebook's file again first, and waits while it
 can't. If the notebook changed since Run was pressed, each Run is asked for anew by itself, in the order they were
 pressed, as one that waits behind another cell is: a cell changed in the file isn't run, nor one whose language changed,
-nor one that needs a cell changed or deleted there.
+nor one that needs a cell changed or deleted there, nor one edited in the page since. If the file didn't change, what was
+pressed is sent as it was then, whatever has been typed since. Stop meanwhile: nothing is sent.
 
 `SB_SAGEBRUSH` and `<host folder>/bin/sagebrush` are the person's own choice. When that command can't run notebooks,
 `kernel.exit` says which it is and what to change, and `kernel.install` is refused (`no_program`) with the same words:

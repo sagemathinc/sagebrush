@@ -33,7 +33,10 @@ export const STOPPED = "\nStopped: it did not stop when interrupted, so the inte
 export function stopsThere(k: { interrupt(message?: string): void; restart(message?: string): void; pending: Map<number, unknown> }, there: () => HostKernelWorker | null, before: () => boolean, label: string, say: (text: string) => void) {
   const interrupt = k.interrupt.bind(k), restart = k.restart.bind(k), told = new Set<string>();
   k.interrupt = (message = STOPPED) => {
-    const w = there(), runs = [...k.pending.keys()], end = () => { if (there() === w) restart(message); };
+    const w = there();
+    // (what waits hasn't been sent: it isn't)
+    if (w?.unsent) return w.cancel();
+    const runs = [...k.pending.keys()], end = () => { if (there() === w) restart(message); };
     // (a Stop that can't get there would end in a restart, and the variables there lost, for nothing)
     if (w && !w.reachable) return say(`${label} can't be reached now, so nothing was stopped: it goes on there.`);
     if (w && before()) { w.interrupt(0); w.follow(() => w.earlier, end); return; }
@@ -325,6 +328,10 @@ export class HostKernelWorker {
     this.stops.push(s);
     void this.say(s);
   }
+  /** Whether what waited for the program's install still waits: nothing has run on this one yet. */
+  get unsent() { return this.agreedTo && !this.dead; }
+  /** …and it's not run after all. */
+  cancel() { const { id } = this; this.fail("", true, false, "Not run."); void stopThere(this.o.place, id); }
   /** What the last Stop is for: whether it still goes on, and what ends it if it does two seconds after the host answered. */
   follow(goesOn: () => boolean, end: () => void) { const s = this.stops.at(-1); if (s) { s.goesOn = goesOn; s.end = end; } }
   /** What a Stop that isn't over waits for, if it's worth saying; null: there's none. */

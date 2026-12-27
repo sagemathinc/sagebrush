@@ -503,5 +503,22 @@ for (const [what, to] of [["named .txt", "/proj/b.txt"], ["moved to another plac
   await until(() => said2.length, 3000); await sleep(50);
   ok(said2[0] === "Not run: because." && h2.called("kernel.stop").length === 1 && !h2.called("kernel.send").length, "a page that says why it isn't run: said, and the kernel stopped", [said2, h2.calls]);
 }
+// (Stop while the page reads the file again: what waits isn't sent, whatever the file says after that)
+{
+  let answer; const h = fakeHost({ "kernel.install": () => ({ result: { version: "1.0.0", size: 1, state: "installed" } }) });
+  const { w } = worker(h, { again: () => new Promise((r) => { answer = r; }) }), said = [];
+  w.onerror = (e) => said.push(e.whole);
+  w.postMessage({ id: 1, code: "x" });
+  await until(() => h.called("kernel.send").length === 1, 3000);
+  h.tell("kernel.exit", { id: w.id, why: "it didn't start: /x/old ended with status 2: The sagebrush command." });
+  await until(() => !!answer, 3000);
+  const k = { interrupt() { said.push("asked the host"); }, restart() { said.push("restarted"); }, pending: new Map([[1, {}]]) };
+  stopsThere(k, () => w, () => false, "lab", (t) => said.push(t));
+  const waited = w.unsent;
+  k.interrupt();
+  answer(false);
+  await until(() => h.called("kernel.stop").length > 0, 3000); await sleep(50);
+  ok(waited && said.join("|") === "Not run." && h.called("kernel.send").length === 1 && h.called("kernel.stop").length === 1 && !w.unsent, "Stop while the notebook's file is read again: nothing is sent, that's said, and the kernel is stopped", [waited, said, h.calls]);
+}
 
 done();

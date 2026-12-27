@@ -2617,6 +2617,18 @@ export function createNotebook(root, opts = {}) {
   // from the first one on whose text another program wrote since, or that it took away.  (`asked`: the ids of all that
   // the Run was for)
   const NOT_RUN = "not run: changed in the file after you pressed Run";
+  /** For a Run pressed earlier (`seen`, in the language `was`) that hasn't begun: what was edited, added or deleted here
+   *  since is as what another program wrote or took away. It isn't run, nor what needs it. */
+  const leaveEdited = (seen, was = mode) => {
+    const leave = (c) => { fromElsewhere.add(c.version); editedSince.add(c.version); sinceHere = true; };
+    for (const c of cells()) {
+      if (c.type !== "code" || (fromElsewhere.has(c.version) && seen.get(c.id)?.version !== c.version)) continue;
+      if (was !== mode) c.version = Object.freeze({ text: c.version.text });
+      else if (c.version.text === seen.get(c.id)?.code) continue;
+      leave(c);
+    }
+    for (const id of seen.keys()) if (cellById(id)?.type !== "code" && !goneThere.has(id)) { goneThere.add(id); sinceHere = true; }
+  };
   const runSeen = (which, seen, asked = which.map((c) => c.id)) => {
     const order = [...seen.keys()], gone = order.findIndex((id) => asked.includes(id) && goneThere.has(id) && cellById(id)?.type !== "code");
     const written = (c) => fromElsewhere.has(c.version) && seen.get(c.id)?.version !== c.version;
@@ -2655,6 +2667,9 @@ export function createNotebook(root, opts = {}) {
   // (the texts another program wrote (applyRemote, where opts.holdRemote says so), by their versions: a Run pressed before
   // one came doesn't run it)
   const fromElsewhere = new WeakSet();
+  // (…and those left alone the same way that were typed here: leaveEdited)
+  const editedSince = new WeakSet();
+  let sinceHere = false;
   // (…and the code cells it took away, or made prose)
   const goneThere = new Set();
   const analyses = new Map(); // mode + code -> Promise<analysis>
@@ -2832,6 +2847,8 @@ export function createNotebook(root, opts = {}) {
       cell.waitingRun = false;
     }
     clearProblem(cell);
+    if (st.note === NOT_RUN && editedSince.has(cell.version)) st = { ...st, note: "not run: changed after you pressed Run" };
+    else if (sinceHere && st.note?.startsWith("not run: a cell ")) st = { ...st, note: st.note.replace(" changed in the file after ", " changed after ") };
     // (why it wasn't run stays said when the cells are gone through again in the notebook's new language: setMode)
     if (st.state === "stale" && st.why === "loaded" && cell.notRun) st = { state: "stale", why: "changed", note: cell.notRun };
     else if (st.state === "stale" && st.why === "changed" && st.note) cell.notRun = st.note;
@@ -5696,7 +5713,7 @@ export function createNotebook(root, opts = {}) {
     get meta() { return meta; },
     get active() { return active; },
     // (run and runAll: programmatic, so with no person's consent; runAllGesture: only from a person's Run all handler)
-    cells, addCell, seenNow, run: (cell, { seen } = {}) => (opts.onExplicitRun?.([cell.id], seen), seen && !reactive() ? runSeen([cell], seen) : run(cell, false, false, null, seen)), runAll: ({ seen } = {}) => (opts.onExplicitRun?.(undefined, seen), runAll(false, seen)), runAllGesture: () => runAll(true), interrupt, clearOutputs,
+    cells, addCell, seenNow, leaveEdited, run: (cell, { seen } = {}) => (opts.onExplicitRun?.([cell.id], seen), seen && !reactive() ? runSeen([cell], seen) : run(cell, false, false, null, seen)), runAll: ({ seen } = {}) => (opts.onExplicitRun?.(undefined, seen), runAll(false, seen)), runAllGesture: () => runAll(true), interrupt, clearOutputs,
     /** A fresh interpreter; the outputs stay, marked stale until their cells run again. */
     restart() { kernel?.restart(); },
     /** Use another interpreter (each notebook its own, on the full page): the outputs shown become stale unless it made them. */
