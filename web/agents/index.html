@@ -207,7 +207,8 @@
   .pp-line { grid-area: 3 / 1 / 4 / 4; color: var(--muted); }
   .pp-row:has(.pp-wake:empty) .pp-now { grid-column: 1 / -1; }
   .pp-now .dot, .pp-ask { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; }
-  .pp-ask { background: #b45309; }
+  .pp-ask { background: #b45309; } .pp-now .pp-stop { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); margin-right: 6px; }
+  .pp-row:has(.pp-stop) .pp-wake { display: none; } .pp-row:has(.pp-stop) .pp-now { grid-column: 1 / -1; }
   .pp-lead { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; } .pp-lead select { flex: 1; min-width: 0; max-width: 320px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font: inherit; line-height: 1.4; padding: 5px 8px; } .pp-lead-says { min-height: 2lh; margin-bottom: 12px !important; color: var(--muted); line-height: 1.45; } dialog.project-dlg .pp-lead-says.pj-no { color: var(--bad); }
   .tlead { flex: none; display: inline-flex; margin-left: 6px; color: var(--accent2); font-size: 13px; } .pp-as .tlead { margin-left: 2px; vertical-align: -2px; }
   .pp-says { margin-bottom: 10px; } .pp-says ul { margin: 2px 0 0; padding-left: 18px; line-height: 1.45; } .project-page > .row { margin-top: 14px; }
@@ -249,6 +250,7 @@
   .clq-tick { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; } .clq-tick small { display: block; font-size: 12px; } .clq-tick small, .clq .clq-facts, .clq dd { white-space: pre-wrap; } .clq-note:not(:empty) { color: var(--bad); font-size: 13px; }
   .clq summary { cursor: pointer; width: max-content; } .clq dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 6px 0; font-size: 13px; } .clq dd { margin: 0; }
   .clq-row button:disabled { opacity: .5; } .clq-row { display: flex; gap: 8px; justify-content: flex-end; } .clq-row button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 14px; cursor: pointer; } .clq-row button.primary { background: var(--accent2); border-color: var(--accent2); color: light-dark(#fff, #10140f); }
+  .thread .tstop { background: var(--bad); } #threads .tplace.tstopped { color: var(--bad); } .thread .tstopped + .dot { margin-left: 0; }
   .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: auto; flex: none; animation: pulse 1.2s infinite; }
   nav.side .foot { font-size: 12px; color: var(--muted); padding: 6px; }
   nav.side .sbver { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding-top: 0; user-select: all; }
@@ -1103,9 +1105,10 @@
   .code-more { display: block; margin: -2px 0 8px; padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--accent2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
   .code-more:hover { background: var(--code); }
   .copy-code[hidden] { display: none; }
+  .turn-stuck { margin-top: 6px; font-size: 14px; } .turn-stuck p { margin: 0 0 6px; } .turn-stuck label { margin-left: 8px; font-size: 13px; } .turn-stuck small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
   .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .retry-row button.retry, .spent button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
-  .retry-row button.retry:hover, .spent button.retry:hover { border-color: light-dark(#b5b0a0, #606461); }
+  :is(.retry-row, .turn-stuck, .spent) button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  :is(.retry-row, .turn-stuck, .spent) button.retry:hover { border-color: light-dark(#b5b0a0, #606461); }
   .spent { display: flex; align-items: center; gap: 10px; }
   .spent p { margin: 0; }
   .status.retried { color: var(--muted); }

@@ -4,6 +4,7 @@
 //
 //   filter      the provider's safety filter stopped it
 //   limit       a usage limit of the sign-in is reached; it's over at some time
+//   full        the chat is longer than its model takes, and couldn't be made shorter
 //   credit      the account or key has no money left, or no more than it may spend
 //   signin      the program isn't signed in, or its key is refused
 //   overloaded  the provider can't answer now (its own errors, 5xx)
@@ -12,15 +13,18 @@
 //   host        the host was stopped or restarted, or couldn't write the turn down
 //   stopped     the person pressed Stop
 //   unknown     anything else
-export const END_KINDS = ["filter", "limit", "credit", "signin", "overloaded", "network", "program", "host", "stopped", "unknown"] as const;
+export const END_KINDS = ["filter", "full", "limit", "credit", "signin", "overloaded", "network", "program", "host", "stopped", "unknown"] as const;
 export type EndKind = (typeof END_KINDS)[number];
 export const isEndKind = (x: unknown): x is EndKind => typeof x === "string" && (END_KINDS as readonly string[]).includes(x);
 
 /** For a row of a list, after "Stopped: ". */
 export const END_ROW: Record<EndKind, string> = {
-  filter: "flagged by the provider", limit: "usage limit reached", credit: "out of credit", signin: "not signed in", overloaded: "the provider was overloaded",
+  filter: "flagged by the provider", full: "the chat is too long for its model", limit: "usage limit reached", credit: "out of credit", signin: "not signed in", overloaded: "the provider was overloaded",
   network: "couldn't reach the provider", program: "its program ended", host: "its host stopped", stopped: "by you", unknown: "an error",
 };
+
+/** …beside a name in a narrow list, where the whole is in its tip. */
+export const END_SHORT: Record<EndKind, string> = { filter: "flagged", full: "too long", limit: "limit reached", credit: "no credit", signin: "signed out", overloaded: "overloaded", network: "no connection", program: "cut off", host: "cut off", stopped: "stopped", unknown: "error" };
 
 /** A provider's sentence as it's quoted elsewhere: one line, nothing in it that can't be seen, not too long. */
 export function sentence(s: unknown, max = 300): string {
@@ -32,12 +36,13 @@ export function sentence(s: unknown, max = 300): string {
 const FILTER = /\bflagged for (?:possible|potential)\b.{0,60}\brisk\b|\b(?:violates?|violating|blocked under|against)\b.{0,60}\busage polic(?:y|ies)\b|\bcontent (?:filter|management policy)\b|^.{0,80}\bflagged: /i;
 const CREDIT = /\bcredit balance is too low\b|\bout of credits?\b|\bcredit limit is used up\b|\binsufficient (?:credits?|quota|funds)\b/i;
 const LIMIT = /\bhit your (?:[\w-]+ ){0,3}limit\b|\b(?:usage|session|weekly) limit (?:was |has been )?reached\b/i;
+const FULL = /\bprompt is too long\b|\bran out of room in the model's context window\b|\bmaximum context length\b|\bcontext (?:length|window) (?:(?:is|was|has been) )?exceeded\b|\bexceeds? the (?:model's )?(?:maximum )?context (?:length|window)\b/i;
 const NETWORK = /\bconnection error\b|\bunable to connect to (?:the )?API\b|\bfetch failed\b|\bsocket hang up\b|\bE(?:CONNREFUSED|CONNRESET|NOTFOUND|TIMEDOUT|AI_AGAIN|HOSTUNREACH|NETUNREACH)\b|\berror sending request\b|\bfailed to fetch\b/i;
 function byStatus(n: unknown): EndKind | null {
   const s = Number(n);
   return s === 401 ? "signin" : s === 402 ? "credit" : s === 429 ? "limit" : s >= 500 && s < 600 ? "overloaded" : null;
 }
-function byWords(words: string): EndKind | null { return FILTER.test(words) ? "filter" : CREDIT.test(words) ? "credit" : LIMIT.test(words) ? "limit" : NETWORK.test(words) ? "network" : null; }
+function byWords(words: string): EndKind | null { return FILTER.test(words) ? "filter" : CREDIT.test(words) ? "credit" : LIMIT.test(words) ? "limit" : FULL.test(words) ? "full" : NETWORK.test(words) ? "network" : null; }
 
 /** Codex's error: {message, codexErrorInfo} (its app-server protocol). A kind of it that isn't here is "unknown". */
 export function codexEnd(err: unknown): EndKind {
@@ -45,6 +50,7 @@ export function codexEnd(err: unknown): EndKind {
   const name = typeof info === "string" ? info : info && typeof info === "object" ? Object.keys(info)[0] ?? "" : "";
   switch (name) {
     case "cyberPolicy": case "bioPolicy": case "misalignmentPolicyViolation": return "filter";
+    case "contextWindowExceeded": return "full";
     case "usageLimitExceeded": case "rateLimitExceeded": case "sessionBudgetExceeded": return "limit";
     case "apiKeySpendLimitExceeded": case "projectSpendLimitExceeded": case "organizationSpendLimitExceeded": return "credit";
     case "serverOverloaded": case "flexUnavailable": case "policyCapacityUnavailable": case "internalServerError": return "overloaded";
@@ -73,6 +79,9 @@ export function claudeEnd(e: { error?: unknown; status?: unknown; stop?: unknown
   return byStatus(e.status) ?? byStatus(said) ?? byWords(w) ?? (/^API Error: .{0,40}\bOverloaded\b/i.test(w) ? "overloaded" : "unknown");
 }
 
+/** One of an agent in the browser, or an open model there, as its turn has it. */
+export const hereEnd = (code: string, words = ""): EndKind => (code === "connection" ? "network" : code === "host_stopped" ? "host" : openEnd(code, words));
+
 /** An open model's: the code of the error, and its words (web/agents/om/words.ts). */
 export function openEnd(code: string, words = ""): EndKind {
   if (code === "credit_limit") return "credit";
@@ -80,5 +89,5 @@ export function openEnd(code: string, words = ""): EndKind {
   if (code === "free_rate_limited") return "overloaded";
   if (code === "no_provider" || code === "batch_only") return "unknown";
   const own = byWords(words);
-  return own === "filter" || own === "credit" ? own : byStatus(/ HTTP (\d{3})\. Tried /.exec(words)?.[1]) ?? own ?? "unknown";
+  return own === "filter" || own === "credit" || own === "full" ? own : byStatus(/ HTTP (\d{3})\. Tried /.exec(words)?.[1]) ?? own ?? "unknown";
 }

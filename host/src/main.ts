@@ -20,7 +20,7 @@
 //    command line; SB_CLAUDE and
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
@@ -83,6 +83,7 @@ import { gardener as makeGardener } from "./memory/gardener.ts";
 import { scrubCredentials } from "./secrets.ts";
 import { openGlobal } from "./global/store.ts";
 import { inProjects, openNaming, projectsOf } from "./global/projects.ts";
+import { PROJECT_ID } from "./global/records.ts";
 import { openCoordination } from "./global/coordinator.ts";
 import { bridgeMemory } from "./global/memory.ts";
 import { bridgeBoard, SIGNED, withSigned } from "./global/board.ts";
@@ -393,6 +394,10 @@ export function startHost(o: HostOptions) {
         if (handle && tags.length && !messages?.isPaused()) wakes.push("messages");
         return { ...(handle ? { handle } : {}), ...(tags.length ? { tags } : {}), wakes };
       },
+      introOf: (id) => {
+        const name = messages?.handleOf(id), its = (messages?.tagsOf(id) ?? []).filter((x) => PROJECT_ID.test(x)).map((x) => naming.called(x) ?? x);
+        return name || its.length ? `You're ${name ? `@${name}` : "an agent"}${its.length ? `, in project ${its.join(" and ")}` : ""}.` : "";
+      },
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta),
       onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
@@ -400,7 +405,17 @@ export function startHost(o: HostOptions) {
       augment, standing: (meta) => (meta.agent === "codex" ? standingNotes(notesFor(meta.id)) : ""),
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); standing.started(meta.id, ok); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); coordination.started(meta.id, ok); },
-      onClear: (chat) => { for (const f of ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel"]) rmSync(join(keptDir(chat), f), { force: true }); clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
+      onClear: (chat, by) => {
+        const its = ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel"];
+        // (another agent had it cleared: put aside, in the chat's own folder, so the person can have it back)
+        if (by) {
+          const m = chats!.get(chat)!.meta, aside = join(keptDir(chat), `cleared-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+          mkdirSync(aside, { recursive: true, mode: 0o700 });
+          writeFileSync(join(aside, "session.json"), JSON.stringify({ agent: m.agent, session: m.session, ...(m.thread ? { thread: m.thread } : {}), ...by }), { mode: 0o600 });
+          for (const f of its) if (existsSync(join(keptDir(chat), f))) renameSync(join(keptDir(chat), f), join(aside, f));
+        }
+        for (const f of its) rmSync(join(keptDir(chat), f), { force: true });
+        clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
       onEnded: (chat) => ends?.ended(chat),
       onRemove: (chat) => { ends?.forget(chat); chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standing.forget(chat); runsSaid.delete(chat); runsGiven.delete(chat); coordination.forget(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
       log,

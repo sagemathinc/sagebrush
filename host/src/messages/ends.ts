@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { END_ROW, type EndKind, isEndKind, sentence } from "../../../web/workspace/agent-chat/turn-end.ts";
 import type { AgentState, Chats } from "../chats/chats.ts";
 import type { TurnEnd } from "../chats/turnends.ts";
-import type { Project } from "../global/projects.ts";
+import { coordinatorOf, type Project } from "../global/projects.ts";
 import { PROJECT_ID } from "../global/records.ts";
 import { HANDLE_RE } from "../memory/read.ts";
 import { ERR } from "../protocol.ts";
@@ -70,6 +70,7 @@ const PROVIDER: ReadonlySet<EndKind> = new Set(["filter", "limit", "credit", "ov
 /** What is sensible now. `them`: how the agent is written to. */
 const NOW: Record<EndKind, (them: string) => string> = {
   filter: () => "This host doesn't try it again and doesn't send it to another provider. Describe the work more clearly, and truthfully, or give it to somebody else, or ask the person. Never try to get round the filter.",
+  full: () => "The person can clear its context and have it go on: ask them, or give the work to somebody else. A new message there may be refused too.",
   limit: (t) => `${t} can't go on until its limit is over: wait for that, or give the work to somebody else.`,
   credit: () => "Only the person can change that: ask them, or give the work to somebody else.",
   signin: () => "Only the person can sign it in: ask them, or give the work to somebody else.",
@@ -84,12 +85,16 @@ const WHY: Record<EndKind, string> = { ...END_ROW, stopped: "the person stopped 
 const STUCK = "something earlier in its chat sets off the provider's filter, so it refuses every message till its context is cleared";
 /** What an agent does now, as those that may write to it see it: the start of what it wrote last, and whose messages it hasn't
  *  answered (`name`, on that agent's own host or, `host`, another). */
-export type AgentNow = AgentState & { said?: string; owes?: { name: string; host?: string; at: number }[] };
+/** owes: whose messages it hasn't answered, each with that one's tags: said only to those who share one (messages.ts). */
+export type AgentNow = AgentState & { said?: string; owes?: { name: string; host?: string; at: number; tags: string[] }[] };
 const OWES = 20;
+/** (another computer's clock may be ahead of this one's) */
+const ago = (ms: number) => { const m = Math.max(0, Math.floor(ms / 60_000)); return m < 1 ? "less than a minute" : m < 60 ? n(m, "minute") : m < 1440 ? n(Math.floor(m / 60), "hour") : n(Math.floor(m / 1440), "day"); };
 /** …in words. `who`: how one is written to. */
 export function stateWords(s: AgentNow, who: (x: { name: string; host?: string }) => string): string {
-  const is = s.is === "ended" ? `stopped at ${utc(s.at)}: ${WHY[s.kind]}${s.stuck ? ` (${STUCK})` : s.kind === "signin" ? " (it waits for the person to sign it in)" : ""}`
-    : `${s.is === "person" ? "waiting for the person" : s.is} since ${utc(s.at)}${s.last ? ` (${s.last === "well" ? "its last turn ended well" : "the person stopped its last turn"})` : ""}`;
+  const since = `for ${ago(Date.now() - s.at)} (since ${utc(s.at)})`;
+  const is = s.is === "ended" ? `stopped ${ago(Date.now() - s.at)} ago (${utc(s.at)}): ${WHY[s.kind]}${s.stuck ? ` (${STUCK})` : s.kind === "signin" ? " (it waits for the person to sign it in)" : ""}`
+    : `${s.is === "person" ? "waiting for the person" : s.is} ${since}${s.last ? ` (${s.last === "well" ? "its last turn ended well" : "the person stopped its last turn"})` : ""}`;
   return [is, ...(s.queued ? [`${n(s.queued, "message")} ${s.queued === 1 ? "waits" : "wait"} there`] : []), ...(s.owes?.length ? [`hasn't answered ${s.owes.map((x) => `@${who(x)} (${utc(x.at)})`).join(", ")}`] : []), ...(s.said ? [`wrote last: ${q(s.said)}`] : [])].join("; ");
 }
 /** …as another host said it (`id`), or none. */
@@ -98,7 +103,7 @@ export function stateOf(x: any, id: string): AgentNow | undefined {
   if (!obj(x) || !time(x.at)) return undefined;
   const more = {
     ...(Number.isSafeInteger(x.queued) && x.queued > 0 ? { queued: x.queued as number } : {}), ...(S(x.said) && sentence(x.said) ? { said: sentence(x.said, 180) } : {}),
-    ...(Array.isArray(x.owes) ? { owes: x.owes.filter((y: any) => obj(y) && S(y.name) && HANDLE_RE.test(y.name) && time(y.at)).slice(0, OWES).map((y: any) => ({ name: y.name as string, host: id, at: y.at as number })) } : {}),
+    ...(Array.isArray(x.owes) ? { owes: x.owes.filter((y: any) => obj(y) && S(y.name) && HANDLE_RE.test(y.name) && time(y.at) && Array.isArray(y.tags)).slice(0, OWES).map((y: any) => ({ name: y.name as string, host: id, at: y.at as number, tags: y.tags.filter(S).slice(0, 20) })) } : {}),
   };
   if (x.is === "ended") return isEndKind(x.kind) ? { is: "ended", at: x.at, kind: x.kind, ...(x.stuck === true ? { stuck: true } : {}), ...more } : undefined;
   return x.is === "working" || x.is === "idle" || x.is === "person" ? { is: x.is, at: x.at, ...(x.last === "well" || x.last === "stopped" ? { last: x.last } : {}), ...more } : undefined;
@@ -106,7 +111,7 @@ export function stateOf(x: any, id: string): AgentNow | undefined {
 
 export type EndsOptions = {
   dir: string;
-  chats: Pick<Chats, "ids" | "stateOf" | "isStuck" | "fateOf" | "endsOf" | "lastReply" | "openModelsOf" | "titleOf">;
+  chats: Pick<Chats, "ids" | "stateOf" | "isStuck" | "fateOf" | "endsOf" | "lastReply" | "openModelsOf" | "titleOf" | "saidBetter">;
   /** a line for a conversation's agent, by a key: true once it's on disk */
   wake: (chat: string, line: string, key: string) => boolean;
   handleOf: (chat: string) => string | undefined; tagsOf: (chat: string) => readonly string[];
@@ -152,7 +157,7 @@ export function openEnds(o: EndsOptions) {
     for (const [chat, its] of by) {
       // (an agent on an open model reads another's chat only by the person's choice)
       const { reply, ...rest } = x;
-      if (o.wake(chat, line(its, o.chats.openModelsOf(chat) === null && reply ? { ...rest, reply: clean(reply) } : rest), `${ENDS}${key}`)) told.add(chat); else all = false;
+      if (o.wake(chat, line(its, o.chats.openModelsOf(chat) === null && reply ? { ...rest, reply: clean(reply) } : rest), `${ENDS}${key}`)) { told.add(chat); for (const e of its) if (e.to) o.chats.saidBetter(chat, `${e.to}/${e.id}`); } else all = false;
     }
     return all ? told : null;
   }
@@ -228,7 +233,7 @@ export function openEnds(o: EndsOptions) {
       else if (end.kind !== "stopped" && !end.notices && !(STANDING.has(end.kind) && bad === end.kind)) {
         bad = end.kind; write = true;
         for (const project of new Set(o.tagsOf(chat).filter((t) => PROJECT_ID.test(t)))) {
-          const c = o.projects?.().get(project)?.coordinator, h = heard.get(end.turn), says = end.says ? clean(end.says) : "", name = o.handleOf(chat) ?? "";
+          const c = coordinatorOf(o.projects?.(), project), h = heard.get(end.turn), says = end.says ? clean(end.says) : "", name = o.handleOf(chat) ?? "";
           if (!c || (c.host === o.host ? c.chat === chat || h?.has(c.chat) : h?.has(`${c.name}@${c.host}`))) continue;
           const news = { project, turn: end.turn, at: end.at, kind: end.kind, ...(says ? { says } : {}), ...(end.waits ? { waits: true as const } : {}) };
           if (c.host !== o.host) out.push({ host: c.host, at: now(), news: { ...news, name } });
@@ -253,7 +258,7 @@ export function openEnds(o: EndsOptions) {
   function flushBox() {
     for (const p of new Set(st.box.map((x) => x.project))) {
       if (dueAt(p) > now()) continue;
-      const l = st.box.filter((x) => x.project === p), c = o.projects?.().get(p)?.coordinator, chat = c && c.host === o.host && o.tagsOf(c.chat).includes(p) ? c.chat : null;
+      const l = st.box.filter((x) => x.project === p), c = coordinatorOf(o.projects?.(), p), chat = c && c.host === o.host && o.tagsOf(c.chat).includes(p) ? c.chat : null;
       const kinds = [...new Set(l.map((x) => x.kind))], many = l.length > 1;
       const text = `[project] In project ${o.called?.(p) ?? p}, ${many ? `${n(l.length, "turn")} ended badly` : `${l[0].who}'s turn ended badly`}: ${kinds.map((k) => WHY[k]).join("; ")}.\n${l.slice(0, SHOWN).map((x) => `  ${x.who}, ${utc(x.at)}: ${WHY[x.kind]}.${said(x)}${x.waits ? " What it was asked waits there." : ""}`).join("\n")}${l.length > SHOWN ? `\n  (and ${l.length - SHOWN} more)` : ""}\n${kinds.map((k) => `  ${kinds.length > 1 ? `${WHY[k]}: ` : ""}${NOW[k]("that agent")}`).join("\n")}\n  list_agents says how each of them stands now.`;
       try {
@@ -298,7 +303,7 @@ export function openEnds(o: EndsOptions) {
     }
     const box: Item[] = [], had: string[] = [];
     for (const r of p.news) {
-      const key = createHash("sha256").update(`${host}\0${r.turn}\0${r.project}`).digest("hex").slice(0, 24), c = o.projects?.().get(r.project)?.coordinator;
+      const key = createHash("sha256").update(`${host}\0${r.turn}\0${r.project}`).digest("hex").slice(0, 24), c = coordinatorOf(o.projects?.(), r.project);
       if (st.had.includes(key) || had.includes(key) || c?.host !== o.host) continue;
       had.push(key);
       box.push({ ...item({ ...r, at: when(r.at), says: r.says ? clean(sentence(r.says)) : undefined }), key, who: r.name ? `@${r.name}@${place(host)}` : `an agent without a name on ${place(host)}` });
@@ -339,7 +344,7 @@ export function openEnds(o: EndsOptions) {
   const timer = setInterval(tick, T.tick);
   (timer as any).unref?.();
 
-  const debts = (k: string) => (st.owed[k] ?? []).filter((x) => now() - x.at < OUT_MS).flatMap((x) => { const name = o.handleOf(x.chat); return name ? [{ name, at: x.at }] : []; });
+  const debts = (k: string) => (st.owed[k] ?? []).filter((x) => now() - x.at < OUT_MS).flatMap((x) => { const name = o.handleOf(x.chat); return name ? [{ name, at: x.at, tags: [...o.tagsOf(x.chat)] }] : []; });
   const running = (chat: string, id: string) => o.chats.fateOf(chat, id)?.is === "runs";
   const cap = <E>(l: E[]) => l.slice(-MAX);
   return {

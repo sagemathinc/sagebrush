@@ -15,7 +15,8 @@ import { type Artifact, installOf, newThread, runningTurn, type UserEntry } from
 import type { RemoteChat } from "../../workspace/agent-chat/session";
 import { authorOf } from "../../workspace/author";
 import { personName } from "./account";
-import { AGENT_NAMES, approvalsOf, HostChats, inShort, keptList, questionsOf, toldWords, why, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
+import type { EndKind } from "../../workspace/agent-chat/turn-end";
+import { AGENT_NAMES, approvalsOf, HostChats, inShort, keptList, questionsOf, stoppedOf, toldWords, why, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { IMAGE_NAME } from "../../workspace/image-store";
@@ -488,8 +489,8 @@ function listed(l: Live) {
   if (first) { goWanted(); saySought(); }
   redraw();
   if (up) past.look();
-  // (whether the shown chat's last turn can still be stopped is the list's to say: dontGoOn)
-  const c = summaryOf(state.current), now = JSON.stringify([state.current, c?.cut ?? null, !!c?.running]);
+  // (whether the shown chat's last turn can still be stopped, and how it ended, is the list's to say: dontGoOn, ended)
+  const c = summaryOf(state.current), now = JSON.stringify([state.current, c?.cut ?? null, c?.stopped ?? null, !!c?.running]);
   if (up && c && now !== cutDrawn) { cutDrawn = now; schedule(); }
 }
 let cutDrawn = "";
@@ -1140,6 +1141,9 @@ function dialog(cls: string, title: string) {
   return d;
 }
 
+/** the ends after which its agent can simply be asked to go on; the filter isn't one (what would it go on with?), nor is
+ *  what waits for a sign-in, which goes on once that's there */
+const GOES_ON = new Set<EndKind>(["limit", "credit", "overloaded", "network", "program", "host", "unknown"]), GO_ON = "Go on. Your last turn was cut short.";
 const clearing = new Set<string>();
 /** A chat's agent there starts afresh, after a question: what's above stays, for the person. */
 async function clear(chat: string) {
@@ -1464,6 +1468,15 @@ const hostAgents: import("./state").HostAgents = {
       toast(no === null ? "Stopped: its agent won't go on with this unless you ask." : `Not stopped: ${no}.`, 5000);
     };
   },
+  ended(id, turn) {
+    const l = hostOf(id), s = stoppedOf(summaryOf(id));
+    if (!l || !s || s.turn !== turn.turn_id) return null;
+    if (s.stuck || s.kind === "filter" || s.kind === "full") return { afresh: { why: s.stuck ? "stuck" : s.kind === "full" ? "full" : "filter", go: async (again) => {
+      const no = (await ensure(l)) ? await l.chats.afresh(id, turn.turn_id, again) : `${l.record.name} can't be reached`;
+      if (no !== null) toast(`Not done: ${no}`, 6000);
+    } } };
+    return GOES_ON.has(s.kind) && mayResend(id) ? { goOn: () => void resend(id, GO_ON, false) } : {};
+  },
   mayResend, resend, clear, clearable: (id) => clearable(nowId(id)),
   settings: (id, at) => settings(id, at),
   use(chat) {
@@ -1557,7 +1570,7 @@ const hostAgents: import("./state").HostAgents = {
       // (one there that no one has written in or named, with no file open beside it, isn't listed but as the one shown, as
       //  in this browser)
       const empty = (c: ChatSummary) => !l.chats.thread(c.id)?.artifacts.length && !c.last && !c.title && !c.running && !c.queued && !pins[c.id] && c.id !== state.current && !attaching.has(c.id) && !hasDraft(c.id);
-      const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id)) && !empty(c)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), updated: c.updated, activeSince: c.activeSince, lastReply: c.lastReply, wakes: c.wakes, pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
+      const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id)) && !empty(c)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), updated: c.updated, activeSince: c.activeSince, lastReply: c.lastReply, wakes: c.wakes, pinned: !!pins[c.id], running: !!c.running && !!l.link.client, stopped: stoppedOf(c), ...asksOf(c) }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, tags: d.tags, updated: Infinity, pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
       return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), none: l.link.no?.short, update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });

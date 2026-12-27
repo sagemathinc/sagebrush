@@ -31,6 +31,7 @@
 import { writtenOut } from "./hidden";
 import { unmarked } from "./unmarked";
 import { apply, newThread, runningTurn, type Thread, type Turn, type UserEntry } from "../agent-chat/events";
+import { type EndKind, isEndKind, sentence } from "../agent-chat/turn-end";
 import { LATE, type Reply } from "./host-client";
 import { InTurn, type Place, type Till } from "./in-turn";
 import type { Fate } from "./sent-record";
@@ -57,7 +58,17 @@ export type ChatSummary = {
   running?: boolean; /** the turn that runs (a host from before doesn't say) */ turn?: string; queued?: number; last?: number;
   /** its last turn, if it was cut off and none has run since, and who by (a host from before says nothing) */
   cut?: { turn: string; by: string; why?: string };
+  /** how that turn ended, if not well, nor by the person's Stop (host/docs/chats.md; a host from before says nothing).
+   *  Read with stoppedOf. */
+  stopped?: { turn: string; kind: string; at: number; says?: string; twice?: boolean; stuck?: boolean };
 };
+export type Stopped = { turn: string; kind: EndKind; at: number; says: string; twice: boolean; stuck: boolean };
+/** …as it's shown: a kind this page doesn't know is an unknown one. null: it goes on, or ended well. */
+export function stoppedOf(c: Pick<ChatSummary, "stopped" | "running"> | null | undefined): Stopped | null {
+  const s = c?.stopped;
+  if (!s || typeof s !== "object" || c.running || typeof s.turn !== "string") return null;
+  return { turn: s.turn, kind: isEndKind(s.kind) ? s.kind : "unknown", at: Number.isFinite(s.at) ? s.at : 0, says: sentence(s.says), twice: s.twice === true || s.stuck === true, stuck: s.stuck === true };
+}
 /** The chats of a host's list that this browser keeps, the latest first: 500 of them, and no more than this many characters. */
 export const LIST_KEPT = 400_000;
 export function keptList(all: readonly ChatSummary[]): ChatSummary[] {
@@ -819,6 +830,14 @@ export class HostChats {
     return r.result ? null : r.error?.code === NO_METHOD ? "this host is too old for that: update it first" : why(r);
   }
 
+  /** …and goes on, where its provider's filter stopped it or the chat was too long for its model (`turn`: that turn;
+   *  `again`: what it had is given to it once more). */
+  async afresh(conversation: string, turn: string, again: boolean): Promise<string | null> {
+    const r = await this.change(conversation, "chat.afresh", { turn, again }, { till: "known" });
+    if (!r.result) return why(r);
+    return (r.result as { cleared?: unknown }).cleared === true ? null : "it isn't in that state any more";
+  }
+
   async remove(conversation: string): Promise<string | null> {
     const r = await this.change(conversation, "chat.remove", {});
     if (!r.result) return why(r);
@@ -887,7 +906,7 @@ export class HostChats {
         break;
       }
       // (its agent knows nothing of what's above)
-      case "chat.cleared": t.entries.push({ kind: "user", id: `cleared-${e.seq}`, text: `Context cleared · ${new Date(e.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, mode: "note", time: e.t, marker: "context-cleared" }); break;
+      case "chat.cleared": t.entries.push({ kind: "user", id: `cleared-${e.seq}`, text: `Context cleared${typeof p.by === "string" ? ` by @${p.by.slice(0, 80)}` : ""} · ${new Date(e.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, mode: "note", time: e.t, marker: "context-cleared" }); break;
       // (what the host tells the person here: a wake it gave up, its agent's messages stopped)
       case "chat.notice":
         if (typeof p.text === "string" && p.text.trim()) t.entries.push({ kind: "user", id: `notice-${e.seq}`, text: p.text, mode: "note", time: e.t, marker: "notice" });
@@ -945,6 +964,7 @@ export class HostChats {
 /** What a wake says, in one line: each watch's or sensor's own words start a line (what they quote never does: it's
  *  indented, or in quotes on the same line). fresh: a new session answers it, not the chat's agent. */
 export function wokenBy(text: string, fresh = false): string {
+  if (/^\[From this host \(Sagebrush\): [^\n]*, so the person cleared your context and asks you to go on\./.test(text)) return `Its computer told it to start afresh and go on${/^(?:The last message, which|The person gives you|What this host had told)/m.test(text) ? ", with the last message" : ""}`;
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], news: string[] = [], lines = text.split("\n");
   for (const [i, l] of lines.entries()) {
     // (the host's word on another agent's turn: host/src/messages/ends.ts)

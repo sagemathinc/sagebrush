@@ -238,9 +238,11 @@ export function openMessages(o: MessagesOptions) {
     return { ok: true, agent };
   }
 
+  /** Of those another agent hasn't answered, the ones that share one of these tags: no other is named. */
+  const sharedOwes = (l: AgentNow["owes"], tags: readonly string[]) => (l ?? []).flatMap((x) => { const both = x.tags.filter((t) => tags.includes(t)); return both.length ? [{ ...x, tags: both }] : []; });
   /** What an agent does now, for the agent of `reader`: one on an open model reads what others wrote in their chats only by
    *  the person's choice, so not here. */
-  const words = (reader: string, s?: AgentNow | null) => (s ? stateWords(o.chats.openModelsOf?.(reader) ? { ...s, said: undefined } : s, (x) => (x.host ? `${x.name}@${placeNow(x.host)}` : x.name)) : undefined);
+  const words = (reader: string, s?: AgentNow | null) => (s ? stateWords({ ...s, ...(o.chats.openModelsOf?.(reader) ? { said: undefined } : {}), owes: sharedOwes(s.owes, entry(reader)?.tags ?? []) }, (x) => (x.host ? `${x.name}@${placeNow(x.host)}` : x.name)) : undefined);
   /** Who a conversation's agent may write to: every other handle it shares a tag with. */
   function reachable(conversation: string) {
     const me = entry(conversation);
@@ -469,7 +471,7 @@ export function openMessages(o: MessagesOptions) {
     }
   }
   /** Who here has one of those tags, for another host: of theirs, only those. */
-  const sharing = (tags: string[]): (Named & { state?: AgentNow })[] => Object.entries(st.agents).filter((x): x is [string, Named] => isNamed(x[1])).map(([c, e]) => { const state = o.ends?.now(c); return { handle: e.handle, tags: e.tags.filter((t) => tags.includes(t)), ...(state ? { state } : {}) }; }).filter((e) => e.tags.length).slice(0, AWAY_MAX);
+  const sharing = (tags: string[]): (Named & { state?: AgentNow })[] => Object.entries(st.agents).filter((x): x is [string, Named] => isNamed(x[1])).map(([c, e]) => { const s = o.ends?.now(c), owes = sharedOwes(s?.owes, tags), state = s && { ...s, ...(s.owes ? { owes: owes.length ? owes : undefined } : {}) }; return { handle: e.handle, tags: e.tags.filter((t) => tags.includes(t)), ...(state ? { state } : {}) }; }).filter((e) => e.tags.length).slice(0, AWAY_MAX);
   /** A message from another host (its id: by its key, so it's sure), for an agent here. Everything in it is that host's word. */
   function receive(host: string, p: { id: string; from: string; tags: string[]; to: string; text: string }): { state: "delivered" | "queued" } | { no: No } | { later: Later } {
     // (that host's agent may be in the projects of two that have one name here: then neither is meant)

@@ -11,7 +11,7 @@
 //   "quiet …"  once two steers came it says which it took in (the first only, for "quiet one …"), runs a command, then waits
 //   "ratelimited"  the subscription is full (100% of the 5-hour window) and the turn fails as Codex's rate limit
 //   "do:X,Y…"   in the person's message, or another agent's (quoted): each in turn. gate-F: it waits until the file F is
-//               beside $STUB_LOG; step: a command, finished; filter, limit, credit, overloaded, status-N, network, odd,
+//               beside $STUB_LOG; step: a command, finished; filter, full, limit, credit, overloaded, status-N, network, odd,
 //               compact (its compaction refused): the turn ends so, in Codex's own words; die: the program ends; else it replies. While the file $STUB_DOWN is
 //               there, every message ends as "overloaded"
 //   "ask C"    it wants to run the command C ("touch P" makes the file P), as its approval policy and sandbox have it:
@@ -164,6 +164,7 @@ async function runTurn(id, given) {
   const cut = (httpStatusCode) => ({ responseStreamDisconnected: { httpStatusCode } }), ends = {
     filter: ["This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request.", "cyberPolicy"], limit: ["You've hit your usage limit. Try again at 7:05 PM.", "usageLimitExceeded"],
     compact: ["Error running remote compact task: This content was flagged for possible cybersecurity risk.", "other"],
+    full: ["Codex ran out of room in the model's context window. Start a new thread or clear earlier history before retrying.", "contextWindowExceeded"],
     credit: ["You've reached your spend limit.", "apiKeySpendLimitExceeded"], overloaded: ["Selected model is at capacity. Please try a different model.", "serverOverloaded"], network: ["stream disconnected before completion: error sending request", cut(null)], odd: ["Something nobody has seen", "aKindOfTomorrow"],
   };
   for (const x of process.env.STUB_DOWN && existsSync(process.env.STUB_DOWN) ? ["overloaded"] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",") ?? []) {

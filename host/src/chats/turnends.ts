@@ -29,6 +29,8 @@ export class TurnEnds {
   /** what the provider's filter refused in a row, in this context, and whether the person was told that wakes wait for that */
   private refused = 0;
   private saidHeld = false;
+  /** the turns in a row it stopped, whatever they had done by then */
+  private inRow = 0;
 
   /** One event of the log, in its order; true: a turn ended, or a message was dropped. */
   apply({ t, method, params: p }: Ev): boolean {
@@ -46,7 +48,7 @@ export class TurnEnds {
       // (pressed as the turn was ending: it's the person's)
       const e = this.ends.get(p.turn_id as string);
       if (e?.kind) { e.kind = "stopped"; delete e.says; }
-    } else if (method === "chat.cleared") { this.refused = 0; this.saidHeld = false; this.last = null; }
+    } else if (method === "chat.cleared") { this.refused = this.inRow = 0; this.saidHeld = false; this.last = null; }
     else if (method === "chat.notice") { if (p.held === true) this.saidHeld = true; }
     else if (method === "turn.event") return this.event(t, p.turn_id as string, p.messages, p.event as Record<string, unknown> | undefined);
     return false;
@@ -78,6 +80,7 @@ export class TurnEnds {
       // (a turn that ended before its provider answered says nothing of that; what an unknown end says isn't known)
       else if (!kind || kind === "unknown" || n.steps) this.refused = 0;
       if (!this.refused) this.saidHeld = false;
+      if (kind === "filter") this.inRow++; else if (!kind || kind === "unknown") this.inRow = 0;
       return true;
     }
     return false;
@@ -93,6 +96,8 @@ export class TurnEnds {
   /** Its provider refused this conversation twice in a row, whatever it was asked: something earlier in it sets the filter
    *  off, and will till its context is cleared. */
   get stuck() { return this.refused > 1; }
+  /** The filter stopped its last two turns: that's the person's to look at. */
+  get twice() { return this.inRow > 1; }
   get toldHeld() { return this.saidHeld; }
   /** The last turn's end, till another begins. */
   lastEnd(): TurnEnd | null { return this.last; }

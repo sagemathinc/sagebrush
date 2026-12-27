@@ -39,6 +39,10 @@ export interface TurnHooks {
   /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
    *  (null: none is offered) */
   dontGoOn?(turn: Turn): (() => Promise<void>) | null;
+  /** under a chat's last turn, if it didn't end well: `goOn` asks its agent to go on; `afresh` clears its context
+   *  and has it go on (`again`: with its last message), where (`why`) the provider's filter stopped it, or refuses every
+   *  message here ("stuck"), or the chat is too long for its model ("full") (null: neither) */
+  ended?(turn: Turn): { goOn?: () => void; afresh?: { why: "filter" | "stuck" | "full"; go: (again: boolean) => Promise<void> } } | null;
   /** Stop, beside what a running turn has cost so far (null: not here, or it can't be now) */
   stop?(turn: Turn): (() => void) | null;
   /** its agent's sign-in on its host: opened there (offered beside Retry) */
@@ -134,6 +138,12 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
 
 const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image") };
 
+/** why a chat's context may be cleared for its agent to go on (TurnHooks.ended) */
+const AFRESH_WHY = {
+  stuck: "Something earlier in this chat sets off the provider's filter, so it will refuse every message.",
+  filter: "The provider's filter stopped this. If it does so again, something earlier in this chat may set it off.",
+  full: "This chat has become too long for its agent's model.",
+};
 export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement {
   const div = document.createElement("div");
   div.className = "turn";
@@ -200,7 +210,11 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   if (h.next) foldSteps(parts, steps);
   // (a failed or interrupted turn: Retry, which sends the same message again as a new turn below; once retried, said so)
   const failed = turn.outcome === "error" || turn.outcome === "interrupted";
-  const rt = failed && !turn.retried ? h.retryable?.(turn) ?? null : null;
+  // (the provider refuses every message: another try is no way on)
+  const end = failed ? h.ended?.(turn) ?? null : null;
+  const rt = failed && !turn.retried && end?.afresh?.why !== "stuck" ? h.retryable?.(turn) ?? null : null;
+  // (it had begun, or the person sent none of what it was for: asked to go on, not the same again)
+  const goOn = end?.goOn && (!rt || turn.parts.some((p) => p.kind !== "prep")) ? end.goOn : null;
   // (a program not on its host yet is no error: its card says it all)
   const install = installOf(turn), prep = turn.parts.find((p) => p.kind === "prep"), older = turn.error && OLD_INSTALL.exec(turn.error.message)?.[1];
   if (older) parts.push(`<div class="model-prep">${older} is being installed on this host. Send your message again in a minute.</div>`);
@@ -227,7 +241,10 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
           : "";
   const goesOn = turn.outcome ? h.dontGoOn?.(turn) ?? null : null;
   const goesOnLine = goesOn ? `<div class="retry-row"><button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button></div>` : "";
-  const retryLine = goesOnLine + (!failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row">${turn.error?.signIn && h.signIn ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "");
+  const afresh = turn.retried ? null : end?.afresh;
+  const stuckLine = afresh ? `<div class="turn-stuck"><p>${AFRESH_WHY[afresh.why]}</p><button type="button" class="retry" data-afresh>Clear context and go on</button> <label><input type="checkbox"${afresh.why === "full" ? " checked" : ""}> Give it the last message once more</label><small>What was said stays here for you, above a line that says "Context cleared". The agent starts again with its instructions and its notes.</small></div>` : "";
+  const goOnLine = goOn ? `<button type="button" class="retry" data-go-on title="Asks the agent to go on where it was cut short">Go on</button> ` : "";
+  const retryLine = goesOnLine + stuckLine + (goOn && !rt ? `<div class="retry-row">${goOnLine}</div>` : "") + (!failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row">${goOnLine}${turn.error?.signIn && h.signIn ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "");
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
   const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;
@@ -257,6 +274,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     b.onclick = () => h.openArtifact(b.dataset.artifact!);
   }
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-dont]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goesOn!().finally(() => { b.disabled = false; }); } };
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-go-on]")) b.onclick = (e) => { if (e.isTrusted) goOn!(); };
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-afresh]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void afresh!.go(b.parentElement!.querySelector("input")!.checked).finally(() => { b.disabled = false; }); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-stop-turn]")) b.onclick = () => { b.disabled = true; stop!(); };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else h.retry?.(turn, b.dataset.retry === "other"); };
   return div;

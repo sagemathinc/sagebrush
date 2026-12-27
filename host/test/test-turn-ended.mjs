@@ -5,14 +5,16 @@
 // ci: checks.1 order=62 runner=bun
 import "../../web/own-home.mjs";
 import { webcrypto } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeEnd, codexEnd, END_KINDS, openEnd, sentence } from "../../web/workspace/agent-chat/turn-end.ts";
-import { wokenBy } from "../../web/workspace/hostlink/host-chats.ts";
+import { stoppedOf, wokenBy } from "../../web/workspace/hostlink/host-chats.ts";
+import { Chats } from "../src/chats/chats.ts";
 import { textOf } from "../src/global/records.ts";
 import { idOf } from "../src/global/store.ts";
 import { startHost } from "../src/main.ts";
-import { ENDS_HEAD } from "../src/messages/ends.ts";
+import { ENDS_HEAD, stateWords } from "../src/messages/ends.ts";
+import { ownEntries } from "../src/release/own.ts";
 import { tokenHash, TOKENS } from "../src/relay/admission.ts";
 import { b64u } from "../src/relay/wire.ts";
 import { writeState } from "../src/state-file.ts";
@@ -51,22 +53,23 @@ const settled = async (H, chat, want) => { await until(() => lines(H, chat).leng
   ok([cx("cyberPolicy"), cx("bioPolicy"), cx("misalignmentPolicyViolation")].every((x) => x === "filter") && cx("usageLimitExceeded") === "limit" && cx("rateLimitExceeded") === "limit" && cx("organizationSpendLimitExceeded") === "credit" && cx("serverOverloaded") === "overloaded" && cx("internalServerError") === "overloaded" && cx("unauthorized") === "signin", "Codex: its kinds of error");
   ok(http(503) === "overloaded" && http(429) === "limit" && http(null) === "network" && http(418) === "unknown" && http(401) === "unknown", "…a connection's, by its status");
   ok(cx("other", "This content was flagged for possible cybersecurity risk.") === "filter" && cx(null, "You've hit your usage limit.") === "limit", "…with no kind, by the words that are its own");
-  ok(cx("contextWindowExceeded") === "unknown" && cx("aKindOfTomorrow", "You've hit your usage limit.") === "unknown" && cx("badRequest") === "unknown" && codexEnd(null) === "unknown" && cx("other", "the test says: rate of flow limited, try again") === "unknown", "…any other is unknown: never guessed");
+  ok(cx("aKindOfTomorrow", "You've hit your usage limit.") === "unknown" && cx("badRequest") === "unknown" && codexEnd(null) === "unknown" && cx("other", "the test says: rate of flow limited, try again") === "unknown", "…any other is unknown: never guessed");
   const cl = (words, more = {}) => claudeEnd({ words, ...more });
   ok(cl("x", { stop: "refusal" }) === "filter" && cl("API Error: Claude Code is unable to respond to this request, which appears to violate our Usage Policy (https://…)") === "filter" && cl("x", { error: "rate_limit" }) === "limit" && cl("Credit balance is too low") === "credit" && cl("x", { error: "billing_error" }) === "credit", "Claude Code: its kinds of error");
-  ok(cl("API Error: 529 Overloaded") === "overloaded" && cl("API Error: 500 Internal server error") === "overloaded" && cl("x", { status: 503 }) === "overloaded" && cl("API Error: Unable to connect to API (ECONNRESET)") === "network" && cl("x", { error: "authentication_failed" }) === "signin" && cl("Prompt is too long", { error: "invalid_request" }) === "unknown" && cl("error_max_turns") === "unknown", "…by its fields, then by its own words, else unknown");
+  ok(cl("API Error: 529 Overloaded") === "overloaded" && cl("API Error: 500 Internal server error") === "overloaded" && cl("x", { status: 503 }) === "overloaded" && cl("API Error: Unable to connect to API (ECONNRESET)") === "network" && cl("x", { error: "authentication_failed" }) === "signin" && cl("Your prompt mentions a context window") === "unknown" && cl("error_max_turns") === "unknown", "…by its fields, then by its own words, else unknown");
+  ok(cx("contextWindowExceeded") === "full" && cx("other", "Codex ran out of room in the model's context window. Start a new thread.") === "full" && cl("Prompt is too long", { error: "invalid_request" }) === "full" && openEnd("open_model", "OpenRouter's provider (X) failed: This endpoint's maximum context length is 32768 tokens. HTTP 400. Tried 1 time over 1 s.") === "full" && cl("API Error: 429 too many tokens per minute") === "limit", "a chat too long for its model, by each one's words");
   ok(openEnd("credit_limit") === "credit" && openEnd("key_refused") === "signin" && openEnd("open_model", "OpenRouter's provider (X) failed: busy. HTTP 503. Tried 5 times over 20 s.") === "overloaded" && openEnd("open_model", "OpenRouter's provider (X) failed: flagged: violence. HTTP 403. Tried 1 time over 1 s.") === "filter" && openEnd("open_model", "fetch failed") === "network" && openEnd("no_provider", "x") === "unknown" && openEnd("open_model", "the model didn't answer") === "unknown", "an open model's");
   ok(sentence(" a\n\tb\u202Ec\u0000 ") === "a b c" && [...sentence("🧮".repeat(400))].length === 300, "a sentence as it's quoted: one line, nothing unseen, at most 300 characters");
 }
 await part("each kind, from both programs", async () => {
   const H = start("k", "Studio"), boss = agent(H, "boss"), by = {};
-  const KIND = { filter: "filter", limit: "limit", credit: "credit", overloaded: "overloaded", "status-503": "overloaded", network: "network", odd: "unknown", die: "program" };
+  const KIND = { filter: "filter", full: "full", limit: "limit", credit: "credit", overloaded: "overloaded", "status-503": "overloaded", network: "network", odd: "unknown", die: "program" };
   for (const kind of ["claude", "codex"]) for (const [x, want] of Object.entries(KIND)) {
     const to = `${kind}-${x}`, id = agent(H, to, ["work"], kind);
     by[to] = { id, want, sent: send(H, boss, to, `do:step,${x} the parser`) };
   }
   await Promise.all(Object.values(by).map(async (x) => { await x.sent; await until(() => ends(H, x.id).length, 20_000); }));
-  const got = await settled(H, boss, 16);
+  const got = await settled(H, boss, 18);
   for (const [to, { id, want }] of Object.entries(by)) {
     const e = ends(H, id)[0], l = got.filter((x) => x.includes(`@${to}'s turn`));
     ok(e.outcome !== "completed" && e.kind === want && l.length === 1 && /had done 1 step by then/.test(l[0]) && /your message of 20\d\d-[^("]*\("do:step/.test(l[0]), `${to}: its turn's end is "${want}", and its sender is told once, with how far it was`, [e, l]);
@@ -75,7 +78,7 @@ await part("each kind, from both programs", async () => {
   ok(/flagged by the provider\. The provider said: "This content was flagged for possible cybersecurity risk\./.test(of("codex-filter")) && /doesn't try it again and doesn't send it to another provider\. Describe the work more clearly, and truthfully, or give it to somebody else, or ask the person/.test(of("codex-filter")), "the provider's filter: its own words, quoted, and what is sensible; nothing goes round it", of("codex-filter"));
   ok(/an error\. The error says: "Something nobody has seen"/.test(of("claude-odd")) && /an error\. The error says: "Something nobody has seen"/.test(of("codex-odd")), "an unknown one is said to be that, with its sentence");
   ok(log(H, by["codex-filter"].id).filter((e) => e.params.event?.type === "turn_started").length === 1, "the filtered turn isn't tried again");
-  ok(notices(H, boss).length < 16 && notices(H, boss).every((m) => m.notices === true), "those that came close together are fewer messages", notices(H, boss).length);
+  ok(notices(H, boss).length < 18 && notices(H, boss).every((m) => m.notices === true), "those that came close together are fewer messages", notices(H, boss).length);
   H.stop();
 });
 
@@ -110,10 +113,11 @@ await part("on one host", async () => {
   // ---- list_agents: what each does
   const list = await tool(H, boss, "list_agents");
   ok(/@worker .*wrote last: "/.test(list) && /@coder .*hasn't answered @boss \(20/.test(list), "…what it wrote last, and whose messages it hasn't answered", list);
-  ok(/@coder .*; working since 20/.test(list) && /@worker .*; stopped at 20\d\d-.*UTC: flagged by the provider/.test(list) && /@aide .*; idle since/.test(list), "list_agents says what each does now", list);
+  ok(/@coder .*; working for less than a minute \(since 20/.test(list) && /@worker .*; stopped less than a minute ago \(20\d\d-.*UTC\): flagged by the provider/.test(list) && /@aide .*; idle for less than a minute \(since/.test(list), "list_agents says what each does now, and for how long", list);
   await send(H, x, "boss", "sorry, here"); ok(!/@coder .*hasn't answered @boss/.test(await tool(H, boss, "list_agents")), "…till it does");
   await tool(H, aide, "ask_person", { questions: [{ question: "Which one?" }] });
-  ok(/@aide .*; waiting for the person since/.test(await tool(H, boss, "list_agents")), "…and that one waits for the person", [await tool(H, boss, "list_agents"), H.chats.openQuestions(aide)]);
+  { const at = Date.now, T = at() - 5_000; ok(/; idle for 12 minutes \(since .*; wrote last: "all done"$/.test("; " + stateWords({ is: "idle", at: T - 12 * 60_000, said: "all done" }, () => "")) && /; stopped 3 hours ago \(.*UTC\): usage limit reached$/.test("; " + stateWords({ is: "ended", at: T - 3.5 * 3_600_000, kind: "limit" }, () => "")) && /^working for less than a minute/.test(stateWords({ is: "working", at: T + 600_000 }, () => "")), "…in minutes, hours or days; one whose clock is ahead has only begun"); }
+  ok(/@aide .*; waiting for the person for less than a minute \(since/.test(await tool(H, boss, "list_agents")), "…and that one waits for the person", [await tool(H, boss, "list_agents"), H.chats.openQuestions(aide)]);
   // ---- the host is killed between the end and the notice; and one that's cut off by it
   const k = lines(H, boss).length;
   await send(H, boss, "worker", "do:gate-h,step,overloaded late"); await works(H, w);
@@ -144,6 +148,27 @@ await part("on one host", async () => {
   H.stop();
 });
 
+// ---- a host that's stopped as it hands a message over: the sender was told that already, by a note with its next turn
+await part("one word on a message in doubt", async () => {
+  let H = start("d", "Studio"); const boss = agent(H, "boss"), w = agent(H, "worker"), real = Chats.prototype.saidBetter, at = join(home, "d"), then = join(home, "d2"), after = join(home, "d3");
+  const doubt = () => log(H, boss).filter((e) => e.method === "chat.note" && /may not have been read/.test(e.params.text)).length, given = () => log(H, boss).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join(""), had = (dir) => readFileSync(join(dir, "watches", "watches.json"), "utf8").includes("[turn ended] @worker");
+  // (one that waited behind another turn: whether its agent had it before the host stopped isn't known)
+  person(H, w, "do:gate-before one"); await works(H, w); await send(H, boss, "worker", "do:gate-doubt look at it"); open("before"); await until(() => ends(H, w).length === 1 && H.chats.isRunning(w), 10_000); await sleep(300); H.stop();
+  // (what's on the disk just before the note goes, as if the host died there)
+  let first = true, notice = false, seen = false;
+  Chats.prototype.saidBetter = function (...a) { if (first) { first = false; notice = had(at); cpSync(at, then, { recursive: true }); } const r = real.apply(this, a); if (!seen) { seen = true; queueMicrotask(() => cpSync(at, after, { recursive: true })); } return r; };
+  H = start("d", "Studio"); let l = await settled(H, boss, 1); await idle(H, boss);
+  ok(!first && notice && doubt() === 1, "the older note goes only once the notice is on disk", [first, notice, doubt()]);
+  ok(l.length === 1 && /@worker's turn was cut short: its host stopped/.test(l[0]) && !/may not have been read/.test(given()), "…and the sender has the notice, which wakes it, not the note too", [l, given()]);
+  H.stop(); H = start("d2", "Studio"); l = await settled(H, boss, 1); await idle(H, boss);
+  ok(l.length === 1 && doubt() === 1 && !/may not have been read/.test(given()), "the host stopped between the two: the notice once, and no note", [l, given()]);
+  H.stop(); H = start("d2", "Studio"); H.chats.send(boss, { id: "nx", text: "anything new?" }); await idle(H, boss); await sleep(200);
+  ok(lines(H, boss).length === 1 && !/may not have been read/.test(given()), "…nor after another start");
+  H.stop(); H = start("d3", "Studio"); l = await settled(H, boss, 1); await idle(H, boss);
+  ok(l.length === 1 && !/may not have been read/.test(given()), "…and stopped just after both", [l, given()]);
+  Chats.prototype.saidBetter = real; H.stop();
+});
+
 await part("a chat whose provider refuses everything", async () => {
   const H = start("s", "Studio"), boss = agent(H, "boss"), x = agent(H, "coder", ["work"], "codex"), y = agent(H, "packer", ["work"], "codex");
   const kinds = async (chat, text) => { const k = ends(H, chat).length; person(H, chat, text); await until(() => ends(H, chat).length > k); await idle(H, chat); }, STUCK = /something earlier in its chat sets off the provider's filter, so it refuses every message till its context is cleared/;
@@ -157,6 +182,45 @@ await part("a chat whose provider refuses everything", async () => {
   await H.chats.clear(x); await until(() => woke(x), 5000);
   ok(!H.chats.isStuck(x) && woke(x) === 1, "the person clears its context: what waited comes");
   await kinds(y, "do:compact"); ok(H.chats.isStuck(y), "its context couldn't even be made shorter: at once"); await kinds(y, "hello"); ok(!H.chats.isStuck(y), "…till a turn goes well");
+  // ---- as the person's list has it, and their way on
+  const z = agent(H, "relay", ["work"], "codex"), row = (chat = z) => stoppedOf(H.chats.list().find((c) => c.id === chat)), start_ = () => log(H, z).filter((e) => e.params.author === "host" && e.params.text.includes("the person cleared your context"));
+  await kinds(z, "do:filter one"); const one = row();
+  ok(one.kind === "filter" && /^This content was flagged/.test(one.says) && !one.twice && !one.stuck && one.turn === log(H, z).at(-1).params.turn_id, "the list says how its last turn ended, and what the provider said", one);
+  await kinds(z, "do:step,filter two"); ok(row().twice && !row().stuck, "twice in a row for what it does: the person is asked to look", row());
+  await kinds(z, "do:filter three\nof mine"); const at = row();
+  ok(at.stuck && at.twice, "…refused at once: that every message will be", at);
+  ok(!(await H.chats.clearAndGoOn(z, one.turn, true)) && !start_().length && H.chats.isStuck(z), "a page that saw an older turn changes nothing");
+  ok(await H.chats.clearAndGoOn(z, at.turn, false) && !(await H.chats.clearAndGoOn(z, at.turn, false)), "cleared to go on: once, though two pages ask"); await idle(H, z);
+  ok(start_().length === 1 && /You're @relay\./.test(start_()[0].params.text) && /Look at your notes/.test(start_()[0].params.text) && !/of mine/.test(start_()[0].params.text) && row() === null && !ends(H, z).at(-1).kind, "…its agent is told who it is and to go on, by its host, and nothing of what was refused; the list has nothing to say", start_());
+  ok(/^Its computer told it to start afresh and go on$/.test(wokenBy(start_()[0].params.text)), "…one line of it in the chat", wokenBy(start_()[0].params.text));
+  await kinds(z, "do:filter four"); await kinds(z, "do:filter five\n  of mine"); const text = log(H, z).filter((e) => e.params.author === "person").at(-1).params.text;
+  await H.chats.clearAndGoOn(z, row().turn, true); await idle(H, z); const given = start_()[1].params.text;
+  ok(/The person gives you their last message, which was refused, once more:\n> do:filter five\n> {3}of mine$/.test(given) && text.includes("of mine") && /with the last message$/.test(wokenBy(given)), "…with what was refused, as it was, only if the person asks for that", given);
+  // (it was refused again as it was given: once)
+  ok(row()?.kind === "filter" && !row().twice, "what's refused after that counts anew", row());
+  await H.chats.clear(z); await send(H, boss, "relay", "do:filter from boss"); await idle(H, z); await send(H, boss, "relay", "do:filter again"); await idle(H, z);
+  await H.chats.clearAndGoOn(z, row().turn, true); await idle(H, z);
+  ok(/The last message, which was refused, from the agent @boss: the person passes it on to you:\n> do:filter again/.test(start_()[2].params.text), "…another agent's is given as that agent's", start_()[2]?.params.text);
+  // ---- stopped by the filter once, or a chat too long for its model: the same way on; its instructions are given again
+  const told = () => readFileSync(`${process.env.STUB_LOG}.told`, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  if (!H.memory.write({ kind: "decision", description: "Quokka releases need two keys" }, { by: "person" }).ok) throw new Error("no note");
+  for (const [handle, kind] of [["cx", "codex"], ["cl", "claude"]]) for (const [x, why] of [["filter", /^\[From this host \(Sagebrush\): your provider's filter stopped your last turn, so/], ["full", /^\[From this host \(Sagebrush\): this chat had become too long for your model, so/]]) {
+    const c = agent(H, `${handle}-${x}`, ["work"], kind); await kinds(c, "good morning"); await kinds(c, `do:step,${x} the long one`);
+    const at = H.chats.list().find((r) => r.id === c).stopped, k = told().length, was = log(H, c).length; ok(at.kind === x && !at.stuck, `${handle}-${x}: stopped, and not refused whatever it's asked`, at);
+    ok(await H.chats.clearAndGoOn(c, at.turn, x === "full"), "…cleared to go on"); await idle(H, c);
+    const l = log(H, c), m = l.findLast((e) => e.params.author === "host").params.text, first = told()[k];
+    ok(why.test(m) && /do:step/.test(m) === (x === "full") && l.length > was && l.some((e) => e.params.text === "good morning"), "…its host says why; all that was said is still there", m);
+    ok(first && first.id !== told()[k - 1].id && first.words.includes("Sagebrush") && (first.words + first.text).includes("Quokka releases need two keys"), "…a new session of its program, which has the host's instructions and the person's standing notes again", [first, told()[k - 1]]);
+  }
+  { const c = agent(H, "slow", ["work"], "codex"); await kinds(c, "do:overloaded x"); ok(!(await H.chats.clearAndGoOn(c, row(c).turn, false)) && !log(H, c).some((e) => e.method === "chat.cleared"), "a fault that passes is no reason to clear anything"); }
+  // ---- what the person wrote and waits stays, and goes in after that
+  await H.chats.clear(z); await kinds(z, "do:filter one"); await kinds(z, "do:filter two"); writeFileSync(join(home, "out"), ""); await kinds(z, "a word of mine");
+  ok(row().kind === "signin" && row().stuck && await H.chats.clearAndGoOn(z, row().turn, true), "(signed out meanwhile, with a message that waits for that)"); await idle(H, z);
+  rmSync(join(home, "out")); H.chats.signedIn("codex"); const mine = log(H, z).find((e) => e.params.text === "a word of mine").params.id, ran = () => log(H, z).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("\n");
+  ok(await until(() => /stub reply to: a word of mine|a word of mine$/m.test(ran()), 10_000) && !log(H, z).some((e) => e.params.id === mine && e.params.state === "dropped") && !/a word of mine/.test(start_().at(-1).params.text) && /asks you to go on/.test(ran()), "cleared to go on while a message of theirs waits: that message goes in too, once, as theirs", log(H, z).slice(-14).map((e) => e.params));
+  await idle(H, z);
+  await H.chats.clear(z); H.chats.send(z, { id: "s1", text: "do:gate-z hello" }); await works(H, z); H.chats.interrupt(z); await idle(H, z);
+  ok(ends(H, z).at(-1).kind === "stopped" && row() === null && stoppedOf({ stopped: { turn: "t", kind: "of tomorrow", at: "x", says: 7 } }).kind === "unknown", "the person's own Stop isn't said; a kind the page doesn't know is an unknown one");
   H.stop();
 });
 
@@ -196,7 +260,7 @@ await part("on two hosts", async () => {
   ok(await W.both(), "two hosts, connected");
   // ---- the filter, in the middle of a turn, while the link is down
   ok(/^Delivered/.test(await send(W.A, boss, "worker@big-server", "do:step,gate-m,filter the relay")), "a message to the agent on the other host"); await works(W.B, w);
-  ok(await until(async () => /@worker@big-server .*; working since/.test(await tool(W.A, boss, "list_agents")), 15_000, 500), "list_agents: what an agent on another host does", await tool(W.A, boss, "list_agents"));
+  ok(await until(async () => /@worker@big-server .*; working for less than a minute \(since/.test(await tool(W.A, boss, "list_agents")), 15_000, 500), "list_agents: what an agent on another host does", await tool(W.A, boss, "list_agents"));
   await W.down(); open("m"); await idle(W.B, w); await sleep(800);
   ok(!lines(W.A, boss).length && ends(W.B, w)[0].kind === "filter", "the link is down as the provider's filter ends its turn: nobody can be told yet");
   await W.up(); let b = await settled(W.A, boss, 1);
@@ -206,7 +270,7 @@ await part("on two hosts", async () => {
   open("n"); await idle(W.B, w); W.again("B"); await W.up(); b = (await settled(W.A, boss, 2)).slice(1);
   ok(b.length === 1 && /the provider was overloaded/.test(b[0]), "that host restarts before it could say it: said once", b);
   // ---- the answer to it is lost, and this host restarts
-  let took = 0; lose = async (p) => { took++; if (took === 1) { W.B.peers.stop(); await sleep(200); } };
+  let took = 0; lose = async (p) => { took++; if (took === 1) { W.B.peers.stop(); await new Promise(() => {}); } };
   await send(W.A, boss, "worker@big-server", "do:gate-o,network three"); await works(W.B, w); open("o"); await until(() => took === 1, 10_000);
   W.again("B"); await W.both(); W.again("A"); await W.both(); await until(() => took > 1, 25_000); b = (await settled(W.A, boss, 3)).slice(2);
   ok(took > 1 && b.length === 1 && /couldn't reach the provider/.test(b[0]), "the answer to that word gets lost, and both restart: it comes again, and is said once", [took, b]);
@@ -265,9 +329,29 @@ await part("a project's coordinator", async () => {
   ok(/^Not cleared: you aren't/.test(await clear(W.B, aide, "tests")) && /^Not cleared: you aren't/.test(await clear(W.A, a, "tests@big-server")) && (await W.A.peers.call(W.B.transport.keys.id, "peer.clear", { project: P, from: "docs", to: "tests" })).result?.no === "coordinator" && W.B.chats.isStuck(b), "nor by any other agent of the project");
   const near = agent(W.A, "near", ["elsewhere"], "codex"); await refuse(W.A, near); W.A.messages.setAgent(lead, { tags: [P, "elsewhere"] });
   ok(/^Not cleared: you aren't/.test(await clear(W.A, lead, "other@big-server")) && W.B.chats.isStuck(other) && /^Not cleared: you aren't/.test(await clear(W.A, lead, "near")) && W.A.chats.isStuck(near), "nor one outside the project, though they may write to each other");
+  // (anything of the person's that waits there would be lost)
+  await tool(W.B, b, "ask_person", { questions: [{ question: "Which one?" }] }); const WAITS = /^Not cleared: something of the person's still waits there/, spare = agent(W.A, "spare", [P], "codex"); await refuse(W.A, spare);
+  ok(WAITS.test(await clear(W.A, lead, "tests@big-server")) && W.B.chats.isStuck(b) && W.B.chats.openQuestions(b).length === 1, "nor one with a question to the person, on another host"); W.B.chats.dismiss(b, W.B.chats.openQuestions(b)[0].id);
+  writeFileSync(join(home, "out"), ""); { const k = ends(W.A, spare).length; person(W.A, spare, "a word of mine"); await until(() => ends(W.A, spare).length > k); await idle(W.A, spare); }
+  ok(W.A.chats.isStuck(spare) && WAITS.test(await clear(W.A, lead, "spare")) && !log(W.A, spare).some((e) => e.params.state === "dropped" || e.method === "chat.cleared"), "nor one where a message of the person's waits"); rmSync(join(home, "out")); W.A.chats.signedIn("codex"); await until(() => !ends(W.A, spare).at(-1).kind, 10_000); await idle(W.A, spare);
+  ok(/a word of mine/.test(log(W.A, spare).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("")), "…which is given to it once it can be");
+  const dir = (H, chat) => join(home, H === W.A ? "a" : "b", "chats", chat, "agent"), had = [[W.B, b], [W.A, a]].map(([H, chat]) => (mkdirSync(dir(H, chat), { recursive: true }), writeFileSync(join(dir(H, chat), "codex-rollout.jsonl"), "its words\n"), writeFileSync(join(dir(H, chat), "codex-rollout.rel"), "2026/x"), [readdirSync(dir(H, chat)).filter((f) => /transcript|rollout/.test(f)), H.chats.get(chat).meta]));
   const did = await clear(W.A, lead, "tests@big-server"), did2 = await clear(W.A, lead, "docs"), of = (H, chat) => log(H, chat).slice(log(H, chat).findLastIndex((e) => e.method === "chat.cleared"));
   ok(/^Cleared\. Delivered to @tests@big-server/.test(did) && /^Cleared\. Delivered to @docs/.test(did2) && [[W.B, b, "@lead@studio"], [W.A, a, "@lead"]].every(([H, chat, who]) => of(H, chat)[1].params.text.startsWith(`${who}, the coordinator of project "Sagebrush", cleared this chat's context`) && of(H, chat).some((e) => e.params.author === "agent" && /^Say hello/.test(e.params.text))), "it clears one of its project's, here or on another host: a line there says who did, and it has its work", [did, did2, of(W.B, b).slice(0, 3).map((e) => e.params)]);
   await idle(W.B, b); await refuse(W.B, b); ok(/^Not cleared: that was done today already.*ask the person/.test(await clear(W.A, lead, "tests@big-server")) && W.B.chats.isStuck(b), "…once a day: refused again, it's the person's");
+  for (const [i, [H, chat, by]] of [[W.B, b, "lead@studio"], [W.A, a, "lead"]].entries()) {
+    const e = log(H, chat).find((x) => x.method === "chat.cleared").params, aside = readdirSync(dir(H, chat)).filter((f) => f.startsWith("cleared-")), its = aside.length === 1 ? readdirSync(join(dir(H, chat), aside[0])) : [], s = its.includes("session.json") ? JSON.parse(readFileSync(join(dir(H, chat), aside[0], "session.json"), "utf8")) : {};
+    ok(e.by === by && e.project === P && had[i][0].length === 2 && had[i][0].every((f) => its.includes(f)) && s.thread === had[i][1].thread && !!s.thread && s.by === by, "what its program kept of the conversation is put aside, not deleted; the log says who had it cleared", [e, had[i], its, s]);
+  }
+  ok(!ownEntries(join(home, "b")).other.length && W.B.chats.remove(b) && readdirSync(join(home, "b", "chats", ".removed")).some((f) => f.startsWith(b) && readdirSync(join(home, "b", "chats", ".removed", f, "agent")).some((x) => x.startsWith("cleared-"))), "…which goes with the chat as it's deleted, and with the host as that is", ownEntries(join(home, "b")).other);
+  // (the word about it in the chat can't be written)
+  await refuse(W.A, spare); const says = W.A.chats.notice; W.A.chats.notice = () => { throw new Error("no room"); }; const did3 = await clear(W.A, lead, "spare"); W.A.chats.notice = says; await idle(W.A, spare); await refuse(W.A, spare);
+  ok(/^Cleared/.test(did3) && /done today already/.test(await clear(W.A, lead, "spare")), "…once a day also then", did3);
+  // ---- whose messages one hasn't answered: only those are named that the reader could write to
+  const both = agent(W.B, "both", [P, "side"], "codex"), reader = agent(W.A, "reader", ["side"]), hers = agent(W.B, "hers", ["side"]), named = async (H, chat) => (await tool(H, chat, "list_agents")).split("\n").find((l) => l.startsWith("- @both")) ?? "";
+  await send(W.B, aide, "both", "do:overloaded one"); await send(W.A, lead, "both@big-server", "do:overloaded two"); await until(() => ends(W.B, both).length === 2, 15_000); await idle(W.B, both);
+  ok(await until(async () => { const l = await named(W.A, lead); return /hasn't answered/.test(l) && l.includes("@lead2@big-server (") && l.includes("@lead ("); }, 15_000, 500) && /@lead2 \(/.test(await named(W.B, aide)), "whose messages it hasn't answered, here and there", await named(W.A, lead));
+  ok(await until(async () => /stopped less than/.test(await named(W.A, reader)), 15_000, 500) && /stopped less than/.test(await named(W.B, hers)) && !/lead/.test(await named(W.A, reader) + await named(W.B, hers)) && !/lead/.test(JSON.stringify((await W.A.peers.call(W.B.transport.keys.id, "peer.agents", { tags: ["side"] })).result)), "…none that shares nothing with the one who asks, nor to that one's host", [await named(W.A, reader), await named(W.B, hers)]);
   await sleep(3000);
   // ---- a bad hour: the provider is down, for twenty agents that wait for each other
   const team = Array.from({ length: 20 }, (_, i) => agent(W.A, `agent-${i}`, [P])), all = [lead, ...team], turns = () => all.reduce((s, x) => s + ends(W.A, x).length, 0), told = () => all.reduce((s, x) => s + notices(W.A, x).length, 0);
@@ -280,6 +364,13 @@ await part("a project's coordinator", async () => {
   const sent = told() - n0, ran = turns() - t0, per = Math.max(...team.map((x) => notices(W.A, x).length));
   console.log(`     a bad hour, 20 agents: ${sent} notices as messages (at most ${per} to one agent), ${ran} turns ended in all`);
   ok(sent === 21 && per === 1 && team.every((x) => /the provider was overloaded/.test(lines(W.A, x).at(-1))) && all.every((x) => !W.A.chats.isRunning(x)) && await sleep(2500).then(() => told() - n0 === sent), "the provider down, 20 agents: what's said comes to an end by itself", [sent, ran, per]);
+  // ---- the project is removed: its coordinator is nobody's
+  rmSync(join(home, "down")); const rec = W.A.global.all().find((k) => k.rec.kind === "project").rec, l0 = lines(W.A, lead).length, last = agent(W.B, "last", [P], "codex"); await refuse(W.B, last); await settled(W.A, lead, l0 + 1); const l1 = lines(W.A, lead).length;
+  person(W.A, a, "do:odd just before"); await until(() => ends(W.A, a).at(-1).kind === "unknown", 10_000);
+  await c.call("global.give", { records: [await W.signed({ v: 2, kind: "project", of: P, after: [idOf(rec)], n: 2, by: { key: W.key }, data: { ...rec.data, gone: true } })] }); await until(() => W.B.global.all().some((k) => k.rec.data?.gone), 10_000);
+  person(W.A, a, "do:network it"); person(W.B, last, "do:step,overloaded it"); await until(() => ends(W.A, a).at(-1).kind === "network" && ends(W.B, last).at(-1).kind === "overloaded", 10_000); await sleep(2500); const late = lines(W.A, lead).slice(l1);
+  await W.B.peers.call(W.A.transport.keys.id, "peer.ended", { ends: [], news: [{ project: P, name: "last", turn: "t77", at: Date.now(), kind: "unknown", says: "t77" }] }); await sleep(1500); await refuse(W.B, last); await refuse(W.A, a);
+  ok(!late.some((x) => /network|reach|overloaded/.test(x)) && !lines(W.A, lead).slice(l1).some((x) => /t77/.test(x)) && /^Not cleared: you aren't/.test(await clear(W.A, lead, "docs")) && (await W.A.peers.call(W.B.transport.keys.id, "peer.clear", { project: P, from: "lead", to: "last" })).result?.no === "coordinator", "a project that was removed has no coordinator: it hears no more of it, and clears nobody", [late, lines(W.A, lead).slice(l1)]);
   await Promise.all([c, c2].map((x) => x.call("device.leave", {}))); W.A.stop(); W.B.stop();
 });
 await done();

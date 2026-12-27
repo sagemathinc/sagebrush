@@ -32,7 +32,7 @@
 //               used, per model (modelUsage, total_cost_usd); a session that goes on starts from what it saved, which it
 //               does only when it ends by itself; get_usage says that, and get_settings what it runs on.
 //   "do:X,Y…"   in the person's message, or another agent's (quoted): each in turn. gate-F: it waits until the file F is
-//               beside $STUB_LOG; step: a command, finished; filter, limit, credit, overloaded, status-N, network, odd,
+//               beside $STUB_LOG; step: a command, finished; filter, full, limit, credit, overloaded, status-N, network, odd,
 //               the turn ends so, in Claude Code's own words; die: the program ends; else it replies. While the file $STUB_DOWN is
 //               there, every message ends as "overloaded"
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
@@ -148,6 +148,7 @@ async function handle(given) {
   }
   const ends = {
     filter: ["API Error: Claude Code is unable to respond to this request, which appears to violate our Usage Policy (https://www.anthropic.com/legal/aup).", { stop_reason: "refusal" }, "invalid_request"],
+    full: ["Prompt is too long", {}, "invalid_request"],
     limit: ["You've hit your session limit · resets 7pm (UTC)", { api_error_status: 429 }, "rate_limit"], credit: ["Credit balance is too low", {}, "billing_error"],
     overloaded: ["API Error: Repeated 529 Overloaded errors", { api_error_status: 529 }, "overloaded"], network: ["API Error: Unable to connect to API (ECONNRESET)", {}, "unknown"], odd: ["Something nobody has seen", {}, "unknown"],
   };
