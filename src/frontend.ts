@@ -3,6 +3,7 @@
 // errors therefore match CPython exactly (message, line, offset, end).
 
 import { preparse } from "./sagepre";
+import { integerInverts } from "./sage-invert";
 import * as A from "./ast";
 import { parse as pyparse, PegenError, type ParseWarning } from "../pyparse/src/index";
 import { PySingleton } from "../pyparse/src/helpers";
@@ -87,6 +88,7 @@ export function parse(source: string, filename: string, mode: "exec" | "eval" | 
   const c = new Convert(filename, lines, !!opts.sage, opts.optimize);
   c.future = opts.future ?? 0;
   c.topAwait = !!opts.topAwait;
+  if (opts.sage && source.includes("~")) c.inverts = integerInverts(tree);
   // (where a future import may stand: first, but for the docstring and other such imports)
   if (mode !== "eval") {
     for (const [i, s] of tree.body.entries()) {
@@ -243,6 +245,7 @@ class Convert {
   // `from __future__ import annotations`: an annotation is then the str of
   // its source, as CPython's ast_unparse writes it, never evaluated
   future = 0;
+  inverts = new Set<any>(); // (Sage mode: the ~ nodes that invert an Integer)
   futureImports = new Set<any>();
   private refuse(n: any, message: string): never {
     throw new PySyntaxError(message, this.filename, n.lineno, this.lines[n.lineno - 1] ?? "", n.col_offset + 1, n.end_lineno, n.end_col_offset + 1);
@@ -906,7 +909,7 @@ class Convert {
           if (v.t === "float") return { k: "Const", line, value: { t: "float", v: -v.v } };
         }
         // (Sage mode: ~ of an Integer is its inverse, 1/n, as Sage's)
-        if (this.sage && e.op._type === "Invert") return { k: "UnaryOp", line, op: "sage~", operand };
+        if (this.inverts.has(e)) return { k: "UnaryOp", line, op: "sage~", operand };
         return { k: "UnaryOp", line, op: UNARY[e.op._type], operand };
       }
       case "BoolOp":
