@@ -1,0 +1,44 @@
+// ci: web-artifacts.1 order=63 runner=bun chrome
+// A host refuses a save, then the browser's storage fills. The draft still offered after that
+// must be identified as an earlier one.
+//   CHROME=google-chrome bun web/agents/test-agents-file-quota.mjs
+import "../own-home.mjs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { file, ok, suite } from "./notebook-behind-rig.mjs";
+
+const path = join(dirname(file), "quota.py");
+writeFileSync(path, "original");
+await suite(async ({ ev, seen, until, press, row, go }) => {
+  const field = 'document.querySelector("#artifacts .pane-host:not([hidden]) textarea.lf-edit")';
+  const open = async () => {
+    if (!(await seen(`!!${row("quota.py")}`, 1000))) { await until(`!!${row("proj")}`); await press(row("proj")); }
+    await until(`!!${row("quota.py")}`); await press(row("quota.py"));
+  };
+  await open();
+  const edit = `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .mode-toggle")].find(b => !b.hidden && /Edit/.test(b.textContent))`;
+  await until(`!!${edit}`); await press(edit); await until(`!!${field}`);
+  const replace = (s) => ev(`(() => { const t = ${field}; t.value = ${JSON.stringify(s)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  const draft = (store, prefix) => `JSON.parse(${store}.getItem(Object.keys(${store}).find(k => k.includes("quota.py") && k.startsWith("${prefix}"))))`;
+  const local = draft("localStorage", "sb-host-file-kept:");
+  await ev(`(() => {
+    const loc = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${row("quota.py")}.dataset.place);
+    loc.writeIfUnchanged = async () => { throw new Error("disk full"); };
+    return true;
+  })()`);
+  await replace("short");
+  await until(`${local}?.text === "short" && /disk full/.test(document.body.innerText)`);
+  await ev(`(() => {
+    const put = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(k, v) {
+      if (k.includes("quota.py") && /^sb-(host-file-kept|location-unsaved):/.test(k) && v.length > (this.getItem(k)?.length ?? 0))
+        throw new DOMException("full", "QuotaExceededError");
+      return put.call(this, k, v);
+    };
+    return true;
+  })()`);
+  await replace("longer".repeat(200));
+  await until(`/no room to keep/.test(document.body.innerText)`);
+  const previous = await ev(local);
+  ok("FQ-local", previous?.text === "short" && previous.old && !previous.base && !previous.sent, "the previous draft still fits with a warning when local storage is full", previous);
+});
