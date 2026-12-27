@@ -163,12 +163,16 @@ def range_(sess, call, args):
     data = [v for name, v in args if name not in ("na.rm", "finite")]
     values = [v for name, v in args if name not in ("na.rm", "finite", "use.names")]
     if not any(is_factor(v) for _, v in args):
+        if any(name == "recursive" for name, _ in args) and not classed(data[0]):
+            # (range.default gives c() a recursive of its own, R 4.5.3)
+            raise RError("repeated formal argument 'recursive'", None)
         if any(name == "use.names" for name, _ in args) and not values and not (data and classed(data[0])):
             # (use.names alone is no value: R 4.5.3 ranges nothing, with two warnings)
             raise NotSupported("range() with nothing to compare")
-        if any(name == "use.names" for name, _ in args) and values and not (classed(data[0]) or classed(values[0])):
+        if any(name == "use.names" for name, _ in args) and values and not (classed(data[0]) or has_class(values[0], "Date")):
             # (range.default, a plain value first, hands its values to c(), whose use.names is no value: R 4.5.3,
-            # range(1, 5, use.names = FALSE) is 1 5. Where taking it out would put a Date first, which changes the
+            # range(1, 5, use.names = FALSE) is 1 5, and range(use.names = FALSE, d) of time differences is that of
+            # their numbers. Where taking it out would put a Date first, which changes the
             # method, or a Date's method sees it, it stays a value)
             if sum(name == "use.names" for name, _ in args) > 1:
                 raise NotSupported("range() with use.names = given twice")

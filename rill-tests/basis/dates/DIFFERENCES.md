@@ -27,6 +27,7 @@ The numbers are the points P16.1 to P16.8 of BASIS.md, "Decided by the project",
 - 7: an end a tiny fraction beside a whole step (P17.2): the page's margin of 1e-10 times abs(from - to) counts for every step. R does otherwise for a few such ends:
   `length(seq(as.Date(0), as.Date(10 - 2e-9), by = 1))` is 10, in R 11; `length(seq(as.Date(0), as.Date(10 - 5e-10), by = 2))` is 6, in R 5.
 - P18.2: `range(as.difftime(c(3, 1), units = "days"), use.names = as.difftime(9, units = "days"))` is an error; R passes over the 9 and gives 1 3. For dates such a value counts, as in R.
+- `range(use.names = FALSE, s, d)` of a time difference and a date, after a plain value, is refused; R gives the range of the numbers.
 - Names of c(): a value without a name beside named ones, joined under `use.names`: with `x <- as.Date(c("2024-01-01", b = "2024-01-02"))` the third name of `c(x, use.names = x)` is `use.names.`, in R `use.names1`. The same for differences.
 - 8: labels = TRUE, and flags given as numbers, are errors.
 
@@ -34,6 +35,7 @@ The numbers are the points P16.1 to P16.8 of BASIS.md, "Decided by the project",
 - `months(d, list(1))`, twice: we give an error, R takes the list as TRUE.
 
 ## Other differences
+- The texts of errors are Rill's own words in many places, and a program can print them: `tryCatch(as.Date("foo"), error = function(e) cat(conditionMessage(e)))` shows another sentence than R. KNOWN.json marks the recorded cases.
 - `as.difftime(c(36, 60), units = "hours") + factor(c("a", "b"))`, and the like with other operators: same numbers and warning, but R also prints the attribute `levels` left over; ours doesn't keep it.
 - `cut(d, "-1 month")`: an error; R gives a factor of missing values.
 

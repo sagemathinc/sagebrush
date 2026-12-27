@@ -1279,10 +1279,17 @@ def summary_of_spans(name, sides):
     def f(sess, call, args):
         if name == "range":
             not_in_range(args, "recursive", "use.names")
-        parts = [v for n, v in args if n != "na.rm"]
-        drop = any(flag(v, n) for n, v in args if n == "na.rm")
-        if any(n == "finite" for n, _ in args):
-            raise RError(name + "() of time differences doesn't take 'finite'", None)
+        parts = []
+        drop = False
+        for n, v in args:
+            if n == "finite" and (name != "range" or parts):
+                raise RError(name + "() of time differences doesn't take 'finite'" +
+                             (" after them; write it first" if name == "range" else ""), None)
+            if n in ("na.rm", "finite"):
+                # D10: before the first difference finite only drops missing values, as before a date
+                drop = flag(v, n) or drop
+            else:
+                parts.append(v)
         if any(kind(v) != "span" for v in parts):
             raise RError("comparison of these types is not implemented", None)
         found = {units_of(v) for v in parts}

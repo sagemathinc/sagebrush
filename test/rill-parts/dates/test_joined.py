@@ -107,6 +107,13 @@ ok("formats", shows('t <- paste0("2024-01-", 10:40, "/", 1:31); f <- paste0("%Y-
    '[1] "2024-01-10" "2024-01-31" NA          \n[1] "10" "01" "12"')
 ok("a format in turn", shows('nchar(format(as.Date(0:3), c("%300Y %300m", "%d")))'), "[1] 601   2 601   2")
 
+# D10: finite is taken before the first difference alone, and recursive never (R stops too)
+SPANS = 'u <- as.difftime(c(3, 1), units = "hours"); d <- as.Date(c(3, 1)); '
+for call in ("range(u, finite = TRUE)", "range(finite = TRUE, u, finite = TRUE)", "range(finite = NA, u)", "max(u, finite = TRUE)", "range(recursive = TRUE, u)", "range(recursive = NULL, u)",
+             "range(1, u, recursive = TRUE)", "range(recursive = TRUE, d)", "range(recursive = TRUE, 1, 5)", "range(1, 5, recursive = FALSE)", 'range("b", recursive = TRUE)', "range(u, use.names = FALSE)"):
+    ok(call, shows(SPANS + call).startswith("Error"), True)
+ok("a range of none, beside its two warnings", shows(SPANS + "range(finite = TRUE, u - NA)"), "Time differences in hours\n[1]  Inf -Inf")
+
 # J9: rev() is Rill's own
 ok("rev", shows(D + 'x <- rev(c(a = d, b = NA)); x; rev(as.difftime(c(1, 3), units = "hours"))'), '           b            a \n          NA "2020-01-31" \nTime differences in hours\n[1] 3 1')
 
