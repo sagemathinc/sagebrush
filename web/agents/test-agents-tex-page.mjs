@@ -3,7 +3,7 @@
 // assembled host (host/src/main.ts): one is kept ready, out of sight and out of reach of the keyboard, once a host is paired
 // (none before); the next .tex opened is shown in that very page, moved to the pane as it is, and another is made after it.
 // What is typed there is written on the host, and Run runs its Sage code, whose classes are fetched only then. Nothing of
-// the notebook page is loaded for it. In a browser that can't move a loaded frame (no moveBefore) none is kept, and a
+// the notebook page is loaded for it. A reference followed in the preview, and Back, leave the document open. In a browser that can't move a loaded frame (no moveBefore) none is kept, and a
 // .tex opens in a page of its own. A preview of the site has the page too. The page does nothing by itself, outside a page that has a file for it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-tex-page.mjs
 import { spawn } from "node:child_process";
@@ -35,6 +35,7 @@ mkdirSync(join(home, "proj"), { recursive: true });
 const tex = (words) => `\\documentclass{article}\n\\begin{document}\n${words}\n\\end{document}\n`;
 writeFileSync(at("one.tex"), tex("The first."));
 writeFileSync(at("two.tex"), tex("The second, \\sage{2^70} and \\sage{int(open('n.txt').read())}."));
+writeFileSync(at("three.tex"), tex("\\tableofcontents \\section{Alpha} The third, see \\ref{sb}. \\section{Beta}\\label{sb} Text."));
 writeFileSync(at("n.txt"), "4711");
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
@@ -131,6 +132,21 @@ try {
   await press(run);
   ok("TP-run", await seen(`${page}.document.querySelector('.tex-preview')?.textContent.replace(/[\\s,\u2009]/g, "").includes("1180591620717411303424and4711")`, 90000), "Run runs its Sage code, which reads a file beside it on the host, and the preview has the results", await ev(`[${page}.document.querySelector('.tex-status')?.textContent, ${page}.document.querySelector('.tex-preview')?.textContent.slice(0, 200)]`));
   ok("TP-run-lazy", (await fetched(`/sagebrush-latex-sandbox/`)).length === 1, "…with the classes fetched for it, once");
+
+  // ---- a \ref clicked in the preview, then Back: the frame's own address and history, and the document stays
+  await press(row("three.tex"));
+  const REF = `${page}?.document.querySelector('.tex-preview a[href^="#"][href*="sb"]')`, third = `${named("three.tex")} && /The third/.test(${src}?.value ?? "") && !${page}.document.querySelector(".tex-gone")`;
+  await until(`${named("three.tex")} && !!${REF}`);
+  await ev(`(${src}.__same = 1, ${REF}.scrollIntoView({ block: "center" }), true)`);
+  const to = await ev(`${REF}.getAttribute("href")`), spot = await ev(`(() => { const f = ${shown}.querySelector("iframe.tex-frame").getBoundingClientRect(), r = ${REF}.getClientRects()[0]; return { x: f.x + r.x + r.width / 2, y: f.y + r.y + r.height / 2 }; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...spot, button: "left", clickCount: 1 });
+  const went = await seen(`${page}.location.hash === ${JSON.stringify(to)}`);
+  await sleep(1500);
+  ok("TP-ref", went && (await ev(`${third} && ${src}.__same === 1`)), "a reference followed in the preview: the document is still open, in the same editor", await ev(`[${page}.location.hash, ${page}.document.querySelector(".tex-gone")?.textContent ?? null]`));
+  await ev(`(${page}.history.back(), true)`);
+  const came = await seen(`${page}.location.hash === ""`);
+  await sleep(1500);
+  ok("TP-ref-back", came && (await ev(`${third} && ${src}.__same === 1`)), "…and after Back", await ev(`[${page}.location.hash, ${page}.document.querySelector(".tex-gone")?.textContent ?? null]`));
 
   // ---- typed, and not taken by the host before the page is closed: found again as the file is opened, in another page
   await press(row("one.tex"));
