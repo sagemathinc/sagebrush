@@ -806,12 +806,20 @@ pub fn json_tree_bound(req: &str) -> u64 {
 #[inline]
 fn poll_scan(i: usize, next: &mut usize) {
     if i >= *next {
+        #[cfg(test)]
+        tests::ASKED.with(|a| a.borrow_mut().push(i));
         sagebrush_interrupt::check_coarse();
         *next = i + SCAN_POLL;
     }
 }
 
 const SCAN_POLL: usize = 0x10000;
+
+/// Where a scan of a request of n bytes asks first: at its start, as it can follow another scan.  The three scans of a
+/// short request, the most frequent one, are together no more than 64 KB, and ask for nothing.
+fn first_poll(n: usize) -> usize {
+    if n > SCAN_POLL / 3 { 0 } else { SCAN_POLL }
+}
 
 // The tree bound and the longest contiguous plain string in it.
 fn json_charges(req: &str) -> (u64, u64) {
@@ -824,7 +832,7 @@ fn json_charges(req: &str) -> (u64, u64) {
     let b = req.as_bytes();
     // Stop is checked each time the scan passes another 64 KB, inside a
     // string or scalar token as well
-    let mut next_check = 0usize;
+    let mut next_check = first_poll(b.len());
     macro_rules! poll {
         () => {
             poll_scan(i, &mut next_check);
@@ -985,37 +993,39 @@ fn fn_name_is(req: &str, name: &str) -> bool {
 /// serde keeps it), by a scan of the raw bytes that owns no text: strings
 /// are compared while their escapes are decoded, other values skipped.
 /// None for no match, a non-string fn, or malformed input (serde then
-/// reports it).  Stop is checked every 64 KB, inside long strings too.
+/// reports it).  Stop is checked every 64 KB, inside long strings and
+/// between the tokens too.
 fn last_fn(req: &str, names: &[&str]) -> Option<usize> {
     let b = req.as_bytes();
     let mut i = 0;
-    // (a short request, the most frequent one, asks for nothing here)
-    let mut next = SCAN_POLL;
-    let ws = |b: &[u8], i: &mut usize| {
+    let mut next = first_poll(b.len());
+    let ws = |b: &[u8], i: &mut usize, next: &mut usize| {
+        poll_scan(*i, next);
         while *i < b.len() && matches!(b[*i], b' ' | b'\t' | b'\n' | b'\r') {
             *i += 1;
+            poll_scan(*i, next);
         }
     };
-    ws(b, &mut i);
+    ws(b, &mut i, &mut next);
     if b.get(i) != Some(&b'{') {
         return None;
     }
     i += 1;
     let mut found = None;
     loop {
-        ws(b, &mut i);
+        ws(b, &mut i, &mut next);
         match b.get(i) {
             Some(b'}') => return found,
             Some(b'"') => {}
             _ => return None,
         }
         let is_fn = json_str_match(b, &mut i, &["fn"], &mut next)?.is_some();
-        ws(b, &mut i);
+        ws(b, &mut i, &mut next);
         if b.get(i) != Some(&b':') {
             return None;
         }
         i += 1;
-        ws(b, &mut i);
+        ws(b, &mut i, &mut next);
         if is_fn && b.get(i) == Some(&b'"') {
             found = json_str_match(b, &mut i, names, &mut next)?;
         } else {
@@ -1026,7 +1036,7 @@ fn last_fn(req: &str, names: &[&str]) -> Option<usize> {
                 return None;
             }
         }
-        ws(b, &mut i);
+        ws(b, &mut i, &mut next);
         match b.get(i) {
             Some(b',') => i += 1,
             Some(b'}') => return found,
@@ -1054,8 +1064,8 @@ fn json_str_match(b: &[u8], i: &mut usize, names: &[&str], next: &mut usize) -> 
     loop {
         poll_scan(*i, next);
         if alive == 0 {
-            // (no byte of a longer UTF-8 character is a quote or a backslash)
-            let part = &b[(*i).min(b.len())..b.len().min((*i).saturating_add(SCAN_POLL))];
+            // (no byte of a longer UTF-8 character is a quote or a backslash; `next` is past *i here)
+            let part = &b[(*i).min(b.len())..b.len().min(*next)];
             match part.iter().position(|&x| x == b'"' || x == b'\\') {
                 Some(n) => *i += n,
                 None if part.is_empty() => return None,
@@ -2895,6 +2905,46 @@ mod panic_record_tests {
 #[cfg(test)]
 mod tests {
     use super::call;
+
+    thread_local! {
+        /// Where the scans of a request asked for Stop ([`super::poll_scan`]).
+        pub(super) static ASKED: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    #[test]
+    fn no_64_kb_of_a_request_are_scanned_without_a_check() {
+        let (a, sp) = (|n: usize| "a".repeat(n), |n: usize| " ".repeat(n));
+        let mut reqs = vec![
+            format!(r#"{{"n":1,"fn":"series_euler"{}}}"#, sp(1 << 20)),
+            format!(r#"{}{{{}"n"{}:{}1{},{}"fn":"qpoly_add"}}"#, sp(70000), sp(70000), sp(70000), sp(70000), sp(70000), sp(70000)),
+            format!(r#"{{"fn":"qpoly_add","a":[{}1]}}"#, "1, ".repeat(100000)),
+            format!(r#"{{"fn":"qpoly_add","a":{},"b":"{}"}}"#, "7".repeat(200000), "\\n".repeat(100000)),
+        ];
+        for n in [100, 10000, 16000, 21700, 21900, 32700, 32768, 40000, 60000, 65530, 65536, 100000, 131072, 200001] {
+            reqs.push(format!(r#"{{"fn":"qpoly_add","a":"{}","b":"b"}}"#, a(n)));
+            reqs.push(format!(r#"{{"fn":"qpoly_add","a":"{}","b":"{}"}}"#, a(n), a(n)));
+            reqs.push(format!(r#"{{"a":"{}\"{}","fn":"qpoly_add"}}"#, a(n), a(n + 7)));
+        }
+        for req in &reqs {
+            // (the three scans of a call, one after the other)
+            let (mut last, mut before) = (0, 0);
+            for scan in 0..3 {
+                ASKED.with(|p| p.borrow_mut().clear());
+                if scan < 2 {
+                    assert!(super::fn_name_is(req, if req.contains("qpoly_add") { "qpoly_add" } else { "series_euler" }));
+                } else {
+                    super::json_tree_bound(req);
+                }
+                for i in ASKED.with(|p| p.borrow().clone()) {
+                    // (an escape is read as one)
+                    assert!(before + i - last <= super::SCAN_POLL + 16, "{} bytes, scan {scan}: {last} to {}", req.len(), before + i);
+                    last = before + i;
+                }
+                before += req.len();
+            }
+            assert!(before - last <= super::SCAN_POLL + 16, "{} bytes: {last} to the end", req.len());
+        }
+    }
 
     #[test]
     fn permutation_replies_hold_space_until_serialization() {
