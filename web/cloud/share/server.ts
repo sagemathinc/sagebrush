@@ -137,6 +137,9 @@ export interface ShareEnv {
    * bytes sync has claimed, and asks sync to give back what it doesn't use.
    */
   SYNC_ACCOUNT?: { idFromName(name: string): unknown; get(id: unknown): SyncClaims };
+  /** a self-hosted server's only (web/cloud/portable/store-age.ts): while `held`, the daily jobs delete no file for the
+   *  reason that no row names it: the database may be older than the files.  Asked at each run */
+  INVENTORY?: { held(): boolean };
 }
 /** What sharing asks of a sync account object (web/sync/account.ts). */
 export interface SyncClaims {
@@ -1965,16 +1968,17 @@ export async function scheduled(env: ShareEnv): Promise<void> {
     // (one purge failing (D1) leaves it running, retried when its lease ends; the others still run)
     await runPurge(env, p.request_id).catch(() => {});
   }
+  const held = env.INVENTORY?.held() ?? false;
   // reservations whose upload ended without its D1 write: the object, if any, is unreferenced
   for (const r of (await db.prepare("SELECT id, key FROM reservations WHERE expires < ?1 LIMIT 200").bind(t).all<{ id: string; key: string }>()).results) {
     await db.batch([
-      db.prepare("INSERT OR IGNORE INTO r2_deletes (key, created) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM holdings WHERE key = ?1) AND NOT EXISTS (SELECT 1 FROM versions WHERE manifest_key = ?1)").bind(r.key, t),
+      ...(held ? [] : [db.prepare("INSERT OR IGNORE INTO r2_deletes (key, created) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM holdings WHERE key = ?1) AND NOT EXISTS (SELECT 1 FROM versions WHERE manifest_key = ?1)").bind(r.key, t)]),
       db.prepare("DELETE FROM reservations WHERE id = ?1").bind(r.id),
     ]);
   }
   // uploads no version uses, a day after: into the outbox, in the same statement's terms
   const idle = `SELECT rowid FROM holdings h WHERE h.created < ?1 AND NOT EXISTS (SELECT 1 FROM version_blobs vb JOIN versions v ON v.hash = vb.version WHERE vb.sha256 = h.sha256 AND v.owner = h.account_id) LIMIT 500`;
-  await db.batch([
+  if (!held) await db.batch([
     db.prepare(`INSERT OR IGNORE INTO r2_deletes (key, created) SELECT key, ?2 FROM holdings WHERE rowid IN (${idle})`).bind(t - DAY, t),
     db.prepare(`DELETE FROM holdings WHERE rowid IN (${idle})`).bind(t - DAY),
   ]);
@@ -1991,7 +1995,7 @@ export async function scheduled(env: ShareEnv): Promise<void> {
     if (!r || Number((r[0] as { meta?: { changes?: number } })?.meta?.changes ?? 0) < 50) break;
   }
   await drain(env, 500);
-  await reconcile(env);
+  if (!held) await reconcile(env);
   if (workosMode(env)) {
     // (a WorkOS session isn't removed when its hour passes: it may be refreshed at its next use.  It goes at its
     // absolute end, its revocation queued in the same batch, so it holds its slot until then; a pending exchange that

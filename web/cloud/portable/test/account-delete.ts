@@ -427,6 +427,7 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   // (gone for good: said, but no reason to stop an upgrade)
   rmSync(join(data, row.id));
   const held = sweepHeld(join(site, "data", "share.sqlite"), join(site, "bucket"));
+  ok(!/^ok/m.test(checked().said), `nor does check call it there (${checked().said})`);
   ok(/^1 of the files synced/.test(held ?? ""), `a file that the index names and that isn't there holds the cleanup back (${held})`);
   index((d) => d.query("DELETE FROM objects WHERE key = ?").run(bytes));
   const lost = checked();
