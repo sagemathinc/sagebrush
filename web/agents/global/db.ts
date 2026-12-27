@@ -1,40 +1,25 @@
 // Where the page's copy of the global records is kept: a database of its own (hostlink/sign-out.ts deletes it at a
-// sign-out). Opened for each use and closed again, so a deletion never waits for a tab.
-import { GLOBAL_DB, linkEpoch } from "../../workspace/hostlink/sign-out";
+// sign-out). Opened for each use and closed again, so a deletion never waits for a tab. Whether it may be used is asked
+// around each use, and in it (stored.ts, guarded).
+import { GLOBAL_DB } from "../../workspace/hostlink/sign-out";
 import { openDb } from "../../board/idb-open";
-import type { Db, Row } from "./copy";
+import type { Row } from "./copy";
+import type { Use } from "./stored";
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
-/** When a look found nothing written here (index.ts): by the clock, by the page's own, and which page. */
-export type Settled = { at: number; own: number; page: string };
-export function browserDb(): Db & { get(ids: string[]): Promise<Row[]>; settled(next?: Settled): Promise<Settled | undefined> } {
-  const epoch = linkEpoch();
-  async function use<T>(mode: IDBTransactionMode, run: (s: (n: string) => IDBObjectStore) => Promise<T>): Promise<T> {
-    // (signed out since: nothing is written, nor the database made again)
-    if (linkEpoch() !== epoch) throw new Error("signed out");
-    // (one that's never answered ends: an agent, or the Memory window, waits for this)
-    const db = await openDb(GLOBAL_DB, 1, (d) => { d.createObjectStore("records", { keyPath: "id" }); d.createObjectStore("meta"); });
-    try {
-      if (linkEpoch() !== epoch) throw new Error("signed out");
-      const t = db.transaction(["records", "meta"], mode), done = new Promise<void>((ok, no) => { t.oncomplete = () => ok(); t.onabort = t.onerror = () => no(t.error ?? new Error("it couldn't be saved in this browser")); });
-      done.catch(() => {});
-      const out = await run((n) => t.objectStore(n));
-      await done;
-      return out;
-    } finally { db.close(); }
-  }
-  return {
-    load: () => use("readwrite", async (s) => {
-      let id = (await req(s("meta").get("id"))) as string | undefined;
-      if (!id) { id = `page-${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`; await req(s("meta").put(id, "id")); }
-      return { id, rows: (await req(s("records").getAll())) as Row[], back: (await req(s("meta").get("back"))) as number | undefined };
-    }),
-    setBack: (ms) => use("readwrite", async (s) => { s("meta").put(ms, "back"); }),
-    put: (rows) => use("readwrite", async (s) => { for (const r of rows) s("records").put(r); }),
-    told: (next) => use(next === undefined ? "readonly" : "readwrite", async (s) => (next === undefined ? req(s("meta").get("told")) : req(s("meta").put(next, "told")))),
-    settled: (next) => use(next ? "readwrite" : "readonly", async (s) => { if (!next) return req(s("meta").get("settled")); s("meta").put(next, "settled"); }),
-    gone: () => use("readonly", async (s) => req(s("meta").get("gone"))),
-    drop: (ids, gone) => use("readwrite", async (s) => { for (const id of ids) s("records").delete(id); s("meta").put(gone, "gone"); }),
-    get: (ids) => use("readonly", async (s) => (await Promise.all(ids.map((id) => req(s("records").get(id))))).filter(Boolean) as Row[]),
-  };
-}
+export const inBrowser: Use = async (write, run) => {
+  // (one that's never answered ends: an agent, or the Memory window, waits for this)
+  const db = await openDb(GLOBAL_DB, 1, (d) => { d.createObjectStore("records", { keyPath: "id" }); d.createObjectStore("meta"); });
+  try {
+    // (done once it's on the disk: a host is told that this browser has what it gave)
+    const t = db.transaction(["records", "meta"], write ? "readwrite" : "readonly", { durability: "strict" }), done = new Promise<void>((ok, no) => { t.oncomplete = () => ok(); t.onabort = t.onerror = () => no(t.error ?? new Error("it couldn't be saved in this browser")); });
+    done.catch(() => {});
+    const of = (n: string) => { const o = t.objectStore(n); return { get: (k: string) => req(o.get(k)), put: (v: unknown, k?: string) => void o.put(v, k), delete: (k: string) => void o.delete(k), all: () => req(o.getAll()) as Promise<Row[]> }; };
+    let out: Awaited<ReturnType<typeof run>>;
+    // (all of it or nothing)
+    try { out = await run({ records: of("records"), meta: of("meta") }); } catch (e) { try { t.abort(); } catch {} throw e; }
+    await done;
+    return out;
+  } finally { db.close(); }
+};
+export const newPageId = () => `page-${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
