@@ -62,14 +62,12 @@ export function retryableOf(t: Thread, turn: Turn): { other: boolean; words?: st
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. */
 export async function retryTurn(t: Thread, turn: Turn, other: boolean) {
   if (hostAgents?.has(t.id)) return hostAgents.retry(t.id, turn.turn_id);
-  const e = messageOf(t, turn);
-  if (!e || !retryableOf(t, turn)) return;
-  if (other) {
-    const was = (t as OMThread).openModel;
-    await chooseOpenModel(t);
-    if ((t as OMThread).openModel === was) return;
-  }
-  if (session.retry(t, e)) { turn.retried = true; save(); renderAll(); }
+  if (!retryableOf(t, turn)) return;
+  if (other && !(await chooseOpenModel(t))) return;
+  // (the turn and its message as the chat has them now: another tab may have written in it, or deleted it, meanwhile)
+  const now = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === turn.turn_id), e = now && messageOf(t, now);
+  if (!e || session.chat(t.id) !== t || !retryableOf(t, now)) return;
+  if (session.retry(t, e)) { now.retried = true; save(); renderAll(); }
 }
 
 // ---- Clear context (chat-clear.ts): the confirm, then the agent fresh, and the line in the log

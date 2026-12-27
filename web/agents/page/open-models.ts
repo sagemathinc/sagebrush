@@ -111,30 +111,33 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
 
 /** The chat whose picker is open. */
 let picking: { chat: string; gone: AbortController } | null = null;
-/** Choose (or change) the open model of a chat: the picker, then the chat's agent set and the page drawn for it. Whether
- *  the person chose one (the chat's model being another object says nothing: a merge with another tab's copy makes one). */
-export async function chooseOpenModel(t = current()): Promise<boolean> {
+/** Choose (or change) the open model of a chat: the picker, then the chat's agent set and the page drawn for it. What
+ *  the chat had right before (another tab may have changed it while the picker was open), if the person chose one, else null
+ *  (the chat's model being another object says nothing: a merge with another tab's copy makes one). */
+export async function chooseOpenModel(t = current()): Promise<{ was: OpenModel | null; label: string | null } | null> {
   let got: Awaited<ReturnType<typeof load>>;
-  try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return false; }
+  try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return null; }
   // (another chat shown meanwhile, by Back say: the picker goes, nothing chosen)
-  if (current().id !== t.id) return false;
+  if (current().id !== t.id) return null;
   picking?.gone.abort();
   const mine = picking = { chat: t.id, gone: new AbortController() };
   const m = await got.c.pickOpenModel(modelOf(t.id), undefined, mine.gone.signal);
   if (picking === mine) picking = null;
-  if (!m) return false;
+  if (!m) return null;
+  const had = modelOf(t.id), before = { was: had && { ...had }, label: pageAgent?.label(t.id) ?? linuxOf(t.id)?.short ?? null };
   if (isRunning(t)) interrupt(t);
   got.om.set(t as OMThread, m);
   session.agentChanged(t);
   renderAll();
   renderHeader();
-  return true;
+  return before;
 }
 
 /** The same, and a line in the chat says which model it goes on with, if it has turns: whether one was picked. */
 export async function changeOpenModel(t = current()): Promise<boolean> {
-  const was = modelOf(t.id) && { ...modelOf(t.id)! }, before = pageAgent?.label(t.id) ?? linuxOf(t.id)?.short ?? null;
-  if (!(await chooseOpenModel(t))) return false;
+  const had = await chooseOpenModel(t);
+  if (!had) return false;
+  const { was, label: before } = had;
   const m = modelOf(t.id)!;
   // (from the agent in the browser: that agent's settings for this chat go, so it's never two agents at once)
   if (linuxClaude?.agentOf(t.id)) { try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {} }

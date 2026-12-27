@@ -464,10 +464,13 @@ try {
   const goes = async (text) => { const k = (await turnsNow()).length; await say(text); await fUntil(`__f.seen.filter((m) => m.turn).length > ${k}`); const t = (await turnsNow()).at(-1); await fe(`(__f.send({ event: { turn: ${t.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`); await sleep(400); return t; };
   const whoNow = () => ev(`document.getElementById('who').textContent`);
   const inOtherTab = async (js) => {
-    const { targetId } = await send("Target.createTarget", { url: `${APP}/agents/manifest.none` });
-    for (let i = 0; i < 100 && !sessions.has(targetId); i++) await sleep(50);
-    for (let i = 0; i < 100 && (await evalIn(sessions.get(targetId), "location.origin").catch(notYet)) !== APP; i++) await sleep(50);
-    await evalIn(sessions.get(targetId), js);
+    const { targetId } = await send("Target.createTarget", { url: `${APP}/agents/manifest.none` }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    for (let i = 0; i < 100 && (await evalIn(sessionId, "location.origin").catch(notYet)) !== APP; i++) await sleep(50);
+    // (written there, not here: this page is told of it by its storage event alone)
+    await ev(`(window.__told = 0, window.__count ??= (addEventListener('storage', () => window.__told++), true))`);
+    if (await evalIn(sessionId, `typeof window.__told`) !== "undefined") throw new Error("not another tab");
+    await evalIn(sessionId, js);
+    await until(`window.__told > 0`, 5000);
     await sleep(300);
     await send("Target.closeTarget", { targetId });
     await send("Page.bringToFront");
@@ -494,6 +497,28 @@ try {
   await setMenu(1, "");
   const shown5 = await ev(`[...document.querySelectorAll('#agent-opts select')].map((s) => s.selectedOptions[0].text).join("/")`), c5 = await goes("defaults");
   ok("LF-defaults-sent", c3.model === "beta" && c3.effort === "high" && shown4 === "Default (Alpha)/High" && c4.model === "alpha" && c4.effort === "high" && shown5 === "Default (Alpha)/Default (Medium)" && c5.model === "alpha" && c5.effort === "medium", "back to the defaults after another choice: sent by name, for Codex goes on with a thread's last ones", { c3: [c3.model, c3.effort], shown4, c4: [c4.model, c4.effort], shown5, c5: [c5.model, c5.effort] });
+  // (a tab with no list of Codex's models yet, showing this very chat: what's chosen here isn't undone by it, and it
+  //  shows and would send the same)
+  {
+    await setMenu(0, "beta"); await setMenu(1, "high");
+    const list = await ev(`localStorage.getItem('lp-codex-models')`), chose = await ev(`localStorage.getItem('lp-chat-${chatC}')`);
+    await ev(`(localStorage.removeItem('lp-codex-models'), true)`);
+    const { targetId } = await send("Target.createTarget", { url: await ev(`location.href`) }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    const menus = `[...document.querySelectorAll('#agent-opts select')].map((s) => s.value).join("/")`;
+    const there = async (expr) => { for (let i = 0; i < 300; i++) { if (await evalIn(sessionId, expr).catch(notYet)) return true; await sleep(50); } return false; };
+    await there(`!!document.querySelector('#threads [data-thread="${chatC}"]')`);
+    await evalIn(sessionId, `(document.querySelector('#threads [data-thread="${chatC}"]').click(), true)`);
+    const drawn = await there(`!!document.querySelector('#threads [data-thread="${chatC}"].on') && document.querySelectorAll('#agent-opts select').length === 2`), unlisted = await evalIn(sessionId, `document.querySelectorAll('#agent-opts select')[0].options.length`);
+    await sleep(300);
+    const s = { drawn, unlisted, there: await evalIn(sessionId, menus), kept: (await ev(`localStorage.getItem('lp-chat-${chatC}')`)) === chose };
+    await send("Target.closeTarget", { targetId });
+    await send("Page.bringToFront");
+    await ev(`(localStorage.setItem('lp-codex-models', ${JSON.stringify(list)}), true)`);
+    await sleep(200);
+    s.here = await ev(menus);
+    const c6 = await goes("still beta");
+    ok("LF-no-list-yet", s.drawn && s.unlisted === 2 && s.there === "beta/high" && s.kept && s.here === "beta/high" && c6.model === "beta" && c6.effort === "high", "the same chat in a tab that has no list of the models yet: the choice stays, there and here, and is sent", { ...s, sent: [c6.model, c6.effort] });
+  }
   // (Back with the chooser open: it says "this chat", and another is shown now)
   await showChat(chatB); await showChat(chatC);
   const kept = await ev(`localStorage.getItem('lp-chat-${chatC}')`);
