@@ -958,7 +958,9 @@ function databaseOlder(shareDb: string, bucket: string): string | null {
   try {
     const noted = aheadNoted(db);
     if (noted) return aheadSaid(noted);
-    const a = storeAhead(db, bucket);
+    // (beside a running server, what was on its way out just then: only what is so twice counts)
+    let a = storeAhead(db, bucket);
+    if (a.files) a = storeAhead(db, bucket);
     return a.files ? aheadSaid({ ...a, since: Date.now() }) : null;
   } finally {
     db.close();

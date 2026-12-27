@@ -237,7 +237,7 @@ export async function startSyncServer(opts: SyncServerOptions) {
     ...limits,
     SHARE_DB: state ? gatedD1(d1, (w) => state.beforeOutbound(w), (w) => state.afterOutbound(w)) : d1,
     SHARE_BUCKET: state ? gatedBucket(opts.bucket, state) : opts.bucket,
-    ...(opts.auth && disk ? { INVENTORY: { held: () => aheadNoted(d1.db) !== null } } : {}),
+    ...(opts.auth && disk ? { INVENTORY: { held: () => aheadNoted(d1.db)?.since ?? null } } : {}),
     SYNC_ACCOUNT: runtime.namespace("SyncAccount", state),
     SYNC_DOC: runtime.namespace("SyncDoc", state),
     ...(relay ? { ...relayLimits, HOST_RELAY: runtime.namespace("HostRelay", state), HOST_RELAY_ACCOUNTS: "", HOST_RELAY_SELF: relay } : {}),

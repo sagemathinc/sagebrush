@@ -137,9 +137,9 @@ export interface ShareEnv {
    * bytes sync has claimed, and asks sync to give back what it doesn't use.
    */
   SYNC_ACCOUNT?: { idFromName(name: string): unknown; get(id: unknown): SyncClaims };
-  /** a self-hosted server's only (web/cloud/portable/store-age.ts): while `held`, the daily jobs delete no file for the
-   *  reason that no row names it: the database may be older than the files.  Asked at each run */
-  INVENTORY?: { held(): boolean };
+  /** a self-hosted server's only (web/cloud/portable/store-age.ts): while `held` (since when, in ms), the daily jobs delete
+   *  no file for the reason that no row names it: the database may be older than the files.  Asked at each run */
+  INVENTORY?: { held(): number | null };
 }
 /** What sharing asks of a sync account object (web/sync/account.ts). */
 export interface SyncClaims {
@@ -1864,12 +1864,13 @@ async function runPurge(env: ShareEnv, rid: string): Promise<void> {
 
 /**
  * With a database that may be older than the files (INVENTORY): the time (ms) before which a file must have come to go
- * with the account's own "delete everything I shared"; null: whenever it came (an account deleted for good).  Such a
- * request may have ended long ago, and the account have shared again since.
+ * with the account's own "delete everything I shared"; null: whenever it came (an account deleted for good, or a request
+ * made since the database is `held`: nobody can share until that has ended).  A request from before may have ended long
+ * ago, and the account have shared again since; one without its record says nothing, so its files stay.
  */
-async function askedBefore(db: D1, account: string | null): Promise<number | null> {
+async function askedBefore(db: D1, account: string | null, held: number): Promise<number | null> {
   const p = await db.prepare("SELECT MAX(created) AS t, MAX(kind = 'admin') AS admin FROM purges WHERE account_id = ?1 AND kind <> 'collection' AND status <> 'done'").bind(account).first<{ t: number | null; admin: number | null }>();
-  return p?.admin ? null : ((p?.t ?? 0) + 1) * 1000;
+  return p?.admin || (p?.t ?? 0) >= Math.floor(held / 1000) ? null : ((p?.t ?? 0) + 1) * 1000;
 }
 
 /**
@@ -1889,7 +1890,7 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
         await db.prepare("DELETE FROM r2_deletes WHERE key = ?1").bind(r.key).run();
         continue;
       }
-      const until = env.INVENTORY?.held() ? await askedBefore(db, r.account_id) : null;
+      const held = env.INVENTORY?.held(), until = held ? await askedBefore(db, r.account_id, held) : null;
       let more: boolean;
       if (until === null) {
         for (let page = 0; page < 10; page++) {
@@ -1992,7 +1993,7 @@ export async function scheduled(env: ShareEnv): Promise<void> {
     // (one purge failing (D1) leaves it running, retried when its lease ends; the others still run)
     await runPurge(env, p.request_id).catch(() => {});
   }
-  const held = env.INVENTORY?.held() ?? false;
+  const held = !!env.INVENTORY?.held();
   // reservations whose upload ended without its D1 write: the object, if any, is unreferenced.  (With INVENTORY a day
   // later: an upload that outlives its reservation puts its file after it, and that file must have its row meanwhile)
   for (const r of (await db.prepare("SELECT id, key FROM reservations WHERE expires < ?1 LIMIT 200").bind(env.INVENTORY ? t - DAY : t).all<{ id: string; key: string }>()).results) {

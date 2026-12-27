@@ -151,6 +151,16 @@ open(share, (d) => {
 jobs();
 ok(noted() === first && !there(of("left") + "later") && gone() === "", `an account's deletion for good takes all it has, with an older database too (gone: ${gone()})`);
 
+// (a person asks now for all they shared to be deleted: a file of an upload that was still on its way then goes too)
+await file(of("now") + "early", 5);
+await file(of("now") + "landing", -0.1);
+open(share, (d) => {
+  d.query("INSERT INTO accounts (account_id, created, deleting) VALUES ('now', 1, 1)").run();
+  d.query("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('now', ?, 'now', 'self', 'pending', ?)").run(sha("sagebrush-account\nnow"), Math.floor(Date.now() / 1000));
+});
+jobs();
+ok(noted() === first && !there(of("now") + "early") && !there(of("now") + "landing") && gone() === "", `a deletion asked for since then takes all of that person's (gone: ${gone()})`);
+
 // ---- one that was saved before there were stamps: the last thing it recorded counts
 putBack(saved);
 open(share, (d) => d.query("DELETE FROM selfhost_meta WHERE k = 'store_stamp'").run());
