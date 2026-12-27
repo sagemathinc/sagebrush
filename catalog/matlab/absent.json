@@ -13,32 +13,6 @@
     ]
   },
   {
-    "name": "csvread",
-    "kind": "function",
-    "signature": "M = csvread(filename)",
-    "summary": "Reads a comma-separated file of numbers into a matrix.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "load('data.csv') reads a comma-separated numeric file.",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "csvwrite",
-    "kind": "function",
-    "signature": "csvwrite(filename, M)",
-    "summary": "Writes a matrix to a comma-separated file.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "fopen and fprintf: fprintf(f, '%g,%g\\n', M.').",
-    "tags": [
-      "files"
-    ]
-  },
-  {
     "name": "digraph",
     "kind": "class",
     "signature": "G = digraph(s, t, weights)",
@@ -49,19 +23,6 @@
     "alternative": "No directed graphs in any mode's graph library. In MATLAB mode, an adjacency matrix with loops: shortest paths by Dijkstra's algorithm (nonnegative weights) or Floyd's (no negative cycles), in a few lines.",
     "tags": [
       "graphs"
-    ]
-  },
-  {
-    "name": "dlmread",
-    "kind": "function",
-    "signature": "M = dlmread(filename)",
-    "summary": "Reads a delimited file of numbers into a matrix.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "load reads whitespace- or comma-separated numeric files.",
-    "tags": [
-      "files"
     ]
   },
   {
@@ -101,34 +62,6 @@
     "alternative": "Sage mode's Graph, for undirected graphs: shortest_path(u, v, by_weight=True), distance, connected_components, degree and adjacency_matrix (no minimum spanning tree there). In MATLAB mode, an adjacency matrix or an edge list with loops: for a minimum spanning tree, sortrows of the edges by weight and add each one that joins two components (Kruskal).",
     "tags": [
       "graphs"
-    ]
-  },
-  {
-    "name": "imread",
-    "kind": "function",
-    "signature": "A = imread(filename)",
-    "summary": "Reads an image file into an array.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No image file reading.",
-    "tags": [
-      "files",
-      "images"
-    ]
-  },
-  {
-    "name": "imwrite",
-    "kind": "function",
-    "signature": "imwrite(A, filename)",
-    "summary": "Writes an array to an image file.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No image file writing; plots are saved as figures.",
-    "tags": [
-      "files",
-      "images"
     ]
   },
   {
@@ -246,32 +179,6 @@
     "alternative": "Sage mode: var('x y').",
     "tags": [
       "symbolic"
-    ]
-  },
-  {
-    "name": "textread",
-    "kind": "function",
-    "signature": "[A, ...] = textread(filename, format)",
-    "summary": "Reads formatted data from a text file (older function).",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "load reads a numeric text file, whitespace- or comma-separated (M = load('data.csv')); for other text, fopen with fgetl, strsplit and str2double; in Python mode, numpy.loadtxt.",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "webread",
-    "kind": "function",
-    "signature": "data = webread(url)",
-    "summary": "Reads content from a web service.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No web access from MATLAB mode.",
-    "tags": [
-      "web"
     ]
   }
 ]

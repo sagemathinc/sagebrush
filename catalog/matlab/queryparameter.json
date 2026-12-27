@@ -1,0 +1,126 @@
+[
+  {
+    "name": "matlab.net.QueryParameter",
+    "kind": "function",
+    "signature": "q = matlab.net.QueryParameter(name, value, ..., format)",
+    "summary": "The parameters of a URL's query, made from names and values, a structure or a query's text.",
+    "doc": "`matlab.net.QueryParameter(name, value, ...)` makes a parameter of each pair, `matlab.net.QueryParameter(s)` one of each field of the structure `s`, and `matlab.net.QueryParameter(text)` those of an encoded query such as `'?a=1&b=2'`, whose percent-encoded UTF-8 is decoded and whose `+` is a space. Each has the properties `Name`, `Value` and `Format`. `string(q)` and `char(q)` give the encoded query, with `&` between the parameters. A last input from `matlab.net.ArrayFormat` says how a value of several elements is written. Nothing is sent or read over the network.",
+    "examples": [
+      {
+        "code": "q = matlab.net.QueryParameter('city', 'San José', 'limit', 25);\ndisp(string(q))",
+        "expected": "city=San+Jos%C3%A9&limit=25\n"
+      },
+      {
+        "code": "q = matlab.net.QueryParameter('?from=3&to=a+b%21');\ndisp(q(2).Value)",
+        "expected": "a b!\n"
+      },
+      {
+        "code": "s.ids = [4 8 15];\nq = matlab.net.QueryParameter(s, matlab.net.ArrayFormat.json);\ndisp(char(q))",
+        "expected": "ids=[4,8,15]\n"
+      }
+    ],
+    "differs": [
+      "Refused, as the pages leave them open: no name and value at all, a part of a query without exactly one `=`, a structure array, an empty name.",
+      "`string` and `char` refuse logicals, datetimes, numbers that aren't plain decimals of about five digits, missing strings, text with `=`, and text in a JSON array: give the text of the value.",
+      "Values of other classes with a `string` or `char` method are refused.",
+      "`q.Name` of an array of parameters is refused: index one first.",
+      "`import matlab.net.*` doesn't find the class yet: use the full name or `import matlab.net.QueryParameter`.",
+      "A `?` that begins the text of `string` or `char`, as the name's first character, is written as `%3F`: it would be read as the mark before a query."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.net.ArrayFormat.csv",
+      "string",
+      "char"
+    ],
+    "tags": [
+      "web"
+    ]
+  },
+  {
+    "name": "matlab.net.ArrayFormat.csv",
+    "kind": "function",
+    "signature": "f = matlab.net.ArrayFormat.csv",
+    "summary": "The format that writes a parameter's values with commas between them.",
+    "doc": "This is the format of a `matlab.net.QueryParameter` made without one.",
+    "examples": [
+      {
+        "code": "q = matlab.net.QueryParameter('n', [6 7], matlab.net.ArrayFormat.csv);\ndisp(string(q))",
+        "expected": "n=6,7\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.net.QueryParameter"
+    ],
+    "tags": [
+      "web"
+    ]
+  },
+  {
+    "name": "matlab.net.ArrayFormat.json",
+    "kind": "function",
+    "signature": "f = matlab.net.ArrayFormat.json",
+    "summary": "The format that writes a parameter's values as a JSON array.",
+    "doc": "A scalar is written alone; in a cell array of one element it is an array of one.",
+    "examples": [
+      {
+        "code": "q = matlab.net.QueryParameter('n', {6}, matlab.net.ArrayFormat.json);\ndisp(string(q))",
+        "expected": "n=[6]\n"
+      }
+    ],
+    "differs": [
+      "Text in the array is refused: the page doesn't say whether it is quoted."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.net.QueryParameter"
+    ],
+    "tags": [
+      "web"
+    ]
+  },
+  {
+    "name": "matlab.net.ArrayFormat.php",
+    "kind": "function",
+    "signature": "f = matlab.net.ArrayFormat.php",
+    "summary": "The format that writes a parameter for each value, with brackets after its name.",
+    "doc": "A cell array of one element is written with the brackets.",
+    "examples": [
+      {
+        "code": "q = matlab.net.QueryParameter('n', {6}, matlab.net.ArrayFormat.php);\ndisp(string(q))",
+        "expected": "n[]=6\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.net.QueryParameter"
+    ],
+    "tags": [
+      "web"
+    ]
+  },
+  {
+    "name": "matlab.net.ArrayFormat.repeating",
+    "kind": "function",
+    "signature": "f = matlab.net.ArrayFormat.repeating",
+    "summary": "The format that writes a parameter for each value.",
+    "doc": "A parameter can have it as its `Format`.",
+    "examples": [
+      {
+        "code": "q = matlab.net.QueryParameter('id', [7 8], matlab.net.ArrayFormat.repeating);\ndisp(string(q))",
+        "expected": "id=7&id=8\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.net.QueryParameter"
+    ],
+    "tags": [
+      "web"
+    ]
+  }
+]

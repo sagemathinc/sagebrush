@@ -1,0 +1,179 @@
+[
+  {
+    "name": "matlab.io.datastore.DsFileSet",
+    "kind": "class",
+    "signature": "fs = matlab.io.datastore.DsFileSet(location)\nfs = matlab.io.datastore.DsFileSet(location, Name, Value)",
+    "summary": "A set of files: the files and folders a location names.",
+    "doc": "The location is a file, a folder or several, as text, with `*` for any characters. `'FileExtensions'` keeps the files with these extensions, `'IncludeSubfolders'` takes the files in folders of a folder too, and `'FileSplitSize'` is `'file'` or the bytes of one part. `fs.NumFiles` is the number of files.",
+    "examples": [
+      {
+        "code": "mkdir('set1'); writematrix([1 2 3], 'set1/a.csv'); writematrix(12345, 'set1/b.csv');\nfs = matlab.io.datastore.DsFileSet('set1', 'FileExtensions', '.csv');\nfs.NumFiles",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Refused: a structure or a remote URL as the location, `'AlternateFileSystemRoots'`, a set without files, a file named twice, and hidden files.",
+      "The order of the properties in the display isn't confirmed.",
+      "`import matlab.io.datastore.*` doesn't find the class; import it by its full name."
+    ],
+    "status": "partial",
+    "see_also": [
+      "maxpartitions",
+      "hasfile",
+      "partition",
+      "subset"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "maxpartitions",
+    "kind": "function",
+    "signature": "n = maxpartitions(fs)",
+    "summary": "The largest number of parts a file set can be divided into.",
+    "doc": "The number of files, or with a number as `FileSplitSize` the sum of `ceil(FileSize/FileSplitSize)` over the files.",
+    "examples": [
+      {
+        "code": "mkdir('set2'); writematrix([1 2 3], 'set2/a.csv'); writematrix(12345, 'set2/b.csv');\nmaxpartitions(matlab.io.datastore.DsFileSet('set2', 'FileSplitSize', 4))",
+        "expected": "\nans =\n\n     4\n\n"
+      }
+    ],
+    "differs": [
+      "Only for DsFileSet objects."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.datastore.DsFileSet",
+      "partition"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "hasfile",
+    "kind": "function",
+    "signature": "tf = hasfile(fs)",
+    "summary": "Whether a file set has more files to give.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "mkdir('set3'); writematrix([1 2 3], 'set3/a.csv'); writematrix(12345, 'set3/b.csv');\nhasfile(matlab.io.datastore.DsFileSet('set3'))",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "nextfile is refused, so a set stands before its first file always."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.datastore.DsFileSet",
+      "nextfile"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "reset",
+    "kind": "function",
+    "signature": "reset(fs)",
+    "summary": "Puts a file set before its first file again.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "mkdir('set4'); writematrix([1 2 3], 'set4/a.csv'); writematrix(12345, 'set4/b.csv');\nfs = matlab.io.datastore.DsFileSet('set4'); reset(fs); fs.NumFiles",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Only for DsFileSet objects."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.datastore.DsFileSet",
+      "hasfile"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "partition",
+    "kind": "function",
+    "signature": "subfs = partition(fs, n, index)",
+    "summary": "One of n equal parts of a file set.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "mkdir('set5'); writematrix([1 2 3], 'set5/a.csv'); writematrix(12345, 'set5/b.csv');\np = partition(matlab.io.datastore.DsFileSet('set5'), 2, 1); p.NumFiles",
+        "expected": "\nans =\n\n     1\n\n"
+      }
+    ],
+    "differs": [
+      "Only for DsFileSet objects.",
+      "Refused: a number of parts that doesn't divide the number of files, and a set with a number as `FileSplitSize`."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.datastore.DsFileSet",
+      "maxpartitions",
+      "subset"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "subset",
+    "kind": "function",
+    "signature": "subfs = subset(fs, indices)",
+    "summary": "The files of a file set with the given indices.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "mkdir('set6'); writematrix([1 2 3], 'set6/a.csv'); writematrix(12345, 'set6/b.csv');\np = subset(matlab.io.datastore.DsFileSet('set6'), [false true]); p.NumFiles",
+        "expected": "\nans =\n\n     1\n\n"
+      }
+    ],
+    "differs": [
+      "Only for DsFileSet objects.",
+      "Refused: a set with a number as `FileSplitSize`, and a subset without files."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.datastore.DsFileSet",
+      "partition"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "nextfile",
+    "kind": "function",
+    "signature": "info = nextfile(fs)",
+    "summary": "The next file of a file set, as a table.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "`fs.NumFiles` counts the files; Sagebrush has no tables.",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "resolve",
+    "kind": "function",
+    "signature": "info = resolve(fs)",
+    "summary": "All files of a file set, as a table.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "`fs.NumFiles` counts the files; Sagebrush has no tables.",
+    "tags": [
+      "files"
+    ]
+  }
+]

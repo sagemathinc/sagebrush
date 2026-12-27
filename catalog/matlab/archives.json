@@ -1,0 +1,174 @@
+[
+  {
+    "name": "zip",
+    "kind": "function",
+    "signature": "zip(zipfilename, filenames)\nzip(zipfilename, filenames, rootfolder)\nzip(___, Password=p, EncryptionMethod=\"zipcrypto\")\nentrynames = zip(___)",
+    "summary": "Compresses files and folders into a ZIP file.",
+    "doc": "`.zip` is added to a name without it. `filenames` is a character vector, a string array or a cell array of character vectors; `*` in the last part of a name matches any text, and a folder is taken with everything in it. Relative names are stored as given, relative to `rootfolder` (the current folder by default); a file with a full path is stored under its name alone. `entrynames` lists the names in the archive.",
+    "examples": [
+      {
+        "code": "fid = fopen('pack1.txt', 'w'); fprintf(fid, '1'); fclose(fid);\nfid = fopen('pack2.txt', 'w'); fprintf(fid, '22'); fclose(fid);\nnames = zip('both', '*k2.txt')",
+        "expected": "\nnames =\n\n  1×1 cell array\n\n    {'pack2.txt'}\n\n"
+      }
+    ],
+    "differs": [
+      "The encryption methods \"aes-128\" and \"aes-256\" are refused, as in MATLAB on Linux. \"zipcrypto\" is a weak encryption. The method must be given with the password, whose characters must be ASCII.",
+      "A folder given by its full path, a name that leads out of the root folder (../x) and two files with the same name in the archive are refused: how they are stored isn't documented.",
+      "A * in the folder's part of a name, ** and a link to a folder inside a folder are refused.",
+      "The names come in a row, sorted within each folder or pattern. The page doesn't say whether hidden files match a pattern: here they do.",
+      "An empty folder is stored as an entry of its own, whose name ends in /."
+    ],
+    "status": "partial",
+    "see_also": [
+      "unzip",
+      "tar",
+      "gzip"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "unzip",
+    "kind": "function",
+    "signature": "unzip(zipfilename)\nunzip(zipfilename, outputfolder)\nunzip(___, Password=p)\nfilenames = unzip(___)",
+    "summary": "Extracts the files of a ZIP file.",
+    "doc": "The files go into `outputfolder`, which is created if needed, or the current folder, with the permissions and times they were stored with (a ZIP file's times are local, in steps of 2 seconds). A name without an extension is tried with `.zip`. An existing file is replaced, but a read-only one is kept, with a warning. A wrong password is an error. `filenames` lists the extracted files, not the folders.",
+    "examples": [
+      {
+        "code": "fid = fopen('n.txt', 'w'); fprintf(fid, '7 8 9'); fclose(fid);\nzip('n', 'n.txt');\nf = unzip('n', 'copy')\ndisp(fileread(f{1}))",
+        "expected": "\nf =\n\n  1×1 cell array\n\n    {'copy/n.txt'}\n\n7 8 9\n"
+      }
+    ],
+    "differs": [
+      "Web addresses are refused: Sagebrush doesn't download files.",
+      "Files encrypted with AES, and compression methods other than deflate and none, are refused.",
+      "File names in an encoding other than UTF-8, and split archives, are refused.",
+      "Links and special files in an archive, and entries that would be written outside the output folder, are refused, and nothing is extracted.",
+      "An archive that has the same file twice, or one that would be written over the archive itself, is refused, and nothing is extracted."
+    ],
+    "status": "partial",
+    "see_also": [
+      "zip",
+      "untar",
+      "gunzip"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "tar",
+    "kind": "function",
+    "signature": "tar(tarfilename, filenames)\ntar(tarfilename, filenames, rootfolder)\nentrynames = tar(___)",
+    "summary": "Puts files and folders into a tar file, compressed when its name ends in .tgz or .gz.",
+    "doc": "`.tar` is added to a name without an extension. `filenames`, `rootfolder` and `entrynames` are as in `zip`.",
+    "examples": [
+      {
+        "code": "fid = fopen('p.dat', 'w'); fprintf(fid, '5'); fclose(fid);\nfid = fopen('q.dat', 'w'); fprintf(fid, '6'); fclose(fid);\nnames = tar('pq.tgz', {'q.dat', 'p.dat'})",
+        "expected": "\nnames =\n\n  1×2 cell array\n\n    {'q.dat'}    {'p.dat'}\n\n"
+      }
+    ],
+    "differs": [
+      "A folder given by its full path, a name that leads out of the root folder (../x) and two files with the same name in the archive are refused: how they are stored isn't documented.",
+      "A * in the folder's part of a name, ** and a link to a folder inside a folder are refused.",
+      "The names come in a row, sorted within each folder or pattern. The page doesn't say whether hidden files match a pattern: here they do.",
+      "A file with a full path is stored under its name alone, as zip does; tar's page says only that full paths aren't stored."
+    ],
+    "status": "partial",
+    "see_also": [
+      "untar",
+      "zip",
+      "gzip"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "untar",
+    "kind": "function",
+    "signature": "untar(tarfilename)\nuntar(tarfilename, outputfolder)\nfilenames = untar(___)",
+    "summary": "Extracts the files of a tar file, also of a compressed one (.tgz or .gz).",
+    "doc": "The files go into `outputfolder`, which is created if needed, or the current folder, with the permissions and times they were stored with. A name without an extension is tried with `.tgz`, `.tar.gz` and `.tar`. An existing file is replaced, but a read-only one is kept, with a warning. `filenames` lists the extracted files, not the folders.",
+    "examples": [
+      {
+        "code": "fid = fopen('p.dat', 'w'); fprintf(fid, '5'); fclose(fid);\ntar('p.tar.gz', 'p.dat');\nf = untar('p', 'back')",
+        "expected": "\nf =\n\n  1×1 cell array\n\n    {'back/p.dat'}\n\n"
+      }
+    ],
+    "differs": [
+      "Web addresses are refused: Sagebrush doesn't download files.",
+      "A name without an extension that fits several files is refused: which one is taken isn't documented.",
+      "Links and special files in an archive, and entries that would be written outside the output folder, are refused, and nothing is extracted.",
+      "Sparse files, and file names in an encoding other than UTF-8, are refused.",
+      "An archive with a file that would be written over the archive itself is refused, and nothing is extracted. Of a file that is in the archive twice the later one stays."
+    ],
+    "status": "partial",
+    "see_also": [
+      "tar",
+      "unzip",
+      "gunzip"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "gzip",
+    "kind": "function",
+    "signature": "gzip(filenames)\ngzip(filenames, outputfolder)\nentrynames = gzip(___)",
+    "summary": "Compresses each file into a .gz file of its own.",
+    "doc": "`a.txt` becomes `a.txt.gz`, beside it or in `outputfolder`, which is created if needed; the file itself stays. `filenames` is as in `zip`: a folder's files, and those of its subfolders, are compressed one by one. `entrynames` lists the new files.",
+    "examples": [
+      {
+        "code": "fid = fopen('log.txt', 'w'); fprintf(fid, '0 0 0'); fclose(fid);\ng = gzip('log.txt', 'packed')",
+        "expected": "\ng =\n\n  1×1 cell array\n\n    {'packed/log.txt.gz'}\n\n"
+      }
+    ],
+    "differs": [
+      "With an output folder, a file in a folder of its own (sub/a.txt) or a whole folder is refused, as its place there isn't documented; a file with its full path goes directly into the output folder.",
+      "A * in the folder's part of a name, ** and a link to a folder inside a folder are refused.",
+      "The names come in a row, sorted within each folder or pattern. The page doesn't say whether hidden files match a pattern: here they do.",
+      "A new file that would take the place of one of the files given is an error before anything is written: gzip('log.txt*') where log.txt.gz is there too."
+    ],
+    "status": "partial",
+    "see_also": [
+      "gunzip",
+      "zip",
+      "tar"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "gunzip",
+    "kind": "function",
+    "signature": "gunzip(gzipfilenames)\ngunzip(gzipfilenames, outputfolder)\nfilenames = gunzip(___)",
+    "summary": "Extracts .gz files.",
+    "doc": "`a.txt.gz` becomes `a.txt`, beside it or in `outputfolder`, which is created if needed; the .gz file stays. `gzipfilenames` is a character vector, a string array or a cell array of character vectors, `*` in the last part of a name matches any text, and in a folder every .gz file is extracted. `filenames` lists the new files.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d); old = cd(d);\nfid = fopen('notes.txt', 'w'); fprintf(fid, '1 2'); fclose(fid);\ngzip('notes.txt'); delete('notes.txt')\ng = gunzip('notes*.gz')\ndisp(fileread('notes.txt'))\ncd(old); rmdir(d, 's')",
+        "expected": "\ng =\n\n  1×1 cell array\n\n    {'notes.txt'}\n\n1 2\n"
+      }
+    ],
+    "differs": [
+      "Web addresses are refused: Sagebrush doesn't download files.",
+      "A file whose name doesn't end in .gz is refused: the name of its contents isn't documented.",
+      "A read-only file is kept, with a warning, as unzip does; gunzip's page doesn't say.",
+      "With an output folder, a file in a folder of its own (sub/a.txt) or a whole folder is refused, as its place there isn't documented; a file with its full path goes directly into the output folder.",
+      "A new file that would take the place of one of the files given (a.gz.gz beside a.gz) is an error before anything is written."
+    ],
+    "status": "partial",
+    "see_also": [
+      "gzip",
+      "unzip",
+      "untar"
+    ],
+    "tags": [
+      "files"
+    ]
+  }
+]

@@ -1,0 +1,216 @@
+[
+  {
+    "name": "imread",
+    "kind": "function",
+    "signature": "A = imread(filename)\nA = imread(filename, fmt)\nA = imread(___, idx)\nA = imread(___, Name=Value)\n[A, map, transparency] = imread(___)",
+    "summary": "Reads an image file: PNG, BMP, GIF, PBM, PGM, PPM or TIFF.",
+    "doc": "The format is found from the file's contents. A is m-by-n (grayscale, or numbers into map) or m-by-n-by-3, of class logical for 1 bit, uint8 for up to 8 and uint16 for 16 bits per sample. map is a c-by-3 double matrix, empty for a file without one; transparency is the alpha channel of a PNG file. Options: Frames (GIF, a vector or \"all\"), Index, PixelRegion and AutoOrient (TIFF), BackgroundColor (PNG with an alpha channel).",
+    "examples": [
+      {
+        "code": "A = uint8([10 20; 30 40]); imwrite(A, 'a.png'); imread('a.png')",
+        "expected": "\nans =\n\n  2×2 uint8 matrix\n\n   10   20\n   30   40\n\n"
+      },
+      {
+        "code": "imwrite([1 2; 3 1], [0 0 0; 1 0 0; 0 0 1], 'x.png'); [X, map] = imread('x.png')",
+        "expected": "\nX =\n\n  2×2 uint8 matrix\n\n   0   1\n   2   0\n\n\nmap =\n\n     0     0     0\n     1     0     0\n     0     0     1\n\n"
+      }
+    ],
+    "differs": [
+      "JPEG, JPEG 2000, HEIF, HDF, ICO, CUR, PCX, RAS and XWD files, and addresses on the network, are refused.",
+      "Refused too: PNG files with a transparent color (tRNS) or with 2 or 4 bits of gray; compressed and 16-bit BMP files; GIF frames smaller than the screen; PGM and PPM files whose largest value isn't 255 or 65535, binary PPM files of 16 bits, and files of several PBM, PGM or PPM images; TIFF files with LZW, JPEG or CCITT compression, tiles, separate planes, a predictor, extra samples or floating point.",
+      "The TIFF option Info is refused.",
+      "Not confirmed: that partly transparent pixels are rounded to the nearest integer when they are put on the background."
+    ],
+    "status": "partial",
+    "see_also": [
+      "imwrite",
+      "imfinfo",
+      "imshow"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "imwrite",
+    "kind": "function",
+    "signature": "imwrite(A, filename)\nimwrite(A, map, filename)\nimwrite(___, fmt)\nimwrite(___, Name=Value)",
+    "summary": "Writes an image to a PNG, BMP, GIF, PBM, PGM, PPM or TIFF file.",
+    "doc": "A is m-by-n (grayscale, or numbers into map) or m-by-n-by-3. Double and single images are written as round(255*A), saturated; uint8, uint16 and logical ones as they are, with 8, 16 and 1 bits. Numbers into a map count from 1 in a double image and from 0 in a uint8 or logical one. GIF files take several frames (m-by-n-by-1-by-p, or WriteMode \"append\"), TIFF files several images (\"append\").",
+    "examples": [
+      {
+        "code": "imwrite([0 0.5 1], 'g.png'); imread('g.png')",
+        "expected": "\nans =\n\n  1×3 uint8 row vector\n\n     0   128   255\n\n"
+      },
+      {
+        "code": "try, imwrite(1, 'a.jpg'), catch e, disp(e.message), end",
+        "expected": "imwrite: the format 'jpg' is not supported in Sagebrush: only PNG, BMP, GIF, PBM, PGM, PPM and TIFF files are written.\n"
+      }
+    ],
+    "differs": [
+      "JPEG, JPEG 2000, HDF, PCX, RAS and XWD files are refused.",
+      "PNG options: BitDepth (1, 2, 4 and 8 for indexed images; 16 for double and single ones), Alpha, XResolution, YResolution, ResolutionUnit and the text options; Background, Chromaticities, Gamma, ImageModTime, SignificantBits, Transparency, \"adam7\" and keywords of one's own are refused. No time of writing is stored in the file.",
+      "GIF options: WriteMode, DelayTime, LoopCount, DisposalMethod, TransparentColor and Comment; BackgroundColor, Location and ScreenSize are refused, and so is a logical image without a map.",
+      "TIFF options: WriteMode, Compression (\"packbits\", \"none\" or \"deflate\"), Description, Resolution and RowsPerStrip. A logical image is written with PackBits, where MATLAB's default is CCITT: the pixels read back are the same, the bytes aren't.",
+      "PBM, PGM and PPM: the only MaxValue is the image class's own (255 or 65535).",
+      "Refused: indexed images of class uint16, an index beyond the map, and WriteMode \"append\" to a file that doesn't exist.",
+      "Not confirmed: that the map read back from a GIF file always has 256 rows, and from a BMP file as many as the map written."
+    ],
+    "status": "partial",
+    "see_also": [
+      "imread",
+      "imfinfo"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "imfinfo",
+    "kind": "function",
+    "signature": "info = imfinfo(filename)\ninfo = imfinfo(filename, fmt)",
+    "summary": "Facts about an image file: its format, size, bits per pixel and kind of colors.",
+    "doc": "A structure, with one element for each image of a GIF or TIFF file. DelayTime (GIF) is in hundredths of a second.",
+    "examples": [
+      {
+        "code": "imwrite(zeros(3, 5, 3), 'c.png'); info = imfinfo('c.png'); disp([info.Width info.Height info.BitDepth]), info.ColorType",
+        "expected": "     5     3    24\n\nans =\n\n    'truecolor'\n\n"
+      }
+    ],
+    "differs": [
+      "Only the fields that the function's page names are there, not each format's own ones, and FormatVersion only for PNG files (empty).",
+      "Files that imread refuses by their format or kind of pixels, and PNG files with an alpha channel, are refused.",
+      "Not confirmed: the date's form in FileModDate, and that several images give a column."
+    ],
+    "status": "partial",
+    "see_also": [
+      "imread",
+      "imwrite"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "im2double",
+    "kind": "function",
+    "signature": "I2 = im2double(I)\nI2 = im2double(X, \"indexed\")",
+    "summary": "An image as doubles: uint8, uint16 and int16 values rescaled to [0, 1].",
+    "doc": "Double, single and logical values stay as they are. With \"indexed\", uint8 and uint16 numbers into a colormap, which count from 0, are raised by 1.",
+    "examples": [
+      {
+        "code": "im2double(uint8([0 51 255]))",
+        "expected": "\nans =\n\n         0    0.2000    1.0000\n\n"
+      },
+      {
+        "code": "im2double(uint8([0 4]), \"indexed\")",
+        "expected": "\nans =\n\n     1     5\n\n"
+      }
+    ],
+    "differs": [
+      "gpuArray images are not supported.",
+      "Logical and single images are refused with \"indexed\"."
+    ],
+    "status": "full",
+    "see_also": [
+      "im2gray"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "im2gray",
+    "kind": "function",
+    "signature": "I = im2gray(RGB)",
+    "summary": "A truecolor image as a grayscale one; a grayscale image as it is.",
+    "doc": "Each pixel of an m-by-n-by-3 image of class double, single, uint8 or uint16 becomes 0.298936021293775 R + 0.587043074451121 G + 0.114020904255103 B, rounded for the integer classes.",
+    "examples": [
+      {
+        "code": "im2gray(cat(3, uint8([255 0]), uint8([0 255]), uint8([0 0])))",
+        "expected": "\nans =\n\n  1×2 uint8 row vector\n\n    76   150\n\n"
+      }
+    ],
+    "differs": [
+      "gpuArray images are not supported."
+    ],
+    "status": "full",
+    "see_also": [
+      "im2double",
+      "imshow"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "imtile",
+    "kind": "function",
+    "signature": "out = imtile(images)\nout = imtile(___, Name=Value)",
+    "summary": "Several images of one size side by side in one image.",
+    "doc": "images is a cell array of images (an empty cell is a blank tile), an m-by-n-by-k, m-by-n-by-1-by-k or m-by-n-by-3-by-k array, or file names. They fill the grid row by row. Options: GridSize ([rows cols], one of them NaN for as many as needed), BorderSize, BackgroundColor and Frames.",
+    "examples": [
+      {
+        "code": "imtile({[1 2; 3 4], [5 6; 7 8]}, 'GridSize', [1 2])",
+        "expected": "\nans =\n\n     1     2     5     6\n     3     4     7     8\n\n"
+      }
+    ],
+    "differs": [
+      "Images of different sizes, a ThumbnailSize other than theirs, ThumbnailInterpolation, a colormap and files with one, and image datastores are refused.",
+      "Without GridSize, only a square number of square tiles is arranged; other cases are refused, and so is a grid with too few places.",
+      "Not confirmed: that BorderSize is added on each side of each tile."
+    ],
+    "status": "partial",
+    "see_also": [
+      "imshow",
+      "imread"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "imresize",
+    "kind": "function",
+    "signature": "B = imresize(A, scale, 'nearest')\nB = imresize(A, [numrows numcols], 'nearest')",
+    "summary": "An image with more or fewer pixels, each the nearest one of the original.",
+    "doc": "Each new pixel takes the value of the old one that its centre falls in. One of numrows and numcols can be NaN, to keep the aspect ratio.",
+    "examples": [
+      {
+        "code": "imresize([1 2; 3 4], 2, 'nearest')",
+        "expected": "\nans =\n\n     1     1     2     2\n     1     1     2     2\n     3     3     4     4\n     3     3     4     4\n\n"
+      }
+    ],
+    "differs": [
+      "The other methods are refused, 'bicubic', MATLAB's default, among them: name 'nearest' ('box' is the same for an enlarged image).",
+      "Refused: sizes where a new centre falls just between two old pixels (half as many, for example), scales that give no whole number of pixels, kernels of one's own, and indexed images with their map."
+    ],
+    "status": "partial",
+    "see_also": [
+      "imtile"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "imformats",
+    "kind": "function",
+    "signature": "registry = imformats",
+    "summary": "The registry of image file formats.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "imread, imwrite and imfinfo know PNG, BMP, GIF, PBM, PGM, PPM and TIFF files; formats can't be added.",
+    "tags": [
+      "images"
+    ]
+  }
+]

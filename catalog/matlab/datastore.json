@@ -1,0 +1,586 @@
+[
+ {
+  "name": "arrayDatastore",
+  "kind": "function",
+  "signature": "ds = arrayDatastore(A)\nds = arrayDatastore(A, Name=Value)",
+  "summary": "A datastore of an array in memory, read a few rows at a time.",
+  "doc": "Each read gives ReadSize rows (1 unless given) of A, or slices along IterationDimension: in a column of cells, or as they are with OutputType=\"same\". The datastore is a handle: all variables that hold it share its position.",
+  "examples": [
+   {
+    "code": "ds = arrayDatastore([1 2; 3 4; 5 6])\nreadall(ds)",
+    "expected": "\nds = \n\n  ArrayDatastore with properties:\n\n              ReadSize: 1\n    IterationDimension: 1\n            OutputType: \"cell\"\n\n\nans =\n\n  3\u00d71 cell array\n\n    {[1 2]}\n    {[3 4]}\n    {[5 6]}\n\n"
+   }
+  ],
+  "differs": [
+   "Sparse matrices are refused.",
+   "The second output of read is not supported."
+  ],
+  "status": "partial",
+  "see_also": [
+   "read",
+   "readall",
+   "combine",
+   "transform"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "tabularTextDatastore",
+  "kind": "function",
+  "signature": "ds = tabularTextDatastore(location)\nds = tabularTextDatastore(location, Name=Value)",
+  "summary": "A datastore of delimited text files that have the same columns, read as tables.",
+  "doc": "location is a file, several, a folder, or a name with *. The format is found in the first file, or given with Delimiter, NumHeaderLines, ReadVariableNames, TreatAsMissing, MissingValue, TextType and others; SelectedVariableNames chooses the variables, and ReadSize the rows of each read (20000, or \"file\").",
+  "examples": [
+   {
+    "code": "writelines([\"n,w\"; \"1,0.5\"; \"2,NA\"], 'one.csv')\nwritelines([\"n,w\"; \"3,2.5\"], 'two.csv')\nds = tabularTextDatastore('*.csv', TreatAsMissing=\"NA\", MissingValue=0);\nT = readall(ds)",
+    "expected": "\nT =\n\n  3\u00d72 table\n\n    n     w \n    _    ___\n\n    1    0.5\n    2      0\n    3    2.5\n\n"
+   }
+  ],
+  "differs": [
+   "Only files on this machine are read: internet addresses are refused, and FileSet objects and AlternateFileSystemRoots are not supported yet.",
+   "A folder's files come in the order of their names, those of its subfolders after them; the documentation doesn't say the order.",
+   "What readtable refuses to guess is refused here too, for example a column with numbers and text without TreatAsMissing. The whole first file is looked at, and each file is read whole, so it must fit in memory.",
+   "Empty lines and comments may stand elsewhere in each file. A later file whose line of names differs from the first file's is refused; so is one that seems to lack the lines of text that were found before the first file's table (NumHeaderLines says how many to skip).",
+   "Timetables (RowTimes), setting TextscanFormats or SelectedFormats, hexadecimal and binary numbers, and comments after data are not supported yet.",
+   "The second output of read is not supported."
+  ],
+  "status": "partial",
+  "see_also": [
+   "datastore",
+   "read",
+   "readall",
+   "readtable"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "imageDatastore",
+  "kind": "function",
+  "signature": "imds = imageDatastore(location)\nimds = imageDatastore(location, Name=Value)",
+  "summary": "A datastore of image files, with a label for each.",
+  "doc": "location is a file, several, a folder, or a name with *; IncludeSubfolders and FileExtensions say which files of a folder are meant. The images are read by imread, or by the function given as ReadFcn, and Labels has a value for each file.",
+  "examples": [
+   {
+    "code": "writelines(\"abc\", 'p.png')\nwritelines(\"defgh\", 'q.png')\nimds = imageDatastore('*.png', ReadFcn=@(f) numel(fileread(f)), Labels=[\"cat\"; \"dog\"]);\nreadall(imds)\ns = subset(imds, 2);\ns.Labels",
+    "expected": "\nans =\n\n  2\u00d71 cell array\n\n    {[4]}\n    {[6]}\n\n\nans = \n\n    \"dog\"\n\n"
+   }
+  ],
+  "differs": [
+   "Without a ReadFcn, only images of the formats that Sagebrush's imread reads are read: its entry names them. The Files of a datastore with Labels can't be changed.",
+   "With LabelSource=\"foldernames\" the Labels can't be shown, as categorical arrays are not supported yet.",
+   "Only files on this machine are read: internet addresses are refused, and FileSet objects and AlternateFileSystemRoots are not supported yet.",
+   "A folder's files come in the order of their names, those of its subfolders after them; the documentation doesn't say the order.",
+   "The extensions of an image folder are those of the documentation's list of formats that imread reads."
+  ],
+  "status": "partial",
+  "see_also": [
+   "read",
+   "readall",
+   "readimage",
+   "subset",
+   "shuffle"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "fileDatastore",
+  "kind": "function",
+  "signature": "fds = fileDatastore(location, ReadFcn=@f)\nfds = fileDatastore(location, ReadFcn=@f, Name=Value)",
+  "summary": "A datastore of files that a function of your own reads.",
+  "doc": "Each read gives f(filename) for the next file. readall gives a column of cells, or with UniformRead=true all the results one below the other.",
+  "examples": [
+   {
+    "code": "writelines(\"one\", 'a.word')\nwritelines(\"three\", 'b.word')\nfds = fileDatastore('*.word', ReadFcn=@(f) numel(strtrim(fileread(f))), UniformRead=true);\nreadall(fds)",
+    "expected": "\nans =\n\n     3\n     5\n\n"
+   }
+  ],
+  "differs": [
+   "ReadMode \"partialfile\" and \"bytes\", and the display of a FileDatastore, are not supported yet.",
+   "Only files on this machine are read: internet addresses are refused, and FileSet objects and AlternateFileSystemRoots are not supported yet.",
+   "A folder's files come in the order of their names, those of its subfolders after them; the documentation doesn't say the order."
+  ],
+  "status": "partial",
+  "see_also": [
+   "datastore",
+   "read",
+   "readall",
+   "transform"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "spreadsheetDatastore",
+  "kind": "function",
+  "signature": "ssds = spreadsheetDatastore(location)",
+  "summary": "Not supported yet: Sagebrush doesn't read spreadsheet files.",
+  "doc": "The call stops with an error. Save the sheets as .csv files and use tabularTextDatastore.",
+  "examples": [
+   {
+    "code": "try, spreadsheetDatastore('a.xlsx'), catch e, disp(e.message), end",
+    "expected": "spreadsheetDatastore: spreadsheet files are not supported in Sagebrush yet: save them as .csv files and use tabularTextDatastore.\n"
+   }
+  ],
+  "differs": [
+   "Every call is refused."
+  ],
+  "status": "stub-error",
+  "see_also": [
+   "tabularTextDatastore"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "datastore",
+  "kind": "function",
+  "signature": "ds = datastore(location)\nds = datastore(location, Type=type, Name=Value)",
+  "summary": "The datastore that fits the files: text tables, images, or files read by your own function.",
+  "doc": "The files' extensions decide, or Type: \"tabulartext\", \"image\" or \"file\". The other arguments are those of tabularTextDatastore, imageDatastore or fileDatastore.",
+  "examples": [
+   {
+    "code": "writelines([\"u,v\"; \"1,2\"], 't.csv')\nds = datastore('t.csv');\nclass(ds)",
+    "expected": "\nans =\n\n    'matlab.io.datastore.TabularTextDatastore'\n\n"
+   }
+  ],
+  "differs": [
+   "Spreadsheets, Parquet files, MAT-files of mapreduce or tall arrays, and databases are refused.",
+   "A location with files of several kinds needs a Type."
+  ],
+  "status": "partial",
+  "see_also": [
+   "tabularTextDatastore",
+   "imageDatastore",
+   "fileDatastore"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "read",
+  "kind": "function",
+  "signature": "data = read(ds)\n[data, info] = read(ds)",
+  "summary": "The next part of a datastore's data.",
+  "doc": "Each call goes on where the last one ended; hasdata says whether there is more, and reset begins again. info has the file's name and size for datastores of images and of files with a function.",
+  "examples": [
+   {
+    "code": "ds = arrayDatastore((1:5)', ReadSize=2, OutputType=\"same\");\nread(ds);\nread(ds)",
+    "expected": "\nans =\n\n     3\n     4\n\n"
+   }
+  ],
+  "differs": [
+   "info is refused for datastores of arrays and of text files.",
+   "Only datastores that Sagebrush makes are read, and your own classes with a read method; not VideoReader and the like."
+  ],
+  "status": "partial",
+  "see_also": [
+   "hasdata",
+   "readall",
+   "reset",
+   "preview"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "readall",
+  "kind": "function",
+  "signature": "data = readall(ds)",
+  "summary": "All the data of a datastore, whatever was read before.",
+  "doc": "The position of the datastore stays where it was. Tables come one below the other, images and files in a column of cells.",
+  "examples": [
+   {
+    "code": "ds = combine(arrayDatastore([1; 2]), arrayDatastore([\"a\"; \"b\"]));\nreadall(ds)",
+    "expected": "\nans =\n\n  2\u00d72 cell array\n\n    {[1]}    {[\"a\"]}\n    {[2]}    {[\"b\"]}\n\n"
+   }
+  ],
+  "differs": [
+   "UseParallel=\"on\" is refused.",
+   "That the position stays is documented for datastore classes of one's own, not for each built-in one."
+  ],
+  "status": "partial",
+  "see_also": [
+   "read",
+   "hasdata"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "hasdata",
+  "kind": "function",
+  "signature": "tf = hasdata(ds)",
+  "summary": "Whether a datastore has more data to read.",
+  "doc": "True until read has given the last part.",
+  "examples": [
+   {
+    "code": "ds = arrayDatastore([4; 5; 6]);\ntotal = 0;\nwhile hasdata(ds)\n  c = read(ds);\n  total = total + c{1};\nend\ntotal",
+    "expected": "\ntotal =\n\n    15\n\n"
+   }
+  ],
+  "differs": [],
+  "status": "full",
+  "see_also": [
+   "read",
+   "reset"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "reset",
+  "kind": "function",
+  "signature": "reset(ds)",
+  "summary": "Begins a datastore again, as if nothing had been read.",
+  "doc": "The next read gives the first part of the data.",
+  "examples": [
+   {
+    "code": "ds = arrayDatastore([4; 5; 6]);\nread(ds);\nreset(ds)\nread(ds)",
+    "expected": "\nans =\n\n  1\u00d71 cell array\n\n    {[4]}\n\n"
+   }
+  ],
+  "differs": [
+   "Only datastores are reset, not random streams or GPU devices."
+  ],
+  "status": "partial",
+  "see_also": [
+   "read",
+   "hasdata"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "readimage",
+  "kind": "function",
+  "signature": "img = readimage(imds, i)\n[img, info] = readimage(imds, i)",
+  "summary": "Image i of an ImageDatastore.",
+  "doc": "The position of the datastore stays. info has the Filename, FileSize and Label.",
+  "examples": [
+   {
+    "code": "writelines(\"abc\", 'p.png')\nimds = imageDatastore('p.png', ReadFcn=@(f) numel(fileread(f)));\n[x, info] = readimage(imds, 1);\ndisp([x info.FileSize])",
+    "expected": "     4     4\n"
+   }
+  ],
+  "differs": [
+   "Without a ReadFcn, only images of the formats that Sagebrush's imread reads are read: its entry names them."
+  ],
+  "status": "partial",
+  "see_also": [
+   "imageDatastore",
+   "read"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "combine",
+  "kind": "function",
+  "signature": "ds = combine(ds1, ds2, ...)\nds = combine(ds1, ds2, ..., ReadOrder=\"sequential\")",
+  "summary": "Datastores read side by side, or one after the other.",
+  "doc": "A read gives the reads of all, joined in a row: tables, or cells, into which images are put. With ReadOrder=\"sequential\" the second datastore begins where the first ends. The datastores given stay as they are.",
+  "examples": [
+   {
+    "code": "ds = combine(arrayDatastore([7; 8]), arrayDatastore(9), ReadOrder=\"sequential\");\nreadall(ds)",
+    "expected": "\nans =\n\n  3\u00d71 cell array\n\n    {[7]}\n    {[8]}\n    {[9]}\n\n"
+   }
+  ],
+  "differs": [
+   "Reads that are neither tables nor cells, and don't come from images or files, are refused: whether they are joined or put into cells isn't documented.",
+   "A sequential datastore can't be divided or shuffled yet; its readall has the data of each file read by a function in a cell, as fileDatastore's.",
+   "Display and writeall are not supported."
+  ],
+  "status": "partial",
+  "see_also": [
+   "transform",
+   "read",
+   "readall"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "transform",
+  "kind": "function",
+  "signature": "dsnew = transform(ds, @fcn)\ndsnew = transform(ds1, ..., dsN, @fcn, IncludeInfo=tf)",
+  "summary": "A datastore of what a function makes of each read.",
+  "doc": "A read gives fcn(data1, ..., dataN), and readall those results one below the other. With IncludeInfo=true, [data, info] = fcn(data1, ..., info1, ...). The datastores given stay as they are.",
+  "examples": [
+   {
+    "code": "ds = transform(arrayDatastore([1; 2; 3]), @(c) c{1}^2);\nreadall(ds)",
+    "expected": "\nans =\n\n     1\n     4\n     9\n\n"
+   }
+  ],
+  "differs": [
+   "preview is refused where it isn't documented how much data the function gets.",
+   "Display and writeall are not supported."
+  ],
+  "status": "partial",
+  "see_also": [
+   "combine",
+   "read",
+   "readall"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "subset",
+  "kind": "function",
+  "signature": "subds = subset(ds, indices)",
+  "summary": "A datastore of some of the files or rows, in the order of the indices.",
+  "doc": "indices are different whole numbers, or a logical vector with one value for each file or row.",
+  "examples": [
+   {
+    "code": "ds = subset(arrayDatastore([10; 20; 30], OutputType=\"same\"), [3 1]);\nreadall(ds)",
+    "expected": "\nans =\n\n    30\n    10\n\n"
+   }
+  ],
+  "differs": [
+   "FileSet objects and sequential datastores are not supported yet."
+  ],
+  "status": "partial",
+  "see_also": [
+   "partition",
+   "shuffle",
+   "isSubsettable"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "shuffle",
+  "kind": "function",
+  "signature": "dsnew = shuffle(ds)",
+  "summary": "A datastore of the same data in a random order.",
+  "doc": "The order is drawn as randperm draws it, so rng makes it repeatable. Datastores that are combined keep their pairs.",
+  "examples": [
+   {
+    "code": "ds = shuffle(arrayDatastore([3; 1; 2], OutputType=\"same\"));\nsort(readall(ds))",
+    "expected": "\nans =\n\n     1\n     2\n     3\n\n"
+   }
+  ],
+  "differs": [
+   "The documentation doesn't say how the order is drawn, so with the same seed it can differ from MATLAB's.",
+   "Sequential datastores are not supported yet."
+  ],
+  "status": "partial",
+  "see_also": [
+   "subset",
+   "randperm",
+   "isShuffleable"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "partition",
+  "kind": "function",
+  "signature": "subds = partition(ds, n, index)\nsubds = partition(ds, \"Files\", index)\nsubds = partition(ds, \"Files\", filename)",
+  "summary": "One of n parts of a datastore, or one of its files.",
+  "doc": "The files or rows are shared out in order; when n doesn't divide their number, the first parts have one more.",
+  "examples": [
+   {
+    "code": "ds = arrayDatastore((1:5)', OutputType=\"same\");\nreadall(partition(ds, 2, 1))'\nreadall(partition(ds, 2, 2))'",
+    "expected": "\nans =\n\n     1     2     3\n\n\nans =\n\n     4     5\n\n"
+   }
+  ],
+  "differs": [
+   "A text file is not cut into parts: use at most as many parts as files.",
+   "Sequential datastores are not supported yet."
+  ],
+  "status": "partial",
+  "see_also": [
+   "numpartitions",
+   "subset",
+   "isPartitionable"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "numpartitions",
+  "kind": "function",
+  "signature": "n = numpartitions(ds)",
+  "summary": "The default number of parts for partition.",
+  "doc": "It is 1 for a datastore of one small file.",
+  "examples": [
+   {
+    "code": "writelines([\"u,v\"; \"1,2\"], 't.csv')\nnumpartitions(tabularTextDatastore('t.csv'))",
+    "expected": "\nans =\n\n     1\n\n"
+   }
+  ],
+  "differs": [
+   "Known only for one file of at most 1 MB: for other datastores the documentation doesn't say the number, and the call is refused.",
+   "Parallel pools are refused."
+  ],
+  "status": "partial",
+  "see_also": [
+   "partition"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "isPartitionable",
+  "kind": "function",
+  "signature": "tf = isPartitionable(ds)",
+  "summary": "Whether partition works on a datastore.",
+  "doc": "True for arrays, images and files read by a function; a combined or transformed datastore depends on those it is made of. Text tables can be partitioned, but not when they are combined.",
+  "examples": [
+   {
+    "code": "writelines([\"u,v\"; \"1,2\"], 't.csv')\nds = tabularTextDatastore('t.csv');\ndisp([isPartitionable(ds) isPartitionable(combine(ds, ds)) isPartitionable(arrayDatastore(1))])",
+    "expected": "   1   0   1\n"
+   }
+  ],
+  "differs": [
+   "For sequential datastores the answer is the documented one, though partition doesn't work on them yet."
+  ],
+  "status": "partial",
+  "see_also": [
+   "partition"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "isShuffleable",
+  "kind": "function",
+  "signature": "tf = isShuffleable(ds)",
+  "summary": "Whether shuffle works on a datastore.",
+  "doc": "True for arrays, images and files read by a function; a combined or transformed datastore depends on those it is made of. It is false for text tables.",
+  "examples": [
+   {
+    "code": "writelines([\"u,v\"; \"1,2\"], 't.csv')\nds = tabularTextDatastore('t.csv');\ndisp([isShuffleable(ds) isShuffleable(combine(ds, ds)) isShuffleable(arrayDatastore(1))])",
+    "expected": "   0   0   1\n"
+   }
+  ],
+  "differs": [
+   "For sequential datastores the answer is the documented one, though shuffle doesn't work on them yet."
+  ],
+  "status": "partial",
+  "see_also": [
+   "shuffle"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "isSubsettable",
+  "kind": "function",
+  "signature": "tf = isSubsettable(ds)",
+  "summary": "Whether subset works on a datastore.",
+  "doc": "True for arrays, images and files read by a function; a combined or transformed datastore depends on those it is made of. It is false for text tables.",
+  "examples": [
+   {
+    "code": "writelines([\"u,v\"; \"1,2\"], 't.csv')\nds = tabularTextDatastore('t.csv');\ndisp([isSubsettable(ds) isSubsettable(combine(ds, ds)) isSubsettable(arrayDatastore(1))])",
+    "expected": "   0   0   1\n"
+   }
+  ],
+  "differs": [
+   "For sequential datastores the answer is the documented one, though subset doesn't work on them yet."
+  ],
+  "status": "partial",
+  "see_also": [
+   "subset"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "writeall",
+  "kind": "function",
+  "signature": "writeall(ds, folder, FolderLayout=\"flatten\")\nwriteall(ds, folder, FolderLayout=\"flatten\", Name=Value)",
+  "summary": "Writes a text file for each file of a TabularTextDatastore.",
+  "doc": "OutputFormat is \"txt\", \"csv\", \"dat\" or \"asc\"; FilenamePrefix and FilenameSuffix are added to the files' names; WriteVariableNames and Delimiter are as in writetable.",
+  "examples": [
+   {
+    "code": "writelines([\"u,v\"; \"1,2\"], 't.csv')\nds = tabularTextDatastore('t.csv', SelectedVariableNames=\"v\");\nwriteall(ds, 'out', FolderLayout=\"flatten\", OutputFormat=\"csv\", FilenameSuffix=\"_v\")\ndisp(fileread('out/t_v.csv'))",
+    "expected": "v\n2\n\n"
+   }
+  ],
+  "differs": [
+   "Only text tables are written: images, files read by a function, and combined and transformed datastores are refused.",
+   "The default FolderLayout, \"duplicate\", is refused: give \"flatten\".",
+   "WriteFcn and spreadsheet and Parquet output are not supported yet."
+  ],
+  "status": "partial",
+  "see_also": [
+   "tabularTextDatastore",
+   "writetable"
+  ],
+  "tags": [
+   "files"
+  ]
+ },
+ {
+  "name": "mapreducer",
+  "kind": "function",
+  "signature": "mapreducer\nmapreducer(0)\nmr = mapreducer(...)",
+  "summary": "Chooses this session as the environment of mapreduce and tall arrays.",
+  "doc": "mapreducer(mr) makes an environment the current one again; with ObjectVisibility=\"off\" the current one stays.",
+  "examples": [
+   {
+    "code": "mapreducer(0)\nmr = gcmr;\nmr.ObjectVisibility",
+    "expected": "\nans =\n\n    'On'\n\n"
+   }
+  ],
+  "differs": [
+   "Sagebrush has no mapreduce and no tall arrays yet, and no parallel pools or clusters: any other environment is refused.",
+   "The object can't be displayed, and the full name of its class is not known."
+  ],
+  "status": "partial",
+  "see_also": [
+   "gcmr"
+  ],
+  "tags": [
+   "parallel"
+  ]
+ },
+ {
+  "name": "gcmr",
+  "kind": "function",
+  "signature": "mr = gcmr\nmr = gcmr(\"nocreate\")",
+  "summary": "The current environment of mapreduce, made if there is none.",
+  "doc": "With \"nocreate\" the result is [] when there is none. delete(gcmr) removes the current one.",
+  "examples": [
+   {
+    "code": "mapreducer(0)\nisempty(gcmr(\"nocreate\"))",
+    "expected": "\nans =\n\n  logical\n\n   0\n\n"
+   }
+  ],
+  "differs": [
+   "The object can't be displayed: end the statement with a semicolon."
+  ],
+  "status": "partial",
+  "see_also": [
+   "mapreducer"
+  ],
+  "tags": [
+   "parallel"
+  ]
+ }
+]

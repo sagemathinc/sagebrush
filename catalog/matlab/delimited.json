@@ -1,0 +1,179 @@
+[
+  {
+    "name": "dlmread",
+    "kind": "function",
+    "signature": "M = dlmread(filename)\nM = dlmread(filename, delimiter)\nM = dlmread(filename, delimiter, R1, C1)\nM = dlmread(filename, delimiter, [R1 C1 R2 C2])",
+    "summary": "Reads a delimited file of numbers into a matrix.",
+    "doc": "R1 and C1 are the rows and columns to skip, so that a file's header is left out; [R1 C1 R2 C2] is a range of offsets, also written as in a spreadsheet, 'B2..D5'. Without a delimiter, or with '', it is found in the file, and adjacent white space counts as one delimiter; a delimiter that is given separates fields each time it occurs. An empty field is 0, and so is the end of a short row. Complex numbers have the form 2-3i or 4j. readmatrix is the newer function.",
+    "examples": [
+      {
+        "code": "dlmwrite('d.txt', [4 0.5; -1 12], ';')\ndlmread('d.txt')",
+        "expected": "\nans =\n\n    4.0000    0.5000\n   -1.0000   12.0000\n\n"
+      },
+      {
+        "code": "dlmwrite('d.txt', [1 2 3; 4 5 6; 7 8 9])\ndlmread('d.txt', ',', 1, 1)",
+        "expected": "\nans =\n\n     5     6\n     8     9\n\n"
+      }
+    ],
+    "differs": [
+      "A file without data, blank lines between rows when a delimiter is given (or skipped by an offset), and a range that ends beyond the data are refused.",
+      "Without a delimiter, one is found only if the numbers are separated by white space or by one other character throughout.",
+      "Lines that end with a tab after the last column are refused when '\\t' is given as the delimiter."
+    ],
+    "status": "partial",
+    "see_also": [
+      "dlmwrite",
+      "csvread",
+      "readmatrix",
+      "textscan"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "csvread",
+    "kind": "function",
+    "signature": "M = csvread(filename)\nM = csvread(filename, R1, C1)\nM = csvread(filename, R1, C1, [R1 C1 R2 C2])",
+    "summary": "Reads a comma-separated file of numbers into a matrix.",
+    "doc": "dlmread with a comma as the delimiter: R1 and C1 are the rows and columns to skip, and an empty field is 0. readmatrix is the newer function.",
+    "examples": [
+      {
+        "code": "csvwrite('c.csv', [1 2; 3 4; 5 6])\ncsvread('c.csv', 1, 0)",
+        "expected": "\nans =\n\n     3     4\n     5     6\n\n"
+      }
+    ],
+    "differs": [
+      "A file without data, blank lines between rows when a delimiter is given (or skipped by an offset), and a range that ends beyond the data are refused.",
+      "A range must start at the R1 and C1 given before it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "csvwrite",
+      "dlmread",
+      "readmatrix"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "dlmwrite",
+    "kind": "function",
+    "signature": "dlmwrite(filename, M)\ndlmwrite(filename, M, delimiter)\ndlmwrite(filename, M, delimiter, row, col)\ndlmwrite(filename, M, '-append')\ndlmwrite(___, Name, Value)",
+    "summary": "Writes a matrix to a delimited text file.",
+    "doc": "M is a numeric or logical matrix, or a cell array with a number in each cell. The options are 'delimiter' (a comma by default), 'precision' (a number of significant digits, 5 by default, or a conversion such as '%.3f'), 'roffset' and 'coffset' (rows and columns of delimiters before the data), and 'newline' ('unix', the default here, or 'pc'). '-append' adds to the end of the file. writematrix is the newer function.",
+    "examples": [
+      {
+        "code": "dlmwrite('w.txt', [pi 2; 1e6 -7], 'delimiter', ';', 'precision', 4)\ntype w.txt",
+        "expected": "3.142;2\n1e+06;-7\n"
+      },
+      {
+        "code": "dlmwrite('w.txt', [5 6], ',', 1, 1)\ntype w.txt",
+        "expected": ",,\n,5,6\n"
+      }
+    ],
+    "differs": [
+      "Character arrays, arrays of more than two dimensions, and empty matrices with rows are refused.",
+      "Complex numbers are written as 1+2i, and those without an imaginary part in a complex matrix as 3+0i; with a conversion as the precision, or with an infinite or NaN part, they are refused.",
+      "The delimiter is one character.",
+      "Appending to a file whose last line has no end of line is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "dlmread",
+      "csvwrite",
+      "writematrix",
+      "fprintf"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "csvwrite",
+    "kind": "function",
+    "signature": "csvwrite(filename, M)\ncsvwrite(filename, M, row, col)",
+    "summary": "Writes a matrix to a comma-separated file.",
+    "doc": "Numbers have at most 5 significant digits (dlmwrite takes a precision), and row and col are the numbers of rows and columns to leave empty before the data. writematrix is the newer function.",
+    "examples": [
+      {
+        "code": "csvwrite('v.csv', [1.23456789 20; 3 4])\ntype v.csv",
+        "expected": "1.2346,20\n3,4\n"
+      }
+    ],
+    "differs": [
+      "Character arrays, arrays of more than two dimensions, and empty matrices with rows are refused.",
+      "Complex numbers with an infinite or NaN part are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "csvread",
+      "dlmwrite",
+      "writematrix"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "textread",
+    "kind": "function",
+    "signature": "[A, B, ...] = textread(filename, format)\n[A, B, ...] = textread(filename, format, N)\n[A, B, ...] = textread(___, Name, Value)",
+    "summary": "Reads the fields of a text file, with an output for each conversion of a format.",
+    "doc": "The conversions are %d, %u and %f (a column of doubles), %s, %q, %[...] and %[^...] (a cell array of text) and %c (a character array), with a field width, and * to skip the field; other text in the format is matched and left out. The format is used N times, or to the end of the file. With the format '' a file of numbers is read as a matrix. The options are 'delimiter', 'whitespace', 'emptyvalue' (0 by default), 'headerlines', 'commentstyle' ('matlab', 'shell', 'c' or 'c++'), 'endofline', 'exchars' and 'bufsize', which has no effect here. textscan is the newer function.",
+    "examples": [
+      {
+        "code": "dlmwrite('t.txt', [1 10; 2 20])\n[a, b] = textread('t.txt', '%f %f', 'delimiter', ',')",
+        "expected": "\na =\n\n     1\n     2\n\n\nb =\n\n    10\n    20\n\n"
+      }
+    ],
+    "differs": [
+      "A line with fewer fields than the format is refused, unless a delimiter shows its field to be empty; so are blank lines when a delimiter is given.",
+      "A field with a fraction read with %d, a negative number read with %u, complex numbers, and several outputs with the format '' are refused.",
+      "Text that doesn't match the format is an error, and so is a file without any field.",
+      "The format's last text may be missing at the very end of the file, as in strread."
+    ],
+    "status": "partial",
+    "see_also": [
+      "textscan",
+      "strread",
+      "readmatrix"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "strread",
+    "kind": "function",
+    "signature": "A = strread(str)\n[A, B, ...] = strread(str)\n[A, B, ...] = strread(str, format)\n[A, B, ...] = strread(str, format, N)\n[A, B, ...] = strread(___, Name, Value)",
+    "summary": "Reads the fields of a text, with an output for each conversion of a format.",
+    "doc": "Without a format, or with '', the numbers of the text are a row, or one number for each output. The conversions are textread's. The options are 'delimiter', 'whitespace', 'emptyvalue', 'commentstyle' ('matlab', 'shell', 'c' or 'c++'), 'expchars' and 'bufsize', which has no effect here. If the text ends with a newline, columns that lack a last value get the empty value; otherwise they are shorter. textscan is the newer function.",
+    "examples": [
+      {
+        "code": "[w, n] = strread('ab 3 cd 8', '%s %d')",
+        "expected": "\nw =\n\n  2×1 cell array\n\n    {'ab'}\n    {'cd'}\n\n\nn =\n\n     3\n     8\n\n"
+      },
+      {
+        "code": "strread('7;;9', '', 'delimiter', ';', 'emptyvalue', -1)",
+        "expected": "\nans =\n\n     7    -1     9\n\n"
+      }
+    ],
+    "differs": [
+      "An empty numeric field without 'emptyvalue', a number N of values with a format of several conversions, and text of several lines without a format are refused.",
+      "A field with a fraction read with %d, a negative number read with %u, and complex numbers are refused.",
+      "Text that doesn't match the format is an error, and so is text without any field.",
+      "The format's last text may be missing at the very end of the text, as in the documentation's example strread('Section 4, Page 7, Line 26', '%s %d,'): strread('12', '%dkg') is 12."
+    ],
+    "status": "partial",
+    "see_also": [
+      "textscan",
+      "sscanf",
+      "textread"
+    ],
+    "tags": [
+      "files"
+    ]
+  }
+]
