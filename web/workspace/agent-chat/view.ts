@@ -170,6 +170,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   let thinkN = 0;
   // (Stop beside the last line of what it has cost, while it runs)
   const stop = turn.outcome || turn.away || h.lost ? null : h.stop?.(turn) ?? null, spent = stop ? turn.parts.findLastIndex((p) => p.kind === "message" && isDollars(p.id)) : -1;
+  // (the last message, where it's the very error the turn ended with)
+  const plain = (s: string) => s.replace(/\s+/g, " ").trim(), lastSaid = h.next && turn.error && !turn.error.signIn ? turn.parts.at(-1) : undefined, saidAgain = lastSaid?.kind === "message" && plain(lastSaid.text) === plain(turn.error!.message) ? turn.parts.length - 1 : -1;
   // (each message, tool row and steer says its part's index (data-part): find in the chat (search.ts) finds a hit by it)
   for (let pi = 0; pi < turn.parts.length; pi++) {
     const p = turn.parts[pi];
@@ -186,6 +188,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     } else if (p.kind === "message" && pi === spent) {
       parts.push(`<div class="msg board-text spent" data-part="${pi}">${h.md(p.text)}<button type="button" class="retry" data-stop-turn>Stop</button></div>`);
     } else if (p.kind === "message") {
+      // (the program says its error as a message too: once is enough, in red below)
+      if (pi === saidAgain) continue;
       parts.push(`<div class="msg board-text" data-part="${pi}">${h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
     } else if (p.kind === "tool") {
       if (h.next && rows.has(p.call)) continue;

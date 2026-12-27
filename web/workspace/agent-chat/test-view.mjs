@@ -645,6 +645,9 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     we({ type: "turn_started" }); we({ type: "turn_error", code: "claude", message: "stub failure", until: "soon" }); we({ type: "turn_finished", outcome: "error" });
     const plain = turnNode(w, w.entries.find((e) => e.kind === "turn"), { ...hooks, next: true }).innerHTML;
     check(plain.includes('<div class="turn-error"><span class="sr-only">Error: </span>stub failure</div>'), "any other error: red says so, \"Error: \" only to a screen reader", plain);
+    const twice = (text) => { const th = newThread("e2", "x"); let q = 0; for (const ev of [{ type: "turn_started" }, { type: "message_revised", message: "m", revision: 1 }, { type: "text_delta", message: "m", revision: 1, text }, { type: "turn_error", code: "claude", message: "API Error: no <b>connection</b>" }, { type: "turn_finished", outcome: "error" }]) apply(th, { seq: ++q, turn_id: "t", ...ev }, 1); return turnNode(th, th.entries.find((e) => e.kind === "turn"), { ...hooks, next: true }).innerHTML; };
+    check((twice("API Error: no <b>connection</b>\n").match(/no .{0,12}connection/g) ?? []).length === 1 && /turn-error/.test(twice("API Error: no <b>connection</b>")), "an error its program also says as a message: said once, in red", twice("API Error: no <b>connection</b>"));
+    check(/data-part="0"/.test(twice("Half an answer.")), "...what it had said before that stays", twice("Half an answer."));
   }
   check(turnNode(th, t, hooks).innerHTML.includes("Error: Your OpenRouter key is out of credit") && errorLine("no_provider", "No provider") === "Error: No provider", "classic: both said as before, after \"Error: \"", turnNode(th, t, hooks).innerHTML);
   // (an open model's "seems stuck" question: its own buttons' words, and what it says once answered)
