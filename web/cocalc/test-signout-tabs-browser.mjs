@@ -277,14 +277,14 @@ try {
   }
   for (const saving of [false, true]) {
     // (B holds them, but for the first, which A saved; the history cleared on purpose in a third tab, open since. `saving`:
-    //  as B tries again to save them, and has read them but sent nothing yet)
+    //  as B tries again to save them, and has read them but sent nothing yet: held there until it has heard)
     const { a, b, v } = await two("DISK_FULL");
     const refused = OTHER.test((await finish(a)).status), c = await at(N);
-    if (saving) { await b.ev("T.lag = 2000; T.w = T.writes.length; void T.main.recorder.seal(); T.fail = null"); await sleep(300); }
+    if (saving) { await b.ev("T.held = new Promise((r) => (T.go = r)); T.w = T.writes.length; void T.main.recorder.seal(); T.fail = null"); await sleep(300); }
     await c.ev("T.clear()");
-    const heard = await until(b, "T.main.recorder.finalPatches.length === 0"), sent = await b.ev(saving ? "T.writes.length - T.w" : "0");
-    await b.ev("T.fail = null");
-    const free = await until(b, "T.locks().then((l) => !l.length)"), r = await a.ev("T.signOut()"), got = times(await a.ev("T.saved()"), N);
+    const heard = await until(b, "T.main.recorder.finalPatches.length === 0");
+    await b.ev("T.fail = null; T.held = null; T.go?.()");
+    const free = await until(b, "T.locks().then((l) => !l.length)"), sent = await b.ev(saving ? "T.writes.length - T.w" : "0"), r = await a.ev("T.signOut()"), got = times(await a.ev("T.saved()"), N);
     ok(refused && heard && sent === 0 && free && SIGNED.test(r.status) && !got.some((t) => v.slice(1).includes(t)), `a history cleared on purpose while B ${saving ? "is about to write its" : "holds a"} copy: not written after all (${JSON.stringify([v, got, heard, sent])})`);
   }
   {
