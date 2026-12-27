@@ -230,15 +230,27 @@ export function examplesFiles(rootDir) {
   return files;
 }
 
+// (the packs' files, lib/algos/<sha256>.*, web/algos-chunk.mts: a row for each area's module and each Python file, by the
+// name their index gives them)
+export function packNames(engine, names) {
+  const at = names.find((n) => /^lib\/algos\/index-[0-9a-f]{64}\.json$/.test(n));
+  if (at === undefined) return {};
+  const { areas, python } = JSON.parse(readFileSync(join(engine, at), "utf8")), out = { [at]: "engine/lib/algos/index" };
+  for (const [area, sha] of Object.entries(areas)) out[`lib/algos/${sha}.wasm`] = `engine/lib/algos/${area}.wasm`;
+  for (const [path, sha] of Object.entries(python)) out[`lib/algos/${sha}.json`] = `engine/lib/algos/${path}`;
+  return out;
+}
+
 export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
   const files = {};
   const dist = join(rootDir, "web", "dist");
   const latest = JSON.parse(readFileSync(join(dist, "engine", "latest.json"), "utf8"));
   const engine = join(dist, "engine", latest.id);
   const manifest = JSON.parse(readFileSync(join(engine, "manifest.json"), "utf8"));
+  const packs = packNames(engine, Object.keys(manifest.files));
   for (const [name, f] of Object.entries(manifest.files)) {
     const m = /^lib\/(.+)\.(src|pre)\.[0-9a-f]{16}\.json$/.exec(name);
-    const key = m ? `engine/lib/${m[1]}.${m[2]}` : name.startsWith("lib/tzdata/") ? "engine/lib/tzdata" : `engine/${name}`;
+    const key = m ? `engine/lib/${m[1]}.${m[2]}` : name.startsWith("lib/tzdata/") ? "engine/lib/tzdata" : packs[name] ?? `engine/${name}`;
     const file = join(engine, name);
     (files[key] ??= []).push(existsSync(file) ? file : f.size);
   }
@@ -248,6 +260,9 @@ export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
   if (existsSync(join(rootDir, "build", "cli", "sagebrush-latex.cjs"))) files["cli/sagebrush-latex.cjs"] = [join(rootDir, "build", "cli", "sagebrush-latex.cjs")];
   const side = join(rootDir, "build", "cli", "page-sidecar.bin");
   if (existsSync(side)) files["cli/page-sidecar.bin"] = [side];
+  // (the packs' modules, beside it too: scripts/algos-archive.mjs)
+  const packsFile = join(rootDir, "build", "cli", "sagebrush-algos.bin");
+  if (existsSync(packsFile)) files["cli/sagebrush-algos.bin"] = [packsFile];
   Object.assign(files, examplesFiles(rootDir));
   const latex = latexFiles(rootDir, latexRecipe);
   Object.assign(files, latex.files);
