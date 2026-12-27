@@ -335,6 +335,7 @@ def array_ndmax(a, dtype, copy, order, ndmin, ndmax, like):
         raise ValueError("ndmax must be in the range [0, NPY_MAXDIMS (64)] ")
     if ndmin > ndmax:
         raise ValueError("ndmin must be <= ndmax (%d)" % ndmax)
+    a = np._matrices_in(a, dtype, ndmax)
     if type(a) is ndarray and (dtype is None or a.dtype == dtype):
         # (an array of the dtype asked for: as it is)
         return _np.array(a, dtype, copy, ndmin, order)
@@ -342,8 +343,11 @@ def array_ndmax(a, dtype, copy, order, ndmin, ndmax, like):
         if dtype is not None and _dtype(dtype).kind == "O":
             return _np.array(a if copy is False else _np._object_array(a, ndmax), dtype, False if copy is False else None, ndmin, order)
         # (data too deep is refused before its items are read)
-        if ndmax < 64:
-            a = _np.read_within(a, ndmax) if dtype is None else _np.read_within_as(a, ndmax, dtype)
+        # (without a dtype, or for text, the items' own __array__ is asked for what it has)
+        if dtype is None or _dtype(dtype).kind == "U":
+            a = _np.read_within(a, ndmax)
+        elif ndmax < 64:
+            a = _np.read_within_as(a, ndmax, dtype)
         return _np.array(a, dtype, copy, ndmin, order)
     r = _np.array(a, dtype, copy, ndmin, order)
     if r.ndim > ndmax:

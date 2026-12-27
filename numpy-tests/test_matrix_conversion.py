@@ -77,16 +77,46 @@ class Named(np.matrix):
         self.name = getattr(obj, "name", "none")
 
 
+class Depth(np.matrix):
+    def __array_finalize__(self, obj):
+        super().__array_finalize__(obj)
+        self.depth = getattr(obj, "depth", 0) + 1
+
+
+class Mask(np.matrix):
+    def __array__(self, dtype=None, copy=None):
+        return np.array([[99]], dtype=dtype)
+
+
 x = Named([[1, 2]])
 x.name = "x"
-run("the class's own __array_finalize__ is called", "np.asanyarray(x, float).name", "np.asanyarray(x) is x", "np.array(x, subok=True).name")
+run("the class's own __array_finalize__ is called", "np.asanyarray(x, float).name", "np.asanyarray(x) is x", "np.array(x, subok=True).name",
+    "Depth([1]).depth", "Depth('1 2').depth", "Depth(np.array([[1]])).depth", "Depth(np.array([[1]]), float).depth", "Depth(np.array([[1]]), copy=False).depth", "Depth([[1.5]], int).depth",
+    "np.asanyarray(Depth([1]), float).depth", "np.array(Depth([1]), subok=True).depth", "np.asanyarray(Depth([1])).depth")
+run("tolist, A and A1 ask the class's own __array__", "Mask([1]).tolist()", "np.array(Mask([1]), subok=True).tolist()", "np.asanyarray(Mask([1]), float).tolist()", "Mask([1]).A", "Mask([1]).A1", "Mask([1]).getA()", "Mask([1])[0, 0]", "n.tolist()", "n.A1")
+
+
+class X:
+    def __array__(self, dtype=None, copy=None):
+        return np.array([1], dtype=dtype)
+
+
+run("strings of the items' own __array__", *["np.array([X()], %s)" % a for a in ("str, like=m", "'U1', like=m", "'U5', like=i", "str, ndmax=2", "'U1', ndmax=3", "like=m", "int, like=m", "bool, like=m")])
 
 run("the array of a matrix is a view of its memory, and has no data of its own",
     "np.asarray(m, like=m).flags.owndata", "np.asarray(n).flags.owndata", "np.asarray(n).base is None", "np.asarray(n) is np.asarray(n)", "np.shares_memory(np.asarray(n), n)",
     "np.array(n).flags.owndata", "np.array(n, copy=None).flags.owndata", "np.asarray(n, float).flags.owndata", "n.A.flags.owndata", "n.A is n.A", "n.flags.owndata",
-    "n.base", "np.matrix(np.array([[1]])).flags.owndata", "np.matrix(np.array([[1]]), copy=False).flags.owndata", "np.matrix('1 2').flags.owndata",
+    "np.matrix(np.array([[1]])).flags.owndata", "np.matrix(np.array([[1]]), copy=False).flags.owndata", "np.matrix('1 2').flags.owndata",
     "np.asmatrix([[1]]).flags.owndata", "np.asmatrix(i).flags.owndata", "(q.A.__setitem__((0, 0), 9), q.tolist())", "(np.asarray(q).__setitem__((0, 0), 9), q.tolist())",
     "(np.array(q).__setitem__((0, 0), 9), q.tolist())")
+
+run("a matrix made of an array", *["np.matrix(%s).%s" % (a, b) for a in ("i, float, copy=False", "i, float", "i", "i, copy=False", "m, float, copy=False", "np.arange(3)", "np.arange(3), float, copy=False", "[1]",
+    "np.array([[1, 2], [3, 4]], order='F')", "np.array([[1, 2], [3, 4]], order='F'), float") for b in ("flags.owndata", "strides")], "np.asmatrix(m, float).flags.owndata", "np.array(np.matrix(np.array([[1, 2], [3, 4]], order='F')), str, subok=True).strides")
+
+p = np.matrix(np.array([[1, 2], [3, 4]]))
+run("the base of a matrix's array is the matrix, and that array the base of its own views",
+    "np.asarray(p).base is p", "p.A.base is p", "np.frombuffer(p, int).base is p", "np.array(p, copy=None).base is p", "np.asarray(m).base is m", "np.frombuffer(m, int).base is m", "(lambda x: x.A.base is x)(p.T)", "(lambda x: x.A.base is x)(p[:1])",
+    "(lambda x: x[:].base is x)(p.A)", "(lambda x: x.T.base is x)(np.asarray(p))", "(lambda a: np.asarray(np.matrix(a, copy=False)).base is a)(np.array([[1]]))", "np.array(p).base", "np.asarray(p, float).base")
 
 run("lists of matrices, for strings and for objects with ndmax",
     "np.array([m, m], str, like=m)", "np.array([m, m], str)", "np.array([m], str)", "np.array([m, m], 'U1')", "np.asarray([m, m], str)", "np.array([m[0], m[0]], str)",
@@ -94,7 +124,8 @@ run("lists of matrices, for strings and for objects with ndmax",
     "np.array([m, np.matrix([1, 2])], object, ndmax=1, like=m).shape", "np.array([m, np.matrix([1, 2])], object, ndmax=1).shape", "type(np.array([m, np.matrix([1, 2])], object, ndmax=1)[0])",
     "np.array([m, np.matrix([1, 2])], object)", "np.array([m, np.matrix([1, 2])], object, ndmax=2)", "np.array([m, m], object, ndmax=1).shape", "np.array((m, m), object, ndmax=1)[1] is m",
     "np.array([m, m], object, ndmax=2).shape", "np.array([m, m], object, ndmax=3).shape", "np.array([m, m], object).shape", "np.array([[m, m]], object, ndmax=2)[0, 0] is m",
-    "np.array([m, [1, 2]], object, ndmax=1).shape", "np.array(m, object, ndmax=0)", "np.array([m, m], int, like=m)", "np.array([m, np.array([[2]])], like=m)", "np.array([m, np.array([2])], int, like=m)")
+    "np.array([m, q], object, ndmax=np.int64(1))[0] is m", "np.array([m, q], object, ndmax=np.uint8(1)).shape", "np.array([m, m], object, ndmax=np.array(2)).shape", "np.array([m, m], object, ndmax=True).shape", "np.array([m, m], object, ndmax=np.int64(64)).shape",
+    "np.array([m, m], object, ndmax=1.0)", "np.array([m, m], str, ndmax=np.int64(1))", "np.array([m, [1, 2]], object, ndmax=1).shape", "np.array(m, object, ndmax=0)", "np.array([m, m], int, like=m)", "np.array([m, np.array([[2]])], like=m)", "np.array([m, np.array([2])], int, like=m)")
 
 run("frombuffer reads a matrix's memory",
     "np.frombuffer(m, int, like=m)", "np.frombuffer(m, int)", "np.frombuffer(n, int)", "np.frombuffer(n, int, 2, 8)", "np.frombuffer(n.T, int)", "np.frombuffer(m.T, int)",
@@ -108,6 +139,10 @@ run("a matrix is no dtype",
     "np.zeros(1, dtype=m, like=m)", *["np.%s, dtype=m)" % f for f in ("zeros(1", "ones(1", "empty(1", "full(1, 1", "array([1]", "asarray([1]", "arange(3", "eye(2", "identity(2")],
     "np.dtype(m)", "np.dtype(S([1]))", "np.array([1]).astype(m)", "np.fromiter([1], m)", "np.frombuffer(b'12345678', m)", "np.promote_types(m, int)", "np.issubdtype(m, int)",
     "np.can_cast(m, int)", "np.can_cast(m, np.int8)", "np.result_type(m, 1.5)", "np.dtype(np.matrix)", "np.dtype(np.float64(1))", message=True)
+
+T = {"c": "np.matrix([1 + 2j])", "b": "np.matrix([True])", "i1": "np.matrix([3], np.int8)", "u8": "np.matrix([3], np.uint64)", "f4": "np.matrix([3], np.float32)", "s": "S([1])", "m": "m"}
+run("result_type and can_cast take a matrix's type", *[f % v for v in T.values() for f in ("np.result_type(%s)", "np.result_type(%s, 1.5)", "np.result_type(1j, %s)", "np.result_type(%s, np.int8)", "np.result_type(np.float32, %s)", "np.result_type(%s, np.matrix([1], np.int16))",
+    "np.result_type(%s, 'U3')", "np.result_type(%s, object)", "np.can_cast(%s, np.float32)", "np.can_cast(%s, complex, 'no')", "np.promote_types(%s, int)")])
 
 run("np.full of an array without elements reads no value",
     "np.full(0, None, int, like=m)", *["np.full(%s)" % a for a in ("0, None, int", "0, None, float", "(2, 0), None, int", "0, None, np.uint8", "0, None, complex", "0, None, bool",

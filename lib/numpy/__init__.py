@@ -1326,7 +1326,7 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, ndm
         return _load_matrix().kept(object, array(object._a, dtype, copy=copy, order=order, ndmin=ndmin, ndmax=ndmax, like=like))
     if type(ndmax) is not int or ndmax != 64 or like is not None:
         from numpy._creation import array_ndmax
-        return array_ndmax(_matrices_in(object, dtype, ndmax), dtype, copy, order, ndmin, ndmax, like)
+        return array_ndmax(object, dtype, copy, order, ndmin, ndmax, like)
     if _matrix_type:
         return _np.array(_matrices_in(object, dtype), dtype, copy, ndmin, order)
     return _np.array(object, dtype, copy, ndmin, order)
@@ -1369,7 +1369,7 @@ def _matrices_in(x, dt, ndmax=64):
     if _matrix_type and dt is not None and type(x) in (list, tuple) and _np._holds_matrix(x, True) and (kind := _dtype_of(dt).kind) in "OU":
         if kind == "U":
             return _unmatrix(x)
-        if type(ndmax) is int and ndmax < 64:
+        if ndmax < 64:
             return x
         u = _unmatrix(x)
         if _np.array(u, dt, True, 0, "K").ndim > _np.array(x, dt, True, 0, "K").ndim:
@@ -10877,7 +10877,9 @@ def frombuffer(buffer, dtype=float, count=-1, offset=0, *, like=None):
     """A one-dimensional view of the buffer, in the dtype's byte order."""
     if like is not None:
         _check_like(like)
-    return _np.frombuffer(buffer._a if isinstance(buffer, _matrix_type) else buffer, dtype, count, offset)
+    if isinstance(buffer, _matrix_type):
+        return _np._over(_np.frombuffer(buffer._a, dtype, count, offset), buffer)
+    return _np.frombuffer(buffer, dtype, count, offset)
 
 
 def _c_contiguous(a):

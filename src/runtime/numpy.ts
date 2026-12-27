@@ -14564,6 +14564,14 @@ newBuiltinModule("_numpy", (m) => {
     a.base = null;
     return a;
   });
+  // (a view over the memory of m, a matrix or, for a matrix's own array, an array: m is its base, and it the base of its
+  // own views. An array's base is an array where m is a matrix over one, as NumPy looks through bases of its class)
+  fn("_over", (a: NDArray, m: any) => {
+    const h = m instanceof NDArray ? null : (Obj.getattr(m, "_a") as NDArray), b = h !== null && h.base === null ? h.bufBase : null;
+    a.base = b instanceof NDArray ? b.base ?? b : null;
+    a.bufBase = a.base === null ? m : null;
+    return a;
+  });
   // unravel_index stores each coordinate tuple together, in the iterator order of
   // the indices. Empty views retain the running strides over an all-zero-stride owner.
   fn("_unravel_coords", (indices: NDArray, count: number) => {
@@ -14659,6 +14667,8 @@ newBuiltinModule("_numpy", (m) => {
     return sortAxis(x, normAxis(intNum(axis), x.ndim), true, O.truth(stable));
   });
   fn("result_type", (...xs: any[]) => {
+    // (a matrix is an array: its type counts)
+    xs = xs.map((x) => (x !== null && typeof x === "object" && !(x instanceof DType) && !Obj.isType(x) && isMatrix(x) ? Obj.getattr(x, "_a") : x));
     // (a Python scalar is weak, NEP 50: np.result_type(1, 'i1') is int8)
     const dts: DType[] = [];
     const weak: Weak[] = [];

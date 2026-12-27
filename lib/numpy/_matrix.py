@@ -57,30 +57,44 @@ class matrix:
                     return complex(s) if "j" in s.lower() else float(s)
             data = [[number(s) for s in row.replace(",", " ").split()]
                     for row in data.strip().strip("[]").split(";")]
-        data = _unmatrix(data)
-        a = array(data, dtype) if copy else asarray(data, dtype)
+        given, data = data, _unmatrix(data)
+        # (an array copied is laid out by rows, one converted, or a matrix's, as it was)
+        rows = isinstance(given, ndarray) and (dtype is None or given.dtype == dtype)
+        a = array(data, dtype, order="C" if rows else "K") if copy else asarray(data, dtype)
         if a.dtype.kind in "UO":
             raise NotImplementedError("numpy.matrix of strings or objects")
         if a.ndim > 2 and not isinstance(data, ndarray):
             raise ValueError("matrix must be 2-dimensional")
         r = _as_matrix(a)._a
-        # (a view of the array given, or of the one made of other data, as NumPy's; a copy of an array is the matrix's own)
-        self._a = r if r is not a or isinstance(data, ndarray) and copy else r.view()
+        # (a view of the array given, or of the one made of other data, as NumPy's; a copy or a conversion of an array is
+        # the matrix's own)
+        own = isinstance(data, ndarray) and a is not data
+        if own:
+            self._a = r if r is a else numpy._np._own(r, True)
+        else:
+            self._a = r if given is not data else numpy._np._over(r.view(), a)
+        if type(self) is not matrix:
+            # (as NumPy makes it: of nothing, or a view of the array, and its copy of that view)
+            if own and given is data:
+                given = matrix.__new__(type(self))
+                given._a = data
+                given.__array_finalize__(data)
+            self.__array_finalize__(given if isinstance(given, (ndarray, matrix)) else None)
 
     def __array_finalize__(self, obj):
         pass
 
     @property
     def A(self):
-        return self._a.view()  # (an array of its own, on the matrix's memory)
+        return self.__array__()
 
     @property
     def A1(self):
-        return self._a.ravel()
+        return self.__array__().ravel()
 
     def __array__(self, dtype=None, copy=None):
         r = array(self._a, dtype, copy=copy)
-        return r.view() if r is self._a else r
+        return numpy._np._over(r.view(), self) if r is self._a else r  # (an array of its own, on the matrix's memory)
 
     def __array_ufunc__(self, uf, method, *inputs, **kw):
         out = kw.get("out")
@@ -293,7 +307,7 @@ class matrix:
         return self.T
 
     def tolist(self):
-        return self._a.tolist()
+        return self.__array__().tolist()
 
     def item(self, *args):
         return self._a.item(*args)
@@ -366,7 +380,7 @@ def _matrix_members():
               "argsort", "byteswap", "compress", "fill", "partition", "put", "ravel", "repeat", "reshape", "sort",
               "squeeze", "swapaxes", "tobytes", "transpose"):
         setattr(matrix, n, method(n))
-    for n in ("shape", "dtype", "size", "ndim", "nbytes", "itemsize", "strides", "flags", "flat", "base"):
+    for n in ("shape", "dtype", "size", "ndim", "nbytes", "itemsize", "strides", "flags", "flat"):
         setattr(matrix, n, property(lambda self, n=n: getattr(self._a, n)))
     for n in ("real", "imag"):
         setattr(matrix, n, property(lambda self, n=n: _as_matrix(getattr(self._a, n))))
