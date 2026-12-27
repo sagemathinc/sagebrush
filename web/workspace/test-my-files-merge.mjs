@@ -291,20 +291,23 @@ function memClient() {
   for (const w of wrong.slice(0, 12)) console.log("  " + w);
 }
 // ---- a sync cut short right after it put a file together: what is done to that file, here or there, before the next one
-const cutShort = async (then, { note = true } = {}) => {
+//      (`full`: the store takes no more of the journal from the moment that file is written, until the sync ends; `anew`: the
+//      next one is a page opened again)
+const cutShort = async (then, { note = true, full = false, anew = false } = {}) => {
   const base = memClient(), vid = await VolumeSync.create(base, mockCore, "pass"), two = [];
-  let broken = false;
+  let broken = false, refuses = false, refused = 0;
   for (const name of ["a", "b"]) {
     const files = new Map(), m = new Map(), is = async (p) => (files.has(p) ? sha256(files.get(p)) : null);
     const own = {
       async list() { const out = new Map(); for (const [p, b] of files) out.set(p, await sha256(b)); return out; },
       sha: is, async read(p) { return files.get(p); },
-      async write(p, b, expect) { if (broken && p === "z.txt") throw new Error("the disk is full"); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); return true; },
+      async write(p, b, expect) { if (broken && p === "z.txt") throw new Error("the disk is full"); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); if (broken && full && p === "a.txt") refuses = true; return true; },
       async remove(p, expect) { if ((await is(p)) !== expect) return false; files.delete(p); return true; },
       async rename(from, to) { files.set(to, files.get(from)); files.delete(from); return "done"; },
     };
-    const sync = new VolumeSync(own, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, "pass"), device: name, merge: mergeBoth, store: { get: (k) => m.get(k) ?? null, set: (k, v) => { if (note || !k.endsWith(":joined")) m.set(k, v); } } });
-    two.push({ sync, put: (p, t) => void (t === null ? files.delete(p) : files.set(p, enc.encode(t))), all: () => [...files].map(([p, b]) => p + ": " + dec.decode(b).trimEnd().replaceAll("\n", " ")).sort().join("; ") });
+    const set = (k, v) => { if (refuses && k.endsWith(":pull")) { refused++; throw new Error("the store is full"); } if (note || !k.endsWith(":joined")) m.set(k, v); };
+    const open_ = async () => new VolumeSync(own, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, "pass"), device: name, merge: mergeBoth, store: { get: (k) => m.get(k) ?? null, set } });
+    two.push({ sync: await open_(), open_, put: (p, t) => void (t === null ? files.delete(p) : files.set(p, enc.encode(t))), all: () => [...files].map(([p, b]) => p + ": " + dec.decode(b).trimEnd().replaceAll("\n", " ")).sort().join("; ") });
   }
   const [a, b] = two;
   a.put("a.txt", "1\n2\n3\n4\n5\n"); a.put("z.txt", "z\n");
@@ -314,7 +317,9 @@ const cutShort = async (then, { note = true } = {}) => {
   b.put("a.txt", "1\n2\n3\n4\nB\n5\n");
   broken = true;
   const s = await b.sync.sync(), was = b.all();
-  broken = false;
+  broken = refuses = false;
+  if (full && !refused) return "not as this test needs it: the store refused nothing";
+  if (anew) b.sync = await b.open_();
   if (s.state !== "error" || was !== "a.txt: 1 A 2 3 4 B 5; z.txt: z") return "not as this test needs it: " + s.state + " " + was;
   await then(a, b);
   for (let i = 0; i < 2; i++) for (const x of [b, a]) await x.sync.sync();
@@ -336,6 +341,17 @@ const cutShort = async (then, { note = true } = {}) => {
   ok((await cutShort(undo, { note: false })) === "a.txt: 1 A 2 3 4 B 5; z.txt: zz", "(planted: what it was put together with isn't noted, and that line is back)");
   r = await cutShort(async (a) => { a.put("a.txt", "1\nA\n2\n3\n4\n5\n6\n"); await a.sync.sync(); });
   ok(r === "a.txt: 1 A 2 3 4 B 5 6; z.txt: zz", "…another line there: that too, once", r);
+  // (the journal's line that says what that file is by now refused: the note of it stays as it was written before, and what
+  //  the person makes of the file is never taken for what the sync left there)
+  for (const anew of [false, true]) {
+    const o = { full: true, anew }, what = `…its line refused by the store${anew ? ", in a page opened again" : ""}: `;
+    r = await cutShort(() => {}, o);
+    ok(r === "a.txt: 1 A 2 3 4 B 5; z.txt: zz", what + "goes on", r);
+    r = await cutShort((_a, b) => b.put("a.txt", "1\n2\n3\n4\n5\n"), o);
+    ok(r === "a (conflict, b).txt: 1 2 3 4 5; a.txt: 1 A 2 3 4 5; z.txt: zz", what + "both lines deleted here: both files are kept", r);
+    r = await cutShort((_a, b) => b.put("a.txt", null), o);
+    ok(r === "a.txt: 1 A 2 3 4 5; z.txt: zz", what + "the file deleted here: there again, as Cloud has it", r);
+  }
 }
 // ---- one cell of a notebook edited in both browsers: put together, this browser's own notebook beside it, and said. Also with
 //      one more edit here as it is written
