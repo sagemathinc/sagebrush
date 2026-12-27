@@ -150,6 +150,19 @@ await part("validation, PRs, repos, files", async () => {
     t = start;
     ws.stop();
   }
+  {
+    const path = join(work, "baseline.log");
+    writeFileSync(path, "old\n");
+    const { ws, dir } = harness("baseline");
+    ws.add("c", { kind: "file", path: "/baseline.log" });
+    cpSync(dir, join(home, "baseline-crash"), { recursive: true });
+    ws.stop();
+    appendFileSync(path, "after restart\n");
+    const again = harness("baseline-crash");
+    again.ws.tick(); await settle();
+    ok(again.delivered.length === 1 && /after restart/.test(again.delivered[0].text) && !/\bold\b/.test(again.delivered[0].text), "a crash immediately after arming keeps the file baseline");
+    again.ws.stop();
+  }
   // ---- reminders, files
   {
     const { ws, delivered } = harness("time");
