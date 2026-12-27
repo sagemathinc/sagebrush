@@ -62,7 +62,7 @@ function memFiles() {
   const f = {
     files, trash, before: {},
     /** folders here with nothing in them, and one whose path would be too long in Trash: neither goes whole */
-    empty: new Set(), long: null,
+    empty: new Set(), long: new Set(),
     async list() {
       const out = new Map();
       for (const [p, b] of files) out.set(p, await sha256(b));
@@ -104,7 +104,7 @@ function memFiles() {
       for (const p of all.keys()) edit("remove", p);
       for (const [p, sha] of all) if (!(await still(p, sha))) return false;
       const go = inIt();
-      if (go.length !== all.size || !go.every((p) => all.has(p)) || d === f.long || [...f.empty].some((e) => e.startsWith(d + "/"))) return false;
+      if (go.length !== all.size || !go.every((p) => all.has(p)) || f.long.has(d) || [...f.empty].some((e) => e.startsWith(d + "/"))) return false;
       f.whole.push(d);
       for (const p of go) { trash.push([p, files.get(p)]); files.delete(p); }
       return true;
@@ -2408,7 +2408,7 @@ try {
       ["at its name, one moved out of it here", "d", (b) => (b.put("e", b.text("d/x")), b.del("d/x")), "d=file e=x", "d=file e=x", "d"], ["at its name, one deleted here", "d", (b) => b.del("d/x"), "d=file", "d=file", "d"],
       ["at its name, one in it that can't be read here", "d", "unread", "d=file", "d=file", "d"],
       ["at its name, a folder in it emptied here", "d", (b) => (b.del("d/t/z"), b.empty.add("d/t")), "d=file", "d=file", "d/s"],
-      ["at its name, which is too long in Trash", "d", (b) => (b.long = "d"), "d=file", "d=file", "d/s,d/t"],
+      ["at its name, which is too long in Trash", "d", (b) => b.long.add("d"), "d=file", "d=file", "d/s,d/t"],
       ["at the name of the one around it, emptied here but for one", "o", (b) => (b.del("o/d/x"), b.del("o/d/t/z"), b.empty.add("o/d/t")), "o=file", "o=file", "o/d/s"],
       ["at its name, the page closed as it's gone", "d", "closed", "d=file", "d=file", "d"] ]) {
       const d = await pair(folder), o = at === "o" ? "o/d" : "d", { write } = d.b.sync;
