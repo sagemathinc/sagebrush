@@ -77,7 +77,7 @@ export const claudeModel = (m: unknown) => {
   const line = /fable|sonnet|haiku/.exec(String(m ?? ""))?.[0] ?? "opus";
   return CLAUDE_MODELS.find(([v]) => v.includes(line))![0];
 };
-const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"], EFFORTS = ["low", "medium", "high"];
 
 // (forget: a clear the frame hasn't taken yet (asked for with no frame connected): sent before the chat's next turn, and
 //  kept, across reloads, until the frame has taken that turn's prompt)
@@ -260,6 +260,17 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
 
   // ---- each chat's model and thinking level: the menus under the composer, for the chat shown
   const defaultCodex = () => codexModels.find((x) => x.isDefault) ?? null;
+  /** The model and thinking level a chat's settings come to: what its menus show, and what goes with its next message ("":
+   *  the default). One no longer offered counts as the default; Codex's are known from its list only, so until that is
+   *  here they are as chosen. Nothing is written: another tab, with the list, may show the same chat. */
+  function comesTo(c: Chat): { model: string; effort: string } {
+    const own = okArg(c.effort) ? c.effort ?? "" : "";
+    if (c.agent !== "codex") return { model: claudeModel(c.model), effort: CLAUDE_EFFORTS.includes(own) ? own : "" };
+    const as = okArg(c.model) ? c.model ?? "" : "";
+    if (!codexModels.length) return { model: as, effort: own };
+    const m = codexModels.find((x) => x.slug === as);
+    return { model: m ? as : "", effort: ((m ?? defaultCodex())?.efforts ?? EFFORTS).includes(own) ? own : "" };
+  }
   function drawOptions(id: string) {
     shownChat = id;
     if (shownAs?.id !== id) shownAs = null;
@@ -274,17 +285,16 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     const dm = defaultCodex();
     const models: [string, string][] = codex ? [["", dm ? `Default (${dm.name})` : "Default model"], ...codexModels.map((m) => [m.slug, m.name] as [string, string])] : CLAUDE_MODELS.map(([v, t]) => [v, `${t}`]);
     if (!codex && c.model !== claudeModel(c.model)) { c.model = claudeModel(c.model); putChat(id, c); }
-    const efforts = codex ? ((codexModels.find((m) => m.slug === c.model) ?? dm)?.efforts ?? ["low", "medium", "high"]) : CLAUDE_EFFORTS;
-    // (a model or thinking level no longer offered goes back to the default, and is saved so: what's shown is what's sent)
-    const was = `${c.model ?? ""}/${c.effort ?? ""}`;
-    if (!models.some(([v]) => v === (c.model ?? ""))) c.model = "";
-    if (c.effort && !efforts.includes(c.effort)) c.effort = "";
-    if (`${c.model ?? ""}/${c.effort ?? ""}` !== was) putChat(id, c);
     drawnFor = saysOf(c);
-    const de = codex ? ((codexModels.find((m) => (c.model ? m.slug === c.model : m.isDefault)))?.defaultEffort ?? null) : null;
+    const at = comesTo(c);
+    if (!models.some(([v]) => v === at.model)) models.push([at.model, at.model]);
+    const listed = codexModels.find((m) => m.slug === at.model) ?? dm;
+    const efforts = [...(codex ? listed?.efforts ?? EFFORTS : CLAUDE_EFFORTS)];
+    if (at.effort && !efforts.includes(at.effort)) efforts.push(at.effort);
+    const de = codex ? listed?.defaultEffort ?? null : null;
     const sel = (opts: [string, string][], value: string, label: string) => { const s = el("select"); s.setAttribute("aria-label", label); for (const [v, t] of opts) s.append(new Option(t, v, false, v === value)); return s; };
-    const m = sel(models, c.model ?? "", "Model"), e = sel([["", de ? `Default (${cap(de)})` : "Default thinking"], ...efforts.map((x) => [x, cap(x)] as [string, string])], c.effort ?? "", "Thinking level");
-    m.onchange = () => { const k = chatOf(id); k.model = m.value; putChat(id, k); drawOptions(id); };
+    const m = sel(models, at.model, "Model"), e = sel([["", de ? `Default (${cap(de)})` : "Default thinking"], ...efforts.map((x) => [x, cap(x)] as [string, string])], at.effort, "Thinking level");
+    m.onchange = () => { const k = chatOf(id); k.model = m.value; k.effort = comesTo(k).effort; putChat(id, k); drawOptions(id); };
     e.onchange = () => { const k = chatOf(id); k.effort = e.value; putChat(id, k); drawnFor = saysOf(k); };
     // (what runs, by its exact version: "Claude Code 2.1.354", "Codex 0.177.4")
     const ver = el("span", { className: "lp-ver", textContent: codex ? `Codex ${version.codex}` : `Claude Code ${version.claude}` });
@@ -343,9 +353,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       };
       // (Codex keeps a thread's model and thinking level for its next turns, so a default is sent by name too, as the menus
       //  name it: after another choice, nothing sent would go on with that one)
-      const codex = c.agent === "codex", listed = codex ? codexModels.find((m) => m.slug === c.model) ?? defaultCodex() : null;
-      const model = codex ? (okArg(listed?.slug) ? listed!.slug : "") : claudeModel(c.model);
-      const effort = okArg(c.effort) && c.effort ? c.effort : codex && okArg(listed?.defaultEffort) ? listed!.defaultEffort! : "";
+      const at = comesTo(c), listed = c.agent === "codex" ? codexModels.find((m) => m.slug === at.model) ?? (at.model ? null : defaultCodex()) : null;
+      const model = at.model || (okArg(listed?.slug) ? listed!.slug : "");
+      const effort = at.effort || (okArg(listed?.defaultEffort) ? listed!.defaultEffort! : "");
       const t = h.turn({ chat: id, agent: c.agent, model, effort, prompt, pictures, ...(more ? { more } : {}) }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
       const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
       telling.set(id, mine);
