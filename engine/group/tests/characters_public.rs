@@ -116,6 +116,69 @@ fn verify_tensor(rows: &[Vec<Vec<u64>>], sizes: &[u64], rng: &mut Rng) {
     assert_eq!(degree, (a[0][0] * b[0][0]) as i64);
 }
 
+// The spectra on every class, from those on the cyclic subgroups. Two
+// entries of `cyclic` that reach one class must give the same.
+fn spectra(classes: &Classes) -> Vec<Vec<Vec<u64>>> {
+    let k = classes.summary().len();
+    let table = classes.characters().unwrap();
+    table
+        .rows
+        .iter()
+        .map(|row| {
+            let mut out = vec![vec![]; k];
+            for ((_, map), counts) in table.cyclic.iter().zip(row) {
+                assert_eq!(map.len(), counts.len());
+                for (t, &j) in map.iter().enumerate() {
+                    let m = map.len() / t.gcd(&map.len());
+                    let mut v = vec![0; m];
+                    for (a, x) in counts.iter().enumerate() {
+                        v[a * t % map.len() * m / map.len()] += x;
+                    }
+                    assert!(out[j].is_empty() || out[j] == v);
+                    out[j] = v;
+                }
+            }
+            out
+        })
+        .collect()
+}
+
+// The work is counted in lookups of an element among the classes. The
+// element orders give the power maps, and a class matrix takes about as
+// many as its class has elements, not that times the number of classes.
+#[test]
+fn table_work() {
+    for (g, count, smallest) in [
+        (pl2(47, false).unwrap(), 26, 1081),
+        (mathieu(22).unwrap(), 12, 1155),
+        (mathieu(24).unwrap(), 26, 11385),
+        (pl2(31, true).unwrap(), 33, 465),
+        (dihedral(300).unwrap(), 153, 2),
+    ] {
+        let now = std::time::Instant::now();
+        let classes = Classes::new(&g, false).unwrap();
+        let sizes: Vec<_> = classes
+            .summary()
+            .iter()
+            .map(|(_, s)| s.to_u64().unwrap())
+            .collect();
+        assert_eq!(sizes.len(), count);
+        assert_eq!(sizes[1..].iter().filter(|&&s| s > 1).min(), Some(&smallest));
+        let found = now.elapsed();
+        let before = classes.lookups();
+        let rows = spectra(&classes);
+        let work = classes.lookups() - before;
+        eprintln!(
+            "degree {}: {count} classes in {found:?}, {work} lookups, {:?}",
+            g.n,
+            now.elapsed()
+        );
+        assert_eq!(rows.len(), count);
+        verify_tensor(&rows, &sizes, &mut Rng::new(7));
+        assert!(work <= 6 * smallest + 40 * count as u64, "{work} lookups");
+    }
+}
+
 #[test]
 fn random_groups() {
     let mut rng = Rng::new(3301);
@@ -194,16 +257,9 @@ fn random_groups() {
                 }
             }
         }
-        let rows = classes.characters().unwrap();
-        let small: Vec<Vec<Vec<u64>>> = rows
-            .into_iter()
-            .map(|row| {
-                row.into_iter()
-                    .map(|v| v.into_iter().map(|a| a.to_u64().unwrap()).collect())
-                    .collect()
-            })
-            .collect();
-        verify_tensor(&small, &sizes, &mut rng);
+        let rows = spectra(&classes);
+        assert_eq!(rows.len(), sizes.len());
+        verify_tensor(&rows, &sizes, &mut rng);
     }
     eprintln!("300 random groups, {enumerated} enumerated");
 }
@@ -223,7 +279,7 @@ fn cyclic_and_split() {
                 assert_eq!(c.locate(&x).unwrap(), i)
             }
         }
-        assert_eq!(c.characters().unwrap().len(), c.summary().len());
+        assert_eq!(c.characters().unwrap().rows.len(), c.summary().len());
     }
 }
 
