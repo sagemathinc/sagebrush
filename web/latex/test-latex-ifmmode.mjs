@@ -18,6 +18,24 @@ export const CASES = [
   ["", "\\RR{} and $\\RR$ and $f:\\RR\\to\\RR^{n}$ end", "R and R and f : R → Rn end"],
   ["", "\\m$\\m$\\m\\(\\m\\)\\m\\[\\m\\]\\m$$\\m$$\\m", "TM TM T M T M T"],
   ["", "\\begin{equation*}\\m\\end{equation*}\\m\\begin{align*}1\\m&=1\\m\\\\1\\m&=1\\end{align*}\\m", "M T 1M 1M = 1M = 1 T"],
+  // (at the very start of a cell or a row nothing has put the formula in yet: pdflatex's answers. A robust command, one with an
+  //  optional argument, \relax or any text before it ends that; multline's first line is no cell)
+  ["", "\\begin{align*}\\m& \\m\\\\\\m&=\\m\\\\[2pt]\\m\\m\\end{align*}\\m", "=TTTMTMT"],
+  ["", "\\begin{gather*}\\m\\\\\\m\\end{gather*}\\begin{multline*}\\m\\\\\\m\\end{multline*}\\begin{eqnarray*}\\m&\\m&\\m\\end{eqnarray*}", "=TTMTTTT"],
+  ["", "$\\begin{array}{cc}\\m&\\m\\\\\\hline\\m&\\relax\\m\\end{array}\\begin{matrix}\\m&{\\m}\\end{matrix}$", "=TTTMTM"],
+  ["", "\\DeclareRobustCommand{\\r}{\\ifmmode M\\else T\\fi}\\newcommand{\\o}[1][]{\\ifmmode M\\else T\\fi}$\\begin{array}{cc}\\r&\\o\\\\\\o[x]&\\r\\end{array}$", "=MMMM"],
+  ["", "\\[\\begin{aligned}\\m&\\m\\end{aligned}\\begin{cases}\\m&\\m\\end{cases}\\]$x_{\\substack{\\m\\\\ \\m}}$", "=TTTTTT"],
+  // (\ensuremath is robust, and \protect doesn't expand: each ends the start of a cell)
+  ["\\newcommand{\\e}{\\ensuremath{\\m}}", "\\begin{align*}\\e&\\e\\\\\\e&=\\e\\end{align*}\\begin{gather*}\\e\\\\\\e\\end{gather*}\\e", "=MMMMMMM"],
+  ["\\newcommand{\\e}{\\ensuremath{\\m}}", "$\\begin{array}{cc}\\e&\\m\\\\\\m&\\e\\end{array}\\begin{pmatrix}\\e&\\e\\end{pmatrix}\\begin{cases}\\e&\\e\\end{cases}$", "=MTTMMMMM"],
+  ["", "\\begin{align*}\\protect\\m&\\protect\\m\\\\\\m&\\protect\\m\\end{align*}", "=MTMM"],   // (read column by column)
+  // (a bracket is a cell's text where the environment has no option; \def, \newcommand end the start; \cr begins a row)
+  ["", "$\\begin{matrix}[x]\\m\\end{matrix}\\begin{array}[t]{c}\\m\\end{array}\\begin{aligned}[t]\\m\\end{aligned}$\\begin{align*}[x]\\m\\end{align*}", "=MTTM"],
+  ["", "$\\begin{array}{c}\\def\\a{x}\\m\\cr\\m\\cr\\newcommand{\\var}{x}\\m\\cr\\stepcounter{page}\\m\\end{array}$", "=MTMM"],
+  // (whatever TeX doesn't expand ends the start; what it expands doesn't)
+  ["\\usepackage{ifthen,etoolbox,xspace}", "$\\begin{array}{c}\\ifthenelse{\\equal{a}{b}}{}{}\\m\\cr\\ifstrequal{a}{b}{}{}\\m\\cr\\xspace\\m\\cr\\providecommand{\\m}{x}\\m\\cr\\whiledo{1>2}{}\\m\\end{array}$", "=MMMMM"],
+  ["\\usepackage{ifthen,etoolbox,xspace}", "$\\begin{array}{c}\\ifstrempty{a}{}{}\\m\\cr\\ifbool{mmode}{}{}\\m\\cr\\ifblank{a}{}{}\\m\\cr\\docsvlist{}\\m\\cr\\ifdef{\\m}{}{}\\m\\end{array}$", "=TTTTT"],
+  ["\\usepackage{ifthen}\\newcommand{\\Rn}[1]{\\ifthenelse{\\equal{#1}{}}{\\m}{\\m^{#1}}}", "\\begin{align*}\\Rn{n}&=\\Rn{}\\\\\\Rn{}&\\Rn{k}\\end{align*}", "=MMMM"],
   ["", "\\begin{gather*}1\\m\\\\1\\m\\end{gather*}\\m\\begin{multline*}1\\m\\\\1\\m\\end{multline*}\\m", "1M 1M T 1M 1M T"],
   ["", "\\begin{eqnarray*}1\\m&=&1\\m\\end{eqnarray*}\\m\\begin{displaymath}\\m\\end{displaymath}\\m\\begin{math}\\m\\end{math}\\m", "1M = 1M T M TM T"],
   ["", "\\begin{alignat*}{2}1\\m&=1\\m\\end{alignat*}\\m\\begin{flalign*}1\\m&=1\\m\\end{flalign*}\\m", "1M = 1M T 1M = 1M T"],

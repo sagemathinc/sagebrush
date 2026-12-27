@@ -3222,6 +3222,19 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const calc = (p, xs) => N("\\documentclass{article}" + p + "\\newcounter{n}\\newcounter{m}\\setcounter{m}{5}\\begin{document}" + xs.map((x) => "\\setcounter{n}{" + x + "}\\arabic{n}").join(",") + "\\end{document}");
     const c1 = calc("\\usepackage{calc}", ["3*4+1", "(1+2)*(3-5)", "\\value{m}*2-1", "-7/2", "7*\\real{1.5}", "10*\\ratio{3pt}{2pt}", " 2 + 3 * 4 ", "2-(3-(4-1))", "7*\\real{-0.5}", "-3*-2", "\\maxof{3}{4}+1", "10*\\real{0.7}", "100*\\real{1.1}", "10/\\real{0.3}", "10*\\ratio{1pt}{3pt}*3", "100*\\real{0.29}", "24/4/3", "\\minof{3}{2*4}", "-\\value{m}+1", "\\them+1", "10*\\ratio{2cm}{1cm}"]);
     check("num-calc-expressions", c1 === "13,-6,9,-3,10,15,14,2,-3,6,5,6,110,33,9,28,2,3,-4,6,20", c1);
+    // (pdflatex's roundings: a ratio to the nearest 65536th, a division by \real by its rounded inverse; lengths of one unit)
+    const c4 = calc("\\usepackage{calc}", ["1*\\ratio{1em}{1em}", "1*\\ratio{\\linewidth}{\\textwidth}", "3*\\ratio{2pt}{3pt}", "3/\\real{0.75}", "10*\\ratio{2\\textwidth}{\\textwidth}", "10*\\ratio{1in}{1cm}", "10/\\ratio{1pt}{3pt}", "7/\\real{2.5}", "-7/\\real{2}", "7/\\ratio{1pt}{9pt}", "14847/\\real{0.75}"]);
+    check("num-calc-ratios", c4 === "1,1,2,3,20,25,30,2,-3,63,19795", c4);
+    const cs = new Engine().update("\\documentclass{article}\\usepackage{calc}\\begin{document}\\setcounter{section}{3*\\ratio{1em}{1cm}}\\end{document}", { cold: true }).problems.map((p) => p.name);
+    check("num-calc-a-ratio-not-known-is-said", cs.includes("ratio"), cs);
+    // (each length in whole sp first, cut as TeX does; the second length may be 0 where the ratio divides)
+    const c5 = calc("\\usepackage{calc}", ["100*\\ratio{12.7\\textwidth}{0.45\\linewidth}", "100*\\ratio{3\\linewidth}{0.3\\linewidth}", "3*\\ratio{1.25ex}{0.45ex}", "10*\\ratio{0.1mm}{1mm}", "100*\\ratio{12.7\\textwidth}{0.2\\linewidth}", "5/\\ratio{.5in}{7mm}", "3/\\ratio{3em}{2.5em}", "100/\\ratio{0.3in}{2.5cm}", "100*\\ratio{1.25ex}{0.3ex}", "5*\\ratio{7\\textwidth}{.5\\textwidth}", "5*\\ratio{0.3\\linewidth}{0.1\\textwidth}", "10/\\ratio{12.7pt}{0.45mm}", "1/\\ratio{0.1mm}{1pc}", "100/\\ratio{0.45bp}{0.3pc}", "2*\\ratio{2.5ex}{0.2ex}", "1*\\ratio{.5em}{0.3em}", "5/\\ratio{3pt}{0pt}", "5*\\ratio{0pt}{3pt}", "2*\\ratio{\\linewidth}{\\textwidth}", "2*\\ratio{\\linewidth}{0.5\\textwidth}", "100*\\ratio{\\textwidth}{3\\textwidth}", "2*\\ratio{0.1pt}{0.2pt}", "3*\\ratio{0.2pt}{0.3pt}", "1*\\ratio{0.3em}{0.1em}"]);
+    check("num-calc-ratios-in-sp", c5 === "2822,999,8,1,6350,2,2,328,416,70,14,1,42,797,25,1,0,0,2,4,33,1,1,2", c5);
+    // (\linewidth isn't known to be \textwidth in two columns, in a \parbox, or where the text sets one of them: said)
+    for (const [o, b] of [["", "\\twocolumn X"], ["[twocolumn]", ""], ["", "\\setlength{\\linewidth}{.5\\textwidth}"], ["", "\\addtolength\\hsize{5cm}"], ["", "\\hsize=5cm"], ["", "\\parbox{3cm}"], ["", "\\hspace{.1\\linewidth}\\rule{\\textwidth}{1pt}"]]) {
+      const r = new Engine().update("\\documentclass" + o + "{article}\\usepackage{calc}\\begin{document}" + b + (/box/.test(b) ? "{" : " ") + "\\setcounter{section}{2*\\ratio{\\linewidth}{\\textwidth}}\\arabic{section}" + (/box/.test(b) ? "}" : "") + "\\end{document}", { cold: true }).problems.map((p) => p.name);
+      check("num-calc-widths: " + o + b, r.includes("ratio") === !/hspace/.test(b), r);
+    }
     const c2 = calc("", ["\\value{m}", "-\\value{m}", "3*4+1"]), c3 = calc("\\usepackage{calc}", ["(".repeat(5000) + "1", "7/0", "2)3", "(1"]);
     check("num-calc-only-when-loaded-and-bounded", c2 === "5,-5,*4+13" && /^0,7,2,1$/.test(c3), [c2, c3]);
     // (\value of a counter the renderer steps is followed: known in an expression and a test too; a page's isn't, and said)
