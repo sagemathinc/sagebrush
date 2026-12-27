@@ -183,6 +183,22 @@ try {
   await press("Cancel"); delete at["agentfile.look"]; letGo(null);
   ok("AF-gone", put === 1 && await nothingLeft() && !(await ev(`!!document.querySelector("${dlg}")`)) && titled("CoCalc support").length === 1, "closed while it's read: nothing is taken in, and nothing stays", [put, incoming()]);
 
+  // …and while a part of it is: what the host made of that part goes too, or four such would stand in the way of the next file
+  const large = join(home, "large.sbagent.zip");
+  { const { AgentFile } = await import("../../host/src/agentfile/write.ts"), g = new AgentFile(large), { files, ...m } = JSON.parse(z["manifest.json"]); for (const n of ["log.jsonl", "context/claude.jsonl", "files/map.png"]) g.add(n, z[n]); g.add("files/report.pdf", Buffer.alloc(240_000, 65)); g.finish(m); }
+  let part; at["agentfile.put"] = () => new Promise((r) => { part = r; });
+  await hostPage(); await give(large); for (let i = 0; i < 200 && !part; i++) await sleep(25);
+  await press("Cancel"); delete at["agentfile.put"]; part(null); for (let i = 0; i < 40 && !incoming().length; i++) await sleep(25);
+  ok("AF-gone-part", !!part && await nothingLeft(), "closed while its first part is sent: nothing of it stays on the host", incoming());
+
+  // ---- closed once it's being imported: it can't be taken back, so there's no Cancel, and what it says is what happens
+  let into; at["agentfile.import"] = () => new Promise((r) => { into = r; });
+  await hostPage(); await give(file); await until(`/Someone else made it/.test(${D})`); await press("Import"); for (let i = 0; i < 200 && !into; i++) await sleep(25);
+  const says = await ev(D), none = !(await press("Cancel")), shown = await ev(`document.querySelector("#threads .thread.on")?.dataset.thread`);
+  ok("AF-close-late", none && /lab box goes on with it if you close this/.test(says) && await press("Close"), "while it's imported: Close, not Cancel, and that the host goes on with it", says);
+  delete at["agentfile.import"]; into(null);
+  ok("AF-late-there", await seen(`/Imported/.test(document.body.innerText)`) && await nothingLeft() && titled("CoCalc support").length === 2 && (await sleep(500), await ev(`document.querySelector("#threads .thread.on")?.dataset.thread`)) === shown, "…it's there then, said, and the person stays where they are", titled("CoCalc support").length);
+
   // ---- on a phone, and in the dark
   if (process.env.SHOTS) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });

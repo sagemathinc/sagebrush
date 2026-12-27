@@ -101,7 +101,8 @@ function importInto(at?: string) {
     try {
       // (in order; larger parts where the line is quick, so that the host's other answers never wait long behind one)
       for (let at = 0, part = 128 << 10; at < f.size || !at;) {
-        if (stop.signal.aborted) return;
+        // (closed while a part was on its way: what came of it goes)
+        if (stop.signal.aborted) return drop();
         doing.textContent = `Sending it to ${h.record.name}: ${size(at)} of ${size(f.size)}`;
         const b = new Uint8Array(await f.slice(at, at + part).arrayBuffer()), t = performance.now();
         if (!b.length) throw new Error("the file is empty");
@@ -139,15 +140,15 @@ function importInto(at?: string) {
     const go = el("button", { type: "button", className: "primary", textContent: "Import" });
     choose.replaceWith(go); go.focus();
     go.onclick = async () => {
-      go.disabled = body.inert = true; note.textContent = ""; doing.textContent = "Importing…"; busy = true;
+      go.disabled = body.inert = true; note.textContent = ""; doing.textContent = `Importing… ${h.record.name} goes on with it if you close this.`; busy = true; shut.textContent = "Close";
       const show = A?.making(h.record.id);
       try {
         const r = await call(h, "agentfile.import", { id, mine: mine.box.checked, moved: moved.box.checked, asMine: asMine.box.checked, again: !!here }, MAKE_MS);
         id = ""; busy = false;
         toast(`Imported${text(r.handle, 40) ? `: @${text(r.handle, 40)}` : ""}. It does nothing until you write to it.${text(r.unnamed, 200) ? ` It has no name yet: ${text(r.unnamed, 200)}.` : ""}`, 6000);
-        if (d.isConnected) d.close();
-        show?.(String(r.conversation));
-      } catch (e) { busy = false; if (!d.isConnected) { toast(`Not imported: ${said(e)}.`, 8000); return drop(); } doing.textContent = ""; note.textContent = `Not imported: ${said(e)}${(e as { reason?: string }).reason ? ", so it may be there: look at its chats" : ""}.`; go.disabled = body.inert = false; }
+        // (closed meanwhile: the person is at something else, and finds it in the list)
+        if (d.isConnected) { d.close(); show?.(String(r.conversation)); }
+      } catch (e) { busy = false; shut.textContent = "Cancel"; if (!d.isConnected) { toast(`Not imported: ${said(e)}.`, 8000); return drop(); } doing.textContent = ""; note.textContent = `Not imported: ${said(e)}${(e as { reason?: string }).reason ? ", so it may be there: look at its chats" : ""}.`; go.disabled = body.inert = false; }
     };
   }
   d.showModal(); choose.focus();
