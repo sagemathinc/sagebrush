@@ -10,8 +10,8 @@ import { defaultDir } from "./upgrade.ts";
 const day = (t: number) => new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 const minute = (t: number) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 const nameOf = (b: PairedBrowser) => b.name || (b.kind === "browser" ? "a browser without a name" : `an app without a name (${b.kind || "unknown"})`);
-/** The list, the one used last first. */
-export const listText = (l: PairedBrowser[]) => [...l].sort((a, b) => b.lastUsed - a.lastUsed).map((b) => `  ${b.code}  ${nameOf(b)}, paired ${day(b.added)}, last used ${day(b.lastUsed)} at ${minute(b.lastUsed)}`).join("\n");
+/** The list, the one used last first, those with no way in any more at the end. */
+export const listText = (l: PairedBrowser[]) => [...l].sort((a, b) => Number(!!(a.out || a.idle)) - Number(!!(b.out || b.idle)) || b.lastUsed - a.lastUsed).map((b) => `  ${b.code}  ${nameOf(b)}, paired ${day(b.added)}, ${b.out ? `signed out ${day(b.out)}: it can't connect` : `last used ${day(b.lastUsed)} at ${minute(b.lastUsed)}${b.idle ? ", too long ago to connect" : ""}`}`).join("\n");
 /** The one meant by `said`: its whole code or how it begins (4 letters or more), in any case, with or without the dashes. */
 export function meant(l: PairedBrowser[], said: string): PairedBrowser {
   const bare = (s: string) => s.toUpperCase().replace(/-/g, ""), t = bare(said), hits = /^[A-Z2-7]{4,16}$/.test(t) ? l.filter((b) => bare(b.code).startsWith(t)) : [];
@@ -36,6 +36,6 @@ export async function browsersCli(argv: string[]) {
   for (const b of new Set(codes.map((c) => meant(l, c)))) {
     const r = await adminCall(dir, "remove", { code: b.code });
     if (!r?.ok) throw new Error(`${nameOf(b)} (${b.code}) wasn't removed: ${r ? r.error : "the host gave no answer"}`);
-    console.log(`Removed ${nameOf(b)} (${b.code}): it's disconnected, and has to be paired again to come back.`);
+    console.log(`Removed ${nameOf(b)} (${b.code}): ${b.out || b.idle ? "what it said of your other hosts no longer counts here" : "it's disconnected, and has to be paired again to come back"}.`);
   }
 }

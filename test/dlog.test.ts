@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // Discrete logarithms of integers modulo n (Mod(a, n).log(b) and discrete_log): which part of
-// prime order q goes to the engine's Pollard rho (sagebrush.nf.dlog) and which to a baby-step
-// giant-step table, and that the logarithm is the same either way.  The script records every
-// engine call's q and every table's order, and prints them after each case as
+// prime order q goes to the engine (sagebrush.nf.dlog: index calculus or Pollard's rho) and which
+// to a baby-step giant-step table, and that the logarithm is the same either way.  The script
+// records every engine call's q and every table's order, and prints them after each case as
 // (engine calls, tables).
 //   - the engine from q = 268435459, the first prime above 2^28, and a table at 268435399, the
 //     last below;
@@ -17,8 +17,9 @@ import { join } from "node:path";
 //   - no logarithm: the same errors, with no search; the base 0 and the target 0, which are not
 //     units, refused as in Sage; the target 0 in discrete_log, by the table, which raises for its
 //     inverse;
-//   - a logarithm of 2, 3 or 1000 where q = 2^100 + 955 is beyond rho's reach: the engine tries
-//     the first powers of the base before rho;
+//   - a 100-bit logarithm at q = 2^100 + 955 (p = 2 q + 1 of 102 bits), solved by the engine's
+//     index calculus, and a logarithm of 2, 3 or 1000 at q = 2^220 + 11347 (past 208 bits and
+//     rho's reach), found among the first powers of the base tried before rho;
 //   - a composite modulus and a prime modulus of 1026 bits keep the table; 1024 bits is the
 //     engine's;
 //   - discrete_log whatever algorithm is named, with bounds that narrow the digit (a table) and
@@ -97,7 +98,11 @@ print("nf.dlog, h and g modulo p:", _real(-14, 2, 23, 11), _real(32, 25, 23, 11)
 
 q = 2^100 + 955; p = 2 * q + 1
 g = Mod(4, p)
-print("small logarithms:", [discrete_log(g^k, g, q) for k in (2, 3, 1000)], (g^2).log(g), discrete_log(g^2, g, q, bounds=(0, 3)), routes())
+x = 987654321098765432109876543210
+print("index calculus:", (g^x).log(g) == x, discrete_log(g^x, g, q) == x, routes())
+q2 = 2^220 + 11347; p2 = 2 * q2 + 1
+g2 = Mod(4, p2)
+print("small logarithms:", [discrete_log(g2^k, g2, q2) for k in (2, 3, 1000)], (g2^2).log(g2), discrete_log(g2^2, g2, q2, bounds=(0, 3)), routes())
 print("zero target:", tried(lambda: discrete_log(zero, ga, qa)), tried(lambda: discrete_log(zero, ga)), tried(lambda: zero.log(ga)), routes())
 `;
 const EXPECTED = `threshold: 123456789 ([268435459], []) 123456789 ([], [268435399])
@@ -120,11 +125,12 @@ additive: 31337 ([], [2684354591])
 another group: 7 []
 nf.dlog: 5 ValueError: dlog: h is not a power of g modulo p ValueError: dlog: p must be an odd prime of at most 1024 bits
 nf.dlog, h and g modulo p: 5 5 ValueError: dlog: p must be an odd prime of at most 1024 bits ValueError: dlog: q must be a prime below p
-small logarithms: [2, 3, 1000] 2 2 ([1267650600228229401496703206331, 1267650600228229401496703206331, 1267650600228229401496703206331, 1267650600228229401496703206331], [4])
+index calculus: True True ([1267650600228229401496703206331, 1267650600228229401496703206331], [])
+small logarithms: [2, 3, 1000] 2 2 ([1684996666696914987166688442938726917102321526408785780068975651923, 1684996666696914987166688442938726917102321526408785780068975651923, 1684996666696914987166688442938726917102321526408785780068975651923, 1684996666696914987166688442938726917102321526408785780068975651923], [4])
 zero target: ZeroDivisionError: inverse of Mod(0, 2684354591) does not exist ZeroDivisionError: inverse of Mod(0, 2684354591) does not exist ValueError: logarithm of 0 is not defined since it is not a unit modulo 2684354591 ([], [268435459, 268435459])
 `;
 
-test("discrete logarithms modulo n: the engine's rho from q = 2^28 for a prime modulus of at most 1024 bits, a table otherwise", () => {
+test("discrete logarithms modulo n: the engine's index calculus and rho from q = 2^28 for a prime modulus of at most 1024 bits, a table otherwise", () => {
   const script = join(mkdtempSync(join(tmpdir(), "sb-dlog-")), "routes.sage");
   writeFileSync(script, SCRIPT);
   const r = spawnSync(process.execPath, [CLI, script], { encoding: "utf8", maxBuffer: 16 << 20 });
