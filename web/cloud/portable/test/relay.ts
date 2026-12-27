@@ -573,8 +573,12 @@ ok(warned.filter((w) => /X-Forwarded-For/.test(w) && !w.includes("203.0.113.9"))
   }
 
   // ---- relay off, with a host and pipes connected
+  // (with pipes of its own: those above may have ended as idle while pipeIdleMs was short)
+  const last = await client(keys.id, { cookie: annC }), p2 = await pipe(K, H.c, { cookie: annC });
+  last.ws.send(new Uint8Array([9])); await last.next();
   await s.relay!.off();
-  ok((await again.closed()) === 4403 && (await p.c.closed()) === 4403 && (await p.a.closed()) === 4403 && (await H.c.closed()) === 4403 && (await until(() => !link.up)), "relay off ends every open pipe and every registration");
+  const codes = [await last.closed(), await p2.c.closed(), await p2.a.closed(), await H.c.closed()];
+  ok(codes.every((x) => x === 4403) && (await until(() => !link.up)), "relay off ends every open pipe and every registration", codes);
   ok((await unrouted()) === "404,404" && !("relay" in (await me(annC)).body), "…its routes are 404, and the page isn't told of it any more", await unrouted());
   link.stop();
   stop(s);
