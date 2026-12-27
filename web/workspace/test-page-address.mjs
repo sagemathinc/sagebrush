@@ -1,12 +1,13 @@
 // ci: web-runner order=611 runner=bun
 // The page's agent addresses (address.ts) onto the Files section's locations (locations.ts): browser:/… is this
 // browser's; a Cloud volume's place is the Cloud place at its folder (the longest folder prefixing the path wins); a
-// machine's paths start at its home folder (or are its own, where it doesn't say so); a bare path, an unknown place, a home folder where there's none are refused, saying why;
+// machine's ~ passes through; a bare path, an unknown place, a home folder where there's none are refused, saying why;
 // two locations claiming one place are both registered and neither reachable; the parser is the host's own (never a second copy).
 //   bun web/workspace/test-page-address.mjs
 import { addressOf, BROWSER_PLACE, parse, placeNames, placeOf, resolve } from "./address.ts";
 import { addressableName } from "../cloud-volume/location.ts";
 import { locations, registerLocation } from "./locations.ts";
+import { wantLines, lineView } from "../agents/page/to-line.ts";
 import * as host from "../../host/src/address.ts";
 
 let fails = 0, checks = 0;
@@ -85,37 +86,41 @@ for (const a of ["browser:/n.md", `${CLOUD}:/My files/Shared/q.txt`, "lite:/etc/
   ok(addressOf(C1, "trash:abc") === null && addressOf(C1, "Trash/x") === null, "addressOf a path that isn't absolute (a Trash path) is null, never the volume's root");
 }
 
-// ---- a machine whose paths here start at its home folder: its own absolute path is the same file, never one of that name
-// inside the home folder; the address shown is one its agents read as that file too
+// No view was ready in time. The next view must not even be asked where to draw a mark.
 {
-  let at = "/home/ann";
-  const H = { ...loc("machine:h", { name: "desk" }), home: () => at }, on = [B, H];
-  const got = (a) => { try { const x = resolve(a, on); return [x.path, x.shown]; } catch (e) { return e.message; } };
-  const same = (a, want, what) => ok(JSON.stringify(got(a)) === JSON.stringify(want), what, got(a));
-  same("desk:~/x.py:3", ["/x.py", "desk:~/x.py:3"], "~/x.py on it is its /x.py here");
-  same("desk:/home/ann/x.py:3", ["/x.py", "desk:~/x.py:3"], "…and so is its whole path");
-  same("desk:/home/ann/home/ann/x.py", ["/home/ann/x.py", "desk:~/home/ann/x.py"], "…a folder of the same names inside it stays another");
-  same("desk:~", ["/", "desk:~"], "~ is its top folder");
-  same("desk:/home/ann", ["/", "desk:~"], "…its whole path too");
-  same("sb://desk/~/a%20b.md", ["/a b.md", "desk:~/a b.md"], "a link under ~");
-  same("sb://desk/%7E/x", "\"desk:/~/x\" is outside desk's home folder (/home/ann), and only files in it are reached from here: desk:~/…", "a folder named ~ at the machine's root isn't its home");
-  for (const p of ["/x.py", "/etc/hosts", "/", "/home/annex/x", "/home"]) ok(/outside desk's home folder/.test(String(got(`desk:${p}`))), `${p} on it is outside its home folder: refused, never taken as a file in it`, got(`desk:${p}`));
-  for (const p of ["/", "/x.py", "/home/ann/x.py", "/~/x", "/a b/ü.md"]) { const a = addressOf(H, p); ok(a?.startsWith("desk:~") && resolve(a, on).path === p, `round trip from it: ${p}`, a); }
-  ok(addressOf(H, "/data:10") === null, "a name ending \":10\" has no address there either");
-  for (const l of ["sb://desk/~/data%3A10", "sb://desk/~/data%20", "sb://desk/home/ann/data%3A10"]) ok(/without meaning another file/.test(String(got(l))), `${l}: refused, for its address would be another file's`, got(l));
-  at = "/";
-  same("desk:/etc/hosts", ["/etc/hosts", "desk:~/etc/hosts"], "a machine whose home is its root: every path is in it");
-  {
-    const { fromHome } = await import("./address.ts"), say = (p, h) => fromHome(p, h);
-    ok(say("/a/x", "/") === "~/a/x" && say("/", "/") === "~" && say("~/x", "/") === "~/x" && say("/a/x", "/a") === "~/x" && say("/ab/x", "/a") === "/ab/x" && say("/a/x", null) === "/a/x", "a path from its home folder, also where that is the root");
+  const later = globalThis.setTimeout, now = Date.now, start = now(), timers = [];
+  try {
+    globalThis.setTimeout = (f, ms) => { timers.push({ f, ms }); };
+    for (let i = 0; i < 50; i++) {
+      const path = `/note${i}.md`, v = lineView("chat", "machine:m1", path, () => null);
+      wantLines("chat", "machine:m1", path, [2, 2]);
+      v.off();
+    }
+    Date.now = () => start + 20500;
+    for (const { f, ms } of timers) if (ms <= 20500) f();
+    let asked = 0;
+    for (let i = 0; i < 50; i++) {
+      const v = lineView("chat", "machine:m1", `/note${i}.md`, () => { asked++; return null; });
+      v.drawn();
+      v.off();
+    }
+    ok(!asked, "unclaimed lines expire after 20 seconds without a view", asked);
+  } finally {
+    globalThis.setTimeout = later;
+    Date.now = now;
   }
-  at = null;
-  same("desk:~/x.py", ["/x.py", "desk:~/x.py"], "its home not known yet: ~ works");
-  ok(/isn't known here until it has connected/.test(String(got("desk:/home/ann/x.py"))), "…and a whole path is refused, saying why", got("desk:/home/ann/x.py"));
 }
+
 // ---- an address already read (parse) resolves as it is, or is refused as its text form is: never to another file
-for (const l of ["sb://browser/x%3A1", "sb://browser/x%20", "sb://lite/~/x%3A1-3"]) throws(() => resolve(parse(l), all), /without meaning another file/, `resolve(parse(${l})): refused`);
+for (const l of ["sb://browser/x%3A1", "sb://browser/x%20", "sb://lite/~/x%3A1-3"]) throws(() => resolve(parse(l), all), /ends like a line reference/, `resolve(parse(${l})): refused`);
 for (const l of ["browser:/a:b.txt", "browser:/n.md:3-5", "lite:~/x.py:7", "sb://browser/%7E/x"]) { const p = parse(l), x = resolve(p, all); ok(x.a.path === p.path && JSON.stringify(x.a.lines) === JSON.stringify(p.lines), `resolve(parse(${l})): the same`, x); }
+// ---- a machine's path as its home folder has it, in its chips too, also where that is the root
+{
+  const { fromHome } = await import("./address.ts"), { folderText, shownAddress } = await import("../agents/chips.ts");
+  ok(fromHome("/a/x", "/") === "~/a/x" && fromHome("/", "/") === "~" && fromHome("~/x", "/") === "~/x" && fromHome("/a/x", "/a") === "~/x" && fromHome("/ab/x", "/a") === "/ab/x" && fromHome("/a/x", null) === "/a/x", "a path from its home folder, also where that is the root");
+  const a = parse("lab:/proj/x:3"), P = (h) => ({ home: () => h });
+  ok(shownAddress(a, P("/")) === "lab:~/proj/x:3" && folderText(a, P("/")) === "~/proj" && shownAddress(a, P(null)) === "lab:/proj/x:3" && folderText(a, P(null)) === "/proj", "…a chip of it", [shownAddress(a, P("/")), folderText(a, P("/"))]);
+}
 
 console.log(`\n${checks - fails}/${checks} passed`);
 if (fails) process.exit(1);

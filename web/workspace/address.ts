@@ -7,9 +7,10 @@
 //                            the Cloud place by the host's parser too (no host is named it; browser:~ is refused)
 //   cloud:/My files/x.tex    a Cloud volume: the location whose place is the Cloud place at dir "/My files", path "/x.tex"
 //                            (the longest dir that prefixes the path wins)
-//   lite:~/x.py              a machine, by its place name: the location's paths start at its home folder, so this is
-//                            its "/x.py". lite:/home/me/x.py is the same file once the machine has said its home is
-//                            /home/me; a path outside it (lite:/etc/hosts) isn't reachable from the page, and is refused
+//   lite:~/x.py              a machine, by its place name: what Files shows of it is its home folder (FileLocation.homes),
+//                            so this is the location's /x.py; lite:/home/me/x.py is the same file, one path for it here
+//                            and one address (the first) once the machine has said where its home folder is
+//                            (resolveSoon asks); lite:/etc/hosts isn't in it, and is refused, said so
 //
 // A location says its place on itself (FileLocation.place). Two locations claiming the same place name and dir are both
 // registered (both drawn in Files), and neither is reachable by address until one is renamed: resolve says so, and an
@@ -19,8 +20,21 @@ import { locations, type FileLocation } from "./locations";
 
 export { AddressError, BROWSER_PLACE, CLOUD_PLACE, format, isHomePath, link, parse, placeOf, tryParse, type Address } from "../../host/src/address";
 
+/** Which of a home folder's paths (FileLocation.homes) `path` is, or is under; null: none of them. */
+export const homeOf = (path: string, homes: readonly string[]): string | null => homes.find((h) => h === "/" || under(path, h)) ?? null;
+
+/** A machine's path as its home folder has it: "~/…" under that folder, else as it is. Where home is "/", every path is. */
+export const fromHome = (path: string, home: string | null): string => (home === "/" && !isHomePath(path) ? "~" + (path === "/" ? "" : path) : homeRelative(path, home));
+
+/** A machine's file by its whole path, before the machine has said where its home folder is (`loc`: that machine). */
+export class HomeUnknown extends AddressError { constructor(message: string, readonly loc: FileLocation) { super(message); } }
+/** A machine's file outside its home folder, which is all that Files shows of it. */
+export class OutsideHome extends AddressError {}
+const unsaid = (given: string, loc: FileLocation) => new HomeUnknown(`"${given}": ${loc.label} ${loc.status() === "online" ? "hasn't said" : "isn't connected, and hasn't said"} where its home folder is, which is all that Files shows of it`, loc);
+const outside = (given: string, loc: FileLocation) => new OutsideHome(`${given} is outside the home folder of ${loc.label}, which is all that Files shows of it`);
+
 /** Where an address points among the registered locations: the location, the path in it, and the address as shown. */
-export type Resolved = { loc: FileLocation; path: string; a: Address; shown: string };
+export type Resolved = { loc: FileLocation; path: string; a: Address; shown: string; /** given by its whole path on a machine: that, and the home folder it was read by */ by?: { given: string; home: string } };
 
 /** The dir a location's place covers: "" for the whole place, null unless it's a clean absolute path as it is ("/a/b":
  *  never "/a/.", "//a" or "/b/../a", which normalising would move, or "/." which it would widen to the whole place);
@@ -62,25 +76,14 @@ export function placeNames(locs: FileLocation[] = locations()): string[] {
   return [...new Set(addressable(locs).ok.map((x) => x.loc.place!.name))];
 }
 
-/** The address as shown, which must read back as this one: a name ending ":10" (from a link's %3A10) would be read as line
- *  10 of another file, and one ending in a space without it. Refused, as addressOf leaves such a name unaddressed. */
-function shownOf(a: Address): string {
-  const shown = format(a), back = tryParse(shown);
-  if (!back || back.path !== a.path || JSON.stringify(back.lines) !== JSON.stringify(a.lines)) throw new AddressError(`"${link(a)}": its name ends like a line reference (":10") or in a space, so no address written out could name it without meaning another file: the person can rename it`);
-  return shown;
-}
-
-/** A machine's path as its home folder has it: "~/…" under that folder, else as it is. Where home is "/", every path is. */
-export const fromHome = (path: string, home: string | null): string => (home === "/" && !isHomePath(path) ? "~" + (path === "/" ? "" : path) : homeRelative(path, home));
-
 /** An address (either form, or an Address) resolved to its location and path. Throws AddressError, saying why and what
  *  there is instead, for a bare path, an unknown place, a home folder where the place has none, a path that isn't in
  *  any of the place's folders, or a folder two locations claim. */
 export function resolve(input: unknown, locs: FileLocation[] = locations()): Resolved {
   let a: Address;
   try {
-    // (an Address object is written out and read again: the same checks and normalising as text. As a link, which says
-    //  every name whole: "/x:1" written plainly is line 1 of /x)
+    // (an Address object is written out and read again: the same checks and normalising as text. As a link,
+    //  which says every name whole: "/x:1" written plainly is line 1 of /x)
     a = parse(input && typeof input === "object" && "place" in (input as object) ? link(input as Address) : input);
   } catch (e) {
     if (typeof input === "string" && /bare path/.test((e as Error).message)) {
@@ -105,10 +108,10 @@ export function resolve(input: unknown, locs: FileLocation[] = locations()): Res
   }
   if (isHomePath(a.path)) {
     if (a.place === BROWSER_PLACE) throw new AddressError(`"${a.place}:${a.path}": this browser has no home folder: write ${BROWSER_PLACE}:/…`);
-    // (the one location of that name: its paths start at that folder, or, where they're the place's own, ~ is its business)
     const x = named.find((y) => !y.dir);
     if (!x) throw new AddressError(`"${a.place}:${a.path}": ${a.place} has no home folder`);
-    return { loc: x.loc, path: x.loc.home ? a.path.slice(1) || "/" : a.path, a, shown: shownOf(a) };
+    // (a location whose top is that folder; one that doesn't say so has the path as it is)
+    return { loc: x.loc, path: x.loc.homes ? a.path.slice(1) || "/" : a.path, a, shown: readBack(a) };
   }
   // (the longest dir prefixing the path wins; its dir is stripped; a clashing folder that would cover it is said)
   let best: { loc: FileLocation; dir: string } | null = null;
@@ -119,17 +122,43 @@ export function resolve(input: unknown, locs: FileLocation[] = locations()): Res
     const dirs = named.map((x) => x.dir).filter(Boolean);
     throw new AddressError(`"${format(a)}" isn't in any of ${a.place}'s folders${dirs.length ? ` (${dirs.map((d) => `${a.place}:${d}`).join(", ")})` : ""}${hiddenWords}`);
   }
-  if (best.loc.home) {
-    // (the machine's own path: the location has it only under its home folder, named from there; never taken as it is,
-    //  which would be another file of that folder)
-    const h = best.loc.home();
-    if (h === null) throw new AddressError(`"${format(a)}": where ${a.place}'s home folder is isn't known here until it has connected: write ${a.place}:~/… for a file in it`);
-    const from = fromHome(a.path, h);
-    if (!isHomePath(from)) throw new AddressError(`"${format(a)}" is outside ${a.place}'s home folder (${h}), and only files in it are reached from here: ${a.place}:~/…`);
-    const b: Address = { ...a, path: from };
-    return { loc: best.loc, path: from.slice(1) || "/", a: b, shown: shownOf(b) };
+  let path = best.dir ? a.path.slice(best.dir.length) || "/" : a.path, by: Resolved["by"];
+  if (best.loc.homes) {
+    const homes = best.loc.homes(), home = homeOf(a.path, homes);
+    if (!homes.length) throw unsaid(format(a), best.loc);
+    if (home === null) throw outside(format(a), best.loc);
+    by = { given: format(a), home };
+    path = home === "/" ? a.path : a.path.slice(home.length) || "/";
+    a = { ...a, path: path === "/" ? "~" : "~" + path };
   }
-  return { loc: best.loc, path: best.dir ? a.path.slice(best.dir.length) || "/" : a.path, a, shown: shownOf(a) };
+  return { loc: best.loc, path, a, shown: readBack(a), ...(by ? { by } : {}) };
+}
+/** `a` as shown, which must read back as this one: a name ending ":10" (from a link's %3A10) would be read as line 10 of
+ *  another file. Refused, as addressOf leaves such a name unaddressed. */
+function readBack(a: Address): string {
+  const shown = format(a), back = tryParse(shown);
+  if (!back || back.path !== a.path || JSON.stringify(back.lines) !== JSON.stringify(a.lines)) throw new AddressError(`"${link(a)}": its name ends like a line reference (":10"), so no address written out could name it without meaning a line of another file: the person can rename it`);
+  return shown;
+}
+/** resolve, the machine asked where its home folder is if that's what it takes (HomeUnknown still: it can't say now). */
+export async function resolveSoon(input: unknown, locs: FileLocation[] = locations()): Promise<Resolved> {
+  try { return resolve(input, locs); } catch (e) {
+    if (!(e instanceof HomeUnknown)) throw e;
+    await e.loc.homesSoon?.();
+    return resolve(input, locs);
+  }
+}
+/** What `asked` of `r`'s file came to, unless `r` was given by its whole path and its machine, which may have been connected
+ *  again only to answer, has another home folder now: the file at that path of it is another one, so this one is refused. */
+export async function ofSameHome<T>(r: Resolved, asked: Promise<T>): Promise<T> {
+  try { return await asked; } finally {
+    const homes = r.by ? (await r.loc.homesSoon?.()) ?? [] : [];
+    if (r.by && !homes.includes(r.by.home)) throw homes.length ? outside(r.by.given, r.loc) : unsaid(r.by.given, r.loc);
+  }
+}
+/** Whether an address names a file of a place here, as far as is known now. */
+export function names(input: unknown, locs: FileLocation[] = locations()): boolean {
+  try { resolve(input, locs); return true; } catch (e) { return e instanceof HomeUnknown; }
 }
 
 /** A location's path as an address, as shown (the reverse of resolve). Null if the location has no usable place, the
@@ -140,7 +169,8 @@ export function addressOf(loc: FileLocation, path: string): string | null {
   const d = dirOf(loc);
   const p = normPath(path);
   if (d === null || p === null) return null;
-  const full = loc.home && !d ? "~" + (p === "/" ? "" : p) : d ? (p === "/" ? d : d + p) : p;
+  // (a location whose top is its place's home folder: "~/…", as that place's own agents read it)
+  const full = loc.homes ? (p === "/" ? "~" : "~" + p) : d ? (p === "/" ? d : d + p) : p;
   let s: string;
   try { s = format({ place: loc.place.name, path: full }); } catch { return null; }
   try { const back = parse(s); return back.place === loc.place.name && back.path === full && !back.lines ? s : null; } catch { return null; }

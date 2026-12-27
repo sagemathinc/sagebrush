@@ -13,14 +13,14 @@ export type ChipPlaces = {
   /** a machine's: live or offline; ambiguous: two locations claim it, so it can't be opened; null: always there (Cloud,
    *  this browser) */
   state(a: Address): "live" | "offline" | "ambiguous" | null;
-  /** a machine's home folder, to show its paths with ~ (null: not known here) */
-  home(place: string): string | null;
+  /** the path of a machine's home folder that `path` is under, to show it with ~ (null: under none known here) */
+  home(place: string, path: string): string | null;
   /** the place as a person reads it: "Cloud", "This browser", a machine's name */
   label(place: string): string;
 };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 // (a message's inline code is code, unless its whole text is an address; a tool row's line, in its summary, may hold one)
-const SKIP = "pre, :not(summary) > code, a, .sb-chip, textarea, script, style, .katex, .math, .copy-msg, button";
+const SKIP = "pre, :not(summary) > code, a, .sb-chip, .cut-address, textarea, script, style, .katex, .math, .copy-msg, button";
 /** Whether a text may hold an address at all (a quick test before the walk). */
 const MAYBE = /:\/|:~/;
 /** A place without a live/offline badge: Cloud and this browser. */
@@ -29,11 +29,11 @@ const unbadged = (place: string) => place === CLOUD || place === BROWSER_PLACE;
 /** A path's folder as shown: ~ for the home folder on a machine. */
 export function folderText(a: Address, p: ChipPlaces): string {
   const dir = a.path.replace(/\/[^/]*$/, "") || "/";
-  return unbadged(a.place) ? dir : fromHome(dir, p.home(a.place));
+  return unbadged(a.place) ? dir : fromHome(dir, p.home(a.place, a.path));
 }
 /** An address as shown and copied: as the tools write it (~/… under a machine's home, where it's known). */
 export function shownAddress(a: Address, p: ChipPlaces): string {
-  try { return format(unbadged(a.place) ? a : { ...a, path: fromHome(a.path, p.home(a.place)) }); } catch { return format(a); }
+  try { return format(unbadged(a.place) ? a : { ...a, path: fromHome(a.path, p.home(a.place, a.path)) }); } catch { return format(a); }
 }
 /** `written`: the address as the message has it, where that isn't its canonical text: what Find looks in. */
 export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElement {
@@ -54,14 +54,9 @@ export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElemen
 function paintChip(c: HTMLElement, p: ChipPlaces) {
   const a = parseKnown(c.dataset.addr ?? "", () => true);
   if (!a) return;
-  // (its machine's home folder is known since: shown from there, and found by Find as the message has it still)
-  const was = c.dataset.addr!, now = shownAddress(a, p);
-  if (now !== was) {
-    c.dataset.addr = now;
-    if ((c.dataset.written ??= was) === now) delete c.dataset.written;
-    const dir = c.querySelector(".chip-dir");
-    if (dir) dir.textContent = folderText(a, p);
-  }
+  // (made before its place had said where its home folder is: as it's written now)
+  const text = shownAddress(a, p), dir = c.querySelector(".chip-dir");
+  if (text !== c.dataset.addr) { c.dataset.written ??= c.dataset.addr!; c.dataset.addr = text; if (dir) dir.textContent = folderText(a, p); }
   const st = p.state(a), off = st === "offline" || st === "ambiguous";
   c.classList.toggle("offline", off);
   // (this browser's files are "My files" from when My files is on: a chip from before too)
@@ -91,6 +86,29 @@ export function chipify(root: ParentNode, p: ChipPlaces) {
     const frag = document.createDocumentFragment();
     let at = 0;
     for (const h of hits) { frag.append(s.slice(at, h.start), chipFor(h.addr, p, s.slice(h.start, h.end))); at = h.end; }
+    frag.append(s.slice(at));
+    t.replaceWith(frag);
+  }
+}
+/** In a line across the chat (what woke its agent): an address in quotation marks made a chip, which stands for them too.
+ *  One cut short ("…") isn't one. */
+export function chipQuoted(line: Element, p: ChipPlaces) {
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const texts: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (MAYBE.test(n.nodeValue ?? "")) texts.push(n as Text);
+  for (const t of texts) {
+    const s = t.nodeValue ?? "", frag = document.createDocumentFragment();
+    let at = 0;
+    for (const m of s.matchAll(/"(?:[^"\\]|\\.)*(?:"|$)/g)) {
+      let text = "";
+      try { text = JSON.parse(m[0]); } catch {}
+      const a = text.endsWith("…") ? null : parseKnown(text, p.known);
+      // A wake summary may end inside the quotation. Keep the whole fragment out of the plain-text scan too.
+      if (!a && !m[0].includes("…")) continue;
+      frag.append(s.slice(at, m.index), a ? chipFor(a, p, text) : el("span", "cut-address", m[0]));
+      at = m.index + m[0].length;
+    }
+    if (!at) continue;
     frag.append(s.slice(at));
     t.replaceWith(frag);
   }
