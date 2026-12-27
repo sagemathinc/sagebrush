@@ -111,6 +111,11 @@ async function cases(A, B) {
     const note = await A.ev(`localStorage.getItem("sb-files-moved-v1")`); await A.T.free(); await A.T.settled(); await sleep(80); await made("a", X, "a since"); await A.ev(`(localStorage.setItem("sb-files-moved-v1", ${J(note)}), true)`); await A.go(url); await sleep(50); await A.T.settled(); await sleep(80);
     const once = await A.T.look(Y);
     ok("HA-rename-again", !!note && has(once, "a at x") && has(once, "a since"), "a rename that the next page does once more loses nothing", once);
+    // (done, and the storage of another tab doesn't have it yet)
+    await fresh(); await made("b", X, "b at x"); await made("b", Y, "b at y"); await made("a", X, "a at x"); await B.go(url); await A.T.hold(); await A.T.rename(X, Y); const stale = await A.ev(`localStorage.getItem("sb-files-moved-v1")`); await A.T.free(); await A.T.settled(); await sleep(60); await A.T.rename(Y, "/z.ipynb"); await A.T.settled(); await sleep(60);
+    await B.ev(`(localStorage.setItem("sb-files-moved-v1", ${J(stale)}), true)`); await B.T.opened("k", "/w.ipynb"); await B.T.settled(); await sleep(60);
+    const bx1 = await looks("b", X), bz1 = await A.T.look("/z.ipynb");
+    ok("HA-rename-once", !!stale && has(bx1, "b at x") && has(bz1, "b at y"), "a rename that is done isn't done again by a tab that still has it as noted", { bx1, bz1 });
     // (open in another tab too, under the name it had and the one it gets)
     await fresh(); await made("a", X, "a at x"); await made("a", Y, "a at y"); await B.go(url); await B.T.opened("x", X); await B.T.type("x", "x once", "t"); await B.T.opened("y", Y); await B.T.type("y", "y once", "u"); await B.T.settled(); await A.T.rename(X, Y); await A.T.settled(); await sleep(100); await B.T.type("x", "x once, and later", "t"); await B.T.type("y", "y once, and later", "u"); await B.T.settled(); await sleep(80);
     const tx = await A.T.look(X), ty = await A.T.look(Y), told = await B.T.seen("y");
@@ -224,8 +229,8 @@ async function cases(A, B) {
     const l = await A.T.look(X);
     ok("HA-read-anew", has(l, "a1") && has(l, "a2"), "a version typed just as another tab has changed the history is kept", l);
     await fresh(); await A.T.opened("m", X); await A.T.type("m", "n1"); await A.T.settled(); await A.T.typeAsReadAnew("m", "n2", `of::place:machine:a:${X}`, "a", "a1"); await A.T.settled(); await sleep(80);
-    const g = await A.T.look(X);
-    ok("HA-read-anew-nobody", ["n1", "n2", "a1"].every((t) => has(g, t)), "…also with nobody in, and an account signed in at once", g);
+    const g = [await A.T.seen("m"), await A.T.look(X)];
+    ok("HA-read-anew-nobody", ["n1", "n2", "a1"].every((t) => g.every((l) => has(l, t))), "…also with nobody in, and an account signed in at once", g);
   }
   { // ---- signed out
     await fresh(); await A.T.account("a"); await A.T.opened("m", X); await A.T.type("m", "a1"); await A.T.settled(); await A.T.account(null); await A.T.type("m", "late"); await sleep(100); await A.T.close("m");
@@ -347,7 +352,7 @@ async function any(tabs, seed) {
   }
   for (const [t, m] of texts) { const of = m.of ?? next(m.n) ?? null; if (!m.late && !m.maybe && of !== null && !seen.get(of).has(t)) wrong.push(`${t}, of ${of}, made at ${[...m.paths][0]}, is lost`); }
   // (it may be under another one too: a version typed later in a tab that wasn't told has all that its notebook had)
-  for (const [v, l] of seen) for (const [t, at] of l) { const { right } = texts.get(t) ?? { right: new Set(["unknown"]) }; if (![...at].some((p) => right.has(p))) wrong.push(`${t}, seen by ${v}, is at ${[...at]}, not at ${[...right]}`); }
+  for (const [v, l] of seen) for (const [t, at] of l) { const m = texts.get(t); if (m && (m.of ?? next(m.n) ?? null) === v && ![...at].some((p) => m.right.has(p))) wrong.push(`${t}, seen by ${v}, is at ${[...at]}, not at ${[...m.right]}`); }
   ok(`HA-any-${seed}`, !wrong.length, `${texts.size} versions in any order (${[...texts.values()].filter((x) => !x.late && !x.maybe).length} to find): everyone's own, and all of it`, wrong.slice(0, 6));
   if (wrong.length && process.env.LOG) console.log(log.join("\n"), "\n" + (await tabs[0].T.rows()).map((r) => r.join(" ").replace("place:machine:a:", "")).join("\n"));
 }
