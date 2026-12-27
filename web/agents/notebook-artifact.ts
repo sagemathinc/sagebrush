@@ -6,6 +6,7 @@
 // writer lock: the pane writes while it holds it, else follows the tab that does, as another tab of the page would
 // (web/page/handover.ts), and an agent's edit asks for it; remote pictures wait for a click whatever the document says.
 import { writerHandover } from "../page/handover";
+import { keepCells } from "../page/cells-kept";
 import type { Workspace } from "../workspace/api";
 import { imageFolder, saveImage } from "../workspace/image-store";
 import { OTHERS_WHY } from "../workspace/signed-in";
@@ -271,6 +272,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   let stored: (() => Promise<any>) | null = null; // (the record the store has now, read beside the page's writes)
   // (under sync's journal: the journal's store, the focus takeover with the page's other tabs, the page's controls for
   // the store, and whether the takeover's reload is under way)
+  let typedCells: ReturnType<typeof keepCells> | null = null;
   let jstore: any = null, handover: ReturnType<typeof writerHandover> | null = null, takingOver = false;
   let controlsOf: (st: any) => { readOnly: boolean; bar: string | null } = () => ({ readOnly: false, bar: null });
   let docRef: string | null = null; // (the document this pane is bound to, once attached and editable: an agent's edit must name it)
@@ -324,6 +326,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       endRuns();
       watchRunning.disconnect();
       const comp = nb;
+      typedCells?.end(true); // (saved, kept as a copy, or let go of by the person)
       alive = false;
       bound = false;
       if (comp) {
@@ -937,6 +940,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       try {
         const { name, but } = await keepCopy!(snap);
         copied = snap;
+        typedCells?.end(true);
         if (alive) ui.bar({ kind: "readonly", text: `Saved as ${name}${but}.` });
         else ui.notice(`Saved as ${name}${but}.`);
       } catch (e) {
@@ -962,6 +966,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     };
     // (what changed while the mount read and loaded: checked now)
     await check();
+
+    // (what's typed here and not saved as the page goes, back when the notebook is opened again: page/cells-kept.ts)
+    typedCells = keepCells(comp, { ref, name: () => path, shown: owned, back: () => ui.notice(`${path}: what you typed here before, and wasn't saved, is back.`) });
 
     // Written by the agent: a text label on each cell it wrote, while the cell still has that source and hasn't run.
     // (not awaited by the mount: a slow read here never holds the notebook or its closing)

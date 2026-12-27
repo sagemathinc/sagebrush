@@ -8,6 +8,9 @@
 //    elsewhere is never written over. With no unsaved edits here the page follows it; with them, saving stops and the
 //    bar says so, offering Reload (theirs) or Save mine as a copy. Each save keeps the old bytes as a version (the
 //    workspace's write), so nothing is lost.
+//  - What is typed is also kept beside the file, in this browser, until the file has it (agents/page/kept-files.ts, as in
+//    the Agents page): the page gone before its save (a link, a reload, a closed tab), it is back when the file is opened
+//    again, here or beside a chat: saved if the file is still the version it was typed in, else both are kept, and asked.
 //  - The text is only ever set as text (tokens.ts drawTokens, textarea.value): no file's bytes reach innerHTML (the correctness review).
 //  - Opened up to CODE.openBytes; editable up to CODE.editBytes, if it can be written back exactly (latex/save.ts);
 //    highlighted live while editing up to CODE.liveBytes, in View up to CODE.viewBytes, plain above.
@@ -21,6 +24,9 @@ import { langOf, type Lang } from "./langs";
 import { EDIT_BYTES, editableOf } from "./edit";
 import { codeUrl } from "./url";
 import { keepView, viewToRestore } from "../workspace/view-state";
+import { fileUnkept, isKept, keepFile, mayBeLeft, onUnkept, settling, takeLeft } from "../agents/page/kept-files";
+import type { Kept } from "../agents/page/location-file";
+import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
 
 export const CODE = { openBytes: 4 * 2 ** 20, editBytes: EDIT_BYTES, viewBytes: 2 ** 20, liveBytes: 256 * 1024, saveMs: 600 };
 /** What the notebook page gives the code page: its workspace and the file's id; how to open what is chosen here; and
@@ -138,6 +144,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const o = openBytes(read.content);
   if (o.kind !== "text") { toggle.hidden = true; note(`This file can't be shown as text (${o.why}): download it from Files.`); return; }
   let text = o.text, saved = o.text, rev = entry.rev ?? 0, eol = o.eol;
+  let sha = await shaOf(read.content);
   let editable = editableOf(o.saveable, read.content.length, entry.remote);
   // (why it can't be written back exactly, as it is now: as it opened, then as each change made elsewhere left it)
   let unsaveable = o.saveable ? "" : o.why;
@@ -198,9 +205,26 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // write in flight) is written next, so the latest text always reaches the file (the hardening review, #773: it was dropped)
   let saveTimer: any = null, saving: Promise<void> | null = null, stopped = false;
   const live = () => (mode === "edit" ? ta.value : text);
+  // (what the file hasn't yet, kept: read as it's written down, within half a second or as the page goes. `old`: it isn't the
+  //  last text typed; `sent`: a write on its way, which may land once the page is gone. `dropped`: the person said to)
+  let sent: Kept["sent"] = null, old = false, dropped = false;
+  const fileKey = () => UNSAVED_PREFIX + JSON.stringify(["browser", path]);
+  let keptAt = fileKey();
+  const keep = () => {
+    // (renamed or moved: under its new name, and no more under the old one)
+    if (keptAt !== fileKey()) { keepFile(keptAt, null); keptAt = fileKey(); }
+    keepFile(keptAt, dropped || !dirty() ? null : () => (dropped || !dirty() ? null : { text: live(), base: sha, sent, ...(old ? { old: true as const } : {}) }));
+  };
+  const drop = () => { dropped = true; keep(); };
   const dirty = () => (mode === "edit" ? ta.value : text) !== saved;
+  // (why it can't be kept for after this page, said while it isn't saved)
+  const unkept = () => { if (dirty() && fileUnkept(keptAt)) say("Not saved yet: " + fileUnkept(keptAt)); };
+  onUnkept.add(unkept);
+  life.signal.addEventListener("abort", () => onUnkept.delete(unkept));
   ta.addEventListener("input", () => {
     clearTimeout(hlTimer); hlTimer = setTimeout(drawEditHl, ta.value.length > 64 * 1024 ? 120 : 0);
+    dropped = false;
+    keep();
     if (stopped) { say("Not saved: this file was changed elsewhere"); return; }
     say("Editing…");
     clearTimeout(saveTimer); saveTimer = setTimeout(() => void flush(), CODE.saveMs);
@@ -218,11 +242,15 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       if (!at.ok) { stop("This file isn't here any more: your text is still here. Save it as a copy?"); return false; }
       // (a test's seam: the page test holds a write here to edit during it; nothing sets it otherwise)
       await (globalThis as any).__sbCodeBeforeWrite?.();
+      const next = await shaOf(bytes);
+      sent = { text: t, on: sha };
       const w = await ws.write(at.path, bytes, { fid: host.fid, base: rev });
-      saved = t; rev = w.rev; entry = w.entry;
+      saved = t; rev = w.rev; entry = w.entry; sha = next; sent = null; old = false;
       if (at.path !== path) { path = at.path; showName(); }
+      keep();
       return true;
     } catch (err) {
+      sent = null;
       if ((err as any)?.code === "conflict") stop("This file was changed elsewhere, so your edits here weren't saved over it.");
       else say("Not saved: " + String((err as Error)?.message ?? err).slice(0, 200));
       return false;
@@ -246,7 +274,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  prompt isn't. A navigation the host made that doesn't happen (cancelled) lets a way out be tried again after a
   //  while, said, typing still off (the page may yet go); a page come back from the back/forward cache is freed)
   let leaving = false, exiting = false;
-  const stay = () => { exiting = false; leaving = false; ta.readOnly = false; };
+  const stay = () => { exiting = false; leaving = false; ta.readOnly = false; if (dropped) { dropped = false; keep(); } };
   addEventListener("pageshow", (ev) => { if (ev.persisted) stay(); }, { signal: life.signal });
   const exit = async (run: () => Promise<boolean>) => {
     if (exiting) return;
@@ -258,7 +286,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       addEventListener("pagehide", () => clearTimeout(t), { once: true, signal: life.signal });
     }
   };
-  mayLeave = async () => { await flush(); return !dirty() || confirm("Close this file? Your unsaved edits here are dropped."); };
+  mayLeave = async () => { await flush(); if (dirty()) { if (!confirm("Close this file? Your unsaved edits here are dropped.")) return false; drop(); } return true; };
   // (whether it navigated: false if the host refused (it said why) or failed (said here))
   const go = async (to: string) => {
     leaving = true;
@@ -268,7 +296,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (decided to leave, with a step still to take first (a notebook made, this file moved to Trash), then gone)
   // (the copy just saved holds the edits: opened straight away, never asking whether to drop them)
   // (whether it navigated: a copy with no fid can't be opened here, and stays only said; nor one the host refused)
-  const openCopy = async (e: Entry) => (e.fid ? go(codeUrl(e.fid)) : false);
+  const openCopy = async (e: Entry) => { if (!e.fid) return false; drop(); return go(codeUrl(e.fid)); };
   const thenGo = async (step: () => Promise<string>) => {
     // (a test's seam: the page test holds the step here to type during it; nothing sets it otherwise)
     await (globalThis as any).__sbCodeBeforeLeaveStep?.();
@@ -279,16 +307,18 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     stopped = true; clearTimeout(saveTimer);
     say("Not saved");
     const reload = el("button", "", "Reload (theirs)"), copy = el("button", "", "Save mine as a copy");
-    reload.onclick = () => { if (exiting) return; if (dirty() && !confirm("Reload this file? Your unsaved edits here are dropped.")) return; void mount(root, host); };
+    reload.onclick = () => { if (exiting) return; if (dirty() && !confirm("Reload this file? Your unsaved edits here are dropped.")) return; drop(); void mount(root, host); };
     copy.onclick = () => void copyAndOpen();
     bar.replaceChildren(el("span", "", why), reload, copy);
     bar.hidden = false;
   }
   addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && dirty()) void flush(); }, { signal: life.signal });
   addEventListener("pagehide", () => { if (dirty()) void flush(); }, { signal: life.signal });
-  // (a reload or a closed tab inside the save delay: the save started, and the browser's leave prompt requested, as a
-  //  write isn't waited for on the way out; staying lets it land. Not once the page's own way out is navigating)
-  addEventListener("beforeunload", (ev) => { if (leaving || !dirty()) return; void flush(); ev.preventDefault(); ev.returnValue = ""; }, { signal: life.signal });
+  // (a link, a reload or a closed tab inside the save delay: the save started, which isn't waited for on the way out; what it
+  //  may not have written is kept. Where it can't be (too long, no room), or has no file to be put
+  //  back in (changed or gone elsewhere: asked in the bar), the browser's leave prompt requested: staying lets
+  //  the save land. Not once the page's own way out is navigating)
+  addEventListener("beforeunload", (ev) => { if (leaving || !dirty()) return; keep(); const safe = !stopped && isKept(keptAt); void flush(); if (!safe) { ev.preventDefault(); ev.returnValue = ""; } }, { signal: life.signal });
 
   // ---- a change to this file made elsewhere: followed when nothing here is unsaved, else saving stops
   let checkTimer: any = null;
@@ -307,6 +337,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     const before = { live: live(), saved, rev, stopped, mode };
     await (globalThis as any).__sbCodeBeforeRead?.();
     const fresh = await ws.readUpTo(r.path, CODE.openBytes).catch(() => null);
+    const freshSha = fresh ? await shaOf(fresh.content) : "";
     if (life.signal.aborted || stopped) return;
     if (live() !== before.live || saved !== before.saved || rev !== before.rev || mode !== before.mode || saving) {
       if (dirty()) { stop("This file was changed elsewhere while you were editing it here."); return; }
@@ -314,7 +345,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     }
     const fo = fresh && fresh.entry.fid === host.fid ? openBytes(fresh.content) : null;
     if (!fresh || !fo || fo.kind !== "text") { stop("This file was changed elsewhere and can't be shown here now."); return; }
-    text = saved = fo.text; eol = fo.eol; rev = fresh.entry.rev ?? 0; entry = fresh.entry;
+    text = saved = fo.text; eol = fo.eol; rev = fresh.entry.rev ?? 0; entry = fresh.entry; sha = freshSha;
     editable = editableOf(fo.saveable, fresh.content.length, entry.remote);
     unsaveable = fo.saveable ? "" : fo.why;
     if (!editable && mode === "edit") mode = "view";
@@ -416,4 +447,29 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   for (const [t, evs] of [[body, ["scroll"]], [ta, ["scroll", "keyup", "click"]]] as const) for (const e of evs) t.addEventListener(e, () => kept.changed(), { passive: true, signal: life.signal });
   life.signal.addEventListener("abort", () => kept.stop());
   say(editable ? "" : `Read-only: ${whyNot()}`);
+
+  // ---- what was typed here, or beside a chat, and isn't in the file: back
+  if (editable) await putBack();
+  async function putBack() {
+    await settling();
+    if (!mayBeLeft(keptAt)) return;
+    // (looked for up to 1.5 s, as the page it was typed in may still be ending: no typing meanwhile, for it goes over the text)
+    const at = keptAt, was = text;
+    ta.readOnly = true;
+    const left = await takeLeft(at, "text").finally(() => { if (!exiting) ta.readOnly = false; });
+    if (!left || life.signal.aborted) return;
+    // (the file has it: written as that page ended)
+    if (left.text === saved) { keepFile(at, null); return; }
+    const same = !left.old && live() === was && !dirty() && (left.base === sha || (left.sent?.text === saved && left.sent.on !== sha));
+    old = !!left.old;
+    mode = "edit"; text = left.text; showMode();
+    keep();
+    if (same) { await flush(); if (!dirty()) say("What you typed here before, and wasn't saved, is back"); }
+    else stop(old ? "This is an earlier text of yours, not saved here: what you typed after it couldn't be kept." : "This file was changed elsewhere since you typed this; it isn't saved here.");
+  }
+}
+/** The SHA-256 of a file's bytes, as its place gives it (workspace/location-browser.ts). */
+async function shaOf(content: unknown): Promise<string> {
+  const b = content instanceof Uint8Array ? content : new TextEncoder().encode(String(content));
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource)), (x) => x.toString(16).padStart(2, "0")).join("");
 }

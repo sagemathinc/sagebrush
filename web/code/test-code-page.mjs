@@ -209,7 +209,7 @@ try {
   dialogAccept = true;
   const reopened = await openCode("/notes.txt");
   const afterReload = await ev(`document.querySelector(".code-page")?.innerText ?? ""`).catch(() => "");
-  check(asked4.length === 1 && asked4[0] === "beforeunload" && stayed4 && landed && reopened && afterReload.includes("reload "), "a reload at once after typing: the browser asks; staying, the edit is saved, and the page opened again shows it: " + JSON.stringify({ asked4, stayed4, landed, reopened, afterReload: afterReload.slice(0, 80) }));
+  check(!asked4.length && !stayed4 && landed && reopened && afterReload.includes("reload "), "a reload at once after typing: nothing is asked, and the page opened again has the edit, saved: " + JSON.stringify({ asked4, stayed4, landed, reopened, afterReload: afterReload.slice(0, 80) }));
   // (the page's own way out, having asked already, isn't asked again by the browser)
   await ev(`(() => { if (!document.querySelector(".code-page .code-edit textarea")) document.querySelector(".code-page .code-toggle").click(); return 1; })()`);
   await until(`!!document.querySelector(".code-page .code-edit textarea")`, 10000);
