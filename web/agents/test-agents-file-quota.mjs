@@ -191,6 +191,13 @@ await suite(async ({ tab: another, ev, seen, until, press, rename, row, go, send
   refuse(false); await again("ended.py"); await type("original"); await sleep(1500);
   await away(); await tabHas(key3, copy3); await go(at); await show("ended.py"); await sleep(1500);
   ok("FQ-ended", read("ended.py") === "original" && (await shown()) === "original" && !(await bar()), "…and a copy from before it was saved and undone, in the same tab", { file: read("ended.py"), shown: await shown(), bar: await bar() });
+  // (a tab the browser had put to sleep types on in a text that is open here by now: what is saved here settles no more than it had)
+  await make("later.py"); refuse(true); await type("typed here"); await again("later.py"); await sleep(1500);
+  const wrote = await ev(`(() => { for (const k of Object.keys(localStorage)) if (k.includes("later.py")) try { const v = JSON.parse(localStorage.getItem(k)); if (v?.text === "typed here") { localStorage.setItem(k, JSON.stringify({ ...v, text: "typed here, and later there", at: v.at + 1 })); return true; } } catch {} return false; })()`);
+  refuse(false); for (let i = 0; i < 40 && read("later.py") !== "typed here"; i++) await sleep(250);
+  await sleep(1000);
+  const later = await ev(`Object.keys(localStorage).filter((k) => k.includes("later.py")).some((k) => localStorage.getItem(k).includes("and later there"))`);
+  ok("FQ-later", wrote && read("later.py") === "typed here" && later, "what was typed after the text saved here, in another tab: it's still kept", { wrote, file: read("later.py"), later });
   await make("aged.py"); refuse(true); await type("typed long ago");
   await send("Page.navigate", { url: origin(at) + "/nothing-here" }); await sleep(1000);
   await ev(`(() => { for (const s of [sessionStorage, localStorage]) for (const k of Object.keys(s)) if (k.includes("aged.py")) try { const v = JSON.parse(s.getItem(k)); if (v?.at) { v.at -= 31 * 86400000; s.setItem(k, JSON.stringify(v)); } } catch {} return true; })()`);
