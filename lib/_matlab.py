@@ -2981,6 +2981,9 @@ class Function:
         return "<function %s>" % self.name
 
 
+_lend = Function.call
+
+
 def jit(fun, tree, names, look):
     """The function fun was marked %#jit: its calls go through the compiler (src/jit/matlab-dispatch.ts), which runs
     fun.f where it has no code for them. tree: its syntax tree, names: the Python names of its file's functions, both
@@ -3011,7 +3014,7 @@ class Anon:
         if len(args) > self.n:
             raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
         if (_globals or _persistents) and not fresh:
-            return Function.call(self, nargout, args)
+            return _lend(self, nargout, args)
         return self.f(nargout, *args)
 
 
