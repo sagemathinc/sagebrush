@@ -954,8 +954,10 @@ def scanned(name, path, opts):
     if not full:
         raise _err("%s: the file has no lines to read." % name)
     if "Delimiter" not in opts:
-        d = delimiter_of(full, "".join(text_of(opts[k], k) for k in SEPARATORS if k in opts))
-        o.p["Delimiter"] = [{"\t": "\\t", "": ","}.get(d, d)]
+        never = "".join(text_of(opts[k], k) for k in SEPARATORS if k in opts)
+        d = delimiter_of(full, never)
+        # (a single column: a comma, unless it stands in the numbers; then a character that no line has)
+        o.p["Delimiter"] = [{"\t": "\\t", "": "," if "," not in never else "\\t"}.get(d, d)]
         if d == " ":
             o.p["ConsecutiveDelimitersRule"] = o.checked("ConsecutiveDelimitersRule", opts.get("ConsecutiveDelimitersRule", Char("join")))
             o.p["LeadingDelimitersRule"] = o.checked("LeadingDelimitersRule", opts.get("LeadingDelimitersRule", Char("ignore")))
@@ -1068,7 +1070,8 @@ def detect(name, path, opts):
                        % (name, numbers[0]))
     if not table:
         raise _err("%s: the file has names but no data, so the variables' types can't be told." % name)
-    types = [type_of(name, j, one_kind(name, j, [r[j] for r in table], numbers), opts) for j in range(n)]
+    types = [type_of(name, j, one_kind(name, j, [r[j] for r in table], numbers), opts,
+                     {plain(f[j], blank)[:2].lower() for _, f in rows[-len(table):] if j < len(f)} - {""}) for j in range(n)]
     if how.get("TrimNonNumeric"):
         for i, f in rows[-len(table):]:
             for x, t in zip(f, types):
@@ -1090,7 +1093,10 @@ def detect(name, path, opts):
         p["RowNamesColumn"] = 1
     if "RowNamesColumn" in opts:
         p["RowNamesColumn"] = o.checked("RowNamesColumn", opts["RowNamesColumn"])
-    for v in o.vars:
+    for j, v in enumerate(o.vars):
+        if v.type in _m._INTS:
+            # (HexType and BinaryType name the class; the fields are hexadecimal or binary still)
+            v.p["NumberSystem"] = "hex" if any(plain(f[j], blank)[:2].lower() == "0x" for _, f in rows[-len(table):] if j < len(f)) else "binary"
         if missing:
             v.set("TreatAsMissing", opts["TreatAsMissing"])
         if v.type == "double":
@@ -1098,20 +1104,19 @@ def detect(name, path, opts):
     return o
 
 
-def type_of(name, j, k, opts):
-    """the type of a variable whose fields are all of kind k"""
+def type_of(name, j, k, opts, starts=()):
+    """the type of a variable whose fields are all of kind k; starts: their first two characters"""
     char = choice(opts["TextType"], "TextType", ("char", "string")) if "TextType" in opts else "char"
     if k == "":
         raise _err("%s: column %d is empty, so its type can't be told: give the types with delimitedTextImportOptions." % (name, j + 1))
     if k == "n":
         return "double"
     if k == "x":
-        t = "auto"
-        for a in ("HexType", "BinaryType"):
-            if a in opts:
-                t = choice(opts[a], a, ("auto", "text") + tuple(_m._INTS))
-        if len({"HexType", "BinaryType"} & set(opts)) == 2:
-            raise _err("%s: HexType and BinaryType together are not supported in Sagebrush yet." % name)
+        said = {a: choice(opts[a], a, ("auto", "text") + tuple(_m._INTS)) for a in ("HexType", "BinaryType") if a in opts}
+        if {"0x", "0b"} <= set(starts) and said:
+            raise _err("%s: column %d has hexadecimal and binary numbers: HexType and BinaryType with such a column are not supported in "
+                       "Sagebrush." % (name, j + 1))
+        t = said.get("HexType" if "0x" in starts else "BinaryType", "auto")
         return char if t == "text" else t
     if k == "d" and "DatetimeType" in opts and choice(opts["DatetimeType"], "DatetimeType", ("datetime", "text")) == "text":
         return char

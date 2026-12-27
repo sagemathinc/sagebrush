@@ -309,10 +309,10 @@ class URI(_Net):
             else:
                 self.p = parse(name_text(v, "URI"), True)
         elif name == "EncodedAuthority":
+            new = {} if clear else _authority(name_text(v, "host"), True)
             for k in ("UserInfo", "Host", "Port"):
                 p.pop(k, None)
-            if not clear:
-                p.update(_authority(name_text(v, "host"), True))
+            p.update(new)
         elif clear:
             p.pop(name.replace("Encoded", ""), None)
         elif name == "EncodedPath":

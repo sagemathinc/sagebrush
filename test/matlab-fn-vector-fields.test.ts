@@ -149,3 +149,10 @@ test("what is refused, in words", () => {
   assert.equal(out.length, 16);
   for (const l of out) assert.match(l, /^\d+\|\S.{15,}/);
 });
+
+test("quiver3: MarkerFaceColor 'auto' fills the markers with the figure's color, and 'filled' with the arrows'", () => {
+  const fills = (code: string) => [...run([code], true).matchAll(/<(?:circle|path|rect|polygon)[^>]*fill="(#[0-9a-f]{6})"[^>]*stroke="#ff0000"/g)].map((m) => m[1]);
+  assert.deepEqual(fills("figure('Color', 'g'); quiver3(0, 0, 0, 1, 0, 0, 'or', 'MarkerFaceColor', 'auto')"), ["#00ff00"]);
+  assert.deepEqual(fills("figure('Color', 'g'); quiver3(0, 0, 0, 1, 0, 0, 'or', 'filled')"), ["#ff0000"]);
+  assert.deepEqual(fills("figure('Color', 'g'); quiver3(0, 0, 0, 1, 0, 0, 'or', 'filled', 'MarkerFaceColor', 'auto')"), ["#00ff00"]);
+});

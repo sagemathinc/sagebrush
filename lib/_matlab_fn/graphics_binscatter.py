@@ -111,6 +111,12 @@ class Binscatter(_p.GObj):
         self.tiles = _p.Patch(ax, HandleVisibility=_m.Char("off"), EdgeColor=_m.Char("none"), FaceColor=_m.Char("flat"))
         self.paint()
 
+    def saved(self):
+        return {**self.__dict__, "props": dict(dict.items(self.props))}
+
+    def copied(self):
+        self.props = _Props(self, dict(dict.items(self.props)))
+
     def defaults(self):
         none = np.zeros((0, 0))
         return {"NumBins": none, "XBinEdges": none, "YBinEdges": none, "Values": none, "XLimits": none, "YLimits": none,

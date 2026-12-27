@@ -179,6 +179,38 @@ m = ${""}
 `);
 });
 
+test("tabularTextDatastore: names and data where each file has them, whatever comments and empty lines come before", () => same([
+  ["d = tabularTextDatastore({'c/1.csv', 'c/2.csv'}, CommentStyle='#', ReadVariableNames=true, NumHeaderLines=0);", "readall(d).x", "[1; 3; 5]"],
+  ["n = []; d.ReadSize = 1; while hasdata(d), n(end + 1) = read(d).y; end", "n", "[2 4 6]"],
+  ["d = tabularTextDatastore({'c/3.csv', 'c/2.csv'});", "readall(d).x", "[7; 3; 5]"], ["d = tabularTextDatastore({'c/2.csv', 'c/3.csv', 'c/4.csv', 'c/5.csv'}, CommentStyle='#');", "readall(d).x", "[3; 5; 7; 9]"],
+  ["", "d.NumHeaderLines", "0"], ["", "readall(partition(d, 4, 3)).y", "10"], ["d = tabularTextDatastore({'c/6.csv', 'c/7.csv'}, ReadVariableNames=false);", "readall(d).Var1", "[1; 3; 5]"],
+  ["d = tabularTextDatastore({'c/8.csv', 'c/9.csv'});", "readall(d).x", "[1; 3]"], ["", "d.NumHeaderLines", "1"],
+  // (a preserved name, and which of the two arguments counts)
+  ["d = tabularTextDatastore('p.csv', PreserveVariableNames=true);", "{d.VariableNamingRule, d.VariableNames{1}}", "{'preserve', 'a b'}"],
+  ["d = tabularTextDatastore('p.csv', PreserveVariableNames=false);", "d.VariableNamingRule", "'modify'"],
+  ["d = tabularTextDatastore('p.csv', PreserveVariableNames=true, VariableNamingRule=\"modify\");", "d.VariableNamingRule", "'modify'"],
+], {
+  "c/1.csv": "x,y\n# note\n1,2\n", "c/2.csv": "x,y\n3,4\n5,6\n", "c/3.csv": "x,y\n\n7,8\n", "c/4.csv": "# one\n\n#two\nx,y\n9,10\n", "c/5.csv": "x,y\n",
+  "c/6.csv": "\n\n1,2\n", "c/7.csv": "3,4\n5,6\n", "c/8.csv": "table one\nx,y\n1,2\n", "c/9.csv": "\nanother\nx,y\n3,4\n", "p.csv": "a b,c\n1,2\n",
+}));
+
+test("a refused assignment leaves a datastore as it was; the default ReadFcn stays the default", () => same([
+  ["imwrite(uint8(7), 'a.png'); imwrite(uint8(2), 'b.png'); imwrite(uint8([1 2; 3 4]), 'c.png');", "read(imageDatastore('a.png'))", "uint8(7)"],
+  ["d = imageDatastore('a.png'); d.Labels = 42; try, d.Files = {'b.png'}; catch, end", "{readimage(d, 1), d.Labels, d.Files}", "{uint8(7), 42, {fullfile(pwd, 'a.png')}}"],
+  ["try, d.ReadSize = 0; catch, end, try, d.Labels = [1 2]; catch, end, try, d.ReadFcn = 3; catch, end", "{d.ReadSize, d.Labels, read(d)}", "{1, 42, uint8(7)}"],
+  ["d = tabularTextDatastore('t/b.csv'); d.VariableNames = {'p' 'q' 'r'}; try, d.Files = {'t/a.csv'}; catch, end", "{readall(d).p, d.Files}", "{4, {fullfile(pwd, 't/b.csv')}}"],
+  ["d = fileDatastore('a.png', ReadFcn=@(f) 1); try, d.Files = 'gone.png'; catch, end", "{d.Files, d.Folders}", "{{fullfile(pwd, 'a.png')}, {pwd}}"],
+  ["d = imageDatastore('a.png'); f = d.ReadFcn; d.ReadFcn = @(x) 99;", "{f('a.png'), read(d)}", "{uint8(7), 99}"], ["d.ReadFcn = f; reset(d);", "{read(d), f('c.png')}", "{uint8(7), uint8([1 2; 3 4])}"],
+], TWO));
+
+test("combine: readall joins what read joins", () => same([
+  ["one = fileDatastore('t/*.csv', ReadFcn=@(f) table(string(f(end - 4)), VariableNames={'x'})); two = fileDatastore('t/*.csv', ReadFcn=@(f) table(2, VariableNames={'y'})); c = combine(one, two);", "read(c)", "table(\"a\", 2, VariableNames={'x', 'y'})"],
+  ["", "readall(c)", "table([\"a\"; \"b\"], [2; 2], VariableNames={'x', 'y'})"],
+  ["c = combine(fileDatastore('t/a.csv', ReadFcn=@(f) 5), fileDatastore('t/b.csv', ReadFcn=@(f) {6 7}));", "{read(c), readall(c)}", "{{5 6 7}, {5 6 7}}"],
+  // (one after the other: each datastore's own readall)
+  ["c = combine(one, fileDatastore('t/a.csv', ReadFcn=@(f) 5), ReadOrder=\"sequential\");", "class(readall(c))", "'cell'"], ["", "size(readall(c))", "[3 1]"],
+], TWO));
+
 test("what is refused, in words", () => errors([
   ["d = arrayDatastore(1); read(d); read(d)", /no more data/], ["arrayDatastore(1, 'ReadSize', 0)", /positive integer/], ["arrayDatastore(1, 'ReadSize')", /pairs/], ["arrayDatastore()", /Not enough/],
   ["arrayDatastore(sparse(1))", /not supported/], ["arrayDatastore(1, OutputType='same', IterationDimension=2)", /IterationDimension of 1/], ["preview(arrayDatastore((1:3)'))", /documented/],
@@ -194,7 +226,8 @@ test("what is refused, in words", () => errors([
   ["d = imageDatastore('p.png', LabelSource='foldernames'); d.Labels", /categorical/], ["d = imageDatastore('p.png'); d.Labels = [1 2]", /each of the 1 files/], ["spreadsheetDatastore('a.xlsx')", /not supported/],
   ["datastore('t')", /several kinds/], ["writeall(tabularTextDatastore('t/b.csv'), 'o')", /flatten/], ["writeall(tabularTextDatastore('t/b.csv'), 't', FolderLayout='flatten', OutputFormat='csv')", /written over/],
   ["mapreducer(4)", /mapreducer\(0\)/], ["disp(gcmr)", /semicolon/],
-], { ...TWO, "q/1.csv": "a,b\n1,2\n", "q/2.csv": "b,a\n3,4\n", "hex.csv": "h\n0x1F\n", "p.png": "" }));
+  ["readall(tabularTextDatastore({'m/1.csv', 'm/2.csv'}))", /line 1 of .*2\.csv' could be data.*NumHeaderLines/], ["readall(tabularTextDatastore({'q/1.csv', 'm/3.csv'}))", /the end of .*3\.csv' doesn't have the variables' names/],
+], { ...TWO, "q/1.csv": "a,b\n1,2\n", "q/2.csv": "b,a\n3,4\n", "hex.csv": "h\n0x1F\n", "p.png": "", "m/1.csv": "a title\n1,2\n", "m/2.csv": "3,4\n5,6\n", "m/3.csv": "\n" }));
 
 test("preview knows datastores and import options, whichever comes first", async () => {
   const rows = "disp([height(d.preview) height(preview(d)) height(preview('1.txt', detectImportOptions('1.txt')))])";

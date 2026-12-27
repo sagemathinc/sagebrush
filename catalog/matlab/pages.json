@@ -30,7 +30,7 @@
     "kind": "function",
     "signature": "S = pagesvd(X)\n[U, S, V] = pagesvd(X, \"econ\", outputForm)",
     "summary": "The singular value decomposition of each page of an array.",
-    "doc": "Each page X(:,:,k) is taken by itself. outputForm is \"vector\" (one output's default) or \"matrix\" (the default of three). \"econ\" leaves out the columns of U or V beyond the smaller dimension.",
+    "doc": "Each page X(:,:,k) is taken by itself. outputForm is \"vector\" (one output's default) or \"matrix\" (the default of three). \"econ\" leaves out the columns of U or V beyond the smaller dimension. Pages may be complex; S is real.",
     "examples": [
       {
         "code": "pagesvd(cat(3, diag([3 5]), diag([2 1])))",
@@ -183,7 +183,7 @@
     "kind": "function",
     "signature": "X = pagelsqminnorm(A, B)\nX = pagelsqminnorm(A, B, tol)\nX = pagelsqminnorm(..., RegularizationFactor=alpha)",
     "summary": "The least-squares solution of least norm of A*X = B for each page of A and B.",
-    "doc": "tol decides the rank of each page of A: how many diagonal elements of R, in its QR factorization with column pivoting, exceed tol in magnitude. tol is a scalar, or has a value for each page of A. With alpha, a scalar or a value for each page of X, norm(A*X - B)^2 + alpha^2*norm(X)^2 is minimized for each column.",
+    "doc": "tol decides the rank of each page of A: how many diagonal elements of R, in its QR factorization with column pivoting, exceed tol in magnitude. Columns that depend on others exactly count as such for every tol, 0 too. tol is a scalar, or has a value for each page of A. With alpha, a scalar or a value for each page of X, norm(A*X - B)^2 + alpha^2*norm(X)^2 is minimized for each column.",
     "examples": [
       {
         "code": "pagelsqminnorm(cat(3, [1 1; 1 1], eye(2)), [2; 2])",
@@ -195,7 +195,8 @@
       }
     ],
     "differs": [
-      "The default tolerance isn't documented: a page whose rank depends on it is refused until tol is given.",
+      "The default tolerance isn't documented: a page whose rank depends on it is refused until tol is given, unless RegularizationFactor makes the rank irrelevant.",
+      "With a tolerance below the rounding errors, a page that is nearly, but not exactly, of lower rank is solved in exact arithmetic, which takes minutes for some hundred columns.",
       "Pages with an Inf or NaN are refused."
     ],
     "status": "partial",

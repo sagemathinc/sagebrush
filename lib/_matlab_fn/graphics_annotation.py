@@ -119,6 +119,9 @@ class AnnotationPane(_p.GObj):
         self.parent = fig
         fig.annotations = self
 
+    def PARENTS(self):
+        return ()
+
     def set_parent(self, new):
         raise _err("Parent: an annotation pane stays in its figure.")
 
@@ -146,6 +149,9 @@ class Shape(_p.GObj):
 
     def place(self):
         return {"Position": _p._colvec([0.3, 0.3, 0.1, 0.1]), "Units": _c("normalized")}
+
+    def PARENTS(self):
+        return (AnnotationPane,)
 
     def set_parent(self, new):
         if new is not self.parent:
@@ -297,6 +303,16 @@ class _Written:
     def words(self):
         return {"String": _c(""), "Interpreter": _c("tex"), "FontName": _c("Helvetica"), "FontSize": 10.0, "FontWeight": _c("normal"),
                 "FontAngle": _c("normal"), "FontUnits": _c("points")}
+
+    def usual_font(self, k):
+        """FontName or FontSize (with its units) at its default again"""
+        usual = self.words()
+        self.props[k] = usual[k]
+        if k == "FontName":
+            self.font_named = False
+        else:
+            self.props["FontUnits"] = usual["FontUnits"]
+        self.touch()
 
     def set_words(self, k, value):
         """a text property set; False when k is another one"""

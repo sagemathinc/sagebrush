@@ -77,3 +77,21 @@ test("svd's and null's extra columns are those of the QR factorization's Q", () 
     "all(isnan(i1(:))) && all(isnan(i3(:)))", "s == 0 && t == 1",
   ]);
 });
+
+test("eig of symmetric 2-by-2 matrices of whole numbers with whole eigenvalues: exact, those up to 30 in steps", () => {
+  allTrue([
+    "bad = 0; n = 0;",
+    "for a = -30:12:30, for c = a:30, for b = 1:30, r = sqrt((a-c)^2 + 4*b^2); if r == fix(r), n = n + 1; bad = bad + ~isequal(eig([a b; b c]), [a+c-r; a+c+r]/2); end, end, end, end",
+  ], ["isequal(eig([48 84; 84 -47]), [-96; 97])", "bad == 0 && n > 100"]);
+});
+
+test("qr's column permutation where the norms' squares leave the double range", () => {
+  allTrue([
+    "[Q, R, p] = qr(diag([1e200 1 2]), 'vector'); [~, ~, q] = qr(diag([1 1e-200 2e-200]), 'vector'); [~, ~, t] = qr(diag([1e300 1e-300 2e-300 1e-5]), 'vector');",
+    "[~, ~, u] = qr([3e-320 0; 0 4e-320], 'vector'); A = [1e200 1 2 0; 0 3 1 5; 0 1 1 1]; [Q2, R2, p2] = qr(A, 'vector'); [~, ~, w] = qr([1 1; 1 1]*1e-250, 'vector');",
+    "[Q3, R3, p3] = qr([1e308 1e308; 1e308 -1e308], 'vector');",
+  ], [
+    "isequal(p, [1 3 2])", "isequal(abs(diag(R))', [1e200 2 1])", "isequal(q, [1 3 2])", "isequal(t, [1 4 3 2])", "isequal(u, [2 1])", "isequal(w, [1 2])",
+    "isequal(p2(1:2), [1 4])", "all(abs(Q2*R2 - A(:, p2)) <= 1e-12*[1e200 1 1 1])", "all(diff(abs(diag(R2(:, 1:3)))) < 0)", "all(isfinite(R3(:))) && isequal(p3, [1 2])",
+  ]);
+});

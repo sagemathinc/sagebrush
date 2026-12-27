@@ -591,46 +591,53 @@ def _load_statement(matfile, names, width):
 
 def _merged(old, held, code, inmat, matfile, width):
     """the script `old`, whose statements are `held`, with the chosen variables' new values: the code (name -> statements)
-    and the names in the MAT-file.  A variable stays where it was; a new one goes to the end"""
+    and the names in the MAT-file.  A variable stays where it was; a new one goes to the end.  One that goes to the MAT-file
+    now is loaded by the script's first load, or at the end, but where a statement before that uses it, at its own place"""
     chosen = set(code) | set(inmat)
-    edits, placed, loaded, first_load = [], set(), [], None
+    first, last = {}, {}
     for s in held:
+        for x in ([s.name] if s.name else s.names):
+            if x in chosen:
+                first.setdefault(x, s)
+                last[x] = s
+    top = next((s for s in held if s.name is None), None)
+    early = []
+    for s in held:
+        for x in s.uses if s.name not in chosen else ():
+            if x in first and first[x].start < s.start:
+                if s.start < last[x].start:
+                    raise _refuse("the script changes '%s' after it has used it for '%s', so with one new value it would work differently: this is not "
+                                  "supported in Sagebrush. Nothing was written." % (x, s.name))
+                if x in inmat and x not in early and (top is None or first[x].start < s.start < top.start):
+                    early.append(x)
+    front = min([first[x] for x in early], key=lambda s: s.start) if early else None
+    late = [x for x in inmat if x not in early]
+    edits, placed = [], set()
+    for s in held:
+        new = []
+        if s is front:
+            # (before any use of them: all of these are assigned here or later)
+            new.append(_load_statement(matfile, early, width))
         if s.name is None:
-            keep = [x for x in s.names if x not in chosen]
-            loaded += keep
-            if first_load is None:
-                first_load = s
+            names = [x for x in s.names if x not in chosen] + (late if s is top else [])
+            here = [x for x in dict.fromkeys(s.names) if x in code and first[x] is s]
+            if names == s.names and not here and s is not top:
                 continue
-            if keep != s.names:
-                a, b = (s.start, s.end) if keep else _without(old, s.start, s.end)
-                edits.append((a, b, _load_statement(matfile, keep, width)[:-1] if keep else ""))
-                loaded = loaded[:len(loaded) - len(keep)]
-            else:
-                loaded = loaded[:len(loaded) - len(keep)]
+            new += [_load_statement(matfile, names, width)] if names else []
         elif s.name in chosen:
-            if s.name in code and s.name not in placed:
-                placed.add(s.name)
-                edits.append((s.start, s.end, code[s.name][:-1]))
-            else:
-                edits.append(_without(old, s.start, s.end) + ("",))
-    tail_load = None
-    if first_load is not None:
-        # (this load gets the MAT-file's new names, and what it no longer loads is made in its place)
-        s = first_load
-        names = loaded + [x for x in inmat]
-        here = [x for x in s.names if x in code and x not in placed]
+            here = [s.name] if s.name in code and first[s.name] is s else []
+        else:
+            continue
         placed.update(here)
-        new = ([_load_statement(matfile, names, width)] if names else []) + [code[x] for x in dict.fromkeys(here)]
+        new += [code[x] for x in here]
         a, b = (s.start, s.end) if new else _without(old, s.start, s.end)
         edits.append((a, b, "\n".join(new)[:-1] if new else ""))
-    elif inmat:
-        tail_load = _load_statement(matfile, inmat, width)
     out, at = "", 0
     for a, b, new in sorted(edits):
         out += old[at:a] + new
         at = max(at, b)
     out += old[at:]
-    end = [code[x] for x in code if x not in placed] + ([tail_load] if tail_load else [])
+    end = [code[x] for x in code if x not in placed] + ([_load_statement(matfile, late, width)] if late and top is None else [])
     if end and out and not out.endswith("\n"):
         out += "\n"
     return out + "".join(["\n" + x if out else x for x in end])

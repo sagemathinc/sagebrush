@@ -394,7 +394,8 @@ def locate(rings, qx, qy):
     crossed, touched = np.zeros(len(qx), dtype=np.int64), np.zeros(len(qx), dtype=np.int64)
     # (only the edges at a point's height matter: the points by height, and for each edge the run of them beside it)
     o = np.argsort(qy)
-    o = o[~(np.isnan(qx[o]) | np.isnan(qy[o]))]
+    # (a point infinitely far away is outside, as one that is NaN)
+    o = o[np.isfinite(qx[o]) & np.isfinite(qy[o])]
     if not len(a) or not len(o):
         return crossed > 0, touched > 0
     h = qy[o]

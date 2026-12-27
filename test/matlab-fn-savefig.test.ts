@@ -111,6 +111,22 @@ test("orient and the paper properties: positions in every unit, manual and autom
   r.done();
 });
 
+test("reset and clf reset keep PaperPosition and PaperUnits, as clf's page says, and nothing else of the page", () => {
+  const r = run([
+    "p = @(f) fprintf('%g %g %g %g %s %s, %g %g %s %s\\n', f.PaperPosition, f.PaperPositionMode, f.PaperUnits, f.PaperSize, f.PaperType, f.PaperOrientation);",
+    "f = figure('Position', [1 1 480 384]); f.PaperSize = [5 7]; f.PaperPosition = [1 2 3 4]; reset(f); p(f)",
+    "f.PaperUnits = 'centimeters'; f.PaperOrientation = 'landscape'; f.PaperPosition = [2.54 0 5.08 2.54]; clf(f, 'reset'); f.PaperUnits = 'inches'; p(f)",
+    // (a part of the page stays that part, whatever the page's size; automatic stays automatic)
+    "f.PaperUnits = 'normalized'; f.PaperPosition = [0 0.5 1 0.5]; f.PaperType = 'tabloid'; p(f); f.PaperOrientation = 'landscape'; p(f); reset(f); p(f)",
+    "f.PaperUnits = 'inches'; p(f); f.PaperPositionMode = 'auto'; f.PaperType = 'tabloid'; reset(f); p(f)",
+  ]);
+  assert.deepEqual(r.out.trimEnd().split("\n"), ["1 2 3 4 manual inches, 8.5 11 usletter portrait", "1 0 2 1 manual inches, 8.5 11 usletter portrait",
+    "0 0.5 1 0.5 manual normalized, 1 1 tabloid portrait", "0 0.5 1 0.5 manual normalized, 1 1 tabloid landscape",
+    "0 0.5 1 0.5 manual normalized, 1 1 usletter portrait", "0 5.5 8.5 5.5 manual inches, 8.5 11 usletter portrait",
+    "1.75 3.5 5 4 auto inches, 8.5 11 usletter portrait"]);
+  r.done();
+});
+
 test("hgexport: an EPS file whose image is the figure's picture", () => {
   const r = run([
     "f = figure('Position', [1 1 200 100], 'Color', [0 0 1]); axes('Position', [0.5 0 0.5 1], 'Visible', 'off'); patch([0 1 1 0], [0 0 1 1], 'r', 'EdgeColor', 'none'); axis([0 1 0 1]);",
@@ -145,4 +161,75 @@ test("in a LaTeX run savefig and hgexport write nothing", () => {
   const r = spawnSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", timeout: 120000 });
   const says = (n: string) => `${n} writes a file, and code in a LaTeX document can't write files. It works in a .m file or a notebook.\n`;
   assert.equal(r.stdout, says("savefig") + says("hgexport"), r.stderr);
+});
+
+test("savefig and openfig: every kind of chart, tick formats and values of other classes come back, drawn the same, and make the same file again", () => {
+  const plots = [
+    "binscatter(0:3, 0:3, 2)",
+    "geoplot(1:3, 1:3); title('t')", "geoscatter(1:4, 1:4, 20, 'filled'); geolimits([0 5], [0 5]); geobasemap none",
+    "polarplot(0:3, 0:3); rtickformat('%.2f'); title('t'); legend('a')", "polarscatter(1:3, 1:3)",
+    "plot(1:3); xtickformat('usd'); ytickformat('%.2f'); xsecondarylabel('s')", "plot(730000:730100, 1:101); datetick('x', 'mmm-yy')",
+    "yyaxis left; plot(1:3); ytickformat('%.2f'); ylabel('L'); yyaxis right; bar(2:4); ytickformat('%.1f'); legend('a', 'b')",
+    "h = animatedline; addpoints(h, 1:3, 1:3)", "pareto([3 2 1])", "quiver3(0, 0, 0, 1, 0, 0, 'or', 'MarkerFaceColor', 'auto')",
+    "plot(graph([1 2], [2 3]))", "h = plot(digraph([1 2], [2 3], [4 5]), EdgeLabel={'a','b'}); highlight(h, 1)", "plot(polyshape([0 0 1 1], [1 0 0 1]))",
+    "t = tiledlayout(2, 2); nexttile; binscatter(0:3, 0:3, 2); nexttile; bar(1:3); nexttile; geoplot(1:3, 1:3); nexttile; plot(1:3); title(t, 'q')",
+    "annotation('textbox', [.1 .1 .3 .3], 'String', 'hi'); plot(1:3)", "plot(1:3); datatip(gca().Children, 2, 2)",
+    "plot(1:3); axtoolbar({'zoomin'})", "plot(1:3); a = gca; a.Interactions = [zoomInteraction panInteraction('Dimensions', 'x')]",
+    "plot(1:3); set(gcf, 'UserData', {categorical({'u','v'}), graph(1, 2), polyshape([0 0 1], [0 1 0])})",
+  ];
+  const r = run(plots.flatMap((p, k) => [
+    `figure; ${p};`, `saveas(gcf, 'a${k}.svg'); c = class(gca); try, savefig('p${k}'); close all; f = openfig('p${k}'); saveas(f, 'b${k}.svg'); savefig(f, 'q${k}');`,
+    `disp([${k} strcmp(class(gca), c) strcmp(fileread('p${k}.fig'), fileread('q${k}.fig'))]), catch e, disp(['${k} ' e.message]), end, close all`]));
+  assert.deepEqual(r.out.split("\n").filter((l) => /^ *\d/.test(l)).map((l) => l.trim().replace(/ +/g, " ")), plots.map((_, k) => `${k} 1 1`));
+  plots.forEach((p, k) => assert.equal(picture(r.read(`b${k}.svg`)), picture(r.read(`a${k}.svg`)), p));
+  r.done();
+});
+
+test("savefig and openfig: an opened chart goes on working: its properties, formats, legend and values", () => {
+  const again = "savefig('p'); close; f = openfig('p'); a = f.CurrentAxes;";
+  const r = run([
+    `yyaxis left; plot(1:3); yyaxis right; plot(2:4); legend('a', 'b'); ${again} disp(numel(a.Legend.String)); disp(strjoin(a.Legend.String, ',')); close(f)`,
+    // (the bins are chosen again when the limits change: refused with words, as for a chart just made)
+    `binscatter(0:3, 0:3, 2); ${again} h = a.Children; h.NumBins = [3 3]; disp(h.Values); xlim([0 1]); t(@() disp(h.Values)); close(f)`,
+    `plot(1:2); ytickformat('%.2f'); ${again} disp(ytickformat); ytickformat('%.3f'); disp(a.YTickLabel{1}); close(f)`,
+    `h = animatedline; addpoints(h, 1:2, 1:2); ${again} addpoints(a.Children, 3, 3); [x, ~] = getpoints(a.Children); disp(x); close(f)`,
+    `plot(1:2); set(gca, 'UserData', polyshape([0 0 2 2], [2 0 0 2])); ${again} disp(area(a.UserData)); close(f)`,
+    `plot(1:2); set(gca, 'UserData', digraph({'a','b'}, {'b','c'})); ${again} disp(findnode(a.UserData, 'c')); close(f)`,
+  ]);
+  assert.deepEqual(r.out.split("\n").map((l) => l.trim().replace(/ +/g, " ")).filter((l) => l && !/^(Plot|Figure with|Saved|\(figures)/.test(l)), [
+    "2", "a,b", "1 0 0", "0 1 0", "0 0 2",
+    "binscatter: Values is not supported while the axes' limits are set: MATLAB then chooses other bins.", "%.2f", "1.000", "1 2 3", "4", "3"]);
+  r.done();
+});
+
+test("openfig: a file whose values name other classes, or lack a part, is refused", () => {
+  const made = run(["plot(graph([1 2], [2 3])); a = gca; a.Interactions = panInteraction; savefig('p')"]);
+  const text = made.read("p.fig");
+  made.done();
+  assert.match(text, /"value","Graph"/);
+  assert.match(text, /"interaction","PanInteraction"/);
+  const r = run(["for k = 1:4, t(@() openfig(sprintf('b%d', k))), end"], {
+    "b1.fig": text.replace('"value","Graph"', '"value","Popen"'), "b2.fig": text.replace('"interaction","PanInteraction"', '"interaction","Popen"'),
+    "b3.fig": text.replace('["n",3],', ""), "b4.fig": text.replace('"props":["dict"', '"props":["tuple"'),
+  });
+  const out = r.out.trim().split("\n");
+  assert.equal(out.length, 4, r.out);
+  for (const l of out) assert.match(l, /^openfig: b\d.* (can't be opened: |is damaged\.)/);
+  r.done();
+});
+
+test("saveas, exportgraphics, print: the figure of a number, or of an object in it, and not the current one", () => {
+  const r = run([
+    "figure(3); h = plot([1 9 1]); figure(1); plot(1:4); figure(2); b = bar([5 2]);",
+    "saveas(1, 'one.svg'); saveas(3, 'three.svg'); saveas(h, 'line.svg'); exportgraphics(h, 'graph.svg'); print('-f3', '-dsvg', 'print.svg'); print('two.svg', '-dsvg'); disp(get(gcf, 'Number'))",
+    "saveas(figure(1), 'one_.svg'); saveas(figure(3), 'three_.svg'); saveas(figure(2), 'two_.svg');",
+    "t(@() saveas(7, 'none.svg')); t(@() print('-f7', '-dsvg', 'none.svg')); t(@() saveas([1 3], 'none.svg')); delete(h); t(@() saveas(h, 'none.svg')); disp([isfile('none.svg') numel(findall(groot, 'Type', 'figure'))])",
+  ]);
+  const same = (a: string, b: string) => assert.equal(picture(r.read(a)), picture(r.read(b)), a);
+  same("one.svg", "one_.svg");
+  same("two.svg", "two_.svg");
+  for (const n of ["three.svg", "line.svg", "graph.svg", "print.svg"]) same(n, "three_.svg");
+  assert.equal(r.out.replace(/ +/g, " "), " 2\nThere is no figure 7 to save.\nThere is no figure 7 to save.\nThe first argument must be one figure, a figure's number or one object of a figure.\n" +
+    "Invalid or deleted object.\n 0 3\n");
+  r.done();
 });

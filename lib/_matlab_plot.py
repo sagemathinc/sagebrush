@@ -301,18 +301,30 @@ class GObj(_m.HandleObj):
         new.adopting(self)
         self.touch()
         f = self.figure()
-        if old is not None and self in old.children:
-            old.children.remove(self)
+        if old is not None:
+            old.let_go(self)
         if f is not None and f.current_axes is self and new.figure() is not f:
             f.current_axes = None
         self.parent = new
         new.children.append(self)
+
+    def let_go(self, o):
+        """o is no longer in this object: deleted, or put in another"""
+        if o in self.children:
+            self.children.remove(o)
 
     def PARENTS(self):
         return (Axes, Group)
 
     def adopting(self, o):
         """called before o is put in this object: a transform refuses what it can't move"""
+
+    def copied(self):
+        """called on a copy (copyobj), once what it keeps is its own, and on an object read from a figure file (openfig)"""
+
+    def saved(self):
+        """{name: value}: the attributes savefig writes, in containers of Python's own; copied() makes others of them again"""
+        return self.__dict__
 
     def set_children(self, value):
         """Children: the same objects in another order (the first is in front)"""
@@ -349,11 +361,20 @@ class GObj(_m.HandleObj):
         except _m.MatlabError:
             # (MATLAB's objects have many more properties than are modeled here:
             # one set is kept, so that get returns it, and has no effect on the drawing)
-            k = name
-            self.props[k] = None
-        self.set_prop(k, _converted(self, k, value))
-        if low == "fontsize":
-            self.font = _font_given(self, value)
+            k = None
+        keep = dict(self.props)
+        try:
+            if k is None:
+                k = name
+                self.props[k] = None
+            self.set_prop(k, _converted(self, k, value))
+            if low == "fontsize":
+                self.font = _font_given(self, value)
+        except BaseException:
+            # (a refused value leaves every property as it was)
+            self.props.clear()
+            self.props.update(keep)
+            raise
         self.touch()
         for g in _AFTER:
             g()
@@ -363,8 +384,8 @@ class GObj(_m.HandleObj):
 
     def delete(self):
         _invalidate(self)
-        if self.parent is not None and self in self.parent.children:
-            self.parent.children.remove(self)
+        if self.parent is not None:
+            self.parent.let_go(self)
         self.touch()
         _prune_links()
 
@@ -751,12 +772,18 @@ class Figure(GObj):
         self.props["Number"] = number
 
     def reset_own(self):
-        """every property at its default but those MathWorks' reset and clf pages list: the number, the size on the screen
-        and on paper, the window's behaviour and tools"""
+        """every property at its default but those MathWorks' reset and clf pages list: the number, the size on the screen,
+        PaperPosition and PaperUnits (clf's example; a PaperPosition that was set stays only with its mode, 'manual'), the
+        window's behaviour and tools"""
+        at = self.get_prop("PaperPosition")
         keep = {k: v for k, v in self.props.items() if k.lower() in
-                ("position", "units", "integerhandle", "visible", "windowstyle", "menubar", "toolbar", "paperposition", "paperunits")}
+                ("position", "units", "integerhandle", "visible", "windowstyle", "menubar", "toolbar", "paperposition", "paperpositionmode",
+                 "paperunits")}
         self.reset_props()
         self.props.update(keep)
+        if _m._text(self.props["PaperUnits"]) == "normalized" and _m._text(self.props["PaperPositionMode"]) == "manual":
+            # (the same part of the page, whose size is the default one again)
+            self.set_prop("PaperPosition", at)
         self.colormap = None
 
     def set_parent(self, new):
@@ -864,7 +891,7 @@ def _font_from(o):
     ax = o.parent
     if o.font != GObj.font or not isinstance(ax, Axes):
         return None
-    return ax if isinstance(o, AxesPart) or any(o is t for t in (ax.title, ax.subtitle, ax.xlabel, ax.ylabel, ax.zlabel)) else None
+    return ax if isinstance(o, AxesPart) or any(o is t for t in ax.own_texts()) else None
 
 
 def _font_of(o):
@@ -926,7 +953,7 @@ def _in_font(o, s):
     if o is None or not s:
         return s
     name, ax = _own_font(o), o.parent
-    if name is None and isinstance(ax, Axes) and (isinstance(o, AxesPart) or any(o is t for t in (ax.title, ax.subtitle, ax.xlabel, ax.ylabel, ax.zlabel))):
+    if name is None and isinstance(ax, Axes) and (isinstance(o, AxesPart) or any(o is t for t in ax.own_texts())):
         name = _own_font(ax)
     return _each_line("\\fontname{%s}" % name, s) if name else s
 
@@ -935,6 +962,8 @@ class Axes(GObj):
     _mclass = "matlab.graphics.axis.Axes"
     TYPE = "axes"
     SUMMARY = ("XLim", "YLim", "XScale", "YScale", "GridLineStyle", "Position", "Units")
+    # (whether the y-axis being drawn is the right one of two: yyaxis)
+    y_at_right = False
 
     def __init__(self, fig, grid=None):
         GObj.__init__(self, fig)
@@ -958,6 +987,10 @@ class Axes(GObj):
 
     def PARENTS(self):
         return (Figure, TiledLayout)
+
+    def own_texts(self):
+        """the texts that are the axes' own: its title, subtitle and axis labels"""
+        return [self.title, self.subtitle, self.xlabel, self.ylabel, self.zlabel]
 
     def defaults(self):
         return {"XLim": np.array([[0.0], [1.0]]), "YLim": np.array([[0.0], [1.0]]), "ZLim": np.array([[-1.0], [1.0]]),
@@ -1097,8 +1130,9 @@ class Axes(GObj):
             return _colvec(_tick_values(l[0], l[1], 3 if k == "ZTick" and self.is3d() else 5))
         if k in ("XTickLabel", "YTickLabel", "ZTickLabel") and _m._text(self.props[k + "Mode"]) == "auto":
             t = _vec(self.get_prop(k[0] + "Tick"))
-            label = self.rulers[k[0]].get("label")
-            if label is not None:
+            if "format" in self.rulers[k[0]]:
+                from _matlab_fn.graphics_ticks import labeller
+                label = labeller(self.rulers[k[0]]["format"])
                 if _m._text(self.props[k[0] + "Scale"]) == "log":
                     raise _m._err("A tick label format on a logarithmic axis is not supported in Sagebrush: use %stickformat('auto')." % k[0].lower())
                 return _m.Cell([_m.Char(label(v)) for v in t], (len(t), 1))
@@ -1375,6 +1409,10 @@ class Axes(GObj):
             self.reset(keep)
         self.touch()
 
+    def plain(self):
+        """the axes a Cartesian plot is about to begin in: these (polar ones are replaced)"""
+        return self
+
     def clear_children(self, hidden=False, keep=None):
         """the objects gone (those with hidden handles only if hidden), the colors and styles started again"""
         for c in list(self.children):
@@ -1455,7 +1493,7 @@ class Axes(GObj):
             # (a log axis shows the positive values only, as the page of xscale says; in 2-D such data is refused when
             # drawn, _log_span)
             k = axis.upper() + "Data"
-            lo = min((t for a in group for c in a.children if k in c.props for t in _vec(c.props[k]) if 0 < t < math.inf), default=lo)
+            lo = min((t for a in group for c in _drawn(a.children) if k in c.props for t in _vec(c.props[k]) if 0 < t < math.inf), default=lo)
         if lo == hi:
             lo, hi = (lo / 10, hi * 10) if log and lo > 0 else (lo - 1, hi + 1)
         elif any(_m._text(a.props[axis.upper() + "LimitMethod"]) == "padded" for a in group):
@@ -1478,7 +1516,7 @@ class Axes(GObj):
     def auto_alim(self):
         """the automatic ALim: the span of the scaled alpha data given, or [0 1]"""
         v = []
-        for c in self.children:
+        for c in self.kids("c"):
             D = c.props.get(_alpha_name(c))
             if D is not None and _m._numel(D) > 1 and _m._text(c.props["AlphaDataMapping"]) == "scaled":
                 v += [x for x in _vec(D) if math.isfinite(x)]
@@ -1494,7 +1532,7 @@ class Axes(GObj):
         if lo > hi:
             return np.array([[0.0], [1.0]])
         if lo == hi:
-            lo, hi = lo - (0 if any(getattr(c, "first_color", False) for c in self.children) else 1), hi + 1
+            lo, hi = lo - (0 if any(getattr(c, "first_color", False) for c in _drawn(self.children)) else 1), hi + 1
         return np.array([[lo], [hi]])
 
 
@@ -1543,6 +1581,22 @@ def _alphas(c, D):
                 k = np.floor(a) - 1 if _m.class_(c.props[_alpha_name(c)]) in ("double", "single") else a
         out = amap[np.clip(np.nan_to_num(k, nan=0.0), 0, m - 1).astype(np.int64)]
     return np.where(np.isnan(a), 0.0, out)
+
+
+def _marker_alphas(c, k, n):
+    """the opacity of each of c's n markers, of their faces or edges (property k): one for all, or by the alpha data"""
+    a = c.props[k]
+    if not _m._istext(a):
+        return [_f(a)] * n
+    D = np.asarray(_m._mat(c.props["AlphaData"])).reshape(-1)
+    o = _alphas(c, D).tolist() if D.size in (1, n) else [0.0]
+    return o * n if len(o) == 1 else o
+
+
+def _behind(ax):
+    """the axes' Color, a marker's face where MarkerFaceColor is 'auto': white until it is set, None for 'none'"""
+    v = next((ax.props[k] for k in ax.props if k.lower() == "color"), None)
+    return "#ffffff" if v is None else _hex(_rgbof(v))
 
 
 def _surface_alphas(c, m, n):
@@ -1834,6 +1888,8 @@ class Patch(GObj):
                 "FaceVertexAlphaData": np.zeros((0, 0)), "AlphaDataMapping": _m.Char("scaled")}
 
     def set_prop(self, k, value):
+        if k == "CDataMapping":
+            value = _one_of(k, value, ("scaled", "direct"))
         GObj.set_prop(self, k, value)
         if k in ("Faces", "Vertices"):
             self._sync_xyz()
@@ -1923,6 +1979,25 @@ class Patch(GObj):
         return (min(v), max(v)) if v else None
 
 
+def _one_of(k, value, words):
+    """the property k's value, one of the words"""
+    t = _m._text(value).lower() if _m._istext(value) else ""
+    if t not in words:
+        raise _m._err("%s must be '%s' or '%s'." % (k, words[0], words[1]))
+    return _m.Char(t)
+
+
+def _direct(v, m, first=1):
+    """the color of m that the value v names itself (CDataMapping 'direct'), from 0: v's whole part, first being the
+    first color's, and the first or last color for what is below or above them; None for a NaN"""
+    return None if v != v else int(math.floor(min(max(v, first), first + m - 1))) - first
+
+
+def _first(C):
+    """the number of the colormap's first color in the color data C: an integer class counts from 0"""
+    return 0 if _m.class_(C) in _m._INTS or _m.class_(C) == "logical" else 1
+
+
 def _value_rows(v, rows):
     """rows of a MATLAB matrix value as a float array, copying only those rows"""
     if type(v) is np.ndarray and v.ndim == 2:
@@ -2005,6 +2080,20 @@ class Histogram(Bar):
         d.update({"Data": np.zeros((0, 1)), "BinEdges": np.zeros((0, 1)), "Values": np.zeros((0, 1)), "NumBins": 0.0,
                   "BinWidth": 0.0, "Normalization": _m.Char("count"), "FaceAlpha": 0.6})
         return d
+
+    def set_prop(self, k, value):
+        if k not in ("Normalization", "BinEdges", "Data") or not _m._numel(self.props["Values"]):
+            self.props[k] = value
+            return
+        new = {**self.props, k: value}
+        edges = _vec(new["BinEdges"])
+        norm = _hist_norm(new["Normalization"])
+        if k == "BinEdges" and (len(edges) < 2 or any(not b > a for a, b in zip(edges, edges[1:]))):
+            raise _m._err("histogram: the bin edges must be a vector of at least two increasing values.")
+        self.props["Values"] = _colvec(_hist_values(_counts([v for v in _vec(new["Data"]) if v == v], edges), edges, norm, _m._numel(new["Data"])))
+        self.props[k] = _colvec(edges) if k == "BinEdges" else _m.Char(norm) if k == "Normalization" else value
+        if k == "BinEdges":
+            self.props.update(NumBins=float(len(edges) - 1), BinWidth=float(edges[1] - edges[0]))
 
     def extent(self, axis):
         e = _vec(self.props["BinEdges"])
@@ -2091,6 +2180,12 @@ class Surface(Contour):
         return d
 
     def set_prop(self, k, value):
+        if k == "CDataMode":
+            value = _one_of(k, value, ("auto", "manual"))
+        elif k == "CDataMapping":
+            value = _one_of(k, value, ("scaled", "direct"))
+        elif k == "CData" and (not _m._isnumlike(value) or _m._istext(value) or _m._arr(value).dtype.kind == "c"):
+            raise _m._err("CData must be a real numeric array.")
         Contour.set_prop(self, k, value)
         if k == "CData":
             self.props["CDataMode"] = _m.Char("manual")
@@ -2105,6 +2200,9 @@ class Surface(Contour):
         return Contour.extent(self, axis)
 
     def crange(self):
+        if _m._text(self.props["CDataMapping"]) == "direct" or len(_m._dims(self.props["CData"])) == 3:
+            # (no value of theirs is looked up between the color limits)
+            return None
         v = [x for x in _vec(self.props["CData"]) if x == x]
         return (min(v), max(v)) if v else Contour.crange(self)
 
@@ -2173,8 +2271,11 @@ class Legend(AxesPart):
     def set_prop(self, k, value):
         if k == "String":
             names = _label_list(value)
-            for c, t in zip(self.shown(), names):
+            items = self.shown()
+            # (all of them first: nothing changes when one is refused)
+            for t in names[:len(items)]:
                 _tex_checked(self, t)
+            for c, t in zip(items, names):
                 c.props["DisplayName"] = _m.Char(t)
             return
         if k == "Title" and not isinstance(value, Text):
@@ -2733,6 +2834,14 @@ def call(name, nargout, args):
     if nargout == 0 and name not in _RETURN_ALWAYS and not (name in _QUERIES and r is not None):
         return _m.NOVAL
     return _m.NOVAL if r is None else r
+
+
+def run(f, name, nargout, args):
+    """a graphics function of lib/_matlab_fn/, called as call() calls those here: polar axes in use, and properties linked"""
+    r = f(nargout, *args) if _around is None else _around(lambda n, a: f(n, *a), name, nargout, list(args))
+    for g in _AFTER:
+        g()
+    return r
 
 
 _RETURN_ALWAYS = {"gcf", "gca", "groot", "ishold", "get", "isgraphics", "ishandle", "ishghandle", "parula", "jet", "hot", "gray", "cool",
@@ -3326,6 +3435,31 @@ def _counts(data, edges):
     return c
 
 
+def _hist_norm(v):
+    """a Normalization of histogram or histcounts"""
+    t = _m._text(v).lower() if _m._istext(v) else ""
+    if t not in ("count", "probability", "percentage", "pdf", "countdensity", "cumcount", "cdf"):
+        raise _m._err("Invalid 'Normalization' value '%s'." % (_m._text(v) if _m._istext(v) else "?"))
+    return t
+
+
+def _hist_values(counts, edges, norm, total):
+    """the bins' values from their counts, by the formulas of histogram's and histcounts' pages; total: the number of
+    elements of the data"""
+    total = float(total) or 1.0
+    if norm in ("cumcount", "cdf"):
+        counts = list(itertools.accumulate(counts))
+    if norm in ("probability", "cdf"):
+        return [c / total for c in counts]
+    if norm == "percentage":
+        return [100.0 * c / total for c in counts]
+    if norm in ("pdf", "countdensity"):
+        n = total if norm == "pdf" else 1.0
+        # (n*w rounds once; past the largest double, step by step)
+        return [c / (n * w) if math.isfinite(n * w) else c / n / w for c, w in zip(counts, (b - a for a, b in zip(edges, edges[1:])))]
+    return counts
+
+
 @_fn("histogram")
 def histogram_(nargout, args):
     ax, args = _axes_arg(args)
@@ -3352,31 +3486,9 @@ def histogram_(nargout, args):
             del props[k]
     if edges is None:
         edges = _hist_edges(data, nbins, width=width, name="histogram")
-    vals = _counts(data, edges)
-    norm = "count"
-    for k, v in list(props.items()):
-        if k.lower() == "normalization":
-            norm = _m._text(v).lower()
+    norm = next((_hist_norm(v) for k, v in props.items() if k.lower() == "normalization"), "count")
     # (N in the page's formulas is the number of elements of the input data, NaNs among them)
-    total = _m._numel(pos[0])
-    if norm == "probability":
-        vals = [c / total for c in vals]
-    elif norm == "pdf":
-        vals = [c / (total * (edges[i + 1] - edges[i])) for i, c in enumerate(vals)]
-    elif norm == "cdf":
-        acc = 0.0
-        out = []
-        for c in vals:
-            acc += c
-            out.append(acc / total)
-        vals = out
-    elif norm == "cumcount":
-        acc = 0.0
-        out = []
-        for c in vals:
-            acc += c
-            out.append(acc)
-        vals = out
+    vals = _hist_values(_counts(data, edges), edges, norm, _m._numel(pos[0]))
     ax.newplot()
     h = Histogram(ax, Data=_m.cp(pos[0]), BinEdges=_colvec(edges), Values=_colvec(vals), NumBins=float(len(edges) - 1),
                   BinWidth=float(edges[1] - edges[0]), FaceColor=_rgb_value(ax.next_color()))
@@ -3985,6 +4097,13 @@ def _surface(args, mesh):
         d = _m._dims(Z)
         X = _colvec(list(range(1, d[1] + 1)))
         Y = _colvec(list(range(1, d[0] + 1)))
+    if len(pos) == 2 or len(pos) > 3:
+        C, d = pos[3] if len(pos) > 3 else pos[1], _m._dims(Z)
+        if _m._dims(C) not in (d, d + (3,)):
+            raise _m._err("%s: C must have the size of Z, or be an array of RGB triplets, m-by-n-by-3. (An image of another size, "
+                          "FaceColor 'texturemap', is not supported in Sagebrush.)" % ("mesh" if mesh else "surf"))
+        if not _m._isnumlike(C) or _m._istext(C) or _m._arr(C).dtype.kind == "c":
+            raise _m._err("%s: C must be a real numeric array." % ("mesh" if mesh else "surf"))
     view3 = not ax.holding()
     ax.newplot()
     s = Surface(ax, XData=_m.cp(X), YData=_m.cp(Y), ZData=_m.cp(Z), CData=_m.cp(pos[3] if len(pos) > 3 else pos[1] if len(pos) == 2 else Z),
@@ -5296,18 +5415,38 @@ def print_cmd(nargout, args):
     return print_(nargout, args) if r is None else r
 
 
-@_fn("saveas", "exportgraphics")
-def print_(nargout, args):
+@_fn("exportgraphics")
+def exportgraphics_(nargout, args):
+    return print_(nargout, args, False)
+
+
+@_fn("saveas")
+def print_(nargout, args, paper=True):
+    """paper: at the size of PaperPosition, by print's and saveas's pages (exportgraphics's names no paper)"""
     fig = None
     names = []
-    for a in args:
-        if isinstance(a, (Figure, Axes)):
+
+    def numbered(n):
+        f = _numbered().get(n)
+        if f is None:
+            raise _m._err("There is no figure %g to save." % n)
+        return f
+    for k, a in enumerate(args):
+        if isinstance(a, GObj):
+            a.check_valid()
             fig = a.figure()
         elif _m._istext(a):
             t = _m._text(a)
-            if t.startswith("-d") or t.startswith("-r") or t.startswith("-"):
+            if t.startswith("-"):
+                if t[1:2] == "f" and t[2:].isdigit():
+                    fig = numbered(float(t[2:]))
                 continue
             names.append(t)
+        elif k == 0:
+            # (a figure's number)
+            if not _m._isnumlike(a) or _m._numel(a) != 1:
+                raise _m._err("The first argument must be one figure, a figure's number or one object of a figure.")
+            fig = numbered(_f(a))
     fig = fig or gcf()
     if not names:
         raise _m._err("A file name is required.")
@@ -5318,7 +5457,13 @@ def print_(nargout, args):
         _m.warning_("Only SVG output is supported: writing %s.svg" % base, note=True)
     path = base + ".svg"
     from _graphics import save_svg
-    save_svg(figure_svg(fig), path)
+    from _matlab_fn._paper import printed
+    if paper:
+        with printed(fig):
+            svg = figure_svg(fig)
+    else:
+        svg = figure_svg(fig)
+    save_svg(svg, path)
 
 
 @_fn("axes")
@@ -5479,10 +5624,10 @@ def _condition(args):
             raise _m._err("findobj: a property name must be text.")
         if w == "-property":
             k = name("'-property'")
-            if not any(k.lower() in ("type", "parent", "children") or k.lower() in map(str.lower, cls.defaults(cls.__new__(cls)))
+            if not any(k.lower() in ("type", "parent", "children") or k.lower() in map(str.lower, list(cls.defaults(cls.__new__(cls))) + _documented(cls))
                        for cls in _gobj_classes(GObj)) and k.lower() not in _COMMON:
                 raise _m._err("findobj: whether objects have a property '%s' is not known in Sagebrush." % k)
-            return lambda o: _property(o, k) is not None
+            return lambda o: has_property(o, k)
         if w == "-regexp":
             k = name("'-regexp'")
             pat = take("the expression after '-regexp'")
@@ -5530,6 +5675,11 @@ def _property(o, k):
         return (o.mget(k),)
     except _m.MatlabError:
         return None
+
+
+def has_property(o, k):
+    """whether o has a property k, also one of its class's page that has no value here (as isprop says)"""
+    return _property(o, k) is not None or k.lower() in map(str.lower, _documented(type(o)))
 
 
 def _has_value(o, k, v):
@@ -5674,8 +5824,8 @@ def _hc_args(args, name="histcounts"):
             last = k
     if "binmethod" in opts and _m._text(opts["binmethod"]).lower() not in ("auto", "integers", "scott", "fd", "sturges", "sqrt"):
         raise _m._err("%s: 'BinMethod', '%s' is not supported in Sagebrush." % (name, _m._text(opts["binmethod"])))
-    if "normalization" in opts and _m._text(opts["normalization"]).lower() not in ("count", "probability", "pdf", "countdensity", "cumcount", "cdf"):
-        raise _m._err("Invalid 'Normalization' value '%s'." % _m._text(opts["normalization"]))
+    if "normalization" in opts:
+        _hist_norm(opts["normalization"])
     if "binedges" in opts:
         edges = _vec(opts["binedges"])
     if "numbins" in opts:
@@ -5728,22 +5878,8 @@ def _bin_of(v, edges):
 def histcounts_(nargout, args):
     X, edges, opts = _hc_args(args)
     data = [v for v in _vec(X) if v == v]
-    N = _counts(data, edges)
-    norm = _m._text(opts.get("normalization", _m.Char("count"))).lower()
     # (N in the page's formulas is the number of elements of the input data, NaNs among them)
-    total = float(_m._numel(X)) or 1.0
-    if norm == "probability":
-        N = [c / total for c in N]
-    elif norm == "pdf":
-        N = [c / total / (edges[i + 1] - edges[i]) for i, c in enumerate(N)]
-    elif norm == "countdensity":
-        N = [c / (edges[i + 1] - edges[i]) for i, c in enumerate(N)]
-    elif norm in ("cumcount", "cdf"):
-        acc, out = 0.0, []
-        for c in N:
-            acc += c
-            out.append(acc / total if norm == "cdf" else acc)
-        N = out
+    N = _hist_values(_counts(data, edges), edges, _hist_norm(opts.get("normalization", _m.Char("count"))), _m._numel(X))
     row = lambda vs: np.array(vs, dtype=float).reshape((len(vs), 1))
     out = [row(N), row(edges)]
     if nargout >= 3:
@@ -5983,7 +6119,7 @@ def _log_span(ax, k, span):
 def _second_label(ax, k):
     """the axis' secondary label as TeX markup, "" when it has none or it is hidden"""
     r = ax.rulers[k]
-    return "" if r.get("hidden") else _tex(None, r.get("second", ""))
+    return "" if r.get("hidden") else _in_font(ax, _tex(None, r.get("second", "")))
 
 
 def _draw_axes(ax, mx, mfig):
@@ -6001,7 +6137,7 @@ def _draw_axes(ax, mx, mfig):
         if isinstance(c, Histogram):
             e = _vec(c.props["BinEdges"])
             v = _vec(c.props["Values"])
-            mx.bar([(e[k] + e[k + 1]) / 2 for k in range(len(v))], v, width=e[1] - e[0], color=_hex(_rgbof(c.props["FaceColor"])),
+            mx.bar([(e[k] + e[k + 1]) / 2 for k in range(len(v))], v, width=[e[k + 1] - e[k] for k in range(len(v))], color=_hex(_rgbof(c.props["FaceColor"])),
                    edgecolor="#000000", linewidth=_BAR_EDGE, label=label, alpha=_f(c.props["FaceAlpha"]))
         elif isinstance(c, Bar):
             _draw_bar(c, mx, label)
@@ -6105,7 +6241,7 @@ def _draw_axes(ax, mx, mfig):
     for k, put in (("X", mx.set_xticks), ("Y", mx.set_yticks)):
         # (ticks set, at a chart's bars, or where the labels given go; the others are the renderer's own)
         named = _m._text(ax.props[k + "TickLabelMode"]) == "manual"
-        if _m._text(ax.props[k + "TickMode"]) != "manual" and not named and not ax.bar_ticks(k) and "label" not in ax.rulers[k]:
+        if _m._text(ax.props[k + "TickMode"]) != "manual" and not named and not ax.bar_ticks(k) and "format" not in ax.rulers[k]:
             continue
         at = _vec(ax.get_prop(k + "Tick"))
         labs = _ticklabels(ax.get_prop(k + "TickLabel"))
@@ -6113,11 +6249,11 @@ def _draw_axes(ax, mx, mfig):
         put([_fy(t) for t in at] if k == "Y" else at, [_tex(ax, l, "TickLabelInterpreter") for l in labs])
     # (x's under the tick labels, farther down when they are turned; y's above the axis)
     below = -(60 if ax.props["XTickLabelRotation"] else 30) / max(1.0, mx._rect[3] * _fig_size(ax.figure())[1])
-    for k, x, y, ha, va in (("X", 1.0, below, "right", "top"), ("Y", 0.0, 1.01, "left", "bottom")):
+    for k, x, y, ha, va in (("X", 1.0, below, "right", "top"), ("Y",) + ((1.0, 1.01, "right") if ax.y_at_right else (0.0, 1.01, "left")) + ("bottom",)):
         if ax.props[k + "TickLabelRotation"]:
             mx.tick_params(axis=k.lower(), labelrotation=ax.props[k + "TickLabelRotation"])
         if _second_label(ax, k):
-            mx.text(x, y, _second_label(ax, k), transform=mx.transAxes, fontsize=9, color=_INK, ha=ha, va=va)
+            mx.text(x, y, _second_label(ax, k), transform=mx.transAxes, fontsize=_points(ax, 9), color=_INK, ha=ha, va=va)
     ink = _rgbof(ax.get_prop("YColor")) if "YColor" in ax.props else None
     if ink is not None:
         mx.tick_params(axis="y", colors=_hex(ink))
@@ -6422,9 +6558,7 @@ def _draw_scatter(c, mx, label, cmap, clim, xy=None):
         kw["c"] = [_hex(tuple(r)) for r in M]
     a = c.props["MarkerFaceAlpha"]
     if _m._istext(a):
-        D = np.asarray(_m._mat(c.props["AlphaData"])).reshape(-1)
-        o = _alphas(c, D).tolist() if D.size in (1, len(xs)) else [0.0]
-        kw["alpha"] = o * len(xs) if len(o) == 1 else o
+        kw["alpha"] = _marker_alphas(c, "MarkerFaceAlpha", len(xs))
     elif not _m._istext(c.props["MarkerEdgeAlpha"]) and _f(a) == _f(c.props["MarkerEdgeAlpha"]) < 1:
         # (one opacity for a marker's face and edge: the renderer has no other)
         kw["alpha"] = _f(a)
@@ -6581,7 +6715,8 @@ def _draw_image(c, mx, cmap, clim):
             lo, hi = clim
             k = np.floor((M - lo) / (hi - lo) * m) if hi > lo else np.zeros(M.shape)
         else:
-            k = np.floor(M) - 1
+            # (an integer class counts the colors from 0)
+            k = np.floor(M) - (0 if _m.class_(C) in _m._INTS or _m.class_(C) == "logical" else 1)
         k = np.where(np.isnan(M), 0, np.clip(k, 0, m - 1)).astype(np.uint8)
         palette = []
         for r in cmap.M:
@@ -6628,134 +6763,10 @@ def _cross(a, b):
     return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 
 
-class _Proj:
-    """data (x, y, z) to (screen x, screen y, depth): the limits' box scaled to the plot
-    box (a cube, or the data's proportions with axis equal), then viewed by the axes' camera"""
-
-    def __init__(self, ax):
-        self.lim = [_log_span(ax, k, _vec(ax.get_prop(k + "Lim"))) for k in "XYZ"]
-        self.log = [_m._text(ax.props[k + "Scale"]) == "log" for k in "XYZ"]
-        # (where the limits are along each axis: on a log axis, by decades)
-        self.ends = [[math.log10(t) for t in l] if g else l for l, g in zip(self.lim, self.log)]
-        spans = [(l[1] - l[0]) or 1.0 for l in self.ends]
-        if _m._text(ax.props["DataAspectRatioMode"]) == "manual":
-            d = _vec(ax.props.get("DataAspectRatio", _colvec([1.0, 1.0, 1.0])))
-            if len(d) != 3:
-                d = [1.0, 1.0, 1.0]
-            u = [spans[i] / d[i] for i in range(3)]
-            self.size = [t / max(u) for t in u]
-        else:
-            pb = _vec(ax.props.get("PlotBoxAspectRatio", _colvec([1.0, 1.0, 1.0])))
-            self.size = [t / max(pb) for t in pb] if len(pb) == 3 and max(pb) > 0 else [1.0, 1.0, 1.0]
-        self.spans = spans
-        # (an axis whose direction is 'reverse' runs the other way through the box)
-        self.sign = [-1.0 if _m._text(ax.props.get(k + "Dir", _m.Char("normal"))) == "reverse" else 1.0 for k in "XYZ"]
-        v = _vec(ax.props["View"])
-        self.T = _viewmtx(v[0], v[1])
-        # the camera, in the plot box's units from its center: the target (at), the distance from it (d), T[2] toward the camera
-        self.at, self.d, self.deep = [0.0, 0.0, 0.0], _CAMERA_DISTANCE, _m._text(ax.props["Projection"]) == "perspective"
-        self.set_angle = ax.props.get("CameraViewAngle")
-        P, C, U = (ax.props.get(k) for k in _CAMERA_NAMES[:3])
-        # (as before the camera functions unless one of them, or axis vis3d, had a part in it)
-        self.moved = self.deep or any(t is not None for t in (P, C, U, self.set_angle))
-        if C is not None:
-            self.at = self.box(_vec(C))
-        if P is None and U is None:
-            return
-        f = list(self.T[2])
-        if P is not None:
-            e = self.box(_vec(P))
-            e = [e[i] - self.at[i] for i in range(3)]
-            self.d = math.sqrt(sum(t * t for t in e))
-            if self.d > 0:
-                f = [t / self.d for t in e]
-        flat = v[1] == 90 and v[0] % 360 == 0
-        ups = [self.box(_vec(U), 0)] if U is not None else [[0.0, 1.0, 0.0]] if flat and P is None else []
-        for up in ups + [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0]]:
-            q = math.sqrt(sum(t * t for t in up)) or 1.0
-            x = _cross([t / q for t in up], f)
-            r = math.sqrt(sum(t * t for t in x))
-            # (an up direction along the line of sight has no part in it: the next one)
-            if r > 1e-12:
-                x = [t / r for t in x]
-                self.T = (tuple(x), tuple(_cross(f, x)), tuple(f))
-                break
-
-    def box(self, p, point=1):
-        """a point (point=0: a direction) of the data in the plot box's units"""
-        if any(self.log):
-            if not point:
-                raise _m._err("CameraUpVector with a logarithmic axis is not supported in Sagebrush.")
-            # (nothing at or below 0 is shown on a log axis)
-            p = [(math.log10(t) if t > 0 else math.nan) if g else t for t, g in zip(p, self.log)]
-        u = [(p[i] - self.ends[i][0]) / self.spans[i] - 0.5 if point else p[i] / self.spans[i] for i in range(3)]
-        return [u[i] * self.size[i] * self.sign[i] for i in range(3)]
-
-    def data(self, u, point=1):
-        p = [u[i] / self.size[i] * self.sign[i] * self.spans[i] + point * (self.ends[i][0] + self.ends[i][1]) / 2 for i in range(3)]
-        return [10.0 ** t if g else t for t, g in zip(p, self.log)]
-
-    def eye(self):
-        return [self.at[i] + self.d * self.T[2][i] for i in range(3)]
-
-    def turned(self, d):
-        """a direction of the data in the view's frame"""
-        u = self.box(d, 0)
-        return [sum(t[i] * u[i] for i in range(3)) for t in self.T]
-
-    def reach(self, corners=None):
-        """how far from the target the scene (corners: points in the box's units; by default the plot box) goes on the
-        screen, in the plane of the target; inf when some of it is beside or behind a perspective's camera"""
-        out = 0.0
-        for c in corners or [[sx * self.size[0] / 2, sy * self.size[1] / 2, sz * self.size[2] / 2]
-                             for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]:
-            x, y, z = (sum(t[i] * (c[i] - self.at[i]) for i in range(3)) for t in self.T)
-            far = 1.0 if not self.deep else (self.d - z) / self.d if self.d > z else 0.0
-            out = max(out, max(abs(x), abs(y)) / far if far > 1e-9 else math.inf)
-        return out
-
-    def angle(self):
-        """the view angle in degrees: the one set, or the smallest that shows the whole plot box"""
-        if self.set_angle is not None:
-            return self.set_angle
-        r = self.reach()
-        # (inside a perspective's scene no angle shows it all: a wide one)
-        return 2 * math.degrees(math.atan2(r, self.d)) if math.isfinite(r) else 160.0
-
-    def half(self):
-        """half the height that the camera sees in the target's plane"""
-        return self.d * math.tan(math.radians(self.angle()) / 2) if self.d > 0 else self.reach()
-
-    def flat(self, q):
-        """a projected point without its foreshortening, for normals"""
-        s = (self.d - q[2]) / self.d if self.deep else 1.0
-        return (q[0] * s, q[1] * s, q[2])
-
-    def segment(self, p, q):
-        """a line's two ends on the screen, cut where it passes a perspective's camera; None when nothing is before it"""
-        if self.deep:
-            za, zb = (sum(self.T[2][i] * (u[i] - self.at[i]) for i in range(3)) for u in (self.box(p), self.box(q)))
-            top = self.d - 2 * _CAMERA_NEAR
-            if min(za, zb) >= top:
-                return None
-            if max(za, zb) > top:
-                t = (top - za) / (zb - za)
-                m = [p[i] + t * (q[i] - p[i]) for i in range(3)]
-                p, q = (m, q) if za > zb else (p, m)
-        return self(*p), self(*q)
-
-    def __call__(self, x, y, z):
-        u = self.box((x, y, z))
-        u = [u[i] - self.at[i] for i in range(3)]
-        T = self.T
-        if self.deep:
-            x, y, z = (t[0] * u[0] + t[1] * u[1] + t[2] * u[2] for t in T)
-            # (a point beside or behind the camera isn't seen)
-            s = self.d / (self.d - z) if self.d - z > _CAMERA_NEAR else math.nan
-            return x * s, y * s, z
-        return (T[0][0] * u[0] + T[0][1] * u[1] + T[0][2] * u[2],
-                T[1][0] * u[0] + T[1][1] * u[1] + T[1][2] * u[2],
-                T[2][0] * u[0] + T[2][1] * u[1] + T[2][2] * u[2])
+def _Proj(ax):
+    """the projection of the 3-D axes ax (lib/_matlab_fn/_graphics_proj.py, loaded with the first of them)"""
+    from _matlab_fn._graphics_proj import _Proj as proj
+    return proj(ax)
 
 
 def _decades(lo, hi):
@@ -6788,13 +6799,14 @@ from _graphics import Primitive as _Primitive, _fmt as _gfmt, _esc as _gesc, Inl
 
 class _Faces(_Primitive):
     """surface faces, drawn in the order given (far to near): [(points, fill, edge)], or (points, None, edge, True)
-    for an open line (a patch face cut by NaN corners: its edges only, not closed); a fifth item is the face's opacity
-    (None: alpha), a sixth its edge's width"""
+    for an open line (a patch face cut by NaN corners: its edges only, not closed; "side": of a face counted already);
+    a fifth item is the face's opacity (None: alpha), a sixth its edge's width"""
     kind = "polygon"
 
-    def __init__(self, faces, what="surface", thickness=0.6, alpha=None, dash=None):
+    def __init__(self, faces, what="surface", thickness=0.6, alpha=None, dash=None, edge_alpha=None):
         _Primitive.__init__(self)
         self.dash = dash
+        self.edge_alpha = edge_alpha
         self.faces = faces
         self.what = what
         self.thickness = thickness
@@ -6821,11 +6833,12 @@ class _Faces(_Primitive):
             out.append('<path d="%s" fill="%s"%s%s%s/>' % (
                 d, _gesc(fill or "none"), op,
                 ' stroke="%s" stroke-width="%s" stroke-linejoin="round"' % (_gesc(stroke), _gfmt((f[5] if len(f) > 5 else self.thickness) if edge else 0.5)) if stroke else "",
-                ' stroke-dasharray="%s"' % self.dash if self.dash and edge else ""))
+                (' stroke-dasharray="%s"' % self.dash if self.dash and edge else "")
+                + (' stroke-opacity="%s"' % _gfmt(self.edge_alpha) if self.edge_alpha is not None and edge else "")))
         return "".join(out)
 
     def describe(self):
-        return "%s of %d faces" % (self.what, len(self.faces))
+        return "%s of %d faces" % (self.what, sum(1 for f in self.faces if len(f) < 4 or f[3] != "side"))
 
 
 class _LegendSwatch(_Primitive):
@@ -6853,6 +6866,11 @@ def _surface_swatch(c, cmap, clim):
     # (a surface of one color value has that color: a ribbon's, a bar series')
     r = c.crange() if isinstance(c, Surface) else None
     mid = pal[_cindex(r[0] if r is not None and r[0] == r[1] else (lo + hi) / 2, lo, hi, len(pal))]
+    if isinstance(c, Surface) and r is None:
+        # (colors that the color limits say nothing of: their mean)
+        d = _m._dims(c.props["ZData"])
+        got = _grid_colors(c, d[0], d[1], cmap, clim, None) if len(d) == 2 else None
+        mid = (got[1]([v for row in got[0] for v in row if v == v]) if got is not None else None) or mid
 
     def one(v):
         mode = _m._text(v).lower() if _m._istext(v) else None
@@ -6872,20 +6890,57 @@ def _cindex(v, lo, hi, m):
     return min(m - 1, max(0, int(math.floor((v - lo) / (hi - lo) * m)))) if hi > lo else m // 2
 
 
+def _grid_colors(c, m, n, cmap, clim, z):
+    """(values, color) of a surface of m-by-n points: its color data, a list for each row, and the function from a list of
+    them to their mean's color, '#rrggbb' or None where one is missing.  The data are values for the colormap, placed
+    by CLim or (CDataMapping 'direct') the colors' numbers, or RGB triplets; the heights z when there are none;
+    None when their size isn't the surface's, which isn't drawn then"""
+    C = c.props.get("CData")
+    d = _m._dims(C) if C is not None and _m._numel(C) else None
+    if d is not None and d not in ((m, n), (m, n, 3)):
+        _m.warning_once("A surface is not drawn: its CData must have the size of its ZData, or be an array of RGB triplets, "
+                        "m-by-n-by-3.", "Sagebrush:plot:surfaceCData", id(c))
+        return None
+    if d is not None and len(d) == 3:
+        A = np.asarray(_m._farr(C).real, dtype=float)
+        t = _m.class_(C)
+        if t in _m._INTS:
+            # (an integer class: from black to white over its whole range)
+            _, lo, hi = _m._INTS[t]
+            A = (A - lo) / (float(hi) - lo)
+        # (stored with the axes reversed: A[channel, column, row])
+        rgb = [A[k].T.tolist() for k in range(3)]
+
+        def mixed(vs):
+            t = [sum(v[k] for v in vs) / len(vs) for k in range(3)] if vs else [math.nan]
+            return None if any(u != u for u in t) else _hex(tuple(min(1.0, max(0.0, u)) for u in t))
+        return [list(zip(*rows)) for rows in zip(*rgb)], mixed
+    pal = _palette(cmap)
+    lo, hi = (clim[0], clim[1]) if len(clim) == 2 else (0.0, 1.0)
+    direct = _m._text(c.props.get("CDataMapping", _m.Char("scaled"))) == "direct"
+    first = _first(C) if d is not None else 1
+
+    def color(vs):
+        v = vs[0] if len(vs) == 1 else sum(vs) / len(vs) if vs else math.nan
+        k = _direct(v, len(pal), first) if direct else _cindex(v, lo, hi, len(pal))
+        return pal[k] if k is not None else None
+    return _m._mat(C).tolist() if d is not None else z, color
+
+
 def _surface_faces(c, proj, cmap, clim, shade=None):
     """a Surface's faces as (depth, points, fill, edge): its grid's quadrilaterals,
-    colored as FaceColor and EdgeColor say ('flat': the face's first vertex's CData,
-    'interp': their mean, approximately), lit by shade"""
+    colored as FaceColor and EdgeColor say ('flat': the face's or the grid line's first vertex's CData,
+    'interp': their mean, approximately), lit by shade; edges of different colors are lines after the face"""
     Zm = _m._mat(c.props["ZData"])
     m, n = Zm.shape
     if m < 2 or n < 2:
         return []
     z = Zm.real.tolist() if Zm.dtype.kind == "c" else Zm.tolist()
     GX, GY = _grid_xy(c.props["XData"], c.props["YData"], m, n)
-    C = c.props.get("CData")
-    cz = _m._mat(C).tolist() if C is not None and _m._numel(C) == m * n else z
-    pal = _palette(cmap)
-    lo, hi = (clim[0], clim[1]) if len(clim) == 2 else (0.0, 1.0)
+    got = _grid_colors(c, m, n, cmap, clim, z)
+    if got is None:
+        return []
+    cz, color = got
     fc, ec = c.props["FaceColor"], c.props["EdgeColor"]
     fmode = _m._text(fc).lower() if _m._istext(fc) else None
     emode = _m._text(ec).lower() if _m._istext(ec) else None
@@ -6899,15 +6954,16 @@ def _surface_faces(c, proj, cmap, clim, shade=None):
             vs = (P[i][j], P[i][j + 1], P[i + 1][j + 1], P[i + 1][j])
             if any(v[0] != v[0] or v[1] != v[1] for v in vs):
                 continue
-            if fmode == "interp" or emode == "interp":
-                cv = (cz[i][j] + cz[i][j + 1] + cz[i + 1][j + 1] + cz[i + 1][j]) / 4
-            else:
-                cv = cz[i][j]
-            k = _cindex(cv, lo, hi, len(pal))
-            col = pal[k] if k is not None else None
-            fill = col if fmode in ("flat", "interp", "texturemap") else ffix
-            edge = col if emode in ("flat", "interp") else efix
-            if fill is None and edge is None:
+            q = (cz[i][j], cz[i][j + 1], cz[i + 1][j + 1], cz[i + 1][j])
+            fill = color(q) if fmode == "interp" else color(q[:1]) if fmode in ("flat", "texturemap") else ffix
+            edge, lines = efix, ()
+            if emode in ("flat", "interp"):
+                # (from each corner to the next one, the grid's lines begin at the corners 0, 1, 3 and 0)
+                sides = [color([q[a]] if emode == "flat" else (q[a], q[b])) for a, b in ((0, 1), (1, 2), (3, 2), (0, 3))]
+                edge = sides[0]
+                if sides.count(edge) < 4:
+                    edge, lines = None, sides
+            if fill is None and edge is None and not any(lines):
                 continue
             if shade is not None and fill is not None:
                 # (the normal: the cross product of the quadrilateral's diagonals, in the view's frame)
@@ -6916,15 +6972,26 @@ def _surface_faces(c, proj, cmap, clim, shade=None):
                        - (vs[2][(k + 2) % 3] - vs[0][(k + 2) % 3]) * (vs[3][(k + 1) % 3] - vs[1][(k + 1) % 3]) for k in range(3)]
                 fill = _hex(shade(tuple(int(fill[i:i + 2], 16) / 255 for i in (1, 3, 5)), nrm))
                 vs = seen
-            out.append(((vs[0][2] + vs[1][2] + vs[2][2] + vs[3][2]) / 4, [(v[0], v[1]) for v in vs], fill, edge)
-                       + ((False, alphas[i][j]) if alphas is not None else ()))
+            far = (vs[0][2] + vs[1][2] + vs[2][2] + vs[3][2]) / 4
+            if fill is not None or edge is not None:
+                out.append((far, [(v[0], v[1]) for v in vs], fill, edge) + ((False, alphas[i][j]) if alphas is not None else ()))
+            # (sides of one color that follow each other: one line)
+            run = []
+            for k, col in enumerate(lines):
+                if col is None:
+                    continue
+                if run and run[-1][0] == col and run[-1][1][-1] == k:
+                    run[-1][1].append((k + 1) % 4)
+                else:
+                    run.append((col, [k, (k + 1) % 4]))
+            out += [(far, [vs[k][:2] for k in ks], None, col, "side") for col, ks in run]
     return out
 
 
 def _wide(c, faces):
     """_surface_faces' faces with the surface's LineWidth, where it isn't the default"""
     w = _f(c.props.get("LineWidth", 0.5))
-    return faces if w == 0.5 else [f[:4] + (False, f[5] if len(f) > 5 else None, 0.1 + w) for f in faces]
+    return faces if w == 0.5 else [f[:4] + (f[4] if len(f) > 4 else False, f[5] if len(f) > 5 else None, 0.1 + w) for f in faces]
 
 
 def _patch_colors(c, which, cmap, clim, nf, nv, rows):
@@ -6949,7 +7016,8 @@ def _patch_colors(c, which, cmap, clim, nf, nv, rows):
     else:
         M = cmap.M
         if _m._text(c.props["CDataMapping"]) == "direct":
-            rgb = [tuple(M[min(len(M) - 1, max(0, int(math.floor(t)) - 1))]) if t == t else None for t in C[:, 0].tolist()]
+            first = _first(D)
+            rgb = [tuple(M[k]) if k is not None else None for k in (_direct(t, len(M), first) for t in C[:, 0].tolist())]
         else:
             lo, hi = (clim[0], clim[1]) if len(clim) == 2 else (0.0, 1.0)
             rgb = [tuple(M[k]) if k is not None else None for k in (_cindex(t, lo, hi, len(M)) for t in C[:, 0].tolist())]
@@ -7171,7 +7239,10 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
             continue
         if hasattr(c, "faces3d"):
             # (a chart that knows its own order from far to near, or draws lines among the faces: _matlab_fn/graphics_charts3d.py)
-            faces += c.faces3d(ax, proj, cmap, clim, _shader(ax, proj, c))
+            new = c.faces3d(ax, proj, cmap, clim, _shader(ax, proj, c))
+            if hasattr(c, "face_look"):
+                looks.update((id(f), c.face_look()) for f in new)
+            faces += new
         elif isinstance(c, Surface):
             faces += _wide(c, _surface_faces(c, proj, cmap, clim, _shader(ax, proj, c)))
         elif isinstance(c, Patch):
@@ -7284,7 +7355,7 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
             q = proj(*at(i, lims[i][1], base))
             if not outside(q):
                 mx.text(q[0] + 0.16 * unit * dx * (i < 2), q[1] + (0.16 * dy if i < 2 else 0.06) * unit, _second_label(ax, "XYZ"[i]),
-                        fontsize=9, color=_INK, ha=ha, va=va if i < 2 else "bottom")
+                        fontsize=_points(ax, 9), color=_INK, ha=ha, va=va if i < 2 else "bottom")
         lab = _text_value(labels[i].props["String"])
         p = list(base)
         p[i] = mid[i]
@@ -7403,10 +7474,10 @@ def _scene_surface(c, cmap, clim, objs, budget):
     budget[0] -= 4 * m * n
     z = Zm.real.tolist() if Zm.dtype.kind == "c" else Zm.tolist()
     GX, GY = _grid_xy(c.props["XData"], c.props["YData"], m, n)
-    C = c.props.get("CData")
-    cz = _m._mat(C).tolist() if C is not None and _m._numel(C) == m * n else z
-    pal = _palette(cmap)
-    lo, hi = (clim[0], clim[1]) if len(clim) == 2 else (0.0, 1.0)
+    got = _grid_colors(c, m, n, cmap, clim, z)
+    if got is None:
+        return True
+    cz, color = got
     fc, ec = c.props["FaceColor"], c.props["EdgeColor"]
     fmode = _m._text(fc).lower() if _m._istext(fc) else None
     emode = _m._text(ec).lower() if _m._istext(ec) else None
@@ -7417,8 +7488,7 @@ def _scene_surface(c, cmap, clim, objs, budget):
         return all(math.isfinite(v) for v in (GX[i][j], GY[i][j], z[i][j]))
 
     def rgb(v):
-        k = _cindex(v, lo, hi, len(pal))
-        h = pal[k] if k is not None else None
+        h = color([v])
         return [int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)] if h else None
 
     def vert(i, j):
@@ -7934,6 +8004,15 @@ class TiledLayout(GObj):
 class TileOptions(_m.HandleObj):
     """an axes' Layout in a tiled layout: its Tile and TileSpan, read and set there"""
     _mclass = "matlab.graphics.layout.TiledChartLayoutOptions"
+
+    # (gone with its axes)
+    @property
+    def valid(self):
+        return self.alive and self.ax.valid
+
+    @valid.setter
+    def valid(self, v):
+        self.alive = v
 
     def __init__(self, ax):
         _m.HandleObj.__init__(self)

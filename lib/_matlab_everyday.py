@@ -1,8 +1,8 @@
 """MATLAB's atan2d, cart2sph, sph2cart, ipermute, shiftdim, strjust, strvcat, rms, rmse, iqr, polyarea, inpolygon,
 topkrows, uniquetol, ismembertol, findgroups, splitapply, pagemtimes, pagetranspose, pagectranspose, swapbytes, rgb2hsv,
-hsv2rgb, getfield, setfield, orderfields and num2cell, for lib/_matlab.py.  Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module
-the first time one of them is called (so it is in the lazy matlab-more chunk, web/lib-chunks.mts); importing it
-registers the real built-ins over the stubs.
+hsv2rgb, getfield, setfield, orderfields, num2cell, cell2struct, bitget, bitset, bitcmp and idivide, for lib/_matlab.py.
+Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module the first time one of them is called
+(so it is in the lazy matlab-more chunk, web/lib-chunks.mts); importing it registers the real built-ins over the stubs.
 """
 
 import math as _math
@@ -912,10 +912,63 @@ def _orderfields(s, order):
     return r
 
 
+def _each_cell(x):
+    """num2cell(x): each element in a cell"""
+    t = type(x)
+    if t is _m.Obj:
+        return Cell([_m.cp(x)], (1, 1))
+    if t is _m.ObjArr:
+        # (each cell holds its own copy: objects are values)
+        return Cell([_m.cp(o) for o in x.a], x.shape)
+    if t is Cell:
+        return Cell([Cell([_m.cp(e)], (1, 1)) for e in x.a], x.shape)
+    if t is Struct:
+        return Cell([Struct([{k: _m.cp(v) for k, v in d.items()}], (1, 1), list(x.fields)) for d in x.a], x.shape)
+    a = _arr(x)
+    return Cell([(_m._box1(v, a) if t is not Char else Char(chr(int(v)))) for v in a.reshape(-1)], _dims(x))
+
+
+@_bs("cell2struct")
+def cell2struct_(c, fields, dim=None):
+    # (field names: a cell array of them, a string array, a char matrix's rows, or one name)
+    names = ([_text(e) for e in fields.a] if type(fields) is Cell else [e for e in fields.a] if type(fields) is StrArr
+             else [r.rstrip() for r in fields.rows()] if type(fields) is Char and _dims(fields)[0] > 1 else [_text(fields)])
+    if type(c) is not Cell:
+        raise _err("cell2struct: CELLARRAY must be a cell array.")
+    dm = _m._int_arg(dim, "dimension") if dim is not None else 1
+    d = list(c.shape)
+    # (a dimension past the cell array's: refused rather than guessed)
+    if dm < 1 or dm > len(d):
+        raise _err("cell2struct: DIM must be a valid dimension of the cell array.")
+    if d[dm - 1] != len(names):
+        raise _err("cell2struct: number of FIELDS does not match dimension")
+    if len(set(names)) != len(names):
+        raise _err("cell2struct: the field names must be different.")
+    # the cells along dimension dm are one structure's fields; the structure array has
+    # the cell array's other dimensions (a single one as a column)
+    # (column-major strides: structure j's other subscripts, then field i along dm)
+    strides = [_m._prod(d[:k]) for k in range(len(d))]
+    other = [k for k in range(len(d)) if k != dm - 1]
+    rest = [d[k] for k in other]
+    items = []
+    for j in range(_m._prod(rest)):
+        base, q = 0, j
+        for k in other:
+            base += (q % d[k]) * strides[k]
+            q //= d[k]
+        items.append({names[i]: _m.cp(c.a[base + i * strides[dm - 1]]) for i in range(len(names))})
+    shape = rest + [1] if len(rest) == 1 else rest
+    while len(shape) > 2 and shape[-1] == 1:
+        shape.pop()
+    return Struct(items, tuple(shape), names)
+
+
 @_bs("num2cell")
 def num2cell_n(x, dims=None):
+    if type(x) is _m.Obj or type(x) is _m.ObjArr:
+        _m._cd().guard(x.cls, "subsref")  # (here, not in _matlab_classdef's _PICKING: this module is loaded late)
     if dims is None:
-        return _m.num2cell_(x)
+        return _each_cell(x)
     # the dimensions listed go into each cell
     order = [_m._int_arg(float(k), "dimension") for k in _farr(dims).reshape(-1)]
     ds = sorted(order)
@@ -942,6 +995,146 @@ def num2cell_n(x, dims=None):
         cells = [_m._B["permute"].call(1, [e, perm]) for e in cells]
     return Cell(cells, outer)
 
+
+# ------------------------------------------------------------------ bitget, bitset, bitcmp
+
+def _bit_patterns(fname, A, cls, from_double):
+    """A's values' stored bits in cls, as non-negative Python integers (two's complement for a signed class), in
+    MATLAB's element order, and A's dimensions"""
+    nb, signed = _m._BIT_TYPES[cls]
+    lo, hi = (-(1 << (nb - 1)), (1 << (nb - 1)) - 1) if signed else (0, (1 << nb) - 1)
+    if from_double:
+        D = _farr(A)
+        if D.dtype.kind == "c":
+            raise _err("%s: the input must be real." % fname)
+        vals = []
+        for x in D.reshape(-1).tolist():
+            if not (_math.isfinite(x) and x == _math.floor(x)) or not lo <= int(x) <= hi:
+                raise _err("%s: double input must hold integer values in the range of '%s', %d to %d." % (fname, cls, lo, hi))
+            vals.append(int(x))
+    else:
+        vals = [int(x) for x in _arr(A).reshape(-1).tolist()]
+    return [v & ((1 << nb) - 1) for v in vals], tuple(_dims(A))
+
+
+def _bit_value(u, cls):
+    """stored bits back to the class's value"""
+    nb, signed = _m._BIT_TYPES[cls]
+    return u - (1 << nb) if signed and u >> (nb - 1) else u
+
+
+def _bit_out(vals, dims, cls, from_double):
+    """the values, in MATLAB's element order, as an array of dims in A's class: a double (exact up to 2^53, the
+    nearest double beyond) for double input"""
+    r = np.array([float(v) for v in vals], dtype=np.float64).reshape(_m._stored(list(dims)))
+    return _box(r) if from_double else _m._finish(r, cls)
+
+
+def _bit_operands(fname, *xs):
+    """the result's dimensions and each operand's values in MATLAB's element order, repeated if scalar: all operands
+    the same size, or scalars"""
+    sizes = {d for d, v in xs if len(v) != 1}
+    if len(sizes) > 1:
+        raise _err("%s: the inputs must be the same size, or scalars." % fname)
+    dims = sizes.pop() if sizes else xs[0][0]
+    n = _m._prod(list(dims))
+    return dims, [v * n if len(v) == 1 else v for d, v in xs]
+
+
+def _bit_positions(fname, bit, nb):
+    """bit positions, 1 to the class's width, in MATLAB's element order, and their dimensions"""
+    if _istext(bit) or not _isnumlike(bit):
+        raise _err("%s: the bit position must be numeric." % fname)
+    B = _farr(bit)
+    out = []
+    for b in B.reshape(-1).tolist() if B.dtype.kind != "c" else [_math.nan]:
+        if not (_math.isfinite(b) and b == _math.floor(b) and 1 <= b <= nb):
+            raise _err("%s: the bit position must be an integer from 1 to %d." % (fname, nb))
+        out.append(int(b))
+    return out, tuple(_dims(bit))
+
+
+@_bi("bitget")
+def bitget_(nargout, A, bit, assumedtype=None):
+    """b = bitget(A, bit, assumedtype): A's bit at position bit (1 the least significant), 0 or 1 in A's class; a
+    double A read as 'uint64' unless assumedtype names another integer class (its values integers in its range, a
+    signed class in two's complement), as MATLAB's bitget page says"""
+    cls, from_double = _m._bit_type("bitget", A, assumedtype)
+    _m._admit_bytes((_numel(A) + _numel(bit)) * _m._BIT_ELEMENT, "bitget of %d elements" % max(_numel(A), _numel(bit)))
+    nb = _m._BIT_TYPES[cls][0]
+    U, ad = _bit_patterns("bitget", A, cls, from_double)
+    B, bd = _bit_positions("bitget", bit, nb)
+    dims, (U, B) = _bit_operands("bitget", (ad, U), (bd, B))
+    return _bit_out([(u >> (b - 1)) & 1 for u, b in zip(U, B)], dims, cls, from_double)
+
+
+@_bi("bitset")
+def bitset_(nargout, A, bit, *args):
+    """C = bitset(A, bit, V, assumedtype): A with the bit at position bit set to 1, or to V (0 if V is 0, else 1),
+    in A's class; a double A read as 'uint64' unless assumedtype names another integer class, as MATLAB's bitset
+    page says"""
+    args = list(args)
+    assumed = args.pop() if args and _istext(args[-1]) else None
+    if len(args) > 1:
+        raise _err("Too many input arguments.")
+    V = args[0] if args else None
+    cls, from_double = _m._bit_type("bitset", A, assumed)
+    _m._admit_bytes((_numel(A) + _numel(bit) + (_numel(V) if V is not None else 0)) * _m._BIT_ELEMENT,
+                 "bitset of %d elements" % max(_numel(A), _numel(bit)))
+    nb = _m._BIT_TYPES[cls][0]
+    U, ad = _bit_patterns("bitset", A, cls, from_double)
+    B, bd = _bit_positions("bitset", bit, nb)
+    if V is None:
+        Vs, vd = [True], (1, 1)
+    else:
+        if _istext(V) or not _isnumlike(V):
+            raise _err("bitset: the value must be numeric or logical.")
+        Vs, vd = [x != 0 for x in _farr(V).reshape(-1).tolist()], tuple(_dims(V))
+    dims, (U, B, Vs) = _bit_operands("bitset", (ad, U), (bd, B), (vd, Vs))
+    R = [u | (1 << (b - 1)) if v else u & ~(1 << (b - 1)) for u, b, v in zip(U, B, Vs)]
+    return _bit_out([_bit_value(r, cls) for r in R], dims, cls, from_double)
+
+
+@_bi("bitcmp")
+def bitcmp_(nargout, A, assumedtype=None):
+    """cmp = bitcmp(A, assumedtype): the bitwise complement of A's bits in its integer class (an unsigned value's
+    complement is the class's largest value less it; a signed one's, in two's complement, -A - 1); a double A read as
+    'uint64' unless assumedtype names another integer class, as MATLAB's bitcmp page says"""
+    cls, from_double = _m._bit_type("bitcmp", A, assumedtype)
+    _m._admit_bytes(_numel(A) * _m._BIT_ELEMENT, "bitcmp of %d elements" % _numel(A))
+    nb = _m._BIT_TYPES[cls][0]
+    U, ad = _bit_patterns("bitcmp", A, cls, from_double)
+    return _bit_out([_bit_value(~u & ((1 << nb) - 1), cls) for u in U], ad, cls, from_double)
+
+
+# ------------------------------------------------------------------ idivide
+
+@_bs("idivide")
+def idivide_(a, b, opt=None):
+    o = _text(opt) if opt is not None and _istext(opt) else "fix" if opt is None else None
+    if o not in ("fix", "floor", "ceil", "round"):
+        raise _err("idivide: the rounding option must be 'fix', 'floor', 'ceil' or 'round'.")
+    cls = _m._arith_class(a, b, "idivide")
+    if cls not in _m._INTS:
+        raise _err("At least one argument must belong to an integer class.", "MATLAB:idivide:InvalidDataTypes")
+    if cls in ("int64", "uint64") and class_(a) != class_(b):
+        raise _err("idivide: a double can't be combined with %s; convert it to %s." % (cls, cls), "MATLAB:idivide:InvalidDataTypes")
+    A, B = _m._broadcast(lambda x, y: np.broadcast_arrays(x, y), _farr(a), _farr(b))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        q = A / B
+        # (classes other than the 64-bit ones compute in double, as MATLAB's page on integer arithmetic says. In those,
+        # two whole numbers below 2^52: a quotient that is not a whole or a half stays off it in double, being at
+        # least 1/(2 B) away. Others from the exact fraction, as the double quotient may land on it)
+        safe = cls not in ("int64", "uint64") or \
+            (A == np.floor(A)) & (B == np.floor(B)) & (np.abs(A) < 2.0 ** 52) | ~np.isfinite(q) | ~np.isfinite(B)
+    r = {"fix": np.trunc, "floor": np.floor, "ceil": np.ceil, "round": _m._round_half_away}[o](q)
+    if not np.all(safe):
+        idx = np.flatnonzero(~safe)
+        _m._admit_bytes(idx.size * 512, "idivide of %d elements" % idx.size)
+        r = np.array(r)
+        r.flat[idx] = [_m._round_frac(_m._Fraction(x) / _m._Fraction(y), o)
+                       for x, y in zip(A.reshape(-1)[idx].tolist(), B.reshape(-1)[idx].tolist())]
+    return _m._finish(r, cls)
 
 
 _m._lazy_loaded(__name__)

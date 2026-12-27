@@ -8,11 +8,12 @@ import numpy as np
 
 import _matlab as _m
 from _matlab import Char, _err
+from _matlab_datetime import Duration
 from _matlab_fn import overload
 from _matlab_fn._table_calls import ELEMENTWISE, OPERATORS, have
 from _matlab_fn._table_data import RUNNING, bare, chosen, paired, split_options
 from _matlab_fn.tables_table import Table, rows_of, texts
-from _matlab_fn._timetable import EventTable, Timetable, a_timetable, raw, same_zone, time_first
+from _matlab_fn._timetable import EventTable, Timetable, a_timetable, kind, raw, same_zone, time_first
 
 
 def call(name, nargout, *args):
@@ -52,12 +53,15 @@ def rows_left(name, prepare=None):
     return f
 
 
-def points(t, name):
-    """the row times as sample points: from the first on, in milliseconds or numbers"""
+def points(t, name, timed=False):
+    """the row times as sample points: from the first on, in milliseconds or numbers; timed: durations rather than milliseconds"""
     x = raw(t.times)
     if not np.isfinite(x).all() or np.any(np.diff(x) <= 0):
         raise _err("%s: the row times of the timetable must increase, without missing ones." % name)
-    return [Char("SamplePoints"), _m._box((x - x[0] if len(x) else x).reshape(1, -1).copy())]
+    x = x - x[0] if len(x) else x
+    if timed and kind(t.times) != "n":
+        return [Char("SamplePoints"), Duration(x, (len(x), 1))]
+    return [Char("SamplePoints"), _m._box(x.reshape(1, -1).copy())]
 
 
 def no_points(name, args):
@@ -68,10 +72,12 @@ def no_points(name, args):
 def fill_args(t, args):
     no_points("fillmissing", args)
     how = _m._text(args[0]).lower() if args and _m._istext(args[0]) else ""
-    if how in ("constant", "previous", "next"):
-        return args
-    if how in ("nearest", "linear", "spline", "pchip", "makima"):
-        return args + points(t, "fillmissing")
+    if how in ("constant", "previous", "next", "nearest", "linear", "spline", "pchip", "makima"):
+        at = points(t, "fillmissing", True)
+        # (these three use the times only for the length of a gap; and 'constant' without one fills text too)
+        if how in ("constant", "previous", "next") and not any(_m._istext(a) and (_m._text(a) or "").lower() == "maxgap" for a in args[1:]):
+            return args
+        return args + at
     raise _err("fillmissing of a timetable is supported in Sagebrush only with 'constant', 'previous', 'next', 'nearest', 'linear', 'spline', "
                "'pchip' and 'makima'.")
 

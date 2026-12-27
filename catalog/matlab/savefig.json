@@ -13,7 +13,7 @@
     ],
     "differs": [
       "The file is in Sagebrush's own format: MATLAB can't open it, and the version changes nothing in it.",
-      "A figure that holds a function handle, an object of a class or a handle to something outside the saved figures is refused."
+      "A figure that holds a function handle (as fplot's do) or a handle to something outside the saved figures is refused, and so are values other than numbers, text, logical values, cells, structures, categorical arrays, graphs and polyshapes, as in a UserData."
     ],
     "status": "partial",
     "see_also": [

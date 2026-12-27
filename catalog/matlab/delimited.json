@@ -131,7 +131,8 @@
     "differs": [
       "A line with fewer fields than the format is refused, unless a delimiter shows its field to be empty; so are blank lines when a delimiter is given.",
       "A field with a fraction read with %d, a negative number read with %u, complex numbers, and several outputs with the format '' are refused.",
-      "Text that doesn't match the format is an error, and so is a file without any field."
+      "Text that doesn't match the format is an error, and so is a file without any field.",
+      "The format's last text may be missing at the very end of the file, as in strread."
     ],
     "status": "partial",
     "see_also": [
@@ -162,7 +163,8 @@
     "differs": [
       "An empty numeric field without 'emptyvalue', a number N of values with a format of several conversions, and text of several lines without a format are refused.",
       "A field with a fraction read with %d, a negative number read with %u, and complex numbers are refused.",
-      "Text that doesn't match the format is an error, and so is text without any field."
+      "Text that doesn't match the format is an error, and so is text without any field.",
+      "The format's last text may be missing at the very end of the text, as in the documentation's example strread('Section 4, Page 7, Line 26', '%s %d,'): strread('12', '%dkg') is 12."
     ],
     "status": "partial",
     "see_also": [

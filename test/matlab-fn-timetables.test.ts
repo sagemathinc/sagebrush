@@ -138,3 +138,89 @@ test("timetable: its own versions of functions for tables", () => {
   ]);
   errors(RAIN, [["sum(R(:, 1))", /not supported/], ["movmean(R(:, 1), 3)", /not supported/], ["join(R(:, 1), R(1, 2))", /must be in the right/], ["table2array(R)", /must be a table/]]);
 });
+
+test("retime of a variable that is a cell array of character vectors", () => {
+  const out = run(["t = timetable(datetime(2024, 1, 1, [0; 2], 0, 0), {'a'; 'b'}); u = retime(t, 'hourly'); disp(isequal(u.Var1([1 3]), {'a'; 'b'})), disp(height(u))"]);
+  assert.match(out, /^\s*1\s+3\s*$/);
+});
+
+test("retime, synchronize: a row time that is a multiple of the step but for its rounding is that new row time", () => {
+  // (3 * .1 is 0.30000000000000004, the row time .3: each method, by its rule, has the rows at 1, 3 and 7 steps)
+  const by: [string, string][] = [["fillwithmissing", "[5; NaN; 6; NaN; NaN; NaN; 7]"], ["fillwithconstant", "[5; 0; 6; 0; 0; 0; 7]"], ["previous", "[5; 5; 6; 6; 6; 6; 7]"],
+    ["next", "[5; 6; 6; 7; 7; 7; 7]"], ["sum", "[5; 0; 6; 0; 0; 0; 7]"], ["count", "[1; 0; 1; 0; 0; 0; 1]"], ["prod", "[5; 1; 6; 1; 1; 1; 7]"],
+    ...["mean", "median", "mode", "min", "max", "firstvalue", "lastvalue"].map((m): [string, string] => [m, "[5; NaN; 6; NaN; NaN; NaN; 7]"])];
+  same(["T = timetable([5; 6; 7], RowTimes=[.1; .3; .7]); U = timetable([1; 2; 3], RowTimes=[.1; .3; .7], VariableNames=\"u\"); S = timetable([5; 6; 7], RowTimes=single([.1; .3; .7]));",
+    "D = timetable([5; 6; 7], SampleRate=3, StartTime=datetime(2024, 1, 1)); W = timetable([5; 6], RowTimes=[.3; .4]);"], [
+    ["retime(W, 'regular', 'sum', TimeStep=.1).Var1", "[5; 6]"], ["retime(W, 'regular', 'sum', SampleRate=10).Var1", "[5; 6]"],
+    ...by.map(([m, want]): [string, string] => [`retime(T, 'regular', '${m}', TimeStep=.1).Var1`, want]),
+    ["retime(T, 'regular', 'sum', TimeStep=.1, IncludedEdge='right').Var1", "[5; 0; 6; 0; 0; 0; 7]"], ["retime(T, 'regular', 'previous', TimeStep=.1, EndValues=-1).Var1", "[5; 5; 6; 6; 6; 6; 7]"],
+    ["abs(retime(T, 'regular', 'linear', TimeStep=.1).Var1 - [5; 5.5; 6; 6.25; 6.5; 6.75; 7]) < 1e-12", "true(7, 1)"],
+    ["retime(T, 'regular', TimeStep=.1).Time([1 3 7])", "[.1; .3; .7]"], ["synchronize(T, U, 'regular', 'sum', TimeStep=.1).u", "[1; 0; 2; 0; 0; 0; 3]"],
+    ["retime(S, 'regular', 'sum', TimeStep=.1).Var1", "[5; 0; 6; 0; 0; 0; 7]"], ["class(retime(S, 'regular', 'sum', TimeStep=.1).Time)", "'single'"],
+    ["retime(D, 'regular', 'sum', SampleRate=3).Var1", "[5; 6; 7]"], ["retime(D, 'regular', SampleRate=3).Var1", "[5; 6; 7]"],
+    // (and one that is not a multiple stays in its bin)
+    ["retime(timetable([5; 6], RowTimes=[.1; .2999]), 'regular', 'sum', TimeStep=.1).Var1", "[5; 6]"],
+  ]);
+});
+
+test("retime, synchronize: fillwithconstant fills the data's own missing values too", () => {
+  same(["T = timetable(hours([1; 3]), [NaN; 4], single([2; NaN]), int8([1; 2]), [NaN 1; 2 NaN], [\"a\"; \"b\"]); A = timetable(hours([1; 3]), [NaN; 4], VariableNames=\"a\");",
+    "B = timetable(hours([2; 3]), [NaN; NaN], VariableNames=\"b\"); R = retime(T(:, 1:4), 'hourly', 'fillwithconstant', Constant=-1);"], [
+    ["R.Var1", "[-1; -1; 4]"], ["R.Var2", "single([2; -1; -1])"], ["class(R.Var2)", "'single'"], ["R.Var3", "int8([1; -1; 2])"], ["R.Var4", "[-1 1; -1 -1; 2 -1]"],
+    ["retime(T(:, 1), 'hourly', 'fillwithconstant').Var1", "[0; 0; 4]"], ["retime(T, hours([1; 3]), 'fillwithconstant', Constant=-1).Var5", "[\"a\"; \"b\"]"],
+    ["retime(T(:, 1), 'hourly', 'fillwithmissing').Var1", "[NaN; NaN; 4]"], ["T.Var1", "[NaN; 4]"],
+    ["synchronize(A, B, 'union', 'fillwithconstant', Constant=7){:, :}", "[7 7; 7 7; 4 7]"], ["synchronize(A, B, 'intersection', 'fillwithconstant', Constant=7){:, :}", "[4 7]"],
+    ["synchronize(A, B, 'first', 'fillwithconstant', Constant=7){:, :}", "[7 7; 4 7]"], ["synchronize(A, B, 'hourly', 'fillwithconstant', Constant=7){:, :}", "[7 7; 7 7; 4 7]"],
+  ]);
+  errors(["T = timetable(hours([1; 3]), [\"a\"; missing]);"], [["retime(T, hours([1; 3]), 'fillwithconstant', Constant=-1)", /type string is not supported/]]);
+});
+
+test("retime, synchronize: new row times twice, and unsorted rows for the nearest ones, are refused", () => {
+  errors(["T = timetable(hours([1; 2]), [3; 4], VariableNames=\"a\"); B = timetable(hours([1; 1; 2]), [1; 2; 3], VariableNames=\"b\"); U = timetable(hours([2; 1; 3]), [1; 2; 3]);"], [
+    ["retime(T, hours([1; 1]))", /all different/], ["retime(T, hours([1; 1]), 'previous')", /all different/], ["retime(T, hours([1; 1; 2]), 'sum')", /all different/], ["retime(T, hours([1; NaN]))", /finite/],
+    ["synchronize(T, B, hours([1; 1]))", /all different/], ["synchronize(T, B, 'last')", /all different/], ["synchronize(B, T, 'first', 'previous')", /all different/],
+    ["retime(U, 'hourly', 'previous')", /sorted/], ["retime(U, 'hourly', 'next')", /sorted/], ["retime(U, 'hourly', 'nearest')", /sorted/]]);
+  same(["B = timetable(hours([1; 1; 2]), [1; 2; 3], VariableNames=\"b\"); U = timetable(hours([2; 1; 3]), [1; 2; 3]);"], [
+    ["retime(B, hours([1; 2])).b", "[1; 3]"], ["retime(U, 'hourly').Var1", "[2; 1; 3]"], ["retime(U, 'hourly', 'sum').Var1", "[2; 1; 3]"]]);
+});
+
+test("timetable: TimeStep and SampleRate are those of the row times as they are now, however they were changed", () => {
+  const T = "timetable([1; 2; 3], TimeStep=seconds(1))", none = (v: string): [string, string][] => [[`isnan(seconds(${v}.Properties.TimeStep))`, "true"], [`${v}.Properties.SampleRate`, "NaN"]];
+  same([`A = ${T}; A.Time(2) = seconds(.5); B = A; B.Properties.StartTime = seconds(5); C = ${T}; C.Properties.RowTimes(2) = seconds(.5); D = ${T}; D.Time(1:3) = seconds([0 2 4]); [~, dt] = isregular(D);`,
+    `E = ${T}; E.Time = E.Time * 3; F = ${T}; F(2, :) = []; G = ${T}; G(seconds(7), :) = {4}; H = ${T}; H.Time(3) = seconds(NaN); I = ${T}; I = [I; I]; J = ${T}; J.Time.Format = 'hh:mm:ss'; K = ${T}; L = K; L.Time(2) = seconds(9);`,
+    "M = timetable([1; 2; 3], TimeStep=calmonths(1), StartTime=datetime(2024, 1, 1)); N = M; N.Time(3) = datetime(2024, 5, 1); M.Properties.StartTime = datetime(2024, 2, 1); O = timetable(zeros(0, 1), SampleRate=3);",
+    "P = timetable(datetime(2015, 12, [18 20 21])', [1; 2; 3]); P.Properties.StartTime = datetime(2018, 4, 9); Q = timetable([1; 2; 3], RowTimes=[1; 2; 4]); Q.Properties.StartTime = single(5); X = timetable([1; 2; 3], SampleRate=3);",
+    "V = " + T + "; try, V.Time(5) = seconds(9); catch, end"], [
+    ...none("A"), ["isregular(A)", "false"], ["B.Time", "seconds([5; 5.5; 7])"], ...none("C"), ["D.Properties.TimeStep", "seconds(2)"], ["D.Properties.SampleRate", "0.5"], ["dt", "seconds(2)"], ["E.Properties.TimeStep", "seconds(3)"],
+    ["F.Properties.TimeStep", "seconds(2)"], ...none("G"), ...none("H"), ...none("I"), ["J.Properties.TimeStep", "seconds(1)"], ["K.Properties.TimeStep", "seconds(1)"], ["K.Time", "seconds([0; 1; 2])"],
+    ["M.Time", "datetime(2024, [2; 3; 4], 1)"], ["M.Properties.TimeStep", "calmonths(1)"], ...none("N"), ...none("O"), ["P.Time", "datetime(2018, 4, [9; 11; 12])"], ["Q.Time", "single([5; 6; 8])"], ["class(Q.Time)", "'single'"],
+    ["abs(X.Properties.SampleRate - 3) < 1e-12", "true"], ["V.Time", "seconds([0; 1; 2])"], ["V.Properties.TimeStep", "seconds(1)"],
+  ]);
+  // (the calendar's and the elapsed time's ways of moving these differ)
+  errors(["T = timetable(datetime(2024, [1 2 3], 1)', [1; 2; 3]); U = timetable(hours([1; 2; 4]), [1; 2; 3]); W = U; W.Time(1) = NaN;"], [
+    ["T.Properties.StartTime = datetime(2024, 2, 1)", /Set RowTimes/], ["U.Properties.StartTime = datetime(2024, 2, 1)", /another type/], ["U.Properties.StartTime = hours(NaN)", /not missing/], ["W.Properties.StartTime = hours(1)", /missing/]]);
+});
+
+test("fillmissing of a timetable: gaps are as long as their row times say, which must increase", () => {
+  const make = (t: string, f: string) => `${t} = timetable([1; NaN; 4], RowTimes=${f}([0; 1; 20]));`;
+  const methods = ["previous", "next", "nearest", "linear", "spline", "pchip", "makima"];
+  same([make("N", ""), make("H", "hours"), make("D", "datetime(2024, 1, 1) + hours"), "S = timetable(hours([1; 2]), [\"a\"; missing]);"], [
+    ...[...methods, "constant', 9, '"].flatMap((m): [string, string][] => {
+      const call = (t: string, gap: string) => m.startsWith("c") ? `fillmissing(${t}, 'constant', 9, MaxGap=${gap}).Var1` : `fillmissing(${t}, '${m}', MaxGap=${gap}).Var1`;
+      return [[call("N", "2"), "[1; NaN; 4]"], [call("H", "hours(19.9)"), "[1; NaN; 4]"], [call("D", "hours(2)"), "[1; NaN; 4]"], [`nnz(isnan(${call("N", "20")}))`, "0"], [`nnz(isnan(${call("H", "hours(20)")}))`, "0"]];
+    }),
+    ["fillmissing(H, 'previous').Var1", "[1; 1; 4]"], ["fillmissing(S, 'constant', \"z\").Var1", "[\"a\"; \"z\"]"],
+  ]);
+  const bad = ["hours([2; 1; 3])", "hours([1; 1; 3])", "hours([1; NaN; 3])"];
+  errors([make("H", "hours"), make("N", "")], [
+    ...[...methods, "constant', 9, 'EndValues', 'extrap"].flatMap((m) => bad.map((t): [string, RegExp] => [`fillmissing(timetable(${t}, [1; NaN; 4]), '${m}')`, /row times of the timetable must increase/])),
+    ["fillmissing(H, 'previous', MaxGap=2)", /must be a duration/], ["fillmissing(N, 'previous', MaxGap=hours(2))", /numeric/]]);
+});
+
+test("eventtable: the lengths' type goes with the event times'", () => {
+  same(["E = eventtable(hours([1; 2]), EventLengths=hours(1)); try, E.EventLengths = calmonths([1; 2]); catch, end", "F = eventtable(datetime(2024, 1, [1; 2]), EventLengths=calmonths(1)); try, F.Time = hours([1; 2]); catch, end"], [
+    ["E.EventLengths", "hours([1; 1])"], ["F.EventLengths", "calmonths([1; 1])"], ["F.Time", "datetime(2024, 1, [1; 2])"], ["eventtable(datetime(2024, 1, 1), EventLengths=hours(2)).EventLengths", "hours(2)"]]);
+  errors(["E = eventtable(hours([1; 2]), EventLengths=hours(1)); F = eventtable(datetime(2024, 1, [1; 2]), EventLengths=calmonths(1));"], [
+    ["eventtable(hours([1; 2]), EventLengths=calmonths(1))", /must be durations/], ["eventtable(hours([1; 2]), EventLengths=5)", /must be durations/],
+    ["E.EventLengths = calmonths([1; 2])", /must be durations/], ["F.Time = hours([1; 2])", /must be durations/]]);
+});

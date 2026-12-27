@@ -23,7 +23,8 @@ import numpy as np
 from _matlab import Char, _err, _prod
 from _matlab_fn import bi, bs
 from _matlab_fn.files_netcdf import (
-    BYTE, CHAR, DOUBLE, FLOAT, INT, INT64, SHORT, STRING, TYPES, UBYTE, UINT, UINT64, USHORT, Att, Dim, Disk, Grp, NcFile, Var,
+    BYTE, CHAR, DOUBLE, FLOAT, INT, INT64, NONCOORD as _NONCOORD, SHORT, STRING, TYPES, UBYTE, UINT, UINT64, USHORT, Att, Dim, Disk, Grp,
+    NcFile, Var,
     _corrupt, fail, read_block, swapped, whole, write_block, write_fill)
 
 UNDEF = 0xffffffffffffffff
@@ -33,7 +34,8 @@ _MAGIC = b"SGBRNC4\n"
 _NODIM = "This is a netCDF dimension but not a netCDF variable."
 _HIDDEN = ("CLASS", "NAME", "REFERENCE_LIST", "DIMENSION_LIST", "_Netcdf4Dimid", "_Netcdf4Coordinates", "_nc3_strict",
            "_NCProperties")
-_NONCOORD = "_nc4_non_coord_"
+# (a string that was never written, in the array of references)
+_NOWHERE = b"\xff" * 16
 
 
 def lookup3(data):
@@ -595,9 +597,9 @@ class _Heap:
             self.now, self.size, self.n = [], 16, 0
 
     def refer(self, s):
-        """the 16-byte reference to a string"""
-        b = s.encode("utf-8")
-        return _struct.pack("<IQI", len(b), *self.add(b)) if b else bytes(16)
+        """the 16-byte reference to a string; an empty one is stored as its null character, as the library does it"""
+        b = s.encode("utf-8") or b"\0"
+        return _struct.pack("<IQI", len(b), *self.add(b))
 
 
 def _tree(entries, cdims, pos):
@@ -644,6 +646,9 @@ class Nc4(NcFile):
         self.pending = 0
         self.eof = 48
         self.meta = None       # (where the metadata that this program wrote last begin)
+        self.version = 0       # (counts the times the structure was written)
+        self.writer = None     # (reading: the file open for writing here that is the same one, and its version when read)
+        self.seen = 0
 
     def dimlen(self, d):
         return d.size
@@ -660,6 +665,29 @@ class Nc4(NcFile):
             f.fh.close()
             raise
         return f
+
+    def resync(self):
+        """reading, while the same file is open for writing here: what was written since, as in the library, where both
+        share the open HDF5 file.  Definitions show when they are ended"""
+        w = self.writer
+        if w is None:
+            return
+        self.fh.nearby = b""
+        if w.fh is not None and w.changed and not w.define:
+            w.flush()
+        if w.version == self.seen:
+            return
+        self.seen = w.version
+        old = [g.path() for g in self.groups]
+        self.groups, self.ndims = [], 0
+        self.root = Grp(self, None, "/")
+        self.unwritable = None
+        self.cache, self.cached = {}, 0
+        self._load()
+        # (the groups' identifiers stay what they were)
+        self.groups.sort(key=lambda g: (old.index(g.path()) if g.path() in old else len(old), g.id))
+        for k, g in enumerate(self.groups):
+            g.id = k
 
     def _load(self):
         h5 = self.h5 = _Reader(self.path, self.fh)
@@ -723,6 +751,10 @@ class Nc4(NcFile):
                 special[name] = (dt, shared, space, data)
                 if name == "_nc3_strict" and obj is self.root:
                     self.fmt = "netcdf4_classic"
+                if name in ("CLASS", "NAME") and (type(obj) is Grp or not any(
+                        a[0] == "CLASS" and a[4].startswith(b"DIMENSION_SCALE") for a in atts)):
+                    # (hidden, and it would be lost)
+                    self.unwritable = "it has an attribute '%s', a name that netCDF-4 files use for themselves" % name
                 continue
             try:
                 obj.atts.append(self.h5.attribute(name, dt, shared, space, data))
@@ -1126,14 +1158,14 @@ class Nc4(NcFile):
         keep = TYPES[UINT64]
         TYPES[UINT64] = keep[:3] + (16,)
         try:
-            st.fill = bytes(16)
+            st.fill = _NOWHERE
             raw = self._read(v, start, count, stride).tobytes()
         finally:
             TYPES[UINT64] = keep
             v.type = STRING
             st.fill = None
         none = self._string_fill(v)
-        return [self.h5.string(raw[i:i + 16]) if raw[i:i + 16] != bytes(16) else none for i in range(0, len(raw), 16)]
+        return [self.h5.string(raw[i:i + 16]) if raw[i:i + 16] != _NOWHERE else none for i in range(0, len(raw), 16)]
 
     def _string_fill(self, v):
         a = v.att("_FillValue")
@@ -1204,6 +1236,7 @@ class Nc4(NcFile):
             self.fh.flush()
             raise
         self.meta = meta
+        self.version += 1
         self.dirty = self.changed = False
         self.pending = 0
         self.h5 = _Reader(self.path, self.fh)
@@ -1275,12 +1308,13 @@ class Nc4(NcFile):
                     if v.store.strshape != sh:
                         self._reshape(v, v.store.strshape, sh)
                     if v.store.strs:
-                        refs.append((v, b"".join([heap.refer(s) for s in v.store.strs])))
+                        refs.append((v, b"".join([heap.refer(s) for s in v.store.strs]),
+                                     heap.refer(self._string_fill(v)) if v.chunks is not None else b""))
                     layouts[id(v)] = UNDEF
         heap.close()
         out += heap.done
         pos = heap.base
-        for v, b in refs:
+        for v, b, e in refs:
             if v.chunks is None:
                 layouts[id(v)] = pos
                 out.append(b)
@@ -1291,7 +1325,8 @@ class Nc4(NcFile):
             entries = []
             n = [0] * len(sh)
             for idx, there, here in self._crossed(v, n, sh, [1] * len(sh)):
-                c = np.zeros(tuple(v.chunks) + (16,), dtype=np.uint8)
+                # (beyond the variable's end too, where it may grow)
+                c = np.frombuffer(e * _prod(v.chunks), dtype=np.uint8).copy().reshape(tuple(v.chunks) + (16,))
                 c[there] = a[here]
                 out.append(c.tobytes())
                 entries.append((tuple(i * k for i, k in zip(idx, v.chunks)), c.size, 0, pos))
@@ -1365,7 +1400,7 @@ class Nc4(NcFile):
                     data = b"".join([_struct.pack("<IQI", 1, *heap.add(_struct.pack("<Q", where.get(scale(d), 0)))) for d in v.dims])
                     atts.append(_attr("DIMENSION_LIST", _DT_REFS, _ds((len(v.dims),)), data))
                 atts += [self._att(a, heap) for a in v.atts]
-                out.append((key, _object(self._describe(v, layouts[id(v)]), atts)))
+                out.append((key, _object(self._describe(v, layouts[id(v)], heap), atts)))
             for s in g.grps:
                 links.append((s.name, ("g", s.id)))
             atts = []
@@ -1392,7 +1427,7 @@ class Nc4(NcFile):
             return _attr(a.name, _dt_text(max(n, 1), any(c > 127 for c in a.data)), _ds() if n else bytes([2, 0, 0, 2]), bytes(a.data))
         return _attr(a.name, _dt(a.type), _ds((n,)) if n else bytes([2, 0, 0, 2]), bytes(a.data))
 
-    def _describe(self, v, addr):
+    def _describe(self, v, addr, heap):
         """a variable's messages: its sizes, type, fill value, storage and filters"""
         size = TYPES[v.type][3]
         sh = self.shape(v)
@@ -1403,7 +1438,9 @@ class Nc4(NcFile):
         ds = _ds(sh, tuple(UNDEF if d.unlim else n for d, n in zip(v.dims, sh))) if sh else _ds()
         when = (3 if v.chunks is not None else 2) | ((1 if v.nofill else 2) << 2)
         if v.type == STRING:
-            fill = bytes([3, when])
+            # (what the library fills with when it makes the variable longer)
+            a = v.att("_FillValue")
+            fill = bytes([3, when]) if a is None else bytes([3, when | 32]) + _struct.pack("<I", 16) + heap.refer(self._string_fill(v))
         else:
             e = self._filler(v)
             fill = bytes([3, when | 32]) + _struct.pack("<I", size) + (e[::-1] if big else e)

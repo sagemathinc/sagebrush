@@ -203,7 +203,17 @@ class Timed(_m.ValueObj):
         if _is_dates(v):
             if self.sdn is None:
                 raise _err("%s: the times are numbers, not dates." % what)
-            return (_datenums(v) - self.sdn) * 86400.0 / float(_UNITS[self.units])
+            # (to the millisecond, and a date that a sample has is exactly that sample's time)
+            unit = float(_UNITS[self.units] * 1000)
+            ms = np.round(_datenums(v) * 86400000.0) - round(self.sdn * 86400000.0)
+            have = self.t * unit
+            near = np.round(have)
+            r = ms / unit
+            for j, x in enumerate(ms):
+                k = np.nonzero((near == x) & (np.abs(have - x) <= 1e-6 * max(1.0, abs(x) * 1e-6)))[0]
+                if len(k):
+                    r[j] = self.t[k[0]]
+            return r
         self.known("Numeric times")
         return _reals(v, "The times")
 
@@ -553,9 +563,10 @@ class Series(Timed):
         elif name == "Data":
             if self.bare:
                 raise _no("Setting the Data of a timeseries without samples (make a new one)")
-            q, s = self.q, self.D.shape
+            old = self.D, self.first, self.row, self.bare
             self.set_data(v, len(self.t))
-            if q is not None and q.ndim > 1 and self.D.shape != s:
+            if self.q is not None and self.q.ndim > 1 and self.D.shape != old[0].shape:
+                self.D, self.first, self.row, self.bare = old
                 raise _err("The series has quality codes for each element: data of another size doesn't fit them.")
         elif name == "Time":
             if self.bare:
@@ -774,9 +785,10 @@ class Events(_m.ValueObj):
         elif name == "Units":
             e.units = _units(v)
         elif name == "StartDate":
-            e.start = _char(v, "StartDate")
-            if e.start:
+            s = _char(v, "StartDate")
+            if s:
                 _datenums(v)
+            e.start = s
         else:
             raise _err('Unrecognized property "%s" for class "tsdata.event".' % name)
         return self
@@ -805,7 +817,8 @@ def findevent_(nargout, tse, name, n=None):
     if type(tse) is not Events:
         raise _err("findEvent: the first input must be a tsdata.event array.")
     k = _find(tse.a, _char(name, "The event's name"), n)
-    return [Events([tse.a[k].copy()]), float(k + 1)][:max(1, nargout)]
+    e = Events([tse.a[k].copy()])
+    return [e, float(k + 1)] if nargout > 1 else e
 
 
 @bs("getTimeStr")
@@ -940,7 +953,9 @@ def _inserted(ts, D, t, q, overwrite=False):
     k = np.argsort(r.t, kind="stable")
     r.t, r.D = r.t[k], np.concatenate([ts.D[old], D])[k]
     if ts.q is not None:
-        r.q = np.concatenate([ts.q[old], q.astype(ts.q.dtype)])[k]
+        # (the codes keep the class they had, unless it can't hold a new one: every code fits in int8)
+        kind = ts.q.dtype if np.array_equal(q.astype(ts.q.dtype), q) else np.int8
+        r.q = np.concatenate([ts.q[old].astype(kind), q.astype(kind)])[k]
     return r
 
 
@@ -1332,6 +1347,8 @@ class Collection(Timed):
             raise _no("A timeseries without a name in a tscollection (what MATLAB calls it isn't documented: give it a Name)")
         if not name.isidentifier() or not name.isascii() or name.startswith("_") or name in ("Name", "Time", "TimeInfo") or name in self.methods:
             raise _no("The name '%s' for a member of a tscollection" % name)
+        if name in _m._MKW:
+            raise _err("'%s' is a keyword of MATLAB, not a name for a member of a tscollection." % name)
         if name in self.members and not there:
             raise _err("The tscollection already has a member '%s'." % name)
         return name
@@ -1405,7 +1422,7 @@ class Collection(Timed):
 
     def equal(self, o, nan_equal):
         return type(o) is Collection and self.name == o.name and _same_times(self, o) and self.fmt == o.fmt and \
-            list(self.members) == list(o.members) and all(v.equal(o.members[k], nan_equal) for k, v in self.members.items())
+            _m._isequal2(self.tud, o.tud, nan_equal) and list(self.members) == list(o.members) and all(v.equal(o.members[k], nan_equal) for k, v in self.members.items())
 
 
 def _collection(v, what):

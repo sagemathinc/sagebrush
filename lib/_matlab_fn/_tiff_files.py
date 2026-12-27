@@ -158,6 +158,8 @@ class TiffFile:
                 self.f.close()
                 raise _err("Tiff: '%s' is not a TIFF file." % path)
         self.first = 8 if self.big else 4
+        # (values begin at an even place, in BigTIFF at a multiple of 8: TIFF 6.0, section 2, and "The BigTIFF File Format")
+        self.step = 8 if self.big else 2
 
     # ---- bytes
 
@@ -176,11 +178,12 @@ class TiffFile:
         self.f.write(b)
 
     def append(self, b):
-        """b at the end of the file, at an even place; the place"""
+        """b at the end of the file, at an even place, in BigTIFF at a multiple of 8; the place"""
         at = self.end()
-        if at % 2:
-            self.f.write(b"\0")
-            at += 1
+        pad = -at % self.step
+        if pad:
+            self.f.write(b"\0" * pad)
+            at += pad
         if not self.big and at + len(b) > UNLIMITED:
             raise _err("Tiff: the file grows beyond 4 GB: open it with the mode 'w8' (BigTIFF).")
         self.f.write(b)
@@ -285,10 +288,12 @@ class TiffFile:
             # (a directory has at least one entry, TIFF 6.0, section 2: NewSubfileType, with its default)
             tags[254] = (4, self.pack(4, [0]))
         cb, eb, ec, pb = self.layout()
+        step = self.step
         at = self.end()
-        at += at % 2
+        at += -at % step
         x = at + cb + eb * len(tags) + pb
-        entries, extra, places = [], [], {}
+        entries, extra, places = [], [b"\0" * (-x % step)], {}
+        x += -x % step
         for i, tag in enumerate(sorted(tags)):
             typ, b = tags[tag]
             head = struct.pack(self.e + "HH" + ec, tag, typ, len(b) // TYPES[typ][0])
@@ -296,10 +301,9 @@ class TiffFile:
                 places[tag] = at + cb + eb * i + 4 + pb
                 entries.append(head + b + b"\0" * (pb - len(b)))
             else:
-                x += x % 2
                 places[tag] = x
                 entries.append(head + self.pointed(x))
-                b += b"\0" * (len(b) % 2)
+                b += b"\0" * (-len(b) % step)
                 extra.append(b)
                 x += len(b)
         body = struct.pack(self.e + ("Q" if self.big else "H"), len(tags)) + b"".join(entries) + self.pointed(nxt) + b"".join(extra)

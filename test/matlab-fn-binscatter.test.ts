@@ -107,4 +107,14 @@ describe("binscatter", { concurrency: true }, () => {
     assert.ok(count(mapped, green) > 0 && count(mapped, red) > 0);
     assert.ok(count(bar, green) > count(mapped, green)); // (the colorbar, there without being asked for)
   });
+
+  test("alpha sets the plot's own FaceAlpha, which its tiles are drawn with; alpha data have no effect (alpha's page)", async () => {
+    await rows([
+      ["h = binscatter([0 1 2 4], [0 1 1 4], 2); alpha(h, 0.25); disp(h.FaceAlpha), alpha(0.5); disp(h.FaceAlpha), alpha(h, [0 .1 .2 .3]); disp(h.FaceAlpha)", "0.2500 0.5000 0.5000"],
+    ]);
+    const [a, b, c] = await svgs(["h = binscatter(0:3, 0:3, 2); h.FaceAlpha = 0.25;", "h = binscatter(0:3, 0:3, 2); alpha(h, 0.25);", "h = binscatter(0:3, 0:3, 2);"]);
+    const plain = (t: string) => t.replace(/sbclip\d+/g, "clip");
+    assert.equal(plain(b), plain(a));
+    assert.notEqual(plain(b), plain(c));
+  });
 });

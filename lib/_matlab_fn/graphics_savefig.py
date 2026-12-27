@@ -7,6 +7,7 @@ kind.  It holds data only: opening one makes objects of Sagebrush's own graphics
 MATLAB's own FIG-files are another format, which isn't read or written."""
 
 import base64
+import importlib
 import json
 import math
 import os
@@ -24,6 +25,10 @@ _VERSIONS = ("-v7.3", "-v7", "-v6")
 # (attributes that belong to the session, not to the figure)
 _SKIP = ("valid", "dirty", "leaving", "seen")
 _DTYPE = re.compile(r"[<>|=]?(b1|[iu][1248]|f[48]|c8|c16)")
+# (the values of Python classes of the areas' own that a figure can hold: class and module.  Such a value's slots are
+# saved, but for those whose name starts with _, which it makes again)
+_VALUES = {"Categorical": "data_categorical", "Graph": "graphs_graph", "Digraph": "graphs_graph", "Polyshape": "geometry_polyshape",
+           "Region": "geometry_polyshape"}
 # (the figures openfig made of each file, for 'reuse')
 _opened = {}
 
@@ -43,6 +48,15 @@ def _figures(v, name):
 
 
 # ------------------------------------------------------------------ a figure as data
+
+def _slots(cls):
+    return [k for c in cls.__mro__ for k in getattr(c, "__slots__", ()) if not k.startswith("__")]
+
+
+def _interactions():
+    from _matlab_fn.graphics_interactions import Interaction
+    return {c.__name__: c for c in Interaction.__subclasses__()}
+
 
 class _Writer:
     def __init__(self, figs):
@@ -72,7 +86,8 @@ class _Writer:
             return v if math.isfinite(v) else ["float", repr(v)]
         if t is complex:
             return ["complex", self.value(v.real), self.value(v.imag)]
-        if t is list or t is tuple:
+        if isinstance(v, list) or t is tuple:
+            t = list if t is not tuple else t
             return [t.__name__, [self.value(x) for x in v]]
         if t is dict:
             return ["dict", [[self.value(k), self.value(x)] for k, x in v.items()]]
@@ -103,6 +118,10 @@ class _Writer:
             k = next((i for i, x in enumerate(self.tokens) if x is v), len(self.tokens))
             self.tokens[k:] = [v] if k == len(self.tokens) else self.tokens[k:]
             return ["token", k]
+        if _VALUES.get(t.__name__) and t.__module__ == "_matlab_fn." + _VALUES[t.__name__]:
+            return ["value", t.__name__, [[k, self.value(getattr(v, k))] for k in _slots(t) if not k.startswith("_")]]
+        if t.__module__ == "_matlab_fn.graphics_interactions" and _interactions().get(t.__name__) is t:
+            return ["interaction", t.__name__, [[k, self.value(x)] for k, x in v.props.items()]]
         what = "a function handle" if _m._iscallable(v) else "a sparse matrix" if t is _m.Sparse else "a value of class %s" % _m.class_(v)
         raise _err("savefig: %s is %s, which is not supported in figure files." % (self.where, what))
 
@@ -114,21 +133,22 @@ class _Writer:
         while k < len(self.objs):
             o = self.objs[k]
             attrs = {}
-            for name, v in vars(o).items():
+            # (in the order of their names, so that equal figures make equal files)
+            for name, v in sorted(o.saved().items()):
                 if name in _SKIP:
                     continue
                 if name == "props":
                     attrs[name] = p = ["dict", []]
                     for q, x in v.items():
-                        self.where = "the %s of a %s" % (q, o.TYPE)
+                        self.where = "the %s of %s" % (q, _a(o))
                         p[1].append([q, self.value(x)])
                     continue
-                self.where = "a %s" % o.TYPE
+                self.where = _a(o)
                 attrs[name] = self.value(v)
             d = {"class": type(o).__name__, "module": type(o).__module__, "attrs": attrs}
             if isinstance(o, _p.Legend) and isinstance(o.parent, _p.Axes):
                 # (the objects it has seen, kept there as their ids)
-                d["seen"] = [self.ref(c)[1] for c in o.parent.children if id(c) in o.seen]
+                d["seen"] = [self.ref(c)[1] for c in o.parent.kids("c") if id(c) in o.seen]
             out.append(d)
             k += 1
         links = []
@@ -137,6 +157,10 @@ class _Writer:
             if len(mine) > 1:
                 links.append([mine, dim])
         return json.dumps({"figures": figs, "objects": out, "links": links}, separators=(",", ":"), allow_nan=False)
+
+
+def _a(o):
+    return ("an " if o.TYPE[0] in "aeiou" else "a ") + o.TYPE
 
 
 class _Bad(Exception):
@@ -211,6 +235,22 @@ class _Reader:
             o = _blank(_class(v[1], v[2]))
             o.valid = False
             return o
+        if t == "value" and v[1] in _VALUES:
+            cls = getattr(importlib.import_module("_matlab_fn." + _VALUES[v[1]]), v[1])
+            r = cls.__new__(cls)
+            had = {k: self.value(x) for k, x in v[2]}
+            names = _slots(cls)
+            if set(had) != set(k for k in names if not k.startswith("_")):
+                raise _Bad("a value of class %s is damaged" % v[1])
+            for k in names:
+                setattr(r, k, had.get(k))
+            # (what a value makes for itself of what it is given)
+            return r.copy() if hasattr(r, "copy") else r
+        if t == "interaction":
+            r = _interactions()[v[1]]()
+            for k, x in v[2]:
+                r.mset(k, self.value(x))
+            return r
         raise _Bad("a value has an unknown kind")
 
     def checked(self, items, shape):
@@ -227,13 +267,20 @@ class _Reader:
                 # (never a method, nor one of Python's own names)
                 if not name.isidentifier() or name.startswith("__") or name in _SKIP or callable(getattr(type(o), name, None)):
                     raise _Bad("an object has an unknown part")
-                setattr(o, name, self.value(v))
-            if type(o.props) is not dict or type(o.children) is not list or not all(isinstance(c, _p.GObj) for c in o.children):
+                v = self.value(v)
+                if name == "props" and type(v) is not dict or name == "children" and not (
+                        type(v) is list and all(isinstance(c, _p.GObj) for c in v)):
+                    raise _Bad("an object is damaged")
+                setattr(o, name, v)
+            if "props" not in d["attrs"]:
                 raise _Bad("an object is damaged")
-            for k, v in o.defaults().items():
-                o.props.setdefault(k, v)
             if "seen" in d:
                 o.seen = set(id(self.obj(k)) for k in d["seen"])
+        for o in self.objs:
+            for k, v in o.defaults().items():
+                o.props.setdefault(k, v)
+        for o in self.objs:
+            o.copied()
         figs = [self.obj(k) for k in self.data["figures"]]
         if not figs or not all(isinstance(f, _p.Figure) for f in figs):
             raise _Bad("it holds no figure")
@@ -363,7 +410,7 @@ def orient_(nargout, *args):
         return _m.Char(now)
     if nargout:
         raise _err("orient: too many output arguments: orient returns the orientation when none is given.", "MATLAB:maxlhs")
-    t = _text(args[0]).lower()
+    t, to = _text(args[0]).lower(), None
     if t not in ("portrait", "landscape", "tall"):
         raise _err("orient: the orientation must be 'portrait', 'landscape' or 'tall'.")
     if t == "portrait" and manual:
@@ -372,8 +419,10 @@ def orient_(nargout, *args):
             at, turned = _p._vec(default("PaperPosition")), _text(default("PaperOrientation")).lower() == "landscape"
         else:
             at, turned = _paper.position(f), now == "landscape"
-        _paper.place(f, [at[1], at[0], at[3], at[2]] if turned else at)
+        to = [at[1], at[0], at[3], at[2]] if turned else at
     _paper.put(f, "PaperOrientation", _m.Char("landscape" if t == "landscape" else "portrait"))
+    if to is not None:
+        _paper.place(f, to)
     if t == "tall" or t == "landscape" and manual:
         _paper.place(f, _paper.filled(f))
     f.touch()

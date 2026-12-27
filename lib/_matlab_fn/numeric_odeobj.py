@@ -89,6 +89,17 @@ class _Enum(ValueObj):
             return v
         return _enum(self.mclass, self.names, v, self.mclass)
 
+    def equal(self, other, nan_equal):
+        """isequal: the same members of one enumeration, or text that is their names, size by size"""
+        if type(other) is _Enum:
+            return other.mclass == self.mclass and other.shape == self.shape and bool(np.all(other.a == self.a))
+        if _istext(other):
+            return len(self.a) == 1 and self.texts()[0] == _text(other)
+        if type(other) is _m.StrArr or type(other) is _m.Cell and all(_istext(x) for x in other.a):
+            names = [x if type(x) is str or x is None else _text(x) for x in other.a]
+            return tuple(other.shape) == self.shape and self.texts() == names
+        return False
+
     def texts(self, fmt=None):
         if fmt is not None:
             raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
@@ -161,7 +172,7 @@ def _scalar_enum(e, what):
 
 
 class _One:
-    """a property object as the one element of its array, for isequal: equal when its properties are"""
+    """a property object as the one element of its array"""
 
     def __init__(self, obj):
         self.obj = obj
@@ -173,8 +184,7 @@ class _One:
         return self
 
     def __eq__(self, other):
-        x, y = self.obj, other.obj
-        return x.mclass == y.mclass and all(_m._isequal2(x.p[k], y.p[k], False) for k in x.p)
+        return type(other) is _One and self.obj.equal(other.obj, False)
 
     __hash__ = None
 
@@ -199,6 +209,11 @@ class _Props(ValueObj):
     @property
     def a(self):
         return _One(self)
+
+    def equal(self, other, nan_equal):
+        """isequal: an object of the same class with the same properties, all of them equal"""
+        return isinstance(other, _Props) and self.mclass == other.mclass and self.p.keys() == other.p.keys() and \
+            all(_m._isequal2(v, other.p[k], nan_equal) for k, v in self.p.items())
 
     def copy(self):
         r = type(self).__new__(type(self))
@@ -469,6 +484,10 @@ class _Ode(_Props):
         r.options = self.options.copy() if self.options is not None else None
         return r
 
+    def equal(self, other, nan_equal):
+        return _Props.equal(self, other, nan_equal) and \
+            self.getprop("SolverOptions").equal(other.getprop("SolverOptions"), nan_equal)
+
     def text(self, name):
         return self.p[name].texts()[0]
 
@@ -626,9 +645,21 @@ class _Results(_Props):
 # ------------------------------------------------------------------ the problem, for the solvers
 
 
-def _svd_rank(M):
-    s = np.linalg.svd(M)[1]
-    return int(np.sum(s > max(M.shape) * _EPS * s[0])) if s.size and s[0] > 0 else 0
+def _rank(M):
+    """the rank, a complex matrix's as half that of its real form, whose singular values are M's, each twice"""
+    cplx = np.iscomplexobj(M)
+    s = np.linalg.svd(_pairs(M) if cplx else M)[1]
+    r = int(np.sum(s > max(M.shape) * _EPS * s[0])) if s.size and s[0] > 0 else 0
+    return r // 2 if cplx else r
+
+
+def _divide(M, b):
+    """M \\ b for a nonsingular M and a vector or matrix b, complex ones in their real and imaginary parts"""
+    if not np.iscomplexobj(M) and not np.iscomplexobj(b):
+        return np.linalg.solve(M, b)
+    n = M.shape[0]
+    x = np.linalg.solve(_pairs(M), np.concatenate([b.real, b.imag]))
+    return x[:n] + 1j * x[n:]
 
 
 def _singular(mass):
@@ -639,7 +670,7 @@ def _singular(mass):
     if _is_empty(M) or _m._iscallable(M):
         return False
     M = _matrix(M)
-    return M.shape[0] == M.shape[1] and bool(np.all(np.isfinite(M))) and _svd_rank(M) < M.shape[0]
+    return M.shape[0] == M.shape[1] and bool(np.all(np.isfinite(M))) and _rank(M) < M.shape[0]
 
 
 def _count(f, output=False):
@@ -664,6 +695,155 @@ class _Caller:
 
 def _column(y):
     return _m._unmat(np.array(y).reshape((-1, 1)))
+
+
+class _Differences:
+    """df/dx for the values x of one argument of an ODE function, by central differences.  A step in proportion to x[k]
+    is usual, but its change of f can be lost in f's rounding: 1 + p with p = 1e-12.  So where a difference is no more
+    than that rounding, and the rounding matters to the solution (small: the errors of f over all the time that don't),
+    search looks for a step that shows the derivative.  What it finds is kept, but only as a first guess for the next
+    time: f changes with t and y (exp(-p*t) doesn't depend on p at t = 0), so a longer step is used only where a part of
+    it gives the same derivative there (derived here)"""
+
+    def __init__(self, prob, what, small):
+        self.prob, self.what, self.small, self.kept = prob, what, small, {}
+
+    def pair(self, value, x, k, h):
+        """(the difference quotients of f's components, the size of their rounding errors)"""
+        a, b = x.copy(), x.copy()
+        a[k] += h
+        b[k] -= h
+        u, v = value(a), value(b)
+        w = a[k] - b[k]
+        return (u - v) / w, 4 * self.prob.feps * np.maximum(np.abs(u), np.abs(v)) / w
+
+    def column(self, k, x, h0, value, near, size=0.0):
+        """df/dx[k], with steps h0 or longer.  near(): at a point near this one, where no component is 0, value and x,
+        the size of numbers that f may add and take away; size: of what the derivative
+        changes over the time, whose relative tolerance tells what matters too"""
+        h0 = max(h0, 1e-307)
+        D, noise = self.pair(value, x, k, h0)
+        value1, x1, scale = near()
+        small = np.maximum(self.small, 0.1 * self.prob.rtol * size) / self.prob.span + np.zeros(self.prob.n)
+        hidden = np.maximum(noise, 2 * self.prob.feps * scale / h0)
+        doubt = (hidden > min(1e-3, 0.1 * self.prob.rtol) * np.abs(D)) & (hidden > small)
+        if not np.any(doubt):
+            return D
+        # (the steps found; the calls until a component that they don't change is looked at again)
+        kept = self.kept.get(k)
+        if kept is not None and kept[1] > 0:
+            kept[1] -= 1
+            E = self.checked(k, x, value, D, hidden, doubt, kept[0], h0, small)
+            if E is not None:
+                return E
+        # (at a point near this one a component may show what it hides where it is 0)
+        try:
+            found = self.search(k, x1, h0, value1, small, scale)
+        except _m.MatlabError:
+            found = None
+        if found is not None:
+            E = self.checked(k, x, value, D, hidden, doubt, found[0], h0, small)
+            if E is not None:
+                self.kept[k] = [found[0], 10 * found[1]]
+                return E
+        found = self.search(k, x, h0, value, small, scale)
+        if found is None:
+            return D
+        self.kept[k] = [found[0], 10 * found[1]]
+        return np.where(doubt, found[2], D)
+
+    def checked(self, k, x, value, D, hidden, doubt, steps, h0, small):
+        """the derivative with the steps for the components in doubt, D for the others; None where a step doesn't show it"""
+        E = D.copy()
+        for h in np.unique(steps[doubt]):
+            at = doubt & (steps == h)
+            try:
+                d, e = (D, hidden) if h <= h0 else self.pair(value, x, k, h)
+                part = self.pair(value, x, k, 0.381966 * h)[0]
+            except _m.MatlabError:
+                # (f isn't defined that far from here)
+                return None
+            d, e, part = d[at], e[at], part[at]
+            if not np.all(np.isfinite(d) & np.isfinite(part)):
+                return None
+            none = (d == 0) & (part == 0) & (D[at] == 0)
+            same = e + np.abs(d - part) <= np.maximum(1e-4 * np.abs(d), small[at])
+            if not np.all(none | same & (np.abs(d - D[at]) <= 2 * hidden[at] + 1e-3 * np.abs(d))):
+                return None
+            E[at] = d
+        return E
+
+    def search(self, k, x, h0, value, small, scale):
+        """(a step for each component, one for all where that is as good, the calls it took, the derivative with the best
+        step for each), None where f has no values.
+        It tries steps from h0 on, each 512 times the last.  A step shows the derivative when a part of it (no simple
+        one, for differences of a few roundings) gives the same up to 1e-4; longer ones are better as long as they agree
+        with it.  A component that no step changes doesn't depend on x[k]"""
+        n, eps = self.prob.n, self.prob.feps
+        best, step, err = np.zeros(n), np.zeros(n), np.full(n, np.inf)
+        shown, seen, live = np.zeros(n, dtype=bool), np.zeros(n, dtype=bool), np.ones(n, dtype=bool)
+        tried = []
+        enough = 512 * _CBRT_EPS * max(1.0, abs(x[k]))
+        h, calls, widest = h0, 0, 0.0
+        while h < 1e290:
+            try:
+                d, e = self.pair(value, x, k, h)
+                calls += 2
+                part = d
+                if np.any(d[live] != 0):
+                    part = self.pair(value, x, k, 0.381966 * h)[0]
+                    calls += 2
+            except _m.MatlabError:
+                # (no steps of this length to both sides: a long one to one side shows whether a component changes at all)
+                try:
+                    a = x.copy()
+                    a[k] += 1e-3 * max(1.0, abs(x[k]))
+                    seen |= live & (value(a) != value(x))
+                except _m.MatlabError:
+                    pass
+                break
+            live &= np.isfinite(d) & np.isfinite(part) & np.isfinite(e)
+            if not np.any(live):
+                break
+            widest = h
+            hidden = np.maximum(e, 2 * eps * scale / h)
+            off = e + np.abs(d - part)
+            tried.append((h, d, off))
+            still = live & ~seen & (d == 0)
+            step[still], err[still] = h, hidden[still]
+            seen |= live & (d != 0)
+            live &= ~shown | (np.abs(d - best) <= 3 * err)
+            good = live & (d != 0) & (off <= 1e-4 * np.abs(d))
+            take = live & (d != 0) & (good & ~shown | (off < err))
+            best[take], step[take], err[take] = d[take], h, off[take]
+            shown |= good
+            more = live & np.where(shown, err > 1e-9 * np.abs(best), (h < enough) | (hidden > small))
+            if not np.any(more):
+                break
+            h *= 512
+        if not calls or not widest:
+            return None
+        lost = ~shown & seen & (err > 0.05 * np.abs(best)) & (err > 10 * small) & \
+            (err > self.prob.rtol * np.max(np.abs(best)))
+        if np.any(lost):
+            raise _Lost("%s: the derivative of ODEFcn with respect to %s %d is lost in its rounding errors: give the "
+                        "function's derivative, the Jacobian of %s." % (self.prob.who, self.what[0], k + 1, self.what[1]))
+        still = ~seen
+        if np.any(still):
+            # (at the step of the others, for no more calls than theirs, unless h0 would show nothing)
+            others = step[shown]
+            step[still] = max(float(np.max(others)) if others.size else 0.0, widest if 2 * eps * scale / h0 > 1e-3 else 0.0)
+        far = float(np.max(step[still])) if np.any(still) else 0.0
+        for h, d, off in reversed(tried):
+            fits = off + np.abs(d - best) <= np.maximum(4 * err, 1e-3 * self.prob.rtol * np.abs(best))
+            if h >= far and np.all(fits | still):
+                step[:] = h
+                break
+        return step, calls, best
+
+
+class _Lost(_m.MatlabError):
+    """a derivative that differences can't give"""
 
 
 class _Problem:
@@ -701,6 +881,10 @@ class _Problem:
         self.atol = np.array([float(x) for x in atol]) if atol.size == n else np.full(n, float(atol[0]))
         self.f = _Caller(p["ODEFcn"], 2, self.params)
         self.nsens = 0
+        self.feps = _EPS    # (the relative rounding of ODEFcn's values)
+        self.span = 1.0     # (the longest way from InitialTime, _Solution's to set)
+        self.by_y = _Differences(self, ("solution component", "the ode object"), 0.1 * self.rtol)
+        self.by_p = _Differences(self, ("parameter", "odeSensitivity"), 0.1 * self.atol)
         self.jac = self.mass = self.M = None
         if self.implicit and not _is_empty(p["Jacobian"]) and not _is_empty(p["Jacobian"].p["Jacobian"]):
             J = p["Jacobian"].p["Jacobian"]
@@ -715,7 +899,7 @@ class _Problem:
         f0 = self.user(self.t0, y0, self.params)
         const = [self.jac[1] if self.jac else None, self.M]
         self.cplx = self.cplx or np.iscomplexobj(f0) or any(np.iscomplexobj(x) for x in const if x is not None)
-        if self.M is not None and _svd_rank(self.M) < n:
+        if self.M is not None and _rank(self.M) < n:
             self.check_consistent(y0, f0)
         self.z0 = np.concatenate([y0.real, y0.imag]) if self.cplx else y0.astype(float)
         self.ztol = np.concatenate([self.atol, self.atol]) if self.cplx else self.atol
@@ -755,15 +939,18 @@ class _Problem:
     def divide(self, t, y, p, b):
         """M \\ b with the mass matrix at (t, y)"""
         M = self.mass(t, y, p)
-        if not np.all(np.isfinite(M)) or _svd_rank(M) < self.n:
+        if not np.all(np.isfinite(M)) or _rank(M) < self.n:
             raise _err("%s: the mass matrix is singular at t = %g; Sagebrush solves such a problem only for a constant mass matrix, "
                        "with ode15s or ode23s." % (self.who, t))
-        return np.linalg.solve(M, b)
+        return _divide(M, b)
 
     def check_consistent(self, y0, f0):
         """refuses initial values that don't satisfy the algebraic equations, the rows of f where M gives nothing"""
-        U = np.linalg.svd(self.M)[0]
-        r = U[:, _svd_rank(self.M):].conj().T @ f0
+        k = _rank(self.M)
+        if np.iscomplexobj(self.M):
+            r = np.linalg.svd(_pairs(self.M))[0][:, 2 * k:].T @ np.concatenate([f0.real, f0.imag])
+        else:
+            r = np.linalg.svd(self.M)[0][:, k:].T @ f0
         if np.max(np.abs(r)) > float(np.max(self.atol)) + self.rtol * float(np.max(np.abs(y0))):
             raise _err("%s: InitialValue doesn't satisfy the algebraic equations of this problem with a singular mass matrix. MATLAB "
                        "adjusts such values by a rule it doesn't document; in Sagebrush give consistent ones." % self.who)
@@ -776,6 +963,7 @@ class _Problem:
         if _m._dims(v) != (self.n, 1):
             raise _err("%s: ODEFcn must return a column vector of length %d, the length of InitialValue, not a value of size %s."
                        % (self.who, self.n, _m._dimstr(_m._dims(v))))
+        self.feps = 2.0 ** -23 if _m.class_(v) == "single" else _EPS
         v = _vector(v)
         return self.divide(t, y, p, v) if self.mass is not None else v
 
@@ -794,13 +982,13 @@ class _Problem:
             return np.concatenate([v.real, v.imag])
         if np.iscomplexobj(v):
             if np.any(v.imag != 0):
-                raise _err("%s: ODEFcn became complex at t = %g: give a complex InitialValue, such as complex(y0), to solve in "
+                raise _err("%s: ODEFcn, or the mass matrix, became complex at t = %g: give a complex InitialValue, such as complex(y0), to solve in "
                            "complex numbers." % (self.who, t))
             v = v.real
         if not self.nsens:
             return v
         S = z[self.n:].reshape((self.nsens, self.n)).T
-        dS = self.dfdy(t, y, p) @ S + self.dfdp(t, y, p)
+        dS = self.dfdy(t, y, p) @ S + self.dfdp(t, y, p, S)
         return np.concatenate([v, dS.T.reshape(-1)])
 
     def real_value(self, t, y, p):
@@ -813,13 +1001,18 @@ class _Problem:
         if self.jac is not None:
             return self.jacobian(t, y, p)
         J = np.zeros((self.n, self.n))
+        value = lambda x: self.real_value(t, x, p)  # noqa: E731
+        near = lambda: (value, self.near(y), self.size(y))  # noqa: E731
         for j in range(self.n):
-            h = _CBRT_EPS * max(abs(y[j]), self.atol[j] / self.rtol)
-            a, b = y.copy(), y.copy()
-            a[j] += h
-            b[j] -= h
-            J[:, j] = (self.real_value(t, a, p) - self.real_value(t, b, p)) / (a[j] - b[j])
+            J[:, j] = self.by_y.column(j, y, _CBRT_EPS * max(abs(y[j]), self.atol[j] / self.rtol), value, near)
         return J
+
+    def size(self, y):
+        return max(1.0, float(np.max(np.abs(y))))
+
+    def near(self, y):
+        """a point near y, where no component is 0 and none has a simple ratio to another"""
+        return y + 1e-3 * np.maximum(np.abs(y), self.atol / self.rtol) * (1 + np.sqrt(np.arange(1.0, self.n + 1)) % 1)
 
     def jacobian(self, t, y, p):
         call, J = self.jac
@@ -856,7 +1049,7 @@ class _Problem:
         self.z0 = np.concatenate([self.z0, S0.T.reshape(-1)])
         self.ztol = np.tile(self.atol, m + 1)
 
-    def dfdp(self, t, y, p):
+    def dfdp(self, t, y, p, S):
         m = self.nsens
         if self.jp is not None:
             call, J = self.jp
@@ -867,14 +1060,12 @@ class _Problem:
         J = np.zeros((self.n, m))
         P = np.array(_m._farr(p), dtype=float)
         flat = P.reshape(-1)
+        at = lambda y: lambda x: self.real_value(t, y, _m._box(x.reshape(P.shape)))  # noqa: E731
+        near = lambda: (at(self.near(y)), flat, self.size(y))  # noqa: E731
+        value = at(y)
         for j, k in enumerate(self.which):
-            h = _CBRT_EPS * (abs(flat[k]) or 1.0)
-            vals = []
-            for x in (flat[k] + h, flat[k] - h):
-                q = flat.copy()
-                q[k] = x
-                vals.append((x, self.real_value(t, y, _m._box(q.reshape(P.shape)))))
-            J[:, j] = (vals[0][1] - vals[1][1]) / (vals[0][0] - vals[1][0])
+            # (a parameter 0 says nothing of its scale: a step so short that a longer one is looked for)
+            J[:, j] = self.by_p.column(int(k), flat, _CBRT_EPS * (abs(flat[k]) or 2.0 ** -36), value, near, np.abs(S[:, j]))
         return J
 
     def zjac(self, t, z, p):
@@ -962,7 +1153,9 @@ class _Path:
         self.prob, self.d, self.options, self.maxstep = prob, direction, options, float(maxstep)
         self.pieces, self.events, self.moved, self.reason = [], [], False, "complete"
         self.t, self.z, self.p = prob.t0, prob.z0, prob.params
-        self.jump, self.fired = False, ()
+        self.jump = False   # a callback changed the solution at t, the end of the last piece
+        self.fired = {}     # the events there, each with its value before the callback
+        self.last = {}      # the last time of each event with a callback, and how often it came at once after another
 
     def run(self, end):
         """on to the time end, or to what stops it"""
@@ -973,7 +1166,7 @@ class _Path:
                 self.segment(target)
 
     def segment(self, target):
-        prob, p, start, z0, fired = self.prob, self.p, self.t, self.z, self.fired
+        prob, p, start, z0 = self.prob, self.p, self.t, self.z
         flat = lambda z: np.array(_m._farr(z), dtype=float).reshape(-1)  # noqa: E731
         call = lambda f, lo=2: _m.Builtin(f, prob.who, (lo, lo))  # noqa: E731
         opts = dict(self.options)
@@ -985,11 +1178,14 @@ class _Path:
         if prob.implicit and (prob.jac is not None or prob.nsens):
             opts["Jacobian"] = call(lambda nargout, t, z: _m._unmat(prob.zjac(t, flat(z), p)))
         if prob.ev is not None:
+            first = prob.event_values(start, z0, p)
+            # (events at their zero here, or just moved off it: the first step's crossings of these are early_events')
+            own = [j for j in range(first.size) if first[j] == 0 or j in self.fired]
+
             def events(nargout, t, z):
                 v = prob.event_values(t, flat(z), p)
-                if t == start and fired and np.array_equal(flat(z), z0):
-                    # (an event that ended the last integration is at its zero here, whatever its rounding)
-                    v[[k - 1 for k in fired]] = 0.0
+                if own and t == start and np.array_equal(flat(z), z0):
+                    v[own] = 0.0
                 full = lambda a: a if a.size == v.size else np.full(v.size, a[0])  # noqa: E731
                 sign = np.array([0.0, 1.0, -1.0])[full(prob.directions).astype(int)]
                 return [_column(x) if v.size else _empty() for x in (v, (full(prob.responses) > 0).astype(float), sign)]
@@ -1001,13 +1197,24 @@ class _Path:
                                              _m._unmat(np.array([[start, target]])), _column(z0), _m._struct1(opts)]).a[0]
         data = sol["idata"].a[0]["_steps"]
         steps, end = data.steps, data.end
+        if not steps:
+            # (not even one step: the solution ends where it was)
+            self.reason = "minstepfailure"
+            return
         te = None
         if prob.ev is not None:
+            slack = 16 * _EPS * max(abs(target - start), abs(start))
             xe, ie, ye = _vector(sol["xe"]), _vector(sol["ie"]).astype(int), _matrix(sol["ye"])
+            early = self.early_events(steps[0], own, first, slack) if own else []
+            if early:
+                xe = np.concatenate([xe, [x for x, _, _ in early]])
+                ie = np.concatenate([ie, [j + 1 for _, j, _ in early]]).astype(int)
+                ye = np.hstack([ye.reshape((z0.size, -1))] + [z[:, None] for _, _, z in early])
+                order = np.argsort(self.d * xe, kind="stable")
+                xe, ie, ye = xe[order], ie[order], ye[:, order]
             respond = [int(prob.responses[k - 1 if prob.responses.size > 1 else 0]) for k in ie]
             # (the solvers don't stop at an event of their first step: the first one with a response ends it here)
             te = next((x for x, r in zip(xe, respond) if r), None)
-            slack = 8 * _EPS * max(1.0, abs(target - start), abs(start))
             at = []
             for j, x in enumerate(xe):
                 if te is None or self.d * (x - te) <= (slack if respond[j] else 0.0):
@@ -1023,7 +1230,7 @@ class _Path:
             cut = te is not None and self.d * (stop - end) >= 0
             self.pieces.append((st, end if cut else stop, cut, self.jump))
             self.jump = False
-        self.t, self.fired = end, ()
+        self.t, self.fired = end, {}
         self.z = self.piece(-1, [end])[0][:, 0]
         if te is None:
             if end != target:
@@ -1031,15 +1238,58 @@ class _Path:
             return
         halt = any(r == 1 for _, r in at)
         calls = [k for k, r in at if r == 2]
+        before = prob.event_values(end, self.z, p)
         if calls:
+            self.check_rate(calls)
             stop, z, self.p = prob.respond(end, self.z, calls, p)
             halt = halt or stop
             if not np.array_equal(z, self.z):
                 self.moved = self.jump = True
                 self.z = z
-        self.fired = tuple(k for k, _ in at)
+        self.fired = {k - 1: before[k - 1] for k, _ in at}
         if halt:
             self.reason = "event"
+
+    def early_events(self, st, own, first, slack):
+        """the crossings of the events own in the first step st after a start where they were at their zero, or were moved
+        off it by a callback, as (time, event, state).  The sign that an event at its zero leaves with is that of a point
+        soon after; the points are at the fractions 4^-12, ..., 1/4, 1 of the step"""
+        prob, p, start = self.prob, self.p, self.t
+        state = lambda s: st[3] if s == 1 else _ode._interp(prob.kernel, st, [s])[0][:, 0]  # noqa: E731
+        value = lambda s: prob.event_values(start + s * st[1], state(s), p)  # noqa: E731
+        fractions = [4.0 ** -j for j in range(12, -1, -1)]
+        values = [value(s) for s in fractions]
+        # (how far rounding of the solution moves the values: a callback's change of no more leaves an event at its zero)
+        r = 4 * _EPS * np.cos(np.arange(1.0, self.z.size + 1))
+        rounding = np.maximum(*(np.abs(prob.event_values(start, self.z * (1 + q), p) - first) for q in (r, -r)))
+        out = []
+        for j in own:
+            if j in self.fired and (first[j] == self.fired[j] or abs(first[j]) <= 4 * rounding[j]):
+                a = 0.0
+            else:
+                a = first[j]
+            sign = prob.directions[j if prob.directions.size > 1 else 0]
+            sa = 0.0
+            for s, v in zip(fractions, values):
+                b = v[j]
+                if (a < 0 <= b or a > 0 >= b) and (sign == 0 or (sign == 1) == (b > a)):
+                    s1 = _ode._event_time(lambda x: value(x)[j], sa, s, a, b)
+                    if j not in self.fired or abs(s1 * st[1]) > slack:
+                        out.append((start + s1 * st[1], j, np.array(state(s1))))
+                sa, a = s, b
+        return out
+
+    def check_rate(self, calls):
+        """refuses events whose callback comes at once after itself, again and again, as a ball's that comes to rest:
+        what follows them isn't the solution"""
+        for k in calls:
+            t, count = self.last.get(k, (None, 0))
+            near = t is not None and abs(self.t - t) <= 1e-10 * max(abs(self.t), abs(self.t - self.prob.t0))
+            count = count + 1 if near else 0
+            if count == 2:
+                raise _err("%s: event %d comes again and again at t = %.15g, so the solution can't go on from there: let its "
+                           "CallbackFcn return stop = true when its changes become small." % (self.prob.who, k, self.t))
+            self.last[k] = (self.t, count)
 
     def piece(self, i, ts):
         """(states, slopes) at the times ts of a piece, one column each"""
@@ -1063,6 +1313,10 @@ class _Path:
         for i in np.unique(where):
             k = np.nonzero(where == i)[0]
             Z[:, k], D[:, k] = self.piece(int(i), ts[k])
+        if self.jump:
+            k = np.nonzero(ts == self.t)[0]
+            if k.size:
+                Z[:, k], D[:, k] = self.z[:, None], self.prob.rhs(self.t, self.z, self.p)[:, None]
         return Z, D, where
 
     def points(self, refine):
@@ -1074,6 +1328,11 @@ class _Path:
             T.extend(ts)
             Z.append(self.piece(i, ts)[0])
             sizes.append(len(ts))
+        if self.jump:
+            # (changed at the very end)
+            T.append(self.t)
+            Z.append(self.z[:, None])
+            sizes.append(1)
         return np.array(T), np.hstack(Z) if Z else np.zeros((self.prob.z0.size, 0)), sizes
 
 
@@ -1110,6 +1369,7 @@ class _Solution:
 
     def __init__(self, F, who, lo, hi, span):
         self.prob = prob = _Problem(F, who)
+        prob.span = max(hi - prob.t0, prob.t0 - lo) or 1.0
         o = _solver_options(F, prob)
         maxstep = o.pop("MaxStep") or 0.1 * span
         self.lo, self.hi = lo, hi
@@ -1146,7 +1406,7 @@ class _Solution:
         k = np.nonzero(ts == t0)[0]
         if k.size:
             Z[:, k] = self.prob.z0[:, None]
-            q = self.on or self.back
+            q = next((q for q in (self.on, self.back) if q is not None and q.pieces), None)
             D[:, k] = q.at([t0])[1] if q is not None else self.prob.rhs(t0, self.prob.z0, self.prob.params)[:, None]
         return Z, D
 
@@ -1403,7 +1663,7 @@ def ode_sensitivity(nargout, *args):
 def consistent_(nargout, F, *args):
     """[F, r] = consistentInitialConditions(F, FixedValueVariables=v, FixedSlopeVariables=s): the ode object of a fully
     implicit problem f(t, y, y') = 0 with InitialValue and InitialSlope changed, but for the fixed components, so that
-    they satisfy it, and the norm of what is left"""
+    they satisfy it, and the norm of what is left at the values as they are stored"""
     who = "consistentInitialConditions"
     _object(F, who)
     if F.text("EquationType") != "fullyimplicit":
@@ -1450,7 +1710,8 @@ def consistent_(nargout, F, *args):
     # only by what the slopes can't do, both by the least change: Sagebrush's choice)
     y, s = y.astype(float), s.astype(float)
     r = residual(y, s)
-    size = float(np.linalg.norm(r))
+    size = _ode._norm(r)
+    exact = False   # (as near to a solution as double precision comes: the step to it is rounding)
     while size > 0 and _math.isfinite(size):
         A = slopes(lambda x: residual(y, x), s, free[1])
         B = slopes(lambda x: residual(x, s), y, free[0])
@@ -1465,13 +1726,15 @@ def consistent_(nargout, F, *args):
         if U.shape[1] and B.size:
             dy = np.linalg.lstsq(U.T @ B, -(U.T @ r), rcond=1e-8)[0]
         ds = np.linalg.lstsq(A, -(r + B @ dy), rcond=1e-8)[0] if A.size else np.zeros(0)
+        exact = _ode._norm(np.concatenate([dy, ds])) <= 1e-13 * _ode._norm(np.concatenate([y, s])) and \
+            _ode._norm(r + B @ dy + A @ ds) <= 1e-3 * size
         step, better = 1.0, False
         while step > 1e-10:
             y1, s1 = y.copy(), s.copy()
             y1[free[0]] += step * dy
             s1[free[1]] += step * ds
             r1 = residual(y1, s1)
-            size1 = float(np.linalg.norm(r1))
+            size1 = _ode._norm(r1)
             if size1 < size:
                 better = True
                 break
@@ -1481,11 +1744,17 @@ def consistent_(nargout, F, *args):
         y, s, r, size = y1, s1, r1, size1
     # (how small the residual must be: the tolerances, on the values that the equations hold)
     atol = float(np.min(_vector(F.p["AbsoluteTolerance"])))
-    if not size <= max(atol, 1e-3 * atol * float(max(np.max(np.abs(y)), np.max(np.abs(s))))):
+    if not exact and not size <= max(atol, 1e-3 * atol * float(max(np.max(np.abs(y)), np.max(np.abs(s))))):
         raise _err("%s: no consistent values were found near InitialValue and InitialSlope (the residual's norm is %g). Try other "
                    "guesses, or fix fewer components." % (who, size))
     G = F.copy()
     for name, v in (("InitialValue", y), ("InitialSlope", s)):
         old = F.p[name]
         G.p[name] = _m._B["single"].call(1, [_column(v)]) if _m.class_(old) == "single" else _column(v)
-    return G if nargout <= 1 else [G, size]
+    if nargout <= 1:
+        return G
+    # (of the values as G holds them: a single one is rounded, and the function can compute in single with it)
+    v = call([_m.cp(F.p["InitialTime"]), _m.cp(G.p["InitialValue"]), _m.cp(G.p["InitialSlope"])], F.p["Parameters"])
+    if not _real(v) or _m._numel(v) != n:
+        raise _err("%s: ODEFcn must return a real vector of length %d." % (who, n))
+    return [G, _ode._norm(_vector(v).astype(float))]

@@ -46,7 +46,8 @@
       "Before any size is set, a title is drawn at 12 points and axis labels at 10, though their FontSize counts as 11: a scale multiplies the size as drawn.",
       "The automatic FontSize of an sgtitle or a tiled layout's title, which the documentation doesn't give, counts as 10.",
       "FontUnits can be read only after it was set.",
-      "The numbers on a contour's lines keep their size."
+      "The numbers on a contour's lines keep their size, and so do a graph plot's labels (NodeFontSize, EdgeFontSize) and a donut chart's CenterLabel (CenterLabelFontSize): the page says that objects without a FontSize are not affected.",
+      "BubbleLegend's page gives no default FontSize: until it is set, a scale counts it as 9."
     ],
     "status": "partial",
     "see_also": [

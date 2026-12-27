@@ -116,3 +116,37 @@ test("FontName and FontSize as drawn", () => {
   assert.deepEqual(look(svgs[5], "Gg"), look(svgs[0], "Gg"));
   for (const t of ["Tt", "Xx", "2"]) assert.deepEqual(look(svgs[6], t), { size: 25, font: "Consolas" });
 });
+
+test("fontsize and fontname: the texts of every chart, those of the other y-axis, annotations, polar and map axes", () => {
+  const plots: [string, string[]][] = [
+    ["yyaxis left; plot(1:3); ylabel('LL'); text(1, 1, 'QQ'); yyaxis right; plot(2:4); ylabel('RR')", ["LL", "QQ", "RR"]],
+    ["polarplot(1:2, 1:2); title('TT'); text(1, 1, 'QQ')", ["TT", "QQ", "90°"]], ["geoplot(1:2, 1:2); title('TT'); text(1, 1, 'QQ')", ["TT", "QQ", "Latitude"]],
+    ["pareto([3 2 1], {'AA','BB','CC'})", ["AA", "100%"]], ["annotation('textbox', [.1 .1 .3 .3], 'String', 'AA'); annotation('textarrow', [.5 .6], [.5 .6], 'String', 'BB')", ["AA", "BB"]],
+    ["plot(1:3); xsecondarylabel('SS')", ["SS", "2.0"]],
+  ];
+  const { out, svgs } = program(plots.map(([p]) =>
+    `figure; ${p}; try, fontsize(gcf, 20, 'points'), fontname(gcf, 'Georgia'), catch e, disp(e.message), end`).join("\n") + "\n", plots.length);
+  assert.doesNotMatch(out, /Unrecognized|not supported/);
+  plots.forEach(([p, texts], i) => {
+    for (const t of texts) {
+      const at = [...svgs[i].matchAll(/<text([^>]*)>(?:<tspan([^>]*)>)*([^<]*)/g)].find((m) => m[3] === t);
+      assert.ok(at, `${t} of ${p} is drawn`);
+      const group = [...svgs[i].slice(0, at.index).matchAll(/<g font-size[^>]*>/g)].pop()?.[0] ?? "";
+      const size = Number((/font-size="([\d.]+)"/.exec(at[1]) ?? /font-size="([\d.]+)"/.exec(group))?.[1]);
+      // (20 points are 27.78 pixels of a figure drawn at 100 to the inch)
+      assert.ok(Math.abs(size - 27.78) < 0.02, `${t} of ${p}: ${size}`);
+      assert.match(at[0] + (/font-size/.test(at[1]) ? "" : group), /Georgia/, `${t} of ${p}`);
+    }
+  });
+});
+
+test("fontsize, fontname: both y-axes, a graph's plot and an annotation", () => {
+  const { out } = program([
+    "yyaxis left; a = ylabel('L'); t = text(1, 1, 'x'); yyaxis right; b = ylabel('R'); fontsize(20, 'points'); disp([a.FontSize b.FontSize t.FontSize])",
+    // (GraphPlot's page has NodeFontSize and EdgeFontSize but no FontSize, and fontsize's says that objects without a
+    // FontSize property are not affected)
+    "clf; g = plot(graph(1, 2)); fontsize(g, 20, 'points'); disp([g.NodeFontSize g.EdgeFontSize])",
+    "clf; n = annotation('textbox', 'String', 'q'); fontsize(1, 'inches'); disp([num2str(n.FontSize) n.FontUnits]); fontsize(gcf, 'default'); disp([num2str(n.FontSize) n.FontUnits])",
+  ].map((l) => `f = figure('Visible', 'off'); ${l}`).join("\n") + "\n");
+  assert.deepEqual(lines(out).map((l) => l.trim().replace(/ +/g, " ")), ["20 20 20", "8 8", "1inches", "10points"]);
+});

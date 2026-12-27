@@ -21,7 +21,8 @@
       "Without MATFileVersion the MAT-file is a version 7 file, not 7.3; MATFileVersion=\"v7.3\" is refused when a MAT-file is needed.",
       "Function handles, datetime and other objects, and string arrays that would go to the MAT-file (too large, or with missing values) are refused, and nothing is written: Sagebrush's MAT-files can't hold them.",
       "update and append are refused for a script that has anything but assignments, comments and the load of its MAT-file; update needs the script to exist.",
-      "Variable names together with RegExp are refused, as are 64-bit integers beyond 2^53, and a variable named like a function that the script calls."
+      "Variable names together with RegExp are refused, as are 64-bit integers beyond 2^53, and a variable named like a function that the script calls.",
+      "A variable that goes to the MAT-file is loaded before the first statement that uses it. A script that changes a variable again after another statement has used it is refused when that variable is saved."
     ],
     "status": "partial",
     "see_also": [

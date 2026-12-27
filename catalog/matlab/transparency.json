@@ -18,7 +18,8 @@
     "differs": [
       "'interp' gives each face the mean opacity of its corners.",
       "A bar's or a marker's edge fades with its face.",
-      "Surfaces whose faces differ in transparency are drawn without the interactive view."
+      "Surfaces whose faces differ in transparency are drawn without the interactive view.",
+      "The page doesn't name bubble charts and the plots of polyshapes: they take one number only, data and words are refused. So is alpha on a piechart, donutchart or bubblecloud: set its FaceAlpha."
     ],
     "status": "partial",
     "see_also": [

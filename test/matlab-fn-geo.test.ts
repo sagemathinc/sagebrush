@@ -139,3 +139,19 @@ test("what is refused, in words, with the axes left as they were", () => {
 test("command syntax: geotickformat takes a format that starts with a minus sign", () => {
   assert.deepEqual(run(["geotickformat -dms", "disp(geotickformat)"]).out, ["-dms"]);
 });
+
+test("longitudes a whole turn away are drawn where the limits show them", () => {
+  // (the same places as 175 and 185, 170 to 190)
+  const draw = (plot: string) => run([plot, "geolimits([-10 10], [150 210]); geobasemap none; saveas(gcf, 'm.svg')"]).svg;
+  for (const [a, b] of [
+    ["geoscatter([0 0], [175 -175], 100, [1 0 0; 0 1 0], 'filled')", "geoscatter([0 0], [175 185], 100, [1 0 0; 0 1 0], 'filled')"],
+    ["geoscatter([0 0], [535 -545], 100, 'filled')", "geoscatter([0 0], [175 175], 100, 'filled')"],
+    ["geoplot([0 5], [-175 -165], 'LineWidth', 2)", "geoplot([0 5], [185 195], 'LineWidth', 2)"],
+    ["geoplot(0, 180); hold on; text(1, -170, 'here')", "geoplot(0, 180); hold on; text(1, 190, 'here')"],
+  ]) {
+    assert.ok(/<(path|circle|use|text)/.test(draw(b)));
+    assert.equal(draw(a), draw(b), a);
+  }
+  // (what the limits leave out stays out, and a point in the picture stays where it is)
+  assert.equal(run(["s = geoscatter(0, -175); geolimits([-10 10], [150 210]); disp(s.LongitudeData)"]).out[0], "-175");
+});

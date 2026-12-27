@@ -348,10 +348,14 @@ class Datastore(ValueObj):
         """whether combine puts a read of this one, that is no cell array and no table, into a cell"""
         return False
 
+    def wrap(self, x):
+        """the data of one read as combine joins it: a table or a cell array"""
+        return Cell([x], (1, 1)) if self.lone() and type(x) is not Cell and _m.class_(x) != "table" else joinable(x)
+
     def boxed(self):
-        """all the data as combine's readall joins it: a table or a cell array"""
+        """all the data as combine's readall joins it: the reads one below the other, each as read has it"""
         if self.lone():
-            out = [x if type(x) is Cell else Cell([x], (1, 1)) for x in self.reads()]
+            out = [self.wrap(x) for x in self.reads()]
             return _m.vcat(out) if out else Cell([], (0, 1))
         return joinable(self.all())
 
@@ -441,6 +445,15 @@ class Arrays(Datastore):
         return self.part(0, min(8, n))
 
 
+def read_image(nargout, f):
+    """what an ImageDatastore reads with, unless it has a ReadFcn"""
+    read = _m._B.get("imread")
+    if read is None:
+        raise _err("Reading image files is not supported in Sagebrush yet: give the datastore a ReadFcn of your own.")
+    r = read.call(1, [Char(f) if type(f) is str else f])
+    return r[0] if type(r) is list else r
+
+
 class Files(Datastore):
     """a datastore of files, each read as one: images, and files with a person's function"""
     settable = ("Files",)
@@ -456,8 +469,10 @@ class Files(Datastore):
 
     def assign(self, name, v):
         if name == "Files":
-            self.files, self.folders = located(self.short, v, None, None)
+            # (whatever can refuse the new files does so before anything changes)
+            files, folders = located(self.short, v, None, None)
             self.replaced()
+            self.files, self.folders = files, folders
             self.reset()
         else:
             self.put(name, v)
@@ -508,7 +523,7 @@ class Images(Files):
                            "text, for example from fileparts of the Files.")
             return Cell([], (0, 0)) if self.labels is None else self.labels
         if name == "ReadFcn":
-            return self.fcn if self.fcn is not None else _m.Builtin(lambda nargout, f: self.image(f), "readDatastoreImage")
+            return self.fcn if self.fcn is not None else _m.Builtin(read_image, "readDatastoreImage")
         return Str("png") if name == "DefaultOutputFormat" else strings(self.formats)
 
     def put(self, name, v):
@@ -536,12 +551,8 @@ class Images(Files):
 
     def image(self, f):
         if self.fcn is not None:
-            return call(self.fcn, [Char(f) if type(f) is str else f])[0]
-        read = _m._B.get("imread")
-        if read is None:
-            raise _err("Reading image files is not supported in Sagebrush yet: give the datastore a ReadFcn of your own.")
-        r = read.call(1, [Char(f) if type(f) is str else f])
-        return r[0] if type(r) is list else r
+            return call(self.fcn, [Char(f)])[0]
+        return read_image(1, f)
 
     def info(self, k):
         """of the files k: one file's values, or for a ReadSize above 1 a cell array and vectors"""
@@ -650,12 +661,14 @@ class Texts(Files):
         self.files, self.folders, self.opts = files, folders, opts
         self.size, self.missing, self.names, self.chosen = 20000, float("nan"), None, None
         self.o = self.header = self.held = self.first = None
+        # (the lines of text that the detection found before the table: how many, and the number of the last)
+        self.titles = self.skipped = 0
         self.reset()
 
     def fresh(self):
         ds = Texts(self.files, self.folders, self.opts)
         ds.size, ds.missing, ds.names, ds.chosen, ds.o, ds.header, ds.held = self.size, self.missing, self.names, self.chosen, self.o, self.header, self.held
-        ds.first = self.first
+        ds.first, ds.titles, ds.skipped = self.first, self.titles, self.skipped
         return ds
 
     def reset(self):
@@ -690,7 +703,12 @@ class Texts(Files):
                 v.p.pop("TreatAsMissing", None)
         for k in ("ExtraColumnsRule", "ImportErrorRule"):
             o.p[k] = "error"
-        self.header = self.header_of(self.files[0], o)
+        # (the table's first line, by its place among the lines that are neither empty nor a comment: that is how the other
+        # files have it, whose lines can have other numbers)
+        lines, top = self.entries(self.files[0], o), o.p["VariableNamesLine"]
+        at = [i for i, _ in lines].index(top or o.p["DataLines"][0][0])
+        self.header = self.cells(lines[at], o) if top else None
+        self.titles, self.skipped = at, lines[at - 1][0] if at else 0
         self.o, self.first = o, self.files[0]
         if self.names is not None and len(self.names) != len(o.vars):
             n, self.names, self.o = len(self.names), None, None
@@ -700,15 +718,32 @@ class Texts(Files):
     def ending(self):
         return text_of(self.opts["RowDelimiter"], "RowDelimiter").replace("\r", "\\r").replace("\n", "\\n") if "RowDelimiter" in self.opts else "\\r\\n"
 
-    def lines(self, path, o):
-        return reader().table_lines(path, reader().codec(Char(o.p["Encoding"])), o.p["LineEnding"])
+    def entries(self, path, o):
+        """(number, line) of a file's lines after the header lines given that are neither empty nor a comment"""
+        lines = reader().table_lines(path, reader().codec(Char(o.p["Encoding"])), o.p["LineEnding"])
+        skip = whole(self.opts["NumHeaderLines"], "NumHeaderLines", 0) if "NumHeaderLines" in self.opts else 0
+        blank = o.blank()
+        return [(i, s) for i, s in reader().uncommented(lines, o.p["CommentStyle"], " \t\b") if i > skip and s.strip(blank)]
 
-    def header_of(self, path, o):
-        i = o.p["VariableNamesLine"]
-        if not i:
-            return None
-        lines = self.lines(path, o)
-        return [reader().plain(x, o.blank()) for x in reader().split_line(lines[i - 1], o, i)] if i <= len(lines) else []
+    def cells(self, line, o):
+        return [reader().plain(x, o.blank()) for x in reader().split_line(line[1], o, line[0])]
+
+    def placed(self, path, lines, o):
+        """o with the places of the names and the data in a file other than the first, whose lines are these"""
+        name, k = "tabularTextDatastore", self.titles
+        for i, s in lines[:k]:
+            f = self.cells((i, s), o)
+            if len(f) != 1 or reader().kind_of(f[0]) != "s":
+                raise _err("%s: the first file has %d line%s of text before its table, and line %d of '%s' could be data: say how many lines to "
+                           "skip with NumHeaderLines." % (name, k, "" if k == 1 else "s", i, path))
+        if self.header is not None:
+            if len(lines) <= k or self.cells(lines[k], o) != self.header:
+                raise _err("%s: %s of '%s' doesn't have the variables' names of the first file, so it isn't clear whether it is data: "
+                           "use files with the same names, or ReadVariableNames=false." % (name, "line %d" % lines[k][0] if len(lines) > k else "the end", path))
+            o.p["VariableNamesLine"] = lines[k][0]
+            k += 1
+        # (a file that ends here has no rows)
+        o.p["DataLines"] = [(lines[k][0] if len(lines) > k else np.inf, np.inf)]
 
     def all_names(self):
         o = self.options()
@@ -728,12 +763,11 @@ class Texts(Files):
             return self.held[1]
         name = "tabularTextDatastore"
         o = o.copy()
+        lines = self.entries(path, o) if path != self.first or o.p["CommentStyle"] else []
         if path != self.first:
-            if self.header is not None and self.header_of(path, o) != self.header:
-                raise _err("%s: line %d of '%s' doesn't have the variables' names of the first file, so it isn't clear whether it is data: "
-                           "use files with the same names, or ReadVariableNames=false." % (name, o.p["VariableNamesLine"], path))
+            self.placed(path, lines, o)
         if o.p["CommentStyle"]:
-            for j, s in reader().uncommented(self.lines(path, o), o.p["CommentStyle"], " \t\b"):
+            for j, s in lines:
                 if any(x.strip(" \t\b").startswith(o.p["CommentStyle"][0]) for x in reader().split_line(s, o, j)):
                     raise _err("%s: line %d of '%s' has a comment after data: that is not supported in Sagebrush yet." % (name, j, path))
         for v in o.vars:
@@ -815,8 +849,8 @@ class Texts(Files):
         if name == "DefaultOutputFormat":
             return Str("txt")
         if name == "NumHeaderLines":
-            o = self.options()
-            return float((o.p["VariableNamesLine"] or o.p["DataLines"][0][0]) - 1) if name not in g else float(whole(g[name], name, 0))
+            self.options()
+            return float(self.skipped if name not in g else whole(g[name], name, 0))
         if name == "ReadVariableNames":
             return bool(self.options().p["VariableNamesLine"])
         if name == "MultipleDelimitersAsOne":
@@ -827,7 +861,9 @@ class Texts(Files):
         if name in ("TreatAsMissing", "CommentStyle"):
             s = list_of(g[name], name) if name in g else [""]
             return Char(s[0]) if len(s) == 1 else cellstr(s)
-        return Char({"FileEncoding": "UTF-8", "VariableNamingRule": "modify", "RowDelimiter": self.ending(), "Whitespace": " \\b\\t", "TextType": "char",
+        if name == "VariableNamingRule":
+            return Char(self.rule())
+        return Char({"FileEncoding": "UTF-8", "RowDelimiter": self.ending(), "Whitespace": " \\b\\t", "TextType": "char",
                      "ExponentCharacters": "eEdD", "OutputType": "table"}[name] if name not in g or name == "RowDelimiter" else text_of(g[name], name))
 
     def replaced(self):
@@ -873,9 +909,10 @@ class Texts(Files):
             self.opts = dict(self.opts, **{name: _m.cp(v)})
 
     def rule(self):
-        if "PreserveVariableNames" in self.opts and truth(self.opts["PreserveVariableNames"], "PreserveVariableNames"):
-            return "preserve"
-        return text_of(self.opts["VariableNamingRule"], "VariableNamingRule").lower() if "VariableNamingRule" in self.opts else "modify"
+        """(where both are given, VariableNamingRule counts, as when the names are read)"""
+        if "VariableNamingRule" in self.opts:
+            return text_of(self.opts["VariableNamingRule"], "VariableNamingRule").lower()
+        return "preserve" if "PreserveVariableNames" in self.opts and truth(self.opts["PreserveVariableNames"], "PreserveVariableNames") else "modify"
 
     def blocks(self):
         def text(k):
@@ -962,13 +999,10 @@ class Combined(Joined):
     def with_under(self, under):
         return Combined(under)
 
-    def wrap(self, d, x):
-        return Cell([x], (1, 1)) if d.lone() and type(x) is not Cell and _m.class_(x) != "table" else joinable(x)
-
     def read(self):
         got = [d.read() for d in self.under]
         info = [g[1] for g in got]
-        return _m.hcat([self.wrap(d, g[0]) for d, g in zip(self.under, got)]), lambda: Cell([f() for f in info], (1, len(info)))
+        return _m.hcat([d.wrap(g[0]) for d, g in zip(self.under, got)]), lambda: Cell([f() for f in info], (1, len(info)))
 
     def all(self):
         parts = [d.boxed() for d in self.under]
@@ -977,10 +1011,16 @@ class Combined(Joined):
         return _m.hcat(parts)
 
     def preview(self):
-        return _m.hcat([self.wrap(d, d.preview()) for d in self.under])
+        return _m.hcat([d.wrap(d.preview()) for d in self.under])
 
     def preview_is_read(self):
         return all(d.preview_is_read() for d in self.under)
+
+
+def celled(d):
+    """every read of a datastore of files, in a cell unless it is a cell array"""
+    out = [x if type(x) is Cell else Cell([x], (1, 1)) for x in d.reads()]
+    return _m.vcat(out) if out else Cell([], (0, 1))
 
 
 class Sequence(Joined):
@@ -1002,7 +1042,8 @@ class Sequence(Joined):
         return self.now().read()
 
     def all(self):
-        return _m.vcat([d.boxed() if d.lone() else d.all() for d in self.under])
+        # (the readalls of the datastores one below the other: a cell for each file's data)
+        return _m.vcat([celled(d) if d.lone() else d.all() for d in self.under])
 
     def preview(self):
         d = self.fresh().now()

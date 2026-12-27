@@ -7,6 +7,8 @@ so the classes list those of the text that are outside ASCII.  Where MathWorks' 
 the function refuses (_spans): when the order of the alternatives of | changes the matches, and when an empty match
 follows another match directly before the end of the text."""
 
+import itertools as _itertools
+import math as _math
 import re as _re
 import unicodedata as _ud
 
@@ -62,7 +64,12 @@ def _shown(n):
 
 
 def _has(n, kinds):
-    return n.kind in kinds or any(_has(x, kinds) for x in n.kids)
+    return n.kind in kinds or any(_has(x, kinds) for x in _parts(n))
+
+
+def _parts(n):
+    """the trees in n: its own, and what wildcardPattern's Except names"""
+    return list(n.kids) + ([n.v[5]] if n.kind == "run" and len(n.v) > 5 else [])
 
 
 # ------------------------------------------------------------------ a pattern as a regular expression
@@ -83,11 +90,11 @@ def _times(lo, hi):
 
 
 class _Compiler:
-    """the regular expression of a tree, for text whose characters outside ASCII are others; flipped: with the
-    alternatives of | in the opposite order"""
+    """the regular expression of a tree, for text whose characters outside ASCII are others; order: for some of the |, by
+    the id of their node, the order of the alternatives"""
 
-    def __init__(self, others, flipped=False):
-        self.flipped, self.groups = flipped, 0
+    def __init__(self, others, order=None):
+        self.order, self.groups = order or {}, 0
         letters = "".join(c for c in others if _ud.category(c)[0] == "L")
         digits = "".join(c for c in others if _ud.category(c) == "Nd")
         e = _re.escape
@@ -105,8 +112,8 @@ class _Compiler:
         if k == "cat":
             return "".join(self.of(x) for x in n.kids)
         if k == "or":
-            parts = [self.of(x) for x in n.kids]
-            return "(?:%s)" % "|".join(parts[::-1] if self.flipped else parts)
+            # (no alternative at all, an empty array of patterns, matches nothing)
+            return "(?:%s)" % "|".join(self.of(n.kids[j]) for j in self.order.get(id(n), range(len(n.kids)))) if n.kids else "(?!)"
         if k == "run":
             return self.unit(v) + _times(v[3], v[4]) + ("?" if v[2] == "any" else "")
         if k == "list":
@@ -218,7 +225,8 @@ class _Compiler:
             flags += "i"
         if line:
             flags += "m"
-        p = _m._regex(text)
+        # (tokens are the outermost groups', for \\1 as in regexp)
+        p = _m._regex(_m._outer_tokens(text))
         lead = _re.match(r"\(\?([a-zA-Z]+)\)", p)
         if lead:
             if set(lead.group(1)) - set("ism"):
@@ -285,43 +293,121 @@ def _regex(expr):
         raise _err("This pattern is not supported in Sagebrush: its regular expression is not valid (%s)." % e)
 
 
+def _lead(n):
+    """the text that every match of a tree begins with, whatever the case; None where it isn't known"""
+    while n.kind in ("mask", "named", "case", "cat"):
+        n = n.kids[0]
+    return n.v.casefold() if n.kind == "lit" else None
+
+
+def _rivals(kids):
+    """the alternatives of a | whose order can matter, as lists of their numbers: those of different lists never match at
+    one place.  None: where each is one character"""
+    if all(x.kind == "list" or x.kind == "lit" and len(x.v) == 1 or x.kind == "run" and x.v[3] == x.v[4] == 1 for x in kids):
+        return []
+    leads = [_lead(x) for x in kids]
+    if None in leads:
+        return [list(range(len(kids)))]
+    out, root = [], None
+    for j in sorted(range(len(kids)), key=lambda j: leads[j]):
+        if root is not None and leads[j].startswith(root):
+            out[-1].append(j)
+        else:
+            root = leads[j]
+            out.append([j])
+    return [g for g in out if len(g) > 1]
+
+
+_MOST_ORDERS = 256
+
+
+def _orders(nodes, fixed):
+    """every choice of an order for the | in the trees that could give another match than theirs, as _Compiler takes them.
+    A | that is tried once matches by the first alternative that fits: each of the rivals comes first in one of the orders.
+    One that is tried again in the same match, in a repetition, gets every order.  fixed: a node whose order is given"""
+    seen = {}
+
+    def walk(n, again, tells):
+        # (tells: the order can show here.  Not in a lookahead or an Except, which take no text, but in a possessivePattern
+        # of theirs)
+        if n.kind == "bound":
+            return
+        tells = tells and n.kind not in ("look", "run") or n.kind == "poss"
+        if n.kind == "or" and n is not fixed and tells:
+            seen[id(n)] = (n, again or id(n) in seen)
+        for x in _parts(n):
+            walk(x, again or n.kind == "rep" and n.v[3] > 1, tells)
+    for n in nodes:
+        walk(n, False, True)
+    out = [{}]
+    for n, again in seen.values():
+        groups = _rivals(n.kids)
+        if not groups:
+            continue
+        ways = []
+        if again:
+            size = _m._prod([_math.factorial(len(g)) for g in groups])
+            if size <= _MOST_ORDERS:
+                for perms in _itertools.product(*(_itertools.permutations(g) for g in groups)):
+                    o = list(range(len(n.kids)))
+                    for g, q in zip(groups, perms):
+                        for at, j in zip(sorted(g), q):
+                            o[at] = j
+                    ways.append(o)
+        else:
+            size = max(map(len, groups))
+            for k in range(size):
+                first = [g[k] for g in map(sorted, groups) if k < len(g)]
+                ways.append(first + [j for j in range(len(n.kids)) if j not in first])
+        if size * len(out) > _MOST_ORDERS:
+            raise _err("This pattern has so many alternatives that can match at one place that Sagebrush can't check whether their order "
+                       "matters, which MATLAB's documentation leaves open: not supported in Sagebrush.")
+        out = [{**o, id(n): w} for o in out for w in ways]
+    return out
+
+
+def _open_order(at):
+    return _err("Two alternatives of the pattern match different text%s, and MATLAB's documentation does not say "
+                "which of them | takes: not supported in Sagebrush." % ("" if at is None else " at character %d" % (at + 1)))
+
+
 class _Finder:
     """one pattern, or several of which the first that matches counts, made ready for the texts of a call.  ordered: the
     function's page says that the first listed wins"""
 
     def __init__(self, nodes, texts, fold=False, ordered=False):
         self.nodes, self.others = nodes, _others(texts)
-        n = nodes[0] if len(nodes) == 1 else Node("or", None, nodes)
-        self.fold, self.tree = fold, n
+        self.fold, self.tree = fold, nodes[0] if len(nodes) == 1 else Node("or", None, nodes)
+        self.fixed = self.tree if ordered and len(nodes) != 1 else None
         self.rx = self.make()
-        self.flip = None
-        if len(nodes) == 1 or not ordered:
-            if self.open_order(n):
-                self.flip = self.make(flipped=True)
-        elif any(self.open_order(x) for x in nodes):
-            self.flip = _regex(self.wrap("(?:%s)" % "|".join(_Compiler(self.others, True).of(x) for x in nodes)))
-
-    def open_order(self, n):
-        """whether the order of alternatives can matter: not where each is one character"""
-        if n.kind == "or" and all(x.kind == "list" or x.kind == "lit" and len(x.v) == 1 or x.kind == "run" and x.v[3] == x.v[4] == 1 for x in n.kids):
-            return False
-        return n.kind == "or" or any(self.open_order(x) for x in n.kids)
+        self.flips = None
 
     def wrap(self, e):
         return "(?i:%s)" % e if self.fold else e
 
-    def make(self, form="%s", flipped=False):
-        c = _Compiler(self.others, flipped)
-        return _regex(form % self.wrap(c.of(self.tree)))
+    def make(self, form="%s", order=None):
+        return _regex(form % self.wrap(_Compiler(self.others, order).of(self.tree)))
+
+    def all_orders(self, form="%s"):
+        orders = _orders([self.tree], self.fixed)
+        return [self.make(form, o) for o in orders] if len(orders) > 1 else []
+
+    def tests(self, form):
+        """regular expressions that say whether the pattern matches: they agree whatever the order of its alternatives, or
+        the function refuses.  (Only the order in a possessivePattern can matter)"""
+        return (_has(self.tree, ("poss",)) and self.all_orders(form)) or [self.make(form)]
 
     def find(self, t, i=0):
         """the [start, end) of the first match in t from i on, or None"""
         m = self.rx.search(t, i)
-        if self.flip is not None:
-            f = self.flip.search(t, i)
+        if m is None and not _has(self.tree, ("poss",)):
+            return None
+        if self.flips is None:
+            self.flips = self.all_orders()
+        for r in self.flips:
+            f = r.search(t, i)
             if (m and m.span()) != (f and f.span()):
-                raise _err("Two alternatives of the pattern match different text at character %d, and MATLAB's documentation does not say "
-                           "which of them | takes: not supported in Sagebrush." % (m.start() + 1))
+                raise _open_order(min(x.start() for x in (m, f) if x))
         return m.span() if m else None
 
     def spans(self, t):
@@ -812,9 +898,15 @@ def _predicate(name, form):
         texts, dims, _ = _inputs(name, args, 2, 4)
         fold = _fold(name, args[2:])
         nodes, _ = _nodes(args[1], name)
-        rx = [_Finder([n], texts, fold).make(form) for n in nodes]
+        rx = [_Finder([n], texts, fold).tests(form) for n in nodes]
+
+        def matches(t, rs):
+            found = {r.search(t) is not None for r in rs}
+            if len(found) > 1:
+                raise _open_order(None)
+            return True in found
         # (a missing string holds no text)
-        out = [t is not None and any(r.search(t) is not None for r in rx) for t in texts]
+        out = [t is not None and any([matches(t, rs) for rs in rx]) for t in texts]
         return _m._box(np.array(out, dtype=bool).reshape(_m._stored(dims)))
     f.__doc__ = "%s(str, pat), with 'IgnoreCase': for each element of str, whether a pattern of pat matches" % name
     overload(Pattern, name)(f)
@@ -981,10 +1073,12 @@ def strfind_(nargout, *args):
     if len(nodes) != 1:
         raise _refused("strfind with an array of patterns")
     f = _Finder(nodes, texts)
-    starts = f.make("(?=%s)")
+    starts = f.tests("(?=%s)")
 
     def one(t):
-        at = [m.start() for m in starts.finditer(t)] if t is not None else []
+        at, *rest = [[m.start() for m in r.finditer(t)] if t is not None else [] for r in starts]
+        if any(x != at for x in rest):
+            raise _open_order(None)
         if any(f.rx.match(t, i).end() == i for i in at):
             raise _refused("strfind with a pattern that matches empty text")
         return _m._box(np.array([i + 1.0 for i in at]).reshape((len(at), 1))) if at else np.zeros((0, 0))

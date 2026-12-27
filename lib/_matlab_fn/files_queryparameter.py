@@ -361,7 +361,11 @@ def _written(p):
 
 
 def _as_text(x):
-    return x.name if type(x) is ArrayFormat else "&".join([_written(p) for p in x.a])
+    if type(x) is ArrayFormat:
+        return x.name
+    s = "&".join([_written(p) for p in x.a])
+    # (a query's reading takes a ? at its start for the mark before the query: one that begins a name is encoded)
+    return "%3F" + s[1:] if s.startswith("?") else s
 
 
 @overload(ArrayFormat, "string")

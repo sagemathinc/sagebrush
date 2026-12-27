@@ -244,3 +244,25 @@ test("graphs: a large graph", () => {
   assert.equal(matlab("n = 100000; G = digraph([1:n n:-1:1], [2:n 1 n:-1:1]); disp(sum(outdegree(G))); H = simplify(G); disp(numedges(H)); H = addedge(H, 5, 1); disp(findedge(H, 5, 1)); disp(numedges(rmnode(H, 1)))"),
     "      200000\n      100000\n     5\n       99998\n");
 });
+
+test("graphs: variables with three dimensions keep their shape", () => {
+  assert.equal(matlab(
+    "G = graph([1 2], [2 3]); G.Nodes.X = reshape(1:12, [3 2 2]); H = reordernodes(G, 1:3); disp(size(H.Nodes.X)); disp(isequal(G, H))",
+    "H = reordernodes(G, [3 1 2]); disp(isequal(H.Nodes.X, G.Nodes.X([3 1 2], :, :))); H = rmnode(G, 2); disp(isequal(H.Nodes.X, G.Nodes.X([1 3], :, :)))",
+    "G.Edges.Y = reshape(1:8, [2 2 2]); H = rmedge(G, 1); disp(isequal(H.Edges.Y, G.Edges.Y(2, :, :))); H = subgraph(G, [2 3]); disp(size(H.Edges.Y)); disp(size(H.Nodes.X))"),
+  "     3     2     2\n   1\n   1\n   1\n   1\n     1     2     2\n     2     2     2\n");
+});
+
+test("graphs: units and descriptions in the tables' Properties stay, and what a graph can't keep is refused", () => {
+  assert.equal(matlab(
+    "G = graph(1, 2, 3); G.Edges.Properties.VariableUnits = {'', 'km'}; say(G.Edges); G.Edges.Weight(1) = 4; say(G.Edges); say(addedge(G, 2, 3, 5).Edges)",
+    "T = table([1 2; 2 3], [5; 6], 'VariableNames', {'EndNodes', 'Weight'}); T.Properties.VariableUnits = {'', 'mi'}; T.Properties.Description = 'roads';",
+    "N = table({'a'; 'b'; 'c'}, 'VariableNames', {'Name'}); N.Properties.VariableUnits = {'town'}; G = digraph(T, N); say(G.Edges); disp(G.Edges.Properties.Description); say(G.Nodes)",
+    "for H = {rmedge(G, 1), rmnode(G, 'a'), addnode(G, 'd'), flipedge(G), reordernodes(G, [2 1 3]), subgraph(G, {'b', 'c'}), simplify(G)}, say(H{1}.Edges); say(H{1}.Nodes); end",
+    // (another variable: no unit of its own)
+    "G.Edges.Lanes = [1; 2]; say(G.Edges); G.Edges.Properties.VariableUnits = {}; disp(isempty(G.Edges.Properties.VariableUnits)); disp(G.Edges.Properties.Description)",
+    "try, G.Edges.Properties.RowNames = {'r'; 's'}; catch e, disp(e.message), end; disp(G.numedges)",
+    "function say(t), disp(strjoin(t.Properties.VariableUnits, '/')), end"),
+  "/km\n/km\n/km\n/mi\nroads\ntown\n" + "/mi\ntown\n".repeat(7) + "/mi/\n   1\nroads\n"
+    + "Row names in the tables of a graph are not supported in Sagebrush: make them a variable, such as Name for the nodes.\n     2\n");
+});

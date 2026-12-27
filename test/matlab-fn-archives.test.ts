@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, gunzipSync, gzipSync, inflateRawSync } from "node:zlib";
@@ -133,6 +133,28 @@ test("gzip and gunzip: beside the file, in folders, into an output folder, and w
     + "gzip: too many input arguments.\nNot enough input arguments.\n");
   assert.equal(gunzipSync(readFileSync(join(dir, "a.txt.gz"))).toString(), "aaa");
   assert.ok(existsSync(join(dir, "a.txt")) && !existsSync(join(dir, "no")));
+}));
+
+test("no file that was given is written over: gzip, gunzip, zip, unzip and tar", () => inFolder((dir, m) => {
+  const w = (n: string, b: Buffer | string) => writeFileSync(join(dir, n), b), text = (n: string) => readFileSync(join(dir, n)).toString("latin1");
+  const over = (fn: string, f: string) => `${fn}: '${f}' is one of the files given, and would be written over. Nothing was written.\n`;
+  symlinkSync(".", join(dir, "l"));
+  w("log.txt", "new"); w("log.txt.gz", gzipSync("old")); w("b", "B"); w("b.gz", gzipSync("older")); w("b.gz.gz", gzipSync(gzipSync("oldest")));
+  mkdirSync(join(dir, "q")); w("q/a.zip", "inner"); w("q/a.tar", "inner"); w("a.zip", zipOf("./a.zip", "x")); w("a.tar", tarOf("a.tar", "x"));
+  const before = ["log.txt.gz", "b", "b.gz", "a.zip", "a.tar"].map(text);
+  assert.equal(m(
+    ...["gzip('log.txt*')", "gzip({'log.txt', 'l/log.txt.gz'})", "gzip({'log.txt', [pwd '/log.txt.gz']})", "gzip({'l/log.txt', 'log.txt.gz'})", "gunzip('b*.gz')", "gunzip('b*.gz', '.')"].map(says),
+    "disp(isfile('log.txt.gz.gz'))", ...["unzip('a')", "unzip('a.zip', 'l')", "untar('a')"].map(says),
+  ), over("gzip", "log.txt.gz").repeat(3) + over("gzip", "l/log.txt.gz") + over("gunzip", "b.gz") + over("gunzip", "./b.gz") + "   0\n"
+    + over("unzip", "a.zip") + over("unzip", "l/a.zip") + over("untar", "a.tar"));
+  assert.deepEqual(["log.txt.gz", "b", "b.gz", "a.zip", "a.tar"].map(text), before);
+  // (the archive isn't one of its files by another name of its folder either; one file by two names is compressed once)
+  assert.equal(m("z = zip('o', 'b'); z = zip('o', {'l/o.z*', 'b'}); disp(z)", says("zip('o.zip', 'l/o.zip')"), "disp(gzip({'log.txt', './log.txt'}))"),
+    "    {'b'}\nzip: 'l/o.zip' is the archive itself.\n    {'log.txt.gz'}\n");
+  // (two files of one name: neither may be lost)
+  const one = zipOf("f.txt", "first"), n = one.length - 22 - 51, two = Buffer.concat([one.subarray(0, n), one.subarray(n, n + 51), one.subarray(n, n + 51), one.subarray(n + 51)]);
+  two.writeUInt16LE(2, two.length - 14); two.writeUInt16LE(2, two.length - 12); two.writeUInt32LE(102, two.length - 10); w("two.zip", two);
+  assert.equal(m(says("unzip('two', 'new')"), "disp(isfolder('new'))"), "unzip: the archive has two files with the name 'f.txt', which is not supported in Sagebrush; nothing was extracted.\n   0\n");
 }));
 
 test("ZIP64 fields, with the sizes from which they are used lowered: written, and read back", () => inFolder((dir) => {

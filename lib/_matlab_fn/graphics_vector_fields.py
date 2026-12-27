@@ -790,6 +790,8 @@ def _fit(xyz, uvw, dim):
 
 class Quiver3(_P.Quiver):
     """arrows in space. The arrays keep the shape given; ScaleFactor, the scale drawn, follows from the others"""
+    # (the argument 'filled': the markers' faces have their edges' color.  The page doesn't say what MarkerFaceColor is then)
+    filled = False
 
     def defaults(self):
         d = _P.Quiver.defaults(self)
@@ -810,9 +812,13 @@ class Quiver3(_P.Quiver):
             3 if len(d) > 2 else 2))
 
     def get_prop(self, k):
+        if k == "MarkerFaceColor" and self.filled:
+            raise _err("quiver3: MATLAB's documentation doesn't say what MarkerFaceColor is with 'filled': set it to read it.")
         return self.scale if k == "ScaleFactor" else self.props[k]
 
     def set_prop(self, k, value):
+        if k == "MarkerFaceColor":
+            self.filled = False
         if k == "ScaleFactor":
             raise _err("The 'ScaleFactor' property is read-only.", "MATLAB:class:SetProhibited")
         if k == "Alignment":
@@ -861,7 +867,13 @@ class Quiver3(_P.Quiver):
         if mk and P:
             edge, face = self.props["MarkerEdgeColor"], self.props["MarkerFaceColor"]
             edge = color if _istext(edge) else _P._hex(_P._rgbof(edge))
-            face = {"none": "none", "auto": edge}[_text(face)] if _istext(face) else _P._hex(_P._rgbof(face))
+            if self.filled:
+                face = edge
+            elif _istext(face) and _text(face) == "auto":
+                # (the figure's color, the page of the properties says)
+                face = _P._hex(_P._rgbof(self.figure().props["Color"])) or "none"
+            else:
+                face = "none" if _istext(face) else _P._hex(_P._rgbof(face)) or "none"
             mx.plot([p[0] for p in P], [p[1] for p in P], linestyle="none", marker=mk, color=edge or "none", markerfacecolor=face,
                     markersize=_P._f(self.props["MarkerSize"]))
 
@@ -931,8 +943,7 @@ def quiver3_(nargout, *args):
     if marker:
         # (a LineSpec's marker takes the heads' place)
         q.props["Marker"], q.props["ShowArrowHead"] = _m.Char(marker), _m.Char("off")
-        if filled:
-            q.props["MarkerFaceColor"] = _m.Char("auto")
+        q.filled = filled
     if scale is not None:
         if scale:
             q.props["AutoScaleFactor"] = scale

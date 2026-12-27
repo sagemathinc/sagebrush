@@ -65,8 +65,10 @@
         "expected": "1.0\n   1\n"
       }
     ],
-    "differs": [],
-    "status": "full",
+    "differs": [
+      "getBaseURI of an element or a processing instruction follows the xml:base attributes around it, and is '' where they and the document's URI give no absolute address; for text, comments and attributes inside an element with xml:base it is refused."
+    ],
+    "status": "partial",
     "see_also": [
       "matlab.io.xml.dom.Document"
     ],
@@ -136,7 +138,8 @@
     "differs": [
       "getSchemaTypeInfo is refused.",
       "The order of the attributes in getAttributes and in written markup is the one they were added in; MATLAB's page gives none.",
-      "getSpecified and the removing methods are refused in a document whose DTD gives attributes default values."
+      "getSpecified and the removing methods are refused in a document whose DTD gives attributes default values.",
+      "renameNode to the name and namespace of another attribute of the element is an error."
     ],
     "status": "partial",
     "see_also": [
@@ -367,7 +370,7 @@
       }
     ],
     "differs": [
-      "Validation, schemas, XInclude, external DTDs, and references to entities the document declares are refused.",
+      "Validation, schemas, XInclude, external DTDs, and references to entities the document declares, in text or in attributes, are refused.",
       "An ErrorHandler or an EntityResolver is refused: handle classes cannot be derived in Sagebrush yet.",
       "The words of the errors, and the line and column they name, are Sagebrush's own."
     ],
@@ -385,7 +388,7 @@
     "kind": "function",
     "signature": "w = matlab.io.xml.dom.DOMWriter()\ntext = writeToString(w, doc)\nwriteToFile(w, doc, path)\nwriteToFile(w, doc, path, encoding)\nwrite(w, doc, fileWriter)",
     "summary": "Writes an XML document as text, to a file or to a FileWriter.",
-    "doc": "Options are properties of `w.Configuration`: XMLDeclaration, DTD, BOM, DiscardDefaultContent and SplitCDATASections. A namespace that no attribute declares is declared where it is first needed. The encodings are UTF-8, US-ASCII, ISO-8859-1, UTF-16, UTF-16LE and UTF-16BE; a character the encoding lacks is written as a reference.",
+    "doc": "Options are properties of `w.Configuration`: XMLDeclaration, DTD, BOM, DiscardDefaultContent and SplitCDATASections. A namespace that no attribute declares is declared where it is first needed. The encodings are UTF-8, US-ASCII, ISO-8859-1, UTF-16, UTF-16LE and UTF-16BE; a character the encoding lacks is written as a reference. A file in UTF-16 begins with a byte-order mark, as XML asks; one in UTF-16LE or UTF-16BE only with BOM.",
     "aliases": [
       "writeToString",
       "writeToFile",
@@ -401,7 +404,8 @@
     "differs": [
       "FormatPrettyPrint = true is refused.",
       "A document type is refused unless Configuration.DTD is false.",
-      "How a quote, > or a line break in an attribute's value is escaped is Sagebrush's choice (&quot;, &gt;, &#xA;); an element without children is <a/>."
+      "How a quote, > or a line break in an attribute's value is escaped is Sagebrush's choice (&quot;, &gt;, &#xA;); an element without children is <a/>.",
+      "What a reader of XML with namespaces would not take is an error: one name twice among an element's attributes, and a wrong declaration of the prefix xml or xmlns."
     ],
     "status": "partial",
     "see_also": [
@@ -417,7 +421,7 @@
     "kind": "function",
     "signature": "f = matlab.io.xml.dom.FileWriter(path)\nf = matlab.io.xml.dom.FileWriter(path, encoding)\nwrite(f, text)\nclose(f)",
     "summary": "A text file that takes both text and a DOMWriter's markup.",
-    "doc": "The file is emptied when the writer is made; `close` lets another FileWriter open it.",
+    "doc": "The file is emptied when the writer is made; a file that is open in a FileWriter, by whatever name or link, can't be opened by another or written by writeToFile until `close`. In UTF-16 the file begins with a byte-order mark.",
     "aliases": [
       "flush"
     ],
@@ -455,7 +459,8 @@
     "differs": [
       "A PrefixResolver is refused, and so are expressions with prefixes in compileExpression.",
       "The namespace axis, variables and the functions XSLT adds (key, document, format-number, ...) are refused.",
-      "EvalResultType.Boolean of nodes is XPath's boolean(): true when there is one."
+      "EvalResultType.Boolean of nodes is XPath's boolean(): true when there is one.",
+      "Neighboring Text and CDATASection nodes are one text node, for which the first that isn't empty stands; an empty one can't be the context."
     ],
     "status": "partial",
     "see_also": [

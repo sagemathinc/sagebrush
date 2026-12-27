@@ -40,6 +40,23 @@ class _Value(ValueObj):
     shape = (1, 1)
     a = np.zeros(1)
     gets = ()
+    supers = ()            # (the documented classes above its own)
+
+    def equal(self, other, nan_equal):
+        """isequal and isequaln: objects of one class whose data are equal"""
+        return type(other) is type(self) and self.mclass == other.mclass and self.same(other)
+
+    def same(self, other):
+        """whether the data of two objects of this class are equal"""
+        raise _refused("Comparing %s objects" % self.mclass)
+
+    def isa(self, name):
+        """isa for another name than the class's own"""
+        if name in self.supers:
+            return True
+        if name.startswith(("matlab.", "meta.")) and name not in _INTERFACES and name not in _CLASS_NAMES:
+            raise _refused("Whether a %s object is a %s" % (self.mclass, name))
+        return False
 
     def operator(self, name, a, b):
         """&, | and ~ where the class has them (logic); no other operator"""
@@ -86,6 +103,19 @@ class _Member(_Value):
         # (whos shows 0 for a Scope; a Verbosity is a double)
         self.nbytes = 8 if cls.endswith("Verbosity") else 0
 
+    def equal(self, other, nan_equal):
+        if self.nbytes and _m._isnumlike(other) or _m._istext(other) or type(other) is StrArr:
+            raise _refused("Comparing a member of the enumeration %s with a number or text" % self.mclass)
+        return _Value.equal(self, other, nan_equal)
+
+    def same(self, other):
+        return self.name == other.name
+
+    def isa(self, name):
+        if self.nbytes and (name in _NUMERIC or name in ("numeric", "float", "integer")):
+            raise _refused("Whether a member of the enumeration %s is a number" % self.mclass)
+        return _Value.isa(self, name)
+
     def blocks(self):
         return ["  %s enumeration" % self.mclass.split(".")[-1]], ["    " + self.name], True
 
@@ -95,9 +125,13 @@ class MetaClass(_Value):
     __slots__ = ("name",)
     mclass = "matlab.metadata.Class"
     gets = {"Name": lambda self: Char(self.name)}
+    supers = ("meta.class", "matlab.metadata.MetaData", "meta.MetaData", "handle")
 
     def __init__(self, name):
         self.name = name
+
+    def same(self, other):
+        return self.name == other.name
 
 
 @bi("meta.class.fromName", "matlab.metadata.Class.fromName")
@@ -131,11 +165,11 @@ def _class_arg(v):
 
 
 def _flag(v, what):
-    if type(v) is float and v in (0.0, 1.0):
-        return v == 1.0
-    if type(v) is not bool:
+    # (a numeric or logical 1 or 0, of any numeric class)
+    x = _m._arr(_full(v)).reshape(-1)[0] if _m._isnumlike(v) and not _m._istext(v) and _m._numel(v) == 1 and not _is_complex(v) else None
+    if x is None or x != 0 and x != 1:
         raise _err("The value of '%s' must be true or false, or 1 or 0." % what)
-    return v
+    return bool(x)
 
 
 def _positive(v, what):
@@ -159,11 +193,15 @@ def _options(args, known, what):
     return out
 
 
+def _is_complex(v):
+    """whether a numeric value is of complex storage, as isreal has it: complex(2, 0) too"""
+    return _m._arr(_full(v)).dtype.kind == "c"
+
+
 def _count(v, what):
-    if not _m._isnumlike(v) or _m._istext(v) or _m._numel(v) != 1:
+    if not _m._isnumlike(v) or _m._istext(v) or _m._numel(v) != 1 or _is_complex(v):
         raise _err("%s must be a real nonnegative integer scalar." % what)
-    a = _m._arr(v).reshape(-1)[0]
-    x = float(a.real) if _m._arr(v).dtype.kind == "c" else float(a)
+    x = float(_m._arr(_full(v)).reshape(-1)[0])
     if x < 0 or x != x or x in (np.inf, -np.inf) or x != np.floor(x):
         raise _err("%s must be a real nonnegative integer scalar." % what)
     return int(x)
@@ -265,9 +303,11 @@ class Constraint(_Value):
     """a constraint: test(actual) gives (passed, why), why a function giving (conditions, values) of the diagnostic for
     that outcome: called only when the diagnostic is shown.  hide: what of `why` a negated constraint shows"""
     __slots__ = ("kind", "args", "f", "neg")
+    supers = (_NS + "BooleanConstraint", _NS + "Constraint")
 
     def __init__(self, kind, f, neg=None):
         self.kind = kind
+        self.args = ()     # (what it was made with, _made)
         self.f = f
         # (neg(actual): the conditions and the values where the value satisfies the constraint and must not)
         self.neg = neg
@@ -279,6 +319,22 @@ class Constraint(_Value):
     @property
     def gets(self):
         return {"satisfiedBy": lambda self: _m.Builtin(lambda nargout, actual: self.test(actual)[0], "satisfiedBy")}
+
+    def same(self, other):
+        a, b = self.args, other.args
+        if self.kind in ("IsOfClass", "IsInstanceOf"):
+            return _class_arg(a[0]) == _class_arg(b[0])
+        for k, (x, y) in enumerate(zip(a, b)):
+            if _m._isequal2(x, y, True):
+                continue
+            if k or _m.class_(x) != _m.class_(y):
+                break
+            return False
+        else:
+            if len(a) == len(b):
+                return True
+        # (options in another order, or given with their default values, may be equal properties)
+        raise _refused("Comparing %s constraints with different options, or made from values of different classes" % self.kind)
 
     def test(self, actual):
         return self.f(actual)
@@ -302,6 +358,9 @@ class Constraint(_Value):
             return _Not(a)
         if not isinstance(a, Constraint) or not isinstance(b, Constraint):
             raise _err("A constraint can only be combined with another constraint.")
+        for c in (a, b):
+            if isinstance(c, _Handle):
+                raise _refused("%s with ~, & or |" % c.kind)
         return _Both(op, a, b)
 
 
@@ -309,8 +368,12 @@ class _Not(Constraint):
     __slots__ = ("inner",)
 
     def __init__(self, inner):
+        # (what a met double negation or combination prints where it must not hold isn't known: no neg)
+        Constraint.__init__(self, "NotConstraint", None)
         self.inner = inner
-        self.kind = "NotConstraint"
+
+    def same(self, other):
+        return _m._isequal2(self.inner, other.inner, True)
 
     def test(self, actual):
         ok, _ = self.inner.test(actual)
@@ -327,8 +390,11 @@ class _Both(Constraint):
     __slots__ = ("op", "x", "y")
 
     def __init__(self, op, x, y):
+        Constraint.__init__(self, "AndConstraint" if op == "and" else "OrConstraint", None)
         self.op, self.x, self.y = op, x, y
-        self.kind = "AndConstraint" if op == "and" else "OrConstraint"
+
+    def same(self, other):
+        return _m._isequal2(self.x, other.x, True) and _m._isequal2(self.y, other.y, True)
 
     def test(self, actual):
         r, s = self.x.test(actual), self.y.test(actual)
@@ -466,7 +532,10 @@ _PLAIN = {
 
 
 def _valid_mask(v):
-    if isinstance(v, HandleObj) and not isinstance(v, ValueObj):
+    if isinstance(v, (MetaClass, _Handle)):
+        return np.array([True])
+    # (optimoptions' object is a value)
+    if isinstance(v, HandleObj) and not isinstance(v, ValueObj) and not getattr(v, "_value_class", False):
         return np.array([bool(getattr(v, "valid", True))])
     if type(v) is _m.HandleArr:
         return np.array([bool(getattr(o, "valid", True)) for o in v.a], dtype=bool)
@@ -544,7 +613,8 @@ def _has_field(name):
     def test(v):
         have = v.fields if type(v) is Struct else None
         if have is None:
-            raise _unseen("HasField")
+            # (the outcome is certain; its diagnostic isn't known)
+            return False, None
         if all(n in have for n in names):
             return True, None
 
@@ -712,6 +782,7 @@ _NUMERIC = ("double", "single") + tuple(_m._INTS)
 
 class Tolerance(_Value):
     __slots__ = ()
+    supers = (_NS + "Tolerance",)
 
     def logic(self, op, a, b):
         if op == "not" or not isinstance(a, Tolerance) or not isinstance(b, Tolerance):
@@ -726,6 +797,10 @@ class _OneTolerance(Tolerance):
     def __init__(self, relative, values):
         self.relative = relative
         self.values = values
+
+    def same(self, other):
+        return (sorted(self.values) == sorted(other.values)
+                and all(_m._isequal2(v, other.values[c], True) for c, v in self.values.items()))
 
     @property
     def kind(self):
@@ -769,6 +844,9 @@ class _BothTolerances(Tolerance):
 
     def __init__(self, op, x, y):
         self.op, self.x, self.y = op, x, y
+
+    def same(self, other):
+        return _m._isequal2(self.x, other.x, True) and _m._isequal2(self.y, other.y, True)
 
     @property
     def kind(self):
@@ -814,6 +892,12 @@ class Comparator(_Value):
     @property
     def mclass(self):
         return _NS + self.kind + "Comparator"
+
+    def same(self, other):
+        a, b = self, other
+        return ((a.case, a.blanks, a.recursive) == (b.case, b.blanks, b.recursive) and sorted(a.ignored) == sorted(b.ignored)
+                and len(a.inner) == len(b.inner) and all(_m._isequal2(x, y, True) for x, y in zip(a.inner, b.inner))
+                and (a.tol is None and b.tol is None or a.tol is not None and b.tol is not None and _m._isequal2(a.tol, b.tol, True)))
 
     def supports(self, e):
         return self.kind == _kind_of(e) or self.kind == "Object"
@@ -969,9 +1053,10 @@ def _numeric_unequal(a, e, tol, top):
     A, E = _m._arr(_full(a)), _m._arr(_full(e))
     cplx = A.dtype.kind == "c", E.dtype.kind == "c"
     x, y = A.reshape(-1), E.reshape(-1)
-    bad = x != y
-    if x.dtype.kind in "fc" and y.dtype.kind in "fc":
-        bad = bad & ~(np.isnan(x) & np.isnan(y))
+    # (NaN equals NaN, in the real and in the imaginary part)
+    same = lambda p, q: (p == q) | (np.isnan(p) & np.isnan(q)) if p.dtype.kind == q.dtype.kind == "f" else p == q
+    bad = ~(same(x.real, y.real) & same(x.imag, y.imag)) if True in cplx else ~same(x, y)
+    differ = bad
     if cplx[0] == cplx[1] and not bad.any():
         return None
     first = _cond('The numeric values are not equal using "isequaln".')
@@ -998,7 +1083,7 @@ def _numeric_unequal(a, e, tol, top):
             raise _unseen("A comparison with combined tolerances")
         parts = []
         for t in (tol.x, tol.y):
-            ok = bool((t.within(x, y, dims, cls) | (x == y)).all())
+            ok = bool((t.within(x, y, dims, cls) | ~differ).all())
             parts.append(_cond("%s %s." % (t.kind, "passed" if ok else "failed"), _cond(t.words(ok))))
         return [first, _cond("AndTolerance failed.", *(parts + [_table(x, y, cls, dims, bad, tol)]))]
     return why
@@ -1045,6 +1130,8 @@ def _unequal(a, e, comps, path, top=False):
         def obj():
             if not same_class or not same_size:
                 raise _unseen("A comparison of objects of different classes or sizes")
+            if isinstance(e, _Value) and type(e) is not _Member:
+                raise _unseen("A comparison of %s objects" % e.mclass)
             return [_cond('The objects are not equal using "isequaln".')]
         return out(obj)
     if not same_class or not same_size:
@@ -1133,11 +1220,12 @@ def _equal_to(args, top=False):
         def why():
             if None in r.path:
                 raise _unseen("A comparison of the elements of a matrix of cells or structures, or of structures with their fields in another order,")
+            conds = r.conds()
             pair = [_value(r.a), _value(r.e, "Expected Value:")]
             if top and not r.path:
-                return r.conds(), pair
+                return conds, pair
             whole = [_value(v), _value(expected, "Expected Value:")]
-            inner = _diag("", r.conds(), pair)[1:]
+            inner = _diag("", conds, pair)[1:]
             if not top:
                 inner = _cond(r.kind + " failed.", inner)
             if not r.path:
@@ -1253,7 +1341,7 @@ def _returns_true(v):
     if not _m._iscallable(v):
         return False, lambda: ([_wrong_type(v)], [_value(v)])
     r = _m._call(v, [], 1)
-    if type(r) is bool and r:
+    if _is_logical(r, True):
         return True, None
 
     def why():
@@ -1269,8 +1357,14 @@ def _returns_true(v):
 
 
 class _Handle(Constraint):
-    """a constraint on a function handle, which can't be negated or combined with & and |"""
+    """a constraint on a function handle, which can't be negated or combined with & and |; its class is a handle class"""
     __slots__ = ("outputs",)
+    supers = (_NS + "Constraint", "handle")
+
+    def isa(self, name):
+        if name == _NS + "BooleanConstraint":
+            raise _refused("Whether a %s object is a %s" % (self.mclass, name))
+        return Constraint.isa(self, name)
 
     def __init__(self, kind, f):
         Constraint.__init__(self, kind, f)
@@ -1470,8 +1564,8 @@ def _none(args):
 
 def _has_size(args):
     d = _one(args, "size")
-    if not _m._isnumlike(d) or _m._istext(d) or _m._numel(d) < 2:
-        raise _err("The size of HasSize must be a row vector of nonnegative integers.")
+    if not _m._isnumlike(d) or _m._istext(d) or _m._numel(d) < 2 or tuple(_m._dims(d)) != (1, _m._numel(d)) or _is_complex(d):
+        raise _err("The size of HasSize must be a row vector of real nonnegative integers.")
     want = tuple(_count(float(x), "Each element of the size") for x in _m._farr(d).reshape(-1))
     while len(want) > 2 and want[-1] == 1:
         want = want[:-1]
@@ -1524,6 +1618,12 @@ def _constraint(nargout, *args):
 
 def _made(kind, args):
     """the constraint kind(args)"""
+    c = _make(kind, args)
+    c.args = tuple(args)
+    return c
+
+
+def _make(kind, args):
     if kind in _PLAIN:
         _none(args)
         return _bare(kind)
@@ -1593,6 +1693,9 @@ class _Proxy(_Value):
     def mclass(self):
         return _NS + ("Every" if self.every else "Any") + ("Cell" if self.cells else "Element") + "Of"
 
+    def same(self, other):
+        return _m._isequal2(self.value, other.value, True)
+
     def check(self, c):
         """(passed, the diagnostic's lines, a function)"""
         v = self.value
@@ -1657,9 +1760,18 @@ class Diagnostic(_Value):
     def __init__(self, kind, v):
         self.kind, self.v = kind, v
 
+    supers = ("matlab.automation.diagnostics.Diagnostic", "matlab.unittest.diagnostics.Diagnostic")
+
     @property
     def mclass(self):
         return "matlab.automation.diagnostics." + self.kind
+
+    def same(self, other):
+        if self.kind == "StringDiagnostic":
+            return self.v == other.v
+        if self.kind == "Diagnostic":
+            return len(self.v) == len(other.v) and all(_m._isequal2(x, y, True) for x, y in zip(self.v, other.v))
+        return _m._isequal2(self.v, other.v, True)
 
     def parts(self):
         return [self]
@@ -1736,6 +1848,9 @@ def join_(nargout, *args):
 class TestCase(HandleObj):
     """an interactive test case: each qualification prints its outcome"""
     _mclass = "matlab.unittest.TestCase"
+
+    def isa(self, name):
+        return name == "handle" or name in _QUALIFICATIONS
 
     def mget(self, name):
         if name in _METHODS:
@@ -1991,4 +2106,9 @@ def _member_of(name):
 _each_name(["matlab.unittest.Scope." + n for n in ("TestMethod", "TestClass", "SharedTestFixture")]
            + ["matlab.automation.Verbosity." + n for n in ("None", "Terse", "Concise", "Detailed", "Verbose")], _member_of)
 
-_CLASS_NAMES = tuple(_NS + k for k in _KINDS) + ("handle", "matlab.unittest.TestCase", "matlab.unittest.Scope", "matlab.automation.Verbosity")
+_QUALIFICATIONS = tuple("matlab.unittest.qualifications." + n for n in ("Verifiable", "Assumable", "Assertable", "FatalAssertable"))
+# (the documented classes that others are derived from)
+_INTERFACES = tuple(_NS + n for n in ("Constraint", "BooleanConstraint", "Tolerance")) + _QUALIFICATIONS + (
+    "matlab.automation.diagnostics.Diagnostic", "matlab.unittest.diagnostics.Diagnostic", "meta.class", "matlab.metadata.Class",
+    "matlab.metadata.MetaData", "meta.MetaData")
+_CLASS_NAMES = _INTERFACES + tuple(_NS + k for k in _KINDS) + ("handle", "matlab.unittest.TestCase", "matlab.unittest.Scope", "matlab.automation.Verbosity")

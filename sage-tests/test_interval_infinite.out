@@ -1,0 +1,49 @@
+oo pi False False True True False True | True True False False False True
+oo sqrt2 False False True True False True | True True False False False True
+oo -pi False False True True False True | True True False False False True
+oo sin1 False False True True False True | True True False False False True
+oo log False False True True False True | True True False False False True
+inf pi False False True True False True | True True False False False True
+inf sqrt2 False False True True False True | True True False False False True
+inf -pi False False True True False True | True True False False False True
+inf sin1 False False True True False True | True True False False False True
+inf log False False True True False True | True True False False False True
+RR pi False False True True False True | True True False False False True
+RR sqrt2 False False True True False True | True True False False False True
+RR -pi False False True True False True | True True False False False True
+RR sin1 False False True True False True | True True False False False True
+RR log False False True True False True | True True False False False True
+-oo pi True True False False False True | False False True True False True
+-oo sqrt2 True True False False False True | False False True True False True
+-oo -pi True True False False False True | False False True True False True
+-oo sin1 True True False False False True | False False True True False True
+-oo log True True False False False True | False False True True False True
+1..oo pi TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+1..oo sqrt2 TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+1..oo -pi False False True True False True | True True False False False True
+1..oo sin1 False False True True False True | True True False False False True
+1..oo log TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+-oo..1 pi True True False False False True | False False True True False True
+-oo..1 sqrt2 True True False False False True | False False True True False True
+-oo..1 -pi TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+-oo..1 sin1 TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+-oo..1 log True True False False False True | False False True True False True
+4..oo pi False False True True False True | True True False False False True
+4..oo sqrt2 False False True True False True | True True False False False True
+4..oo -pi False False True True False True | True True False False False True
+4..oo sin1 False False True True False True | True True False False False True
+4..oo log False False True True False True | True True False False False True
+all pi TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+all sqrt2 TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+all -pi TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+all sin1 TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+all log TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+nan pi TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+nan sqrt2 TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+nan -pi TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+nan sin1 TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+nan log TypeError TypeError TypeError TypeError TypeError TypeError | TypeError TypeError TypeError TypeError TypeError TypeError
+False False True True False True True True False False False True False False True True False True True True False False False True
+False False True True False True True True False False False True False False True True False True True True False False False True
+False False True True False True True True False False False True
+pi pi False True

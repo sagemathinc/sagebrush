@@ -50,10 +50,10 @@ test("surface: added to the axes as they are, its view and contents kept", () =>
 });
 
 test("surface: a refused call adds nothing", () => {
-  assert.deepEqual(messages(["surface()", "surface(1:3)", "surface(1:3, 1:3, magic(4))", "surface(magic(3), ones(2))", "surface(magic(3), ones(3,3,3))", "surface(magic(3)*1i)",
+  assert.deepEqual(messages(["surface()", "surface(1:3)", "surface(1:3, 1:3, magic(4))", "surface(magic(3), ones(2))", "surface(magic(3), ones(3,3,2))", "surface(magic(3)*1i)",
     "surface(magic(3), 'FaceColor')", "surface(magic(3), 'FaceColor', 'nocolor')"]).map((m) => m.slice(0, 44)), [
-    "Not enough input arguments.", "surface: Z must be a matrix with at least tw", "surface: X must be a matrix the size of Z, o", "surface: C must be a matrix the size of Z. (",
-    "surface: a color array of RGB triplets (m-by", "surface: Z must be real.", "surface: properties are given as pairs of a ", "Invalid color name 'nocolor'."]);
+    "Not enough input arguments.", "surface: Z must be a matrix with at least tw", "surface: X must be a matrix the size of Z, o", "surface: C must be a matrix the size of Z, o",
+    "surface: C must be a matrix the size of Z, o", "surface: Z must be real.", "surface: properties are given as pairs of a ", "Invalid color name 'nocolor'."]);
   assert.equal(run(["try, surface(1:3), catch, end", "disp(isempty(get(groot, 'Children')))", "try, surface(magic(3), 'FaceColor', 'nocolor'), catch, end", "disp(numel(get(gca, 'Children')))"]), "   1\n     0");
 });
 
@@ -118,4 +118,53 @@ test("shrinkfaces: each face sf of its area, about its corners' mean, with verti
   assert.deepEqual(messages(["shrinkfaces([1 2 3], eye(3))", "shrinkfaces([1 2 4], eye(3), 1)", "shrinkfaces([1 2 3], eye(3), -1)", "shrinkfaces(struct('a', 1))",
     "p = patch([0 1 0], [0 0 1], [1 2 3]); shrinkfaces(p)"]).map((m) => m.slice(0, 50)), [
     "Not enough input arguments.", "shrinkfaces: the faces must be row numbers of the ", "shrinkfaces: the shrink factor must not be negativ", "shrinkfaces: the structure must have the fields fa", "shrinkfaces: changing a patch with colors for each"]);
+});
+
+/** the colors in the exported pictures of the figures the calls draw, without the page's white and the labels' gray */
+const colors = (calls: string[]) => run([
+  "d = tempname; mkdir(d); f = fullfile(d, 'o.svg');",
+  ...calls.map((c) => `figure; ${c}; axis off; print('-dsvg', f); x = regexp(fileread(f), '#[0-9a-f]{6}', 'match'); disp(strjoin(setdiff(x, {'#ffffff','#262626'}), ' ')); close`),
+  "rmdir(d, 's')",
+]).split("\n").map((l) => l.trim());
+
+test("surf, mesh, surface: RGB triplets are the colors, whatever the colormap", () => {
+  const C = "C = cat(3, ones(2), zeros(2), zeros(2))";
+  assert.deepEqual(colors([
+    `${C}; surf(zeros(2), C, 'EdgeColor', 'none'); colormap(gray(2))`, `${C}; mesh(zeros(2), C); colormap(gray(2))`, `${C}; surface(zeros(2), C, 'EdgeColor', 'none'); view(3)`,
+    `${C}; s = surf(zeros(2), 'EdgeColor', 'none'); s.CData = uint8(255*C)`,
+    // (the mean of the corners: red and blue)
+    "surf(zeros(2), cat(3, [1 0; 1 0], zeros(2), [0 1; 0 1]), 'FaceColor', 'interp', 'EdgeColor', 'none')",
+  ]), ["#ff0000", "#ff0000", "#ff0000", "#ff0000", "#800080"]);
+  // (a mesh's lines have their first vertices' colors, and the edges' colors don't change the faces')
+  const D = "C = cat(3, [1 0; 0 0], [0 1; 0 0], [0 0; 1 1])";
+  assert.deepEqual(colors([
+    `${D}; mesh(zeros(2), C)`, `${D}; mesh(zeros(2), C, 'LineWidth', 2); view(2)`,
+    `${D}; surf(zeros(2), C, 'FaceColor', 'flat', 'EdgeColor', 'interp'); view(3)`, `${D}; surf(zeros(2), C, 'FaceColor', 'interp', 'EdgeColor', 'flat')`,
+  ]), ["#0000ff #00ff00 #ff0000", "#0000ff #00ff00 #ff0000", "#0000ff #008080 #800080 #808000 #ff0000", "#0000ff #00ff00 #404080 #ff0000"]);
+  assert.equal(run(["surf([1 5; 2 3], rand(2,2,3)); disp(clim)"]), "     0     1");
+  assert.match(messages(["surf(zeros(2), ones(3))"])[0], /^surf: C must have the size of Z/);
+});
+
+test("CDataMapping direct: the colors' own numbers, not places between the color limits", () => {
+  const at = (f: string, v: string) => `${f}(zeros(2), ${v}*ones(2), 'CDataMapping', 'direct'${f === "mesh" ? "" : ", 'EdgeColor', 'none'"}); view(3); colormap(eye(3)); clim([0 10])`;
+  assert.deepEqual(colors([
+    at("surface", "2"), at("surf", "2"), at("mesh", "2"), at("surf", "2.9"), at("surf", "-4"), at("surf", "Inf"),
+    // (without 'direct': 2 of [0 10] is in the first third)
+    "surf(zeros(2), 2*ones(2), 'EdgeColor', 'none'); colormap(eye(3)); clim([0 10])",
+    // (integers count from 0)
+    ...["surf", "mesh", "surface"].flatMap((f) => [at(f, "uint8(1)").replace("*ones(2)", "*uint8(ones(2))"), at(f, "int8(5)").replace("*ones(2)", "*int8(ones(2))")]),
+    ...["2", "uint8(2)"].map((v) => `patch([0 1 1], [0 0 1], [0 0 0], 'FaceVertexCData', ${v}, 'FaceColor', 'flat', 'EdgeColor', 'none', 'CDataMapping', 'direct'); colormap(eye(3)); view(3)`),
+  ]), ["#00ff00", "#00ff00", "#00ff00", "#00ff00", "#ff0000", "#0000ff", "#ff0000", ...Array(3).fill(["#00ff00", "#0000ff"]).flat(), "#00ff00", "#0000ff"]);
+  assert.deepEqual(messages(["surf(zeros(2), 'CDataMapping', 'no')"]), ["CDataMapping must be 'scaled' or 'direct'."]);
+});
+
+test("a surface's automatic colors follow its heights until CData is set", () => {
+  assert.equal(run([
+    "s = surface(zeros(2)); s.ZData = ones(2); disp(s.CDataMode); disp(s.CData(1)); s.ZData(2) = 7; disp(s.CData(2)); s.CData(1) = 4; disp(s.CDataMode); s.ZData = zeros(2); disp(s.CData(:)')",
+    "s.CDataMode = 'auto'; disp(any(s.CData(:)))",
+    "s = surface(zeros(2), ones(2)); disp(s.CDataMode); s = surface(zeros(2), 'CData', ones(2)); disp(s.CDataMode)",
+    // (the heights themselves given as colors are given colors)
+    "Z = [1 2; 3 4]; s = surface(Z, Z); s.ZData = -Z; disp([s.CDataMode ' ' mat2str(s.CData)]); s = surface(1:2, 1:2, Z, Z); s.ZData = -Z; disp([s.CDataMode ' ' mat2str(s.CData)]); s = surfc(Z, Z); s(1).ZData = -Z; disp([s(1).CDataMode ' ' mat2str(s(1).CData)]); s = mesh(Z, Z); s.ZData = -Z; disp([s.CDataMode ' ' mat2str(s.CData)])",
+    "s = surfc(magic(3)); s(1).ZData = 2*magic(3); disp(s(1).CData(1)); s = mesh(magic(3)); s.ZData = zeros(3); disp(s.CData(1))",
+  ]), "auto\n     1\n     7\nmanual\n     4     7     1     1\n   0\nmanual\nmanual\n" + "manual [1 2;3 4]\n".repeat(4) + "    16\n     0");
 });

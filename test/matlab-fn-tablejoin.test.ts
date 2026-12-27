@@ -97,3 +97,17 @@ test("combinations: the last input changes fastest, each of its own class, named
   errors(["x = 1;"], [["combinations()", /[Nn]ot enough input/], ["combinations(x, x)", /Duplicate table variable name: 'x'/], ["combinations(table(1), 2)", /type table/],
     ["combinations(sparse(1))", /type sparse/], ["combinations(@sin)", /type function_handle/]]);
 });
+
+test("outerjoin: row names as the right key are values of a merged key, and complex keys that a size and angle don't tell apart are different", () => {
+  same([
+    "z = complex([1; 2], [1e20; 1e20]); P = table(z(1), VariableNames=\"k\"); Q = table(z(2), VariableNames=\"k\");",
+  ], [
+    ["height(innerjoin(P, Q))", "0"], ["height(innerjoin(P, P))", "1"], ["height(outerjoin(P, Q))", "2"], ["height(unique(table(z)))", "2"],
+    ["height(union(P, Q))", "2"], ["ismember(P, Q)", "false"], ["height(unique(table(complex([0; -0], [1; 1]))))", "1"],
+    ["height(unique(table(complex([-1; -1], [0; -0]))))", "1"],
+    ["sortrows(table([3; 1i; -2])).Var1", "[1i; -2; 3]"],
+  ]);
+  errors(["A = table([\"a\"; \"b\"], VariableNames=\"x\"); B = table([\"x\"; \"y\"], VariableNames=\"x\", RowNames=[\"a\"; \"c\"]);"], [
+    ["outerjoin(A, B, LeftKeys=\"x\", RightKeys=\"Row\", MergeKeys=true)", /how a merged key is named whose variables are 'x' and 'Row'.*the row names as a variable/],
+  ]);
+});

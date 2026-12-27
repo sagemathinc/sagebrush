@@ -21,7 +21,8 @@ class Region:
     __slots__ = ("rings", "holes", "keep", "simple")
 
     def __init__(self, rings=(), holes=(), keep=False, simple=True):
-        self.rings, self.holes, self.keep, self.simple = rings, holes, keep, simple
+        # (lists always: an empty tuple is no equal of an empty list)
+        self.rings, self.holes, self.keep, self.simple = list(rings), None if holes is None else list(holes), keep, simple
 
     def is_simple(self):
         if self.simple is None:
@@ -856,6 +857,9 @@ def _line_parts(p, line):
 def _beside(p, a, b, tol):
     dx, dy = b[0] - a[0], b[1] - a[1]
     L = math.hypot(dx, dy)
+    if L == 0:
+        # (a vertex given twice: a side without length)
+        return math.hypot(p[0] - a[0], p[1] - a[1]) <= tol
     return abs(dx * (p[1] - a[1]) - dy * (p[0] - a[0])) <= tol * L and -tol * L <= dx * (p[0] - a[0]) + dy * (p[1] - a[1]) <= L * (L + tol)
 
 

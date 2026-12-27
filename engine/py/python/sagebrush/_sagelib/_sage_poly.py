@@ -892,7 +892,7 @@ def _random_polynomial(R, degree, monic, args, kwds):
             raise ValueError("degree (=%d) must be at least -1" % hi)
     if hi == -1:
         return R(0)
-    _admit_terms(hi + 1, "Sampling a polynomial of degree %d" % hi)
+    _admit_terms(hi + 1, "Sampling a polynomial of degree %d" % hi, _EACH_MADE)
     B = R.base_ring()
     if monic:
         lo = max(0, lo)
@@ -950,9 +950,8 @@ def _coefficients(B, x):
         TypeError: not a constant polynomial
     """
     if isinstance(x, range) and x:
-        import _sage_rpoly
         n = (x[-1] - x.start) // x.step + 1  # (len() of a range stops at 2^63)
-        _sage_rpoly._admit(n, "Converting a range to a polynomial of degree %d" % (n - 1))
+        _admit_terms(n, "Converting a range to a polynomial of degree %d" % (n - 1), _EACH_NEW)
     x = list(x)  # (read once: a caller's list may count its reads)
     plain = (int, _F, _sa().Rational) if B is QQ else (int,)
     return [c if type(c) in plain else _coefficient(B, c) for c in _numbers(x, B)]
@@ -1218,14 +1217,14 @@ class PolynomialRing_(_ParentMethods):
             ...
             TypeError: no conversion of this rational to integer
 
-        A range of up to 2^20 numbers converts; a longer one is refused before
+        A range converts; one that the memory cannot hold is refused before
         it is read, over every base ring::
 
-            sage: [B['s'](range(2^20)).degree() for B in (ZZ, QQ, GF(5), Zmod(8))]
-            [1048575, 1048575, 1048574, 1048575]
+            sage: [B['s'](range(2^20 + 2)).degree() for B in (ZZ, QQ, GF(5), Zmod(8))]
+            [1048577, 1048577, 1048577, 1048577]
             sage: K.<a> = NumberField(polygen(QQ)^2 + 5)
             sage: for B in (ZZ, QQ, GF(5), Zmod(8), GF(4, 'c'), K):  # sagebrush only
-            ....:     for r in (range(2^20 + 1), range(2^21, 0, -1)):
+            ....:     for r in (range(2^40), range(2^41, 0, -1)):
             ....:         try: print(B['s'](r).degree())
             ....:         except MemoryError: pass
 
@@ -1243,16 +1242,18 @@ class PolynomialRing_(_ParentMethods):
 
         A dictionary or a polynomial becomes a dense list::
 
+            sage: ZZ['x'](PolynomialRing(ZZ, 2, 'x,y')({(2000000, 0): 1})).degree(), R({2000000: 1}).degree()
+            (2000000, 2000000)
             sage: try:  # sagebrush only
-            ....:     R({2^30: 1})
+            ....:     R({2^40: 1})
             ....: except MemoryError as e:
-            ....:     print(e.need_bytes)
-            8589934600
+            ....:     print(str(e).splitlines()[1].split(",")[0])
+            Converting a dictionary of degree 1099511627776 to a dense polynomial needs about 35185 GB
             sage: try:  # sagebrush only
-            ....:     ZZ['x'](PolynomialRing(ZZ, 2, 'x,y')({(2000000, 0): 1}))
+            ....:     ZZ['x'](PolynomialRing(ZZ, 2, 'x,y')({(2^40, 0): 1}))
             ....: except MemoryError as e:
-            ....:     print(str(e).splitlines()[1])
-            Converting this polynomial of degree 2000000 to a dense one needs about 17 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion.
+            ....:     print(str(e).splitlines()[1].split(",")[0])
+            Converting this polynomial of degree 1099511627776 to a dense one needs about 35185 GB
         """
         if isinstance(x, dict):
             return Polynomial(self, _dict_coeffs(self._base, x))
@@ -1272,15 +1273,9 @@ class PolynomialRing_(_ParentMethods):
             # ZZ['x'](x) for x in ZZ['x', 'y']: in the variable of this
             # ring's name, else a constant, as Sage converts
             cs = _mpoly_coeffs(x, self._name)
-            # the coefficient list is dense: refused past the limit before
-            # it is made (one term of degree 2000000 made 2000001
-            # coefficients, the review's HARD-0FE-1)
-            if cs and max(cs) >= _MAX_DENSE_COEFFS:
-                # (the memory guard's error, item D: d + 1 coefficients
-                # against the limit's, at 8 bytes a slot, a lower bound)
-                import _memguard
-                raise _memguard.memory_guard("Converting this polynomial of degree %d to a dense one" % max(cs),
-                                             (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, "this conversion", fixed=True)
+            # (the coefficient list is dense: its memory is looked at first)
+            if cs:
+                _admit_terms(max(cs) + 1, "Converting this polynomial of degree %d to a dense one" % max(cs))
             return self([cs.get(i, 0) for i in range(max(cs) + 1)] if cs else [])
         if type(x).__name__ == "FractionFieldElement" and isinstance(x._den, Polynomial):
             # a quotient with denominator 1 (its normal form), as Sage:
@@ -1403,8 +1398,14 @@ def _ring_coefficient(B, c):
 
 _RINGS = {}
 
-# The most coefficients a conversion from a sparse polynomial writes densely.
-_MAX_DENSE_COEFFS = 1 << 20
+# The coefficients from which the memory of a dense polynomial is looked at
+# before its list is made (below them it takes some tens of MB at most).
+_TERMS_ASKED = 1 << 20
+# The bytes a coefficient takes where each is a number of its own, not one
+# shared zero: its places in the lists and the number (measured in CPython:
+# 48 to 96); and where it is made by the ring's own calls as well (80 to 140).
+_EACH_NEW = 96
+_EACH_MADE = 144
 
 
 def _dict_int(k):
@@ -1530,7 +1531,7 @@ def _dict_coeffs(B, terms, indexed=False, padic=False):
     if not cs:
         return []
     n = max(cs) + 1
-    _sage_rpoly._admit(n, "Converting a dictionary of degree %d to a dense polynomial" % (n - 1))
+    _admit_terms(n, "Converting a dictionary of degree %d to a dense polynomial" % (n - 1))
     # (0 for QQ's zero, which Polynomial makes of it anyway: a rational zero
     # for each absent degree took 8 s for x^(10^6))
     coeffs = [None if padic else 0 if B is QQ else B(0)] * n
@@ -1796,6 +1797,23 @@ def polygen(base=None, name="x"):
     return PolynomialRing(base or ZZ, name).gen()
 
 
+def hash_key(x):
+    """x, or for a plain Fraction (an element of QQ inside the library) the
+    Rational equal to it: Sage's elements that contain
+    rationals hash them through it.
+
+    EXAMPLES::
+
+        sage: from _sage_poly import hash_key  # sagebrush only
+        sage: from fractions import Fraction
+        sage: hash(hash_key(Fraction(int(1), int(2)))) == hash(1/2), hash(1/2) == hash(0.5), hash(2/1) == hash(2.0)  # sagebrush only
+        (True, False, True)
+    """
+    if type(x) is _F and x._denominator != 1:
+        return _sa().Rational._from_coprime_ints(x._numerator, x._denominator)
+    return x
+
+
 def poly_hash(terms):
     """The hash of the polynomial sum c * prod(v^e) over terms {monomial: c},
     a monomial a sorted tuple of (variable name, exponent > 0): a constant
@@ -1806,8 +1824,8 @@ def poly_hash(terms):
     if not t:
         return hash(0)
     if list(t) == [()]:
-        return hash(t[()])
-    return hash(frozenset((m, hash(c)) for m, c in t.items()))
+        return hash(hash_key(t[()]))
+    return hash(frozenset((m, hash(hash_key(c))) for m, c in t.items()))
 
 
 def _polynomial_slice_stop(f, s):
@@ -2188,7 +2206,7 @@ class Polynomial:
         if o is None:
             L, other = self._scalar_lift(other)
             return NotImplemented if L is None else L + other
-        # (in the engine: sagebrush.poly.qadd, refused past its caps)
+        # (in the engine: sagebrush.poly.qadd, of any size the memory allows)
         from _sagebrush_lib import poly
         ring = o._ring if o._ring._base is QQ else self._ring
         return _from_tokens(ring, poly.qadd(self._c, o._c, raw=True))
@@ -2286,29 +2304,32 @@ class Polynomial:
             ....:     print(e)
             no canonical coercion of this exponent to Rational Field
 
-        A result that cannot be one product of the engine is refused before any work::
+        A result that the memory cannot hold is refused before any work::
 
             sage: def refused(f):  # sagebrush only
             ....:     try:
             ....:         f()
             ....:     except MemoryError as e:
             ....:         return str(e).splitlines()[1].split(" needs")[0]
-            sage: refused(lambda: (t + 1)^(2^40)), refused(lambda: (t + 1)^(2^14))  # sagebrush only
-            ('A power of degree 1099511627776 of a polynomial', 'A power of degree 16384 of a polynomial')
-            sage: refused(lambda: (2^256*(t + 1))^400)  # a common factor counts too; sagebrush only
-            'A power of degree 400 of a polynomial'
-            sage: S.<s> = QQ[]; refused(lambda: ((s + 1)/2^256)^400)  # sagebrush only
-            'A power of degree 400 of a polynomial'
-            sage: refused(lambda: ((2^1100+1)/2^1100*s^1000 + 1/2^1100)^4)  # sagebrush only
-            'A power of degree 4000 of a polynomial'
-            sage: refused(lambda: (s^1000 + (2^1100+1)/2^1100*s^500 + 1)^4)  # sagebrush only
-            'A power of degree 4000 of a polynomial'
-            sage: A.<u> = Zmod(16)[]; refused(lambda: A([0]*350000 + [2])^3)  # sagebrush only
-            'A power of degree 1050000 of a polynomial'
-            sage: B.<v> = Zmod(4)[]; refused(lambda: B([0]*349525 + [1, 2])^3)  # sagebrush only
-            'A power of degree 1048576 of a polynomial'
-            sage: (B([0]*349524 + [1, 2])^3).degree()
-            1048573
+            sage: refused(lambda: (t + 1)^(2^40)), refused(lambda: (t + 1)^(2^19))  # sagebrush only
+            ('A power of degree 1099511627776 of a polynomial', 'A power of degree 524288 of a polynomial')
+            sage: refused(lambda: (2^256*(t + 1))^(2^17))  # a common factor counts too; sagebrush only
+            'A power of degree 131072 of a polynomial'
+            sage: S.<s> = QQ[]; refused(lambda: ((s + 1)/2^256)^(2^17))  # sagebrush only
+            'A power of degree 131072 of a polynomial'
+            sage: refused(lambda: ((2^1100+1)/2^1100*s^1000 + 1/2^1100)^1000)  # sagebrush only
+            'A power of degree 1000000 of a polynomial'
+            sage: refused(lambda: (s^1000 + (2^1100+1)/2^1100*s^500 + 1)^1000)  # sagebrush only
+            'A power of degree 1000000 of a polynomial'
+
+        A long one that fits is computed::
+
+            sage: A.<u> = Zmod(16)[]; A([0]*350000 + [2])^3 == A({1050000: 8})
+            True
+            sage: B.<v> = Zmod(4)[]; B([0]*349525 + [1, 2])^3 == B({1048575: 1, 1048576: 2})
+            True
+            sage: (t^2000000).degree(), ((t^400000 + 1)^3).degree()
+            (2000000, 1200000)
             sage: (t^1000000).degree(), (-2*t^3)^5
             (1000000, -32*t^15)
 
@@ -2335,24 +2356,16 @@ class Polynomial:
             if not any(self._c[:-1]):
                 return _monomial_power(self, n)
             _admit_power(self, n)
-        r, b, k = Polynomial(self._ring, [1]), self, n
-        try:
-            while k:
-                if k & 1:
-                    r = r * b
-                k >>= 1
-                if k:
-                    b = b * b
-        except ValueError as e:
-            # (a product past the engine's caps, which _admit_power's lower bound let through: the same refusal)
-            m = _re.search(r"(bits [^=]*|points|bytes) = (\d+) is more than (\d+) \(a smaller product per call\)", str(e))
-            if m is None:
-                raise
-            import _memguard
-            need, most = (int(m.group(i)) * 8 // {"bi": 64, "po": 1, "by": 8}[m.group(1)[:2]] for i in (2, 3))
-            raise _memguard.memory_guard("A power of degree %d of a polynomial" % ((len(self._c) - 1) * n),
-                                         need, most, "one polynomial", fixed=True) from None
-        return r
+        # (from the first factor, not from 1: a product by a constant is the
+        # engine's qpoly_scale, which takes less than its products do)
+        r, b, k = None, self, n
+        while k:
+            if k & 1:
+                r = b if r is None else r * b
+            k >>= 1
+            if k:
+                b = b * b
+        return Polynomial(self._ring, [1]) if r is None else r
 
     @staticmethod
     def _exponent(n):
@@ -2455,6 +2468,12 @@ class Polynomial:
             # polynomials in different variables are different
             return False
         if o is None:
+            import _sage_rpoly
+            if type(other).__name__ != "RealIntervalElement" and not _sage_rpoly._known(type(other), _sage_rpoly._FINITE):
+                # (a real or complex number: over its field, each coefficient converted first)
+                r = _sage_rpoly.equals_number(iter(self._c), other)
+                if r is not None:
+                    return r
             if len(self._c) < 2 and type(other).__name__ in _VALUES_OF_CONSTANTS:
                 return self[0] == other
             return NotImplemented
@@ -2765,10 +2784,10 @@ class Polynomial:
             sage: (x^3).derivative(2), (x^3).derivative(x, 0), (x^3).derivative(x, 2, x)
             (6*x, x^3, 6)
 
-        In the engine (sagebrush.poly.qderivative), refused past its caps.
+        In the engine (sagebrush.poly.qderivative), of any size the memory allows.
         """
         k = _derivative_count(args, self._ring.gen(), self._ring._name)
-        # (in the engine: sagebrush.poly.qderivative, refused past its caps)
+        # (in the engine: sagebrush.poly.qderivative, of any size the memory allows)
         from _sagebrush_lib import poly
         return _from_tokens(self._ring, poly.qderivative(self._c, int(k), raw=True))
 
@@ -2784,7 +2803,7 @@ class Polynomial:
             sage: (3*x^2 + 1).integral()
             x^3 + x
 
-        In the engine (sagebrush.poly.qintegral), refused past its caps.
+        In the engine (sagebrush.poly.qintegral), of any size the memory allows.
         """
         from _sagebrush_lib import poly
         if var is not None:
@@ -2861,7 +2880,7 @@ class Polynomial:
             sage: (2*x^2 + 3).monic()
             x^2 + 3/2
 
-        In the engine (sagebrush.poly.qscale), refused past its caps.
+        In the engine (sagebrush.poly.qscale), of any size the memory allows.
         """
         if not self._c:
             # (the zero polynomial has no leading coefficient to divide by,
@@ -3140,6 +3159,8 @@ class Polynomial:
             (x^5 + x^3, x^3 + x, 0)
             sage: (x^2 + 1) << 2, (x^5 + x^3 + x) >> 2
             (x^4 + x^2, x^3 + x)
+            sage: f = (x^2 + 1).shift(3000000); f.degree(), f.shift(-3000000), f.reverse()
+            (3000002, x^2 + 1, x^2 + 1)
         """
         import operator
         try:
@@ -4017,18 +4038,28 @@ def _resultant_pow_peak(c, e):
     return max(peak, 8 * (k + 2 * cap + cap // 8 + 2))
 
 
-def _admit_terms(n, what):
-    """Refuse, before any coefficient list is built, a dense polynomial of more
-    than _MAX_DENSE_COEFFS coefficients (the memory guard's error, at 8 bytes a
-    coefficient, a lower bound): reverse(degree) and shift(n) of a large n."""
-    if n > _MAX_DENSE_COEFFS:
+def _admit_terms(n, what, each=32):
+    """Refuse, before any coefficient list is built, a dense polynomial of n
+    coefficients that the memory left cannot hold (the memory guard's error):
+    each bytes a coefficient.  32 is for a list whose new entries are one
+    shared zero (a shift, one large power of x): the list, the ring's own
+    copy of it and the room that copy grows into."""
+    if n > _TERMS_ASKED:
+        import _capacity
         import _memguard
-        raise _memguard.memory_guard(what, n * 8, _MAX_DENSE_COEFFS * 8, "one polynomial", fixed=True)
+        need, limit = n * each, _capacity.room()
+        if need > limit:
+            raise _memguard.memory_guard(what, need, limit, "one polynomial")
+        if n >= 1 << 27 and _memguard.where() != "package":
+            # (V8's longest list, whatever the memory; past it by half, V8 ends the process)
+            raise MemoryError("%s needs a list of %d coefficients, more than the JavaScript engine's longest (about 2^27 = 134217728). "
+                              "The Python package (pip install sagebrush) has no such limit." % (what, n))
 
 
-# The most bits of one engine product of polynomials over ZZ or QQ (its
-# number of coefficients times the width of each).
-_ENGINE_PRODUCT_BITS = 1 << 25
+# The bits of a power (its number of coefficients times the width of each)
+# from which its memory is looked at before the first product: below them the
+# engine's product takes at most 64 MiB or so, which it doesn't ask for either.
+_POWER_BITS_ASKED = 1 << 25
 
 
 def _monomial_power(f, n):
@@ -4037,19 +4068,25 @@ def _monomial_power(f, n):
     _admit_terms(d + 1, "A power of degree %d of a polynomial" % d)
     if c != 1 and c != -1:
         m = max(abs(int(c.numerator)), int(c.denominator)) if isinstance(c, _F) else abs(int(c))
-        # (m^n has more than (bits(m) - 1) n bits: a lower bound; 2^30 bits is the longest int of a JavaScript engine)
+        # (m^n has more than (bits(m) - 1) n bits: a lower bound; 2^30 bits is the longest int of a JavaScript
+        # engine; elsewhere the memory decides, for the number and the last product's work, about as much again)
         bits = (m.bit_length() - 1) * n
         if bits > 1 << 30:
+            import _capacity
             import _memguard
-            raise _memguard.memory_guard("A coefficient of this power of a polynomial", bits // 8, 1 << 27, "one number", fixed=True)
+            what, room = "A coefficient of this power of a polynomial", _capacity.room()
+            if _memguard.where() != "package":
+                raise _memguard.memory_guard(what, bits // 8, 1 << 27, "one number", fixed=True)
+            if bits // 2 > room:
+                raise _memguard.memory_guard(what, bits // 2, room, "one number")
     return Polynomial(f._ring, [0] * d + [c ** n])
 
 
 def _admit_power(f, n):
     """Refuse f^n, for n > 1 and f of at least two terms, before its first
-    product when the result cannot be one engine product: by its degree, or
-    by a lower bound of its size, so that no power the engine can make is
-    refused.  With L the lcm of f's denominators and P = L f, the numerators
+    product when the memory cannot hold the last one: by its degree, or by a
+    lower bound of its size (a product of m words takes at least 80 m bytes
+    in the engine, zmul's peak), so that no power that fits is refused.  With L the lcm of f's denominators and P = L f, the numerators
     of f^n over the common denominator L^n are P^n's coefficients (Gauss: L
     is prime to P's content), the largest at least M^n / (n deg f + 1), M
     the largest absolute value of P on the unit circle, itself at least
@@ -4061,9 +4098,9 @@ def _admit_power(f, n):
     import math
     d = (len(f._c) - 1) * n
     what = "A power of degree %d of a polynomial" % d
-    _admit_terms(d + 1, what)
+    _admit_terms(d + 1, what, _EACH_NEW)
     if f._ring._base is ZZ and \
-            (d + 1) * n * (max(abs(c) for c in f._c).bit_length() + len(f._c).bit_length()) <= _ENGINE_PRODUCT_BITS:
+            (d + 1) * n * (max(abs(c) for c in f._c).bit_length() + len(f._c).bit_length()) <= _POWER_BITS_ASKED:
         return  # (an upper bound of its size: the usual case)
     pairs = [(int(c.numerator), int(c.denominator)) if isinstance(c, _F) else (int(c), 1) for c in f._c]
     content, L = 0, 1
@@ -4087,9 +4124,14 @@ def _admit_power(f, n):
     each = n * (lg(max(sum(a * a for a in v), value * value)) / 2 - s + lg(L) - 1e-9) - math.log2(d + 1)
     ends = max(content, abs(pairs[-1][0]), abs(next(p for p, q in pairs if p)))
     each = max(each, n * (lg(L) + lg(ends) - 1e-9))
-    if each > 0 and (d + 1) * each > _ENGINE_PRODUCT_BITS:
+    if each > 0 and (d + 1) * each > _POWER_BITS_ASKED:
+        import _capacity
         import _memguard
-        raise _memguard.memory_guard(what, int((d + 1) * each) // 8, _ENGINE_PRODUCT_BITS // 8, "one polynomial", fixed=True)
+        need, limit = 10 * int((d + 1) * each) // 8, _capacity.poly_share()
+        if limit is None:
+            limit = _ENGINE_POLY_DEFAULT_BYTES
+        if need > limit:
+            raise _memguard.memory_guard(what, need, limit, "one polynomial computation")
 
 
 def _admit_resultant(A, B, da=1, db=1):

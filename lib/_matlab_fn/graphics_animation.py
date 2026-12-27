@@ -56,6 +56,11 @@ class AnimatedLine(_p.Line):
             self.props.pts = self.pts
         _p.Line.reset_props(self)
 
+    def copied(self):
+        p = _Points(self.props)
+        p.pts, self.props = self.pts, p
+        self.figure().animated = True
+
     def mset(self, name, value):
         if name.lower() in ("xdata", "ydata", "zdata"):
             raise _err("Unrecognized property '%s' for class '%s'." % (name, self._mclass), "MATLAB:class:InvalidProperty")

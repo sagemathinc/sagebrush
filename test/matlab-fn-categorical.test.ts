@@ -234,3 +234,29 @@ test("categorical: bars and histograms of categories", () => {
     ["histogram(categorical(1:3), NumDisplayBins=2)", /not supported/],
   ]);
 });
+
+test("categorical: an assignment that fails adds no categories", () => {
+  values(['a = categorical(["x" "y"]);', 'try, a(1:2) = ["a" "b" "c"]; catch, end', "b = a; b(2) = \"z\";"], [
+    ["categories(a)", '["x","y"]'],
+    ["categories(b)", '["x","y","z"]'],
+  ]);
+});
+
+test("categorical: a histogram's heights follow its data and normalization, and are read-only", () => {
+  values(["h = histogram(categorical([1 1 2 2 2]));", "h.Normalization = 'probability'; p = h.Values;", "h.Data = categorical([1 2 2 3]); d = h.Values;", "l = get(gca, 'XTickLabel');",
+    "h.Normalization = 'count'; try, h.Data = 5; catch, end; c = h.Values;", "h.Categories = {'3', '2'}; k = h.Values;",
+    "figure; g = histogram(categorical([1 1 2]), {'2'}); g.Data = categorical([2 2 2 1]); g = g.Values;",
+    "try, h.Values = [99 88]; catch e, x = e.message; end; try, h.Data = 5; catch e, y = e.message; end; try, h.NumDisplayBins = 1; catch e, z = e.message; end; close all"], [
+    ["p", "[0.4,0.6]"], ["d", "[0.25,0.5,0.25]"], ["l", '["1","2","3"]'], ["c", "[1,2,1]"], ["k", "[1,2]"], ["g", "3"],
+    ["[contains(x, 'read-only') contains(y, 'categorical') contains(z, 'not supported')]", "[true,true,true]"],
+  ]);
+});
+
+test("categorical: a part of a histogram's data is set as the whole is; a refused change leaves everything", () => {
+  values(['h = histogram(categorical(["a" "a" "b"]));', 'h.Data(1) = "b"; v = h.Values; y = h.YData; same = isequal(h.Values, histcounts(h.Data));', "h.Data(end+1) = 'c'; w = h.Values; c = h.Categories;",
+    "try, h.Values(1) = 99; catch e, x = e.message; end; try, h.YData(2) = 5; catch, end; u = [h.Values(:)' h.YData(:)'];",
+    'g = histogram(categorical(["a" "a" "b"]), {\'b\'}); try, g.Categories = 42; catch e, z = e.message; end; k = g.Categories; n = g.Values; g.Categories{1} = \'a\'; m = g.Values; close all'], [
+    ["v", "[1,2]"], ["y(:)'", "[1,2]"], ["same", "true"], ["w", "[1,2,1]"], ["c", '["a","b","c"]'], ["u", "[1,2,1,1,2,1]"],
+    ["[contains(x, 'read-only') contains(z, 'Categories must be')]", "[true,true]"], ["k", '["b"]'], ["n", "1"], ["m", "2"],
+  ]);
+});

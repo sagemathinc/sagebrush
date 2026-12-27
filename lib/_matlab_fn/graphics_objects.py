@@ -138,8 +138,10 @@ def _labels(o):
     """the texts that belong to o without being its children, those that say something"""
     if isinstance(o, _p.Figure):
         ts = [o.__dict__.get("suptitle")]
-    elif isinstance(o, (_p.Axes, _p.TiledLayout)):
-        ts = [getattr(o, k, None) for k in ("title", "subtitle", "xlabel", "ylabel", "zlabel")]
+    elif isinstance(o, _p.Axes):
+        ts = o.own_texts()
+    elif isinstance(o, _p.TiledLayout):
+        ts = [getattr(o, k, None) for k in ("title", "subtitle", "xlabel", "ylabel")]
     elif isinstance(o, (_p.Legend, _p.Colorbar)):
         ts = [o.props["Title" if isinstance(o, _p.Legend) else "Label"]]
     else:
@@ -147,14 +149,22 @@ def _labels(o):
     return [t for t in ts if t is not None and t.valid and _p._text_value(t.props["String"])]
 
 
+def _other_side(o):
+    """the objects of the other one of two y-axes, which the Children of its axes don't list (yyaxis' page)"""
+    return [c for c in o.unseen() if c.TYPE != "numericruler" and not any(c is t for t in o.own_texts())]
+
+
 def _below(o):
     """the objects just below o, hidden handles too, the newest first"""
     out = []
-    for c in reversed(o.children):
+    for c in reversed(o.children + _other_side(o)):
         if isinstance(c, _p.Axes):
             # (beside their axes, as MATLAB has them)
-            out += [t for t in (c.legend, c.colorbar) if t is not None and t.valid]
+            out += [t for t in (c.legend, c.colorbar, getattr(c, "right_axes", None), c.__dict__.get("bubble_legend")) if t is not None and t.valid]
         out.append(c)
+    if o.__dict__.get("annotations"):
+        # (a figure's annotations are in front, in a container that isn't among its Children)
+        out.insert(0, o.annotations)
     return [c for c in out if c.valid] + _labels(o)
 
 
@@ -173,11 +183,7 @@ def _has(o, k, v):
 
 
 def _has_property(o, k):
-    try:
-        o.mget(k)
-        return True
-    except _m.MatlabError:
-        return False
+    return _p.has_property(o, k)
 
 
 def _like(o, k, expr):
@@ -286,19 +292,40 @@ def findall_(objs, *args):
 
 # ------------------------------------------------------------------ copyobj
 
-# (what an object keeps for itself: made anew for its copy, or not copied)
-_OWN = ("parent", "children", "props", "legend", "colorbar", "title", "subtitle", "xlabel", "ylabel", "zlabel", "suptitle",
-        "current_axes", "zoom_base", "leaving", "keep", "held", "appdata", "guidata", "linked")
+# (what an object keeps for itself: made anew for its copy, or not copied: the page leaves out DataTipTemplate)
+_OWN = ("parent", "children", "props", "_props", "legend", "colorbar", "bubble_legend", "title", "subtitle", "xlabel", "ylabel", "zlabel",
+        "suptitle", "current_axes", "zoom_base", "leaving", "keep", "held", "appdata", "guidata", "linked", "annotations", "right_axes",
+        "RAxis", "ThetaAxis", "owner", "items", "seen", "tip_template", "mode_Brush", "mode_DataCursorManager", "legacy_modes")
+# (those that are objects beside its children: copied with it)
+_BESIDE = ("title", "subtitle", "xlabel", "ylabel", "zlabel", "suptitle", "annotations", "right_axes", "RAxis", "ThetaAxis")
+
+
+def _own(v, memo):
+    """what an object keeps, for its copy: lists, sets, dictionaries and arrays of its own, and for another object that
+    object's copy, None (in a list, nothing) when it wasn't copied"""
+    t = type(v)
+    if isinstance(v, _p.GObj):
+        return memo.get(id(v))
+    if t is list and v and type(v[0]) is float:
+        return v[:]
+    if t in (list, tuple, set):
+        return t(w for w, e in ((_own(e, memo), e) for e in v) if w is not None or e is None)
+    if t is dict:
+        return {k: _own(e, memo) for k, e in v.items()}
+    return _m.cp(v) if isinstance(v, np.ndarray) else v
 
 
 def _clone(o, parent, memo, legacy):
     """a copy of o and of what is under it, for parent, whose children it isn't among yet; memo: the copies by the
-    originals' ids"""
+    originals' ids, and all of them under "new", for _finish"""
     new = o.__class__.__new__(o.__class__)
     new.__dict__.update({k: v for k, v in o.__dict__.items() if k not in _OWN})
     memo[id(o)] = new
+    memo.setdefault("new", []).append(new)
     new.parent, new.children = parent, []
-    new.props = {k: v if isinstance(v, _p.GObj) else _m.cp(v) for k, v in o.props.items()}
+    # (as a figure file has them: without what a chart computes from its properties, which its copy does too)
+    kept = o.saved()
+    new.props = {k: v if isinstance(v, _p.GObj) else _m.cp(v) for k, v in kept["props"].items()}
     if "defaults_set" in o.__dict__:
         new.defaults_set = dict(o.defaults_set)
     if legacy:
@@ -314,14 +341,28 @@ def _clone(o, parent, memo, legacy):
     if isinstance(o, _p.Bar) and "series" in o.__dict__:
         # (stacked bars know those of their series by it)
         new.series = memo.setdefault(("series", id(o.series)), object())
-    for k in ("title", "subtitle", "xlabel", "ylabel", "zlabel", "suptitle"):
-        if isinstance(o.__dict__.get(k), _p.GObj):
-            setattr(new, k, _clone(getattr(o, k), new, memo, legacy))
+    for k in _BESIDE:
+        t = o.__dict__.get(k)
+        if isinstance(t, _p.GObj) and t.valid:
+            setattr(new, k, _clone(t, new if t.parent is o else parent, memo, legacy))
+    if isinstance(new.props.get("Toolbar"), _p.GObj):
+        t = new.props["Toolbar"] = _clone(new.props["Toolbar"], None, memo, legacy)
+        t.owner = new
+    if "Interactions" in new.props:
+        # (an axes' aren't copied, the page says)
+        if isinstance(o, _p.Axes):
+            del new.props["Interactions"]
+        else:
+            new.props["Interactions"] = _p._interactions().own(new.props["Interactions"])
     if isinstance(o, _p.Axes):
         new.legend = new.colorbar = None
         if "held" in o.__dict__:
             new.held = [new.props[k] for k in o.props if any(o.props[k] is v for v in o.held)]
-    for c in o.children:
+        # (the objects of the other y-axis, which are not among the children: _finish puts the copies where they belong)
+        for c in o.unseen():
+            if c.valid and id(c) not in memo:
+                _clone(c, new, memo, legacy)
+    for c in kept.get("children", ()):
         if c.valid:
             new.children.append(_clone(c, new, memo, legacy))
     if isinstance(o, _p.Figure):
@@ -331,14 +372,34 @@ def _clone(o, parent, memo, legacy):
     if isinstance(o, (_p.Figure, _p.TiledLayout)):
         # (their axes' legends and colorbars are among their children)
         for a in o.children:
-            for part in (a.legend, a.colorbar) if isinstance(a, _p.Axes) else ():
+            for part in (a.legend, a.colorbar, a.__dict__.get("bubble_legend")) if isinstance(a, _p.Axes) else ():
                 if part is not None and part.valid:
                     _clone_part(part, memo[id(a)], memo, legacy)
     return new
 
 
+def _finish(memo):
+    """the copies made, no longer sharing with the originals what is kept beside the properties"""
+    for new in memo.get("new", ()):
+        for k, v in list(new.__dict__.items()):
+            if k not in _OWN:
+                new.__dict__[k] = _own(v, memo)
+        new.copied()
+
+
+def _is_part(o):
+    """whether o belongs to an axes: a legend, a colorbar, the second axes of pareto"""
+    return isinstance(o, _p.AxesPart) or "host" in o.__dict__
+
+
+def _axes_of(part):
+    return part.__dict__.get("host", part.parent)
+
+
 def _clone_part(o, ax, memo, legacy):
-    """the copy of a legend or a colorbar, for ax, the copy of its axes"""
+    """the copy of a legend, a colorbar or a second axes (made with its first), for ax, the copy of its axes"""
+    if isinstance(o, _p.Axes):
+        return ax.right_axes
     if isinstance(o, _p.Legend):
         listed = [memo[id(c)] for c in o.shown() if id(c) in memo]
     new = _clone(o, ax, memo, legacy)
@@ -346,8 +407,11 @@ def _clone_part(o, ax, memo, legacy):
     if new.props[k] is not None:
         new.props[k] = _clone(o.props[k], new, memo, legacy)
     if isinstance(o, _p.Legend):
-        new.items, new.seen = listed, set(id(c) for c in ax.children)
-        ax.legend = new
+        new.items, new.seen = listed, set(id(c) for c in ax.kids("c"))
+        if o.TYPE == "bubblelegend":
+            ax.bubble_legend = new
+        else:
+            ax.legend = new
     else:
         ax.colorbar = new
     return new
@@ -393,16 +457,18 @@ def copyobj_(obj, parent, *how):
         if not _may_hold(p, o):
             raise _err("copyobj: the kind of parent is wrong: %s object, %s parent." % (o.TYPE, p.TYPE), "MATLAB:hg:InvalidParent")
         p.adopting(o)
-        if isinstance(o, _p.AxesPart) and not any(a is o.parent and q is p for a, q in pairs):
-            raise _err("copyobj: a %s is copied together with its axes: copyobj([ax, h], parent)." % o.TYPE)
+        if hasattr(o, "check_place"):
+            o.check_place(p)
+        if _is_part(o) and not any(a is _axes_of(o) and q is p for a, q in pairs):
+            raise _err("copyobj: a %s is copied together with its axes: copyobj([ax, h], parent)." % ("second axes" if isinstance(o, _p.Axes) else o.TYPE))
     memos, out = {}, [None] * n
     for part in (False, True):
         for k, (o, p) in enumerate(pairs):
-            if isinstance(o, _p.AxesPart) is not part:
+            if _is_part(o) is not part:
                 continue
             memo = memos.setdefault(id(p), {})
             if part:
-                out[k] = _clone_part(o, memo[id(o.parent)], memo, bool(how))
+                out[k] = _clone_part(o, memo[id(_axes_of(o))], memo, bool(how))
                 continue
             new = out[k] = _clone(o, p, memo, bool(how))
             if isinstance(o, _p.Axes):
@@ -417,12 +483,19 @@ def copyobj_(obj, parent, *how):
                     c.fixed_color = True
                     if isinstance(c, _p.Line):
                         c.auto_style = c.auto_marker = False
+    for o, p in pairs:
+        # (a function's surface: the contour lines below it, an object beside it)
+        t, memo = o.__dict__.get("floor"), memos[id(p)]
+        if isinstance(t, _p.GObj) and t.valid and id(t) not in memo:
+            p.children.append(_clone(t, p, memo, bool(how)))
+    for memo in memos.values():
+        _finish(memo)
     for new in out:
         new.touch()
     if how:
         for memo in memos.values():
-            for new in list(memo.values()):
-                if isinstance(new, _p.GObj) and new.valid:
+            for new in memo["new"]:
+                if new.valid:
                     _p._callback(new, "CreateFcn")
     return _p._harr(out) if n == 1 or not n else _m.HandleArr(out, shape)
 
@@ -452,7 +525,8 @@ def newplot_(nargout, *args):
             f.mset("NextPlot", _m.Char("add"))
     ax = ax if ax is not None else _p.gca()
     ax.keep = None
-    ax.newplot()
+    # (polar axes begin a plot of their own kind)
+    getattr(ax, "start", ax.newplot)()
     return ax if nargout else _m.NOVAL
 
 
@@ -685,6 +759,8 @@ def rotate_(nargout, h, direction, alpha, *origin):
     for o in objs:
         if not (type(o) is _p.Line or isinstance(o, (_p.Surface, _p.Patch))):
             raise _err("rotate: turning %s objects is not supported in Sagebrush: only lines, surfaces and patches." % o.TYPE)
+        if getattr(o, "READONLY", ()):
+            raise _err("rotate: an object of type %s can't be turned: its data come from its function, and are read-only." % o.TYPE)
     d = _numbers(direction, "rotate: the direction", (2, 3))
     a = _numbers(alpha, "rotate: the angle", (1,))[0]
     if len(d) == 2:
@@ -709,25 +785,29 @@ def rotate_(nargout, h, direction, alpha, *origin):
     there, back = np.eye(4), np.eye(4)
     there[:3, 3], back[:3, 3] = [-t for t in at], at
     A = [r[:3] for r in R[:3]]
-    for o in {id(o): o for o in objs}.values():
-        new = _moved(o, there.tolist())
-        # (each step on the data's differences from the point, so that a turn in a plane leaves the plane exactly)
-        keep = dict(o.props)
-        try:
+    objs = list({id(o): o for o in objs}.values())
+    kept = [dict(o.props) for o in objs]
+    try:
+        for o, keep in zip(objs, kept):
+            new = _moved(o, there.tolist())
+            # (each step on the data's differences from the point, so that a turn in a plane leaves the plane exactly)
             for M in (None, [r + [0.0] for r in A] + [[0.0, 0.0, 0.0, 1.0]], back.tolist()):
                 new = new if M is None else _moved(o, M)
                 o.props.update(new)
                 if isinstance(o, _p.Patch):
                     o._sync_xyz()
-        except BaseException:
+            if isinstance(o, _p.Line) and _m._numel(keep["ZData"]) == 0 and not np.any(_data(o.props["ZData"])):
+                o.props["ZData"] = keep["ZData"]
+            if isinstance(o, _p.Surface):
+                # (its automatic colors are its new heights')
+                o.set_prop("ZData", o.props["ZData"])
+    except BaseException:
+        # (all of the objects as they were)
+        for o, keep in zip(objs, kept):
             o.props.clear()
             o.props.update(keep)
-            raise
-        if isinstance(o, _p.Line) and _m._numel(keep["ZData"]) == 0 and not np.any(_data(o.props["ZData"])):
-            o.props["ZData"] = keep["ZData"]
-        if isinstance(o, _p.Surface):
-            # (its automatic colors are its new heights')
-            o.set_prop("ZData", o.props["ZData"])
+        raise
+    for o in objs:
         o.touch()
     return _m.NOVAL
 
@@ -943,7 +1023,7 @@ def _refresh(objs, name, strict):
 
 def _all_under(o):
     out = [o]
-    for c in o.children:
+    for c in o.children + _other_side(o):
         if c.valid:
             out += _all_under(c)
     return out

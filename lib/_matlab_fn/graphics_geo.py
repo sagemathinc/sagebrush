@@ -87,6 +87,15 @@ def _latitude(y):
     return math.degrees(math.atan(math.sinh(math.radians(y))))
 
 
+def _turn(lon, span):
+    """the whole turns, in degrees, that bring a longitude into the range drawn: 0 when it is there or can't be"""
+    a, b = span
+    if a <= lon <= b or not math.isfinite(lon):
+        return 0.0
+    t = 360.0 * math.floor(((a + b) / 2 - lon) / 360 + 0.5)
+    return t if a <= lon + t <= b else 0.0
+
+
 class _Geo:
     """a line or a set of markers at latitudes and longitudes"""
 
@@ -177,6 +186,10 @@ class GeoAxes(_p.Axes):
     def children(self, v):
         self.__dict__["_children"] = _Children(v)
 
+    def saved(self):
+        d = {k: v for k, v in self.__dict__.items() if k not in ("_props", "_children")}
+        return {**d, "props": dict(dict.items(self.props)), "children": list(self.children)}
+
     def name_axes(self):
         self.xlabel.props["String"], self.ylabel.props["String"] = _m.Char("Longitude"), _m.Char("Latitude")
 
@@ -184,7 +197,8 @@ class GeoAxes(_p.Axes):
         d = {"Basemap": _m.Char("streets-light"), "MapLayout": _m.Char("normal"), "TickLabelFormat": _m.Char("dms"), "Grid": _m.Char("on")}
         have = _p.Axes.defaults(self)
         for k in ("Position", "Units", "NextPlot", "FontSize", "Box", "LineWidth", "TickDir", "ColorOrder", "ColorOrderIndex", "LineStyleOrder",
-                  "LineStyleCyclingMethod", "Colormap", "CLim", "CLimMode", "TickLabelInterpreter", "InnerPosition", "Title", "Subtitle", "Legend"):
+                  "LineStyleCyclingMethod", "Colormap", "CLim", "CLimMode", "TickLabelInterpreter", "InnerPosition", "Title", "Subtitle", "Legend",
+                  "ALim", "ALimMode", "Alphamap"):
             d[k] = have[k]
         d.update(Color=_p._rgb_value((1, 1, 1)), Visible=_m.Char("on"), LatitudeLabel=None, LongitudeLabel=None, OuterPosition=None)
         return d
@@ -318,14 +332,14 @@ class GeoAxes(_p.Axes):
             if not c.valid or _text(c.props["Visible"] if "Visible" in c.props else _m.Char("on")) == "off":
                 continue
             if isinstance(c, GeoLine):
-                _draw_line(c, mx, labels.get(id(c)), back)
+                _draw_line(c, mx, labels.get(id(c)), back, xl)
             elif isinstance(c, GeoScatter):
-                _draw_scatter(c, mx, labels.get(id(c)), back, cmap, clim)
+                _draw_scatter(c, mx, labels.get(id(c)), back, cmap, clim, xl)
             else:
                 lat, lon = _p._vec(c.props["Position"])[:2]
                 y = _mercator(lat)
                 if math.isfinite(y) and math.isfinite(lon):
-                    mx.text(lon, y, _p._tex(c, _p._text_value(c.props["String"])), fontsize=_p._f(c.props["FontSize"]),
+                    mx.text(lon + _turn(lon, xl), y, _p._tex(c, _p._text_value(c.props["String"])), fontsize=_p._text_points(c),
                             color=_p._hex(_p._rgbof(c.props["Color"])), ha=_text(c.props["HorizontalAlignment"]),
                             va=_p._VA.get(_text(c.props["VerticalAlignment"]).lower(), "center"), rotation=_p._f(c.props["Rotation"]))
         mx.set_xlim(*xl)
@@ -343,7 +357,9 @@ class GeoAxes(_p.Axes):
             _p._set_title(self, mx)
             for t, put in ((self.xlabel, mx.set_xlabel), (self.ylabel, mx.set_ylabel)):
                 if _p._text_value(t.props["String"]):
-                    put(_p._tex(t, _p._text_value(t.props["String"])))
+                    put(_p._tex(t, _p._text_value(t.props["String"])), **_p._sized(t, 10.0))
+            if _p._sized(self, 10.0):
+                mx.tick_params(labelsize=_p._points(self, 10.0))
             if _text(self.props["Grid"]) == "on":
                 mx.set_axisbelow(True)
                 mx.grid(True)
@@ -442,7 +458,7 @@ def _paint(v, own, back):
     return "none" if t == "none" else own if t == "flat" else back if t == "auto" else _p._hex(_p._rgbof(v))
 
 
-def _draw_line(c, mx, label, back):
+def _draw_line(c, mx, label, back, span):
     pts = c.points()
     ls, mk = _text(c.props["LineStyle"]), _p._mpl_marker(_text(c.props["Marker"]))
     col = _p._hex(_p._rgbof(c.props["Color"]))
@@ -457,10 +473,13 @@ def _draw_line(c, mx, label, back):
                   markeredgewidth=_p._lw(c.props["LineWidth"]))
     if label:
         kw["label"] = label
-    mx.plot([b for _, b in pts], [_mercator(a) for a, _ in pts], **kw)
+    # (once for each number of turns that brings some of its points into the picture)
+    for t in sorted({_turn(b, span) for _, b in pts}, key=abs):
+        mx.plot([b + t for _, b in pts], [_mercator(a) for a, _ in pts], **kw)
+        kw.pop("label", None)
 
 
-def _draw_scatter(c, mx, label, back, cmap, clim):
+def _draw_scatter(c, mx, label, back, cmap, clim, span):
     pts = c.points()
     n = len(pts)
     mk = _p._mpl_marker(_text(c.props["Marker"]))
@@ -483,10 +502,10 @@ def _draw_scatter(c, mx, label, back, cmap, clim):
     if not keep or mk in _NO_FACE and edge[0] == "none" or face[0] == edge[0] == "none":
         return
     kw = {"label": label} if label else {}
-    a = c.props["MarkerFaceAlpha"]
-    if face[0] != "none" and _m._isnumlike(a) and _p._f(a) < 1:
-        face = [f + "%02x" % int(round(255 * max(0.0, _p._f(a)))) for f in face]
-    mx.scatter([pts[i][1] for i in keep], [_mercator(pts[i][0]) for i in keep], s=[size[i] for i in keep], marker=mk,
+    if face[0] != "none":
+        a = _p._marker_alphas(c, "MarkerFaceAlpha", n)
+        face = [f if a[i] >= 1 else f + "%02x" % int(round(255 * max(0.0, a[i]))) for i, f in zip(keep, face)]
+    mx.scatter([pts[i][1] + _turn(pts[i][1], span) for i in keep], [_mercator(pts[i][0]) for i in keep], s=[size[i] for i in keep], marker=mk,
                facecolors=edge if mk in _NO_FACE else face, edgecolors=edge, linewidths=_p._lw(c.props["LineWidth"]), **kw)
 
 

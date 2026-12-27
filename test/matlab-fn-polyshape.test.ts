@@ -168,3 +168,19 @@ test("polyshape: plot makes a Polygon for each element, drawn with its holes ope
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("polyshape: every empty polyshape equals polyshape(), and a boundary can be added to it", () => {
+  check([
+    ["e = polyshape(); q = polyshape([0 0 2], [0 2 0]); disp(area(addboundary(e, [0 0 2], [0 2 0]))); disp(area(union(e, q)))", "     2\n     2\n"],
+    ["disp([isequal(e, translate(e, 0, 0)) isequal(subtract(q, q), e) isequal(xor(q, q), e) isequal(intersect(q, translate(q, 9, 9)), e) isequal(rmboundary(q, 1), e) isequal(simplify(e), e) isequal(q, e)])",
+      "   1   1   1   1   1   1   0\n"],
+  ]);
+});
+
+test("polyshape: a vertex given twice is no side that everything lies on, and points at infinity are outside", () => {
+  check([
+    ["p = polyshape([0 0 0 2 2], [0 0 2 2 0], Simplify=false); [i, o] = intersect(p, [3 0; 3 2]); disp(size(i)); disp(o)", "     0     2\n     3     0\n     3     2\n"],
+    ["[i, o] = intersect(p, [1 1; 3 1]); disp(i); disp(o)", "     1     1\n     2     1\n     2     1\n     3     1\n"],
+    ["q = polyshape([0 0 2], [0 2 0]); [i, b] = isinterior(q, [-Inf Inf 1 1 -Inf NaN 0.5], [1 1 -Inf Inf -Inf 1 0.5]); disp([i b]')", "   0   0   0   0   0   0   1\n   0   0   0   0   0   0   0\n"],
+  ]);
+});

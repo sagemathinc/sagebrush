@@ -150,3 +150,28 @@ test("plots of a table's variables: coordinates, axis labels, legend names", () 
     "figure; b = plot(T, \"v\"); ax = gca; fprintf('|%s|', ax.YLabel.String); fprintf('%g ', b.XData);",
     "try, plot(T), catch e, fprintf('|%s\\n', e.message), end"]).split("\n")[0], "u_1|v|t||9 8 6 |v|1 2 3 |plot: after the table come the variables to plot, and then names and values.");
 });
+
+test("cell arrays of character vectors: sorted, distinct and grouped as text", () => {
+  same(["C = table({'b'; 'a'; 'b'}, [1; 2; 3], VariableNames=[\"k\", \"v\"]);"], [
+    ["sortrows(C).k", "{'a'; 'b'; 'b'}"], ["sortrows(C, \"k\", \"descend\").v", "[1; 3; 2]"], ["unique(C(:, 1)).k", "{'a'; 'b'}"],
+    ["varfun(@sum, C, GroupingVariables=\"k\").sum_v", "[2; 4]"], ["varfun(@sum, C, GroupingVariables=\"k\").k", "{'a'; 'b'}"],
+    ["ismember(C(:, 1), table({'a'}, VariableNames=\"k\"))", "[false; true; false]"],
+  ]);
+});
+
+test("tables without rows: calculations, the largest of none, missing data", () => {
+  same(["T = table(zeros(0, 1)); S = table(zeros(0, 1), strings(0, 1)); C = T + table(1); D = table(1) - T; M = max(T); W = table(zeros(0, 2));"], [
+    ["[height(C) height(C.Var1) height(D) height(D.Var1)]", "[0 0 0 0]"], ["isequal(size(M.Var1, 1), height(M))", "true"], ["sum(T)", "table(0)"],
+    ["height(table([1; 2]) + table(1))", "2"], ["height(table(1) + table([1; 2]))", "2"],
+    ["size(ismissing(T))", "[0 1]"], ["size(rmmissing(T))", "[0 1]"], ["size(ismissing(S))", "[0 2]"], ["size(rmmissing(S))", "[0 2]"],
+    ["size(rmmissing(W, MinNumMissing=2))", "[0 1]"], ["size(standardizeMissing(T, 1))", "[0 1]"],
+  ]);
+  assert.match(run(["T = table(zeros(0, 1)); C = T + table(1), M = max(T)"]), /0×1 empty table[^]*0×1 empty table/);
+});
+
+test("variables that a calculation appends extend the custom properties of the variables", () => {
+  same(["T = addprop(table([1; 2]), 'price', 'variable'); T.Properties.CustomProperties.price = 5; U = movsum(T, 2, ReplaceValues=false); V = U(:, 2);"], [
+    ["U.Properties.CustomProperties.price", "[5 0]"], ["V.Properties.CustomProperties.price", "0"], ["V.Var1_movsum", "[1; 3]"],
+    ["movsum(T, 2).Properties.CustomProperties.price", "5"],
+  ]);
+});

@@ -19,6 +19,11 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and readmatrix's documentation of it); the line reads readmatrix's options, not a limit on a computation"
  },
+ "lib/_matlab_extra.py :: readmatrix_ :: elif nm == \"filetype\" and _istext(val) and _text(val).lower() in (\"text\", \"delimitedtext\"): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches 'limit' in the word delimitedtext, a value of FileType that is accepted; not a limit on a computation"
+ },
  "lib/_matlab_extra.py :: readmatrix_ :: if nm == \"delimiter\": #0": {
   "class": "none",
   "owner": "matlab",

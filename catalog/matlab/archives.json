@@ -44,7 +44,8 @@
       "Web addresses are refused: Sagebrush doesn't download files.",
       "Files encrypted with AES, and compression methods other than deflate and none, are refused.",
       "File names in an encoding other than UTF-8, and split archives, are refused.",
-      "Links and special files in an archive, and entries that would be written outside the output folder, are refused, and nothing is extracted."
+      "Links and special files in an archive, and entries that would be written outside the output folder, are refused, and nothing is extracted.",
+      "An archive that has the same file twice, or one that would be written over the archive itself, is refused, and nothing is extracted."
     ],
     "status": "partial",
     "see_also": [
@@ -100,7 +101,8 @@
       "Web addresses are refused: Sagebrush doesn't download files.",
       "A name without an extension that fits several files is refused: which one is taken isn't documented.",
       "Links and special files in an archive, and entries that would be written outside the output folder, are refused, and nothing is extracted.",
-      "Sparse files, and file names in an encoding other than UTF-8, are refused."
+      "Sparse files, and file names in an encoding other than UTF-8, are refused.",
+      "An archive with a file that would be written over the archive itself is refused, and nothing is extracted. Of a file that is in the archive twice the later one stays."
     ],
     "status": "partial",
     "see_also": [
@@ -127,7 +129,8 @@
     "differs": [
       "With an output folder, a file in a folder of its own (sub/a.txt) or a whole folder is refused, as its place there isn't documented; a file with its full path goes directly into the output folder.",
       "A * in the folder's part of a name, ** and a link to a folder inside a folder are refused.",
-      "The names come in a row, sorted within each folder or pattern. The page doesn't say whether hidden files match a pattern: here they do."
+      "The names come in a row, sorted within each folder or pattern. The page doesn't say whether hidden files match a pattern: here they do.",
+      "A new file that would take the place of one of the files given is an error before anything is written: gzip('log.txt*') where log.txt.gz is there too."
     ],
     "status": "partial",
     "see_also": [
@@ -147,7 +150,7 @@
     "doc": "`a.txt.gz` becomes `a.txt`, beside it or in `outputfolder`, which is created if needed; the .gz file stays. `gzipfilenames` is a character vector, a string array or a cell array of character vectors, `*` in the last part of a name matches any text, and in a folder every .gz file is extracted. `filenames` lists the new files.",
     "examples": [
       {
-        "code": "fid = fopen('notes.txt', 'w'); fprintf(fid, '1 2'); fclose(fid);\ngzip('notes.txt'); delete('notes.txt')\ng = gunzip('notes*.gz')\ndisp(fileread('notes.txt'))",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nfid = fopen('notes.txt', 'w'); fprintf(fid, '1 2'); fclose(fid);\ngzip('notes.txt'); delete('notes.txt')\ng = gunzip('notes*.gz')\ndisp(fileread('notes.txt'))\ncd(old); rmdir(d, 's')",
         "expected": "\ng =\n\n  1×1 cell array\n\n    {'notes.txt'}\n\n1 2\n"
       }
     ],
@@ -155,7 +158,8 @@
       "Web addresses are refused: Sagebrush doesn't download files.",
       "A file whose name doesn't end in .gz is refused: the name of its contents isn't documented.",
       "A read-only file is kept, with a warning, as unzip does; gunzip's page doesn't say.",
-      "With an output folder, a file in a folder of its own (sub/a.txt) or a whole folder is refused, as its place there isn't documented; a file with its full path goes directly into the output folder."
+      "With an output folder, a file in a folder of its own (sub/a.txt) or a whole folder is refused, as its place there isn't documented; a file with its full path goes directly into the output folder.",
+      "A new file that would take the place of one of the files given (a.gz.gz beside a.gz) is an error before anything is written."
     ],
     "status": "partial",
     "see_also": [

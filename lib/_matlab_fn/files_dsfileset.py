@@ -107,6 +107,12 @@ def _listed(d):
         raise _err("DsFileSet: the folder '%s' can't be read." % d)
 
 
+def _there(p):
+    """whether p is a file or a folder.  (Not os.path.exists: a notebook cell that makes a folder and asks that of it is
+    run again)"""
+    return _os.path.isfile(p) or _os.path.isdir(p)
+
+
 def _fits(name, pattern):
     """whether name is pattern, whose * stands for any characters (every other character, ? and [ too, for itself)"""
     parts = pattern.split("*")
@@ -131,7 +137,7 @@ def _matches(path):
         if not part:
             continue
         if "*" not in part:
-            found = [p for p in (_os.path.join(d, part) for d in found) if _os.path.exists(p)]
+            found = [p for p in (_os.path.join(d, part) for d in found) if _there(p)]
             continue
         new = []
         for d in found:
@@ -185,7 +191,7 @@ def _find(locations, exts, deep):
         if "://" in t:
             raise _open("a location that isn't on this computer ('%s')" % t)
         path = _os.path.abspath(_os.path.expanduser(t))
-        found = _matches(path) if "*" in path else [path] if _os.path.exists(path) else []
+        found = _matches(path) if "*" in path else [path] if _there(path) else []
         if not found:
             raise _err("DsFileSet: Unable to find file or directory '%s'." % t)
         folders = [p for p in found if _os.path.isdir(p)]

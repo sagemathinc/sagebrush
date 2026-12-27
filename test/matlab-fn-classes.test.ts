@@ -175,3 +175,14 @@ test("metaclass objects: ?Name, metaclass, findprop, and the relations between c
     "Sagebrush has no metaclass object for 'Nope': no class file defines it.", "findprop of a containers.Map object is not supported in Sagebrush yet.",
     "Undefined function 'findprop' for input arguments of type 'double'.", "metaclass of a value of class 'double' is not supported in Sagebrush yet.", "true", "[false true]"]);
 });
+
+test("an object array's method notifies its class's private event; an enumeration class is sealed", () => {
+  const dir = mkdtempSync(join(tmpdir(), "matlab-classes-"));
+  writeFileSync(join(dir, "Bell.m"), lines("classdef Bell < handle", "events (NotifyAccess = private)", "Ping", "end", "methods",
+    "function ring(o), o.notify('Ping'); end", "end", "end"));
+  writeFileSync(join(dir, "Hue.m"), lines("classdef Hue", "enumeration", "Red, Blue", "end", "end"));
+  writeFileSync(join(dir, "main.m"), lines("v = [Bell Bell]; L = addlistener(v, 'Ping', @(~, ~) disp('ping')); ring(v), v.ring()",
+    "try, v.notify('Ping'), catch e, disp('no access'), end", "k = ?Hue; disp([k.Enumeration k.Sealed]), k = ?Bell; disp([k.Enumeration k.Sealed])"));
+  const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8" });
+  assert.equal(r.stdout + r.stderr, lines("ping", "ping", "ping", "ping", "no access", "   1   1", "   0   0"));
+});

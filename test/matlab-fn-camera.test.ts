@@ -181,3 +181,16 @@ test("pictures: each face's opacity, and the camera's part in the drawing", () =
   assert.equal(plain(svg[8]), plain(svg[5]));
   for (const s of svg) assert.doesNotMatch(s, /nan|inf/i);
 });
+
+test("alpha: scatter plots on geographic and polar axes, by numbers, data and words; what has no such data is refused", () => {
+  const { out, svg } = program([
+    "geoscatter(1:3, 1:3, 'filled'); alpha([0 0.5 1]); saveas(gcf, 'g.svg')", "figure; h = polarscatter(1:3, 1:3, 'filled'); alpha(h, [0 0.5 1]); saveas(gcf, 'p.svg')",
+    "disp(get(gca, 'ALim')), disp(h.AlphaData)", "try, alpha(h, 'x'), catch e, disp(e.message), end, disp(h.AlphaData)",
+    "figure; h = plot(polyshape([0 0 1], [0 1 0])); alpha(h, 0.5), try, alpha(h, [0 1]), catch e, disp(e.message), end, disp(h.FaceAlpha)",
+  ].join("\n"), ["g.svg", "p.svg"]);
+  for (const s of svg) assert.deepEqual([...s.matchAll(/<circle[^>]*fill="rgba\([^"]*, ([\d.]+)\)"/g)].map((m) => Number(m[1]).toFixed(1)), ["0.0", "0.5"]);
+  const l = out.split("\n").map((t) => t.trim().replace(/ +/g, " ")).filter((t) => t && !/^(Warning|Plot|Saved|Figure|\(fig)/.test(t));
+  assert.deepEqual([l[0], l[1], l[3], l[5]], ["0 1", "0 0.5000 1.0000", "0 0.5000 1.0000", "0.5000"], out);
+  assert.match(l[2], /^alpha: 'x' is for plots with XData/);
+  assert.match(l[4], /^alpha of a polyshape's plot is supported/);
+});

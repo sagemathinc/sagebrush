@@ -40,12 +40,14 @@ class TwoAxes(_p.Axes):
     # ---- the two sides
 
     def _state(self):
-        return {"props": {k: v for k, v in self.props.items() if _is_side(k)}, **{k: getattr(self, k) for k in _OWN}}
+        return {"props": {k: v for k, v in self.props.items() if _is_side(k)}, "ruler": self.rulers["Y"], **{k: getattr(self, k) for k in _OWN}}
 
     def _load(self, st):
         for k in [k for k in self.props if _is_side(k)]:
             del self.props[k]
         self.props.update(st["props"])
+        # (each y-axis has a tick format and a secondary label: ytickformat sets those of the ruler, its page says)
+        self.rulers = {**self.rulers, "Y": st.get("ruler", {})}
         for k in _OWN:
             setattr(self, k, st[k])
 
@@ -66,9 +68,9 @@ class TwoAxes(_p.Axes):
             self.activate(was)
 
     def _on_side(self, i):
-        """the side's objects; one deleted, or moved to other axes, while its side was not active is gone"""
+        """the side's objects"""
         cs = self.children if i == self.side else self.sides[i]["children"]
-        return [c for c in cs if c.valid and c.parent is self.real]
+        return [c for c in cs if c.valid]
 
     def _fresh(self, palette):
         """the state of a side with nothing on it"""
@@ -83,14 +85,21 @@ class TwoAxes(_p.Axes):
         label = _p.Text(None)
         label.parent = self
         label.inherit()
-        return {"props": props, "ylabel": label, "color_index": 0, "series_index": 0, "index_set": False, "children": [],
+        return {"props": props, "ruler": {}, "ylabel": label, "color_index": 0, "series_index": 0, "index_set": False, "children": [],
                 "palette": palette, "own_styles": own}
 
     # ---- what the axes do for both sides
 
     def unseen(self):
-        other = self.sides[1 - self.side]
-        return list(other["children"]) + [other["ylabel"]] + list(self.y_rulers)
+        return self._on_side(1 - self.side) + [self.sides[1 - self.side]["ylabel"]] + list(self.y_rulers)
+
+    def let_go(self, o):
+        for cs in (self.children, self.sides[1 - self.side]["children"]):
+            if o in cs:
+                cs.remove(o)
+
+    def own_texts(self):
+        return _p.Axes.own_texts(self) + [self.sides[1 - self.side]["ylabel"]]
 
     def kids(self, axis):
         return self._on_side(self.side) if axis.lower() == "y" else self._on_side(0) + self._on_side(1)
@@ -112,16 +121,26 @@ class TwoAxes(_p.Axes):
         st = self._fresh(self.palette)
         st["ylabel"] = self.ylabel
         self._load(st)
+        if not self._bubbles_there():
+            self.__dict__.pop("bubble", None)  # (what bubblelim and bubblesize set: Axes.reset)
         self.touch()
 
+    def _bubbles_there(self):
+        """whether the other side has bubble charts, which the axes' bubble sizes, limits and legend are for too"""
+        return any(hasattr(c, "draw_bubbles") for c in self._on_side(1 - self.side))
+
     def clear_children(self, hidden=False, keep=None):
-        lg = self.legend
+        lg, bl = self.legend, self.__dict__.get("bubble_legend")
         if self._on_side(1 - self.side):
             # (the other side's entries stay in the legend)
             self.legend = None
+            if self._bubbles_there():
+                self.bubble_legend = None
         _p.Axes.clear_children(self, hidden, keep)
         if lg is not None and lg.valid:
             self.legend = lg
+        if bl is not None and bl.valid:
+            self.bubble_legend = bl
 
     def reset(self, keep=None):
         """cla reset: both sides cleared, and the right y-axis gone"""
@@ -131,7 +150,7 @@ class TwoAxes(_p.Axes):
         self.activate(0)
         for r in self.y_rulers:
             r.valid = False
-        for k in ("real", "sides", "side", "y_rulers", "palette", "own_styles"):
+        for k in ("sides", "side", "y_rulers", "palette", "own_styles"):
             del self.__dict__[k]
         self.__class__ = _p.Axes
         self.reset(keep)
@@ -231,7 +250,7 @@ class TwoAxes(_p.Axes):
         twin = mx.twinx()
         twin._opts["markup"], twin._opts["log_autoscale"] = mx._opts["markup"], mx._opts["log_autoscale"]
         # (what the left side has drawn for both)
-        right.host = mx
+        right.host, right.y_at_right = mx, True
         right.title = right.subtitle = right.xlabel = _p.Text(None)
         for k in ("XGrid", "YGrid"):
             right.props[k] = _m.Char("off")
@@ -293,8 +312,7 @@ def _two(ax):
     styles, ycolor = ax.props["LineStyleOrder"], ax.props.get("YColor")
     own = not (_m._istext(styles) and _m._text(styles) == "-")
     ax.__class__ = TwoAxes
-    # (real: the axes, also in the copies that are drawn)
-    ax.real, ax.side, ax.palette, ax.own_styles = ax, 0, left, True
+    ax.side, ax.palette, ax.own_styles = 0, left, True
     ax.y_rulers = (Ruler(ax, 0), Ruler(ax, 1))
     ax.props["YAxis"] = ax.props["YAxisLocation"] = None
     ax.sides = [None, ax._fresh(right)]

@@ -211,3 +211,11 @@ test("graph algorithms: large graphs", () => {
     ["C = digraph(1:n, [2:n 1]); say(max(conncomp(C)), numel(toposort(rmedge(C, n, 1))))", "1 | 20000"],
   );
 });
+
+test("shortestpathtree as a vector: the source, or the single target, is 0 also where no path reaches it", () => {
+  lines(
+    ["say(shortestpathtree(digraph(1, 2), 2, 1, 'OutputForm', 'vector'))", "[NaN 0]"],
+    ["say(shortestpathtree(digraph([1 3], [2 4]), [3 4], 1, 'OutputForm', 'vector'))", "[0 NaN NaN NaN]"],
+    ["say(shortestpathtree(digraph(1, 2), 1, 2, 'OutputForm', 'vector'))", "[0 1]"],
+  );
+});

@@ -24,7 +24,8 @@
       "`string` and `char` refuse logicals, datetimes, numbers that aren't plain decimals of about five digits, missing strings, text with `=`, and text in a JSON array: give the text of the value.",
       "Values of other classes with a `string` or `char` method are refused.",
       "`q.Name` of an array of parameters is refused: index one first.",
-      "`import matlab.net.*` doesn't find the class yet: use the full name or `import matlab.net.QueryParameter`."
+      "`import matlab.net.*` doesn't find the class yet: use the full name or `import matlab.net.QueryParameter`.",
+      "A `?` that begins the text of `string` or `char`, as the name's first character, is written as `%3F`: it would be read as the mark before a query."
     ],
     "status": "partial",
     "see_also": [

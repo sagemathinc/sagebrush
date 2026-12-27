@@ -108,10 +108,22 @@ def alphamap_(nargout, *args):
 _FACES = ((_p.Scatter, ("MarkerFaceAlpha", "MarkerEdgeAlpha")), ((_p.Area, _p.Bar, _p.Surface, _p.Patch), ("FaceAlpha",)), (_p.Image, ()))
 
 
+def _names(c):
+    """the properties with c's face opacity, None for an object alpha has no effect on"""
+    if c.TYPE in ("binscatter", "histogram2"):
+        return ("FaceAlpha",)
+    return next((n for k, n in _FACES if isinstance(c, k)), None)
+
+
+def _points(c):
+    """a coordinate of a scatter plot's points, on whatever kind of axes"""
+    return next(c.props[k] for k in ("XData", "LatitudeData", "RData") if k in c.props)
+
+
 def _shaped(c, A):
     """alpha data A given for c, checked: of the size of its color data, points, faces or vertices"""
     if isinstance(c, _p.Scatter):
-        ok = _m._isvec(A) and _m._numel(A) == _m._numel(c.props["XData"])
+        ok = _m._isvec(A) and _m._numel(A) == _m._numel(_points(c))
     elif isinstance(c, _p.Patch):
         ok = _m._isvec(A) and _m._numel(A) in (_m._dims(c.props["Faces"])[0], _m._dims(c.props["Vertices"])[0])
     else:
@@ -145,8 +157,10 @@ def _data(c, word):
                 raise _error("alpha: the patch has no %s data." % word)
             return _m._unmat(V[:, k:k + 1].copy())
         v = c.props["FaceVertexCData"]
+    elif word in ("x", "y", "z") and "XData" not in c.props:
+        raise _error("alpha: '%s' is for plots with XData, YData and ZData, which a %s isn't." % (word, c.TYPE))
     else:
-        size = _m._dims(c.props["XData"])
+        size = _m._dims(_points(c))
         v = c.props[{"x": "XData", "y": "YData", "z": "ZData"}.get(word, "CData")]
     if word == "rand":
         return _m._B["rand"].call(1, [float(t) for t in size])
@@ -160,13 +174,16 @@ def alpha_(nargout, *args):
     if nargout:
         raise _error("alpha returns nothing.", "MATLAB:maxlhs")
     given = bool(args) and isinstance(args[0], (_p.GObj, _m.HandleArr)) and not isinstance(args[0], _p.Axes)
+    chart = args[0] if args and isinstance(args[0], _p.Axes) else None if given else _p.gca()
+    if chart is not None and chart.TYPE in ("piechart", "donutchart", "bubblecloud"):
+        raise _error("alpha does not work with a %s: it is a chart of its own, without an axes. Set its FaceAlpha." % chart.TYPE)
     if given:
         objs = _m._handles(args.pop(0))
     elif args and isinstance(args[0], _p.Axes):
         args[0].check_valid()
-        objs = list(args.pop(0).children)
+        objs = list(args.pop(0).kids("c"))
     else:
-        objs = list(_p.gca().children)
+        objs = list(_p.gca().kids("c"))
     for o in objs:
         if not isinstance(o, _p.GObj):
             raise _error("alpha: the objects must be graphics objects.")
@@ -194,9 +211,23 @@ def alpha_(nargout, *args):
         raise _error("alpha: unknown word '%s'." % _m._text(v))
     # (every change is worked out before the first is made: a refused call changes nothing)
     changes = []
+    # (a binned scatter plot's tiles follow the plot's own FaceAlpha)
+    tiles = [c.tiles for c in objs if c.TYPE == "binscatter"]
     for c in objs:
-        names = next((n for k, n in _FACES if isinstance(c, k)), None)
-        if names is None:
+        names = _names(c)
+        if names is None or any(c is t for t in tiles):
+            continue
+        if value is None and hasattr(c, "draw_bubbles"):
+            raise _error("alpha of a bubble chart is supported in Sagebrush only with one number: MATLAB's documentation of alpha doesn't name bubble "
+                         "charts. Set the chart's AlphaData, and its MarkerFaceAlpha and MarkerEdgeAlpha to 'flat'.")
+        if value is None and c.TYPE == "polygon":
+            raise _error("alpha of a polyshape's plot is supported in Sagebrush only with one number: its FaceAlpha is one for all of it.")
+        if value is None and c.TYPE == "binscatter":
+            if word == "flat":
+                raise _error("alpha flat is not supported for a binned scatter plot in Sagebrush yet; use a number from 0 to 1.")
+            if word == "rand":
+                # (one for all its tiles; the other words, and data, have no effect: alpha's page)
+                changes.append((c, {"FaceAlpha": _m._B["rand"].call(1, [])}))
             continue
         by_data = isinstance(c, (_p.Scatter, _p.Surface, _p.Patch, _p.Image))
         if value is not None:
@@ -220,6 +251,9 @@ def alpha_(nargout, *args):
             new[_p._alpha_name(c)] = D
         changes.append((c, new))
     for c, new in changes:
+        if c.TYPE == "binscatter":
+            c.mset("FaceAlpha", new["FaceAlpha"])
+            continue
         c.props.update(new)
         c.touch()
     return _m.NOVAL

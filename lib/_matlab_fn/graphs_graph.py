@@ -10,7 +10,7 @@ G.s, G.t (numpy), G.col("Weight") and ids(G, v).
 import _matlab as _m
 from _matlab import COLON, Cell, Char, Sparse, Str, StrArr, ValueObj, _dims, _err, np
 from _matlab_fn import bi, bs, overload
-from _matlab_fn._graphs_table import is_table, make, parts, rows_of
+from _matlab_fn._graphs_table import is_table, make, notes, parts, rows_of
 
 FUNCTIONS = ("addedge", "addnode", "degree", "edgecount", "findedge", "findnode", "flipedge", "indegree", "inedges",
              "ismultigraph", "neighbors", "numedges", "numnodes", "outdegree", "outedges", "predecessors", "reordernodes",
@@ -23,8 +23,9 @@ _SIGNS = {"plus": "+", "minus": "-", "times": ".*", "mtimes": "*", "rdivide": ".
 
 class Graph(ValueObj):
     """n nodes; edges s[k] -> t[k]; evars and nvars, [(name, column)]: the variables of Edges after EndNodes and those of
-    Nodes.  Nothing in it is changed in place, so copies share the arrays."""
-    __slots__ = ("n", "s", "t", "evars", "nvars", "_names")
+    Nodes; emeta and nmeta: the notes of those two tables (_graphs_table.notes).  Nothing in it is changed in place, so copies
+    share the arrays."""
+    __slots__ = ("n", "s", "t", "evars", "nvars", "emeta", "nmeta", "_names")
     mclass = "graph"
     directed = False
     shape = (1, 1)
@@ -32,9 +33,10 @@ class Graph(ValueObj):
 
     def __init__(self, n, s, t, evars=(), nvars=()):
         self.n, self.s, self.t, self.evars, self.nvars, self._names = n, s, t, list(evars), list(nvars), None
+        self.emeta = self.nmeta = {}
 
     def copy(self):
-        return type(self)(self.n, self.s, self.t, self.evars, self.nvars)
+        return kept(type(self)(self.n, self.s, self.t, self.evars, self.nvars), self)
 
     def col(self, name):
         """the edges' variable of that name, or None"""
@@ -86,13 +88,16 @@ class Graph(ValueObj):
             return [x for x, _ in p] == [x for x, _ in q] and all(_m._isequal2(a, b, nan_equal) for (_, a), (_, b) in zip(p, q))
         return (type(other) is type(self) and self.n == other.n and len(self.s) == len(other.s)
                 and bool(np.all(self.s == other.s)) and bool(np.all(self.t == other.t))
-                and same(self.evars, other.evars) and same(self.nvars, other.nvars))
+                and same(self.evars, other.evars) and same(self.nvars, other.nvars)
+                # (notes that differ: the tables' own rule)
+                and (self.emeta == other.emeta == {} == self.nmeta == other.nmeta
+                     or all(_m._isequal2(self.getprop(x), other.getprop(x), nan_equal) for x in ("Edges", "Nodes"))))
 
     def getprop(self, name):
         if name == "Edges":
-            return make(len(self.s), ["EndNodes"] + [x for x, _ in self.evars], [self.endnodes()] + [_m.cp(c) for _, c in self.evars])
+            return make(len(self.s), ["EndNodes"] + [x for x, _ in self.evars], [self.endnodes()] + [_m.cp(c) for _, c in self.evars], self.emeta)
         if name == "Nodes":
-            return make(self.n, [x for x, _ in self.nvars], [_m.cp(c) for _, c in self.nvars])
+            return make(self.n, [x for x, _ in self.nvars], [_m.cp(c) for _, c in self.nvars], self.nmeta)
         raise _err("Unrecognized method, property, or field '%s' for class '%s'." % (name, self.mclass), "MATLAB:noSuchMethodOrField")
 
     def setprop(self, name, v):
@@ -101,10 +106,12 @@ class Graph(ValueObj):
         if not is_table(v):
             raise _err("The %s property of a %s must be a table." % (name, self.mclass))
         n, names, cols = parts(v)
+        said = notes(v)
         if name == "Nodes":
             if n != self.n:
                 raise _err("The number of nodes can't be changed through Nodes: use addnode or rmnode.")
             self.nvars = _node_vars(n, names, cols)
+            self.nmeta = said
             self._names = None
             return self
         if n != len(self.s):
@@ -112,6 +119,7 @@ class Graph(ValueObj):
         if names[:1] != ["EndNodes"] or not _m._isequal2(cols[0], self.endnodes(), False):
             raise _err("The end nodes of edges can't be changed through Edges: use addedge and rmedge.")
         self.evars = _edge_vars(n, names[1:], cols[1:])
+        self.emeta = said
         return self
 
     def endnodes(self):
@@ -125,6 +133,12 @@ class Digraph(Graph):
     __slots__ = ()
     mclass = "digraph"
     directed = True
+
+
+def kept(H, G):
+    """H with the notes of G's tables"""
+    H.emeta, H.nmeta = G.emeta, G.nmeta
+    return H
 
 
 # ------------------------------------------------------------------ arguments
@@ -292,8 +306,8 @@ def _edge_table(T):
     return one[0], one[1], _edge_vars(m, names[1:], cols[1:])
 
 
-def _build(cls, n, s, t, evars, nvars, loops=True):
-    """the graph of these edges, in order; and which edge each was"""
+def _build(cls, n, s, t, evars, nvars, loops=True, like=None):
+    """the graph of these edges, in order, with the notes of the graph like; and which edge each was"""
     if not cls.directed:
         s, t = np.minimum(s, t), np.maximum(s, t)
     order = np.lexsort((t, s)) if len(s) else np.zeros(0, dtype=np.int64)
@@ -301,13 +315,14 @@ def _build(cls, n, s, t, evars, nvars, loops=True):
         order = order[(s != t)[order]]
     s, t = s[order], t[order]
     rows = order.tolist() if evars else ()
-    return cls(n, s, t, [(x, rows_of(c, rows)) for x, c in evars], nvars), order
+    H = cls(n, s, t, [(x, rows_of(c, rows)) for x, c in evars], nvars)
+    return H if like is None else kept(H, like), order
 
 
 def _subset(G, keep):
     """G with the edges of these places, which are ascending"""
     rows = keep.tolist() if G.evars else ()
-    return type(G)(G.n, G.s[keep], G.t[keep], [(x, rows_of(c, rows)) for x, c in G.evars], G.nvars)
+    return kept(type(G)(G.n, G.s[keep], G.t[keep], [(x, rows_of(c, rows)) for x, c in G.evars], G.nvars), G)
 
 
 # ------------------------------------------------------------------ construction
@@ -360,6 +375,18 @@ def _nodes_arg(x):
 
 
 def _construct(cls, args):
+    G = _made(cls, args)
+    # (the edges' table is before the nodes')
+    for k, a in enumerate(args):
+        if is_table(a):
+            if k == 0 or k == 2:
+                G.emeta = notes(a)
+            else:
+                G.nmeta = notes(a)
+    return G
+
+
+def _made(cls, args):
     args = list(args)
     name = cls.mclass
     flags = []
@@ -666,12 +693,16 @@ def addnode_(G, nodes):
             by = dict(new)
             new = [(x, _m._cat([c, by[x]], 1)) for x, c in G.nvars]
             new = [(x, _names_col(_texts(c)) if x == "Name" else c) for x, c in new]
-        return type(G)(G.n + k, G.s, G.t, G.evars, new)
+        H = kept(type(G)(G.n + k, G.s, G.t, G.evars, new), G)
+        said = notes(nodes)
+        if not have:
+            H.nmeta = said
+        return H
     if _isnames(nodes):
         names = _texts(nodes)
-        return type(G)(G.n + len(names), G.s, G.t, G.evars, _grow(G, names))
+        return kept(type(G)(G.n + len(names), G.s, G.t, G.evars, _grow(G, names)), G)
     k = _count(nodes, "number of new nodes")
-    return type(G)(G.n + k, G.s, G.t, G.evars, _grow(G, count=k))
+    return kept(type(G)(G.n + k, G.s, G.t, G.evars, _grow(G, count=k)), G)
 
 
 @bs("rmnode")
@@ -683,7 +714,7 @@ def rmnode_(G, nodes):
     number = np.cumsum(keep) - 1
     H = _subset(G, np.nonzero(keep[G.s] & keep[G.t])[0])
     rows = np.nonzero(keep)[0].tolist()
-    return type(G)(len(rows), number[H.s].astype(np.int64), number[H.t].astype(np.int64), H.evars, [(x, rows_of(c, rows)) for x, c in G.nvars])
+    return kept(type(G)(len(rows), number[H.s].astype(np.int64), number[H.t].astype(np.int64), H.evars, [(x, rows_of(c, rows)) for x, c in G.nvars]), G)
 
 
 @bs("addedge")
@@ -692,6 +723,7 @@ def addedge_(G, s, *args):
     nodes that the graph hasn't yet are added"""
     _need("addedge", G)
     new = None
+    said = next((notes(x) for x in (s,) + args if is_table(x)), None)
     if is_table(s):
         _most("addedge", args, 0)
         s, t, new = _edge_table(s)
@@ -738,7 +770,10 @@ def addedge_(G, s, *args):
             raise _err("The graph has edge weights: adding edges without weights to it is not supported in Sagebrush, so give their weights, addedge(G,s,t,w).")
         raise _err("The new edges need the same variables, in the same order, as G.Edges: %s." % ", ".join(have))
     evars = G.evars if not m else new if not len(G.s) else [(x, _m._cat([c, d], 1)) for (x, c), (_, d) in zip(G.evars, new)]
-    return _build(type(G), n, np.concatenate([G.s, s]), np.concatenate([G.t, t]), evars, nvars)[0]
+    H = _build(type(G), n, np.concatenate([G.s, s]), np.concatenate([G.t, t]), evars, nvars, like=G)[0]
+    if said is not None and not len(G.s) and not have:
+        H.emeta = said
+    return H
 
 
 def _chosen(G, args, missing):
@@ -768,7 +803,7 @@ def flipedge_(G, *args):
     _most("flipedge", args, 2)
     turn = np.zeros(len(G.s), dtype=bool)
     turn[_chosen(G, args, False) if args else np.arange(len(G.s), dtype=np.int64)] = True
-    return _build(type(G), G.n, np.where(turn, G.t, G.s), np.where(turn, G.s, G.t), G.evars, G.nvars)[0]
+    return _build(type(G), G.n, np.where(turn, G.t, G.s), np.where(turn, G.s, G.t), G.evars, G.nvars, like=G)[0]
 
 
 @bi("reordernodes")
@@ -781,7 +816,7 @@ def reordernodes_(nargout, G, order):
     number = np.zeros(G.n, dtype=np.int64)
     number[k] = np.arange(G.n, dtype=np.int64)
     rows = k.tolist()
-    H, idx = _build(type(G), G.n, number[G.s], number[G.t], G.evars, [(x, rows_of(c, rows)) for x, c in G.nvars])
+    H, idx = _build(type(G), G.n, number[G.s], number[G.t], G.evars, [(x, rows_of(c, rows)) for x, c in G.nvars], like=G)
     return _outputs(nargout, H, _col(idx + 1.0))
 
 
@@ -854,7 +889,7 @@ def simplify_(nargout, G, *args):
             if how == "mean":
                 cols = [c / count for c in cols]
             evars.append((name, _m._box(np.array(cols).reshape((len(cols), len(at))).astype(a.dtype))))
-        H = type(G)(G.n, src.s[at], src.t[at], evars, G.nvars)
+        H = kept(type(G)(G.n, src.s[at], src.t[at], evars, G.nvars), G)
     else:
         if how == "last":
             at = at + count.astype(np.int64) - 1

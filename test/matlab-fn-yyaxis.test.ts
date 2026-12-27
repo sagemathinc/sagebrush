@@ -102,3 +102,25 @@ test("yyaxis: the picture has both sides' curves, labels in their colors, and on
   const one = run(["yyaxis right", "plot([5 6])", "yyaxis left"], true);
   assert.match(one, /#d95319/i);
 });
+
+test("yyaxis: an object of the other side can leave the axes; it then belongs to its new axes only", () => {
+  assert.equal(run([
+    "f = gcf; a = axes; yyaxis left; h = plot(1:3); yyaxis right; plot(5:6)",
+    "g = figure('Visible', 'off'); b = axes; h.Parent = b; yyaxis(a, 'left')",
+    "disp([numel(a.Children) numel(b.Children)]), close(f), disp(isvalid(h)), saveas(g, 'f.svg')",
+    // (and one deleted)
+    "figure('Visible', 'off'), yyaxis left; h = plot(1:3); yyaxis right; plot(1:2); delete(h), yyaxis left, disp(numel(get(gca, 'Children')))",
+  ]), "     0     1\n   1\n     0\n");
+});
+
+test("yyaxis: each y-axis has its own tick format and secondary label (ytickformat: the ruler's), drawn at its side", () => {
+  assert.equal(run([
+    "yyaxis left; plot(1:3); ytickformat('%.2f'); yyaxis right; plot(1:3); disp(ytickformat); ytickformat('%.1f')",
+    "yyaxis left; disp(ytickformat); disp(strjoin(yticklabels, ' ')); yyaxis right; disp(ytickformat)",
+    // (a side plotted on again starts over: the other one keeps its own)
+    "plot(1:2); yyaxis left; disp(ytickformat)",
+  ]), "%g\n%.2f\n1.00 1.50 2.00 2.50 3.00\n%.1f\n%.2f\n");
+  const svg = run(["yyaxis left; plot(1:3); ysecondarylabel('LEFT'); yyaxis right; plot(1:3); ysecondarylabel('RIGHT')"], true);
+  const at = (t: string) => Number(new RegExp(`<text x="([\\d.]+)"[^>]*>(?:<[^>]*>)*${t}<`).exec(svg)?.[1]);
+  assert.ok(at("LEFT") < 200 && at("RIGHT") > 400, `${at("LEFT")} ${at("RIGHT")}`);
+});

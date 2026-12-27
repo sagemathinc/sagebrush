@@ -1,0 +1,92 @@
+{
+ "engine/classgroup/src/nf/gsieve/mod.rs ::  :: pub const MAX_BITS: u64 = 208; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: applies :: if !(MIN_BITS..=MAX_BITS).contains(&bits) || *ell <= BigUint::from(3u32) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: box_fits :: let rat = (par.c1max as u128).checked_mul(v).zip((par.c2max as u128).checked_mul(t)); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus's box bound (box_fits: c1max, c2max and i128::MAX, the sieve's integer width) and test parameters: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: box_fits :: rat.and_then(|(a, b)| a.checked_add(b)).is_some_and(|m| m <= i128::MAX as u128) #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus's box bound (box_fits: c1max, c2max and i128::MAX, the sieve's integer width) and test parameters: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: default :: Options { l1_cache_bits: sieve::DEFAULT_L1_CACHE_BITS, fb_bound: None, c1max: None, c2max: None } #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: default :: pub c1max: u64, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: default :: pub c2max: u64, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: fmt :: pub c1max: Option<u64>, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: fmt :: pub c2max: Option<u64>, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: run_attempt :: let mut rels = sieve::collect_relations_sieve_lp(setup, &fb, par.c1max, par.c2max, unknowns + EXTRA, l1_cache_bits, lp_bound, held)?; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: solve :: (stats.b, stats.c1max, stats.c2max) = (par.b, par.c1max, par.c2max); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: solve :: if let Some(c) = opts.c1max { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: solve :: if let Some(c) = opts.c2max { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: solve :: par.c1max = c; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: solve :: par.c2max = c; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: the_box_fits_the_arithmetic :: let (p, q, g, _, h) = planted(MAX_BITS as u32, 1); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus's box bound (box_fits: c1max, c2max and i128::MAX, the sieve's integer width) and test parameters: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: the_box_fits_the_arithmetic :: let mut par = params::initial(MAX_BITS); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus's box bound (box_fits: c1max, c2max and i128::MAX, the sieve's integer width) and test parameters: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/mod.rs :: the_box_fits_the_arithmetic :: let opts = Options { c2max: Some(1 << 40), ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus's box bound (box_fits: c1max, c2max and i128::MAX, the sieve's integer width) and test parameters: matched text that refuses nothing"
+ }
+}

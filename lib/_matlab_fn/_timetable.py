@@ -49,11 +49,11 @@ def same_zone(*all):
 
 
 def like(times, values):
-    """a column of these numbers, of the kind and format of times"""
+    """a column of these numbers, of the kind, class and format of times"""
     values = np.asarray(values, dtype=np.float64).reshape(-1)
     if isinstance(times, ValueObj):
         return times._like(values, (len(values), 1))
-    return _m._box(values.reshape(1, -1))
+    return _m._box(values.reshape(1, -1).astype(_m._arr(times).dtype))
 
 
 def column_of_times(v, what):
@@ -68,14 +68,26 @@ def column_of_times(v, what):
     return _m._box(_m._arr(v).reshape(1, -1).copy())
 
 
-def is_regular(x):
-    """the step of numbers that go up or down by one step, up to the rounding of their last places; None without one"""
+def slack(*all):
+    """how far row times can be off by rounding: four units in the last place of the largest, in the class they have"""
+    out = 0.0
+    for t in all:
+        a = np.abs(t.a if isinstance(t, ValueObj) else _m._arr(t)).reshape(-1)
+        a = a[np.isfinite(a)]
+        if a.size:
+            out = max(out, 4 * float(np.spacing(a.max())))
+    return out
+
+
+def is_regular(times):
+    """the step of row times that go up or down by one step, up to the rounding of their last places; None without one"""
+    x = raw(times)
     n = len(x)
     if n < 2 or not np.isfinite(x).all():
         return None
     step = float((x[-1] - x[0]) / (n - 1))
-    slack = 4 * float(np.spacing(np.max(np.abs(x))))
-    if abs(step) <= slack or np.max(np.abs(x - (x[0] + step * np.arange(n)))) > slack:
+    off = slack(times)
+    if abs(step) <= off or np.max(np.abs(x - (x[0] + step * np.arange(n)))) > off:
         return None
     return step
 
@@ -117,7 +129,7 @@ def day_step(t):
             return None
         gaps = np.diff(_dt._day_of(_dt._wall(t)))
         return float(gaps[0]) if gaps[0] and np.all(gaps == gaps[0]) and same_clock(t) else None
-    step = is_regular(t.a)
+    step = is_regular(t)
     return None if step is None or np.mod(step, _MS_DAY) else step / _MS_DAY
 
 
@@ -171,7 +183,8 @@ def generated(n, opts, name, plain=False):
 
 
 class Timetable(Table):
-    """times: a column of row times; step: what TimeStep or SampleRate made them with, None when they were given"""
+    """times: a column of row times; step: what TimeStep or SampleRate made them with, None when they were given. The times
+    can have changed since (T.Time(2) = ... works on the column itself), so step is read only through made_step"""
     __slots__ = ("times", "step")
     mclass = "timetable"
 
@@ -447,15 +460,19 @@ class TimetableProperties(Properties):
         if name == "RowTimes":
             t.set_times(v)
         elif name in ("StartTime", "SampleRate", "TimeStep"):
-            opts = {name: v}
-            if name == "StartTime":
-                if t.step is None:
-                    raise _err("Setting the StartTime of a timetable that wasn't made with a TimeStep or SampleRate is not supported in Sagebrush: "
-                               "set RowTimes.")
-                opts["TimeStep"] = t.step
-            elif t.n:
-                opts["StartTime"] = rows_of(t.times, [0])
-            t.set_times(*generated(t.n, opts, "timetable"))
+            opts, step = {name: v}, made_step(t) if t.n else t.step
+            if name == "StartTime" and step is None:
+                times = moved(t, v)
+            else:
+                if name == "StartTime":
+                    opts["TimeStep"] = step
+                elif t.n:
+                    opts["StartTime"] = rows_of(t.times, [0])
+                times, step = generated(t.n, opts, "timetable")
+            if kind(times) == "n" and kind(v) == "n":
+                # (timetable's page: numeric row times take the class of the value assigned)
+                times = _m._B[_m.class_(v)].call(1, [times])
+            t.set_times(times, step)
         elif name in ("Events", "RowNames"):
             raise _err("Setting a timetable's %s is not supported in Sagebrush yet." % name)
         else:
@@ -474,11 +491,56 @@ class TimetableProperties(Properties):
         return ["  TimetableProperties with properties:"], ["\n".join(body[:at] + rows + body[at + 1:])], True
 
 
+def made_step(t):
+    """t.step, where the row times still go by it from the first one on; else None"""
+    dt, times = t.step, t.times
+    if dt is None or not t.n:
+        return None
+    x = raw(times)
+    if type(dt) is CalDuration:
+        if kind(times) != "t":
+            return None
+        want, one = raw(generated(t.n, {"TimeStep": dt, "StartTime": rows_of(times, [0])}, "timetable")[0]), np.inf
+    else:
+        if (kind(dt) == "n") != (kind(times) == "n"):
+            return None
+        one = abs(float(raw(dt)[0]))
+        want = x[0] + np.arange(t.n) * float(raw(dt)[0])
+    # (False also for a missing time)
+    return dt if np.max(np.abs(x - want)) <= min(slack(times), one / 4) else None
+
+
+def moved(t, start):
+    """t's row times, all moved by what the first one is moved by to become start (timetable's page, StartTime)"""
+    times = t.times
+    if kind(start) is None or _m._numel(start) != 1 or not np.isfinite(raw(start)[0]):
+        raise _err("timetable: StartTime must be one datetime, duration or number, and not missing.")
+    if not t.n or not np.isfinite(raw(times)[0]):
+        raise _err("Setting the StartTime of a timetable without rows, or whose first row time is missing, is not supported in Sagebrush: set RowTimes.")
+    if kind(start) != kind(times):
+        raise _err("Setting a StartTime of another type than the row times, which are %s values, is not supported in Sagebrush: set RowTimes."
+                   % KINDS[kind(times)])
+    same_zone(times, start)
+    x, s = raw(times), float(raw(start)[0])
+    out = s + (x - x[0])
+    if kind(times) == "t":
+        w, others, n = _dt._wall(times), [], month_step(times)
+        if times.tz is not None:
+            others.append(_dt._zones.instant(_dt._zones.wall(start.a, times.tz) + (w - w[0]), times.tz))
+        if n:
+            others.append(raw(generated(t.n, {"TimeStep": months(n), "StartTime": like(times, start.a)}, "timetable")[0]))
+        if any(np.any(np.abs(a - out) > slack(times, start)) for a in others):
+            raise _err("Moving these row times to another StartTime is not supported in Sagebrush: by the calendar or the clock, and by the time "
+                       "elapsed, they would be different. Set RowTimes.")
+    return like(times, out)
+
+
 def time_step(t):
     """TimeStep: what the row times were made with; else the calendar's step where the datetimes have one, or their
     difference; NaN for irregular ones"""
-    if t.step is not None:
-        return t.step
+    step = made_step(t)
+    if step is not None:
+        return step
     times, k = t.times, kind(t.times)
     if k == "t":
         m, d = month_step(times), day_step(times)
@@ -487,7 +549,7 @@ def time_step(t):
                        "use isregular with 'months' or 'days'.")
         if m or d:
             return months(m) if m else calendar_days(d)
-    step = is_regular(raw(times))
+    step = is_regular(times)
     step = np.nan if step is None else step
     return float(step) if k == "n" else Duration([step], (1, 1), times.fmt if k == "d" else None)
 
@@ -870,9 +932,29 @@ class EventTable(Timetable):
             raise _err("Properties of an eventtable are not supported in Sagebrush yet.")
         return Timetable.getprop(self, name)
 
+    def setprop(self, name, v):
+        j = self.var_index(name)
+        if j is not None and j < len(self.vars) and self.names[j] == "EventLengths" and type(v) is not _m._NullAssign:
+            check_lengths(self.times, v)
+        return Timetable.setprop(self, name, v)
+
+    def set_times(self, v, step=None):
+        if "EventLengths" in self.names and kind(v) is not None:
+            check_lengths(v, self.vars[self.names.index("EventLengths")])
+        return Timetable.set_times(self, v, step)
+
     def notes(self):
         return ["  Event Labels Variable: EventLabels",
                 "  Event Lengths Variable: %s" % ("EventLengths" if "EventLengths" in self.names else "<instantaneous>")]
+
+
+def check_lengths(times, x):
+    """refuses events' lengths of a type that doesn't go with the event times (eventtable's page)"""
+    if type(x) is Duration or type(x) is CalDuration and kind(times) == "t":
+        return
+    if type(x) is CalDuration:
+        raise _err("eventtable: the EventLengths of events at duration times must be durations, not calendarDurations.")
+    raise _err("eventtable: EventLengths must be durations, or calendarDurations for datetimes, in Sagebrush.")
 
 
 def eventtable_(times, *args):
@@ -897,8 +979,9 @@ def eventtable_(times, *args):
     vars, names = [_m._strarr(s, (n, 1))], ["EventLabels"]
     if "EventLengths" in opts:
         x = opts["EventLengths"]
-        if type(x) not in (Duration, CalDuration) or _m._numel(x) not in (1, n):
-            raise _err("eventtable: EventLengths must be durations or calendarDurations, one or one for each event, in Sagebrush.")
+        check_lengths(times, x)
+        if _m._numel(x) not in (1, n):
+            raise _err("eventtable: give one of the EventLengths, or one for each event.")
         vars.append(x._like(x.a if _m._numel(x) == n else np.concatenate([x.a] * n), (n, 1)))
         names.append("EventLengths")
     # (the row times are named Time whatever the argument is called: not confirmed)

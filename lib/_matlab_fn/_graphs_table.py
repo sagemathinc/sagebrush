@@ -14,15 +14,50 @@ ROWS = ("To assign to or create a variable in a table, the number of rows must m
 
 def rows_of(v, rows):
     """the rows (0-based positions) of a variable"""
-    return _m.index(v, [_m.np.array([[float(r) + 1 for r in rows]]).T if len(rows) else _m.np.zeros((1, 0)), COLON])
+    return _m.index(v, [_m.np.array([[float(r) + 1 for r in rows]]).T if len(rows) else _m.np.zeros((1, 0))] + [COLON] * (len(_dims(v)) - 1))
 
 
 def is_table(v):
     return isinstance(v, ValueObj) and v.mclass == "table"
 
 
-def make(n, names, cols):
-    """a table of n rows"""
+PER_VARIABLE = ("VariableDescriptions", "VariableUnits")
+
+
+def notes(t):
+    """what a table's Properties say beside the names, for a graph to keep: {property: value}, those of the variables by
+    their names; what a graph can't keep is an error, never lost"""
+    if isinstance(t, Table):
+        return {}
+    if t.rows is not None:
+        raise _err("Row names in the tables of a graph are not supported in Sagebrush: make them a variable, such as Name for the nodes.")
+    out = {}
+    for k, v in t.meta.items():
+        if k in PER_VARIABLE:
+            if v and any(v):
+                out[k] = dict(zip(t.names, v))
+        elif k in ("Description", "UserData"):
+            if v if type(v) is str else not _m._isempty_double(v):
+                out[k] = v
+        elif v.props if k == "CustomProperties" else v:
+            raise _err("%s in the tables of a graph is not supported in Sagebrush yet." % k)
+    if list(t.dims) != ["Row", "Variables"]:
+        out["DimensionNames"] = list(t.dims)
+    return out
+
+
+def make(n, names, cols, meta=None):
+    """a table of n rows, with the notes of another"""
+    t = _plain(n, names, cols)
+    for k, v in (meta or {}).items():
+        if k == "DimensionNames":
+            t.dims = list(v)
+        else:
+            t.meta[k] = [v.get(x, "") for x in names] if k in PER_VARIABLE else v
+    return t
+
+
+def _plain(n, names, cols):
     if "table" not in _m._B:
         return Table(n, names, cols)
     tab = _m._B["table"]
@@ -177,7 +212,7 @@ class Table(ValueObj):
         if len(vs) != 1:
             raise _err("Assigning to several variables of a table at once is not supported in Sagebrush yet.")
         at = _m.np.array([[float(r) + 1 for r in rows]]).reshape((1, len(rows)))
-        self.cols[vs[0]] = _m._assign_paren(_m.cp(self.cols[vs[0]]), [at, COLON], v)
+        self.cols[vs[0]] = _m._assign_paren(_m.cp(self.cols[vs[0]]), [at] + [COLON] * (len(_dims(self.cols[vs[0]])) - 1), v)
         return self
 
     def delete(self, args):

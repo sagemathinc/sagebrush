@@ -7,9 +7,12 @@ import _matlab_plot as _p
 from _matlab import _err
 from _matlab_fn import bi
 
-_AXES_TEXT = ("title", "subtitle", "xlabel", "ylabel", "zlabel")
 # (the units fontsize takes, and a length of 1 in points: a pixel is 1/96 inch, as the axes' FontUnits page has it)
 _UNITS = {"points": 1.0, "pixels": 72 / 96, "inches": 72.0, "centimeters": 72 / 2.54}
+
+
+# (annotations with text: graphics_annotation.py)
+_SHAPES = ("textboxshape", "textarrowshape")
 
 
 def _texts(objs):
@@ -22,14 +25,17 @@ def _texts(objs):
         seen.add(id(o))
         more = []
         if isinstance(o, _p.Axes):
-            more = [getattr(o, k) for k in _AXES_TEXT] + [o.legend, o.colorbar]
+            # (a heatmap's title and labels have no size of their own: 110% of the chart's, its page says)
+            more = [] if o.TYPE == "heatmap" else o.own_texts() + [o.legend, o.colorbar, o.__dict__.get("bubble_legend")]
+            # (the other side of axes with two y-axes, and the second axes of a Pareto chart)
+            more += o.unseen() + [o.__dict__.get("right_axes")]
         elif isinstance(o, _p.TiledLayout):
-            more = [getattr(o, k) for k in _AXES_TEXT[:4]]
+            more = [o.title, o.subtitle, o.xlabel, o.ylabel]
         elif isinstance(o, _p.Figure):
-            more = [o.__dict__.get("suptitle")]
+            more = [o.__dict__.get("suptitle"), o.__dict__.get("annotations")]
         elif isinstance(o, _p.AxesPart):
             more = [o.get_prop("Title" if isinstance(o, _p.Legend) else "Label")]
-        if isinstance(o, (_p.Axes, _p.AxesPart, _p.Text, _p.ConstantLine)) or type(o) is _p.Bar:
+        if isinstance(o, (_p.Axes, _p.AxesPart, _p.Text, _p.ConstantLine)) or type(o) is _p.Bar or o.TYPE in _SHAPES:
             out.append(o)
         todo += (more + o.children)[::-1]
     return out
@@ -88,7 +94,10 @@ def fontname_(nargout, *args):
     for o in _texts([_p.gcf()] if objs is None else objs):
         v = _m.Char(name)
         if w == "default":
-            _drop(o, "fontname")
+            if hasattr(o, "usual_font"):
+                o.usual_font("FontName")
+            else:
+                _drop(o, "fontname")
             v = _set_default(o, "fontname")
         if v is not None:
             o.mset("FontName", v)
@@ -109,16 +118,17 @@ def _now(o):
     """o's font size, in its units: its FontSize; for one that follows its axes (Axes page), 110% of the axes' for a title or
     label and 90% for a legend or colorbar"""
     ax = _p._font_from(o)
+    size = lambda h: _p._f(h.props.get("FontSize", getattr(h, "USUAL_SIZE", 10.0)))
     if ax is None:
-        return _p._f(o.props.get("FontSize", 10.0))
+        return size(o)
     if isinstance(o, _p.AxesPart):
         # (in points, whatever the axes' units)
-        return _p._f(ax.props["FontSize"]) * 9 / 10 if ax.font[0] == "usual" else _p._points(o, 9.0)
-    return _p._f(ax.props["FontSize"]) * 11 / 10
+        return size(ax) * 9 / 10 if ax.font[0] == "usual" else _p._points(o, 9.0)
+    return size(ax) * 11 / 10
 
 
 def _has_units(o):
-    return isinstance(o, (_p.Axes, _p.Text))
+    return isinstance(o, (_p.Axes, _p.Text)) and getattr(o, "FONT_UNITS", True) or o.TYPE in _SHAPES
 
 
 def _scale(texts, s):
@@ -139,6 +149,13 @@ def _scale(texts, s):
 
 
 def _reset(o):
+    if hasattr(o, "usual_font"):
+        o.usual_font("FontSize")
+        o.font = _p.GObj.font
+        v = _set_default(o, "fontsize")
+        if v is not None:
+            o.mset("FontSize", v)
+        return
     _drop(o, "fontunits")
     _drop(o, "fontsize")
     usual, v = o.defaults().get("FontSize"), _set_default(o, "fontsize")

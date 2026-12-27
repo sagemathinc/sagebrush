@@ -505,8 +505,15 @@ def settag_(nargout, t, tag, *value):
     else:
         pairs = [(_tag(tag, "setTag"), value[0])]
     t.writable("setTag")
-    for k, v in pairs:
-        _put(t, k, v)
+    d = t.dir
+    old = dict(d.tags), d.changed, t.level
+    try:
+        for k, v in pairs:
+            _put(t, k, v)
+    except BaseException:
+        # (a structure of tags is set as a whole or not at all)
+        d.tags, d.changed, t.level = old
+        raise
     return _none(nargout)
 
 

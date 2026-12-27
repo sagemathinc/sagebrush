@@ -381,13 +381,14 @@ def shortestpathtree_(nargout, G, s, *args):
     if form == "vector":
         if nargout > 2:
             raise _err("shortestpathtree: the edges of a tree given as a vector are not supported in Sagebrush yet: use 'OutputForm','cell' or 'tree'.")
-        return _g._outputs(nargout, _row([0.0 if k == root and keep[k] else pred[k] + 1.0 if keep[k] else NAN for k in range(G.n)]), D)
+        return _g._outputs(nargout, _row([0.0 if k == root else pred[k] + 1.0 if keep[k] else NAN for k in range(G.n)]), D)
     nodes = [k for k in range(G.n) if keep[k] and k != root]
     e = np.array([via[k] for k in nodes], dtype=np.int64)
     p, q = np.array([pred[k] for k in nodes], dtype=np.int64), np.array(nodes, dtype=np.int64)
     c = G.col("Weight")
     evars = [] if c is None or costs.kind == "unweighted" else [("Weight", rows_of(c, e.tolist()))]
     TR = _g._build(_g.Digraph, G.n, *((q, p) if back else (p, q)), evars, G.nvars)[0]
+    TR.nmeta = G.nmeta
     used = np.zeros(len(G.s), dtype=bool)
     used[e] = True
     return _g._outputs(nargout, TR, D, _g._col(used, bool))
@@ -415,7 +416,7 @@ def nearest_(nargout, G, s, d, *args):
 
 def _turned(G):
     """a directed graph with its edges reversed in place (their numbers stay: no graph object to show)"""
-    return _g.Digraph(G.n, G.t, G.s, G.evars, G.nvars)
+    return _g.kept(_g.Digraph(G.n, G.t, G.s, G.evars, G.nvars), G)
 
 
 # ------------------------------------------------------------------ all paths and cycles
@@ -946,7 +947,7 @@ def subgraph_(G, nodes):
     number[k] = np.arange(k.size, dtype=np.int64)
     H = _g._subset(G, np.nonzero((number[G.s] >= 0) & (number[G.t] >= 0))[0])
     rows = k.tolist()
-    return _g._build(type(G), k.size, number[H.s], number[H.t], H.evars, [(x, rows_of(c, rows)) for x, c in G.nvars])[0]
+    return _g._build(type(G), k.size, number[H.s], number[H.t], H.evars, [(x, rows_of(c, rows)) for x, c in G.nvars], like=G)[0]
 
 
 # ------------------------------------------------------------------ order and closure of directed graphs
@@ -1030,7 +1031,9 @@ def transclosure_(G):
         to = sorted(v for b in np.nonzero(reach[a])[0].tolist() for v in groups[b])
         pairs.extend((u, v) for u in g for v in to)
     pairs.sort()
-    return _plain(G.n, pairs, G.nvars)
+    H = _plain(G.n, pairs, G.nvars)
+    H.nmeta = G.nmeta
+    return H
 
 
 @bs("transreduction")
@@ -1050,7 +1053,9 @@ def transreduction_(G):
                 pairs.append((g[0], groups[b][0]))
                 have |= reach[b]
     pairs.sort()
-    return _plain(G.n, pairs, G.nvars)
+    H = _plain(G.n, pairs, G.nvars)
+    H.nmeta = G.nmeta
+    return H
 
 
 # ------------------------------------------------------------------ spanning trees
@@ -1215,6 +1220,7 @@ def maxflow_(nargout, G, s, t, *args):
     flow = sorted(x for x in flow if x[2] > 0)
     weight = np.array([x[2] / den for x in flow], dtype=np.float64).reshape((1, len(flow)))
     GF = _plain(G.n, flow, G.nvars)
+    GF.nmeta = G.nmeta
     GF.evars = [("Weight", _m._box(_as(weight, single)))]
     side = np.array(level) >= 0
     return _g._outputs(nargout, mf, GF, *[_g._same_kind(G, like, np.nonzero(x)[0].astype(np.int64)) for x in (side, ~side)])

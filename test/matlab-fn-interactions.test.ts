@@ -127,3 +127,11 @@ test("arrays of graphics objects grow; an element that isn't assigned is a place
     "try, g.DataTipTemplate.DataTipRows(5) = dataTipTextRow('a', [1 2]); disp('set'), catch e, disp(e.message), end",
   ]), ["1     2", "1     4", "4     1", "1", "1     7", "1   1   1   1   0   0   1", "DataTipRows must be an array of rows made by dataTipTextRow."]);
 });
+
+test("datatip: no Z once the line has no heights, and again when it has", () => {
+  assert.deepEqual(matlab([
+    "p = plot3(1:3,1:3,4:6); d = datatip(p); disp(d.Z); p.ZData = []; d.DataIndex = 2; try, d.Z, catch e, disp(e.message), end",
+    "disp([d.X d.Y]); disp(any(strcmp(fieldnames(get(d)),'Z'))); p.ZData = 7:9; disp(d.Z)",
+    "t = p.DataTipTemplate; delete(p); disp(isvalid(t))",
+  ]), ["4", "Z: the data tip's chart has no such coordinate.", "2     2", "0", "8", "0"]);
+});

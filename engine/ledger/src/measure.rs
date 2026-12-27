@@ -10,16 +10,21 @@
 //! |                     | room: its figure less the cgroup's working set   |
 //! |                     | (memory.current / usage_in_bytes, less           |
 //! |                     | memory.stat's inactive file pages)               |
-//! | RLIMIT_AS / _DATA   | VmSize / VmData (/proc/self/status)              |
+//! | RLIMIT_AS / _DATA   | VmSize / VmData (/proc/self/status), and the     |
+//! |                     | row's room: its figure less that                 |
 //! | physical (Linux)    | the process's RssAnon + VmSwap, and MemAvailable |
 //! |                     | for the machine-availability check               |
 //!
-//! A cgroup row is checked as the physical row is: the engine's share
-//! (phi (live + outstanding + x) <= E) holds this process's own anonymous
-//! memory, and the cgroup's working set, every process in it with the
-//! kernel's and the active cache's charges, goes to the availability check
-//! (outstanding + x within the room left under the row's figure, less D0's
-//! reserve).  A cgroup is shared: a CI job's other test workers, a pod's or
+//! Every row is checked alike: what is in use under it (for a cgroup its
+//! working set, every process in it with the kernel's and the active cache's
+//! charges; for a process limit the process's own use) goes to the
+//! availability check (outstanding + x within the room left under the row's
+//! figure, less D0's reserve), and the engine's share (phi (live +
+//! outstanding + x) <= E) holds the engine's own bytes only.  The process's
+//! anonymous memory once stood in the share: the interpreter and the
+//! person's own objects are most of it, and a fresh session's 350 MB refused
+//! every call under a 3 GB limit, with 2.6 GB free.  It is still read, for
+//! the snapshots (`crate::live_estimate`).  A cgroup is shared: a CI job's other test workers, a pod's or
 //! a container's other processes are in it, and the working set once stood
 //! as the engine's own live, so that 1.6-1.9 GB used by others in a 16 GB
 //! container (9.5% of it, E / phi) refused every engine call, a 1.5 kB
@@ -79,10 +84,11 @@ pub struct Row {
     pub figure: u64,
 }
 
-/// One row's fresh reading: its usage (the engine's share's measure), and
-/// the bytes still available under it: the machine's (MemAvailable) for the
-/// physical row, the row's figure less the cgroup's working set for a
-/// cgroup row; None for the others.
+/// One row's fresh reading: its usage (this process's part), and the bytes
+/// still available under it: the machine's (MemAvailable) for the physical
+/// row, the row's figure less the cgroup's working set for a cgroup row, and
+/// less the process's use for a process limit; None when the room is not
+/// measured (then the usage counts in the engine's share).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reading {
     pub figure: u64,
@@ -221,8 +227,8 @@ impl Measure {
                     })
                     .map(|set| cgroup_reading(figure, set, anon))
                 }
-                Src::AddressSpace => vm_size.map(|u| (u, None)),
-                Src::DataSegment => vm_data.map(|u| (u, None)),
+                Src::AddressSpace => vm_size.map(|u| (u, Some(figure.saturating_sub(u)))),
+                Src::DataSegment => vm_data.map(|u| (u, Some(figure.saturating_sub(u)))),
                 Src::Physical => anon.zip(mem_available).map(|(u, a)| (u, Some(a))),
             };
             let Some((usage, available)) = r else { return false };
@@ -265,8 +271,7 @@ fn meminfo_file() -> Option<&'static File> {
 }
 
 /// A cgroup row's reading from its working set `set` (cgroup_live) and the
-/// process's own anonymous memory: (own, Some(figure - set)), the share
-/// holding the process's memory and the room the cgroup's; or, when the
+/// process's own anonymous memory: (own, Some(figure - set)); or, when the
 /// process's status can't be read (a sandbox, a forked child whose parent's
 /// status is gone), (set, None): the working set as live, with no room check,
 /// the stricter reading of before.

@@ -147,8 +147,9 @@ class BarSurface(SeriesSurface):
         whole = {k: _m._mat(self.props[k]) for k in ("XData", "YData", "ZData")}
         if size[1] != 4 or size[0] % _BOX_ROWS or any(M.shape != size for M in whole.values()):
             return _p._wide(self, _p._surface_faces(self, proj, cmap, clim, shade))
-        if _m._numel(self.props["CData"]) == size[0] * size[1]:
-            whole["CData"] = _m._mat(self.props["CData"])
+        colors = self.props["CData"]
+        if _m._dims(colors) not in (size, size + (3,)):
+            return _p._wide(self, _p._surface_faces(self, proj, cmap, clim, shade))
         mid = [(l[0] + l[1]) / 2 for l in proj.lim]
         out = []
         for r in range(0, size[0], _BOX_ROWS):
@@ -160,7 +161,8 @@ class BarSurface(SeriesSurface):
                     break
                 c[i] = (min(v) + max(v)) / 2
             else:
-                faces = _p._surface_faces(_Piece(dict(self.props, **{k: _m._unmat(M) for k, M in part.items()})), proj, cmap, clim, shade)
+                faces = _p._surface_faces(_Piece(dict(self.props, CData=_m.index(colors, [_p._colvec(range(r + 1, r + _BOX_ROWS + 1))] + [_m.COLON] * (len(_m._dims(colors)) - 1)),
+                                                      **{k: _m._unmat(M) for k, M in part.items()})), proj, cmap, clim, shade)
                 long_ = self.along
                 foot = list(c)
                 foot[long_] = mid[long_]
@@ -192,9 +194,9 @@ class LitSurface(ChartSurface):
         return ChartSurface.get_prop(self, k)
 
     def set_prop(self, k, value):
+        ChartSurface.set_prop(self, k, value)
         if k == "CData":
             self.computed = False
-        ChartSurface.set_prop(self, k, value)
 
     computed = True
 
@@ -373,15 +375,17 @@ class WaterfallPatch(ChartPatch):
 
 
 class ParetoLine(_p.Line):
-    """pareto's cumulative line: when it goes, the axes at the right that measures it goes too"""
+    """pareto's cumulative line: when it goes, the axes at the right that measures it (right; None for a copy of the line
+    alone) goes too"""
+    right = None
 
     def delete(self):
-        ax = self.parent
+        ax, r = self.parent, self.right
         _p.Line.delete(self)
-        r = getattr(ax, "right_axes", None)
         if r is not None:
             _p._invalidate(r)
-            ax.right_axes = None
+            if getattr(ax, "right_axes", None) is r:
+                ax.right_axes = None
 
 
 class RightAxes(_p.Axes):
@@ -411,9 +415,11 @@ class RightAxes(_p.Axes):
         col = _p._rgbof(self.props["YColor"]) if "YColor" in self.props else None
         if col is not None:
             tw.tick_params(axis="y", colors=_p._hex(col))
+        if _p._sized(self, 10.0):
+            tw.tick_params(axis="y", labelsize=_p._points(self, 10.0))
         t = _p._text_value(self.ylabel.props["String"])
         if t:
-            tw.set_ylabel(_p._tex(self.ylabel, t))
+            tw.set_ylabel(_p._tex(self.ylabel, t), **_p._sized(self.ylabel, 10.0))
 
 
 # ------------------------------------------------------------------ bar3 and bar3h
@@ -707,7 +713,7 @@ def pareto_(nargout, *args):
     for k, v in (("XLim", [0.5, n + 0.5]), ("YLim", [0.0, total]), ("YTick", at), ("XTick", [])):
         right.set_prop(k, _p._colvec(v))
     right.set_prop("YTickLabel", _m.Cell([_m.Char("%d%%" % math.floor(100 * t / total + 0.5)) for t in at], (len(at), 1)))
-    ax.right_axes = right
+    ax.right_axes = line.right = right
     ax.touch()
     if not nargout:
         return _m.NOVAL
@@ -811,7 +817,7 @@ def _with_contour(name, nargout, args, mesh):
     props = _pairs(name, rest)
     held = ax.holding()
     ax.newplot()
-    s = _new_surface(ax, ChartSurface, X, Y, Z, C, mesh)
+    s = _new_surface(ax, ChartSurface, X, Y, Z, C, mesh, CDataMode=_m.Char("auto" if C is Z else "manual"))
     c = SurfaceContour(ax, XData=_m._unmat(X), YData=_m._unmat(Y), ZData=_m._unmat(Z),
                        LevelList=_p._colvec(_p._levels(_m._unmat(np.where(np.isfinite(Z), Z, _NAN)), None)))
     _view3d(ax, held)
@@ -991,7 +997,7 @@ def surfl_(nargout, *args):
     ax.newplot()
     ka, kd, ks, shine = k
     if lamp:
-        f = _new_surface(ax, ChartSurface, X, Y, Z, Z, False)
+        f = _new_surface(ax, ChartSurface, X, Y, Z, Z, False, CDataMode=_m.Char("auto"))
         f.props.update({"AmbientStrength": ka, "DiffuseStrength": kd, "SpecularStrength": ks, "SpecularExponent": shine})
         out = [f, _p.Light(ax, Position=np.array([[t] for t in light]))]
     else:

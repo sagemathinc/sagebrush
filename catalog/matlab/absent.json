@@ -1,18 +1,5 @@
 [
   {
-    "name": "assignin",
-    "kind": "function",
-    "signature": "assignin(workspace, var, val)",
-    "summary": "Sets a variable in the caller's or the base workspace.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Return the value as an output, or keep named values in a struct.",
-    "tags": [
-      "language-dynamic"
-    ]
-  },
-  {
     "name": "audioread",
     "kind": "function",
     "signature": "[y, Fs] = audioread(filename)",
@@ -23,97 +10,6 @@
     "alternative": "No audio files.",
     "tags": [
       "files"
-    ]
-  },
-  {
-    "name": "csvread",
-    "kind": "function",
-    "signature": "M = csvread(filename)",
-    "summary": "Reads a comma-separated file of numbers into a matrix.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "load('data.csv') reads a comma-separated numeric file.",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "csvwrite",
-    "kind": "function",
-    "signature": "csvwrite(filename, M)",
-    "summary": "Writes a matrix to a comma-separated file.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "fopen and fprintf: fprintf(f, '%g,%g\\n', M.').",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "digraph",
-    "kind": "class",
-    "signature": "G = digraph(s, t, weights)",
-    "summary": "A directed graph object, with nodes, weighted edges and graph algorithms.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No directed graphs in any mode's graph library. In MATLAB mode, an adjacency matrix with loops: shortest paths by Dijkstra's algorithm (nonnegative weights) or Floyd's (no negative cycles), in a few lines.",
-    "tags": [
-      "graphs"
-    ]
-  },
-  {
-    "name": "dlmread",
-    "kind": "function",
-    "signature": "M = dlmread(filename)",
-    "summary": "Reads a delimited file of numbers into a matrix.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "load reads whitespace- or comma-separated numeric files.",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "eval",
-    "kind": "function",
-    "signature": "eval(expression)",
-    "summary": "Runs MATLAB code given as text.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Function handles and feval (feval('cos', 0)), str2func for a function named by text, and struct fields (s.(name)) for values named by text.",
-    "tags": [
-      "language-dynamic"
-    ]
-  },
-  {
-    "name": "evalin",
-    "kind": "function",
-    "signature": "evalin(workspace, expression)",
-    "summary": "Runs text as code in the caller's or the base workspace.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Pass values as arguments and return them as outputs.",
-    "tags": [
-      "language-dynamic"
-    ]
-  },
-  {
-    "name": "evalc",
-    "kind": "function",
-    "signature": "results = evalc(expression)",
-    "summary": "Runs MATLAB code given as text and returns what it would print.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "sprintf, num2str or mat2str for the text a value prints as; call disp or fprintf directly for output.",
-    "tags": [
-      "language-dynamic"
     ]
   },
   {
@@ -140,73 +36,6 @@
     "alternative": "Ordinary arrays: there is no GPU, and none is needed.",
     "tags": [
       "parallel"
-    ]
-  },
-  {
-    "name": "graph",
-    "kind": "class",
-    "signature": "G = graph(s, t, weights)",
-    "summary": "An undirected graph object, with nodes, weighted edges and graph algorithms.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Sage mode's Graph, for undirected graphs: shortest_path(u, v, by_weight=True), distance, connected_components, degree and adjacency_matrix (no minimum spanning tree there). In MATLAB mode, an adjacency matrix or an edge list with loops: for a minimum spanning tree, sortrows of the edges by weight and add each one that joins two components (Kruskal).",
-    "tags": [
-      "graphs"
-    ]
-  },
-  {
-    "name": "importdata",
-    "kind": "function",
-    "signature": "A = importdata(filename)",
-    "summary": "Reads data from a file, guessing its format.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "load reads a numeric text file, whitespace- or comma-separated (M = load('data.csv')); for other text, fopen with fgetl, strsplit and str2double; in Python mode, numpy.loadtxt.",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "imread",
-    "kind": "function",
-    "signature": "A = imread(filename)",
-    "summary": "Reads an image file into an array.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No image file reading.",
-    "tags": [
-      "files",
-      "images"
-    ]
-  },
-  {
-    "name": "imwrite",
-    "kind": "function",
-    "signature": "imwrite(A, filename)",
-    "summary": "Writes an array to an image file.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No image file writing; plots are saved as figures.",
-    "tags": [
-      "files",
-      "images"
-    ]
-  },
-  {
-    "name": "input",
-    "kind": "function",
-    "signature": "x = input(prompt)",
-    "summary": "Asks the user for a value at the command window.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No interactive input: set the value in the code, or pass it to a function.",
-    "tags": [
-      "language-dynamic"
     ]
   },
   {
@@ -249,19 +78,6 @@
     ]
   },
   {
-    "name": "minspantree",
-    "kind": "function",
-    "signature": "T = minspantree(G)",
-    "summary": "A minimum spanning tree of a graph.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No graph objects in MATLAB mode, and Sage mode's Graph has no minimum spanning tree: sortrows of the edge list [s t w] by weight, then add each edge that joins two components (Kruskal), tracking components in a vector.",
-    "tags": [
-      "graphs"
-    ]
-  },
-  {
     "name": "parpool",
     "kind": "function",
     "signature": "parpool",
@@ -288,45 +104,6 @@
     ]
   },
   {
-    "name": "readcell",
-    "kind": "function",
-    "signature": "C = readcell(filename)",
-    "summary": "Reads a file into a cell array, one cell per field.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "fopen and fgetl line by line, with strsplit for the fields.",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "readtable",
-    "kind": "function",
-    "signature": "T = readtable(filename)",
-    "summary": "Reads a delimited text or spreadsheet file into a table.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "load reads a numeric text file, whitespace- or comma-separated (M = load('data.csv')); for other text, fopen with fgetl, strsplit and str2double; in Python mode, numpy.loadtxt.",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "shortestpath",
-    "kind": "function",
-    "signature": "P = shortestpath(G, s, t)",
-    "summary": "A shortest path between two nodes of a graph.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Sage mode's Graph(...).shortest_path(s, t, by_weight=True) for an undirected graph; in MATLAB mode, Dijkstra's algorithm on an adjacency matrix (nonnegative weights), taking the min over the unvisited nodes.",
-    "tags": [
-      "graphs"
-    ]
-  },
-  {
     "name": "sym",
     "kind": "function",
     "signature": "x = sym('x')",
@@ -350,71 +127,6 @@
     "alternative": "Sage mode: var('x y').",
     "tags": [
       "symbolic"
-    ]
-  },
-  {
-    "name": "table",
-    "kind": "function",
-    "signature": "T = table(var1, ..., varN)",
-    "summary": "A table: columns of possibly different types with names, rows indexed by number or name.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "A struct of equal-length column vectors (s.x, s.y), or a struct array with one element per row; sortrows and unique work on numeric matrices.",
-    "tags": [
-      "data types"
-    ]
-  },
-  {
-    "name": "textread",
-    "kind": "function",
-    "signature": "[A, ...] = textread(filename, format)",
-    "summary": "Reads formatted data from a text file (older function).",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "load reads a numeric text file, whitespace- or comma-separated (M = load('data.csv')); for other text, fopen with fgetl, strsplit and str2double; in Python mode, numpy.loadtxt.",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "webread",
-    "kind": "function",
-    "signature": "data = webread(url)",
-    "summary": "Reads content from a web service.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No web access from MATLAB mode.",
-    "tags": [
-      "web"
-    ]
-  },
-  {
-    "name": "writetable",
-    "kind": "function",
-    "signature": "writetable(T, filename)",
-    "summary": "Writes a table to a delimited text or spreadsheet file.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "fopen and fprintf: f = fopen('out.csv', 'w'); fprintf(f, '%g,%g\\n', M.'); fclose(f).",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "xlsread",
-    "kind": "function",
-    "signature": "num = xlsread(filename)",
-    "summary": "Reads a spreadsheet file.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No spreadsheet files: save the sheet as CSV and read it with load (numbers) or fopen and fgetl (text).",
-    "tags": [
-      "files"
     ]
   }
 ]

@@ -42,7 +42,7 @@
    "Only files on this machine are read: internet addresses are refused, and FileSet objects and AlternateFileSystemRoots are not supported yet.",
    "A folder's files come in the order of their names, those of its subfolders after them; the documentation doesn't say the order.",
    "What readtable refuses to guess is refused here too, for example a column with numbers and text without TreatAsMissing. The whole first file is looked at, and each file is read whole, so it must fit in memory.",
-   "A later file whose line of names differs from the first file's is refused.",
+   "Empty lines and comments may stand elsewhere in each file. A later file whose line of names differs from the first file's is refused; so is one that seems to lack the lines of text that were found before the first file's table (NumHeaderLines says how many to skip).",
    "Timetables (RowTimes), setting TextscanFormats or SelectedFormats, hexadecimal and binary numbers, and comments after data are not supported yet.",
    "The second output of read is not supported."
   ],
@@ -62,7 +62,7 @@
   "kind": "function",
   "signature": "imds = imageDatastore(location)\nimds = imageDatastore(location, Name=Value)",
   "summary": "A datastore of image files, with a label for each.",
-  "doc": "location is a file, several, a folder, or a name with *; IncludeSubfolders and FileExtensions say which files of a folder are meant. ReadFcn is the function that reads a file, and Labels has a value for each file.",
+  "doc": "location is a file, several, a folder, or a name with *; IncludeSubfolders and FileExtensions say which files of a folder are meant. The images are read by imread, or by the function given as ReadFcn, and Labels has a value for each file.",
   "examples": [
    {
     "code": "writelines(\"abc\", 'p.png')\nwritelines(\"defgh\", 'q.png')\nimds = imageDatastore('*.png', ReadFcn=@(f) numel(fileread(f)), Labels=[\"cat\"; \"dog\"]);\nreadall(imds)\ns = subset(imds, 2);\ns.Labels",
@@ -70,7 +70,7 @@
    }
   ],
   "differs": [
-   "The files are found, labelled and divided, but their images can be read only with a ReadFcn: without one, reading needs imread, which Sagebrush doesn't have yet.",
+   "Without a ReadFcn, only images of the formats that Sagebrush's imread reads are read: its entry names them. The Files of a datastore with Labels can't be changed.",
    "With LabelSource=\"foldernames\" the Labels can't be shown, as categorical arrays are not supported yet.",
    "Only files on this machine are read: internet addresses are refused, and FileSet objects and AlternateFileSystemRoots are not supported yet.",
    "A folder's files come in the order of their names, those of its subfolders after them; the documentation doesn't say the order.",
@@ -96,7 +96,7 @@
   "doc": "Each read gives f(filename) for the next file. readall gives a column of cells, or with UniformRead=true all the results one below the other.",
   "examples": [
    {
-    "code": "writelines(\"one\", 'a.txt')\nwritelines(\"three\", 'b.txt')\nfds = fileDatastore('*.txt', ReadFcn=@(f) numel(strtrim(fileread(f))), UniformRead=true);\nreadall(fds)",
+    "code": "writelines(\"one\", 'a.word')\nwritelines(\"three\", 'b.word')\nfds = fileDatastore('*.word', ReadFcn=@(f) numel(strtrim(fileread(f))), UniformRead=true);\nreadall(fds)",
     "expected": "\nans =\n\n     3\n     5\n\n"
    }
   ],
@@ -276,7 +276,7 @@
    }
   ],
   "differs": [
-   "Image files need the datastore's ReadFcn, as Sagebrush has no imread yet."
+   "Without a ReadFcn, only images of the formats that Sagebrush's imread reads are read: its entry names them."
   ],
   "status": "partial",
   "see_also": [
@@ -301,7 +301,7 @@
   ],
   "differs": [
    "Reads that are neither tables nor cells, and don't come from images or files, are refused: whether they are joined or put into cells isn't documented.",
-   "A sequential datastore can't be divided or shuffled yet.",
+   "A sequential datastore can't be divided or shuffled yet; its readall has the data of each file read by a function in a cell, as fileDatastore's.",
    "Display and writeall are not supported."
   ],
   "status": "partial",

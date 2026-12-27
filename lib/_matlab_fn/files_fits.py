@@ -28,7 +28,10 @@ editcol.c, checksum.c, imcompress.c and ricecomp.c.  Its licence:
     HEREUNDER.
 
 A file opened here is a list of HDUs in memory: their header records, and their data, read when first needed.  A changed
-file is written when it is closed, or when a function here reads it by name.
+file is written when it is closed, or when a function here reads it by name: always the file that was opened, whatever its
+name leads to by then.  A file opened several times is one list,
+of which each file pointer has a current HDU of its own, as the CFITSIO User's Guide says ("Multiple Access to the Same
+FITS File"): what is written through one is there for the others.
 """
 
 import os as _os
@@ -40,7 +43,8 @@ import numpy as np
 
 import _matlab as _m
 from _matlab import Cell, Char, Str, StrArr, NOVAL, _arr, _box, _dims, _err, _istext, _text
-from _matlab_fn import bi, bs
+from _matlab_fn import _register, bi, bs
+from _matlab_fn._files import identity, real
 
 _BLOCK = 2880
 # (the largest integer that Sagebrush's 64-bit integers hold, as a double)
@@ -97,6 +101,20 @@ def _card(name, value, comment=""):
     if comment and len(s) < 77:
         s += " / " + comment[:77 - len(s)]
     return s.rstrip()
+
+
+def _bare_name(name):
+    """a keyword's name in capitals, without the HIERARCH a longer one is written after"""
+    name = name.strip().upper()
+    while name.startswith("HIERARCH "):
+        name = name[9:].strip()
+    return name
+
+
+def _before(name):
+    """how many characters of a record stand before its value, at least"""
+    name = name.strip()
+    return 10 if _LEGAL.match(name.upper()) else len(name) + (2 if name.upper().startswith("HIERARCH ") else 11)
 
 
 def _name(card):
@@ -173,8 +191,10 @@ def _longstr(name, value, comment):
     standard's section 4.2.1.2; the comment's place as CFITSIO chooses it)"""
     room = 50
     name = name.strip()
-    head = 10 if _LEGAL.match(name.upper()) else len(name) + (2 if name.upper().startswith("HIERARCH ") else 11)
+    head = _before(name)
     most = 80 - head - 2
+    if most < 4:
+        raise _err("The FITS keyword '%s' is too long for a long text." % name)
     out = []
     rest, com, cont = value, comment, False
     while True:
@@ -244,9 +264,7 @@ class HDU:
         self._data, self.src = d, None
 
     def find(self, name):
-        name = name.strip().upper()
-        if name.startswith("HIERARCH "):
-            name = name[9:].strip()
+        name = _bare_name(name)
         for i, c in enumerate(self.cards):
             if _name(c) == name:
                 return i
@@ -284,8 +302,9 @@ class HDU:
             return
         if comment is None:
             comment = _parse(self.cards[i])[1]
+        c = _card(name, value, comment)
         self.drop(i, True)
-        self.cards[i] = _card(name, value, comment)
+        self.cards[i] = c
 
     def drop(self, i, keep=False):
         """delete record i and the CONTINUE records of its value (keep: only those)"""
@@ -375,19 +394,98 @@ def _new_image(first, bitpix, axes):
 # ------------------------------------------------------------------ files
 
 class File:
-    def __init__(self, path, write):
+    """what a file pointer stands for: an open file, shared by all its pointers (all: the first of them), and the
+    pointer's own current HDU"""
+
+    def __init__(self, path, write, same=None):
         self.path = path
         self.write = write
-        self.hdus = []
-        self.cur = 0
+        self._cur = 0
+        self.all = same.all if same else self
+        self.users = 1              # (how many pointers share it, counted in the first)
+        if same:
+            self.all.users += 1
+            return
+        self._hdus = []
         self.fh = None
         self.tail = b""
-        self.dirty = False
-        self.packing = None         # (setCompressionType's algorithm)
-        self.tile = None            # (setTileDim's sizes)
+        self._dirty = False
+        self._packing = None        # (setCompressionType's algorithm)
+        self._tile = None           # (setTileDim's sizes)
+
+    def _move(self, k):
+        """the current HDU is number k"""
+        if k != self._cur:
+            self.leave()
+        self._cur = k
+
+    def leave(self):
+        """another HDU is to be the current one: this one is finished, and the factors of setBscale and setTscale end"""
+        if self._cur < len(self.hdus):
+            h = self.hdus[self._cur]
+            h.settle()
+            h.scale, h.tscale = None, {}
+
+    def state(self):
+        """a function that makes the file again what it is now, for a call that changes the list or the current HDU"""
+        a, k = self.all, self._cur
+        hdus, was = list(a._hdus), (a._dirty, a._packing, a._tile)
+        h = hdus[k] if k < len(hdus) else None
+        had = h and {**h.__dict__, "cards": list(h.cards), "tscale": dict(h.tscale)}
+
+        def back():
+            a._hdus[:] = hdus
+            a._dirty, a._packing, a._tile = was
+            self._cur = k
+            if h is not None:
+                h.__dict__.clear()
+                h.__dict__.update(had)
+        return back
+
+    cur = property(lambda self: self._cur, _move)
+    hdus = property(lambda self: self.all._hdus)
+    dirty = property(lambda self: self.all._dirty, lambda self, v: setattr(self.all, "_dirty", v))
+    packing = property(lambda self: self.all._packing, lambda self, v: setattr(self.all, "_packing", v))
+    tile = property(lambda self: self.all._tile, lambda self, v: setattr(self.all, "_tile", v))
+
+    def here(self):
+        """the current HDU"""
+        if self.cur >= len(self.hdus):
+            raise _err("The current HDU, number %d, was deleted through another file pointer: move to another one." % (self.cur + 1))
+        return self.hdus[self.cur]
+
+    def is_at(self, p):
+        """whether the file at p is this one, open: by this or another name, or a link"""
+        try:
+            there = _os.stat(p)
+        except OSError:
+            return False
+        if self.fh is None:
+            return False
+        mine = _os.fstat(self.fh.fileno())
+        if not mine.st_ino:
+            # (a file system without numbers for its files)
+            return real(p) == real(self.path)
+        return identity(mine) == identity(there)
 
     def load(self):
-        self.fh = fh = open(self.path, "rb")
+        try:
+            self.fh = fh = open(self.path, "r+b" if self.write else "rb")
+        except OSError as e:
+            raise _err("Unable to open the file %s%s: %s." % (self.path, " for writing" if self.write else "", e.strerror or "it cannot be opened"))
+        try:
+            return self._read(fh)
+        except Exception:
+            fh.close()
+            self.fh = None
+            raise
+
+    def create(self):
+        """make the file, or empty the one that is there"""
+        self.fh = open(self.path, "w+b")
+        return self
+
+    def _read(self, fh):
         end = fh.seek(0, 2)
         at = 0
         while at < end:
@@ -426,33 +524,45 @@ class File:
         return self
 
     def flush(self):
+        if self.all is not self:
+            return self.all.flush()
         if not self.dirty:
             return
         out = []
         for h in self.hdus:
             h.settle()
             out += [h.header(), h.body()]
-        if self.fh is not None:
-            self.fh.close()
-            self.fh = None
         try:
-            with open(self.path, "wb") as fh:
-                for b in out:
-                    fh.write(b)
-                fh.write(self.tail)
+            fh = self.fh or self.create().fh
+            gone = _os.fstat(fh.fileno()).st_nlink == 0 and not self.is_at(self.path)
+        except OSError as e:
+            raise _err("Unable to write file %s: %s." % (self.path, e.strerror or "it cannot be opened"))
+        if gone:
+            raise _err("The FITS file %s was deleted while it was open: what was changed can't be written." % self.path)
+        try:
+            # (into the file that was opened: its name may be another file's by now)
+            fh.seek(0)
+            for b in out:
+                fh.write(b)
+            fh.write(self.tail)
+            fh.truncate()
+            fh.flush()
         except OSError as e:
             raise _err("Unable to write file %s: %s." % (self.path, e.strerror or "it cannot be opened"))
         self.dirty = False
 
     def close(self):
+        a = self.all
+        a.users -= 1
         try:
-            self.flush()
+            a.flush()
         finally:
-            if self.fh is not None:
-                self.fh.close()
-                self.fh = None
+            if not a.users and a.fh is not None:
+                a.fh.close()
+                a.fh = None
 
     def add(self, h, at=None):
+        self.leave()
         self.hdus.insert(len(self.hdus) if at is None else at, h)
         self.cur = len(self.hdus) - 1 if at is None else at
         self.dirty = True
@@ -478,12 +588,18 @@ def _hdu(p, write=False, fresh=False):
         raise _err("The FITS file is open for reading only.")
     if not f.hdus:
         raise _err("The FITS file has no header-data unit yet.")
-    h = f.hdus[f.cur]
+    h = f.here()
     if not fresh:
         h.settle()
     if write:
         f.dirty = True
     return f, h
+
+
+def _alone(f, name):
+    """an error where other file pointers would see what holds for this one only"""
+    if f.all.users > 1:
+        raise _refuse("%s for a file that another file pointer has open: close that one first." % name)
 
 
 def _writable(p):
@@ -519,10 +635,15 @@ def _find(name):
     if p is None:
         raise _err("Unable to find file or directory '%s'." % name)
     p = _os.path.abspath(p)
-    for f in _open.values():
-        if f.path == p:
-            f.flush()
+    f = _opened(p)
+    if f is not None:
+        f.flush()
     return p
+
+
+def _opened(p):
+    """a pointer's file that is the one at p, by this or another name, or None"""
+    return next((f for f in _open.values() if f.all.is_at(p)), None)
 
 
 def _load(name):
@@ -543,7 +664,19 @@ def _open_file(name, mode, extended):
         elif _re.search(r"[\[\]{}]|\+\d+\Z|\A\w+://|\)\Z|\A-|\A!", name):
             raise _refuse("openFile's extended file names other than a file's name and an extension's number in brackets, "
                           "as in 'a.fits[2]'. openDiskFile opens a file whose name has such characters.")
-    f = File(_find(name), mode == "readwrite").load()
+    p, write = _find(name), mode == "readwrite"
+    f = _opened(p)
+    if f is None:
+        f = File(p, write).load()
+    else:
+        # (the library refuses this too; a reader beside a writer sees what is written)
+        if write and not any([x.write for x in _open.values() if x.all is f.all]):
+            raise _err("The file '%s' is open for reading only: close it before opening it for writing." % name)
+        if not f.hdus:
+            raise _err("%s is open and has no header-data unit yet." % p)
+        if any([h.scale is not None or h.tscale for h in f.hdus]):
+            raise _refuse("Opening a file again after setBscale or setTscale.")
+        f = File(p, write, f)
     if hdu is not None:
         if hdu >= len(f.hdus):
             f.close()
@@ -1275,16 +1408,15 @@ def create_file(filename):
     if not t or _re.search(r"[\[\]{}]|\A\w+://|\)\Z|\A-|\.gz\Z", t):
         raise _refuse("createFile with a template, a compressed file or another extended file name.")
     p = _os.path.abspath(t)
-    if any(f.path == p for f in _open.values()):
+    if _opened(p) is not None:
         raise _err("The file '%s' is open: close it first." % t)
     if _os.path.exists(p) and not over:
         raise _err("The file '%s' exists already. Put '!' before its name to overwrite it." % t)
     try:
-        with open(p, "wb"):
-            pass
+        f = File(p, True).create()
     except OSError as e:
         raise _err("Unable to create the file '%s': %s." % (t, e.strerror or "it cannot be opened"))
-    return _pointer(File(p, True))
+    return _pointer(f)
 
 
 def _forget(p):
@@ -1303,6 +1435,9 @@ def close_file(fptr):
 def delete_file(fptr):
     """close a FITS file and delete it"""
     f = _writable(fptr)
+    _alone(f, "deleteFile")
+    if not f.all.is_at(f.path):
+        raise _err("The FITS file was opened as %s, and that name is no longer its own: nothing is deleted." % f.path)
     _forget(fptr)
     f.dirty = False
     f.close()
@@ -1377,8 +1512,9 @@ def get_num_hdus(fptr):
 
 def _move(f, k):
     if not 0 <= k < len(f.hdus):
+        if f.cur < len(f.hdus):
+            f.here().settle()
         raise _err("The FITS file has no HDU %d: it has %d." % (k + 1, len(f.hdus)))
-    f.hdus[f.cur].settle()
     f.cur = k
     return Char(f.hdus[k].type)
 
@@ -1402,16 +1538,20 @@ def mov_nam_hdu(fptr, hdutype, extname, extver):
     f = _file(fptr)
     kind = _word(hdutype, ("image_hdu", "ascii_tbl", "binary_tbl", "any_hdu"), "HDU type").upper()
     name, ver = _text(extname).strip().upper(), _whole(extver, "extension's version", 0)
+    found = None
     for k, h in enumerate(f.hdus):
-        if kind not in ("ANY_HDU", h.type):
-            continue
-        if name not in (h.text("EXTNAME").upper(), h.text("HDUNAME").upper()) or not name:
-            continue
-        if ver and h.num("EXTVER", h.num("HDUVER", 1)) != ver:
-            continue
-        _move(f, k)
-        return None
-    raise _err("The FITS file has no HDU of that type, name and version.")
+        if kind in ("ANY_HDU", h.type) and name and name in (h.text("EXTNAME").upper(), h.text("HDUNAME").upper()) and \
+                not (ver and h.num("EXTVER", h.num("HDUVER", 1)) != ver):
+            found = k
+            break
+    # (the search goes from the first HDU on, and back if there is no such HDU: the current one is left if either moves)
+    if f.cur or found is None and len(f.hdus) > 1:
+        f.leave()
+    elif f.hdus:
+        f.here().settle()
+    if found is None:
+        raise _err("The FITS file has no HDU of that type, name and version.")
+    f.cur = found
 
 
 @bs("matlab.io.fits.deleteHDU")
@@ -1424,8 +1564,9 @@ def delete_hdu(fptr):
                          _card("EXTEND", "T", "FITS dataset may contain extensions"), _STD1, _STD2])
     else:
         del f.hdus[f.cur]
+        # (what was the next one is a different HDU, with no factors of its own)
         f.cur = min(f.cur, len(f.hdus) - 1)
-    return Char(f.hdus[f.cur].type)
+    return Char(f.here().type)
 
 
 @bs("matlab.io.fits.copyHDU")
@@ -1433,7 +1574,7 @@ def copy_hdu(infptr, outfptr):
     """append a copy of one file's current HDU to another file"""
     a, h = _hdu(infptr)
     f = _writable(outfptr)
-    if a is f:
+    if a.all is f.all:
         raise _err("The two file pointers must be of different files.")
     c = list(h.cards)
     n = 3 + h.int("NAXIS")
@@ -1631,7 +1772,7 @@ def write_key_unit(fptr, keyname, unit):
     if len(u) > 45:
         raise _err("The unit is too long: it can have at most 45 characters.")
     c = _re.sub(r"\A\[[^\]]*\] *", "", c)
-    h.cards[i] = _card(_keyname(keyname), v, ("[" + u + "] " if u else "") + c)
+    h.cards[i] = _card(("HIERARCH " if h.cards[i].startswith("HIERARCH ") else "") + _name(h.cards[i]), v, ("[" + u + "] " if u else "") + c)
 
 
 @bs("matlab.io.fits.writeKey")
@@ -1640,24 +1781,26 @@ def write_key(fptr, keyname, value, comment=None, decimals=None):
     h = _hdu(fptr, True, True)[1]
     name = _keyname(keyname)
     _plain(Str(name), "keyword's name")
-    if _LAYOUT.match(name.upper()):
-        raise _refuse("Writing the keyword %s, which says how the data are stored." % name.upper())
+    if _LAYOUT.match(_bare_name(name)):
+        raise _refuse("Writing the keyword %s, which says how the data are stored." % _bare_name(name))
     com = None if comment is None else _plain(comment, "comment")
     if decimals is not None:
         decimals = _whole(decimals, "number of decimals", 0)
     if _istext(value):
         s = _plain(value, "keyword's value")
-        if len(s) > 68 or len(_quoted(s)) > 70:
+        if _before(name) + len(_quoted(s)) > 80:
+            i = h.find(name)
+            if i >= 0 and com is None:
+                com = _parse(h.cards[i])[1]
+            new = _longstr(name, s, com or "")
             if h.find("LONGSTRN") < 0:
                 h.cards.append(_card("LONGSTRN", _quoted("OGIP 1.0"), "The HEASARC Long String Convention may be used."))
                 h.cards += _LONGWARN
-            i = h.find(name)
             if i >= 0:
-                if com is None:
-                    com = _parse(h.cards[i])[1]
                 h.drop(i)
-            i = len(h.cards) if i < 0 else i
-            h.cards[i:i] = _longstr(name, s, com or "")
+            else:
+                i = len(h.cards)
+            h.cards[i:i] = new
             return
         v = _quoted(s)
     else:
@@ -1755,7 +1898,7 @@ def create_img(fptr, bitpix, naxes):
     else:
         h = _new_image(not f.hdus, b, n)
     if f.hdus:
-        f.hdus[f.cur].settle()
+        f.here()
     f.add(h)
 
 
@@ -1767,7 +1910,7 @@ def insert_img(fptr, bitpix, naxes):
         raise _refuse("insertImg with a compression algorithm set.")
     b, n = _bitpix(bitpix), _axes(naxes)
     if f.hdus:
-        f.hdus[f.cur].settle()
+        f.here()
         f.add(_new_image(False, b, n), f.cur + 1)
     else:
         f.add(_new_image(True, b, n))
@@ -1795,7 +1938,8 @@ def _bscale(h):
 @bs("matlab.io.fits.setBscale")
 def set_bscale(fptr, bscale, bzero):
     """scale the image's values with these factors from now on, whatever its header says"""
-    h = _hdu(fptr)[1]
+    f, h = _hdu(fptr)
+    _alone(f, "setBscale")
     _img_info(h)
     s = _factor(bscale, "scale")
     if s == 0:
@@ -1907,7 +2051,7 @@ def img_compress(infptr, outfptr):
     """append a compressed copy of one file's current image to another file"""
     a, h = _hdu(infptr)
     f = _writable(outfptr)
-    if a is f:
+    if a.all is f.all:
         raise _err("The two file pointers must be of different files.")
     if h.packed:
         raise _refuse("imgCompress of an image that is compressed already.")
@@ -1936,7 +2080,7 @@ def img_compress(infptr, outfptr):
     if not f.hdus:
         f.add(_new_image(True, 16, []))
         f.hdus[0].open = False
-    f.hdus[f.cur].settle()
+    f.here()
     f.add(new)
     # (the settings are for one image, as in the library)
     f.packing = f.tile = None
@@ -1965,7 +2109,7 @@ def create_tbl(fptr, tbltype, nrows, ttype, tform, tunit=None, extname=Char(""))
         w, at = _ascii_layout(tform)
         c = _ascii_cards(w, n, ttype, at, tform, tunit, extname)
     if f.hdus:
-        f.hdus[f.cur].settle()
+        f.here()
     _add_table(f, c)
     return fptr
 
@@ -1978,7 +2122,7 @@ def insert_btbl(fptr, nrows, ttype, tform, tunit, extname, pcount):
     _whole(pcount, "size of the heap", 0)
     c = _bin_cards(n, *_table_args(ttype, tform, tunit, extname))
     if f.hdus:
-        f.hdus[f.cur].settle()
+        f.here()
     _add_table(f, c, f.cur + 1)
 
 
@@ -1993,7 +2137,7 @@ def insert_atbl(fptr, rowlen, nrows, ttype, tbcol, tform, tunit, extname):
         raise _err("The columns' positions and formats must be as many.")
     w, at = _ascii_layout(tform, at, w)
     if f.hdus:
-        f.hdus[f.cur].settle()
+        f.here()
     _add_table(f, _ascii_cards(w, n, ttype, at, tform, tunit, extname), f.cur + 1)
 
 
@@ -2034,7 +2178,6 @@ def _renumber(h, num, by):
             c = (k.group(1) + str(int(k.group(2)) + by)).ljust(8) + c[8:]
         out.append(c)
     h.cards = out
-    h.tscale = {k + by if k >= num else k: v for k, v in h.tscale.items() if by > 0 or k != num}
     h._touched = {k + by if k >= num else k for k in h._touched if by > 0 or k != num}
 
 
@@ -2067,6 +2210,7 @@ def delete_col(fptr, colnum):
     if c.ascii:
         _shift(h, at, -n)
     h.put("TFIELDS", str(len(cols) - 1))
+    h.tscale = {}  # (as the library, which reads the columns' records again)
     _renumber(h, c.num, -1)
 
 
@@ -2089,6 +2233,7 @@ def insert_col(fptr, colnum, ttype, tform):
     if ascii_:
         _shift(h, at, n)
     h.put("TFIELDS", str(len(cols) + 1))
+    h.tscale = {}
     if not last:
         _renumber(h, num, 1)
     h.cards += [_card("TTYPE%d" % num, _quoted(name), "label for field"), _card("TFORM%d" % num, _quoted(form), "format of field")]
@@ -2194,7 +2339,8 @@ def read_btbl_hdr(nargout, fptr):
 @bs("matlab.io.fits.setTscale")
 def set_tscale(fptr, colnum, tscale, tzero):
     """scale a column's values with these factors from now on, whatever the header says"""
-    h = _hdu(fptr)[1]
+    f, h = _hdu(fptr)
+    _alone(f, "setTscale")
     c = _column(h, colnum)
     s = _factor(tscale, "scale")
     if s == 0:
@@ -2216,6 +2362,11 @@ def _rows(h, first, count):
 
 # (what CFITSIO leaves where a real value is undefined, its FLOATNULLVALUE and DOUBLENULLVALUE)
 _UNDEF = {"f4": -9.11912E-36, "f8": -9.1191291391491E-36}
+
+
+_LIMITS = {"u1": (0, 255), "i1": (-128, 127), "i2": (-32768, 32767), "u2": (0, 65535), "i4": (-2147483648, 2147483647),
+           "u4": (0, 4294967295), "f4": (-3.4028234663852886e38, 3.4028234663852886e38)}
+_INTNAME = {"u1": "uint8", "i1": "int8", "i2": "int16", "u2": "uint16", "i4": "int32", "u4": "uint32", "i8": "int64"}
 
 
 @bi("matlab.io.fits.readCol")
@@ -2255,6 +2406,13 @@ def read_col(nargout, fptr, colnum, firstrow=None, numrows=None):
             a = np.rint(a)
     elif t[0] == "f" and not c.ascii:
         a = np.where(bad, _UNDEF[t], a)
+    if c.ascii or s != 1 or z != 0:
+        # (an I12 field may hold more than the int32 its format stands for)
+        size = np.where(bad, 0.0, np.abs(a.astype(np.float64)))
+        lo, hi = _LIMITS.get(t, (-np.inf, np.inf))
+        if a.size and (size.max() > hi if t[0] == "f" else bool(np.any(~bad & ((a < lo) | (a > hi))))):
+            raise _err("Column %d has a value that %s, the type of its format %s, can't hold. fitsread reads it as double."
+                       % (c.num, {"f4": "single", "f8": "double"}.get(t) or _INTNAME[t], c.tform))
     return _outs(nargout, [_box(_by_rows(a.astype(np.dtype(t)), count)), _box(_by_rows(bad, count))])
 
 
@@ -2306,7 +2464,7 @@ def _to_column(c, v, letter):
         both = np.stack([flat.real, flat.imag], 1)
         return _encode(_contig(both).reshape(-1), t)
     if k == "c":
-        flat = _contig(flat.real)
+        raise _err("Complex values can't be written to a column of real numbers.")
     return _encode(flat, _BIN[letter][2], c.scale, c.zero)
 
 
@@ -2316,7 +2474,7 @@ def _ascii_text(c, v):
     if a.dtype.kind == "b":
         raise _refuse("Writing logical values to a column that isn't logical.")
     if a.dtype.kind == "c":
-        a = _contig(a.real)
+        raise _err("Complex values can't be written to a column of real numbers.")
     out = []
     for x in a.reshape(-1).tolist():
         if x != x or abs(x) == float("inf"):
@@ -2539,7 +2697,7 @@ def fitswrite_(imagedata, filename, *args):
     b = _IMG[_m.class_(imagedata)]
     p = _os.path.abspath(_filename(filename))
     there = _os.path.exists(p)
-    if any(x.path == p for x in _open.values()):
+    if _opened(p) is not None:
         raise _err("fitswrite: the file is open: close it first.")
     f = File(p, True)
     if there and mode == "append":
@@ -2608,3 +2766,27 @@ def fitsdisp_(filename, *args):
             _m._write("\n")
     finally:
         f.close()
+
+
+# ------------------------------------------------------------------ refused calls
+
+def _whole_or_not(fn):
+    """a built-in that changes a file: a call that ends with an error leaves the file, or both files, as they were"""
+    def call(nargout, *args):
+        files = [_open.get(_m._scalar(p)) for p in args[:2] if not _istext(p) and _m._isnumlike(p) and _m._numel(p) == 1]
+        back = [f.state() for f in files if f]
+        try:
+            return fn(nargout, *args)
+        except BaseException:
+            for b in back:
+                b()
+            raise
+    call.__doc__ = fn.__doc__
+    return call
+
+
+for _n in ("writeKeyUnit", "writeKey", "writeComment", "writeHistory", "writeDate", "deleteKey", "deleteRecord", "createImg", "insertImg",
+           "writeImg", "imgCompress", "createTbl", "insertBTbl", "insertATbl", "insertRows", "deleteRows", "deleteCol", "insertCol",
+           "writeCol", "deleteHDU", "copyHDU", "writeChecksum"):
+    _b = _m._B["matlab.io.fits." + _n]
+    _register((_b.name,), _whole_or_not(_b.f), (_b.lo, _b.hi), False)

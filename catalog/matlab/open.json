@@ -26,7 +26,7 @@
     "doc": "For a MAT-file, A is a structure with a field for each variable of the file. Code, documents, web pages and other files would open in a window, which a program run by Sagebrush doesn't have: a warning says that nothing was opened, A is empty, and the program goes on. A name that is neither a file nor a function is an error.",
     "examples": [
       {
-        "code": "f = [tempname '.mat'];\nw = [2 7 1];\nsave(f, 'w');\nA = open(f);\ndelete(f);\nA.w",
+        "code": "d = tempname; mkdir(d);\nf = fullfile(d, 'kept.mat');\nw = [2 7 1];\nsave(f, 'w');\nA = open(f);\nrmdir(d, 's');\nA.w",
         "expected": "\nans =\n\n     2     7     1\n\n"
       }
     ],

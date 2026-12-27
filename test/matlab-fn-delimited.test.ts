@@ -138,6 +138,23 @@ test("textread: columns, header lines, a count, white space kept, a matrix of nu
   ]);
 });
 
+test("textread and strread: an empty last field without an end of line, and the format's last text missing at the end", () => {
+  holds([
+    "isequal(textread('one.csv', '', 'delimiter', ','), [1 0])",
+    "isequal(textread('two.csv', '', 'delimiter', ',', 'emptyvalue', -1), [1 2; 3 -1])",
+    "isequal(a, [1; 3]) && isequal(b, [2; 0])",
+    "isequal(strread('4;5;', '', 'delimiter', ';', 'emptyvalue', 0), [4 5 0])",
+    // (the documentation's own example, whose last number has no comma after it)
+    "isequal(name, {'Section'; 'Page'; 'Line'}) && isequal(value, [4; 7; 26])",
+    "isequal(strread('12', '%dkg'), 12)",
+    "isequal(strread('12kg 13', '%dkg'), [12; 13])",
+  ], { "one.csv": "1,", "two.csv": "1,2\n3," }, [
+    "[a, b] = textread('two.csv', '%f%f', 'delimiter', ',');",
+    "[name, value] = strread('Section 4, Page 7, Line 26', '%s %d,');",
+  ]);
+  stops([["strread('12k', '%dkg')", /'k', does not match/], ["strread('12 13kg', '%dkg')", /'13kg', does not match/], ["strread('4;5;', 'delimiter', ';')", /emptyvalue/]]);
+});
+
 test("the old text functions: what the pages leave open, and what doesn't fit, is refused in words", () => {
   stops([
     ["dlmread('none.txt')", /none\.txt/],

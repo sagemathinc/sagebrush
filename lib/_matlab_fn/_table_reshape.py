@@ -316,6 +316,9 @@ def stack_(nargout, t, vars, *args):
     ind = call("categorical", 1, column([j + 1.0 for _ in range(n) for j in range(m)]), column([j + 1.0 for j in range(m)]), cellstr(which, (m, 1)))
     every = [t.names[j] for j in const] + [index] + names
     out = Table([rows_of(t.vars[j], iu) for j in const] + [ind] + data, check_names(every, len(every), t.dims), n * m, None, t.dims)
+    if t.rows is not None:
+        # (the page: the row names are replicated; made different as those of a row that is taken twice)
+        out.rows = unique_names([t.rows[i] for i in iu])
     return [out, column([i + 1.0 for i in iu])] if nargout > 1 else out
 
 

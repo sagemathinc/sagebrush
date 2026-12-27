@@ -47,7 +47,7 @@
   "owner": "matlab",
   "reason": "parser protection (MATLAB translator): malformed or extreme MATLAB is MATLAB's syntax error before the host's stack or the generated Python's compile limits are reached; bounds measured end to end (test/matlab-deep-input.test.ts)"
  },
- "src/matlab.ts :: newline :: export const MAX_CHAIN = 4000; #0": {
+ "src/matlab.ts :: orNot :: export const MAX_CHAIN = 4000; #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
@@ -55,7 +55,7 @@
   "owner": "matlab",
   "reason": "parser protection (MATLAB translator): malformed or extreme MATLAB is MATLAB's syntax error before the host's stack or the generated Python's compile limits are reached; bounds measured end to end (test/matlab-deep-input.test.ts)"
  },
- "src/matlab.ts :: newline :: export const MAX_NESTING = 100; #0": {
+ "src/matlab.ts :: orNot :: export const MAX_NESTING = 100; #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
@@ -63,7 +63,7 @@
   "owner": "matlab",
   "reason": "parser protection (MATLAB translator): malformed or extreme MATLAB is MATLAB's syntax error before the host's stack or the generated Python's compile limits are reached; bounds measured end to end (test/matlab-deep-input.test.ts)"
  },
- "src/matlab.ts :: newline :: private nest = 0; // the parser's current nesting (MAX_NESTING) #0": {
+ "src/matlab.ts :: orNot :: private nest = 0; // the parser's current nesting (MAX_NESTING) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "a counter's declaration: refuses nothing"
