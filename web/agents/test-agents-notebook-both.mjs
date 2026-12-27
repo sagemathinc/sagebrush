@@ -233,7 +233,11 @@ await suite(async (A) => {
   ok("NB-alone", askedAlone && same(alone, O, L, E, L) && /elsewhere/.test(alone[1].line), "one tab, and mine kept over what a program wrote: that is a version too", alone.map((x) => [x.line, x.code.split("\n")[2]]));
   // ---- closed as what was typed last still waits for its turn: another tab is at the notebook's history, and the save before it waits
   f2 = other("closing"); await A.show("closing.ipynb"); await sleep(1000);
-  const lock = JSON.stringify(`sagebrush-history-read:place:machine:${H.transport.keys.id}:${await A.ev(`${A.row("closing.ipynb")}.dataset.path`)}`), waits = (what) => `navigator.locks.query().then((l) => l.${what}.some((x) => x.name === ${lock}))`;
+  // (under the name its history is kept by, which says whose it is too)
+  const place = `place:machine:${H.transport.keys.id}:${await A.ev(`${A.row("closing.ipynb")}.dataset.path`)}`;
+  const keptBy = await A.ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-history"); r.onsuccess = () => { const q = r.result.transaction("history").objectStore("history").getAllKeys();
+    q.onsuccess = () => { r.result.close(); ok(q.result.map(([nb]) => nb).find((nb) => /^of:/.test(nb) && nb.endsWith(${JSON.stringify(place)})) ?? null); }; }; })`);
+  const lock = JSON.stringify(`sagebrush-history-read:${keptBy}`), waits = (what) => `navigator.locks.query().then((l) => l.${what}.some((x) => x.name === ${lock}))`;
   await D.ev(`(void navigator.locks.request(${lock}, () => new Promise((go) => { window.__leave = go; })), true)`); await D.until(waits("held"), 5000);
   await type(A, "# local\n"); const queued = await wait(() => D.ev(waits("pending")), 5000);
   await type(A, "# more\n"); await sleep(300); await A.press(`document.querySelector("#artifacts .tab-wrap.on [data-close]")`); await inFile("# more", f2); await sleep(1000); await D.ev(`(__leave(), true)`);

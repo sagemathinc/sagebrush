@@ -96,7 +96,15 @@ export function requestOf(v: unknown): Request | null {
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const called = (p: Party) => (p.handle ? `@${p.handle}` : `"${p.title || "New chat"}"`);
-const tick = (label: string, checked: boolean, about = "") => { const box = el("input", { type: "checkbox", checked }); return { box, row: el("label", { className: "clq-tick" }, box, el("span", {}, label, ...(about ? [el("small", { textContent: about })] : []))) }; };
+/** Hebrew, Arabic and the other scripts written from right to left (the blocks Unicode's bidi rules keep for them) */
+const RTL = "\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF\\u{10800}-\\u{10FFF}\\u{1E800}-\\u{1EFFF}", RTL_WORD = `(?=[${RTL}])\\p{L}(?:(?=[${RTL}])\\p{L}|\\p{M})*`;
+const RTL_RUN = new RegExp(`(${RTL_WORD}(?: ${RTL_WORD})*|(?!\\p{M})[${RTL}]\\p{M}*)`, "u");
+/** A folder's name drawn in the order it's written: a browser moves digits and signs beside such a word to its other side,
+ *  so that an alef and a 1 look the same whichever is first. Each run of those words stands on its own, so nothing beside
+ *  it moves; the words are drawn as ever, and what's copied is the name, with nothing added */
+const place = (name: string) => el("bdi", { dir: "ltr" }, ...name.split(RTL_RUN).map((x, i) => (i % 2 ? el("bdi", {}, x) : x)));
+type Said = string | (Node | string)[];
+const tick = (label: string, checked: boolean, about: Said = "") => { const box = el("input", { type: "checkbox", checked }); return { box, row: el("label", { className: "clq-tick" }, box, el("span", {}, label, ...(about ? [el("small", {}, ...[about].flat())] : []))) }; };
 
 let A: Cloner | null = null;
 const hosts = new Map<string, Its>();
@@ -193,18 +201,18 @@ function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
   // (none: said in words, or it would look like nothing to say)
   const does = (x: May) => (!x.mode ? "does everything without asking" : `may do: ${A?.mode(id, x.agent, x.mode) || x.mode}`);
   const its = s.open ? (tools.length ? `may use ${tools.join(", ")}` : "no tools") : does(s);
-  const facts = [`${AGENT_NAMES[s.agent]}${model ? `, ${model}` : ""}`, its, s.folder, near.length ? `tags ${near.join(", ")}` : q.wider.length ? "" : "no tags"].filter(Boolean);
+  const facts = [`${AGENT_NAMES[s.agent]}${model ? `, ${model}` : ""}`, its, s.folder && place(s.folder), near.length ? `tags ${near.join(", ")}` : q.wider.length ? "" : "no tags"].filter(Boolean);
   const names = (t: string) => (q.reaches[t] ?? []).map((x) => `@${x}`);
   // (what goes beyond the agent that asks: said in full, and not ticked)
   const wide = q.wider.map((t) => { const to = names(t); return { t, ...tick(`Also the tag ${t}`, false, `${called(q.requester)} hasn't it. The clone could write to ${to.length ? to.slice(0, 12).join(", ") + (to.length > 12 ? ` and ${to.length - 12} more (all in Details),` : "") + " and " : ""}any agent given it later, and read and write the memory of ${t}.`) }; });
-  const free = q.freer ? tick(`It may do more than ${called(q.requester)}`, false, `The clone: ${its}, in ${s.folder}. ${called(q.requester)}: ${does(q.requester)}, in ${q.requester.folder}. Without this it can't be approved.`) : null;
+  const free = q.freer ? tick(`It may do more than ${called(q.requester)}`, false, [`The clone: ${its}, in `, place(s.folder), `. ${called(q.requester)}: ${does(q.requester)}, in `, place(q.requester.folder), ". Without this it can't be approved."]) : null;
   const sum = q.summary ? tick(own ? "Start it with the end of this chat" : `Also give it the end of the chat ${called(s)}`, own, own ? "" : `${called(q.requester)} asked for this. It could ask the clone about it.`) : null;
   const tags = near.map((t) => ({ t, ...tick(`Tag ${t}`, true, names(t).length ? `writes to ${names(t).join(", ")}` : "") }));
   const sens = q.sensors?.length ? tick(`Copy its ${q.sensors.length === 1 ? "sensor" : `${q.sensors.length} sensors`}`, true, "Each asks for your approval again.") : null;
-  const rows: [string, string][] = [
-    ["Asked by", `${called(q.requester)}${q.requester.handle ? `, "${q.requester.title}"` : ""}, tags ${q.requester.tags.join(", ") || "none"}; ${does(q.requester)}, in ${q.requester.folder}`],
+  const rows: [string, Said][] = [
+    ["Asked by", [`${called(q.requester)}${q.requester.handle ? `, "${q.requester.title}"` : ""}, tags ${q.requester.tags.join(", ") || "none"}; ${does(q.requester)}, in `, place(q.requester.folder)]],
     ["Clones", `${called(s)}${s.handle ? `, "${s.title}"` : ""}, tags ${s.tags.join(", ") || "none"}`],
-    ["Agent", AGENT_NAMES[s.agent]], ["Model", model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : "its default"], ["Thinking", s.effort || "its default"], ...(s.open ? [] : [["May do", s.mode ? `${A?.mode(id, s.agent, s.mode) || "a mode this page doesn't know"} (${s.mode})` : "everything, without asking"] as [string, string]]), ...(s.held ? [["Held back", "moved to another program, it asks there first"] as [string, string]] : []), ["Folder", s.folder],
+    ["Agent", AGENT_NAMES[s.agent]], ["Model", model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : "its default"], ["Thinking", s.effort || "its default"], ...(s.open ? [] : [["May do", s.mode ? `${A?.mode(id, s.agent, s.mode) || "a mode this page doesn't know"} (${s.mode})` : "everything, without asking"] as [string, string]]), ...(s.held ? [["Held back", "moved to another program, it asks there first"] as [string, string]] : []), ["Folder", s.folder && [place(s.folder)]],
     ...(s.open ? Object.entries(s.open).map(([k, v]) => [`Open model: ${text(k, 40)}`, text(typeof v === "string" ? v : JSON.stringify(v), FACT_MAX)] as [string, string]) : []),
     ...q.wider.filter((t) => names(t).length > 12).map((t) => [`Has the tag ${t}`, names(t).join(", ")] as [string, string]),
     ["Its handle", q.handle ? `@${q.handle}` : "none"],
@@ -248,11 +256,11 @@ function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
     if (h.waiting.some((x) => x.id === q.id)) { refusal(q.id, failed); } else toast(failed, 8000);
   };
   yes.onclick = (e) => void decide(e, "clone.approve"); no.onclick = (e) => void decide(e, "clone.decline");
-  const dl = el("dl", {}, ...rows.filter(([, v]) => v).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
+  const dl = el("dl", {}, ...rows.filter(([, v]) => v).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", {}, ...[v].flat())]));
   const c = el("section", { className: "clq" },
     el("p", { className: "clq-ask", textContent: `${called(q.requester)} asks to clone ${own ? "itself" : called(s)}${q.handle ? ` as @${q.handle}` : ""}` }),
     el("p", { className: "clq-why", textContent: `“${q.reason}”` }),
-    el("p", { className: "clq-facts", textContent: facts.join(" · ") }),
+    el("p", { className: "clq-facts" }, ...facts.flatMap((x, i) => (i ? [" · ", x] : [x]))),
     ...(free ? [free.row] : []), ...wide.map((x) => x.row), ...(sum && !own ? [sum.row] : []),
     // (open where there's something this page has no words for)
     el("details", { open: q.more.length > 0 }, el("summary", { textContent: "Details" }), ...tags.map((x) => x.row), ...(sum && own ? [sum.row] : []), ...(sens ? [sens.row] : []), dl),
