@@ -47,13 +47,14 @@ const PLANTS = [
   ["a cleared list's record keeps the sum of all its marks", "marks.filter((m) => m.trashed || m.path !== m.mark.at)", "marks", 1],
   ["a path whose entry this sync moved counts as a loss", "this.moved(m.at, tokenOf(m), null, true);", "void 0;", 1],
   ["…or its name here for the volume's own", "tokenOf(m), null, true)", "tokenOf(m), null)", 1],
-  ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 240001215],
+  ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 360002902],
   ["what a file's contents fetched since are isn't known for the volume's", "states.includes(t) && !states.includes(sha) ? [...states, sha] : states", "states", 1],
   ["the marks aren't compared with the record's sum", 'sumOf(tokens.values()) === (base?.cloud ?? "")', "true", 1],
   ["a sync that begins again knows nothing of what it listed", "this.moved(p, now, sha);", "", 1],
+  ["…or of what it listed many at a time", "this.moved(p, null, tokenOf(mark));", "", 1],
   ["what is missing where the list and the record don't belong together is taken for deleted", "if (agree || !headSnap)", "if (true)", 1],
   ["…or is left missing", "!redo.has(p) && !missed.has(p) && ", "!redo.has(p) && ", 1],
-  ["what was fetched here is the account's only at the path it was listed at", "took.has(identOf(e))", "changes.some((c) => c.was.id === identOf(e) && at(c.was.path) === e.path)", 1],
+  ["what was fetched here is the account's only at the path it was listed at", "took.get(identOf(e))", "(changes.some((c) => c.was.id === identOf(e) && at(c.was.path) === e.path) ? took.get(identOf(e)) : undefined)", 1],
   ["a copy with marks and no record can't be let go of", "if (p in (base?.owed", "if (p in (base.owed", 1],
   ["the marks aren't changed once a commit is made", "marks.length || by.size ? await this.stamp(sent) : []", "[]", 1],
   ["…or once one is found to have landed", "await this.stamp(landed.sent, were, marked.agree ? undefined : landed.since)", "[]", 1],
@@ -65,25 +66,50 @@ const PLANTS = [
   ["…or for one whose contents came in just then", "m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)", "false", 1],
   ["…and were written since", "(away || of) && agreed", "away && agreed", 1],
   ["…or takes marks later than it for outdated", "marked.agree ? undefined : landed.since", "undefined", 1],
-  ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 498265265],
+  ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 639],
   ["a move and what becomes of its source are sent apart", "c.from === undefined || c.of !== undefined ? undefined :", "true ? undefined :", 1],
   ["…or the move alone, its old path gone since the sync looked", "|| await this.files.sha(from) !== null)", "|| true)", 1],
   ["a move takes what is at the old path by now", "...there ? {} : { of: v }", "...{}", 1],
   ["a file that isn't here is to be put together with the volume's, line by line", "if (isToken(now))", "if (false)", 1],
   ["one held back for its name is taken off its old path", "pushed[c.path] === agreed[c.from] ?", "false ?", 1],
-  ["what is at the old name of a move that waits is sent", "staying.add(p);", "", 1],
   ["contents are let go of before the record says so", "this.saveBase({ ...base, files: next }, () => {});\n    await this.record.kept();\n    const gone", "const gone", 1],
   ["…or is kept", "await this.record.kept();\n    const gone", "const gone", 1],
+  // (where not all is listed)
+  ["a new file isn't looked up in the volume", "const f = sha === null ? null : await meets(p);", "const f = null;", 1],
+  ["…nor where a folder has just room again", " || of(wasOver, f) ?", " ?", 60000000],
+  ["…or is taken to meet what was deleted here", "if (f in agreed)\n          continue;", "", 1],
+  ["what a pull cut off wrote where not all is listed is taken for gone from the volume", " || of(wasOver, p) && await this.node(headSnap, p) ?", " ?", 1],
+  ["a full folder is given one more for a copy", "if (f !== p && !tops.has(f) && await packed(as(f)))", "if (false)", 1],
+  ["…or where there is no room for more at all", " || !!await this.files.full?.(EVERY)", "", 1],
+  ["the files of a folder that makes way are parted", "first ?? copyName", "copyName", 1],
+  ["a folder is said to have no room where nothing has", 'over.has(EVERY) ? "all" : "full"', '"full"', 1],
+  ["one there is no room for is said by itself where files are only listed", "this.o.listOnly || (this.files.fits?.(p) ?? true)", "this.files.fits?.(p) ?? true", 1],
+  ["…or as well as its folder", "delete agreed[p];\n        delete unread[p];\n        twins.delete(p);\n        ours.delete(p);\n      };", "delete agreed[p];\n        twins.delete(p);\n        ours.delete(p);\n      };", 1],
+  ["a copy's name that is taken is tried for ever", "if (await this.files.sha(p) !== sha)\n          break;", "break;", 1],
+  ["what is at the old name of a move that waits is sent", "staying.add(p);", "", 1],
+  ["a file not listed for want of room isn't said", 'isOver(how === "all" ? EVERY : dirOf(p));', "", 1],
+  ["two that stand for one file are not told apart", "if (was)\n              await this.outdated(", "if (false)\n              await this.outdated(", 1],
+  ["a file made here as another was to be listed isn't seen", "if (now === null)\n                await again();\n              continue;", "continue;", 1],
   ["a file put back from Trash, its removal not answered, goes on standing for its old path", "!since?.has(was.mark.v)", "!since", 1],
   ["one put back, its removal not found among the last commits, is taken off the list", "c.files[p] === null)", "false)", 1],
   ["files are let go of though the record couldn't be kept a moment ago", "this.rested = false;\n    this.from", "this.from", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;
+const own = await load(source);
 for (const [what, find, put, seed] of PLANTS) {
   if (process.env.ONLY && !what.includes(process.env.ONLY)) continue;
   if (source.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); missed++; continue; }
-  const M = await load(source.replace(find, () => put)), bad = (await cases(M)) ?? (await run({ ...M, apart: true }, Number(process.env.SEED ?? seed), span, {}));
+  const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed);
+  let bad = await cases(M);
+  // (a round that goes wrong without the fault too says nothing about it)
+  for (let at = from; !bad && at < from + span; at++) {
+    const r = await run({ ...M, apart: true }, at, from + span - at, {});
+    if (!r) break;
+    at = r.seed;
+    if (await run({ ...own, apart: true }, at, 1, {})) console.log(`   (seed ${at} goes wrong without it too: ${what})`);
+    else bad = r;
+  }
   console.log(bad ? `ok ${what}: found at seed ${bad.seed}: ${bad.what.split("\n")[0].slice(0, 160)}` : `FAIL not found: ${what}`);
   if (!bad) missed++;
 }

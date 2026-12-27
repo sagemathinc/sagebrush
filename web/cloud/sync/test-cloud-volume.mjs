@@ -227,13 +227,15 @@ function memWorkspace() {
       if (still && !(await still())) refuse("conflict", "asked not to");
       for (const p of [path, ...under(path)]) { trash.push([p, entries.get(p).bytes]); entries.delete(p); }
     },
-    async rename(from, to, { expect } = {}) {
+    async rename(from, to, { expect, still } = {}) {
       edit("rename", from);
       same(from, expect, expect?.rev);
+      if (still && !(await still())) return undefined;
       if (entries.has(to)) refuse("exists", to + " is there already");
       lookalike(to);
       parents(to);
       ws.move(from, to);
+      return entries.get(to);
     },
     async contents(e) { if (e.remote) throw new Error("not downloaded"); return e.bytes; },
     watch() { return () => {}; },
