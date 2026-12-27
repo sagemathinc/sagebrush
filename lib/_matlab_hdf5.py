@@ -514,6 +514,7 @@ class Object:
         self.msgs = []
         self.blocks = []            # (continuation blocks: address, size)
         self._links = self._attrs = self._chunks = None
+        self.gone = False           # (no hard link leads to it any more: it lives as long as an identifier does)
 
     # -- the header itself
 
@@ -665,6 +666,9 @@ class Object:
         return "datatype" if M_TYPE in ts else "group"
 
     def refcount(self):
+        """the hard links to it, and for a named datatype also the datasets and attributes that have it"""
+        if self.gone:
+            return 0
         if self.ver == 1:
             return _uint(self.prefix, 4, 4)
         d = self.find(M_REFCOUNT)
@@ -672,8 +676,15 @@ class Object:
 
     def count_link(self, delta):
         """one hard link more or fewer"""
+        if self.gone:
+            # (the header still has the 1 of the last link)
+            self.gone = delta < 1
+            return
         n = self.refcount() + delta
         if n < 1:
+            self.gone = True
+            if not self.f.using.get(self.addr):
+                self.f.free(self)
             return
         if self.ver == 1:
             self.prefix = self.prefix[:4] + struct.pack("<I", n) + self.prefix[8:]
@@ -737,12 +748,31 @@ class Object:
         """add the attribute, or replace the one of its name"""
         old = [x for x in self.attrs() if x.name != a.name]
         same = self.attr(a.name)
+        if same is not None and same.type.addr is a.type.addr is None and same.type.key() == a.type.key() and \
+                same.space.dims == a.space.dims and same.cset == a.cset:
+            # (what has it open reads the new value)
+            self.change_attr(same, a.raw)
+            return
         tracked = [x.order for x in self.attrs() if x.order is not None]
         a.order = same.order if same is not None else (max(tracked) + 1 if tracked else 0)
         self._write_attrs(old + [a])
+        self.f.count_type(a.type, 1)
+        if same is not None:
+            self.f.count_type(same.type, -1)
+
+    def change_attr(self, a, raw):
+        """another value for one of the attributes"""
+        old, a.raw = a.raw, raw
+        try:
+            self._write_attrs(self.attrs())
+        except BaseException:
+            a.raw = old
+            raise
 
     def delete_attr(self, name):
-        self._write_attrs([x for x in self.attrs() if x.name != name])
+        a = self.attr(name)
+        self._write_attrs([x for x in self.attrs() if x is not a])
+        self.f.count_type(a.type, -1)
 
     def _write_attrs(self, attrs):
         f = self.f
@@ -1364,6 +1394,50 @@ class Heap:
 # ------------------------------------------------------------------ files
 
 
+class _Reading:
+    """a file open for reading by its descriptor, which tells it from every other one (open(path, "rb") has none here)"""
+
+    def __init__(self, path):
+        self.fd = os.open(path, os.O_RDONLY)
+        self.pos = 0
+        self.near, self.nearby = 0, b""     # (what was read last around a small read, and where it begins)
+
+    def fileno(self):
+        return self.fd
+
+    def seek(self, pos, whence=0):
+        self.pos = pos if whence == 0 else os.fstat(self.fd).st_size + pos
+
+    def tell(self):
+        return self.pos
+
+    def _get(self, n):
+        os.lseek(self.fd, self.pos, 0)
+        out = []
+        while n > 0:
+            b = os.read(self.fd, min(n, 1 << 26))
+            if not b:
+                break
+            out.append(b)
+            n -= len(b)
+        return out[0] if len(out) == 1 else b"".join(out)
+
+    def read(self, n):
+        k = self.pos - self.near
+        if n > 4096:
+            b = self._get(n)
+        else:
+            if not 0 <= k <= len(self.nearby) - n:
+                self.near, self.nearby = self.pos, self._get(65536)
+                k = 0
+            b = self.nearby[k:k + n]
+        self.pos += len(b)
+        return b
+
+    def close(self):
+        os.close(self.fd)
+
+
 class File:
     """an HDF5 file, open for reading or (write) changes, which go to the file at once"""
 
@@ -1372,10 +1446,12 @@ class File:
         self.write_ok = write or create
         self.objects = {}
         self.heaps = {}
+        self.users = 0          # (the identifiers and running functions that have it open)
+        self.using = {}         # (the same for its objects, by address)
         self.fh = None
         self.length = 0
         try:
-            self.fh = open(path, "w+b" if create else "r+b" if write else "rb")
+            self.fh = open(path, "w+b" if create else "r+b") if self.write_ok else _Reading(path)
         except OSError as e:
             raise H5Error("%s: %s" % (path, e.strerror or "it can't be opened"))
         try:
@@ -1386,16 +1462,6 @@ class File:
         except BaseException:
             self.close()
             raise
-
-    def upgrade(self):
-        """a file open for reading, open for changes from now on"""
-        if not self.write_ok:
-            try:
-                fh = open(self.path, "r+b")
-            except OSError as e:
-                raise H5Error("%s: %s" % (self.path, e.strerror or "it can't be opened"))
-            self.fh.close()
-            self.fh, self.write_ok = fh, True
 
     def close(self):
         if self.fh is not None:
@@ -1564,6 +1630,31 @@ class File:
         o.save()
         self.objects[o.addr] = o
         return o
+
+    def count_type(self, t, delta):
+        """a dataset or attribute more or fewer that has the datatype, when that is a named one"""
+        if t.addr is not None:
+            self.object(t.addr).count_link(delta)
+
+    def free(self, o):
+        """an object that nothing leads to goes, and with it its links to others.  Its header is marked, so that a
+        reference left somewhere finds nothing"""
+        kind = o.kind
+        if kind == "datatype":
+            return
+        try:
+            for k in o.links().values() if kind == "group" else ():
+                if k.kind == "hard":
+                    self.object(k.target).count_link(-1)
+            if kind == "dataset":
+                self.count_type(o.type, -1)
+            for a in o.attrs():
+                self.count_type(a.type, -1)
+        except H5Error:
+            # (a part that can't be read: what it leads to keeps its count)
+            pass
+        self.write(o.addr, b"\0\0\0\0")
+        self.objects.pop(o.addr, None)
 
     def shared_ref(self, addr):
         """the message that stands for a named datatype"""
@@ -1856,57 +1947,76 @@ def is_hdf5(path):
 # ------------------------------------------------------------------ open files
 
 
-_open = {}
+# (one File for a real file, whatever name it is opened by and however often, as in the HDF5 library)
+_open = []
+# (closes the identifiers that no variable holds any more, files_hdf5lib.py's sweep)
+leftover = [None]
 
 
-def _same(f, path):
-    """whether the path still leads to the open file, and not to a new one, or none"""
+def _ident(st):
+    return st.st_dev, st.st_ino
+
+
+def _opened(path):
+    """the open File that the path leads to, or None: a link leads to it too, a new file in the old one's place doesn't"""
     try:
-        a, b = os.fstat(f.fh.fileno()), os.stat(path)
-    except (OSError, ValueError):
-        return False
-    return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+        at = _ident(os.stat(path))
+    except OSError:
+        return None
+    for f in _open:
+        if _ident(os.fstat(f.fh.fileno())) == at:
+            return f
+    return None
 
 
 def acquire(path, write=False, create=False):
-    """the file, shared by everything of this session that has it open; release it when done"""
-    key = os.path.realpath(path)
-    e = _open.get(key)
-    if e is not None and (create or not _same(e[0], path)):
-        # what was open is no more: its identifiers are closed
-        del _open[key]
-        e[0].close()
-        e = None
-    if e is not None:
-        if write:
-            e[0].upgrade()
-        e[1] += 1
-        return e[0]
-    f = File(path, write, create)
-    f.key = key
-    _open[key] = [f, 1]
+    """the file, shared by everything of this session that has it open; release it when done.  As in the library, an open
+    file can't be created anew, nor one open for reading only be opened for writing"""
+    f = _opened(path)
+    if f is not None and (create or write and not f.write_ok) and leftover[0] is not None:
+        leftover[0]()
+        f = _opened(path)
+    if f is not None and create:
+        raise H5Error("the file '%s' is open, so it can't be created anew: close its identifiers first" % path)
+    if f is not None and write and not f.write_ok:
+        raise H5Error("the file '%s' is already open for reading only, so it can't be opened for writing: close its identifiers first" % path)
+    if f is None:
+        f = File(path, write, create)
+        _open.append(f)
+    f.users += 1
     return f
 
 
-def hold(f):
-    """one more user of an open file"""
-    _open[f.key][1] += 1
+def open_mode(path):
+    """"read" or "write" for an open file, None for another"""
+    f = _opened(path)
+    return None if f is None else "write" if f.write_ok else "read"
+
+
+def hold(f, o=None):
+    """one more user of an open file, and of an object of it"""
+    f.users += 1
+    if o is not None:
+        f.using[o.addr] = f.using.get(o.addr, 0) + 1
 
 
 def settle():
     """every change is in the files"""
-    for f, _ in list(_open.values()):
+    for f in list(_open):
         if f.write_ok:
             f.flush()
 
 
-def release(f):
-    e = _open.get(f.key)
-    if e is None or e[0] is not f:
-        return
-    e[1] -= 1
+def release(f, o=None):
+    if o is not None:
+        f.using[o.addr] -= 1
+        if not f.using[o.addr]:
+            del f.using[o.addr]
+            if o.gone:
+                f.free(o)
+    f.users -= 1
     if f.write_ok:
         f.flush()
-    if e[1] <= 0:
-        del _open[f.key]
+    if f.users <= 0:
+        _open[:] = [x for x in _open if x is not f]
         f.close()
