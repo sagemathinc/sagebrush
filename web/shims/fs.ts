@@ -25,7 +25,10 @@ const hooks: {
    * "allowed" once a new policy covering it is adopted, "denied" (asked, and not allowed: no other prompt), or
    * "unavailable" (no waiting here: the refusal goes on as `refused` says) */
   ask: ((path: string, what: string) => "allowed" | "denied" | "unavailable") | null;
-} = { write: () => {}, changed: () => {}, read: () => {}, refused: () => {}, renamed: null, ask: null };
+  /** what the code looked for and didn't find, and each folder it listed: only where this document was given no files
+   * of the page's, which then asks about them (web/worker.ts filesWithheld) */
+  looked: ((path: string) => void) | null;
+} = { write: () => {}, changed: () => {}, read: () => {}, refused: () => {}, renamed: null, ask: null, looked: null };
 export const __hooks = hooks;
 
 // What this document may change (the page's policy, web/notebook/permissions.js; confinement phase 2, write trees):
@@ -275,6 +278,7 @@ function fail(code: string, errno: number, what: string, path: string): never {
   const e: any = new Error(`${code}: ${what} '${path}'`);
   e.code = code;
   e.errno = errno;
+  if (code === "ENOENT") hooks.looked?.(resolve(path));
   throw e;
 }
 
@@ -792,8 +796,12 @@ export const existsSync = (p: string) => {
       throw e;
     }
   }
-  return files.has(r) || dirs.has(r);
+  const is = files.has(r) || dirs.has(r);
+  if (!is) hooks.looked?.(r);
+  return is;
 };
+/** os.listdir's folder (the import search lists folders too, which isn't the code's own look). */
+export function listed(p: string) { hooks.looked?.(resolve(p)); }
 // Only explicit data reads create reactive edges. In particular, the import search's existsSync,
 // readdirSync and readFileSync must never let placing a module in the workspace run a cell.
 export function existsRead(p: string) {
@@ -1058,4 +1066,4 @@ export function rmSync(p: string, opts?: { recursive?: boolean; force?: boolean 
   for (const f of readdirSync(r)) rmSync(r + "/" + f, opts);
   rmdirSync(r);
 }
-export default { onceOpen, onceWrite, writeSync, readSync, openSync, closeSync, fstatSync, ftruncateSync, holdFd, stampFd, seekFd, readFd, chmodSync, utimesMs, existsSync, existsRead, readData, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, statSync, unlinkSync, rmdirSync, rmSync, renameSync };
+export default { onceOpen, onceWrite, writeSync, readSync, openSync, closeSync, fstatSync, ftruncateSync, holdFd, stampFd, seekFd, readFd, chmodSync, utimesMs, existsSync, existsRead, listed, readData, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, statSync, unlinkSync, rmdirSync, rmSync, renameSync };

@@ -98,6 +98,10 @@ import { brokerFetcher, BROKER_WAIT_MS } from "./broker-fetch";
 // library, under /$pyjs, is not a file of the notebook.)
 let reads = new Set<string>(), missing = new Set<string>(), writes = new Set<string>(), sources = new Set<string>();
 const mine = (p: string) => !p.startsWith("/$pyjs");
+// (a document that came from elsewhere, which the page gives none of its files till the person lets it
+// ({filesWithheld: boolean}): what its code looked for in vain is told with the run's `done`, so the page can ask)
+let withheld = false, looked = new Set<string>(), ownDir = "/";
+const look = (p: string) => { if (mine(p) && !scratch(p) && looked.size < 1000) looked.add(p); };
 // Module source is a stale-only dependency. Never treat a search as a data read:
 // putting a Python file in the workspace must not cause code to run.
 const moduleDeps = new WeakMap<object, CachedModule>();
@@ -219,6 +223,8 @@ R.loader.load = (name: string) => {
     // Only without a regular module can a directory alone supply a
     // namespace package, including a missing parent of a dotted import.
     if (m === null || m.$ns) for (const dir of namespaceDirs) imports.add(dir);
+    // (a module not found beside a notebook whose files are withheld: looked for there)
+    if (m === null && withheld) for (const end of [".py", ""]) look(`${ownDir === "/" ? "" : ownDir}/${name.split(".")[0]}${end}`);
     if (m && imports.size) {
       const root = name.split(".")[0];
       moduleDeps.set(m, { root, paths: [...imports], uses: [...roots] });
@@ -352,6 +358,7 @@ const session = notebookSession((m) => postMessage(m), {
       imports = new Set();
       roots = new Set();
       reads = new Set();
+      looked = new Set();
       missing = new Set();
       writes = new Set();
       sources = new Set();
@@ -368,6 +375,7 @@ const session = notebookSession((m) => postMessage(m), {
         ...(roots.size ? { roots: [...roots] } : {}),
         ...(cacheChanged ? { moduleCache: cachedModules() } : {}),
         ...(missing.size ? { found: [...reads].filter((p) => !missing.has(p)) } : {}),
+        ...(looked.size ? { looked: [...looked] } : {}),
         ...(sources.size ? { sources: [...sources] } : {}),
         ...(refused.size ? { refused: [...refused.keys()] } : {}),
         ...(usedNames.size ? { mods: [...usedNames] } : {}),
@@ -375,7 +383,7 @@ const session = notebookSession((m) => postMessage(m), {
         ...(evictedNames.size ? { evicted: [...evictedNames] } : {}),
       };
       cacheChanged = false;
-      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || usedNames.size || evictedNames.size ? { files } : {}) };
+      return { ...(replayEnv.end() as any), ...(reads.size || looked.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || usedNames.size || evictedNames.size ? { files } : {}) };
     },
   },
 });
@@ -444,6 +452,7 @@ __hooks.source = (origin) => sources.add(origin);
 __hooks.read = (path, origin, missed) => {
   if (mine(path)) {
     if (missed && !reads.has(path)) missing.add(path);
+    if (missed && withheld) look(path);
     if (!missed) missing.delete(path);
     reads.add(path);
   }
@@ -578,6 +587,11 @@ self.onmessage = async (ev: MessageEvent) => {
   // read-only with it): a policy of off or on, at the next epoch, taken as {fsWrite} is)
   // (the page can answer a change a run waits on (the notebook page's prompt): asked only once it says so; any other
   // holder (an agent's run, the LaTeX editor's) never answers one, and its refusals go on as before, at once)
+  if (typeof m.filesWithheld === "boolean") {
+    withheld = m.filesWithheld;
+    __hooks.looked = withheld ? look : null;
+    return;
+  }
   if (m.fsAskable === true) {
     askable = true;
     return;
@@ -613,6 +627,7 @@ self.onmessage = async (ev: MessageEvent) => {
     const d = startDirOf(m.startDir);
     if (d === null) return;
     startIn(d);
+    ownDir = d;
     const sys = R.importModule("sys");
     if (sys.path[0] !== d) sys.path.unshift(d);
     return;

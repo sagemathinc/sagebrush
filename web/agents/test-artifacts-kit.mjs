@@ -357,7 +357,8 @@ export async function poke(i, text) {
 }
 export const live = (name) => [...liveWorkers.values()].filter((u) => u.includes(name)).length;
 export const tabJs = (path) => `document.querySelector('#artifacts .tab[data-tab="${path}"]')`;
-export const workerCount = () => workers.filter((u) => u.includes("sagebrush-worker.js")).length;
+/** The interpreters started: each in a runner's frame of its own (its page asked for once), or in a worker of the page. */
+export const workerCount = () => workers.filter((u) => u.includes("sagebrush-worker.js")).length + requested.filter((u) => /\/runner\/(index\.html)?([?#]|$)/.test(u)).length;
 export const loaded = (name) => requested.some((u) => new URL(u).pathname.endsWith("/" + name));
 
 /** Open the page with a pairing link, connect, and allow everything (the person's grant dialog); `run: false`: with

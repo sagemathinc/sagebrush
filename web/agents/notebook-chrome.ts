@@ -139,6 +139,8 @@ export function notebookChrome(o: {
   whole(): Promise<Whole>;
   address?: string | null; saveCopy?: (name: string, bytes: Uint8Array) => Promise<string>;
   history?: string | null; past?: () => Promise<Past>; share?: () => Promise<void>; pyFiles?: boolean; workspace?: () => Promise<unknown>;
+  /** File's Permissions…: what of this browser's files its code may read and change */
+  permissions?: () => void;
   toast?: (text: string, ms?: number) => void;
 }): NotebookChrome {
   const say = o.toast ?? (() => {});
@@ -276,7 +278,10 @@ export function notebookChrome(o: {
     attr: "data-f", hideDisabled: true,
     keys: { ...(o.saveCopy ? { saveCopy: "duplicate" } : {}), ...(o.share ? { share: "share" } : {}), print: "print" },
     downloads: [{ key: "ipynb", label: ".ipynb" }, { key: "py", label: ".py" }],
-    extra: o.address ? [{ after: "saveCopy", key: "copyaddr", label: "Copy address", title: o.address }] : [],
+    extra: [
+      ...(o.address ? [{ after: "saveCopy" as const, key: "copyaddr", label: "Copy address", title: o.address }] : []),
+      ...(o.permissions ? [{ after: "share" as const, key: "permissions", label: "Permissions…", title: "Which of your files this notebook's code may read and change" }] : []),
+    ],
     chosen: () => toggleFile(false),
   });
   // (what doesn't apply isn't there at all, not even hidden: its items, an empty group and its box, a rule left over)
@@ -298,6 +303,7 @@ export function notebookChrome(o: {
     toggleFile(false);
     const comp = o.comp(), mod = o.mod();
     if (k === "print") return void Promise.resolve(comp?.imagesReady?.()).catch(() => {}).then(() => alive && window.print());
+    if (k === "permissions") return o.permissions!();
     if (k === "share") return void o.share!().catch((err) => say(`Not shared: ${why(err)}`, 6000));
     if (k === "ipynb") void file().then((f) => { download(fileName(".ipynb"), f.text, "application/x-ipynb+json"); if (f.but) say(`Downloaded${f.but}`, 8000); }).catch((err) => say(`Not downloaded: ${why(err)}`, 5000));
     else if (k === "py" && !(mod && comp?.cells().length)) say("Not downloaded: the notebook isn't loaded", 5000);
@@ -396,10 +402,11 @@ export function notebookChrome(o: {
   document.body.append(cparts.el);
   let consoleP: ReturnType<typeof consolePanel> | null = null;
   async function openConsole() {
-    const m = o.mod() ?? (await notebookModule());
+    const m = o.mod() ?? (await notebookModule()), consoleWs = (await o.workspace?.()) ?? null;
     consoleP ??= consolePanel({
       parts: cparts, base: SITE.href,
-      kernel: () => new m.WorkerKernel({ createWorker: () => new Worker(new URL("sagebrush-worker.js", SITE), { type: "module", name: "sagebrush-console" }) }),
+      // (in the sealed frame as a notebook's; what's typed there is the person's own, so it has this browser's files)
+      kernel: () => m.pageKernel({ site: SITE.href, name: "sagebrush-console", files: consoleWs ? { ws: consoleWs, ref: null } : null, title: () => "Console", shown: () => alive, say: (t: string) => say(t, 5000) }).kernel,
       createNotebook: (root, opts) => m.createNotebook(root, { ...opts, assetBase: SITE.href, remotePictures: "click" }),
       mode: () => o.comp()?.mode ?? "python",
       announce: (t) => say(t, 2000),
