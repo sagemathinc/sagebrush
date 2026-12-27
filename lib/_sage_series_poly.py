@@ -410,10 +410,11 @@ def _det(M, S):
         sage: _det([[x + O(x^2), O(x^5)], [S(0), x^3]], S), _det([[O(x), x], [S(0), S(0)]], S)
         (x^4 + O(x^5), 0)
     """
-    n = len(M)
-    if n <= _MINORS and (_series._series_base(S._base) or _series._is_padic(S._base)):
+    if _series._series_base(S._base) or _series._is_padic(S._base):
         # (the coefficients have a precision too, which the sums below would lower)
-        return S(_minors(M))
+        d = _minors(M)
+        if d is not None:
+            return S(d)
     d = S(_berkowitz(M))
     if _series._series_base(S._base) or d._prec is None:
         return d
@@ -429,24 +430,48 @@ def _det(M, S):
     return _series.Series(S, d._v + sum(low), d._c, P)
 
 
-_MINORS = 12  # (at most 2^12 sets of columns)
+_MINORS = 1 << 12  # (sets of columns)
 _ZERO = object()
 
 
 def _minors(M):
-    """The determinant of M by its minors in the first rows."""
+    """The determinant of M by its minors in the first rows, None where these are too many.
+
+    The rows are taken by their first and last columns that are not 0: then few sets of columns have a
+    minor in the matrix of a resultant (20 at most for two polynomials of degree 6, of 924).
+
+    EXAMPLES::
+
+        sage: from _sage_series_poly import _minors
+        sage: _minors([[0, 2, 0], [0, 0, 3], [5, 0, 0]])
+        30
+    """
+    n = len(M)
+    ends = [[j for j, c in enumerate(row) if not _nil(c)] for row in M]
+    if not all(ends):
+        return 0
+    order = sorted(range(n), key=lambda i: (ends[i][0], ends[i][-1]))
+    odd = sum(order[i] > order[j] for i in range(n) for j in range(i + 1, n)) % 2
+    last = [0] * n  # (the columns that have no entry from row i on must be used before it)
+    for i, r in enumerate(order):
+        for j in ends[r]:
+            last[j] = i + 1
     d = {0: 1}
-    for row in M:
-        e = {}
+    for i, r in enumerate(order):
+        due, e = sum(1 << j for j in range(n) if last[j] <= i + 1), {}
         for used, m in d.items():
-            for j, c in enumerate(row):
-                if used >> j & 1 or _nil(c):
+            for j in ends[r]:
+                k = used | 1 << j
+                if used >> j & 1 or due & ~k:
                     continue
-                k, t = used | 1 << j, c * m
+                t = M[r][j] * m
                 t = -t if bin(used >> j).count("1") % 2 else t
                 e[k] = e[k] + t if k in e else t
+                if len(e) > _MINORS:
+                    return None
         d = e
-    return d.get((1 << len(M)) - 1, 0)
+    m = d.get((1 << n) - 1, 0)
+    return -m if odd else m
 
 
 def _det_precision(M):
@@ -616,6 +641,12 @@ class _SeriesPolynomial(_TowerPolynomial):
     def _known(self):
         """The polynomial without the coefficients O(x^n) above its degree."""
         return self if self._n == len(self._c) else type(self)(self._ring, self._c[:self._n])
+
+    def _leading_known(self):
+        """Refuse a polynomial with a coefficient O(x^n) above its degree, which that may not be: the
+        determinants of a resultant depend on the degree."""
+        if self._n < len(self._c):
+            raise TypeError("the leading coefficient %s is not known" % (self._c[-1],))
 
     def _pair(self, other, op="+"):
         return pair(self, other, op)
@@ -887,10 +918,15 @@ class _SeriesPolynomial(_TowerPolynomial):
         if not a or not b:
             return a or b
         refused = NotImplementedError("this gcd over %r is not implemented" % S)
-        for v in (b, a):
-            if v == 1 or S._base.is_field() and v.is_unit():
+        for v in (a, b):
+            if v == 1:
                 return v
-        if not S._base.is_field():
+        # (the symbolic ring, too, is a field)
+        field = getattr(S._base, "is_field", lambda: S._base is _poly._sa().SR)()
+        for v in (b, a):
+            if field and v.is_unit():
+                return v
+        if not field:
             raise refused
         a, b = a._known(), b._known()
         if not a.degree() or not b.degree() or any(min(c._v for c in v._c if c) for v in (a, b)):
@@ -924,7 +960,7 @@ class _SeriesPolynomial(_TowerPolynomial):
             if not a and not b:
                 return a._ring._base(0)
             raise ValueError("The Sylvester matrix is not defined for zero polynomials")
-        a, b = a._known(), b._known()
+        a._leading_known(), b._leading_known()
         exact = _exact(a), _exact(b)
         if None not in exact:
             return a._ring._base(exact[0].resultant(exact[1]))
@@ -950,6 +986,7 @@ class _SeriesPolynomial(_TowerPolynomial):
         S, n = self._ring._base, self._n - 1
         if n < 0:
             return self._ring(0)
+        self._leading_known()
         d = self.derivative()
         if S._laurent and not d:
             # (no coefficient known to be nonzero)
