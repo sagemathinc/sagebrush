@@ -348,6 +348,9 @@ try {
     await c.send("Page.close").catch(() => {});
   }
 
+  // (✎ Edit or View, there once the file is read; the head's Copy address and Reload, there before, are drawn as it is)
+  const MODE = `[...document.querySelectorAll('#artifacts .mode-toggle:not(.place-copy, .place-reload)')].find((x) => !x.hidden && x.offsetParent !== null)`;
+
   // ---- a page left open across another account's time here (it heard nothing of it): what is typed there isn't saved, and it says so
   {
     const c = await tab(0); // (a tab of its own)
@@ -357,14 +360,14 @@ try {
     await c.until(`!!${ROW}`, 10000);
     await c.ev(`(${ROW}.click(), true)`);
     await c.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("left-open.txt"))`, 20000);
-    await c.until(`[...document.querySelectorAll('#artifacts .mode-toggle')].some((t) => !t.hidden && t.offsetParent !== null)`, 20000);
-    // (until the text can be typed in: a press while the file is still opening is not kept)
-    await c.until(`(() => { if (${TA}) return true; const t = [...document.querySelectorAll('#artifacts .mode-toggle')].find((x) => !x.hidden && x.offsetParent !== null); if (t && t.textContent !== "View") t.click(); return !!${TA}; })()`);
+    await c.until(`!!${MODE}`, 20000);
+    await c.ev(`(() => { const t = ${MODE}; if (t.textContent !== "View") t.click(); return true; })()`);
+    await c.until(`!!${TA}`);
     const COUNT = "sagebrush-signed-in-count", count = await c.ev(`localStorage.getItem(${J(COUNT)})`);
     await c.ev(`(localStorage.setItem(${J(COUNT)}, Date.now() + 1000 + " somebody-else 1"), ${TA}.value += ", and more", ${TA}.dispatchEvent(new Event("input")), true)`);
     await quiet(c.until(`/another account was signed in here/.test(document.querySelector("#artifacts").innerText + (document.querySelector("#toast")?.innerText ?? ""))`, 10000));
     const now = await c.ev(`({ typed: ${TA}?.value ?? null, says: [...document.querySelectorAll('#artifacts .saved, #artifacts .pane-bar, #toast')].filter((x) => !x.hidden).map((x) => x.textContent) })`);
-    now.file = await get(c, "/left-open.txt");
+    now.file = await get(a, "/left-open.txt"); // (the other tab's: this page may have let go of its files by now)
     ok(now.typed === "as it was, and more" && now.file === "as it was" && now.says.some((x) => /another account was signed in here/.test(x)), "a: a file typed in on a page left open across another account's time here: not saved, the page says so, and the text is still there to copy", now);
     await c.ev(`(localStorage.setItem(${J(COUNT)}, ${J(count)}), ${TA}.dispatchEvent(new Event("input")), true)`);
     await quiet(c.until(`[...document.querySelectorAll('#artifacts .saved')].some((x) => x.offsetParent !== null && x.textContent === "Saved")`, 15000));
@@ -382,8 +385,8 @@ try {
     await a.ev(`(${ROW("stale.txt")}.click(), true)`);
     // (its own head: the file opened earlier has a button and a "Saved" too)
     await a.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("stale.txt"))`, 20000);
-    await a.until(`[...document.querySelectorAll('#artifacts .mode-toggle')].some((t) => !t.hidden && t.offsetParent !== null) && [...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`, 20000);
-    await a.ev(`(() => { const t = [...document.querySelectorAll('#artifacts .mode-toggle')].find((x) => !x.hidden && x.offsetParent !== null); if (t.textContent !== "View") t.click(); return true; })()`);
+    await a.until(`!!${MODE} && [...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`, 20000);
+    await a.ev(`(() => { const t = ${MODE}; if (t.textContent !== "View") t.click(); return true; })()`);
     await a.until(`!!document.querySelector('#artifacts textarea.code-edit')`);
     // (changed elsewhere as it's typed in, before that is saved: an edit made after such a change goes on top of it)
     await a.ev(`(() => { const ta = document.querySelector('#artifacts textarea.code-edit'); ta.value += " plus my edit"; ta.dispatchEvent(new Event("input")); return ${W}.putFile("/stale.txt", new TextEncoder().encode("changed elsewhere")).then(() => true); })()`);
