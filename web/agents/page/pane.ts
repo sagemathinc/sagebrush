@@ -10,7 +10,7 @@ import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
 import type { Leaving } from "../../workspace/my-files";
 import { hooks } from "./hooks";
-import { mountHost } from "./pane-hosts";
+import { closedHere, mountHost } from "./pane-hosts";
 import { textWaits } from "./location-file";
 import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
 import { fileOpened } from "./hooks";
@@ -261,6 +261,15 @@ export function letFilesGo(over: Promise<void>): Leaving {
     for (const f of hooks.notebooks) f();
   });
   return { files: open.map((x) => x.path), left };
+}
+
+/** A file whose view had nothing to show, drawn anew. */
+export function mountAnew(h: Host) {
+  h.dispose?.();
+  hosts.delete(h.key);
+  h.el.remove();
+  setHeadKey("");
+  renderArtifacts();
 }
 
 /** A file downloaded from text (a Blob and an <a download>): works where the workspace can't store anything. */
@@ -643,7 +652,7 @@ export function renderArtifacts() {
   // this artifact's host: mounted once; the others of this thread hidden (kept)
   const key = hostKey(thread.id, a.id);
   let h = hosts.get(key);
-  const staticBody = a.path && workspace ? "" : a.body;
+  const staticBody = closedHere(a) ? "closed here" : a.path && workspace ? "" : a.body;
   if (h && !h.nb && !h.dispose && h.body !== staticBody) {
     h.el.remove();
     hosts.delete(key);

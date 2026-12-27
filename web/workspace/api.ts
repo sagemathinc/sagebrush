@@ -4399,7 +4399,8 @@ export class Workspace {
       if (e && e.kind !== "folder") throw new WorkspaceError("exists", `${at} is a ${e.kind}, not a folder`);
       if (!e) {
         await this.lookalike(st, at);
-        await this.room(st, at);
+        // (Trash itself always: a full workspace, or top folder, can still delete)
+        if (at !== TRASH) await this.room(st, at);
         const t = this.now();
         // (its own id, never reused: a folder made again is a new one, which no grant of the old names)
         const fid = hex(8), f: Entry = { path: at, kind: "folder", ref: null, created: t, updated: t, fid, ident: fid, nkey: nkeyOf(at) };
@@ -4426,7 +4427,7 @@ export class Workspace {
   private async room(st: IDBObjectStore, p: string) {
     // (the logical count: every entry once, staged ones too, no control row (D11 r8 N4))
     const total = await (await entriesOf(st.transaction)).count();
-    if (total + 1 > this.limits.maxEntries) throw new WorkspaceError("limit", `a workspace holds at most ${this.limits.maxEntries} entries`);
+    if (total + 1 > this.limits.maxEntries) throw new WorkspaceError("limit", `a workspace holds at most ${this.limits.maxEntries} entries`, { workspaceFull: true });
     await this.folderRoom(st, parentOf(p), total);
   }
 

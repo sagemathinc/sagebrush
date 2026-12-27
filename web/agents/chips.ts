@@ -56,6 +56,9 @@ function paintChip(c: HTMLElement, p: ChipPlaces) {
   if (!a) return;
   const st = p.state(a), off = st === "offline" || st === "ambiguous";
   c.classList.toggle("offline", off);
+  // (this browser's files are "My files" from when My files is on: a chip from before too)
+  const place = a.place === BROWSER_PLACE ? c.querySelector(".chip-place") : null;
+  if (place) place.textContent = p.label(a.place);
   const b = c.querySelector(".chip-badge");
   if (b) { b.className = `chip-badge ${st === "live" ? "live" : "off"}`; b.textContent = off ? st : ""; }
   c.title = `${c.dataset.addr}${st === "offline" ? ` (${p.label(a.place)} is offline)` : st === "ambiguous" ? " (two places here have this name: rename one)" : ""}: click to open`;
