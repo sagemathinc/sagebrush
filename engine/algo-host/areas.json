@@ -1,7 +1,9 @@
 {
  "//": "The areas of the packs' kernels: a crate each, engine/algos-<area>, and a wasm module once it has a kernel. After a change: node scripts/packs.mjs sync. A page fetches a module whole at the first call of one of its kernels, so a module stays under about 300 kB compressed; an area that outgrows that is split and gets another line here.",
  "cluster": "clustering",
- "mixtures": "mixtures, density-based and spectral clustering",
+ "partition": "k-means' relatives, BIRCH",
+ "density": "clusters and outliers by density",
+ "mixtures": "mixtures and spectral clustering",
  "metrics": "scores of a model, splits, calibration",
  "classify": "neighbours, Bayes, discriminants",
  "regress": "linear and logistic regression, ridge and lasso",
