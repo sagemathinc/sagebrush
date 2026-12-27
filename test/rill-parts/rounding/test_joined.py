@@ -220,16 +220,19 @@ for z, w in ((1 + 1e-300j, 2.5), (1 + 1e-16j, 1e15 + 3j), (.6 + .8j, 1e300), (1j
 
 ok(edges._near_power(3 + 4j, 3, 4, .5 + .1j, 64) is None, "a bound that leaves two doubles is no answer")
 ok(outcome(OPERATORS["^"], (None, RVector("complex", [4 + 0j])), (None, dbl([-537.5])))[0] == "NotSupported", "half the smallest double, exactly")
-for other in (0.0, 1j):                                      # P24: one missing part that isn't a plain NA
+for other in (0.0, 1j):                                      # P24, P31: one missing part that isn't a plain NA
     lost = RVector("complex", [edges.cplx_of(1.0, None)])
-    ok((outcome(OPERATORS["/"], (None, lost), (None, dbl([other]) if other == 0 else RVector("complex", [other])))[0] == "NotSupported") == (other == 0), ("one missing part /", other))
+    ok((outcome(OPERATORS["/"], (None, lost), (None, dbl([other]) if other == 0 else RVector("complex", [other])))[0] == "NotSupported") is False, ("one missing part /", other))
 for name, digits in itertools.product(("round", "signif"), ([], [("digits", dbl([2.0]))])):
     for z in (edges.cplx_of(None, 1.0), edges.cplx_of(1.0, None)):
         ok(outcome(joined.FUNCTIONS[name], ("x", RVector("complex", [z])), *digits)[0] == "NotSupported", (name, "one missing part", z))
 half = RVector("complex", [edges.cplx_of(None, 1.0)])
-for op, a, b in (("/", half, RVector("complex", [0j])), ("^", half, dbl([1.0])), ("^", half, RVector("complex", [1 + 0j])),
-                 *(("^", base, half) for base in (dbl([0.0]), RVector("complex", [0j]), dbl([math.inf]), RVector("complex", [complex(1, -math.inf)])))):
-    ok(outcome(OPERATORS[op], (None, a), (None, b))[0] == "NotSupported", ("one missing part", op, a.data, b.data))
+for op, one in (("/", 0.0), ("^", 1.0)):                     # P31: by parts, and x itself
+    for b in (dbl([one]), RVector("complex", [complex(one)])):
+        v = OPERATORS[op](Session(), None, [(None, half), (None, b)]).data[0]
+        ok(edges.cplx_parts(v) == (None, math.inf if op == "/" else 1.0), ("one missing part", op, b.data, v))
+for base in (dbl([0.0]), RVector("complex", [0j]), dbl([math.inf]), RVector("complex", [complex(1, -math.inf)])):
+    ok(outcome(OPERATORS["^"], (None, base), (None, half))[0] == "NotSupported", ("one missing part", "^", base.data))
 for k in (65536.0, 65537.0, 1e5, 2147483647.0, 1e300):       # P23: a plain NA to a whole power
     for e, base in itertools.product((k, -k), (None, edges.cplx_of(None, 0.0), "real")):
         a = dbl([None]) if base == "real" else RVector("complex", [1j, base])

@@ -1764,8 +1764,8 @@ mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
   "c(x, y)": 100 * 32 + 50 * 32,
-  # (the operators, round(), signif(), any() and all(): the result, or a truth value for each element looked at; what
-  # stands beside it is reserved from 4,096 elements on, and for ordered texts always: _rill/elementwise.py)
+  # (the operators, round(), signif(), the result; any() and all() of numbers make no list; what
+  # stands beside it is reserved from 4,096 elements on, and the keys of ordered texts always: _rill/elementwise.py)
   "x + y": 50 * 32,
   'x == "a"': 50 * 8 + 50 * 136,
   "-x": 50 * 32,
@@ -1988,7 +1988,7 @@ cases = {
   "log(z, t10)": 50 * 64 + 10 * 64,
   "round(z, 2)": 50 * 64,
   "round(x)": 50 * 64,
-  "signif(z, t10)": 50 * 64,
+  "signif(z, t10)": 50 * 64 + 10 * 1000,
   "diag(3)": 9 * 64,
   "diag(x)": 2500 * 32,
   # the vector operations and replacement, one case for each branch: the result and its names, and the copies
@@ -2010,8 +2010,6 @@ cases = {
   "x %in% y": 50 * 8 + 50 * 32 * 3,
   "duplicated(x)": 50 * 8 + 50 * 32,
   "unique(x)": 50 * 32 * 2 + 50 * 8,
-  "any(lx)": 50 * 8,
-  "all(lx)": 50 * 8,
   "sort(z)": 50 * 64 + 50 * 32 + 50 * 64,
   # (the result's names are w's own strings, a slot each)
   "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 8,

@@ -36,7 +36,7 @@ for (const [where, all, counts] of [["engine", [], [4023, 2552, 11648, 44356, 24
 
 for (const where of ["engine", "python3"] as const) {
   test(`the shorter ways of the join and the general ones agree (${where})`, { timeout: 300000 }, async () => {
-    assert.equal(await run(where, "test_joined.py"), "the join: 55345 of 55345 pass\n");
+    assert.equal(await run(where, "test_joined.py"), "the join: 55346 of 55346 pass\n");
   });
 }
 
@@ -68,7 +68,7 @@ test("§8.5: the measured peak of each call stays within its reservation, and on
   const r = spawnSync("python3", ["-I", join(ROOT, "test", "rill-parts", "peaks_operators.py"), "rounding"], { cwd: ROOT, encoding: "utf8", timeout: 280000, maxBuffer: 16 << 20 });
   assert.equal(r.status, 0, r.stderr);
   const got = JSON.parse(r.stdout) as [string, string, number, number, string, number][];
-  assert.equal(got.length, 130);
+  assert.equal(got.length, 137);
   for (const [name, how, peak, need, short, open] of got) {
     assert.equal(how, "ran", name);
     assert.ok(peak <= need, `${name}: held ${peak} bytes of ${need} reserved`);

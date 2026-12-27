@@ -125,7 +125,7 @@ for a, b in ((-0.0, 3.0), (0.0, 3.0), (-0.0, 2.0), (-0.0, .5), (-0.0, inf), (-in
 A, B = D([None]), D([nan])
 for op, w in (("+", "NA"), ("-", "NA"), ("*", "NA"), ("/", "NA"), ("^", "NaN")): check(g, "13", call(op, A, B), res("double", w))
 check(g, "13", call("+", D([None] * 2), D([nan] * 2)), res("double", "NaN NaN")); check(g, "13", call("+", B, I([None])), res("double", "NA"))
-check(g, "15", call("*", Z([1 + 2j]), Z([3 + 4j])), res("complex", "-5|10")); check(g, "15", call("*", Z([complex(inf, nan)]), D([2.0])), lambda r: r[0] == "REFUSED")
+check(g, "15", call("*", Z([1 + 2j]), Z([3 + 4j])), res("complex", "-5|10")); check(g, "15", call("*", Z([complex(inf, nan)]), D([2.0])), res("complex", "Inf|NaN"))
 check(g, "16", call("/", Z([1j]), D([2.0])), res("complex", "0|0.5"))
 check(g, "18", call("+", I([1, 2, 3]), I([1, 2])), res("integer", "2 4 4", 1)); check(g, "18", call("+", I([1, 2]), D([])), res("double", ""))
 M = lambda d, *e: I(d, {"dim": shape(*e)})

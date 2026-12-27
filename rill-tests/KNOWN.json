@@ -1455,15 +1455,10 @@
    "reason": "exact division, rounded once: only digits past the seventh differ",
    "sha256": "ef128c8b8c76ec427b8cbb8e87d26dbd91afd64558dcf74492d5d826240111a9"
   },
-  "rill-tests/arith/test_4.R#cx-mul-annexg": {
-   "class": "refused",
-   "reason": "a complex product with an infinite operand and no defined part: no open rule fixes it",
-   "sha256": "c06f14c695ee8e82d91af75026a8a96f44f21cbcc893109c2b00d0abd6b1280a"
-  },
   "rill-tests/arith/test_4.R#cx-na-div-zero": {
-   "class": "refused",
-   "reason": "/ with a complex number that has one missing part: no source fixes the result",
-   "sha256": "7d49895bb8e5eb90ed25f5cab9692a3d64ba8667446b23db0e360412d6388250"
+   "class": "own-arithmetic",
+   "reason": "the real part of Inf * complex(real = NA, imaginary = 1) is NA, where R prints NaN: the page NA leaves either open",
+   "sha256": "d116f126a192fd034a3ff41cbb87adcb527f7128408f580bed1f24b8daeeca37"
   },
   "rill-tests/arith/test_4.R#cx-na-nan-divide": {
    "class": "refused",
@@ -1472,8 +1467,8 @@
   },
   "rill-tests/arith/test_4.R#cx-na-nan-order": {
    "class": "refused",
-   "reason": "complex arithmetic of NA with NaN: no open rule fixes the result",
-   "sha256": "b49f72e4ff6ebe99a50df67a114f9e03925ffab2b055dbbd37dab317d7c9f5d7"
+   "reason": "/ with a complex number that has one missing part: no source fixes the result",
+   "sha256": "17e9f3eb7822500638ec83d575186d4ea14c4ed0bb14ab23b9e14ac25c68cbc2"
   },
   "rill-tests/arith/test_4.R#cx-pow-inf": {
    "class": "own-arithmetic",
@@ -1489,11 +1484,6 @@
    "class": "refused",
    "reason": "^ with a complex number that has one missing part: no source fixes the result",
    "sha256": "91f392b535df69c6fd2f71efc922f12015b0ed9c918835ec4b49a564e196cdb8"
-  },
-  "rill-tests/arith/test_4.R#cx-pow-one": {
-   "class": "refused",
-   "reason": "^ with a complex number that has one missing part: no source fixes the result",
-   "sha256": "38b2ec2960866ee03e3a9e31103985b8a1185702a2f9792df1a573d951ce83a2"
   },
   "rill-tests/arith/test_4.R#cx-pow-precision": {
    "class": "own-arithmetic",

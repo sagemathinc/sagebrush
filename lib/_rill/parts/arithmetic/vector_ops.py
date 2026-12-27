@@ -8,7 +8,7 @@ import operator
 
 from ... import elementwise
 from ...adapt import has_class, reserve, to_strings
-from ...elementwise import LOOPS, absolutes, census, each, holds_nan, stretch, text_order
+from ...elementwise import LOOPS, absolutes, census, each, holds_nan, reserve_keys, stretch, text_order
 from ...eval import NotSupported, RError
 from ...values import NULL, PartNA, RList, RVector, cplx_of, cplx_parts
 
@@ -327,19 +327,23 @@ def power(x, y):
         return -math.inf if x < 0 and y % 2 else math.inf
 
 
-def unclear(op, z):
-    """whether a complex number beside NA leaves it open which missing value comes out"""
-    if z != z:
-        return True
-    return op == "*" and (math.isinf(z.real) or math.isinf(z.imag))
+def infinite(z):
+    return abs(z.real) == math.inf or abs(z.imag) == math.inf
 
 
-def complex_product(x, y):                                                          # [15]
+def complex_product(x, y):                                                          # [15] [84]
+    """x y, an infinite operand giving an infinite product as annex G has it"""
     a, b, c, d = x.real, x.imag, y.real, y.imag
     re, im = a * c - b * d, a * d + b * c
-    if re != re and im != im and math.inf in (abs(a), abs(b), abs(c), abs(d)):
-        raise NotSupported("a complex product with an infinite operand and no defined part")
-    return complex(re, im)
+    if re == re or im == im or not (infinite(x) or infinite(y)):
+        return complex(re, im)
+
+    def reduced(v):                                     # to the corners of a square around 0
+        if infinite(v):
+            return [math.copysign(1.0 if abs(p) == math.inf else 0.0, p) for p in (v.real, v.imag)]
+        return [math.copysign(0.0, p) if p != p else p for p in (v.real, v.imag)]
+    (a, b), (c, d) = reduced(x), reduced(y)
+    return complex(math.inf * (a * c - b * d), math.inf * (a * d + b * c))
 
 
 ARITHMETIC = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": divide, "^": power}
@@ -383,15 +387,20 @@ def with_parts(column):
 
 
 def sum_by_parts(f, p, q):                                                          # [71]
-    parts = []
-    for x, y in zip(cplx_parts(p), cplx_parts(q)):
-        if x is not None and y is not None:
-            parts.append(f(x, y))
-        elif x != x or y != y:
-            raise NotSupported("complex arithmetic of NA with NaN or an infinite number")
-        else:
-            parts.append(None)
-    return cplx_of(*parts)
+    """each part by itself; NA beside NaN is NA (either is right by the page NA)"""
+    return cplx_of(*[None if x is None or y is None else f(x, y) for x, y in zip(cplx_parts(p), cplx_parts(q))])
+
+
+def product_with_gaps(p, q):                                                        # [17] [87]
+    """a product is missing if a part of an operand is, but for what an infinite operand settles alone"""
+    if p is None or q is None:
+        return None
+    if type(p) is not PartNA and type(q) is not PartNA:
+        return complex_product(p, q)
+    if not (infinite(p) or infinite(q)):
+        return None
+    z = complex_product(p, q)                           # (a missing part is NaN in it)
+    return cplx_of(*[None if x != x else x for x in (z.real, z.imag)])
 
 
 def opposite(z):                                                                    # [71]
@@ -473,14 +482,10 @@ def binary(sess, call, op, left, right):
 
 def complex_elements(op, a, b, n):
     f = COMPLEX[op]
-    x, y = list(stretch(a.as_complex(), n)), list(stretch(b.as_complex(), n))
-    if (a.gaps or b.gaps) and any(                                                  # [57]
-            (p is None) != (q is None) and unclear(op, q if p is None else p) for p, q in zip(x, y)):
-        raise NotSupported("complex arithmetic of NA with NaN or an infinite number")
-    if op != "*" and (a.gaps or b.gaps):                                            # [71]
-        x, y = list(stretch(with_parts(a), n)), list(stretch(with_parts(b), n))
-        return [sum_by_parts(ARITHMETIC[op], p, q) for p, q in zip(x, y)]
-    return [None if p is None or q is None else f(p, q) for p, q in zip(x, y)]      # [14] [17]
+    if a.gaps or b.gaps:                                                            # [71] [87]
+        pairs = zip(stretch(with_parts(a), n), stretch(with_parts(b), n))
+        return [product_with_gaps(p, q) if op == "*" else sum_by_parts(ARITHMETIC[op], p, q) for p, q in pairs]
+    return [f(p, q) for p, q in zip(stretch(a.as_complex(), n), stretch(b.as_complex(), n))]                 # [14]
 
 
 def whole_elements(sess, call, op, a, b, n):
@@ -548,6 +553,19 @@ def comparable(value):
     return value.data, value.gaps
 
 
+def ordered_texts(f, x, y, gaps, n):                                               # [35]
+    """f of each pair's texts, put in order; a text that only meets NA needs no place in it"""
+    if gaps:
+        texts = {t for p, q in zip(stretch(x, n), stretch(y, n)) if p is not None and q is not None for t in (p, q)}
+    else:
+        texts = {*x, *y}
+    with reserve_keys(texts):
+        key = text_order(texts)
+        keys = {t: key(t) for t in texts}
+        texts = key = None
+        return [None if p is None or q is None else f(keys[p], keys[q]) for p, q in zip(stretch(x, n), stretch(y, n))]
+
+
 def comparison(op):
     f = COMPARISON[op]
 
@@ -568,12 +586,7 @@ def comparison(op):
                 x, y = (c.data if c.type == "character" else to_strings(RVector(c.type, c.data)) for c in (a, b))
                 gaps = a.gaps or b.gaps
                 if op not in ("==", "!="):                                          # [35]
-                    texts = set(x) | set(y)
-                    key = text_order(texts)
-                    keys = {t: key(t) for t in texts if t is not None}
-                    del texts
-                    keys[None] = None
-                    x, y = [keys[t] for t in x], [keys[t] for t in y]
+                    return RVector("logical", ordered_texts(f, x, y, gaps, n), meet.attributes())
             elif n:
                 if "complex" in (a.type, b.type) and op not in ("==", "!="):        # [36]
                     raise RError("invalid comparison with complex values", call)

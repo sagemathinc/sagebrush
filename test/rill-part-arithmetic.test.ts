@@ -61,7 +61,7 @@ test("§8.5: the measured peak of each call stays within its reservation, and on
   const r = spawnSync("python3", ["-I", join(ROOT, "test", "rill-parts", "peaks_operators.py"), "arithmetic"], { cwd: ROOT, encoding: "utf8", timeout: 280000, maxBuffer: 16 << 20 });
   assert.equal(r.status, 0, r.stderr);
   const got = JSON.parse(r.stdout) as [string, string, number, number, string, number][];
-  assert.equal(got.length, 462);
+  assert.equal(got.length, 468);
   for (const [name, how, peak, need, short, open] of got) {
     assert.equal(how, "ran", name);
     assert.ok(peak <= need, `${name}: held ${peak} bytes of ${need} reserved`);

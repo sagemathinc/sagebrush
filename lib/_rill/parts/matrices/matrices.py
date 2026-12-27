@@ -258,7 +258,7 @@ def r_matrix(sess, call, args):
         sess.warn(warning, call)
     labels = _dimnames_argument(_given(args, "dimnames"), (rows, cols), call)
     cells = rows * cols
-    again = (cells + n + (cells // 8 + rows if by_row else 0), "list") if n and (cells % n or by_row) else (0, "list")   # cut, turned
+    again = (cells + n + (cells // 8 + rows if by_row else 0), "list") if n and cells and (cells % n or by_row) else (0, "list")   # cut, turned
     with reserve(cells, "integer" if kind == "logical" else kind, again):              # [B9]
         if not n:
             grid = [NULL if kind == "list" else None] * cells                         # [B6]

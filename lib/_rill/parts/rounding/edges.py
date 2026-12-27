@@ -10,7 +10,7 @@ import unicodedata
 from ... import elementwise
 from ...adapt import dbl, deparse, has_class, int_, is_df, is_factor, reserve
 from ...eval import NotSupported, RError
-from ...values import NULL, PartNA, RList, RVector, cplx_of
+from ...values import NULL, PartNA, RList, RVector, cplx_of, cplx_parts
 from ..arithmetic import vector_ops
 
 INF, NAN = math.inf, math.nan
@@ -123,11 +123,16 @@ def _places_rule(places):
     return rule
 
 
+def _round_count(digits):
+    """The whole number of places; the same rule beyond both ends."""
+    return nearest_whole(min(max(digits, -400.0), 1100.0))
+
+
 def _rounder(digits):
     """The rule of round() for one value of digits (a float, None or NaN)."""
     if digits is None or digits != digits:
         return _missing_digits(digits)
-    rule = _places_rule(nearest_whole(min(max(digits, -400.0), 1100.0)))        # the same rule beyond both ends
+    rule = _places_rule(_round_count(digits))
     return lambda x: x if x is None else rule(x)
 
 
@@ -279,7 +284,10 @@ def _only_difftime(x):
     return x
 
 
-def _digits_function(name, start, single, single_complex):
+RULE_BYTES = 1000                                       # one rule with its place in the list of them, at the most
+
+
+def _digits_function(name, start, single, single_complex, count):
     def function(sess, call, args):
         got = _bind(args, ('x', 'digits'), call)
         if 'x' not in got:
@@ -333,7 +341,9 @@ def _digits_function(name, start, single, single_complex):
         if n < m and (has_class(x, 'Date') or has_class(x, 'difftime')):           # R53
             raise NotSupported(f'{name}() of dates or time differences with more digits than values')
         kind = 'complex' if x.type == 'complex' else 'double'
-        with reserve(size, kind):
+        # (the rules are kept by their number of figures, of which there are few: not one for each of the digits)
+        different = {d if d is None else 'NaN' if d != d else count(d) for d in wanted} if m > 1 and kind != 'complex' else ()
+        with reserve(size, kind, extra_bytes=RULE_BYTES * len(different)):
             if kind == 'complex':
                 if any(type(z) is PartNA and not _plain_na(z, False) for z in x.data):
                     raise NotSupported(f'{name}() of a complex number with one missing part')
@@ -341,22 +351,23 @@ def _digits_function(name, start, single, single_complex):
                         for z, d in ((x.data[i % n], wanted[i % m]) for i in range(size))]
             else:
                 values = x.data if x.type == 'double' else _as_floats(x)
-                rules = {}
-                for d in wanted:
-                    if d not in rules:
-                        rules[d] = single(d)
                 if m == 1:
-                    rule = rules[wanted[0]]
+                    rule = single(wanted[0])
                     data = [rule(e) for e in values]
                 else:
-                    line = [rules[d] for d in wanted]
-                    data = [line[i % m](values[i % n]) for i in range(size)]
+                    rules, data = {}, []
+                    for i in range(size):
+                        d = wanted[i % m]
+                        figures = d if d is None else 'NaN' if d != d else count(d)
+                        if figures not in rules:
+                            rules[figures] = single(d)
+                        data.append(rules[figures](values[i % n]))
         return RVector(kind, data, attrs)
     return function
 
 
-r_round = _digits_function('round', 0.0, _rounder, rounded_complex)
-r_signif = _digits_function('signif', 6.0, _signifier, _signif_complex)
+r_round = _digits_function('round', 0.0, _rounder, rounded_complex, _round_count)
+r_signif = _digits_function('signif', 6.0, _signifier, _signif_complex, _signif_count)
 
 
 # ---------------------------------------------------------------- complex division
@@ -596,32 +607,13 @@ def _polar_power(z, a, b, w):
     raise NotSupported('a complex power this close to an axis or to the middle of two numbers')
 
 
-def _times(z, w):
-    """The product as annex G has it: an infinite factor gives an infinite product.  P16"""
-    a, b, c, d = z.real, z.imag, w.real, w.imag
-    x, y = a * c - b * d, a * d + b * c
-    if x == x or y == y or _infinite(z) + _infinite(w) == 0:
-        return complex(x, y)
-
-    def reduced(v):                                     # to the corners of a square around 0
-        if _infinite(v):
-            return [math.copysign(1.0 if abs(p) == INF else 0.0, p) for p in (v.real, v.imag)]
-        return [math.copysign(0.0, p) if p != p else p for p in (v.real, v.imag)]
-    (a, b), (c, d) = reduced(z), reduced(w)
-    return complex(INF * (a * c - b * d), INF * (a * d + b * c))
-
-
-def _infinite(z):
-    return abs(z.real) == INF or abs(z.imag) == INF
-
-
 def _logarithm(z):
     """log z as annex G has it; of a finite z's modulus the sign is enough beside an exponent that isn't finite.  P16, P22"""
     if _finite(z):
         a, b, s = _gauss(z)
         size = float(_sign(a * a + b * b - (1 << 2 * s)))
     else:
-        size = INF if _infinite(z) else NAN
+        size = INF if vector_ops.infinite(z) else NAN
     return complex(size, math.atan2(z.imag, z.real))
 
 
@@ -641,7 +633,7 @@ def _infinite_base(z, w):
 def _limit_power(z, w):
     """z^w for z != 0 and w not 0 or 1 if a part of either is infinite or NaN.  P16, P21"""
     log = _logarithm(z)
-    e = _times(w, log)
+    e = vector_ops.complex_product(w, log)
     if e.real == -INF:
         return 0j
     if e.imag - e.imag != 0:
@@ -714,6 +706,8 @@ def _shows_parts(name, x, y, real_x):
     """Whether one missing part of an operand leaves the other part of the result defined, or NaN, in R: refused, but for a
     plain NA.  P24"""
     missing_x, missing_y = type(x) is PartNA, type(y) is PartNA
+    if not missing_y and y is not None and y == (0 if name == '/' else 1):          # D8, P29: part by part, or x itself
+        return False
     if not (missing_x or missing_y or name == '/' and x is None and real_x):
         return False
     for v, missing in ((x, missing_x), (y, missing_y)):
@@ -723,10 +717,10 @@ def _shows_parts(name, x, y, real_x):
     if name == '/':
         if missing_y:
             return y.na == 'i' and y.real == 0
-        return y is not None and y == 0
+        return False
     if missing_x:
-        return missing_y or y is not None and y == 1
-    return x is not None and (x == 0 or _infinite(complex(x)))
+        return missing_y
+    return x is not None and (x == 0 or vector_ops.infinite(complex(x)))
 
 
 def _plain_na(v, real):
@@ -738,13 +732,15 @@ def _beside_plain_na(name, x, y, real_x, real_y):
     """x / y or x ^ y if one is a plain NA and the other a complex number, a plain NA or missing altogether.  P25"""
     one, two = (None if v is None or type(v) is PartNA else complex(v) for v in (x, y))
     if name == '^':
-        if two == 1 and _plain_na(x, real_x):
-            return cplx_of(None, 0.0)
+        if two == 1:                                    # P29
+            return cplx_of(None, 0.0) if x is None and real_x else x
         return complex_power(one, two, _plain_na(y, real_y))
     if one is None:
+        if two == 0:                                    # D8
+            return cplx_of(*[None if p is None else _real_ratio(p, two.real) for p in cplx_parts(cplx_of(None, 0.0) if x is None and real_x else x)])
         if two is None or not _plain_na(x, real_x):
             return None
-        return cplx_of(None, NAN) if two == 0 else cplx_of(NAN, None) if two != two or abs(two.real) == INF == abs(two.imag) else None
+        return cplx_of(NAN, None) if two != two or abs(two.real) == INF == abs(two.imag) else None
     return complex(NAN, NAN) if one.imag != one.imag else cplx_of(None, NAN) if one.real != one.real else None
 
 
@@ -1218,10 +1214,20 @@ def _with_frame(name, sess, call, a, b, texts=None):
         return _no_columns(frame, rows)
     if not is_df(other):
         beside = _beside_frame(sess, call, frame, other, width, rows)
+    pairs = [(own, partner) if frame is a else (partner, own) for own, partner in zip(frame.data, beside)]
+    sizes = [[len(getattr(v, 'data', ())) for v in pair] for pair in pairs]
+    more = sum(max(two) for two in sizes if min(two)) - sum(two[0 if frame is a else 1] for two in sizes)
+    # (a partner with more rows or columns than the column: its results, and the columns cut from them)
+    with reserve(max(more, 0), 'complex' if any(getattr(v, 'type', '') == 'complex' for pair in pairs for v in pair) else 'double',
+                 (3 * max(more, 0), 'list')):
+        return _frame_of(name, sess, call, frame, labels, pairs, rows)
+
+
+def _frame_of(name, sess, call, frame, labels, pairs, rows):
+    """The data frame of the results for each pair of columns.  M59 to M75, M95, M107 to M109"""
     offer, heights, names, columns = None, [], [], []
-    for label, own, partner in zip(labels.data, frame.data, beside):
-        pair = (own, partner) if frame is a else (partner, own)
-        if _method(own) == _method(partner) == 'series':
+    for label, pair in zip(labels.data, pairs):
+        if _method(pair[0]) == _method(pair[1]) == 'series':
             made = _two_series(name, sess, call, *pair, IN_FRAME)
         else:
             made = _operate(name, sess, call, *pair, IN_FRAME)
@@ -1235,7 +1241,8 @@ def _with_frame(name, sess, call, a, b, texts=None):
     height = max(heights)                                                           # M107
     if any(h != height and (not h or height % h) for h in heights):
         raise RError('the columns of the result have different lengths', call)
-    columns = [_repeated(v, height, call) for v in columns]
+    with reserve(0, 'list', (sum(height for v in columns if _height(v) != height), 'list')):
+        columns = [_repeated(v, height, call) for v in columns]
     if offer and offer[1] < height:                                                 # M109
         sess.warn('the names inside a column that was repeated are left out', call)
     elif offer and None in offer[0]:

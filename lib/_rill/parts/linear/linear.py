@@ -890,13 +890,18 @@ def _complex_factors(rows, spare):
 DOWN = 2.0 ** -100
 
 
+def _too_small(z):
+    """The parts of a complex number that lose bits when they are scaled down, 0 in place of the others (X7)."""
+    return complex(*(p if p * DOWN / DOWN != p and p == p else 0.0 for p in (z.real, z.imag)))
+
+
 def _within_range(solve, b):
     """The solution for b; where it isn't finite, what 2^-100 b gives, times 2^100, and beside it the solution for
     the parts of b that are too small to be scaled down (X7)."""
     x = solve(b)
     if all(map(cmath.isfinite, x)) or not all(map(cmath.isfinite, b)):
         return x
-    least = [complex(*(p if p * DOWN / DOWN != p else 0.0 for p in (e.real, e.imag))) for e in b]
+    least = list(map(_too_small, b))
     down = solve([(e - f) * DOWN for e, f in zip(b, least)])
     rest = solve(least) if any(least) else [0j] * len(b)
     return [e if cmath.isfinite(e) else complex(f.real / DOWN + g.real, f.imag / DOWN + g.imag) for e, f, g in zip(x, down, rest)]
@@ -944,19 +949,20 @@ def _complex_solution(a, b, tol, call):
     after = False
     if max((max(abs(e.real), abs(e.imag)) for c in cols for e in c), default=0) > 2.0 ** 1000:      # X7
         small = [[e * DOWN for e in c] for c in cols]
-        small_b = [[e * DOWN for e in c] for c in data_b]
-        lost = [any(e / DOWN != f and f == f for c, d in zip(m, o) for e, f in zip(c, d)) for m, o in ((small, cols), (small_b, data_b))]
-        if lost[0]:
+        if any(e / DOWN != f and f == f for c, d in zip(small, cols) for e, f in zip(c, d)):
             raise NotSupported("solve() for complex numbers near both ends of the range")
-        # (a b too small for the factor: the solution is 2^100 times too large instead, and is scaled down once)
-        cols, data_b, after = small, data_b if lost[1] else small_b, lost[1]
+        # (the parts of b too small for the factor: their solution is 2^100 times too large instead, and is scaled down)
+        least = [[_too_small(e) for e in c] for c in data_b]
+        after = any(e != 0 for c in least for e in c)
+        cols, data_b = small, [[(e - f) * DOWN for e, f in zip(c, d)] for c, d in zip(data_b, least)] + (least if after else [])
     try:
         with reserve(10 * n * n, "complex"):
             out = (_complex_by_parts if n > HERE else _complex_here)(cols, data_b, tol, call)
         if after:
             if not all(cmath.isfinite(e) for c in out for e in c):
                 raise NotSupported("solve() for complex numbers near both ends of the range")
-            out = [[complex(e.real * DOWN, e.imag * DOWN) for e in c] for c in out]
+            half = len(out) // 2
+            out = [[complex(e.real + f.real * DOWN, e.imag + f.imag * DOWN) for e, f in zip(c, d)] for c, d in zip(out[:half], out[half:])]
         return out
     except (OverflowError, ZeroDivisionError):
         raise NotSupported("solve() for complex numbers near the ends of the range") from None
