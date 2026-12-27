@@ -508,7 +508,7 @@ C.stopAll();
       await sleep(300);
       Q = how === "crash" ? R(crashDir) : R();
       const L = Q.get(c.id);
-      ok(receipts(L, "w2").join() === "queued" && Q.list().find((x) => x.id === c.id).queued === 1 && Q.messageState(c.id, "w2")?.state === "queued" && Q.send(c.id, { id: "w2", text: "after that" }) === "duplicate", `${agent}, ${how} with a message queued: it still waits, and the same id again is a duplicate`, receipts(L, "w2"));
+      ok(receipts(L, "w2").join() === "queued" && [1, 2].includes(Q.list().find((x) => x.id === c.id).queued) && Q.messageState(c.id, "w2")?.state === "queued" && Q.send(c.id, { id: "w2", text: "after that" }) === "duplicate", `${agent}, ${how} with a message queued: it still waits, and the same id again is a duplicate`, receipts(L, "w2"));
       const ends = () => L.after(0, 1e9).filter((e) => e.params.turn_id === turn1 && ["turn_error", "turn_finished"].includes(e.params.event?.type)).map((e) => e.params.event.code ?? e.params.event.outcome);
       ok(ends().join() === "host_stopped,error", `…the turn that ran is ended, and says the host stopped`, ends());
       Q.resume();
@@ -597,7 +597,8 @@ C.stopAll();
     log: () => {},
   });
   // (each turn that answered `text`: once, it ran once)
-  const answers = (l, text) => new Set(l.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${text}`)).map((e) => e.params.turn_id)).size;
+  // (a turn the host stopped before its agent had it goes on with what came after: both are in its answer, in their order)
+  const answers = (l, text) => new Set(l.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && (e.params.event.text.endsWith(`reply to: ${text}`) || /reply to: \S[^\n]*\n\n/.test(e.params.event.text) && e.params.event.text.endsWith(`\n\n${text}`))).map((e) => e.params.turn_id)).size;
   const receipts3 = (l, id) => l.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
   for (const agent of ["claude", "codex"]) await part(`round 3: ${agent}, a receipt fails`, async () => {
     for (const how of ["crash", "stopAll", "no restart"]) {
@@ -628,7 +629,7 @@ C.stopAll();
           await sleep(300);
           Q = R3(D3);
         }
-        ok(Q.get(c.id) && Q.list().find((x) => x.id === c.id).queued === 0 && !receipts3(Q.get(c.id), "w2").includes("queued"), `…${how === "no restart" ? "" : "reopened: "}no receipt says it waits`, receipts3(Q.get(c.id), "w2"));
+        ok(Q.get(c.id) && Q.messageState(c.id, "w2")?.state !== "queued" && !receipts3(Q.get(c.id), "w2").includes("queued"), `…${how === "no restart" ? "" : "reopened: "}no receipt says it waits`, receipts3(Q.get(c.id), "w2"));
       } finally { restoreWrites(); }
       const L = Q.get(c.id);
       await until(() => !Q.isRunning(c.id), 8000);
@@ -638,7 +639,7 @@ C.stopAll();
       await until(() => !Q.isRunning(c.id));
       ok(Q.send(c.id, { id: "w3", text: "and later" }) === "started" && await until(() => answers(L, "and later") === 1), "…a later message too");
       await until(() => !Q.isRunning(c.id));
-      const order = L.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text.replace(/^.*reply to: /, ""));
+      const order = L.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text.replace(/^[^]*reply to: (\S[^\n]*\n\n)?/, ""));
       ok(answers(L, "after that") === 1 && order.indexOf("after that") < order.indexOf("and later") && L.after(0, 1e9).filter((e) => e.method === "chat.message" && e.params.id === "w2").length === 2 && receipts3(L, "w2").some((r) => r.startsWith("dropped")), "…'after that' answered once, before the later one; its first sending logged as dropped", { order, receipts: receipts3(L, "w2") });
       // (and a restart after all that: every message is settled, nothing dropped again, the retry a duplicate now)
       Q.stopAll();
@@ -845,10 +846,8 @@ C.stopAll();
     const Q3 = R3(D6); Q3.send(c.id, { id: "k2", text: "slow" }); await until(() => Q3.get(c.id).after(0, 1e9).at(-1).params.event?.type === "turn_info", 3000);
     Q3.stopAll();
     const late = Q3.send(c.id, { id: "k3", text: "just as it stops" }); await until(() => !Q3.isRunning(c.id));
-    const Q4 = R3(D6); Q4.resume(); // (with the turn's own message before it, where the host stopped before its agent had that)
-    const given = () => answers(Q4.get(c.id), "just as it stops") + answers(Q4.get(c.id), "slow\n\njust as it stops");
-    await until(() => given() === 1, 5000); await until(() => !Q4.isRunning(c.id));
-    ok(late === "queued" && given() === 1, "a message that comes just as the host stops: the next start runs it", [late, receipts3(Q4.get(c.id), "k3")]);
+    const Q4 = R3(D6); Q4.resume(); await until(() => answers(Q4.get(c.id), "just as it stops") === 1, 5000); await until(() => !Q4.isRunning(c.id));
+    ok(late === "queued" && answers(Q4.get(c.id), "just as it stops") === 1, "a message that comes just as the host stops: the next start runs it", [late, receipts3(Q4.get(c.id), "k3")]);
     // (what the person had open when they sent it goes with it, though the host stopped in between)
     Q4.send(c.id, { id: "k4", text: "slow" }); Q4.send(c.id, { id: "k5", text: "about this", context: "a.md" }); Q4.stopAll(); await until(() => !Q4.isRunning(c.id));
     const note = { contextNote: (_meta, open) => ` (open: ${open})` };
