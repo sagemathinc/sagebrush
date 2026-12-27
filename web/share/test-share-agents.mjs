@@ -41,8 +41,8 @@ const share = async (P) => {
 const publish = async (P) => {
   await P.until(`${DLG}.querySelector("#shareupload").offsetParent !== null && !${DLG}.querySelector("#shareupload").disabled`, 15000);
   await P.ev(`(${DLG}.querySelector("#shareupload").click(), true)`);
-  await P.until(`/^Published version \\d/.test(${text("#sharestate")}) && ${text("#shareresult")} || /failed|deleted/.test(${text("#shareresult")})`, 30000);
-  return P.ev(`({ state: ${text("#sharestate")}, result: ${text("#shareresult")}, url: ${DLG}.querySelector("#sharecardlink").getAttribute("href") })`);
+  await P.until(`/^Published version \\d/.test(${text("#sharestate")}) && ${text("#shareresult")} || /failed|deleted|No answer/.test(${text("#shareresult")})`, 30000);
+  return P.ev(`({ state: ${text("#sharestate")}, result: ${text("#shareresult")}, button: ${text("#shareupload")}, url: ${DLG}.querySelector("#sharecardlink").getAttribute("href") })`);
 };
 const close = async (P) => { await P.ev(`(${DLG}.querySelector('[aria-label="Close"]').click(), true)`); await P.until(`!document.querySelector("#sharedlg")`, 5000); };
 const manifest = async (url) => (await (await fetch(`${dev.site}/api/share/c/${/\/s\/([a-z2-7]{12})/.exec(url)[1]}`)).json()).manifest;
@@ -110,14 +110,31 @@ try {
   await P.ev(`(() => { const f = window.fetch; window.fetch = async (u, i) => { const r = await f(u, i); if (/first-upload/.test(String(u))) { window.fetch = f; throw new TypeError("Failed to fetch"); } return r; }; return true; })()`);
   const lost = await publish(P);
   const s2 = await stored(P, "/Second.ipynb"), left = await records(P);
-  ok("SA-lost", /Publishing failed/.test(lost.result) && (await collections()) === 2 && s2.share_id === null && left.length === 1 && left[0].attempt === s2.share_attempt && left[0].notebook === s2.ref, "the answer was lost: said, and what was asked is kept", [lost, s2, left]);
+  ok("SA-lost", /^It may have been published/.test(lost.state) && lost.button === "Try again" && /^No answer from the site/.test(lost.result) && !/nothing was published/.test(lost.state) && (await collections()) === 2 && s2.share_id === null && left.length === 1 && left[0].attempt === s2.share_attempt && left[0].notebook === s2.ref, "the answer was lost: it may have been published, it says, and what was asked is kept", [lost, s2, left]);
   await close(P);
   await load(P);
   await show(P, "Second.ipynb");
   await share(P);
+  await P.until(`/^It may have been published/.test(${text("#sharestate")})`, 5000).catch(() => {});
+  ok("SA-lost-again", /^It may have been published/.test(await P.ev(text("#sharestate"))) && (await P.ev(text("#shareupload"))) === "Try again", "…and says so when it's opened again, after a reload too", await P.ev(text("#sharestate")));
   const found = await publish(P);
   ok("SA-found", /^Published/.test(found.state) && (await collections()) === 2 && found.url.endsWith("/s/" + (await stored(P, "/Second.ipynb")).share_id), "tried again after a reload: that share is found, no second one made", [found, await collections()]);
   await close(P);
+
+  // ---- failed before its last step, and refused by the server at it: nothing was published, now and on opening it again
+  await make("/Fifth.ipynb", doc("v = 5"));
+  await show(P, "Fifth.ipynb");
+  for (const [what, js] of [["check", `throw new TypeError("Failed to fetch")`], ["first-upload", `return new Response(JSON.stringify({ error: "your plan is full" }), { status: 413 })`]]) {
+    await share(P);
+    await P.ev(`(() => { const f = window.fetch; window.fetch = async (u, i) => { if (/share\\/${what}/.test(String(u))) { window.fetch = f; ${js}; } return f(u, i); }; return true; })()`);
+    const no = await publish(P);
+    await close(P);
+    await share(P);
+    await sleep(500);
+    const now = await P.ev(text("#sharestate"));
+    ok(`SA-no-${what}`, /^Publishing failed/.test(no.result) && !/may have been/.test(no.state) && now === "Not published yet" && (await collections()) === 2 && !(await records(P)).length, "it failed for certain: nothing was published, it says, also when it's opened again", [no, now, await records(P)]);
+    await close(P);
+  }
 
   // ---- can't be recorded: nothing sent
   await make("/Third.ipynb", doc("z = 3"));

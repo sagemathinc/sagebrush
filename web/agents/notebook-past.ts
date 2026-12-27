@@ -88,18 +88,20 @@ export async function openPast(o: { ref: string; name: string; main: IDBDatabase
       if (!found.size) return own;
       const same = (v: PastVersion, w: PastVersion) => keyAt(v) !== undefined && keyAt(v) === keyAt(w);
       const all = [...own, ...[...found].map(([time, v]): PastVersion => ({ time, ms: v.time, index: 0, cloud: v }))].sort((a, b) => a.ms - b.ms), out: PastVersion[] = [];
+      const met = new Set<string>(); // (the ones made here that Cloud has too: what Cloud has later isn't one before them)
       for (const v of all) {
         let i = out.length - 1;
         if (!v.cloud) {
           // (Cloud's just before gives way to the same one made here, which was so by then)
           let ms = v.ms;
-          for (; i >= 0 && out[i].cloud && out[i].time !== at && same(out[i], v); i--) ms = out.pop()!.ms;
+          for (; i >= 0 && out[i].cloud && out[i].time !== at && same(out[i], v); i--) { ms = out.pop()!.ms; met.add(v.time); }
           out.push({ ...v, ms });
           continue;
         }
         // (what was read to go to Cloud may be saved over here before Cloud's has its time: looked for past those too)
-        while (i >= 0 && !same(out[i], v) && !out[i].cloud && out[i].ms >= v.ms - PAST.sentMs) i--;
+        while (i >= 0 && !same(out[i], v) && !out[i].cloud && !met.has(out[i].time) && out[i].ms >= v.ms - PAST.sentMs) i--;
         const has = i >= 0 && same(out[i], v) && (i === out.length - 1 || !out[i].cloud);
+        if (has && !out[i].cloud) met.add(out[i].time);
         if (has && v.time !== at) continue;
         if (has && out[i].cloud) out.splice(i, 1);
         out.push(v);
