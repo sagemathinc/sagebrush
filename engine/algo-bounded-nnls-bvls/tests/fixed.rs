@@ -104,14 +104,15 @@ fn every_state() {
     }
 }
 
-/// The same with columns in other units: x_j, the gradient and `uncertainty` follow, nothing else does.
+/// The same with columns in other units: x_j, the gradient and `uncertainty` follow. The largest gradient is in another column then,
+/// so the way there is another one, with one change more.
 #[test]
 fn units_of_columns() {
     let unit = [1024.0, 1.0, 1.0 / 64.0, 8.0];
     let a: Vec<f64> = (0..20).map(|k| A[k] * unit[k / 5]).collect();
     let by = |v: &[f64]| -> Vec<f64> { v.iter().zip(unit).map(|(v, s)| v / s).collect() };
     let s = bvls(&dense(5, 4, &a), &B, &by(&L), &by(&U), &Options::default()).unwrap();
-    compare(&s, &Want { x: &[0.0006184895833333333, 0.0, 64.0, 0.0625], gradient: &[0.0, 6.3, -0.3026041666666667, -161.06666666666666], ..BOX });
+    compare(&s, &Want { x: &[0.0006184895833333333, 0.0, 64.0, 0.0625], gradient: &[0.0, 6.3, -0.3026041666666667, -161.06666666666666], counts: [3, 2], ..BOX });
     assert!(close(s.uncertainty[0], 2.0737896363366986e-16, 1e-6) && close(s.uncertainty[2], 1.4210854715202004e-14, 1e-6));
     assert_eq!((s.state.as_slice(), s.status), (&STATE[..], Status::Optimal));
 }
@@ -365,14 +366,15 @@ fn examples_of_scipy() {
     assert_eq!((s.x.as_slice(), s.residual_norm), (&[0.0, 0.0][..], 1.7320508075688772));
 }
 
-/// Rows 1e19 times heavier than others, on which changes that gain only rounding follow each other without end: without a limit of the
-/// caller's it stops 10 n = 50 changes after the last one that gained something, the second. The caller's own limit counts all.
+/// Rows 1e16 times heavier than others, on which changes that gain only rounding follow each other without end: without a limit of the
+/// caller's it stops 10 n = 50 changes after the last one that gained something, the third. The caller's own limit counts all. (Found
+/// among random problems of this kind.)
 #[test]
 fn idle_changes_end() {
-    let (p, q, r) = (1092.615004641301, 8928913.9149475, 1.0956048058778487e-12);
-    let a = [p, q, r, -p, 0.0, -r, 1638.9225069619515, 26786741.7448425, r, p, 26786741.7448425, 2.1912096117556975e-12, p, -17857827.829895, -2.1912096117556975e-12];
-    let go = |max_changes| nnls(&dense(3, 5, &a), &[235.32258458446913, 5243364.254133169, -1.7801674949007969e-12], &Options { max_changes, ..Default::default() }).unwrap();
-    for (most, freed) in [(None, 52), (Some(50), 50), (Some(200), 200)] {
+    let (p, q, r) = (132.67485553897384, 26097355.84719432, 3.2912073157037596e-8);
+    let a = [-265.3497110779477, 0.0, -78292067.54158297, 0.0, 0.0, -78292067.54158297, p, 0.0, q, 265.3497110779477, 0.0, 52194711.69438864, -398.02456661692156, r, q];
+    let go = |max_changes| nnls(&dense(3, 5, &a), &[-81.60069396132782, 6.793222844424731e-9, -8785896.500452248], &Options { max_changes, ..Default::default() }).unwrap();
+    for (most, freed) in [(None, 53), (Some(50), 50), (Some(200), 200)] {
         let s = go(most);
         assert_eq!((s.status, s.iterations), (Status::Limit, freed));
     }
@@ -408,8 +410,8 @@ fn how_far_uniqueness_is_shown() {
     }
 }
 
-/// Which variable goes first (seen with room for one free column): the largest gradient over the norm of the column, here 1 against 1.2 / sqrt(2),
-/// and the smallest index on ties. By hand.
+/// Which variable goes first (seen with room for one free column): the largest gradient, here 1 against 0.8, 1.2 and 1.8, whatever
+/// power of 2 a column is scaled by inside, and the smallest index on ties. By hand.
 #[test]
 fn first_variable() {
     let first = |a: &[f64], b: &[f64]| {
@@ -417,9 +419,20 @@ fn first_variable() {
         assert_eq!((s.iterations, s.state.iter().filter(|s| **s == State::Free).count()), (1, 1));
         s.state.iter().position(|s| *s == State::Free)
     };
-    assert_eq!(first(&[1.0, 0.0, 1.0, 1.0], &[1.0, 0.2]), Some(0));
+    assert_eq!(first(&[1.0, 0.0, 1.0, 1.0], &[1.0, -0.2]), Some(0));
+    assert_eq!(first(&[1.0, 0.0, 1.0, 1.0], &[1.0, 0.2]), Some(1));
     assert_eq!(first(&[1.0, 0.0, 1.0, 1.0], &[1.0, 0.8]), Some(1));
     assert_eq!(first(&[1.0, 0.0, 0.0, 1.0], &[2.0, 2.0]), Some(0));
+    assert_eq!(first(&[1.0, 0.0, 0.0, 8.0], &[2.0, 1.0]), Some(1));
+    // (beside a column that is 1e300 times larger and has no gradient, one is still found)
+    assert_eq!(first(&[1e-200, 0.0, 0.0, 1e130], &[2.0, -1.0]), Some(0));
+}
+
+/// Several minimisers: the one that the largest gradient leads to. (1 2 3) x = 4 has the gradients 4, 8 and 12. By hand.
+#[test]
+fn which_of_several_minimisers() {
+    let s = nnls(&dense(1, 3, &[1.0, 2.0, 3.0]), &[4.0], &Options::default()).unwrap();
+    assert_eq!((s.x.as_slice(), s.unique_shown), (&[0.0, 0.0, 4.0 / 3.0][..], false));
 }
 
 /// Columns (1, 0) and (1, d), b = (2, d): x = (1, 1). The normal equations take the second one as independent if d^2 > 10 n eps = 4.4e-15.
