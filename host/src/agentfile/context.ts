@@ -19,11 +19,14 @@ export const linesOf = function* (text: string): Generator<Obj> {
   }
 };
 export type Context = { text: string; messages: number; /** it starts at a compaction's summary */ compacted: boolean };
-export type Where = { id: string; cwd: string; now: number; /** the model provider Codex uses here: a thread without one can't be gone on with */ provider?: string };
+export type Where = { id: string; cwd: string; now: number; /** the model provider Codex uses here: a thread without one can't be gone on with */ provider?: string; /** Attachment paths in a session being restored. */ refs?: (text: string) => string };
+function sessionLines(text: string, { refs }: Where): Obj[] {
+  return refs ? Array.from(linesOf(text), (l) => maskAll(l, refs)) : [...linesOf(text)];
+}
 
 const boundary = (l: Obj) => l.type === "system" && l.subtype === "compact_boundary";
 function claude(text: string, w: Where): Context | null {
-  const all = [...linesOf(text)].filter((l) => l.isSidechain !== true && UUID.test(l.uuid ?? "")), at = all.findLastIndex(boundary);
+  const all = sessionLines(text, w).filter((l) => l.isSidechain !== true && UUID.test(l.uuid ?? "")), at = all.findLastIndex(boundary);
   // (messages a compaction kept as they were stand before it in the file, and it names the first and last)
   const named = at < 0 ? [] : [...JSON.stringify(all[at].compactMetadata ?? null).matchAll(/"([0-9a-f-]{36})"/gi)].map((m) => all.findIndex((l) => l.uuid === m[1])).filter((i) => i >= 0 && i < at);
   const stay = named.length ? all.slice(Math.min(...named), Math.max(...named) + 1) : [];
@@ -60,7 +63,7 @@ function item(p: unknown): Obj | null {
   return content.length ? { ...x, content } : null;
 }
 function codex(text: string, w: Where): Context | null {
-  const all = [...linesOf(text)], at = all.findLastIndex((l) => l.type === "compacted" && obj(l.payload)), time = new Date(w.now).toISOString(), out: Obj[] = [];
+  const all = sessionLines(text, w), at = all.findLastIndex((l) => l.type === "compacted" && obj(l.payload)), time = new Date(w.now).toISOString(), out: Obj[] = [];
   const add = (type: string, payload: Obj, t: unknown = time) => out.push({ timestamp: typeof t === "string" && t.length < 40 ? t : time, type, payload });
   add("session_meta", { id: w.id, timestamp: time, cwd: w.cwd, originator: "sagebrush-host", cli_version: "0.177.3", source: "vscode", model_provider: w.provider ?? "openai" });
   let n = 0;

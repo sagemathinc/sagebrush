@@ -149,7 +149,7 @@ export function make(j: Make): Made {
     const withheld = j.other && j.context && waiting.size > 0;
     const wanted = !j.other || j.context && !withheld, raw = wanted && existsSync(at) ? contextOf(program, readFileSync(at, "utf8"), { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
     const c = raw && j.other ? withoutThinking(program, raw) : raw;
-    if (c) f.add(`context/${program}.jsonl`, [...linesOf(c.text)].map((l) => JSON.stringify(maskAll(l, mask))).join("\n") + "\n");
+    if (c) f.add(`context/${program}.jsonl`, [...linesOf(c.text)].map((l) => JSON.stringify(maskAll(l, (s) => refs(mask(s), false)))).join("\n") + "\n");
     if (withheld) left.push("The agent's context may contain a message still waiting for its program. A new agent gets the end of the chat instead");
     else if (!wanted) left.push("What the agent has in its context: a new agent gets the end of the chat, quoted");
     else if (!c) left.push("What the agent had in its context: there's none kept. A new agent gets the end of the chat instead");

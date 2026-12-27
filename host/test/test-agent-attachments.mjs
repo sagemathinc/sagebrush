@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync, readdirSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { make } from "../src/agentfile/make.ts";
-import { openFile, unpack } from "../src/agentfile/read.ts";
+import { look, openFile, unpack } from "../src/agentfile/read.ts";
 import { check, tempHome } from "./kit.mjs";
 
 const { ok, done } = check("agent-attachments");
@@ -31,4 +31,26 @@ const paths = restored.params.text.split("\n").map((s) => s.split("`")[1]);
 ok(paths[5] === join(files, "a b.txt") && paths[6] === join(files, "a-b.txt") && paths[7] === join(files, "🌿.txt"), "a space, a dash and a drawing keep their names", paths);
 ok(paths[4].includes("𐐀") && paths[4].endsWith(".txt"), "the imported name keeps a letter made of a surrogate pair whole", paths[4]);
 ok(names.every((_, i) => paths[i].startsWith(files + "/") && Buffer.byteLength(paths[i].slice(files.length + 1)) <= 200 && readFileSync(paths[i], "utf8") === String(i)), "each line refers to its own copy, even when two names shorten or flatten alike", paths);
+
+// A saved session can outlive the original file. Its path must follow the same copy as the message in the chat.
+mkdirSync(join(chat, "agent"));
+for (const program of ["claude", "codex"]) {
+  const transcript = program === "claude" ? "claude-transcript.jsonl" : "codex-rollout.jsonl";
+  const row = program === "claude" ? { type: "user", uuid: crypto.randomUUID(), message: { role: "user", content: text } }
+    : { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } };
+  writeFileSync(join(chat, "agent", transcript), JSON.stringify(row) + "\n");
+  const archive = join(home, program + ".zip"), copy = join(home, program);
+  mkdirSync(copy);
+  writeFileSync(join(attachments, names[5]), "original");
+  make({ chat, out: archive, attachments, other: false, context: true, known: [], agent: { program, title: "Files" }, from: { name: "here", id: "2".repeat(64) }, by: "test" });
+  const preview = await openFile(archive);
+  await look(preview);
+  ok(preview.zip.inflated === preview.bytes, program + ": preview counts each member once", [preview.zip.inflated, preview.bytes]);
+  writeFileSync(join(attachments, names[5]), "unrelated");
+  await unpack(await openFile(archive), { chat: copy, files: join(copy, "files"), conversation: "abcdef1234567890", session: crypto.randomUUID(), cwd: home });
+  const session = readFileSync(join(copy, "agent", transcript), "utf8").trim().split("\n").map((l) => JSON.parse(l)).at(-1);
+  const said = program === "claude" ? session.message.content : session.payload.content[0].text;
+  const path = said.split("\n")[5].split("`")[1];
+  ok(path === join(copy, "files", names[5]) && readFileSync(path, "utf8") === "original", program + ": the session uses the copy of the file in this chat", path);
+}
 done();

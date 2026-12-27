@@ -53,12 +53,13 @@ async function events(o: Opened, now: number): Promise<{ all: Event[]; dropped: 
 
 export type Look = { manifest: Manifest; bytes: number; messages: number; first: string; last: string; /** its context: how many messages, and whether it starts at a summary */ context: { messages: number; compacted: boolean } | null };
 export async function look(o: Opened, now = Date.now()): Promise<Look> {
-  // (every part of it, also those only for people)
-  for (const n of Object.keys(o.manifest.files)) await member(o, n);
+  // The log and session are checked as we read them below. Each read counts against the unpacked size.
+  const c = `context/${o.manifest.agent.program}.jsonl`;
+  for (const n of Object.keys(o.manifest.files)) if (n !== "log.jsonl" && n !== c) await member(o, n);
   let messages = 0, first = "", last = "";
   const { events: log, unsent } = asSeen((await events(o, now)).all);
   for (const e of log) if (e.method === "chat.message") { messages++; if (e.params.author === "person" && !unsent.has(e.params.id as string)) { last = line(String(e.params.text).replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => `(a picture${alt ? `: ${alt}` : ""})`).replace(/`agentfile:files\/([^\s`]+)`/g, (_, f) => plain(f)).replace(REFS, (_, f) => plain(f)), 160); first ||= last; } }
-  const c = `context/${o.manifest.agent.program}.jsonl`, x = o.zip.has(c) ? contextOf(o.manifest.agent.program, await lines(o, c), { id: "x", cwd: "/", now }) : null;
+  const x = o.zip.has(c) ? contextOf(o.manifest.agent.program, await lines(o, c), { id: "x", cwd: "/", now }) : null;
   return { manifest: o.manifest, bytes: o.bytes, messages, first, last, context: x && { messages: x.messages, compacted: x.compacted } };
 }
 
@@ -111,7 +112,10 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
   for (const e of settle.end()) add(e);
   close();
   const { program } = o.manifest.agent, c = `context/${program}.jsonl`;
-  const x = o.zip.has(c) ? contextOf(program, await lines(o, c), { id: to.session, cwd: to.cwd, now, provider: to.provider }) : null;
+  // The saved session uses the same names as the imported chat, even when the original files still exist.
+  const raw = o.zip.has(c) ? await lines(o, c) : "";
+  const refs = names.size && raw.includes(FILE_REF) ? (s: string) => s.replace(REFS, here) : undefined;
+  const x = raw ? contextOf(program, raw, { id: to.session, cwd: to.cwd, now, provider: to.provider, refs }) : null;
   const summary = to.quoted && x ? summaryOf(x.text) : undefined;
   if (x && !to.quoted) { put(join(to.chat, "agent", program === "claude" ? "claude-transcript.jsonl" : "codex-rollout.jsonl"), x.text); if (program === "codex") put(join(to.chat, "agent", "codex-rollout.rel"), rolloutName(to.session, now)); }
   const context = !!x && !to.quoted, end = context ? "" : endOf(texts.texts, cleared ?? 0, 12, known);
