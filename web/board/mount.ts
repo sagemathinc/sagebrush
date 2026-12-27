@@ -2770,8 +2770,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (g !== historyGen || destroyed) return;
     if (!h || !doc) { fail(new Error("TimeTravel is not available here (it keeps its history in this browser's storage)")); return; }
     drawer?.close();
-    recordOne(h, doc);
-    remembered = true;
+    // (not on a page that keeps nothing: its versions are looked at, what is on it now is none)
+    if (!host.noVersions?.()) { recordOne(h, doc); remembered = true; }
     editor.setOn(false);
     $("tour").hidden = true;
     $("tt").hidden = false;

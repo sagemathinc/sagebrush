@@ -1559,14 +1559,16 @@ const host: BoardHost = {
     documentId(fresh) {
       const k = saveKey + "#outputs";
       let id: string | null = null;
-      try { id = fresh ? null : localStorage.getItem(k); } catch {}
+      // (on a page that keeps nothing, never another: the copy kept from before is still there, and its versions are by this)
+      const stays = keepsNothing();
+      try { id = fresh && !stays ? null : localStorage.getItem(k); } catch {}
       if (!id || !/^[0-9a-f]{32}$/.test(id)) {
         id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-        try { localStorage.setItem(k, id); } catch {}
+        if (!stays) try { localStorage.setItem(k, id); } catch {}
       }
       // (the board journal: a document replaced in place (Open…, New board) clears the board's versions, once, in the
       // saves' queue, so before any save of the new one; its journal rows stay)
-      if (fresh && journalOn) {
+      if (fresh && journalOn && !stays) {
         wsWriting = wsWriting.then(async () => {
           const js = jstore ?? (jopening ? await jopening.catch(() => null) : null);
           // (failed: said, and the versions kept until now hidden, so no Revert brings the other document back)
