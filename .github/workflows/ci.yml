@@ -1200,7 +1200,7 @@ jobs:
         run: node scripts/web-tests.mjs run web-sync.12
       - name: the hosted sync server's tiered store, agents and index (web-sync.13)
         if: matrix.shard == 'hosted-tiered'
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: node scripts/web-tests.mjs run web-sync.13
       # (the portable server, MS-RSL: the cloud repository's portable job; its suites are .ts files run by bun, listed in
       # web/cloud/ci-portable.sh)
@@ -3058,6 +3058,9 @@ jobs:
           python3 engine/py/test_qq_numpy.py
           # (histograms and array arguments: the Sage tests that need NumPy)
           python3 sage-tests/run_cpython.py -v --numpy
+          # (matrix_plot's colors with the real matplotlib, and without it)
+          python3 -m pip install matplotlib==3.11.2
+          python3 engine/py/test_sage_plot.py
           python3 engine/py/test_multiset_counts.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py

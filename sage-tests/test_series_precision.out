@@ -1,0 +1,303 @@
+-- at an exact 0
+f(0), f(y=0), f(QQ(0)), f(S(0)), f(x^3) | (x^2, x^2, x^2, x^2, x^2 + x^3 + O(x^5))
+own precision | x + O(x^3)
+g(0), g(QQ(0)), g(u=0), g(1) | (a^2, a^2, a^2, O(a^2))
+a constant O(a^2) | O(a^2)
+the ring of a value at 0 | Laurent Series Ring in t over Rational Field
+the ring of a value at 0 | Power Series Ring in x over Rational Field
+the ring of a value at 0 | Univariate Polynomial Ring in t over Rational Field
+the ring of a value at 0 | Rational Field
+-- resultants and discriminants
+y^2 + b*y | x^2 + O(x^3)
+c*y^2, y + x | x^2 + O(x^4)
+degree 3 | -4*x^3 - 27*x^4 + O(x^5)
+degree 3, two | 4*x^2 + O(x^4)
+GF(5) | 2*v^4 + O(v^5)
+Laurent | t^-5 + O(t^-3)
+over QQ[[a]] | a^2 + O(a^3) + (2*a + O(a^2))*u + O(u^2)
+over Qp | (1 + O(5^4))*x^2 + O(x^3)
+-- square roots
+(c + r).sqrt(n) | (1 + O(x), Power Series Ring in x over Rational Field)
+(c + r).sqrt(n) | (1 + 1/2*x + O(x^2), Power Series Ring in x over Rational Field)
+(c + r).sqrt(n) | (1 + O(x), Power Series Ring in x over Integer Ring)
+(c + r).sqrt(n) | (1 + 1/2*x + O(x^2), Power Series Ring in x over Rational Field)
+(c + r).sqrt(n) | (2 + O(x), Power Series Ring in x over Integer Ring)
+(c + r).sqrt(n) | ValueError
+known exactly | (1 + x, 1 + x + O(x^2), 1 + O(x), 2*x)
+a term past the precision | (1 + x + O(x^20), 1 + x + O(x^3))
+mod 9 | [1 + O(x), 1 + 6*x + O(x^2), 1 + 6*x + 5*x^2 + O(x^3), 1 + 6*x + 5*x^2 + 6*x^3 + O(x^4)]
+mod 9, exact | (1 + 6*x, 1 + 6*x)
+mod 8 | ZeroDivisionError
+mod 2 | (1 + O(x), 1 + O(x^2), 1 + x + O(x^3), 1 + x)
+mod 2, no square | ValueError
+GF(4) | w + 1 + x + O(x^2)
+Laurent | (1 + 1/2*t - 1/8*t^2 + 1/16*t^3 + O(t^4), 1 + 1/2*t - 1/8*t^2 + 1/16*t^3 + O(t^4), True, [1 + 1/2*t - 1/8*t^2 + 1/16*t^3 + O(t^4), -1 - 1/2*t + 1/8*t^2 - 1/16*t^3 + O(t^4)])
+Laurent, O() | (O(t^2), O(t^2), 0)
+(t^2 + t^3)^e | [5, 7, 20, 22]
+-- equality, order, membership
+1/(1 + q^2) | (False, False, True, True)
+1/(1 + p^30) | (False, False, True, True)
+1 < 1/(1 + p^30) | (False, True)
+O(x^2) and QQ['x, y'] | (False, False, True, True, True)
+intervals | (True, False, True, False, False, False)
+p-adic order | (False, True, True, True, [1 + O(5^4), 0, (1 + O(5^4))*x])
+the x of GF(2)[[x]] and GF(2)((x)) | (Integer Ring, False, True)
+the x of GF(2)[[x]] and GF(2)((x)) | (Univariate Polynomial Ring in a over Rational Field, False, False)
+the x of GF(2)[[x]] and GF(2)((x)) | (Univariate Polynomial Ring in a over Integer Ring, False, True)
+the x of GF(2)[[x]] and GF(2)((x)) | (Ring of integers modulo 4, False, True)
+the x of GF(2)[[x]] and GF(2)((x)) | (Finite Field in w of size 2^2, True, True)
+-- terms O()
+p-adic | (1 + O(5^4) + O(5^2)*x, 0, [0], [1 + O(5^4)], -1, [1])
+degrees | (1, -3, -1, -1, -1)
+reverse | (1, x*y + 1, x*y^2 + y)
+gcd | (1 + O(x^2), 1 + O(x^2), 1, 1 + x)
+shift | (x^2, 1)
+shift(1/2) | TypeError
+add_bigoh(1/2) | TypeError
+S(1/(1 - p), n) | (20, 25, 1, x^2 + O(x^3), 20)
+-- calculus
+integral(a) | (a*u, 1/2*u^2, 1/3*a^3 + 1/2*a^2*u^2, O(a^3) + a*u)
+integral(a), O() | 1/3*a^3*u + O(u^4)
+integral(x) | ValueError
+derivative(a) | (u, 6*a*u^2, 6*a^2*u, 1 + (2*a + O(a^2))*u + O(u^4))
+derivative(x) | ValueError
+over ZZ['a'] | (a*u, u)
+over ZZ['a'], halves | TypeError
+of O(t^3) | O(t^2)
+char 2 | (x + x^3, x + x^3 + O(x^5))
+char 2, x | ZeroDivisionError
+cos, sin mod 4 | 1 + O(x)
+cos mod 4 | ZeroDivisionError
+sin mod 4 | ZeroDivisionError
+log(0) | ArithmeticError
+quo_rem | ((t, 0), (t^-1, 0), (1/2 + 1/2*t + O(t^3), 0))
+quo_rem(0) | ZeroDivisionError
+characteristic | (Integer Ring, Integer Ring)
+-- the variable, however it is printed
+integral(x) | (Real Field with 53 bits of precision, True)
+derivative(x) | (True, True, True)
+integral(x) | (Real Field with 53 bits of precision, True)
+derivative(x) | (True, True, True)
+integral(x) | (Real Double Field, True)
+derivative(x) | (True, True, True)
+integral(x) | (Real Double Field, True)
+derivative(x) | (True, True, True)
+integral(x) | (Complex Field with 53 bits of precision, True)
+derivative(x) | (True, True, True)
+integral(x) | (Complex Field with 53 bits of precision, True)
+derivative(x) | (True, True, True)
+integral(x) | (Real Field with 100 bits of precision, True)
+derivative(x) | (True, True, True)
+integral(x) | (Real Field with 100 bits of precision, True)
+derivative(x) | (True, True, True)
+integral(x) | (5-adic Field with capped relative precision 4, True)
+derivative(x) | (True, True, True)
+integral(x) | (5-adic Field with capped relative precision 4, True)
+derivative(x) | (True, True, True)
+integral(x) | (5-adic Ring with capped relative precision 4, True)
+derivative(x) | (True, True, True)
+integral(x) | (5-adic Ring with capped relative precision 4, True)
+derivative(x) | (True, True, True)
+integral(x) | (Univariate Polynomial Ring in a over Real Field with 53 bits of precision, True)
+derivative(x) | (True, True, True)
+integral(x) | (Univariate Polynomial Ring in a over Real Field with 53 bits of precision, True)
+derivative(x) | (True, True, True)
+integral(x) | (Real Interval Field with 53 bits of precision, True)
+derivative(x) | (True, True, True)
+integral(x) | (Real Interval Field with 53 bits of precision, True)
+derivative(x) | (True, True, True)
+integral(x) | (Symbolic Ring, True)
+derivative(x) | (True, True, True)
+integral(x) | (Symbolic Ring, True)
+derivative(x) | (True, True, True)
+other series | ValueError
+other series | ValueError
+other series | ValueError
+-- powers to fractions in characteristic p
+(Finite Field of size 3, 2, 1/2) | w + 2*w^2 + O(w^3)
+(Finite Field of size 3, 2, 3/2) | w^3 + O(w^5)
+(Finite Field of size 3, 2, -1/2) | 1 + w + O(w^2)
+(Finite Field of size 3, 2, 2/3) | ValueError
+(Finite Field of size 3, 2, 1/3) | ValueError
+(Finite Field of size 3, 2, 1/2) | 1 + 2*w + w^2 + w^3 + 2*w^4 + w^5 + O(w^9)
+(Finite Field of size 3, 2, 1/5) | 1 + 2*w + O(w^2)
+(Finite Field of size 3, 2, 5/2) | 1 + w + O(w^2)
+(Finite Field of size 3, 2, 1/2) | v + O(v^2)
+(Finite Field of size 3, 2, 3/2) | v^3 + O(v^4)
+(Finite Field of size 3, 2, -1/2) | 1 + v + O(v^2)
+(Finite Field of size 3, 2, 2/3) | ValueError
+(Finite Field of size 3, 2, 1/3) | ValueError
+(Finite Field of size 3, 2, 1/2) | 1 + 2*v + v^2 + v^3 + 2*v^4 + v^5 + O(v^9)
+(Finite Field of size 3, 2, 1/5) | 1 + 2*v + O(v^2)
+(Finite Field of size 3, 2, 5/2) | 1 + v + O(v^2)
+(Finite Field of size 3, 3, 1/2) | w + 2*w^2 + w^3 + O(w^4)
+(Finite Field of size 3, 3, 3/2) | w^3 + O(w^6)
+(Finite Field of size 3, 3, -1/2) | 1 + w + O(w^3)
+(Finite Field of size 3, 3, 2/3) | ValueError
+(Finite Field of size 3, 3, 1/3) | ValueError
+(Finite Field of size 3, 3, 1/2) | 1 + 2*w + w^2 + w^3 + 2*w^4 + w^5 + O(w^9)
+(Finite Field of size 3, 3, 1/5) | 1 + 2*w + w^2 + O(w^3)
+(Finite Field of size 3, 3, 5/2) | 1 + w + w^9 + w^10
+(Finite Field of size 3, 3, 1/2) | v + 2*v^2 + O(v^3)
+(Finite Field of size 3, 3, 3/2) | v^3 + O(v^5)
+(Finite Field of size 3, 3, -1/2) | 1 + v + O(v^3)
+(Finite Field of size 3, 3, 2/3) | ValueError
+(Finite Field of size 3, 3, 1/3) | ValueError
+(Finite Field of size 3, 3, 1/2) | 1 + 2*v + v^2 + v^3 + 2*v^4 + v^5 + O(v^9)
+(Finite Field of size 3, 3, 1/5) | 1 + 2*v + v^2 + O(v^3)
+(Finite Field of size 3, 3, 5/2) | 1 + v + v^9 + v^10
+(Finite Field of size 3, 4, 1/2) | w + 2*w^2 + w^3 + w^4 + O(w^5)
+(Finite Field of size 3, 4, 3/2) | w^3 + 2*w^6 + O(w^7)
+(Finite Field of size 3, 4, -1/2) | 1 + w + w^3 + O(w^4)
+(Finite Field of size 3, 4, 2/3) | ValueError
+(Finite Field of size 3, 4, 1/3) | ValueError
+(Finite Field of size 3, 4, 1/2) | 1 + 2*w + w^2 + w^3 + 2*w^4 + w^5 + O(w^9)
+(Finite Field of size 3, 4, 1/5) | 1 + 2*w + w^2 + O(w^4)
+(Finite Field of size 3, 4, 5/2) | 1 + w + w^9 + w^10
+(Finite Field of size 3, 4, 1/2) | v + 2*v^2 + v^3 + O(v^4)
+(Finite Field of size 3, 4, 3/2) | v^3 + O(v^6)
+(Finite Field of size 3, 4, -1/2) | 1 + v + v^3 + O(v^4)
+(Finite Field of size 3, 4, 2/3) | ValueError
+(Finite Field of size 3, 4, 1/3) | ValueError
+(Finite Field of size 3, 4, 1/2) | 1 + 2*v + v^2 + v^3 + 2*v^4 + v^5 + O(v^9)
+(Finite Field of size 3, 4, 1/5) | 1 + 2*v + v^2 + O(v^4)
+(Finite Field of size 3, 4, 5/2) | 1 + v + v^9 + v^10
+(Finite Field of size 5, 3, 1/2) | w + 3*w^2 + 3*w^3 + O(w^4)
+(Finite Field of size 5, 3, 3/2) | w^3 + 4*w^4 + w^5 + O(w^6)
+(Finite Field of size 5, 3, -1/2) | 1 + 2*w + w^2 + O(w^3)
+(Finite Field of size 5, 3, 2/3) | 1 + 4*w + w^2 + O(w^3)
+(Finite Field of size 5, 3, 1/3) | w + 2*w^2 + w^3 + O(w^4)
+(Finite Field of size 5, 3, 1/2) | 1 + 3*w + 3*w^2 + w^3 + 2*w^5 + w^6 + w^7 + 2*w^8 + O(w^9)
+(Finite Field of size 5, 3, 1/5) | ValueError
+(Finite Field of size 5, 3, 5/2) | 1 + 2*w^5 + w^10
+(Finite Field of size 5, 3, 1/2) | v + 3*v^2 + O(v^3)
+(Finite Field of size 5, 3, 3/2) | v^3 + 4*v^4 + O(v^5)
+(Finite Field of size 5, 3, -1/2) | 1 + 2*v + v^2 + O(v^3)
+(Finite Field of size 5, 3, 2/3) | 1 + 4*v + v^2 + O(v^3)
+(Finite Field of size 5, 3, 1/3) | v + 2*v^2 + O(v^3)
+(Finite Field of size 5, 3, 1/2) | 1 + 3*v + 3*v^2 + v^3 + 2*v^5 + v^6 + v^7 + 2*v^8 + O(v^9)
+(Finite Field of size 5, 3, 1/5) | ValueError
+(Finite Field of size 5, 3, 5/2) | 1 + 2*v^5 + v^10
+(Finite Field of size 5, 5, 1/2) | w + 3*w^2 + 3*w^3 + w^4 + O(w^6)
+(Finite Field of size 5, 5, 3/2) | w^3 + 4*w^4 + w^5 + 4*w^6 + w^7 + O(w^8)
+(Finite Field of size 5, 5, -1/2) | 1 + 2*w + w^2 + O(w^5)
+(Finite Field of size 5, 5, 2/3) | 1 + 4*w + w^2 + 4*w^3 + w^4 + O(w^5)
+(Finite Field of size 5, 5, 1/3) | w + 2*w^2 + w^3 + O(w^6)
+(Finite Field of size 5, 5, 1/2) | 1 + 3*w + 3*w^2 + w^3 + 2*w^5 + w^6 + w^7 + 2*w^8 + O(w^9)
+(Finite Field of size 5, 5, 1/5) | ValueError
+(Finite Field of size 5, 5, 5/2) | 1 + 2*w^5 + w^10
+(Finite Field of size 5, 5, 1/2) | v + 3*v^2 + 3*v^3 + v^4 + O(v^5)
+(Finite Field of size 5, 5, 3/2) | v^3 + 4*v^4 + v^5 + 4*v^6 + O(v^7)
+(Finite Field of size 5, 5, -1/2) | 1 + 2*v + v^2 + O(v^5)
+(Finite Field of size 5, 5, 2/3) | 1 + 4*v + v^2 + 4*v^3 + v^4 + O(v^5)
+(Finite Field of size 5, 5, 1/3) | v + 2*v^2 + v^3 + O(v^5)
+(Finite Field of size 5, 5, 1/2) | 1 + 3*v + 3*v^2 + v^3 + 2*v^5 + v^6 + v^7 + 2*v^8 + O(v^9)
+(Finite Field of size 5, 5, 1/5) | ValueError
+(Finite Field of size 5, 5, 5/2) | 1 + 2*v^5 + v^10
+(Finite Field of size 5, 12, 1/2) | w + 3*w^2 + 3*w^3 + w^4 + 2*w^6 + w^7 + w^8 + 2*w^9 + w^11 + 3*w^12 + O(w^13)
+(Finite Field of size 5, 12, 3/2) | w^3 + 4*w^4 + w^5 + 4*w^6 + w^7 + 2*w^8 + 3*w^9 + 2*w^10 + 3*w^11 + 2*w^12 + w^13 + 4*w^14 + O(w^15)
+(Finite Field of size 5, 12, -1/2) | 1 + 2*w + w^2 + 2*w^5 + 4*w^6 + 2*w^7 + w^10 + 2*w^11 + O(w^12)
+(Finite Field of size 5, 12, 2/3) | 1 + 4*w + w^2 + 4*w^3 + w^4 + w^5 + 4*w^6 + w^7 + 4*w^8 + w^9 + O(w^12)
+(Finite Field of size 5, 12, 1/3) | w + 2*w^2 + w^3 + 3*w^6 + w^7 + 3*w^8 + 3*w^11 + w^12 + O(w^13)
+(Finite Field of size 5, 12, 1/2) | 1 + 3*w + 3*w^2 + w^3 + 2*w^5 + w^6 + w^7 + 2*w^8 + O(w^9)
+(Finite Field of size 5, 12, 1/5) | ValueError
+(Finite Field of size 5, 12, 5/2) | 1 + 2*w^5 + w^10
+(Finite Field of size 5, 12, 1/2) | v + 3*v^2 + 3*v^3 + v^4 + 2*v^6 + v^7 + v^8 + 2*v^9 + v^11 + O(v^12)
+(Finite Field of size 5, 12, 3/2) | v^3 + 4*v^4 + v^5 + 4*v^6 + v^7 + 2*v^8 + 3*v^9 + 2*v^10 + 3*v^11 + 2*v^12 + v^13 + O(v^14)
+(Finite Field of size 5, 12, -1/2) | 1 + 2*v + v^2 + 2*v^5 + 4*v^6 + 2*v^7 + v^10 + 2*v^11 + O(v^12)
+(Finite Field of size 5, 12, 2/3) | 1 + 4*v + v^2 + 4*v^3 + v^4 + v^5 + 4*v^6 + v^7 + 4*v^8 + v^9 + O(v^12)
+(Finite Field of size 5, 12, 1/3) | v + 2*v^2 + v^3 + 3*v^6 + v^7 + 3*v^8 + 3*v^11 + O(v^12)
+(Finite Field of size 5, 12, 1/2) | 1 + 3*v + 3*v^2 + v^3 + 2*v^5 + v^6 + v^7 + 2*v^8 + O(v^9)
+(Finite Field of size 5, 12, 1/5) | ValueError
+(Finite Field of size 5, 12, 5/2) | 1 + 2*v^5 + v^10
+(Finite Field in c of size 3^2, 6, 1/2) | w + 2*w^2 + w^3 + w^4 + 2*w^5 + w^6 + O(w^7)
+(Finite Field in c of size 3^2, 6, 3/2) | w^3 + 2*w^6 + O(w^9)
+(Finite Field in c of size 3^2, 6, -1/2) | 1 + w + w^3 + w^4 + O(w^6)
+(Finite Field in c of size 3^2, 6, 2/3) | ValueError
+(Finite Field in c of size 3^2, 6, 1/3) | ValueError
+(Finite Field in c of size 3^2, 6, 1/2) | 1 + 2*w + w^2 + w^3 + 2*w^4 + w^5 + O(w^9)
+(Finite Field in c of size 3^2, 6, 1/5) | 1 + 2*w + w^2 + O(w^6)
+(Finite Field in c of size 3^2, 6, 5/2) | 1 + w + w^9 + w^10
+(Finite Field in c of size 3^2, 6, 1/2) | v + 2*v^2 + v^3 + v^4 + 2*v^5 + O(v^6)
+(Finite Field in c of size 3^2, 6, 3/2) | v^3 + 2*v^6 + O(v^8)
+(Finite Field in c of size 3^2, 6, -1/2) | 1 + v + v^3 + v^4 + O(v^6)
+(Finite Field in c of size 3^2, 6, 2/3) | ValueError
+(Finite Field in c of size 3^2, 6, 1/3) | ValueError
+(Finite Field in c of size 3^2, 6, 1/2) | 1 + 2*v + v^2 + v^3 + 2*v^4 + v^5 + O(v^9)
+(Finite Field in c of size 3^2, 6, 1/5) | 1 + 2*v + v^2 + O(v^6)
+(Finite Field in c of size 3^2, 6, 5/2) | 1 + v + v^9 + v^10
+(Finite Field of size 2, 6, 1/2) | ValueError
+(Finite Field of size 2, 6, 3/2) | ValueError
+(Finite Field of size 2, 6, -1/2) | ValueError
+(Finite Field of size 2, 6, 2/3) | 1 + w^2 + w^4 + O(w^6)
+(Finite Field of size 2, 6, 1/3) | w + w^2 + w^3 + w^4 + O(w^7)
+(Finite Field of size 2, 6, 1/2) | ValueError
+(Finite Field of size 2, 6, 1/5) | 1 + w + w^4 + w^5 + O(w^6)
+(Finite Field of size 2, 6, 5/2) | 1 + w^2 + w^8 + w^10
+(Finite Field of size 2, 6, 1/2) | ValueError
+(Finite Field of size 2, 6, 3/2) | ValueError
+(Finite Field of size 2, 6, -1/2) | ValueError
+(Finite Field of size 2, 6, 2/3) | 1 + v^2 + v^4 + O(v^6)
+(Finite Field of size 2, 6, 1/3) | v + v^2 + v^3 + v^4 + O(v^6)
+(Finite Field of size 2, 6, 1/2) | ValueError
+(Finite Field of size 2, 6, 1/5) | 1 + v + v^4 + v^5 + O(v^6)
+(Finite Field of size 2, 6, 5/2) | 1 + v^2 + v^8 + v^10
+(Ring of integers modulo 9, 6, 1/2) | w + 5*w^2 + w^3 + 4*w^4 + 2*w^5 + 4*w^6 + O(w^7)
+(Ring of integers modulo 9, 6, 3/2) | w^3 + 6*w^4 + 6*w^5 + 5*w^6 + 6*w^7 + 6*w^8 + O(w^9)
+(Ring of integers modulo 9, 6, -1/2) | 1 + 4*w + 6*w^2 + 7*w^3 + 4*w^4 + O(w^6)
+(Ring of integers modulo 9, 6, 2/3) | ArithmeticError
+(Ring of integers modulo 9, 6, 1/3) | ArithmeticError
+(Ring of integers modulo 9, 6, 1/2) | 1 + 5*w + w^2 + 4*w^3 + 2*w^4 + 4*w^5 + 6*w^6 + 3*w^7 + 6*w^8 + O(w^9)
+(Ring of integers modulo 9, 6, 1/5) | 1 + 2*w + w^2 + 3*w^3 + 6*w^4 + 3*w^5 + O(w^6)
+(Ring of integers modulo 9, 6, 5/2) | 1 + w + 3*w^3 + 3*w^4 + 3*w^6 + 3*w^7 + w^9 + w^10
+(Ring of integers modulo 9, 6, 1/2) | v + 5*v^2 + v^3 + 4*v^4 + 2*v^5 + O(v^6)
+(Ring of integers modulo 9, 6, 3/2) | v^3 + 6*v^4 + 6*v^5 + 5*v^6 + 6*v^7 + O(v^8)
+(Ring of integers modulo 9, 6, -1/2) | 1 + 4*v + 6*v^2 + 7*v^3 + 4*v^4 + O(v^6)
+(Ring of integers modulo 9, 6, 2/3) | ArithmeticError
+(Ring of integers modulo 9, 6, 1/3) | ArithmeticError
+(Ring of integers modulo 9, 6, 1/2) | 1 + 5*v + v^2 + 4*v^3 + 2*v^4 + 4*v^5 + 6*v^6 + 3*v^7 + 6*v^8 + O(v^9)
+(Ring of integers modulo 9, 6, 1/5) | 1 + 2*v + v^2 + 3*v^3 + 6*v^4 + 3*v^5 + O(v^6)
+(Ring of integers modulo 9, 6, 5/2) | 1 + v + 3*v^3 + 3*v^4 + 3*v^6 + 3*v^7 + v^9 + v^10
+p-th roots | [1 + v, 1 + v]
+p-th root to a precision | 1 + v + O(v^3)
+(1 + x)^4, to 5/2 | 1 + 10*v + 45*v^2 + 120*v^3 + 210*v^4 + 252*v^5 + 210*v^6 + 120*v^7 + 45*v^8 + 10*v^9 + v^10
+-- polynomials over series
+13 rows | (-46656*u^7 + O(u^8), u^12 + O(u^14), u^11 + O(u^13))
+an unknown leading coefficient | TypeError
+an unknown leading coefficient | TypeError
+gcd of units | 1
+gcd of units | 1
+gcd of units | 1 + O(x^2)
+gcd of units | 1
+gcd of units | 3 + x
+gcd of units | 2 + O(x^2)
+gcd of units | 2 + x
+gcd of units | 2 + x
+gcd over SR | (1, 1, 2)
+-- Laurent series
+shift | (t, 1, t^2)
+add_bigoh | (O(t^0), O(t^-1))
+O(5/2) | TypeError
+quo_rem | ((1, 0), (1, 0), (1, 0), (1, 0))
+all roots | [[], [], [], [2*t, -2*t]]
+all roots, power series | ValueError
+of exact squares | (3/4*t^2 - 4*t^3 - 4*t^4, t^3 + t^4, t^-3 + t^4 + O(t^5))
+an extension mod 4 | NotImplementedError
+p-adic degrees | (-1, 3, 0, 0, -1, -1, 1)
+a p-adic root | 1 + O(5^4) + O(5^2)*x + O(5^4)*x^2 + O(x^3)
+a p-adic root, its precision | (2, +Infinity)
+-- quo_rem of a power series by a Laurent series
+t | [((1, 0), Power Series Ring in t over Rational Field), ((1 + t, 0), Power Series Ring in t over Rational Field), ((t^2, 0), Power Series Ring in t over Rational Field)]
+t^2 | [((0, t), Power Series Ring in t over Rational Field), ((0, t + t^2), Power Series Ring in t over Rational Field), ((t, 0), Power Series Ring in t over Rational Field)]
+t^-1 | TypeError
+1 + t | [((t - t^2 + t^3 - t^4 + t^5 - t^6 + t^7 - t^8 + t^9 - t^10 + t^11 - t^12 + t^13 - t^14 + t^15 - t^16 + t^17 - t^18 + t^19 - t^20 + O(t^21), 0), Power Series Ring in t over Rational Field), ((t + O(t^21), 0), Power Series Ring in t over Rational Field), ((t^3 - t^4 + t^5 - t^6 + t^7 - t^8 + t^9 - t^10 + t^11 - t^12 + t^13 - t^14 + t^15 - t^16 + t^17 - t^18 + t^19 - t^20 + t^21 - t^22 + O(t^23), 0), Power Series Ring in t over Rational Field)]
+t + t^2 + O(t^4) | [((1 - t + t^2 + O(t^3), 0), Power Series Ring in t over Rational Field), ((1 + O(t^3), 0), Power Series Ring in t over Rational Field), ((t^2 - t^3 + t^4 + O(t^5), 0), Power Series Ring in t over Rational Field)]
+O(t^2) | ZeroDivisionError
+0 | ZeroDivisionError
+of precision 3 | ((0, 1 + t + O(t^3)), (O(t^1), 0), (0, 0))
+a pole | TypeError
+-- p-adic coefficients in powers
+prec | [2, 2, 2]
+prec | [2, 2]
+nothing known | TypeError
+nothing known | TypeError
