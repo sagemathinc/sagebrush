@@ -136,6 +136,20 @@ await part("validation, PRs, repos, files", async () => {
     ws.stop();
   }
 
+  {
+    const { ws, dir, delivered } = harness("write-outage");
+    const start = t;
+    ws.add("c", { kind: "time", in_minutes: 0, note: "one reminder" });
+    renameSync(dir, dir + "-away");
+    ws.tick(); await settle();
+    const during = delivered.length;
+    renameSync(dir + "-away", dir);
+    t += 60_000;
+    ws.tick(); await settle();
+    ok(during === 0 && delivered.length === 1, "a reminder waits until its delivery id can be saved", { during, total: delivered.length });
+    t = start;
+    ws.stop();
+  }
   // ---- reminders, files
   {
     const { ws, delivered } = harness("time");
