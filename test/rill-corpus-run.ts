@@ -55,14 +55,17 @@ export const OWN_RULES: Record<string, string> = {
   "rill-tests/arith/test_4.R#cx-div-overflow": "exact division: 8.988466e+307 is in the doubles' range, R leaves it on the way and prints Inf",
   "rill-tests/arith/test_4.R#cx-pow-inf": "exact power: a zero part stays 0 beside one beyond the doubles' range, where R prints NaN",
   "rill-tests/arith/test_4.R#cx-pow-integer": "exact power: a zero part stays 0 beside one beyond the doubles' range, where R prints NaN",
-  "rill-tests/arith/test_4.R#cx-pow-whole-from-one": "exact power: the small part is given beside one beyond the doubles' range, where R prints NaN",
-  "rill-tests/math/test_1.R#math-digits-beyond-integer-range": "signif() with more than 22 digits leaves x as it is, as R does up to 2147483647 digits; from 2147483648 on R rounds to 1 digit",
+  "rill-tests/arith/test_4.R#cx-pow-whole-from-one": "exact power: the small part is given beside one beyond the doubles' range, where R prints NaN; a zero part keeps the side of z's zero: Im((-1+0i)^2) is -0, in R 0",
+  "rill-tests/math/test_1.R#math-digits-beyond-integer-range": "signif() with 17 and more digits leaves x as it is; from 2147483648 digits on R rounds to 1 digit",
   "rill-tests/math/test_1.R#math-infinite-digits": "round() of a negative x to 0 keeps the sign, so 1/x is -Inf where R has Inf",
   "rill-tests/math/test_1.R#math-round-large-digits": "round() takes the nearer multiple, at an exact tie the even one: round(5e307, -308) is 1e308, R gives 0; it reaches ordinary numbers too: round(250000, -5) is 2e+05, R gives 3e+05",
   "rill-tests/math/test_1.R#math-round-scaling-underflow": "round() of a negative x to 0 keeps the sign, so 1/x is -Inf where R has Inf",
   "rill-tests/print/test_2.R#number-hex-fraction-large-exponent": "hexadecimal numbers are exact below the normal range too: 1.112537e-308 where R reads 0",
   "rill-tests/print/test_2.R#number-hex-range": "hexadecimal numbers are exact below the normal range too: 5.562685e-309 where R reads 0",
 };
+
+/** The own-words cases where R warns and ours has nothing to warn of: the same output, no warning. */
+export const NOT_WARNED = ["rill-tests/mat/test_4.R#inf-power-warning", "rill-tests/mat/test_4.R#outer-inf-power-warning"];
 
 const REFUSAL = /^Error: Sagebrush's R doesn't support /m;
 
@@ -81,7 +84,8 @@ function printedParts(token: string): string[] {
 }
 
 /** Whether a difference is of the kind its class names (functions written from public documentation, rill-tests/basis/):
- *  own-words: both are errors, or the same value with a warning in other words (or a condition message printed as text);
+ *  own-words: both are errors, or the same value with a warning in other words (or a condition message printed as text),
+ *  or without the warning for the two cases of NOT_WARNED;
  *  own-arithmetic: the numbers agree to 7 digits, of a complex number each part, or the case is one of OUT_OF_RANGE and
  *  R printed NaN, NA or 0, or it is one of OWN_RULES (then KNOWN.json's sha256 alone says which numbers ours are),
  *  or OTHER_VALUE names both numbers;
@@ -94,6 +98,7 @@ export function outsideClass(cls: string, key: string, src: string, got: Outcome
   if (got.status !== want.status) return "only one of the two is an error";
   if (cls === "own-words") {
     if (got.status !== 0) return got.stdout === want.stdout && /^Error/m.test(got.stderr) && /^Error/m.test(want.stderr) ? null : "not two errors after the same output";
+    if (NOT_WARNED.includes(key)) return got.stdout === want.stdout && got.stderr === "" && /^Warning/m.test(want.stderr) ? null : "not the same value without the warning";
     if (got.stdout === want.stdout) return /^Warning/m.test(got.stderr) && /^Warning/m.test(want.stderr) ? null : "not two warnings";
     const a = got.stdout.split("\n"), b = want.stdout.split("\n");
     const text = (line: string) => line !== "" && !/\d/.test(line.replace(/^\[1\] /, ""));
@@ -248,6 +253,13 @@ export function checkClasses() {
   bad("own-arithmetic", o("", no, 1), o("[1] 0\n"), listed);
   bad("own-arithmetic", o("", "Error in f(x) : ours\n", 1), o("[1] 0\n"), listed);
   bad("own-arithmetic", o("[1] -1\n", "Warning message:\nours\n"), o("[1] 0\n"), listed);
+  // (two cases where R warns and ours has nothing to warn of, by name)
+  const w = "Warning message:\ntheirs\n";
+  assert.equal(NOT_WARNED.length, 2, "NOT_WARNED is closed: a new entry needs a second reader's yes");
+  ok("own-words", o("[1] Inf\n"), o("[1] Inf\n", w), NOT_WARNED[0]);
+  bad("own-words", o("[1] Inf\n"), o("[1] Inf\n", w));
+  bad("own-words", o("[1] -Inf\n"), o("[1] Inf\n", w), NOT_WARNED[0]);
+  bad("own-words", o("[1] Inf\n", "Warning message:\nours\n"), o("[1] Inf\n", w), NOT_WARNED[0]);
   ok("refused", o("", no, 1), o("[1] 1\n"));
   bad("refused", o("[1] 2\n"), o("[1] 1\n"));
 }
