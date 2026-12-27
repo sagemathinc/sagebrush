@@ -59,7 +59,9 @@ and runs on a runtime library with MATLAB's semantics:
     AbsTol or RelTol that isn't positive, an AbsTol vector with NormControl and a
     NaN from an event function;
   - **lib/_matlab_funfun.py** (lazy, its own chunk matlab-funfun: stubs in lib/_matlab.py
-    import it on the first call): function functions: the optimization options
+    import it on the first call; the methods of quadrature, lib/_matlab_quadrature.py,
+    and of lsqnonneg, lib/_matlab_nnls.py, are the chunks matlab-quadrature and
+    matlab-nnls, which only the functions that need them fetch): function functions: the optimization options
     (optimset, optimget, from their documentation pages: the eight
     documented options, each solver's documented defaults, a default that
     depends on the problem left empty for the solver to apply; and
@@ -1274,6 +1276,15 @@ The rest:
   the pieces' absolute estimates, and where the limit on the intervals stops the
   work on a tail that still oscillates, the tail's value is added to it; the
   warnings' words;
+- with a waypoint inside the interval, integral and quadgk examine the finished
+  mesh before they accept it: the polynomials of neighbouring cells are compared at
+  their common edge (not at a waypoint, where a jump is expected), and rules that
+  vanish on polynomials of lower degree look for a kink inside a cell. A doubt
+  goes into the error bound and the cells concerned are halved; where the limit on
+  the intervals or the spacing of the doubles forbids that, the plain test
+  decides. On the whole line a lone waypoint gets a short cell on each side. Without
+  waypoints nothing of this happens: a step or a kink can then be missed
+  (in up to about 14% of its places), and so can a pulse between the points;
 - integral2's and integral3's: "auto" is the page's "iterated" method
   (integral over x of integral over y, and z), since the "tiled" method,
   Shampine's 2-D program, is not available here and is refused; the inner

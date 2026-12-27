@@ -149,8 +149,9 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (MATLAB's data analysis and signal functions, imported only by those built-ins' first call: their own group;
   // one lazy group per MATLAB family, design/matlab.md)
   if (top === "_matlab_data") return "matlab-data";
-  // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
-  if (/^_matlab_(funfun|quadrature)$/.test(top)) return "matlab-funfun";
+  // (MATLAB's function functions, the same way: matlab-funfun; the methods some of them import have their own)
+  if (top === "_matlab_funfun") return "matlab-funfun";
+  if (top === "_matlab_quadrature") return "matlab-quadrature"; // (integral, quadgk, quad, integral2 and integral3 only)
   if (top === "_matlab_nnls") return "matlab-nnls"; // (lsqnonneg only)
   // (and the figures and plots, the same way: matlab-plot)
   if (top === "_matlab_plot") return "matlab-plot";

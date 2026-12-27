@@ -48,6 +48,11 @@ test("integral and quadgk: exact integrals, with singular ends, infinite ranges 
     "abs(integral(@(x) exp(-((x-.5)/1e-5).^2)/1e-5, 0, 1, 'Waypoints', [.5 .50001]) - 1.772453850905516) < 1e-8",
     "abs(quadgk(@(x) exp(-((x-.5)/1e-5).^2)/1e-5, 0, 1, 'Waypoints', .5) - 1.772453850905516) < 1e-8",
     "abs(integral(@(x) exp(-((x-.5)/1e-5).^2)/1e-5, 0, 1, 'Waypoints', .5) - 1.772453850905516) < 1e-8",
+    // (a jump and kinks at 1 or -1 with a waypoint only at 0, exactly 1 each, and a narrow peak at the only waypoint of the whole line, sqrt(pi))
+    ...["integral", "quadgk"].flatMap((f) => [
+      `abs(${f}(@(x) double(x >= 0 & x < 1), -4, 4, 'Waypoints', 0) - 1) < 1e-6`,
+      `abs(${f}(@(x) max(1 - abs(x), 0), -4, 4, 'Waypoints', 0, 'AbsTol', 1e-10, 'RelTol', 0) - 1) < 1e-10`,
+      `abs(${f}(@(x) exp(-(x/1e-6).^2)/1e-6, -Inf, Inf, 'Waypoints', 0) - sqrt(pi)) < 1e-6`]),
     // (waypoints whose distance is past the largest double)
     "quadgk(@(x) zeros(size(x)), -Inf, Inf, 'Waypoints', [-1e308 1e308]) == 0",
     // (values and intervals near the largest double)

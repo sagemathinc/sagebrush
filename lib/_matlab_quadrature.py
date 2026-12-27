@@ -9,6 +9,9 @@ Written from public sources: published papers and MathWorks' documentation pages
   [Q]  www.mathworks.com/help/matlab/ref/quadgk.html
   [D]  www.mathworks.com/help/matlab/ref/quad.html
 "Own rule" marks what no source settles (design/matlab.md lists these rules).
+Known from the literature (Berntsen and Espelid, as far as the author remembers), not consulted and the
+basis of no step: rules which vanish on polynomials as error estimates (null rules, used in pairs). The
+rules, the pairs' use and the factor here are derived and measured by the author.
 """
 import math
 from collections import namedtuple
@@ -32,6 +35,30 @@ _WK = np.array([r[1] for r in _PAIR[:0:-1]] + [r[1] for r in _PAIR])
 _WG = np.array([r[2] for r in _PAIR[:0:-1]] + [r[2] for r in _PAIR])
 _KE = np.array([_WK, _WK - _WG]).T      # values @ _KE: K15 and K15 - G7
 _EK = _KE.T.copy()
+# _ENDS @ values: the polynomial through a cell's 15 values at its two ends.
+_ENDS = np.array([[math.prod((e - r) / (p - r) for r in _NODES.tolist() if r != p)
+                   for p in _NODES.tolist()] for e in (-1.0, 1.0)])
+
+
+def _null_rules():
+    """Six rules with the integral 0 for polynomials to degree 13, 12, ..., 8.
+
+    On 15 points the first is unique but for a factor, so it is K15 - G7; the others
+    are orthogonal to it and to each other, with the same sum of squares.
+    """
+    basis = []
+    for k in range(15):                          # Gram-Schmidt, twice for rounding
+        v = basis[-1] * _NODES if k else _NODES * 0 + 1
+        for _ in range(2):
+            for b in basis:
+                v = v - (b @ v) * b
+        basis.append(v / (v @ v) ** 0.5)
+    size = ((_WK - _WG) @ (_WK - _WG)) ** 0.5
+    return np.array([size * b for b in basis[:8:-1]])
+
+
+_NULL = _null_rules()
+_KEN = np.concatenate([_KE, _NULL[:2].T], 1)     # with E1's two rules
 
 
 _MIN_INTERVALS = 10     # [S] section 5: at least 10 subintervals, 150 samples
@@ -302,6 +329,7 @@ def _real_mesh(a, b, way, mult, tiny=None, single=False):
     (left, right, correction of the length, numbers inside); see _Integral.direct.
     """
     rows = []
+    marked = set(way)
 
     def few(p, q, more=0.0):
         inside = None if tiny is None else _between(p, q, single)
@@ -332,8 +360,8 @@ def _real_mesh(a, b, way, mult, tiny=None, single=False):
                                            (size[i + 1], size[i], -mult, points[i])):
                 steps = _graded(short, long / 2)
                 # Beyond the middle a cut could cross that of a waypoint at the end.
-                if p in way and _mirrored(short * mult, p, single) and short < (
-                        long / 2 if end in way else long / 1.01):
+                if p in marked and _mirrored(short * mult, p, single) and short < (
+                        long / 2 if end in marked else long / 1.01):
                     steps.append(short)
                 cuts.update(p + side * g for g in steps)
         cuts = sorted(cuts)
@@ -341,7 +369,7 @@ def _real_mesh(a, b, way, mult, tiny=None, single=False):
             x0, x1 = edges[k], edges[k + 1]
             j, numbers = (k, left) if k < n else (2 * n - 1 - k, right)
             points = [x for x in cuts if x0 <= x <= x1]
-            if len(points) < 2 or len(points) == 2 and x0 not in way and x1 not in way:
+            if len(points) < 2 or len(points) == 2 and x0 not in marked and x1 not in marked:
                 add(v[j], v[j + 1], numbers)
                 continue
             # The neighbours end at the exact edges, x0 and x1 are rounded.  In
@@ -397,11 +425,12 @@ def _real_mesh(a, b, way, mult, tiny=None, single=False):
                     near += [other, 2 * other]   # and as far as the neighbour
                 if kind == _POLE and 20 * other < first:
                     near.append(20 * other)      # here the nodes don't crowd: 10, not 100
-                if kind == _POLE and c in way and min(other, half) * 2 * _GRADE >= first and (
-                        first / _GRADE > 5e7 * (_EPS1 if single else _EPS) * abs(c)):
+                if kind == _POLE and c in marked and min(other, half) * 2 * _GRADE >= first:
                     # Own rule: this map does not crowd at its centre, as the
-                    # others do; one cell a hundredth as long does it here.
-                    near.append(first / _GRADE)
+                    # others do; one much shorter cell does it here, unless its
+                    # nodes would be a few numbers apart.
+                    near += [first / g for g in (1000, 100)
+                             if first / g > 5e7 * (_EPS1 if single else _EPS) * abs(c)][:1]
                 marks += [_place(kind, d) for d in near]
             if len(centres) > 1:
                 d = max(c - centres[0], centres[-1] - c) if half == _INF else half
@@ -458,18 +487,18 @@ _meshes = {}            # meshes with waypoints, by limits and waypoints
 
 
 def _mesh(a, b, way, mult, single=False):
-    """The first cells, and the pieces with few numbers inside."""
+    """The first cells, the pieces with few numbers inside, a list for seams."""
     if not way:
         tiny = []
         rows = _real_mesh(a, b, way, mult, tiny, single)[1]
-        return _with_shares(rows) if rows else None, tiny
+        return _with_shares(rows) if rows else None, tiny, None
     key = (a, b, single, *way)
     if key not in _meshes:
         if len(_meshes) >= 32:
             _meshes.clear()
         tiny = []
         rows = _real_mesh(a, b, way, mult, tiny, single)[1]
-        _meshes[key] = _with_shares(rows) if rows else None, tiny
+        _meshes[key] = _with_shares(rows) if rows else None, tiny, []
     return _meshes[key]
 
 
@@ -514,7 +543,10 @@ def gauss_kronrod(f, a, b, abstol=None, reltol=None, waypoints=(),
     way = ()
     if np.size(waypoints):
         single = single or _is_single(waypoints)
-        way = [_limit(w, 'Waypoints') for w in np.asarray(waypoints).reshape(-1)]
+        way = np.asarray(waypoints).reshape(-1)
+        if way.dtype.kind in 'fiu':
+            way = way.astype(float).tolist()     # _limit is quick for these
+        way = [_limit(w, 'Waypoints') for w in way]
     job = _Integral(f, abstol, reltol, maxintervals, arrayvalued, single)
     if isinstance(a, complex) or isinstance(b, complex) or (
             way and any(isinstance(w, complex) for w in way)):
@@ -543,6 +575,8 @@ def gauss_kronrod(f, a, b, abstol=None, reltol=None, waypoints=(),
         # interval has no place in its mesh and is passed over.
         way = sorted({w for w in way if a < w < b
                       and not (single and abs(w) > _LARGEST1)})      # Inf in single
+        if way:
+            job.marks = np.array(way)
     if a > -_INF and b < _INF:
         ends = max(abs(a), abs(b))
         shortest = b - a
@@ -558,7 +592,7 @@ def gauss_kronrod(f, a, b, abstol=None, reltol=None, waypoints=(),
         ends = max([abs(w) for w in (a, b, *way) if abs(w) < _INF], default=0.0)
         job.reach(ends)
     if way or arrayvalued or job.scaled or job.tight or job.may_be_close(1 / _MIN_INTERVALS):
-        cells, tiny = _mesh(a, b, way, job.mult, single)
+        cells, tiny, job.plan = _mesh(a, b, way, job.mult, single)
         points = [a, *way, b]
         thin = [(p, q, None, [p + (q - p) * (k / 16) for k in range(1, 16)])
                 for p, q in zip(points, points[1:]) if q - p < _THIN and _between(p, q, single) is None]
@@ -589,6 +623,7 @@ class _Integral:
         self.many = arrayvalued
         self.cast = single                       # f gets single points
         self.extra = []
+        self.seen = []
 
     def measure(self, ends, shortest):
         """Finite pieces: overflow of lengths, and pieces of a few numbers."""
@@ -768,6 +803,8 @@ class _Integral:
         values = self.ask(x)
         if cells.dtype.kind == 'c':
             self.cplx = True
+        if self.marks is not None:
+            self.seen.append((x, values, j1, j2))
         return values, j1, j2
 
     def ask(self, x):
@@ -899,6 +936,92 @@ class _Integral:
         return fine
 
     blind = False
+    marks = None            # inner waypoints on the real line; with them seams is asked
+
+    plan = None             # of the first mesh: its seams, kept with it
+
+    def seams(self, ids, room):
+        """What may hide between neighbouring cells, a row per cell; and the sum.
+
+        Own rule.  A jump or a kink between the last node of one cell and the
+        first of the next is seen by neither, and K15 and G7 agree.  But then the
+        two cells disagree on f at their common edge: their polynomials (through 15
+        values) are taken there.  The difference times the distance of the
+        two nodes bounds what a jump between them can hide.  Where both resolve
+        f it is of the size of their errors.  A waypoint may be a jump: no
+        comparison across it.  To this comes unlucky's doubt.
+        ids: rows of the cells in all evaluated so far.
+        room: if the sum is below, the rows are not needed and None is given.
+        """
+        first = len(self.seen) == 1 and self.plan is not None
+        x, v, j1, j2 = self.seen[0] if len(self.seen) == 1 else (
+            np.concatenate([s[i] if type(s[i]) is not float else np.full((len(s[0]), 1), s[i]) for s in self.seen])
+            for i in range(4))
+        if len(self.seen) > 1:
+            x, j1, j2 = x[ids], j1[ids], j2[ids]
+        if first and self.plan:
+            left, right, gap = self.plan
+        else:
+            x = x[:, ::14].astype(float)
+            low, high = x.min(1), x.max(1)
+            order = low.argsort()
+            turned = (x[:, 0] > x[:, 1]).astype(int)
+            p, r = order[:-1], order[1:]
+            gap = low[r] - high[p]
+            fine = ((gap > 0) & (self.marks.searchsorted(high[p]) == self.marks.searchsorted(low[r], 'right'))).nonzero()[0]
+            # Places in the list of all cells' ends, two for each cell.
+            left, right, gap = 2 * p[fine] + 1 - turned[p[fine]], 2 * r[fine] + turned[r[fine]], gap[fine]
+            if first:
+                self.plan[:] = left, right, gap
+        n = len(j1)
+        v = v.reshape(-1, 15, *([v.shape[-1] if v.ndim > 1 else 1] if self.many else []))
+        if len(self.seen) > 1:
+            v = v[ids]
+        if self.lengths:
+            j1, gap = _times2(j1, -self.lengths), _times2(gap, -self.lengths)
+        j = j1 if type(j2) is float else j1 * j2
+        if self.many:
+            v = v.transpose(0, 2, 1)
+            j, gap = j[:, None, :], gap[:, None]
+        ends = v @ _ENDS.T
+        ends = ends.transpose(0, 2, 1).reshape(2 * n, -1) if self.many else ends.reshape(-1)
+        off = np.abs(ends[left] - ends[right]) * gap
+        if not self.many and len(self.seen) == 1:
+            # Mostly this is enough: 2 E1 is at most twice the sum of its two parts.
+            total = off.sum().item() + 2 * np.abs(self.nulls).sum().item()
+            if total <= room:                    # no cell has to be named
+                return None, total
+        each = self.unlucky(v * j)
+        if self.scaled:
+            off, each = (np.concatenate([_times2(z[:, i:i + 1], self.lengths - k) for i, k in enumerate(self.common)], 1)
+                         for z in (off, each))
+        off = np.where(off < _INF, off, 0.0)
+        total = off.sum(0) + each.sum(0)
+        for side in (left // 2, right // 2):     # no cell twice in one of them
+            each[side] = np.maximum(each[side], off)
+        if not self.many:
+            total = total.item()
+            if total <= room:
+                return None, total
+        return each, total
+
+    def unlucky(self, g):
+        """How far a cell's |K15 - G7| may fall short, from the products f dx.
+
+        Own rule.  For an f with a kink inside the cell K15 - G7 has zeros where
+        K15 is wrong.  The null rules of lower degree have theirs elsewhere.
+        They are taken in pairs, E1 (degrees 13, 12), E2, E3, as even and odd
+        ones see different parts of f.  If f is smooth at the scale of the cell, they
+        fall quickly, E1 << E2 << E3, and K15 - G7 is ample; if not, they are alike.  With
+        r = max(E1/E2, E2/E3), at most 1, 2 r E1 is an estimate that is
+        small in the first case and has no such zeros in the second.
+        """
+        e = np.abs(g @ _NULL.T)
+        pair = np.hypot(e[..., ::2], e[..., 1::2])
+        r = (pair[..., :2] / pair[..., 1:]).max(-1)
+        r = np.where(r < 1, r, 1.0)              # 0/0 too
+        more = np.maximum(2 * r * pair[..., 0] - e[..., 0], 0.0)
+        return np.where(more < _INF, more, 0.0)
 
     def only_direct(self):
         """The answer when no piece needs a mesh."""
@@ -935,6 +1058,9 @@ class _Integral:
         j = j1 if type(j2) is float else j1 * j2
         if self.many:
             pairs = _EK @ (values.reshape(n, 15, -1) * j[:, :, None])
+        elif self.marks is not None:
+            pairs = (values.reshape(n, 15) * j) @ _KEN
+            self.nulls = pairs[:, 2:]            # for seams
         else:
             pairs = (values.reshape(n, 15) * j) @ _KE
         err = np.abs(pairs[:, 1])
@@ -1055,6 +1181,8 @@ class _Integral:
         done_q = done_e = 0.0
         parked, worst = [], None                 # cells within their share
         previous = None
+        ids = None if self.marks is None else np.arange(len(cells))      # rows in seen
+        shut_ids, passed = [], None              # passed: by |K15 - G7| alone
         width = float(np.abs(cells[:, 1]).min())
         while True:
             if sums is None:
@@ -1095,6 +1223,8 @@ class _Integral:
                     old = [np.concatenate(p) for p in zip(*parked)] if parked else [
                         cells[:0], val[:0], err[:0]]
                     cells = np.concatenate([old[0], cells])
+                    if ids is not None and parked:
+                        ids = np.concatenate([old[3], ids])
                     held = self.scale(values, [
                         np.concatenate([self.closed_q + 0.0 * val[:1], old[1]]),
                         np.concatenate([self.closed_e + 0.0 * err[:1], old[2]])])
@@ -1111,19 +1241,27 @@ class _Integral:
                     return self.answer(q, np.full(bound.shape, _INF), 'nonfinite')
             previous = q, bound
             tol = self.tolerance(self.magnitude(q))
-            if self.many:
-                if bool((bound <= tol).all()):
+            seam = None
+            if bool((bound <= tol).all()) if self.many else bound <= tol:
+                if ids is None:
                     return self.answer(q, bound, 'converged')
-            elif bound <= tol:
-                return self.answer(q, bound, 'converged')
+                seam, hidden = self.seams(np.concatenate([*(p[3] for p in parked), ids, *shut_ids]) if parked or shut_ids else ids,
+                                           0.0 if self.many else tol - bound)
+                passed = q, bound
+                bound = bound + hidden
+                if bool((bound <= tol).all()) if self.many else bound <= tol:
+                    return self.answer(q, bound, 'converged')
+                previous = q, bound
             if self.extra:
                 # What is left of the tolerance for the cells, but half at least.
                 tol = np.maximum(tol - doubts, tol / 2) if self.many else max(tol - doubts, tol / 2)
             # An earlier cell may exceed its share again when |q| has shrunk.
-            if worst is not None and bool(np.any(worst > tol)):
+            if worst is not None and (seam is not None or bool(np.any(worst > tol))):
                 old = [np.concatenate(p) for p in zip(*parked)]
                 cells = np.concatenate([old[0], cells])
                 val, err = np.concatenate([old[1], val]), np.concatenate([old[2], err])
+                if ids is not None:
+                    ids = np.concatenate([old[3], ids])
                 parked, worst = [], None
                 done_q, done_e = self.closed_q, self.closed_e
             share = cells[:, 2].real
@@ -1131,6 +1269,16 @@ class _Integral:
                 split = (err > share[:, None] * tol).any(1)
             else:
                 split = err > share * tol
+            if seam is not None:
+                # The cells beside a doubtful seam, one pair at least.
+                seam = seam[:len(cells)]
+                if self.many:
+                    split = split | (seam > share[:, None] * tol).any(1)
+                    seam = np.where(bound > tol, seam, 0.0).max(1)
+                else:
+                    split = split | (seam > share * tol)
+                if not bool(split.any()):
+                    split = (seam == seam.max()) & (seam > 0)
             at = split.nonzero()[0]
             # Own rule: a cell at the limit of precision is not halved but
             # stays in the sum with its error.
@@ -1157,12 +1305,24 @@ class _Integral:
                     done_q = done_q + val[shut].sum(0)
                     done_e = done_e + err[shut].sum(0)
                     cells, val, err, split = cells[keep], val[keep], err[keep], split[keep]
+                    if ids is not None:
+                        shut_ids.append(ids[shut])
+                        ids = ids[keep]
                     share = cells[:, 2].real
                     at = split.nonzero()[0]
             n = len(at)
             if n == 0:
+                if seam is not None and bool(np.all(bound - hidden <= tol)):
+                    # Nor can the doubt of seams be settled between rounded nodes;
+                    # what these leave open is in err already (rough).
+                    return self.answer(q, bound - hidden, 'converged')
                 return self.answer(q, bound, 'minstep')
             if 2 * n > self.limit:               # [S] section 3, [Q]
+                if passed is not None:
+                    # Own rule: a jump or kink takes a few cells a round.  So this is
+                    # an f with waves or noise, and the doubt of seams cannot be
+                    # settled; then [Q]'s test decides, as without that doubt.
+                    return self.answer(*passed, 'converged')
                 return self.answer(q, self.at_limit(cells[at], val[at], bound), 'intervals', 2 * n)
             if n < len(cells):
                 rest = (~split).nonzero()[0]
@@ -1171,12 +1331,14 @@ class _Integral:
                 old = cells[rest]
                 ratio = (e / (old[:, 2:3].real if self.many else old[:, 2].real)).max(0)
                 worst = ratio if worst is None else np.maximum(worst, ratio)
-                parked.append((old, v, e))
+                parked.append((old, v, e) if ids is None else (old, v, e, ids[rest]))
                 cells = cells[at]
             cells = (cells @ _HALVE).reshape(2 * n, 6)
             width /= 2
             self.width = width
             values, j1, j2 = self.evaluate(cells)
+            if ids is not None:
+                ids = np.arange(2 * n) + sum(len(s[0]) for s in self.seen[:-1])
             sums = None
 
     closed_q = closed_e = 0.0
@@ -1186,12 +1348,14 @@ class _Integral:
 
         In a cell of half width w two neighbouring nodes are at least 1e-4 w^2
         |d| apart (_CUBIC), or 1e-4 w^2 and 1e-3 w of the distance from the
-        centre (_SQUARE, _POLE).
+        centre (_SQUARE, _POLE).  On the whole line dx/dt >= 1,
+        so that they are at least 0.042 w apart, the least distance of two nodes.
         """
         eps = 4 * _CLOSE * (_EPS1 if self.single else _EPS)
         if self.kind == _CUBIC:
             return not 1e-4 * width * width * self.shortest > eps * self.ends
-        return not (1e-4 * width * width > eps * self.ends and 1e-3 * width > eps)
+        least = 0.04 * width if self.kind == _POLE else 1e-4 * width * width
+        return not (least > eps * self.ends and 1e-3 * width > eps)
 
     def close(self, x):
         if self.single:

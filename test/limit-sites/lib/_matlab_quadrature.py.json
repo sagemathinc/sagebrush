@@ -84,7 +84,17 @@
   "owner": "MATLAB numerical methods",
   "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
  },
+ "lib/_matlab_quadrature.py :: _Integral.seams :: each[side] = np.maximum(each[side], off) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
+ },
  "lib/_matlab_quadrature.py :: _Integral.tolerance :: return np.maximum(at, rt * size) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
+ },
+ "lib/_matlab_quadrature.py :: _Integral.unlucky :: more = np.maximum(2 * r * pair[..., 0] - e[..., 0], 0.0) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
@@ -169,7 +179,12 @@
   "owner": "MATLAB numerical methods",
   "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
  },
- "lib/_matlab_quadrature.py :: gauss_kronrod :: way = [_limit(w, 'Waypoints') for w in np.asarray(waypoints).reshape(-1)] #0": {
+ "lib/_matlab_quadrature.py :: gauss_kronrod :: way = [_limit(w, 'Waypoints') for w in way] #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
+ },
+ "lib/_matlab_quadrature.py :: gauss_kronrod :: way = way.astype(float).tolist() # _limit is quick for these #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the quadrature methods' own quantities: limits of integration, the interval count of integral's and quadgk's pages and quad's count of evaluations, at which the approximation found so far is returned with a warning; refuses no size of work"
