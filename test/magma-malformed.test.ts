@@ -338,7 +338,7 @@ test("the parser's recursion: every cycle passes a charge, and at most 12 calls 
   // (the audit itself: a charge taken away, or made beside the recursive call, is a cycle with none)
   for (const [from, to] of [
     ["b = this.deeper(() => this.selectExpr());", "b = this.selectExpr();"],
-    ['this.deeper(() => this.stmt()); this.emit("_m._time_end()")', 'this.stmt(); this.emit("_m._time_end()")'],
+    ["this.deeper(() => this.stmt());\n    if (L) L.timers--;", "this.stmt();\n    if (L) L.timers--;"],
     ["this.deeper(() => this.primary())", "(this.deeper(() => 0), this.primary())"],
   ]) {
     assert.ok(src.includes(from), from);
