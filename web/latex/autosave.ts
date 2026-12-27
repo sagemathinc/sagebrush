@@ -87,9 +87,13 @@ export class AutoSaver {
     if (!this.writing && !this.ui.blocked() && !this.ui.dirty()) { this.settled(g); return; }
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
     const kept = (e: unknown) => this.fail("this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")");
-    let r: true | Promise<void>;
-    try { r = this.drafts.put(d); } catch (e) { kept(e); this.putting = Promise.resolve(false); return; }
-    this.putting = r === true ? Promise.resolve(true) : r.then(() => true, (e) => (kept(e), false));
+    try {
+      const r = this.drafts.put(d);
+      this.putting = r === true ? Promise.resolve(true) : r.then(() => true, (e) => (kept(e), false));
+    } catch (e) {
+      // A full localStorage needn't prevent the file write.
+      kept(e); this.putting = Promise.resolve(false);
+    }
     if (this.ui.blocked()) { this.show({ k: "blocked" }); return; }
     if (!this.failed) this.show({ k: "edited" });
     this.schedule();
