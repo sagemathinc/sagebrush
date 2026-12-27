@@ -303,6 +303,8 @@ export function renderSidebar() {
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
   const on = list.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
   const back = on ? buttonOf(on) : "", rows = () => [...list.querySelectorAll<HTMLElement>(".thread")], nth = on ? rows().findIndex((r) => r.parentElement!.contains(on)) : -1;
+  // (a section's button in the list drawn as the page opened, which doesn't say whose it is: found by the section's name)
+  const named = (h: Element | null | undefined) => h?.querySelector(".thost-name")?.textContent ?? "", under = on && nth < 0 ? named(on.closest(".thost")) : "", kind = on?.classList[0] ?? "";
   const seen = !!on && inSight(on, list);
   // (scrolled, and more or fewer wait at its top: the rows in sight stay where they are)
   const y = list.scrollTop, first = y > 0 ? [...list.querySelectorAll<HTMLElement>(".thread[data-thread]")].find((r) => inSight(r, list)) : null, was = first?.getBoundingClientRect().top ?? 0;
@@ -415,7 +417,8 @@ export function renderSidebar() {
   order = new Map(rows().map((r, i) => [placeOf({ id: r.dataset.thread!, pinned: pins.has(r.dataset.thread!) }), i]));
   // (its chat deleted: the next one's row, or the last; with none, New chat)
   if (back) {
-    const to = buttonLike(back) ?? (nth < 0 ? null : rows()[nth] ?? rows().at(-1) ?? $("#new"));
+    const head = under ? [...list.querySelectorAll(".thost")].find((h) => named(h) === under) : null;
+    const to = buttonLike(back) ?? (nth < 0 ? (head && kind ? head.querySelector<HTMLElement>(`.${CSS.escape(kind)}`) : null) : rows()[nth] ?? rows().at(-1) ?? $("#new"));
     to?.focus({ preventScroll: true });
     // (in sight before, and moved in the list, as when it's pinned: still in sight)
     if (to && seen && list.contains(to) && rows().findIndex((r) => r.parentElement!.contains(to)) !== nth) to.scrollIntoView({ block: "nearest" });
