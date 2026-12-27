@@ -20,6 +20,8 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url)); // web
 const DIST = process.env.SITE ?? join(here, "dist");
 const ORIGIN = "https://sagebrush.space";
+/** what of the built site holds the counter: the Agents page (its script read once it's idle) and the notebook page */
+const PAGES = "agents/older-files.js,index.html";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = (x) => JSON.stringify(x);
 if (!existsSync(join(DIST, "index.html"))) { console.log("FAIL no built site (bun web/build.ts first)"); process.exit(1); }
@@ -530,7 +532,7 @@ async function cases() {
     const distHits = [];
     const walkDist = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walkDist(p); else if (/\.(js|html)$/.test(f) && readFileSync(p, "utf8").includes("/api/active")) distHits.push(relative(DIST, p)); } };
     walkDist(DIST);
-    c("C-2", hits.join() === "consent.ts" && distHits.join() === "index.html", `sources ${J(hits)}, dist ${J(distHits)}`); });
+    c("C-2", hits.join() === "consent.ts" && distHits.sort().join() === PAGES, `sources ${J(hits)}, dist ${J(distHits)}`); });
   // C-2a: consent "no": one consent read, the notes removed, no lock, timer or fetch after it
   await one("C-2a", async () => { reset(); const { b, t } = await fresh();
     await t.open(); await t.seed({ a: { p: "b", ad: 0 }, b: { bd: 1, bw: 1, bm: 1 } }); await t.ev(`localStorage.setItem("sb-consent", "no")`);
@@ -796,12 +798,12 @@ async function cases() {
     const after = await t.state();
     return { took, same: J(before) === J(after) };
   }, (r) => r.took < SIGNOUT_MS + 2_000 && r.same);
-  // C-8.static: active.ts and consent.ts are bundled into the "/" page only (the production dist)
+  // C-8.static: active.ts and consent.ts are bundled into the pages that count only (the production dist)
   await one("C-8.static", async () => { const hits = [];
     const walkDist = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walkDist(p); else if (/\.(js|html|mjs)$/.test(f) && readFileSync(p, "utf8").includes("sb-active-b")) hits.push(relative(DIST, p)); } };
     walkDist(DIST);
     const harnessStrings = ["__sbHarness", "__SB_MEASURE_TEST__", "MEASURE_BARRIER"].filter((s) => readdirSync(DIST).some((f) => /\.(js|html)$/.test(f) && readFileSync(join(DIST, f), "utf8").includes(s)));
-    c("C-8.static", hits.join() === "index.html" && harnessStrings.length === 0, `the counter's code in ${J(hits)}; harness strings ${J(harnessStrings)}`); });
+    c("C-8.static", hits.sort().join() === PAGES && harnessStrings.length === 0, `the counter's code in ${J(hits)}; harness strings ${J(harnessStrings)}`); });
   // C-0 and C-8.origin: the unmodified production page, on the real origin (one POST after idle) and on an unlisted one (none)
   await one("C-0", async () => { pageMode = "prod"; reset(); const { b, t } = await fresh();
     await t.open(ORIGIN + "/"); await sleep(2000); await t.ev("window.__releaseIdle()"); await sleep(2500);
@@ -810,6 +812,17 @@ async function cases() {
     await t.open(`http://127.0.0.1:${plain.port}/`); await sleep(2000); await t.ev("window.__releaseIdle()"); await sleep(2500);
     const k = await t.counts();
     c("C-8.origin", stub.requests.length === n && !k.lockNames.includes("sb-active") && !k.idb.open, `unlisted origin: ${stub.requests.length - n} requests ${J(k)}`);
+    await b.stop(); pageMode = "harness"; });
+  // C-0.agents: the site's first page, the Agents page, counts too, and a browser that opens both pages is counted once
+  await one("C-0.agents", async () => { pageMode = "prod"; reset(); const { b, t } = await fresh();
+    // (its script is read in one idle callback and counts in another: let go until it has)
+    await t.open(ORIGIN + "/agents/"); for (let i = 0; i < 60 && !posts().length; i++) { await t.ev("window.__releaseIdle()"); await sleep(250); }
+    const one = posts().length; await sleep(1000);
+    await t.open(ORIGIN + "/"); await sleep(2000); await t.ev("window.__releaseIdle()"); await sleep(2500);
+    c("C-0.agents", one === 1 && posts().length === 1 && posts()[0].body.startsWith('{"v":1,'), `the Agents page: ${one} posts; then the notebook page in the same browser: ${posts().length}`);
+    const n = stub.requests.length;
+    await t.open(`http://127.0.0.1:${plain.port}/agents/`); for (let i = 0; i < 20; i++) { await t.ev("window.__releaseIdle()"); await sleep(250); }
+    c("C-0.agents.origin", stub.requests.length === n, `the Agents page at an unlisted origin: ${stub.requests.length - n} requests`);
     await b.stop(); pageMode = "harness"; });
   // C-9: storage and lock errors: no uncaught error, no POST, no retry loop.  C-9.get also asserts the cleanup (the test review
   // 6f728d4a B4): mayMeasure's catch turns the blocked read into "no", so measure() removes the notes: one clear
