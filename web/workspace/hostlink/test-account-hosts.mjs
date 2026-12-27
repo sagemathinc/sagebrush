@@ -263,6 +263,32 @@ for (const [dies, by] of [[null, 0], ["took", 1], ["wrote", 0], ["written", 0]])
   { const { late, shut, all, c } = await made(); shut.open(); forget(shut, late); const now = await all(); ok(now === [c, c, 1, "h", "h"].join(), `${when}: a host forgotten in that one, opened again, before it looks: gone in both`, now);
     pair(shut, late); const again = await all(); ok(again === [c, c, 1, "h,late", "h,late"].join(), "…and paired again it's there", again); }
 }
+// (what was moved or named in the other browser since, a page that closed in the middle doesn't undo; what the person moves
+//  or names in it after it's opened again counts, also back to how it was)
+for (const kind of ["order", "name", "browser"]) for (const dies of [null, "took", "wrote", "written"]) {
+  const made = async () => {
+    const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), hs = ["one", "two", "three", "four", "five"].map((name) => machine({ name }));
+    for (const h of hs) pair(a, h);
+    for (const x of [a, b, a, b]) await x.sync();
+    const shut = dies === "took" ? b : a, other = shut === a ? b : a, is = (x) => (kind === "name" ? names(x) : order(x).join());
+    const change = (x, how) => (kind === "name" ? pair(x, { ...hs[4], name: how }) : move(x, kind === "order" ? "five" : "browser", { first: "one", last: "three", five: kind === "order" ? "browser" : null }[how]));
+    const was = is(a), warn = console.warn; change(a, "first"); shut.dies = dies; console.warn = () => {}; try { await a.sync(); await b.sync(); } finally { console.warn = warn; } shut.dies = null;
+    const first = is(a), all = async () => { for (const x of [shut, other, shut]) await x.sync(); return [is(a), is(b)].join("|"); };
+    return { shut, other, is, change, was, first, all, had: first === is(b) && first !== was };
+  };
+  const when = `${kind}, ${dies ? `closed at "${dies}"` : "not closed"}`;
+  { const { shut, other, is, change, first, all, had } = await made(); change(other, "last"); const want = is(other); await other.sync(); shut.open(); const now = await all(); ok(had && want !== first && now === `${want}|${want}`, `${when}: changed again in the other browser: that stays`, [first, want, now]); }
+  { const { shut, is, change, was, all } = await made(); shut.open(); change(shut, "five"); const want = is(shut), now = await all(); ok(want === was && now === `${want}|${want}`, `${when}: put back to how it was in the one that closed, before it looks: so in both`, [was, want, now]); }
+}
+{
+  // (both change the same one at once, and the one that comes second finds the other's written meanwhile)
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }); for (const name of ["one", "two", "three", "four", "five"]) pair(a, machine({ name }));
+  for (const x of [a, b, a, b]) await x.sync();
+  move(b, "five", "one"); move(a, "five", "three"); const want = order(a).join(), { write } = a.record; let once = true;
+  a.record.write = async (...x) => { if (once) { once = false; await b.sync(); a.on(() => {}); } return write(...x); };
+  await a.sync(); a.record.write = write; await b.sync(); await a.sync();
+  ok(order(a).join() === want && order(b).join() === want, "one host moved in two browsers at once: as in the one that came last, in both", [want, order(a).join(), order(b).join()]);
+}
 // ---- a store from earlier: the browsers go on from what they have, and what is only there
 {
   const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), c = A.browser("c", { by: a }), H = ["first", "second", "third", "fourth"].map((name) => machine({ name }));

@@ -193,7 +193,8 @@ export type Merged = { list: AccountList;
 
 /** `mine` and `theirs`, each changed since `base` (null: this browser never took one), as one. */
 export function mergeLists(base: AccountList | null, mine: AccountList, theirs: AccountList): Merged {
-  const b = base ? spread(base) : emptyList(), otherKey: string[] = [];
+  // (`base` as it is: it's only compared with)
+  const b = base ?? emptyList(), otherKey: string[] = [];
   mine = spread(mine); theirs = spread(theirs);
   // (a list from before there was `found` says nothing of it)
   const foundIn = (l: AccountList) => (l.gone ? l.found : b.found), Fm = mapOf(foundIn(mine), byId), Ft = mapOf(foundIn(theirs), byId);
