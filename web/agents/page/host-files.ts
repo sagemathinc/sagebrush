@@ -12,7 +12,7 @@ import { hostFiles } from "../../workspace/file-cache";
 import { HostFileError, hostLocation, type HostConn } from "../../workspace/hostlink/host-location";
 import { placeOf } from "../../../host/src/address";
 import { dropLink, hostConn, linkOf, onOurs, ourHosts } from "./host-live";
-import { copyOf, dropByKeys, followDrive, keepCopies, onDrive, savedElsewhere, sitesHosts } from "./host-drive";
+import { copyOf, dropByKeys, followDrive, keepCopies, keyedCopy, onDrive, savedElsewhere, sitesHosts } from "./host-drive";
 import { onAccount } from "./account-here";
 import { uiNext } from "./ui-flag";
 import { dropFilesBeside, dropTabsOf, unnameHosts } from "./home";
@@ -75,7 +75,10 @@ export function syncSaved(): Promise<void> {
     while (again) {
       again = false;
       if (!ourHosts()) return;
+      const had = new Map([...mounted.keys()].map((id) => [id, keyedCopy(id)]));
       const l = await savedElsewhere().catch((e) => { console.warn("host files:", e); return null; });
+      // (a paired host that's off may have been looked for in Cloud before the account's keys opened its copy: once more)
+      for (const [id, m] of mounted) if (keyedCopy(id) !== (had.get(id) ?? "")) m.copies?.();
       // (not known: what's there stays)
       if (!l) return;
       const ours = ourHosts();
