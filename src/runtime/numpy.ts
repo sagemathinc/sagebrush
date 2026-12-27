@@ -11126,7 +11126,10 @@ function dtypeScope<R>(f: () => R, memo: DtypeMemo = new Map()): R {
     dtypeMemo = prev;
   }
 }
+// (a numpy.matrix, lib/numpy/_matrix.py's class)
+const isMatrix = (x: any): boolean => Obj.lookupType(Obj.typeOf(x), "_reflected_first") !== undefined;
 function dtypeAttr(x: any): DType | StrDType | ObjDType | undefined {
+  if (!Obj.isType(x) && isMatrix(x)) raise(T.TypeError, "Cannot construct a dtype from an array");
   if (dtypeMemo !== null && Obj.isType(x) && dtypeMemo.has(x)) return dtypeMemo.get(x);
   const r = dtypeAttrRead(x);
   if (dtypeMemo !== null && Obj.isType(x)) dtypeMemo.set(x, r);
@@ -12379,7 +12382,7 @@ newBuiltinModule("_numpy", (m) => {
       if (v === null || typeof v !== "object" || v instanceof NDArray) continue;
       if (Array.isArray(v)) {
         if (nested && depth < MAX_DIMS && holdsMatrix(v, nested, depth + 1)) return true;
-      } else if (Obj.lookupType(Obj.typeOf(v), "_reflected_first") !== undefined) return true;
+      } else if (isMatrix(v)) return true;
     }
     return false;
   };

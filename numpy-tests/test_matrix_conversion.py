@@ -103,3 +103,8 @@ run("frombuffer reads a matrix's memory",
 run("a matrix among fromiter's items is an array there",
     "np.fromiter([m], int, like=m)", "np.fromiter([m], int)", "np.fromiter([m], float)", "np.fromiter([m], complex)", "np.fromiter([m], bool)", "np.fromiter([q], bool)",
     "np.fromiter([m], object)[0] is m", "np.fromiter([m], 'U3')", "np.fromiter(m, int)", "np.fromiter(n, int)", "np.fromiter(n, bool)", message=True)
+
+run("a matrix is no dtype",
+    "np.zeros(1, dtype=m, like=m)", *["np.%s, dtype=m)" % f for f in ("zeros(1", "ones(1", "empty(1", "full(1, 1", "array([1]", "asarray([1]", "arange(3", "eye(2", "identity(2")],
+    "np.dtype(m)", "np.dtype(S([1]))", "np.array([1]).astype(m)", "np.fromiter([1], m)", "np.frombuffer(b'12345678', m)", "np.promote_types(m, int)", "np.issubdtype(m, int)",
+    "np.can_cast(m, int)", "np.can_cast(m, np.int8)", "np.result_type(m, 1.5)", "np.dtype(np.matrix)", "np.dtype(np.float64(1))", message=True)
