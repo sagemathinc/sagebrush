@@ -1534,7 +1534,10 @@ def _check_like(like):
     if like is None:
         return
     from _pyjs_types import lookup
-    if lookup(type(like), "__array_function__")[0]:
+    own, f = lookup(type(like), "__array_function__")
+    if own:
+        if f is None:
+            f()  # (NumPy calls it: its TypeError)
         raise NotImplementedError("__array_function__ (NEP 18) is not supported yet")
     if not isinstance(like, (ndarray, _matrix_type)):
         raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
@@ -2445,17 +2448,19 @@ def _fromiter_item(d, v):
 
 
 _FROMITER_NO_ARG = object()
+_FROMITER_ARGS = {"iter": 1, "dtype": 2, "count": 3, "like": 4}
 
 
-def _fromiter_like(like, args):
+def _fromiter_like(like, args, kw):
     """NumPy's like= of fromiter: NotImplemented to go on as without it (an ndarray or a matrix), else the
-    result of like's __array_function__, or NumPy's TypeError for a like without one"""
-    f = getattr(type(like), "__array_function__", None)
-    if f is None:
+    result of like's __array_function__, given the arguments as the call had them, or NumPy's TypeError for a like
+    without one (one that is None is called, its TypeError)"""
+    f = getattr(type(like), "__array_function__", _FROMITER_NO_ARG)
+    if f is _FROMITER_NO_ARG:
         if isinstance(like, (ndarray, _matrix_type)):
             return NotImplemented
         raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
-    r = f(like, fromiter, (type(like),), args, {})
+    r = f(like, fromiter, (type(like),), args, kw)
     if r is NotImplemented:
         raise TypeError("no implementation found for 'numpy.fromiter' on types that implement __array_function__: "
                         f"[{type(like)!r}]")
@@ -2483,7 +2488,7 @@ def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_A
     if not -(1 << 63) <= n < (1 << 63):
         raise OverflowError("Python int too large to convert to C ssize_t")
     if like is not None:
-        r = _fromiter_like(like, (iter, dtype) + (() if count is _FROMITER_NO_ARG else (count,)))
+        r = _fromiter_like(*like)  # (_fromiter_call's)
         if r is not NotImplemented:
             return r
     # (the iterator made once, and only its __next__ used after)
@@ -2529,6 +2534,29 @@ def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_A
             out[i] = v
         return out
     return array(values, dtype=d)
+
+
+def _fromiter_call(f):
+    """np.fromiter: f, its arguments checked as NumPy's C function does, and like given to it as (like, args, kw): like's
+    __array_function__ gets the arguments as the call has them, by position or by name"""
+    def fromiter(*args, **kw):
+        if not kw and len(args) < 4:
+            return f(*args)
+        if len(args) > 3:
+            raise TypeError("fromiter() takes at most %d %sarguments (%d given)"
+                            % ((3, "positional ", len(args)) if len(args) + len(kw) < 5 else (4, "", len(args) + len(kw))))
+        for k in kw:
+            if k not in _FROMITER_ARGS:
+                raise TypeError("fromiter() got an unexpected keyword argument '%s'" % k)
+            if _FROMITER_ARGS[k] <= len(args):
+                raise TypeError("argument for fromiter() given by name ('%s') and position (%d)" % (k, _FROMITER_ARGS[k]))
+        like = kw.pop("like", None)
+        return f(*args, **kw) if like is None else f(*args, like=(like, args, dict(kw)), **kw)
+    fromiter.__qualname__, fromiter.__doc__, fromiter.__wrapped__ = f.__qualname__, f.__doc__, f
+    return _stands_for_c(fromiter, None)
+
+
+fromiter = _fromiter_call(fromiter)
 
 
 # (the types of items an object array takes from array(values, object) as they are, none of them a sequence)
