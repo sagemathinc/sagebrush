@@ -29,6 +29,7 @@ import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
 import type { Repo } from "./cloud-core";
 import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
+import { IndexStore } from "./index-store";
 import { mergeBoth } from "./merge-both";
 import { RecordStore } from "./record-store";
 import { Feed } from "./my-files-feed";
@@ -688,6 +689,7 @@ export class MyFiles {
       await sync.forget(files);
       read.forget();
       const wiped = await copy.wipe(files);
+      await this.index?.drop().catch((e) => console.warn("my files: the index kept here", e));
       done = true;
       return { done, wiped, kept: await this.left(), open: stay };
     } finally {
@@ -750,6 +752,7 @@ export class MyFiles {
   private async left(): Promise<number> { return (await this.everything()).filter((e) => e.kind !== "folder").length; }
 
   private leaving = false;
+  private index: IndexStore | null = null;
   /** This browser was removed from the account's, as its own copy of the key chain says. */
   private async removed() {
     if (this.leaving) return;
@@ -785,8 +788,11 @@ export class MyFiles {
       if (r === true) await read.pulled(path, bytes);
       return r;
     };
+    // (Cloud's index files are kept here too, so a page opened again asks only for new ones. What is read back before
+    //  anything here is deleted (ReadBack) is all asked of Cloud)
+    this.index = this.h.store || typeof indexedDB === "undefined" ? null : new IndexStore(vid);
     // (what is agreed with Cloud, a row a file, in IndexedDB; with a store of its own given, there)
-    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, merge: mergeBoth, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : { record: (key: string) => new RecordStore(key, this.store) }), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
+    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, merge: mergeBoth, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : { record: (key: string) => new RecordStore(key, this.store) }), ...(this.index ? { index: this.index } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
     const read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => (await this.h.keys.open(vid)).repo });
     return { sync, files, read };
   }
@@ -1167,9 +1173,12 @@ export class MyFiles {
     // (another tab syncs only once no sync of this one's runs)
     const release = this.releaseLock;
     this.releaseLock = null;
+    // (…nor writes the index kept here: the other tab may be about to delete it)
+    const index = this.index?.stop();
+    this.index = null;
     // (…and once what it brought until then is kept as read back: that tab may be about to delete these files' copies)
     const read = this.read, over = this.sync?.ended() ?? Promise.resolve();
-    if (release) void over.then(() => { try { read?.keep(); } catch (e) { console.warn("my files: read back", e); } }).then(release);
+    if (release) void over.then(() => { try { read?.keep(); } catch (e) { console.warn("my files: read back", e); } }).then(() => index).then(release);
     try { this.ch?.close(); } catch {}
     this.ch = null;
     this.sync?.stop();

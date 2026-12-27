@@ -1373,6 +1373,36 @@ try {
     await closeTab(q); await closeTab(p);
   }
 
+  // ---- 65. the volume's index, kept in the browser: a page opened again asks Cloud only for what is new of it; and it goes with
+  // this browser's copies
+  {
+    const count = `performance.setResourceTimingBufferSize(5000); window.asked = () => performance.getEntriesByType("resource").filter((e) => /\\/index\\/[0-9a-f]{64}/.test(e.name)).length`;
+    const kept = `(async () => { const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-my-files-index"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); const l = await new Promise((ok) => { const r = db.transaction("parts").objectStore("parts").getAllKeys(); r.onsuccess = () => ok(r.result); }); db.close(); return l.length; })()`;
+    const boot = `(giveKey(${J(PASS)}), boot({ device: "dev-65" }))`;
+    let p = await newTab("mf-65", count);
+    await p.ev(boot); await trySend(p); await new Promise((r) => setTimeout(r, 500));
+    const there = await p.ev(kept);
+    await closeTab(p);
+    p = await newTab("mf-65", count);
+    await p.ev(boot); await trySend(p);
+    const again = await p.ev(`asked()`);
+    await a.ev(`put("/index-65.txt", "one more")`); await trySend(a); await trySend(p);
+    const one = await p.ev(`asked()`), came = await p.ev(`get("/index-65.txt")`);
+    ok(there > 1 && again === 0 && one >= 1 && one <= 2 && came === "one more", "65: the index is kept here: a page opened again asks for none of it, and then for what is new", { there, again, one, came });
+    // (a tab that stops syncing while it still writes some of it: another tab takes over once that is done, not before)
+    const q = await newTab("mf-65", count);
+    await q.ev(boot); await q.ev(`sleep(500)`);
+    const second = await q.ev(`(window.t65 = setInterval(() => { if (view().holder) { window.held65 = Date.now(); clearInterval(t65); } }, 5), view().holder)`);
+    const wrote = await p.ev(`(async () => { const { index } = mf; let at = 0; index.last = index.last.then(() => sleep(1500)).then(() => { at = Date.now(); }); mf.stop(); await index.last; return at; })()`);
+    await quiet(q.until(`!!window.held65`, 20000));
+    const took = await q.ev(`window.held65 ?? null`);
+    ok(!second && wrote > 0 && took >= wrote, "65: …another tab syncs only once this one writes no more of it", { second, wrote, took });
+    await closeTab(p); p = q;
+    const gone = await p.ev(`mf.clear({ read: true, hold: true }).then((r) => r.done)`), left = await p.ev(kept);
+    ok(gone && left === 0, "65: …and goes when this browser's copies are deleted", { gone, left });
+    await closeTab(p);
+  }
+
   // ---- 55. what is deleted here, and when: only the account's files, as they were looked at, that Cloud has with these
   // bytes, and only once no sync runs in any tab
   {
