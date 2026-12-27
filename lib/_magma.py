@@ -1975,6 +1975,8 @@ def _unified(items, kind):
         return items
     if t is MSeq and all(type(x) is t and x.universe is None and getattr(x, "_inf", None) is _ZZ for x in items):
         return items  # (rows of integers)
+    if any(isinstance(x, _smat.Matrix) and x._base is _sa.SR for x in items):
+        items = _matalg().residue_literal(items, kind)
     return _more().unified(items, kind)
 
 
@@ -3344,6 +3346,8 @@ def _coerce_struct(x, u):
         return u.coerce(x)
     if isinstance(u, (MSet, MSeq, MRange)):
         return _member_of(u, x)
+    if isinstance(u, _smat.MatrixSpace_) and u.base_ring() is _sa.SR:
+        return _matalg().into_space(u, x)
     if isinstance(u, _MFunRat):
         return _more().fun_elt_into(u, x)
     if isinstance(u, _MCoeffPolyRing):
@@ -3563,7 +3567,8 @@ def _like(c, val, refuse, depth=2, spent=None):
         return val
     if isinstance(val, (MSet, MTuple)) or isinstance(val, (MSeq, MRange)) and not isinstance(c, (_MVector, _MFFVec, _MPerm)):
         raise refuse()
-    y = _more().element_like(c, val, spent)
+    y = _matalg().beside_element(c, val) if isinstance(c, _smat.Matrix) and (
+        c._base is _sa.SR or isinstance(val, _smat.Matrix) and val._base is _sa.SR) else _more().element_like(c, val, spent)
     if y is _NOCOERCE:
         raise refuse()
     if y is not None:
@@ -3862,11 +3867,13 @@ def _matrix_assign(M, path, val, pos):
             raise MagmaError("Bad matrix %s index type" % what, ":=", False, pos)
         if not 1 <= v <= n:
             raise MagmaError("Matrix %s index is not in the range [1 .. %d]" % (what, n), ":=", False, pos)
-    if isinstance(val, bool) or not isinstance(val, (int, _Fraction)) or \
+    if M._base is _sa.SR or isinstance(M._base, _NFField):
+        val = _matalg().entry_into(M, val, pos)
+    elif isinstance(val, bool) or not isinstance(val, (int, _Fraction)) or \
             (M._base is _sa.ZZ and _Fraction(val).denominator != 1):
         raise MagmaError("RHS cannot be coerced into the coefficient ring", ":=", False, pos)
     rows = [list(r) for r in M._rows]
-    rows[idx[0] - 1][idx[1] - 1] = M._base(val)
+    rows[idx[0] - 1][idx[1] - 1] = val if M._base is _sa.SR or isinstance(M._base, _NFField) else M._base(val)
     return _MMatrix(M._base, rows)
 
 
@@ -5800,6 +5807,10 @@ def _pow(a, b, pos=None, op="^"):
             r = _MMatrix(_sa.ZZ, [[int(x) for x in row] for row in r._rows], r.ncols())
         return _mod_result(r, "^", a, b)
     if isinstance(a, _smat.Matrix) and _int(b) and b <= 0 and a.nrows() == a.ncols():
+        R = _matalg().residues_of(a) if a._base is _sa.SR else None
+        if R is not None:
+            c = _matalg().into_ring(Parent(a), 1) if b == 0 else _matalg().residue_inverse(a, R, op, pos)
+            return _mod_result(c ** -b if b else c, "^", a, b)
         over = _fun_matrix(a)
         if over is not None:
             F, V = over
@@ -6143,7 +6154,8 @@ def _struct_eq(a, b, op, pos):
                 return True
             raise _incompatible("C", op, a, b, pos)
         if ca == "ModMat":
-            if (a.nrows(), a.ncols(), _base(a.base_ring())) == (b.nrows(), b.ncols(), _base(b.base_ring())):
+            if (a.nrows(), a.ncols(), _base(a.base_ring())) == (b.nrows(), b.ncols(), _base(b.base_ring())) and (
+                    getattr(a, "_magma_ring", None) == getattr(b, "_magma_ring", None)):
                 return True
             raise _incompatible("C", op, a, b, pos)
         if ca == "FldNum" and getattr(a, "_quadratic", False) and getattr(b, "_quadratic", False):
@@ -6326,6 +6338,10 @@ def _eq(a, b, pos=None, op="eq"):
         raise MagmaError("Bad argument types\nArgument types given: %s, %s" % (_type_of(a), _type_of(b)), "'%s'" % op, True, pos)
     if _is_ff(a) and isinstance(b, _smat.Matrix) or _is_ff(b) and isinstance(a, _smat.Matrix):
         r = _matalg().scalar_eq(*(a, b) if _is_ff(a) else (b, a))  # (K!1 eq IdentityMatrix(Integers(), 2) is true)
+        if r is not None:
+            return r
+    if isinstance(a, _smat.Matrix) and a._base is _sa.SR or isinstance(b, _smat.Matrix) and b._base is _sa.SR:
+        r = _matalg().residue_eq(a, b, op, pos)
         if r is not None:
             return r
     if _ff_check(op, a, b, pos):
@@ -13910,6 +13926,8 @@ def IsZero(x):
                 return False
         return True
     _elements_only("IsZero", x)
+    if isinstance(x, _smat.Matrix) and x._base is _sa.SR:
+        return all(_eq(v, 0) for r in x._rows for v in r)
     return x == 0
 
 
@@ -13937,6 +13955,8 @@ def IsOne(x):
         _one_by_one("IsOne", x)
         if isinstance(x, _MFFMat):
             return x.M == x.M ** 0
+        if isinstance(x, _smat.Matrix) and x._base is _sa.SR and x.nrows() == x.ncols():
+            return bool(_eq(x, _pow(x, 0)))
         if isinstance(x, (_MVector, _MFFVec)):
             return (x.v if isinstance(x, _MFFVec) else x)[0] == 1
     if isinstance(x, (MSeq, MRange)):
@@ -15079,6 +15099,9 @@ def _into(x, d, ring):
                 return x
             if dx[3] == "Z":
                 return x.change_ring(_sp.QQ) if base == "Q" else x
+            if x._base is _sa.SR:
+                # (of residues: the integers 0 .. m - 1; of real numbers: refused)
+                return _matalg().lifted(x) if base == "Z" and _matalg().residues_of(x) is not None else _NOCOERCE
             # rational entries go into the integers when they are integers
             rows = [[_m_num(v) for v in r] for r in x.rows()]
             if all(_Fraction(v).denominator == 1 for r in rows for v in r):
@@ -15159,6 +15182,8 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             y = y if y is _NOCOERCE else _ffm_like(e, y)
         elif isinstance(e, _MCoeffPoly):
             y = _more().coeff_lift(e.R, x)
+        elif isinstance(e, _smat.Matrix) and (e._base is _sa.SR or isinstance(x, _smat.Matrix) and x._base is _sa.SR):
+            y = _matalg().beside_element(e, x)
         elif _is_ff(e) or isinstance(e, (_MOrderElt, _MOrderFraction, _MFFPoly, _MFunRatElt, _MResElt, _AbElt, _sfrac.QuotientElement, _MVector) + _FFLIN) or (_is_ff(x) and de in (("Z",), ("Q",))):
             # Coerce to the sample element's parent, as for a declared universe.
             y = _elt_into(x, e)
@@ -16625,7 +16650,7 @@ def _base_ring(name, x):
     elif isinstance(x, _MOrder):
         r = _ZZ
     elif isinstance(x, (_smat.Matrix, _smat.MatrixSpace_)):
-        r = zq(x.base_ring())
+        r = zq(x.base_ring()) or _matalg().residues_of(x)
     elif isinstance(x, _MVector):
         r = zq(x._base)
     elif isinstance(x, _MSubspace):
@@ -17913,6 +17938,8 @@ def _matrix_scalar(base, m, n, x, paid=None, where="'!'"):
 
 def _matrix_coerce(s, x):
     base, m, n = _matrix_space_data(s)
+    if base is _sa.SR and getattr(s, "_magma_ring", None):
+        return _matalg().into_ring(s, x)
     if not isinstance(x, (_smat.Matrix, _MFFMat)):
         if getattr(s, "mod", False):
             raise MagmaError("Illegal coercion\nLHS: ModMatFld\nRHS: %s" % _type_of(x), "'!'")
