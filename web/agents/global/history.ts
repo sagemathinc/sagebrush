@@ -109,7 +109,15 @@ export function openHistory(copy: Copy, o: { name: string; now?: () => number })
     me,
     /** Opened here, now. In the list at once; kept with the next `flush`. Null, or why it can't be kept: one that can't
      *  isn't in the list, and stops none of the others. */
-    saw(t: Thing): string | null { const why = whyNotKept(t.to); if (!why) { const r = top(), key = keyOf(t.to); wait.push({ ...small(t), at: now(), r, ...(r ? { h: withOwn(key, heard.named(key)) } : {}) }); l = null; } return why; },
+    saw(t: Thing): string | null {
+      const why = whyNotKept(t.to);
+      if (why) return why;
+      const r = top(), key = keyOf(t.to), x: Item = { ...small(t), at: now(), r, ...(r ? { h: withOwn(key, heard.named(key)) } : {}) };
+      // (thousands of tabs that each removed it, none having heard of another)
+      if (bytesOf(JSON.stringify(x)) > FULL) return "too much was removed at once: clear the history, and it's kept again";
+      wait.push(x); l = null;
+      return null;
+    },
     /** something is still to be written, or taken out */
     waits: () => wait.length > 0 || untidy(),
     flush: (): Promise<string | null> => write([], untidy()),

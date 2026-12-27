@@ -225,8 +225,38 @@ for (const [how, take] of [["all of it", (X) => X.clear()], ["one thing", (X) =>
   const big = recs(P).flatMap((k) => k.rec.data.items).filter((x) => x.title).map((x) => JSON.stringify(x).length), notes = recs(P).flatMap((k) => k.rec.data.items).filter((x) => x.kind === "gone").length;
   const [Q, Y] = await tab(), one = X.remove("lite:~/y.md"); X.saw(thing("x.md")); no.push(await one, await take(Y), await X.flush(), await Y.flush());
   const [R, Z] = await tab(); await Z.flush(); const left = names(Z); Z.saw(thing("x.md")); await Z.flush();
-  ok(!no.some(Boolean) && big.every((n) => n < 300) && notes === 1 && !left && names(Z) === "x.md", `${how} removed in 205 tabs one after another: one note is left of them, what's opened stays small, and what was opened unaware of the last goes`, [no.filter(Boolean), big, notes, left, names(Z)]);
+  ok(!no.some(Boolean) && big.every((n) => n < 1800) && notes === 1 && !left && names(Z) === "x.md", `${how} removed in 205 tabs one after another: one note is left of them, what's opened stays small, and what was opened unaware of the last goes`, [no.filter(Boolean), big, notes, left, names(Z)]);
   for (const h of [X, Y, Z]) h.stop(); for (const b of [P, Q, R]) b.copy.stop();
+}
+// ---- what a visit knew of isn't here any more, or not the person's: a removal it didn't know of takes it all the same
+for (const why of ["went after its year", "was made in a browser that isn't theirs any more"]) for (const [how, take] of [["cleared", (Y) => Y.clear()], ["removed", (Y) => Y.remove("lite:~/x.md")]]) for (const often of [1, 5]) {
+  const { l: [A, B, C], h: [X, Y, T], rest, stop } = await pairOf(3), last = why.startsWith("went"), days = async (n) => { for (let i = 0; i < n; i++) { clock.ahead += DAY; for (const P of [A, B, C]) await P.copy.clear(); } };
+  for (let i = 0; i < often; i++) await T.clear(); await rest();
+  if (last) await days(364);
+  X.saw(thing("x.md")); await X.flush();
+  if (last) await days(4); else for (const P of [A, B]) await P.copy.vouch(C.copy.key, false);
+  Y.saw(thing("x.md")); await Y.flush(); await take(Y);
+  for (let i = 0; i < 4; i++) { for (const [a, b] of [[A, B], [B, A]]) await b.copy.add([...a.copy.all()].map((k) => k.rec), "elsewhere"); await X.flush(); await Y.flush(); }
+  ok(!names(X) && !names(Y) && !words(A).includes("x.md") && !words(B).includes("x.md"), `opened knowing of ${often} that ${why}, and ${how} elsewhere: gone in both`, [names(X), names(Y)]);
+  stop();
+}
+// ---- a removal that couldn't be written, in one of two tabs
+{
+  const P = await browser(), X = openHistory(P.copy, { name: "Laptop", now }); X.saw(thing("x.md")); await X.flush();
+  const Q = await browser({ db: P.db, key: P.key }), Y = openHistory(Q.copy, { name: "Laptop", now }), put = P.db.put;
+  P.db.put = async () => { throw new Error("no room"); }; const why = await X.clear(); P.db.put = put;
+  X.saw(thing("x.md")); const r = [await X.flush(), await Y.clear()], Z = openHistory((await browser({ db: P.db, key: P.key })).copy, { name: "Laptop", now }); r.push(await Z.flush());
+  ok(why && !r.some(Boolean) && !names(Z), "cleared in one tab, which failed, and then in another: gone", [why, r, names(Z)]);
+  X.stop(); Y.stop(); Z.stop(); P.copy.stop(); Q.copy.stop();
+}
+// ---- so many at once that a visit can't name them: said, and nothing else is held up
+{
+  const P = await browser();
+  for (let i = 0; i < 11; i++) await P.copy.make("seen", `sn-${"a".repeat(16)}-2026w${10 + i}-1`, { device: { id: "a".repeat(16), name: "Old" }, items: Array.from({ length: 300 }, (_, j) => ({ kind: "gone", to: "*", at: 1000 + j, n: i * 300 + j + 1, by: (i * 300 + j).toString(16).padStart(8, "0") })) }, "person");
+  const X = openHistory(P.copy, { name: "Laptop", now }), no = X.saw(thing("x.md")), r = [await X.flush(), await X.clear()], yes = X.saw(thing("y.md")); r.push(await X.flush());
+  const Z = openHistory((await browser({ db: P.db, key: P.key })).copy, { name: "Laptop", now });
+  ok(no && !yes && !r.some(Boolean) && names(Z) === "y.md", "3,300 tabs cleared it, none having heard of another: a visit says why it isn't kept, and after one more clear they are again", [no, yes, r, names(Z)]);
+  X.stop(); Z.stop(); P.copy.stop();
 }
 // ---- many tabs that never heard of each other
 for (const many of [201, 1500]) {

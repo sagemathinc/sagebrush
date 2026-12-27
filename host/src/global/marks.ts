@@ -65,14 +65,13 @@ export function seenRecords(all: Iterable<Kept>): { of: string; device: Device; 
 export const highest = (items: Iterable<Item>): number => { let n = 0; for (const x of items) n = Math.max(n, x.kind === GONE ? x.n ?? 1 : x.r ?? 0); return n; };
 type Heard = Record<string, number>;
 const more = (l: Heard, who: string, n: number) => { if (n > (l[who] ?? 0)) l[who] = n; };
-/** as many tabs a removal names: the ones with the highest numbers (some 28 KB; one in a hundred years of them) */
-const NAMED = 2000;
+/** as many tabs a removal names (some 28 KB), and a thing: those with the highest numbers */
+const NAMED = 2000, NAMED_WITH = 100;
 /** What the removals among those come to. A thing is meant by a note that says a hash of its address (keyOf), or ALL. One
  *  that a later one of the same, or of all, knew of says nothing any more: it goes, and nobody names it. */
 export function removals(items: Iterable<Item>, keyOf: (to: string) => string) {
-  const notes: Item[] = [], seen: Item[] = [], covered = new Map<string, Heard>(), there = new Map<string, Heard>(), left = new Map<string, Heard>();
+  const notes = [...items].filter((x) => x.kind === GONE), covered = new Map<string, Heard>(), there = new Map<string, Heard>(), left = new Map<string, Heard>();
   const at = (m: Map<string, Heard>, to: string) => { const l = m.get(to) ?? {}; m.set(to, l); return l; };
-  for (const x of items) if (x.kind === GONE) notes.push(x); else seen.push(x);
   for (const x of notes) {
     const c = at(covered, x.to), t = at(there, x.to), n = x.n ?? 1;
     for (const [who, m] of Object.entries(x.h ?? {})) { more(c, who, m); more(t, who, m); }
@@ -81,26 +80,26 @@ export function removals(items: Iterable<Item>, keyOf: (to: string) => string) {
   const has = (m: Map<string, Heard>, to: string, who: string) => Math.max(m.get(to)?.[who] ?? 0, m.get(ALL)?.[who] ?? 0);
   const over = (x: Item) => !!x.by && has(covered, x.to, x.by) >= (x.n ?? 1);
   for (const x of notes) if (!over(x)) more(at(left, x.to), x.by ?? "", x.n ?? 1);
-  /** Whether a thing was removed by who hadn't been heard of as it was opened. Where it names one that isn't here, that one
-   *  may have known of all these: not till it comes. */
+  /** Whether a thing was removed by who hadn't been heard of as it was opened. (Told by what is here: one that it names
+   *  and that isn't here says nothing. That one may have gone after its year, or be nobody's that is known now.) */
   const gone = (x: Item): boolean => {
     if (x.kind === GONE) return over(x);
-    if (!left.size) return false;
-    const key = keyOf(x.to), unheard = [ALL, key].some((to) => Object.entries(left.get(to) ?? {}).some(([who, n]) => ((who && x.h ? x.h[who] : x.r) ?? 0) < n));
-    return unheard && !Object.entries(x.h ?? {}).some(([who, n]) => has(there, key, who) < n);
+    return left.size > 0 && [ALL, keyOf(x.to)].some((to) => Object.entries(left.get(to) ?? {}).some(([who, n]) => ((who && x.h ? x.h[who] : x.r) ?? 0) < n));
+  };
+  /** Of all that is known of the same thing, or of all, also by way of what others name: the highest, so many. */
+  const known = (to: string, most: number): Heard => {
+    const out: Heard = {};
+    for (const l of to === ALL ? there.values() : [there.get(ALL), there.get(to)]) for (const [who, n] of Object.entries(l ?? {})) more(out, who, n);
+    const l = Object.entries(out);
+    return l.length <= most ? out : Object.fromEntries(l.sort((a, b) => b[1] - a[1]).slice(0, most));
   };
   return {
     gone,
-    /** what a thing opened now names (Item, h) */
-    named(key: string): Heard { const out: Heard = {}; for (const to of [ALL, key]) for (const [who, n] of Object.entries(left.get(to) ?? {})) if (who) more(out, who, n); return out; },
-    /** …and a removal made now: all that is known of the same thing, or of all, also by way of what others name */
-    known(to: string): Heard {
-      const out: Heard = {}, add = (l?: Heard) => { for (const [who, n] of Object.entries(l ?? {})) if (who) more(out, who, n); };
-      for (const x of to === ALL ? there.values() : [there.get(ALL), there.get(to)]) add(x);
-      for (const x of seen) if (x.h && (to === ALL || keyOf(x.to) === to)) add(x.h);
-      const l = Object.entries(out);
-      return l.length <= NAMED ? out : Object.fromEntries(l.sort((a, b) => b[1] - a[1]).slice(0, NAMED));
-    },
+    /** What a thing opened now names (Item, h): all that still stand; and of those they knew of the latest, for a copy that
+     *  has an older one and not yet the one that stands for it. */
+    named(key: string): Heard { const out = known(key, NAMED_WITH); for (const to of [ALL, key]) for (const [who, n] of Object.entries(left.get(to) ?? {})) if (who) more(out, who, n); return out; },
+    /** …and a removal made now */
+    known: (to: string) => known(to, NAMED),
   };
 }
 /** What was opened on all their devices, the newest first: a thing once a day for each device. `more`: what one of them
