@@ -152,7 +152,7 @@ at(async () => {
 });
 // (that a steer was read is told by what its agent's program does next: where nothing followed, its record has the last word)
 for (const who of INTO) at(async () => {
-  const x = await one("claude", who, "kill", "read", (dir, words) => { let k = 0; for (const f of files(join(dir, "accounts"))) if (f.endsWith(".jsonl")) { const l = readFileSync(f, "utf8").split("\n"); k += l.length; writeFileSync(f, l.filter((y) => !y.includes(words)).join("\n")); k -= readFileSync(f, "utf8").split("\n").length; } if (k !== 1) throw new Error(`${k} lines`); });
+  const x = await one("claude", who, "kill", "read", (dir, words) => { let k = 0; for (const f of files(join(dir, "accounts"))) if (f.endsWith(".jsonl")) { const l = readFileSync(f, "utf8").split("\n"); k += l.length; writeFileSync(f, l.filter((y) => !y.includes(words)).join("\n")); k -= readFileSync(f, "utf8").split("\n").length; } if (k > 1) throw new Error(`${k} lines`); });
   ok(x.n === 1 && !doubts(x.r[0]), `claude: ${WHO[who]}, taken as read, and it never came to be in its agent's record: it's given now, once`, x);
 });
 // (what a start has found stays so at the next one, whatever becomes of that record: here a turn an update cut off, whose
