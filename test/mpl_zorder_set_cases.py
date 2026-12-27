@@ -144,6 +144,9 @@ def picture(things, only=None, below="line", beside=None):
     return np.asarray(plt.imread(out))[:, :, :3]
 
 
+ALONE = {}  # (where each thing is seen alone)
+
+
 def row(*things, below="line", beside=None):
     """things: (name, how its zorder is given, zorder), red, blue, lime in turn (a frame magenta)"""
     things = [(t, "", None) if isinstance(t, str) else t for t in things]
@@ -152,8 +155,11 @@ def row(*things, below="line", beside=None):
     def has(p, c):
         return np.abs(p - np.array(c)).sum(axis=2) < .3
     where = True
-    for t in things:
-        where = has(picture(things, t[0], below, beside), colors[t[0]]) & where
+    for t, c in zip(things, COLORS):
+        k = t, c, below, beside
+        if k not in ALONE:
+            ALONE[k] = has(picture(things, t[0], below, beside), colors[t[0]])
+        where = ALONE[k] & where
     assert where.sum() >= 12, (things, where.sum())
     try:
         p = picture(things, None, below, beside)
