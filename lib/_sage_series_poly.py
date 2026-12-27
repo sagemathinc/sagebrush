@@ -116,7 +116,7 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
         S = self._base
         if isinstance(x, str):
             from _sage_ff import _eval_str
-            return self(_eval_str(x, self._name, self.gen(), S, {S._name: S.gen()}))
+            return self(_eval_str(x, self._name, self.gen(), S, {S._name: S.gen()}, implied=True))
         if isinstance(x, _SeriesPolynomial) and x._ring is self:
             return x
         if isinstance(x, _frac.FractionFieldElement) and _outer(x._num, self._name):

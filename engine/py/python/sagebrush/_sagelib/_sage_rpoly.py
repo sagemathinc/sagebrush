@@ -611,7 +611,7 @@ class PolynomialRingInexact:
         if isinstance(x, str):
             # (its numbers exact: 1/3 is the base's, not the float's)
             from _sage_ff import _eval_str
-            return self(_eval_str(x, self._name, self.gen(), _sa().QQ, decimals="exact"))
+            return self(_eval_str(x, self._name, self.gen(), _sa().QQ, decimals="exact", implied=True))
         if type(x).__name__ == "Series":
             # (the known coefficients of a power series, as over QQ)
             from _sage_poly import _series_list

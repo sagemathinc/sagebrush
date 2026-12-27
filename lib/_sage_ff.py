@@ -2066,14 +2066,48 @@ def _mod_int_str(x):
 _DEC_EXP_MAX = 10**6
 
 
-def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
+def _implied_products(x, toks, known):
+    """The tokens of the string x with a * between a number or a closing parenthesis and one of the known names: 2x is
+    2*x, (x+1)x is x^2+x (as Sage reads a polynomial's own string; (x+1)(x+2) is no product there, and 2e no number)."""
+    import re
+    out, last = [], None  # (the last token that is no space)
+    for kind, t in toks:
+        m = re.fullmatch(r"((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)([^\W\d]\w*)", t) if kind == "num" and not t.isdigit() else None
+        if m and m.group(2) in known and m.group(2)[0] not in "eE":
+            out += [("num", m.group(1)), ("op", "*")]
+            kind, t = "name", m.group(2)
+        elif kind == "name" and t in known and last and (last[0] == "num" or last[1] == ")" or last[1] in known):
+            out.append(("op", "*"))
+        elif t == "(" and last and (last[0] != "op" or last[1] == ")"):
+            raise (TypeError if last[0] == "name" else SyntaxError)("unable to convert %r: a value is no function" % (x,))
+        out.append((kind, t))
+        if kind != "sp":
+            last = kind, t
+    return out
+
+
+def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False, implied=False):
     """Evaluate a string in the generator `name`, with its integer literals
     made constants of the target ring by `const` (exponents excepted): plain
     eval returned Python ints and floats for '5' and '1/2' (the second
     review's R2-POL-F4).  A small tokenizer of its own: the browser runtime
     has no tokenize module (Astra's review).  `names` adds other names (the
     base field's generator); `name` wins over them when they share one.
-    With `modn` the values are _ModnTerm's, exponents too."""
+    With `modn` the values are _ModnTerm's, exponents too.  With `implied` a
+    number before a name multiplies it, and no value is called.
+
+    EXAMPLES::
+
+        sage: R = QQ['x']; R('3x^2 + 1/2x'), R('2 x'), RR['x']('2.5x'), QQ['s']['t']('2s*t'), GF(9, 'a')['x']('a*x + 1')
+        (3*x^2 + 1/2*x, 2*x, 2.50000000000000*x, 2*s*t, a*x + 1)
+        sage: for t in ('(x+1)(x+2)', 'x(x+1)', '2(x+1)', '2y'):
+        ....:     try: R(t)
+        ....:     except (SyntaxError, TypeError) as e: print(type(e).__name__)
+        SyntaxError
+        TypeError
+        SyntaxError
+        TypeError
+    """
     src = x.replace("^", "**")
     toks = []  # (kind, text): "num", "name", "op", "sp"
     k = 0
@@ -2102,6 +2136,9 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False):
         else:
             toks.append(("op", ch))
             k += 1
+    if implied:
+        toks = _implied_products(x, toks, {name, *(names or ())})
+
     def dec(t):
         # (a decimal literal, '0.1' or '1e23', as Sage reads one in a
         # polynomial string: its 53-bit value, then the simplest rational
@@ -2441,7 +2478,7 @@ def _eval_str_modn(x, R):
 
 
 def _side_modn(x, R, kind):
-    r = _eval_str(x.strip(), R._name, kind(R, R.gen()), lambda n: kind(R, int(n)), modn=True)
+    r = _eval_str(x.strip(), R._name, kind(R, R.gen()), lambda n: kind(R, int(n)), modn=True, implied=True)
     if not isinstance(r, _ModnTerm):
         raise (TypeError if r is None else SyntaxError)("unable to convert %r to an element of %r" % (x, R))
     return r
@@ -5103,7 +5140,8 @@ class PolynomialRing_ff_(_ParentMethods):
         if isinstance(x, str):
             if isinstance(B, IntegerModRing_) and not B.is_field():
                 return _eval_str_modn(x, self)
-            r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
+            names = {B.variable_name(): Polynomial_ff(self, [B.gen()])} if type(B).__name__ == "FiniteField_ext" else None
+            r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]), names, implied=True)
             if isinstance(r, Polynomial_ff) and r._ring is self:
                 return r
             if r is None and isinstance(B, IntegerModRing_):

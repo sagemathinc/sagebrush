@@ -90,7 +90,7 @@ class _TowerRing(_poly.PolynomialRing_):
             k = None if self._symbolic else self._inner.base_ring()
             if _multi._ring_kind(k) in ("nf", "ff"):
                 names = {k.variable_name(): B(k.gen()), **names}
-            return self(_eval_str(x, self._name, self.gen(), B, names))
+            return self(_eval_str(x, self._name, self.gen(), B, names, implied=True))
         if isinstance(x, _frac.FractionFieldElement) and (type(x._num).__name__ == "_SeriesPolynomial" or x.parent().ring() == self):
             if x.denominator() != 1:
                 raise TypeError("fraction must have unit denominator")

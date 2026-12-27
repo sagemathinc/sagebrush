@@ -1310,7 +1310,7 @@ class PolynomialRing_(_ParentMethods):
             # and '3' a Python int; a rational result in ZZ['x'] is refused
             # by the conversions below, as in Sage)
             import _sage_ff
-            r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
+            r = _sage_ff._eval_str(x, self._name, self.gen(), QQ, implied=True)
             return self(r if isinstance(r, Polynomial) else self._base(r))
         p = _symbolic_poly(x, self)
         if p is not None:
