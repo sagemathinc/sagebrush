@@ -28,8 +28,9 @@
 // nothing else amiss, tested nothing: `notRun`, and it is launched once more, signerControl below.  On Linux, Dec 26 2026, the load broke off at the moment the page comes up in other
 // runs (1 of 48), with the launch open 8 s more: waiting longer wouldn't have helped.  A second time it fails.)
 // (Likewise a run whose second window never loaded, by the app's log, with nothing else amiss: its page was served and
-// that window then asked for nothing more, so its call was never made, `notRun` too.  On Windows, Dec 17, 23 and 27 2026,
-// a WebView2 window stopped there, and the launch waited its whole minute for it.)
+// that window then asked for nothing more, so its call was never made, `notRun` too.  On Windows, Dec 27 2026, a
+// WebView2 window stopped there, and the launch waited its whole minute for it; twice before too, Dec 17 and 23, but that
+// was before the page server's repair of Dec 23, #23430, which may have been their cause.)
 // In every run each caller the probe claims must have run and reported: the second window opened and its call
 // answered (in the app's log, "[page] signer second window: …"), and in the csp-off and guard-off controls the other
 // server's page loaded where the control puts it and said what its signing call got; a result that is missing, or comes
