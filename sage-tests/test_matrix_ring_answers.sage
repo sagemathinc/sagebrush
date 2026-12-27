@@ -84,3 +84,24 @@ p('infinite 4', lambda: (lambda A: (A.__setitem__((0, 0), float('inf')), A.det()
 def lines(A):
     A.subdivide([1], [1, 2]); return A.transpose().subdivisions(), transpose(A).subdivisions()
 p('lines', lambda: [lines(identity_matrix(K, 3)) for K in (ZZ, QQ, SR, GF(5))])
+
+print("-- directed rounding")
+name = lambda P: (P.precision(), P.rounding_mode() if "rounding" in str(P) else "")
+for r in ['RNDN', 'RNDU', 'RNDD', 'RNDZ']:
+    F = RealField(80, rnd=r); M = matrix(F, [[2^54 + 1]]); v = vector(F, [2^54 + 1])
+    for c in [RR(1), RDF(1), CC(1)] + [RealField(m, rnd=s)(1) for m in [60, 80, 100] for s in ['RNDN', 'RNDU', 'RNDD', 'RNDZ']]:
+        N = M*c
+        p(r, lambda: (name(N.base_ring()), N[0, 0] - 2^54, [name(P) for P in [(c*M).base_ring(), (M + c).base_ring(), (M/c).base_ring(), (v*c).base_ring()]]))
+
+print("-- a pivot lost by rounding")
+for m in [20, 53, 80]:
+    n = 2^(m//2 + 2); A = matrix(ComplexField(m), [[n, n - 1, 0], [n - 1, n - 2, 1]]); k = A.right_kernel()
+    p(m, lambda: (A.rank(), A.pivots(), k.dimension(), (A*k.basis_matrix().T).is_zero()))
+
+print("-- basis keys, entries by position, matrices without rows")
+B = MatrixSpace(ZZ, 2).basis()
+for key in [(1, 0), (QQ(1), 0), (1.0, False), (1/2, 0), (2, 0), (-1, 0), (0,)]:
+    p(key, lambda: B[key].list())
+for R in [ZZ, QQ, GF(5), Zmod(4), GF(4, 'z'), RDF, QQbar]:
+    p(R, lambda: [MatrixSpace(R, 2)(d).list() for d in [{(1, 0): 1, (-1, 0): 0}, {(1, 0): 1, (-1, 0): 3}, {(-1, 0): 0, (1, 0): 1}, {}]])
+    p(R, lambda: [matrix(T, matrix(R, 0, 3)).dimensions() for T in [ZZ, QQ, GF(5), RR, SR, R]] + [matrix(matrix(R, 0, 3)).dimensions()])

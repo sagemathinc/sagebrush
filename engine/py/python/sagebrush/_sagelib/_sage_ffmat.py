@@ -570,7 +570,7 @@ def _admit(B, o):
         return None
     if not _strict_base(B):
         k = _num_kind(B)
-        if k is not None and _inexact_field(B, o) is not B:
+        if _inexact_field(B, o) is not B:
             return None  # (they meet in another field: _pushout)
         if k is not None and not isinstance(o, int) and _mod_ring(_scalar_parent(o)):
             # (an element of GF(q) or Z/n meets no real or complex field in
@@ -616,7 +616,8 @@ def _inexact_field(B, o):
     meets the number o of another such field: B when o's field coerces into
     B (its precision is at least B's, and it is real or B is complex), else
     the one of the lower precision, complex when either is, and RDF or CDF
-    only for two doubles.  B for every other o.
+    only for two doubles; of two roundings the first in the order RNDN,
+    RNDZ, RNDU, RNDD.  B for every other o.
 
     EXAMPLES::
 
@@ -624,6 +625,8 @@ def _inexact_field(B, o):
         (Real Field with 53 bits of precision, 0.000000000000000)
         sage: (A/RealField(20)(1)).base_ring(), (A + RealField(100)(1)).base_ring()
         (Real Field with 20 bits of precision, Real Field with 80 bits of precision)
+        sage: (matrix(RealField(80, rnd='RNDU'), [[1]])*RealField(60, rnd='RNDD')(1)).base_ring()
+        Real Field with 60 bits of precision and rounding RNDU
     """
     sa, P = _sa(), _scalar_parent(o)
     kb, kp = _inexact_kind(B), None if P is None else _inexact_kind(P)
@@ -635,7 +638,10 @@ def _inexact_field(B, o):
     c, p = cb or cp, min(pb, pp)
     if db and dp:
         return sa.CDF if c else sa.RDF
-    return sa.ComplexField(p) if c else sa.RealField(p)
+    if c:
+        return sa.ComplexField(p)
+    rnd = min((getattr(F, "_rnd", "RNDN") for F in (B, P)), key=("RNDN", "RNDZ", "RNDU", "RNDD").index)
+    return sa.RealField(p) if rnd == "RNDN" else sa.RealField(p, rnd=rnd)
 
 
 def _pushout(B, o):
@@ -673,12 +679,10 @@ def _pushout(B, o):
                 return None
             return _vector_pushout(B, P)
         k, c = _num_kind(B), _complex_kind(o)
-        if k is None:
-            return None
         F = _inexact_field(B, o)
         if F is not B:
             return F
-        if k[0] or c is None:
+        if k is None or k[0] or c is None:
             return None
         import _sage_rdf
         if k[1] and c[0]:
@@ -2734,16 +2738,16 @@ def _echelon(rows, base, ncols, want_rows=True, lim=None):
         # (over ComplexField(p) only in the columns that are pivots of the
         # entries as stored: a column that depends on earlier ones is exactly
         # 0 from here down, and a residue there was taken as a pivot, rank 4
-        # for a matrix whose last row doubles the first)
+        # for a matrix whose last row doubles the first.  Where rounding
+        # loses such a pivot, a later column may stand in for it)
         exact = None
         if type(base).__name__ == "ComplexField_":
             import _sage_realmat
             exact = _sage_realmat.pivots(rows, ncols if lim is None else lim, base)
-            exact = exact if exact is None else set(exact)
     for c in range(ncols if lim is None else lim):
         piv = None
         if numeric:
-            if exact is not None and c not in exact:
+            if exact is not None and r >= sum(j <= c for j in exact):
                 for i in range(r, nrows):
                     m[i][c] = base.zero()
                 continue
@@ -3311,7 +3315,7 @@ class FFMatrix:
             # (a zero from another GF(p) or Z/m still needs a square matrix:
             # Sage coerces it into the matrix space first)
             # (so does one of a lower precision)
-            if n != m and (not c == zero or _mod_ring(F) or _num_kind(self._base) is not None and _num_kind(F)[2] < _num_kind(self._base)[2]):
+            if n != m and (not c == zero or _mod_ring(F) or _inexact_kind(self._base) is not None and _inexact_kind(F)[2] < _inexact_kind(self._base)[2]):
                 op_parent = o.parent() if callable(getattr(o, "parent", None)) else type(o)
                 pair = (op_parent, self.parent()) if left else (self.parent(), op_parent)
                 raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % ((op,) + pair))
@@ -4803,7 +4807,7 @@ class FFMatrixSpace:
         if isinstance(entries, dict):
             # (the entries by position; its keys were read as a list of entries)
             import _sage_matrix
-            return _sage_matrix.matrix(self._base, self._nrows, self._ncols, entries)
+            return _sage_matrix.matrix(self._base, self._nrows, self._ncols, entries, sparse=False)
         return matrix(self._base, self._nrows, self._ncols, entries)
 
     def base_ring(self):

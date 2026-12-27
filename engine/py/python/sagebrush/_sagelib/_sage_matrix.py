@@ -1582,7 +1582,11 @@ class MatrixSpace_:
             sage: MatrixSpace(ZZ, 2, 3)([1, 2, 3, 4, 5, 6])
             [1 2 3]
             [4 5 6]
+            sage: MatrixSpace(ZZ, 2)({(1, 0): 1, (-1, 0): 0}).is_zero()  # the last entry given for a position
+            True
         """
+        if isinstance(entries, dict):
+            return matrix(self._base, self._nrows, self._ncols, entries, sparse=False)
         return matrix(self._base, self._nrows, self._ncols, entries)
 
     def base_extend(self, R):
@@ -1743,9 +1747,12 @@ class _MatrixBasis:
 
     def __getitem__(self, ij):
         S = self._space
-        if not isinstance(ij, tuple) or len(ij) != 2 or not all(isinstance(t, int) for t in ij) or not (0 <= ij[0] < S._nrows and 0 <= ij[1] < S._ncols):
+        # (a key is one that is equal to a pair of indices: QQ(1) is, 1/2 and -1 aren't)
+        if not isinstance(ij, tuple) or len(ij) != 2:
             raise KeyError(ij)
-        i, j = ij
+        i, j = (next((k for k in range(n) if k == t), None) for t, n in zip(ij, (S._nrows, S._ncols)))
+        if i is None or j is None:
+            raise KeyError(ij)
         m = matrix(S._base, [[int((a, b) == (i, j)) for b in range(S._ncols)] for a in range(S._nrows)])
         m.set_immutable()
         return m
@@ -6338,6 +6345,8 @@ def matrix(*args, **kwds):
         rows = [[0] * n for _ in range(n)]
     else:
         rows = _bounded_list(args[0] if args else [], what="rows")
+        if not rows and args and getattr(args[0], "_is_ffmatrix", False):
+            return Matrix(base, [], args[0].ncols()) if base is not None else args[0]
         if not rows and isinstance(args[0] if args else None, Matrix):
             # (a matrix without rows keeps its columns, and its ring)
             return Matrix(base, [], args[0].ncols()) if base is not None else _as_held(args[0], Matrix(args[0]._base, [], args[0].ncols()))

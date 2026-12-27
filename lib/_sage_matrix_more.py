@@ -488,7 +488,7 @@ def solve_in_polynomials(M, B, R):
         raise NotImplementedError("solve_right(extend=False) over %r is not available for this matrix in sagebrush yet" % (R,))
     if int(M.rank()) == n:
         raise refused
-    if not (hasattr(R, "variable_name") and R.base_ring().is_field()):
+    if type(R).__name__ == "MPolynomialRing_" or not (hasattr(R, "variable_name") and R.base_ring().is_field()):
         raise NotImplementedError("solve_right(extend=False) over %r with several solutions over the fractions is not available in sagebrush yet" % (R,))
     _shape(n, m + n)
     h = [[R(M._rows[i][j]) for i in range(m)] + [R(int(j == t)) for t in range(n)] for j in range(n)]
