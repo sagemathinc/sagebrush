@@ -129,6 +129,17 @@ test("a persistent or global array that grows at every call isn't searched or co
   assert.deepEqual(count(["h = @(x) a(x); for k = 1:50, h([k k+1]); end, disp(numel(h([])))", grow("a", "{}", "q{end+1} = x")]), ["50", "searched 0 copied 0"]);
   assert.deepEqual(run(["global g; g = [1 2 3]; k = @(x) f(x); k(g), g = [1 2 3]; feval(k, g), g = {[1 2]}; k(g{1})", "g = [1 2 3]; h = @(varargin) f(varargin{:}); h(g), disp(g)",
     "function f(x), global g; if iscell(g), g{1}(1) = 9; else, g(1) = 9; end, disp(x), end"]), ["1 2 3", "1 2 3", "1 2", "1 2 3", "9 2 3"]);
+  // (a global that a script, or a loaded file, declares: the program's text doesn't show it)
+  writeFileSync(join(dir, "setupvars.m"), "global g; g = [1 2 3]; c = 1;\n");
+  writeFileSync(join(dir, "s.m"), "setupvars\nf(g)\nsetupvars\nk = @(x) f(x); k(g)\nsetupvars\nsave('v.mat', 'g'), clear all, load('v.mat')\nf(g)\nfunction f(x), global g; g(1) = 9; disp(x), end\n");
+  const s = spawnSync(process.execPath, [cli, "--matlab", "s.m"], { cwd: dir, encoding: "utf8" });
+  assert.equal(s.status, 0, s.stderr + s.stdout);
+  assert.deepEqual(s.stdout.trim().split("\n").map((l) => l.trim().replace(/ +/g, " ")), ["1 2 3", "1 2 3", "1 2 3"]);
+  // (save and whos see a persistent variable as another call of the function left it)
+  writeFileSync(join(dir, "p.m"), "u()\nw = load('p.mat'); disp(w.q)\nfunction u(x), persistent q, if nargin, q = [sum(x) 2 3]; return, end, q = [1 2]; u(q), save('p.mat', 'q'), w = whos('q'); disp(w.size), end\n");
+  const p = spawnSync(process.execPath, [cli, "--matlab", "p.m"], { cwd: dir, encoding: "utf8" });
+  assert.equal(p.status, 0, p.stderr + p.stdout);
+  assert.deepEqual(p.stdout.trim().split("\n").map((l) => l.trim().replace(/ +/g, " ")), ["1 3", "3 2 3"]);
   // (a function that returns a global gives its value)
   assert.deepEqual(run(["s([1 2 3]); a = r(); a(1) = 9; disp(r()), show(r()), disp(r())", "function s(x), global g, g = x; end", "function g = r(), global g, end",
     "function show(x), global g, g(2) = 100; disp(x), end"]), ["1 2 3", "1 2 3", "1 100 3"]);

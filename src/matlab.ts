@@ -1452,8 +1452,14 @@ function nestedUsed(f: FuncDef, out = new Set<string>()): Set<string> {
 
 /** the last argument of _m.paren and _m.paren_r for a function's arguments that read nothing of a global or persistent
  * variable where they are written, so none is one's value or part of it: no change of one has to look for them (_m._lent).
- * Not said of values kept in a temporary, whose origin the text doesn't show */
-const freshArg = (list: string): string => (list === "[]" || /_m\.(?:global|persistent)_get\(|\b_t\d/.test(list) ? "" : ", True");
+ * Not said of values kept in a temporary, whose origin the text doesn't show. Outside functions a script or a loaded file
+ * may have declared a name global, which the text doesn't show either: asked when the call runs */
+const freshArg = (list: string, args: Expr[], scope: { fn: unknown }): string => {
+  if (list === "[]" || /_m\.(?:global|persistent)_get\(|\b_t\d/.test(list)) return "";
+  const names = new Set<string>();
+  if (!scope.fn) for (const a of args) freeNames(a, names);
+  return names.size ? `, _m._base_globals.isdisjoint(${JSON.stringify([...names])})` : ", True";
+};
 
 /** the names a statement list declares persistent (with global: or global) */
 function persistentNames(stmts: Stmt[], out = new Set<string>(), global = false): Set<string> {
@@ -2347,6 +2353,14 @@ class Emitter {
     return scope.globals.has(name) || this.persistOf(name, scope) !== undefined;
   }
 
+  /** the variables that save, whos and the like see: a persistent one's value is the registry's, since another call of the
+   * function may have changed it (a global's too: _m._ws_value) */
+  wsNames(scope: Scope): string {
+    const own = scope.fn ? [...new Set([...scope.persistents, ...(scope.sharedPers?.keys() ?? [])])] : [];
+    if (!own.length) return scope.fn ? "locals()" : "globals()";
+    return `{**locals(), ${own.map((n) => `${JSON.stringify(pyName(n))}: ${this.varRead(n, scope)}`).join(", ")}}`;
+  }
+
   /** a variable's value where it is read: a global's or a persistent one's
    * from the registry at that point, since any call (even earlier in the same
    * expression) may have changed it, as MATLAB's global page says; a call of
@@ -2389,7 +2403,7 @@ class Emitter {
     const list = this.argList(args, scope, false, scope.fn && !scope.caps?.has(name) ? undefined : frame);
     const k = args[0]?.k;
     const scoped = this.nameScope(scope);
-    if (!TAKES_NAME.has(name) || !args.length || k === "handle" || k === "anon" || !scoped) return `_m.paren_r(${list}, ${base}, ${nargout}${freshArg(list)})`;
+    if (!TAKES_NAME.has(name) || !args.length || k === "handle" || k === "anon" || !scoped) return `_m.paren_r(${list}, ${base}, ${nargout}${freshArg(list, args, scope)})`;
     return `_m.paren_n(${list}, ${base}, ${nargout}, ${scoped})`;
   }
 
@@ -2410,7 +2424,7 @@ class Emitter {
     const a = args[0], name = a?.k === "str" ? a.v : null;
     const kw = [this.classCtx ? this.ctxLit() : "None", scope.fn ? "(_a, _nargout)" : "None"];
     if (name === null || name === "mfilename") kw.push(`mfile=_m.mfilename_in(${this.mfile}, pv=False)`);
-    if (name === null || WORKSPACE_FNS.has(name)) kw.push(`ns=${scope.fn ? "locals()" : "globals()"}${wsDecl(name ?? "whos", scope).replace(", ", ", decl=")}`);
+    if (name === null || WORKSPACE_FNS.has(name)) kw.push(`ns=${this.wsNames(scope)}${wsDecl(name ?? "whos", scope).replace(", ", ", decl=")}`);
     const names = name === null || TAKES_NAME.has(name) ? this.nameScope(scope) : null;
     if (names) kw.push(`names=${names}, own=globals()`);
     return `_m.builtin_in(${f}, ${kw.join(", ")})`;
@@ -2503,7 +2517,7 @@ class Emitter {
         }
         if (e.name === "nargin" && scope.fn) return "_m.nargs(_a)";
         if (e.name === "nargout" && scope.fn) return "_m.nargs(_nargout)";
-        if (WORKSPACE_FNS.has(e.name) && !this.isFn(e.name, scope) && !this.imported(e.name, scope)) return `_m.ws_call(${JSON.stringify(e.name)}, ${scope.fn ? "locals()" : "globals()"}, [], 1${wsDecl(e.name, scope)}${this.pvArg()})`;
+        if (WORKSPACE_FNS.has(e.name) && !this.isFn(e.name, scope) && !this.imported(e.name, scope)) return `_m.ws_call(${JSON.stringify(e.name)}, ${this.wsNames(scope)}, [], 1${wsDecl(e.name, scope)}${this.pvArg()})`;
         return this.importCall(e.name, [], "1", scope) ?? `_m.val(${this.lookup(e.name, scope)})`;
       }
       case "end": {
@@ -2688,7 +2702,7 @@ class Emitter {
           const own = `_m.ws_call(${JSON.stringify(f.name)}, locals(), ${this.argList(e.args, scope)}, ${nargout}${this.pvArg()})`;
           return `(${own} if _m.ws_own(${JSON.stringify(f.name)}${this.pvArg()}) is not None else ${lowered})`;
         }
-        const ns = scope.fn ? "locals()" : "globals()";
+        const ns = this.wsNames(scope);
         // (clear import in a script file: an error, as in a function, never the caller's list cleared)
         const a0 = e.args[0];
         if (f.name === "clear" && this.inScriptFile && e.args.length === 1 && a0.k === "str" && a0.v === "import" && !this.isVar("import", scope)) return `_m.clear_functions(["import"], kw=True)`;
@@ -2730,7 +2744,7 @@ class Emitter {
     base = this.onceBase(e.frame, base);
     if (this.classCtx && this.ownIndex) return `_m._cd().paren(${base}, ${this.argList(e.args, scope, false, e.frame)}, ${nargout}${this.ctxArg()})`;
     const list = this.argList(e.args, scope, false, e.frame);
-    return `_m.paren(${base}, ${list}, ${nargout}${f.k === "id" ? freshArg(list) : ""})`;
+    return `_m.paren(${base}, ${list}, ${nargout}${f.k === "id" ? freshArg(list, e.args, scope) : ""})`;
   }
 
   /** an index's base as the code that makes it: when an end refers to the index and the
