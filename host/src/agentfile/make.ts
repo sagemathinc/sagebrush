@@ -65,6 +65,7 @@ function forFile(chat: string) {
 
 export function make(j: Make): Made {
   let keys = j.keys ?? 0, others = 0, tools = 0, never = 0, bytes = 0;
+  const relative = (s: string) => j.other ? s.replaceAll(j.attachments + "/", "Attachments/") : s;
   const mask = (s: string) => { const t = scrubCredentials(s, j.known); if (t !== s) keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
   // ---- its events, as the person sees the chat; for someone else, of the two of them only (and the pictures it drew)
   const drawn = new Set<string>(), step = (p: Record<string, any>) => `${p.turn_id}\n${p.event.call}`;
@@ -85,7 +86,7 @@ export function make(j: Make): Made {
   // (even its title can have come from a message that stays behind)
   const omitTitle = j.other && j.titleFrom && !kept.has(j.titleFrom);
   if (omitTitle) keys = 0;
-  const title = omitTitle ? "A chat" : mask(line(j.agent.title)) || "A chat", f = new AgentFile(j.out), left: string[] = [];
+  const title = omitTitle ? "A chat" : relative(mask(line(j.agent.title))) || "A chat", f = new AgentFile(j.out), left: string[] = [];
   try {
     // ---- the files the person attached, by the names their messages have for them
     const there = existsSync(j.attachments) ? readdirSync(j.attachments, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => d.name).sort((a, b) => b.length - a.length) : [], given = new Map<string, string | null>();
@@ -132,13 +133,13 @@ export function make(j: Make): Made {
         if (m[1] === '"') name = name.replace(/&lt;/g, "<").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
         if (!name.includes("\n")) missing.add(name);
       }
-      return text;
+      return relative(text);
     };
     const events = log.map((e) => {
       const p = maskAll(e.params, mask) as Record<string, any>;
       if (typeof p.text === "string") p.text = refs(p.text, p.author === "person");
       if (typeof p.event?.text === "string") p.event.text = refs(p.event.text, false);
-      if (j.other && p.event?.call) for (const k of ["summary", "input", "body", "body_cut"]) delete p.event[k];
+      if (j.other && (p.event?.type === "tool_call_finished" || p.event?.type === "tool_call_started")) for (const k of ["summary", "input", "body", "body_cut", "diff"]) delete p.event[k];
       if (p.event?.picture) { const n = p.event.picture.path.split("/").pop(), to = there.includes(n) ? place(n) : null; if (to) p.event.picture.path = refOf(to); else { delete p.event.picture; missing.add(n); } }
       return { ...e, params: p };
     });
@@ -147,7 +148,7 @@ export function make(j: Make): Made {
     f.add("transcript.md", `# ${title}\n${events.flatMap((e) => {
       const p = e.params as Record<string, any>, m = e.method, run = fresh.has(p.turn_id ?? p.id);
       const status = unsent.get(p.id), note = status === "waiting" ? " (not sent yet)" : status === "dropped" ? " (it never reached the agent)" : "";
-      const says = m === "chat.message" ? (p.author === "person" ? `${p.theirs ? "Someone else" : "Person"}${note}` : p.author === "agent" ? `@${p.from}` : run ? "What started a run of its own, for a sensor" : "What woke the agent") : m === "chat.ask" ? "The agent asks" : p.event?.type === "text_delta" || p.event?.picture ? (run ? "That run" : "Agent") : null;
+      const says = m === "chat.message" ? (p.author === "person" ? `${p.theirs ? "Someone else" : "Person"}${note}` : p.author === "agent" ? (p.from ? `@${p.from}` : "An agent") : run ? "What started a run of its own, for a sensor" : "What woke the agent") : m === "chat.ask" ? "The agent asks" : p.event?.type === "text_delta" || p.event?.picture ? (run ? "That run" : "Agent") : null;
       const words = `${p.event?.picture ? `![A picture it drew](${p.event.picture.path})` : p.text ?? p.event?.text}${(p.options ?? []).map((o: any) => `\n- ${o.label}${o.description ? `: ${o.description}` : ""}`).join("")}`;
       return says ? [`\n**${says}**, ${new Date(e.t).toISOString().slice(0, 16).replace("T", " ")} UTC\n\n${words.replaceAll("agentfile:files/", "files/")}\n`] : [];
     }).join("")}`);
@@ -171,7 +172,7 @@ export function make(j: Make): Made {
     if (keys) left.push(`What looks like a key, in ${keys} ${keys === 1 ? "place" : "places"}. The file says [key] there or leaves out the signed block. A password in ordinary words can't be recognised: look for those yourself`);
     left.push("What it may do, its project, notes, sensors, watches and schedules, and the files it worked on", "Sign-ins and keys");
     const messages = events.filter((e) => e.method === "chat.message").length;
-    f.finish({ made: Date.now(), by: j.by, from: { kind: "sagebrush", ...j.from }, agent: { ...j.agent, title }, counts: { messages, events: events.length }, left_out: left });
+    f.finish({ made: Date.now(), by: j.by, from: { kind: "sagebrush", ...(j.other ? { id: j.from.id } : j.from) }, agent: { ...j.agent, title }, counts: { messages, events: events.length }, left_out: left });
     return { title, size: statSync(j.out).size, messages, files: [...given.values()].filter(Boolean).length, context: c?.messages ?? null, keys, left_out: left };
   } catch (e) { f.abort(); throw e; }
 }

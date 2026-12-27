@@ -163,6 +163,24 @@ try {
     ok(!Object.values(await unzip(out)).join().includes("STILL WAITING"), "a failed setup on retry keeps the first refused prompt out of shared context");
   }
 
+  // A shared picture keeps the picture, and a missing attachment keeps just the relative path.
+  {
+    const chat = join(home, "images"), out = join(home, "images.sbagent");
+    mkdirSync(join(chat, "chunks"), { recursive: true }); mkdirSync(join(chat, "agent"));
+    writeFileSync(join(att, "plot.png"), PNG);
+    const words = "See `" + join(att, "no longer here.png") + "`";
+    const rows = [msg("one", words), turn("pic", { type: "turn_started" }, { messages: ["one"] }),
+      turn("pic", { type: "tool_call_finished", call: "draw", picture: { path: join(att, "plot.png") }, diff: { path: "drawing", before: "early sketch", after: "plot" } }),
+      turn("pic", { type: "turn_finished", outcome: "completed" })];
+    writeFileSync(join(chat, "live.jsonl"), J(rows.map((e, i) => ({ seq: i + 1, ...e }))));
+    writeFileSync(join(chat, "agent", "claude-transcript.jsonl"), J([cl(1, "user", words)]));
+    make({ out, chat, other: true, context: true, attachments: att, known: [], agent: { program: "claude", title: "Plot" }, from: { name: "Mountain lab", id: "f".repeat(64) }, by: "test" });
+    const z = await unzip(out);
+    ok(z["files/plot.png"]?.equals(PNG) && !z["log.jsonl"].includes("early sketch"), "the shared picture leaves out the edits made while drawing it");
+    ok(!JSON.parse(z["manifest.json"]).from.name, "a file for someone else leaves out the computer's name");
+    ok(!Object.values(z).join().includes(home) && z["transcript.md"].includes("Attachments/no longer here.png"), "a missing file has a relative path in the chat, transcript and context");
+  }
+
   // ================= what isn't made
   const no = async (what, re, ...a) => { const x = await cli("export", ...a); ok(x.code === 1 && re.test(x.err), what, x); };
   await no("over a file that's there: refused", /a file of that name already/, A, mine); ok(String((await unzip(mine))["manifest.json"]) === String(z["manifest.json"]), "…the file there is as it was");

@@ -9,6 +9,7 @@
 // Whoever wrote it, it's read as a stranger's: only the names above, each as its manifest says, only the events and fields
 // below, within the limits. A later version is refused in words, never half read.
 // (Nothing of Bun's here, nor in context.ts: a script that makes such a file elsewhere has them too.)
+import { HANDLE_RE } from "../memory/read.ts";
 import { Questions } from "../chats/questions.ts";
 
 export const FORMAT = "sagebrush-agent", FORMAT_VERSION = 1;
@@ -53,8 +54,8 @@ export function checkManifest(x: any): Manifest {
   for (const [n, f] of Object.entries<any>(x.files)) { if (!known(n) || n === "manifest.json" || !num(f?.size) || !/^[0-9a-f]{64}$/.test(f?.sha256)) no(`file ${JSON.stringify(line(n, 80))}`); files[n] = { size: f.size, sha256: f.sha256 }; }
   const opt = (s: unknown) => (typeof s === "string" && OPT_RE.test(s) ? s : undefined), some = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== "")) as T;
   return {
-    format: FORMAT, version: x.version, made: num(x.made) ? x.made : 0, by: line(x.by, 80), from: some({ kind: line(x.from?.kind, 20) || "elsewhere", name: line(x.from?.name, 80) || undefined, id: /^[0-9a-f]{64}$/.test(x.from?.id) ? x.from.id as string : undefined }),
-    agent: some({ program: a.program, title: line(a.title), name: line(a.name, 40) || undefined, model: opt(a.model), effort: opt(a.effort), project: line(a.project, 80) || undefined }),
+    format: FORMAT, version: x.version, made: num(x.made) ? x.made : 0, by: line(x.by, 80), from: some({ kind: line(x.from?.kind, 20) || "elsewhere", name: typeof x.from?.name === "string" && x.from.name.length <= 80 && /^[\p{L}\p{Nd}._-]+(?: [\p{L}\p{Nd}._-]+)*$/u.test(x.from.name) ? x.from.name : undefined, id: /^[0-9a-f]{64}$/.test(x.from?.id) ? x.from.id as string : undefined }),
+    agent: some({ program: a.program, title: line(a.title), name: typeof a.name === "string" && HANDLE_RE.test(a.name) ? a.name : undefined, model: opt(a.model), effort: opt(a.effort), project: line(a.project, 80) || undefined }),
     counts: { messages: num(x.counts?.messages) ? x.counts.messages : 0, events: num(x.counts?.events) ? x.counts.events : 0 },
     left_out: (Array.isArray(x.left_out) ? x.left_out : []).slice(0, 50).map((s: unknown) => line(s, 300)).filter(Boolean), files,
   };
@@ -92,6 +93,7 @@ export function eventOf(x: any): Event | null {
   if (m === "chat.receipt" && !ID(p.id) || m === "chat.notice" && typeof p.text !== "string" || m === "chat.ask" && typeof p.text !== "string") return null;
   // (a sensor's own run, which its chat's agent knows nothing of: that it is one, not what it was told)
   if (m === "chat.message" && p.author === "host" && x.params.fresh) p.fresh = true;
+  if (p.from !== undefined && !HANDLE_RE.test(p.from)) delete p.from;
   if (p.options) p.options = p.options.filter((o: any) => typeof o?.label === "string").slice(0, 8).map((o: any) => pick(o, { label: "s", description: "s" }));
   if (m === "turn.event") {
     const ev = p.event, t = ev && Object.hasOwn(TURN, ev.type) ? TURN[ev.type] : null;

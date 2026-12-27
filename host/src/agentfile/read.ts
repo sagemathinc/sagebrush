@@ -1,7 +1,7 @@
 // Reading an agent's file (format.ts), in a process of its own: a long chat's log and session are read whole, which the host
 // itself never does for a file. look() says what's in it and writes nothing; unpack() checks each file against the
 // manifest and writes the chat as this host keeps one, into a folder of the host's that no conversation is in yet.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { open, ZipError, type ZipArchive } from "../../../web/zip/read.ts";
@@ -86,6 +86,18 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
   }
   // (the log, numbered anew, in closed chunks: whole before the host opens it)
   const settle = new Settle(), { all, dropped } = await events(o, now), texts = noTexts();
+  // The original host's delivery ids have no work to do here. Give each one a local id, including
+  // every reference to it in the chat, before matching receipts and settling unfinished turns.
+  const ids = new Map<string, string>();
+  const local = (id: string) => {
+    if (!id.startsWith("ap-")) return id;
+    if (!ids.has(id)) ids.set(id, "file-" + randomUUID());
+    return ids.get(id)!;
+  };
+  for (const { method, params } of all) {
+    if (method === "chat.message" || method === "chat.receipt") params.id = local(params.id as string);
+    if (Array.isArray(params.messages)) params.messages = params.messages.map(local);
+  }
   // (a Markdown address with a space or a bracket in it has to stand in <>)
   const here = (_: string, rest: string, at: number, all: string) => { const n = names.get("files/" + plain(rest)), p = n && join(to.files, n); return !p ? `${FILE_REF}${rest}` : all[at - 1] === "(" && all[at - 2] === "]" && /[\s()]/.test(p) ? `<${p}>` : p; };
   let seq = 0, cleared: number | undefined, chunk: string[] = [];
@@ -103,7 +115,8 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
   // (each message says which turn it began, or the host would write that down for each one as it next starts: chats.ts open)
   const log = asSeen(all).events, began = new Set(log.map((e) => (e.method === "chat.receipt" && e.params.state === "started" ? `${e.params.id}\n${e.params.turn_id}` : ""))), own = new Map<unknown, unknown>();
   for (const e of log) {
-    settle.see(e); if (to.theirs && (e.method === "chat.message" || e.method === "chat.dismiss")) e.params.theirs = true;
+    if (e.method === "chat.message" && (to.theirs || e.params.author !== "person") || e.method === "chat.dismiss" && to.theirs) e.params.theirs = true;
+    settle.see(e);
     add(e);
     if (e.method === "chat.cleared") cleared = seq;
     if (e.method === "chat.message") own.set(e.params.id, e.params.turn_id ?? ""); else if (e.method === "chat.receipt" && e.params.state === "queued" && own.has(e.params.id)) own.set(e.params.id, "");

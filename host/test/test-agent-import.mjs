@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { contextOf } from "../src/agentfile/context.ts";
+import { endOf } from "../src/xchat/xchat.ts";
 import { fileName } from "../src/agentfile/format.ts";
 import { AgentFile } from "../src/agentfile/write.ts";
 import { startHost } from "../src/main.ts";
@@ -207,6 +208,35 @@ try {
   ok(existsSync(join(dir, "incoming", `brief-${R}.json`)) && ownEntries(dir).other.length === 0, "one under way, and one not written to yet: uninstall knows both for the host's", ownEntries(dir).other);
   H.chats.remove(R);
   ok(!existsSync(join(dir, "incoming", `brief-${R}.json`)), "a chat removed before its first message leaves nothing");
+  // Earlier messages, including ones from another agent, are history after a restart too.
+  {
+    const quoted = endOf([{ t: T0, seq: 1, who: "Old\nname", text: "July" }], 0, 1, []);
+    ok(quoted.startsWith("Old name,"), "a name above a quotation fits on one line");
+    const before = starts();
+    const log = [
+      person("h1", "Sunrise", { author: "host" }),
+      person("a1", "Sunset", { author: "agent", from: "an old display name" }),
+      ...["h1", "a1"].map((id) => ({ t: T0 + n++, method: "chat.receipt", params: { id, state: "delivered" } })),
+      person("ap-morning", "Dawn", { author: "agent", from: "old-lab" }),
+      { t: T0 + n++, method: "chat.receipt", params: { id: "ap-morning", state: "started", turn_id: "early" } },
+      person("ap-evening", "Dusk", { author: "agent", from: "old-lab" }),
+      turn("late", { type: "turn_started" }, { messages: ["ap-evening"] }),
+      turn("late", { type: "turn_finished", outcome: "completed" }),
+    ];
+    const source = make("days.sbagent", { agent: { title: "Days", name: "Past display name" }, m: { from: { kind: "sagebrush", name: "Home (old)" } }, log });
+    const r = await cli(source, "--theirs");
+    const d = H.chats.list().find((c) => c.title === "Days")?.id;
+    if (!d) throw new Error(r.err);
+    H.stop(); H = startHost(opts); await Bun.sleep(500);
+    const rows = H.chats.get(d).after(0, 1e9), id = (s) => rows.find((e) => e.method === "chat.message" && e.params.text === s)?.params.id;
+    ok(starts() === before && !H.chats.isRunning(d) && !rows.some((e) => e.method === "turn.event" && e.params.turn_id !== "late"), "a chat from a file stays quiet on restart");
+    ok(id("Dawn") && !id("Dawn").startsWith("ap-") && rows.some((e) => e.method === "chat.receipt" && e.params.id === id("Dawn")) &&
+      id("Dusk") && !id("Dusk").startsWith("ap-") && rows.some((e) => e.params.messages?.includes(id("Dusk"))), "earlier receipts and turns refer to the imported messages");
+    await say(d, "When is daybreak?");
+    const s = told().text;
+    ok(!/Home \(old\)|Past display name|an old display name/.test(s), "only a place name and handles are used in the introduction and quotation");
+    ok(s.includes("the host it ran on,") && s.includes("@old-lab there,") && s.includes("an agent there,"), "the quotation names the original host and agents");
+  }
 } finally { H.stop(); }
 
 // ================= the context alone

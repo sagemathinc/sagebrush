@@ -34,7 +34,11 @@ export function addText(c: Texts, e: LogEvent) {
   const say = (x: Text, text: string) => { c.chars += text.length - x.text.length; x.text = text; delete x.shown; };
   if (e.method === "chat.message" && typeof p.text === "string") {
     if (p.fresh) c.fresh.add(p.id).add(p.turn_id ?? p.id);
-    const x = push(p.author === "agent" ? `@${String(p.from ?? "an agent").slice(0, 40)}` : p.author === "host" ? "this host" : p.theirs === true ? THEIRS : "the person", p.text, p.author === "agent" ? undefined : p.id);
+    const agent = p.from ? `@${String(p.from).slice(0, 40)}` : "an agent";
+    const who = p.author === "agent" ? (p.theirs ? agent + " there" : agent)
+      : p.author === "host" ? (p.theirs ? "the host it ran on" : "this host")
+      : p.theirs === true ? THEIRS : "the person";
+    const x = push(who, p.text, p.author === "agent" ? undefined : p.id);
     if (x && typeof p.id === "string") x.id = p.id;
   } else if (takenBack(e)) c.texts = c.texts.filter((x) => x.id !== p.id || ((c.chars -= x.text.length), false));
   else if (e.method === "chat.receipt" && ["dropped", "started", "delivered", "possibly_delivered"].includes(p.state)) { const x = c.texts.findLast((x) => x.id === p.id && x.id !== undefined); if (x) { if (p.state === "dropped") x.unsent = true; else delete x.unsent; } }
