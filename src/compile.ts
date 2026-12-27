@@ -11,16 +11,8 @@ import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { PyScanner } from "./py-scan";
-<<<<<<< HEAD
 import { analyze, Scope, SyntaxErr } from "./scope";
-import { Emitter, Compiled } from "./emit";
-||||||| 6d1412df15a
-import { analyze, SyntaxErr } from "./scope";
-import { Emitter, Compiled } from "./emit";
-=======
-import { analyze, SyntaxErr } from "./scope";
 import { Emitter, Compiled, cleanDoc } from "./emit";
->>>>>>> refs/remotes/origin/master
 import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState, type ScriptInfo } from "./runtime/index";
 import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
@@ -706,8 +698,6 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState, info);
 };
 
-// importlib.resources over the files Sagebrush carries (lib/importlib/resources): a file of the embedded library or of
-// a mounted package, by its virtual path, its text, or null; a virtual directory's entries, or null if none is there
 // (parsed once for a script: only a call of exec or eval by another name in a function asks)
 const scopesOf = new WeakMap<object, Scope | null>();
 R.loader.localNames = (script: { lines: string[]; sage?: boolean }, line: number): Set<string> => {
@@ -731,6 +721,9 @@ R.loader.localNames = (script: { lines: string[]; sage?: boolean }, line: number
   if (top !== null) visit(top, []);
   return names;
 };
+
+// importlib.resources over the files Sagebrush carries (lib/importlib/resources): a file of the embedded library or of
+// a mounted package, by its virtual path, its text, or null; a virtual directory's entries, or null if none is there
 R.loader.resource = (p: string): string | null => {
   if (!isVirtual(p)) return null;
   const m = mounted.get(p);
