@@ -15,12 +15,14 @@ least significant first.
 import math as _math
 import os as _os
 import struct as _struct
+import sys as _sys
 
 import numpy as np
 
 import _matlab as _m
 from _matlab import Cell, Char, Str, StrArr, NOVAL, _arr, _box, _dims, _err, _isnumlike, _istext, _prod, _strarr, _text
 from _matlab_fn import bi, bs
+from _matlab_fn._files import real
 
 BYTE, CHAR, SHORT, INT, FLOAT, DOUBLE, UBYTE, USHORT, UINT, INT64, UINT64, STRING = range(1, 13)
 
@@ -179,6 +181,7 @@ class NcFile:
         self.nofill = False
         self.unwritable = None   # (why the structure can't be written again)
         self.fh = None
+        self.newer = None        # (classic, reading: the file that took this one's place, for the next sync)
 
     def dims(self):
         out = [d for g in self.groups for d in g.dims]
@@ -213,6 +216,8 @@ class NcFile:
         if any(d.name == name for d in grp.dims) or grp.grp(name):
             raise fail("NC_ENAMEINUSE")
 
+    def resync(self):
+        """nothing to do for a file that this program writes"""
 
     def touch(self):
         """before a change of the structure"""
@@ -348,10 +353,17 @@ class Disk:
     """a file read and written in place, by its descriptor: only the parts asked for are in memory, and a file can have
     any size (Sagebrush's open(name, "rb") reads the whole file)"""
 
-    def __init__(self, path, writable, new=False):
-        self.fd = _os.open(path, (_os.O_RDWR if writable else _os.O_RDONLY) | (_os.O_CREAT | _os.O_TRUNC if new else 0), 0o666)
+    def __init__(self, path, writable, new=False, beside=False):
+        """new: emptied, or made if there is none; beside: made, and an error if there is one, a link included"""
+        self.fd = _os.open(path, (_os.O_RDWR if writable or new or beside else _os.O_RDONLY) | (_os.O_CREAT | _os.O_TRUNC if new else 0) |
+                           (_os.O_CREAT | _os.O_EXCL if beside else 0), 0o600 if beside else 0o666)
         self.pos = 0
         self.near, self.nearby = 0, b""   # (what was read last around a small read, and where it begins)
+
+    def ident(self):
+        """what tells this file from every other one, whatever its name"""
+        st = _os.fstat(self.fd)
+        return st.st_dev, st.st_ino
 
     def seek(self, pos, whence=0):
         self.pos = pos if whence == 0 else _os.fstat(self.fd).st_size + pos
@@ -505,6 +517,7 @@ class Classic(NcFile):
         NcFile.__init__(self, path, fmt, writable)
         self.numrecs = 0
         self.recsize = 0
+        self.moved = False      # (reading: the data have moved within the file)
 
     def dimlen(self, d):
         return self.numrecs if d.unlim else d.size
@@ -523,8 +536,31 @@ class Classic(NcFile):
         f.fh = fh
         return f
 
+    def resync(self):
+        """reading: the file as it is now, with the records and definitions written since, as nc_sync gives them"""
+        if self.writable:
+            return
+        fh = self.fh
+        if self.newer is not None:
+            fh, self.newer = self.newer, None
+            self.fh.close()
+        self.reload(fh)
+
+    def reload(self, fh):
+        """the header read again from fh, the file's descriptor from now on"""
+        path, fmt = self.path, self.fmt
+        fh.nearby = b""
+        fh.seek(4)
+        self.fh = fh
+        g = Classic(path, fmt, False)
+        g._header(fh)
+        self.groups, self.root, self.ndims, self.numrecs, self.recsize = g.groups, g.root, g.ndims, g.numrecs, g.recsize
+        self.root.file = self
+        self.moved = False
+
     def _header(self, fh):
-        end = _os.path.getsize(self.path)
+        end = fh.seek(0, 2)
+        fh.seek(4)
         v5 = self.fmt == "64bit_data"
 
         def take(n):
@@ -674,14 +710,11 @@ class Classic(NcFile):
                 if self._isrec(v) == part:
                     begins[v.id] = pos
                     pos += (self._piece(v) + 3) // 4 * 4
-        has_data = any(b is not None for b in old)
-        path = _os.path.realpath(self.path)
-        to = path + ".sagebrush-new" if has_data else path
+        # (a file with something in it is written anew beside itself, and takes its place only when it is whole)
+        fresh = self.fh.seek(0, 2) == 0
+        new, to = (self.fh, None) if fresh else self._beside()
         try:
-            new = Disk(to, True, True)
-        except OSError as e:
-            raise _err("Unable to write the netCDF file '%s': %s." % (self.path, e.strerror))
-        try:
+            new.seek(0)
             new.write(self._head([begins[v.id] for v in vs]))
             for v in vs:
                 n = self._piece(v)
@@ -701,21 +734,61 @@ class Classic(NcFile):
             self._pad_end(new, begins)
             new.flush()
         except BaseException:
-            new.close()
-            if has_data:
+            if to is not None:
+                new.close()
                 _os.remove(to)
             raise
-        if self.fh is not None:
-            self.fh.close()
-        if has_data:
-            new.close()
-            _os.chmod(to, _os.stat(path).st_mode & 0o7777)
-            _os.replace(to, path)
-            new = Disk(path, True)
-        self.fh = new
+        if to is not None:
+            self._replace(new, to)
         for v in vs:
             v.begin = begins[v.id]
         self.dirty = False
+
+    def _beside(self):
+        """a new file in the folder of this one, under a name that nothing had: (its descriptor, its path)"""
+        try:
+            if Disk.ident(self.fh) != _ident(_os.stat(self.real)):
+                raise FileNotFoundError(2, "it was moved, deleted or replaced after it was opened")
+            while True:
+                to = _os.path.join(_os.path.dirname(self.real), ".sagebrush-%s.tmp" % _os.urandom(8).hex())
+                try:
+                    return Disk(to, True, beside=True), to
+                except FileExistsError:
+                    pass
+        except OSError as e:
+            raise _err("Unable to write the netCDF file '%s': %s." % (self.path, e.strerror))
+
+    def _replace(self, new, to):
+        """the finished file at the path to takes this one's place: what links to it stays, and so do its permissions"""
+        st, mine = _os.fstat(self.fh.fd), _os.fstat(new.fd)
+        readers = [f for f in opened(self.fh.ident()) if f is not self]
+        try:
+            alone = st.st_nlink == 1 and (st.st_uid, st.st_gid) == (mine.st_uid, mine.st_gid)
+            if alone:
+                _os.chmod(to, st.st_mode & 0o7777)
+                _os.replace(to, self.real)
+        except OSError:
+            alone = False
+        if alone:
+            self.fh.close()
+            self.fh = new
+            for f in readers:
+                if f.newer is not None:
+                    f.newer.close()
+                f.newer = Disk(self.real, False)
+            return
+        # (another name of the file leads to it too, or another person owns it: the bytes go into the file itself)
+        n = new.seek(0, 2)
+        for f in readers:
+            f.moved = True
+        try:
+            copy_bytes(new, 0, self.fh, 0, n)
+            self.fh.truncate(n)
+        except BaseException as e:
+            new.close()
+            raise _err("The netCDF file '%s' could not be written to its end (%s). The whole of it is in the file '%s'." % (self.path, e, to))
+        new.close()
+        _os.remove(to)
 
     def _pad_end(self, fh, begins):
         """the file as long as its last record, padding included"""
@@ -771,11 +844,14 @@ class Classic(NcFile):
             write_block(self.fh, at, sh, TYPES[v.type][3], s, c, t, raw if i is None else raw[i])
 
     def close(self):
-        if self.dirty and self.writable:
-            self.flush()
-        if self.fh is not None:
-            self.fh.close()
-            self.fh = None
+        try:
+            if self.dirty and self.writable:
+                self.flush()
+        finally:
+            for fh in (self.fh, self.newer):
+                if fh is not None:
+                    fh.close()
+            self.fh = self.newer = None
 
 
 def _turn(b, size):
@@ -791,6 +867,64 @@ def _turn(b, size):
 def no_url(name):
     if "://" in name or name.endswith("#mode=bytes"):
         raise _err("Sagebrush does not read netCDF data over the network: '%s' must be a file." % name)
+
+
+# (the files open now, by the netcdf package or a running function)
+_files = []
+
+
+def _ident(st):
+    return st.st_dev, st.st_ino
+
+
+def _keep(f):
+    f.real = real(f.path)
+    _files[:] = [x for x in _files if x.fh is not None] + [f]
+    return f
+
+
+def opened(ident):
+    """the open files that are this real one, whatever name each was opened by"""
+    return [f for f in _files if f.fh is not None and (f.fh.ident() == ident or f.newer is not None and f.newer.ident() == ident)]
+
+
+def _opened_at(path):
+    try:
+        return opened(_ident(_os.stat(path)))
+    except OSError:
+        return []
+
+
+def open_mode(path):
+    """"read" or "write" for a file open here, None for another (lib/_matlab_hdf5.py asks)"""
+    fs = _opened_at(path)
+    return None if not fs else "write" if any(f.writable for f in fs) else "read"
+
+
+def _hdf5_mode(path):
+    """the same for a file open by the H5 functions"""
+    h5 = _sys.modules.get("_matlab_hdf5")
+    if h5 is None or h5.open_mode(path) is None:
+        return None
+    if h5.leftover[0] is not None:
+        h5.leftover[0]()
+    return h5.open_mode(path)
+
+
+def _may_open(name, path, writable, hdf5):
+    """whether what has the file open already allows it: one open file at a time writes, or two would undo each other's
+    changes; and as in the library, a netCDF-4 file that is being read can't be opened for writing.  The file that
+    writes it, if there is one"""
+    fs = _opened_at(path)
+    w = next((f for f in fs if f.writable), None)
+    if writable and (w is not None or fs and hdf5):
+        raise _err("Could not open file '%s' for writing: it is open for %s already. Close it with netcdf.close first."
+                   % (name, "writing" if w is not None else "reading"))
+    mode = _hdf5_mode(path)
+    if mode == "write" or mode and writable:
+        raise _err("Could not open file '%s'%s: it is open as an HDF5 file. Close its identifiers first."
+                   % (name, " for writing" if writable else ""))
+    return w
 
 
 def open_file(name, writable=False):
@@ -811,10 +945,17 @@ def open_file(name, writable=False):
     except OSError as e:
         raise _err("Could not open file '%s': %s." % (name, e.strerror))
     if head[:3] == b"CDF" and head[3:4] in (b"\1", b"\2", b"\5"):
-        return Classic.load(path, writable)
+        _may_open(name, path, writable, False)
+        return _keep(Classic.load(path, writable))
     if head == b"\x89HDF\r\n\x1a\n":
         from _matlab_fn import files_netcdf4
-        return files_netcdf4.Nc4.load(path, writable)
+        w = _may_open(name, path, writable, True)
+        if w is not None and not w.define:
+            w.flush()
+        f = _keep(files_netcdf4.Nc4.load(path, writable))
+        f.writer = w
+        f.seen = w.version if w is not None else 0
+        return f
     raise fail("NC_ENOTNC")
 
 
@@ -822,6 +963,8 @@ def new_file(name, fmt):
     no_url(name)
     no_latex()
     path = _os.path.abspath(name)
+    if _opened_at(path) or _hdf5_mode(path):
+        raise _err("Could not create the file '%s': it is open. Close it first." % name)
     if fmt in CLASSIC_FORMATS:
         f = Classic(path, fmt, True)
     else:
@@ -829,11 +972,11 @@ def new_file(name, fmt):
         f = files_netcdf4.Nc4(path, fmt, True)
     try:
         # (truncated here: from now on the file is the new one)
-        Disk(path, True, True).close()
+        f.fh = Disk(path, True, True)
     except OSError as e:
         raise _err("Could not create the file '%s': %s." % (name, e.strerror))
     f.dirty = True
-    return f
+    return _keep(f)
 
 
 def no_latex():
@@ -1247,7 +1390,7 @@ def nccreate_(filename, varname, *opts):
             f.dirty = False
         f.close()
         if new and not done:
-            _os.remove(f.path)
+            _os.remove(f.real)
 
 
 def _dim_list(v):

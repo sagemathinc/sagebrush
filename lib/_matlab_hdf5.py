@@ -16,6 +16,7 @@ the end of the file, new data is appended, and messages this module doesn't know
 
 import os
 import struct
+import sys
 import zlib
 
 import numpy as np
@@ -2055,6 +2056,10 @@ def acquire(path, write=False, create=False):
     if f is not None and write and not f.write_ok:
         raise H5Error("the file '%s' is already open for reading only, so it can't be opened for writing: close its identifiers first" % path)
     if f is None:
+        nc = sys.modules.get("_matlab_fn.files_netcdf")
+        mode = nc.open_mode(path) if nc is not None else None
+        if mode == "write" or mode and (write or create):
+            raise H5Error("the file '%s' is open as a netCDF file: close it with netcdf.close first" % path)
         f = File(path, write, create)
         _open.append(f)
     f.users += 1

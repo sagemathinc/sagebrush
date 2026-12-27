@@ -646,6 +646,9 @@ class Nc4(NcFile):
         self.pending = 0
         self.eof = 48
         self.meta = None       # (where the metadata that this program wrote last begin)
+        self.version = 0       # (counts the times the structure was written)
+        self.writer = None     # (reading: the file open for writing here that is the same one, and its version when read)
+        self.seen = 0
 
     def dimlen(self, d):
         return d.size
@@ -662,6 +665,29 @@ class Nc4(NcFile):
             f.fh.close()
             raise
         return f
+
+    def resync(self):
+        """reading, while the same file is open for writing here: what was written since, as in the library, where both
+        share the open HDF5 file.  Definitions show when they are ended"""
+        w = self.writer
+        if w is None:
+            return
+        self.fh.nearby = b""
+        if w.fh is not None and w.changed and not w.define:
+            w.flush()
+        if w.version == self.seen:
+            return
+        self.seen = w.version
+        old = [g.path() for g in self.groups]
+        self.groups, self.ndims = [], 0
+        self.root = Grp(self, None, "/")
+        self.unwritable = None
+        self.cache, self.cached = {}, 0
+        self._load()
+        # (the groups' identifiers stay what they were)
+        self.groups.sort(key=lambda g: (old.index(g.path()) if g.path() in old else len(old), g.id))
+        for k, g in enumerate(self.groups):
+            g.id = k
 
     def _load(self):
         h5 = self.h5 = _Reader(self.path, self.fh)
@@ -1210,6 +1236,7 @@ class Nc4(NcFile):
             self.fh.flush()
             raise
         self.meta = meta
+        self.version += 1
         self.dirty = self.changed = False
         self.pending = 0
         self.h5 = _Reader(self.path, self.fh)

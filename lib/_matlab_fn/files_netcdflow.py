@@ -17,7 +17,7 @@ import _matlab as _m
 from _matlab import Cell, Char, NOVAL, _arr, _box, _err, _isnumlike, _istext, _prod, _text
 from _matlab_fn import bi, bs
 from _matlab_fn.files_netcdf import (
-    CHAR, CLASSIC_FORMATS, DEFAULT_FILL, STRING, TYPES, TYPE_OF, Att, Var, _flag, _level, att_value, convert, fail,
+    CHAR, CLASSIC_FORMATS, DEFAULT_FILL, STRING, TYPES, TYPE_OF, Att, Classic, Var, _flag, _level, att_value, convert, fail,
     make_att, new_file, no_url, numbers, numeric, open_file, set_chunks, set_filters, text, to_raw, to_value, whole)
 
 # the constants of netCDF's C interface (its documentation, "netcdf.h")
@@ -66,6 +66,9 @@ def _group(ncid, who):
     """the file and group of an identifier"""
     n = _number(ncid, "ncid", who)
     f = _open.get(n >> 16) if n >= 65536 else None
+    if f is not None and (type(f) is not Classic or f.moved):
+        # (a classic file otherwise shows what others wrote only after netcdf.sync, as in the library)
+        f.resync()
     if f is None or n & 65535 >= len(f.groups):
         raise fail("NC_EBADID")
     return f, f.groups[n & 65535]
@@ -168,11 +171,8 @@ def create_(filename, cmode, *more):
     name = text(filename, "the file name", who)
     path = _os.path.abspath(name)
     no_url(name)
-    if _os.path.exists(path):
-        if mode & 4:
-            raise fail("NC_EEXIST")
-        if any(f.path == path for f in _open.values()):
-            raise _err("netcdf.create: the file '%s' is open; close it first." % name)
+    if mode & 4 and _os.path.lexists(path):
+        raise fail("NC_EEXIST")
     f = new_file(name, fmt)
     f.define = f.created = True
     return _add(f)
@@ -212,11 +212,12 @@ def abort_(nargout, ncid):
     k = next(k for k, x in _open.items() if x is f)
     if f.define:
         f.dirty = f.changed = False
+    st = _os.fstat(f.fh.fd)
     try:
         f.close()
     finally:
         del _open[k]
-    if f.define and f.created:
+    if f.define and f.created and _os.path.exists(f.path) and _os.path.samestat(_os.stat(f.path), st):
         _os.remove(f.path)
     return NOVAL
 
@@ -258,6 +259,8 @@ def sync_(nargout, ncid):
     _data_mode(f)
     if f.writable:
         f.flush()
+    else:
+        f.resync()
     return NOVAL
 
 

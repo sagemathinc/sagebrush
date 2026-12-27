@@ -184,6 +184,37 @@ const CDF = (name: string) => `nccreate('${name}', 'v', 'Dimensions', {'t', Inf}
 let classic: Uint8Array | undefined;
 const made = () => (classic ??= (() => { let b!: Uint8Array; matlab([CDF("t.nc")], {}, (d) => { b = readFileSync(join(d, "t.nc")); }); return b; })());
 
+test("netCDF: a classic file that is written anew leaves the files beside it alone, and its links and permissions", () => {
+  matlab(["ncwriteatt('t.nc', 'v', 'units', 'abc'), ncwriteatt('l.nc', 'v', 'units', 'abc'), ncwriteatt('h1.nc', 'v', 'units', 'abc'), nccreate('l2.nc', 'w', 'Dimensions', {'t'})",
+    "disp(ncreadatt('sub/f.nc', 'v', 'units')), disp(ncread('h2.nc', 'v')')", message("nccreate('new.nc', 'v', 'Dimensions', {'x', 2}, 'Format', 'classic', 'ChunkSize', 2)")],
+  { "t.nc.sagebrush-new": Buffer.from("keep") }, (d) => {
+    assert.equal(readFileSync(join(d, "t.nc.sagebrush-new"), "utf8"), "keep");
+    assert.deepEqual(readdirSync(d).sort(), ["h1.nc", "h2.nc", "l.nc", "l2.nc", "new.nc", "sub", "t.nc", "t.nc.sagebrush-new"]);
+    assert.deepEqual(readdirSync(join(d, "sub")), ["f.nc"]);
+    for (const n of ["l.nc", "l2.nc", "new.nc"]) assert.ok(lstatSync(join(d, n)).isSymbolicLink(), n);
+    assert.ok(readFileSync(join(d, "sub/f.nc")).includes("units"));
+    assert.equal(statSync(join(d, "sub/f.nc")).mode & 0o777, 0o640);
+    assert.equal(statSync(join(d, "h1.nc")).ino, statSync(join(d, "h2.nc")).ino);
+    assert.deepEqual(readFileSync(join(d, "h1.nc")), readFileSync(join(d, "t.nc")));
+  }, (d) => {
+    mkdirSync(join(d, "sub"));
+    for (const n of ["t.nc", "sub/f.nc", "h1.nc"]) writeFileSync(join(d, n), made());
+    chmodSync(join(d, "sub/f.nc"), 0o640);
+    symlinkSync("sub/f.nc", join(d, "l.nc"));
+    symlinkSync("l.nc", join(d, "l2.nc"));
+    symlinkSync("sub/none.nc", join(d, "new.nc"));
+    linkSync(join(d, "h1.nc"), join(d, "h2.nc"));
+  });
+});
+
+test("netCDF: a file that another took the place of is not touched", () => {
+  matlab(["w = netcdf.open('t.nc', 'WRITE'); netcdf.reDef(w), netcdf.putAtt(w, 0, 'units', 'abc'), delete('t.nc'), f = fopen('t.nc', 'w'); fprintf(f, 'mine'); fclose(f);",
+    message("netcdf.close(w)")], { "t.nc": made() }, (d) => {
+    assert.equal(readFileSync(join(d, "t.nc"), "utf8"), "mine");
+    assert.deepEqual(readdirSync(d), ["t.nc"]);
+  });
+});
+
 test("netCDF: an empty string stays one beside a fill value, and what was never written is the fill value", () => {
   const show = (v: string) => `disp(strjoin("[" + ncread('s.nc', '${v}') + "]", ''))`;
   assert.equal(matlab([
@@ -207,3 +238,20 @@ test("netCDF-4: a group and a dimension can't share a name, and the format's own
     + "Sagebrush does not write variables whose names begin with '_nc4_non_coord_' to netCDF-4 files, which use it for themselves.\n");
 });
 
+test("netCDF: a file open for reading and for writing", () => {
+  const busy = (n: string, how: string) => `Could not open file '${n}' for writing: it is open for ${how} already. Close it with netcdf.close first.\n`;
+  assert.equal(matlab([
+    "r = netcdf.open('t.nc'); w = netcdf.open('./t.nc', 'WRITE'); netcdf.putVar(w, 0, 2, 1, 9), [~, n] = netcdf.inqDim(r, 0); disp(n)",
+    "netcdf.sync(w), netcdf.sync(r), [~, n] = netcdf.inqDim(r, 0); disp(n), disp(netcdf.getVar(r, 0)')",
+    // the header outgrows its place: the reader keeps what it had until it asks
+    "netcdf.reDef(w), netcdf.putAtt(w, 0, 'long', repmat('x', 1, 5000)), netcdf.endDef(w), netcdf.putVar(w, 0, 3, 1, 10), disp(netcdf.getVar(r, 0)'), netcdf.sync(r), disp(netcdf.getVar(r, 0)'), disp(numel(netcdf.getAtt(r, 0, 'long')))",
+    message("ncwrite('t.nc', 'v', 1)"), message("netcdf.open('t.nc', 'WRITE')"), message("netcdf.create('t.nc', 'CLOBBER')"), "netcdf.close(w), netcdf.close(r), disp(ncread('t.nc', 'v')')",
+    "nccreate('f.nc', 'v', 'Dimensions', {'x', 2, 't', Inf}, 'Format', 'netcdf4', 'DeflateLevel', 5), ncwrite('f.nc', 'v', [1; 2]), w = netcdf.open('f.nc', 'WRITE'); r = netcdf.open('f.nc');",
+    "netcdf.putVar(w, 0, [0 1], [2 1], [3 4]), disp(mat2str(netcdf.getVar(r, 0))), netcdf.putVar(w, 0, [0 0], [2 1], [5 6]), disp(mat2str(ncread('f.nc', 'v'))), disp(mat2str(netcdf.getVar(r, 0)))",
+    message("h5read('f.nc', '/v')"), "netcdf.close(w)", message("ncwrite('f.nc', 'v', [0; 0])"), "disp(h5read('f.nc', '/v')), netcdf.close(r), f = H5F.open('f.nc');",
+    message("ncwrite('f.nc', 'v', [0; 0])"), "disp(mat2str(ncread('f.nc', 'v'))), H5F.close(f), ncwrite('f.nc', 'v', [0; 0]), disp(mat2str(ncread('f.nc', 'v')))",
+  ], { "t.nc": made() }),
+    "     2\n     3\n     7     8     9\n     7     8     9\n     7     8     9    10\n        5000\n" + busy("t.nc", "writing") + busy("t.nc", "writing") + "Could not create the file 't.nc': it is open. Close it first.\n     7     8     9    10\n"
+    + "[1 3;2 4]\n[5 3;6 4]\n[5 3;6 4]\nh5read: the file 'f.nc' is open as a netCDF file: close it with netcdf.close first\n" + busy("f.nc", "reading") + "     5     3\n     6     4\n"
+    + "Could not open file 'f.nc' for writing: it is open as an HDF5 file. Close its identifiers first.\n[5 3;6 4]\n[0 3;0 4]\n");
+});
