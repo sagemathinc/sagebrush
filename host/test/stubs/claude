@@ -59,6 +59,14 @@ if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify({ 
 const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 let model = opt("--model") ?? "stub-model";
 const session = opt("--session-id") ?? opt("--resume");
+// (the system prompt each request has goes to $STUB_LOG.told, {id, words, text}. As the real program: the one its session began
+//  with, or was compacted with, unless it's started with --system-prompt-snapshot off)
+const wordsOf = () => { try { return readFileSync(opt("--append-system-prompt-file"), "utf8"); } catch { return ""; } }, started = wordsOf(), KEPT = `${process.env.STUB_LOG}.kept-${session}`;
+const wordsNow = (anew) => {
+  if (!process.env.STUB_LOG || opt("--system-prompt-snapshot") === "off") return started;
+  if (anew || !existsSync(KEPT)) writeFileSync(KEPT, started);
+  return readFileSync(KEPT, "utf8");
+};
 let transcript = null;
 if (process.env.CLAUDE_CONFIG_DIR && session) {
   let name = process.cwd().replace(/[^A-Za-z0-9]/g, "-");
@@ -121,6 +129,7 @@ async function handle(given) {
   n++;
   const id = `msg${process.pid}-${n}`;
   if (text.startsWith("/model ")) model = text.slice(7).trim();
+  if (process.env.STUB_LOG) appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: session, words: wordsNow(text.startsWith("compact")), text: given }) + "\n");
   if (process.env.STUB_REQUESTS) appendFileSync(process.env.STUB_REQUESTS, JSON.stringify({ model, text: given }) + "\n");
   if (text.startsWith("compact")) out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150000 } });
   if (text.startsWith("hold")) {

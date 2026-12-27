@@ -29,13 +29,18 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
   provider's Retry-After up to 30 s). A `:free` model's rate limit is waited out for at most 20 s, then said plainly.
   A key's credit limit, an account out of credits, no provider under the data policy and a refused key are said in
   words and never retried. `:batch` model ids (OpenRouter's Batch API only) are refused.
-- Guards: the step cap (50 by default); an empty reply is asked again once; a tool call written as text (gpt-oss) is
-  run for it, at most twice, with a nudge; the same failing call a third time, or the same call 5 times in a row, ends
-  the run with a note saying so.
+- A turn has no step limit, unless the person chooses one for the conversation (Max steps, with its Temperature:
+  `chat.set`). It ends with its answer, Stop, its key's limit, or one of the guards.
+- Guards: an empty reply is asked again once; a tool call written as text (gpt-oss) is run for it, at most twice, with a
+  nudge; the same failing call a third time, the same call 5 times in a row, or the same two, three or four calls 10 times
+  over with the same results, ends the run with a note saying so.
+- A request has at most 240,000 characters of the conversation. Past that it's cut to half: what was asked, what the
+  person added since, and the latest steps, with a line saying that earlier ones were left out. A model that says this is
+  longer than it takes is asked again with less.
 - Notebooks (`.ipynb`) are read and written as MyST Markdown (`{code-cell}` fences), never their JSON; an unchanged
   cell keeps its outputs.
-- The session (Pi's transcript, tool calls and results too) is kept in the conversation's `agent/` folder (0600); the
-  next turn of the same model gets it. Another model gets a handover instead: the messages, the answers and the files
+- The session (Pi's transcript, tool calls and results too) is kept in the conversation's `agent/` folder (0600), cut
+  in the same way; the next turn of the same model gets it. Another model gets a handover instead: the messages, the answers and the files
   made, never the tool calls.
 
 ## Isolation, said plainly

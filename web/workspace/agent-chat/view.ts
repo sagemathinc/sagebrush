@@ -3,7 +3,7 @@
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { messageKey } from "./preface";
 import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
-import { subscriptionHtml, useBox } from "./use-box";
+import { subscriptionHtml, useBox, usdWords } from "./use-box";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
 import { modelWords } from "./use-box";
 import { fileIcon, iconHtml, type IconName } from "../icons";
@@ -450,11 +450,13 @@ function turnMeta(turn: Turn, next = false, place?: string): string {
 /** The Working line's live figures: a streaming model's speed and tokens so far; a model that answers all at once,
  *  "generating" and for how long; nothing while a tool runs (and nothing for an agent that doesn't say). */
 export function liveWords(turn: Turn): string {
-  const l = turn.live;
-  if (!l || l.phase === "tool") return "";
+  const l = turn.live, usd = turn.usage?.cost_usd;
+  // (what it has cost, where its agent says: a turn may take many steps)
+  const cost = typeof usd === "number" && usd > 0 ? esc(` · ${usdWords(usd)} so far`) : "";
+  if (!l || l.phase === "tool") return cost;
   const secs = typeof l.ms === "number" ? `${Math.round(l.ms / 1000)} s` : "";
-  if (l.phase === "streaming") return esc([l.tps ? `${l.tps >= 100 ? Math.round(l.tps) : l.tps.toFixed(1)} tok/s` : "", l.tokens ? `${l.tokens.toLocaleString()} tokens` : ""].filter(Boolean).map((x) => ` · ${x}`).join(""));
-  return esc(` · ${l.phase === "generating" ? "generating" : "waiting for the model"}${secs ? ` · ${secs}` : ""}`);
+  if (l.phase === "streaming") return esc([l.tps ? `${l.tps >= 100 ? Math.round(l.tps) : l.tps.toFixed(1)} tok/s` : "", l.tokens ? `${l.tokens.toLocaleString()} tokens` : ""].filter(Boolean).map((x) => ` · ${x}`).join("")) + cost;
+  return esc(` · ${l.phase === "generating" ? "generating" : "waiting for the model"}${secs ? ` · ${secs}` : ""}`) + cost;
 }
 
 /** What a host from before it waited for its agent's program says while it installs it. */

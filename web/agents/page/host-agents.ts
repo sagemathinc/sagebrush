@@ -33,7 +33,7 @@ import { bringChat, fileMode, leaveFiles, placeMoves, syncPlaceUrl, toHomeUnsave
 import { over, ran } from "./left";
 import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink, whyAway } from "./host-live";
 import { factsOf } from "./host-facts";
-import { addModel, type Call, type Done, type May, modelPart, readModels, saveMay, type OpenModels } from "./host-models";
+import { addModel, type Call, type Done, type May, modelLine, modelPart, readModels, saveMay, type OpenModels } from "./host-models";
 import { openHostPage, panels, type HostView } from "./host-page";
 import { updatesOf } from "./host-update";
 import { forget as forgetIt, openHostsDialog } from "./hosts";
@@ -56,7 +56,8 @@ import { calledTag } from "../project-names";
 import { sayAsks, sayWhileReading } from "./say";
 import { uiNext } from "./ui-flag";
 import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
-import { codexDefault, defaultLevel, modelsFrom, rowOf, rows, runsOn } from "./runs-on";
+import { codexDefault, defaultLevel, modelsFrom, type Row, rowOf, rows, runsOn } from "./runs-on";
+import { drawLine, lineMenu, lineOf, stepRows, STEPS_NOTE, stepWords, temperatureRows, TEMPERATURE_NOTE } from "../om/settings";
 import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";
@@ -70,7 +71,7 @@ const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, D
 const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
 const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-type Choice = { agent: AgentKind; model?: string; effort?: string; /** what it may do (none: its agent's default), and the folder it works in then (none: the host's) */ mode?: string; folder?: string; /** the mode chosen for its last agent, this one having none: that agent's again, and for another, one that asks */ kept?: { agent: AgentKind; mode: string } };
+type Choice = { agent: AgentKind; model?: string; effort?: string; /** an open model's (none: its host's) */ temperature?: number; maxSteps?: number; /** what it may do (none: its agent's default), and the folder it works in then (none: the host's) */ mode?: string; folder?: string; /** the mode chosen for its last agent, this one having none: that agent's again, and for another, one that asks */ kept?: { agent: AgentKind; mode: string } };
 type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Models | null; /** its open models (null: not known, or it has none to offer) */ open: OpenModels | null; call: Call; forgotten: AbortController; gen: number; catching: Promise<void> | null; asking: Promise<void> | null; again?: boolean; listed: boolean; known: Set<string>; doubted: Map<string, ChatSummary | null>; off: () => void };
 /** a new chat, until its first message has made it on its host. `key`: its own name for it, so asked twice (an answer
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
@@ -1024,14 +1025,14 @@ async function first(d: Draft, text: string) {
     if (drafts.get(was) !== d) return lost();
     if ("failed" in made) return undo(made.failed);
     // (one made before may have taken an earlier choice, its answer lost: then all of it is said, defaults too)
-    const { agent, model, effort, mode, folder, kept } = d.choice, again = d.made !== undefined;
+    const { agent, model, effort, temperature, maxSteps, mode, folder, kept } = d.choice, again = d.made !== undefined;
     d.made = made.id;
     if (kept) {
       const e = await l.chats.set(made.id, { agent: kept.agent, mode: kept.mode, folder: folder ?? "" });
       if (drafts.get(was) !== d) return lost();
       if (e) return undo(e);
     }
-    const change = { ...(again || (kept ?? made).agent !== agent ? { agent } : {}), ...(again || model ? { model: model ?? "" } : {}), ...(again || effort ? { effort: effort ?? "" } : {}), ...(mode || (again && !kept && l.chats.modes[agent]) ? { mode: mode ?? "" } : {}), ...(folder || (again && l.chats.folder !== undefined) ? { folder: folder ?? "" } : {}), ...(d.named && made.title !== t.title ? { title: t.title } : {}) };
+    const change = { ...(again || (kept ?? made).agent !== agent ? { agent } : {}), ...(again || model ? { model: model ?? "" } : {}), ...(again || effort ? { effort: effort ?? "" } : {}), ...(temperature !== undefined ? { temperature } : {}), ...(maxSteps !== undefined ? { maxSteps } : {}), ...(mode || (again && !kept && l.chats.modes[agent]) ? { mode: mode ?? "" } : {}), ...(folder || (again && l.chats.folder !== undefined) ? { folder: folder ?? "" } : {}), ...(d.named && made.title !== t.title ? { title: t.title } : {}) };
     if (Object.keys(change).length) {
       const e = await l.chats.set(made.id, change);
       if (drafts.get(was) !== d) return lost();
@@ -1162,12 +1163,12 @@ const clearable = (id: string) => !drafts.has(id) && !!summaryOf(id)?.last;
 const modeIn = (l: Live | undefined, c: { agent: AgentKind; mode?: string; kept?: Choice["kept"] } | undefined) => c?.mode ?? (c?.kept && l?.chats.modes[c.agent]?.careful);
 
 /** A chat's agent, model and thinking level: before its first message, or at its next turn; and what its open model may do
- *  there. Nothing is changed before Save. `no`: what went wrong just before, said in it; `may`: ticked before it. */
-function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
+ *  there. Nothing is changed before Save. `at`: opened at that row; `no`: what went wrong just before, said in it; `may`: ticked before it. */
+function settings(chat: string, at?: "steps", begun?: Choice, no = "", may: May = {}) {
   const id = nowId(chat);
   const dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id);
   if (!l) return;
-  const s = summaryOf(id), now: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort, mode: s?.mode };
+  const s = summaryOf(id), now: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort, temperature: s?.temperature, maxSteps: s?.maxSteps, mode: s?.mode };
   const c = { ...(begun ?? now) }, d = dialog("host-chat-dlg", `This chat's agent on ${l.record.name}`), body = el("div", { className: "hcs" });
   // (what it may do is its agent's: a chat kept from the default stays so, whatever agent it's given)
   const modeFor = (a: AgentKind) => {
@@ -1176,32 +1177,37 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
     c.mode = last && (last.agent === a ? last.mode : l.chats.modes[a]?.careful);
     c.kept = c.mode ? undefined : last;
   };
-  const pick = (label: string, opts: { v: string; t: string }[], v: string, f: (v: string) => void) => {
+  const pick = (label: string, opts: { v: string; t: string }[], v: string, f: (v: string) => void, same = false) => {
     const sel = el("select", {}, ...opts.map((o) => el("option", { value: o.v, textContent: o.t, selected: o.v === v })));
+    sel.dataset.k = label;
     // (another one chosen: what was said of the last choice is past, and what's left on an open model's key is asked again)
-    sel.onchange = () => { f(sel.value); no = ""; may = {}; draw(); if (c.agent === "open") void look(); };
+    //  (`same`: it's the same model's, so neither)
+    sel.onchange = () => { f(sel.value); no = ""; if (!same) may = {}; draw(); if (!same && c.agent === "open") void look(); };
     return el("label", { className: "hcs-row" }, el("span", { textContent: label }), sel);
   };
   const draw = (pressed?: string) => {
     // (what's set stays, and is shown, though what the host offers isn't known yet or no longer has it: only the person's
     //  own choice of another agent or model lets it go)
-    const known = effortsOf(l, c.agent, c.model ?? ""), eff = c.effort && !known.includes(c.effort) ? [...known, c.effort] : known;
-    const models = modelsOf(l, c.agent), offered = c.model && !models.some((m) => m.slug === c.model) ? [...models, { slug: c.model, name: c.model }] : models;
-    const open = c.agent === "open", agents: AgentKind[] = ["claude", "codex", ...(l.open || open ? ["open" as const] : [])];
-    const normal = defaultModel(l, c.agent), level = defaultLevel(l.models, c.agent, c.model), choices = offered.map((m) => ({ v: m.slug, t: m.name })), one = codexDefault(l.models);
-    // (Claude's default is one of its rows, by its version: the first. An open model has none: it's the one that's chosen)
-    const its = (c.agent === "claude" && models.length) || (open && c.model) ? choices : rows(choices, one && c.agent === "codex" ? { v: one.model, t: one.name } : undefined, open ? "Choose one" : "Default");
-    const at = pressed ?? (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".hcs [data-k]")?.dataset.k;
+    const its = modelRows(l, c), eff = levelRows(l, c), open = c.agent === "open", cap = open ? l.open?.maxSteps : undefined, agents: AgentKind[] = ["claude", "codex", ...(l.open || open ? ["open" as const] : [])];
+    const on = pressed ?? (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".hcs [data-k]")?.dataset.k;
     body.replaceChildren(
       pick("Agent", agents.map((a) => ({ v: a, t: AGENT_NAMES[a] })), c.agent, (v) => { c.agent = v as AgentKind; modeFor(c.agent); c.model = v === "open" ? l.open?.models[0]?.id : undefined; c.effort = undefined; }),
-      ...(offered.length ? [pick("Model", its, c.agent !== "codex" ? c.model ?? normal : rowOf(c.model, normal), (v) => { c.model = v || undefined; if (c.effort && l.models && !effortsOf(l, c.agent, v).includes(c.effort)) c.effort = undefined; })] : []),
-      ...(eff.length ? [pick("Thinking", rows(eff.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default"), rowOf(c.effort, level), (v) => { c.effort = v || undefined; })] : []),
-      ...(open && l.open ? modelPart({ call: l.call, host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, may, tick: (k, on, at) => { may = { ...may, [k]: on }; no = ""; draw(at); }, done, add: () => void add() }) : []),
+      ...(its.rows.length && (!open || !l.open || l.open.models.length) ? [pick("Model", [...its.rows, ...(open && l.open && l.link.client ? [{ v: ADD, t: "Add another model…" }] : [])], its.now, (v) => { if (v === ADD) void add(); else Object.assign(c, withModel(l, c, v)); })] : []),
+      ...(open && l.open ? modelLine({ call: l.call, host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, done, add: () => void add() }) : []),
+      ...(eff.rows.length ? [pick("Thinking", eff.rows, eff.now, (v) => { c.effort = v || undefined; })] : []),
+      // (a host from before a chat had these: nothing of them is shown)
+      ...(cap !== undefined ? [
+        pick("Temperature", temperatureRows(c.temperature ?? 0), String(c.temperature ?? 0), (v) => { c.temperature = Number(v); }, true), el("p", { className: "muted small hcs-note", textContent: TEMPERATURE_NOTE }),
+        pick("Max steps", stepRows(c.maxSteps ?? cap), String(c.maxSteps ?? cap), (v) => { c.maxSteps = Number(v); }, true), el("p", { className: "muted small hcs-note", textContent: STEPS_NOTE }),
+      ] : []),
+      ...(open && l.open ? modelPart({ host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, may, tick: (k, on, at) => { may = { ...may, [k]: on }; no = ""; draw(at); } }) : []),
       // (said here, not in the page behind: this covers it, on a phone all of it)
       ...(no ? [el("p", { className: "small hcs-warn hcs-no", textContent: no })] : []),
       el("p", { className: "muted small", textContent: !l.link.client ? `${l.record.name} isn't connected: what it offers shows when it is.` : dr ? "" : "A change takes effect at its next turn." }),
     );
-    if (at) (body.querySelector<HTMLElement>(`[data-k="${at}"]`) ?? body.querySelector("select"))?.focus();
+    const steps = at && body.querySelector<HTMLElement>('[data-k="Max steps"]');
+    if (steps && d.open) { at = undefined; steps.focus(); steps.scrollIntoView({ block: "center" }); }
+    else if (on) (body.querySelector<HTMLElement>(`[data-k="${on}"]`) ?? body.querySelector("select"))?.focus();
     const says = body.querySelector<HTMLElement>(".hcs-no");
     if (says) { says.setAttribute("role", "alert"); says.scrollIntoView({ block: "nearest" }); }
   };
@@ -1235,7 +1241,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
     if (l.forgotten.signal.aborted) return;
     const added = got && "id" in got ? got.id : undefined;
     if (added) await openOn(l);
-    settings(id, added ? { ...c, model: added } : c, got && "no" in got ? got.no : "", added ? {} : may);
+    settings(id, undefined, added ? { ...c, model: added } : c, got && "no" in got ? got.no : "", added ? {} : may);
   };
   draw();
   const on = !!l.link.client;
@@ -1257,14 +1263,70 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
       if (r.no || !d.isConnected) return;
     }
     if (dr && drafts.has(id)) { dr.choice = c; keepDrafts(); keepChoice(dr.host, c); d.close(); redraw(); return; }
-    const change = { ...(c.agent !== now.agent ? { agent: c.agent } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}) };
+    const change = { ...(c.agent !== now.agent ? { agent: c.agent } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}), ...(c.temperature !== now.temperature ? { temperature: c.temperature } : {}), ...(c.maxSteps !== now.maxSteps ? { maxSteps: c.maxSteps } : {}) };
     if (Object.keys(change).length) { ok.disabled = body.inert = true; const e = await l.chats.choose(nowId(id), async () => ((await ensure(l)) ? l.chats.set(nowId(id), change) : "")); if (e !== null) { ok.disabled = body.inert = false; if (e) say(e); return; } }
     d.close(); redraw();
   };
   d.append(body, el("div", { className: "row" }, el("button", { type: "button", textContent: `About ${l.record.name}`, onclick: () => { d.close(); panel(l.record.id); } }), el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), ok));
   d.showModal();
-  body.querySelector("select")?.focus();
+  if (at) draw(); else body.querySelector("select")?.focus();
 }
+
+// ---- the line under the composer, as an open model in the page has it: what the chat runs on, and the menu to change it
+/** The models a chat with these choices may have, and the row that's chosen. (Claude's default is one of its rows, by its
+ *  version: the first. An open model has none: it's the one that's chosen) */
+/** the last of the Model list of a host's open models: no model, the picker */
+const ADD = "+";
+function modelRows(l: Live, c: Choice): { rows: Row[]; now: string } {
+  const models = modelsOf(l, c.agent), all = (c.model && !models.some((m) => m.slug === c.model) ? [...models, { slug: c.model, name: c.model }] : models).map((m) => ({ v: m.slug, t: m.name }));
+  const open = c.agent === "open", normal = defaultModel(l, c.agent), one = c.agent === "codex" ? codexDefault(l.models) : undefined;
+  return { rows: !all.length || (c.agent === "claude" && models.length) || (open && c.model) ? all : rows(all, one && { v: one.model, t: one.name }, open ? "Choose one" : "Default"), now: c.agent !== "codex" ? c.model ?? normal : rowOf(c.model, normal) };
+}
+function levelRows(l: Live, c: Choice): { rows: Row[]; now: string } {
+  const known = effortsOf(l, c.agent, c.model ?? ""), all = c.effort && !known.includes(c.effort) ? [...known, c.effort] : known, level = defaultLevel(l.models, c.agent, c.model);
+  return { rows: all.length ? rows(all.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default") : [], now: rowOf(c.effort, level) };
+}
+/** Another model, with the thinking level as it was if the new one has it. */
+const withModel = (l: Live, c: Choice, model: string) => ({ model: model || undefined, effort: c.effort && l.models && !effortsOf(l, c.agent, model).includes(c.effort) ? undefined : c.effort });
+/** A model or a thinking level chosen in that menu, at once: kept with a chat that isn't made there yet, else its host's. */
+async function chooseNow(chat: string, what: (l: Live, c: Choice) => Partial<Choice>) {
+  const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id);
+  if (!l) return;
+  if (dr) { dr.choice = { ...dr.choice, ...what(l, dr.choice) }; keepDrafts(); keepChoice(dr.host, dr.choice); redraw(); return; }
+  const s = summaryOf(id);
+  if (!s) return;
+  const change = Object.fromEntries(Object.entries(what(l, { agent: s.agent, model: s.model, effort: s.effort })).map(([k, v]) => [k, v ?? ""]));
+  const no = await l.chats.choose(id, async () => ((await ensure(l)) ? l.chats.set(nowId(id), change) : ""));
+  if (no) toast(`Not changed: ${no}`, 6000);
+  redraw();
+}
+function lineMenuOf(chat: string) {
+  const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id), s = summaryOf(id);
+  if (!l) return;
+  const c: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort }, open = c.agent === "open", models = modelRows(l, c), levels = levelRows(l, c);
+  const add = async () => {
+    if (!(await ensure(l))) return;
+    const got = await addModel(l.call, l.record.name, l.forgotten.signal);
+    if (!got || l.forgotten.signal.aborted) return;
+    if ("no" in got) { toast(got.no, 8000); return; }
+    await openOn(l);
+    await chooseNow(id, () => ({ model: got.id }));
+  };
+  lineMenu(() => { const box = $("#agent-opts"); return lineOf(box, state.current); }, [
+    { title: "Model", rows: models.rows.filter((r) => !open || r.v).map((r) => ({ t: r.t, on: r.v === models.now, run: () => void chooseNow(id, (l, c) => withModel(l, c, r.v)) })) },
+    { rows: open ? [{ t: "Add another model…", run: () => void add() }] : [] },
+    { title: "Thinking", rows: levels.rows.map((r) => ({ t: r.t, on: r.v === levels.now, run: () => void chooseNow(id, () => ({ effort: r.v || undefined })) })) },
+    { rows: [{ t: open ? "Model settings…" : "Agent and model…", run: () => settings(id) }] },
+  ], dr ? "" : "A change takes effect at its next turn.");
+}
+function drawLineOf(chat: string) {
+  const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id), s = summaryOf(id);
+  if (!l || (!dr && !s)) return;
+  const c: Choice = dr ? dr.choice : { ...s! }, on = runsThere(l, c, id), open = c.agent === "open", cap = open ? l.open?.maxSteps : undefined;
+  const name = open && !l.open?.models.some((m) => m.id === c.model) ? (l.open ? "Choose a model" : "Open model") : on.model || "Default model";
+  drawLine($("#agent-opts"), { chat, label: name, bits: cap !== undefined ? [`temp ${c.temperature ?? 0}`, stepWords(c.maxSteps ?? cap)] : [on.effort], warns: [] }, () => lineMenuOf(chat));
+}
+if (uiNext()) hooks.headerRender.push((t) => drawLineOf(t.id));
 
 /** It was tried and isn't connected; not while an update restarts it, which waits for what runs. */
 const away = (l: Live) => !l.link.client && l.link.down !== undefined && !l.link.away;
@@ -1399,7 +1461,7 @@ const hostAgents: import("./state").HostAgents = {
     };
   },
   mayResend, resend, clear, clearable: (id) => clearable(nowId(id)),
-  settings,
+  settings: (id, at) => settings(id, at),
   use(chat) {
     const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id), agent = dr ? dr.choice.agent : summaryOf(id)?.agent, modes = agent && l?.chats.modes[agent];
     if (!l || !modes) return null;

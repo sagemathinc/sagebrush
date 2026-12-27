@@ -19,12 +19,12 @@
 import type { RawModel } from "./model-rank";
 import { atLevel, capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, levelIn, NO_CREDITS, NO_PROVIDER, OPENROUTER, ROOM, scrubSecrets, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
-import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
+import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf, ONE_LEFT } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
 import { FIND_MESSAGE, findMessage } from "../find-message";
-import { FIND_RULE } from "../../workspace/message-link";
+import { FIND_RULE, stoppedAt } from "../../workspace/message-link";
 import { placeMap } from "./place-map";
 import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, canAsk, runPython, search, withCloud, type PyFolder } from "./py-tools";
 import { MY_FILES_AT } from "../../workspace/cloud-at";
@@ -45,7 +45,7 @@ import { UseSum, usageEvent } from "../../workspace/agent-chat/meters.mjs";
 import type { ModelUse } from "../../workspace/agent-chat/usage";
 import { atOpenPrice, keepOpenPrices, openPriceOf, type OpenPrice } from "../../workspace/agent-chat/prices";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
-import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
+import { drawLine, leftWords, lineMenu, lineOf, lineWarnings, note, row, settingsDialog, stepRows, stepWords, STEPS_NOTE, temperatureRows, TEMPERATURE_NOTE, tick, type Section } from "./settings";
 
 /** The step cap: a chat that never chose one gets DEFAULT_STEPS (50 since Dec 20; was 12: a chat that chose 12 or 40
  *  keeps it); 0 is unlimited (William, Dec 20: "it's my money, and i'm running this in my browser watching it"): until
@@ -68,7 +68,7 @@ export function webRow(w: WebUse): { summary: string; body: string } {
   const body = [...w.sources.map((x) => `${x.title ? `${x.title} — ` : ""}${x.url}`), ...(w.cost !== null ? [`(this request: $${w.cost.toFixed(4)}, searches and tokens; about $0.007 a search)`] : [])].join("\n");
   return { summary, body: body || "(no pages listed)" };
 }
-export const stepsWords = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UNLIMITED ? "∞ steps" : `${stepCap(m)} steps`);
+export const stepsWords = (m: Pick<OpenModel, "maxSteps">) => stepWords(m.maxSteps ?? DEFAULT_STEPS);
 /** A catalogue name without its maker ("Qwen: Qwen3.5-9B" is "Qwen3.5-9B") and without "(free)" (the label says it). */
 export const shortName = (name: string, id: string) => (name.replace(/^[^:]{1,40}:\s*/, "").replace(/\s*\(free\)\s*$/i, "").trim() || id.split("/").pop() || id).slice(0, 60);
 /** Who the model is, in one line, before its system prompt. */
@@ -211,6 +211,10 @@ export type OMDeps = {
   places?(chat: string): Pick<FileToolsDeps, "locations" | "closed" | "may">;
   /** the files open beside a chat now (its context note: the shown one marked); none: no note */
   context?(chat: string): OpenItem[];
+  /** the open models this browser's chats use; one of them given to a chat; whether the chat's turn runs */
+  used?(): OpenModel[];
+  use?(chat: string, m: OpenModel): void;
+  busy?(chat: string): boolean;
   /** the person's memory and the message board their agents share, as Claude and Codex in the browser have them
    *  (page/global.ts); none: a model isn't given them. (A model on this browser's GPU never is: its context is too small
    *  for their tools.) */
@@ -295,6 +299,12 @@ export function ownTranscript(kept: { model: string; clears: number; messages: u
 /** The turns answered since the last "Context cleared" line (a failed or stopped one has no answer to know of). */
 const answeredIn = (t: Thread): string[] => sinceClear(t.entries).flatMap((e) => (e.kind === "turn" && e.outcome === "completed" ? [e.turn_id] : []));
 /** Which model a transcript is of. */
+/** A model as another chat may have it too: none of what was chosen for the chat it's from (its privacy, above all). */
+const only = ({ provider, model, base, name, caps, open, hf, licence, price, free, tools }: OpenModel): OpenModel => JSON.parse(JSON.stringify({ provider, model, base, name, caps, open, hf, licence, price, free, tools }));
+/** The open models chosen in this browser lately, newest first: the line's menu has them, also once no chat is on one. */
+const RECENT = "sb-open-model-recent-v1";
+const recent = (): OpenModel[] => { try { const l = JSON.parse(localStorage.getItem(RECENT) ?? "[]"); return Array.isArray(l) ? l.filter((m) => m && [m.provider, m.model, m.name].every((x) => typeof x === "string")).slice(0, 8) : []; } catch { return []; } };
+function keepRecent(...ms: OpenModel[]) { try { localStorage.setItem(RECENT, JSON.stringify([...new Map([...ms.map(only), ...recent()].map((m) => [modelKey(m), m])).values()].slice(0, 8))); } catch {} }
 export const modelKey = (m: OpenModel) => `${m.provider}|${m.base ?? ""}|${m.model}`;
 const clearsOf = (t: Thread) => t.entries.filter((e) => e.kind === "user" && e.marker === "context-cleared").length;
 
@@ -647,10 +657,11 @@ export function openModels(d: OMDeps) {
         if (!still || modelKey(still) !== modelKey(m)) return;
         if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) {
           // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
-          const messages = trimSession(r.session);
+          // (that one reply was left is over with its turn: told to go on, it may take as many as before)
+          const all = r.session.filter((x) => userTextOf(x) !== ONE_LEFT), messages = trimSession(all);
           // (what it was given of the person's memory may have gone with them: given again with the next message)
-          if (messages.length !== r.session.length) mem?.forget(chat);
-          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === r.session.length ? known : []), ...(me ? [me] : [])] }; d.save();
+          if (messages.length !== all.length) mem?.forget(chat);
+          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === all.length ? known : []), ...(me ? [me] : [])] }; d.save();
         }
       };
       used = () => {
@@ -698,7 +709,9 @@ export function openModels(d: OMDeps) {
         }
         const worst = [...fails.values()].sort((a, b) => b.n - a.n)[0];
         const why = worst ? `${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}` : "";
-        if (!answered) say(r.stop === "cap" && r.turns >= stepCap(m) ? `_I stopped after ${stepCap(m)} steps without an answer${why ? ` (${why.replace(/\.$/, "")})` : ""}. Ask again, or raise Max steps in the model's settings (the line under the composer)._` : worst ? `_Stopped: ${why}_` : "_The model ended its turn without an answer (an empty reply, twice). Ask again, or try another model._");
+        // (an answer with its last step, which it was told was the last: it may have had more to do)
+        if (answered && r.stop === "final" && stepCap(m) > 1 && r.turns >= stepCap(m)) say(stoppedAt(stepCap(m)));
+        if (!answered) say(r.stop === "cap" && r.turns >= stepCap(m) ? stoppedAt(stepCap(m), why.replace(/\.$/, "")) : worst ? `_Stopped: ${why}_` : "_The model ended its turn without an answer (an empty reply, twice). Ask again, or try another model._");
         finish("completed");
       } catch (e) {
         finish(ac.signal.aborted ? "interrupted" : "error", ac.signal.aborted ? undefined : { code: "harness", message: errText(e) });
@@ -721,7 +734,7 @@ export function openModels(d: OMDeps) {
     if (!m) { box.replaceChildren(); box.hidden = true; return; }
     const or = m.provider === "openrouter";
     const ctx = m.provider === "webllm" ? [m.context ? `context ${m.context.toLocaleString()}` : "context auto"] : [];
-    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...ctx, ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && !!m.allowCollection }), ...(m.caps?.levels ? { level: { ...m.caps.levels, chosen: m.effort, set: (v: string) => { const now = of(chat); if (now) { if (v) now.effort = v; else delete now.effort; d.save(); } } } } : {}) }, () => openSettings(box, chat, change, i));
+    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...ctx, ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && !!m.allowCollection }), ...(m.caps?.levels ? { level: { ...m.caps.levels, chosen: m.effort, set: (v: string) => { const now = of(chat); if (now) { if (v) now.effort = v; else delete now.effort; d.save(); } } } } : {}) }, () => openMenu(box, chat, change, i));
     // (what's already known of the key's limit, at once: a redraw paints the line as it was)
     paint(or ? keyInfoKnown(keyFor("openrouter")) : null);
     // (an OpenRouter key's limit: asked of OpenRouter with the key, which stays in this browser; the line repainted if
@@ -730,24 +743,33 @@ export function openModels(d: OMDeps) {
     if (or && m.caps?.levels === undefined && !asked.has(m)) { asked.add(m); void freshen(m).then((yes) => { if (yes) { d.save(); if (lineOf(box, chat) && of(chat) === m) drawOptions(box, chat, change); } }); }
     if (or) void keyInfoCached(keyFor("openrouter")).then((i) => { if (lineOf(box, chat) && of(chat) === m) paint(i); });
   }
+  /** The line's menu: the open models this browser's chats use, this chat's marked; another one; and its settings. */
+  function openMenu(box: HTMLElement, chat: string, change: () => void, info: KeyInfo | null) {
+    const m = of(chat);
+    if (!m) return;
+    const all = new Map([...recent(), ...(d.used?.() ?? []), m].map((x) => [modelKey(x), x]));
+    lineMenu(() => lineOf(box, chat), [
+      { title: "Model", rows: [...all].map(([k, x]) => ({ t: labelOf(x), on: k === modelKey(m), run: () => d.use?.(chat, only(x)) })) },
+      { rows: [{ t: "Add another model…", run: change }] },
+      { rows: [{ t: "Model settings…", run: () => openSettings(box, chat, change, info) }] },
+    ], d.busy?.(chat) ? "Another model stops the turn that runs." : "A change takes effect at its next turn.");
+  }
   /** The dialog: the model (Change…), its temperature, its step cap, web search, its key's limit and OpenRouter's
    *  privacy routing (per chat's model, off by default each); every change kept at once and the line redrawn. */
-  function openSettings(box: HTMLElement, chat: string, change: () => void, info: KeyInfo | null) {
+  function openSettings(box: HTMLElement, chat: string, change: () => void, info: KeyInfo | null, at?: "steps") {
     const m = of(chat);
     if (!m) return;
     const or = m.provider === "openrouter";
-    const kept = () => { d.save(); drawOptions(box, chat, change); };
+    const kept = () => { d.save(); if (lineOf(box, chat)) drawOptions(box, chat, change); };
     const sel = (cls: string, label: string, opts: [string, string][], value: string, set: (v: string) => void) => { const s = document.createElement("select"); s.className = cls; s.setAttribute("aria-label", label); for (const [v, l] of opts) s.append(new Option(l, v, false, v === value)); s.onchange = () => { set(s.value); kept(); }; return s; };
-    const temp = sel("om-temp", "Temperature", [["0", "0"], ["0.3", "0.3"], ["0.7", "0.7"], ["1", "1"]], String(m.temperature ?? 0), (v) => (m.temperature = Number(v)));
-    const stepOpts: [string, string][] = [["6", "6"], ["12", "12"], ["24", "24"], ["40", "40"], ["50", "50"], ["100", "100"], [String(UNLIMITED), "Unlimited"]];
-    const cur = String(m.maxSteps === UNLIMITED ? UNLIMITED : stepCap(m));
-    if (!stepOpts.some(([v]) => v === cur)) stepOpts.splice(-1, 0, [cur, cur]);
-    const steps = sel("om-steps", "Steps", stepOpts, cur, (v) => (m.maxSteps = Number(v)));
+    const chosen = (rows: { v: string; t: string }[]) => rows.map((x): [string, string] => [x.v, x.t]);
+    const temp = sel("om-temp", "Temperature", chosen(temperatureRows(m.temperature ?? 0)), String(m.temperature ?? 0), (v) => (m.temperature = Number(v)));
+    const cap = m.maxSteps ?? DEFAULT_STEPS, steps = sel("om-steps", "Max steps", chosen(stepRows(cap)), String(cap), (v) => (m.maxSteps = Number(v)));
     const chg = Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Change…", title: "Choose another open model for this chat" });
     const sections: Section[] = [
       { title: "Model", cls: "om-set-model", body: [row(Object.assign(document.createElement("span"), { className: "om-set-val", textContent: labelOf(m) }), chg)] },
-      { title: "Temperature", body: [row(temp), note("0 gives the steadiest answers; higher ones vary more.")] },
-      { title: "Max steps", body: [row(steps), note("The most model steps in one turn before it must answer. Unlimited: until it answers, you press Stop, or your key's limit is reached.")] },
+      { title: "Temperature", body: [row(temp), note(TEMPERATURE_NOTE)] },
+      { title: "Max steps", body: [row(steps), note(STEPS_NOTE)] },
       { title: "Web search", cls: "om-set-web", body: or && m.tools !== false
         ? [tick("om-web", "Let the model search the web", webOn(m), (v) => { m.web = v; setWebPref(v); kept(); }),
           note(`OpenRouter's search (about $0.007 a search, from your key), at most ${WEB_TURN_MAX} a turn; each shown in the chat with its pages. Off: to save money, for privacy, or to benchmark the model alone.`)]
@@ -777,6 +799,7 @@ export function openModels(d: OMDeps) {
     }
     const dlg = settingsDialog(sections, () => lineOf(box, chat));
     chg.onclick = () => { dlg.close(); change(); };
+    if (at) steps.focus();
   }
 
   return {
@@ -786,12 +809,15 @@ export function openModels(d: OMDeps) {
     label: (chat: string) => { const m = of(chat); return m ? labelOf(m) : null; },
     turn,
     drawOptions,
+    /** its settings' window, for a chat that may not be the one shown (`at`: at that row) */
+    settings: (box: HTMLElement, chat: string, change: () => void, at?: "steps") => openSettings(box, chat, change, of(chat)?.provider === "openrouter" ? keyInfoKnown(keyFor("openrouter")) : null, at),
     /** The chat back to no open model: its model forgotten (its key stays, for another chat). */
     clear(t: OMThread) { delete t.openModel; delete t.omSession; d.save(); },
     /** set (or change) a chat's model; settings it had stay: its temperature and steps, web search on the same
      *  provider, and zero data retention for any OpenRouter model (a stricter privacy is never dropped by a change) */
     set(t: OMThread, m: OpenModel) {
       const was = t.openModel;
+      keepRecent(m, ...(was ? [was] : []));
       t.openModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}),
         ...(was?.web !== undefined && was.provider === m.provider ? { web: was.web } : {}),
         ...(was?.zdr && m.provider === "openrouter" ? { zdr: true } : {}),

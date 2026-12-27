@@ -10,7 +10,8 @@ as the page sees them, the MCP tools and the subscription pool come in the next 
 ## Which program
 
 `src/agents/programs.ts` looks for each program in this order:
-1. **Given when the host starts** (`SB_CLAUDE`, `SB_CODEX`): used as it is.
+1. **Given when the host starts** (`SB_CLAUDE`, `SB_CODEX`): used as it is, so it must be at least the oldest the host
+   works with (below): an older Claude Code doesn't know every option the host starts it with.
 2. **The host's own copy**, in `<host folder>/agents/<kind>-<version>/`.
 3. **One on the PATH**, if `--version` says it is at least the oldest the host works with (Claude Code 2.1.354, the
    first that knows Opus 5.6 and Sonnet 5.6 and asks for their whole output budget; Codex 0.170.0).
@@ -198,6 +199,16 @@ Each conversation has its own Claude Code session, kept across processes:
 Codex's thread works the same way: `thread/start` once, `thread/resume` after. Only a thread Codex says it no longer has
 is started again. Any other resume failure (a busy database, a model provider or working folder not found) keeps the
 thread, and the turn says why.
+
+**What the host tells its agents, and the person's standing notes, can change under a conversation** (an upgrade, a new
+name for the host, another folder to work in, a note pinned or put away). It has them as they are now at its next turn, and
+never the old beside the new:
+
+| Agent | How |
+|---|---|
+| Claude Code | They're in its system prompt. It's started with `--system-prompt-snapshot off`: with the default, a session goes on with the words it began with until it's compacted, whatever a later start gives. Where nothing changed, each request begins with the same bytes, so the provider's cache holds; after a change the conversation is written to it once more. |
+| Codex | It takes `developer_instructions` as a thread begins and when it's compacted, and not on `thread/resume` (0.177.3). So what changed goes before the next message, which says that it replaces the earlier words. `state/standing.json` has what each conversation was last given, as keyed hashes (`src/agents/standing.ts`). |
+| An open model | The host's words are made again for each turn. |
 
 **The host keeps a copy of both** (Claude Code's transcript and Codex's rollout). It puts the copy back where the
 program looks for it when that copy is newer, for example a new account or a new host restoring the conversation. For

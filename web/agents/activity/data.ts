@@ -97,16 +97,36 @@ export function openActivity(o: Computers & { changed: () => void }) {
     waiting: () => list().reduce((n, h) => n + h.proposals.length, 0),
   };
 }
-/** What can start an idle agent by itself, in one line ("" for nothing): wakes kept for it, then what watches or runs on a
- *  schedule, the next to run first. Nothing can while its computer's wake-ups are paused, and what it can't say now (it
- *  isn't connected) isn't said. */
-export function wakesLine(h: Host | undefined, conversation: string, now = Date.now()): string {
-  if (!h?.on || h.paused) return "";
-  // (one just come, about to be sent, isn't kept)
-  const held = h.held.find((x) => x.conversation === conversation && (now - x.oldest > 60_000 || !x.why.startsWith("waiting")));
-  const live = inChat(h, conversation).items.filter((i) => !asleep(h, i) && !i.state.startsWith("waiting")).sort((a, b) => (a.next ?? Infinity) - (b.next ?? Infinity));
-  const l = [...(held ? [`${held.n === 1 ? "a wake" : `${held.n} wakes`} kept for it (${held.why})`] : []), ...live.map((i) => i.what)];
-  return l.length ? `Can start by itself: ${l[0]}${l.length > 1 ? `, and ${l.length - 1} more` : ""}` : "";
+/** When a run comes, in this browser's time, on the clock that schedules are written in; its year, if that isn't this one. */
+export const runAt = (at: number) => new Date(at).toLocaleString("en-US", { ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }), ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: "short", month: "short", day: "numeric" }), hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** What wakes an agent, in words: a time of a wake at one, which its computer says in UTC, in this browser's. */
+export const whatOf = (i: Item) => i.what.replace(/^at (\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC\b/, (_, d, t) => `at ${runAt(Date.parse(`${d}T${t}Z`))}`);
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1), QUOTED = '"(?:[^"\\\\]|\\\\.)*"';
+const plain = (q: string) => { try { return String(JSON.parse(q)); } catch { return q.slice(1, -1); } };
+// (a computer's name in an address has a dash for each space)
+const slug = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-");
+/** What wakes an agent, as a sentence for the list by the message box, its short name first; `on`: its computer's name. */
+export function wakeWords(i: Item, on: string): string {
+  const file = new RegExp(`^new lines in (${QUOTED})(?: matching (${QUOTED}))?$`).exec(i.what);
+  if (file) {
+    const [, at, path] = /^(?:([^/:]+):)?(.*)$/s.exec(plain(file[1]))!, cut = path.replace(/\/+$/, "").lastIndexOf("/"), dir = path.slice(0, Math.max(cut, 1)), where = [cut < 0 ? "" : dir, at && slug(at) !== slug(on) ? `on ${at}` : ""].filter(Boolean).join(" ");
+    return `When a line ${file[2] ? `with ${file[2]} ` : ""}is added to ${path.slice(cut + 1)}${where ? ` (in ${where})` : ""}`;
+  }
+  const run = new RegExp(`^(${QUOTED}), (.+)$`, "s").exec(i.what);
+  if (run && i.source !== "watch") return `${cap(run[2])}${i.source === "sensor" ? ", a check" : ""}: ${plain(run[1])}`;
+  const time = new RegExp(`^(every (\\d+) min|at .+?)(?:: (${QUOTED}))?$`).exec(whatOf(i));
+  if (time && i.kind === "time") { const n = Number(time[2]); return `${n ? (n % 60 ? (n === 1 ? "Every minute" : `Every ${n} minutes`) : n === 60 ? "Every hour" : `Every ${n / 60} hours`) : cap(time[1])}${time[3] ? `: ${plain(time[3])}` : ""}`; }
+  if (i.kind === "pr" || i.kind === "repo") return `When something happens on ${i.what}`;
+  return cap(whatOf(i));
+}
+/** What can start one chat's agent by itself: each that's live, the next to run first, those that are paused last; how many
+ *  wake it now; and the wakes kept back for it, with why ("" for none; one just come, about to be sent, isn't). */
+export function wakesOf(h: Host, conversation: string, now = Date.now()) {
+  const kept = h.held.find((x) => x.conversation === conversation && (now - x.oldest > 60_000 || !x.why.startsWith("waiting")));
+  const items = inChat(h, conversation).items.filter((i) => !i.state.startsWith("waiting")).sort((a, b) => Number(asleep(h, a)) - Number(asleep(h, b)) || (a.next ?? Infinity) - (b.next ?? Infinity));
+  const n = items.filter((i) => !asleep(h, i)).length;
+  return { n, held: kept ? { n: kept.n, why: kept.why } : null, rows: items.map((i) => ({ id: i.id, words: wakeWords(i, h.name), title: `${whatOf(i)}${i.next && !asleep(h, i) ? `\nNext: ${runAt(i.next)}` : ""}`, paused: asleep(h, i) })) };
 }
 export type Activity = ReturnType<typeof openActivity>;
 /** What can wake one conversation, on its computer: the proposals, and what's live. */

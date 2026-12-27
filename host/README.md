@@ -63,7 +63,7 @@ person's per-model choice, and on a shared host it can read that key, as the doc
 | file | what |
 |---|---|
 | `src/agents/openmodel/models.ts` | the host's open models and their keys (`open-models.json`, 0600); a client sees "…1234", never a key |
-| `src/agents/openmodel/pi.ts` | Pi's loop with our requests (data policy, web search, retries) and guards (step cap, empty reply, a call written as text, the same call again) |
+| `src/agents/openmodel/pi.ts` | Pi's loop with our requests (data policy, web search, retries) and guards (step limit, empty reply, a call written as text, the same calls again), and what of a long turn a request has |
 | `src/agents/openmodel/driver.ts` | the driver: one turn at a time per conversation, its session kept with the conversation, a switch's handover |
 | `src/agents/openmodel/tools.ts`, `notebook-text.ts` | its tools (`ls`, `read`, `write`, `edit`, `run`, and the host's tools); notebooks as Markdown; strict mode |
 | `src/agents/openmodel/prompt.ts`, `words.ts` | what the model is told (a lean form for small models), and providers' failures in the person's words |

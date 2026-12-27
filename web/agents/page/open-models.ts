@@ -6,7 +6,7 @@
 //
 // The loop, the picker and the OpenAI SDK are a chunk of their own (om/chunk.ts, dist/agents/open-models.js), fetched
 // the first time a chat needs them; the page's bundle carries only the chat's model's name (om/label.ts).
-import type { Draft } from "../../workspace/agent-chat/events";
+import type { Draft, Thread } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
 import { labelOf, normalizeSaved, type OMThread, type OpenModel } from "../om/label";
@@ -15,7 +15,7 @@ import { hooks } from "./hooks";
 import { renderHeader } from "./header";
 import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, session, state } from "./session";
-import { openArtifact, setPageAgent } from "./state";
+import { hostAgents, openArtifact, setPageAgent } from "./state";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
@@ -95,7 +95,8 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles, memory }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles, memory,
+      used: () => (state.threads as OMThread[]).flatMap((t) => (t.openModel ? [t.openModel] : [])).slice(0, 20), use: (chat, m) => { const t = thread(chat); if (t) void load().then(({ om }) => give(om, t, m)); }, busy: (chat) => { const t = thread(chat); return !!t && isRunning(t); } }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;
@@ -136,13 +137,28 @@ export async function chooseOpenModel(t = current()) {
   let got: Awaited<ReturnType<typeof load>>;
   try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return; }
   const m = await got.c.pickOpenModel(modelOf(t.id));
-  if (!m) return;
+  if (m) give(got.om, t, m);
+}
+function give(om: ReturnType<Chunk["openModels"]>, t: Thread, m: OpenModel) {
   if (isRunning(t)) interrupt(t);
-  got.om.set(t as OMThread, m);
+  om.set(t as OMThread, m);
   session.agentChanged(t);
   renderAll();
   renderHeader();
 }
+/** The settings of a chat's open model in this browser, in their window (`at`: at that row). */
+export async function openModelSettings(t: Thread, at?: "steps") {
+  try { (await load()).om.settings($("#agent-opts"), t.id, () => void chooseOpenModel(t), at); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); }
+}
+/** "Model settings" in what a turn says when it ended at its limit of steps (workspace/message-link.ts stoppedAt): a click
+ *  or Enter opens those of the chat shown, wherever its model runs. */
+const settingsLink = (e: Event) => {
+  const l = e.target instanceof Element ? e.target.closest(".settings-link") : null;
+  if (!l || (e instanceof KeyboardEvent && (e.key !== "Enter" || e.repeat))) return;
+  e.preventDefault();
+  const t = current();
+  if (hostAgents?.has(t.id)) hostAgents.settings(t.id, "steps"); else if (hasOpenModel(t.id)) void openModelSettings(t, "steps"); else toast("This chat isn't on an open model now.", 5000);
+};
 
 /** An open model for one of the person's hosts: chosen in the same picker, with its key (`_key`: given to the host
  *  once, kept nowhere here). `gone`: the host was forgotten, so the picker closes. */
@@ -177,7 +193,8 @@ function drawForChat(t: { id: string }) {
     small.textContent = "in your browser";
     who.replaceChildren(dot, document.createTextNode(labelOf(m) + " "), small);
     void load().then(({ om }) => { if (current().id === t.id && modelOf(t.id) === m) { opts.hidden = false; om.drawOptions(opts, t.id, () => void chooseOpenModel()); } }, () => {});
-  } else if (opts.querySelector(":scope > .om-line")) {
+  // (a chat on a host draws its own: page/host-agents.ts)
+  } else if (opts.querySelector(":scope > .om-line") && !hostAgents?.has(t.id)) {
     opts.replaceChildren();
     opts.hidden = true;
   }
@@ -204,4 +221,5 @@ if (uiNext()) {
     opened: openFiles,
   });
   hooks.headerRender.push(drawForChat);
+  hooks.start.push(() => { document.addEventListener("click", settingsLink); document.addEventListener("keydown", settingsLink); });
 }

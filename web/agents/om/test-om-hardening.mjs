@@ -58,6 +58,11 @@ const stub = createServer((req, res) => {
     }
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     // (an answer streamed in small pieces, one every 30 ms, for a few seconds)
+    if (/WANDER/.test(last)) {
+      res.write(chunk({ role: "assistant", tool_calls: [{ index: 0, id: `w${seen.length}`, type: "function", function: { name: "ls", arguments: JSON.stringify({ path: `browser:/none${seen.length}` }) } }] }));
+      res.write(`data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] })}\n\n`);
+      return res.end("data: [DONE]\n\n");
+    }
     if (/STREAM/.test(last)) {
       res.write(chunk({ role: "assistant", content: "streaming" }));
       for (let i = 0; i < 200 && !res.writableEnded && !res.destroyed; i++) { await sleep(30); res.write(chunk({ content: ` w${i}` })); }
@@ -155,9 +160,9 @@ try {
   await say("STREAM please", `/streaming w0 w1 w2 w3/.test(document.getElementById("log").innerText)`);
   await hold("#agent-opts .om-line", 135);
   let opened = true;
-  try { await until(`!!document.querySelector('dialog.om-set-dlg[open]')`, 1500); } catch { opened = false; }
-  ok("H10-line-click", opened, "a click held on the settings line while the answer streams opens the settings");
-  await ev(`(document.querySelector('dialog.om-set-dlg')?.close(), true)`);
+  try { await until(`!!document.querySelector('.om-menu')`, 1500); } catch { opened = false; }
+  ok("H10-line-click", opened, "a click held on the settings line while the answer streams opens its menu");
+  await ev(`(document.querySelector('.om-menu')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true)`);
   await sleep(200);
   const streaming = await ev(`!document.querySelector('#stop').hidden`);
   await hold("#stop", 135);
@@ -167,7 +172,7 @@ try {
 
   // ---- the settings closed: the keyboard is on their line again, but never taken from the message box pressed just after
   const onAt = () => ev(`(() => { const e = document.activeElement; return e?.closest("#editor") ? "box" : e?.closest(".om-line") ? "line" : e?.tagName; })()`);
-  const settingsOn = async () => { await ev(`(() => { const l = document.querySelector("#agent-opts .om-line"); l.focus(); l.click(); return true; })()`); await until(`!!document.querySelector("dialog.om-set-dlg[open]")`); };
+  const settingsOn = async () => { await ev(`(() => { const l = document.querySelector("#agent-opts .om-line"); l.focus(); l.click(); document.querySelector('.om-menu [role=group]:last-of-type button').click(); return true; })()`); await until(`!!document.querySelector("dialog.om-set-dlg[open]")`); };
   await settingsOn(); await ev(`(document.querySelector("dialog.om-set-dlg .om-set-x").click(), true)`); await sleep(200);
   const onLine = await onAt();
   // (pressed in the same moment: the browser says that a dialog closed only after it did)
@@ -177,7 +182,7 @@ try {
   ok("H-closed-focus", onLine === "line" && pressed === "box" && (await onAt()) === "box", "Model settings closed: the keyboard is on their line again, or stays in the message box pressed meanwhile", [onLine, pressed, await onAt()]);
 
   // ---- 5 (in the page too): zero retention kept when the same model is chosen again
-  await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`);
+  await ev(`(document.querySelector('#agent-opts .om-line').click(), document.querySelector('.om-menu [role=group]:last-of-type button').click(), true)`);
   await until(`!!document.querySelector('dialog.om-set-dlg .om-zdr')`);
   await ev(`(document.querySelector('dialog.om-set-dlg .om-zdr').click(), document.querySelector('dialog.om-set-dlg').close(), true)`);
   await sleep(400);
@@ -191,6 +196,26 @@ try {
   await say("after the change", `/hello: after the change/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   const c5 = seen.slice(before5).find((s) => s.method === "POST" && /chat\/completions$/.test(s.url));
   ok("H5-zdr-kept", !!c5 && /"zdr":true/.test(c5.body), "zero retention, then a new key and the same model chosen: the next request still asks for zero retention", c5?.body.slice(0, 300));
+
+  // ---- the line's menu: another model in the middle of the chat, and back; and the limit's link to its settings
+  const menuOf = () => ev(`(() => { document.querySelector("#agent-opts .om-line").click(); const m = document.querySelector(".om-menu"); return [...m.querySelectorAll("button")].map((b) => (b.getAttribute("aria-checked") === "true" ? "* " : "") + b.textContent); })()`), choose = (t) => ev(`([...document.querySelectorAll(".om-menu button")].find((b) => b.textContent === ${JSON.stringify(t)}).click(), true)`);
+  const m1 = await menuOf(); await choose("Add another model…");
+  await until(`!!document.querySelector('.om-dlg .om-item[data-id="open/coder-7b"]')`);
+  await ev(`(document.querySelector('.om-dlg .om-item[data-id="open/coder-7b"]').click(), true)`); await until(`!document.querySelector('.om-dlg .om-use').disabled`); await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
+  await until(`!document.querySelector('.om-dlg') && /^Coder 7B/.test(document.querySelector("#agent-opts .om-line").innerText)`);
+  const m2 = await menuOf(); await choose("Agent 1B · OpenRouter"); await until(`/^Agent 1B/.test(document.querySelector("#agent-opts .om-line").innerText)`);
+  const beforeM = seen.length; await say("back again", `/hello: back again/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const cm = seen.slice(beforeM).find((s) => /chat\/completions$/.test(s.url) && s.method === "POST");
+  ok("OM-menu", m1.join() === "* Agent 1B · OpenRouter,Add another model…,Model settings…" && m2.length === 4 && m2.includes("* Coder 7B · OpenRouter") && m2.includes("Agent 1B · OpenRouter"), "the line's menu: this browser's open models, one more, and Model settings…", [m1, m2]);
+  ok("OM-menu-talk", /"model":"tiny\/agent-1b"/.test(cm?.body ?? "") && /after the change/.test(cm?.body ?? "") && /"zdr":true/.test(cm.body), "one chosen there answers next, with the talk so far, and the chat's privacy as it was", cm?.body.slice(-400));
+  await ev(`(() => { document.querySelector(".thread.on").closest(".trow").querySelector(".thread-more").click(); [...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Agent and model…").click(); return true; })()`);
+  await until(`!!document.querySelector("dialog.om-set-dlg .om-steps")`);
+  const steps = await ev(`(() => { const s = document.querySelector("dialog.om-set-dlg .om-steps"), was = [s.value, [...s.options].map((o) => o.textContent).join()]; s.value = "12"; s.onchange(); document.querySelector("dialog.om-set-dlg").close(); return was; })()`);
+  ok("OM-steps", steps[0] === "50" && steps[1] === "12,24,50,100,200,500,Unlimited", "the chat's ⋯, Agent and model…: the same window, with Max steps", steps);
+  await say("WANDER", `!!document.querySelector("#log .settings-link") && document.querySelector('#stop').hidden`);
+  await ev(`(document.querySelector("#log .settings-link").click(), true)`);
+  ok("OM-limit", /Stopped after 12 steps\. Say "go on" to let it continue, or raise the limit in Model settings\./.test(await ev(`document.getElementById("log").innerText`)) && await until(`document.activeElement?.matches("dialog.om-set-dlg[open] .om-steps")`, 3000).catch(() => false), "at the limit: what to do, and its link opens the settings at Max steps");
+  await ev(`(document.querySelector("dialog.om-set-dlg")?.close(), true)`); await sleep(300);
 
   // ---- 10 (the header): its popover opened, and Stop using it, each by a click held while the answer streams
   await say("STREAM again", `/streaming w0 w1 w2 w3/.test(document.getElementById("log").innerText.split("STREAM again").at(-1))`);

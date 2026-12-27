@@ -69,6 +69,14 @@ try {
     const at = await a.ev(PLACE), stored = await p.stored(await a.ev(`fetch("/api/cloud/v1/token").then((r) => r.json()).then((t) => fetch("/api/cloud/v1/own", { headers: { authorization: "Bearer " + t.token } })).then((r) => r.json()).then((o) => o.vid)`));
     ok(stored < 1000 && at.used === `${stored} B used` && at.line === "saved" && /encrypted, with the earlier versions/.test(at.usedTitle), "the Agents page: beside My files, what it takes, the line under it as it was", at);
     ok(await a.ev(`(() => { const row = document.querySelector('#side-files-body .ft-place[data-place="browser"]'), n = row.querySelector(".ft-name"), u = row.querySelector(".ft-root"); return n.scrollWidth <= n.clientWidth && u.scrollWidth <= u.clientWidth && Math.abs(n.getBoundingClientRect().top - u.getBoundingClientRect().top) < 8; })()`), "…on the name's line, both whole");
+    // (its name in Files: the window that tells about it, as a host's name opens the host's)
+    const row = `document.querySelector('#side-files-body .ft-place[data-place="browser"]')`, open = `${row}.getAttribute("aria-expanded")`, was = await a.ev(open);
+    await a.ev(`(${row}.querySelector(".ft-name").click(), true)`);
+    const w = await a.ev(`(document.querySelector("dialog.om-set-dlg[open]")?.innerText ?? "").replace(/\\s+/g, " ")`);
+    ok(/^My files × Now Saved/.test(w) && w.includes(`${stored} B in Cloud`) && (await a.ev(open)) === was, "a click on My files: how it is and what it takes, and its files stay open or closed as they were", w);
+    await a.ev(`(document.querySelector("dialog.om-set-dlg[open]").close(), ${row}.querySelector(".ft-caret").click(), true)`);
+    ok((await a.ev(open)) !== was && !(await a.ev(`!!document.querySelector("dialog[open]")`)), "…on its triangle: opened or closed, no window");
+    await a.ev(`(${row}.querySelector(".ft-caret").click(), true)`);
   } finally { await p.close(); }
 } catch (e) {
   console.error(e);

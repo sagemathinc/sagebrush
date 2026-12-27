@@ -5,7 +5,7 @@
 // what doesn't show written out, counted as the host counts it.
 // And what a new version changes, line by line.
 //   bun web/agents/test-agents-activity-data.mjs
-import { ended, inChat, openActivity, wakesLine } from "./activity/data.ts";
+import { ended, inChat, openActivity, wakesOf, wakeWords } from "./activity/data.ts";
 import { folded, lineDiff } from "./activity/diff.ts";
 import { HIDDEN_SRC, written } from "./window/window.ts";
 import { INVISIBLE_SRC } from "../../host/src/checks/checks.ts";
@@ -50,11 +50,25 @@ ok(ended(a.items[1]) && inChat(act.get("a"), "c1").items.length === 1 && inChat(
   ok(awaits(gone) && !awaits({ ...gone, source: "sensor" }) && !awaits({ ...gone, checked: { at: 1, ok: false, error: "EACCES" } }) && !awaits({ source: "watch", checked: null }), "a watched file that isn't there yet is waited for: nothing failed");
 }
 {
-  const h = (x = {}) => ({ on: true, paused: false, proposals: [], held: [], items: [item("w1", "c1", { source: "watch", what: "new lines in log", state: "armed" }), item("s1", "c1", { what: "Nightly", next: 9 }), item("s2", "c1", { what: "Hourly", next: 5 }), item("s3", "c2", { what: "Other" })], ...x }), was = [{ conversation: "c1", n: 2, oldest: 0, why: "the budget is used" }];
-  ok(wakesLine(h(), "c1") === "Can start by itself: Hourly, and 2 more" && wakesLine(h(), "c2") === "Can start by itself: Other" && wakesLine(h(), "c3") === "" && wakesLine(undefined, "c1") === "", "what can start an idle agent, in one line: the next to run first, its own chat's only", wakesLine(h(), "c1"));
-  ok(wakesLine(h({ paused: true }), "c1") === "" && wakesLine(h({ on: false }), "c1") === "", "nothing while its computer's wake-ups are paused, or it isn't connected");
-  ok(wakesLine(h({ items: ["paused: by the person", "waiting for the person's approval", "ended: expired"].map((state) => item("s1", "c1", { state })) }), "c1") === "", "nothing that is paused, not approved, or ended");
-  ok(wakesLine(h({ held: was, items: [] }), "c1", 90_000) === "Can start by itself: 2 wakes kept for it (the budget is used)" && wakesLine(h({ held: [{ ...was[0], why: "waiting to be sent" }], items: [] }), "c1", 30_000) === "", "wakes kept for it are said, and why; not one about to be sent");
+  const h = (x = {}) => ({ name: "lab", on: true, paused: false, proposals: [], held: [], items: [item("w1", "c1", { source: "watch", what: "new lines in log", state: "armed" }), item("s1", "c1", { what: "Nightly", next: 9 }), item("s2", "c1", { what: "Hourly", next: 5 }), item("s3", "c2", { what: "Other" })], ...x }), was = [{ conversation: "c1", n: 2, oldest: 0, why: "the budget is used" }];
+  const of = (o, c = "c1", now) => { const w = wakesOf(h(o), c, now); return [w.n, w.rows.map((r) => (r.paused ? "(paused) " : "") + r.id).join(), w.held?.n ?? 0]; }, same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  ok(same(of(), [3, "s2,s1,w1", 0]) && same(of({}, "c2"), [1, "s3", 0]) && same(of({}, "c3"), [0, "", 0]), "what can start an idle agent: the next to run first, its own chat's only", of());
+  ok(same(of({ paused: true }), [0, "(paused) s2,(paused) s1,(paused) w1", 0]), "none can while its computer's wake-ups are paused: listed all the same", of({ paused: true }));
+  ok(same(of({ items: ["paused: by the person", "waiting for the person's approval", "ended: expired"].map((state) => item(state.slice(0, 5), "c1", { state })) }), [0, "(paused) pause", 0]), "nothing that is not approved, or ended; a paused one wakes no one");
+  ok(same(wakesOf(h({ held: was, items: [] }), "c1", 90_000), { n: 0, held: { n: 2, why: "the budget is used" }, rows: [] }) && of({ held: [{ ...was[0], why: "waiting to be sent" }], items: [] }, "c1", 30_000)[2] === 0, "wakes kept for it are said, and why; not one about to be sent");
+  const words = (source, kind, what) => wakeWords({ source, kind, what }, "lab box");
+  const got = [
+    words("watch", "file", 'new lines in "lab-box:~/.fleet2/bell/codex-1"'), words("watch", "file", 'new lines in "far:/var/log/a b.log" matching "ERR \\"x\\".*"'), words("watch", "file", 'new lines in "/top.log"'),
+    words("schedule", "prompt", '"Tidy the notes", every hour'), words("sensor", "script", '"CI, watched", daily at 09:00, 17:30 (Asia/Kathmandu)'),
+    words("watch", "time", 'every 5 min: "look at \\"it\\""'), words("watch", "time", "every 120 min"), words("watch", "pr", "a/b#12 (checks, closed)"), words("watch", "new", "something later"),
+  ];
+  ok(same(got, [
+    "When a line is added to codex-1 (in ~/.fleet2/bell)", 'When a line with "ERR \\"x\\".*" is added to a b.log (in /var/log on far)', "When a line is added to top.log (in /)",
+    "Every hour: Tidy the notes", "Daily at 09:00, 17:30 (Asia/Kathmandu), a check: CI, watched",
+    'Every 5 minutes: look at "it"', "Every 2 hours", "When something happens on a/b#12 (checks, closed)", "Something later",
+  ]), "each in plain words, the short name first; what isn't known as it is", got);
+  ok(/^at /.test("at 2030-01-02 10:00 UTC") && /^At [^U]*\d\d:\d\d: stop$/.test(words("watch", "time", 'at 2030-01-02 10:00 UTC: "stop"')), "a time, in this browser's own", words("watch", "time", 'at 2030-01-02 10:00 UTC: "stop"'));
+  ok(wakesOf(h({ items: [item("w", "c1", { source: "watch", kind: "file", what: 'new lines in "lab:/a/b/c.log"' })] }), "c1").rows[0].title === 'new lines in "lab:/a/b/c.log"', "the full path in its title");
 }
 a.said.length = 0; for (let i = 0; i < 9; i++) a.tell(); a.tell("board.changed"); await sleep(20);
 ok(a.said.length === 2, "several changes at once: asked for once", a.said);

@@ -13,7 +13,8 @@ export type HostModel = {
   web: boolean; run: boolean; readChats: boolean; ghReads: boolean; warnings: string[]; allowCollection?: boolean;
   keyInfo?: { limit: number | null; remaining: number | null; expires: string | null } | null;
 };
-export type OpenModels = { models: HostModel[]; strict: boolean };
+/** `maxSteps`: the most steps a turn takes in a chat with no limit of its own; none: a host from before a chat had one. */
+export type OpenModels = { models: HostModel[]; strict: boolean; maxSteps?: number };
 type Reply = { result?: unknown; error?: { code: number; message: string } };
 export type Call = (method: string, params?: unknown) => Promise<Reply>;
 
@@ -22,7 +23,7 @@ const why = (r: Reply, host: string) => (r.error ? (r.error.code === -32601 ? `$
  *  the one whose key it asks about first (what's left on it). */
 export async function readModels(call: Call, fresh?: string): Promise<OpenModels | null | undefined> {
   const r = await call("models.list", fresh ? { fresh } : {}), v = r.result as Partial<OpenModels> | undefined;
-  return r.error?.code === -32601 ? null : v && Array.isArray(v.models) ? { models: v.models, strict: v.strict === true } : undefined;
+  return r.error?.code === -32601 ? null : v && Array.isArray(v.models) ? { models: v.models, strict: v.strict === true, ...(Number.isSafeInteger(v.maxSteps) ? { maxSteps: v.maxSteps } : {}) } : undefined;
 }
 /** Another one, chosen by the person: its id there, or why not (`no`); null: none was chosen. `gone`: the host was
  *  forgotten meanwhile. */
@@ -37,9 +38,9 @@ export async function addModel(call: Call, host: string, gone: AbortSignal): Pro
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const usd = (x: number) => `$${Number.isInteger(x) ? x : x.toFixed(2)}`;
 function keyWords(m: HostModel, host: string): string {
-  if (!m.key) return "no key";
+  if (!m.key) return "None.";
   const i = m.keyInfo;
-  return [`key ${m.key === "set" ? "kept" : m.key} on ${host}`, i && i.limit !== null && i.remaining !== null ? `${usd(i.remaining)} left of ${usd(i.limit)}` : i && i.limit === null ? "no credit limit" : "", i?.expires ? `expires ${new Date(i.expires).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""].filter(Boolean).join(", ");
+  return [`${m.key === "set" ? "Kept" : m.key} on ${host}`, i && i.limit !== null && i.remaining !== null ? `${usd(i.remaining)} left of ${usd(i.limit)}` : i && i.limit === null ? "no credit limit" : "", i?.expires ? `expires ${new Date(i.expires).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""].filter(Boolean).join(", ");
 }
 type Switch = "web" | "run" | "readChats" | "ghReads";
 /** What the person ticked or cleared of the model shown, and hasn't saved. */
@@ -62,17 +63,16 @@ export async function saveMay(o: { call: Call; host: string; open: OpenModels | 
 }
 /** What came of something changed there: the model as the host says it is now, one gone, or why not. */
 export type Done = { at?: string; model?: HostModel; gone?: string; no?: string };
-/** The part of a chat's settings that is of its open model. `may`: what was ticked and
- *  isn't saved yet, `tick`: one more of it (`at`, the box). `done`: the model was removed there, or not; `at`, the button
- *  pressed. */
-export function modelPart(o: { call: Call; host: string; on: boolean; open: OpenModels; id: string | undefined; may: May; tick: (k: Switch, on: boolean, at: string) => void; done: (d: Done) => void; add: () => void }): Node[] {
-  const { host, open } = o, m = open.models.find((x) => x.id === o.id);
-  const act = async (b: HTMLButtonElement, method: string, params: { id: string; [k: string]: unknown }) => {
+async function act(o: { call: Call; host: string; done: (d: Done) => void }, b: HTMLButtonElement, method: string, params: { id: string; [k: string]: unknown }) {
     const at = document.activeElement === b ? b.dataset.k : undefined;
     b.disabled = true;
     const r = await o.call(method, params), v = r.result as { model?: HostModel; removed?: boolean } | undefined;
-    o.done({ at, ...(v ? (v.model ? { model: v.model } : { gone: params.id }) : { no: why(r, host) }) });
-  };
+    o.done({ at, ...(v ? (v.model ? { model: v.model } : { gone: params.id }) : { no: why(r, o.host) }) });
+}
+/** The part of a chat's settings that is what its open model may do, and its key. `may`: what was ticked and
+ *  isn't saved yet, `tick`: one more of it (`at`, the box).  */
+export function modelPart(o: { host: string; on: boolean; open: OpenModels; id: string | undefined; may: May; tick: (k: Switch, on: boolean, at: string) => void; }): Node[] {
+  const { host, open } = o, m = open.models.find((x) => x.id === o.id);
   const sw = (k: Switch, title: string, words: string) => {
     // (a host that allows no open model any of it: off, whatever was chosen for this one before)
     const off = k !== "web" && open.strict, box = el("input", { type: "checkbox", checked: (o.may[k] ?? m![k]) && !off, disabled: !o.on || off });
@@ -81,18 +81,13 @@ export function modelPart(o: { call: Call; host: string; on: boolean; open: Open
     box.onchange = (e) => { if (e.isTrusted) o.tick(k, box.checked, k); };
     return el("label", { className: "hcs-may" }, box, el("span", {}, title, el("small", { className: "muted", textContent: words })));
   };
-  const add = el("button", { type: "button", textContent: open.models.length ? "Add another…" : "Add an open model…", onclick: o.add, disabled: !o.on });
-  add.dataset.k = "add";
-  if (!m) return [el("p", { className: "muted small", textContent: o.id ? `${host} doesn't have this model any more: this chat needs another one before it goes on.` : open.models.length ? "" : `${host} has no open model yet: one of OpenRouter's with a key of yours, or a server ${host} can reach.` }), el("div", { className: "row hcs-acts" }, add)];
-  const drop = el("button", { type: "button", textContent: "Remove…", disabled: !o.on });
-  drop.dataset.k = "drop";
-  drop.onclick = () => { if (confirm(`Remove ${m.name} from ${host}, with its key? Chats that use it need another model before they go on.`)) void act(drop, "models.remove", { id: m.id }); };
+  if (!m) return [];
   // (ticked or cleared and not saved: what Save would do, before it does)
   const set = Object.entries(changed(m, o.may)) as [Switch, boolean][], list = (on: boolean) => set.filter(([, v]) => v === on).map(([k]) => MAY[k](host)).join("; ");
   const every = `every chat on ${host} that uses this model`;
   return [
-    el("p", { className: "muted small", textContent: `${m.model} at ${m.where}; ${keyWords(m, host)}${m.allowCollection ? "; its providers may train on what it's sent" : ""}.` }),
-    el("p", { className: "small hcs-every", textContent: `What it may do, in ${every}:` }),
+    el("h4", { textContent: `What ${m.name} may do on ${host}` }),
+    el("p", { className: "small hcs-every", textContent: `In ${every}, not only this one.` }),
     ...(m.provider === "openrouter" ? [sw("web", "Search the web", "through OpenRouter, on the same key")] : []),
     sw("run", "Run commands", `as you, on ${host}: they can read what you can there`),
     sw("readChats", `Read the other chats on ${host}`, "but for private ones"),
@@ -100,6 +95,22 @@ export function modelPart(o: { call: Call; host: string; on: boolean; open: Open
     ...(open.strict ? [el("p", { className: "muted small", textContent: `${host} was started so that no open model may do more than work in its chat's folder.` })] : m.warnings.map((w) => el("p", { className: "small hcs-warn", textContent: w }))),
     ...(list(true) ? [el("p", { className: "small hcs-warn hcs-new", textContent: `Not saved yet. With Save, it may ${list(true)}: in ${every}, not only this one.` })] : []),
     ...(list(false) ? [el("p", { className: "small hcs-new", textContent: `Not saved yet. With Save, it may no longer ${list(false)}: in ${every}.` })] : []),
-    el("div", { className: "row hcs-acts" }, add, drop),
+    el("h4", { textContent: m.provider === "openrouter" ? "Its OpenRouter key" : "Its key" }),
+    el("p", { className: "small hcs-key", textContent: keyWords(m, host) }),
   ];
+}
+/** What stands under the Model row, of an open model: which one it is and where, with the way to remove it from the host;
+ *  or that there's none, with the button to choose one. */
+export function modelLine(o: { call: Call; host: string; on: boolean; open: OpenModels; id: string | undefined; done: (d: Done) => void; add: () => void }): Node[] {
+  const { host, open } = o, m = open.models.find((x) => x.id === o.id);
+  if (!m) {
+    const add = el("button", { type: "button", textContent: "Choose an open model…", onclick: o.add, disabled: !o.on });
+    add.dataset.k = "add";
+    return [...(open.models.length ? [] : [el("div", { className: "hcs-row" }, el("span", { textContent: "Model" }), add)]),
+      ...(o.id || !open.models.length ? [el("p", { className: "muted small hcs-note", textContent: o.id ? `${host} doesn't have this model any more: this chat needs another one before it goes on.` : `${host} has no open model yet: one of OpenRouter's with a key of yours, or a server ${host} can reach.` })] : [])];
+  }
+  const drop = el("button", { type: "button", className: "hcs-drop", textContent: `Remove ${m.name} from ${host}…`, disabled: !o.on });
+  drop.dataset.k = "drop";
+  drop.onclick = () => { if (confirm(`Remove ${m.name} from ${host}, with its key? Chats that use it need another model before they go on.`)) void act(o, drop, "models.remove", { id: m.id }); };
+  return [el("p", { className: "muted small hcs-note", textContent: `${m.model} at ${m.where}${m.allowCollection ? "; its providers may train on what it's sent" : ""}. ` }, drop)];
 }

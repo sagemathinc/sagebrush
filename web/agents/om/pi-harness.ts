@@ -428,9 +428,28 @@ export const userTextOf = (m: AgentMessage): string | null => {
   if (typeof x.content === "string") return x.content;
   return Array.isArray(x.content) ? x.content.map((c) => (c && typeof c === "object" && (c as { type?: unknown }).type === "text" ? String((c as { text?: unknown }).text ?? "") : "")).join("") : null;
 };
-const NOT_A_START = new Set([EMPTY_NUDGE, CUT_NUDGE, TEXT_CALL_NUDGE, ONE_LEFT]);
+/** What stands in a transcript for steps cut away. */
+const STEPS_CUT = "[Earlier steps of this work were left out here, to make room. What they changed is as they left it.]";
+const NOT_A_START = new Set([EMPTY_NUDGE, CUT_NUDGE, TEXT_CALL_NUDGE, ONE_LEFT, STEPS_CUT]);
 /** How a steer (the person's words sent while the turn runs) starts, as the model is told it. */
 const STEER = "The person adds, while you work: ";
+/** A turn of many steps, too long by itself: what was asked, and its latest steps. The results of its older calls are cut
+ *  short first, then its first steps go, each call with its result. None: not even its last step fits. */
+function latestSteps(s: AgentMessage[], chars: number): AgentMessage[] {
+  const l = [...s], size = (m: unknown) => JSON.stringify(m).length + 1;
+  let n = JSON.stringify(l).length, at = 1;
+  for (let i = 0; i < l.length && n > chars; i++) {
+    const m = l[i] as any;
+    if (m?.role !== "toolResult" || !Array.isArray(m.content)) continue;
+    const cut = { ...m, content: m.content.map((p: any) => (p?.type === "text" && String(p.text ?? "").length > 300 ? { ...p, text: String(p.text).slice(0, 300) + " [… cut here, to make room]" } : p)) };
+    n -= size(m) - size(cut); l[i] = cut;
+  }
+  if (n > chars) n += STEPS_CUT.length + 60;
+  // (what the person added on the way is kept: it holds for the steps after it)
+  const added: AgentMessage[] = [];
+  while (at < l.length && (n > chars || (at > 1 && (l[at] as { role?: string }).role !== "assistant"))) { const m = l[at++]; if (userTextOf(m)?.startsWith(STEER)) added.push(m); else n -= size(m); }
+  return at === 1 ? l : at < l.length ? [l[0], ...added, { role: "user", content: STEPS_CUT, timestamp: 0 }, ...l.slice(at)] : [];
+}
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
   let out = s;
   // (the model's thinking goes back with what it said, whole, while there's room; too much of it goes first: a model needs
@@ -438,7 +457,7 @@ export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
   if (JSON.stringify(out).length > chars) out = out.map((m) => ((m as { role?: string }).role === "assistant" && Array.isArray((m as AssistantMessage).content) ? { ...m, content: (m as AssistantMessage).content.filter((c) => c.type !== "thinking") } as AgentMessage : m));
   while (JSON.stringify(out).length > chars) {
     const next = out.findIndex((m, i) => { if (i === 0) return false; const t = userTextOf(m); return t !== null && !t.startsWith(STEER) && !NOT_A_START.has(t); });
-    if (next <= 0) return [];
+    if (next <= 0) return latestSteps(out, chars);
     out = out.slice(next);
   }
   return out;

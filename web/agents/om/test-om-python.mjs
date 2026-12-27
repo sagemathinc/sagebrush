@@ -381,9 +381,9 @@ const turnOf = async (script, { L = browserLoc(), id = "t1", more = {}, deps = {
 {
   // (out of steps: the call that kept failing named)
   const x = await turnOf([1, 2, 3, 1, 2, 3].map((offset) => ({ read: { path: "browser:/missing.md", offset } })), { more: { maxSteps: 6 } });
-  ok(/^_I stopped after 6 steps without an answer \(read browser:\/missing\.md failed 6 times: browser:\/missing\.md isn't there/.test(x.answer), "out of steps: its last words name the call that kept failing, and why", x.answer);
+  ok(/^_Stopped after 6 steps \(read browser:\/missing\.md failed 6 times: browser:\/missing\.md isn't there/.test(x.answer), "out of steps: its last words name the call that kept failing, and why", x.answer);
   const y = await turnOf([{ ls: { path: "browser:/" } }], { more: { maxSteps: 2 } });
-  ok(/^_I stopped after 2 steps without an answer\. Ask again/.test(y.answer), "…with no failing call, as before", y.answer);
+  ok(/^_Stopped after 2 steps\. Say "go on" to let it continue, or raise the limit in \[Model settings\]\(settings:model\)\._$/.test(y.answer), "…with no failing call, as before", y.answer);
 }
 {
   // (a reply's open(…): the address alone only for a file's address here)

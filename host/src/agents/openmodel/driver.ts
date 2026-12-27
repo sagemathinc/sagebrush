@@ -18,7 +18,8 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
-import { EMPTY_NUDGE, LAST_REPLY, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
+import { stoppedAt } from "../../../../web/workspace/message-link.ts";
+import { EMPTY_NUDGE, LAST_REPLY, STEPS_CUT, keptOf, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
 import { BATCH_ONLY, errText, isBatchId, scrub, WordsError } from "./words.ts";
@@ -36,16 +37,22 @@ export type OpenModelOptions = {
   hostName: string;
   /** whether this model is strict now (its own choice, and the host's) */
   strict(m: ModelEntry): boolean;
-  /** the step cap (0: none; the loop's repeat and failure guards still end a run that spins) */
+  /** the step limit of a conversation that has none of its own (default MAX_STEPS; 0: none. The loop's repeat and failure
+   *  guards end a run that spins, whatever the limit) */
   maxSteps?: number;
   /** every other secret to keep out of what is shown (the host's own) */
   secrets?: () => string[];
-  /** the conversation's choices: `model` is its open model's id (models.ts) */
-  opts(chat: string): { model?: string };
+  /** the conversation's choices: `model` is its open model's id (models.ts); its temperature (default 0) and its step limit
+   *  a turn (0: none) */
+  opts(chat: string): { model?: string; temperature?: number; maxSteps?: number };
   /** a PiSpec for an entry (tests give a stand-in's); default piOpenAI */
   spec?: (m: ModelEntry, web: () => boolean) => PiSpec;
   log?: (s: string) => void;
 };
+
+/** The most model steps in a turn, where the person chose no other: none, as Claude and Codex have none. It ends when it
+ *  answers, when it's stopped, when it goes in circles (pi.ts), and when its key's limit is reached. */
+export const MAX_STEPS = 0;
 
 const SESSION_FORMAT = 1;
 type Session = { v: number; model: string; messages: AgentMessage[] };
@@ -71,7 +78,7 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
     if (m?.role === "user") {
       // (the host's line on the turn before it was for that moment)
       const t = withoutCutLine(textOfMsg(m));
-      if (!t || t === EMPTY_NUDGE || t === LAST_REPLY || t.startsWith(TEXT_CALL_NUDGE)) continue;
+      if (!t || t === EMPTY_NUDGE || t === LAST_REPLY || t === STEPS_CUT || t.startsWith(TEXT_CALL_NUDGE)) continue;
       if (t.startsWith(STEER_PREFIX)) { const s = withoutCutLine(t.slice(STEER_PREFIX.length)); if (s) lines.push(`Person: ${s.slice(0, 4000)}`); continue; }
       if (t.startsWith(HANDOVER_HEAD) && t.includes(HANDOVER_SPLIT)) {
         // (an earlier handover: its lines and files carried on, then the message it brought)
@@ -110,8 +117,8 @@ type Steer = { text: string; read?: () => void };
 type TurnState = { ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
 /** How much of a message's text is held back while it streams: a key split across two pieces is still scrubbed whole. */
 const HOLD = 256;
-/** What a long turn used so far is logged this often, so a host killed outright loses no more than that of it. */
-const USED_MS = 60_000;
+/** What a long turn used so far is logged this often: the page says it, and a host killed outright loses no more than that of it. */
+const USED_MS = 5_000;
 
 export class OpenModelDriver {
   /** each conversation's last turn (the next waits for it) */
@@ -134,10 +141,11 @@ export class OpenModelDriver {
     const f = this.file(chat), tmp = `${f}.${process.pid}.part`;
     mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
     // (scrubbed of keys as everything shown is: what it keeps is what a later model is given)
-    const kept = trimSession(messages);
+    // (that one reply was left is over with its turn: told to go on, it may take as many as before)
+    const all = messages.filter((m) => !((m as { role?: string }).role === "user" && textOfMsg(m) === LAST_REPLY)), kept = keptOf(all);
     writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, messages: kept })), { mode: 0o600 });
     renameSync(tmp, f);
-    if (kept !== messages) try { this.o.onTrim?.(chat, JSON.stringify(kept)); } catch {}
+    if (kept !== all) try { this.o.onTrim?.(chat, JSON.stringify(kept)); } catch {}
   }
   private scrub(s: string) { return scrub(s, [...this.o.models.keys(), ...(this.o.secrets?.() ?? [])]); }
 
@@ -188,7 +196,7 @@ export class OpenModelDriver {
       began = true;
       emit({ type: "turn_started" });
       this.unwinding.add(t);
-      void this.run(chat, turnId, prompt, emit, t, steers, this.o.opts(chat).model, handing).catch((e) => t.end("error", "open_model", errText(e))).finally(() => { this.unwinding.delete(t); freeSlot(); });
+      void this.run(chat, turnId, prompt, emit, t, steers, this.o.opts(chat), handing).catch((e) => t.end("error", "open_model", errText(e))).finally(() => { this.unwinding.delete(t); freeSlot(); });
     };
     if (before) void before.then(begin, begin); else begin();
     return {
@@ -202,7 +210,7 @@ export class OpenModelDriver {
     };
   }
 
-  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string, handing?: (text: string) => string): Promise<void> {
+  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], { model: modelId, temperature = 0, maxSteps = this.o.maxSteps ?? MAX_STEPS }: { model?: string; temperature?: number; maxSteps?: number }, handing?: (text: string) => string): Promise<void> {
     // (steers taken into the next request: the model has them once it answers that one)
     let went: Steer[] = [];
     const take = () => { const l = steers.splice(0); went.push(...l); return l.map((x) => x.text); };
@@ -271,7 +279,7 @@ export class OpenModelDriver {
       for (;;) {
         runs++;
         const r = await runAgentPi(spec, tools, text, {
-          maxSteps: this.o.maxSteps ?? 50, maxTokens: 2048, temperature: 0, signal: t.ac.signal, system, specs,
+          maxSteps, maxTokens: 2048, temperature, signal: t.ac.signal, system, specs,
           ...(session ? { session } : {}),
           steer: take,
           onText: (turn, delta) => { heard(); say(msgId(turn), delta); },
@@ -311,9 +319,10 @@ export class OpenModelDriver {
           return t.end("error", code, why);
         }
         if (r.answer !== null && r.truncated) { say(`om${runs}-cut-${turnId.slice(-6)}`, "\n\n_(The answer was cut off: the model reached its output limit.)_"); flush(); }
+        // (an answer with its last step, which it was told was the last: it may have had more to do)
+        if (r.stop === "final" && maxSteps > 1 && r.turns >= maxSteps) { say(`om${runs}-end-${turnId.slice(-6)}`, stoppedAt(maxSteps)); flush(); }
         if (r.answer === null) {
-          const cap = this.o.maxSteps ?? 50;
-          const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" && cap > 0 && r.turns >= cap ? `_I stopped after ${cap} steps without an answer._` : "_The model gave no answer._";
+          const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" && maxSteps > 0 && r.turns >= maxSteps ? stoppedAt(maxSteps) : "_The model gave no answer._";
           say(`om${runs}-end-${turnId.slice(-6)}`, note);
           flush();
         }

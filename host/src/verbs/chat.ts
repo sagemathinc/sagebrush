@@ -56,10 +56,11 @@
 //                                                             or it was already)
 //   chat.folder {folder}                                    -> {folder}   (a folder an agent that may not do everything
 //                                                             could work in, "~/proj": its whole path, or why not)
-//   chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}   (from: the mode
+//   chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, temperature?, maxSteps?, agent?} -> {conversation}   (from: the mode
 //                                                             it had as the person chose: refused if it's another by
 //                                                             now; folder: as chat.folder, "" the host's own again; a Claude conversation's model: kept as
-//                                                             its line's exact id, "opus" or an older id as its line's)
+//                                                             its line's exact id, "opus" or an older id as its line's;
+//                                                             temperature, maxSteps: an open model's, 0 steps for no limit)
 //   chat.clear {conversation, stop?}                       -> {cleared}   (its agent starts afresh at the next message;
 //                                                             the log stays, with a chat.cleared event; stop: a running
 //                                                             turn is stopped first, else it's refused while one runs)
@@ -93,6 +94,10 @@ const convOf = (o: Record<string, unknown>) => {
   const c = str(o, "conversation", { max: 16 });
   if (!CHAT_ID_RE.test(c)) throw new VerbError(ERR.BAD_PARAMS, "conversation: a conversation's id");
   return c;
+};
+const num = (o: Record<string, unknown>, k: string): number | undefined => {
+  if (o[k] !== undefined && typeof o[k] !== "number") throw new VerbError(ERR.BAD_PARAMS, `${k}: a number`);
+  return o[k] as number | undefined;
 };
 const idOf = (o: Record<string, unknown>) => {
   const id = str(o, "id", { max: 64 });
@@ -250,6 +255,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
         mode: o.mode === undefined ? undefined : str(o, "mode", { max: 64 }),
         from: o.from === undefined ? undefined : str(o, "from", { max: 64 }),
         folder: o.folder === undefined ? undefined : str(o, "folder", { max: 1024 }),
+        temperature: num(o, "temperature"), maxSteps: num(o, "maxSteps"),
         agent: o.agent === undefined ? undefined : agentOf(o.agent),
       };
     },

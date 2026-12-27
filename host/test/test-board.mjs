@@ -473,7 +473,7 @@ const macKey = new Uint8Array(32).fill(7);
   const cuts = [], d = new OpenModelDriver({ dir: () => join(home, "om"), models: { keys: () => [] }, onTrim: (c, left) => cuts.push([c, left]) });
   const said = (text) => ({ role: "user", content: text });
   d.keepSession("om", "m", [said("short"), said("too")]);
-  d.keepSession("om", "m", [said("- p0123456789, in thread t0123456789 " + "x".repeat(50_000)), said("y".repeat(30_000)), said("last")]);
+  d.keepSession("om", "m", [said("- p0123456789, in thread t0123456789 " + "x".repeat(200_000)), said("y".repeat(100_000)), said("last")]);
   ok(cuts.length === 1 && !cuts[0][1].includes("p0123456789") && cuts[0][1].includes("last"), "an open model's session is cut: the board is told, with what's left", cuts.length);
 }
 
