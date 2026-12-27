@@ -170,3 +170,121 @@ test("readmatrix: where the data begin, and what it leaves to the caller", () =>
     "readmatrix: there is no worksheet 4: the file has 3.\n" +
     "Unable to find or open 'd.xlsx'. Check the path and filename or file permissions.\n");
 });
+
+// Python that puts formulas into the workbooks a.xlsx and a.xls as a spreadsheet program does (with the values it calculated
+// last), and shows a workbook's cells.  The formula's record is [MS-XLS]'s Formula, with a value of 8 bytes.
+const PATCH = [
+  "import re, struct",
+  "from _matlab_fn import _spreadsheet as s",
+  "rec = s._rec",
+  "def load(n): return s.open_book(open(n, 'rb').read())",
+  "def formula(kind, row, xml, value, more=()):",
+  "    b = load('a.' + kind)",
+  "    if kind == 'xlsx':",
+  "        t = b._text(b.parts[0])",
+  "        t = t.replace('</sheetData>', '<row r=\"%d\"><c r=\"A%d\"%s</c></row></sheetData>' % (row, row, xml))",
+  "        b._set(b.parts[0], t)",
+  "        b._formulas = lambda: None",
+  "    else:",
+  "        b.put(0, {(row - 1, 0): 0.0})",
+  // (the formula is 1, PtgInt)
+  "        new = [(6, struct.pack('<HHH', row - 1, 0, 15) + value + struct.pack('<HIH', 0, 0, 3) + b'\\x1e\\x01\\x00'), *more]",
+  "        out = []",
+  "        for k, d in b.sheets[0]: out += new if k == 0x203 and d[:2] == struct.pack('<H', row - 1) else [(k, d)]",
+  "        b.sheets[0] = out",
+  // (the values are right: no Uncalced record)
+  "        s._rec = lambda k, d=b'': b'' if k == 0x5E else rec(k, d)",
+  "    open('b.' + kind, 'wb').write(b.save())",
+  "    s._rec = rec",
+  "text = lambda k: b'%c\\0\\0\\0\\0\\0\\xff\\xff' % k",
+  "def show(n):",
+  "    b = load(n)",
+  "    if n.endswith('x'): print(re.search('<sheetData>.*</sheetData>', b._text(b.parts[0]), re.S).group(0))",
+  "    else: print([(k, struct.unpack('<HH', d[:4])) for k, d in b.sheets[0] if k in (6, 0x203)])",
+];
+
+/** programs (.py or .m by turns) in one new folder; each one's output */
+function steps(programs: [string, string[]][]) {
+  const dir = mkdtempSync(join(tmpdir(), "sb-xls-"));
+  return programs.map(([kind, lines], i) => {
+    const name = `p${i}.${kind}`;
+    writeFileSync(join(dir, name), (kind === "py" ? [...PATCH, ...lines] : lines).join("\n") + "\n");
+    const r = spawnSync(process.execPath, [CLI, ...(kind === "py" ? [name] : ["--matlab", name])], { cwd: dir, encoding: "utf8", timeout: 120000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return r.stdout;
+  });
+}
+const F = "<f>IF(A1=1,\"\",A1)</f>";
+
+test("append goes below the last formula, one that gives an empty text too, and keeps it", () => {
+  const all = steps([["m", ["writematrix(1, 'a.xlsx'), writematrix(1, 'a.xls')"]],
+    ["py", [`formula('xlsx', 2, ''' t="str">${F}<v></v>''', None)`, "formula('xls', 2, None, text(3))"]],
+    ["m", ["for x = {'b.xlsx', 'b.xls'}, writematrix([3 4], x{1}, 'WriteMode', 'append'); disp(readmatrix(x{1}, 'Range', 'A3:B3')), end",
+      // (and a written cell, not a formula, with an empty text)
+      "writematrix(1, 'a.xlsx')"]],
+    ["py", ["show('b.xlsx'); show('b.xls')", `formula('xlsx', 2, ''' t="inlineStr"><is><t></t></is>''', None)`]],
+    ["m", [fails("writematrix(3, 'b.xlsx', 'WriteMode', 'append')"), "writematrix(3, 'b.xlsx', 'Range', 'A3'); disp(readmatrix('b.xlsx'))"]]]);
+  assert.equal(all[2], "     3     4\n     3     4\n");
+  assert.equal(all[3], `<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2" t="str">${F}<v></v></c></row>` +
+    `<row r="3"><c r="A3"><v>3</v></c><c r="B3"><v>4</v></c></row></sheetData>\n[(515, (0, 0)), (6, (1, 0)), (515, (2, 0)), (515, (2, 1))]\n`);
+  assert.equal(all[4], "writematrix: the cell A2, at the edge of the data, has an empty text, and the documentation doesn't say whether it is part of " +
+    "them: give the first cell of the new rows as the 'Range'.\n     1\n   NaN\n     3\n");
+});
+
+test("a formula without a value in the file is refused, whatever its cell looks like, and an empty text at the edge of the data", () => {
+  const none = (f: string) => `${f}: there are formulas whose current values are not in the file: open it in a spreadsheet program and save it there.\n`;
+  const read = ["for x = {'b.xlsx', 'b.xls'}", fails("disp(xlsread(x{1}))"), fails("disp(readmatrix(x{1}))"), fails("disp(readcell(x{1}))"), "end"];
+  const got = steps([["m", ["writematrix(1, 'a.xlsx'), writematrix(1, 'a.xls')"]],
+    // (no value: an empty v, one of a text's cell that isn't there; in .xls a text whose record isn't there)
+    ["py", ["formula('xlsx', 2, '><f>A1*2</f><v></v>', None); formula('xls', 2, None, text(0))"]], ["m", read],
+    ["py", ["formula('xlsx', 2, ' t=\"str\"><f>A1*2</f>', None)"]], ["m", [read[0].replace(", 'b.xls'", ""), ...read.slice(1)]],
+    ["py", ["formula('xlsx', 2, ' t=\"str\"><f>A1*2</f><v></v>', None); formula('xls', 2, None, text(0), [(0x207, b'\\0\\0\\0')])"]],
+    ["m", [...read, "disp(readmatrix('b.xlsx', 'Range', 'A1:A2')'), disp(readmatrix('b.xls', 'Range', 'A1:A2')')", "disp(readcell('b.xlsx', 'Range', 'A1:A1'))",
+      fails("[n, t] = xlsread('b.xlsx')"), fails("[n, t, r] = xlsread('b.xls')")]],
+    // (out of date once a cell is changed, for readcell too)
+    ["py", ["formula('xlsx', 2, '><f>A1*2</f><v>2</v>', None); formula('xls', 2, None, struct.pack('<d', 2.0))"]],
+    ["m", ["disp(readcell('b.xlsx')'), disp(readcell('b.xls')')", "writematrix(5, 'b.xlsx'), writematrix(5, 'b.xls')",
+      fails("readcell('b.xlsx')"), fails("readcell('b.xls')"), "disp(readcell('b.xls', 'Range', 'A1:A1'))"]]]);
+  const cell = "readcell: a formula whose current value isn't in the file, at A2, is not supported in Sagebrush.\n";
+  const both = none("xlsread") + none("readmatrix") + cell;
+  assert.equal(got[2], both + both);
+  assert.equal(got[4], both);
+  const edge = (f: string, what: string) => `${f}: the cell A2, at the edge of the data, has an empty text as its formula's result, and the documentation doesn't say whether it is part of them: ${what}.\n`;
+  const blank = "     1\nno error\n" + edge("readmatrix", "give the data's range with its corners, as 'B2:D9'") +
+    "readcell: an empty text (whether it is read as missing isn't documented), at A2, is not supported in Sagebrush.\n";
+  assert.equal(got[6], blank + blank + "     1   NaN\n     1   NaN\n    {[1]}\n" + edge("xlsread", "give the texts' range, or ask for num only") +
+    "xlsread: what raw has for a cell with an empty text (A2) is not documented: ask for num and txt only.\n");
+  assert.equal(got[8], "    {[1]}    {[2]}\n    {[1]}    {[2]}\n" + cell + cell + "    {[5]}\n");
+});
+
+test("a finite number that a cell can't hold is refused, and the file stays as it was", () => {
+  assert.equal(run([
+    "for x = {'a.xlsx', 'a.xls'}, f = x{1}; writematrix(7, f)",
+    fails("writematrix(realmax, f)"), fails("writematrix(-realmax, f)"), fails("writematrix([1 5e-324], f)"), fails("xlswrite(f, -1e-310)"),
+    "disp(readmatrix(f)); writematrix([1.79769313486231e308 2.3e-308 -1e308], f); fprintf('%.15g ', readmatrix(f)); fprintf('\\n')",
+    "xlswrite(f, [realmax -realmax]); disp(isequal(xlsread(f, 1, 'A1:B1'), [realmax -realmax])), writematrix(Inf, f, 'WriteMode', 'replacefile'); disp(readmatrix(f)), end",
+    fails("writecell({1e-320}, 'c.xlsx')"), "disp(exist('c.xlsx', 'file'))",
+  ]), ("writematrix: 1.7976931348623157e+308 can't be written: with the 15 significant digits of a spreadsheet's numbers it is beyond the largest number a cell holds; xlswrite writes all digits.\n" +
+    "writematrix: -1.7976931348623157e+308 can't be written: with the 15 significant digits of a spreadsheet's numbers it is beyond the largest number a cell holds; xlswrite writes all digits.\n" +
+    "writematrix: 4.94066e-324 is closer to 0 than the numbers a spreadsheet's cell holds (at least 2.2251e-308): write 0 instead of it.\n" +
+    "xlswrite: -1e-310 is closer to 0 than the numbers a spreadsheet's cell holds (at least 2.2251e-308): write 0 instead of it.\n" +
+    "     7\n1.79769313486231e+308 2.3e-308 -1e+308 \n   1\n       65535\n").repeat(2) +
+    "writecell: a number closer to 0 than 2.2251e-308, the least a spreadsheet's cell holds, is not supported in Sagebrush.\n     0\n");
+});
+
+test("FileType: 'text' for a spreadsheet's name is refused, unknown types too; numbers as text above the first number", () => {
+  assert.equal(run([
+    fails("writematrix([1 2], 'a.xlsx', 'FileType', 'text')"), fails("writematrix(1, 'a.xls', FileType=\"txt\")"), "disp(exist('a.xlsx', 'file'))",
+    "writematrix([1 2], 'a.xlsx', 'FileType', 'spreadsheet'); disp(readmatrix('a.xlsx', 'FileType', 'spreadsheet'))",
+    fails("readmatrix('a.xlsx', 'FileType', 'text')"), fails("readmatrix('a.csv', 'FileType', 'sheet')"),
+    "writematrix([3 4], 'a.csv', 'FileType', 'text'); disp(readmatrix('a.csv', 'FileType', 'text'))",
+    "xlswrite('b.xlsx', {'12'; 34}), xlswrite('c.xls', {'a', 'NaN'; 1, 2}), xlswrite('d.xlsx', {'2024', 'v'; 1, 2})",
+    ...["b.xlsx", "c.xls", "d.xlsx"].map((f) => fails(`readmatrix('${f}')`)), fails("readmatrix('b.xlsx', 'Range', 'A:A')"),
+    "disp(readmatrix('d.xlsx', 'NumHeaderLines', 1)), disp(xlsread('b.xlsx'))",
+  ]), "writematrix: 'FileType', 'text' for a file named 'a.xlsx' is not supported in Sagebrush: a text file's name ends in .txt, .dat or .csv.\n" +
+    "writematrix: 'FileType' is 'spreadsheet' or 'text'.\n     0\n     1     2\n" +
+    "readmatrix: 'FileType', 'text' for a file named 'a.xlsx' is not supported in Sagebrush: a text file's name ends in .txt, .dat or .csv.\n" +
+    "readmatrix: 'FileType' is 'spreadsheet' or 'text'.\n     3     4\n" +
+    [["A1", "12"], ["B1", "NaN"], ["A1", "2024"], ["A1", "12"]].map(([c, v]) => `readmatrix: the cell ${c}, above the first number, has the number '${v}' stored as text: say with 'NumHeaderLines' or 'Range' where the data begin.\n`).join("") +
+    "     1     2\n    34\n");
+});

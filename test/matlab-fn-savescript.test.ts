@@ -110,6 +110,24 @@ test("saveVariablesToScript", together, async (t) => {
       assert.deepEqual(out.split("@@"), [...steps.map(([, want]) => want), ""]);
     })),
 
+    t.test("a variable moved to the MAT-file is loaded before what uses it", () => inDir(async (dir, run) => {
+      writeFileSync(join(dir, "s.m"), "v=1; w=v(1);\n");
+      writeFileSync(join(dir, "t.m"), "a = 1;\nb = a(1);\nc = 3;\nload('t.mat', 'z');\nd = c(1) + z;\n");
+      writeFileSync(join(dir, "u.m"), "load('u.mat', 'k');\nload('u.mat', 'm');\nn = m + 1;\n");
+      writeFileSync(join(dir, "x.m"), "a = 1;\nb = a;\na = 2;\n");
+      const out = await run([
+        `v = 1:20; ${SAVE}("s", SaveMode="update", MaximumArraySize=10); v = 99; s, disp([w v(1)]), clear v w, s, disp([w v(2)])`,
+        `z = 0; k = 1; m = 2; save('t.mat', 'z'); save('u.mat', 'k', 'm');`,
+        `a = 5:9; c = 6:9; ${SAVE}("t", {"a", "c"}, SaveMode="update", MaximumArraySize=2); clear a b c d z, t, disp([b d])`,
+        `m = 4; ${SAVE}("u", "m", SaveMode="update"); clear k m n, u, disp([k n])`,
+        `a = 7; try, ${SAVE}("x", "a", SaveMode="update"), catch e, disp(e.message), end`,
+      ].join("\n"));
+      assert.equal(out, "     1     1\n     1     2\n     5     6\n     1     5\n"
+        + `${SAVE}: the script changes 'a' after it has used it for 'b', so with one new value it would work differently: this is not supported in Sagebrush. Nothing was written.\n`);
+      assert.deepEqual(["s", "t", "u", "x"].map((f) => readFileSync(join(dir, f + ".m"), "utf8")), ["load('s.mat', 'v'); w=v(1);\n",
+        "load('t.mat', 'a');\nb = a(1);\nload('t.mat', 'z', 'c');\nd = c(1) + z;\n", "load('u.mat', 'k');\nm = 4;\nn = m + 1;\n", "a = 1;\nb = a;\na = 2;\n"]);
+    })),
+
     t.test("what it refuses, leaving the files as they were", () => inDir(async (dir, run) => {
       writeFileSync(join(dir, "loops.m"), "a = 1;\nif a, b = 2; end\n");
       const bad = [

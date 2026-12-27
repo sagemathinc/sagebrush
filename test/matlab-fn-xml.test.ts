@@ -97,6 +97,90 @@ test("matlab.io.xml.dom: namespaces (DOM Level 3 Core, appendix B)", () => {
   ]).out, "   1   0   1   1\n   0\n   0\nurn:a\nTwo namespaces have the prefix 'p' in <p:z>.\n");
 });
 
+test("matlab.io.xml.dom: entities in attributes are refused, none is replaced without a word", () => {
+  const no = (s: string) => each(`parseString(q, '${s.replaceAll("'", "''")}')`);
+  const out = run([
+    DOM, "q = Parser;",
+    no(`<!DOCTYPE r [<!ENTITY color 'blue'>]><r shade='&color;'/>`), no(`<!DOCTYPE r [<!ENTITY c "b">]><r><s a=">" b='1&c;'/></r>`), no(`<!DOCTYPE r [<!ENTITY c "b"><!ATTLIST r s CDATA "&c;">]><r/>`),
+    each("parseFile(q, 'ent.xml')"), "q.Configuration.LoadExternalDTD = false;", no(`<!DOCTYPE r SYSTEM "x.dtd"><r a="&c;"/>`),
+    // (what looks like one, and XML's own five)
+    `d = parseString(q, '<!DOCTYPE r [<!ENTITY c "b"><!-- "&c;" -->]><r a="&amp;&#65;&lt;"><!-- <s a="&c;"> --><?p <s a="&c;"?><![CDATA[<s a="&c;">]]></r>'); r = getDocumentElement(d); disp(getAttribute(r, 'a')); disp(getTextContent(r))`,
+  ], { "ent.xml": `<!DOCTYPE r [<!ENTITY c "b">]><r a="&c;"/>` }).out.split("\n");
+  assert.equal(out.length, 8, out.join("\n"));
+  for (const [i, name] of ["color", "c", "c", "c", "c"].entries()) assert.match(out[i]!, new RegExp(`'?&?${name};?'?.*not supported in Sagebrush`));
+  assert.deepEqual(out.slice(5), ["&A<", `<s a="&c;">`, ""]);
+});
+
+test("matlab.io.xml.dom: reserved prefixes and names (Namespaces in XML 1.0, sections 3, 5 and 7), read and written", () => {
+  const X = "http://www.w3.org/XML/1998/namespace";
+  assert.equal(run([
+    DOM, "q = Parser; w = DOMWriter; w.Configuration.XMLDeclaration = false;",
+    ...['<r xmlns:xml="urn:other"/>', `<r xmlns:p="${X}"/>`, `<r xmlns="${X}"/>`, '<r xmlns="http://www.w3.org/2000/xmlns/"/>', '<r xmlns:xmlns="u"/>', "<xmlns:r/>", '<r xmlns:p=""/>', "<r><?a:b c?></r>"]
+      .map((s) => `try, parseString(q, '${s}'); disp('no error'), catch, disp('refused'), end`),
+    `disp(writeToString(w, parseString(q, '<r xmlns:xml="${X}" xmlns=""/>')))`,
+    // (two names that are one: no reader takes such an element)
+    "d = Document('r'); r = getDocumentElement(d); setAttributeNS(r, 'urn:x', 'p:a', '1'); setAttributeNS(r, 'urn:x', 'q:b', '2'); n = getAttributeNode(r, 'q:b');",
+    each("renameNode(d, n, 'urn:x', 'q:a')"), "disp(getName(n)); renameNode(d, n, 'urn:y', 'q:a'); renameNode(d, n, 'urn:y', 'z:a'); disp(getName(n)); disp(getAttributeNS(r, 'urn:x', 'a'))",
+    "d = Document('r'); r = getDocumentElement(d); setAttribute(r, 'xmlns:xml', 'u');", "try, writeToString(w, d); disp('no error'), catch, disp('refused'), end",
+    "d = Document('r'); r = getDocumentElement(d); appendChild(r, createProcessingInstruction(d, 'XML', 'v'));", "try, writeToString(w, d); disp('no error'), catch, disp('refused'), end",
+  ]).out, "refused\n".repeat(8) + `<r xmlns:xml="${X}" xmlns=""/>\n` + "The element has an attribute with the local name 'a' in the namespace 'urn:x' already.\nq:b\nz:a\n1\nrefused\nrefused\n");
+});
+
+test("matlab.io.xml.dom: processing instructions' values, and base URIs (XML Base, RFC 3986)", () => {
+  const { out, dir } = run([
+    DOM, "d = Document('r'); p = createProcessingInstruction(d, 'go', 'old'); setNodeValue(p, 'new'); disp(getData(p)); setTextContent(p, 'next'); disp([getData(p) getNodeValue(p) getTextContent(p)])",
+    "q = Parser; b = @(n) disp(['<' getBaseURI(n) '>']); b(getDocumentElement(parseString(q, '<r xml:base=\"urn:data\"/>')))",
+    `d = parseString(q, '<r xml:base="http://h/a/b?q#f"><s xml:base="../c/"><t xml:base="x y.xml"/>u<?p i?></s><v xml:base="//k/m"/><w xml:base="?z"/></r>'); r = getDocumentElement(d); s = getFirstElementChild(r);`,
+    "b(d), b(r), b(s), b(getFirstElementChild(s)), b(getLastChild(s)), b(getNextElementSibling(s)), b(getLastElementChild(r))",
+    // (RFC 3986, section 5.4: its base and some of its references)
+    `for f = ["g" "./g/" "/g" "?y" "" ".." "../../../g" "g;x=1/../y" "http:g"], d = Document('r'); r = getDocumentElement(d); setAttribute(r, 'xml:base', 'http://a/b/c/d;p?q'); s = createElement(d, 's'); setAttribute(s, 'xml:base', f); appendChild(r, s); b(s), end`,
+    each("getBaseURI(getNextSibling(getFirstElementChild(getFirstElementChild(getDocumentElement(parseString(q, '<r xml:base=\"http://h/\"><s><t/>u</s></r>'))))))"),
+    "b(getFirstElementChild(getDocumentElement(parseString(q, '<r><s xml:base=\"sub/\"/></r>'))))",
+    "d = parseFile(q, 'b.xml'); r = getDocumentElement(d); b(r), b(getFirstElementChild(r)), b(getLastChild(r))",
+    "x = parseString(q, '<r><s xml:base=\"http://h/\"><t/></s><t/></r>'); l = getElementsByTagName(x, 't'); disp([isEqualNode(item(l, 0), item(l, 1)) isEqualNode(item(l, 0), cloneNode(item(l, 1), true))])",
+  ], { "b.xml": '<r><s xml:base="sub/"/>t</r>' });
+  const l = out.split("\n");
+  assert.deepEqual(l.slice(0, 10), ["new", "nextnextnext", "<urn:data>", "<>", "<http://h/a/b?q>", "<http://h/c/>", "<http://h/c/x y.xml>", "<http://h/c/>", "<http://k/m>", "<http://h/a/b?z>"]);
+  assert.deepEqual(l.slice(10, 19), ["http://a/b/c/g", "http://a/b/c/g/", "http://a/g", "http://a/b/c/d;p?y", "http://a/b/c/d;p?q", "http://a/b/", "http://a/g", "http://a/b/c/y", "http:g"].map((u) => `<${u}>`));
+  assert.match(l[19]!, /getBaseURI of a Text node inside an element with an xml:base .*not supported in Sagebrush/);
+  assert.equal(l[20], "<>");
+  const at = l[21]!.slice(1, -6);
+  assert.ok(at.startsWith("file:///") && at.endsWith(dir.split("/").pop() + "/"), at);
+  assert.deepEqual(l.slice(21), [`<${at}b.xml>`, `<${at}sub/>`, `<${at}b.xml>`, "   0   0", ""]);
+});
+
+test("matlab.io.xml.dom: UTF-16 begins with the byte order mark; a file open in a FileWriter is not emptied by another", () => {
+  const { out, dir } = run([
+    DOM, "h = DOMWriter; h.Configuration.XMLDeclaration = false; d = Document('r'); writeToFile(h, d, 'a.xml', 'UTF-16'); writeToFile(h, d, 'b.xml', 'UTF-16LE'); writeToFile(h, d, 'c.xml', 'utf-16BE');",
+    "w = FileWriter('d.xml', 'UTF-16'); write(h, d, w); write(w, 'x'); close(w); w = FileWriter('e.xml', 'UTF-16LE'); write(w, 'x'); close(w);",
+    "a = FileWriter('f.txt'); close(a); b = FileWriter('f.txt'); write(b, 'keep'); close(a);", each("FileWriter('f.txt')"), each("FileWriter('./f.txt')"), each("writeToFile(h, d, 'f.txt')"),
+    "write(b, '!'); close(b); close(b); disp(fileread('f.txt')); c = FileWriter('f.txt'); close(c); disp(numel(fileread('f.txt')))",
+  ]);
+  const open = (f: string) => `The file '${f}' is open in another FileWriter: close that one first.\n`;
+  assert.equal(out, open("f.txt") + open("./f.txt") + open("f.txt") + "keep!\n     0\n");
+  const bytes = (f: string) => readFileSync(join(dir, f)), le = (s: string) => Buffer.from(s, "utf16le"), wide = bytes("a.xml");
+  assert.deepEqual(wide.subarray(0, 2), wide[0] === 0xff ? Buffer.from([0xff, 0xfe]) : Buffer.from([0xfe, 0xff]));
+  assert.equal(new TextDecoder(wide[0] === 0xff ? "utf-16le" : "utf-16be").decode(wide), "<r/>");
+  assert.deepEqual([bytes("b.xml"), bytes("c.xml"), bytes("e.xml")], [le("<r/>"), le("<r/>").swap16(), le("x")]);
+  assert.deepEqual(bytes("d.xml"), Buffer.concat([wide, wide[0] === 0xff ? le("x") : le("x").swap16()]));
+});
+
+test("matlab.io.xml.xpath: attributes in a step of //, and neighbouring Text and CDATASection nodes as one text node", () => {
+  assert.equal(run([
+    DOM, XPATH, `q = Parser; ev = Evaluator; d = parseString(q, '<r a="1" b="2"><s c="3">x<![CDATA[y]]>z<t/>w</s></r>'); s = getFirstElementChild(getDocumentElement(d)); c = item(getChildNodes(s), 1);`,
+    "f = @(e, n) fprintf('%s ', evaluate(ev, e, n));",
+    // (descendant-or-self of an attribute is the attribute; /r and what is below it are 5 nodes, with 3 attributes)
+    "f('count((/r | /r/@a)/descendant-or-self::node())', d), f('count((/r | /r/@* | //s/@c)//.)', d), f('count((/r | /r/@a)//self::node())', d), f('count(//@*)', d), fprintf('\\n')",
+    // (section 5.7: from the CDATA section, the text node it is part of)
+    "f('string(.)', c), f('count(. | ../text())', c), f('string-length()', c), f('string(following-sibling::text())', c), f('count(preceding-sibling::node())', c), f('name(..)', c), f('count(self::text())', c), fprintf('\\n')",
+    "n = getLastChild(getDocumentElement(parseString(q, '<r>foo<![CDATA[bar]]></r>'))); f('string(.)', n), f('. = \"foobar\"', n), fprintf('\\n')",
+    // (an empty Text before the others: the first that isn't empty stands for the text; alone it is no node of XPath's)
+    "t = createTextNode(d, ''); insertBefore(s, t, getFirstChild(s)); f('string(.)', t), f('count(text())', s), fprintf('%s\\n', getData(evaluate(ev, 'text()', s, EvalResultType.Node)))",
+    "e = createElement(d, 'e'); t = createTextNode(d, ''); appendChild(e, t); f('count(text())', e), fprintf('\\n')", each("f('.', t)"),
+  ]).out, "6 8 6 3 \nxyz 2 3 w 0 s 1 \nfoobar true \nxyz 2 x\n0 \n"
+    + "XPath expression '.': an empty Text or CDATASection node can't be the context: XPath has no empty text nodes.\n");
+});
+
 test("matlab.io.xml.dom: writing", () => {
   const { out, dir } = run([
     DOM, "d = Document('m'); r = getDocumentElement(d); setAttribute(r, 'k', 'a<b & \"c\"');",
@@ -154,4 +238,9 @@ test("matlab.io.xml.xpath: result types, contexts and errors", () => {
     "XPath expression 'key('a', 1)': the function key, which XSLT adds to XPath, is not supported in Sagebrush yet.", "XPath expression '1 1': unexpected '1'.",
     "XPath expression '1 + 1' gives no nodes: its value is a string, number or boolean.", "evaluate: the result type must be a matlab.io.xml.xpath.EvalResultType member.",
     "matlab.io.xml.transform.Transformer (XSLT) is not supported in Sagebrush yet.", ""].join("\n"));
+});
+
+test("matlab.io.xml.dom after sparse matrices were used in the session: the methods are there", () => {
+  assert.equal(run(["s = sparse([2 0; 0 4]) \\ [2; 4]; disp(s')", DOM, "d = Document('ship'); setAttribute(getDocumentElement(d), 'mast', '12');",
+    "disp(d.getDocumentElement.getAttribute('mast')); disp(getLength(getChildNodes(d)))"]).out, "     1     1\n12\n     1\n");
 });

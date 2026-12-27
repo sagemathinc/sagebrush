@@ -4,7 +4,7 @@
     "kind": "function",
     "signature": "surface(X, Y, Z)\nsurface(X, Y, Z, C)\nsurface(Z)\nsurface(Z, C)\nsurface(ax, ___)\nsurface(___, Name=Value)\ns = surface(___)",
     "summary": "A surface added to the axes as they are.",
-    "doc": "The heights Z over the grid that X and Y give (matrices of Z's size, or vectors for its columns and rows; 1, 2, 3, ... when left out), colored by C, or by Z. Where surf replaces what the axes hold and turns them to a 3-D view, surface only adds to them: use view(3) to see it in 3-D.",
+    "doc": "The heights Z over the grid that X and Y give (matrices of Z's size, or vectors for its columns and rows; 1, 2, 3, ... when left out), colored by C, or by Z. C has a value for the colormap at each point (with CDataMapping 'direct', the number of its color), or is an m-by-n-by-3 array of RGB triplets; without C the colors follow ZData when it changes. Where surf replaces what the axes hold and turns them to a 3-D view, surface only adds to them: use view(3) to see it in 3-D.",
     "examples": [
       {
         "code": "s = surface([1 4 2; 0 3 5], FaceAlpha=0.5);\ns.Type, s.CData\nclose",
@@ -12,7 +12,7 @@
       }
     ],
     "differs": [
-      "RGB colors (an m-by-n-by-3 C) and an image on the surface (FaceColor 'texturemap' with a C of another size than Z) are refused.",
+      "An image on the surface (FaceColor 'texturemap' with a C of another size than Z) is refused.",
       "datetime, duration and categorical coordinates are refused."
     ],
     "status": "partial",

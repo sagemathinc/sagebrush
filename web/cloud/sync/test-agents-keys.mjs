@@ -69,10 +69,11 @@ try {
     return P;
   };
   // (the window itself, not its title alone: that is there first, what it says up to 2 s later)
-  const title = (P, t, ms = 30000) => P.until(`${DLG}?.querySelector("h3")?.textContent === ${J(t)} && !!${DLG}.querySelector("h3 + div")?.childElementCount`, ms).catch(async (e) => { throw new Error(`no dialog ${J(t)}: ${J([await line(P), await text(P), await P.ev(NOTE), await P.ev("location.href"), P.errors.slice(-3)])}: ${e.message}`); });
+  const title = (P, t, ms = 30000) => P.until(`${DLG}?.querySelector("h3")?.textContent === ${J(t)} && !!${DLG}.querySelector("h3 + div")?.innerText.trim()`, ms).catch(async (e) => { throw new Error(`no dialog ${J(t)}: ${J([await line(P), await text(P), await P.ev(NOTE), await P.ev("location.href"), P.errors.slice(-3)])}: ${e.message}`); });
   const text = (P) => P.ev(`${DLG}?.innerText ?? null`);
   const has = (P, t, ms = 30000) => P.until(`(${DLG}?.innerText ?? "").includes(${J(t)})`, ms).catch(async (e) => { throw new Error(`the dialog doesn't say ${J(t)}: ${J([await line(P), await text(P), await P.ev(NOTE), P.errors.slice(-3)])}: ${e.message}`); });
-  const press = (P, label) => P.ev(`(() => { const b = [...${DLG}.querySelectorAll("button")].find((b) => b.textContent === ${J(label)}); if (!b) throw new Error("no button ${label} in " + ${DLG}.innerText); b.click(); return true; })()`);
+  // (once it's there: a window may show its title and first words before its buttons)
+  const press = (P, label) => P.until(`(() => { const b = [...(${DLG}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${J(label)}); b?.click(); return !!b; })()`, 30000).catch(async (e) => { throw new Error(`no button ${label} in ${J(await text(P))}: ${e.message}`); });
   const type = async (P, value) => { await P.until(`!!${DLG}?.querySelector("input:not([type=checkbox])")`, 30000); return P.ev(`(() => { const i = ${DLG}.querySelector("input:not([type=checkbox])"); i.value = ${J(value)}; return true; })()`); };
   /** The code on the sheet saved, and its last characters typed back. */
   const savedIt = async (P) => {
@@ -82,6 +83,11 @@ try {
     await type(P, end);
     await press(P, "Go on");
   };
+  /** P's localStorage filled (whether anything still fits), and emptied of that again */
+  const fill = (P) => P.ev(`(() => { let n = 0; for (let k = 1 << 22; k >= 1; k >>= 1) for (;;) { try { localStorage.setItem("full-" + n, "x".repeat(k)); n++; } catch { break; } } try { localStorage.setItem("sagebrush-more", "1"); return true; } catch { return false; } })()`);
+  const empty = (P) => P.ev(`(Object.keys(localStorage).filter((k) => k.startsWith("full-")).forEach((k) => localStorage.removeItem(k)), true)`);
+  /** the sessions that wait to be answered */
+  const sessionsOf = (P) => P.ev(`fetch("/api/sync/v1/e2e/enroll").then((r) => r.json()).then((x) => x.waiting.map((w) => w.session))`);
   const line = (P) => P.ev(`(${PLACE})?.text ?? null`);
   const saved = (P, ms = 40000) => P.until(`/saved/.test((${PLACE})?.text ?? "") && (${PLACE}).label === "My files"`, ms).catch(async (e) => { throw new Error(`not saved: ${J([await line(P), await text(P), await P.ev(NOTE)])}: ${e.message}`); });
   const note = (P, r, ms = 30000) => P.until(`${r}.test(${NOTE})`, ms);
@@ -350,10 +356,14 @@ try {
 
   // ---- b removed from a; its last step fails at first
   // (what b sent is read back a few seconds after: only those copies are deleted)
-  await b.until(`(() => {
-    const at = (p) => { for (const [k, v] of Object.entries(localStorage)) if (k.startsWith(p) && !/:(pull|copies)$/.test(k)) try { return JSON.parse(v); } catch {} return null; };
-    const base = at("sagebrush-cloud-folder:"), read = at("sagebrush-myfiles-read:");
-    return !!base?.files?.["second.txt"] && !!base.files["typing.txt"] && read?.generation === base.generation && read.not.length === 0;
+  await b.until(`(async () => {
+    const read = Object.entries(localStorage).filter(([k]) => k.startsWith("sagebrush-myfiles-read:")).map(([, v]) => JSON.parse(v || "null"))[0];
+    const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-my-files-record"); r.onsuccess = () => ok(r.result); r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => ok(null); });
+    if (!db) return false;
+    const all = (s, f) => new Promise((ok) => { const r = db.transaction(s).objectStore(s)[f](); r.onsuccess = () => ok(r.result); });
+    const names = (await all("files", "getAllKeys")).map((k) => k[1]), base = (await all("meta", "getAll"))[0]?.base;
+    db.close();
+    return names.includes("second.txt") && names.includes("typing.txt") && read?.generation === base?.generation && read.not.length === 0;
   })()`, 60000);
   ok((await get(b, "/open.txt")) === "changed elsewhere", "(b: a file open with an edit that isn't saved, its file in Cloud)");
   await offline(b, true);
@@ -510,7 +520,7 @@ try {
   await gone(a);
   ok(true, "a: it asks about c no longer, by itself, once c goes on with the recovery code");
   // (a browser whose localStorage is full, until it is said)
-  const room = await c.ev(`(() => { let n = 0; for (let k = 1 << 22; k >= 1; k >>= 1) for (;;) { try { localStorage.setItem("full-" + n, "x".repeat(k)); n++; } catch { break; } } try { localStorage.setItem("sagebrush-more", "1"); return true; } catch { return false; } })()`);
+  const room = await fill(c);
   ok(!room, "(c's localStorage is full)");
   await type(c, "not a code");
   await press(c, "Go on");
@@ -596,7 +606,7 @@ try {
   await has(c, "Remove the ones you lost", 40000);
   const back = [await waits(c), await unsaid(c)];
   ok(back[0].cloud && back[0].first === null && /not syncing yet/.test(back[0].place?.text) && back[1] === 1, "c: the page reloaded before it was said, its localStorage full: asked again, nothing opened or sent", back);
-  await c.ev(`(Object.keys(localStorage).filter((k) => k.startsWith("full-")).forEach((k) => localStorage.removeItem(k)), true)`);
+  await empty(c);
   const dated = await c.ev(`[...${DLG}.querySelectorAll(".mfk-tick")].map((x) => x.innerText.replace(/\\s+/g, " "))`);
   ok(dated.length > 0 && dated.every((x) => /added .*20\d\d.*\d:\d\d/.test(x)) && /This browser stays/.test(await text(c)), "c: each of the others with when it was added, to the minute; and that this browser isn't one of them", dated);
   await c.ev(`(${DLG}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`);
@@ -947,8 +957,11 @@ try {
       await press(n, "Remove");
     };
     await title(g, "This browser was removed", 60000);
+    // (its localStorage is full as it begins)
+    ok(!(await fill(g)), "(g's localStorage is full)");
     await press(g, "Approve it again");
     await has(g, "It asks there about this one");
+    await empty(g);
     await title(n, "Is this you?", 40000);
     // (what it says as it gives up is lost: its first try still waits)
     origins[5].refuse((method, url) => method === "POST" && /\/enroll\/\w+\/2$/.test(url));
@@ -961,8 +974,22 @@ try {
     const anew = await text(g);
     ok(/It asks there about this one/.test(anew ?? ""), "g: a button pressed just as a dialog is closed: done once that is over, not lost", anew);
     if (!anew) { await act(g, "Approve this browser"); await has(g, "It asks there about this one"); }
+    const firstTry = (await sessionsOf(g)).at(0);
     await approveFrom(n, g);
     origins[5].refuse(null);
+    // (it looks at once when the page is seen again, and else every 10 s)
+    const still = await sessionsOf(g);
+    const looked = async () => {
+      await g.until(`performance.getEntriesByType("resource").some((x) => new URL(x.name).pathname === "/api/sync/v1/e2e/enroll")`, 30000);
+      await sleep(1000);
+      return text(g);
+    };
+    await g.ev(`(performance.clearResourceTimings(), document.dispatchEvent(new Event("visibilitychange")), true)`);
+    const says = await looked();
+    ok(!!firstTry && still.includes(firstTry) && says === null, "g: its own first try, which still waits, isn't asked about there once it's approved", { firstTry, still, says });
+    await load(g, 5);
+    const says2 = await looked();
+    ok((await sessionsOf(g)).includes(firstTry) && says2 === null, "g: nor by a page loaded anew", says2);
     ok(true, "g: given up and begun again while n asks about it: Show code there shows the digits of the last try");
     await removeFirst(2);
     await has(n, "Removed “", 60000);
@@ -1003,6 +1030,7 @@ try {
     await has(n, "They match");
     await press(q, "They match");
     await has(q, "is adding this one", 30000);
+    await q.until(`window.__sbAccountHooks.begun()`, 30000); // (written down a moment after it is said)
     await load(q, 9);
     await note(q, /is adding this one/);
     const at = q.loads;
@@ -1040,11 +1068,12 @@ try {
         await load(x, 7);
       }
       await x.until(`asked.length > 0`, 40000).catch(async (e) => { throw new Error(`${lie}: ${J(await state())}: ${e.message}`); });
-      await new Promise((r) => setTimeout(r, 4000));
+      await new Promise((r) => setTimeout(r, 4000)); // (what it might still ask for)
+      await x.until(`(${PLACE})?.text && !(${PLACE}).text.includes("opening…")`, 40000).catch(async (e) => { throw new Error(`${lie}, still opening: ${J(await state())}: ${e.message}`); }); // (a busy machine takes longer to say it)
       seen[lie] = await state();
     }
     ok(theirs.keys.keys?.length > 0 && Object.values(seen).every((s) => s.bound === null && s.binding === null && s.file === "made here" && s.asked.join() === "GET /api/sync/v1/e2e/volume-key/V"), "x: named another account's volume, at once, for the one made here, or without a key: it asks for that one's key only, and this browser is made no copy of it", seen);
-    ok(/isn't sealed with your account's keys/.test(seen.here.line) && ["claim", "own"].every((l) => /couldn't sync/.test(seen[l].line)), "x: and it says so", seen);
+    ok(/isn't sealed with your account's keys/.test(seen.here.line) && ["claim", "own"].every((l) => /couldn't sync/.test(seen[l].line)) && /not syncing yet: open Sagebrush in a browser that has these files/.test(seen.bare.line), "x: and it says so", seen);
     await x.ev(`(localStorage.setItem("test-lie", "none"), true)`);
     await load(x, 7);
     await x.until(`!!localStorage.getItem("sagebrush-myfiles-bound")`, 60000).catch(() => {});

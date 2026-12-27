@@ -265,6 +265,9 @@ def save_xml(t, path, side, opts):
     for s in [root, row] + [k for k, _ in attrs + nodes]:
         if not _XML_NAME.fullmatch(s) or s.lower().startswith("xml"):
             raise _err("writetable: '%s' can't be the name of an XML node: that is not supported in Sagebrush." % s)
+    if len({k for k, _ in attrs}) < len(attrs):
+        raise _err("writetable: the names of the rows and a variable would both be the attribute '%s': choose another AttributeSuffix, or "
+                   "rename the variable." % t.dims[0])
     if not t.n or not nodes:
         raise _err("writetable: a table without rows or without variables that are nodes, in an XML file, is not supported in Sagebrush yet.")
     out = ['<?xml version="1.0" encoding="UTF-8"?>', "<%s>" % root]

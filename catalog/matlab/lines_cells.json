@@ -68,7 +68,7 @@
     "differs": [
       "writecell(C), which names the file after the variable, is refused.",
       "NaN in a text file is refused (MATLAB's page has an empty field, and writematrix writes NaN), as are a cell with an array, a complex number or a missing value that isn't a string.",
-      "A spreadsheet with formats, formulas or charts from another program can only be replaced ('WriteMode', 'replacefile'), not changed.",
+      "A spreadsheet with formats, formulas or charts from another program can only be replaced ('WriteMode', 'replacefile'), not changed; -Inf and numbers closer to 0 than 2.2251e-308 are refused.",
       "A logical value in a text file is 1 or 0, in a spreadsheet TRUE or FALSE; a double quote in quoted text is doubled (not confirmed)."
     ],
     "status": "partial",
@@ -94,6 +94,7 @@
     ],
     "differs": [
       "Lines with different numbers of fields, a file whose delimiter isn't clear, and dates and durations in other forms (2021-03-04, 01:30:00) are refused; 'NumHeaderLines', 'Delimiter', and 'DatetimeType' and 'DurationType' with 'text' settle them.",
+      "In a spreadsheet, a formula without a current value in the file and a cell with an empty text are refused.",
       ".xlsb and .ods files, and the other options are refused. With import options opts, as detectImportOptions gives them, the file is text."
     ],
     "status": "partial",

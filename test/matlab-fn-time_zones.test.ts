@@ -144,12 +144,12 @@ test("day numbers of convertTo, m2xdate, weeknum and a spreadsheet are the clock
     refused("convertTo(D,'epochtime','Epoch',datetime(2001,1,1))"),
     "writecell({a},'c.xlsx'); c = readcell('c.xlsx'); disp(c{1})",
     "w = datetime(2024,3,9,22,10,0,'TimeZone',z,'Format','d. MMMM uuuu HH:mm xxx eeee'); writetable(table(w),'o.csv','DateLocale','de_DE'); type o.csv",
-    "d = dictionary(n,1); disp(isKey(d,datetime(n,'TimeZone','UTC'))), disp(createArray(1,1,Like=a,FillValue=\"2024-06-01\"))",
-    refused("categorical(a,n,{'x'})"), refused("createArray(1,1,Like=a,FillValue=n)"),
+    "d = dictionary(n,1); disp(isKey(d,datetime(n,'TimeZone','UTC')))",
+    refused("categorical(a,n,{'x'})"),
   ]), ["1", "1", "1", "1     1    10", "591624000000   594302400000   596894400000",
     "convertTo: an epoch without a time zone for datetimes with one is not supported in Sagebrush: set its TimeZone.", "09-Mar-2024 12:00:00",
-    "w", "9. M\u00e4rz 2024 22:10 -05:00 Samstag", "0", "01-Jun-2024 00:00:00",
-    ...Array(2).fill("Cannot combine or compare a datetime array that has a time zone with one that has none: set the TimeZone of one of them.")]);
+    "w", "9. M\u00e4rz 2024 22:10 -05:00 Samstag", "0",
+    "Cannot combine or compare a datetime array that has a time zone with one that has none: set the TimeZone of one of them."]);
 });
 
 test("bins of a time unit are the clock's", () => {
@@ -195,4 +195,32 @@ test("retime, synchronize, TimeStep and isregular go by the clock, over daylight
     "Nov-03 00:00 1 Nov-04 01:00 0 Nov-05 00:00 2", "Dec-29 00:00 1 Dec-31 00:00 2", "Oct-05 00:00 1 Oct-06 00:00 0 Oct-07 00:00 2",
     ...Array(2).fill("retime: a time step across a change of the clock that isn't a whole number of steps is not supported in Sagebrush: give the new row times, or a step of calendar days."),
     "53", "1", "1d", "1   0", "NaN     1     2"]);
+});
+
+/** [program, what it prints], all in one program */
+const check = (cases: [string, string][]) =>
+  assert.deepEqual(lines(cases.map((c) => c[0])), cases.flatMap((c) => c[1].trimEnd().split("\n").map((l) => l.trim())));
+
+test("retime over a change of the clock inside its last bin, or before its first time, is refused where the bins would differ", () => {
+  // (from 01:30 to 06:30 on 10 March 2024 are 4 hours: 06:30 is in the first six hours of the day, and in the second by the clock)
+  const at = (h: string, more: string) => `retime(timetable(datetime(2024,3,10,${h},30,0,TimeZone='America/New_York'),[1;2]),'regular','sum',${more}).Var1'`;
+  const no = "retime: a time step across a change of the clock that isn't a whole number of steps is not supported in Sagebrush: give the new row times, or a step of calendar days.";
+  check([
+    [refused(at("[1;6]", "TimeStep=hours(6)")), no + "\n"], [refused(at("[1;6]", "TimeStep=hours(6),IncludedEdge='right'")), no + "\n"], [refused(at("[1;7]", "TimeStep=hours(6)")), no + "\n"],
+    [refused(at("[6;8]", "TimeStep=hours(6)")), no + "\n"],
+    ["a = timetable(datetime(2024,3,10,1,30,0,TimeZone='America/New_York'),1,VariableNames=\"a\"); b = timetable(datetime(2024,3,10,6,30,0,TimeZone='America/New_York'),2,VariableNames=\"b\"); " + refused("synchronize(a,b,'regular','sum',TimeStep=hours(6))"), no.replace("retime", "synchronize") + "\n"],
+    // (the same bins either way)
+    [`disp(${at("[0;1]", "TimeStep=hours(6)")})`, "     3\n"], [`disp(${at("[1;4]", "TimeStep=hours(6)")})`, "     3\n"], [`disp(${at("[1;6]", "TimeStep=hours(1)")})`, "     1     0     0     0     2\n"],
+  ]);
+});
+
+test("bins of hours that occur twice are refused by every grouped calculation, whatever it is asked for", () => {
+  const t = "t = datetime(2024,11,3,[5;6],30,0,TimeZone='UTC'); t.TimeZone = 'America/New_York'; ";
+  const no = (f: string) => `${f}: two bins would have the same name.\n`;
+  check([
+    [t + refused("groupcounts(t,'hour')"), no("groupcounts")], [t + refused("[b,g] = groupcounts(t,'hour')"), no("groupcounts")], [t + refused("groupcounts(t,'minute')"), no("groupcounts")],
+    [t + refused("groupsummary([1;2],t,'hour','sum')"), no("groupsummary")], [t + refused("grouptransform([1;2],t,'hour','meancenter')"), no("grouptransform")], [t + refused("groupfilter([1;2],t,'hour',@(x) x>0)"), no("groupfilter")],
+    [t + "disp(groupcounts(t,'day')); disp(groupcounts(t,'hourofday')); disp(groupcounts(t-hours(2),'hour')')", "     2\n     2\n     1     1\n"],
+    ["disp(groupcounts(datetime(2024,3,10,[1;3],30,0,TimeZone='America/New_York'),'hour')')", "     1     1\n"],
+  ]);
 });

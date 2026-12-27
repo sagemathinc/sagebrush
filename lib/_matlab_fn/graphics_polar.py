@@ -184,6 +184,14 @@ class PolarAxes(_p.Axes):
     def start(self):
         _p.Axes.newplot(self)
 
+    def plain(self):
+        # (with hold on they stay, and newplot refuses)
+        return self if self.holding() else _swap(self, _p.Axes)
+
+    def adopting(self, o):
+        for c in [c for c in _p._members([o]) if not (isinstance(c, _p.Text) or hasattr(c, "draw_in"))] or [o] * isinstance(o, _p.Group):
+            raise _err("A %s object can't be put in polar axes." % c.TYPE)
+
     # ---- its properties
 
     def auto(self, k):
@@ -249,7 +257,7 @@ class PolarAxes(_p.Axes):
             t = self.labels(k[:-9])
             return _m.Cell([_C(s) for s in t], (len(t), 1))
         if k in ("RAxis", "ThetaAxis"):
-            if self.__dict__.get(k) is None:
+            if self.__dict__.get(k) is None or not self.__dict__[k].valid:
                 self.__dict__[k] = PolarRuler(self, k[:-4])
             return self.__dict__[k]
         if k == "Layout":
@@ -565,11 +573,22 @@ class PolarAxes(_p.Axes):
 
 
 class _Part(_p.GObj):
-    """what belongs to polar axes without being among their children"""
+    """what belongs to polar axes without being among their children, and is gone with them"""
+
+    @property
+    def valid(self):
+        return self.alive and (self.parent is None or self.parent.valid)
+
+    @valid.setter
+    def valid(self, v):
+        self.alive = v
 
     def __init__(self, ax):
         _p.GObj.__init__(self, None)
         self.parent = ax
+
+    def PARENTS(self):
+        return ()
 
     def set_parent(self, new):
         raise _err("Parent: the %s stays with its axes." % self.TYPE)
@@ -742,6 +761,7 @@ class PolarLine(_Polar, _p.Line):
 
 
 class FunctionLine(PolarLine):
+    """fpolarplot's curve: its data are Function's over the interval (over) it was plotted for"""
     _mclass = "matlab.graphics.function.FunctionLine"
     TYPE = "functionline"
 
@@ -749,6 +769,20 @@ class FunctionLine(PolarLine):
         d = {"Function": None}
         d.update(PolarLine.defaults(self))
         return d
+    over = (0.0, _TAU)
+
+    def set_prop(self, k, value):
+        if k in ("ThetaData", "RData"):
+            raise _err("%s of a function's curve is read-only: set Function." % k, "MATLAB:class:SetProhibited")
+        if k == "Function":
+            if not _m._iscallable(value):
+                raise _err("Function must be a function handle.")
+            t, r = _curve(value, *self.over, "Function")
+            if _text(self.props["DisplayName"]) == _function_label(self.props[k]):
+                self.props["DisplayName"] = _C(_function_label(value))
+            self.props.update({k: value, "ThetaData": _p._colvec(t), "RData": _p._colvec(r)})
+            return
+        super().set_prop(k, value)
 
 
 class CompassPlot(PolarLine):
@@ -898,12 +932,12 @@ class PolarHistogram(_p.Histogram):
             return
         self.props[k] = value
 
-    def bins(self, edges, counts):
+    def bins(self, edges, counts, limits=None):
         self.props["BinEdges"], self.props["NumBins"] = _p._colvec(edges), float(len(edges) - 1)
         w = [b - a for a, b in zip(edges, edges[1:])]
         self.props["BinWidth"] = w[0] if max(w) - min(w) < 1e-9 else _C("nonuniform")
         self.total = sum(counts) if counts is not None else _m._numel(self.props["Data"])
-        self.props["BinCounts"] = _p._colvec(counts if counts is not None else _angle_counts(_p._vec(self.props["Data"]), edges))
+        self.props["BinCounts"] = _p._colvec(counts if counts is not None else _angle_counts(_p._vec(self.props["Data"]), edges, limits))
         self.normalize()
 
     def normalize(self):
@@ -1066,12 +1100,21 @@ def _ready(ax, name, polar=True, keep=False):
 
 # (Cartesian functions that use the axes as they are; those that begin a plot are found by PolarAxes.newplot)
 _ONLY_CARTESIAN = frozenset("line patch xline yline xlabel ylabel zlabel xlim ylim zlim xticks yticks zticks xticklabels yticklabels zticklabels "
-                            "view light camlight lighting material shading zoom pan rotate3d linkaxes daspect pbaspect isosurface isocaps contourslice".split())
+                            "view light camlight lighting material shading zoom pan rotate3d linkaxes daspect pbaspect isosurface isocaps contourslice "
+                            "surface xscale yscale zscale xtickangle ytickangle ztickangle xtickformat ytickformat ztickformat xsecondarylabel "
+                            "ysecondarylabel zsecondarylabel datetick animatedline rectangle xregion yregion constantplane hggroup "
+                            "hgtransform tightPosition".split())
 
 
 def around(f, name, nargout, args):
     """every graphics function's call once polar axes are in use (_matlab_plot.call)"""
     given = [a for v in args for a in (_m._handles(v) if type(v) is _m.HandleArr else [v]) if isinstance(v, (_p.Axes, _m.HandleArr))]
+    for g in args:
+        if isinstance(g, _p.Group):
+            # (a group stands for its axes)
+            while g is not None and not isinstance(g, _p.Axes):
+                g = g.parent
+            given += [g] * (g is not None)
     explicit = any(isinstance(a, PolarAxes) for a in given)
     ax = next((a for a in given if isinstance(a, PolarAxes)), None)
     if ax is None and not any(isinstance(a, _p.Axes) for a in given):
@@ -1312,6 +1355,11 @@ def _function_text(f):
     return re.sub(r"^@\([^)]*\)", "", _text(_m._B["func2str"].call(1, [f]))).strip()
 
 
+def _function_label(f):
+    """the legend's default label, made from the function"""
+    return _mtex.literal(_function_text(f))
+
+
 @bi("fpolarplot")
 def fpolarplot_(nargout, *args):
     """the curve r = f(theta) in polar axes, over [0 2*pi] or the interval given, with a LineSpec and properties"""
@@ -1332,8 +1380,8 @@ def fpolarplot_(nargout, *args):
     t, r = _curve(f, lim[0], lim[1], "fpolarplot")
     ax = _ready(ax, "fpolarplot")
     ax.start()
-    # (the legend's default label is made from the function)
-    ln = _p._new_line(ax, FunctionLine, spec, {}, Function=f, ThetaData=_p._colvec(t), RData=_p._colvec(r), DisplayName=_C(_mtex.literal(_function_text(f))))
+    ln = _p._new_line(ax, FunctionLine, spec, {}, Function=f, ThetaData=_p._colvec(t), RData=_p._colvec(r), DisplayName=_C(_function_label(f)))
+    ln.over = tuple(lim)
     return _handles_out(nargout, _made([ln], props))
 
 
@@ -1419,15 +1467,68 @@ def _edges_checked(v):
     return e
 
 
-def _angle_counts(data, edges):
-    """how many of the angles are in each bin; those a turn or more away count at the same direction"""
+def _moved(e, t):
+    """(the edges e moved back by t whole turns, the error of each at most): 0 is moved exactly"""
+    by = t * _TAU
+    at = e - by
+    # (what the subtraction rounded off, by Knuth's sum of two numbers; 3, 5, ... turns are themselves rounded)
+    b = at - e
+    off = np.abs((e - (at - b)) + (-by - b))
+    return at, off + (0.0 if t in (-2, -1, 0, 1, 2) else np.spacing(abs(by)) / 2)
+
+
+def _angle_counts(data, edges, limits=None):
+    """how many of the angles are in each bin. An angle outside the edges counts at the same direction inside them, unless
+    bin limits were given: then only those from one limit to the other count. Around the full circle the last edge is
+    the direction of the first one, whose bin has it.
+
+    (derived here) The full turns are taken off without rounding an angle just below one up to it: the remainder r,
+    with a's sign, is exact, and is compared with the edges moved by whole turns. An angle outside the edges stands for
+    the numbers that round to it (6*pi for a direction 0), so one that is at an edge up to that rounding is at the edge"""
     a = np.array([v for v in data if math.isfinite(v)], dtype=float)
-    e = np.array(edges)
-    out = (a < e[0]) | (a > e[-1])
-    a[out] = e[0] + np.mod(a[out] - e[0], _TAU)
-    a = a[a <= e[-1]]
-    k = np.minimum(np.searchsorted(e, a, side="right") - 1, len(edges) - 2)
-    return [float(n) for n in np.bincount(k, minlength=len(edges) - 1).tolist()]
+    e, n = np.array(edges, dtype=float), len(edges) - 1
+    full = e[-1] - e[0] >= _TAU * (1 - 1e-12)
+    if limits is not None:
+        a = a[(a >= limits[0]) & (a <= limits[1])]
+    there = (a >= e[0]) & (a <= e[-1])
+    # (at an edge up to the rounding of both: 11*2*pi/36 is at the edge linspace(0, 2*pi, 37) has for it, as a turn later)
+    # (edges are computed from the ends, so their rounding is that of the largest, twice; 0 is exact)
+    x, near = a[there], np.where(e == 0, 0.0, 2 * np.spacing(np.abs(e).max()))
+    k = np.searchsorted(e, x, side="right")
+    up = np.minimum(k, n)
+    # (but an angle just below the full circle's end is not at it)
+    k = np.where((e[up] - x <= np.spacing(np.abs(x)) + near[up]) & ~(full & (up == n)), np.maximum(k, up + 1), k) - 1
+    k[k == n] = 0 if full else n - 1
+    if full:
+        # (a whole turn from the first edge, where the last one is rounded up)
+        k[x >= e[0] + _TAU] = 0
+    count = np.bincount(k, minlength=n)
+    a = a[~there] if limits is None else a[:0]
+    # (half: from half a last place of the angle to less than one)
+    r, half = np.where(a < 0, -1.0, 1.0) * np.mod(np.abs(a), _TAU), np.minimum(np.abs(a) * 2.0 ** -53, 1e-6)
+    turns = np.ceil((e[0] - r) / _TAU)
+    turns = turns - (r >= e[0] - (turns - 1) * _TAU)
+    turns = turns + (r < e[0] - turns * _TAU)
+    # (r is less than a turn from 0: at most three values)
+    for t in range(int(turns.min()), int(turns.max()) + 1) if a.size else ():
+        x, h = r[turns == t], half[turns == t]
+        at, off = _moved(e, t)
+        # (the edges' own rounding too, but for the end of the full circle, which is exact)
+        slack = near + off
+        if full:
+            slack[-1] = 0.0
+        k = np.searchsorted(at, x, side="right")
+        up = np.minimum(k, n)
+        k = np.where((k <= n) & (at[up] - x <= h + slack[up]), up + 1, k) - 1
+        if full:
+            k = np.where(k >= n, 0, k)
+        else:
+            # (past the last edge: on it, or a turn before the first, or in no bin)
+            k = np.where((k == n) & (x - at[n] <= h + slack[n]), n - 1, k)
+            first, off = _moved(e[:1], t - 1)
+            k = np.where((k == n) & (first[0] - x <= h + np.spacing(abs(e[0])) / 2 + off[0]), 0, k)
+        count = count + np.bincount(k[k < n], minlength=n)
+    return [float(c) for c in count.tolist()]
 
 
 @bi("polarhistogram")
@@ -1455,16 +1556,16 @@ def polarhistogram_(nargout, *args):
         if limits[1] - limits[0] > _TAU * (1 + 1e-12):
             raise _err("polarhistogram: the bin limits must not span more than 2*pi.")
     if edges is not None:
-        edges = _edges_checked(edges)
+        edges, limits = _edges_checked(edges), None
     elif counts is None and bins is not None and limits is None and width is None:
         v = [t for t in _p._vec(data) if math.isfinite(t)]
         lo = min(v, default=0.0)
         hi = max(v, default=0.0)
         # (a full circle: from 0 for angles from 0 to 2*pi, from -pi for those from -pi to pi)
         if lo >= 0 and hi <= _TAU:
-            edges = [_TAU * k / bins for k in range(bins + 1)]
+            edges = [_TAU * k / bins for k in range(bins)] + [_TAU]
         elif lo >= -math.pi and hi <= math.pi:
-            edges = [math.pi * (2 * k - bins) / bins for k in range(bins + 1)]
+            edges = [math.pi * (2 * k - bins) / bins for k in range(bins)] + [math.pi]
         else:
             raise _err("polarhistogram: where the bins start is not documented for angles outside both [0, 2*pi] and [-pi, pi]; pass the bin edges, or reduce the angles with mod(theta, 2*pi).")
     elif counts is None:
@@ -1482,7 +1583,7 @@ def polarhistogram_(nargout, *args):
     ax = _ready(ax, "polarhistogram")
     ax.start()
     h = PolarHistogram(ax, Data=_m.cp(data), FaceColor=_p._rgb_value(ax.next_color()), EdgeColor=_p._rgb_value((0.15, 0.15, 0.15)))
-    h.bins(edges, counts)
+    h.bins(edges, counts, limits)
     return _handles_out(nargout, _made([h], dict(given.values())))
 
 

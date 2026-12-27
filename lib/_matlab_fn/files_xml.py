@@ -433,6 +433,16 @@ class _Node(_Handle):
     def do_getBaseURI(self):
         return self.document().uri
 
+    def based(self):
+        """for a node whose own page and W3C's say nothing of an xml:base around it: only without one"""
+        e = self.owner if self.type == 2 else self.parent
+        while e is not None and e.type == 1:
+            if e.find("xml:base") is not None:
+                raise _later("getBaseURI of a %s node inside an element with an xml:base attribute (that of the element gives the element's)"
+                             % self.mclass.split(".")[-1])
+            e = e.parent
+        return self.document().uri
+
     def do_getLocalName(self):
         return self.local()
 
@@ -577,6 +587,68 @@ def _line(n):
         out.append(n)
         n = n.owner if n.type == 2 else n.parent
     return out[::-1]
+
+
+def _base(e):
+    """an element's base URI, by the xml:base attributes on it and around it (XML Base, sections 4.1 and 4.2)"""
+    refs = []
+    while e is not None and e.type == 1:
+        a = e.find("xml:base")
+        if a is not None:
+            refs.append(a.data)
+        e = e.parent
+    return refs
+
+
+def _resolved(base, ref):
+    """a URI reference as an absolute URI without a fragment (RFC 3986, sections 5.1 and 5.2), "" if base isn't absolute"""
+    def parts(s):
+        return _re.match(r"(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?://([^/?#]*))?([^?#]*)(?:\?([^#]*))?", s, _re.S).groups()
+
+    def clean(path):
+        # (5.2.4: the segments . and ..)
+        out, segments = [], path.split("/")
+        for i, s in enumerate(segments):
+            if s == ".." and len(out) > (path[:1] == "/"):
+                out.pop()
+            elif s not in (".", ".."):
+                out.append(s)
+            if s in (".", "..") and i == len(segments) - 1:
+                out.append("")
+        return "/".join(out)
+    scheme, host, path, query = parts(ref)
+    if scheme is None:
+        scheme, h, p, q = parts(base)
+        if scheme is None:
+            return ""
+        if host is None:
+            host = h
+            if not path:
+                path, query = p, q if query is None else query
+            elif path[0] != "/":
+                path = "/" + path if h is not None and not p else p[:p.rfind("/") + 1] + path
+                path = clean(path)
+            else:
+                path = clean(path)
+        else:
+            path = clean(path)
+    else:
+        path = clean(path)
+    return scheme + ":" + ("" if host is None else "//" + host) + path + ("" if query is None else "?" + query)
+
+
+def _wrong_binding(prefix, uri):
+    """why a declaration can't bind a prefix ('': the default namespace) to a namespace, or None (Namespaces in XML 1.0,
+    sections 3 and 5)"""
+    if prefix == "xmlns":
+        return "the prefix xmlns can't be declared"
+    if (prefix == "xml") != (uri == _XML):
+        return "the prefix xml and the namespace %s belong together" % _XML
+    if uri == _XMLNS:
+        return "the namespace %s can't be declared" % _XMLNS
+    if prefix and not uri:
+        return "the namespace prefix '%s' is declared empty" % prefix
+    return None
 
 
 def _namespace(e, prefix):
@@ -734,6 +806,12 @@ class _Element(_Parent):
     def element(self):
         return self
 
+    def do_getBaseURI(self):
+        base = self.document().uri
+        for ref in reversed(_base(self)):
+            base = _resolved(base, ref)
+        return base
+
     def find(self, name):
         for a in self.attrs:
             if a.name == name:
@@ -872,7 +950,7 @@ class _Element(_Parent):
         # isEqualNode compares everything: answered where both agree)
         if other is self:
             return True
-        if not isinstance(other, _Element) or (other.name, other.ns, other.document().uri) != (self.name, self.ns, self.document().uri):
+        if not isinstance(other, _Element) or (other.name, other.ns, other.do_getBaseURI()) != (self.name, self.ns, self.do_getBaseURI()):
             return False
         if _same_tree(self, other):
             return True
@@ -924,6 +1002,9 @@ class _Attr(_Node):
 
     def element(self):
         return self.owner
+
+    def do_getBaseURI(self):
+        return self.based()
 
     def do_getChildren(self):
         # (W3C: an attribute's value is a Text node under it)
@@ -978,6 +1059,9 @@ class _Data(_Node):
 
     def get_Length(self):
         return len(self.data)
+
+    def do_getBaseURI(self):
+        return self.based()
 
     def do_getData(self):
         return self.data
@@ -1077,6 +1161,12 @@ class _PI(_Node):
     def do_setData(self, v):
         self.data = _arg(v, "data")
         self.changed()
+
+    do_setNodeValue = do_setTextContent = do_setData
+
+    def do_getBaseURI(self):
+        # (XML Base, section 4.3: that of the element it is in, or of the document)
+        return (self.element() or self.document()).do_getBaseURI()
 
 
 class _Fragment(_Parent):
@@ -1313,6 +1403,8 @@ class _Document(_Parent):
         _check_ns(uri, name)
         if node.type == 2 and node.owner is not None and any(a is not node and a.name == name for a in node.owner.attrs):
             raise _err("The element has an attribute named '%s' already." % name)
+        if node.type == 2 and uri and node.owner is not None and node.owner.find_ns(Char(uri), Char(name.rpartition(":")[2])) not in (None, node):
+            raise _err("The element has an attribute with the local name '%s' in the namespace '%s' already." % (name.rpartition(":")[2], uri))
         node.name, node.ns, node.level1 = name, uri or None, False
         self.changed()
         return node
@@ -1469,6 +1561,31 @@ def _parsed_file(path, conf):
     return _parsed(data, conf, "file://" + quote(full))
 
 
+# (what markup holds, each a whole: comments, CDATA sections, processing instructions, declarations, start tags)
+_MARKUP = _re.compile(r"""<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<(?:!ATTLIST|!ENTITY|!NOTATION|[^!?/])(?:[^"'>]|"[^"]*"|'[^']*')*>""", _re.S)
+_REFERENCE = _re.compile("&([^#;&<][^;&<]*);")
+
+
+def _attribute_entity(data, encoding):
+    """the name of the first entity, other than XML's own five, that an attribute's value or its default refers to; None
+    without one.  data: a document that has a document type declaration"""
+    if type(data) is not str:
+        wide = {b"\xff\xfe": "utf-16", b"\xfe\xff": "utf-16", b"<\0": "utf-16-le", b"\0<": "utf-16-be"}.get(data[:2])
+        try:
+            data = data.decode(wide or encoding, "replace")
+        except LookupError:
+            data = data.decode("latin-1")
+    if "&" not in data:
+        return None
+    for m in _MARKUP.finditer(data):
+        s = m.group()
+        if "&" in s and s[1] not in "!?" or s.startswith("<!ATTLIST"):
+            for name in _REFERENCE.findall(s):
+                if name not in ("amp", "lt", "gt", "quot", "apos"):
+                    return name
+    return None
+
+
 def _parsed(data, conf, uri):
     """the document of XML markup, a string or a file's bytes"""
     import pyexpat
@@ -1502,6 +1619,10 @@ def _parsed(data, conf, uri):
             raise bad("a document type declaration is not allowed (DisallowDoctype is true)")
         if system is not None and conf["LoadExternalDTD"]:
             raise _later("Loading an external DTD (set the parser's Configuration.LoadExternalDTD to false to ignore it)")
+        # (pyexpat puts an entity's text into an attribute's value without a word)
+        found = _attribute_entity(data, doc.input)
+        if found:
+            entity(found, 0)
         add(_DocType(doc, name, public or "", system or "", bool(subset)))
 
     def attlist(element, name, kind, default, required):
@@ -1526,13 +1647,16 @@ def _parsed(data, conf, uri):
         if decl:
             scope = dict(scope)
             for k, v in decl:
-                if k != "xmlns" and not v and conf["Namespaces"]:
-                    raise bad("the namespace prefix '%s' is declared empty" % k[6:])
+                why = _wrong_binding(k[6:], v) if conf["Namespaces"] else None
+                if why:
+                    raise bad(why)
                 scope[k[6:]] = v or None
         if conf["Namespaces"]:
             for n in [name] + [k for k, _ in pairs]:
                 if not _QNAME.match(n):
                     raise bad("'%s' is not a qualified name" % n)
+            if name.startswith("xmlns:"):
+                raise bad("an element can't have the prefix xmlns")
         e = _Element(doc, name, uri_of(name, scope, False))
         seen = set()
         for k, v in pairs:
@@ -1574,6 +1698,8 @@ def _parsed(data, conf, uri):
             add(_Comment(doc, s))
 
     def instruction(target, s):
+        if ":" in target and conf["Namespaces"]:
+            raise bad("the target of a processing instruction can't have a colon")
         if not state.get("dtd"):
             add(_PI(doc, target, s))
 
@@ -1665,6 +1791,23 @@ def _cdata(s, codec, split):
     return out
 
 
+def _check_attributes(e, attrs, scope):
+    """an error for what no reader of XML with namespaces takes: a wrong declaration, or one name twice (Namespaces in XML
+    1.0, sections 3, 5 and 6.3)"""
+    seen = set()
+    for k, v in attrs:
+        prefix, colon, local = k.rpartition(":")
+        if prefix == "xmlns" or k == "xmlns":
+            why = _wrong_binding(local if colon else "", v)
+            if why:
+                raise _err("<%s> can't be written: %s." % (e.name, why))
+        names = {k, (scope[prefix], local)} if colon and scope.get(prefix) else {k}
+        if not seen.isdisjoint(names):
+            raise _err("<%s> can't be written: two of its attributes have the same name, '%s'%s."
+                       % (e.name, local if k not in seen else k, " in one namespace" if k not in seen else ""))
+        seen |= names
+
+
 def _start_tag(e, scope):
     """an element's start tag without its end, and the namespaces inside it: a namespace that no attribute declares is
     declared here (DOM Level 3 Core, appendix B.1), but not for an element createElement made"""
@@ -1695,6 +1838,8 @@ def _start_tag(e, scope):
     if new or add:
         scope = dict(scope, **new)
         scope.update(add)
+    if attrs:
+        _check_attributes(e, attrs, scope)
     return "<" + e.name + "".join(' %s="%s"' % (k, _escaped(v, True)) for k, v in attrs), scope
 
 
@@ -1731,6 +1876,8 @@ def _markup(doc, conf, encoding, codec, newline):
         elif n.type == 7:
             if "?>" in n.data:
                 raise _err("A processing instruction that holds '?>' cannot be written as XML.")
+            if n.name.lower() == "xml":
+                raise _err("A processing instruction with the target '%s' cannot be written as XML: that name is reserved." % n.name)
             out.append("<?%s?>" % _plain(n.name + (" " + n.data if n.data else ""), codec))
         elif conf["DTD"]:
             raise _later("Writing a document type (set the writer's Configuration.DTD to false to leave it out)")
@@ -1765,8 +1912,10 @@ class _Writer(_Handle):
         path, encoding = _arg(path, "file path"), _arg(encoding, "encoding")
         codec = _codec(encoding)
         data = _encoded(_markup(doc, self.conf.v, encoding, codec, self.newline), codec)
-        if self.conf.v["BOM"]:
+        if self.conf.v["BOM"] or encoding.upper() == "UTF-16":
+            # (UTF-16 without a byte order in its name begins with the mark: XML 1.0, section 4.3.3)
             data = _BOMS.get(codec, b"") + data
+        _open_elsewhere(path)
         _save(path, data, "wb")
 
     def do_write(self, doc, to):
@@ -1801,7 +1950,24 @@ def _save(path, data, mode):
         raise _err("Unable to write the file '%s'." % path)
 
 
-_open_files = set()
+_open_files = {}  # {the place of a file, or what the file system calls it: the FileWriter it is open in}
+
+
+def _marks(path):
+    """what tells a file from others, by whatever name or link it is given"""
+    import os
+    from _matlab_fn._files import real
+    path = real(path)
+    try:
+        st = os.stat(path)
+    except OSError:
+        return [path]
+    return [path, (st.st_dev, st.st_ino)] if st.st_ino else [path]
+
+
+def _open_elsewhere(path):
+    if any(m in _open_files for m in _marks(path)):
+        raise _err("The file '%s' is open in another FileWriter: close that one first." % path)
 
 
 class _FileWriter(_Handle):
@@ -1812,11 +1978,11 @@ class _FileWriter(_Handle):
     def __init__(self, path, encoding):
         import os
         self.path, self.encoding, self.codec = os.path.abspath(path), encoding, _codec(encoding)
-        if self.path in _open_files:
-            raise _err("The file '%s' is open in another FileWriter: close that one first." % path)
+        _open_elsewhere(path)
         _save(self.path, b"", "wb")
-        _open_files.add(self.path)
-        self.isopen = True
+        for m in _marks(self.path):
+            _open_files[m] = self
+        self.isopen, self.begun = True, False
 
     def get_FileEncoding(self):
         return self.encoding
@@ -1824,7 +1990,10 @@ class _FileWriter(_Handle):
     def add(self, data):
         if not self.isopen:
             raise _err("The FileWriter is closed.")
+        if data and not self.begun and self.encoding.upper() == "UTF-16":
+            data = _BOMS[self.codec] + data
         _save(self.path, data, "ab")
+        self.begun = self.begun or data != b""
 
     def do_write(self, text):
         try:
@@ -1837,8 +2006,10 @@ class _FileWriter(_Handle):
         pass
 
     def do_close(self):
+        # (closed again, it closes no other writer of the file)
         self.isopen = False
-        _open_files.discard(self.path)
+        for m in [m for m, w in _open_files.items() if w is self]:
+            del _open_files[m]
 
 
 # ------------------------------------------------------------------ XPath
@@ -2050,7 +2221,8 @@ def _bind(name):
     return method
 
 
-for _name in sorted(n for n, _b in _m._B.items() if _b.f is _method):
+# (by their names, not by _method: once sparse matrices are in use, a function registered is wrapped)
+for _name in sorted(set().union(*[_c.methods for _c in _OBJECTS]) - {"insertBefore", "normalize", "close"}):
     bi(_name)(_bind(_name))
 
 

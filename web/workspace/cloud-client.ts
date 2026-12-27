@@ -91,7 +91,7 @@ export class CloudClient {
             // reset here in another tab. Either way the person sets this browser up)
             let proof: Awaited<ReturnType<CloudDevice["cloudProof"]>> | undefined;
             try { proof = await (await this.device?.())?.cloudProof(v.challenge); } catch (e) { if ((e as { code?: unknown } | null)?.code !== "no_device") throw e; }
-            if (!proof) throw new CloudError(403, "device", "this account's drive opens only on its own devices: set up this browser from another of them (Sync panel)");
+            if (!proof) throw new CloudError(403, "device", "this account's drive opens only on its own devices: set up this browser from another of them (Storage panel)");
             v = (await this.parse(await this.fetchFn(url, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ challenge: v.challenge, ...proof }) }))) as Got;
           }
         } catch (e) { if (e instanceof CloudError) e.fromToken = true; throw e; }
@@ -229,6 +229,8 @@ export class CloudClient {
     const path = `volumes/${CloudClient.vid(vid)}/objects/` + (kind === "config" ? "config" : `${kind}/${id}`);
     const r = await this.call("GET", path, range ? { headers: { range: `bytes=${range[0]}-${range[1]}` } } : {});
     if (!r.ok) await this.parse(r);
-    return new Uint8Array(await r.arrayBuffer());
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    // (whoever answers may give the whole object all the same, as HTTP allows: 200. A 206 is what was asked for, or wrong)
+    return range && r.status === 200 ? bytes.slice(range[0], range[1] + 1) : bytes;
   }
 }

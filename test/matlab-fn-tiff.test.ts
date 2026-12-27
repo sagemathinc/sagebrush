@@ -169,6 +169,35 @@ describe("Tiff", { concurrency: 2 }, () => {
       "write: the tags describe an image of 2-by-2-by-1, and the data is 1-by-3-by-1.", "setTag: ImageWidth can't change: the image data is written already."]);
   });
 
+  // ("The BigTIFF File Format": every value outside its entry, directory and strip begins at a multiple of 8)
+  test("BigTIFF: what is written begins at multiples of 8; a structure of tags is set as a whole or not at all", async () => {
+    const { out, files: [big, small] } = await run(`
+      A = uint8([1 2 3; 4 5 6; 7 8 9]); ${TAGS} s.RowsPerStrip = 1; s.Artist = 'abcdefghij'; s.Software = 'sagebrush 1'; s.XResolution = 72;
+      for m = ["w8" "w"], f = m + ".tif"; t = Tiff(f, m); setTag(t, s); write(t, A); writeDirectory(t); setTag(t, s); setTag(t, 'Make', 'some maker x'); write(t, A + 1); close(t);
+      t = Tiff(f, 'r+'); try, setTag(t, struct('Artist', 'nobody', 'ImageWidth', 9)), catch e, disp(e.message), end, disp(getTag(t, 'Artist')); setTag(t, 'Artist', 'abcdefghijkl'); rewriteDirectory(t); close(t);
+      t = Tiff(f); disp([getTag(t, 'Artist') getTag(t, 'Software')]); disp(isequal(read(t), A)); nextDirectory(t); disp([getTag(t, 'Artist') getTag(t, 'Make')]); disp(isequal(read(t), A + 1)); close(t); end`, {}, ["w8.tif", "w.tif"]);
+    const each = ["setTag: ImageWidth can't change: the image data is written already.", "abcdefghij", "abcdefghijklsagebrush 1", "   1", "abcdefghijsome maker x", "   1"];
+    assert.deepEqual(out, [...each, ...each]);
+    const n = (b: Buffer, at: number, wide: boolean) => (wide ? Number(b.readBigUInt64LE(at)) : b.readUInt32LE(at));
+    const places = (b: Buffer, wide: boolean) => {
+      const found: number[] = [], slot = wide ? 8 : 4, sizes = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4, 0, 0, 8, 8, 8];
+      for (let at = n(b, wide ? 8 : 4, wide); at;) {
+        const count = wide ? n(b, at, true) : b.readUInt16LE(at), first = at + (wide ? 8 : 2), step = wide ? 20 : 12;
+        found.push(at);
+        for (let e = first; e < first + count * step; e += step) {
+          const bytes = sizes[b.readUInt16LE(e + 2)]! * n(b, e + 4, wide), v = e + 4 + slot, where = bytes > slot ? n(b, v, wide) : v;
+          if (bytes > slot) found.push(where);
+          if (b.readUInt16LE(e) === 273) for (let i = 0; i < n(b, e + 4, wide); i++) found.push(b.readUInt16LE(e + 2) === 16 ? n(b, where + 8 * i, true) : b.readUInt32LE(where + 4 * i));
+        }
+        at = n(b, first + count * step, wide);
+      }
+      return found;
+    };
+    const wide = places(big!, true), narrow = places(small!, false);
+    assert.ok(wide.length > 12 && narrow.length > 12);
+    assert.deepEqual([wide.filter((x) => x % 8), narrow.filter((x) => x % 2)], [[], []]);
+  });
+
   test("strips and tiles written by themselves: filled with zeros, cut with a warning, and again only without compression", async () => {
     const { out, err } = await run(`
       A = uint8([1 2; 3 4; 5 6; 7 8; 9 10]); ${TAGS} s.RowsPerStrip = 2;

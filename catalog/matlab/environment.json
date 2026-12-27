@@ -110,7 +110,7 @@
     "doc": "Empty lines and what follows a # are skipped, and the last of several lines for one key counts. Text in quotes is kept as it is, with \\n in double quotes as a line break. ${VAR} and ${VAR:-default} are replaced, from the file's earlier lines or else the environment. Options: OverwriteEnvironmentVariable, ExpandVariables (both true), Encoding (\"UTF-8\") and FileType (\"auto\", or \"env\" for a file whose name doesn't end in .env).",
     "examples": [
       {
-        "code": "f = [tempname '.env'];\nfid = fopen(f, 'w');\nfprintf(fid, 'HOST=pine  # the server\\nURL=\"http://${HOST}:${PORT_NO:-81}\"\\n');\nfclose(fid);\nloadenv(f)\ndelete(f)\ngetenv('URL')",
+        "code": "d = tempname; mkdir(d);\nf = fullfile(d, 'place.env');\nfid = fopen(f, 'w');\nfprintf(fid, 'HOST=pine  # the server\\nURL=\"http://${HOST}:${PORT_NO:-81}\"\\n');\nfclose(fid);\nloadenv(f)\nrmdir(d, 's')\ngetenv('URL')",
         "expected": "\nans =\n\n    'http://pine:81'\n\n"
       }
     ],
@@ -240,6 +240,27 @@
     "status": "partial",
     "see_also": [
       "computer"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "namelengthmax",
+    "kind": "function",
+    "signature": "l = namelengthmax",
+    "summary": "The greatest length of a name: 2048 characters.",
+    "examples": [
+      {
+        "code": "namelengthmax",
+        "expected": "\nans =\n\n        2048\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "isvarname"
     ],
     "tags": [
       "environment",

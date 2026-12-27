@@ -105,3 +105,48 @@ test("fplot3's curve is in the interactive 3-D view, as plot3's is", () => {
   const r = spawnSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.stdout, "['lines']\n", r.stderr);
 });
+
+test("fimplicit, fimplicit3: a change of sign is a zero only where the function goes through 0", () => {
+  const line = (f: string) => `h = fimplicit(@(x,y) ${f}, [-1 1], MeshDensity=21); x = h.XData(isfinite(h.XData)); disp([numel(x) max(abs(x - 0.31)) < 1e-4])`;
+  const { out } = run([
+    "h = fimplicit(@(x,y) 1./(x-0.2)); disp(sum(isfinite(h.XData)))",
+    "s = fimplicit3(@(x,y,z) 1./(x-0.3), [0 1], MeshDensity=11); disp(size(s.Faces,1))",
+    // (poles and jumps, at a grid point and between two)
+    ...["1./(x-0.3)", "-1./(x-0.31).^3", "1./nthroot(x-0.31, 3)", "1./(x-0.31) + 1e5", "(x>0.31) - 0.5", "floor(x-0.31) + 0.5"].map(line),
+    // (steep, but through 0)
+    ...["tanh(1e8*(x-0.31))", "atan(1e14*(x-0.31))", "nthroot(x-0.31, 3)", "sinh(700*(x-0.31))", "1e300*(x-0.31)", "1e-300*(x-0.31)", "(x-0.31).^2./(x-0.31)"].map(line),
+    "s = fimplicit3(@(x,y,z) tanh(1e8*(z-0.31)), [0 1], MeshDensity=5); disp([size(s.Faces,1) max(abs(s.Vertices(:,3) - 0.31)) < 1e-12])",
+  ]);
+  const none = "     0";
+  assert.deepEqual(out.map((l) => l.replace(/ +/g, " ").trim()), [none.trim(), none.trim(), ...Array(6).fill("0"), ...Array(7).fill("21 1"), "32 1"]);
+});
+
+test("fimplicit, fimplicit3: zeros at grid points, the edges' too, are the same for f and -f", () => {
+  const { out } = run([
+    "for g = {@(x,y) x-1, @(x,y) y, @(x,y) x-0.5, @(x,y) x.^2, @(x,y) max(x-0.5,0), @(x,y) x-y, @(x,y) (x-0.5).*(y-0.5), @(x,y) x.^2+y.^2+1}",
+    "f = g{1}; h = fimplicit(f, [0 1], MeshDensity=11); P = [h.XData(:) h.YData(:)]; h = fimplicit(@(x,y) -f(x,y), [0 1], MeshDensity=11);",
+    "ok = isfinite(P(:,1)); fprintf('%d %d %d\\n', nnz(ok), isequaln(P, [h.XData(:) h.YData(:)]), all(f(P(ok,1), P(ok,2)) == 0)); end",
+    "for g = {@(x,y,z) x-1, @(x,y,z) z, @(x,y,z) y-0.5, @(x,y,z) x.*(x-0.5), @(x,y,z) x.^2, @(x,y,z) x+y+z-1, @(x,y,z) x.^2+y.^2+z.^2-0.7}",
+    "f = g{1}; h = fimplicit3(f, [0 1], MeshDensity=5); F = h.Faces; V = h.Vertices; h = fimplicit3(@(x,y,z) -f(x,y,z), [0 1], MeshDensity=5);",
+    "a = cross(V(F(:,2),:) - V(F(:,1),:), V(F(:,3),:) - V(F(:,1),:)); fprintf('%d %d %.4f\\n', size(F,1), isequal(F, h.Faces) && isequal(V, h.Vertices), sum(sqrt(sum(a.^2, 2)))/2); end",
+  ]);
+  // (the points on each line; the surfaces' areas: a side of the box, two of them, the triangle through the unit points)
+  assert.deepEqual(out.slice(0, 8), ["11 1 1", "11 1 1", "11 1 1", "11 1 1", "11 1 1", "21 1 1", "22 1 1", "0 1 1"]);
+  assert.deepEqual(out.slice(8, 14), ["32 1 1.0000", "32 1 1.0000", "32 1 1.0000", "64 1 2.0000", "32 1 1.0000", "16 1 0.8660"]);
+  assert.match(out[14], /^\d+ 1 1\.0/);
+});
+
+test("a function surface keeps its data when a write or a turn of them is refused", () => {
+  const { out } = run([
+    "h = fsurf(@(x,y) x+y, [0 1], MeshDensity=3);",
+    refused("h.ZData(1) = 123"), refused("h.ZData(:) = 5"), refused("h.CData(2,2) = 9"), refused("h.XData(4,4) = 1"), "disp([h.ZData(1) h.CData(1) h.CData(2,2) numel(h.XData)])",
+    refused("h.XRange(2) = -1"), "disp(h.XRange)",
+    "s = surface(magic(3));", refused("rotate([s h], [0 0 1], 90, [0 0 0])"), "disp([h.XData(1,3) h.YData(1,3)]); disp(size(s.XData))",
+    "p = fimplicit3(@(x,y,z) z-0.5, [0 1], MeshDensity=3);", refused("p.Vertices(1,3) = 9"), refused("rotate(p, [1 0 0], 90)"), "disp(max(p.Vertices(:,3)))",
+    "c = fcontour(@(x,y) x, [0 1], MeshDensity=3);", refused("c.ZData(1) = 7"), refused("c.LevelList(1) = NaN"), "disp([c.ZData(1) isnan(c.LevelList(1))])",
+  ]);
+  const z = "The 'ZData' property is read-only.", turn = (t: string) => `rotate: an object of type ${t} can't be turned: its data come from its function, and are read-only.`;
+  assert.deepEqual(out, [z, z, "The 'CData' property is read-only.", "The 'XData' property is read-only.", "     0     0     1     9",
+    "The interval's ends must be finite, each minimum less than its maximum.", "     0     1", turn("functionsurface"), "     1     0", "     1     3",
+    "The 'Vertices' property is read-only.", turn("implicitfunctionsurface"), "    0.5000", z, "LevelList must be a vector of finite real values.", "     0     0"]);
+});

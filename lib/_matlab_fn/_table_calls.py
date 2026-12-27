@@ -85,10 +85,11 @@ def operator(name, a, b):
                 calculates(name, v, n)
         units = units_after(name, a, b)
         rest = lined_up(a, b)
-        big = a if a.n >= b.n else b
+        # (one row goes with each of the other's, and so with none)
+        n = b.n if a.n == 1 else a.n
         # (names of rows: a's, or the only ones there are)
-        rows = a.rows if a.rows is not None and a.n == big.n else b.rows if b.n == big.n else None
-        out = a.with_vars([apply(name, x, y) for x, y in zip(a.vars, rest)], None, big.n, None if rows is None else list(rows))
+        rows = a.rows if a.rows is not None and a.n == n else b.rows if b.n == n else None
+        out = a.with_vars([apply(name, x, y) for x, y in zip(a.vars, rest)], None, n, None if rows is None else list(rows))
         out.meta["VariableUnits"] = list(units)
         return out
     x = b if t is a else a

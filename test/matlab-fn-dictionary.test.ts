@@ -77,3 +77,7 @@ test("dictionary: errors and refusals; a failed assignment changes nothing; cont
       "ERR FallbackValue must be a scalar.",
       "     2", "   1", "    {'a'}    {'b'}", "   1", "   1", "   0"].join("\n") + "\n");
 });
+
+test("dictionary: a complex NaN without an imaginary part is the key NaN", () => {
+  check("x = complex(NaN, 0); d = dictionary({NaN}, 1); disp([keyMatch(NaN, x) isKey(d, {x}) keyMatch(NaN, complex(1, NaN))]); d({x}) = 2; disp(numEntries(d))", "   1   1   0\n     1\n");
+});

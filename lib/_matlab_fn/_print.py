@@ -27,6 +27,8 @@ def fileless(nargout, args):
 
 
 def _rgb(args):
+    """the image: as many pixels as the size of the figure's PaperPosition in inches times the resolution (print's page)"""
+    from _matlab_fn._paper import printed
     fig, dpi = None, _DPI
     for a in args:
         w = _m._text(a) if _m._istext(a) else None
@@ -45,9 +47,16 @@ def _rgb(args):
             raise _err("print: '-RGBImage' goes with a figure, a resolution such as '-r200', '-image' and '-vector' only%s."
                        % ("" if w is None else ", not with '%s'" % w))
     fig = fig or _p.gcf()
+    with printed(fig):
+        return _image(fig, dpi)
+
+
+def _image(fig, dpi):
     # (-r0 is the screen's resolution: the figure's own pixels; svg_png counts 100 of them to the inch)
     scale = dpi / _p._UNITS["inches"] if dpi else 1.0
     width, height = (int(v * scale + 1e-8) for v in _p._vec(fig.props["Position"])[2:4])
+    if width < 1 or height < 1:
+        raise _err("print: the figure's PaperPosition is smaller than a pixel at this resolution.")
     if not fig.axes() and _p._top_title(fig) is None:
         # (nothing on the figure: its color; the SVG of an empty figure has axes)
         rgb = _p._rgbof(fig.props["Color"]) or (1.0, 1.0, 1.0)

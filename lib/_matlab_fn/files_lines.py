@@ -339,6 +339,9 @@ def _sheet_value(v):
         return 65535.0  # (the page's rule)
     if x == float("-inf"):
         raise _no("writecell", "-Inf in a spreadsheet is")
+    if 0 < abs(x) < 2.2250738585072014e-308:
+        # (as _spreadsheet.check_number)
+        raise _no("writecell", "a number closer to 0 than 2.2251e-308, the least a spreadsheet's cell holds, is")
     return None if x != x else x
 
 
@@ -393,12 +396,13 @@ def writecell_(nargout, C, *args):
 # ------------------------------------------------------------------ sheets and ranges
 
 class _Sheet:
-    __slots__ = ("name", "cells", "widths")
+    __slots__ = ("name", "cells", "widths", "unsaid")
 
     def __init__(self, name):
         self.name = name
         self.cells = {}
         self.widths = {}  # column -> characters
+        self.unsaid = {}  # (row, column) -> why what readcell gives for the cell there isn't known
 
     def used(self):
         """(first row, first column, last row, last column) of the cells with data, or None"""
@@ -537,9 +541,15 @@ def _write_sheet(name, ext, grid, nc, opts):
 
 def _same_book(ext, book, data):
     """whether a file holds nothing but what Sagebrush writes for its Book"""
+    if any(s.unsaid for s in book):
+        return False
     if ext == ".xls":
         return _xls_bytes(book) == data
     return data[:2] == b"PK" and _unzip("writecell", data) == dict(_xlsx_parts(book))
+
+
+_NO_VALUE = "a formula whose current value isn't in the file"
+_NO_TEXT = "an empty text (whether it is read as missing isn't documented)"
 
 
 def _read_book(fname, name, data):
@@ -754,6 +764,8 @@ def _xlsx_book(fname, parts):
     if main is None:
         raise _err("%s: the file isn't a spreadsheet." % fname)
     workbook, rel = tree(main), links(main)
+    pr = workbook.find("calcPr")
+    old = pr is not None and pr.get("fullCalcOnLoad") in ("1", "true")
     pr = workbook.find("workbookPr")
     base1904 = pr is not None and pr.get("date1904") in ("1", "true")
     strings, kinds = [], []
@@ -790,30 +802,42 @@ def _xlsx_book(fname, parts):
                 at = cell.get("r")
                 c = _column(at.rstrip("0123456789")) if at else c + 1
                 t = cell.get("t", "n")
+                f = cell.find("f") is not None
+                if f and old:
+                    s.unsaid[r, c] = _NO_VALUE
+                    continue
                 if t == "inlineStr":
                     x = cell.find("is")
                     v = content(x) if x is not None else ""
                 else:
                     x = cell.find("v")
-                    if x is None or x.text is None:
-                        if cell.find("f") is not None and t != "str":
-                            raise _no(fname, "a formula whose value isn't in the file (at %s%d) is" % (_letters(c), r + 1))
+                    if x is None or t != "str" and not (x.text or "").strip():
+                        if f:
+                            s.unsaid[r, c] = _NO_VALUE
                         continue
                     if t == "s":
                         v = strings[int(x.text)]
                     elif t == "str":
-                        v = x.text
+                        v = x.text or ""
                     elif t == "b":
                         v = x.text.strip() in ("1", "true")
                     elif t == "n":
                         k = int(cell.get("s", "0"))
-                        v = _numeric_cell(fname, float(x.text), kinds[k] if k < len(kinds) else "number", base1904)
+                        try:
+                            v = float(x.text)
+                        except ValueError:
+                            v = float("nan")
+                        if v - v != 0:
+                            raise _no(fname, "a spreadsheet's number that is none, or too large (at %s%d), is" % (_letters(c), r + 1))
+                        v = _numeric_cell(fname, v, kinds[k] if k < len(kinds) else "number", base1904)
                     elif t == "e":
                         raise _no(fname, "a spreadsheet's cell with an error (%s, at %s%d) is" % (x.text, _letters(c), r + 1))
                     else:
                         raise _no(fname, "a spreadsheet's cell of type '%s' is" % t)
                 if v != "":
                     s.cells[r, c] = v
+                else:
+                    s.unsaid[r, c] = _NO_TEXT
     return book
 
 
@@ -1083,8 +1107,11 @@ def _xls_book(fname, data):
 
             def fault(r, c):
                 return _no(fname, "a spreadsheet's cell with an error (at %s%d) is" % (_letters(c), r + 1))
-            waits = None
+            waits, old = None, False
             for kind, b in records(start):
+                if kind == 0x5E:
+                    # (Uncalced: the formulas' values are out of date)
+                    old = True
                 if kind == 0x7D:
                     a, z, w = struct.unpack("<3H", b[:6])
                     for c in range(a, min(z, 255) + 1):
@@ -1094,6 +1121,9 @@ def _xls_book(fname, data):
                         v = text(b[2:], struct.unpack("<H", b[:2])[0])
                         if v:
                             cells[waits] = v
+                            del s.unsaid[waits]
+                        else:
+                            s.unsaid[waits] = _NO_TEXT
                         waits = None
                 elif kind in (0x203, 0x27E, 0xFD, 0x204, 0x205, 0x06, 0xBD, 0xD6):
                     r, c, f = struct.unpack("<3H", b[:6])
@@ -1109,19 +1139,26 @@ def _xls_book(fname, data):
                         v = strings[struct.unpack("<I", b[6:10])[0]] if kind == 0xFD else text(b[8:], struct.unpack("<H", b[6:8])[0])
                         if v:
                             cells[r, c] = v
+                        else:
+                            s.unsaid[r, c] = _NO_TEXT
                     elif kind == 0x205:
                         if b[7]:
                             raise fault(r, c)
                         cells[r, c] = bool(b[6])
+                    elif old:
+                        s.unsaid[r, c] = _NO_VALUE
                     elif b[12:14] != b"\xff\xff":
                         # (a formula's last value)
                         number(r, c, f, struct.unpack("<d", b[6:14])[0])
                     elif b[6] == 0:
                         waits = (r, c)
+                        s.unsaid[waits] = _NO_VALUE
                     elif b[6] == 1:
                         cells[r, c] = bool(b[8])
                     elif b[6] == 2:
                         raise fault(r, c)
+                    else:
+                        s.unsaid[r, c] = _NO_TEXT
         return book
     except (struct.error, IndexError):
         raise _err("%s: the spreadsheet file is damaged." % fname)
@@ -1209,7 +1246,9 @@ def _split_fields(text, delim):
         text = text.replace("\r\n", "\n").replace("\r", "\n")
     trim = " \b\t".replace(delim, "")
     if '"' not in text:
-        return [[(f.strip(trim), False) for f in l.split(delim)] for l in text.split("\n") if l.strip(" \b\t")]
+        # (a line of delimiters is a row of empty fields)
+        blank = trim if delim == "\t" else " \b\t"
+        return [[(f.strip(trim), False) for f in l.split(delim)] for l in text.split("\n") if l.strip(blank)]
     rows, row, at, n = [], [], 0, len(text)
     stop = _re.compile("[%s\r\n]" % _re.escape(delim))
     while at <= n:
@@ -1339,8 +1378,14 @@ def _read_sheet(name, data, opts, how):
     s = book[k]
     u = s.used()
     r0, c0, r1, c1 = u or (0, 0, -1, -1)
-    if "range" in opts and not (_one_line(opts["range"]) and not _text(opts["range"])):
+    a, b, r2, c2 = 0, 0, None, None
+    ranged = "range" in opts and not (_one_line(opts["range"]) and not _text(opts["range"]))
+    if ranged:
         a, b, r2, c2 = _range("readcell", opts["range"], True)
+    for (r, c), why in sorted(s.unsaid.items(), key=lambda e: e[0]):
+        if r >= a and c >= b and (r2 is None or r <= r2 and c <= c2):
+            raise _no("readcell", "%s, at %s%d, is" % (why, _letters(c), r + 1))
+    if ranged:
         inside = [e for e in s.cells if e[0] >= a and e[1] >= b and (r2 is None or e[0] <= r2 and e[1] <= c2)]
         if not inside:
             raise _no("readcell", "a 'Range' without data is")

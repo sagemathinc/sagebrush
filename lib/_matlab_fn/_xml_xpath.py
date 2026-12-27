@@ -224,15 +224,16 @@ def prefixes(tree):
 
 # ---- the data model (section 5): a text node is a longest run of Text and CDATASection siblings, its first one here;
 # an attribute that declares a namespace is no attribute
+# (the context node is made such a first one at the start, and the axes give no others)
 
 
 def _kids(n):
     out, text = [], False
     for c in n.kids:
         if c.type in (3, 4):
-            if not text and (c.data or _run(n.kids, c)):
+            if not text and c.data:
                 out.append(c)
-            text = True
+                text = True
         else:
             text = False
             if c.type != 10:
@@ -240,20 +241,27 @@ def _kids(n):
     return out
 
 
-def _run(kids, c):
+def _run(kids, i):
+    """the text of the run that has kids[i], from there on"""
     out = []
-    for x in kids[_place(kids, c):]:
-        if x.type not in (3, 4):
-            break
-        out.append(x.data)
+    while i < len(kids) and kids[i].type in (3, 4):
+        out.append(kids[i].data)
+        i += 1
     return "".join(out)
 
 
-def _place(kids, c):
-    for i, x in enumerate(kids):
-        if x is c:
-            return i
-    return 0
+def _whole(n):
+    """the node that stands for n: for a Text or a CDATASection the first of its run that isn't empty (DOM Level 3 XPath,
+    section 1.2.4)"""
+    if n.type not in (3, 4) or n.parent is None:
+        return n
+    kids = n.parent.kids
+    i = n.parent.place(n)
+    while i > 0 and kids[i - 1].type in (3, 4):
+        i -= 1
+    while i < len(kids) - 1 and not kids[i].data and kids[i + 1].type in (3, 4):
+        i += 1
+    return kids[i]
 
 
 def _attrs(n):
@@ -266,7 +274,7 @@ def _parent(n):
 
 def string_value(n):
     if n.type in (3, 4):
-        return _run(n.parent.kids, n) if n.parent is not None else n.data
+        return _run(n.parent.kids, n.parent.place(n)) if n.parent is not None else n.data
     if n.type in (1, 9, 11):
         return n.text()
     return n.data
@@ -286,15 +294,7 @@ def _siblings(n, after):
     if n.type == 2 or n.parent is None:
         return []
     kids = _kids(n.parent)
-    # (n may be a later Text of its run: its run's first one stands for it)
-    first = n
-    if n.type in (3, 4):
-        raw = n.parent.kids
-        i = _place(raw, n)
-        while i > 0 and raw[i - 1].type in (3, 4):
-            i -= 1
-        first = raw[i]
-    k = _place(kids, first)
+    k = next(i for i, x in enumerate(kids) if x is n)
     return kids[k + 1:] if after else kids[:k][::-1]
 
 
@@ -533,9 +533,9 @@ class _Run:
     def steps(self, nodes, steps):
         for i, (axis, test, preds) in enumerate(steps):
             if len(nodes) > 1 and (axis, test, preds) == _DOS:
-                # (the nodes below one in the set are in it already)
+                # (the nodes below one in the set are in it already; its attributes are not below it)
                 have = set(id(n) for n in nodes)
-                nodes = [n for n in nodes if not self.inside(n, have)]
+                nodes = [n for n in nodes if n.type == 2 or not self.inside(n, have)]
             out = []
             for n in nodes:
                 found = [x for x in _axis(axis, n) if _matches(x, axis, test, self.ns)]
@@ -635,4 +635,7 @@ class _Run:
 
 def evaluate(tree, node, ns, text):
     """the value of a parsed expression at a node; ns: each prefix's namespace"""
+    node = _whole(node)
+    if node.type in (3, 4) and not node.data:
+        raise _bad(text, "an empty Text or CDATASection node can't be the context: XPath has no empty text nodes.")
     return _Run(ns, text).ev(tree, node, 1, 1)

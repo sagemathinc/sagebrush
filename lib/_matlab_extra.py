@@ -363,35 +363,13 @@ def _subs_path(S, fname):
 @_bi("subsref")
 def subsref_(nargout, A, S):
     """B = subsref(A, S): A indexed as S says, A{1}.f(2) for a structure array of three levels"""
-    path = _subs_path(S, "subsref")
-    n = len(path)
-    for k, (kind, arg) in enumerate(path):
-        last = k == n - 1
-        if kind == "p":
-            A = _m.paren(A, arg, nargout if last else 1)
-            if last:
-                return [cp(x) for x in A] if type(A) is list else cp(A)
-        elif not last:
-            # (x.name(args): a method uncalled, which the arguments call)
-            A = _m.brace_b(A, arg) if kind == "b" else _m.mfield(A, arg) if path[k + 1][0] == "p" else _m.field_b(A, arg)
-        elif kind == "f" and _m._is_method(A, arg):
-            # (a method, called once, with the whole array)
-            r = _m.field_n(A, arg, nargout)
-            return [cp(x) for x in r] if type(r) is list else cp(r)
-        elif nargout > 1:
-            vals = _m.brace_cs(A, arg) if kind == "b" else _m.field_cs(A, arg)
-            return [cp(x) for x in vals[:nargout]] + [NOVAL] * (nargout - len(vals))
-        else:
-            return cp(_m.brace(A, arg) if kind == "b" else _m.field(A, arg))
+    return _m._cd().ref(nargout, A, _subs_path(S, "subsref"))
 
 
 @_bs("subsasgn")
 def subsasgn_(A, S, B):
     """C = subsasgn(A, S, B): A after B is assigned to the part that S says"""
-    path = _subs_path(S, "subsasgn")
-    if path[-1][0] == "p" and _m._isempty_double(B):
-        raise _err("subsasgn: [] assigned to elements in parentheses is not supported in Sagebrush; delete them with A(index) = [].")
-    return _m.assign(cp(A), path, cp(B))
+    return _m._cd().asgn(A, _subs_path(S, "subsasgn"), B)
 
 
 # ------------------------------------------------------------------ sinpi, cospi, reallog, realsqrt
@@ -734,6 +712,10 @@ def readmatrix_(filename, *args):
             delim = {"comma": ",", "tab": "\t", "semi": ";", "bar": "|", "space": " "}.get(_text(val).lower(), _m._escapes(_text(val)))
         elif nm == "numheaderlines":
             header = _m._int_arg(val)
+        elif nm == "filetype" and _istext(val) and _text(val).lower() in ("text", "delimitedtext"):
+            pass
+        elif nm == "filetype":
+            raise _err("readmatrix: 'FileType' is 'spreadsheet' or 'text'.")
         elif nm == "outputtype":
             otype = _text(val).lower()
             if otype not in ("double", "single", "int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64"):
@@ -746,7 +728,7 @@ def readmatrix_(filename, *args):
     except OSError:
         raise _err("Unable to find or open '%s'. Check the path and filename or file permissions." % name, "MATLAB:textio:textio:FileNotFound")
     # (NumHeaderLines counts physical lines, even blank ones, before delimiter detection)
-    lines = [l for l in text.splitlines()[header:] if l.strip()]
+    lines = [l for l in text.splitlines()[header:] if l.strip() or delim == "\t" and "\t" in l]
 
     def split(l, d):
         """the line's fields: double-quoted fields may hold the delimiter (a doubled quote is a quote in one)"""

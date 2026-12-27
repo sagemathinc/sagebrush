@@ -7,7 +7,7 @@ What MathWorks' pages leave open is refused in words, or is one of these choices
 - a pattern matches the names in one folder, hidden ones too, in sorted order; one that matches nothing is passed over
   as long as something else is found;
 - a folder is stored as its files; only an empty one gets an entry of its own, so that nothing is lost;
-- the archive being written is never one of its own files;
+- the archive being written is never one of its own files, and no file that was given is written over;
 - entries that would land outside the output folder, and links, are refused before anything is extracted;
 - a file is written beside its place and then put there, so a wrong password or a damaged archive replaces nothing.
 """
@@ -21,6 +21,7 @@ import zlib
 import _matlab as _m
 from _matlab import Cell, Char, StrArr, _err, _istext, _text
 from _matlab_fn import bi
+from _matlab_fn._files import real
 
 _CHUNK = 1 << 20
 # (above these a size or offset, and a number of entries, go into ZIP64 fields: 4.5.3, 4.3.14)
@@ -81,6 +82,30 @@ def _os_error(fn, e, path):
     return _err("%s: '%s': %s." % (fn, path, e.strerror or e))
 
 
+def _spots(paths):
+    """what tells the files of these names from others: each one's place, with links among its folders followed, and what
+    the file system calls it (a name in other letters can be the same one)"""
+    out = set()
+    for p in paths:
+        folder, name = os.path.split(os.path.abspath(p))
+        out.add(os.path.join(real(folder), name))
+        try:
+            st = os.lstat(p)
+        except OSError:
+            continue
+        if st.st_ino:
+            out.add((st.st_dev, st.st_ino))
+    return out
+
+
+def _keep(fn, given, new):
+    """an error, before anything is written, if one of the new files would take the place of one of the given"""
+    known = _spots(given)
+    for p in new:
+        if not known.isdisjoint(_spots([p])):
+            raise _err("%s: '%s' is one of the files given, and would be written over. Nothing was written." % (fn, p))
+
+
 # ------------------------------------------------------------------ the files to compress
 
 def _collect(fn, names, root=None, skip=None):
@@ -88,7 +113,11 @@ def _collect(fn, names, root=None, skip=None):
     "inside" (in a folder that was) or "empty" (an empty folder).  root is the parent of relative names, and skip the
     archive itself"""
     out = []
-    skip = skip and os.path.abspath(skip)
+    own = os.path.basename(skip).lower() if skip else None
+    skip = _spots([skip]) if skip else set()
+
+    def archive(path):
+        return os.path.basename(path).lower() == own and not skip.isdisjoint(_spots([path]))
 
     def add(disk, given, how):
         if os.path.isdir(disk):
@@ -99,7 +128,7 @@ def _collect(fn, names, root=None, skip=None):
                 d = os.path.join(disk, n)
                 if os.path.isdir(d) and os.path.islink(d):
                     raise _err("%s: '%s' is a link to a folder, inside a folder: this is not supported in Sagebrush." % (fn, d))
-                if os.path.abspath(d) != skip:
+                if not archive(d):
                     add(d, os.path.join(given, n), "inside")
         elif os.path.isfile(disk):
             out.append((disk, given, how))
@@ -121,14 +150,14 @@ def _collect(fn, names, root=None, skip=None):
                 raise _os_error(fn, e, where)
             for n in found:
                 g = os.path.join(folder, n)
-                if os.path.abspath(os.path.join(base, g)) != skip:
+                if not archive(os.path.join(base, g)):
                     add(os.path.join(base, g), g, "file")
             continue
         disk = os.path.join(base, t)
         if root is None and not os.path.exists(disk):
             # (a file on the search path)
             disk = _m._data_file(t) or disk
-        if os.path.abspath(disk) == skip:
+        if archive(disk):
             raise _err("%s: '%s' is the archive itself." % (fn, t))
         add(disk, t, "file")
     if not out:
@@ -575,6 +604,11 @@ def unzip_(nargout, zipfilename, *args):
             if flags & 1 and password is None:
                 raise _err("unzip: '%s' is encrypted: a password is needed; nothing was extracted." % name)
             todo.append((name, e))
+        files = [name for name, e in todo if name and not e[0].endswith("/")]
+        for name, after in zip(sorted(files), sorted(files)[1:]):
+            if name == after:
+                raise _err("unzip: the archive has two files with the name '%s', which is not supported in Sagebrush; nothing was extracted." % name)
+        _keep("unzip", [path], [os.path.join(out, name) for name in files])
         _make_folder("unzip", out)
         for name, e in todo:
             to = os.path.join(out, name)
@@ -793,8 +827,11 @@ def untar_(nargout, tarfilename, *args):
     try:
         # (once through to the end first, so that a damaged or refused archive changes nothing)
         with opened() as fh:
-            for name, *_ in _tar_entries(fh, path):
-                _inside("untar", name)
+            known = _spots([path])
+            for name, folder, *_ in _tar_entries(fh, path):
+                name = _inside("untar", name)
+                if name and not folder and not known.isdisjoint(_spots([os.path.join(out, name)])):
+                    _keep("untar", [path], [os.path.join(out, name)])
             for _ in _chunks(fh):   # (to the end, where gzip's own checksum is)
                 pass
         _make_folder("untar", out)
@@ -830,11 +867,13 @@ def _targets(fn, items, folder):
     for disk, given, how in items:
         to = _gz_target(fn, given, how, folder)
         at = os.path.abspath(disk)
-        if to not in seen:
-            seen[to] = at
+        folder_, name = os.path.split(os.path.abspath(to))
+        spot = os.path.join(real(folder_), name)
+        if spot not in seen:
+            seen[spot] = at
             out.append((disk, to))
-        elif seen[to] != at:
-            raise _err("%s: '%s' and '%s' would both be written to '%s'." % (fn, seen[to], at, to))
+        elif real(seen[spot]) != real(at):
+            raise _err("%s: '%s' and '%s' would both be written to '%s'." % (fn, seen[spot], at, to))
     return out
 
 
@@ -854,6 +893,7 @@ def gzip_(nargout, filenames, *args):
     if not items:
         raise _err("gzip: no files were found.")
     todo = [(disk, to + ".gz") for disk, to in _targets("gzip", items, folder)]
+    _keep("gzip", [disk for disk, _ in todo], [to for _, to in todo])
     _make_folder("gzip", folder)
     for disk, to in todo:
         def write(fh):
@@ -884,6 +924,7 @@ def gunzip_(nargout, gzipfilenames, *args):
     if not items:
         raise _err("gunzip: no .gz files were found.")
     todo = _targets("gunzip", items, folder)
+    _keep("gunzip", [disk for disk, _ in todo], [to for _, to in todo])
     _make_folder("gunzip", folder)
     names = []
     for disk, to in todo:

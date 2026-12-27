@@ -1,5 +1,5 @@
 """MATLAB's validation functions (mustBeNumeric, mustBeMember, mustBeFile and the rest), for lib/_matlab.py.
-Not imported by MATLAB mode's start: the first call of one of them loads this file (in the chunk matlab-more,
+Not imported by MATLAB mode's start: the first call of one of them loads this file (in the chunk matlab-validate,
 web/lib-chunks.mts).
 """
 

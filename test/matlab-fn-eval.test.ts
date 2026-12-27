@@ -184,3 +184,19 @@ test("in a class's method eval is refused; in its file's functions it runs", () 
       "end", "end", "function r = helper(o), q = 4; r = eval('q + 1'); end"),
   }), lines("eval, evalc, evalin, assignin and input in a method of a class are not supported in Sagebrush yet.", "     5"));
 });
+
+test("eval and persistent variables: a recursive call and the code after the text have the value it gave, and it theirs", () => {
+  assert.equal(run(lines(
+    "disp(counter(1)), disp(both(1)), disp(text(1)), caller(), disp(shared(1))",
+    "function r = counter(n), persistent k; if n, k = 1; eval('k = 2; disp(counter(0))'); end; r = k; end",
+    "function r = both(n), persistent k; if n, k = 1; eval('k = 2; both(0); k = k + 1;'); r = k; else, k = 20; r = 0; end, end",
+    "function r = text(n), persistent k; if n, k = 1; s = evalc('text(0); disp(k)'); r = [str2double(s) k]; else, k = k + 6; r = 0; end, end",
+    "function caller(), persistent k; k = 1; sets(); disp(k), end",
+    "function sets(), assignin('caller', 'k', 42); evalin('caller', 'k = k + 1;'); end",
+    "function r = shared(n), global g; if n, g = 1; eval('shared(0); disp(g)'); r = g; else, g = 5; end, end")),
+  lines("     2", "     2", "    21", "     7     7", "    43", "     5", "     5"));
+});
+
+test("functions of a local function that names evalin", () => {
+  assert.equal(run(lines("s = functions(@foo); disp(s.type), disp(s.function)", "function y = foo(), y = evalin('base', '1'); end")), lines("scopedfunction", "foo"));
+});

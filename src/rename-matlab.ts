@@ -18,7 +18,8 @@
 // reach the workspace by name, which renaming the code does not change);
 // such a name the cell assigns (`exist = 7`) is its variable from there on, and
 // only its uses before that count; not a string that is an argument of isfield,
-// strcmp, fprintf and the like, unless the cell uses eval, evalin or evalc.
+// strcmp, fprintf and the like, unless the cell uses eval, evalin or evalc; and a
+// name that ?name takes for a class's.
 import { lex, markOctaveUpdates, matlabToPython, octaveName } from "./matlab";
 
 type Tok = ReturnType<typeof lex>[number];
@@ -78,7 +79,8 @@ function anonScopes(toks: Tok[], re: RegExp): [number, number][] {
  * clear, exist, ... called with a computed argument, clear(q) with q = 'x' (B1378). A field, s.who or s.load(x), is
  * not the function (Codex round 1 on #9253).
  */
-function reachesWorkspace(toks: Tok[]): boolean {
+function reachesWorkspace(cell: Tok[]): boolean {
+  const toks = withReadings(cell);
   const field = (k: number) => toks[k - 1]?.t === "op" && toks[k - 1].v === ".";
   // (a name the cell first assigns, `who = 5;` or `load = [10 20]; load(2)`, is its variable there, not the function,
   // unless that statement's right-hand side names it too: Codex final round on #9253)
@@ -149,7 +151,8 @@ export function matlabNamesInWorkspace(source: string, name: string, rebound = f
   try {
     const toks = lex(source, octave);
     const named = word(name);
-    if (toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return true;
+    if (toks.some((t) => t.t === "cmd" && (t.v === name || readsAsExpression(t, name) || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return true;
+    if (namesClass(toks, name)) return true;
     // (a variable the cell assigns, exist = 7, is no lookup: callsLookup, the Codex review of #10359)
     // (a string spelling it only as a field name, an argument of isfield, strcmp and the like, doesn't: namedByString,
     // as renameMatlabCell's check, #7560)
@@ -209,9 +212,25 @@ const word = (name: string) => new RegExp(`(?<![A-Za-z0-9_\u02b9])${name.replace
 
 const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
 
+/** The tokens with, after each command that is an expression where its name is a variable (dir *x), those of that
+ * expression, as a statement of its own: it may look names up too, dir *numel(who('x*')). */
+const withReadings = (toks: Tok[]): Tok[] => toks.some((t) => t.alt) ? toks.flatMap((t) => {
+  if (!t.alt) return [t];
+  const nl: Tok = { ...t, t: "nl", v: "\n", args: undefined, alt: undefined };
+  return [t, nl, ...t.alt.filter((a) => a.t !== "eof"), nl];
+}) : toks;
+
+/** Whether the name is a class's in ?name: a spelling that is never the variable, and that a rename would change. */
+const namesClass = (toks: Tok[], name: string) => withReadings(toks).some((t, k, all) => t.t === "id" && t.v === name && isOp(all[k - 1], "?"));
+
+/** Whether a command's line reads the name where the command's own name is a variable, and is then an expression
+ * (dir *x, which with a variable dir is dir*x): not renamed, since the same text may be the command's word. */
+const readsAsExpression = (t: Tok, name: string) => !!t.alt?.some((a) => a.t === "id" && a.v === name);
+
 /** Whether a cell calls a function that looks names up in the workspace (DYNAMIC), other than through a variable of
  * that name the cell assigns first (`exist = 7`). */
-function callsLookup(toks: Tok[]): boolean {
+function callsLookup(cell: Tok[]): boolean {
+  const toks = withReadings(cell);
   // (a statement `exist = 7` of the cell's own code, outside brackets and blocks, which always runs: `==` is its own
   // token, and `exist =` is never command syntax.  It is a variable once the statement ends: `exist = exist('x',
   // 'var')` calls exist.  Not a field, s.exist = 7, nor a store in a function, whose workspace is its own; audit B1303)
@@ -248,7 +267,8 @@ function callsLookup(toks: Tok[]): boolean {
  * reaches further than its result), and in no DYNAMIC call's.  Any other function may hand the string on to one
  * (strcat('x'), or struct('x', 3) and then fieldnames: the Codex review of #7560).
  */
-function namedByString(toks: Tok[], named: RegExp, rebound: boolean): boolean {
+function namedByString(cell: Tok[], named: RegExp, rebound: boolean): boolean {
+  const toks = withReadings(cell);
   // (a call, not a field s.eval)
   const called = (k: number) => toks[k]?.t === "id" && !(toks[k - 1]?.t === "op" && toks[k - 1].v === ".");
   const evals = toks.some((t, k) => (called(k) || t.t === "cmd") && (t.v === "eval" || t.v === "evalin" || t.v === "evalc"));
@@ -311,7 +331,8 @@ export function matlabRebindsFieldOnly(source: string, octave = false): boolean 
  */
 function occurrences(toks: Tok[], name: string, opts: { lookups?: boolean; localFns?: string[]; rebound?: boolean } = {}): Occ[] | null {
   const named = word(name);
-  if (opts.lookups !== false && toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
+  if (opts.lookups !== false && toks.some((t) => t.t === "cmd" && (t.v === name || readsAsExpression(t, name) || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
+  if (opts.lookups !== false && namesClass(toks, name)) return null;
   const dynamic = opts.lookups !== false && callsLookup(toks);
   if (opts.lookups !== false && reachesWorkspace(toks)) return null;
   const own = anonScopes(toks, new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
@@ -541,6 +562,7 @@ export function matlabSpellings(source: string, name: string): number | null {
   let depth = 0;
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k], prev = toks[k - 1];
+    for (const a of t.alt ?? []) if (a.t === "id" && re.test(a.v)) seen.add(a.v);
     if (t.t === "op" && "([{".includes(t.v)) depth++;
     else if (t.t === "op" && ")]}".includes(t.v)) depth--;
     if (t.t !== "id" || !re.test(t.v)) continue;

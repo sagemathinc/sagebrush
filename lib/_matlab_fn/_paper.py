@@ -1,10 +1,12 @@
 """A figure's paper properties (lib/_matlab_plot.py's Figure hands them over): the page a figure is printed on.
 
 The rules are those of MATLAB's public figure properties page: PaperPositionMode 'auto' prints the figure at its size on
-the screen, centered; setting PaperType sets PaperSize, and setting PaperSize the matching type or '<custom>'; the
-longest side is vertical in 'portrait' and horizontal in 'landscape'.  PaperSize and PaperPosition are kept in inches and
-read in PaperUnits.  The defaults are the page's for the United States (inches, US letter)."""
+the screen, centered, and 'manual' at that of PaperPosition, whose width and height count for files too; setting
+PaperType sets PaperSize, and setting PaperSize the matching type or '<custom>'; the longest side is vertical in
+'portrait' and horizontal in 'landscape'.  PaperSize and PaperPosition are kept in inches and read in PaperUnits.  The
+defaults are the page's for the United States (inches, US letter)."""
 
+import contextlib
 import math
 
 import _matlab as _m
@@ -55,6 +57,38 @@ def position(f):
     return [(W - w) / 2, (H - h) / 2, w, h]
 
 
+@contextlib.contextmanager
+def printed(f):
+    """f at the size it is printed and saved in: with the mode 'manual' PaperPosition's width and height, 96 pixels to the
+    inch, on the screen's figure otherwise. Its letters and lines keep their sizes, as in a window made that large"""
+    if _text(f.props["PaperPositionMode"]) != "manual":
+        yield
+        return
+    w, h = (_tidy(t * 96) for t in position(f)[2:])
+    old, units = f.props["Position"], f.props["Units"]
+    axes = [(a, "manual_pos" in a.__dict__, a.__dict__.get("manual_pos")) for a in f.axes()]
+    try:
+        f.props["Units"] = _m.Char("pixels")
+        f.set_prop("Position", _p._colvec([1.0, 1.0, w, h]))
+        f.props["Units"] = units
+        yield
+    finally:
+        f.props.update(Position=old, Units=units)
+        for a, had, at in axes:
+            a.__dict__.pop("manual_pos", None)
+            if had:
+                a.manual_pos = at
+
+
+def _turn(f, v):
+    """the page's size in inches; a PaperPosition in the units 'normalized' stays the same part of it (the page)"""
+    W, H = size(f)
+    f.props["PaperSize"] = _p._colvec(v)
+    if _text(f.props["PaperUnits"]) == "normalized" and _text(f.props["PaperPositionMode"]) == "manual":
+        x, y, w, h = _p._vec(f.props["PaperPosition"])
+        f.props["PaperPosition"] = _p._colvec([x / W * v[0], y / H * v[1], w / W * v[0], h / H * v[1]])
+
+
 def place(f, v):
     """the figure's position on the page, in inches"""
     if v[2] <= 0 or v[3] <= 0:
@@ -97,12 +131,12 @@ def put(f, k, value):
     if k == "PaperOrientation":
         t = _word(k, value, ("portrait", "landscape"))
         props[k] = _m.Char(t)
-        props["PaperSize"] = _p._colvec(sorted(size(f), reverse=t == "landscape"))
+        _turn(f, sorted(size(f), reverse=t == "landscape"))
         return
     if k == "PaperType":
         t = _word(k, value, list(TYPES))
         props[k] = _m.Char(t)
-        props["PaperSize"] = _p._colvec(sorted(TYPES[t], reverse=_text(props["PaperOrientation"]) == "landscape"))
+        _turn(f, sorted(TYPES[t], reverse=_text(props["PaperOrientation"]) == "landscape"))
         return
     u = _PER_INCH[_text(props["PaperUnits"])]
     if k == "PaperSize":

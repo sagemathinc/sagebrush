@@ -78,6 +78,15 @@ class Categorical(ValueObj):
         return self._like([], (0, 0))
 
     def set_paren(self, args, v):
+        cats = list(self.cats)
+        try:
+            return self._put(args, v)
+        except BaseException:
+            # (an assignment that fails adds no categories)
+            self.cats = cats
+            raise
+
+    def _put(self, args, v):
         a = self._taken(v)
         if len(args) == 1 and type(args[0]) is float and a.size == 1 and 1 <= args[0] <= len(self.a) and args[0] == int(args[0]):
             self.a[int(args[0]) - 1] = a[0]
@@ -757,6 +766,11 @@ def _histcounts(nargout, C, *args):
     return n if nargout <= 1 else [n, Cell([Char(s) for s in names], (1, len(names)))]
 
 
+def _cellstr(names):
+    """names, a list or a MATLAB value of texts, as a row of a cell array"""
+    return Cell([Char(s) for s in names], (1, len(names))) if type(names) is list else names
+
+
 def _ruler(ax, axis, names):
     import _matlab_plot as p
     ax.set_prop(axis + "Tick", p._colvec([float(k + 1) for k in range(len(names))]))
@@ -822,8 +836,9 @@ def _histogram(nargout, *args):
     h = _chart_class()(ax, Data=C.copy(), Categories=Cell([Char(s) for s in names], (1, len(names))), Values=p._colvec(v),
                        XData=p._colvec([float(k + 1) for k in range(len(v))]), YData=p._colvec(v), BarWidth=0.9,
                        NumDisplayBins=float(len(v)), Normalization=Char(norm), FaceColor=p._rgb_value(ax.next_color()))
-    p._make(h, props)
+    h.chosen = names is not C.cats
     _ruler(ax, "X", names)
+    p._make(h, props)
     return h if nargout else _m.NOVAL
 
 
@@ -839,12 +854,46 @@ def _chart_class():
         class CategoryHistogram(p.Bar):
             _mclass = "matlab.graphics.chart.primitive.Histogram"
             TYPE = "histogram"
+            sets_parts = True
 
             def defaults(self):
                 d = p.Bar.defaults(self)
                 d.update({"Data": np.zeros((0, 1)), "Categories": Cell([], (0, 0)), "Values": np.zeros((0, 1)),
                           "NumDisplayBins": 0.0, "Normalization": Char("count"), "FaceAlpha": 0.6})
                 return d
+
+            def set_prop(self, k, value):
+                if k in ("Values", "XData", "YData"):
+                    raise _err("Unable to set the '%s' property of class 'Histogram' because it is read-only." % k, "MATLAB:class:SetProhibited")
+                if k == "NumDisplayBins":
+                    raise _err("Setting NumDisplayBins of a histogram of categories is not supported in Sagebrush: set Categories.")
+                if k not in ("Data", "Categories", "Normalization"):
+                    p.Bar.set_prop(self, k, value)
+                    return
+                # (the heights are those of the data as they are now)
+                C, chosen = self.props["Data"], self.chosen
+                names, norm = [_text(s) for s in self.props["Categories"].a], _text(self.props["Normalization"])
+                if k == "Data":
+                    if type(value) is not Categorical:
+                        raise _err("histogram: the Data of a histogram of categories must be a categorical array.")
+                    C = value.copy()
+                    names = names if chosen else C.cats
+                elif k == "Categories":
+                    if type(value) not in (StrArr, Cell, Categorical) and not _istext(value):
+                        raise _err("histogram: Categories must be a categorical array, a cell array of character vectors, or a string array.")
+                    names, chosen = value, True
+                elif not _istext(value):
+                    raise _err("histogram: Normalization must be a character vector or a string scalar.")
+                else:
+                    norm = _text(value).lower()
+                names, counts, _ = _chosen(C, [_cellstr(names)] if chosen else [], "histogram")
+                v = _normalized(C, counts, norm, names, "histogram")
+                self.chosen = chosen
+                self.props.update({"Data": C, "Categories": _cellstr(names), "Normalization": Char(norm), "Values": p._colvec(v),
+                                   "XData": p._colvec([float(j + 1) for j in range(len(v))]), "YData": p._colvec(v),
+                                   "NumDisplayBins": float(len(v))})
+                if k != "Normalization":
+                    _ruler(self.parent, "X", names)
 
         _CHART.append(CategoryHistogram)
     return _CHART[0]

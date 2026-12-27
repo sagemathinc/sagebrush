@@ -107,6 +107,14 @@ def _box(keys):
     return min(rs), min(cs), max(rs), max(cs)
 
 
+def _no_blank_edge(cells, blank, fn, what):
+    """refuses where it matters whether a cell with an empty text belongs to the data: the pages don't say"""
+    if _box(cells) != _box({**cells, **blank}):
+        r, c = max(p for p in blank if _box(cells) != _box([*cells, p]))
+        raise _err("%s: the cell %s%d, at the edge of the data, has an empty text%s, and the documentation doesn't say whether it is "
+                   "part of them: %s." % (fn, _s.col_name(c), r + 1, " as its formula's result" if blank[r, c] else "", what))
+
+
 def _within(cells, r1, c1, r2, c2):
     return {(r, c): v for (r, c), v in cells.items() if r1 <= r <= r2 and c1 <= c <= c2}
 
@@ -172,7 +180,22 @@ def _data_start(cells, first, numbers):
         if any(type(v) is str and r == top and c in below for (r, c), v in cells.items()):
             raise _err("readmatrix: the first row with a number also has text above other numbers: say with 'NumHeaderLines' or "
                        "'Range' where the data begin.")
+    for (r, c), v in sorted(((p, v) for p, v in cells.items() if p[0] < top and type(v) is str), key=lambda e: e[0]):
+        # (a header, or data?)
+        if _NUMBER_TEXT.fullmatch(v) or v.strip().lower() == "nan":
+            raise _err("readmatrix: the cell %s%d, above the first number, has the number '%s' stored as text: say with "
+                       "'NumHeaderLines' or 'Range' where the data begin." % (_s.col_name(c), r + 1, v))
     return top
+
+
+def _of_type(name, v, fn):
+    """refuses a FileType that is unknown, or another than the name's: the pages don't say which of the two counts then"""
+    t = _text(v).lower() if _istext(v) else ""
+    if t not in ("spreadsheet", "text", "delimitedtext"):
+        raise _err("%s: 'FileType' is 'spreadsheet' or 'text'." % fn)
+    if t != "spreadsheet":
+        raise _err("%s: 'FileType', '%s' for a file named '%s' is not supported in Sagebrush: a text file's name ends in .txt, .dat or "
+                   ".csv." % (fn, t, name))
 
 
 def readmatrix(name, args):
@@ -195,7 +218,9 @@ def readmatrix(name, args):
             otype = _text(v).lower()
             if otype not in _NUMERIC:
                 raise _err("readmatrix: the output type '%s' is not supported in Sagebrush." % _text(v))
-        elif opt == "filetype" or opt == "useexcel" and _flag(v) is False:
+        elif opt == "filetype":
+            _of_type(name, v, fn)
+        elif opt == "useexcel" and _flag(v) is False:
             pass
         else:
             raise _err("readmatrix: the option '%s' is not supported for spreadsheet files in Sagebrush."
@@ -203,15 +228,18 @@ def readmatrix(name, args):
     if rng is not None and header is not None:
         raise _err("readmatrix: 'Range' together with 'NumHeaderLines' is not supported in Sagebrush: begin the range at the data.")
     book = _open(name, fn)
-    M = _read_part(book.cells(_find_sheet(book, sheet, fn)), rng, header)
+    blank = {}
+    cells = book.cells(_find_sheet(book, sheet, fn), blank)
+    M = _read_part(cells, blank, rng, header)
     # (an integer type has no NaN: those cells are 0, as converting NaN to an integer gives)
     return _out(M if otype in ("double", "single") else np.where(np.isnan(M), 0, M), otype)
 
 
-def _read_part(cells, rng, header):
+def _read_part(cells, blank, rng, header):
     fn = "readmatrix"
     used = _box(cells)
     if rng is None:
+        _no_blank_edge(cells, blank, fn, "give the data's range with its corners, as 'B2:D9'")
         if used is None:
             return np.zeros((0, 0))
         r1, c1, r2, c2 = used
@@ -236,6 +264,8 @@ def _read_part(cells, rng, header):
             raise _err("readmatrix: a numeric 'Range' is a row, [row col] or [r1 c1 r2 c2], positive integers.")
         spec = {1: ("row",), 2: ("cell",), 4: ("box",)}[len(v)] + tuple(v)
     kind, at = spec[0], spec[1:]
+    if kind != "box":
+        _no_blank_edge(cells, blank, fn, "give the range with its corners, as 'B2:D9'")
     if kind != "box" and used is None:
         raise _err("readmatrix: the worksheet is empty: its data have no range.")
     if kind == "box":
@@ -283,7 +313,17 @@ def _file_value(x, fn):
         return 65535.0
     if x == -math.inf:
         raise _err("%s: -Inf can't be written to a spreadsheet file." % fn)
+    _s.check_number(x, fn)
     return x
+
+
+def _rounded(x, digits, fn):
+    """a number to the digits that writematrix writes; one that is finite stays so"""
+    y = float(digits % x) if digits else float(x)
+    if math.isinf(y) and not math.isinf(x):
+        raise _err("%s: %.17g can't be written: with the %s significant digits of a spreadsheet's numbers it is beyond the largest "
+                   "number a cell holds; xlswrite writes all digits." % (fn, x, digits[2:-1]))
+    return y
 
 
 # (the pages say that a missing sheet is added with a warning, not its words or identifier: these are Sagebrush's own)
@@ -342,7 +382,9 @@ def writematrix(A, name, args):
                 raise _err("writematrix: 'Range' is the first cell ('B2') or two corners ('B2:D9').")
         elif opt == "writemode" and _istext(v) and _text(v).lower() in ("inplace", "overwritesheet", "append", "replacefile"):
             mode = _text(v).lower()
-        elif opt == "filetype" or opt == "useexcel" and flag is False or opt == "autofitwidth" and flag is False \
+        elif opt == "filetype":
+            _of_type(name, v, fn)
+        elif opt == "useexcel" and flag is False or opt == "autofitwidth" and flag is False \
                 or opt == "preserveformat" and flag is True:
             pass
         else:
@@ -366,7 +408,7 @@ def writematrix(A, name, args):
         M = np.transpose(M, [0] + list(range(M.ndim - 1, 0, -1))).reshape((M.shape[0], _m._prod(M.shape[1:])))
     # (the page: numbers are written in long g format, which has 15 significant digits, of a single 7)
     digits = "%.7g" if cls == "single" else "%.15g" if cls == "double" else None
-    rows = [[_file_value(float(digits % x) if digits else float(x), fn) for x in row] for row in M.tolist()]
+    rows = [[_file_value(_rounded(x, digits, fn), fn) for x in row] for row in M.tolist()]
     old = _open(name, fn) if os.path.exists(name) else None
     if old is None or mode == "replacefile":
         book = _s.new_book(ext, [])
@@ -387,7 +429,13 @@ def writematrix(A, name, args):
         if rng[0] == "box":
             rows = [row[:rng[4] - c + 1] for row in rows[:rng[3] - r + 1]]
     elif mode == "append" and old is not None:
-        used = _box(book.cells(i))
+        # (a formula is there whatever its result is, an empty text too)
+        blank = {}
+        cells = book.cells(i, blank)
+        there = [*cells, *(p for p, formula in blank.items() if formula)]
+        used = _box(there)
+        if blank and _box([*there, *blank]) != used:
+            _no_blank_edge({p: None for p in there}, blank, fn, "give the first cell of the new rows as the 'Range'")
         if used is not None:
             if used[1] != 0:
                 raise _err("writematrix: the worksheet's data don't begin in column A: appending to them is not supported in Sagebrush.")
@@ -566,7 +614,8 @@ def xlsread_(nargout, filename, *args):
         raise _err("xlsread: the range is a text such as 'B2:D9'.")
     book = _open(name, fn)
     xls = isinstance(book, _s.Xls)
-    cells = book.cells(_find_sheet(book, sheet, fn, not xls))
+    blank = {}
+    cells = book.cells(_find_sheet(book, sheet, fn, not xls), blank)
     used = _box(cells)
     if rng is not None:
         spec = _parse_range(_text(rng), fn)
@@ -579,9 +628,13 @@ def xlsread_(nargout, filename, *args):
             area = (max(spec[1], whole[0]), whole[1], min(spec[2], whole[2]), whole[3])
         else:
             area = (whole[0], max(spec[1], whole[1]), whole[2], min(spec[2], whole[3]))
-        cells = _within(cells, *area)
+        cells, blank = _within(cells, *area), _within(blank, *area)
     else:
         area = used
+    if nargout > 2 and blank:
+        r, c = min(blank)
+        raise _err("xlsread: what raw has for a cell with an empty text (%s%d) is not documented: ask for num and txt only."
+                   % (_s.col_name(c), r + 1))
     _need_calculated(cells, fn)
     if any(type(v) is bool for v in cells.values()):
         raise _err("xlsread: logical values (TRUE, FALSE) in a spreadsheet are not supported in Sagebrush.")
@@ -597,6 +650,7 @@ def xlsread_(nargout, filename, *args):
     out = [_out(M)]
     if nargout > 1:
         texts = {p: v.text if type(v) is _s.ErrorValue else v for p, v in cells.items() if type(v) is not float}
+        _no_blank_edge(texts, blank, fn, "give the texts' range, or ask for num only")
         box = _box(texts)
         if xls and box and (any(type(v) is _s.ErrorValue for v in cells.values()) or any(c < box[1] for _, c in nums)):
             raise _err("xlsread: the text output of an .xls file with error values, or with columns of numbers before its texts, is "

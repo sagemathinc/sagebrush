@@ -252,6 +252,9 @@ def _variables(expr, who):
     tokens = [t for t, b in pairs]
     out = set()
     for k, (t, before) in enumerate(pairs):
+        if t == "=" and (before in ("=", "<", ">", "~") or pairs[k + 1:k + 2] == [("=", "=")]):
+            # (a part of ==, <=, >= or ~=)
+            continue
         if t in ("@", '"', "%", "{", "=", "!") or t == "'" and not (_re.match(r"[\w)\]'.]", before[-1:]) and before != ".") or (
                 t == "." and k + 1 < len(tokens) and _re.match(r"[A-Za-z(.]", tokens[k + 1])) or t in _KEYWORDS or t == "_":
             raise _err("%s: finding the variables of an expression with %s is not supported in Sagebrush."
@@ -404,15 +407,24 @@ def _char(nargout, *args):
     return Char(args[0].expr)
 
 
-def _with_handles(name):
+def _with_handles(name, places):
     def f(nargout, *args):
-        return _m._B[name].call(nargout, [a.handle() if type(a) is Inline else a for a in args])
+        # (an inline function anywhere else is a value, handed on as it is)
+        def is_function(k):
+            return places is None or k in places or (name in ("arrayfun", "cellfun", "structfun") and k > 1 and _istext(args[k - 1])
+                                                     and (_m._text(args[k - 1]) or "").lower() == "errorhandler")
+        new = [a.handle() if type(a) is Inline and is_function(k) else a for k, a in enumerate(args)]
+        b = _m._B[name]
+        # (one that is still there is a value: the built-in itself, or this version would be called again)
+        return b.f._before(nargout, *new) if any(type(a) is Inline for a in new) else b.call(nargout, new)
     return f
 
 
-# (the functions of functions take an inline function as they take a handle)
+# (the functions of functions take an inline function as they take a handle: at these places, None: at any)
+_PLACES = {"accumarray": (3,), "integral2": (0, 3, 4), "integral3": (0, 3, 4, 5, 6), "dblquad": (0, 6), "fplot": None, "ezplot": None,
+           "fsurf": None, "fmesh": None, "fcontour": None}
 for _n in ("feval", "arrayfun", "cellfun", "structfun", "bsxfun", "accumarray", "fzero", "fminbnd", "fminsearch", "fminunc",
            "fsolve", "lsqcurvefit", "quad", "quadl", "quadv", "quadgk", "integral", "integral2", "integral3", "dblquad",
            "ode23", "ode45", "ode15s", "ode23s", "fplot", "ezplot", "fsurf", "fmesh", "fcontour"):
     if _n in _m._B:
-        overload(Inline, _n)(_with_handles(_n))
+        overload(Inline, _n)(_with_handles(_n, _PLACES.get(_n, (0,))))

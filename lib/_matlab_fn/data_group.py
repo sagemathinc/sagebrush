@@ -242,13 +242,17 @@ def bins_key(f, name, code, n, names):
         if not made:
             s = names()
             if len(set(s)) != len(s):
-                raise _err("%s: two bins would have the same name." % f)
+                raise _err(TWICE % f)
             made.append(s)
         return made[0]
 
     def value(c):
         return categories().Categorical([x + 1.0 if x >= 0 else np.nan for x in c], (len(c), 1), cats(), True)
     return Key(f, name, code, n, value, lambda c: [cats()[x] for x in c])
+
+
+TWICE = "%s: two bins would have the same name."
+SPLIT = "%s: '%s' bins across a change of the clock by a part of one are not supported in Sagebrush."
 
 
 def time_key(f, v, name, unit, right):
@@ -295,8 +299,12 @@ def time_key(f, v, name, unit, right):
     # (days and longer by the clock; hours, minutes and seconds by the time elapsed, from a whole one of the clock)
     x, off = d._wall(v)[ok], 0.0
     if v.tz is not None and unit in ("hour", "minute", "second") and x.size:
+        clock = x
         off = x[0] - t[ok][0]
         x = t[ok] + off
+        moved = np.mod(clock - x, MS[unit]) != 0
+        if np.any(np.floor(clock[moved] / MS[unit]) != np.floor(x[moved] / MS[unit])):
+            raise _err(SPLIT % (f, unit))
     if unit in ("day", "hour", "minute", "second"):
         q = np.floor(x / MS[unit])
     elif unit == "week":
@@ -313,7 +321,10 @@ def time_key(f, v, name, unit, right):
     if off or v.tz is not None and unit in ("hour", "minute", "second"):
         starts = lambda: d._zones.wall(np.arange(lo, hi + 1.0) * MS[unit] - off, v.tz)
         if np.any(np.mod(starts(), MS[unit])):
-            raise _err("%s: '%s' bins across a change of the clock by a part of one are not supported in Sagebrush." % (f, unit))
+            raise _err(SPLIT % (f, unit))
+        # (their names are categories, which differ. Said at once, also by a call that has no use for the names)
+        if len(np.unique(starts())) != hi - lo + 1:
+            raise _err(TWICE % f)
 
     def names():
         if unit in ("week", "decade"):

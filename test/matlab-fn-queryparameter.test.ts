@@ -37,6 +37,14 @@ test("QueryParameter: what string and char write", () => {
   assert.equal(run(cases.map(([v]) => `disp(char(matlab.net.QueryParameter('n m', ${v})))`)), cases.map(([, t]) => t + "\n").join(""));
 });
 
+test("QueryParameter: a name that begins with ? comes back from the query's text", () => {
+  assert.equal(run([
+    "q = matlab.net.QueryParameter('?key', '?v'); disp(char(q)); r = matlab.net.QueryParameter(char(q)); disp(r.Name), disp(r.Value)",
+    "q = [matlab.net.QueryParameter('?a', {1 2}, matlab.net.ArrayFormat.repeating) matlab.net.QueryParameter('?b', 3)]; disp(string(q))",
+    "r = matlab.net.QueryParameter(string(q)); disp(r(1).Name + r(2).Name + r(3).Name)",
+  ]), "%3Fkey=?v\n?key\n?v\n%3Fa=1&?a=2&?b=3\n?a?a?b\n");
+});
+
 test("QueryParameter: arrays, properties, comparison", () => {
   assert.equal(run([
     "q = matlab.net.QueryParameter('a', 1, 'b', 2, 'c', {3});",

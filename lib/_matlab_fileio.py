@@ -431,6 +431,7 @@ class _TsStop(Exception):
 
 class _TsScan:
     """one scan of data, whole being false where more of the file follows it"""
+    ends_empty = False  # (whether an empty field follows a comma, say, that ends the data: textread and strread)
 
     def __init__(self, data, opts, parts, line_start, whole):
         self.data, self.o, self.parts, self.whole = data, opts, parts, whole
@@ -672,7 +673,7 @@ class _TsScan:
                 comma = False
                 continue
             if ended and (f.kind != "c" or p == n):
-                if p == n and not f.skip:
+                if p == n and not f.skip and not (comma and self.ends_empty):
                     raise _TsStop(p, False)
                 # (%*[^\n] skips the rest of a line, which may be nothing)
                 rest = f.skip and f.kind == "[" and f.pattern.pattern.startswith("[^") and not f.pattern.match(data, p)

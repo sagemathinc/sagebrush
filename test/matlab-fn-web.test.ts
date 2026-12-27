@@ -154,11 +154,14 @@ test("matlab.net.URI and QueryParameter: parts, encoding (RFC 3986), array forma
     "for f = {matlab.net.ArrayFormat.csv, matlab.net.ArrayFormat.json, matlab.net.ArrayFormat.repeating, matlab.net.ArrayFormat.php}, disp(string(matlab.net.QueryParameter('p', [4 0.5 -6], f{1}))), end",
     "s.k = 'v w'; s.m = []; disp(string(matlab.net.QueryParameter(s)))",
     "u = matlab.net.URI; u.Path = 'x/y/'; disp(u.EncodedPath), u.Host = 'h'; disp(string(u)), u.Path = []; disp(string(u)), disp(isequal(u, matlab.net.URI('//h')))",
+    // (a value that is refused changes nothing)
+    "u = matlab.net.URI('http://me@h:8/p');", fails("u.EncodedAuthority = 'h:x'"), "disp(string(u)), u.EncodedAuthority = 'k:9'; disp(string(u)), u.EncodedAuthority = []; disp(string(u)), u = matlab.net.URI('//h');",
     fails("u.Port = 70000"), fails("u.Fragment"), fails("matlab.net.URI('http://[::1]/')"), fails("matlab.net.QueryParameter('a=%zz')"), fails("disp(q == q)"), fails("matlab.net.nothing(1)"),
   ]);
   assert.equal(out, "http://us%25er@h.example:81/a%20b/c;d@e?q=1+2%26#x%20y\nhttp\n   81\nuint16\n1 2&\nx y\n     3\n   1\n"
     + "http://h/a%20b\nhttp://h/a%2520b\n//h?n=literal\n//h?n=v\n//h?z=0&a=1&b=%C3%A9~&c[]=3\n"
     + "p=4,0.5,-6\np=[4,0.5,-6]\np=4&p=0.5&p=-6\np[]=4&p[]=0.5&p[]=-6\nk=v+w&m=\nx/y/\n//h/x/y/\n//h\n   1\n"
+    + "The port of a URI must be a whole number from 0 to 65535.\nhttp://me@h:8/p\nhttp://k:9/p\nhttp:/p\n"
     + "The port of a URI must be a whole number from 0 to 65535.\nReading the property Fragment of a URI that has none is not supported in Sagebrush: its value isn't documented.\n"
     + "An IPv6 address as a URI's host is not supported in Sagebrush.\nmatlab.net.QueryParameter: a '%' without two hexadecimal digits after it in a query is not supported in Sagebrush.\n"
     + "Operator 'eq' on matlab.net.QueryParameter values is not supported in Sagebrush.\nUnrecognized function or variable 'matlab.net.nothing'.\n");

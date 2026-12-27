@@ -121,7 +121,7 @@ def _show_entry(e):
             out += ["      - " + w[0].strip()] + w[1:]
     if e.get("see_also"):
         out += [""] + _wrap("See also " + ", ".join(e["see_also"]), "    ")
-    if len(out) == 1:
+    if len(out) == 1 and not e["summary"]:
         out = ["%s is built into Sagebrush, which has no help text for it yet." % e["name"]]
     _write("\n".join(out) + "\n\n")
 
@@ -160,31 +160,38 @@ def _comment(lines, i):
     return out, i
 
 
-def _code(line):
-    """a line without its comment, and the comment (None: none); a quote after a name, a bracket, a dot or a quote is a
-    transpose"""
-    q = None
-    for k, c in enumerate(line):
-        if q:
-            if c == q:
+def _parts(line):
+    """a line's code, whether ... after it continues the statement, and its comment (None: none); a quote after a name, a
+    bracket, a dot or a quote is a transpose, and two quotes within a text are one of its characters"""
+    q, end, k = None, None, 0
+    while k < len(line):
+        c = line[k]
+        if end is not None:
+            # (what follows ... is no code)
+            if c == "%":
+                return line[:end], True, line[k + 1:]
+        elif q:
+            if c == q and line[k + 1:k + 2] == q:
+                k += 1
+            elif c == q:
                 q = None
         elif c == "%":
-            return line[:k], line[k + 1:]
+            return line[:k], False, line[k + 1:]
+        elif line.startswith("...", k):
+            end = k
         elif c == '"' or c == "'" and not (k and (line[k - 1].isalnum() or line[k - 1] in "_)]}.'")):
             q = c
-    return line, None
+        k += 1
+    return line if end is None else line[:end], end is not None, None
 
 
 def _statement(lines, i):
     """the statement that starts at line i, its lines continued by ... joined, and the number of the line after it"""
-    out = ""
-    while i < len(lines):
-        code = _code(lines[i])[0]
+    out, more = "", True
+    while more and i < len(lines):
+        code, more, _ = _parts(lines[i])
         i += 1
-        k = code.find("...")
-        out += code if k < 0 else code[:k] + " "
-        if k < 0:
-            break
+        out += code + " " if more else code
     return out.strip(), i
 
 
@@ -240,7 +247,7 @@ def _member_help(path, name):
             if _re.match(r"end\b", st):
                 block = None
             elif _re.match(r"%s\b" % _re.escape(name), st):
-                own = _code(lines[first])[1]
+                own = _parts(lines[first])[2]
                 text = above or ([own] if own else [])
                 return [" %s - %s" % (name, text[0].strip())] + text[1:] if text else []
         elif _re.match(r"(properties|events|enumeration)\s*(\(.*\))?$", st):
@@ -362,9 +369,10 @@ def _named(name):
     return None if isinstance(v, _m.Undef) or inside and type(v) is not _m.Function else v
 
 
-def _own_help(name):
-    """displays the help text of a program's own file or class member; False: there is none of the name"""
-    p = _find(name)
+def _own_help(name, member=False):
+    """displays the help text of a program's own file or class member; False: there is none of the name. member: the name
+    is a variable's class and one of its members, so C.m is the member m, not the file"""
+    p = None if member and _member(name) else _find(name)
     if p is not None:
         _show(_file_help(p), name)
         return True
@@ -404,7 +412,7 @@ def help_(nargout, *args):
         _write("%s is a function of this program, whose comments Sagebrush does not keep.\n" % name)
         return NOVAL
     d = _folder(name)
-    if not name.endswith("/") and (_own_help(name) or _reference(name)):
+    if not name.endswith("/") and (_own_help(name, found and bool(dot)) or _reference(name)):
         if d is not None and not found:
             _write("There is also a folder %s: help %s/\n" % (name, name))
     elif d is not None and not found:

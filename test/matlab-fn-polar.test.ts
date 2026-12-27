@@ -198,3 +198,53 @@ test("the drawing: labels around the circle, the limits, objects cut at them, th
   assert.match(out, /RLim: \[0 4\]/);
   assert.match(out, /ThetaLim: \[0 360\]/);
 });
+
+/** each program's output, on one line with single spaces */
+const said = (cases: [string, string][]) => {
+  const code = cases.map(([c]) => `try\n${c}\ncatch e, disp(e.message), end\ndisp('===='), close all force, clear\n`).join("");
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab"], { input: code, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const got = r.stdout.split("====\n").map((t) => t.split("\n").filter((l) => !/^(Plot|Saved|Figure|\(figures)/.test(l)).join(" ").trim().replace(/\s+/g, " "));
+  assert.deepEqual(cases.map(([c], k) => [c, got[k]]), cases);
+};
+
+test("polarhistogram: one direction, one bin; bin limits leave out what is past them", () => said([
+  ["h = polarhistogram([0 2*pi],4); disp(h.Values); h = polarhistogram([-pi pi],4); disp(h.Values)", "2 0 0 0 2 0 0 0"],
+  // (just below the full turn is the last bin, however little)
+  ["h = polarhistogram([-1e-20 -eps 2*pi-eps(4)],(0:4)*pi/2); disp(h.Values)", "0 0 0 3"],
+  ["h = polarhistogram([-1e-20 -eps 2*pi-eps(4) 2*pi],[0 0.5 1]); disp(h.Values); h = polarhistogram([2*pi-eps(4) 4*pi-eps(8) 2*pi],[-1 0 1]); disp(h.Values)", "1 0 2 1"],
+  // (6*pi is a rounded number)
+  ["h = polarhistogram([0 2 4 6 -2 -4 -6 100 -100]*pi,(0:4)*pi/2); disp(h.Values)", "9 0 0 0"],
+  ["h = polarhistogram([4*pi/3 -2*pi/3 10*pi/3 -8*pi/3],(0:3)*2*pi/3); disp(h.Values)", "0 0 4"],
+  ["h = polarhistogram([1 1+2*pi 1-2*pi 0 2*pi -2*pi 1.01 1.01-2*pi 3],[0 0.5 1]); disp(h.Values)", "3 3"],
+  // (one rounding below an edge is at the edge, as it is a turn later; more is below it)
+  ["h = polarhistogram([1-eps/2 0.5 0.5-eps/4 0.5-4*eps],[0 0.5 1]); disp(h.Values)", "1 3"],
+  ...[13, 26, 47, 52].map((n): [string, string] => [`h = polarhistogram([0 2*pi],${n}); disp([nnz(h.Values) h.Values(1) h.Values(end)])`, "1 2 0"]),
+  ["n = 0; for k = 0:35, a = k*2*pi/36; h = polarhistogram([a a+2*pi a-2*pi],linspace(0,2*pi,37)); n = n + (h.Values(k+1) == 3); end, disp(n)", "36"],
+  ["h = polarhistogram([0.5 0.5+2*pi],'BinLimits',[0 1],'NumBins',2); disp(h.Values)", "0 1"],
+  ["h = polarhistogram([0 1 1.0001 -0.1 -2*pi NaN Inf],'BinLimits',[0 1],'BinWidth',0.5); disp(h.Values)", "1 1"],
+  ["h = polarhistogram([0 2*pi -0.1 pi/2],'BinLimits',[0 2*pi],'NumBins',4); disp(h.Values)", "2 1 0 0"],
+]));
+
+test("fpolarplot: a new Function gives new data, over the same interval", () => said([
+  ["p = fpolarplot(@(t) t,[0 1]); p.Function = @(t) 2*t; disp([p.Function(1) max(p.RData) max(p.ThetaData)]); disp(p.DisplayName); disp(rlim)", "2 2 1 2*t 0 2"],
+  ["p = fpolarplot(@(t) t,[0 1],DisplayName='k'); q = copyobj(p,gca); q.Function = @(t) 0*t+5; disp(q.DisplayName); disp([max(p.RData) max(q.RData) max(q.ThetaData)])", "k 1 5 1"],
+  ["p = fpolarplot(@(t) t,[0 1]); try, p.Function = 3; catch e, disp(e.message), end, try, p.Function = @(t) error('no'); catch e, disp(e.message), end, disp([p.Function(1) max(p.RData)]); p.RData = 1:3;", "Function must be a function handle. no 1 1 RData of a function's curve is read-only: set Function."],
+]));
+
+test("polar rulers go with their axes", () => said([
+  ["a = polaraxes; r = a.RAxis; t = a.ThetaAxis; delete(a); disp([isvalid(r) isvalid(t)]); r.Limits", "0 0 Invalid or deleted object."],
+  ["polaraxes; r = get(gca,'RAxis'); plot(1:3); disp(isvalid(r))", "0"],
+]));
+
+test("every Cartesian plot replaces polar axes with hold off, and is refused with hold on", () => {
+  const plots = ["bar3([1 2;3 4])", "fsurf(@(x,y) x+y,MeshDensity=3)", "fimplicit(@(x,y) x-y,MeshDensity=5)", "fcontour(@(x,y) x-y,MeshDensity=5)",
+    "fplot3(@sin,@cos,@(t) t)", "ezplot('x^2')", "ezsurf(@(x,y) x+y,9)", "pareto([3 2 1])", "pie3([3 2 1])", "comet(1:3)", "feather([1 2],[3 4])",
+    "ribbon([1 2;3 4])", "waterfall([1 2;3 4])", "surfc(peaks(9))"];
+  said(plots.map((p) => [`polarplot([1 2]); ${p}; disp(get(gca,'Type'))`, "axes"] as [string, string]));
+  said([
+    ["polarplot([1 2]); hold on; fsurf(@(x,y) x+y,MeshDensity=3);", "fsurf needs Cartesian axes, and can't add to polar ones. Use hold off, or a new figure."],
+    ["polarplot([1 2]); newplot; disp(get(gca,'Type')); disp(numel(get(gca,'Children')))", "polaraxes 0"],
+    ["polarplot([1 2]); xscale log", "xscale needs Cartesian axes; the axes are polar."],
+  ]);
+});

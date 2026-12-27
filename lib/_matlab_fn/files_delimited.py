@@ -364,7 +364,7 @@ def _scanner():
         import _matlab_fileio as ts
 
         class Scan(ts._TsScan):
-            pads = True
+            pads = ends_empty = True
 
             def nothing(self, f):
                 return _EMPTY if f.kind in "ni" else ts._TsScan.nothing(self, f)

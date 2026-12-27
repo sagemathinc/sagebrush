@@ -171,4 +171,23 @@ test("importdata", async () => {
   ]);
   await errors({ "r.csv": "a,1,2\nb,3,4\n", "g.csv": "1,2\n3\n", "t.csv": "p\nq,r\n1,2\n" }, [["importdata('-pastespecial')", /clipboard/], ["importdata('r.csv')", /numbers only/], ["importdata('g.csv')", /line 2/], ["importdata('t.csv')", /header lines/], ["importdata('a.jpg')", /extension/]]);
 });
+test("separators in numbers are no delimiters, HexType and BinaryType each for their own columns, rows of empty fields", () => same({
+  "dec.txt": "1,5\n2,5\n", "tho.txt": "1,000\n2,000\n", "two.txt": "1,5;a\n2,5;b\n", "hex.csv": "h,b\n0xFF,0b11\n0x1,0B0\n", "gap.txt": "1\t2\n\t\n3\t4\n",
+}, [
+  ["T = readtable('dec.txt', DecimalSeparator=',', ReadVariableNames=false);", "T{:, :}", "[1.5; 2.5]"],
+  ["T = readtable('tho.txt', ThousandsSeparator=',', ReadVariableNames=false);", "T{:, :}", "[1000; 2000]"],
+  ["T = readtable('two.txt', DecimalSeparator=',', ReadVariableNames=false);", "T.Var1", "[1.5; 2.5]"],
+  ["T = readtable('hex.csv', HexType='text');", "{T.h, T.b}", "{{'0xFF'; '0x1'}, uint8([3; 0])}"],
+  ["T = readtable('hex.csv', BinaryType='text');", "{T.h, T.b}", "{uint8([255; 1]), {'0b11'; '0B0'}}"],
+  ["T = readtable('hex.csv', HexType='uint16', BinaryType='text');", "{T.h, T.b}", "{uint16([255; 1]), {'0b11'; '0B0'}}"],
+  ["C = readcell('gap.txt', Delimiter='tab');", "{size(C), ismissing(C{2, 1}), ismissing(C{2, 2}), C{3, 2}}", "{[3 2], true, true, 4}"],
+  ["", "readmatrix('gap.txt', Delimiter='tab')", "[1 2; NaN NaN; 3 4]"],
+  ["writecell({1, 2; [], []; 3, 4}, 'w.txt', Delimiter='tab');", "size(readcell('w.txt', Delimiter='tab'))", "[3 2]"],
+]));
+
+test("writetable: the row names and a variable can't be one attribute of an XML node", () => errors({}, [
+  ["writetable(table(1, 2, VariableNames=[\"RowAttribute\", \"x\"], RowNames=\"a\"), 'a.xml', WriteRowNames=true)", /would both be the attribute 'Row'/],
+  ["writetable(table(1, 2, VariableNames=[\"RowAttribute\", \"x\"]), 'a.xml')", /no error/],
+]));
+
 });
