@@ -10,14 +10,14 @@
 import type { Workspace, Entry } from "../workspace/api";
 import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
-import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
-import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
+import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS } from "./images";
+import { engineInputs, admitInput, type Known } from "./inputs";
 import { AutoSaver, type SaveState } from "./autosave";
 import { bundle, moreButton, textHistory, type TextHistoryOptions } from "../timetravel/text-history";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
 import { type Token } from "./gate";
-import { createEditor, keep } from "./editor";
+import { createEditor, drawnChunk, keep, type Editor } from "./editor";
 
 // (William's L1, Nov 10: a plot in a slide is as wide, relative to the slide, as in the PDF, in the preview and in
 //  Present alike: a plot drawn without a width of its own keeps its natural width as --w, which the slide's rule
@@ -86,7 +86,7 @@ const viewUrl = new URL("sagebrush-latex-view.js", import.meta.url).href;
 const readerUrl = new URL("sagebrush-latex-reader.js", import.meta.url).href;
 let readerMod: Promise<typeof import("./reader")> | null = null, readerTries = 0;
 const reader = () => (readerMod ??= (import(readerTries++ ? `${readerUrl}?try=${readerTries}` : readerUrl) as Promise<typeof import("./reader")>).catch((e) => { readerMod = null; throw e; }));
-const printPreview = (say: (t: string) => void) => reader().then((m) => m.printPreview(), () => say("Couldn't load what printing needs. Check the network, then try again."));
+const printPreview = (say: (t: string) => void, E?: Editor | null) => reader().then((m) => m.printPreview(say, E), () => say("Couldn't load what printing needs. Check the network, then try again."));
 let interactMod: Promise<typeof import("./interact")> | null = null, interactTries = 0;
 const loadInteract = () => (interactMod ??= (import(interactTries++ ? `${interactUrl}?try=${interactTries}` : interactUrl) as Promise<typeof import("./interact")>).catch((e) => { interactMod = null; throw e; }));
 const loadRun = () => (runMod ??= (import(runTries++ ? `${runUrl}?try=${runTries}` : runUrl) as Promise<typeof import("./run-core.mjs")>).catch((e) => { runMod = null; throw e; }));
@@ -108,7 +108,8 @@ const pairAgent = (ws: Workspace) => (agentPairing ??= (import(agentTries++ ? `$
 })))
   .catch((e) => { agentPairing = null; throw e; });
 
-export { PATCH_BUDGET, FOLLOW_KEY } from "./editor";
+export { FOLLOW_KEY } from "./editor";
+export { PATCH_BUDGET } from "./drawn";
 // the source's font size (px) and the preview's zoom (%): their ranges, defaults and keys in localStorage
 /** The largest results file read (`sagebrush latex run`'s, beside the .tex). */
 const RESULTS_MAX = 32 * 2 ** 20;
@@ -428,7 +429,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  unless the text is written (a file that can't be saved here, a failed write, the bar asking). Share… saves only
   //  once there is text, so the saver below exists then)
   let textNow: () => string | null = () => null;
-  const fileKey = host.fileMenu?.(fileMenu, { print: () => void printPreview(say), close: () => showFile(false), text: () => textNow(), save: async () => { if (!saveable || !(await saver?.flush())) throw Error("not saved"); } });
+  const fileKey = host.fileMenu?.(fileMenu, { print: () => void printPreview(say, ed), close: () => showFile(false), text: () => textNow(), save: async () => { if (!saveable || !(await saver?.flush())) throw Error("not saved"); } });
   fileBtn.disabled = !host.fileMenu;
   fileBtn.onclick = (ev) => { ev.stopPropagation(); showFile(fileMenu.hidden); };
   document.addEventListener("click", (ev) => { if (!fileMenu.hidden && !fileMenu.contains(ev.target as Node)) showFile(false); }, on);
@@ -547,7 +548,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   };
   // (what the address has for the file shown: in the pane's frame, the frame's own name)
   const inAddress = host.embedMenu ? new URLSearchParams(location.search).get("tex") : host.fid;
-  let inDoc: ReturnType<typeof import("./reader").links> | null = null;
+  let ed: Editor | null = null, inDoc: ReturnType<typeof import("./reader").links> | null = null;
   const decodeHash = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
   // Back and Forward among those entries: the same question first; declined, the history is taken back to the entry
   // shown and the editor, its text unsaved, stays as it is
@@ -670,8 +671,6 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
 
   // ---- the editor and its preview (editor.ts); the images, the saving and the controls are this page's
   const images: Record<string, string | { why: string }> = {};
-  const blobs = new Set<string>();
-  let imageBytes = 0;
   // (the code's results, paper.tex.results.json beside it: `sagebrush latex run`'s; read when the page opens, when
   //  the window comes back into focus, and before an agent's tool call; bounded, and checked by the worker and renderer)
   const results: { wrapper: string | null; saved: unknown[] } = { wrapper: null, saved: [] };
@@ -702,9 +701,11 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       //  that failed or was malformed is read again at the next chance, the correctness review's #519 advisory)
       resultsDeps = checked.deps;
       resultsSeen = checked.seen ?? undefined;
+      // (none, and none before: what is drawn already is right)
+      const same = !next.saved.length && !results.saved.length;
       results.wrapper = next.wrapper; results.saved = next.saved;
       if (checked.stale) say(`The SageTeX results aren't used: ${staleWhy(checked.stale)}; press Run`);
-      request();
+      if (!same) request();
       if (checked.seen === null && e && recheck++ < 3) setTimeout(() => void loadResults(), 1000);
       else if (checked.seen !== null) recheck = 0;
     } catch {}
@@ -713,58 +714,21 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (from this file's folder, ../, a leading "/" for the top), read by identity as images are, bounded, given to the
   // engine; one reader at a time; a change to any of them (another tab, Python, an agent) reads it again
   const inputs = { docPath: where.path, known: new Map<string, Known>(), version: 0 };
-  let inputBytes = 0, readingInputs = false;
-  const inputsWanted = new Set<string>();
-  const readInputs = async (refs: string[], tok: Token) => {
-    for (const p of engineInputs(where.path, inputs.known).wanted(refs)) inputsWanted.add(p);
-    if (readingInputs || !inputsWanted.size) return;
-    readingInputs = true;
-    let changed = false;
-    try {
-      for (const p of inputsWanted) {
-        inputsWanted.delete(p);
-        if (inputs.known.has(p) || inputs.known.size >= 1024) continue;
-        const e = await host.ws.stat(p).catch(() => undefined);
-        if (!alive(tok)) { inputsWanted.clear(); return; }
-        let k: Known;
-        if (!e || e.kind !== "file" || e.trashed) k = { absent: true };
-        else if (e.remote) k = { why: "it is in the cloud; open it on the device that made it" };
-        else {
-          let r: { entry: Entry; content: Uint8Array } | null = null;
-          try { r = await host.ws.readUpTo(p, EDIT_MAX + 1); } catch {}
-          const now = await host.ws.stat(p).catch(() => undefined);
-          if (!alive(tok)) { inputsWanted.clear(); return; }
-          if (!r) k = { why: "not readable" };
-          else if (!now || now.fid !== e.fid || r.entry.fid !== e.fid || now.updated !== e.updated) k = { why: "changed while it was read" };
-          else {
-            const count = includedCount(inputs.known);
-            k = admitInput(r.content, inputBytes, count, undefined, p);
-            if ("text" in k) inputBytes += r.content.length;
-          }
-        }
-        inputs.known.set(p, k); changed = true;
-      }
-    } finally { readingInputs = false; }
-    if (changed && alive(tok)) { inputs.version++; request(); }
-  };
-  // (a file the document read, or looked for, changed: forgotten, so the next render asks for it and it is read again)
-  const unwatchInputs = host.ws.watch((c) => {
-    let again = false;
-    for (const op of c.ops ?? []) for (const q of [op.path, op.to]) if (q && inputs.known.has(q)) {
-      const k = inputs.known.get(q)!; if ("text" in k) inputBytes -= new TextEncoder().encode(k.text).length;
-      inputs.known.delete(q); again = true;
-    }
-    if (again) { inputs.version++; request(); }
-  });
-  life.signal.addEventListener("abort", () => unwatchInputs());
+  // (read by named.ts, in the chunk fetched with the engine. A long document takes seconds to render: the files its text
+  //  names are looked for before the first time, not waited for longer than a second, so that it is rendered once)
+  const long = opened.text.length > 2 ** 18;
+  let named: Promise<ReturnType<Awaited<ReturnType<typeof drawnChunk>>["namedFiles"]>> | null = null;
+  const files = () => (named ??= drawnChunk().then((m) => m.namedFiles({ ws: host.ws, path: () => where.path, text: () => E.getText(), long, inputs, images, request: () => E.request(), sameDoc: (t) => E.gate.sameDoc(t), signal: life.signal, deps: buildDeps }))).catch((e) => { named = null; throw e; });
   const E = createEditor({
     left, right, preview, text: opened.text, large: read.content.length > 2 ** 20, say, images, sage: results, run: !!host.sandbox,
     workerUrl: new URL("sagebrush-latex-worker.js", import.meta.url),
-    onImageRefs: (refs, tok) => void resolveImages(refs, tok),
-    inputs, onInputRefs: (refs, tok) => void readInputs(refs, tok),
+    onImageRefs: (refs, tok) => void files().then((f) => f.images(refs, tok), () => {}),
+    inputs, onInputRefs: (refs, tok) => void files().then((f) => f.inputs(refs, tok), () => {}), later: long,
     // (an edit: its draft durable now, its write scheduled (autosave.ts); the last message is stale)
     onEdit: () => { edits++; saver?.edited(); tt.typed(src.value); if (!saving) say(""); },
   });
+  ed = E;
+  if (long) void Promise.race([files().then((f) => f.ahead(E.gate.token())).catch(() => {}), new Promise((f) => setTimeout(() => setTimeout(f, 300), 700))]).then(() => E.begin());
   // (a link in the document followed: an entry of its own, so that Back goes back to where it was, the contents)
   void reader().then((m) => { if (live()) inDoc = m.links(E, (id) => {
     history.replaceState({ ...(history.state ?? {}), sbTexPlace: inDoc?.place() ?? null }, "");
@@ -882,13 +846,13 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (one wait for the chunk per page at most: renders while it comes add none, and once it comes the preview as it is
   //  then is coloured; the correctness review's SEC on #1009)
   let hlWait = false;
-  E.onRendered(() => { if (!hlWait && preview.querySelector("pre.sageblock:not([data-hl])")) { hlWait = true; (hlMod ??= import(hlUrl).catch(() => null)).then((m) => { hlWait = false; if (m && live()) m.colour(preview, life.signal); }); } });
+  E.onRendered(() => { if (!hlWait && preview.querySelector("pre.sageblock:not([data-hl])")) { hlWait = true; (hlMod ??= import(hlUrl).catch(() => null)).then((m) => { hlWait = false; if (m && live()) m.colour(preview, life.signal); }); } }, true);
   // (the preview's interacts, drawn after each render that has one not drawn yet; the slide being presented shown again,
   //  so its copy has them)
   E.onRendered(() => {
     if (!preview.querySelector(".sageinteract-at")) return;
     void loadInteract().then((m) => { if (live() && m.draw(preview, sageSession as any, liveFid === host.fid ? liveIds : new Set()) && presenting) { const a = presenting.at(); presenting.go(a.frame, a.step); } }, () => {});
-  });
+  }, true);
   life.signal.addEventListener("abort", () => { presenting?.stop(); liveIds.over = 1; liveIds = new Set(); });
 
   // ---- Run (run-core.mjs): the SageTeX items of the text in the editor now (the preview's own list of them, so only
@@ -1018,75 +982,10 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     life.signal.addEventListener("abort", () => made.close());
     E.onRendered(askRun);
   }
-  const agentTarget = { file: () => where.path, text: () => src.value, lastCheck: E.lastCheck, current: E.posCurrent, preview, images, css: PAGE_CSS, refresh: loadResults };
+  const agentTarget = { file: () => where.path, text: () => src.value, lastCheck: E.lastCheck, current: E.posCurrent, preview, whole: E.whole, images, css: PAGE_CSS, refresh: loadResults };
   registerLatexTools(); setTarget(agentTarget);
   life.signal.addEventListener("abort", () => clearTarget(agentTarget));
 
-  // ---- images (r5 §3): resolved as TeX does (images.ts), read by identity, checked, shown from blob: URLs
-  // One resolver at a time (i1c01 A3-1): a reply's names join the queue, and only the running loop reads, counts and
-  // keeps images, so no two resolutions are admitted against the same count or bytes, and a name is read once.
-  const wanted = new Set<string>();
-  let resolving = false;
-  // (a read that completes after this page was disposed of keeps nothing: E.destroy leaves the gate's document current)
-  const alive = (tok: Token) => !life.signal.aborted && gate.sameDoc(tok);
-  // (\graphicspath, from the source: when it changes, every name is resolved again)
-  let gpKey = "";
-  // (a name not found: the files of the same name elsewhere, from one listing of the workspace per resolution)
-  let everywhere: Promise<Entry[]> | null = null;
-  const elsewhere = async (name: string) => {
-    everywhere ??= host.ws.list("/", { recursive: true }).catch(() => [] as Entry[]);
-    const leaf = name.replace(/^.*\//, ""), want = /\.[A-Za-z0-9]+$/.test(leaf) ? [leaf] : IMAGE_EXTS.map((x) => leaf + x);
-    return (await everywhere).filter((e) => e.kind === "file" && !e.trashed && !e.path.startsWith("/Trash/") && want.includes(e.path.replace(/^.*\//, ""))).map((e) => e.path).slice(0, 3);
-  };
-  const resolveImages = async (refs: string[], tok: Token) => {
-    const dirs = graphicsPathOf(src.value), key = JSON.stringify(dirs);
-    if (key !== gpKey) { gpKey = key; for (const n of Object.keys(images)) delete images[n]; dropImages(); imageBytes = 0; }
-    for (const name of refs) if (!Object.hasOwn(images, name)) wanted.add(name);
-    if (resolving) return;
-    resolving = true;
-    everywhere = null;
-    let changed = false;
-    try {
-      // (a Set visits names added while it is iterated: those from replies that came during an await)
-      for (const name of wanted) {
-        wanted.delete(name);
-        if (Object.hasOwn(images, name)) continue;
-        if (Object.keys(images).length >= IMAGE_BOUNDS.perDocument) { images[name] = { why: "too many images" }; changed = true; continue; }
-        const c = imageCandidates(name, where.path, dirs);
-        if (!c.ok) { images[name] = { why: c.why }; changed = true; continue; }
-        let found: Entry | undefined;
-        for (const p of c.paths) { const e = await host.ws.stat(p).catch(() => undefined); if (e && e.kind === "file" && !e.trashed) { found = e; break; } }
-        if (!alive(tok)) { wanted.clear(); return; }
-        if (!found) { const why = notFoundWhy(where.path, c.searched, await elsewhere(name), false, name); if (!alive(tok)) { wanted.clear(); return; } images[name] = { why }; changed = true; continue; }
-        if ((found.size ?? 0) > IMAGE_BOUNDS.perImage || imageBytes + (found.size ?? 0) > IMAGE_BOUNDS.total) { images[name] = { why: "too large" }; changed = true; continue; }
-        let r: { entry: Entry; content: Uint8Array };
-        // (the test build only: the page test can hold an image read here; elsewhere this folds away)
-        if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexImageRead?.(found.path);
-        try { r = await host.ws.readUpTo(found.path, IMAGE_BOUNDS.perImage); } catch { if (alive(tok)) { images[name] = { why: "not readable" }; changed = true; } continue; }
-        // (the same file, by identity, when the read completes; else dropped)
-        const now = await host.ws.stat(found.path).catch(() => undefined);
-        if (!alive(tok)) { wanted.clear(); return; }
-        if (!now || now.fid !== found.fid || r.entry.fid !== found.fid || now.updated !== found.updated) { images[name] = { why: "changed while it was read" }; changed = true; continue; }
-        // (the bytes actually read, against the size admitted and what is kept, before any blob is made)
-        const why = admitImageBytes(r.content.length, found.size, imageBytes);
-        if (why) { images[name] = { why }; changed = true; continue; }
-        const sn = sniffImage(r.content);
-        if (!sn.ok) { images[name] = { why: sn.why }; changed = true; continue; }
-        if (sn.pixels !== null && sn.pixels > IMAGE_BOUNDS.megapixels * 1e6) { images[name] = { why: "too large" }; changed = true; continue; }
-        imageBytes += r.content.length;
-        const url = URL.createObjectURL(new Blob([r.content as BlobPart], { type: sn.mime }));
-        blobs.add(url); images[name] = url; changed = true;
-      }
-    } finally { resolving = false; }
-    if (changed && alive(tok)) request();
-  };
-  const dropImages = () => { for (const u of blobs) URL.revokeObjectURL(u); blobs.clear(); };
-  // (back in this tab, an image not found is looked for again: the file may have been moved or added meanwhile)
-  window.addEventListener("focus", () => {
-    let again = false;
-    for (const [n, v] of Object.entries(images)) if (typeof v !== "string" && v.why.startsWith("not found")) { delete images[n]; again = true; }
-    if (again) request();
-  }, on);
 
   // ---- editing: Ctrl/Cmd+S writes what is pending now (and shows Saved ✓), never the browser's own Save dialog
   const isDirty = () => src.value !== savedText;
@@ -1098,7 +997,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // choice as the document alone (William, Dec 27: people read the document, agents edit its source). One with nothing in
   // it yet has nothing to read: its source beside the document, or alone where there is no room for both (Both isn't
   // offered there: CSS) or where the source was the last choice
-  const setView = (v: View) => { page.dataset.view = v; for (const b of viewBtns) b.setAttribute("aria-pressed", String(b.dataset.view === v)); };
+  const setView = (v: View) => { page.dataset.view = v; for (const b of viewBtns) b.setAttribute("aria-pressed", String(b.dataset.view === v)); if (v !== "pdf" && E.hl.parentElement!.classList.contains("bare")) say("A source this long is shown in one colour."); };
   // (embedded, the pane's own record for the file: William, Nov 18)
   const viewKey = host.embed ? "pane:" + host.fid : host.fid, last = keptViewOf(LAST_VIEW);
   setView(keptViewOf(viewKey) ?? (!nothingIn(opened.text) ? last ?? "pdf" : last === "source" || matchMedia(`(max-width: ${host.embed ? 520 : 700}px)`).matches ? "source" : "both"));
@@ -1107,7 +1006,6 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   host.pane?.listen(leaveOk, () => current?.hold(false), on);
   // (the browser's own prompt on leaving only when a write has failed: William, Nov 2, "never" otherwise)
   window.addEventListener("beforeunload", (ev) => { if (saver?.failed) { ev.preventDefault(); ev.returnValue = ""; } }, on);
-  window.addEventListener("pagehide", dropImages, on);
   // ---- comments: paper.tex's in paper.tex.comments.json beside it, read and written with the workspace's base
   // (compare-and-swap: a conflict is merged and retried, comments-core.mjs)
   const cmPath = () => where.path + ".comments.json";
@@ -1134,16 +1032,18 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   }));
   cmBtn.onclick = () => void comments().then((c) => c?.openList());
   src.addEventListener("keydown", (ev) => { if (!cm && (ev.ctrlKey || ev.metaKey) && ev.altKey && ev.code === "KeyM") { ev.preventDefault(); void comments().then((c) => c?.commentSelection()); } });
+  // (words selected in the document: the button to comment on them, the first time too)
+  for (const e of ["mouseup", "touchend"]) preview.addEventListener(e, () => setTimeout(() => { if (!cmLoading && getSelection()?.type === "Range") void comments().then((c) => c?.offer(), () => { cmLoading = null; }); }), on);
   void host.ws.stat(cmPath()).then((e) => { if (e && !e.trashed && live()) void comments(); }, () => {});
   // (the agent's route to a PDF, documented in llms.txt: window.sagebrush.latex.print() opens the same dialog;
   // printMode(true) puts the page in its print layout for a browser an agent drives, whose own print-to-PDF (CDP
   // Page.printToPDF) then makes the file, and printMode(false) puts it back)
   const sb = ((globalThis as any).sagebrush ??= {});
-  const handle = { print: () => { if (inDoc) inDoc.print(); else void printPreview(say); }, printMode: (on: boolean) => { if (inDoc) inDoc.printMode(!!on); else void reader().then((m) => m.printMode(!!on), () => {}); }, fid: host.fid };
+  const handle = { print: () => { if (inDoc) inDoc.print(); else void printPreview(say, ed); }, printMode: (on: boolean) => { if (inDoc) inDoc.printMode(!!on); else void reader().then((m) => m.printMode(!!on), () => {}); }, fid: host.fid };
   sb.latex = handle;
   // (left in its print layout, by an agent's printMode(true) then the page left or another file opened: put back, as
   //  the layout hides all but this preview, and the slide page would stay the next page's paper)
-  dispose = () => { life.abort(); E.destroy(); dropImages(); cm?.destroy(); if (sb.latex === handle) { handle.printMode(false); delete sb.latex; } };
+  dispose = () => { life.abort(); E.destroy(); cm?.destroy(); if (sb.latex === handle) { handle.printMode(false); delete sb.latex; } };
   // (closing for another file: what is pending written first, then the editor disposed of)
   // (held: read-only while a controlled switch settles and closes it; the saver's own read-only, for recovery, kept apart)
   let held = false, roSaver = false;

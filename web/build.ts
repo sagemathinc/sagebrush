@@ -91,6 +91,7 @@ const LATEX_BUNDLES = [
   ["../timetravel/main.ts", "sagebrush-latex-timetravel.js"],
   ["tools.ts", "sagebrush-latex-tools.js"],
   ["reader.ts", "sagebrush-latex-reader.js"],
+  ["drawn.ts", "sagebrush-latex-drawn.js"],
   ["view.ts", "sagebrush-latex-view.js"],
   ["worker.ts", "sagebrush-latex-worker.js"],
   ["page.ts", "sagebrush-latex.js"],

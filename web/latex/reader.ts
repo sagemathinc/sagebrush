@@ -27,6 +27,7 @@ export function links(E: Editor, jumped: (id: string) => void, signal: AbortSign
   };
   for (const e of ["wheel", "pointerdown", "touchstart", "keydown"]) right.addEventListener(e, () => { holding++; }, { passive: true, signal });
   const jump = (id: string) => { const e = E.find(id); if (e) holdAt(e, 8); };
+  let all: Promise<() => void> | null = null;
   let deadSaid = false; // (that a link led nowhere: no longer said once another is followed)
   const onLink = (ev: MouseEvent) => {
     const a = (ev.target as Element).closest?.("a[href^='#']");
@@ -37,27 +38,33 @@ export function links(E: Editor, jumped: (id: string) => void, signal: AbortSign
     try { id = decodeURIComponent(id); } catch {}
     if (E.find(id)) { if (deadSaid) { deadSaid = false; say(""); } jumped(id); jump(id); return; }
     deadSaid = true;
-    const c = E.lastCheck(), cut = !!c && (c.outcome !== "ok" || c.problems.some((p: any) => p.kind === "toolong"));
+    const c = E.lastCheck(), cut = !!c && c.outcome !== "ok";
     say(!E.posCurrent() ? "This link's place isn't in the preview yet: try again when it has caught up." : cut ? "This link goes to a part of the document that the preview doesn't show." : "This link goes nowhere: the document doesn't have the place it names.");
   };
   preview.addEventListener("click", onLink, { signal }); preview.addEventListener("auxclick", onLink, { signal });
   return {
-    jump, printMode, print: printPreview,
+    jump, print: () => void printPreview(say, E),
+    /** In its print layout, for a browser an agent drives, whose own print-to-PDF then makes the file; false puts it back. */
+    printMode: (on: boolean) => { if (on) all ??= E.whole(true); else { void all?.then((done) => done()); all = null; } printMode(on); },
     place: (): [number, number] | null => { const g = E.els(), k = g.findIndex((x) => topOf(x) + x.offsetHeight > 0); return k < 0 ? null : [k, topOf(g[k])]; },
-    goPlace: ([k, y]: [number, number]) => { const g = E.els()[k]; if (g) holdAt(g, y); },
+    goPlace: ([k, y]: [number, number]) => { const g = E.at(k); if (g) holdAt(g, y); },
   };
 }
 
 // ---- printing
-/** In its print layout, for a browser an agent drives, whose own print-to-PDF then makes the file; false puts it back. */
+/** The print layout on, or off. */
 export function printMode(on: boolean) { document.documentElement.classList.toggle("tex-print", on); slidePages(on); }
 
 /** The preview printed alone (PRINT_CSS, while <html> has tex-print): the browser's dialog, with "Save as PDF". */
-export function printPreview() {
+export async function printPreview(say?: (t: string) => void, E?: Editor | null) {
+  // (a long document drawn whole first: drawn.ts)
+  let waited = false;
+  const t = setTimeout(() => { waited = true; say?.("Preparing all the pages…"); }, 300), drawn = E?.long() ? await E.whole() : null;
+  clearTimeout(t);
   const html = document.documentElement;
   html.classList.add("tex-print");
   slidePages(true);
-  const done = () => { html.classList.remove("tex-print"); slidePages(false); };
+  const done = () => { html.classList.remove("tex-print"); slidePages(false); if (drawn) { drawn(); if (waited) say?.(""); } };
   window.addEventListener("afterprint", done, { once: true });
   try { window.print(); } finally { setTimeout(() => { if (html.classList.contains("tex-print")) done(); }, 0); }
 }

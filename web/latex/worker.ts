@@ -1,9 +1,11 @@
 // The LaTeX editor's engine (a module Worker, dist/sagebrush-latex-worker.js; plan sbspace r5 §4): the source text
 // expanded and rendered off the page's thread, its chunks split into pieces (split.ts), bounded.
-// In:  {doc, rev, text, images, inputs?, cold?, reset?}   (doc and rev: the page's request token, echoed back;
+// In:  {doc, rev, text, images, inputs?, cold?, reset?, diff?}   (doc and rev: the page's request token, echoed back;
 //      inputs: {docPath, known, version}, the files \input reads, inputs.ts: kept until the next)
 // Out: {doc, rev, ok, items: [{g, h}], groups, pos, imageRefs, inputRefs, stats, check} or {doc, rev, ok: false, error}
 //   items: every piece in order; g: the index of the chunk it came from (a group is replaced as one unit).
+//   With `diff` asked for, in their place: base, the revision of the last reply (null: none yet, all of it is here), and
+//   diff: [{from, drop, add}], in order, in that reply's numbers (preview-result.ts).
 //   pos: per group, the source offset where it begins (-1: none known), for keeping source and preview in sync.
 // KaTeX's renderToString and layout tree come from the site's shared sagebrush-math.js, imported once (no copy of KaTeX here).
 import "./engine/shim.mjs";
@@ -48,13 +50,15 @@ import {
   installSageShow,
   installAlgorithms,
 } from "./engine/render.mjs";
-import { previewResult } from "./preview-result";
+import { previewResult, type Sent } from "./preview-result";
 import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
 import { engineInputs, inputsVersion, renderInputs, type Known } from "./inputs";
 import { needsNames, unclassified } from "./engine/packages.mjs";
 
 
 let eng: any = null;
+// (what the page has of the document: this worker's last reply)
+let sent: Sent | null = null;
 // (the page's included files, kept from the last message that had them: inputs.ts)
 let inputs: { docPath: string; known: Map<string, Known>; version: number } | null = null;
 // (it can't be had, with no network say: this worker can draw nothing)
@@ -194,7 +198,8 @@ self.onmessage = async (e: MessageEvent) => {
       if (names) r.problems = names.classify(r.problems, names);
       else { later = r.problems; r.problems = unclassified(r.problems); }
     } else r.problems = unclassified(r.problems || []);   // (a harmless package's note, for the names only: never said)
-    const reply = previewResult(r, text);
+    const { sent: now, ...reply } = previewResult(r, text, m.diff ? sent : undefined, m.rev) as any;
+    if (m.diff) sent = now ?? null;
     (self as any).postMessage(Object.assign(echo, reply));
     // (the check-only reply: the classified problems, then previewResult's own (a too-large piece, the cut) after them)
     if (later) {

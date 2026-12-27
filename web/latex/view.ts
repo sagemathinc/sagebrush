@@ -26,10 +26,11 @@ export function attachView(E: Ed, right: HTMLElement, fid: string, moved: boolea
   const read = (): View | null => {
     const v: View = {};
     if (out(src) || later.src) { if (had.src) v.src = had.src; } else {
+      // (a very long source has no lines behind it, highlight.ts: how far down it is, then)
       const lines = hl.children;
-      let line = 0;
+      let line = lines.length ? 0 : -1;
       while (line < lines.length - 1 && (lines[line + 1] as HTMLElement).offsetTop <= src.scrollTop) line++;
-      v.src = had.src = { line, sel: src.selectionStart };
+      v.src = had.src = { line, sel: src.selectionStart, ...(line < 0 ? { top: src.scrollTop } : {}) };
     }
     if (out(right) || later.preview) { if (had.preview) v.preview = had.preview; return v; }
     const t = src.value;
@@ -60,7 +61,7 @@ export function attachView(E: Ed, right: HTMLElement, fid: string, moved: boolea
       const sel = num(s.sel, -1);
       if (sel >= 0 && sel <= src.value.length) src.setSelectionRange(sel, sel);
       const l = hl.children[num(s.line, 0)] as HTMLElement | undefined;
-      if (l) src.scrollTop = l.offsetTop;
+      if (l || s.top) src.scrollTop = l ? l.offsetTop : num(s.top, 0);
     });
     if (p) put(right, "preview", () => {
       // (the group that began on that line; gone, the fraction; else the top: never an error)

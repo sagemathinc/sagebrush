@@ -41,6 +41,7 @@ export const LATEX_LAZY = {
   INTERACT: "dist/sagebrush-latex-interact.js",
   VIEW: "dist/sagebrush-latex-view.js",
   READER: "dist/sagebrush-latex-reader.js",
+  DRAWN: "dist/sagebrush-latex-drawn.js",
   SHARE: "dist/sagebrush-latex-share.js",
   HL: "dist/sagebrush-latex-hl.js",
   TIMETRAVEL: "dist/sagebrush-latex-timetravel.js",
@@ -84,6 +85,9 @@ export const LATEX_LAZY_CAPS = {
   DOC: kib("the LaTeX read-only document's chunk", 4, 2),
   // (the names a document prints, redefined or in babel's languages, engine/docnames.mjs: fetched when one is used)
   DOCNAMES: kib("the LaTeX document names chunk", 19, 8),
+  // (the preview's chunks in the page and which of a long document's are drawn, drawn.ts: fetched with the engine as a file
+  //  opens, never by latex_build)
+  DRAWN: kib("the LaTeX preview's drawing chunk", 12, 6),
   // (the exam class's questions, points and answer space: fetched when a document is of that class)
   EXAM: kib("the LaTeX exam chunk", 7, 3),
   // (TikZ's drawing, engine/figures.mjs with tikz.mjs and tikz-plot.mjs: a document without pictures never pays for it)

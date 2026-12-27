@@ -163,23 +163,23 @@ try {
   const D = `${page}.document`, link = (words) => `[...${D}.querySelectorAll(".tex-preview a[href^='#']")].find((a) => a.textContent.trim().endsWith(${JSON.stringify(words)}))`;
   // (how far below the preview's top a part's heading is)
   const down = (words) => ev(`(() => { const h = [...${D}.querySelectorAll(".tex-preview :is(h2, h3)")].find((h) => h.textContent.trim().endsWith(${JSON.stringify(words)})); return h && Math.round(h.getBoundingClientRect().top - ${D}.querySelector(".tex-right").getBoundingClientRect().top); })()`);
-  const here = () => ev(`!!${src} && !/isn't here/.test(${D}.body.innerText)`), at0 = () => ev(`${D}.querySelector(".tex-right")?.scrollTop`);
+  const stays = () => ev(`!!${src} && !/isn't here/.test(${D}.body.innerText)`), at0 = () => ev(`${D}.querySelector(".tex-right")?.scrollTop`);
   await press(link("Part 30"));
   await sleep(900);
   const d30 = await down("Part 30");
-  ok("TP-link", (await here()) && d30 !== null && d30 >= 0 && d30 < 120, "a line of the contents pressed: the preview goes to that part", { d30, text: await ev(`${D}.body.innerText.slice(0, 80)`) });
+  ok("TP-link", (await stays()) && d30 !== null && d30 >= 0 && d30 < 120, "a line of the contents pressed: the preview goes to that part", { d30, text: await ev(`${D}.body.innerText.slice(0, 80)`) });
   await ev(`(${page}.history.back(), true)`);
   await sleep(900);
-  ok("TP-link-back", (await here()) && (await at0()) < 5, "…Back: at the contents again", await at0());
+  ok("TP-link-back", (await stays()) && (await at0()) < 5, "…Back: at the contents again", await at0());
   await press(link("To the fortieth")).catch(() => {});
   await sleep(900);
   const d40 = await down("Part 40");
-  ok("TP-link-hyper", (await here()) && d40 !== null && d40 >= 0 && d40 < 120, "a \\hyperlink: to its \\hypertarget", d40);
+  ok("TP-link-hyper", (await stays()) && d40 !== null && d40 >= 0 && d40 < 120, "a \\hyperlink: to its \\hypertarget", d40);
   await ev(`(${page}.history.back(), true)`);
   await sleep(900);
   await press(link("To nowhere")).catch(() => {});
   await sleep(300);
-  ok("TP-link-none", (await here()) && (await at0()) < 5 && await ev(`/doesn't have the place it names/.test(${D}.querySelector(".tex-status")?.innerText)`), "a link to a place the document hasn't: said so, and nothing moves", await ev(`${D}.querySelector(".tex-status")?.innerText`));
+  ok("TP-link-none", (await stays()) && (await at0()) < 5 && await ev(`/doesn't have the place it names/.test(${D}.querySelector(".tex-status")?.innerText)`), "a link to a place the document hasn't: said so, and nothing moves", await ev(`${D}.querySelector(".tex-status")?.innerText`));
 
   // ---- a browser that can't move a loaded frame: a page for each
   const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: "delete Element.prototype.moveBefore;" });
