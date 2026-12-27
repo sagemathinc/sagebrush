@@ -77,12 +77,12 @@ export function fsError(e: unknown): FsError {
     ENOENT: ["not_found", "no such file or folder"], EACCES: ["denied", "permission denied"], EPERM: ["denied", "permission denied"],
     ENOTDIR: ["not_a_folder", "not a folder"], EISDIR: ["is_a_folder", "it's a folder"], EEXIST: ["exists", "it already exists"],
     ENOTEMPTY: ["not_empty", "the folder isn't empty"], ELOOP: ["refused", "too many links in the path"], ENAMETOOLONG: ["refused", "the name is too long"],
-    EXDEV: ["refused", "it's on another disk"], ENOSPC: ["refused", "the disk is full"], EROFS: ["denied", "the disk is read-only"],
+    EXDEV: ["refused", "it's on another disk"], ENOSPC: ["refused", "the disk is full"], EDQUOT: ["refused", "your share of the disk is full"], EROFS: ["denied", "the disk is read-only"],
     EBUSY: ["refused", "it's in use"], EMFILE: ["refused", "too many files are open"],
   };
   const m = typeof code === "string" ? map[code] : undefined;
-  if (m) return new FsError(m[1], m[0]);
-  return new FsError(typeof code === "string" && /^E[A-Z]{2,15}$/.test(code) ? `the operation failed (${code})` : "the operation failed", "refused");
+  // (the system's own code, for callers that go by it; nothing else of its error, which may name a path)
+  return Object.assign(m ? new FsError(m[1], m[0]) : new FsError(typeof code === "string" && /^E[A-Z]{2,15}$/.test(code) ? `the operation failed (${code})` : "the operation failed", "refused"), { cause: { code } });
 }
 
 /** A path from a client or an agent: absolute and normalised, or FsError. */

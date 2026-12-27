@@ -11,6 +11,9 @@
 //     them). So a file that was moved is in every version, also when another has its old name by now.
 //   - What can't be read, or is too big, keeps what was saved of it; when it has another name now (known by which file it
 //     is), under the old one. Where the list doesn't say which one it was, what's gone and may be it is kept.
+//   - A host's disk with no room for that list (or the cache) doesn't keep the folder from being saved: the list is made
+//     from HEAD in memory then, for this one save.
+//   - Where this host has saved before, a HEAD that isn't there is no new volume: nothing is begun over its versions.
 //   - A file written so lately that a second write could have the same time isn't trusted: it's read again next time.
 import { Database } from "bun:sqlite";
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
@@ -54,6 +57,8 @@ export type SaveJob = {
   state: string;
   /** an empty folder is meant: everything in it was removed on purpose */
   emptied?: boolean;
+  /** the last version this host saved there, by HEAD's number, if any */
+  generation?: number;
 };
 export type Saved = { snapshot: string | null; generation: number; time: number; /** the last version's own time, inside it: each one's is later than that of the one before */ at: number; files: number; bytes: number; left: Left; /** files that changed while they were read, or too lately to be sure: look again soon */ again: boolean; /** the folders walked, for the host's watch (null: more than FOLDERS_TOLD) */ folders: string[] | null; steps: number };
 export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void; step?: { bytes?: number; files?: number; tied?: number; index?: number; cache?: number }; now?: () => number };
@@ -61,6 +66,9 @@ export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { fil
 /** (id: walk.ts's; "" in a list made again from HEAD, which doesn't have it) */
 type Row = { size: number; mtime: number; ctime: number; id: string; mode: number };
 const SAME = (a: Row, f: Found) => a.size === f.size && a.mtime === Math.floor(f.mtimeMs) && a.mode === f.mode && a.ctime === f.ctimeMs && a.id === f.id;
+
+/** SQLite's word that the disk has no room for it, or that it can't write there: nothing about what's in the file. */
+const noList = (e: unknown) => /^SQLITE_(FULL|CANTOPEN|READONLY_DIRECTORY|IOERR(?!_(SHORT_)?READ))/.test(String((e as { code?: unknown }).code));
 
 function openList(path: string): Database {
   const open = () => {
@@ -70,18 +78,18 @@ function openList(path: string): Database {
     db.query("SELECT COUNT(id) FROM files").get(); db.query("SELECT COUNT(id) FROM dirs").get();
     return db;
   };
-  // (it can be made again from HEAD: a damaged one is no loss; one in use is no damaged one)
-  try { return open(); } catch (e) { if (/^SQLITE_(BUSY|LOCKED)/.test(String((e as { code?: unknown }).code))) throw e; for (const x of ["", "-wal", "-shm"]) rmSync(path + x, { force: true }); return open(); }
+  // (it can be made again from HEAD: a damaged one is no loss; one in use, or that a full disk can't open, isn't damaged)
+  try { return open(); } catch (e) { if (/^SQLITE_(BUSY|LOCKED)/.test(String((e as { code?: unknown }).code)) || noList(e)) throw e; for (const x of ["", "-wal", "-shm"]) rmSync(path + x, { force: true }); return open(); }
 }
 
 /** Objects the core reads again at every step (the folder's own trees, the index files), kept here, still sealed. */
 class Cache {
-  constructor(private dir: string) { mkdirSync(dir, { recursive: true, mode: 0o700 }); }
+  constructor(private dir: string) { try { mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch {} }
   private at(key: string) { return join(this.dir, key.slice(key.lastIndexOf("/") + 1)); }
   get(key: string): Uint8Array | null { try { const p = this.at(key), b = readFileSync(p); const t = new Date(); utimesSync(p, t, t); return new Uint8Array(b); } catch { return null; } }
   put(key: string, bytes: Uint8Array) { const p = this.at(key); try { writeFileSync(p + ".part", bytes, { mode: 0o600 }); renameSync(p + ".part", p); } catch { rmSync(p + ".part", { force: true }); } }
   /** (only what this put there: a file of the person's that came to be among them isn't touched) */
-  private own() { return readdirSync(this.dir).filter((n) => CACHED.test(n)); }
+  private own() { try { return readdirSync(this.dir).filter((n) => CACHED.test(n)); } catch { return []; } }
   clear() { for (const n of this.own()) rmSync(join(this.dir, n), { force: true }); }
   trim(most = CACHE_MAX) {
     const all = this.own().flatMap((n) => { try { const s = statSync(join(this.dir, n)); return [{ p: join(this.dir, n), size: s.size, t: s.mtimeMs }]; } catch { return []; } }).sort((a, b) => b.t - a.t);
@@ -204,6 +212,10 @@ function inOrder(tied: number, files: Found[], saved: Map<string, Row>, inWay: (
 }
 
 export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
+  try { return await saveWith(job, o, join(job.state, "saved.sqlite")); }
+  catch (e) { if (!noList(e)) throw e; return saveWith(job, o, ":memory:"); }
+}
+async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Saved> {
   const { store } = o, stepBytes = o.step?.bytes ?? STEP_BYTES, tied = o.step?.tied ?? TIED_MAX, now = o.now ?? Date.now;
   // ---- what's there: the folder first (it costs nothing when it's gone)
   let realRoot: string;
@@ -216,11 +228,12 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
   if (w.stopped) throw new SaveError("many", "the folder has too many files");
 
   mkdirSync(job.state, { recursive: true, mode: 0o700 });
-  const db = openList(join(job.state, "saved.sqlite")), cache = new Cache(join(job.state, "cache"));
+  const db = openList(list), cache = new Cache(join(job.state, "cache"));
   try {
     const { repo, key } = await openRepo(store, o.core, job.password, job.state);
     const read = await store.get("HEAD");
     let head = read ? parseHead(read.body) : null, etag = read?.etag ?? null;
+    if (!head && job.generation && (await store.names("repo/snapshots/")).length) throw new SaveError("broken", "the saved copy's HEAD isn't there");
     if (head && head.host !== job.host) throw new SaveError("other-host", "another host saves there");
     const staged = new Map<string, Uint8Array>();
     const fetch = partsOf(async (k: string) => {

@@ -33,7 +33,7 @@ export type Times = typeof TIMES;
 /** What stops saving until something changes: the save's own reasons, the site's (the grant has ended), a full place */
 export type Stop = SaveCode | "ended" | "full";
 /** Those a later try may find gone by itself (a disk mounted again, room made). */
-const LATER: Stop[] = ["gone", "empty", "full", "many"];
+const LATER: Stop[] = ["gone", "empty", "full", "many", "room"];
 
 type Kept = {
   on: boolean; paused: boolean;
@@ -285,7 +285,8 @@ export class Drive {
       if (last) this.putter = null;
       // (nothing else ends the wait, however it ended: also one that never began, for what's missing is why it was asked for)
       const whole = "done" in r && !(r.done as Restored).missing;
-      if (own && whole && (last || !this.putter || this.putting?.folder !== abs)) this.isBack(abs);
+      // (it's back, but that can't be written down: it isn't said to be, and saving waits as before)
+      if (own && whole && (last || !this.putter || this.putting?.folder !== abs)) try { this.isBack(abs); } catch (e) { r = wrong(e); }
       if (!last) return;
       if ("done" in r) this.putting = { folder: abs, state: "done", done: r.done as Restored };
       else {
@@ -358,9 +359,8 @@ export class Drive {
     this.tell();
     let mine: ChildProcess | null = null;
     // (whatever goes wrong here is said, and tried again: nothing waits for this)
-    const wrong = (e: unknown): { failed: Refusal } => ({ failed: { code: "error", message: `the host's own folder: ${(e as { code?: string })?.code ?? "it failed"}` } });
     let r: { done: unknown } | { failed: Refusal };
-    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied }, volume: k.volume, rate: k.rate }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } } }); } catch (e) { r = wrong(e); }
+    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied, ...(k.saved?.generation ? { generation: k.saved.generation } : {}) }, volume: k.volume, rate: k.rate }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } } }); } catch (e) { r = wrong(e); }
     // (it was ended for another: what it says is of no use)
     if (this.child !== mine || this.closed) return;
     this.child = null; this.progress = undefined; this.lastEnd = Date.now();
@@ -383,7 +383,7 @@ export class Drive {
     this.failures++;
     // (still to be saved)
     if (!this.firstChange) this.firstChange = this.lastChange = Date.now() - this.t.quiet;
-    const stops: Stop[] = ["gone", "empty", "many", "other-host", "password", "broken", "ended"];
+    const stops: Stop[] = ["gone", "empty", "many", "other-host", "password", "broken", "ended", "room"];
     this.stop = null; this.offline = false;
     let wait = Math.min(this.t.retry * 2 ** Math.min(this.failures - 1, 10), this.t.retryMost);
     if (f.code === "QuotaExceeded") { this.stop = "full"; wait = this.t.full; }
@@ -452,4 +452,6 @@ export class Drive {
 async function noGrant(r: Response): Promise<boolean> {
   try { return ((await r.json()) as { error?: unknown } | null)?.error === "no such grant"; } catch { return false; }
 }
+/** The host's own folder couldn't be written, as what a process answers. */
+const wrong = (e: unknown): { failed: Refusal } => { const code = (e as { code?: string })?.code ?? "it failed"; return { failed: { code: ["ENOSPC", "EDQUOT"].includes(code) ? "room" : "error", message: `the host's own folder: ${code}` } }; };
 const realpathSafe = (p: string) => { try { return realpathSync(p); } catch { return p; } };

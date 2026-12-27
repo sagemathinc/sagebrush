@@ -116,7 +116,11 @@ file that was saved, and files of one size and time that were exchanged by copyi
 fails, it waits longer each time, up to half an hour.
 
 A folder that is gone or empty, when it had files, isn't taken as "everything was deleted": the save stops and says so
-(a disk that isn't mounted looks like this).
+(a disk that isn't mounted looks like this). So does one that finds versions at the site and no HEAD that names the last,
+where this host has saved before.
+
+A host whose own disk is full goes on saving: the list of what it saved is made from the copy for that one save, in memory,
+and each file is read again. What it can't write down then (when it saved last) it tries again, and the status says `room`.
 
 ## Putting it back
 
@@ -132,6 +136,10 @@ neither. The saving process does the work, at 5 MB/s at most.
 - What can't be put back is counted as missing, and named: a file in a folder that can't be written, or whose folder is a
   file or a link by now, or in whose place there's a folder or a link. Nothing is written through a link, wherever it
   leads: a save doesn't look behind it either.
+- When it's the disk that fails (no room, no inodes, a quota, an error of its own, read only), it ends there and says so;
+  another time goes on from there. Bytes and inodes are looked at before it begins, too.
+- It's done once every file and every folder it's in is written out to the disk, and, for this host's own copy, once that
+  is written down in the host's own folder.
 - Bytes, times and permission bits come back; what wasn't saved (links, big files, `node_modules`) doesn't.
 - Nothing is written among a home folder's settings, whether the folder chosen is the home folder, one above it, or a
   link to either. They're counted and named; a folder among them can't be chosen. In any other folder they come back.

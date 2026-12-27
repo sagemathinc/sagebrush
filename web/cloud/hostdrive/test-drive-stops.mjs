@@ -3,7 +3,7 @@
 //   bun web/cloud/hostdrive/test-drive-stops.mjs
 // ci: checks.3 order=60 runner=bun
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, renameSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
@@ -43,6 +43,33 @@ const { store, put, volumeStore, saveIn, copyOf, same } = await workshop(root);
   ok(stops >= 4 && bad === 0 && same(c.files, want), "stopped at every point in turn: always a whole version, never fewer files, and at the end all of them", { stops, bad, files: Object.keys(c.files).length });
   const keys = await (await volumeStore(v3, "ro")).names("repo/keys/");
   ok(keys.length === 1, "and one key file, though the first save stopped after it: another would open nothing", keys.length);
+}
+if (process.getuid?.() !== 0) {
+  // (the host's own folder can't be written: its list of what's saved is kept in memory for that save, and the one on the
+  //  disk stays as it was)
+  const vl = await store.volume(), L = join(root, "nolist"), s = join(root, "sl"), want = { "a.txt": "one\n", "in/b.txt": "two\n" };
+  for (const [p, t] of Object.entries(want)) put(L, p, t);
+  await saveIn(vl, L, { state: s });
+  const was = readFileSync(join(s, "saved.sqlite"));
+  put(L, "c.txt", "three\n"); want["c.txt"] = "three\n"; rmSync(join(L, "a.txt")); delete want["a.txt"];
+  chmodSync(s, 0o500);
+  const r = await saveIn(vl, L, { state: s }); chmodSync(s, 0o700);
+  ok(!r.error && same((await copyOf(vl)).files, want) && readFileSync(join(s, "saved.sqlite")).equals(was), "the host's list can't be written: the folder is saved all the same", r.error?.message);
+  put(L, "d.txt", "four\n"); want["d.txt"] = "four\n";
+  const r2 = await saveIn(vl, L, { state: s });
+  ok(!r2.error && same((await copyOf(vl)).files, want), "…and the next time the list is made again", r2.error?.message);
+}
+{
+  // (the store has versions, and no HEAD: nothing is begun beside them by a host that has saved there)
+  const vh = await store.volume(), D = join(root, "nohead"), real = await volumeStore(vh); let sent = 0;
+  put(D, "a.txt", "one\n");
+  const one = await saveIn(vh, D);
+  const blind = { get: (p) => (p === "HEAD" ? Promise.resolve(null) : real.get(p)), names: (p) => real.names(p), create: async (p, b) => { sent++; return real.create(p, b); }, swap: async () => { sent++; return "x"; } };
+  put(D, "a.txt", "two, and more\n");
+  const r = await saveIn(vh, D, { store: blind, generation: one.generation });
+  ok(r.error?.code === "broken" && sent === 0 && (await copyOf(vh)).head.generation === 1, "versions without a HEAD, where this host has saved: said, and nothing is sent", [r.error?.message, sent]);
+  const v0 = await store.volume(), r0 = await saveIn(v0, D, { generation: 7 });
+  ok(!r0.error && (await copyOf(v0)).head.generation === 1, "a place with nothing in it at all is begun anew", r0.error?.message);
 }
 {
   // (files moved, stopped after each step: what was saved is in every version, under the one name or the other)

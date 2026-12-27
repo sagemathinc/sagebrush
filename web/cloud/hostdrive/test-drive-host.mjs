@@ -13,6 +13,7 @@ import { startHost } from "../../../host/src/main.ts";
 import { ERR } from "../../../host/src/protocol.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, until } from "../../../host/test/kit.mjs";
+import { refusal } from "../../../host/src/drive/saver.ts";
 import { startSite, startStore, workshop } from "./drive-kit.mjs";
 
 const { ok, done } = check("drive-host");
@@ -272,6 +273,12 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
   const n = some(); d.saveNow(true);
   ok(busy === "conflict" && n && (await until(async () => Object.keys((await copyOf(vol, password)).files).length === n, 10_000)), "the rest isn't wanted: saved as it is, once the person says so", [busy, n, Object.keys((await copyOf(vol, password)).files)]);
   if (process.getuid?.() !== 0) {
+    // (all there, but that can't be written down in the host's own folder: not said to be done, and saving waits)
+    await until(() => d.status().state === "saved", 10_000);
+    back({ rate: 50_000 }); chmodSync(join(dir, "drive"), 0o500);
+    const w = await over(); chmodSync(join(dir, "drive"), 0o700);
+    const waits = [w?.state, w?.why, d.status().why]; back(); await over();
+    ok(waits.join() === "stopped,error,restore" && (await until(() => d.status().state === "saved", 10_000)), "back whole, but that can't be written down: said to have stopped, and saving waits till another time", [waits, d.status()]);
     // (one that can't be written isn't back)
     mkdirSync(join(W, "sub")); put(W, "sub/y", "y\n");
     await until(async () => (await copyOf(vol, password)).files["sub/y"] && d.status().state === "saved", 10_000);
@@ -338,13 +345,21 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
 if (process.getuid?.() !== 0) {
   // (the host's own folder can't be written when a save ends)
   const W = join(root, "shut-work"), dir = join(root, "shut-host"), fake = join(root, "fake.mjs"); put(W, "a.txt", "a\n");
-  writeFileSync(fake, `for await (const l of console) { console.log(JSON.stringify({ done: { snapshot: "x", generation: 1, time: 5, files: 3, bytes: 3, left: { big: 0, bigBytes: 0, other: 0, unreadable: 0, folders: 0, names: [] }, again: false, folders: [], steps: 0 } })); process.exit(0); }`);
+  writeFileSync(fake, `for await (const l of console) { console.log(JSON.stringify((await import("node:fs")).existsSync(import.meta.path + ".room") ? { failed: { code: "room", message: "no room" } } : { done: { snapshot: "x", generation: 1, time: 5, files: 3, bytes: 3, left: { big: 0, bigBytes: 0, other: 0, unreadable: 0, folders: 0, names: [] }, again: false, folders: [], steps: 0 } })); process.exit(0); }`);
   const d = new Drive({ dir, host: "hostN", home: root, log: () => {}, times: { quiet: 50, gap: 50, start: 50, retry: 200, retryMost: 300 }, saver: { command: process.execPath, args: [fake] } });
   d.on({ folder: W, site: "http://127.0.0.1:1", volume: "v_x", grant: "hd_" + "n".repeat(43), git: false, skip: [], rate: 0 });
   chmodSync(join(dir, "drive"), 0o500);
   const said = await until(() => (d.status().state === "stopped" ? d.status() : null), 10_000);
   chmodSync(join(dir, "drive"), 0o700);
   ok(said?.why === "error" && !said.saved && (await until(() => d.status().saved?.files === 3 && d.status().state === "saved", 10_000)), "what a save did can't be written down: said, and tried again", [said, d.status()]);
+  const said2 = ["ENOSPC", "EDQUOT", "SQLITE_FULL", "EIO"].map((code) => refusal(Object.assign(new Error("x"), { code })).code).join();
+  ok(said2 === "room,room,room,error", "no room, told apart from the disk's other errors", said2);
+  // (the saving process says the host's disk is full: said, and tried again)
+  writeFileSync(fake + ".room", "x");
+  put(W, "b.txt", "b\n"); d.saveNow(false);
+  const room = await until(() => (d.status().why === "room" ? d.status() : null), 10_000);
+  rmSync(fake + ".room");
+  ok(room?.state === "stopped" && (await until(() => d.status().state === "saved", 10_000)), "no room on the host's own disk: said as that, and tried again", [room, d.status()]);
   d.close();
 }
 {
