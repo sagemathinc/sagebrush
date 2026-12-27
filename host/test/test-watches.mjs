@@ -297,6 +297,22 @@ await part("validation, PRs, repos, files", async () => {
   }
 
 });
+await part("a clock set back", async () => {
+  const day = 86_400_000;
+  let at = t + 365 * day;
+  const open = () => new WakeBudget({ file: join(home, "corrected.json"), active: () => ["c"], costs: () => true, now: () => at });
+  const b = open();
+  b.set({ daily: 2, raise: true });
+  b.record("c", "a", at, true); b.record("c", "b");
+  at = t;
+  ok(b.used() === 2 && b.nextReminder("c") === t + 5 * 60_000, "after a rollback the recent wakes still count and the reminder waits five minutes at most", b.view());
+  at += 5 * 60_000;
+  const again = open();
+  ok(again.nextReminder("c") <= at && again.used() === 2, "a restart doesn't reset the corrected wait");
+  at = t + day;
+  ok(again.used() === 0 && again.limit() === 2, "the count and temporary raise expire within a day of the correction", again.view());
+});
+
 await part("paid OpenRouter chats", async () => {
   const notices = [], file = join(home, "paid.json");
   let paid = true;
