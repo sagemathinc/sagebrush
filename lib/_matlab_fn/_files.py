@@ -48,6 +48,12 @@ def real(p):
     return r
 
 
+def identity(st):
+    """what tells a file from every other, of its os.stat: the numbers of its disk and file, and what else two names of
+    one file have in common (a number beyond 2^53 is rounded here)"""
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+
+
 def full(p):
     """p as an absolute path without . and .. in it, naming what the system finds at p (a .. after a link leaves the
     link's target)"""
