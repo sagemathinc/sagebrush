@@ -6753,7 +6753,11 @@ class MFraction:
 
             sage: R.<x,y> = QQ[]; (1/x).derivative(x)
             (-1)/x^2
+            sage: F = R.fraction_field(); (1/F(x*y)).derivative(F(x))
+            (-1)/(x^2*y)
         """
+        if isinstance(v, MFraction) and v._den == 1:
+            v = v._num
         n, d = self._num, self._den
         return MFraction(n.derivative(v) * d - n * d.derivative(v), d * d)
 

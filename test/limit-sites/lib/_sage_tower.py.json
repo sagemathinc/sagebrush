@@ -13,6 +13,11 @@
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet or whether an element is in one is answered 'no'; refuses nothing"
  },
+ "lib/_sage_tower.py :: _TowerPolynomial._pair :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "where two base rings meet is not known: the number is converted to the base ring; refuses nothing"
+ },
  "lib/_sage_tower.py :: _TowerPolynomial.factor :: raise NotImplementedError(\"Cannot factor polynomials over the symbolic ring. Substitute exact values and change the coefficient ring first.\") #0": {
   "class": "coverage",
   "owner": "Sage order and equality"

@@ -87,14 +87,22 @@ class _TowerRing(_poly.PolynomialRing_):
         if isinstance(x, str):
             from _sage_ff import _eval_str
             names = {} if self._symbolic else dict(zip(self._inner.variable_names(), B.gens()))
+            k = None if self._symbolic else self._inner.base_ring()
+            if _multi._ring_kind(k) in ("nf", "ff"):
+                names = {k.variable_name(): B(k.gen()), **names}
             return self(_eval_str(x, self._name, self.gen(), B, names))
         if isinstance(x, _frac.FractionFieldElement) and (type(x._num).__name__ == "_SeriesPolynomial" or x.parent().ring() == self):
             if x.denominator() != 1:
                 raise TypeError("fraction must have unit denominator")
             x = x.numerator()
+        if isinstance(x, (_frac.FractionFieldElement, _multi.MFraction)) and x.parent() != B and not self._symbolic and x.denominator().is_constant():
+            # (as its numerator: the z of Frac(QQ['z']) is that of QQ['z'])
+            x = x.numerator() / x.denominator().constant_coefficient()
         if isinstance(x, _TowerPolynomial):
             if x.parent() is self:
                 return x
+            if not x._ring._symbolic and (self._symbolic or x._ring._name != self._name and _multi._coerces_into(x._ring, self._inner)):
+                return _TowerPolynomial(self, [B(x)])
             x = x.list()
         if isinstance(x, dict):
             return _TowerPolynomial(self, _poly._dict_coeffs(B, x))
@@ -498,11 +506,15 @@ class _TowerPolynomial:
                 return self, other
             if R._name != S._name or R._symbolic or S._symbolic:
                 raise TypeError("incompatible polynomial variables")
-            if R._inner.variable_names() != S._inner.variable_names():
-                raise TypeError("incompatible coefficient variables")
             a, b = R._inner.base_ring(), S._inner.base_ring()
             A = R._inner
-            if a != b:
+            if A.variable_names() != S._inner.variable_names():
+                # (y of QQ['x']['y'] and of QQ['x,z']['y']: one coefficient ring is in the other)
+                if _multi._coerces_into(A, S._inner):
+                    A = S._inner
+                elif not _multi._coerces_into(S._inner, A):
+                    raise TypeError("incompatible coefficient variables")
+            elif a != b:
                 try:
                     C = _multi._common_base(a, b)
                 except NotImplementedError:
@@ -513,6 +525,19 @@ class _TowerPolynomial:
             R = ring(A.fraction_field() if R._field or S._field else A, R._name)
         elif not R._symbolic:
             A = R._inner
+            P = None if type(other) is int else _multi._number_parent(other)
+            if _multi._ring_kind(P) in ("real", "complex", "mod", "ff") and op != "==":
+                # (over the number's field: x/3 + 1.0 is 0.333333333333333*x + 1.00000000000000)
+                try:
+                    C = _multi._common_base(A.base_ring(), P)
+                except NotImplementedError:
+                    C = A.base_ring()
+                if C is None:
+                    raise TypeError("no common parent of %r and %r" % (R, P))
+                if C != A.base_ring() and not (R._field and _multi._ring_kind(C) in ("real", "complex")):
+                    B = A.change_ring(C)
+                    R = ring(B.fraction_field() if R._field else B, R._name)
+                return R(self), R(other)
             if (isinstance(other, (_frac.FractionFieldElement, _multi.MFraction, _multi.MPolynomial)) or _multi._univariate_ring(other) is not None) and (
                     other.parent().ring() if _multi._is_fraction(other) else other.parent()) != A:
                 return _multi._frac_more()._tower_meet(self, other)
@@ -888,7 +913,8 @@ class _TowerPolynomial:
         R = a._ring
         if isinstance(other, _TowerPolynomial) or not b.is_constant():
             return R.fraction_field()(a, b)
-        if not (R._field or R._symbolic):
+        if not (R._field or R._symbolic) and not (
+                isinstance(R._inner, _multi.MPolynomialRing_) and R._inner.base_ring().is_field() and b[0].is_constant() and not hasattr(other, "variable_name")):
             R = ring(R._base.fraction_field(), R._name)
         d = R.base_ring()(b[0])
         if not d:
@@ -900,7 +926,15 @@ class _TowerPolynomial:
         return b / a
 
     def monic(self):
-        return self / self.leading_coefficient()
+        """The polynomial divided by its leading coefficient.
+
+        EXAMPLES::
+
+            sage: y = QQ['x']['y'].gen(); y.monic().parent() is y.parent(), (2*y + 1).monic()
+            (True, y + 1/2)
+        """
+        c = self.leading_coefficient()
+        return self if c == 1 else self / c
 
     def gcd(self, other):
         """Monic Euclidean gcd over a fraction field or SR.
@@ -926,7 +960,7 @@ class _TowerPolynomial:
         if a is not self:
             return a.resultant(b)
         if not self or not b:
-            if not self and not b:
+            if not self and not b or self._ring._field or isinstance(self._ring._inner, _multi.MPolynomialRing_):
                 return self.base_ring()(0)
             raise ValueError("The Sylvester matrix is not defined for zero polynomials")
         return _multi._sylvester(self._c[::-1], b._c[::-1], self.base_ring(), self._divide)
@@ -945,6 +979,8 @@ class _TowerPolynomial:
         # The derivative may drop degree in positive characteristic.
         if not self or (not n and self._ring._field):
             return self.base_ring()(0)
+        if not g and self._ring._field and not isinstance(self._ring._inner, _multi.MPolynomialRing_):
+            raise ValueError("the discriminant of a polynomial with derivative zero")
         d = self.resultant(g)
         if g.degree() == n - 1:
             d = self._divide(d, self.leading_coefficient())
@@ -988,7 +1024,7 @@ class _TowerPolynomial:
             True
         """
         if self.is_constant():
-            if self._ring._field:
+            if self._ring._field or not self:
                 return False
             return self[0].is_irreducible()
         factors = self.factor()

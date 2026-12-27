@@ -1182,8 +1182,8 @@ class PolynomialRing_(_ParentMethods):
             sage: R.<x> = QQ[]
             sage: R([1, 2, 3]), R(5), R(x^2 + 1)
             (3*x^2 + 2*x + 1, 5, x^2 + 1)
-            sage: R({0: 2, 3: 1/2, 5: 0})
-            1/2*x^3 + 2
+            sage: R({0: 2, 3: 1/2, 5: 0}), R(R['y'](x)), QQ['y'](R['y'].gen()/2)
+            (1/2*x^3 + 2, x, 1/2*y)
 
         Coefficients that are not in the base ring are refused (they moved
         the result to QQ[x], so that 1/2 was in ZZ['x'])::
@@ -1256,6 +1256,13 @@ class PolynomialRing_(_ParentMethods):
         """
         if isinstance(x, dict):
             return Polynomial(self, _dict_coeffs(self._base, x))
+        if type(x).__name__ == "_TowerPolynomial" and not x._ring._symbolic:
+            # (a constant of QQ['x']['y'] is its value in QQ['x']; others by their coefficients)
+            if x.is_constant():
+                return self(x[0])
+            if x.base_ring() == self:
+                raise TypeError("%r is not a constant polynomial" % (x,))
+            return self(x.list())
         if isinstance(x, Polynomial):
             # (Sage converts between univariate rings by coefficients, so
             # QQ['y'](f) for f in ZZ['x'] maps x to y; into ZZ only integral
