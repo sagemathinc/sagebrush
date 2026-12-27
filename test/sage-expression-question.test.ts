@@ -21,14 +21,25 @@ function run(args: string[], cwd?: string) {
 test("no file of the library asks isinstance(x, Expression) another way", () => {
   // (the symbolic ring's own files have the class; sympy's Expr and the ast module's are other classes)
   const own = /^(_sage_expr\w*|_sage_logforms|_ast_unparse|ast)\.py$/;
-  const CLASS = /\bisinstance\s*\((?:[^()\n]|\([^()\n]*\)|\((?:[^()\n]|\([^()\n]*\))*\))*?,\s*(?:\((?:[^()\n]|\([^()\n]*\))*)?(?:[\w.]+(?:\(\))?\.)?(?:_Expr|Expression|_sage_expr_type\(\))(?!\w)/;
+  const asks = (names: string) => new RegExp(String.raw`\bisinstance\s*\((?:[^()\n]|\([^()\n]*\)|\((?:[^()\n]|\([^()\n]*\))*\))*?,\s*(?:\((?:[^()\n]|\([^()\n]*\))*)?(?:[\w.]+(?:\(\))?\.)?(?:${names})(?!\w)`);
+  const CLASS = asks(String.raw`_Expr|Expression|_sage_expr_type\(\)`);
+  // the lines of a file's text that ask so, by the class's own names or by one the file gives it: from _sage_expr import
+  // Expression as _E, or E = _sage_expr.Expression
+  const found = (text: string) => {
+    const given = [...text.matchAll(/\bExpression\s+as\s+(\w+)|^\s*(\w+)\s*=\s*(?:\w+\.)*Expression\s*(?:#.*)?$/gm)].map((m) => m[1] ?? m[2]);
+    const other = given.length ? asks([...new Set(given)].join("|")) : null;
+    return text.split("\n").map((l, i) => ({ l: l.trim(), n: i + 1 })).filter(({ l }) => CLASS.test(l) || other?.test(l));
+  };
   const bad: string[] = [];
   for (const f of readdirSync(LIB).filter((f) => f.endsWith(".py") && !own.test(f)))
-    readFileSync(join(LIB, f), "utf8").split("\n").forEach((l, i) => { if (CLASS.test(l)) bad.push(`${f}:${i + 1}: ${l.trim()}`); });
+    for (const { l, n } of found(readFileSync(join(LIB, f), "utf8"))) bad.push(`${f}:${n}: ${l}`);
   assert.deepEqual(bad, [], "use _parents._is_expression(x)");
   // (what the pattern finds)
   for (const l of ["if isinstance(x, _Expr):", "isinstance(f(a)[0], (int, _Fraction, _sa()._Expr))", "isinstance(t, _sage_expr.Expression)", "isinstance(o, _sage_expr_type())", "isinstance(x, sa._Expr)"]) assert.match(l, CLASS);
   for (const l of ["isinstance(x, (int, float)) or _is_expression(x)", "isinstance(x, SymbolicExpressionRing)", 'type(x).__name__ == "Expression"']) assert.doesNotMatch(l, CLASS);
+  for (const [given, l] of [["    from _sage_expr import Expression as _E", "if isinstance(x, _E):"], ["    from _sage_expr import SR, Expression as _E, var", "return isinstance(x, (int, _E))"], ["E = _sage_expr.Expression", "isinstance(f(x), E)"]])
+    assert.deepEqual(found(`${given}\n    ${l}\n`), [{ l, n: 2 }], given);
+  assert.deepEqual(found("from _sage_expr import Expression as _E\nisinstance(x, _Ext)\nisinstance(x, int) and _E(x)\n"), []);
 });
 
 test("Magma mode: the start, factoring, primes and powers leave the symbolic ring unloaded", () => {
@@ -58,6 +69,10 @@ test("Python mode: sage_all's functions reach the symbolic names they use, first
     ["s.valuation(s.RR['x'](0), s.RR['x'].gen())", "+Infinity"],
   ];
   for (const [code, want] of rows) assert.equal(run(["-c", `import sage_all as s\nprint(${code})`]), `${want}\n`, code);
+});
+
+test("Python mode: the norm of a rational number leaves the symbolic ring unloaded", () => {
+  assert.equal(run(["-c", `import sage_all as s\nprint(s.norm(s.QQ(2)), s.norm(5), ${LOADED})`]), "2 5 False\n");
 });
 
 test("Sage mode has the symbolic ring from its start, its names bound", () => {
