@@ -302,7 +302,7 @@ let Z = null;
 // (a long document's edits drawn from the place before them to where the page is as it was, engine/redraw.mjs)
 let redraw = null;
 export let starter = null;
-export function installRedraw(m) { redraw = m.install({ Renderer, quiet: () => !Z }); starter = m.starter((...a) => whole(renderSteps(...a))); }
+export function installRedraw(m) { redraw = m.install({ Renderer, quiet: () => !Z }); starter = m.starter(render); }
 export const installStale = (z) => { Z = z; };
 const zst = (st) => (Z ? Z.s(st) : st);
 class Flow {
@@ -2611,6 +2611,7 @@ Renderer.prototype.parseColor = function (model, spec) {
 };
 
 // ------------------------------------------------------------------ entry
+export const render = (...a) => whole(renderSteps(...a));
 export function* renderSteps(events, intern, opts) {
   let R = new Renderer(opts), chunks;
   // (after an edit, the last render's labels and bibliography for a reference ahead of its label: one run instead of two,
