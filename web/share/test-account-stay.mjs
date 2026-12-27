@@ -219,6 +219,8 @@ try {
       await sleep(1000);
       const all = await S.ev(`${W}.list("/Book").then((es) => es.map((e) => e.path).filter((p) => /ch5/.test(p)))`), text = await Promise.all(all.map(bytes));
       ok(text.some((t) => /# out and in/.test(t)) && /# mine/.test(await bytes("/Book/ch5.ipynb")), "…the same reader in again and typing on: all of it is in a copy, and the one from before is as it was", { all, text });
+      const after = await P.ev(STATUS);
+      ok(!/couldn't be saved/.test(after), "…and it no longer says that it couldn't be saved", after);
       await go(P, `${link}?f=ch5.ipynb`, TA);
       ok(await quiet(P.until(`/# out and in/.test(${TA}?.value)`, 10000)), "…and there after the page is loaded again", await P.ev(`${TA}.value`));
       await P.send("Page.close").catch(() => {});

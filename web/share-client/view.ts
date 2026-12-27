@@ -370,6 +370,8 @@ async function main() {
     making: Promise<unknown> | null = null;
     /** the last change isn't in the reader's copy */
     unsaved = false;
+    /** what the status said of it: gone with the next change that is saved */
+    private warned = "";
     // (the book's text of every cell: a copy is made by an edit to it, not by a run, which only changes outputs)
     private text: string;
     constructor(doc: any, private f: File, copy: { ws: Workspace; at: string; rev: number } | null, private keep: boolean) { super(doc); this.copy = copy; this.text = textOf(doc); }
@@ -389,9 +391,11 @@ async function main() {
           this.copy.rev = (await this.copy.ws.write(this.copy.at, rest, { base: this.copy.rev })).rev;
         }
         this.unsaved = false;
+        if (this.warned && $("#status").textContent === this.warned) $("#status").textContent = "";
+        this.warned = "";
       } catch (e: any) {
         this.unsaved = true;
-        $("#status").textContent = e?.code === "theirs" ? `You already have a copy of this notebook: reload to open it (this change isn't saved).`
+        $("#status").textContent = this.warned = e?.code === "theirs" ? `You already have a copy of this notebook: reload to open it (this change isn't saved).`
           : e?.code === "conflict" ? `Your copy was changed in another tab: reload to see it (this tab's change isn't saved).` : `Your copy couldn't be saved: ${String(e?.message ?? e).slice(0, 200)}`;
       }
       return out;
