@@ -1450,15 +1450,22 @@ function nestedUsed(f: FuncDef, out = new Set<string>()): Set<string> {
   return out;
 }
 
-/** the names a statement list declares persistent */
-function persistentNames(stmts: Stmt[], out = new Set<string>()): Set<string> {
+/** the last argument of _m.paren and _m.paren_r for a function's arguments that read nothing of a global or persistent
+ * variable where they are written, so none is one's value or part of it: no change of one has to look for them (_m._lent).
+ * Not said of values kept in a temporary, whose origin the text doesn't show */
+const freshArg = (list: string): string => (list === "[]" || /_m\.(?:global|persistent)_get\(|\b_t\d/.test(list) ? "" : ", True");
+
+/** the names a statement list declares persistent (with global: or global) */
+function persistentNames(stmts: Stmt[], out = new Set<string>(), global = false): Set<string> {
+  const more = (b: Stmt[]) => persistentNames(b, out, global);
   for (const s of stmts) {
     switch (s.k) {
+      case "global": if (global) for (const n of s.names) out.add(n); break;
       case "persistent": for (const n of s.names) out.add(n); break;
-      case "for": case "while": persistentNames(s.body, out); break;
-      case "if": for (const [, b] of s.clauses) persistentNames(b, out); if (s.els) persistentNames(s.els, out); break;
-      case "switch": for (const [, b] of s.cases) persistentNames(b, out); if (s.otherwise) persistentNames(s.otherwise, out); break;
-      case "try": persistentNames(s.body, out); persistentNames(s.handler, out); break;
+      case "for": case "while": more(s.body); break;
+      case "if": for (const [, b] of s.clauses) more(b); if (s.els) more(s.els); break;
+      case "switch": for (const [, b] of s.cases) more(b); if (s.otherwise) more(s.otherwise); break;
+      case "try": more(s.body); more(s.handler); break;
     }
   }
   return out;
@@ -1844,7 +1851,8 @@ class Emitter {
     const varargout = f.outs[f.outs.length - 1] === "varargout";
     // (an output that is also an argument may still be the caller's value: b = f(a) of function x = f(x))
     // (one that a nested function uses may be read or changed later, through a handle to that function)
-    const kept = nestedUsed(f);
+    // (and one that is a global: its value stays the global's)
+    const kept = persistentNames(f.body, nestedUsed(f), true);
     const out = (n: string) => (kept.has(n) ? `_m.cp_def(${pyName(n)})` : !f.params.includes(n) ? pyName(n) : n === "varargin" ? `_m.cp(${pyName(n)})` : `_m.own(${pyName(n)}, _a)`);
     return `_m.ret(_nargout, [${f.outs.map(out).join(", ")}], ${JSON.stringify(f.name)}, ${varargout ? "True" : "False"})`;
   }
@@ -2381,7 +2389,7 @@ class Emitter {
     const list = this.argList(args, scope, false, scope.fn && !scope.caps?.has(name) ? undefined : frame);
     const k = args[0]?.k;
     const scoped = this.nameScope(scope);
-    if (!TAKES_NAME.has(name) || !args.length || k === "handle" || k === "anon" || !scoped) return `_m.paren_r(${list}, ${base}, ${nargout})`;
+    if (!TAKES_NAME.has(name) || !args.length || k === "handle" || k === "anon" || !scoped) return `_m.paren_r(${list}, ${base}, ${nargout}${freshArg(list)})`;
     return `_m.paren_n(${list}, ${base}, ${nargout}, ${scoped})`;
   }
 
@@ -2721,7 +2729,8 @@ class Emitter {
     else base = this.expr(f, scope, true);
     base = this.onceBase(e.frame, base);
     if (this.classCtx && this.ownIndex) return `_m._cd().paren(${base}, ${this.argList(e.args, scope, false, e.frame)}, ${nargout}${this.ctxArg()})`;
-    return `_m.paren(${base}, ${this.argList(e.args, scope, false, e.frame)}, ${nargout})`;
+    const list = this.argList(e.args, scope, false, e.frame);
+    return `_m.paren(${base}, ${list}, ${nargout}${f.k === "id" && !this.isVar(f.name, scope) ? freshArg(list) : ""})`;
   }
 
   /** an index's base as the code that makes it: when an end refers to the index and the
