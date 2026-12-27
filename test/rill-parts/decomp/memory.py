@@ -60,6 +60,7 @@ for kind, x in {"square": square, "tall": tall, "wide": wide, "text": text, "dat
                 measure("norm %s, %s" % (kind, t), f["norm"], [("x", x), ("type", word(t))])
 measure("kappa, direct", f["kappa"], [("z", square), ("method", word("direct"))])
 measure("kappa, exact, norm 1", f["kappa"], [("z", square), ("exact", yes), ("norm", word("1"))])
+measure("svd, two columns of a long u", f["svd"], [("x", grid(600, 1)), ("nu", ints(2)), ("nv", ints(1))])
 measure("qr.solve of a matrix", f["qr.solve"], [("a", square)])
 measure("solve.qr", f["solve.qr"], [("a", f["qr"](Session(), None, [("x", square)]))])
 for kind, x in {"square": square, "symmetric": symmetric, "Hermitian": hermitian, "text": positive}.items():
