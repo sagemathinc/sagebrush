@@ -20,6 +20,7 @@ import { openArtifact, setPageAgent } from "./state";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
+import { knowOwner } from "../../workspace/account";
 import { locations, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { addressOf, resolve } from "../../workspace/address";
 import { mayUse, pinPlaces, placesFor } from "./may-use";
@@ -78,7 +79,7 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;

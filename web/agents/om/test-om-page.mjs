@@ -326,6 +326,12 @@ try {
   const r1 = await row(); await press(".om-dlg .om-key-take"); await until(`document.querySelector('.om-dlg .om-key-saved').getClientRects().length > 0`); await ev(`(document.querySelector('.om-dlg .om-cancel')?.click(), true)`); await mark("ada");
   await say("it is mine", `/hello: it is mine/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   ok("OM-key-taken", r1 === "false,true,false,true" && paid() > n0, "…the key's row in the picker offers it: taken, it's used", r1);
+  // (the picker open, and another account comes in, in another tab: it closes, and a key typed in it is nobody's)
+  const shown = await row(); await ev(`(document.querySelector('.om-dlg .om-key-replace').click(), document.querySelector('.om-dlg .om-key').value = 'sk-fake-typed-for-ada-0123', document.querySelector('.om-dlg .om-key').dispatchEvent(new Event('input')), true)`);
+  const ada = await ev(`localStorage.getItem('sagebrush-signed-in')`); await ev(`(localStorage.setItem('sagebrush-signed-in', 'b'.repeat(64)), dispatchEvent(new StorageEvent('storage', { key: 'sagebrush-signed-in' })), true)`);
+  const closed = await until(`!document.querySelector('.om-dlg')`, 5000).then(() => true, () => false), typed = await ev(`Object.values(localStorage).some((v) => v.includes('typed-for-ada'))`);
+  await ev(`(localStorage.setItem('sagebrush-signed-in', ${JSON.stringify(ada)}), true)`);
+  ok("OM-key-open", shown.startsWith("true") && closed && !typed, "the picker is open as another account comes in, in another tab: it closes, with the key shown and the one being typed", { shown, closed, typed });
   const n1 = paid(), rows = [];
   for (const who of ["", "ben"]) { await mark(who); await sleep(1500); rows.push(await ev(ASKS), await row()); await mark(who); await say(`from ${who || "nobody"}`, `document.querySelector('#stop').hidden && /from ${who || "nobody"}[^]*needs your key/.test(document.getElementById('log').innerText)`); }
   ok("OM-key-theirs", rows.join() === "false,false,false,false,true,false,false,false,false,true" && paid() === n1, "…and for nobody else: signed out, or another account in, it's neither shown, offered nor sent", { rows, sent: paid() - n1 });

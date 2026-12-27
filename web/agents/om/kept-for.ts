@@ -62,7 +62,9 @@ export function keepKey(slot: string, key: string, stored: boolean): boolean {
   mem.delete(slot); delete its[slot];
   if (key && stored) its[slot] = key;
   if (Object.keys(its).length) all[now] = its; else delete all[now];
-  if ((key && !stored) || (!put(KEYS, all) && key)) mem.set(slot, { key, of: now });
+  // (what was kept there goes first, also for a key that is kept in this tab only)
+  const done = put(KEYS, all);
+  if (key && (!stored || !done)) mem.set(slot, { key, of: now });
   return true;
 }
 /** Every key there is here, whoever's: only for words to be cleaned of them. */

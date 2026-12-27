@@ -44,7 +44,7 @@ import { UseSum, usageEvent } from "../../workspace/agent-chat/meters.mjs";
 import type { ModelUse } from "../../workspace/agent-chat/usage";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { everyKey, keepKey, theirKey, typedBefore } from "./kept-for";
-import { whoseNow } from "../../workspace/signed-in";
+import { onWhose, signedInHere, whoseNow } from "../../workspace/signed-in";
 import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
 
 /** The step cap: a chat that never chose one gets DEFAULT_STEPS (50 since Dec 20; was 12: a chat that chose 12 or 40
@@ -100,10 +100,14 @@ export function keyFor(slot: string): string {
   const k = theirKey(slot);
   return k && (k.stored ? k.key.trim().length >= KEY_MIN : keyAllowed(slot, k.key)) ? k.key : "";
 }
-/** …for one turn of theirs: whoever is here changes meanwhile, and no other key goes with it, nor another request. */
-export function keyForTurn(slot: string): () => string {
-  const of = whoseNow();
-  return () => { if (whoseNow() !== of) throw new Error("Who is signed in here has changed, so this turn was stopped."); return keyFor(slot); };
+/** Whose a turn is: who was here as it began, null where that isn't known (no answer from the site), and `last`, who was
+ *  signed in here when that was last known. */
+export type TurnOf = { of: string | null; last: string | null };
+const CHANGED = "Who is signed in here has changed, so this turn was stopped.";
+/** …for one turn of theirs: whoever is here changes meanwhile, and no other key goes with it, nor another request. Begun
+ *  while that wasn't known, no key ever goes with it; and the one who was here last, known again, is no change. */
+export function keyForTurn(slot: string, t: TurnOf): () => string {
+  return () => { const now = whoseNow(); if (t.of === null ? now !== null && now !== t.last : now !== t.of) throw new Error(CHANGED); return t.of === null ? "" : keyFor(slot); };
 }
 /** Keep a key: in this browser's storage (`remember`), else in this tab's memory only. An empty key forgets it; one
  *  not allowed for the slot (keyAllowed) is refused (false), and what was kept stays; a short one allowed (an endpoint
@@ -194,6 +198,8 @@ export type OMDeps = {
   places?(chat: string): Pick<FileToolsDeps, "locations" | "closed" | "may">;
   /** the files open beside a chat now (its context note: the shown one marked); none: no note */
   context?(chat: string): OpenItem[];
+  /** asks the site who is signed in here: done once it has answered, or can't be reached */
+  who?(): Promise<unknown>;
 };
 /** turn_meta: the agent's own words about the turn it's running (events.ts TurnMeta). */
 export const TURN_META: ToolSpec = { name: "turn_meta", args: { subject: { type: "string" }, priority: { type: "string", enum: ["high", "normal", "low"] } }, required: [], doc: `Say what this turn is about, for the person's list of turns: subject, one line saying what it did or asks (at most 120 characters; "" clears it); priority: high when it needs the person (a decision, results they asked for), normal, or low. The last call wins.` };
@@ -243,12 +249,12 @@ export function toolRow(tool: string, args: Record<string, unknown> | undefined)
 
 /** A chat's model as the loop drives it: OpenRouter's or an endpoint's, through pi-ai's OpenAI-compatible API (its
  *  OpenAI SDK; our error words and retries; OpenRouter's privacy routing and web search). */
-export function piSpecOf(m: OpenModel): PiSpec {
+export function piSpecOf(m: OpenModel, t: TurnOf): PiSpec {
   if (m.provider === "webllm") throw new Error("A model on this browser's GPU runs through its own backend.");
   const base = m.provider === "openrouter" ? openRouterBase() : endpointBase(String(m.base ?? ""));
   if (!base) throw new Error("This chat's endpoint URL isn't allowed (https, or http only to this computer or a private address): choose its model again.");
   const slot = keySlot(m);
-  return piOpenAI({ base, key: keyForTurn(slot), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: m.allowCollection, zdr: m.zdr }), web: () => webOn(m) } : {}) });
+  return piOpenAI({ base, key: keyForTurn(slot, t), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: m.allowCollection, zdr: m.zdr }), web: () => webOn(m) } : {}) });
 }
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
  *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing), and it holds
@@ -310,6 +316,8 @@ export const OM_ACTOR = "Open model";
 /** How long a tool that changes something may still take to say what it did, once the person pressed Stop (ms; less than
  *  the page's own wait for a turn to stop, session.ts stopThen). */
 export const STOP_MS = 5000;
+/** How long a turn waits at most for the site to say who is signed in here (ms). */
+const WHO_MS = 25_000;
 /** Open models' chats in this page: their agents, turns and settings. */
 export function openModels(d: OMDeps) {
   const of = (chat: string): OpenModel | null => { const m = d.thread(chat)?.openModel ?? null; if (m && normalizeSaved(m)) d.save(); return m; };
@@ -363,7 +371,17 @@ export function openModels(d: OMDeps) {
     void (async () => {
       if (!m || !t) return finish("error", { code: "no_agent", message: "This chat has no open model: choose one (the agent's name in the header)." });
       emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128) });
-      if (m.provider === "openrouter" && whoseNow() === null) return finish("error", { code: "no_key", message: "It isn't known yet who is signed in here, so no key is used. Check your connection, then send it again." });
+      // (whose keys may go with it: sent before the site has said who is signed in here, it waits for that. A model on this
+      //  browser's GPU needs none)
+      const last = signedInHere();
+      if (m.provider !== "webllm" && whoseNow() === null) {
+        let off = () => {}, late: ReturnType<typeof setTimeout> | undefined;
+        const told = new Promise<void>((r) => { off = onWhose(() => { if (whoseNow() !== null) r(); }); late = setTimeout(r, WHO_MS); });
+        try { await orStop(Promise.race([told, d.who ? d.who().catch(() => {}) : told])); } catch { return finish("interrupted"); } finally { off(); clearTimeout(late); }
+      }
+      const whose: TurnOf = { of: whoseNow(), last };
+      if (whose.of !== null && last !== null && whose.of !== last) return finish("error", { code: "account", message: CHANGED });
+      if (m.provider === "openrouter" && whose.of === null) return finish("error", { code: "no_key", message: "It isn't known yet who is signed in here, so no key is used. Check your connection, then send it again." });
       if (m.provider === "openrouter" && !keyFor(keySlot(m))) return finish("error", { code: "no_key", message: `OpenRouter needs your key: choose the model again (its name in the header) and ${typedBefore().includes("openrouter") ? "use the one typed before you signed in, or another" : "enter it"}. It stays in this browser.` });
       let mid = 0;
       const tidy = (x: string) => tidyReply(x, isAddress((d.files?.locations ?? allLocations)()));
@@ -434,7 +452,7 @@ export function openModels(d: OMDeps) {
       try {
         spec = local
           ? piOverBackend(recoveringLocal(m, prepEmit, (r) => { const u = r.usage ?? {}; if (u.prefill_tps && u.prompt_tokens) addSpeed(u.prompt_tokens, (u.prompt_tokens / u.prefill_tps) * 1000, 0, 0); if (u.decode_tps && u.completion_tokens) addSpeed(0, 0, u.completion_tokens, (u.completion_tokens / u.decode_tps) * 1000); }), m.model, { keepResults: 2, budgetChars: localBudget(ctxTokens, m.maxTokens ?? LOCAL_MAX_TOKENS) })
-          : piSpecOf(m);
+          : piSpecOf(m, whose);
       } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
       // (each request's web searches: a "Searched the web" row in the turn, its pages and cost; counted afresh a turn)
       spec.webTurn?.();
@@ -630,7 +648,7 @@ export function openModels(d: OMDeps) {
             if (go && !ac.signal.aborted) {
               m.model = base; m.name = paid.name ? shortName(paid.name, base) : base; delete m.free; m.allowCollection = false; m.caps = paid.caps; m.tools = paid.tools;
               d.save();
-              try { spec = piSpecOf(m); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
+              try { spec = piSpecOf(m, whose); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
               spec.webTurn?.(); spec.onWeb = onWeb;
               const grown = r.session.length > (own?.length ?? 0);
               r = await run(grown ? "Go on where you stopped: the model was switched to its paid version." : text, grown ? r.session : own);

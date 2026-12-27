@@ -13,7 +13,7 @@
 // Firefox 114+), never a password field, so no browser offers to save or update a "password" after using it.
 import { PERMISSIVE, type KeyInfo } from "./core-backends";
 import { allowAlways, allowedAlways, heldKey, takeKeys, typedBefore } from "./kept-for";
-import { whoseNow } from "../../workspace/signed-in";
+import { onWhose, whoseNow } from "../../workspace/signed-in";
 import { focusBack } from "../../workspace/focus-back";
 import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
@@ -158,7 +158,11 @@ export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone:
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Open model");
     // (closed: nothing holds on to it, or to a key typed in it; the keyboard is where it was before)
     const from = document.activeElement as HTMLElement | null, gone = () => close(null);
-    const close = (v: OpenModel | null) => { to?.gone.removeEventListener("abort", gone); dlg.remove(); if (to) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
+    // (another account, or nobody, is signed in here now: what's shown of a key, and one being typed, is the last one's.
+    //  Only now known who is: drawn anew with what is theirs, unless they have begun to type)
+    let whose = whoseNow();
+    const off = onWhose(() => { const now = whoseNow(); if (whose !== null) return gone(); whose = now; if (!toHost && ![...dlg.querySelectorAll<HTMLInputElement>(".om-key")].some((k) => k.value)) draw(); });
+    const close = (v: OpenModel | null) => { off(); to?.gone.removeEventListener("abort", gone); dlg.remove(); if (to || v === null) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
     to?.gone.addEventListener("abort", gone, { once: true });
     const box = el("div", { className: "om-box" });
     const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];

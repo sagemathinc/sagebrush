@@ -274,13 +274,15 @@ export function whoseNow(): string | null {
   if (!everHere().length) return "";
   return get(DOUBT_KEY) === null && lastAsked() >= Math.floor(performance.timeOrigin) ? signedInHere() : null;
 }
-/** `f` is called when that changes, in this tab or another. */
-export function onWhose(f: () => void): void {
-  if (typeof addEventListener !== "function") return;
+/** `f` is called when that changes, in this tab or another, till the function given back is called. */
+export function onWhose(f: () => void): () => void {
+  if (typeof addEventListener !== "function") return () => {};
   let was = whoseNow();
   const look = () => { const now = whoseNow(); if (now !== was) { was = now; f(); } };
-  for (const e of [SIGNED_IN_EVENT, DOUBT_EVENT, ANSWERED_EVENT]) addEventListener(e, look);
-  addEventListener("storage", (e) => { if (e.key === null || e.key === SIGNED_IN_KEY || e.key === DOUBT_KEY || e.key === ASKED_KEY) look(); });
+  const stored = (e: StorageEvent) => { if (e.key === null || e.key === SIGNED_IN_KEY || e.key === DOUBT_KEY || e.key === ASKED_KEY) look(); }, told = [SIGNED_IN_EVENT, DOUBT_EVENT, ANSWERED_EVENT];
+  for (const e of told) addEventListener(e, look);
+  addEventListener("storage", stored);
+  return () => { for (const e of told) removeEventListener(e, look); removeEventListener("storage", stored); };
 }
 /** Whether files bound to `account` are closed here now: another account is signed in, or nobody (not known: no). */
 export const lockedFor = (account: string): boolean => { const who = signedInHere(); return who !== null && who !== account; };

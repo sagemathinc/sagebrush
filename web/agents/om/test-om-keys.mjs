@@ -78,7 +78,29 @@ const old = (keys) => L.set("sb-open-model-keys-v1", JSON.stringify(keys));
   const run = async () => { const t = { id: "c", entries: [{ kind: "user", text: "Hi", at: 1 }], openModel: { provider: "endpoint", base, model: "m", name: "M", tools: false } }, out = []; const om = O.openModels({ thread: () => t, save() {} }); await om.turn("Hi", (e) => out.push(e), "c").done; return JSON.stringify(out.filter((e) => e.type === "turn_error")); };
   then = () => as("ben"); const said = await run();
   ok(auths.length === 1 && auths[0] === `Bearer ${KEY("ada")}` && /has changed, so this turn was stopped/.test(said), "another account comes in as a request is out: not asked again, with either key, and the turn says why", [auths, said]);
+  // (sent before the site has said who is signed in: it waits for that. An endpoint has the key then, once it's the same one)
+  then = null; const T = new EventTarget(); globalThis.addEventListener = T.addEventListener.bind(T); globalThis.removeEventListener = T.removeEventListener.bind(T); globalThis.dispatchEvent = T.dispatchEvent.bind(T);
+  const start = async (m, who) => { L.set("sagebrush-signed-in-asked", String(Math.floor(performance.timeOrigin) - 1000)); const t = { id: "c", entries: [{ kind: "user", text: "Hi", at: 1 }], openModel: { name: "M", tools: false, ...m } }, out = []; const om = O.openModels({ thread: () => t, save() {}, who }), run = om.turn("Hi", (e) => out.push(e), "c"); return { run, out, errors: () => out.filter((e) => e.type === "turn_error").map((e) => e.message).join(), end: () => out.at(-1)?.outcome }; };
+  const END = { provider: "endpoint", base, model: "m" }, nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  await as("ada"); auths.length = 0; let say; const answer = () => new Promise((r) => { say = async (id) => { await as(id); r(); }; });
+  const e1 = await start(END, answer); await nap(100); const w1 = [auths.length, e1.end()]; await say("ada"); await e1.run.done;
+  ok(w1.join() === "0," && auths.length > 1 && auths.every((a) => a === `Bearer ${KEY("ada")}`) && !/known yet|has changed/.test(e1.errors()), "an endpoint, sent before it's known who is signed in: it waits, then goes with their key, every request", [w1, auths, e1.errors()]);
+  O.setKey(OR, "", false); const o1 = await start({ provider: "openrouter", model: "a/b" }, answer); await nap(100); const w2 = o1.end(); await say("ada"); await o1.run.done;
+  O.setKey(OR, KEY("ada"), true); L.set("sb-open-model-openrouter", base); auths.length = 0; const o2 = await start({ provider: "openrouter", model: "a/b" }, answer); await nap(100); const w3 = auths.length; await say("ada"); await o2.run.done;
+  ok(w2 === undefined && /needs your key/.test(o1.errors()) && w3 === 0 && auths.length > 0 && auths.every((a) => a === `Bearer ${KEY("ada")}`) && !/known yet|has changed/.test(o2.errors()), "…OpenRouter too: it waits, and then says what is so", [w2, o1.errors(), w3, auths, o2.errors()]);
+  const s1 = await start(END, () => new Promise(() => {})); await nap(50); const t0 = Date.now(); s1.run.interrupt(); await s1.run.done;
+  ok(s1.end() === "interrupted" && Date.now() - t0 < 1000 && !s1.errors(), "…Stop while it waits: over at once", [s1.out]);
+  auths.length = 0; const n1 = await start(END, async () => {}); then = async () => { then = null; await as("ada"); }; await n1.run.done;
+  const n2 = await start({ provider: "openrouter", model: "a/b" }, async () => {}); await n2.run.done;
+  ok(auths.length > 1 && auths.every((a) => !a.includes("sk-")) && !/has changed/.test(n1.errors()) && /isn't known yet/.test(n2.errors()), "the site can't be reached: an endpoint is asked without a key, also once the same account is known again; OpenRouter isn't, and that is said", [auths, n1.errors(), n2.errors()]);
+  auths.length = 0; const b1 = await start(END, answer); await nap(50); await say("ben"); await b1.run.done; await as("ada"); const b2 = await start(END, async () => {}); then = async () => { then = null; await as("ben"); }; await b2.run.done;
+  ok(auths.length === 1 && !auths[0].includes("sk-") && /has changed/.test(b1.errors()) && /has changed/.test(b2.errors()), "…and it turns out to be another account: stopped, whether before the first request or after it", [auths, b1.errors(), b2.errors()]);
   srv.close();
+}
+// ---- a key kept in the browser, replaced by one for this tab
+{
+  afresh(); await as("ada"); O.setKey(OR, KEY("kept"), true); O.setKey(OR, KEY("tab"), false);
+  ok(O.keyFor(OR) === KEY("tab") && !O.keyRemembered(OR) && ![...L.values()].some((v) => v.includes(KEY("kept")) || v.includes(KEY("tab"))), "a kept key replaced by one for this tab only: the kept one is gone from the browser's storage", [...L.values()]);
 }
 console.log(failures ? `FAIL: ${failures}` : "ok: open models' keys");
 process.exit(failures ? 1 : 0);
