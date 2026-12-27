@@ -3,7 +3,7 @@
 // the thread is checked as it's applied (states and kinds from their sets, an artifact's language a short name, counts
 // numbers), and the view escapes and checks again what it draws, for a thread kept from before (localStorage).
 //   bun web/workspace/agent-chat/test-view.mjs
-const fakeEl = (tagName) => { const e = { tagName, className: "", innerHTML: "", children: [], append: (...x) => void e.children.push(...x), querySelectorAll: () => [] }; return e; };
+const fakeEl = (tagName) => { const e = { tagName, className: "", innerHTML: "", children: [], append: (...x) => void e.children.push(...x), querySelectorAll: () => [], querySelector: () => null }; return e; };
 globalThis.document = { createElement: fakeEl };
 const { apply, newThread, errorLine, limitLine, codeLine, dropWithheldInputs, withoutWithheld, TOOL_INPUT_MAX } = await import("./events.ts");
 const { turnNode, userNode, toolHtml, artifactLabel, liveWords, prepHtml, keepDetails, forgetDetails } = await import("./view.ts");
@@ -46,12 +46,14 @@ check(artifactLabel({ kind: "code", title: "a.txt", path: "/a.txt" }) === "Text"
 for (const [f, is] of [["line.png", "Picture"], ["a.JPG", "Picture"], ["p.svg", "Picture"], ["p.pdf", "PDF"], ["talk.mp3", "Audio"], ["talk.webm", "Video"], ["png.py", "Code"], ["main.ts", "Code"]]) check(artifactLabel({ kind: "code", title: f, path: `/x/${f}` }) === is, `the card of ${f} says ${is}`, artifactLabel({ kind: "code", title: f, path: `/x/${f}` }));
 // ---- a picture an agent drew
 {
-  const pic = (o = {}, ev = {}) => { const th = newThread("c", "x"); let q = 0; const add = (e) => apply(th, { seq: ++q, turn_id: "t", ...e }, 1); add({ type: "turn_started" }); add({ type: "tool_call_started", call: "s", tool: "Ran command", name: "Ran command", summary: "ls" }); add({ type: "tool_call_finished", call: "s", status: "ok", duration_ms: 1, summary: "ls" }); add({ type: "tool_call_started", call: "d", tool: "Drew a picture", name: "Drew a picture", summary: "" }); if (ev) add({ type: "tool_call_finished", call: "d", status: "ok", duration_ms: 1, summary: `a "cat" <b>`, picture: { path: "Attachments/x.png", w: 300, h: 200 }, ...ev }); return turnNode(th, th.entries[0], { answer() {}, openArtifact() {}, md: (x) => x, next: true, picture: () => null, ...o }); };
+  const pic = (o = {}, ev = {}) => { const th = newThread("c", "x"); let q = 0; const add = (e) => apply(th, { seq: ++q, turn_id: "t", ...e }, 1); add({ type: "turn_started" }); add({ type: "tool_call_started", call: "s", tool: "Ran command", name: "Ran command", summary: "ls" }); add({ type: "tool_call_finished", call: "s", status: "ok", duration_ms: 1, summary: "ls" }); add({ type: "tool_call_started", call: "d", tool: "Drew a picture", name: "Drew a picture", summary: "" }); if (ev) add({ type: "tool_call_finished", call: "d", status: "ok", duration_ms: 1, summary: `a "cat" <b>`, picture: { path: "Attachments/x.png", w: 300, h: 200 }, ...ev }); if (ev?.status) add({ type: "turn_finished", outcome: "completed" }); return turnNode(th, th.entries[0], { answer() {}, openArtifact() {}, md: (x) => x, next: true, picture: () => null, ...o }); };
   const html = (...a) => pic(...a).innerHTML, at = html({ picture: (p) => ({ url: `blob:${p}` }) });
   check(/data-drawn="Attachments\/x\.png"[^>]*--w:300;--h:200[^>]*><img src="blob:Attachments\/x\.png" alt="a &quot;cat&quot; &lt;b[&>]/.test(at) && /2 steps/.test(at), "a picture it drew: shown after its steps, with what it's of", at.slice(0, 600));
   check(/data-drawn=[^>]*--w:300;--h:200[^>]*><span/.test(html()) && !/<img/.test(html()), "...in a box of its size while it isn't at hand");
   check(!/data-drawn/.test(html({ picture: undefined })), "...and none where pictures aren't shown");
-  check(/Drawing a picture/.test(html({}, null)) && !/data-drawn/.test(html({}, null)), "while it draws: its step says so");
+  const before = html({}, null);
+  await new Promise((r) => setTimeout(r, 1050));
+  check(!/class="now"/.test(before) && /<span class="now">Drawing a picture/.test(html({}, null)) && !/data-drawn/.test(html({}, null)), "while it draws: the turn's last line says so, once it has taken a second", html({}, null).slice(0, 600));
   const no = html({}, { status: "error", summary: "not drawn", picture: undefined });
   check(!/steps/.test(no) && /Picture <code>not drawn/.test(no) && !/Drew/.test(no), "not drawn: its step stands by itself and says why", no.slice(0, 600));
   for (const p of [{ path: "Attachments/x.png", w: 0, h: 5 }, { path: "Attachments/x.png", w: 9000, h: 5 }, { path: "Attachments/x.png", w: '1;"><script>', h: 5 }, { path: 5, w: 5, h: 5 }, { w: 5, h: 5 }, "x", null]) check(!/data-drawn|script/.test(html({}, { picture: p })), "a picture that isn't one as it should be: none", JSON.stringify(p));
@@ -305,11 +307,13 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(!turn.parts.some((p) => p.kind === "thinking") && !/Thinking/.test(turnNode(th, turn, hooks).innerHTML), "#1789: thinking deltas with no text make no part and no Thinking disclosure", turn.parts);
   e({ type: "thinking_delta", text: "Let me look at the files." });
   e({ type: "thinking_delta", text: " Then plot." });
-  const html = turnNode(th, turn, { ...hooks, next: true }).innerHTML;
+  // (while there's nothing but it, the turn's last line says so and opens it; a row of its own after)
+  check(!/<details/.test(turnNode(th, turn, { ...hooks, next: true }).innerHTML), "a turn that has only thought so far: no row that comes and goes", turnNode(th, turn, { ...hooks, next: true }).innerHTML);
+  const html = turnNode(th, { ...turn, outcome: "completed" }, { ...hooks, next: true }).innerHTML;
   check(/<details class="thinking" data-k="think:\d+"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
   // (a host puts a blank line before a thought that follows another; the person's steer may have come between them)
   apply(th, { seq: ++n, type: "user_message", id: "s1", text: "also", mode: "steer", turn_id: "k1" }, 1000);
-  const two = { ...turn, parts: [{ kind: "thinking", text: "\n\nThen plot.", at: 9 }] };
+  const two = { ...turn, outcome: "completed", parts: [{ kind: "thinking", text: "\n\nThen plot.", at: 9 }] };
   check(/<div>Then plot\.<\/div><\/details>/.test(turnNode(th, two, { ...hooks, next: true }).innerHTML), "a thought drawn with no empty lines above it", turnNode(th, two, { ...hooks, next: true }).innerHTML);
   // (as a host sends them, a file between two of them: one the chat has already, written again, leaves nothing between)
   {
@@ -317,7 +321,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     let q = 0; const send = (id, ...es) => { const to = thoughtsApart((x) => apply(t, { seq: ++q, turn_id: id, ...x }, 1000)); for (const x of [{ type: "turn_started" }, ...es]) to(x); };
     const file = { type: "artifact", id: "f.md", kind: "markdown", title: "f.md", body: "x" }, think = (text) => ({ type: "thinking_delta", text });
     send("n1", think("One."), file, think("**Two**")); send("n2", think("One."), file, think("**Two**"));
-    const shown = t.entries.filter((x) => x.kind === "turn").map((x) => [...turnNode(t, x, { ...hooks, next: true }).innerHTML.matchAll(/<summary>Thinking<\/summary><div>([^<]*)<\/div>/g)].map((m) => m[1]));
+    const shown = t.entries.filter((x) => x.kind === "turn").map((x) => [...turnNode(t, { ...x, outcome: "completed" }, { ...hooks, next: true }).innerHTML.matchAll(/<summary>Thinking<\/summary><div>([^<]*)<\/div>/g)].map((m) => m[1]));
     check(JSON.stringify(shown) === JSON.stringify([["One.", "**Two**"], ["One.\n\n**Two**"]]), "a file between two thoughts: a new one stands between them; one written again doesn't, and a blank line does", shown);
   }
   const kept = newThread("t-th2", "T");
@@ -609,7 +613,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   k({ type: "text_delta", message: "m", revision: 1, text: "a" });
   k({ type: "thinking_delta", text: "think B" });
   const turn = tk.entries.find((x) => x.kind === "turn");
-  const keyOf = (txt) => new RegExp(`data-k="(think:[^"]+)"[^>]*><summary>Thinking</summary><div>${txt}<`).exec(turnNode(tk, turn, { ...hooks, next: true }).innerHTML)?.[1];
+  const keyOf = (txt) => new RegExp(`data-k="(think:[^"]+)"[^>]*><summary>Thinking</summary><div>${txt}<`).exec(turnNode(tk, { ...turn, outcome: "completed" }, { ...hooks, next: true }).innerHTML)?.[1];
   const before = keyOf("think B");
   // (a revision drops the message part before it: B moves up one place)
   turn.parts.splice(turn.parts.findIndex((p) => p.kind === "message"), 1);
