@@ -41,6 +41,8 @@ export const myFilesView = (): MyFilesView | null => view;
 let late = false;
 export function notebooksLate(on: boolean) { if (late === on) return; late = on; seen(); for (const f of [...subs]) f(); }
 const seen = () => { view = told && late ? { ...told, line: `${told.line} · notebooks aren't syncing yet: trying again` } : told; };
+/** The signed-in account's address, as Files says whose My files these are. */
+export const accountEmail = () => email;
 /** What Files calls this browser's files now. */
 export const hereName = () => (view ? "My files" : "This browser");
 /** Why this browser's file `name` can't be shown while its files are closed here. */

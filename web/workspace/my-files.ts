@@ -47,6 +47,7 @@ import { TRASH, freePath, kindOf, nameOf as fileName, parentOf, splitExt, within
 import { gatherPresence } from "../shell/presence";
 import { syncOffIf } from "./sync-pins";
 import { untouched } from "./sync-kept";
+import { folderFor, stillIn } from "./my-files-first";
 import { bindHere, bringRecords, contentHere, finishMove, otherSync, sayInstead, takes, type FinishRead, type OtherSync, type Shown, type Was } from "./my-files-other";
 import { accountHash } from "../sync-protocol/protocol";
 
@@ -165,6 +166,9 @@ export type MyFilesView = {
   conflicts: string[];
   /** files from before, not moved into My files yet */
   held: number;
+  /** files made here before the first sign-in that are in My files since, till the person has said that they stay; `into`: in
+   *  that folder */
+  brought?: { n: number; into?: string };
   /** files over the volume's per-file limit: kept here, never sent (not counted as waiting) */
   tooLarge?: string[];
   /** files in Cloud this browser can't take (a document of a later version, a name not allowed here): only there */
@@ -480,7 +484,8 @@ export class MyFiles {
         return await this.waitFor(need);
       }
       if (takes(was.other)) await bringRecords(ws);
-      const made = await this.bindNow(me, vid, was);
+      // (the account has files in Cloud: those made here before it came in go into a folder of their own)
+      const made = await this.bindNow(me, vid, was, (await this.client.head(vid)).snapshot ? folderFor(this.h.device) : null);
       // (a sync was turned on here, or off, meanwhile: looked at again)
       if (made === "changed") return await this.startOnce();
       bound = made;
@@ -492,6 +497,7 @@ export class MyFiles {
       this.set({ state: "error", message: "this browser's copy belongs to another My files volume of your account; nothing is synced" });
       return this.view;
     }
+    if (bound.bring) bound = await this.bringIn(bound);
     this.binding = bound;
     if (ws.ws.name === WS_DB) setFilesBound(me);
     ws.filesOf = me;
@@ -674,11 +680,80 @@ export class MyFiles {
   }
   /** This workspace made the account's copy of `vid`, in one transaction: the files here now held back, those in Trash too
    *  (one restored later is held, like any other from before), and another sync here off (my-files-other.ts). */
-  private async bindNow(account: string, vid: string, was: Was) {
+  private async bindNow(account: string, vid: string, was: Was, into: string | null) {
     await this.withIds();
     const mine = (e: Entry) => e.kind !== "folder" && !DRIVE_FOLDER.test(e.path.slice(1)), first = new Set<string>();
     for (const e of await this.everything()) if (mine(e) && (await untouched(this.h.ws, e).catch(() => false))) first.add(identOf(e));
-    return bindHere(this.h.ws, { account, vid }, was, () => this.away(), mine, first);
+    return bindHere(this.h.ws, { account, vid }, was, () => this.away(), mine, first, into);
+  }
+  /** The files made here before the first sign-in, moved into the folder they go into, then the account's (`bring`). One that
+   *  can't be moved stays where it is, held, as any other from before. Cut off in between, all of them are held still, and the
+   *  next start goes on; one tab at a time. The binding after. */
+  private async bringIn(b: MyFilesBinding): Promise<MyFilesBinding> {
+    const { ws } = this.h, locks = this.h.locks === undefined ? globalThis.navigator?.locks : this.h.locks;
+    const run = async (): Promise<MyFilesBinding> => {
+      const now = await readMyFiles(ws), bring = now && now !== "unreadable" && now.account === this.me ? now.bring : undefined;
+      if (!bring || !stillIn(this.me)) return now && now !== "unreadable" ? now : b;
+      // (one the person has moved into My files meanwhile is there, where it was)
+      const held = new Set((now as MyFilesBinding).held), ids = new Set(bring.ids.filter((id) => held.has(id))), folder = "/" + bring.into, list = () => ws.list("/", { recursive: true });
+      const top = (p: string) => "/" + p.split("/")[1];
+      // (each file or folder at the top that has one of them, whole: what else is in it moves along, and stays held)
+      for (const p of new Set((await list()).filter((e) => ids.has(identOf(e)) && !within(e.path, folder)).map((e) => top(e.path)))) {
+        try {
+          if (!(await ws.stat(folder))) await ws.mkdir(folder);
+          const names = new Set((await ws.list(folder)).map((e) => e.path)), to = freePath(folder, ...splitExt(fileName(p)), (q) => names.has(q));
+          if (to) await ws.rename(p, to, { retitle: false });
+        } catch (e) { console.warn("my files: not moved into its folder, so only in this browser:", e); }
+        if (!stillIn(this.me)) return now as MyFilesBinding;
+      }
+      const there = (await list()).filter((e) => ids.has(identOf(e)) && within(e.path, folder)).map((e) => identOf(e)), moved = new Set(there);
+      const after = await updateMyFiles(ws, (cur) => {
+        if (!cur || cur === "unreadable" || cur.account !== this.me || !cur.bring || !stillIn(this.me)) return undefined;
+        const { bring: _, ...rest } = cur, next = { ...rest, held: cur.held.filter((id) => !moved.has(id)), ...(there.length ? { brought: { ids: there, into: bring.into } } : {}) };
+        return claimFor(next, this.me, there) ?? next;
+      });
+      return after && after !== "unreadable" ? after : b;
+    };
+    return locks ? locks.request("sagebrush-myfiles-bring:" + ws.ws.name, run) : run();
+  }
+  /** Those files stay in My files: nothing is said of them any more. */
+  async keepBrought(): Promise<void> {
+    await updateMyFiles(this.h.ws, (cur) => {
+      if (!cur || cur === "unreadable" || cur.account !== this.me || !cur.brought) return undefined;
+      const { brought: _, ...rest } = cur;
+      return rest;
+    });
+    this.post({ t: "changed" });
+    this.recount();
+  }
+  /** …or are taken back: here they stay, where and as they are now, only in this browser; in Cloud they go to Trash, by the next
+   *  sync that gets through (Files.list `back`). How many. */
+  async undoBrought(): Promise<number> {
+    const { ws } = this.h, here = new Set((await ws.list("/", { recursive: true })).map((e) => identOf(e)));
+    let n = 0;
+    await updateMyFiles(ws, (cur) => {
+      if (!cur || cur === "unreadable" || cur.account !== this.me || !cur.brought) return undefined;
+      const { brought, ...rest } = cur, owners = ownersOf(cur), ids = brought.ids.filter((id) => here.has(id) && owners.get(id) === this.me), out = new Set(ids);
+      n = ids.length;
+      return { ...rest, held: [...cur.held.filter((id) => !out.has(id)), ...ids], back: [...new Set([...(cur.back ?? []), ...ids])],
+        owners: Object.fromEntries(Object.entries(cur.owners ?? {}).map(([a, l]) => [a, l.filter((id) => !out.has(id))])) };
+    });
+    this.post({ t: "changed" });
+    this.recount();
+    this.kick(0);
+    return n;
+  }
+  private async takenBack(): Promise<ReadonlySet<string>> {
+    const b = await readMyFiles(this.h.ws);
+    return new Set(b && b !== "unreadable" && b.account === this.me ? b.back : undefined);
+  }
+  private async tookBack(idents: string[]): Promise<void> {
+    const gone = new Set(idents);
+    await updateMyFiles(this.h.ws, (cur) => {
+      if (!cur || cur === "unreadable" || !cur.back) return undefined;
+      const { back, ...rest } = cur, left = back.filter((id) => !gone.has(id));
+      return left.length ? { ...rest, back: left } : rest;
+    });
   }
   /** The workspace's own sync ended here: its lease turned off, so that no save is noted or kept for it any more, what it
    *  kept let go, and its owners, in every tab, told to look again (bound, they stop). At each start: one cut off between
@@ -904,7 +979,7 @@ export class MyFiles {
   // ---- the sync, this tab's or another's
   private volume(vid: string, repo: Repo | null): { sync: VolumeSync; files: Copy; read: ReadBack } {
     const { ws } = this.h;
-    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), first: (entries) => this.asFirst(entries), away: async (at) => awayFrom(this.me, at) && awayFrom(this.me, at, await readPast(ws, vid)), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
+    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), first: (entries) => this.asFirst(entries), away: async (at) => awayFrom(this.me, at) && awayFrom(this.me, at, await readPast(ws, vid)), disown: (e) => this.disown(e), back: () => this.takenBack(), tookBack: (ids) => this.tookBack(ids), ...(this.store ? { store: this.store } : {}) });
     // (what a pull wrote here was read from Cloud; what it put together wasn't: that counts once it is read back. Told to this
     //  sync's own record, also as the page has let go of it)
     const write = files.write;
@@ -1382,7 +1457,9 @@ export class MyFiles {
         const tooLarge = p.paths.filter((x) => this.isTooLarge(x, p.shas[x]));
         const pending = p.count - tooLarge.length + undecided.length;
         const state = this.view.state === "saved" && pending > 0 ? "waiting" : this.view.state === "waiting" && pending === 0 ? "saved" : this.view.state;
-        this.set({ pending, conflicts, held: held.length, state, tooLarge });
+        const b = await readMyFiles(ws), ids = b && b !== "unreadable" && b.account === this.me && b.brought ? new Set(b.brought.ids) : null;
+        const n = ids ? entries.filter((e) => ids.has(identOf(e)) && !others.has(e)).length : 0, into = b && b !== "unreadable" ? b.brought?.into : undefined;
+        this.set({ pending, conflicts, held: held.length, state, tooLarge, brought: n ? { n, ...(into ? { into } : {}) } : undefined });
       } catch (e) {
         console.warn("my files: count", e);
       } finally {
@@ -1425,7 +1502,7 @@ export class MyFiles {
     const move = new Set(ids);
     const after = await updateMyFiles(this.h.ws, (cur) => {
       if (!cur || cur === "unreadable" || cur.account !== this.me) return undefined;
-      const next = { ...cur, held: cur.held.filter((id) => !move.has(id)) };
+      const { back, ...rest } = cur, stay = back?.filter((id) => !move.has(id)), next = { ...rest, held: cur.held.filter((id) => !move.has(id)), ...(stay?.length ? { back: stay } : {}) };
       return claimFor(next, this.me, ids) ?? next;
     });
     if (after && after !== "unreadable") this.binding = after;

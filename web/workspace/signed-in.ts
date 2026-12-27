@@ -95,6 +95,12 @@ export function seenThen(kept: string | null): Seen {
   const m = /^(\d+) (\S+)(?: \d+)?$/.exec(kept ?? "");
   return m ? { n: Number(m[1]), who: m[2] } : { n: 0, who: "" };
 }
+/** Whether `account` is the first that was ever read in this browser, and the only one: it is in, and no answer has said
+ *  otherwise since. */
+export function onlyEver(account: string): boolean {
+  const { n, who } = accountsSeen();
+  return n === 1 && who === account && signedInHere() === account && !doubted(account);
+}
 /** Whether another account than `owner` was in here since `before`, whoever is in now. (Nobody had ever been, and `owner` is
  *  the first: no.) */
 export function othersSince(before: Seen, owner: string): boolean {

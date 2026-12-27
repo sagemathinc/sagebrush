@@ -42,7 +42,7 @@ import { spaceOffered } from "../../workspace/space-gate";
 import { joinTexts } from "../../workspace/merge-both";
 import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { uiNext } from "./ui-flag";
-import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, mySpace, onMyFiles } from "./my-files";
+import { accountEmail, deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, mySpace, onMyFiles } from "./my-files";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -789,7 +789,7 @@ function myFilesNotice() {
   // (drawn again only when what it says changes: a button being reached with the keyboard keeps its focus)
   let notNowKey = "";
   try { notNowKey = sessionStorage.getItem(NOT_NOW) ?? ""; } catch {}
-  const key = J([v?.state, v?.held, myFilesKeys()?.key, !!m, notNowKey]);
+  const key = J([v?.state, v?.held, v?.brought, myFilesKeys()?.key, !!m, notNowKey]);
   if (key === noticeKey) return;
   noticeKey = key;
   const el = (tag: string, props: Record<string, unknown>): HTMLElement => Object.assign(document.createElement(tag), props);
@@ -803,6 +803,27 @@ function myFilesNotice() {
   const keys = m && myFilesKeys();
   if (keys) {
     box.replaceChildren(el("span", { textContent: keys.text }), acts(...keys.acts.map((a) => { const b = button(a.label, a.title, a.primary); b.onclick = a.run; return b; })));
+    tree.notice(box);
+    return;
+  }
+  // (made here before the account came in, and its own now: said till the person has seen it, with the way back)
+  if (v && m && v.brought) {
+    const { n, into } = v.brought, who = accountEmail();
+    const keep = button("OK", `${n === 1 ? "It stays" : "They stay"} in My files`, true);
+    const undo = button("Undo", `Only in this browser again; what is in Cloud goes to Trash there`);
+    const run = (f: () => Promise<unknown>) => async () => {
+      noticeBusy = true;
+      keep.disabled = undo.disabled = true;
+      try { await f(); } catch (e) { treeToast(`Not done: ${String((e as Error)?.message ?? e).slice(0, 200)}. Nothing was lost; try again.`, { ms: 8000 }); }
+      finally { noticeBusy = false; noticeKey = ""; myFilesNotice(); }
+    };
+    keep.onclick = run(() => m.keepBrought());
+    undo.onclick = run(async () => {
+      const back = await m.undoBrought();
+      try { sessionStorage.setItem(NOT_NOW, String((v.held ?? 0) + back)); } catch {}
+      treeToast(`${back} file${back === 1 ? " is" : "s are"} only in this browser again.`, { ms: 8000 });
+    });
+    box.replaceChildren(el("span", { textContent: `${n} file${n === 1 ? "" : "s"} you made here before signing in ${n === 1 ? "is" : "are"} in ${who ? `${who}'s` : "your"} My files now${into ? `, in the folder ${into}` : ""}, so ${n === 1 ? "it goes" : "they go"} with your account.` }), acts(keep, undo));
     tree.notice(box);
     return;
   }
