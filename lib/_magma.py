@@ -6798,6 +6798,10 @@ def _in(x, s, pos=None, op="in"):
         return x in s
     if type(s) is int or isinstance(s, (MTuple, MList, _sp.Polynomial)):
         raise _bad_types(op, (x, s), pos)  # (Magma has no membership in an integer, tuple, list or polynomial)
+    P = _points_space(s)
+    if P is not None:
+        import _magma_curves
+        return _magma_curves.member(x, s, P, op, pos)
     if isinstance(x, _MMPoly) and isinstance(s, (MSeq, MRange)) and _coefficient_ring(s) is _ZZ:
         # Membership goes into the sequence's universe. Never reduce its
         # integers modulo the characteristic of the query polynomial.
@@ -15263,7 +15267,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
         except MagmaError as e:
             if "supported" in str(e):
                 raise
-            if name in ("Include", "Exclude"):
+            if name in ("Include", "Exclude") or isinstance(s, MSet) and name in ("Index", "Position"):
                 raise MagmaError("Illegal coercion", "'%s'" % name, False, _located(name))
             raise MagmaError(cannot, "'%s'" % name)
     if isinstance(s, MSeq) and isinstance(s.universe, _MMRing) and name in ("Append", "Insert", "Include"):

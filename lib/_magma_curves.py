@@ -390,6 +390,24 @@ _m._POINTS = (MPointFF,)
 
 # ---- the field
 
+def member(x, s, P, op, pos):
+    """x in s, a sequence or set of points in the set of points P: x is made a point of the curve first (0, and coordinates
+    that are on it), and what doesn't go in is Magma's error.  A point of another curve over the same field is compared by
+    its coordinates, unless the universe is the curve itself, {E | R}."""
+    E = x.E if isinstance(x, MPointFF) else x.curve() if isinstance(x, _m._ECPointQ) else None
+    F = E and (E.F if isinstance(x, MPointFF) else _m._QQ)
+    if E is None or F is not P.F or E != P.E and isinstance(s.universe, (MCurveFF, _m._ECurveQ)):
+        # (the point at infinity of any curve is E's; so is a zero of the field, or a rational one)
+        zero = not x[2] if E is not None else isinstance(x, _m._Fraction) and not x or _m._is_ff(x) and P.F is not _m._QQ and x.parent() is P.F.K and not x
+        try:
+            x = P._magma_coerce(0 if zero else x)
+        except MagmaError as e:
+            if getattr(e, "_memory_refusal", False) or "supported" in str(e):
+                raise
+            raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+    return x in s if isinstance(s, MSet) else any(_m._cmpeq(x, y) for y in s if y is not _m._UNDEF)
+
+
 def together(a, b, op, pos):
     """The universe of a and b, two sequences or sets with points among them, for the operation op.  Of points of one curve
     E, it is E when both have E itself for their universe, {E | P}, or one of them is a {} without a universe; else E's set of
