@@ -212,9 +212,9 @@
   "owner": "multivariate polynomials",
   "reason": "== goes on to the difference of the two; refuses nothing"
  },
- "lib/_sage_frac.py :: _cancels :: except (TypeError, ValueError, NotImplementedError): #0": {
+ "lib/_sage_frac.py :: _cancels :: except NotImplementedError as e: #0": {
   "class": "none",
   "owner": "multivariate polynomials",
-  "reason": "== of two without a common ring is False, as in Sage; refuses nothing"
+  "reason": "the difference the other way round is tried, and then the refusal is raised again; refuses nothing by itself"
  }
 }

@@ -55,3 +55,42 @@ True True False False True True
 ((-5*w + 1)/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
 (5/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
 (1/w, Fraction Field of Univariate Polynomial Ring in z over Multivariate Polynomial Ring in y, w over Rational Field)
+# where the difference is refused, == is, not False
+refused refused refused refused
+refused refused refused refused
+refused refused refused refused
+refused refused refused refused
+refused refused refused refused
+# rounded coefficients
+False False True False
+False False True False
+True True False True
+False False True False
+False False True False
+False False True False
+True True False True
+False False True False
+False False True False
+False False True False
+True True False True
+False False True False
+False False True False
+False False True False
+True True False True
+False False True False
+True True False True
+False False True False
+True True False True
+True True False True
+# intervals, p-adic numbers, coefficients in QQ(t)
+False False True False
+False False True False
+False False True False
+False False True False
+y - 1/t 1/t*y 1/t*y
+# a fraction and a polynomial, in both orders
+True True False True
+True True False True
+False False True False
+2/t True False (t + 2)/t True 1/t
+True True True True True False False
