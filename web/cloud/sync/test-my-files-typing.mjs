@@ -27,7 +27,7 @@ const keys = async (P, text) => { for (const c of text) { await P.send("Input.di
 const end = async (P) => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "End", code: "End", windowsVirtualKeyCode: 35 }); };
 const has = (P, p, text, ms = 20000) => P.until(`${W}.read(${J(p)}).then((r) => new TextDecoder().decode(r.content) === ${J(text)}, () => false)`, ms).then(() => true, () => false);
 const synced = (P) => P.until(`/^saved/.test((${PLACE}).line)`, 30000);
-const VIS = `(e) => e.checkVisibility()`;
+const VIS = `(e) => e.checkVisibility({ visibilityProperty: true })`; // (a notebook is shown once it's all there)
 const said = (P) => P.ev(`[...document.querySelectorAll("#artifacts .saved")].filter(${VIS}).map((x) => x.textContent).join(" | ")`);
 const toast = (P) => P.ev(`(() => { const t = document.querySelector("#toast"); return t && !t.hidden ? t.textContent : ""; })()`);
 const FOCUS = `(() => { const e = document.activeElement; return !!e && !!e.closest("#artifacts") && (e.tagName === "TEXTAREA" || e.isContentEditable); })()`;
