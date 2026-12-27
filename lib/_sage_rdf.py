@@ -6,6 +6,7 @@ and numerical linear algebra for matrices over RDF, CDF, RR and CC
 import cmath
 import math
 import sys as _sys
+from fractions import Fraction as _Fraction
 
 
 def _sa():
@@ -233,6 +234,7 @@ class RealDoubleElement(float):
         sage: x = RDF(2); x, x / 3, x.sqrt(), x^0.5
         (2.0, 0.6666666666666666, 1.4142135623730951, 1.414213562373095)
     """
+    _decline_fraction_comparison = True
 
     __slots__ = ()
 
@@ -245,6 +247,23 @@ class RealDoubleElement(float):
             53
         """
         return 53
+
+    def _comparison(name):
+        compare = getattr(float, name)
+
+        def test(self, other):
+            if isinstance(other, int):
+                other = _double(other)
+            return compare(self, other)
+        return test
+
+    __eq__ = _comparison("__eq__")
+    __ne__ = _comparison("__ne__")
+    __lt__ = _comparison("__lt__")
+    __le__ = _comparison("__le__")
+    __gt__ = _comparison("__gt__")
+    __ge__ = _comparison("__ge__")
+    __hash__ = float.__hash__
 
     def __repr__(self):
         return _frepr(self)
@@ -350,7 +369,7 @@ class RealDoubleElement(float):
     def __floordiv__(self, o):
         if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") and o.parent().precision() < 53:
             return NotImplemented
-        if type(o).__name__ == "MPolynomial":
+        if type(o).__name__ in ("MPolynomial", "PolynomialInexact"):
             # (the polynomials' quotient, 0: self / o is a fraction)
             return NotImplemented
         return self / o
@@ -800,7 +819,9 @@ class ComplexDoubleField_(_ParentMethods):
             (0.3333333333333333 - 1.0*I, 1.0*I, 2.0)
         """
         if im is not None:
-            return ComplexDoubleElement(float(re), float(im))
+            return ComplexDoubleElement(_double(re), _double(im))
+        if isinstance(re, (int, _parents._Fraction)):
+            return ComplexDoubleElement(_double(re), 0.0)
         z = complex(re)
         return ComplexDoubleElement(z.real, z.imag)
 
@@ -903,16 +924,6 @@ class ComplexDoubleField_(_ParentMethods):
         return RDF
 
 
-def _logabs(x, y):
-    """log |x + iy| as GSL computes it."""
-    xa, ya = abs(x), abs(y)
-    if xa >= ya:
-        mx, u = xa, (ya / xa if xa else 0.0)
-    else:
-        mx, u = ya, xa / ya
-    return math.log(mx) + 0.5 * math.log1p(u * u)
-
-
 def _cs(b):
     """GSL's s = 1/|b| in IEEE arithmetic: +infinity for b = 0 (Python's 1.0/0.0 raises)."""
     h = math.hypot(b.real, b.imag)
@@ -941,8 +952,8 @@ class ComplexDoubleElement:
 
     EXAMPLES::
 
-        sage: z = CDF(1, 2); z^2, z.abs(), z.arg(), z.conjugate()
-        (-2.9999999999999987 + 4.0*I, 2.23606797749979, 1.1071487177940904, 1.0 - 2.0*I)
+        sage: z = CDF(1, 2); z*z, z.abs(), z.arg(), z.conjugate()
+        (-3.0 + 4.0*I, 2.23606797749979, 1.1071487177940904, 1.0 - 2.0*I)
     """
 
     __slots__ = ("_z",)
@@ -1076,55 +1087,32 @@ class ComplexDoubleElement:
         if type(e).__name__ == "Expression":
             # (a symbolic exponent: the symbolic power, as Sage's CDF(1, 2)^x)
             return NotImplemented
-        z = self._z
-        if z == 0 and isinstance(e, int) and not isinstance(e, bool) and e < 0:
-            # (Sage's integer powers of 0: 0^-1 is NaN, its inverse; 0^-2 and below are infinite (Codex's
-            # final round on #9255), an even power +infinity and an odd one an infinity of the real part's
-            # sign: CDF(-0.0)^-3 is -infinity, CDF(0, -0.0)^-3 +infinity (#14213). The parity is the
-            # exponent's double's: from 2^53 every double is even, so CDF(-0.0)^-(2^53+1) is +infinity, and
-            # an Integer past a double's range is +infinity too (Codex review of #15878). Before the
-            # exponent's conversion, which such an Integer would overflow. Sage's Python int there raises
-            # OverflowError; Sagebrush's Integer is Python's int, so both give the Integer's +infinity:
-            # sage-tests/test_aa_zero_pow_b1876.deviations.md.)
-            if e == -1:
-                nan = float("nan")
-                return ComplexDoubleElement(nan, nan)
-            odd = e % 2 and e > -2 ** 53
-            return ComplexDoubleElement(math.copysign(math.inf, z.real) if odd else math.inf, 0.0)
-        w = self._c(e)
-        if w is None:
-            # (no number: the other operand's power, M.__rpow__)
-            return NotImplemented
-        if z == 0:
-            # (as Sage: 0^0 is 1.0, also through an algebraic base, QQbar(0)^RDF(0); any power of 0
-            # other than a negative integer one, above, is 0.0 (Codex review of #9255))
-            if w == 0:
-                return ComplexDoubleElement(1.0, 0.0)
-            return ComplexDoubleElement(0.0, 0.0)
-        # as Sage (GSL's gsl_complex_pow, with its log |z|)
-        lr = _logabs(z.real, z.imag)
-        th = math.atan2(z.imag, z.real)
-        rho = math.exp(lr * w.real - w.imag * th)
-        beta = th * w.real + w.imag * lr
-        return ComplexDoubleElement(rho * math.cos(beta), rho * math.sin(beta))
+        import _sage_cc53
+        z = self._z.real, self._z.imag
+        if isinstance(e, _Fraction):
+            v = _sage_cc53.cdf_power_ratio(z, int(e.numerator), int(e.denominator))
+        elif isinstance(e, int):
+            v = _sage_cc53.cdf_power_int(z, int(e)) if self._z or not e else _sage_cc53.cdf_zero_power(*z, int(e))
+        else:
+            w = self._c(e)
+            if w is None:
+                # (no number: the other operand's power, M.__rpow__)
+                return NotImplemented
+            v = _sage_cc53.cdf_power(z, (w.real, w.imag))
+        return ComplexDoubleElement(*v)
 
     def __rpow__(self, b):
         return CDF(b) ** self
 
     def _order(self, o, op):
-        """self op o: by the real parts, then by the imaginary parts (no order of the field).
-
-        EXAMPLES::
-
-            sage: CDF(1, 2) < CDF(1, 3), CDF(1, 2) > 1, CDF(0, 9) < CDF(1, -9)
-            (True, True, True)
-        """
-        import _sage_real
-        return _sage_real._complex_compare(self, o, op)
+        return _parents.complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        if (_parents.is_exact_number(o) or isinstance(o, (complex, float))
+                or type(o).__name__ in ("ComplexDoubleElement", "ComplexNumberMP", "RealNumberMP", "_WideComplex")):
+            return _parents.complex_order(self, o, _parents._op.eq)
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
         if getattr(o, "_is_ffmatrix", False):
@@ -1133,8 +1121,8 @@ class ComplexDoubleElement:
             return NotImplemented
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
-        if type(o).__name__ == "Polynomial":
-            return NotImplemented  # (the polynomial compares: CDF(1) == R(1) as R(1) == CDF(1))
+        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "PolynomialInexact"):
+            return NotImplemented  # the polynomial compares its constant: CDF(1) == R(1) as R(1) == CDF(1)
         if type(o).__name__ in ("MPolynomial", "MFraction"):
             from _sage_mpoly import _equals_double
             return _equals_double(o, self)

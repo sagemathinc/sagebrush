@@ -34,7 +34,7 @@ export function openCarry(copy: Copy, laterMs = LATER_MS) {
       const ids = want.slice(0, CALL_MAX), r = await ask("global.take", { ids }), l: unknown[] = Array.isArray(r.records) ? r.records.slice(0, CALL_MAX) : [];
       let got: Awaited<ReturnType<Copy["add"]>>;
       // (what couldn't be stored, as where there's no room: later, not at once again)
-      try { got = await copy.add(l, w.peer.id); } catch (e) { later(w); throw e; }
+      try { got = await copy.add(l, w.peer.id, Array.isArray(r.ages) ? r.ages : []); } catch (e) { later(w); throw e; }
       // (more later, though nothing new comes: an hour's limit)
       if (got.refused.some((x) => x.later)) { later(w); break; }
       for (const x of got.refused) if (x.id) w.refused.add(x.id);
@@ -44,11 +44,11 @@ export function openCarry(copy: Copy, laterMs = LATER_MS) {
       want = [...left, ...want.slice(CALL_MAX)];
     }
     // ---- and here that aren't there: the person's first
-    const give = [...copy.rows()].filter((r) => !theirs.has(r.id) && !w.refused.has(r.id)).sort((a, b) => Number(isSigned(b.rec.by)) - Number(isSigned(a.rec.by)) || a.rec.at - b.rec.at);
+    const give = [...copy.rows()].filter((r) => !theirs.has(r.id) && !w.refused.has(r.id)).sort((a, b) => Number(isSigned(b.rec.by)) - Number(isSigned(a.rec.by)) || a.rec.n - b.rec.n);
     for (let i = 0; i < give.length; ) {
       const batch: typeof give = [];
       for (let size = 0; i < give.length && batch.length < CALL_MAX; i++) { const n = bytesOf(JSON.stringify(give[i].rec)); if (batch.length && size + n > CALL_BYTES / 2) break; size += n; batch.push(give[i]); }
-      const r = await ask("global.give", { records: batch.map((x) => x.rec) }), no = new Set<number>((Array.isArray(r.refused) ? r.refused : []).map((x: any) => x?.at));
+      const r = await ask("global.give", { records: batch.map((x) => x.rec), ages: batch.map(copy.age) }), no = new Set<number>((Array.isArray(r.refused) ? r.refused : []).map((x: any) => x?.at));
       for (const at of no) if (batch[at]) w.refused.add(batch[at].id);
       const took = new Set(batch.filter((_, at) => !no.has(at)).map((x) => x.id));
       await has((id) => took.has(id));

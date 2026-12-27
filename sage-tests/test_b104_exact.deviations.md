@@ -16,7 +16,7 @@ can come out as 0.
 | the same with q + 10^-34: 2.1e-35 above the midpoint | `0x1.0000000000000p+0` | `0x1.0000000000001p+0` |
 | `float(AA(2).sqrt()).hex()` | `0x1.6a09e667f3bccp+0` | `0x1.6a09e667f3bcdp+0` |
 
-**Comparison with inexact numbers** (rows 7, 8). Exact values are compared (`test_b104_p1.deviations.md`):
+**Comparison with inexact numbers** (rows 7, 8). A rational number is compared exactly (`test_b104_p1.deviations.md`):
 `AA(2^-1075) == RDF(0)` and `QQbar(2^1024) == CDF(RDF('inf'), 0)` are False (True in Sage, after rounding): neither pair
 is equal.
 
@@ -33,3 +33,6 @@ returns a wrong number for two of them: `AA.polynomial_root((x-1)^2*(x-2), RIF(3
 is True; Sage 10.10 doesn't finish.
 
 **`0^(-1/3)`** (row 13): `test_b104_p2.deviations.md`.
+
+**An irrational number beside a floating one** (row 7). `AA(2).sqrt() == RR(2).sqrt()` is True here and False in Sage 10.10: see
+`test_b104_p1.deviations.md`.

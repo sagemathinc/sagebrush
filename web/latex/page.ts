@@ -31,6 +31,7 @@ import { seenOf, checkedResults } from "./results-check.mjs";
 import { staleWhy } from "./engine/sagetex.mjs";
 import { MADE_CHANNEL } from "../workspace/agent-made-tex";
 import { safePreviewHtml } from "../safe-preview";
+import { noteOffline } from "../keep-offline";
 // (the embeddable editor, for the questions site: component.ts)
 export { mountEditor, type LatexEditor } from "./component";
 /** latex_build's dependencies (tools.ts latexBuild, build.ts): this module's own styles and input and image rules, so
@@ -38,6 +39,7 @@ export { mountEditor, type LatexEditor } from "./component";
 //  (a list, in build.ts BuildDeps's order: what an object's names would cost every .tex open is kept out of the group)
 export const buildDeps = [PAGE_CSS, imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, engineInputs, admitInput, safePreviewHtml] as const;
 import { viewOf } from "./component";
+noteOffline("/sagebrush-latex.js");
 // (comments on the preview: comments.ts, its own chunk, /sagebrush-latex-comments.js, fetched on the first call;
 // a document without comments never loads it)
 export type { Thread } from "./comments";

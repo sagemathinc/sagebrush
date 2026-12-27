@@ -127,9 +127,19 @@ async function ends(hostUrl, pageUrl, name, WebSocketImpl) {
 const limits = { stalledMs: 1500, bufferedBytes: 3 * MiB };
 const most = (R) => { let m = 0; const t = setInterval(() => { m = Math.max(m, R.stats().waiting); }, 10); return () => { clearInterval(t); return m; }; };
 
+/** A relay on a port of its own, and what goes before it on that port: `at(port)` is the relay's options. The port was free a
+ *  moment ago; taken since by something else on this computer, another is tried. */
+async function relayAt(at) {
+  for (let i = 0; ; i++) {
+    const rp = await freePort(), o = await at(rp);
+    try { return { rp, R: startRelay({ port: rp, admit: () => ({ account: "a" }), ...o }) }; }
+    catch (e) { if (e?.code !== "EADDRINUSE" || i > 8) throw e; }
+  }
+}
+
 await Promise.all([
   (async () => {
-    const rp = await freePort(), R = startRelay({ origin: `ws://127.0.0.1:${rp}`, port: rp, admit: () => ({ account: "a" }), limits });
+    const { rp, R } = await relayAt((port) => ({ origin: `ws://127.0.0.1:${port}`, limits }));
     const E = await ends(`ws://127.0.0.1:${rp}`, `ws://127.0.0.1:${await line(rp, { down: 6 * MiB })}`, "down"), held = most(R);
     const n = 15 * MiB, r = await E.c.call("chat.give", { n }, 60_000), m = held();
     ok(r.result && sum(r.result.text) === sum(text(n)), "one answer of 15 MiB to a page on a slow line: whole, though the relay holds 3 MiB at most", r.error ?? r.closed ?? r.timeout);
@@ -138,8 +148,7 @@ await Promise.all([
     E.end(); await R.stop?.();
   })(),
   (async () => {
-    const rp = await freePort(), slow = await line(rp, { down: 3 * MiB });
-    const R = startRelay({ origin: `ws://127.0.0.1:${slow}`, port: rp, admit: () => ({ account: "a" }), limits });
+    let slow; const { rp, R } = await relayAt(async (port) => ({ origin: `ws://127.0.0.1:${(slow = await line(port, { down: 3 * MiB }))}`, limits }));
     const E = await ends(`ws://127.0.0.1:${slow}`, `ws://127.0.0.1:${rp}`, "up"), held = most(R);
     const s = text(12 * MiB); let heard = 0, was = 0;
     const t = setInterval(() => { const q = E.c.silent(); if (q < was) heard++; was = q; }, 5);
@@ -185,8 +194,7 @@ await Promise.all([
 for (const [windowBytes, how] of [[8 * MiB, ""], [window, ", most of it not sent yet"]]) await Promise.all([
   (async () => {
     const L = { windowBytes, stalledBytes: 64 << 10 }, n = 6 * MiB, down = { rate: 64 * MiB };
-    const rp = await freePort(), slow = await line(rp, { down });
-    const R = startRelay({ origin: `ws://127.0.0.1:${rp}`, port: rp, admit: () => ({ account: "a" }), limits: L });
+    const { rp, R } = await relayAt((port) => ({ origin: `ws://127.0.0.1:${port}`, limits: L })), slow = await line(rp, { down });
     let gone = false, after = 0;
     class Says extends WebSocket { send(m) { if (gone && typeof m === "string") after++; super.send(m); } }
     const E = await ends(`ws://127.0.0.1:${rp}`, `ws://127.0.0.1:${slow}`, "host closes", Says);
@@ -204,8 +212,7 @@ for (const [windowBytes, how] of [[8 * MiB, ""], [window, ", most of it not sent
   })(),
   (async () => {
     const L = { windowBytes, stalledBytes: 64 << 10 }, s = text(6 * MiB), down = { rate: 64 * MiB };
-    const rp = await freePort(), slow = await line(rp, { down });
-    const R = startRelay({ origin: `ws://127.0.0.1:${slow}`, port: rp, admit: () => ({ account: "a" }), limits: L });
+    let slow; const { rp, R } = await relayAt(async (port) => ({ origin: `ws://127.0.0.1:${(slow = await line(port, { down }))}`, limits: L }));
     const E = await ends(`ws://127.0.0.1:${slow}`, `ws://127.0.0.1:${rp}`, "page closes");
     down.rate = 1000;
     void E.c.call("chat.take", { text: s }, 30_000); E.c.close();
@@ -222,8 +229,8 @@ for (const [windowBytes, how] of [[8 * MiB, ""], [window, ", most of it not sent
   ok(QUIET_MS > most, "an end that closes waits longer than the relay gives the slowest reader", [QUIET_MS, most]);
   /** the two ends at a relay of their own, `which` of them on a line whose rate is told */
   const scene = async (which, name, f) => {
-    const rate = { rate: 64 * MiB }, rp = await freePort(), fast = `ws://127.0.0.1:${rp}`, slow = `ws://127.0.0.1:${await line(rp, { down: rate })}`, host = which === "host" ? slow : fast;
-    const R = startRelay({ origin: host, port: rp, admit: () => ({ account: "a" }) });
+    const rate = { rate: 64 * MiB }; let fast, slow, host;
+    const { R } = await relayAt(async (port) => { fast = `ws://127.0.0.1:${port}`; slow = `ws://127.0.0.1:${await line(port, { down: rate })}`; host = which === "host" ? slow : fast; return { origin: host }; });
     const E = await ends(host, which === "host" ? fast : slow, name);
     await f(E, async (bytes, ms) => { rate.rate = bytes; await new Promise((r) => setTimeout(r, ms)); rate.rate = 64 * MiB; });
     E.end(); await R.stop?.();

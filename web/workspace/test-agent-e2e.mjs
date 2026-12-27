@@ -824,10 +824,12 @@ try {
     ok(two.state === "none" && !two.hellos && quiet(two), `closed once read: the one past its end can't be removed, and no other is asked for (${JSON.stringify(two)})`);
 
     ok(await open("") && await until(`!!document.querySelector(".sbag-bar")`) && await grantedAtServer() && await kept(false), "…opened again: that one is removed, and the other agent is back");
+    await drive({ op: "grants" });
     ok(await open("?closed=read"), "closed once read: one remembered");
     const over = await until(`T.ui.pairing?.state === "closed"`, 8000); await sleep(300);
-    const one = { ...await now(), hellos: (await drive({ op: "hellos" })).ok.length };
-    ok(over && one.hellos > 0 && quiet(one), `closed once read: the agent answers, its grant can't be kept, and it's let go (${JSON.stringify(one)})`);
+    // (the agent had its grant: one that never got so far as to be given it would be as quiet)
+    const one = { ...await now(), hellos: (await drive({ op: "hellos" })).ok.length, grants: (await drive({ op: "grants" })).ok.filter(([port]) => port === ago.port).length };
+    ok(over && one.hellos > 0 && one.grants > 0 && quiet(one), `closed once read: the agent answers and is given its grant, its grant can't be kept, and it's let go (${JSON.stringify(one)})`);
     ok(await open("") && await until(`!!document.querySelector(".sbag-bar")`) && await grantedAtServer(), "…opened again: it's remembered still, and back");
     await click(".sbag-bar button");
     ok(await until(`!document.querySelector(".sbag-bar")`), "closed once read: revoked");
