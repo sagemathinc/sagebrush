@@ -334,7 +334,7 @@ export const inTab = (k: string, view: "text" | "notebook" = "text"): boolean =>
 export function takeTab(k: string, view: "text" | "notebook" = "text"): Kept | null {
   const v = tabCopy(k, view);
   if (!v) return null;
-  if (!drafts.has(k)) drafts.set(k, { id: v.page ?? someId(), at: v.at ?? 0, text: v.text });
+  if (!drafts.has(k)) drafts.set(k, { id: v.page ?? someId(), at: v.at ?? 0, text: v.text, taken: true, from: v.was });
   const { page, was, at, ...text } = v;
   return text;
 }
@@ -496,7 +496,8 @@ export const settling = () => here.busy;
 async function reclaim() {
   const at = (x: { k: string; v: { page: string } }) => { const [place, path] = fileOf(x.k); return keyOf(place, path, x.v.page); };
   const mine: { k: string; was: string; v: Row & { page: string } }[] = [];
-  const draft = (v: (typeof mine)[number]["v"], id = v.page): Draft => ({ id, at: v.at ?? 0, text: v.text, ...(v.was ? { from: v.was } : {}) });
+  // (typed by a page before this one, be it this tab's own: what is typed on from here is a draft of its own)
+  const draft = (v: (typeof mine)[number]["v"], id = v.page): Draft => ({ id, at: v.at ?? 0, text: v.text, taken: true, ...(v.was ? { from: v.was } : {}) });
   for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) try {
     const was = sessionStorage.getItem(k)!, v = JSON.parse(was), [place] = fileOf(k);
     if (typeof v?.text !== "string" || typeof v.page !== "string") continue;
@@ -529,8 +530,14 @@ async function reclaim() {
     if (r && (free ? later : locks && r.row.at >= (v.at ?? 0))) { sessionStorage.removeItem(k); continue; }
     if (free && r && r.key !== at(x) && r.place === fileOf(k)[0]) {
       const to = UNSAVED_PREFIX + JSON.stringify([r.place, r.path]);
+      // (this tab has another text of the file under that name: this one is kept beside it, in the place of its own earlier one)
+      if (r.row.at !== v.at && sessionStorage.getItem(to) !== null) {
+        const { page, ...row } = v;
+        try { localStorage.setItem(r.key, JSON.stringify({ ...r.row, ...row })); sessionStorage.removeItem(k); } catch {}
+        continue;
+      }
       sessionStorage.removeItem(k);
-      if (r.row.at === v.at || sessionStorage.getItem(to) !== null) continue;
+      if (r.row.at === v.at) continue;
       try { sessionStorage.setItem(to, x.was); k = to; } catch { sessionStorage.setItem(k, x.was); }
     }
     if (free) {
