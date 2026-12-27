@@ -559,6 +559,23 @@ the sum over `M | N` with `p` not dividing `N/M` of `sigma_0(N/M) dim S_k^new(M)
 
 Pinned by `engine/py/test_modular_forms.py`.
 
+## Modular symbols: boundary rank and zero cuspidal spaces
+
+The owner's rule is to be better than Sage where the right value can be proved. These two differences follow it. Each test row prints its own check (`sage-tests/test_modsym_certified.deviations.md`).
+
+| Input | Sage 10.10 | Sagebrush | Proof |
+|---|---|---|---|
+| `ModularSymbols(33).boundary_space().rank()` in a fresh space | `0` | `4` | Weight 2, sign 0: one boundary symbol per cusp, and Gamma0(33) has 4 cusps. Sage 10.10 counts only the cusps that an earlier cuspidal computation found, and also reports 4 after one. |
+| `ModularSymbols(1).boundary_space().rank()` (weight 2, sign 0 or 1), and the columns of `boundary_map().matrix()` | `0` | `1` | Gamma0(1) has one cusp, and in weight 2 its boundary symbol is fixed by the star involution. The modular symbols are zero, but the boundary space is not. |
+| `ModularSymbols(10).cuspidal_submodule().q_expansion_basis(8)` | TypeError | `[]` | S_2(Gamma0(10)) = 0, so its basis is empty. Sage 10.10 already returns `[]` at signs 1 and -1. |
+| `ModularSymbols(10).cuspidal_submodule().dual_hecke_matrix(2)` | TypeError | the 0 x 0 matrix | The dual of the zero module is zero. |
+| `ModularSymbols(70, 2, 1).new_submodule().dual_hecke_matrix(6)`, also levels 45 (sign 0) and 30 | RuntimeError | the matrix | The subspace is the whole part of the space at its Hecke eigenvalues, so its complement, and with it the dual, exists. `check_duals` in `engine/py/test_modular_forms.py` checks the pairing. |
+| `ModularSymbols(11).cuspidal_submodule().dual_hecke_matrix(5/2)` | the matrix of T_2 | TypeError | There is no T_(5/2). |
+| `d(x) + d(x)`, `d = ModularSymbols(11).boundary_map()`, `x` a symbol | NotImplementedError | `(2, -2)` | Boundary symbols form a vector space. They always print as coordinates here; Sage prints multiples by cusps. |
+| `A.star_involution()(a) + B.star_involution()(b)`, `a` and `b` symbols in different subspaces `A` and `B` | TypeError | their sum, in the ambient space | The sum is defined there. Sage adds a symbol of a subspace to one of the ambient space the same way. |
+
+Ruling: December 22, 2026 ("Be better than sage if you can be"). Pinned by `sage-tests/test_modsym_certified`, `test_modsym_structure` and `test_modsym_characters`, with their `.deviations.md` files.
+
 ## More zeros than Sage finds, substitution, modular powers and sigma(n, -k)
 
 An expression with a floating-point number is tested with the exact rational that number is, and logarithms of products
@@ -702,6 +719,33 @@ Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in t
 go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
+
+## Modular forms: indices, new subspaces and membership
+
+On December 22, 2026, the owner's rule was to be better than Sage where the right answer can be proved. These rows follow it.
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `CuspForms(11).hecke_matrix(5/2)`, also `ModularSymbols(11, 2, -1)` | `[-2]` | TypeError | There is no T_(5/2). Sage truncates to T_2 here, and refuses `T(5/2)`. |
+| `Newforms(11, names='a')[0].coefficients(7/3)`, also `[2.5]`, and `coefficient(5/2)` | `[-2]`, which is `[a_2]` | TypeError | There is no such coefficient. Sage refuses `f[5/2]`. |
+| `Gamma0(44).dimension_new_cusp_forms(2, 2)` | `4` | `1` | See below. Sage's `CuspForms(44, 2).new_subspace(2)` has dimension 1. |
+| `Gamma0(44).dimension_new_cusp_forms(4, 3)` | `3` | ValueError | 3 does not divide 44. |
+| `CuspForms(66).new_subspace(66).dimension()` | `9` | ValueError | 66 is not prime. The space has dimension 9 and its new subspace dimension 3. |
+| `CuspForms(1, 24).new_subspace().dimension()` | NotImplementedError | `2` | There is no lower level, so every form is new. |
+| `CuspForms(66).new_subspace(2).new_subspace().dimension()` | NotImplementedError | `3` | A new form is 2-new. |
+| `CuspForms(11).0 == Newforms(11)[0]` | False | True | The forms are equal. Sage has True with the sides exchanged. |
+| `Newforms(11)[0] in ModularForms(11)` | False | True | Sage has it in `CuspForms(11)`, a subspace. |
+| `CuspForms(23).q_expansion_basis()` after `q_expansion_basis(20)` | precision 20 | precision 6 | The default precision depends only on the space. Both give 6 in a fresh space. |
+| `z == 0`, with `z = f - f`, `f = CuspForms(23).0` | False | True | 0 is the zero form. Sage has True for `0 == z`. |
+| `CuspForms(2, 2)(CuspForms(44, 2).basis()[-1])` | `0` | ValueError | The form is `q^4 - 2*q^8 + ...`, not 0. Sage compares only up to the bound of the smaller space; here forms are compared up to the Sturm bound of the least common multiple of the levels, which proves equality. |
+| `ModularForms(1, 4)(x)`, `x` the level 1 Eisenstein series plus `CuspForms(22, 4).basis()[-1]` | the Eisenstein series | ValueError | As above: `x` differs from it at `q^7`. |
+| `QQ(0) + f` | TypeError | `f` | The same 0. Sage has `f` for `0 + f`. |
+
+The p-new dimension: `S_k(N)` is the direct sum of the spans of `f(tz)`, with `f` a newform of level `M` dividing `N` and `t`
+dividing `N/M` (Atkin and Lehner). The forms from level `N/p` span the part with `M` dividing `N/p`. So the p-new dimension is the sum of
+`dim S_k^new(M) * d(N/M)` over the `M` with `N/M` prime to `p`, where `d` counts divisors.
+
+Pinned by `check_deviations` and `check_indices` in `engine/py/test_modular_forms.py`.
 
 ## Negative powers modulo a polynomial over AA, QQbar and relative number fields
 
