@@ -1,0 +1,77 @@
+{
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: is_prime_u128 :: if n <= u64::MAX as u128 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u128 :: if n <= u64::MAX as u128 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u128 :: if steps_used >= max_steps { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u128 :: let lim = M.min(r - k).min(max_steps - steps_used); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u128 :: let r_lim = r.min(max_steps - steps_used); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u128 :: pub(crate) fn pollard_rho_bounded_u128(n: u128, max_steps: u64) -> Option<u128> { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u128 :: return pollard_rho_bounded_u64(n as u64, max_steps).map(|f| f as u128); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u128 :: while g == 1 && steps_used < max_steps { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u128 :: while k < r && g == 1 && steps_used < max_steps { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u64 :: fn pollard_rho_bounded_u64(n: u64, max_steps: u64) -> Option<u64> { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u64 :: if steps_used >= max_steps { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u64 :: let lim = M.min(r - k).min(max_steps - steps_used); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u64 :: let r_lim = r.min(max_steps - steps_used); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u64 :: while g == 1 && steps_used < max_steps { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/factorization.rs :: pollard_rho_bounded_u64 :: while k < r && g == 1 && steps_used < max_steps { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ }
+}
