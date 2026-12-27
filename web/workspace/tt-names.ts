@@ -89,9 +89,9 @@ const under = (path: string, from: string, to: string) => (path === from ? to : 
  *  folders renamed since. */
 type Held = { e: Entry; path?: string; by: Said[]; /** its file isn't there any more, where it was last */ gone?: true };
 /** Which of two came to a path last. (Moved with one folder: the one that was at the place before last.) */
-function later(a: Said[], b: Said[]): number {
+function later(a: Said[], b: Said[], h: string, other: string): number {
   for (let i = 1; i <= a.length && i <= b.length; i++) { const d = order(a[a.length - i], b[b.length - i]); if (d) return d; }
-  return a.length - b.length;
+  return a.length - b.length || (h > other ? 1 : h < other ? -1 : 0);
 }
 
 /** The index, read a piece at a time. `lines`: what is in the drive, or kept of it here; `head`: the number of the drive's
@@ -139,8 +139,15 @@ export class Names {
       if (m.at <= at) continue;
       if ("move" in m) p = under(p, m.move, m.to) ?? p; else if (m.ended.includes(p)) { over = m; break; }
     }
-    let h = await (over ? new Names(this.lines, this.head, this.mine, over) : this).at(p);
-    if (!h || (was && h !== was.h)) { const then = await new Names(this.lines, Math.min(this.head, at)).at(path); if (!h || then !== h) h = was?.h && !then ? undefined : then; }
+    // Look in that commit first. A file may have moved on its own since, leaving another at its old name.
+    const then = at >= this.head && !this.mine.length ? this : new Names(this.lines, Math.min(this.head, at));
+    let h = await then.at(path);
+    if (!h && then !== this) {
+      // It may have gained a history since, before the file ended.
+      h = await (over ? new Names(this.lines, this.head, this.mine, over) : this).at(p);
+      if (was && h !== was.h) h = undefined;
+    }
+    if (h && then !== this && (await this.held(h))?.path === undefined) h = undefined; // forgotten since
     // (it left, and came back)
     if (over && h && (await this.at(p)) === h) over = undefined;
     return { ...(h ? { h } : {}), ...(over ? { over } : {}) };
@@ -171,7 +178,7 @@ export class Names {
     let last: Held | undefined;
     for (const h of await this.saidOf(path)) {
       const x = await this.held(h);
-      if (x?.path === path && !x.gone && (!last || (later(x.by, last.by) || (h > last.e.h ? 1 : -1)) > 0)) last = x;
+      if (x?.path === path && !x.gone && (!last || later(x.by, last.by, h, last.e.h) > 0)) last = x;
     }
     return last?.e.h;
   }
@@ -179,18 +186,21 @@ export class Names {
    *  for who doesn't know yet that it went, by whatever renames, its own or its folders'. (One whose file ended is nowhere, and
    *  goes with no folder, until it's given a file again.) */
   async was(path: string): Promise<{ h: string; path: string } | undefined> {
-    const moves = await this.renames(), hs = await this.saidOf(path);
-    let last: { h: string; path: string; left: Said } | undefined;
-    for (const h of hs) {
+    let last: { h: string; path: string; left: Said[] } | undefined;
+    for (const h of await this.saidOf(path)) {
       // (where it was, one after another: its own lines, and the folders renamed between them)
       const all: (Entry | Event)[] = [...(await this.entries(byHistory(h), (e) => e.h === h)), ...(await this.events())].sort(order);
-      let at: string | null = null, left: Said | null = null;
+      let at: string | null = null, by: Said[] = [], left: Said[] | undefined;
       for (const x of all) {
-        const to: string | null = "forgotten" in x ? null : "path" in x ? x.path : at === null ? null : "ended" in x ? (x.ended.includes(at) ? null : at) : under(at, x.move, x.to) ?? at;
-        if (at === path && to !== path) left = x;
+        if ("forgotten" in x) { at = null; break; }
+        const to: string | null = "path" in x ? x.path : at === null ? null : "ended" in x ? (x.ended.includes(at) ? null : at) : under(at, x.move, x.to) ?? at;
+        // When several leave with one folder, compare how they got there, just as at() did before the move.
+        if (at === path && to !== path) left = [...by, x];
+        if ("path" in x) by = [x];
+        else if (at !== to) by.push(x);
         at = to;
       }
-      if (left && at !== null && at !== path && (!last || order(left, last.left) > 0)) last = { h, path: at, left };
+      if (left && at !== null && at !== path && (!last || later(left, last.left, h, last.h) > 0)) last = { h, path: at, left };
     }
     return last && { h: last.h, path: last.path };
   }

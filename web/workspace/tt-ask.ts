@@ -20,7 +20,7 @@ type Msg =
   /** another browser's versions may have come */
   | { t: "news" }
   /** the place is closed: signed out, or another account in. What was shown of it goes */
-  | { t: "closed"; name: string };
+  | { t: "closed"; name: string; by: string };
 const NAME = "sagebrush-timetravel";
 export const ASK = { hereMs: 1_500, gotMs: 60_000 };
 /** How many histories a page has open for others at once: names and sizes only. */
@@ -33,28 +33,32 @@ export function answer(place: TtPlace, fileOf: (key: string) => Promise<TtFile |
   const ch = new BroadcastChannel(NAME), by = Math.random().toString(36).slice(2), say = (m: Msg) => { try { ch.postMessage(m); } catch {} };
   // (those opened last, as they were then)
   const open = new Map<string, Opened>();
+  let generation = 0;
   ch.onmessage = async (ev) => {
     const m = ev.data as Msg;
     if (m?.t !== "ask" && !((m?.t === "read" || m?.t === "get") && m.by === by)) return;
+    const when = generation, reply = (m: Msg) => { if (when === generation) say(m); };
     try {
       const file = await fileOf(m.key);
+      if (when !== generation) return;
       if (m.t === "ask" || !file) return say(file ? { t: "here", id: m.id, by } : { t: "none", id: m.id });
       if (m.t === "get") {
         const o = open.get(m.key);
         if (!o) throw new Changed();
-        return say({ t: "got", id: m.id, files: await o.get(m.names), name: place.id });
+        return reply({ t: "got", id: m.id, files: await o.get(m.names), name: place.id });
       }
       if (m.listed && place.open) {
         const o = await place.open(file);
+        if (when !== generation) return;
         open.delete(m.key);
         if (o) open.set(m.key, o);
         if (open.size > OPEN) open.delete(open.keys().next().value!);
-        return say({ t: "got", id: m.id, files: null, name: place.id, ...(o ? { list: { parts: o.parts, snaps: o.snaps } } : {}) });
+        return reply({ t: "got", id: m.id, files: null, name: place.id, ...(o ? { list: { parts: o.parts, snaps: o.snaps } } : {}) });
       }
-      say({ t: "got", id: m.id, files: await place.read(file), name: place.id });
-    } catch (e) { say({ t: "not", id: m.id, why: e instanceof Changed ? "changed" : e instanceof NotNow ? e.why : (console.warn("history:", e), "error") }); }
+      reply({ t: "got", id: m.id, files: await place.read(file), name: place.id });
+    } catch (e) { reply({ t: "not", id: m.id, why: e instanceof Changed ? "changed" : e instanceof NotNow ? e.why : (console.warn("history:", e), "error") }); }
   };
-  const unwatch = place.watch?.(() => say({ t: "news" })), shut = () => { open.clear(); say({ t: "closed", name: place.id }); };
+  const unwatch = place.watch?.(() => say({ t: "news" })), shut = () => { generation++; open.clear(); say({ t: "closed", name: place.id, by }); };
   return { shut, off() { unwatch?.(); shut(); ch.close(); } };
 }
 
@@ -81,15 +85,17 @@ export function ask(key: string, o: { listed?(by: string): void; by?: string; na
   if (typeof BroadcastChannel !== "function") return Promise.resolve({ why: "nobody" });
   const ch = new BroadcastChannel(NAME), id = Math.random().toString(36).slice(2);
   return new Promise<{ files: LogFiles | null; name: string; list?: { parts: Listed[]; snaps: Listed[] } } | { why: string }>((ok) => {
-    let why = "nobody", asked = false;
+    let why = "nobody", by = o.by;
     const say = (m: Msg) => ch.postMessage(m), wait = (ms: number) => setTimeout(() => ok({ why }), ms);
     let t = wait(ASK.hereMs);
     ch.onmessage = (ev) => {
       const m = ev.data as Msg;
+      // A place can close before its first reply has told the panel its name.
+      if (m.t === "closed" && by && m.by === by) return ok({ why: "gone" });
       if (!("id" in m) || m.id !== id) return;
       if (m.t === "none") { if (why === "nobody") why = "none"; }
       // (one of the pages that have it is enough: the first)
-      else if (m.t === "here" && !asked) { asked = true; why = "later"; clearTimeout(t); t = wait(ASK.gotMs); o.listed?.(m.by); say({ t: "read", id, key, by: m.by, ...(o.listed ? { listed: true as const } : {}) }); }
+      else if (m.t === "here" && !by) { by = m.by; why = "later"; clearTimeout(t); t = wait(ASK.gotMs); o.listed?.(m.by); say({ t: "read", id, key, by: m.by, ...(o.listed ? { listed: true as const } : {}) }); }
       else if (m.t === "got") ok({ files: m.files, name: m.name, ...(m.list ? { list: m.list } : {}) });
       else if (m.t === "not") ok({ why: m.why });
     };

@@ -10,7 +10,10 @@ import type { Opened } from "../workspace/tt-snap";
 import { needed, once, signOf, type Listed } from "./once";
 import { filesBound } from "../workspace/signed-in";
 import type { Kind } from "../workspace/tt-store";
-import type { FromWorker, Theirs, ToWorker } from "./worker";
+import { serve, type FromWorker, type Theirs, type ToWorker } from "./worker";
+
+// This module doubles as the worker entry, in a browser bundle and when run directly by Bun.
+if ("DedicatedWorkerGlobalScope" in globalThis || (globalThis as { Bun?: { isMainThread: boolean } }).Bun?.isMainThread === false) serve();
 
 type Own = { time: string; ms: number; index: number };
 /** Which version the slider is on: the one it was on, whatever came before it since; the newest, if that was it. The slider goes
@@ -106,6 +109,7 @@ export class Everywhere<D> {
         this.words = none ? "" : AWAY;
       } else {
         this.placed = true;
+        if (!a.opened || (this.from && this.from !== a.name)) this.drop();
         this.from = a.name;
         if (a.opened) await this.readAll(a.opened); else this.words = "";
         // (which are the same is mostly known in a moment: they aren't shown twice first)
@@ -125,7 +129,13 @@ export class Everywhere<D> {
     this.opened = o;
     // (nothing new: what was read of it stays. A place that gives no tags can't say so)
     if (was && this.worker && to !== undefined && this.words === "" && o.parts.every((p) => p.tag) && sig(was) === sig(o)) return;
-    await this.read({ open: { parts: o.parts, snaps: o.snaps }, kind: this.o.kind, ...(to !== undefined ? { to } : {}) });
+    // Two hidden prefixes have no common numbering. Read the local one if needed, then ask the worker
+    // to include any shared versions that might also be among the local ones.
+    const local = this.o.local();
+    if (local?.earlier?.() && o.parts.length) await local.back?.(0);
+    if (this.opened !== o) return;
+    const first = local?.versions()[0]?.time;
+    await this.read({ open: { parts: o.parts, snaps: o.snaps }, kind: this.o.kind, first, ...(to !== undefined ? { to } : {}) });
   }
   private async give(n: number, names: string[]) {
     const w = this.worker, o = this.opened;
@@ -257,6 +267,7 @@ export class Everywhere<D> {
     const local = this.o.local();
     if (local?.versions().some((v) => v.time === time)) return local.docAt(time);
     if (this.docs.has(time)) return this.docs.get(time)!;
+    if (!this.worker) return null;
     this.want = time;
     if (this.asking === null) this.get(time);
     return undefined;

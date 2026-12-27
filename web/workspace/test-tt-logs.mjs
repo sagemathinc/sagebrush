@@ -301,6 +301,47 @@ const said = (at, h, path, b = by) => ({ at, k: 0, by: b, h, path });
   }
 }
 {
+  const a = said(1, hid(1), "d/x"), b = said(2, hid(2), "d/x"), folder = { at: 3, k: 0, by, move: "d", to: "e" };
+  const look = async (...lines) => { const x = index(); await x.add(...lines); return new N.Names(x.lines, 9); };
+  const w = await look(a, b, folder), reversed = await look(folder, b, a);
+  const moved = { h: b.h, path: "e/x" };
+  is([await w.was("d/x"), await reversed.was("d/x")], [moved, moved], "the last assignment before a folder move wins in either order of the logs");
+  const gone = await look(a, folder, { at: 4, k: 0, by, h: a.h, forgotten: true }, said(5, a.h, "f/x"));
+  is([await gone.was("d/x"), await gone.life("d/x", 1)], [undefined, {}], "a stale assignment never brings a forgotten history back under an old name");
+  const z = await look(a, folder, said(4, a.h, "z"), said(5, b.h, "e/x"));
+  is([await z.life("d/x", 1), await z.life("e/x", 3), await z.life("e/x", 5)], [{ h: a.h }, { h: a.h }, { h: b.h }], "the history in a commit survives both a folder and a file rename, then reuse of the path");
+}
+{
+  // Follow the owner of x forward, one folder at a time, even where another history already has that name.
+  // The index reads those names in shuffled order and must agree at every step and at every earlier commit.
+  let seed = 25;
+  const pick = (n) => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) % n);
+  const lines = [], past = [], wrong = [];
+  let folder = "d", owner;
+  for (let step = 0; step < 12; step++) {
+    const at = lines.length + 1, to = "d" + step;
+    lines.push(said(at, hid(at), to + "/x"));
+    if (!step || pick(2)) {
+      owner = hid(at + 1);
+      lines.push(said(at + 1, owner, folder + "/x"));
+    }
+    const move = { at: lines.length + 1, k: 0, by, move: folder, to };
+    lines.push(move);
+    past.push({ path: folder + "/x", at: move.at - 1, h: owner });
+    const shuffled = [...lines], x = index();
+    for (let i = shuffled.length - 1; i; i--) { const j = pick(i + 1); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
+    await x.add(...shuffled);
+    const w = new N.Names(x.lines, move.at);
+    for (const { path, at, h } of past) {
+      const got = await w.was(path);
+      const life = await w.life(path, at);
+      if (got?.h !== h || got.path !== to + "/x" || life.h !== h) wrong.push({ path, at, h, to, got, life });
+    }
+    folder = to;
+  }
+  is(wrong, [], "successive folder moves and assignments agree with the file at each commit");
+}
+{
   // found by its contents: one history and one file, or nothing
   const x = index(), s = "ab".repeat(32), t = "cd".repeat(32);
   await x.add(said(1, hid(30), "a.ipynb"), said(1, hid(31), "b.ipynb"), said(1, hid(32), "c.ipynb"), { lost: s, h: hid(30), at: 3 }, { lost: t, h: hid(31), at: 3 }, { lost: t, h: hid(32), at: 3 });

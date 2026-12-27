@@ -3,14 +3,14 @@
 // document its maker saw (its hash says so), or none. A snapshot that can't be used is passed over, and more is read.
 //
 // Late versions, of a browser that was offline for a month, are read with those after the last snapshot, for no snapshot has
-// them. The one they were made on may be far back: they're in the list at once, and their documents are had by going back to
-// it, when they're asked for. The browser that sends such makes a snapshot with them at once (tt-sender.ts).
+// them. Read back as far as their place in the list, so the versions shown are consecutive. The one an edit was made on
+// may be further back: its document is read as needed. The browser that sends such makes a snapshot with them at once (tt-sender.ts).
 //
 // Pure code, but for the history's files, which it asks for by name.
 import type { Session, Document as Doc } from "patchflow";
-import { endOf, newId, parseName, readLogs, type Line } from "./tt-logs";
+import { endOf, newId, parseName, readLogs, type Budget, type Line } from "./tt-logs";
 import { SNAP, between, logsOf, newestFirst, readSnap, sizeOf, snapName, within, writeSnap, type Opened, type Snap } from "./tt-snap";
-import { bare, historyOf, openHistory, rootOf, valueAt } from "./tt-history";
+import { bare, historyOf, isEnv, openHistory, rootOf, valueAt } from "./tt-history";
 import { docOf, recordsOf, type Codec } from "./tt-records";
 import { parted, type Env } from "./tt-store";
 
@@ -35,7 +35,10 @@ export class Reader {
   strange = false;
   /** what was asked for: files, and their (packed) bytes */
   readonly read = { files: 0, bytes: 0 };
-  private constructor(private readonly o: Opened, private readonly codec: Codec, private readonly unpacked: number) {}
+  private readonly budget: Budget;
+  private constructor(private readonly o: Opened, private readonly codec: Codec, unpacked: number) {
+    this.budget = { left: unpacked, counted: new Set() };
+  }
 
   /** The versions since the last snapshot. */
   static async open(o: Opened, codec: Codec, unpacked = Infinity): Promise<Reader> {
@@ -52,9 +55,9 @@ export class Reader {
   }
   /** The last snapshot that can be used before this one (null: of all), of `most` versions at most; null: none, all is to be
    *  read. */
-  private async before(to: Snap | null, most = Infinity): Promise<Snap | null> {
+  private async before(to: Snap | null, most = Infinity, earlierThan?: string): Promise<Snap | null> {
     for (const f of newestFirst(this.o.snaps)) {
-      if (f.is.versions > most || this.tried.has(f.name)) continue;
+      if (f.is.versions > most || (earlierThan && f.is.time >= earlierThan.slice(0, 11)) || this.tried.has(f.name)) continue;
       this.tried.add(f.name);
       const s = await readSnap(f, this.o.parts, (n) => this.get(n)).catch((e) => { if ((e as Error)?.name === "Changed") throw e; return null; });
       if (s && (!to || within(s, to)) && this.right(s)) return s;
@@ -63,13 +66,33 @@ export class Reader {
   }
   /** Whether its documents are those of its versions. */
   private right(s: Snap): boolean {
-    try { const roots = this.rootsOf(s); return historyOf([], this.codec, roots).envs.length === roots.length; } catch { return false; }
+    try {
+      if (!s.heads.every((h) => isEnv(h.env))) return false;
+      const roots = this.rootsOf(s);
+      return historyOf([], this.codec, roots).envs.length === roots.length;
+    } catch { return false; }
   }
   private rootsOf(s: Snap | null): Env[] { return (s?.heads ?? []).map((h) => rootOf(h.env as Env, docOf(h.records, this.codec), this.codec)); }
-  private async piece(from: Snap | null, to: Snap | null) { this.pieces.push(await this.readPiece(from, to)); }
+  private late = false;
+  private async piece(from: Snap | null, to: Snap | null) {
+    for (;;) {
+      const p = await this.readPiece(from, to);
+      // A version before the cut may be a resend older than recent, or an offline edit.
+      // Only the logs at that time can distinguish them and give it its right position.
+      const last = from?.heads[0]?.env.time;
+      let first: string | undefined;
+      for (const [id, l] of p.lines) {
+        const t = timeOf(id);
+        if (t && t <= last && isEnv(l.at) && (!first || t < first)) first = t;
+      }
+      if (!from || !first) { this.pieces.push(p); return; }
+      this.late = true;
+      from = await this.before(from, Infinity, first);
+    }
+  }
   private async readPiece(from: Snap | null, to: Snap | null): Promise<Piece> {
     const { names, cut } = between(this.o.parts, from, to), here = new Set(this.o.parts.map((p) => p.name));
-    const r = await readLogs(await this.get(names), { unpacked: this.unpacked, cut, bigs: (l) => this.get(l.filter((n) => here.has(n))) });
+    const r = await readLogs(await this.get(names), { budget: this.budget, cut, bigs: (l) => this.get(l.filter((n) => here.has(n))) });
     if (r.damaged.length) this.damaged = true;
     if (r.unread.length) this.strange = true;
     const p = parted(r), lines = p.versions.lines, had = new Set(from?.recent);
@@ -82,16 +105,22 @@ export class Reader {
     return { from, to, lines, roots: new Map(this.rootsOf(from).map((e) => [e.time, e])), s: null, known: new Set(), aside: null, gap: false };
   }
 
+  // Other heads can be anywhere among the earlier versions. Only the last edit immediately precedes this piece.
+  private lastEdit() {
+    let last: Snap["heads"][number] | undefined;
+    for (const h of this.pieces.at(-1)!.from?.heads ?? []) if (!isRun(h.env) && (!last || h.env.time > last.env.time)) last = h;
+    return last;
+  }
   /** How many versions there are before those in the list. */
-  get earlier(): number { const s = this.pieces.at(-1)!.from; return s ? Math.max(0, s.versions - s.heads.filter((h) => !isRun(h.env)).length) : 0; }
+  get earlier(): number { return Math.max(0, (this.pieces.at(-1)!.from?.versions ?? 0) - (this.lastEdit() ? 1 : 0)); }
   /** Whether any are. */
   get more(): boolean { return !!this.pieces.at(-1)!.from; }
   /** The versions before those read, back to the snapshot before, or to that of `most` versions at most, however far that is;
-   *  false: there were none. */
-  async back(most = Infinity): Promise<boolean> {
+   *  or far enough to include earlierThan. False if there were none. */
+  async back(most = Infinity, earlierThan?: string): Promise<boolean> {
     const to = this.pieces.at(-1)!.from;
     if (!to) return false;
-    await this.piece(await this.before(to, most), to);
+    await this.piece(await this.before(to, most, earlierThan), to);
     return true;
   }
   /** One of a long piece, between the snapshots next to it: all of that piece needn't be gone through for one document. */
@@ -122,7 +151,7 @@ export class Reader {
     p.s = await openHistory(h, this.codec);
     p.known = new Set(h.envs.map((e) => e.time).filter((t) => p.lines.has(`e ${t}`) || p.roots.has(t)));
     p.aside = new Set(h.aside);
-    p.gap = !h.whole && !p.from && !p.roots.size;
+    p.gap = !h.whole;
     return p;
   }
   private envOf(time: string): { p: Piece; e: Env } | null {
@@ -188,8 +217,12 @@ export class Reader {
   async settle(): Promise<void> {
     if (this.more || this.settled) return;
     for (let p: Piece | undefined; (p = this.pieces.find((x) => !x.aside)); ) await this.open(p);
-    for (const t of new Set(this.pieces.flatMap((p) => [...p.aside!]))) await this.value(t);
-    for (const p of this.pieces) await this.open(p);
+    // The other piece may have a missing parent, even where a whole document made the child readable.
+    // Only replay together when one of the pieces was incomplete.
+    if (this.pieces.length > 1 && this.pieces.some((p) => p.gap)) {
+      await this.join();
+      await this.open(this.pieces[0]);
+    }
     this.settled = true;
   }
   private settled = false;
@@ -202,18 +235,27 @@ export class Reader {
     const out = new Map<string, Version>(), lost = new Set(this.settled ? this.pieces.flatMap((p) => [...p.aside!].filter((t) => !this.pieces.some((x) => x.known.has(t)))) : []);
     for (const p of this.pieces) for (const [id, l] of p.lines) {
       const t = timeOf(id), e = l.at as Env;
-      if (!t || e?.time !== t || isRun(e) || out.has(t) || lost.has(t)) continue;
+      if (!t || !isEnv(e) || e.time !== t || isRun(e) || out.has(t) || lost.has(t)) continue;
       out.set(t, { env: e, log: this.logs.get(id) ?? "" });
     }
-    // (…and those the last snapshot has the documents of, the newest before it among them)
-    for (const { env, log } of this.pieces.at(-1)!.from?.heads ?? []) if (!isRun(env) && !out.has(env.time)) out.set(env.time, { env, log });
+    // (…and the last edit covered by the snapshot)
+    const h = this.lastEdit();
+    if (h && !out.has(h.env.time)) out.set(h.env.time, { env: h.env, log: h.log });
     return [...out.values()].sort((a, b) => (a.env.time < b.env.time ? -1 : 1));
   }
   /** The version `time` was made on, if it's one and no run's; null: none, several, or not known. */
   base(time: string): string | null {
-    // (a snapshot's own version too: it says what it was made on)
-    for (let e = this.envOf(time)?.e ?? (this.pieces.at(-1)!.from?.heads.find((h) => h.env.time === time)?.env as Env | undefined); e?.parents?.length === 1; ) { const p = this.envOf(e.parents[0])?.e; if (!p || !isRun(p)) return e.parents[0]; e = p; }
-    return null;
+    // A snapshot can end in several runs. Its heads keep the id of the edit before them.
+    const heads = this.pieces.at(-1)!.from?.heads;
+    for (;;) {
+      const head = heads?.find((h) => h.env.time === time);
+      if (head?.base !== undefined) return head.base;
+      const e: Env | undefined = this.envOf(time)?.e ?? head?.env;
+      if (e?.parents?.length !== 1 || e.parents[0] >= time) return null;
+      time = e.parents[0];
+      const parent = this.envOf(time)?.e ?? heads?.find((h) => h.env.time === time)?.env;
+      if (!parent || !isRun(parent)) return time;
+    }
   }
   nameOf(log: string): string { return this.who.get(log) ?? ""; }
   /** Whether nothing read was lost, or is unknown to this app. */
@@ -227,8 +269,8 @@ export class Reader {
     const { parts, snaps } = this.o, p = this.pieces[0];
     if (this.pieces.length !== 1 || this.damaged || this.strange) return null;
     await this.open(p);
-    if (this.strange || (late && !p.aside!.size)) return null;
-    const had = p.aside!.size > 0;
+    if (this.strange || (late && !this.late && !p.aside!.size)) return null;
+    const had = this.late || p.aside!.size > 0;
     for (const t of [...p.aside!]) if (!p.known.has(t)) await this.value(t);
     if (this.damaged || this.strange) return null;
     const top = this.pieces[0], from = top.from;
@@ -244,14 +286,14 @@ export class Reader {
     const through: Snap["through"] = {};
     for (const [log, l] of logsOf(parts)) {
       const last = l.at(-1)!, was = from?.through[log];
-      if (was && was.k === last.k && was.tag === last.tag) { through[log] = was; continue; }
+      if (was && was.tag && was.k === last.k && was.tag === last.tag) { through[log] = was; continue; }
       const end = await endOf((await this.get([last.name])).get(last.name)!);
       if (!end) return null;
       through[log] = { n: last.k + end.n, id: end.id, k: last.k, tag: last.tag };
     }
     const there = new Set(its.map((e) => e.time)), loose = [...top.lines.values()].filter((l) => { const t = l.id.slice(2); return (l.id.startsWith("e ") && !old.has(l.id) && !top.known.has(t)) || (l.id.startsWith("v ") && !top.known.has(t) && !old.has(`e ${t}`)); });
     if (JSON.stringify(loose).length > SNAP.loose) return null;
-    const docs = await Promise.all(heads.map(async (e) => ({ env: bare(e), log: this.logs.get(`e ${e.time}`) ?? "", records: recordsOf(this.codec, valueAt(top.s!, [e.time])!) })));
+    const docs = await Promise.all(heads.map(async (e) => ({ env: bare(e), base: this.base(e.time), log: this.logs.get(`e ${e.time}`) ?? "", records: recordsOf(this.codec, valueAt(top.s!, [e.time])!) })));
     const versions = (from?.versions ?? 0) + placed.filter((e) => !isRun(e) && there.has(e.time)).length, last = [...(from?.recent ?? []), ...placed.map((e) => e.time)];
     const s: Snap = { versions, through, heads: docs, recent: last.slice(-SNAP.recent), loose, who: Object.fromEntries(this.who), kinds: [...this.kinds] };
     const name = { ...sizeOf(parts), versions, time: heads[0].time.slice(0, 11), id: newId() }, bytes = await writeSnap(name, s, parts);

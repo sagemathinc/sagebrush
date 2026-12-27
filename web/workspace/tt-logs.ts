@@ -209,17 +209,23 @@ const cutTo = (rows: string[], whole: boolean, k: number, { after, upTo }: Cut):
   };
   return [at(after, 0, 0), at(upTo, rows.length, rows.length)];
 };
+/** Parts straddling a snapshot, and long texts named more than once, count just once in an opened history. */
+export type Budget = { left: number; counted: Set<string> };
 /** All the logs of one folder together. The same files give the same lines, in any order. `unpacked`: the most bytes the
  *  folder's files may be together, unpacked; one longer is an error. `cut`: the logs only a piece of which is meant; `bigs`:
  *  asked for the long texts that are named in these files and aren't among them. */
-export async function readLogs(files: LogFiles, o: { unpacked?: number; cut?: ReadonlyMap<string, Cut>; bigs?(names: string[]): Promise<LogFiles> } = {}): Promise<Read> {
+export async function readLogs(files: LogFiles, o: { unpacked?: number; budget?: Budget; cut?: ReadonlyMap<string, Cut>; bigs?(names: string[]): Promise<LogFiles> } = {}): Promise<Read> {
   const lines = new Map<string, Line>(), from = new Map<string, string>(), damaged = new Map<string, string | null>(), unread: string[] = [], bigs = new Map<string, string>();
-  let left = o.unpacked ?? Infinity;
-  const room = () => Math.min(TT.unpacked, left);
-  const took = (size: number) => { if ((left -= size) < 0) throw new Error("this history is too long to be read here"); };
+  const budget = o.budget ?? { left: o.unpacked ?? Infinity, counted: new Set<string>() };
+  const room = (name: string) => budget.counted.has(name) ? TT.unpacked : Math.min(TT.unpacked, budget.left);
+  const took = (name: string, size: number) => {
+    if (budget.counted.has(name)) return;
+    if ((budget.left -= size) < 0) throw new Error("this history is too long to be read here");
+    budget.counted.add(name);
+  };
   const text = async (name: string, sha: string, bytes: Uint8Array) => {
-    const { text, size } = await unpack(bytes, room());
-    took(size);
+    const { text, size } = await unpack(bytes, room(name));
+    took(name, size);
     if (text !== null && (await sha256(text)) === sha) bigs.set(sha, text); else damaged.set(name, null);
   };
   for (const [name, bytes] of files) {
@@ -230,8 +236,8 @@ export async function readLogs(files: LogFiles, o: { unpacked?: number; cut?: Re
   for (const [name, bytes] of files) {
     const n = parseName(name);
     if (!n || "big" in n) continue;
-    const { rows, whole, size } = await rowsOf(bytes, room()), [from, to] = cutTo(rows, whole, n.k, o.cut?.get(n.log) ?? {});
-    took(size);
+    const { rows, whole, size } = await rowsOf(bytes, room(name)), [from, to] = cutTo(rows, whole, n.k, o.cut?.get(n.log) ?? {});
+    took(name, size);
     if (!whole) damaged.set(name, null);
     const its = rows.map((row, i): [number, string] => [i, row]).slice(from, to);
     parts.push({ name, log: n.log, rows: its });

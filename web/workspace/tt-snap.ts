@@ -45,9 +45,9 @@ export async function checkSnap(name: string, bytes: Uint8Array, limit = SNAP.un
   const n = parseSnap(name);
   return !!n && bytes.length <= SNAP.most && (await readOne(bytes, limit))?.id === `s ${n.id}`;
 }
-/** The snapshots of a folder, the one of most lines first. */
+/** The snapshots of a folder, the most versions first. Packing parts together can lower both the last part number and the byte count. */
 export const newestFirst = (l: readonly Listed[]): (Listed & { is: SnapName })[] =>
-  l.flatMap((f) => { const is = parseSnap(f.name); return is ? [{ ...f, is }] : []; }).sort((a, b) => b.is.lines - a.is.lines || b.is.bytes - a.is.bytes || (a.name < b.name ? 1 : -1));
+  l.flatMap((f) => { const is = parseSnap(f.name); return is ? [{ ...f, is }] : []; }).sort((a, b) => b.is.versions - a.is.versions || b.is.lines - a.is.lines || b.is.bytes - a.is.bytes || (a.name < b.name ? 1 : -1));
 
 /** Of one log, what a snapshot has: the lines before number `n`, the last of them `id`; and its last part then, as it was. */
 export type Upto = { n: number; id: string; k: number; tag: string };
@@ -56,7 +56,7 @@ export type Upto = { n: number; id: string; k: number; tag: string };
 export type Snap = {
   versions: number;
   through: Record<string, Upto>;
-  heads: { env: any; log: string; records: object[] }[];
+  heads: { env: any; log: string; records: object[]; base?: string | null }[];
   recent: string[];
   /** versions there were whose document couldn't be known, for one they were made on wasn't there (yet); and whole documents
    *  of versions that weren't there */
@@ -111,7 +111,7 @@ export function between(parts: readonly Listed[], from: Snap | null, to: Snap | 
   for (const [log, l] of logsOf(parts)) {
     const a = from?.through[log], b = to?.through[log], last = l.at(-1)!;
     // (the log is as it was then; or it wasn't there yet)
-    if (to ? !b || (a && a.n >= b.n) : a && a.k === last.k && a.tag === last.tag) continue;
+    if (to ? !b || (a && a.n >= b.n) : a && a.tag && a.k === last.k && a.tag === last.tag) continue;
     for (const p of l) if (p.next > (a?.n ?? 0) && (!b || p.k < b.n)) names.push(p.name);
     if (a || b) cut.set(log, { ...(a ? { after: a } : {}), ...(b ? { upTo: b } : {}) });
   }

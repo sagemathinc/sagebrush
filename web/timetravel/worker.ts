@@ -20,7 +20,7 @@ export type Theirs = { time: string; ms: number; meta: object | null; base: stri
   log: string };
 /** A history's files by name: the worker asks for those it needs (`get`), and is given them (`got`; none: they have changed). */
 export type ListedOnly = { parts: Listed[]; snaps: Listed[] };
-export type ToWorker = { files: LogFiles; kind: Kind } | { open: ListedOnly; kind: Kind; to?: number } | { got: number; files: LogFiles | null; why?: string }
+export type ToWorker = { files: LogFiles; kind: Kind } | { open: ListedOnly; kind: Kind; to?: number; first?: string } | { got: number; files: LogFiles | null; why?: string }
   /** the versions before those there are, back to that number at least */
   | { back: number }
   /** a snapshot of a history (`late`: only if some version needs more than the last one) */
@@ -39,13 +39,22 @@ const CODECS: Record<Kind, Codec> = { notebook: notebookCodec as Codec, board: b
 /** Back until number `n` is there. (Of a snapshot's versions the last is there with it.) */
 const backTo = async (r: Reader, n: number) => { while (r.more && r.earlier > n) await r.back(n + 1); };
 export function serve(): void {
+  // A bundle may also call serve() in its own entry. A page can run successive workers in-process in tests.
+  if (typeof document === "undefined" && typeof onmessage === "function") return;
   let r: Reader | null = null, codec = CODECS.text, kind: Kind = "text", turn: Promise<unknown> = Promise.resolve(), gets = 0;
   const say = (m: FromWorker) => (postMessage as (m: unknown) => void)(m), waits = new Map<number, { ok(f: LogFiles): void; no(e: Error): void }>();
   const from = (l: ListedOnly): Opened => ({ ...l, get: (names) => (names.length ? new Promise((ok, no) => { waits.set(++gets, { ok, no }); say({ get: names, n: gets }); }) : Promise.resolve(new Map())) });
   // (what a notebook's runs left isn't among them: web/notebook/patch-history.js editTimes)
   const list = (again = false) => say({ whole: r!.whole, earlier: r!.earlier, more: r!.more, ...(again ? { again } : {}), list: r!.list().map(({ env: e, log }) => ({ time: e.time, ms: shownMs(e), meta: (e.meta as object) ?? null, base: r!.base(e.time), name: r!.nameOf(log), log })) });
   /** `f`, and the list again if more was read for it. */
-  const maybe = async <T>(f: () => Promise<T>): Promise<T> => { const was = r?.earlier, more = r?.more, x = await f(); if (r && (r.earlier !== was || r.more !== more)) list(true); return x; };
+  const maybe = async <T>(f: () => Promise<T>): Promise<T> => {
+    const was = r?.earlier, more = r?.more, x = await f();
+    if (r && (r.earlier !== was || r.more !== more)) {
+      if (r.short) await r.settle();
+      list(true);
+    }
+    return x;
+  };
   const on = async (m: ToWorker) => {
     if ("lines" in m) { const { kind, all, fresh, since, left, other } = m.lines, c = CODECS[kind]; return say(await linesFor(historyOf(all.map(envLine), c), fresh, c, since, new Set(left), new Set(other))); }
     if ("snap" in m) return say({ snap: await (await Reader.open(from(m.snap), CODECS[m.kind], MOST)).snapshot(m.late) });
@@ -74,8 +83,11 @@ export function serve(): void {
     r = null;
     codec = CODECS[(kind = m.kind)];
     r = await Reader.open("files" in m ? openedOf(m.files) : from(m.open), codec, MOST);
-    // (as far back as was read before it had something new)
-    if ("open" in m && m.to !== undefined) await backTo(r, m.to);
+    if ("open" in m) {
+      // Back as far as before the refresh, and far enough that no local ID can be counted in the hidden prefix.
+      if (m.to !== undefined) await backTo(r, m.to);
+      if (m.first && r.earlier && m.first < r.list()[0].env.time) await r.back(Infinity, m.first);
+    }
     // (all of it is here: what is lost is known)
     if (r.short) await r.settle();
     list();

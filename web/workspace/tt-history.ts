@@ -96,7 +96,7 @@ class Values {
     return !e.hash || sameHashFormat(e.hash, (this.form ??= this.graph.hashOf(this.codec.fromString(""))));
   }
 }
-const isEnv = (x: any): x is Env => isTime(x?.time) && isIds(x.parents ?? []) && (x.hash == null || typeof x.hash === "string") && (x.mergeParent == null || (x.parents ?? []).includes(x.mergeParent));
+export const isEnv = (x: any): x is Env => isTime(x?.time) && isIds(x.parents ?? []) && (x.hash == null || typeof x.hash === "string") && (x.mergeParent == null || (x.parents ?? []).includes(x.mergeParent));
 /** A history from its logs' lines: the same from the same lines, whatever their order. `from`: the logs as they were read
  *  (what couldn't be read of them counts), or the lines this browser keeps. */
 /** …`roots`: versions with their whole documents (rootOf), for the rest was made on them and what is before them isn't here:

@@ -8,7 +8,7 @@ import { createImmerDbCodec } from "patchflow";
 import * as L from "./tt-logs";
 import * as S from "./tt-snap";
 import { Reader } from "./tt-reader";
-import { envLine, historyOf, openHistory, valueAt } from "./tt-history";
+import { envLine, historyOf, linesFor, openHistory, valueAt } from "./tt-history";
 import { kindLine, parted, whoLine } from "./tt-store";
 
 const codec = createImmerDbCodec({ primaryKeys: ["type"], stringCols: ["text"] }), textOf = (d) => d?.getOne({ type: "text" })?.text ?? null;
@@ -39,6 +39,94 @@ const all = async (r) => { while (await r.back()); await r.settle(); const l = [
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const TT0 = { ...L.TT }, SNAP0 = { ...S.SNAP }, stats = { versions: 0, snaps: 0, late: 0, merges: 0, partly: 0 };
+// ---- the same logs read one piece at a time and in full
+{
+  const id = (i) => (1_700_000_000_000 + i * 1000).toString(36).padStart(11, "0") + "_one";
+  const doc = (i) => codec.fromString(JSON.stringify({ type: "text", text: "edit " + i }));
+  const edit = (i, parent = i - 1) => ({ time: id(i), parents: i ? [id(parent)] : [], patch: codec.makePatch(i ? doc(parent) : codec.fromString(""), doc(i)) });
+  const rows = (start, end) => Array.from({ length: end - start }, (_, j) => envLine(edit(start + j)));
+  const save = async (p) => {
+    const r = await Reader.open(p.opened(), codec), s = await r.snapshot();
+    r.close();
+    if (!s?.bytes) throw new Error("no snapshot: " + JSON.stringify(s));
+    p.put(p.snaps, s.name, s.bytes);
+    return S.parseSnap(s.name);
+  };
+  const start = async (n) => {
+    const p = place(), log = L.newId();
+    await p.add(log, rows(0, n));
+    await save(p);
+    return { p, log };
+  };
+  {
+    const p = place(), log = L.newId(), clear = () => { for (const f of p.files.values()) f.tag = ""; };
+    await p.add(log, rows(0, 330)); clear();
+    await save(p);
+    await p.add(log, rows(330, 331)); clear();
+    const r = await Reader.open(p.opened(), codec), got = await all(r);
+    ok(got.l.length === 331 && same(got, await plain(p)), "a last part without a tag: the new edit in it is there", got.l.at(-1));
+    r.close();
+  }
+  {
+    const { p } = await start(20);
+    await p.add(L.newId(), [envLine(edit(10.5, 10))]);
+    const r = await Reader.open(p.opened(), codec), at = () => r.list()[19 - r.earlier]?.env.time, first = at();
+    await r.value(id(10.5));
+    ok(first === id(18) && at() === first, "an offline edit in the middle: the same version at position 19 before and after reading its text", [first, at()]);
+    r.close();
+  }
+  {
+    const { p } = await start(601);
+    await p.add(L.newId(), [envLine(edit(0)), ...rows(601, 721)]);
+    const n = await save(p);
+    ok(n.versions === 721, "an edit sent again from before the last 600: counted just once in the next snapshot", n.versions);
+  }
+  {
+    const { p, log } = await start(20), h = historyOf(rows(0, 22), codec);
+    await p.add(log, (await linesFor(h, [edit(21)], codec, 0, new Set([id(20)]))).lines);
+    const r = await Reader.open(p.opened(), codec), got = await all(r);
+    ok(!got.whole && got.l.length === 21 && textOf(await r.value(id(21))) === "edit 21", "a full document after a missing edit can be shown, but the history is incomplete", [got.whole, got.l.length]);
+    r.close();
+  }
+  {
+    const { p } = await start(12);
+    await p.add(L.newId(), rows(12, 24));
+    const sizes = await Promise.all([...p.files.values()].map(async (x) => (await L.unpack(x.bytes)).size));
+    let rejected = false;
+    try { await all(await Reader.open(p.opened(), codec, Math.max(...sizes) + 5)); }
+    catch (e) { if (!/too long/.test(e.message)) throw e; rejected = true; }
+    ok(rejected, "the limit on unpacked logs counts both sides of a snapshot", sizes);
+  }
+  {
+    const p = place(), log = L.newId();
+    await p.add(log, [...rows(0, 20), envLine({ ...edit(19.5, 19), meta: { journal: true } })]);
+    await save(p);
+    await p.add(log, [envLine(edit(20, 19.5))]);
+    const r = await Reader.open(p.opened(), codec);
+    ok(r.base(id(20)) === id(19), "an edit after a run at a snapshot compares with the preceding edit", r.base(id(20)));
+    r.close();
+  }
+  {
+    L.TT.tail = 700;
+    const p = place(), log = L.newId(), random = rng(78);
+    const large = rows(0, 17).map(({ at }, i) => envLine({ ...at, meta: { note: Array.from({ length: i < 15 ? 600 : 9000 }, () => String.fromCharCode(65 + Math.floor(random() * 26))).join("") } }));
+    await p.add(log, large.slice(0, 15));
+    const a = await save(p);
+    await p.add(log, large.slice(15));
+    const b = await save(p);
+    ok(a.lines === 14 && b.lines === 0 && S.newestFirst(p.opened().snaps)[0].is.versions === 17, "after seventeen parts become one the newer snapshot still comes first", [a, b]);
+    Object.assign(L.TT, TT0);
+  }
+  {
+    const p = place();
+    await p.add(L.newId(), [...rows(0, 2), envLine({ ...edit(2), time: "zzzzzzzzzzz_x" })]);
+    const r = await Reader.open(p.opened(), codec);
+    await r.settle();
+    ok(r.list().length === 2 && !r.whole, "an id outside the range of dates is absent from the list too", r.list().length);
+    r.close();
+  }
+}
+
 async function run(seed) {
   const names = rng(seed ^ 0x5bd1e995), real = crypto.getRandomValues;
   crypto.getRandomValues = (a) => { for (let i = 0; i < a.length; i++) a[i] = names() * 256; return a; };
