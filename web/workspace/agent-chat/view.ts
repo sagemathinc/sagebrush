@@ -142,7 +142,9 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   return div;
 }
 
-const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image"), "Drew a picture": iconHtml("image") };
+/** the step of a picture an agent draws (host/src/agents/tools.ts, web/cloud/linux/src/frame-client.js) */
+const DREW = "Drew a picture";
+const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image"), [DREW]: iconHtml("image") };
 
 /** why a chat's context may be cleared for its agent to go on (TurnHooks.ended) */
 const AFRESH_WHY = {
@@ -189,7 +191,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       const t = own(turn.tools, p.call);
       if (t && t.status !== "running" && !leaves(t)) steps[parts.length] = t;
       if (t) parts.push(toolHtml(t, !!h.next, pi));
-      if (t && h.picture) parts.push(drawnHtml(t, h.picture));
+      const drawn = t && h.picture && drawnHtml(t, h.picture);
+      if (drawn) parts.push(drawn);
     } else if (p.kind === "attention") {
       const a = own(turn.attention, p.id);
       if (!a) continue;
@@ -297,7 +300,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
 /** Whether a call left something the person should see without opening anything: a file it changed or kept (the words are
  *  the agents' own for it: host/src/agents/tools.ts, web/agents/om). */
 const CHANGES = /^(?:wrote|edited|copied|moved|trashed|write|edit|multiedit|notebookedit|copy|move|trash|diff|image)$/i;
-const leaves = (t: ToolCall) => (t.tool === "Drew a picture" && t.status !== "ok") || !!t.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
+const leaves = (t: ToolCall) => (t.tool === DREW && t.status !== "ok") || !!t.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
 /** A length of time, in short: "0.9 s", "2 min 5 s". */
 const secs = (ms: number) => (ms < 59_950 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(Math.round(ms / 1000) / 60)} min ${Math.round(ms / 1000) % 60} s`);
 /** The next UI: two or more finished calls one after the other, with any thinking between them, made one quiet line in
@@ -404,7 +407,7 @@ export function toolHtml(t: ToolCall, next = false, part?: number): string {
   const ran = next ? toolInput(t.tool, t.name, t.input) : undefined;
   const line = next && !t.summary?.trim() ? codeLine(ran) : t.summary ?? "";
   const chip = next && !line ? "" : ` <code>${esc(line)}</code>`;
-  const label = t.tool === "terminal" ? `<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(next && t.status === "running" ? doing(t.name ?? t.tool) : t.name ?? t.tool)}${chip}`;
+  const label = t.tool === "terminal" ? `<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(next && t.status === "running" ? doing(t.name ?? t.tool) : t.tool === DREW && t.status !== "ok" ? "Picture" : t.name ?? t.tool)}${chip}`;
   const meta = [t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
   // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
   //  with some, and a pre's first newline is lost anyway)

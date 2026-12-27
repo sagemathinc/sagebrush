@@ -47,11 +47,11 @@ try {
 
   // ---- not drawn, or nothing that can be shown
   const failed = await ask(A, "draw failed a quoll"), limit = await ask(A, "draw limit a quoll");
-  ok(failed?.status === "error" && /^a quoll → not drawn$/.test(failed.summary) && !failed.picture, "it failed: said so at its step", failed);
-  ok(limit?.status === "error" && /^a quoll → not drawn: Codex's limit for pictures is reached \(until 20\d\d-\d\d-\d\d \d\d:\d\d UTC\)$/.test(limit.summary), "its limit for pictures reached: said, and until when", limit);
+  ok(failed?.status === "error" && failed.summary === "not drawn" && /^a quoll\n/.test(failed.body) && !failed.picture, "it failed: said so at its step", failed);
+  ok(limit?.status === "error" && /^not drawn: its picture limit is reached until 20\d\d-\d\d-\d\d \d\d:\d\d UTC$/.test(limit.summary), "its limit for pictures reached: said, and until when", limit);
   const before = kept().length, text = await ask(A, "draw text a quoll"), large = await ask(A, "draw large a quoll"), wide = await ask(A, "draw wide a quoll");
-  ok(text?.status === "error" && !text.picture && /not as a picture that can be shown/.test(text.summary) && /Codex has it at .*generated_images/.test(text.body), "what came is no picture, by its first bytes: said, with where Codex has it", text);
-  ok(large?.status === "error" && !large.picture && /9\.0 MB.*too large to show here/.test(large.summary) && wide?.status === "error" && !wide.picture && /9000 × 9000 pixels.*too large/.test(wide.summary), "too large, in bytes or in pixels: said", [large, wide]);
+  ok(text?.status === "error" && !text.picture && /isn't a picture that can be shown/.test(text.summary) && /Codex has it at .*generated_images/.test(text.body), "what came is no picture, by its first bytes: said, with where Codex has it", text);
+  ok(large?.status === "error" && !large.picture && /too large to show here: 9\.0 MB/.test(large.summary) && wide?.status === "error" && !wide.picture && /too large to show here: 9000 × 9000 pixels/.test(wide.summary), "too large, in bytes or in pixels: said", [large, wide]);
   ok(kept().length === before, "none of these is kept", kept());
 
   // ---- only a file's path in it: never read, wherever it leads

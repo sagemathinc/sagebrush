@@ -17,10 +17,10 @@ const MB = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
 export function keepDrawn(dir: string, data: unknown): Drawn | { why: string } {
   if (typeof data !== "string" || !data.trim()) return { why: "drawn, but the picture didn't come with it" };
   const size = Math.floor((data.length * 3) / 4);
-  if (size > PICTURE_MAX + 4) return { why: `drawn, but at ${MB(size)} it's too large to show here (at most ${MB(PICTURE_MAX)})` };
+  if (size > PICTURE_MAX + 4) return { why: `drawn, but too large to show here: ${MB(size)}, over ${MB(PICTURE_MAX)}` };
   const u = Buffer.from(data, "base64"), type = imageType(u), px = type && imageSizeOf(type.mime, u);
-  if (!type || !px) return { why: "drawn, but not as a picture that can be shown here" };
-  if (u.length > PICTURE_MAX || new PixelBudget(Infinity).take(px) !== null) return { why: `drawn, but at ${px.w} × ${px.h} pixels, ${MB(u.length)}, it's too large to show here` };
+  if (!type || !px) return { why: "drawn, but it isn't a picture that can be shown here" };
+  if (u.length > PICTURE_MAX || new PixelBudget(Infinity).take(px) !== null) return { why: `drawn, but too large to show here: ${px.w} × ${px.h} pixels, ${MB(u.length)}` };
   const name = `drawn-${randomBytes(6).toString("hex")}.${type.ext}`, file = join(dir, name);
   let made = false;
   try { mkdirSync(dir, { recursive: true }); writeFileSync(file, "", { flag: "wx" }); made = true; writeFileSync(file, u); }

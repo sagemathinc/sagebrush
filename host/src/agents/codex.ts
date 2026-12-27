@@ -148,7 +148,7 @@ const NO_ROW = new Set(["userMessage", "agentMessage", "reasoning", "contextComp
 const undrawn = (it: any): string => {
   if (it.failure?.type !== "usageLimitExceeded") return "not drawn";
   const { until } = limitEnds(it.failure.resetsAt);
-  return `not drawn: Codex's limit for pictures is reached${until ? ` (until ${new Date(until).toISOString().slice(0, 16).replace("T", " ")} UTC)` : ""}`;
+  return `not drawn: its picture limit is reached${until ? ` until ${new Date(until).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}`;
 };
 
 export class CodexDriver {
@@ -443,7 +443,7 @@ export class CodexDriver {
     const toolFinished = (id: string, ok: boolean, output: string, killed = wasKilled(output), more: { on?: string; why?: string; picture?: Drawn } = {}) => {
       const c = calls.get(id);
       if (!c) return;
-      if (more.on) { c.on = more.on; c.input = more.on; }
+      if (more.on !== undefined) { c.on = more.why ? "" : more.on; c.input = more.on; }
       const line = callRow(c.on, more.why ?? (killed && mine?.place.outOfMemory() ? noMemory("it") : null), toolOutcome(c.tool, output, ok), ok);
       emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line, ...toolBody(c.input, output), duration_ms: Date.now() - c.at, ...(more.picture ? { picture: more.picture } : {}) });
     };
@@ -460,8 +460,8 @@ export class CodexDriver {
     // (a picture it drew comes with the item: kept, and shown at its step)
     const drew = (it: any) => {
       const failed = it.status === "failed" || !!it.failure, d = failed ? { why: undrawn(it) } : this.o.keepDrawn?.(it.result) ?? { why: "drawn, but it can't be shown here" };
-      const on = typeof it.revisedPrompt === "string" ? it.revisedPrompt : undefined, at = !failed && typeof it.savedPath === "string" ? `Codex has it at ${it.savedPath}` : "";
-      if ("why" in d) toolFinished(it.id, false, at, false, { on, why: d.why }); else toolFinished(it.id, true, "", false, { on, picture: d });
+      const on = typeof it.revisedPrompt === "string" ? it.revisedPrompt : "", at = !failed && typeof it.savedPath === "string" ? `\nCodex has it at ${it.savedPath}` : "";
+      if ("why" in d) toolFinished(it.id, false, d.why + at, false, { on, why: d.why }); else toolFinished(it.id, true, "", false, { on, picture: d });
     };
     const odd = new Set<string>();
     const other = (it: any) => {
