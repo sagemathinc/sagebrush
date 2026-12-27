@@ -718,7 +718,7 @@ try {
   await until(`!!${shown}.querySelector('.mb, .me')`, 5000).catch(() => {});
   const touch = await ev(`({ coarse: matchMedia("(pointer: coarse)").matches, plain: !!${shown}.querySelector('.mb-edit textarea'), menu: !${shown}.querySelector('.md-format').hidden || !${plain}.hidden })`);
   ok("FV-md-touch", touch.coarse && touch.plain && !touch.menu, "a touch screen: the plain editor", touch);
-  const line = await ev(`(() => { const e = ${shown}.querySelector('.mb-edit'), p = e?.querySelector('pre'), c = p && getComputedStyle(p); return e && { box: e.clientHeight, text: p.scrollHeight, bg: c.backgroundColor }; })()`);
+  const line = await ev(`(() => { const e = ${shown}.querySelector('.mb-edit'), p = e?.querySelector('pre'), c = p && getComputedStyle(p); return e && { box: e.clientHeight, text: p.scrollHeight * p.getBoundingClientRect().width / p.offsetWidth, bg: c.backgroundColor }; })()`);
   ok("FV-md-line", !!line && line.text <= line.box + 1 && /, 0\)$/.test(line.bg), "…the block being written isn't cut off, nor on grey", line);
 
   // (what is written stands where it's read: a file, a notebook's text cell, the message box; at a phone's width and a tablet's)
@@ -743,7 +743,7 @@ try {
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: width < 900 });
     await fresh(width, "&ui=next"); await until(`!!document.querySelector("#editor .mb-edit textarea, #editor .mb-block")`, 10000);
-    await ev(`(document.querySelector('#artifacts .pane-head [aria-label="Close"], #artifacts .pane-head [title="Close"]')?.click(), true)`); await sleep(300);
+    await ev(`(document.querySelector('#artifacts .pane-head button.icon[title="Close"]')?.click(), true)`); await sleep(300);
     await ev(`(document.querySelector("#editor").style.maxHeight = "none", document.querySelector("#editor .mb-edit textarea")?.focus(), true)`);
     await send("Input.insertText", { text: WRITTEN.trim() }); await sleep(200); await ev(`(document.activeElement.blur(), true)`); await sleep(400);
     // (read as it's shown once it's left)
