@@ -42,7 +42,7 @@ const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); re
 const SHOWN = `JSON.stringify([location.search.slice(0, 60), document.readyState, document.querySelector("#threads")?.innerText.slice(0, 200), document.querySelector("#log")?.innerText.slice(-200), document.querySelector("dialog[open]")?.innerText.slice(0, 200), document.querySelector("#threads .thost .conn")?.outerHTML, JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length])`;
 // (all of the page's text and labels: what a person, or a screen reader, could find in it)
 const ALL = `(document.body.innerText + [...document.querySelectorAll("[title], [aria-label], textarea, input")].map((e) => e.title + e.getAttribute("aria-label") + (e.value ?? "")).join(" "))`;
-const NOTICE = `document.getElementById("signed-out")`, HID = `(!!${NOTICE} && !/lab box|first words/.test(${ALL}))`;
+const NOTICE = `document.getElementById("signed-out")`, HID = `(${NOTICE}?.dataset.why === "out" && !/lab box|first words/.test(${ALL}))`; // (not the one that says that the site is asked still)
 const asks = []; // (each question the page asked: answered yes)
 const tab = async () => {
   const P = await B.tab();
