@@ -1,0 +1,134 @@
+plain | plot | over: scatter imshow contourf bar grid fill_between quiver table | under: plot text errorbar legend
+plain | markers | over: scatter imshow contourf bar grid fill_between quiver table | under: plot text errorbar legend
+plain | scatter | over: imshow table | under: plot scatter contourf bar text grid fill_between errorbar quiver legend
+plain | imshow | over: none | under: plot scatter imshow contourf bar text grid fill_between errorbar quiver table legend
+plain | contourf | over: imshow table | under: plot scatter contourf bar text grid fill_between errorbar quiver legend
+plain | fill_between | over: imshow table | under: plot scatter contourf bar text grid fill_between errorbar quiver legend
+plain | fill | over: imshow table | under: plot scatter contourf bar text grid fill_between errorbar quiver legend
+plain | bar | over: imshow table | under: plot scatter contourf bar text grid fill_between errorbar quiver legend
+plain | hist | over: imshow table | under: plot scatter contourf bar text grid fill_between errorbar quiver legend
+plain | add_patch | over: imshow table | under: plot scatter contourf bar text grid fill_between errorbar quiver legend
+plain | axvline | over: scatter imshow contourf bar grid fill_between quiver table | under: plot text errorbar legend
+plain | hlines | over: scatter imshow contourf bar grid fill_between quiver table | under: plot text errorbar legend
+plain | text | over: plot scatter imshow contourf bar grid fill_between errorbar quiver table | under: text legend
+plain | annotate | over: plot scatter imshow contourf bar grid fill_between errorbar quiver table | under: text legend
+plain | arrow | over: plot scatter imshow contourf bar grid fill_between errorbar quiver table | under: text legend
+plain | errorbar | over: scatter imshow contourf bar grid fill_between quiver table | under: plot text errorbar legend
+plain | quiver | over: imshow table | under: plot scatter contourf bar text grid fill_between errorbar quiver legend
+plain | barh | over: imshow table | under: plot scatter contourf bar text grid fill_between errorbar quiver legend
+plain | step | over: scatter imshow contourf bar grid fill_between quiver table | under: plot text errorbar legend
+plain | vlines | over: scatter imshow contourf bar grid fill_between quiver table | under: plot text errorbar legend
+plain | LineCollection | over: scatter imshow contourf bar grid fill_between quiver table | under: plot text errorbar legend
+plain | pie | over: imshow table | under: plot scatter contourf bar text grid fill_between errorbar quiver legend
+plain | table | over: none | under: plot scatter imshow contourf bar text grid fill_between errorbar quiver table legend
+plain | legend | over: plot scatter imshow contourf bar text grid fill_between errorbar quiver table | under: none
+plain | grid | over: scatter imshow contourf bar fill_between quiver table | under: plot text errorbar legend
+zorder 10 first | plot | over: plot scatter imshow contourf bar text grid | under: none
+zorder 10 first | scatter | over: plot scatter imshow contourf bar text grid | under: none
+zorder 10 first | imshow | over: plot scatter imshow contourf bar text grid | under: none
+zorder 10 first | contourf | over: plot scatter imshow contourf bar text grid | under: none
+zorder 10 first | bar | over: plot scatter imshow contourf bar text grid | under: none
+zorder 10 first | text | over: plot scatter imshow contourf bar text grid | under: none
+zorder 1.5 first | plot | over: scatter imshow contourf bar | under: plot text grid
+zorder 1.5 first | scatter | over: scatter imshow contourf bar | under: plot text grid
+zorder 1.5 first | imshow | over: scatter imshow contourf bar | under: plot text grid
+zorder 1.5 first | contourf | over: scatter imshow contourf bar | under: plot text grid
+zorder 1.5 first | bar | over: scatter imshow contourf bar | under: plot text grid
+zorder 1.5 first | text | over: scatter imshow contourf bar | under: plot text grid
+zorder 0.7 second | plot | over: plot scatter imshow contourf bar text | under: none
+zorder 0.7 second | scatter | over: plot scatter imshow contourf bar text | under: none
+zorder 0.7 second | imshow | over: none | under: plot scatter imshow contourf bar text
+zorder 0.7 second | contourf | over: plot scatter imshow contourf bar text | under: none
+zorder 0.7 second | bar | over: plot scatter imshow contourf bar text | under: none
+zorder 0.7 second | text | over: plot scatter imshow contourf bar text | under: none
+zorder 0.7 second | grid | over: plot scatter imshow contourf bar text | under: none
+set_zorder 10 first | imshow | over: plot scatter imshow contourf bar text grid | under: none
+set_zorder 10 first | contourf | over: plot scatter imshow contourf bar text grid | under: none
+set_zorder 10 first | scatter | over: plot scatter imshow contourf bar text grid | under: none
+set_zorder 10 first | fill_between | over: plot scatter imshow contourf bar text grid | under: none
+set_zorder 10 first | text | over: plot scatter imshow contourf bar text grid | under: none
+set_zorder 0.7 second | plot | over: imshow contourf scatter fill_between text | under: none
+set_zorder 0.7 second | scatter | over: imshow contourf scatter fill_between text | under: none
+set_zorder 0.7 second | imshow | over: none | under: imshow contourf scatter fill_between text
+set_zorder 0.7 second | contourf | over: imshow contourf scatter fill_between text | under: none
+set_zorder 0.7 second | bar | over: imshow contourf scatter fill_between text | under: none
+set_zorder 0.7 second | text | over: imshow contourf scatter fill_between text | under: none
+set_zorder 0.7 second | grid | over: imshow contourf scatter fill_between text | under: none
+axisbelow True | plot | over: scatter imshow contourf bar grid | under: plot text
+axisbelow True | scatter | over: imshow grid | under: plot scatter contourf bar text
+axisbelow True | imshow | over: none | under: plot scatter imshow contourf bar text grid
+axisbelow True | contourf | over: imshow grid | under: plot scatter contourf bar text
+axisbelow True | bar | over: imshow grid | under: plot scatter contourf bar text
+axisbelow True | text | over: plot scatter imshow contourf bar grid | under: text
+axisbelow True | grid | over: imshow | under: plot scatter contourf bar text
+axisbelow line | plot | over: scatter imshow contourf bar grid | under: plot text
+axisbelow line | scatter | over: imshow | under: plot scatter contourf bar text grid
+axisbelow line | imshow | over: none | under: plot scatter imshow contourf bar text grid
+axisbelow line | contourf | over: imshow | under: plot scatter contourf bar text grid
+axisbelow line | bar | over: imshow | under: plot scatter contourf bar text grid
+axisbelow line | text | over: plot scatter imshow contourf bar grid | under: text
+axisbelow line | grid | over: scatter imshow contourf bar | under: plot text
+axisbelow False | plot | over: scatter imshow contourf bar | under: plot text grid
+axisbelow False | scatter | over: imshow | under: plot scatter contourf bar text grid
+axisbelow False | imshow | over: none | under: plot scatter imshow contourf bar text grid
+axisbelow False | contourf | over: imshow | under: plot scatter contourf bar text grid
+axisbelow False | bar | over: imshow | under: plot scatter contourf bar text grid
+axisbelow False | text | over: plot scatter imshow contourf bar grid | under: text
+axisbelow False | grid | over: plot scatter imshow contourf bar | under: text
+clip_on False first | plot | over: scatter imshow contourf bar grid | under: plot text
+clip_on False first | scatter | over: imshow | under: plot scatter contourf bar text grid
+clip_on False first | imshow | over: none | under: plot scatter imshow contourf bar text grid
+clip_on False first | contourf | over: imshow | under: plot scatter contourf bar text grid
+clip_on False first | bar | over: imshow | under: plot scatter contourf bar text grid
+clip_on False first | text | over: plot scatter imshow contourf bar grid | under: text
+clip_on False second | plot | over: scatter imshow contourf bar | under: plot text
+clip_on False second | scatter | over: imshow | under: plot scatter contourf bar text
+clip_on False second | imshow | over: none | under: plot scatter imshow contourf bar text
+clip_on False second | contourf | over: imshow | under: plot scatter contourf bar text
+clip_on False second | bar | over: imshow | under: plot scatter contourf bar text
+clip_on False second | text | over: plot scatter imshow contourf bar | under: text
+clip_on False second | grid | over: scatter imshow contourf bar | under: plot text
+twin | plot | over: none | under: plot scatter imshow contourf bar text grid
+twin | scatter | over: none | under: plot scatter imshow contourf bar text grid
+twin | imshow | over: none | under: plot scatter imshow contourf bar text grid
+twin | contourf | over: none | under: plot scatter imshow contourf bar text grid
+twin | bar | over: none | under: plot scatter imshow contourf bar text grid
+twin | text | over: none | under: plot scatter imshow contourf bar text grid
+twin | grid | over: none | under: plot scatter imshow contourf bar text
+twin, zorder 10 first | plot | over: none | under: plot scatter imshow contourf bar text grid
+twin, zorder 10 first | scatter | over: none | under: plot scatter imshow contourf bar text grid
+twin, zorder 10 first | imshow | over: none | under: plot scatter imshow contourf bar text grid
+twin, zorder 10 first | contourf | over: none | under: plot scatter imshow contourf bar text grid
+twin, zorder 10 first | bar | over: none | under: plot scatter imshow contourf bar text grid
+twin, zorder 10 first | text | over: none | under: plot scatter imshow contourf bar text grid
+twin below | plot | over: plot scatter imshow contourf bar text grid | under: none
+twin below | scatter | over: plot scatter imshow contourf bar text grid | under: none
+twin below | imshow | over: plot scatter imshow contourf bar text grid | under: none
+twin below | contourf | over: plot scatter imshow contourf bar text grid | under: none
+twin below | bar | over: plot scatter imshow contourf bar text grid | under: none
+twin below | text | over: plot scatter imshow contourf bar text grid | under: none
+twin below | grid | over: plot scatter imshow contourf bar text | under: none
+zorder 4 first | plot | over: none | under: legend
+zorder 4 first | imshow | over: none | under: legend
+zorder 4 first | bar | over: none | under: legend
+zorder 4 first | text | over: none | under: legend
+zorder 4 first | errorbar | over: none | under: legend
+zorder 5 first | plot | over: none | under: legend
+zorder 5 first | imshow | over: none | under: legend
+zorder 5 first | bar | over: none | under: legend
+zorder 5 first | text | over: none | under: legend
+zorder 5 first | errorbar | over: none | under: legend
+zorder 5.5 first | plot | over: legend | under: none
+zorder 5.5 first | imshow | over: legend | under: none
+zorder 5.5 first | bar | over: legend | under: none
+zorder 5.5 first | text | over: legend | under: none
+zorder 5.5 first | errorbar | over: legend | under: none
+set_zorder 10 first | imshow | over: legend | under: none
+set_zorder 10 first | contourf | over: legend | under: none
+set_zorder 10 first | scatter | over: legend | under: none
+set_zorder 10 first | fill_between | over: legend | under: none
+set_zorder 10 first | text | over: legend | under: none
+contourf's zorder | 1 3 5
+errorbar, then plot {} 100 100 010
+errorbar, then plot {'zorder': 5} 100 100 001
+errorbar, then plot {'barsabove': True} 010 100 010

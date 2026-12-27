@@ -73,8 +73,7 @@ try {
   {
     const origin = `http://127.0.0.1:${port}`;
     await send("Page.navigate", { url: `${origin}/` });
-    await settle(`document.readyState === 'complete' && !!document.querySelector('#filemenu [data-item="newLatex"]')`);
-    await sleep(500);
+    await settle(`document.readyState === 'complete' && !!document.querySelector('#filemenu [data-item="newLatex"]') && typeof window.__sbTex === 'function'`);
     await ev(`(document.querySelector('#filemenu [data-item="newLatex"]').click(), true)`);
     const opened = await settle(`/[?&]tex=/.test(location.search) && !!document.querySelector('.tex-page .tex-agent')`, 30000);
     const texUrl = await ev(`location.href`).catch(() => "");
