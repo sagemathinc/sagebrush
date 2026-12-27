@@ -1367,7 +1367,9 @@ class Parser {
         const helper = { "+": "_add", "-": "_sub", "*": "_mul", "/": "_div", "^": "_pow" }[op];
         // (the keyword ones through _opassign, which names their errors after the assignment, 'div:=')
         const kw: Record<string, string> = { cat: "_cat", div: "_idiv", mod: "_mod", join: "_join", meet: "_meet", diff: "_diff", sdiff: "_sdiff", and: "_and", or: "_or", xor: "_xor" };
-        const val = helper ? `_m.${helper}(${cur}, ${e}, ${at})` : `_m._opassign(_m.${kw[op]}, ${cur}, ${e}, ${at})`;
+        // (a variable's own sequence is written into in place: _m._cat_own)
+        const own = op === "cat" && target.kind === "name" && !this.forwardHere(target.py) ? "_cat_own" : kw[op];
+        const val = helper ? `_m.${helper}(${cur}, ${e}, ${at})` : `_m._opassign(_m.${own}, ${cur}, ${e}, ${at})`;
         this.store(target, val, op === "cat");
         return;
       }
@@ -2941,7 +2943,9 @@ class Parser {
       for (const n of names) if (n !== null) this.tryRefs?.add(n);
       const to = inPlace ? ""
         : `, _mto=(${this.atTop() ? "globals()" : "None"}, (${lp.line}, ${lp.col}), ${names.map((n) => (n === null ? "None" : JSON.stringify(n))).join(", ")})`;
-      e = `_m._refcall(${e}, [${a.refPos.join(", ")}], ${a.code}${mal}${to})`;
+      // (Append(~S, x) writes into the variable's own sequence)
+      const refs = inPlace && head.v === "Append" && names.length === 1 && names[0] !== null && a.refPos[0] === 0 ? "_m._VAR" : `[${a.refPos.join(", ")}]`;
+      e = `_m._refcall(${e}, ${refs}, ${a.code}${mal}${to})`;
     }
     else {
       // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
