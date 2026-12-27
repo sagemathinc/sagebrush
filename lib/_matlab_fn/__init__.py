@@ -60,11 +60,23 @@ def _register(names, f, arity, sparse):
         sp.late(names)
 
 
+def _graphics(names, module, f):
+    """f itself; a graphics file's function called through _matlab_plot.run, as every graphics function is"""
+    if not (module or "").startswith("_matlab_fn.graphics_"):
+        return f
+    import _matlab_plot as p
+
+    def g(nargout, *args):
+        return p.run(f, names[0], nargout, args)
+    g.__doc__ = f.__doc__
+    return g
+
+
 def bi(*names, sparse=False):
     """a built-in taking (nargout, *args)"""
     def deco(f):
         import _matlab as m
-        _register(names, f, m._arity(f, 1), sparse)
+        _register(names, _graphics(names, f.__module__, f), m._arity(f, 1), sparse)
         return f
     return deco
 
@@ -78,7 +90,7 @@ def bs(*names, sparse=False):
             r = f(*args)
             return m.NOVAL if r is None else r
         g.__doc__ = f.__doc__
-        _register(names, g, m._arity(f, 0), sparse)
+        _register(names, _graphics(names, f.__module__, g), m._arity(f, 0), sparse)
         return f
     return deco
 

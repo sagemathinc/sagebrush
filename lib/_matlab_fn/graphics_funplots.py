@@ -650,7 +650,7 @@ def _one_output(name, nargout, v):
 
 def _start(ax, three):
     """the axes ready for a new plot, in the 3-D view when three and hold is off"""
-    ax = ax if ax is not None else P.gca()
+    ax = ax if ax is not None else P.gca().plain()
     view3 = three and not ax.holding()
     ax.newplot()
     if view3:
@@ -862,7 +862,7 @@ def _axes_of(ax):
     if isinstance(ax, P.Figure):
         P._select(ax)
         ax = None
-    return ax if ax is not None else P.gca()
+    return ax if ax is not None else P.gca().plain()
 
 
 def _parametric(fs):
