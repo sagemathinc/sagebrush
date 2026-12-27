@@ -1995,12 +1995,13 @@ class PadicMatrix:
         op = "*"
         if len(v) != (self.nrows() if left else self._ncols):
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((v.parent(), self.parent()) if left else (self.parent(), v.parent())))
-        if type(v).__name__ == "SeriesVector":
+        S = v.base_ring()
+        if type(S).__name__ == "SeriesRing_" and not S._laurent:
             # (over the series with p-adic coefficients)
             from _sage_matrix import SeriesVector
-            R = (self._base(1) + v._ring(1)).parent()
+            R = (self._base(1) + S(1)).parent()
             return SeriesVector(R, [sum((x * y for x, y in zip(r, v)), R(0)) for r in (zip(*self._rows) if left else self._rows)])
-        P = _meet(self._base, v.base_ring(), op, self, v)
+        P = _meet(self._base, S, op, self, v)
         a, w = self._over(P), [P(x) for x in v]
         r = a._new([w], len(w))._product(a) if left else a._product(a._new([[x] for x in w], 1))
         return r._vector([x for t in r._rows for x in t])
@@ -2460,8 +2461,8 @@ class EntrySpace:
     def basis_matrix(self):
         if _is_padic_ring(self._base):
             return PadicMatrix(self._base, self._rows, self._degree)
-        from _sage_matrix import _over_held
-        return _over_held(self._base, self._rows, self._degree)
+        import _sage_entries
+        return _sage_entries.over_held(self._base, self._rows, self._degree)
 
     matrix = basis_matrix
 

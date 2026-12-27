@@ -58,11 +58,6 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
  },
- "lib/_sage_matrix.py :: Matrix._entry :: raise NotImplementedError(\"an interval in place of the only symbolic entry of a matrix over %s is not available in sagebrush yet\" % (sa.SR,)) #0": {
-  "class": "coverage",
-  "owner": "Sage-mode matrices (entries and their ring)",
-  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
- },
  "lib/_sage_matrix.py :: Matrix._finite :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, self.parent(), other.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
@@ -368,16 +363,6 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _empty_product_ring :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (A.parent(), B.parent())) #0": {
-  "class": "none",
-  "owner": "Sage-mode matrices (entries and their ring)",
-  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
- },
- "lib/_sage_matrix.py :: _from_constants.h :: raise NotImplementedError(\"%s of a matrix over %r is not available in sagebrush yet\" % (f.__name__, R)) #0": {
-  "class": "coverage",
-  "owner": "Sage-mode matrices (entries and their ring)",
-  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
- },
  "lib/_sage_matrix.py :: _matrix_data :: entries = _bounded_list(chain((first,), items), limit) #0": {
   "class": "none",
   "owner": "matrices (constructor allocation)",
@@ -441,21 +426,6 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "a vector over Z/n, n not prime, has relations without a pivot to divide by; refused as Sage refuses it; not a cap"
- },
- "lib/_sage_matrix.py :: _meets_rationals :: TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 2 dense matrices over Rational Field' and 'Full MatrixSpace of 1 by 2 dense matrices over Power Series Ring in t over Finite Field of size 5' #0": {
-  "class": "none",
-  "owner": "Sage-mode matrices (entries and their ring)",
-  "reason": "a doctest's expected-exception line or a docstring; not a cap"
- },
- "lib/_sage_matrix.py :: _meets_rationals :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, A.parent(), B.parent())) #0": {
-  "class": "none",
-  "owner": "Sage-mode matrices (entries and their ring)",
-  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
- },
- "lib/_sage_matrix.py :: _met :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, *(names[::-1] if left else names))) #0": {
-  "class": "none",
-  "owner": "Sage-mode matrices (entries and their ring)",
-  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
  },
  "lib/_sage_matrix.py :: _no_sequence :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P(u), P(v))) #0": {
   "class": "none",

@@ -286,3 +286,170 @@ def _goes_over(R, T, ff):
     # (the names of the variables, not the generators: (1 + O(5^4))*t over Qp(5))
     names = lambda X: {str(g) for g in X.gens()} if type(X).__name__ == "MPolynomialRing_" else {X.variable_name()}
     return names(U) <= names(N) and _goes(U.base_ring(), N.base_ring(), ff)
+
+
+def over_held(R, rows, ncols):
+    """The matrix over R, a ring of polynomials, of series, of intervals or
+    the like (_takes_entries), with the entries of rows converted into R. A
+    tower of number fields has the matrices of number fields."""
+    ncols = _sm._even(rows, ncols)
+    if _sm._ffmat()._tower(R):
+        return _sm._ffmat().FFMatrix(R, [list(r) for r in rows], ncols)
+    M = _sm.Matrix(_sm._sa().SR, [], ncols)
+    M._rows = [[assigned(R, x) for x in r] for r in rows]
+    if _sm._poly_parent(R):
+        M._poly = R
+    elif not M._rows or not ncols:
+        M._base = R  # (no entry tells it)
+    return M
+
+
+def held_entry(M, R, first, x):
+    """x as an entry of M, whose entries are in R (_held_ring) or, over SR,
+    where x or M's first entry is an interval."""
+    if R is not None:
+        return assigned(R, x)
+    SR = _sm._sa().SR
+    if type(x).__name__ != "RealIntervalElement":
+        return _sm._symbolic_entry(SR(x))  # (1/3 in SR, not a number that the interval beside it would take in)
+    if sum(type(y).__name__ == "Expression" for r in M._rows for y in r) < 2:
+        # (this matrix would be one over RIF)
+        raise NotImplementedError("an interval in place of the only symbolic entry of a matrix over %s is not available in sagebrush yet" % (SR,))
+    return x
+
+
+def empty_product_ring(A, B):
+    """The ring where the matrices or vectors A and B meet, for a product
+    without terms: its zeros are in it, though no entry tells it. None for
+    the rings whose zero is the number 0.
+
+    TESTS::
+
+        sage: T = GF(5)[['t']]; M = matrix(T, 1, 0)*matrix(ZZ, 0, 1); M[0, 0].parent() is T, M[0, 0] + 7
+        (True, 2)
+        sage: (matrix(T, 2, 0)*vector(T, [])).base_ring() is T, (vector(T, [])*vector(T, [])).parent() is T
+        (True, True)
+    """
+    R, S = A.base_ring(), B.base_ring()
+    if not (_sm._takes_entries(R) or _sm._takes_entries(S)):
+        return None
+    P = common(R, S)
+    if P is None:
+        raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (A.parent(), B.parent()))
+    return P if _sm._takes_entries(P) and not _sm._ffmat()._tower(P) else None
+
+
+def ring_beside_numbers(A, B, product):
+    """The ring of the product of A and B, a matrix and a vector, when one is
+    over ZZ or QQ and the other over a quotient ring, intervals or a Laurent
+    series ring that takes the numbers, or when symbolic numbers and
+    intervals gave intervals only; else None.
+
+    TESTS::
+
+        sage: Q = QQ['z'].quotient(polygen(QQ)^2 + 1, 'w'); A = matrix(QQ, [[1, 2], [3, 4]]); v = vector(Q, [1, 2]); w = vector([RIF(1), 2])
+        sage: {(A*v).base_ring(), (v*A).base_ring()} == {Q}, {(A*w).base_ring(), (w*A).base_ring()} == {RIF}
+        (True, True)
+        sage: (A.change_ring(RIF)*vector([pi, 1])).base_ring()
+        Real Interval Field with 53 bits of precision
+    """
+    held = lambda x: _sm._apart_ring(x) or next((R for R in (x._ring if isinstance(x, _sm.Vector) else x._held(),) if getattr(R, "_laurent", False)), None)
+    for x, y in ((A, B), (B, A)):
+        R = held(x)
+        if R is not None and (S := y.base_ring()) in (_sm._sa().ZZ, _sm._sa().QQ):
+            return R if common(R, S) is R else None
+        if type(R).__name__ == "RealIntervalField_" and S is _sm._sa().SR and all(type(x).__name__ == "RealIntervalElement" for x in list.__iter__(product)):
+            return R
+    return None
+
+
+def met(a, o, op, left, R):
+    """a and o, one of them a matrix or vector over R (_apart_ring), as they
+    meet: TypeError where a class meets the series, or classes, of a ring
+    without it, or intervals a vector over RR; a vector over AA comes into R.
+
+    TESTS::
+
+        sage: Q = QQ['z'].quotient(polygen(QQ)^2 + 1, 'w'); t = GF(5)[['t']].gen(); M = matrix([[RIF(2), 1]])
+        sage: def refused(f):
+        ....:     try: return f() and False
+        ....:     except TypeError: return True
+        sage: A = matrix(Q, [[1, 2]]); B = matrix([[t, 2]]); v = vector([t, 1])
+        sage: [refused(f) for f in (lambda: A + B, lambda: B - A, lambda: A*t, lambda: t*A, lambda: A*v, lambda: B*Q(2), lambda: Q(2)*v, lambda: M*vector(RR, [1, 2]), lambda: vector(RDF, [1])*M)]
+        [True, True, True, True, True, True, True, True, True]
+        sage: (M*vector(AA, [1, 2])).base_ring()
+        Real Interval Field with 53 bits of precision
+    """
+    ff = _sm._ffmat()
+    rings = [x.base_ring() if isinstance(x, (_sm.Matrix, _sm.Vector)) or _sm._is_ffvector(x) or getattr(x, "_is_ffmatrix", False) else ff._scalar_parent(x) for x in (a, o)]
+    if type(R).__name__ == "RealIntervalField_":
+        k = 0 if _sm._is_ffvector(a) else 1 if _sm._is_ffvector(o) else None
+        if k is None:
+            return a, o
+        if common(*rings) is R:
+            v = _sm._sa().vector(R, list((a, o)[k]))
+            return (v, o) if k == 0 else (a, v)
+    elif not _of_classes(*rings):
+        return a, o
+    names = [repr(x.parent() if hasattr(x, "parent") else P) for x, P in zip((a, o), rings)]
+    raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, *(names[::-1] if left else names)))
+
+
+def meets_rationals(A, B, op="*"):
+    """TypeError for matrices or vectors A and B over QQ and a ring of
+    positive characteristic, series over GF(5) say: 1/2 is in it, but QQ
+    doesn't map there (matrix(GF(5)[['t']], A) converts it).
+
+    TESTS::
+
+        sage: A = matrix(QQ, [[1, 2]]); B = A.change_ring(GF(5)[['t']]); A == B, B in [A], matrix(ZZ, [[1, 2]]) == B
+        (False, False, True)
+        sage: A + B
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 2 dense matrices over Rational Field' and 'Full MatrixSpace of 1 by 2 dense matrices over Power Series Ring in t over Finite Field of size 5'
+    """
+    QQ, R, S = _sm._sa().QQ, A.base_ring(), B.base_ring()
+    if R is not S and (R is QQ and _apart(S) or S is QQ and _apart(R) or _of_classes(R, S)):
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, A.parent(), B.parent()))
+
+
+def _apart(R):
+    return _sm._takes_entries(R) and _sm._ffmat()._characteristic(R)
+
+
+def _of_classes(R, S):
+    """Whether one of R and S is a quotient ring, the other a ring of series
+    or a quotient ring, and there is none that takes both."""
+    names = {type(R).__name__, type(S).__name__}
+    return bool(names & _QUOTIENTS) and names <= _QUOTIENTS | {"SeriesRing_"} and common(R, S) is None
+
+
+def from_constants(f, A, args, kw):
+    """The method f of the matrix A over a quotient ring whose entries are
+    rational numbers: its value for the matrix over QQ, taken into the ring,
+    where the units of QQ stay units.
+
+    TESTS::
+
+        sage: Q = QQ['z'].quotient(polygen(QQ)^2 + 1, 'w'); A = matrix(QQ, [[1, 2], [3, 4]]).change_ring(Q)
+        sage: P, L, U = A.LU(); P*L*U == A, U.base_ring() is Q, A.elementary_divisors()
+        (True, True, [1, 1])
+    """
+    import _sage_matrix_sr
+    R = A._held()
+    B = _sage_matrix_sr.over_constants(A, R)
+    if f.__name__ == "jordan_form" and (args or kw.get("base_ring") is not None):
+        raise TypeError("the entries of the matrix are in %r: change_ring gives one over another ring" % (R,))
+    if B is None or B.base_ring() is not _sm._sa().QQ:
+        raise NotImplementedError("%s of a matrix over %r is not available in sagebrush yet" % (f.__name__, R))
+    if f.__name__ == "LU" and not args and kw.get("pivot") is None:
+        kw = dict(kw, pivot="nonzero")  # (as Sage in a ring without an order)
+
+    def into(x):
+        if isinstance(x, _sm.Matrix):
+            C = x.change_ring(R)
+            C._subdiv = x._subdiv
+            return C
+        return type(x)(map(into, x)) if isinstance(x, (list, tuple)) else R(x)
+    return into(f(B, *args, **kw))

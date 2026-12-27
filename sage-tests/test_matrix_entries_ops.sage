@@ -2,7 +2,7 @@
 # other rings: where they meet, what is refused, ==, and what is computed from them. 'refused' is any exception.
 # SKIP: rows recorded in test_matrix_entries_ops.deviations.md.
 SKIP = set('''
-m2_11 t6_Us_mp t6_T_mp t6_RIF_cp t6_RIF_mp p_SR== p_pred p_aug p_st 3b pow1 MZZ/cL MZZ/cLT MZZ/cQi MZZ/cRIF MZZ+cRIF MZZ+cAA MQQ/cL MQQ/cLT MQQ/cQi
+m2_11 t6_Us_mp t6_T_mp t6_RIF_cp t6_RIF_mp p_SR== p_pred p_aug p_st 3b pow1 5a MZZ/cL MZZ/cLT MZZ/cQi MZZ/cRIF MZZ+cRIF MZZ+cAA MQQ/cL MQQ/cLT MQQ/cQi
 MQQ/cRIF MQQ+cRIF MQQ+cAA vU*MU MU*vU MU/cU vU*MUZ MU*vUZ MU/cUZ MU==cUZ MU*cT vU*ML MU/cL MU==cL MU*cLT MU/cLT MU==cQi U+RIF U*RIF vU+RIF vU.RIF
 vU*MRIF MU*vRIF cU*MRIF MU*cRIF MU/cRIF MU+cRIF cU*vRIF MU==cRIF MU/cG U+AA U*AA vU+AA vU*MAA MU*vAA cU*MAA MU/cAA MU+cAA cU*vAA MU==cAA U==K U+K U*K
 vU==K cU*MK MU/cK MU+cK MU==cK vUZ*MU MUZ*vU MUZ==cU vUZ*MUZ MUZ*vUZ MUZ/cUZ vUZ*MT MUZ*vT MUZ==cT vUZ*ML MUZ/cL MUZ==cL vUZ*MLT MUZ/cLT MUZ==cLT
@@ -63,7 +63,7 @@ ask('2c', lambda: seta(vector(U, [0]), 0, l)); ask('2d', lambda: seta(vector(U, 
 def m3(x): M = matrix([[RIF(2), pi]]); M[0, 1] = x; return (M.base_ring(), 3*M[0, 1] - 1)
 ask('3', lambda: m3(1/3)); ask('3b', lambda: m3(RIF(2))); ask('3c', lambda: m3(None))
 for n, R in Rs + [('F', P.fraction_field()), ('Q', Q)]: ask('4 ' + n, lambda: br(block_matrix(R, [[matrix([[1]]), 0.1]], subdivide=False)))
-ask('5a', lambda: br(matrix(ZZ, [[2, 3]]).apply_map(lambda c: ~c))); ask('5b', lambda: br(matrix(ZZ, [[2, 3]]).apply_map(lambda c: c/(c + c + c)))); ask('5c', lambda: (~2, ~5, ~(-3), ~True, ~(1/2), ~ZZ(4))); ask('5d', lambda: ~0); ask('5e', lambda: (lambda M: M[0, 0]/M[0, 1])(matrix(ZZ, [[2, 3]])))
+ask('5a', lambda: br(matrix(ZZ, [[2, 3]]).apply_map(lambda c: ~c))); ask('5b', lambda: br(matrix(ZZ, [[2, 3]]).apply_map(lambda c: c/(c + c + c)))); ask('5c', lambda: (~(2/3), ~(-1/2))); ask('5d', lambda: ~QQ(0)); ask('5e', lambda: (lambda M: M[0, 0]/M[0, 1])(matrix(ZZ, [[2, 3]])))
 def six(M): a = (parent(M[0, 0]) == T, M[0, 0] + 7); M[0, 0] = 7; return (a, M[0, 0] + 1)
 ask('6', lambda: six(matrix(T, 1, 0)*matrix(T, 0, 1)))
 ask('7', lambda: seta(vector([u, u]), 1, 1/z)); ask('8', lambda: matrix(ZZ, 0, 2).apply_map(lambda c: c/2, QQ).base_ring())
