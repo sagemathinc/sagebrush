@@ -405,13 +405,15 @@ try {
     const text = new Map(); for (const e of l) { const v = e.params.event; if (v?.type !== "text_delta" && v?.type !== "message_revised") continue; let by = text.get(e.params.turn_id); if (!by) text.set(e.params.turn_id, (by = new Map())); by.set(v.message, v.type === "message_revised" ? "" : (by.get(v.message) ?? "") + v.text); }
     for (const [turn, parts] of text) { const t = [...parts.values()].join(""); const by = new Map(); for (const [, w, n] of t.matchAll(/((?:mk|sn)[0-9a-z]+)\.(\d+) /g)) { const was = by.get(w) ?? 0; if (Number(n) !== was + 1) { fault("words", "an agent's words in the log: one lost, twice or out of order", { chat: chats.indexOf(c), turn, w, was, n }); break; } by.set(w, Number(n)); } }
   }
-  const inLog = (m) => logs.get(m.chat).filter((e) => e.method === "chat.message" && e.params.text.includes(m.mark));
-  const fates = (m) => logs.get(m.chat).filter((e) => e.method === "chat.receipt" && inLog(m).some((x) => x.params.id === e.params.id)).map((e) => e.params.state);
+  // (each log read once for them: an hour's logs looked through for every message took half an hour)
+  const messagesOf = new Map([...logs].map(([c, l]) => [c, l.filter((e) => e.method === "chat.message")])), receiptsOf = new Map([...logs].map(([c, l]) => [c, l.filter((e) => e.method === "chat.receipt")]));
+  const inLog = (m) => messagesOf.get(m.chat).filter((e) => e.params.text.includes(m.mark));
+  const fates = (m, its) => { const ids = new Set(its.map((x) => x.params.id)); return receiptsOf.get(m.chat).filter((e) => ids.has(e.params.id)).map((e) => e.params.state); };
   const kept = {};
   for (const W of [A, B]) kept[W.name] = await W.P.ev(`JSON.stringify([...Object.entries(localStorage), ...Object.entries(sessionStorage)])`).catch(() => "");
   for (const m of ledger) {
     if (!m.sent && !m.maybe) continue;
-    const n = inLog(m).length, g = timesGiven(m), f = fates(m), page = /^window/.test(m.who), box = page && kept[m.who.slice(-1)].includes(m.mark);
+    const its = inLog(m), n = its.length, g = timesGiven(m), f = fates(m, its), page = /^window/.test(m.who), box = page && kept[m.who.slice(-1)].includes(m.mark);
     m.inLog = n; m.given = g; m.fates = f; m.box = box;
     if (m.maybe && !n && !g) continue;
     if (n > 1) fault("twice", `a message is ${n} times in its chat's log`, m);
