@@ -1039,8 +1039,9 @@ def _solved(c, Ai, bi, Ae, be, lo, hi, maxit, user):
     for r in (first, other):
         if r[0] == 0:
             x = np.minimum(np.maximum(r[1], lo), hi)
-            if _satisfies(x, *given, 1e-9):
-                near.append((0, x) + r[2:])
+            # (an x that is 0 but for the rounding of the largest counts as 0: in a row of its own it would be all)
+            flat = np.where(np.abs(x) <= 1e-14 * np.max(np.abs(x), initial=0.0), 0.0, x)
+            near += [(0, v) + r[2:] for v in (x, np.minimum(np.maximum(flat, lo), hi)) if _satisfies(v, *given, 1e-9)][:1]
     return min(near, key=lambda r: c @ r[1], default=exact or first)[:5] + (it,)
 
 

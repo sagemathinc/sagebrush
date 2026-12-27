@@ -147,9 +147,11 @@ test("linprog: constraints that nearly depend on each other, against the exact o
     // (equations that follow from each other but for the rounding of 0.1 and 0.3, and equations that contradict each other)
     "[x, f, g] = linprog([1; 1], [], [], [0.1 0.2; 0.3 0.6], [0.3; 0.9], [0; 0], [], o); fprintf('%g %g %g %d\\n', x, f, g)",
     "[~, ~, g] = linprog([1; 1], [], [], [0.1 0.2; 0.3 0.6], [0.3; 1], [0; 0], [], o); disp(g)",
+    // (a transport problem: supplies and demands are equal but for their rounding, and nothing is delivered to the last place)
+    "C = [1.3 8.3 6 4.4; 8.9 4.7 3 4.7; 5.3 3 4.3 5.9]; [~, f, g] = linprog(reshape(C', [], 1), [], [], [kron(eye(3), ones(1, 4)); kron(ones(1, 3), eye(4))], [0.6 0.4 0.8 0.6 0.5 0.7 0]', zeros(12, 1), [], o); fprintf('%.10g %d\\n', f, g)",
   ]);
   assert.deepEqual(out.map((l) => l.trim()), ["-9 1 1 Solver lost feasibility.", "1 0.250000", "1 0.125000", "1e+06 2 2 1", "0 1 1 1", "0 1 1 1", "1 -3", "1 -2",
-    "0 5", "0 1.5 1.5 1", "-2"]);
+    "0 5", "0 1.5 1.5 1", "-2", "4.77 1"]);
 });
 
 test("expm: a large independent block leaves the others' digits alone", () => {
