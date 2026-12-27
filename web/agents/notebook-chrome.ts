@@ -508,7 +508,8 @@ export function notebookChrome(o: {
           if (place) await ours(db, place);
           const hh = new hmod.NotebookHistory((store = new mod.IdbPatchStore(db, at)));
           await hh.init();
-          if (!alive) return hh.close();
+          // (asked again: what waits to be recorded is of the account that was in as it was typed)
+          if (!alive || others()) return hh.close();
           h = hh;
           for (const { doc, base } of queue.splice(0)) if (base) h.record(doc, base === "head" ? h.docOfHead() : base);
           h.on(() => { if (!sec.hidden) draw(false); });
