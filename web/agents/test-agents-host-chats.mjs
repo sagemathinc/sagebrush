@@ -139,7 +139,7 @@ try {
   await box(); await enter();
   ok("HC-second", await seen(turns(2), 15000), "…and sent", await ev(log));
   const chip = `[...document.querySelectorAll("#log .user .sb-chip")].at(-1)`;
-  ok("HC-attached", await seen(`/^lab-box:\\/(.*\\/)?Attachments\\/data\\.csv$/.test(${chip}?.dataset.addr ?? "")`), "the attached file is a chip in the message, by its host's address", await ev(`[...document.querySelectorAll("#log .user")].at(-1)?.innerHTML`));
+  ok("HC-attached", await seen(`/^lab-box:~\\/(.*\\/)?Attachments\\/data\\.csv$/.test(${chip}?.dataset.addr ?? "")`), "the attached file is a chip in the message, by its host's address", await ev(`[...document.querySelectorAll("#log .user")].at(-1)?.innerHTML`));
   await ev(`(${chip}.click(), true)`);
   ok("HC-attached-opens", await seen(`/lab box/.test(document.querySelector("#artifacts .file-path")?.textContent ?? "") && /data\\.csv/.test(document.querySelector("#artifacts")?.textContent ?? "")`, 10000), "…and a click opens it beside the chat", await ev(text("body")));
 
