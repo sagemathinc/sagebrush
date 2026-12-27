@@ -108,11 +108,11 @@ export async function openPage(other = false) {
   const out = (k) => `(${cell(k)}?.querySelector('.out')?.innerText ?? "")`;
   const run = (k) => press(`${cell(k)}.querySelector('.runb')`);
   const idle = (k) => `!/running|queued/.test(${cell(k)}?.className ?? "running")`;
-  const opened = () => until(`!!${nb} && !!${cell("first")}`, 20000);
+  const opened = (first) => until(`!!${nb} && !!${first ? `[...${nb}.querySelectorAll('.cell')].find((c) => c.querySelector('textarea')?.value === ${JSON.stringify(first)})` : cell("first")}`, 20000);
   // (a host's notebook runs there till it's told to run here)
   const where = `(document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-where")?.textContent ?? "")`;
   const hereToo = async () => { if (await ev(`/Runs on /.test(${where})`)) { await press(`[...document.querySelectorAll('[data-nb="runon"]')].at(-1)`); await until(`/Runs in this browser/.test(${where})`, 10000); } };
-  const show = async (name = "run.ipynb") => { await until(`!!${row("proj")}`, 15000); if (!(await ev(`!!${row(name)}`))) await press(row("proj")); await until(`!!${row(name)}`, 10000); await press(row(name)); await opened(); await hereToo(); };
+  const show = async (name = "run.ipynb", first) => { await until(`!!${row("proj")}`, 15000); for (let i = 0; i < 4 && !(await seen(`!!${row(name)}`, i ? 2500 : 500)); i++) await press(row("proj")); await until(`!!${row(name)}`, 10000); await press(row(name)); await opened(first); await hereToo(); };
 
   // (as a person does in the tree: F2, the new name, Enter)
   const key = async (k, code, vk, modifiers = 0) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
