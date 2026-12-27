@@ -455,7 +455,7 @@ Restore your latest backup into a scratch directory now and then, and run `check
 
 The server keeps a record of what its disk may hold, in `/var/lib/sagebrush/site/state/disk-state.json`:
 - **"armed"** while the databases are in use. Before the first database statement (a read too) or bucket write after a quiet spell, the record is made "armed" and durable; only then does that statement run. It goes back to "clean" once there has been no statement and no open transaction for about 2 seconds.
-- **"poisoned"** after a disk error: an I/O error, a full disk or quota, a failed `fsync`, or a database that turns out to be damaged.
+- **"poisoned"** after a disk error: an I/O error, a full disk or quota, a failed `fsync`, a database that turns out to be damaged, or a stored file that is missing or not the size it was stored with (nothing of it is served).
   - At that moment the server stops serving altogether: while the process lives, every new request on both origins answers 503, and a WebSocket message closes its socket. If even the "poisoned" record can't be written, the process ends at once (SIGKILL).
   - It keeps every database open and unchanged until it is stopped. Don't restart the service: it would refuse to start until the machine has been rebooted, and people would see Caddy's "502" instead.
   - On a full disk it first frees `state/reserve` (1 MiB, made at `init`), so the record fits.
@@ -475,8 +475,9 @@ This takes about a second on a small site and minutes on a large one: it reads e
   - **ext4 and XFS** work, with their usual options (ext4 with its own journal, as it is made by default), on a local or cloud disk. ext4 is what we test every time.
   - **Docker** works when the data is in a volume, as in QUICKSTART.md, and the host's own file system is one of these.
   - **Everything else can't,** and is refused as before: ZFS, btrfs, ext4 mounted with `data=journal`, `tmpfs`, network file systems, and a Docker container's own layer. There a kill while the record is "armed" still needs a reboot, or a restart of the container's host.
-  - **To know before you need it:** `sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site` says whether this disk can be compared. It writes and removes a small file in each data directory to see.
+  - **To know before you need it:** `sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site` says whether this disk can be compared. It writes and removes a small file in each data directory to see, and fails if the disk takes no writes.
 - **When a check finds a problem,** it names it. Restore from a backup (section 12). This is so even when only one stored file is damaged: the server can't set it aside yet.
+- **When the reason names a file of the release** (`bucket read (engine/…)`): the installed program is damaged, not the site's data. `check` lists the files that are wrong. Remove that release's folder and unpack its download again (sections 1 and 2) before you reboot.
 
 systemd tries a few times and then gives up ("Start request repeated too quickly"). The reason is further up in `journalctl -u sagebrush`. A reboot starts the service again.
 
@@ -576,9 +577,15 @@ People's notebooks and boards are kept in their own browsers, under the site's a
 sudo systemctl disable --now sagebrush
 sudo rm /etc/systemd/system/sagebrush.service
 sudo systemctl daemon-reload
-sudo sed -i --follow-symlinks '\|^import /etc/caddy/sagebrush\.caddy$|d' /etc/caddy/Caddyfile
+sudo sed -i -E --follow-symlinks '\|^[[:space:]]*import[[:space:]]+["`]?/etc/caddy/sagebrush\.caddy["`]?([[:space:]]+#.*)?[[:space:]]*$|d' /etc/caddy/Caddyfile
+! sudo grep -nE '(^|[^[:alnum:]_.-])sagebrush\.caddy([^[:alnum:]_.-]|$)' /etc/caddy/Caddyfile
+```
+
+If the last command prints a line that imports `/etc/caddy/sagebrush.caddy` (or just `sagebrush.caddy`, the same file), take that line out of `/etc/caddy/Caddyfile` by hand. Leave every other line. Then:
+
+```sh
 sudo rm -f /etc/caddy/sagebrush.caddy /etc/caddy/sagebrush.crt /etc/caddy/sagebrush.key
-[ -s /etc/caddy/Caddyfile ] || echo "# no sites" | sudo tee /etc/caddy/Caddyfile
+sudo test -s /etc/caddy/Caddyfile || echo "# no sites" | sudo tee /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 sudo rm -r /opt/sagebrush
 ```
@@ -593,6 +600,14 @@ sudo rm -r /opt/sagebrush
 ### The data
 
 **This deletes every account and every file on the site.** Backups you keep in `/var/lib/sagebrush` go too, and so does the backup key, without which no backup can be restored.
+
+First see whether all of it is really there:
+
+```sh
+sudo find /var/lib/sagebrush /var/lib/sagebrush/ -type l -ls
+```
+
+If that prints a link, the data is where the link points, and the next command removes only the link. Note where that is, and delete that folder too, once you have looked at what else is in it.
 
 ```sh
 sudo rm -r /var/lib/sagebrush

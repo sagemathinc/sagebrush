@@ -1188,7 +1188,10 @@ const PAGES: Record<string, string[]> = {
   "board/": ["board/board.js"],
   ...(existsSync(join(DIST, "sagebrush-latex.js")) ? { "sagebrush-latex.js": readdirSync(DIST).filter((f) => /^sagebrush-latex-[a-z-]+\.js$/.test(f)).sort() } : {}),
 };
-const FULL_DIGESTS = Object.fromEntries([...SHELL, ...LAZY, ...Object.entries(PAGES).flatMap(([p, files]) => [...files, p])].map((p) => {
+// (and what is kept with one of them if it can be had: a person's own boards open without the board /board/ shows)
+const EXTRAS: Record<string, string[]> = { "board/": ["board/examples/sagebrush.board.json"] };
+const PAGE_FILES = [...Object.entries(PAGES).flatMap(([p, files]) => [...files, p]), ...Object.values(EXTRAS).flat()];
+const FULL_DIGESTS = Object.fromEntries([...SHELL, ...LAZY, ...PAGE_FILES].map((p) => {
   const file = p === "./" ? "index.html" : p.endsWith("/") ? p + "index.html" : p.split("?")[0];
   const bytes = readFileSync(join(DIST, file));
   const mime = MIME[file.split(".").pop()!];
@@ -1207,7 +1210,7 @@ const FULL_DIGESTS = Object.fromEntries([...SHELL, ...LAZY, ...Object.entries(PA
 const { shortDigests, checkExpansion } = await import("./sw-digests.mjs");
 const DIGESTS = shortDigests(FULL_DIGESTS);
 // (a change of one of those pages is a new version too)
-shellHash.update(JSON.stringify(Object.entries(PAGES).flatMap(([p, files]) => [...files, p].map((f) => [f, FULL_DIGESTS[f].sha256]))));
+shellHash.update(JSON.stringify(PAGE_FILES.map((f) => [f, FULL_DIGESTS[f].sha256])));
 {
   // (the shipped service worker is web/sw.js minus its test-only hook block, byte for byte, asserted in
   // web/sw-hook.mts; a test build, SAGEBRUSH_OFFLINE_TEST=1, also writes the file with the block as dist/sw.test.js)
@@ -1220,7 +1223,7 @@ shellHash.update(JSON.stringify(Object.entries(PAGES).flatMap(([p, files]) => [.
   const types = /^const TYPES = (\{.*\});$/m.exec(template);
   if (!types || JSON.stringify(JSON.parse(types[1])) !== JSON.stringify(MIME)) throw new Error("web/sw.js: TYPES is not web/build.ts's MIME");
   checkExpansion(template, FULL_DIGESTS, DIGESTS);
-  const full = template.replace("__STALL_LIMIT_MS__", String(STALL_LIMIT_MS)).replace("__VERSION__", shellHash.digest("hex").slice(0, 16)).replace("__SHELL__", JSON.stringify(SHELL)).replace("__LAZY__", JSON.stringify(LAZY)).replace("__PAGES__", JSON.stringify(PAGES)).replace("__DIGESTS__", JSON.stringify(DIGESTS));
+  const full = template.replace("__STALL_LIMIT_MS__", String(STALL_LIMIT_MS)).replace("__VERSION__", shellHash.digest("hex").slice(0, 16)).replace("__SHELL__", JSON.stringify(SHELL)).replace("__LAZY__", JSON.stringify(LAZY)).replace("__PAGES__", JSON.stringify(PAGES)).replace("__EXTRAS__", JSON.stringify(EXTRAS)).replace("__DIGESTS__", JSON.stringify(DIGESTS));
   writeFileSync(join(DIST, "sw.js"), stripHook(full));
   if (!OUT_DIR) rmSync(join(here, "dist-test"), { recursive: true, force: true });
   if (!OUT_DIR && process.env.SAGEBRUSH_OFFLINE_TEST === "1") (mkdirSync(join(here, "dist-test")), writeFileSync(join(here, "dist-test", "sw.test.js"), full));
