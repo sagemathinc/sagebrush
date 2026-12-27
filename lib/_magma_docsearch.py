@@ -2561,8 +2561,9 @@ def build_index():
         if name not in TABLE:
             continue  # (test/docsearch fails for these)
         areas, summary = TABLE[name]
+        own = []  # (the forms a class has itself: after the others)
         for types, text, example in _own_forms(name):
-            out.append({
+            own.append({
                 "name": name,
                 "key": _sig_key(name, types),
                 "module": "magma",
@@ -2596,6 +2597,7 @@ def build_index():
                     "language": "magma",
                     "areas": areas,
                 })
+            out += own
             continue
         example = EXAMPLES.get(name, "")
         doc = _with_example(summary, example)
@@ -2611,6 +2613,7 @@ def build_index():
             "language": "magma",
             "areas": areas,
         })
+        out += own
     return out
 
 

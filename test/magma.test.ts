@@ -2109,8 +2109,8 @@ test("an intrinsic of several signatures refuses in words those Magma has and Sa
   const index = JSON.parse(spawnSync(process.execPath, [cli, "-m", "_magma_docsearch", "--index"], { encoding: "utf8" }).stdout);
   const trace = index.filter((e: any) => e.name === "Trace");
   assert.deepEqual(trace.map((e: any) => e.signature),
-    ["(<RngIntElt> x) -> RngIntElt", "(<FldRatElt> x) -> FldRatElt", "(<FldFinElt> x) -> FldFinElt", "(<FldFinElt> x, <FldFin> F) -> FldFinElt", "(<FldAlgElt> x) -> RngElt", "(<RngOrdElt> x) -> RngElt", "(<MtrxS> a) -> RngElt"]);
-  assert.equal(new Set(trace.map((e: any) => e.summary)).size, 7);
+    ["(<RngIntElt> x) -> RngIntElt", "(<FldRatElt> x) -> FldRatElt", "(<FldFinElt> x) -> FldFinElt", "(<FldFinElt> x, <FldFin> F) -> FldFinElt", "(<FldAlgElt> x) -> RngElt", "(<RngOrdElt> x) -> RngElt", "(<MtrxS> a) -> RngElt", "(<CrvEll>)"]);
+  assert.equal(new Set(trace.map((e: any) => e.summary)).size, 8);
   assert.match(trace[5].summary, /number field order/);
   assert.match(trace[6].summary, /square matrix/);
   assert.match(trace[4].doc, /The signatures of Trace:\n\n[\s\S]*Trace\(<RngUPolElt> x1\) -> RngUPolElt    \(not supported yet\)/);
