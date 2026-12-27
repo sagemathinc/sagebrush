@@ -101,8 +101,9 @@ test("refused in words: what belongs to other parts, a class with its own way of
     // (a name is read as its text by some functions, BASIS.md row 60, and by no others)
     ["v <- cbind(a = 'package:base', b = 'x')[1, 1]; get('pi', pos = v)", no("get() through base's environment")],
     ["names(quote(x))", no("names() of this kind of value")],
-    ["quote(f(1))[[1]] + 1", no("this operand type")],
     ["!quote(x)", no("this operand type")],
+    // (a name isn't a number: an error in words since the operators were rewritten)
+    ["quote(f(1))[[1]] + 1", "Error in quote(f(1))[[1]] + 1 : non-numeric argument to binary operator\n"],
     // (the head of a call written with a string is that string, where R has a name)
     ["q <- quote('f'(1)); typeof(q[[1]]); q", '[1] "character"\nf(1)\n'],
     // (the header is Rill's; R's error has none)
