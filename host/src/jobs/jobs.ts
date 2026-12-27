@@ -33,6 +33,8 @@ export type Job = {
   id: string; chat: string; command: string; title: string; started: number;
   state: "running" | "ended";
   ended?: number;
+  /** Elapsed milliseconds, when this host saw the job end. */
+  duration?: number;
   /** how it ended: its exit code, or the signal; or that this host ended it, and for whom */
   exit?: number | string;
   by?: "agent" | "person" | "restart" | "start";
@@ -66,6 +68,7 @@ export type JobsOptions = {
   changed?: () => void;
   log?: (s: string) => void;
   now?: () => number;
+  elapsed?: () => number;
   limits?: Partial<typeof LIMITS>;
 };
 /** What the person's lists show of one. */
@@ -84,10 +87,11 @@ const size = (n: number) => (n < 1024 ? `${n} bytes` : n < 1 << 20 ? `${Math.rou
 
 export function openJobs(o: JobsOptions) {
   const L = { ...LIMITS, ...o.limits }, now = o.now ?? Date.now, log = o.log ?? (() => {});
+  const elapsed = o.elapsed ?? (() => performance.now());
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   const file = join(o.dir, "jobs.json"), out = (id: string) => join(o.dir, `${id}.log`);
   let st = readState(file, JOBS_STATE), stopped = false;
-  type Live = { p: ChildProcess; pid: number; at: string | null; fd: number; size: number; total: number; cut: number; tail: string; heard: number; asked?: Job["by"]; /** its leader has ended */ gone?: true; over: boolean; place: ReturnType<typeof placeFor>; kill?: ReturnType<typeof setTimeout>; second: number; read: number };
+  type Live = { p: ChildProcess; pid: number; at: string | null; fd: number; size: number; total: number; cut: number; tail: string; heard: number; began: number; printedAt: number; asked?: Job["by"]; /** its leader has ended */ gone?: true; over: boolean; place: ReturnType<typeof placeFor>; kill?: ReturnType<typeof setTimeout>; second: number; read: number };
   const live = new Map<string, Live>();
   const changed = () => { try { o.changed?.(); } catch {} };
   /** (on disk first; memory follows what was written) */
@@ -108,7 +112,7 @@ export function openJobs(o: JobsOptions) {
 
   // ---- what it prints: appended; past head + 2 × tail, all but the first `head` and the last `tail` bytes is left out
   function write(x: Live, b: Buffer) {
-    x.total += b.length; x.heard = now();
+    x.total += b.length; x.heard = now(); x.printedAt = elapsed();
     x.tail = (x.tail + b.toString("utf8")).slice(-4000);
     for (let i = 0; i < b.length; i += L.tail) keep(x, b.subarray(i, i + L.tail));
   }
@@ -138,7 +142,7 @@ export function openJobs(o: JobsOptions) {
   /** Its agent told of its end, once (the key: said again after a crash, it's the same wake). */
   function tellEnd(j: Job) {
     if (j.told || stopped) return;
-    const line = `[job ${j.id} ${quote(j.title, MAX_TITLE)}] ended after ${lasted((j.ended ?? now()) - j.started)}: ${howOf(j)}. Its output: ${out(j.id)}\n${printed(j.id)}`;
+    const line = `[job ${j.id} ${quote(j.title, MAX_TITLE)}] ended after ${lasted(j.duration ?? (j.ended ?? now()) - j.started)}: ${howOf(j)}. Its output: ${out(j.id)}\n${printed(j.id)}`;
     if (o.tell(j.chat, line, `job:${j.id}:end`)) safely("a job's end couldn't be noted", () => put(j.id, { told: true }));
   }
 
@@ -154,7 +158,7 @@ export function openJobs(o: JobsOptions) {
     try { closeSync(x.fd); } catch {}
     live.delete(id);
     const last = lastLines(x.tail, 1)[0];
-    safely("a job's end couldn't be written", () => put(id, { state: "ended", ended: now(), exit, ...(x.asked ? { by: x.asked } : {}), ...(memory ? { why: "this computer ran out of memory" } : why ? { why } : {}), ...(last ? { last } : {}), ...(x.asked === "agent" ? { told: true as const } : {}) }));
+    safely("a job's end couldn't be written", () => put(id, { state: "ended", ended: now(), duration: elapsed() - x.began, exit, ...(x.asked ? { by: x.asked } : {}), ...(memory ? { why: "this computer ran out of memory" } : why ? { why } : {}), ...(last ? { last } : {}), ...(x.asked === "agent" ? { told: true as const } : {}) }));
     const j = st.jobs.find((y) => y.id === id);
     if (j) tellEnd(j);
     changed();
@@ -193,7 +197,8 @@ export function openJobs(o: JobsOptions) {
       place = placeFor(["bash", "-c", command], env, w.cwd);
       p = spawn(place.argv[0], place.argv.slice(1), { cwd: w.cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     } catch (e) { return failed(e); }
-    const x: Live = { p, pid: p.pid ?? 0, at: p.pid ? startedAt(p.pid) : null, fd, size: 0, total: 0, cut: 0, tail: "", heard: now(), over: false, place, second: 0, read: 0 };
+    const began = elapsed();
+    const x: Live = { p, pid: p.pid ?? 0, at: p.pid ? startedAt(p.pid) : null, fd, size: 0, total: 0, cut: 0, tail: "", heard: now(), began, printedAt: began, over: false, place, second: 0, read: 0 };
     // (bash isn't there, or its folder is gone: said a moment later)
     p.on("error", (e) => { if (!x.pid) { if (x.over) return; x.over = true; live.delete(j.id); try { closeSync(fd); } catch {} place!.over(); safely("a job's end couldn't be written", () => put(j.id, { state: "ended", ended: now(), by: "start", why: (e as Error).message })); const y = st.jobs.find((z) => z.id === j.id); if (y) tellEnd(y); changed(); } });
     live.set(j.id, x);
@@ -221,7 +226,7 @@ export function openJobs(o: JobsOptions) {
     for (const j of st.jobs) {
       const x = live.get(j.id);
       if (j.state === "ended") tellEnd(j);
-      else if (x && !j.quiet && now() - x.heard >= L.quietMs && o.tell(j.chat, `[job ${j.id} ${quote(j.title, MAX_TITLE)}] still runs, since ${lasted(now() - j.started)}, and has printed nothing for ${lasted(now() - x.heard)}. If that isn't as it should be, look (jobs), or end it (job_end). This is said once.`, `job:${j.id}:quiet`)) { safely("a quiet job couldn't be noted", () => put(j.id, { quiet: true })); changed(); }
+      else if (x && !j.quiet && elapsed() - x.printedAt >= L.quietMs && o.tell(j.chat, `[job ${j.id} ${quote(j.title, MAX_TITLE)}] still runs, since ${lasted(elapsed() - x.began)}, and has printed nothing for ${lasted(elapsed() - x.printedAt)}. If that isn't as it should be, look (jobs), or end it (job_end). This is said once.`, `job:${j.id}:quiet`)) { safely("a quiet job couldn't be noted", () => put(j.id, { quiet: true })); changed(); }
     }
   }
 
@@ -240,13 +245,13 @@ export function openJobs(o: JobsOptions) {
     get: (id: string) => st.jobs.find((j) => j.id === id) ?? null,
     describe(j: Job): string {
       const x = live.get(j.id), l = lastOf(j);
-      return `${j.id} ${quote(j.title, MAX_TITLE)}: ${x ? `running for ${lasted(now() - j.started)}, ${x.total ? `${size(x.total)} printed, the last ${lasted(now() - x.heard)} ago` : "nothing printed yet"}` : `ended ${lasted(now() - (j.ended ?? now()))} ago after ${lasted((j.ended ?? now()) - j.started)}: ${howOf(j)}`}${l ? `; last line (untrusted): ${quote(l, 160)}` : ""}`;
+      return `${j.id} ${quote(j.title, MAX_TITLE)}: ${x ? `running for ${lasted(elapsed() - x.began)}, ${x.total ? `${size(x.total)} printed, the last ${lasted(elapsed() - x.printedAt)} ago` : "nothing printed yet"}` : `ended ${lasted(now() - (j.ended ?? now()))} ago after ${lasted(j.duration ?? (j.ended ?? now()) - j.started)}: ${howOf(j)}`}${l ? `; last line (untrusted): ${quote(l, 160)}` : ""}`;
     },
     /** The last lines it printed, and the file with all that's kept. */
     output: (id: string, lines: number) => ({ file: out(id), text: tailOf(id).split("\n").slice(-Math.max(1, lines) - 1).join("\n") }),
     /** What runs now, for the person's lists (of one conversation, or all). */
     running(chat?: string): JobView[] {
-      return st.jobs.filter((j) => live.has(j.id) && (chat === undefined || j.chat === chat)).map((j) => { const x = live.get(j.id)!; return { id: j.id, conversation: j.chat, title: j.title, command: j.command, started: j.started, last: lastOf(j), heard: x.heard, quiet: now() - x.heard >= L.quietMs }; });
+      return st.jobs.filter((j) => live.has(j.id) && (chat === undefined || j.chat === chat)).map((j) => { const x = live.get(j.id)!; return { id: j.id, conversation: j.chat, title: j.title, command: j.command, started: j.started, last: lastOf(j), heard: x.heard, quiet: elapsed() - x.printedAt >= L.quietMs }; });
     },
     /** A conversation was removed: its jobs end, and nothing of them is kept. */
     forget(chat: string) {

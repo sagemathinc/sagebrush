@@ -72,13 +72,18 @@ await part("what it prints", async () => {
   // (the first line after what's left out may be cut)
   ok(nums.filter((n, i) => i && n <= nums[i - 1]).length <= 1 && nums.length > 500, "…in its order", nums.length);
   ok(/"a 99%"$/.test(told[0].line), "a line written over itself, in colour: as it was last, plain", told[0].line.slice(-60));
-  let t0 = Date.now(), now = t0;
-  const q = harness("quiet", { now: () => now, limits: { quietMs: 1000 * 3600 } });
+  let now = Date.now(), elapsed = 0;
+  const q = harness("quiet", { now: () => now, elapsed: () => elapsed, limits: { quietMs: 1000 * 3600 } });
   const s = q.js.start("c1", "echo up; sleep 60", "server"); await until(() => q.js.running()[0]?.last === "up");
   q.js.tick(); const none = q.told.length;
-  now += 2 * 3600_000; q.js.tick(); q.js.tick();
+  now += 365 * 86_400_000; q.js.tick();
+  ok(!q.told.length && !q.js.running()[0].quiet, "setting the clock ahead doesn't trigger a quiet job warning");
+  now -= 2 * 365 * 86_400_000; elapsed += 2 * 3600_000; q.js.tick(); q.js.tick();
   ok(!none && q.told.length === 1 && /still runs.*printed nothing for 120 min|still runs.*printed nothing for 2 hours/.test(q.told[0].line) && q.js.running()[0].quiet, "quiet for hours: said once, and it goes on", q.told);
-  q.js.end(s.job.id, "agent"); q.js.stop(); js.stop();
+  q.js.end(s.job.id, "person");
+  await until(() => q.told.some((m) => m.key.endsWith(":end")));
+  ok(q.told.some((m) => /ended after 2 hours/.test(m.line)), "the job's end gives the same elapsed time after the correction", q.told);
+  q.js.stop(); js.stop();
 });
 
 await part("a restart", async () => {
