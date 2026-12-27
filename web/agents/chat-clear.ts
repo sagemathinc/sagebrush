@@ -4,7 +4,7 @@
 // browser, the agent in browser's own clear, or an open model's context cut at the line. The chat's log stays, with a
 // "Context cleared" line. What stays: the agent's configuration (kind, model, folder, handle, tags, memory scopes) and
 // its sensors and watches, unless the person asks its sensors deleted too. Never while a turn runs: "Stop and clear".
-import { dialogStyle } from "./chat-clone";
+import { dialogOver } from "./chat-clone";
 type Opts = {
   /** what answers here, in words */
   agent: string;
@@ -17,11 +17,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 
 /** The confirm: resolves with what the person chose ({stop: they asked to stop the running turn first}), or null. */
 export function clearDialog(o: Opts): Promise<{ stop: boolean; sensors: boolean } | null> {
-  dialogStyle();
   return new Promise((done) => {
-    const dlg = el("div", { className: "cl-dlg" });
-    dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Clear context");
     const close = (v: { stop: boolean; sensors: boolean } | null) => { dlg.remove(); done(v); };
+    const dlg = dialogOver("Clear context", () => close(null));
     const del = el("input", { type: "checkbox", className: "cc-del-sensors" });
     const keeps = [o.host ? "its handle, tags and settings" : "its settings", o.host ? (o.sensors ? `its ${o.sensors} sensor${o.sensors === 1 ? "" : "s"} keep running` : "its sensors and watches keep running") : ""].filter(Boolean).join("; ");
     const go = el("button", { type: "button", className: "primary cl-clear-go", textContent: o.running ? "Stop and clear" : "Clear" }), cancel = el("button", { type: "button", textContent: "Cancel" });
@@ -34,9 +32,8 @@ export function clearDialog(o: Opts): Promise<{ stop: boolean; sensors: boolean 
       o.host && o.sensors !== 0 ? el("label", { className: "cl-opt" }, del, el("span", { textContent: `Also delete its sensors${o.sensors ? ` (${o.sensors})` : ""}` })) : null,
       el("div", { className: "cl-foot" }, cancel, go));
     dlg.append(box);
-    dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
-    dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(null); } });
     document.body.append(dlg);
+    dlg.showModal();
     go.focus();
   });
 }

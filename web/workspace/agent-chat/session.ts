@@ -249,7 +249,7 @@ export class ChatSession {
     return theirs;
   }
   /** Whether another tab of this browser runs a turn in the thread now. */
-  private busyElsewhere(t: Thread, elsewhere = this.host.elsewhere?.()): boolean {
+  busyElsewhere(t: Thread, elsewhere = this.host.elsewhere?.()): boolean {
     const busy = !!elsewhere?.size && (elsewhere.has(t.id) || t.entries.some((e) => e.kind === "turn" && !e.outcome && elsewhere.has(e.turn_id)));
     if (busy) this.look(t);
     return busy;

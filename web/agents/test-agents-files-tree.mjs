@@ -150,6 +150,11 @@ try {
   await key("Delete", { vk: 46 });
   await until(`!${row("/notes.md")}`, 5000);
   ok("FT-trash", /notes\.md moved to This browser's Trash/.test(await toastText()) && (await settled([null], "/notes.md")), "Delete: gone from its folder at once, to This browser's Trash, said with Undo", [await toastText(), await state("/notes.md")]);
+  // (Copy in the chat says so meanwhile: beside that message, whose Undo stays, also once the other has gone)
+  await ev(`(navigator.clipboard.writeText = () => Promise.resolve(), document.querySelector('#copychat').click(), true)`);
+  const both = await until(`/Copied the chat/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? '')`, 3000).catch(() => false) && await toastText();
+  const goneAgain = await until(`!/Copied the chat/.test(document.querySelector('#toast').textContent)`, 5000).catch(() => false);
+  ok("FT-undo-stays", /Copied the chat/.test(both) && /notes\.md moved to This browser's Trash/.test(both) && goneAgain && /^notes\.md moved to This browser's Trash.*Undo/.test(await toastText()), "a chat copied just then: said too, and the Undo stays", [both, await toastText()]);
   await undo();
   await until(`!!${row("/notes.md")}`, 10000);
   ok("FT-trash-undo", await settled(["# Notes\n\nalpha\n"], "/notes.md"), "Undo: put back where it was, its text kept", await state("/notes.md"));

@@ -538,6 +538,21 @@ try {
   await press(".lp-wide input");
   r = await vol();
   ok("LF-classic-off-again", r.isError && !/secret/.test(r.content[0].text), "  ...unticked: refused again", r);
+  // (Escape in the chooser while the turn runs: it closes, at either step and wherever the keyboard is; the turn goes on)
+  await fe(`(__f.send({ event: { turn: ${tc.id}, draft: { type: "turn_started" } } }), true)`);
+  await until(`!document.querySelector('#stop').hidden`);
+  const shut = [];
+  for (const [step, out] of [[1, false], [2, false], [2, true]]) {
+    await ev(`(document.getElementById('who').click(), true)`);
+    await until(`!!document.querySelector('.lp-dlg .lp-two .lp-agent')`);
+    if (step === 2) { await ev(`(document.querySelector('.lp-dlg .lp-agent').click(), true)`); await until(`!!document.querySelector('.lp-dlg a.lp-link')`); }
+    if (out) await ev(`(document.activeElement.blur(), true)`);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(300);
+    shut.push([await ev(`!document.querySelector('.lp-dlg')`), await fe(`__f.seen.filter((m) => m.interrupt).length`)]);
+    await ev(`(document.querySelector('.lp-dlg')?.remove(), true)`);
+  }
+  ok("LF-classic-escape", JSON.stringify(shut) === JSON.stringify([[true, 0], [true, 0], [true, 0]]), "Escape in the chooser while a turn runs: the chooser closes, the turn isn't stopped", shut);
   await fe(`(__f.send({ event: { turn: ${tc.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   ok("LF-no-exceptions", exceptions.length === 0, "no page exceptions", exceptions);
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
