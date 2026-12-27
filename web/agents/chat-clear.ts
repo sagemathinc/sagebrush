@@ -6,7 +6,7 @@
 // its sensors and watches, unless the person asks its sensors deleted too. Never while a turn runs: "Stop and clear".
 import { focusBack } from "../workspace/focus-back";
 import { dialogStyle } from "./chat-clone";
-import { CLOSE_MENUS } from "./page/dom";
+import { CLOSE_MENUS } from "./page/close-menus";
 type Opts = {
   /** what answers here, in words */
   agent: string;

@@ -9,7 +9,7 @@
 import { sinceClear, type Artifact, type Thread, type Turn, type UserEntry } from "../workspace/agent-chat/events";
 import { messageKey } from "../workspace/agent-chat/preface";
 import { focusBack } from "../workspace/focus-back";
-import { CLOSE_MENUS } from "./page/dom";
+import { CLOSE_MENUS } from "./page/close-menus";
 
 /** `tags`, `coordinator`: the authority the person left ticked (all of the source's, by default) */
 export type CloneOpts = { summary: number; sensors: boolean; handle?: string; title: string; tags?: string[]; coordinator?: boolean };
