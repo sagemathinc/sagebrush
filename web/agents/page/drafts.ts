@@ -7,7 +7,7 @@ import { follow, mend, readKept, writeKept } from "./kept-together";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
 import { fitComposer } from "./composer-size";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
-import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, HOSTS_FORGOTTEN, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
+import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, HOSTS_FORGOTTEN, HOSTS_KEY, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
 // shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
@@ -175,6 +175,7 @@ function sayWhich() {
   for (const [id, t] of draftsPending) if (t.trim() && !deleted(id) && !comesBack(id, t, d, l)) unkept.set(id, whyNot(off() ? "off" : refused.get(id) ?? "full", (!!d[id]?.trim() && d[id] === had.get(id)) || l.some((e) => own(e, id))));
   sayUnkept();
 }
+const hostsHere = () => { try { return !!JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").length; } catch { return false; } };
 function writeDrafts() {
   // (a document that is over writes none: a draft's write also puts back its chat where the stored chats lack it, one
   //  deleted since included)
@@ -245,7 +246,9 @@ function writeDrafts() {
       for (const t of missing) stored!.add(t.id);
     } catch {}
   }
-  const there = onHosts();
+  // (a host's chat that no list has yet, just made say, with no room for the list: it's gone only once every host here has
+  //  said which it has)
+  const listed = onHosts(), u = hostAgents?.unheard(), unheard = hostsHere() && (!u || !!(u.asked.length + u.away.length)), there = (id: string) => listed(id) || (unheard && isHostChat(id));
   if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) delete d[id];
   // (a chat of this browser's that was deleted, here or in another tab: its words go with it, and don't keep the person
   //  from leaving the page)

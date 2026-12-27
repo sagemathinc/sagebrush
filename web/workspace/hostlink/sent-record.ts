@@ -14,7 +14,7 @@ export type Fate = "taken" | "there" | "back";
  *  waits for its host, which was offline as it was written, then (`doubt` too, for a page from before there were these).
  *  `steer`: guidance for a turn (`turn`: that one's id). `passed`: one sent after it is there. `taken`: the person took it back, and
  *  its host hasn't said it knows (`told`: it's too old to, and the person was told). `done`: settled, only its id is kept. */
-export type KeptSent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back" };
+export type KeptSent = { host: string; chat: string; id: string; text: string; at: number; alone?: true | 1; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true | 1; told?: true; done?: "there" | "back" };
 const WEEK = 7 * 86_400_000, DONE_MAX = 200, IN_BOX_MAX = 50, CHARS_MAX = 512 * 1024;
 /** how long a tab that gave one back keeps the others from it: until they've surely heard */
 const HEARD_MS = 5000;
@@ -24,7 +24,7 @@ const HEARD_MS = 5000;
 export function readSent(): KeptSent[] {
   try {
     const v = JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]");
-    return Array.isArray(v) ? v.filter((x) => typeof x?.id === "string" && typeof x.host === "string" && (Date.now() - x.at < WEEK || (!x.done && !x.taken && (typeof x.held === "number" || typeof x.doubt === "number" || !!x.alone)))) : [];
+    return Array.isArray(v) ? v.filter((x) => typeof x?.id === "string" && typeof x.host === "string" && (Date.now() - x.at < WEEK || (!x.done && (!!x.alone || (!x.taken && (typeof x.held === "number" || typeof x.doubt === "number")))))) : [];
   } catch { return []; }
 }
 /** …written: all that are in doubt or taken back (the chats bound them); of the ones in a box, the latest, and of the
@@ -71,12 +71,19 @@ export function dropSent(chats: string[]) {
   if (now.length < l.length) writeSent(now);
 }
 
-/** One taken back whose words the box couldn't be given in the storage: they stay here, and come to the box after a reload;
- *  false: the box has them now. */
-export function onlyHere(id: string, on: boolean) {
+/** One taken back whose words the box couldn't be given in the storage: they stay here, and come to the box after a reload.
+ *  In one write, no longer than what it takes the place of, so there's always room for it. False: it isn't here. */
+export function takenAlone(m: { host: string; chat: string; id: string; text: string }): boolean {
+  const l = readSent(), was = l.find((x) => x.id === m.id);
+  if (was?.done) return true;
+  if (!was?.taken || !was.alone) writeSent([...l.filter((x) => x !== was), { host: m.host, chat: m.chat, id: m.id, text: m.text, at: was?.at ?? Date.now(), taken: 1, alone: 1 }]);
+  return readSent().some((x) => x.id === m.id && !!x.taken && !!x.alone);
+}
+/** …the box has them now. */
+export function notAlone(id: string) {
   const l = readSent(), x = l.find((y) => y.id === id);
-  if (!x || x.done || !x.taken || !!x.alone === on) return;
-  if (on) x.alone = true; else delete x.alone;
+  if (!x?.alone || !x.taken) return;
+  delete x.alone; x.at = Date.now();
   writeSent(l);
 }
 
