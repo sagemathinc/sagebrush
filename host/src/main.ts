@@ -281,8 +281,8 @@ export function startHost(o: HostOptions) {
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
   let messages: Messages | null = null, ends: Ends | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null, imports: Import | null = null, agentFiles: AgentFiles | null = null;
   // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
-  //  note or a message)
-  const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
+  //  note or a message. Asked for with every message, more than once: from the ids alone, not the list of conversations)
+  const knownSecrets = () => [...secrets(), ...(chats ? chats.ids().map(endpoint.tokenFor) : [])];
   const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), agentsNamed: (h, scope) => messages?.agentsNamed(h, scope) ?? [], handOffTo: (conv, to) => messages?.handOffTo(conv, to), tagsOf: (c) => messages?.tagsOf(c) ?? [], known: knownSecrets, log });
   // (what's for every agent on every host, and in the page: the records of it, which the person's open page carries)
   const globalKeys = loadKeys(o.dir, log), globalMe = () => ({ host: globalKeys.id, name: oneLine(o.name).slice(0, 80) || "a host" });

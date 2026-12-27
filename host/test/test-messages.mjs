@@ -51,6 +51,10 @@ try {
   const creds = ["sk-or-v1-" + "ab-cd_EF".repeat(4), "sbr_" + "x".repeat(24), "Authorization: Bearer " + "a1.b2-c3".repeat(4), H.endpoint.tokenFor(a)];
   const sentCreds = await Promise.all(creds.map((k) => tool(a, "send_message", { to: "lite-tests", text: `here you go: ${k} ok` })));
   ok(sentCreds.every((r) => /credential/.test(r.text)), "an OpenRouter key (with dashes), a relay sbr_ token, a Bearer token, and the host's own tool token (by value): never sent", sentCreds.map((r) => r.text.slice(0, 40)));
+  // (each message is checked for these: with hundreds of conversations, the whole list made for it held the host up)
+  { const whole = H.chats.list; let n = 0; H.chats.list = function () { n++; return whole.call(this); };
+    const r = await tool(a, "send_message", { to: "lite-tests", text: `and b's: ${H.endpoint.tokenFor(b)}` }); delete H.chats.list;
+    ok(/credential/.test(r.text) && n === 0, "another conversation's tool token: never sent, and the list of conversations isn't made to know it", [n, r.text]); }
   H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: "m", key: "plainwordskey12345" });
   const modelKey = await tool(a, "send_message", { to: "lite-tests", text: "the endpoint takes plainwordskey12345" }), keyNote = await tool(a, "memory_write", { kind: "fact", description: "The endpoint takes plainwordskey12345" });
   ok(/credential/.test(modelKey.text) && keyNote.isError && /credential|secret/.test(keyNote.text), "the key of an open model on this host (by value): never sent, never in a note", [modelKey.text, keyNote.text]);
