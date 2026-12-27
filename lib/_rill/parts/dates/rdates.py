@@ -66,6 +66,10 @@ def show(sess, x, more):
         names = x.attrs.get("dimnames")
         x = RVector(x.type, x.data, {"dim": x.attrs["dim"], "dimnames": names} if names else None)
         most = None  # P1: a one-dimensional array is written whole
+        head = names_of(names) if names else None
+        if head and names.data[0] is not NULL:  # the name over them, an empty line for "", as a table has
+            sess.write_out(fmt.escape_string(head[0], "") + "\n")
+            x = RVector(x.type, x.data, {"names": names.data[0]})
     if "quote" in more and not more["quote"].data[0] and x.type == "character":
         if most is not None and most < len(x.data):
             raise NotSupported("print(max =) with quote = FALSE")

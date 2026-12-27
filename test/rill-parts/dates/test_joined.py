@@ -100,6 +100,8 @@ for call, end in (("seq(s, NULL, length.out = 3)", "to"), ("seq(NULL, s, length.
     ok(call, shows('s <- as.Date(1) - as.Date(0); tryCatch(%s, error = function(e) cat(conditionMessage(e)))' % call), "'%s' must be of length 1" % end)
 for end in ('"a"', "list(3)", "1i", "quote(x)", "list()"):
     ok(end, shows("s <- as.Date(1) - as.Date(0); seq(s, %s, length.out = 3)" % end).startswith("REFUSED"), True)
+# the name of an array's one extent stands over the values, and missing ones show (R prints the same of array(c(1.5, -Inf, NA), 3, list(k = c("a", "b", "c"))))
+ok("a name over the values", shows('d <- as.Date(0) + (table(k = c("a", "b", "c")) * 0 + c(1.5, -Inf, NA)); d - as.Date(0)'), "Time differences in days\nk\n   a    b    c \n 1.5 -Inf   NA ")
 # J15: many formats at once, each used where it stands, and an error in any of them is found
 ok("formats", shows('t <- paste0("2024-01-", 10:40, "/", 1:31); f <- paste0("%Y-%m-%d/", 1:31); x <- as.Date(t, f); x[c(1, 22, 23)]; format(x[1:3], c("%d", NA, "%m")[c(1, 3)])'),
    '[1] "2024-01-10" "2024-01-31" NA          \n[1] "10" "01" "12"')
