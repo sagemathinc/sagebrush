@@ -95,8 +95,8 @@ const go = (...args) => run(...args).over;
   const w = run("inbox", "--wait"); await new Promise((f) => setTimeout(f, 500));
   const no = await me.sign("outside", b64u(K.noise.raw), { ...yes.data, on: false }); await give(pb, no); const p2 = await me.pair(A); await give(p2, no);
   const r = await w.over;
-  ok(r.code === 4 && /You aren't let in any more: the person ended it\./.test(r.out), "who waits hears that the person ended it, with a code of its own", r);
-  const s = await go("send", "tests", "x"); ok(s.code === 1 && /you aren't let in any more: the person ended it/.test(s.out) && (await go("doctor")).code === 1, "…and nothing is taken that couldn't go", s);
+  ok(r.code === 4 && /This agent was disconnected in Sagebrush\. To connect again, ask the person for a new line to run/.test(r.out), "who waits hears that the person ended it, with a code of its own", r);
+  const s = await go("send", "tests", "x"); ok(s.code === 1 && /this agent was disconnected in Sagebrush\. To connect again, ask/.test(s.out) && (await go("doctor")).code === 1, "…and nothing is taken that couldn't go", s);
   const on = await me.sign("outside", b64u(K.noise.raw), yes.data); await give(pb, on); await give(p2, on);
   ok(await until(async () => (await go("send", "tests", "Back again.")).code === 0, 15_000) && came(B, tests).at(-1).text === "Back again.", "let in again: the next command finds that out, and it goes");
 }
