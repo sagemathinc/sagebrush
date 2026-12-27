@@ -1,0 +1,41 @@
+// `sagebrush-host browsers`: the browsers and apps paired with the running host, and `browsers remove CODE` to end one's
+// pairing, for somebody who has no other paired browser left to do it in. Asked of the host over its admin endpoint
+// (admin.ts), as `pair` is: only its own user can. A browser's code is its key's fingerprint, which a browser's own list
+// has too (web/agents/page/host-browsers.ts).
+import { command, lines } from "./advice.ts";
+import { adminCall, oldHost, type PairedBrowser } from "./ask.ts";
+import { expand, isOld, notRunning, takeOpts } from "./service.ts";
+import { defaultDir } from "./upgrade.ts";
+
+const day = (t: number) => new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+const minute = (t: number) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const nameOf = (b: PairedBrowser) => b.name || (b.kind === "browser" ? "a browser without a name" : `an app without a name (${b.kind || "unknown"})`);
+/** The list, the one used last first. */
+export const listText = (l: PairedBrowser[]) => [...l].sort((a, b) => b.lastUsed - a.lastUsed).map((b) => `  ${b.code}  ${nameOf(b)}, paired ${day(b.added)}, last used ${day(b.lastUsed)} at ${minute(b.lastUsed)}`).join("\n");
+/** The one meant by `said`: its whole code or how it begins (4 letters or more), in any case, with or without the dashes. */
+export function meant(l: PairedBrowser[], said: string): PairedBrowser {
+  const bare = (s: string) => s.toUpperCase().replace(/-/g, ""), t = bare(said), hits = /^[A-Z2-7]{4,16}$/.test(t) ? l.filter((b) => bare(b.code).startsWith(t)) : [];
+  if (hits.length === 1) return hits[0];
+  throw new Error(hits.length ? `${said} begins the code of ${hits.length} browsers: give more of it. Nothing was removed` : `no browser paired with this host has a code that begins with ${said}: nothing was removed`);
+}
+
+export async function browsersCli(argv: string[]) {
+  const { got, rest } = takeOpts(argv, ["--dir"], []), [verb, ...codes] = rest;
+  if (verb !== undefined && verb !== "remove") throw new Error(`browsers doesn't know ${rest.join(" ")}`);
+  const dir = expand(String(got["--dir"] ?? defaultDir())), l = await adminCall(dir, "browsers");
+  if (!l) {
+    const s = await adminCall(dir, "status"), old = s ? null : oldHost(dir);
+    throw new Error(old ? isOld(dir, old) : !s ? notRunning(dir) : s.waiting ? `the host on ${dir} isn't up yet: ${s.waiting.why}` : `the host running on ${dir} is ${s.version}, from before this command. Restart it into a newer version:${lines(command(dir, "upgrade", "--now"))}`);
+  }
+  if (!verb) {
+    console.log(l.length ? `Paired with this host:\n${listText(l)}\nTo end one's pairing, with what it runs here (agents' work goes on):${lines(command(dir, "browsers", "remove", "CODE"))}` : `No browser is paired with this host. To pair one:${lines(command(dir, "pair"))}`);
+    return;
+  }
+  if (!codes.length) throw new Error(`which one? Give its code from the list:${lines(command(dir, "browsers"))}`);
+  // (all of them looked up first: one that isn't there, and none goes)
+  for (const b of new Set(codes.map((c) => meant(l, c)))) {
+    const r = await adminCall(dir, "remove", { code: b.code });
+    if (!r?.ok) throw new Error(`${nameOf(b)} (${b.code}) wasn't removed: ${r ? r.error : "the host gave no answer"}`);
+    console.log(`Removed ${nameOf(b)} (${b.code}): it's disconnected, and has to be paired again to come back.`);
+  }
+}

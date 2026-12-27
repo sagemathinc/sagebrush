@@ -188,13 +188,13 @@ function fbody(values: any[]): string {
       if (x.startsWith("{")) x = " " + x;
       s += "{" + x;
       if (v.conversion !== undefined && v.conversion !== null && v.conversion >= 0) s += "!" + String.fromCharCode(v.conversion);
-      if (v.format_spec) s += ":" + fbody(v.format_spec.values);
+      if (v.format_spec) s += ":" + fbody(v.format_spec.values ?? [v.format_spec]);
       s += "}";
     } else if (v._type === "Interpolation") {
       // (a t-string's field: its expression as written, CPython 3.14's)
       s += "{" + v.str;
       if (v.conversion >= 0) s += "!" + String.fromCharCode(v.conversion);
-      if (v.format_spec) s += ":" + fbody(v.format_spec.values);
+      if (v.format_spec) s += ":" + fbody(v.format_spec.values ?? [v.format_spec]);
       s += "}";
     } else throw new UnparseUnsupported(v._type);
   }

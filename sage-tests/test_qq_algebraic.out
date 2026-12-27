@@ -16,3 +16,43 @@ Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?
 a a + 1
 Number Field in a with defining polynomial x^2 + 1 with a = -1*I
 a
+1.7
+1.73
+0.0
+1.7320508075688772
+TypeError
+2.5
+2.5
+0.0
+2.5
+TypeError
+1.7
+1.73
+0.0
+1.7320508075688772
+2
+0.0
+0.0
+0.0
+0.0
+TypeError
+ValueError
+ValueError
+ValueError
+ValueError
+TypeError
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True

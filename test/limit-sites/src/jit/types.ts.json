@@ -1,0 +1,12 @@
+{
+ "src/jit/types.ts ::  :: export const MAX_TUPLE_DEPTH = 4, MAX_TUPLE_WIDTH = 16; #0": {
+  "class": "coverage",
+  "owner": "jit phase 1 (design/jit.md)",
+  "reason": "type-lattice widening bounds (design/jit.md §3.1): past them a value is typed opaque or the function is refused and runs in the interpreter; no computation is refused"
+ },
+ "src/jit/types.ts :: classify :: if (depth >= MAX_TUPLE_DEPTH || x.length > MAX_TUPLE_WIDTH) return null; #0": {
+  "class": "coverage",
+  "owner": "jit",
+  "reason": "Use the inference widening rules for nested tuple signatures and fall back to Python before descending further"
+ }
+}

@@ -9,6 +9,31 @@ use crate::num::{Num, Q};
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use sagebrush_bigint::BigInt;
 
+/// Between a formal function's name, its number of arguments and its own LaTeX
+/// in the name a `Fun::User` or `Fun::Deriv` carries: "f", "f<mark>2" for
+/// function('f', nargs=2), "f<mark>0<mark>F" for function('f', latex_name='F').
+/// Functions that differ in any of them are different, as in Sage.
+pub const MARK: char = '\u{1d}';
+
+/// The name a formal function carries: its own, or with an @ in front where
+/// the plain name would mean a built-in (function('sin') is a function of
+/// its own, printed sin, and never evaluated), or start with one.
+pub fn formal_name(n: &str) -> String {
+    let builtin = matches!(n, "exp" | "sqrt" | "diff" | "derivative" | "integrate" | "limit") || Fun::from_name(n).is_some();
+    if builtin || n.starts_with('@') { format!("@{n}") } else { n.to_string() }
+}
+
+/// The printed name of a formal function.
+pub fn shown_name(n: &str) -> &str {
+    let n = n.split(MARK).next().unwrap_or(n);
+    n.strip_prefix('@').unwrap_or(n)
+}
+
+/// A formal function's own LaTeX (an empty one makes it another function, but is not used).
+pub fn own_latex(n: &str) -> Option<&str> {
+    n.splitn(3, MARK).nth(2).filter(|l| !l.is_empty())
+}
+
 impl Fun {
     /// Sage's name (as printed).
     pub fn name(&self) -> String {
@@ -69,8 +94,7 @@ impl Fun {
             Fun::LambertW => "lambert_w",
             Fun::EllipticKc => "elliptic_kc",
             Fun::EllipticEc => "elliptic_ec",
-            Fun::User(n) => return n.to_string(),
-            Fun::Deriv(n, _) => return n.to_string(),
+            Fun::User(n) | Fun::Deriv(n, _) => return shown_name(n).to_string(),
             Fun::Integral => "integrate",
             Fun::Limit => "limit",
         }
@@ -214,9 +238,33 @@ pub fn eval(f: Fun, args: Vec<Expr>) -> Expr {
         }
         // (a real-valued function is over the real parent: abs(SR(CDF(3, 4))) is RDF's 5.0)
         let k = if matches!(f, Fun::Abs | Fun::RealPart | Fun::ImagPart | Fun::Arg) { k.to_real() } else { k };
-        if let Some((re, im)) = float_eval(&f, &v) {
+        // (Sage's symbolic values at a numeric zero are the exact ones, and at an infinity or a pole undefined)
+        if let (Fun::Asinh | Fun::Acosh | Fun::Atanh, (x, y)) = (&f, v[0]) {
+            if x == 0.0 && y == 0.0 {
+                return if f == Fun::Acosh { mul2(&i(), &pi_times(qq(1, 2))) } else { zero() };
+            }
+            let far = !(x.is_finite() && y.is_finite());
+            if f != Fun::Asinh && far && !(f == Fun::Atanh && x == 0.0 && y.is_infinite()) || f == Fun::Atanh && y == 0.0 && x.abs() == 1.0 {
+                return num(Num::fl(f64::NAN, f64::NAN, k.to_complex()));
+            }
+        }
+        // (factorial's poles, by the argument's parent as Sage: the unsigned infinity over CC and CDF, NaN over RDF;
+        // over RR gamma_plus's +infinity at -1 and NaN below)
+        if let (Fun::Factorial, (x, y)) = (&f, v[0]) {
+            if y == 0.0 && x < 0.0 && x.floor() == x && x.is_finite() {
+                match k {
+                    crate::num::Fk::CC | crate::num::Fk::CDF => return constant(Const::UnsignedInfinity),
+                    crate::num::Fk::RDF => return num(Num::fl(f64::NAN, 0.0, k)),
+                    crate::num::Fk::RR => {}
+                }
+            }
+        }
+        if let Some((re, im)) = field_eval(&f, &v) {
             let r = Num::fl(re, im, k);
-            check_float_value(&f, &v, &r);
+            // (a real part below the normal doubles that is one of them all the same: arctanh(2^1023))
+            if !(f == Fun::Atanh && re != 0.0 && re.abs() < f64::MIN_POSITIVE && re / FAR == atanh_far(v[0])) {
+                check_float_value(&f, &v, &r);
+            }
             return num(r);
         }
     }
@@ -409,6 +457,17 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             Some(pi_times(atan_table(x)?))
         }
         Fun::Acot if x.is_zero() => Some(pi_times(qq(1, 2))),
+        // the inverse hyperbolic functions at the infinities and at arctanh's
+        // poles, as Sage: arctanh(+-oo) is -+I pi/2, the value of
+        // (log(1 + x) - log(1 - x))/2 on the cuts, and arccosh is +oo at
+        // every infinity
+        Fun::Acot if x.is_infinite() => Some(zero()),
+        Fun::Asinh if x.is_infinite() => Some(x.clone()),
+        Fun::Acosh if x.is_infinite() => Some(infinity()),
+        Fun::Atanh if x.is_one() => Some(infinity()),
+        Fun::Atanh if x.is_minus_one() => Some(constant(Const::MinusInfinity)),
+        Fun::Atanh if x.is_const(Const::Infinity) => Some(mul2(&i(), &pi_times(qq(-1, 2)))),
+        Fun::Atanh if x.is_const(Const::MinusInfinity) => Some(mul2(&i(), &pi_times(qq(1, 2)))),
         Fun::Acot => {
             // arccot(x) = arctan(1/x): pi/2 - arctan(x) for x > 0, -pi/2 - arctan(x) for x < 0
             let t = atan_table(x)?;
@@ -444,7 +503,8 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             if x.is_const(Const::E) {
                 return Some(one());
             }
-            if x.is_const(Const::Infinity) {
+            // (as Sage, at -oo and unsigned infinity too)
+            if x.is_infinite() || crate::infarith::directed(x).is_some() {
                 return Some(infinity());
             }
             if x.is_minus_one() {
@@ -628,7 +688,7 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             Some(big(r))
         }
         Fun::Conjugate => {
-            let n = x.as_num()?;
+            let Some(n) = x.as_num() else { return crate::infarith::part(f, x) };
             Some(num(match n {
                 Num::Exact(a, b) => Num::Exact(a.clone(), -b.clone()),
                 // (a float is float_eval's, which eval runs first)
@@ -641,7 +701,7 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             }))
         }
         Fun::RealPart => {
-            let n = x.as_num()?;
+            let Some(n) = x.as_num() else { return crate::infarith::part(f, x) };
             Some(num(match n {
                 Num::Exact(a, _) => Num::rat(a.clone()),
                 Num::Float(a, _, k) => Num::Float(*a, 0.0, k.to_real()),
@@ -653,7 +713,7 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             }))
         }
         Fun::ImagPart => {
-            let n = x.as_num()?;
+            let Some(n) = x.as_num() else { return crate::infarith::part(f, x) };
             Some(num(match n {
                 Num::Exact(_, b) => Num::rat(b.clone()),
                 Num::Float(_, b, k) => Num::Float(*b, 0.0, k.to_real()),
@@ -913,13 +973,28 @@ fn casinh(z: C) -> C {
 // log1p of 4x/|1 - z|^2 where that quotient is small (far from +-1, where the
 // two logs would cancel), else as the difference of the two logs by hypot
 // (near +-1, where the quotient rounds to -1 or blows up)
+const FAR: f64 = 1.0 / ((1u64 << 60) as f64 * (1u64 << 60) as f64 * (1u64 << 60) as f64 * (1u64 << 60) as f64 * (1u64 << 60) as f64);
+// the real part x/|z|^2 of arctanh z for a huge z, over FAR = 2^-300: a normal
+// number where the part itself is below them
+fn atanh_far((x, y): C) -> f64 {
+    let (a, b) = (x * FAR, y * FAR);
+    let m = a.abs().max(b.abs());
+    let (a, b) = (a / m, b / m);
+    a / (a * a + b * b) / m
+}
+// atanh of a real number by that of |x|: std's is ln_1p(2x/(1 - x))/2, which
+// cancels near -1 (atanh(-1 + 2^-53) came out as -18.37, not -18.71)
+fn atanh_real(x: f64) -> f64 {
+    x.abs().atanh().copysign(x)
+}
 fn catanh(z: C) -> C {
     let (x, y) = z;
     if x.abs() > 1e10 || y.abs() > 1e10 {
         // (1/z + sign(y) i pi/2: the O(z^-3) rest is below precision here, and
         // 2y and |1 - z|^2 below would overflow near the top of the range)
         let r = crecip(z);
-        return (r.0, std::f64::consts::FRAC_PI_2.copysign(y) + r.1);
+        let re = if x.abs().max(y.abs()) > 1e150 { atanh_far(z) * FAR } else { r.0 };
+        return (re, std::f64::consts::FRAC_PI_2.copysign(y) + r.1);
     }
     let d = (1.0 - x) * (1.0 - x) + y * y;
     let q = 4.0 * x / d;
@@ -933,10 +1008,10 @@ fn catan(z: C) -> C {
     if z.0 == 0.0 {
         let y = z.1;
         if y.abs() < 1.0 {
-            return (0.0, y.atanh());
+            return (0.0, atanh_real(y));
         }
         if y.abs() > 1.0 {
-            return (std::f64::consts::FRAC_PI_2.copysign(y), (1.0 / y).atanh());
+            return (std::f64::consts::FRAC_PI_2.copysign(y), atanh_real(1.0 / y));
         }
         let iz = cmul(I, z);
         return cmul((0.0, 0.5), csub(clog(csub(ONE, iz)), clog(cadd(ONE, iz))));
@@ -965,12 +1040,12 @@ fn ctan(z: C) -> C {
 /// Refuses f's RR or CC value r at v where its doubles may have left the
 /// normal ones (Sage's has MPFR's exponents): a 0 part is kept where Sage's
 /// value has an exact 0 there, infinities at a pole (a real argument 0, 1
-/// or -1: log(0), atanh(1), cot(0)); the functions whose values are exact
+/// or -1: log(0), atanh(1), cot(0); (-2.0)! is NaN); the functions whose values are exact
 /// (floor, sign, the parts, ...) and binomial's exact 0s keep theirs.
 fn check_float_value(f: &Fun, v: &[C], r: &Num) {
     let (x, y) = v[0];
     let real = v.iter().all(|z| z.1 == 0.0);
-    let special = real && v.len() == 1 && (x == 0.0 || x == 1.0 || x == -1.0);
+    let special = real && v.len() == 1 && (x == 0.0 || x == 1.0 || x == -1.0 || *f == Fun::Factorial && x < 0.0 && x.floor() == x);
     let zero_ok = |i: usize| match f {
         Fun::Sign | Fun::Floor | Fun::Ceil | Fun::Conjugate | Fun::RealPart | Fun::ImagPart | Fun::Heaviside | Fun::Binomial => true,
         // (real-valued; arg and atan2 are 0 on the positive real axis only)
@@ -992,9 +1067,9 @@ fn check_float_value(f: &Fun, v: &[C], r: &Num) {
                 real || (x == 0.0 && matches!(n, "cos" | "cosh" | "sec" | "sech")) || special
             } else {
                 special
-                    || (x == 0.0 && matches!(n, "sin" | "tan" | "sinh" | "tanh" | "cot" | "csc" | "coth" | "csch" | "arcsin"))
+                    || (x == 0.0 && matches!(n, "sin" | "tan" | "sinh" | "tanh" | "cot" | "csc" | "coth" | "csch" | "arcsin" | "arctanh"))
                     || (x == 0.0 && n == "arctan" && y.abs() < 1.0)
-                    || (x == 0.0 && matches!(n, "arcsinh" | "arctanh") && y.abs() <= 1.0)
+                    || (x == 0.0 && n == "arcsinh" && y.abs() <= 1.0)
                     || (real && n == "arccos" && x >= 1.0)
                     || (real && n == "arccosh" && x.abs() <= 1.0)
                     || (n == "log" && x == 0.0 && y.abs() == 1.0)
@@ -1008,7 +1083,27 @@ fn check_float_value(f: &Fun, v: &[C], r: &Num) {
     crate::num::check_float_value(&f.name(), v, r, special, zero_ok);
 }
 
-/// f at complex floats (real arguments in the real domain stay real).
+/// f at float arguments, the value Sage's fields and symbolic ring give
+/// (arctanh(CC(2)), arctanh(SR(2.0))): float_eval's, but on the cuts of
+/// arctanh and arccosh the principal logarithms' values, whatever the sign
+/// of the zero imaginary part: (log(1 + x) - log(1 - x))/2, of imaginary part
+/// -sign(x) pi/2, and log(x + sqrt(x + 1) sqrt(x - 1)) = arccosh(-x) + I pi.
+/// (The n() of an exact constant, arctanh(2).n(), has float_eval's branch,
+/// also as in Sage.)
+pub fn field_eval(f: &Fun, v: &[C]) -> Option<C> {
+    let (x, y) = v[0];
+    match f {
+        // (arctanh(1/x) by the exact |x| - 1: 1/x next to 1 has lost its digits)
+        Fun::Atanh if y == 0.0 && x.abs() > 1.0 && !huge(v[0]) => Some(((2.0 / (x.abs() - 1.0)).ln_1p().copysign(x) / 2.0, -std::f64::consts::FRAC_PI_2.copysign(x))),
+        Fun::Atanh if x == 0.0 && y.is_infinite() => Some((0.0, std::f64::consts::FRAC_PI_2.copysign(y))),
+        Fun::Atanh if y == 0.0 && x.abs() > 1.0 => Some((1.0 / x, -std::f64::consts::FRAC_PI_2.copysign(x))),
+        Fun::Acosh if y == 0.0 && x < -1.0 => Some(((-x).acosh(), std::f64::consts::PI)),
+        _ => float_eval(f, v),
+    }
+}
+
+/// f at complex floats (real arguments in the real domain stay real), on the
+/// cuts of arctanh and arccosh the branch of Sage's n() of an exact constant.
 pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
     let z = v[0];
     let real = z.1 == 0.0;
@@ -1045,18 +1140,19 @@ pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
         // |x| <= 1, and I*pi - arccosh(-x) for x < -1)
         Fun::Acosh => if !real { Some(cacosh(z)) } else if x >= 1.0 { r(x.acosh()) } else if x < -1.0 { Some((-(-x).acosh(), std::f64::consts::PI)) } else { Some((0.0, x.acos())) },
         // (on the real axis past +-1, Sage's branch: arctanh(1/x) + sign(x) I*pi/2)
-        Fun::Atanh => if !real { Some(catanh(z)) } else if x.abs() < 1.0 { r(x.atanh()) } else if x.abs() > 1.0 { Some(((1.0 / x).atanh(), std::f64::consts::FRAC_PI_2.copysign(x))) } else { Some(cmul((0.5, 0.0), csub(clog(cadd(ONE, z)), clog(csub(ONE, z))))) },
-        Fun::Acoth => if real && x.abs() > 1.0 { r((1.0 / x).atanh()) } else { None },
+        Fun::Atanh => if !real { Some(catanh(z)) } else if x.abs() < 1.0 { r(atanh_real(x)) } else if x.abs() > 1.0 { Some((atanh_real(1.0 / x), std::f64::consts::FRAC_PI_2.copysign(x))) } else { Some(cmul((0.5, 0.0), csub(clog(cadd(ONE, z)), clog(csub(ONE, z))))) },
+        Fun::Acoth => if real && x.abs() > 1.0 { r(atanh_real(1.0 / x)) } else { None },
         Fun::Asech => if real && x > 0.0 && x <= 1.0 { r((1.0 / x).acosh()) } else { None },
         Fun::Acsch => if real { r((1.0 / x).asinh()) } else { None },
-        Fun::Log => if real && x > 0.0 { r(x.ln()) } else { Some(clog(z)) },
+        // (a negative real number has +I*pi whatever the sign of its zero imaginary part, as in Sage's symbolic ring)
+        Fun::Log => if real && x > 0.0 { r(x.ln()) } else if real && x < 0.0 { Some(((-x).ln(), std::f64::consts::PI)) } else { Some(clog(z)) },
         // (|x| itself on the real line: x^2 leaves the doubles first)
         Fun::Abs => r(if real { x.abs() } else { cabs(z) }),
         Fun::Sign => if real { r(if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 }) } else { None },
         Fun::Floor => if real { r(x.floor()) } else { None },
         Fun::Ceil => if real { r(x.ceil()) } else { None },
-        Fun::Gamma => if real { r(gamma(x)) } else { None },
-        Fun::Factorial => if real { r(gamma(x + 1.0)) } else { None },
+        Fun::Gamma => if real { r(gamma_plus(x, 0)?) } else { None },
+        Fun::Factorial => if real { r(gamma_plus(x, 1)?) } else { None },
         Fun::Erf => if real { r(erf(x)) } else { None },
         Fun::Conjugate => Some((z.0, -z.1)),
         Fun::RealPart => r(z.0),
@@ -1076,7 +1172,65 @@ pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
     }
 }
 
-/// The gamma function (Lanczos, g = 7, n = 9: about 15 digits).
+/// Gamma(x + s) for s = 0 or 1, the double nearest to it: x + s is taken exactly (1 + 1e-17 is not 1) and the value
+/// found with about 90 bits, so 3! is 6 and 170! has all its digits.  Gamma(0.0) and (-1.0)! are +infinity,
+/// Gamma(-0.0) is -infinity, and the poles after them have no value (NaN), as for Sage's real numbers.
+fn gamma_plus(x: f64, s: i64) -> Option<f64> {
+    use sagebrush_ball::Ball;
+    const WP: u64 = 90;
+    let t = s as f64;
+    if x + t > 172.0 {
+        return Some(f64::INFINITY);
+    }
+    if x == -t {
+        return Some(if s == 0 { f64::INFINITY.copysign(x) } else { f64::INFINITY });
+    }
+    if x.is_nan() || x < 0.0 && x + t < 0.0 && x.floor() == x {
+        return Some(f64::NAN);
+    }
+    if x < -200.0 {
+        // (below the doubles, even next to a pole)
+        return Some(if (x + t).floor() % 2.0 == 0.0 { 0.0 } else { -0.0 });
+    }
+    // Gamma(z) = Gamma(z + n)/(z (z + 1) ... (z + n - 1)), z + n >= 1
+    let z = Ball::from_f64_exact(x)?.add(&Ball::from_i64(s), u64::MAX);
+    let n = (1.0 - t - x.floor()).max(0.0) as i64;
+    let at = |j: i64| z.add(&Ball::from_i64(j), u64::MAX);
+    let g = sagebrush_ball::lgamma(&at(n), WP)?.exp(WP)?;
+    let below = (0..n).fold(Ball::from_i64(1), |p, j| p.mul(&at(j), WP));
+    Some(nearest_double(&g.mul(&below.recip(WP)?, WP)))
+}
+
+/// The midpoint of b as a double, rounded once: to the nearest one, half to even, with fewer bits below 2^-1022.
+/// (to_f64_approx cuts to 60 bits first, so 1 value in 250 was the neighbour of the nearest double.)
+fn nearest_double(b: &sagebrush_ball::Ball) -> f64 {
+    let (m, e) = b.mid();
+    let (a, bits) = (m.abs(), m.bits() as i64);
+    let keep = (bits + e + 1074).min(53);
+    if m.is_zero() || keep < 0 {
+        return if m.is_negative() { -0.0 } else { 0.0 };
+    }
+    let cut = (bits - keep).max(0);
+    let mut q = &a >> cut as u64;
+    if cut > 0 {
+        let (rest, half) = (&a - (&q << cut as u64), BigInt::one() << (cut - 1) as u64);
+        if rest > half || rest == half && (&q & BigInt::one()).is_one() {
+            q += BigInt::one();
+        }
+    }
+    // q <= 2^53 and 2^k are doubles, and so is their product, or it is past the largest one
+    let k = e + cut;
+    let two_k = match k {
+        1024.. => f64::INFINITY,
+        -1022.. => f64::from_bits(((k + 1023) as u64) << 52),
+        _ => f64::from_bits(1 << (k + 1074)),
+    };
+    let r = q.to_f64().unwrap_or(f64::INFINITY) * two_k;
+    if m.is_negative() { -r } else { r }
+}
+
+/// The gamma function for the binomial coefficients (Lanczos, g = 7, n = 9: about 15 digits, and huge numbers at the
+/// poles; everything else takes gamma_plus).
 pub fn gamma(z: f64) -> f64 {
     if z < 0.5 {
         return std::f64::consts::PI / ((std::f64::consts::PI * z).sin() * gamma(1.0 - z));
@@ -1178,4 +1332,233 @@ fn atan2_float_angle(v: &[(f64, f64)], k: crate::num::Fk) -> Option<Expr> {
         return None;
     };
     Some(pi_times(q))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const INF: f64 = f64::INFINITY;
+
+    /// (log(1 + z) - log(1 - z))/2 and log(z + sqrt(z + 1) sqrt(z - 1)) with
+    /// principal logarithms and roots (a zero imaginary part counts as +0),
+    /// computed apart from field_eval's forms.
+    fn by_logs(f: &Fun, z: C) -> C {
+        let plus = |z: C| (z.0, if z.1 == 0.0 { 0.0 } else { z.1 });
+        let log = |z: C| clog(plus(z));
+        let root = |z: C| {
+            let l = log(z);
+            let m = (l.0 / 2.0).exp();
+            (m * (l.1 / 2.0).cos(), m * (l.1 / 2.0).sin())
+        };
+        if *f == Fun::Atanh {
+            return cmul((0.5, 0.0), csub(log(cadd(ONE, z)), log(csub(ONE, z))));
+        }
+        log(cadd(z, cmul(root(cadd(z, ONE)), root(csub(z, ONE)))))
+    }
+
+    #[test]
+    fn field_values_are_the_principal_logarithms() {
+        let xs = [-1e8, -3.0, -2.0, -1.0 - 1e-9, -0.5, 0.0, 0.5, 1.0 + 1e-9, 2.0, 3.0, 1e8];
+        let ys = [0.0, -0.0, 1e-3, -1e-3, 0.5, -0.5, 1.0, -1.0, 7.0, -7.0];
+        for f in [Fun::Atanh, Fun::Acosh] {
+            for x in xs {
+                for y in ys {
+                    let (a, b) = (field_eval(&f, &[(x, y)]).unwrap(), by_logs(&f, (x, y)));
+                    // (the logarithms cancel: absolute agreement only)
+                    assert!((a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6, "{f:?} at {x} {y}: {a:?} {b:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn factorial_and_gamma_at_doubles() {
+        let f = |x: f64| float_eval(&Fun::Factorial, &[(x, 0.0)]).unwrap().0;
+        let g = |x: f64| float_eval(&Fun::Gamma, &[(x, 0.0)]).unwrap().0;
+        let mut p = 1.0;
+        for n in 1..=22 {
+            // (22! is the last one that is a double)
+            p *= n as f64;
+            assert_eq!((f(n as f64), g(n as f64 + 1.0)), (p, p));
+        }
+        for n in 2..400 {
+            assert!(f(-n as f64).is_nan() && g(1.0 - n as f64).is_nan(), "{n}");
+        }
+        assert!(f(-1e20).is_nan() && f(f64::NAN).is_nan() && f(-INF).is_nan() && g(-INF).is_nan());
+        assert_eq!((f(-1.0), g(0.0), g(-0.0), f(-0.0), f(0.0)), (INF, INF, -INF, 1.0, 1.0));
+        assert_eq!((f(171.0), f(INF), f(1e20), g(172.0)), (INF, INF, INF, INF));
+        // (x, x!, Gamma(x)): mpmath with 400 bits, rounded to the nearest double
+        for (x, a, b) in [
+            (170.0, 7.257415615307999e+306, 4.269068009004705e+304),
+            (170.6, 1.5858969096672565e+308, 9.295995953500918e+305),
+            (-0.5, 1.772453850905516, -3.544907701811032),
+            (-2.5, 2.363271801207355, -0.9453087204829419),
+            (-171.5, -3.3127395215386074e-308, 1.9316265431712e-310),
+            (-0.999999999999999, 1000799917193443.0, -1000799917193444.0),
+            (-1.000000000000001, -900719925474099.8, 900719925474098.8),
+            (-1.99999999999999, -100079991719344.78, 50039995859672.64),
+            (-179.9999999999999, -7.8811736e-315, 4.37843e-317),
+            (0.1, 0.9513507698668732, 9.51350769866873),
+            (1e-05, 0.9999942279422557, 99999.42279422555),
+            (-1e-09, 1.0000000005772156, -1000000000.5772156),
+            (1.4142135623730951, 1.2538154806428918, 0.8865814287192592),
+            (-3.141592653589793, -3.190906687308356, 1.0156971444602194),
+            (143.3, 1.7105879630782954e+248, 1.1937110698383078e+246),
+            (0.4616321449683623, 0.8856031944108887, 1.918417519368334),
+            (-1.9999999999999998, -4503599627370496.0, 2251799813685248.5),
+            (-73.851, -2.9545015791186574e-105, 4.000625014039969e-107),
+            (24.153, 1.0126508009988561e+24, 4.192650192517932e+22),
+            (-31.614, -1.54141951450509e-33, 4.875749713750522e-35),
+            (43.254, 1.576328721169401e+53, 3.644353634737599e+51),
+            (50.23, 7.499989173732868e+64, 1.4931294393256757e+63),
+            (-129.031, -7.207543958270693e-215, 5.585901030194832e-217),
+            (-145.786, -1.8193250347567335e-251, 1.2479422130772047e-253),
+            (117.99, 4.466101887567588e+194, 3.785152883776242e+192),
+            (-67.007, -2.5486067897521946e-91, 3.8034933510710735e-93),
+            (-75.014, -2.033530673273607e-106, 2.7108682023003803e-108),
+            (168.606, 5.652479419271689e+303, 3.3524782150526603e+301),
+            (0.484, 0.8858161523790002, 1.8301986619400832),
+            (117.668, 9.602689561193318e+193, 8.160833498651561e+191),
+            (2.433, 3.088881586197694, 1.269577306287585),
+            (54.502, 1.721841219191563e+72, 3.159225751700053e+70),
+            (-101.803, -1.4272079659223281e-159, 1.4019311473358626e-161),
+            (53.155, 7.923507883166858e+69, 1.4906420624902375e+68),
+            (127.774, 1.287164639882761e+215, 1.0073760231993683e+213),
+            (17.418, 1182588135834255.2, 67894599600083.555),
+            (87.201, 5.179226213869482e+132, 5.939411490544239e+130),
+            (64.852, 4.442204905796857e+90, 6.849757765060225e+88),
+            (-129.51, -6.842645259584648e-217, 5.283487961998802e-219),
+            (92.634, 2.1990831877061805e+143, 2.3739482130817848e+141),
+            (39.152, 3.5677666418043767e+46, 9.112603805180773e+44),
+            (-53.594, -3.859116134810863e-69, 7.200649577958098e-71),
+            (-140.076, 9.491654397445366e-239, -6.776074700480715e-241),
+            (126.969, 2.5922740387333627e+213, 2.0416590181330583e+211),
+            (1.28, 1.152919649935737, 0.9007184765122945),
+            (80.024, 7.951854853606824e+118, 9.936837515753803e+116),
+            (131.22, 2.4786101631562352e+222, 1.8888966340163353e+220),
+            (78.521, 1.101510043801952e+116, 1.402822230743307e+114),
+            (144.752, 2.3409146787475735e+251, 1.6171898687048007e+249),
+            (-23.612, -4.39239534964067e-22, 1.860238586159864e-23),
+            (106.291, 4.46090146085877e+170, 4.196875992190091e+168),
+            (-7.721, -0.0014158732140600804, 0.00018337951224712867),
+            (149.388, 2.6593881096991594e+261, 1.780188575855597e+259),
+            (131.237, 2.6930399718139154e+222, 2.0520432285208557e+220),
+            (-118.815, 2.9543995132833713e-194, -2.486554318295982e-196),
+            (-106.49, 2.9613602011751825e-169, -2.780881022795739e-171),
+            (-80.564, 3.03162048620281e-118, -3.762996482551525e-120),
+            // (rounded twice, by way of 60 bits, these are the neighbours of the nearest double)
+            (9.402645312669506, 906088.5508930938, 96365.28027619985),
+            (156.06736220016666, 1.0500646869641516e+276, 6.728278559724579e+273),
+            (72.44665331144049, 4.154510334516873e+104, 5.7345786790965665e+102),
+            (-1.9052259016646023, -11.113844231486548, 5.8333472276312985),
+            (115.0, 2.925093693493016e+188, 2.5435597334721877e+186),
+        ] {
+            assert_eq!((f(x), g(x)), (a, b), "{x}");
+        }
+        assert_eq!((f(1e-20), f(1e-310), g(1e-310)), (1.0, 1.0, INF));
+        assert!(f(-200.5) == 0.0 && f(-200.5).is_sign_positive() && f(-201.5) == 0.0 && f(-201.5).is_sign_negative());
+    }
+
+    #[test]
+    fn a_ball_is_rounded_once() {
+        use sagebrush_ball::Ball;
+        let r = |m: BigInt, e: i64| nearest_double(&Ball::exact(m, e));
+        let two = |k: u64| BigInt::one() << k;
+        let one = BigInt::one;
+        // halves to even, and a bit far below a half decides it
+        assert_eq!(r(two(53) + one(), -53), 1.0);
+        assert_eq!(r(two(54) + BigInt::from(6), -54), 1.0 + 2.0 * f64::EPSILON);
+        assert_eq!(r(two(153) + two(100) + one(), -153), 1.0 + f64::EPSILON);
+        assert_eq!(r(-(two(153) + two(100) + one()), -153), -1.0 - f64::EPSILON);
+        assert_eq!(r(two(153) + two(100) - one(), -153), 1.0);
+        // the least doubles, and the largest
+        let least = f64::from_bits(1);
+        assert_eq!((r(one(), -1074), r(one(), -1075), r(BigInt::from(3), -1076), r(one(), -1076)), (least, 0.0, least, 0.0));
+        assert_eq!(r(BigInt::from(3), -1075), 2.0 * least);
+        assert!(r(-one(), -1080).is_sign_negative() && r(BigInt::zero(), 0) == 0.0);
+        assert_eq!(r(two(54) - one(), 970), f64::INFINITY);
+        assert_eq!((r(two(53) - one(), 971), r(one(), 1023), r(one(), 1024)), (f64::from_bits(0x7fef_ffff_ffff_ffff), 2f64.powi(1023), f64::INFINITY));
+    }
+
+    #[test]
+    fn cut_values_and_their_two_sides() {
+        let h = std::f64::consts::FRAC_PI_2;
+        for x in [1.5, 2.0, 1e10, 1e200, INF] {
+            // on the cut, for both zeros: arctanh continuous from below for
+            // x > 1 and from above for x < -1, arccosh from above for x < -1
+            for zero in [0.0, -0.0] {
+                let w = field_eval(&Fun::Atanh, &[(x, zero)]).unwrap();
+                assert!((w.0 - (1.0 / x).atanh()).abs() <= 1e-15 * w.0 && w.1 == -h, "{x}: {w:?}");
+                assert_eq!(field_eval(&Fun::Atanh, &[(-x, zero)]).unwrap(), (-w.0, h));
+                assert_eq!(field_eval(&Fun::Acosh, &[(-x, zero)]).unwrap(), (x.acosh(), 2.0 * h));
+                // (the branch of an exact constant's n())
+                assert_eq!(float_eval(&Fun::Atanh, &[(x, zero)]).unwrap().1, h);
+            }
+        }
+        for y in [1e-12, -1e-12] {
+            assert!((field_eval(&Fun::Atanh, &[(2.0, y)]).unwrap().1 - h.copysign(y)).abs() < 1e-11);
+            assert!((field_eval(&Fun::Atanh, &[(-2.0, y)]).unwrap().1 - h.copysign(y)).abs() < 1e-11);
+            let w = field_eval(&Fun::Acosh, &[(-2.0, y)]).unwrap();
+            assert!((w.0 - 2f64.acosh()).abs() < 1e-11 && (w.1 - (2.0 * h).copysign(y)).abs() < 1e-11);
+        }
+        // odd to the last bit, near -1 as near 1
+        for x in [0.5, 0.999, 1.0 - 1e-9, 1.0 - f64::EPSILON / 2.0] {
+            assert_eq!(field_eval(&Fun::Atanh, &[(-x, 0.0)]).unwrap().0, -x.atanh());
+        }
+        assert!((field_eval(&Fun::Atanh, &[(-1.0 + f64::EPSILON / 2.0, 0.0)]).unwrap().0 + 18.714973875118524).abs() < 1e-14);
+        // inside the domain nothing changes, and the branch points are finite for arccosh
+        assert_eq!(field_eval(&Fun::Atanh, &[(0.5, 0.0)]).unwrap(), (0.5f64.atanh(), 0.0));
+        assert_eq!(field_eval(&Fun::Acosh, &[(1.0, 0.0)]).unwrap(), (0.0, 0.0));
+        assert_eq!(field_eval(&Fun::Acosh, &[(-1.0, 0.0)]).unwrap(), (0.0, 2.0 * h));
+    }
+
+    #[test]
+    fn arctanh_is_imaginary_on_the_whole_imaginary_axis() {
+        // (its exact 0 real part was refused for |y| > 1 as an underflow)
+        for y in [0.5, 1.0, 2.0, -7.0, 1e200] {
+            let v = eval(Fun::Atanh, vec![num(Num::fl(0.0, y, crate::num::Fk::CC))]);
+            let (re, im) = v.as_num().unwrap().to_c64();
+            assert!(re == 0.0 && (im - y.atan()).abs() < 1e-15, "{y}: {re} {im}");
+        }
+    }
+
+    #[test]
+    fn exact_values_at_infinities_and_poles() {
+        let s = |t: &str| crate::to_string(&crate::parse::parse(t));
+        for (t, v) in [
+            ("arctanh(oo)", "-1/2*I*pi"), ("arctanh(-oo)", "1/2*I*pi"), ("arctanh(1)", "+Infinity"), ("arctanh(-1)", "-Infinity"),
+            ("arccosh(oo)", "+Infinity"), ("arccosh(-oo)", "+Infinity"),
+            ("arcsinh(oo)", "+Infinity"), ("arcsinh(-oo)", "-Infinity"), ("arccot(oo)", "0"), ("arccot(-oo)", "0"),
+            ("log(-oo)", "+Infinity"), ("arctanh(2)", "arctanh(2)"), ("arccosh(-2)", "arccosh(-2)"),
+        ] {
+            assert_eq!(s(t), v, "{t}");
+        }
+    }
+
+    #[test]
+    fn formal_functions_named_as_built_ins() {
+        assert_eq!((formal_name("sin"), formal_name("f"), formal_name("@f")), ("@sin".into(), "f".into(), "@@f".into()));
+        let f = |n: &str, a: Expr| crate::parse::call(&formal_name(n), vec![a]);
+        for n in ["sin", "exp", "sqrt", "log", "gamma", "floor", "integrate", "f"] {
+            assert_eq!(crate::to_string(&f(n, zero())), format!("{n}(0)"));
+        }
+        let x = sym("x");
+        assert_ne!(f("sin", x.clone()), fun1(Fun::Sin, &x));
+        // (its derivative is formal, and floor's own formal one is another)
+        let (d, e) = (crate::diff::diff(&f("floor", x.clone()), "x"), crate::diff::diff(&fun1(Fun::Floor, &x), "x"));
+        assert_eq!(crate::to_string(&d), "diff(floor(x), x)");
+        assert_eq!(crate::to_string(&e), "diff(floor(x), x)");
+        assert!(!sub(&d, &e).is_zero());
+        // LaTeX: function('f', latex_name='F'), a function other than f
+        let g = crate::parse::call(&format!("f{MARK}0{MARK}F"), vec![x.clone(), sym("y")]);
+        assert_ne!(g, crate::parse::call("f", vec![x.clone(), sym("y")]));
+        let dg = crate::diff::diff(&crate::diff::diff_n(&g, "x", 2), "y");
+        assert_eq!(crate::to_string(&dg), "diff(f(x, y), x, x, y)");
+        assert_eq!(crate::to_latex(&dg), "\\frac{\\partial^{3}}{(\\partial x)^{2}\\partial y}F\\left(x, y\\right)");
+        for (n, l) in [("f", "f"), ("alpha", "\\alpha"), ("foo", "{\\rm foo}"), ("f1", "f_{1}"), ("foo_bar3", "{\\rm foo}_{{\\rm bar}_{3}}"), ("sin", "{\\rm sin}")] {
+            assert_eq!(crate::to_latex(&f(n, x.clone())), format!("{l}\\left(x\\right)"));
+        }
+        assert_eq!(crate::api::decode(&crate::api::encode(&d)), d);
+    }
 }

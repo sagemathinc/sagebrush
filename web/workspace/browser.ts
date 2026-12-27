@@ -16,7 +16,7 @@ import { TRASH, freePath, join, kindOf, nameOf, parentOf, splitExt, within, type
 import { fileHead, openableAsFile } from "./upload";
 import { dropFolderVersions, estimate, fmtBytes, openPreview, openStorage } from "./preview";
 import { SyncOwner } from "./sync-owner";
-import { readNotebooks, sidebarLine, sidebarTitle, type Notebooks, type ReadUnacked } from "./sync-panel";
+import { NB_AGAIN_MS, readNotebooks, sidebarLine, sidebarTitle, type Notebooks, type ReadUnacked } from "./sync-panel";
 import { rowIcons, ROWICON } from "./sync-rows";
 import { fileRowMeta, fileRowTitle, fmtSize, isElsewhere, staysThere } from "./row-meta";
 import { stayAsker } from "./doc-sync-switch";
@@ -213,14 +213,14 @@ const STYLE = `
 .sbfiles .frow .si { color: #5d645f; font-size: 11.5px; }
 .sbfiles .fsync { font-size: 12px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbfiles .frow .more { visibility: hidden; }
-.sbfiles .frow:hover .more, .sbfiles .frow:focus-within .more, .sbfiles .frow.cur .more { visibility: visible; }
+.sbfiles .frow:hover .more, .sbfiles .frow:focus-within .more, .sbfiles .frow.cur .more { visibility: inherit; }
 .sbfiles .frow input { flex: 1; font: inherit; padding: 1px 4px; border: 1px solid #4a6b49; border-radius: 4px; min-width: 0; }
 .sbfiles .frow .extnote { flex: none; font-size: 11.5px; color: #8a5a00; }
 /* (B2: a row's checkbox, at its left: shown on the row pointed at or focused, and on every row while any is selected) */
 /* (a span with role=checkbox, not an <input>: a row's one input stays its name typed in place) */
 .sbfiles .frow .sel { flex: none; box-sizing: border-box; width: 14px; height: 14px; border: 1.5px solid #8a8f8b; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; line-height: 1; color: #fff; cursor: pointer; visibility: hidden; }
 .sbfiles .frow .sel[aria-checked=true] { background: #4a6b49; border-color: #4a6b49; }
-.sbfiles .frow:hover .sel, .sbfiles .frow:focus-within .sel, .sbfiles.selecting .frow .sel { visibility: visible; }
+.sbfiles .frow:hover .sel, .sbfiles .frow:focus-within .sel, .sbfiles.selecting .frow .sel { visibility: inherit; }
 .sbfiles .frow.picked { background: #e6eedf; }
 .sbfiles .fsel { display: flex; gap: 8px; align-items: center; margin: 0; padding: 0 0 0 4px; font-size: 12.5px; color: #5d645f; background: var(--sbf-bg, #f6f5f0); }
 .sbfiles .fsel[hidden] { display: flex; visibility: hidden; }
@@ -524,7 +524,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const o = SyncOwner.of(ws), v = o.view().s, gen = ++syncGen;
     const draw = (nb: Notebooks | undefined) => {
       syncEl.textContent = sidebarLine(v, Date.now(), nb);
-      syncEl.title = sidebarTitle(v) ?? "Sync: opens the Storage panel";
+      syncEl.title = sidebarTitle(v, nb) ?? "Sync: opens the Storage panel";
       syncEl.hidden = !syncEl.textContent;
     };
     draw(sideNb?.state === v.state ? sideNb.nb : undefined);
@@ -533,6 +533,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (gen !== syncGen) return;
       sideNb = { state: v.state, nb };
       draw(nb);
+      // (notebooks still going up once Files is synced, or lacking what another device has: read again, as nothing else
+      // says when that is over)
+      if (v.state === "synced" && (nb?.waiting || nb?.behind || nb?.unsure || nb?.unknown)) setTimeout(() => { if (gen === syncGen && syncEl.isConnected) showSync(); }, NB_AGAIN_MS);
     }, () => {});
   }
   // (the rows drawn by the last render, and that render's icons: an older read never paints a newer render's rows)

@@ -25,11 +25,11 @@
 // what a watch has seen is saved shortly after, and a failure to save it is logged (a restart may then see it again).
 import type { AgentPaths } from "../files/agent-path.ts";
 import { createHash, randomBytes } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readlinkSync, readSync, realpathSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readlinkSync, readSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type Checker, INVISIBLE_SRC, quote, rollup } from "../checks/checks.ts";
 import { safeRegex } from "../safe-regex.ts";
-import { readState, type StateFormat, writeState } from "../state-file.ts";
+import { openFolder, readState, type StateFormat, writeState } from "../state-file.ts";
 import type { WakeBudget } from "./budget.ts";
 import type { WatchReach } from "./reach.ts";
 
@@ -198,10 +198,10 @@ export function validateSpec(spec: unknown, now: number): { ok: true; kind: Watc
 export type Watches = ReturnType<typeof openWatches>;
 
 export function openWatches(o: WatchesOptions) {
-  mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   const path = join(o.dir, "watches.json");
   const now = o.now ?? Date.now;
   const log = o.log ?? (() => {});
+  openFolder(o.dir, log);
   const every = { pr: o.every?.pr ?? 60_000, repo: o.every?.repo ?? 180_000, tick: o.every?.tick ?? 5_000, batch: o.every?.batch ?? 5_000 };
   let st: State = readState(path, WATCHES_STATE);
   const checks = new Map<string, { at: number; ok: boolean; error?: string }>();
@@ -350,6 +350,8 @@ export function openWatches(o: WatchesOptions) {
     changed();
     return false;
   }
+  /** Whether one with this key is held, or was delivered (as far back as those are kept). */
+  const hasWake = (chat: string, key: string) => !!st.held[chat]?.some((h) => h.key === key) || !!st.taken?.some((x) => x.key === key);
   function hold(chat: string, lines: Held[]) {
     const all = [...(st.held[chat] ?? []), ...lines];
     // (past MAX_HELD the oldest go, counted, but never ones on their way: their message must stay the same)
@@ -816,7 +818,7 @@ export function openWatches(o: WatchesOptions) {
       }));
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },
-    wake, wakeSaved,
+    wake, wakeSaved, hasWake,
     isPaused: () => st.paused,
     /** The person's pause of every wake on this host: held (listed), sent on resume. Written before it applies. */
     setPaused(on: boolean) {

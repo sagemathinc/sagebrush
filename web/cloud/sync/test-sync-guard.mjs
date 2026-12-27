@@ -184,6 +184,8 @@ try {
     const e = await enable(s3);
     ok(e.status === 200 && (await put(s3, Buffer.from("G3's file"))) === 201, "G3, run 4 (fixed plan): on, a file uploaded (a claim taken in D1)");
     const a = await stub();
+    // (its alarm held, so no retry is made here: run 5 sees them from the first)
+    await a.testGateAlarm({ on: true });
     await a.setFailClaim({ on: true });
     const r = await a.releaseClaim({ account: G3 });
     const b = await a.budget();
@@ -197,20 +199,20 @@ try {
   {
     const a = await stub();
     const b0 = await a.budget();
-    const n0 = (await a.inspect({})).alarms;
-    const seen = [];
-    const t0 = Date.now();
-    while (Date.now() - t0 < 8000) {
-      const b = await a.budget();
-      if (b.alarm !== null && seen.at(-1) !== b.alarm) seen.push(b.alarm);
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    const n = (await a.inspect({})).alarms - n0;
+    // (what the object decided, never how long an alarm took to come: a busy machine runs alarms late, so the times
+    // between them needn't grow.  Five retries, the fifth at the 4 s cap, however long they take)
+    const made = async () => (await a.testClaimRetries()).filter((t) => t.alarm !== null);
+    await until(async () => (await made()).length >= 5, 90_000);
+    // (both since this object started; the alarms first, so a retry made in between isn't missing its own)
+    const n = (await a.inspect({})).alarms, tries = await made();
     const b1 = await a.budget();
-    const gaps = seen.slice(1).map((t, i) => t - seen[i]);
     ok(b0?.dirty === true && b1?.dirty === true, `G3, run 5 (no plan, D1 failing): the release still owed (dirty) (${j({ before: b0?.dirty, after: b1?.dirty })})`);
-    ok(n >= 2 && n <= 8, `G3, run 5: the alarm ran a few times in 8 s, on the backoff (400 ms doubling to 4 s), not in a loop: ${n} alarm(s)`);
-    ok(gaps.length >= 2 && gaps.every((g, i) => i === 0 || g >= gaps[i - 1] - 50) && Math.max(...gaps) >= 1500, `G3, run 5: the alarms' intervals grow: ${j(gaps)} ms`);
+    const wait = (t) => Math.min(4000, 200 * 2 ** t.tries);
+    ok(tries.length >= 5 && n <= tries.length + 1, `G3, run 5: the alarm ran for the retries, not in a loop: ${n} alarm(s), ${tries.length} retries`);
+    ok(tries.length >= 5 && tries.every((t, i) => t.tries === i + 1 && t.retryAt - t.before >= wait(t) && t.retryAt - t.after <= wait(t)), `G3, run 5: the first retry waits 400 ms, each after it twice as long, to 4 s: ${j(tries)}`);
+    // (at the retry's time; later only if that had passed by the time the alarm was set)
+    ok(tries.every((t) => t.alarm >= t.retryAt && t.alarm <= Math.max(t.retryAt, t.armed + 1)), `G3, run 5: the alarm is set for each retry's time: ${j(tries)}`);
+    ok(tries.every((t, i) => i === 0 || t.after >= tries[i - 1].retryAt), `G3, run 5: no retry before the wait set by the last is over: ${j(tries)}`);
   }
   await mf.dispose();
 

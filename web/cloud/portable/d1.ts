@@ -109,6 +109,8 @@ export class PortableD1 {
     this.db = openDatabase(file);
     this.db.run("PRAGMA journal_mode=WAL");
     this.db.run("PRAGMA synchronous=FULL");
+    // (what is deleted is overwritten in the file, not left in its free pages: actor.ts)
+    this.db.run("PRAGMA secure_delete=ON");
     this.db.run("PRAGMA foreign_keys=ON");
     // (read back: a setting SQLite didn't take is refused, never assumed)
     const r = this.db.query("SELECT * FROM pragma_journal_mode(), pragma_synchronous(), pragma_foreign_keys()").get() as Row;

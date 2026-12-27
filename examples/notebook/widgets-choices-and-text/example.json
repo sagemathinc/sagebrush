@@ -1,0 +1,16 @@
+{
+ "title": "Widgets 2: choices and text",
+ "summary": "Every choice, toggle and text widget: dropdowns, buttons, list boxes, selection sliders, text boxes, tags and HTML.",
+ "tags": [
+  "interactive",
+  "sagebrush"
+ ],
+ "level": "intro",
+ "main": "main.ipynb",
+ "files": [
+  "main.ipynb"
+ ],
+ "mode": "python",
+ "author": "Sagebrush",
+ "license": "MIT"
+}

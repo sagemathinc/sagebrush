@@ -181,6 +181,11 @@ check("@interact: each control's value as Python writes it", r["status"] == "ok"
       "[The Sagebrush kernel can't show interact controls in Jupyter yet, so " + "a_function_whose_name_is_longer_than_forty_characters"[:40] + " ran once with its default values: "
       "a=yy, b=2, r=(2, 5), s='it\\'s']\n", (r["status"], out))  # (an integer slider truncates its default, #2698)
 # (a negative default truncated toward zero, as Sage's: -2.6 gives -2, both in the note and to the function, never -3)
+# (a widget set from Python runs its interact again below what the cell printed, clearing nothing)
+r, m = run(kc, "import ipywidgets as w\nt_ = w.IntSlider(2)\ndef sq(x): print(x * x)\nsq = w.interact(sq, x=t_)\nprint('a')\nt_.value = 3")
+out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
+check("ipywidgets' interact: run again below, nothing cleared", r["status"] == "ok" and out.endswith("]\n4\na\n9\n") and not of(m, "clear_output"), (r["status"], out))
+
 r, m = run(kc, "@interact\ndef neg(b=slider(-10, 10, 1, -2.6)):\n    print(b)")
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
 check("@interact: a negative integer slider default truncated toward zero", r["status"] == "ok" and out ==

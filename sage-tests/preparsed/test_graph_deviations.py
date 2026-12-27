@@ -13,10 +13,10 @@ def row(f):
 # exact lengths
 row(lambda: Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_1 /_sage_const_3 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_1 /_sage_const_3 )]).distance(_sage_const_0 ,_sage_const_2 ,by_weight=True))
 row(lambda: Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_2 **_sage_const_60 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_1 /_sage_const_3 )]).distance(_sage_const_0 ,_sage_const_2 ,by_weight=True))
-# no shortest path: a negative cycle; and weights that have no order
+# no shortest path: a negative cycle; a weight that has no order; residues count as their lifts
 row(lambda: DiGraph([(_sage_const_0 ,_sage_const_1 ,_sage_const_1 ),(_sage_const_1 ,_sage_const_0 ,-_sage_const_3 )]).distance(_sage_const_0 ,_sage_const_1 ,by_weight=True))
 row(lambda: Graph([(_sage_const_0 ,_sage_const_1 ,float('nan')),(_sage_const_1 ,_sage_const_2 ,_sage_const_1 ),(_sage_const_0 ,_sage_const_2 ,_sage_const_4 )]).distance(_sage_const_0 ,_sage_const_2 ,by_weight=True))
-row(lambda: Graph([(_sage_const_0 ,_sage_const_1 ,GF(_sage_const_5 )(_sage_const_2 ))]).distance(_sage_const_0 ,_sage_const_1 ,by_weight=True))
+row(lambda: [Graph([(_sage_const_0 ,_sage_const_1 ,GF(_sage_const_5 )(_sage_const_2 )),(_sage_const_1 ,_sage_const_2 ,GF(_sage_const_5 )(_sage_const_4 ))]).distance(_sage_const_0 ,k,by_weight=True) for k in (_sage_const_1 ,_sage_const_2 )])
 # equal vertices are one vertex, and == is symmetric
 row(lambda: Graph([(int(_sage_const_1 ),'a'),(float(_sage_const_1 ),'a')]).order())
 row(lambda: [Graph([(_sage_const_0 ,_sage_const_1 ,None)],weighted=True) == Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_2 )],weighted=True), Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_2 )],weighted=True) == Graph([(_sage_const_0 ,_sage_const_1 ,None)],weighted=True)])
@@ -25,9 +25,6 @@ row(lambda: Graph(matrix([[_sage_const_0 ,_sage_const_1 ],[_sage_const_0 ,_sage_
 # the 0-cube, and a loop in a dig6 string
 row(lambda: graphs.CubeGraph(_sage_const_0 ).order())
 row(lambda: DiGraph('A_').edges(sort=True))
-# multigraphs are refused, not merged
-row(lambda: Graph({_sage_const_0 :[_sage_const_1 ,_sage_const_1 ]}).size())
-row(lambda: Graph(matrix([[_sage_const_0 ,_sage_const_2 ],[_sage_const_2 ,_sage_const_0 ]])))
 # the vertex None stays a vertex when a graph is reversed or oriented
 def with_none(cls):
     g = cls([(_sage_const_0 ,_sage_const_1 ,_sage_const_5 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_5 )])
@@ -48,5 +45,3 @@ for a in ('Dijkstra_Bid', 'Dijkstra_NetworkX', 'Bellman-Ford_Boost'):
     row(lambda: total(a))
 # a negative weight is refused by the Dijkstra algorithms
 row(lambda: DiGraph([(_sage_const_0 ,_sage_const_1 ,_sage_const_2 ),(_sage_const_0 ,_sage_const_2 ,_sage_const_1 ),(_sage_const_2 ,_sage_const_1 ,-_sage_const_3 )]).shortest_path(_sage_const_0 , _sage_const_1 , by_weight=True, algorithm='Dijkstra_NetworkX'))
-# parallel edges out of opposite ones
-row(lambda: Graph(DiGraph({_sage_const_0 :{_sage_const_1 :[_sage_const_3 ]},_sage_const_1 :{_sage_const_0 :[_sage_const_4 ]}})).size())

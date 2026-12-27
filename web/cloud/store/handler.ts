@@ -10,7 +10,7 @@
 //                          ListObjectsV2, DeleteObjects; every rule in web/cloud/store/policy.ts enforced here.
 // The account side's requests are signed by the volume's owner key, or by the admin key when one is set.
 
-import { BadBody, b64uDecode, b64uEncode, type Backend, type Body, type RangeReq } from "./backend.ts";
+import { BadBody, b64uDecode, b64uEncode, xmlEsc, xmlUnesc, type Backend, type Body, type RangeReq } from "./backend.ts";
 import {
   amzDateSeconds, checkOwnerSigRing, checkToken, claimBucket, KEY_ID_RE, type Keyring, claimPrefixes, DEFAULT_BUCKET, hmac, mintToken, ownerKeyFor,
   parseAuthorization, safeEq, secretFor, sha256hex, sigV4, volumePrefix, type Claims, type Mode,
@@ -181,14 +181,6 @@ async function misplaced(env: Env, st: State, bucket: string, volume: string, fi
 }
 
 // ---------- responses ----------
-
-const xmlEsc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!);
-const xmlUnesc = (s: string) => s.replace(/&(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);/g, (_, e) => {
-  if (e[0] !== "#") return ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" } as any)[e];
-  const cp = e[1] === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-  if (!(cp >= 0 && cp <= 0x10ffff) || (cp >= 0xd800 && cp <= 0xdfff)) throw new BadBody("MalformedXML", "a character reference outside Unicode");
-  return String.fromCodePoint(cp);
-});
 
 function s3Error(status: number, code: string, message: string, method = "GET", extra: Record<string, string> = {}): Response {
   const headers: Record<string, string> = { "content-type": "application/xml", ...extra };
@@ -403,7 +395,8 @@ async function bumpEpoch(req: Request, env: Env, st: State): Promise<Response> {
 /**
  * The admin sets a volume's budget: q (the logical size it's authorized for), b (the funded physical ceiling), l (the
  * current snapshot's logical size, as the admin measured it) and snapshot (that snapshot's id). Each is optional; null
- * clears it. Answers the budget, the ceiling admission uses, and what's stored.
+ * clears it. Answers the budget, the ceiling admission uses, and what's stored (with `open`: the writes admitted whose
+ * outcome isn't settled yet).
  */
 async function setBudget(req: Request, env: Env, st: State): Promise<Response> {
   const raw = await readCapped(req, 65536);
@@ -422,7 +415,7 @@ async function setBudget(req: Request, env: Env, st: State): Promise<Response> {
   const led = st.ledger(bucket, volume);
   const budget = await led.setBudget({ q: b.q, b: b.b, l: b.l, snapshot: b.snapshot });
   const s = await led.state();
-  return jsonResp({ volume, bucket, budget, ceiling: s.ceiling, stored: { bytes: s.bytes, objects: s.objects, outstanding: s.outstanding } });
+  return jsonResp({ volume, bucket, budget, ceiling: s.ceiling, stored: { bytes: s.bytes, objects: s.objects, outstanding: s.outstanding, open: s.open } });
 }
 
 /**

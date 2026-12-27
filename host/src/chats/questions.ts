@@ -132,7 +132,7 @@ export class Questions {
       if (p.state === "dropped" || p.state === "unread") this.lost(id);
       else if (p.state === "read") this.had(id);
       else if (p.state === "queued") this.back(id);
-      else if (turn) this.give(id, turn, p.state !== "started");
+      else if (turn) { if (p.state === "started") this.sentAgain(id); this.give(id, turn, p.state !== "started"); }
     }
   }
   /** The messages on their way that something here waits on: an answer's question, a dismissal's note. (Of one turn; or
@@ -150,6 +150,8 @@ export class Questions {
   /** How many count against the limits: open, or their answer on its way (they're open again if it never arrives); of
    *  one turn, or all. */
   counted(turn?: string): number { return [...new Set([...this.openQs, ...[...this.sent.values()].flat()])].filter((q) => turn === undefined || q.turn === turn).length; }
+  /** The question a message on its way answers. */
+  answered(message: string): Question | undefined { return this.sent.get(message)?.[0]; }
   /** Whether that message answered that question and never reached the agent. */
   neverHad(message: string, question: string) { return !!this.failed.get(message)?.includes(question); }
   /** Whether there was ever one by that id. */
@@ -173,6 +175,13 @@ export class Questions {
     this.changed();
   }
 
+  /** One that never reached the agent goes with another turn (chats.ts retry): what it closed, and is open, closes again. */
+  private sentAgain(id: string) {
+    const qs = (this.failed.get(id) ?? []).flatMap((q) => this.close(q) ?? []);
+    if (!qs.length) return;
+    this.failed.delete(id);
+    this.sent.set(id, qs);
+  }
   private close(id: string): Question | undefined {
     const i = this.openQs.findIndex((q) => q.id === id);
     if (i < 0) return undefined;

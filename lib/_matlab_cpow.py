@@ -82,10 +82,10 @@ def _int_power(z, n):
     a, b = z.real, z.imag
     big, small = max(abs(a), abs(b)), min(abs(a), abs(b))
     if small != 0 and small < big * 2.0 ** -800:
-        # (a part so much smaller than the other that it, or its terms while being powered,
-        # would underflow once scaled, losing digits the unbounded computation keeps: tested on
-        # the parts as given, before the scaling can turn the small one into 0)
-        _refuse_sign()
+        # (a part so much smaller than the other that it, or its terms while being powered, would underflow once scaled:
+        # in integers, with an exponent for each part)
+        from _matlab_extremes import whole_power
+        return whole_power(z, n)
     k = _math.frexp(big)[1]
     s = complex(_math.ldexp(a, -k), _math.ldexp(b, -k))
     w = _int_power_unbounded(s, abs(n))

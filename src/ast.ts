@@ -97,7 +97,7 @@ export type Stmt =
   | { k: "Pass"; line: number }
   // (annotations: the parameters' and the return's, in CPython's order, by
   // name; evaluated only when the function's __annotate__ is called)
-  | { k: "FunctionDef"; line: number; name: string; args: Params; body: Stmt[]; decorators: Expr[]; isAsync?: boolean; annotations?: [string, Expr][] }
+  | { k: "FunctionDef"; line: number; /** its last line */ end?: number; name: string; args: Params; body: Stmt[]; decorators: Expr[]; isAsync?: boolean; annotations?: [string, Expr][] }
   | { k: "ClassDef"; line: number; name: string; bases: Expr[]; keywords: Keyword[]; body: Stmt[]; decorators: Expr[]; nodoc?: boolean }
   | { k: "Import"; line: number; names: Alias[] }
   | { k: "ImportFrom"; line: number; module: string; level: number; names: Alias[] }

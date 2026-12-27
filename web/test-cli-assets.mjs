@@ -30,8 +30,7 @@ const APP_ONLY = ["sagebrush-selftest.js", "sagebrush-desktop.js"];
 // (the LaTeX editor's modules, sagebrush-latex*.js, are the CLI's now: its sidecar beside the bundle carries them,
 // scripts/cli-sidecar.mjs, #18145; William: "the latex editor and examples are always available", so each is checked
 // as a page file, 200)
-// (and the terminal on your computer, T-3: it talks to a relay through the site's session, which the CLI's page can't
-// reach; the site and the app carry it, web/build.ts SITE_FILES and app/build-frontend.mjs)
+// (and the terminal on a host: the hosts' pages are the site's; the site and the app carry it, web/build.ts SITE_FILES and app/build-frontend.mjs)
 // (and the notebook page's agent chunk, #919: fetched only by its Agent button, which the page never shows on the CLI's
 // page (window.__SAGEBRUSH_LOCAL__): a page on this computer, which the agent's program doesn't accept)
 // (and an agent's runs of code, chat plan PR 4a: fetched only by that chunk, at an agent's first run)

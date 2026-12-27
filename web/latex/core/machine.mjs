@@ -91,7 +91,7 @@ function computeVh(m) {
 
 const COUNTER_CLASS = /^(c@|the|p@|cl@)/;
 const MKEY_CLASS = new Map();
-const FORMAT_PRIMS = new Set(["arabic", "roman", "Roman", "alph", "Alph", "fnsymbol"]);
+const FORMAT_PRIMS = new Set(["arabic", "roman", "Roman", "alph", "Alph", "fnsymbol", "value"]);
 // (\fnsymbol's nine marks, as pdfLaTeX prints them; past 9 or below 1, nothing, as \alph past 26)
 const FNSYMBOL = ["\u2217", "\u2020", "\u2021", "\u00a7", "\u00b6", "\u2016", "\u2217\u2217", "\u2020\u2020", "\u2021\u2021"];
 
@@ -340,6 +340,20 @@ export class Machine {
     if (!isCs(t) && catOf(t) === CAT.BGROUP) return this.readGroupRaw();
     return [t];
   }
+  // (a token register's value: a group, what is before its brace expanded, or another register's)
+  readToks() {
+    const t = this.skipSpacesX(), m = t !== null && isCs(t) ? this.mean(t) : undefined, n = m?.type === "toksdef" ? m.n : m?.type === "prim" && m.name === "toks" ? this.scanInt() : undefined;
+    if (n !== undefined) return this.getS("t:" + n)?.data ?? [];
+    if (t !== null) this.back(t);
+    return t !== null && !isCs(t) && catOf(t) === CAT.BGROUP ? this.readArgRaw() : [];
+  }
+  readArgShortRaw() { return this.readArgRaw(); }   // (one that isn't \long: the engine's stops at a blank line)
+  // (a counter's name, expanded as \csname reads it: \setcounter{\target}{5})
+  readCounterName(raw = this.readArgShortRaw()) {
+    if (!raw.some(isCs)) return this.toks2str(raw).trim();
+    this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]);
+    return this.toks2str(this.readGroupExpanded()).trim();
+  }
   readArgString() { return this.toks2str(this.readArgRaw()).trim(); }
   readOptRaw() {               // [ ... ] if present, else null
     const t = this.skipSpacesRaw();
@@ -486,27 +500,55 @@ export class Machine {
   }
 
   // ---------------- numbers
+  // (e-TeX's \numexpr where a number is read: + - * / and parentheses, a quotient rounded to the nearest, a half away
+  //  from 0, x*y/z with the whole product; a \relax after it is part of it. Past TeX's numbers, or /0: said, and 0.
+  //  f: an open parenthesis's sum, the sign and the term to come, its * or /, and x*y until it is known if /z follows)
+  numExpr() {
+    const op = () => { let t; do t = this.nextX(); while (t === SPACE_TOK); return t; }, is = (t, c) => t === mkChar(CAT.OTHER, c);
+    const fit = (v) => { if (v >= -2147483647n && v <= 2147483647n) return v; bad = true; return 0n; };
+    const div = (a, b) => { if (!b) { bad = true; return 0n; } const n = a < 0n ? -a : a, d = b < 0n ? -b : b, q = (2n * n + d) / (2n * d); return fit(a < 0n === b < 0n ? q : -q); };
+    const open = [], frame = () => ({ sum: 0n, neg: false, v: 0n, op: 0, xy: null });
+    let bad = false, short = false, f = frame(), t, x; const was = this.missed;   // (one inside a number of another's)
+    for (;;) {
+      this.missed = null; t = op(); if (is(t, 40)) { open.push(f); f = frame(); continue; }
+      if (t !== null) this.back(t);
+      // (an operand not read here, a length or a counter the renderer numbers: said, its value here 0; the look ahead may have read it, in a \number)
+      x = BigInt(this.scanInt()); if (this.missed !== null) { this.exprBad?.((isCs(this.missed) ? "\\" + this.intern.name(this.missed) : String.fromCodePoint(codeOf(this.missed))) + " is not read as a number here"); this.missed = null; }
+      for (;;) {   // (x: a number, or a parenthesis closed; what follows it says what to do with it)
+        t = op();
+        if (f.xy !== null) { f.v = div(f.xy, x); f.xy = null; } else if (f.op === 42) { if (is(t, 47)) f.xy = f.v * x; else f.v = fit(f.v * x); } else f.v = f.op ? div(f.v, x) : x;
+        if (is(t, 42) || is(t, 47)) { f.op = codeOf(t); break; }
+        f.sum = fit(f.neg ? f.sum - f.v : f.sum + f.v); f.op = 0;
+        if (is(t, 43) || is(t, 45)) { f.neg = is(t, 45); break; }
+        const m = t !== null && isCs(t) ? this.mean(t) : null;
+        if (open.length ? !is(t, 41) : !(m?.type === "prim" && m.name === "relax")) { if (t !== null) this.back(t); if (open.length && !short) { short = true; this.exprBad?.("a ) is missing"); } }
+        if (!open.length) { if (bad) { this.d("E-NUMBER-TOO-BIG"); this.exprBad?.("arithmetic overflow, read as 0"); } this.missed = was; return bad ? 0 : Number(f.sum); }
+        x = f.sum; f = open.pop();
+      }
+    }
+  }
   scanInt() {
     let sign = 1, t;
     for (;;) { t = this.nextX(); if (t === null) return 0; if (t === SPACE_TOK) continue; if (t === mkChar(CAT.OTHER, 45)) { sign = -sign; continue; } if (t === mkChar(CAT.OTHER, 43)) continue; break; }
     if (isCs(t)) {
       const m = this.mean(t);
-      if (m && m.type === "count") return sign * this.regGet(m.n);
+      if (m && m.type === "count") { if (m.n === 0 || this.rendererReg?.(m.n)) this.missed = t; return sign * this.regGet(m.n); }
       if (m && (m.type === "chardef" || m.type === "mathchardef")) return sign * m.n;
-      if (m && m.type === "prim" && m.name === "count") { const n = this.scanInt(); return sign * this.regGet(n); }
+      if (m && m.type === "prim" && m.name === "count") { const n = this.scanInt(); if (n === 0 || this.rendererReg?.(n)) this.missed = t; return sign * this.regGet(n); }
       if (m && m.type === "prim" && m.name === "catcode") { const n = this.scanInt(); return sign * this.cat(n); }
       if (m && m.type === "prim" && (m.name === "endlinechar" || m.name === "escapechar" || m.name === "newlinechar")) return sign * this.intPar(m.name, INT_PAR_DEFAULT[m.name]);
       // (\spacefactor read: TeX sets it after every character, which the preview doesn't follow, so a read (\ifnum
       //  \spacefactor>\@m, \number\spacefactor) is said where it is, never a silently chosen branch)
       if (m && m.type === "prim" && m.name === "spacefactor") { this.emit(t); return sign * INT_PAR_DEFAULT.spacefactor; }
-      this.d("E-MISSING-NUMBER"); this.back(t); return 0;
+      if (m && m.type === "prim" && m.name === "numexpr") return sign * this.numExpr();
+      this.d("E-MISSING-NUMBER"); this.back(t); this.missed = t; return 0;
     }
     const c = codeOf(t);
     if (t === mkChar(CAT.OTHER, 96)) { const u = this.nextRaw(); this.skipOneSpace(); return sign * (u === null ? 0 : isCs(u) ? (this.intern.name(u).codePointAt(0) || 0) : codeOf(u)); }
     let base = 10, v = 0, any = false;
     if (t === mkChar(CAT.OTHER, 34)) base = 16; else if (t === mkChar(CAT.OTHER, 39)) base = 8;
     else if (c >= 48 && c <= 57 && catOf(t) === CAT.OTHER) { v = c - 48; any = true; }
-    else { this.d("E-MISSING-NUMBER"); this.back(t); return 0; }
+    else { this.d("E-MISSING-NUMBER"); this.back(t); this.missed = t; return 0; }
     for (;;) {
       const u = this.nextX();
       if (u === null) break;
@@ -613,9 +655,11 @@ export class Machine {
     const n = this.counterReg(name);
     if (n < 0) { this.d("E-NO-COUNTER"); return; }
     this.regSet(n, this.regGet(n) + 1, true);
-    // (and the counters it resets, each resetting its own: a chapter's step the sections' and so the subsections')
-    const all = new Set([name]);
-    for (const c of all) for (const sub of this.getS("cl:" + c)?.data ?? []) { const r = this.counterReg(sub); if (r >= 0 && !all.has(sub)) this.regSet(r, 0, true); all.add(sub); }
+    this.resetSubs(name, new Set([name]));
+  }
+  // (the counters reset within it, and those within them: LaTeX steps each from -1, which resets its own in turn)
+  resetSubs(name, seen) {
+    for (const sub of this.getS("cl:" + name)?.data ?? []) if (!seen.has(sub)) { seen.add(sub); const r = this.counterReg(sub); if (r >= 0) this.regSet(r, 0, true); this.resetSubs(sub, seen); }
   }
 
   // ---------------- the stomach (main loop)
@@ -648,6 +692,7 @@ export class Machine {
       case "prim": m.fn.call(this, t); return;
       case "char": this.stepChar(m.tok); return;
       case "count": this.skipEquals(); { const v = this.scanInt(); this.regSet(m.n, v, this.prefix & 1); } this.finishAssignment(); return;
+      case "toksdef": this.skipEquals(); this.setS("t:" + m.n, meaning("data", { data: this.readToks() }), this.prefix & 1); this.finishAssignment(); return;
       case "chardef": this.emit(mkChar(CAT.OTHER, m.n & 0x1fffff)); return;
       // (the kernel's numbers (\@m, 1000), a \mathchardef each: used as numbers by LaTeX, nothing in text. A document's own
       //  \mathchardef is a math symbol: it goes on to the renderer, said as before, never silently gone)
@@ -739,7 +784,7 @@ export class Machine {
   // (\arabic and the other formats are counter-class keys, read from C (isCounterKey): installed there, or getS never
   //  finds them and they reach the renderer as unknown commands. \value stays where it was: without \the, the register
   //  it gives would be read as an assignment from the text after it, a silently changed counter)
-  xprim(name, fn, cond = false) { const k = "m:" + name, v = meaning("xprim", { name, fn, cond }); if (FORMAT_PRIMS.has(name)) this.C = this.C.set(k, v); else this.A = this.A.set(k, v); }
+  xprim(name, fn, cond = false) { const k = "m:" + name, v = meaning("xprim", { name, fn, cond }); if ((FORMAT_PRIMS.has(name) && name !== "value") || /^the./.test(name)) this.C = this.C.set(k, v); else this.A = this.A.set(k, v); }
   installPrimitives() {
     const P = this;
     // --- expandable
@@ -775,6 +820,7 @@ export class Machine {
       else if (m && m.type === "prim" && m.name === "count") { const n = this.scanInt(); if (this.rendererReg?.(n) || n === 0) { this.pushList(this.str2toks(String(n)), "back", { noexpand: true }); leave(); return; } toks = this.str2toks(String(this.regGet(n))); }
       else if (m && m.type === "prim" && m.name === "catcode") toks = this.str2toks(String(this.cat(this.scanInt())));
       else if (m && m.type === "prim" && m.name === "toks") toks = (this.getS("t:" + this.scanInt()) || { data: [] }).data;
+      else if (m && m.type === "prim" && m.name === "numexpr") toks = this.str2toks(String(this.numExpr()));
       else { this.d("E-THE-UNSUPPORTED"); leave(); return; }
       this.pushList(toks, "back", this.edefDepth ? { noexpand: true } : undefined);
     });
@@ -817,6 +863,9 @@ export class Machine {
     P.xprim("fi", function () { if (!this.conds.length) { this.d("E-EXTRA-FI"); return; } this.conds.pop(); this.condPopped?.(); });
     // --- unexpandable
     P.prim("relax", function () {});
+    // (where no number is read, before a length's unit or a register, as in \hspace{\numexpr2*\value{q}\relax pt}, or in text:
+    //  its value kept with it, for a length (lengths.mjs scan) and to say it)
+    P.prim("numexpr", function () { const n = this.str2toks(String(this.numExpr())); this.emit(this.csTok("numexpr")); for (const x of n) this.emit(x); this.emit(this.csTok("relax")); });
     P.prim("par", function (t) { this.emit(t); });
     P.prim("global", function () { this.prefix |= 1; });
     P.prim("long", function () { this.prefix |= 2; });
@@ -847,7 +896,7 @@ export class Machine {
     P.prim("chardef", function () { const cs = this.nextRaw(); this.skipEquals(); const n = this.scanInt(); this.setS("m:" + this.intern.name(cs), meaning("chardef", { n }), this.prefix & 1); this.finishAssignment(); });
     P.prim("toksdef", function () { const cs = this.nextRaw(); this.skipEquals(); const n = this.scanInt(); this.setS("m:" + this.intern.name(cs), meaning("toksdef", { n }), this.prefix & 1); this.finishAssignment(); });
     P.prim("count", function () { const n = this.scanInt(); this.skipEquals(); const v = this.scanInt(); this.regSet(n, v, this.prefix & 1); this.finishAssignment(); });
-    P.prim("toks", function () { const n = this.scanInt(); this.skipEquals(); const g = this.readArgRaw(); this.setS("t:" + n, meaning("data", { data: g }), this.prefix & 1); this.finishAssignment(); });
+    P.prim("toks", function () { const n = this.scanInt(); this.skipEquals(); const g = this.readToks(); this.setS("t:" + n, meaning("data", { data: g }), this.prefix & 1); this.finishAssignment(); });
     const arith = (name, op) => P.prim(name, function () {   // op(a, b, machine)
       const t = this.skipSpacesX(); let reg = -1;
       const m = t !== null && isCs(t) ? this.mean(t) : undefined;
@@ -939,7 +988,7 @@ export class Machine {
       if (env === "document") { this.beginGroup("env"); this.groups[this.groups.length - 1].env = env; this.inBody = true; this.docLevel = this.groups.length; return; }
       if (VERBATIM.has(env)) { this.skipVerbatim(env); return; }
       this.beginGroup("env"); this.groups[this.groups.length - 1].env = env;
-      const own = EQ_ENVS.has(env) ? "equation" : this.getS("sb:th:" + env);
+      const own = EQ_ENVS.has(env) && !this.ctrNow ? "equation" : this.getS("sb:th:" + env);
       if (own) this.stepCounterRef(own);
       const m = this.getS("m:" + env);
       if (m !== undefined) this.back(this.csTok(env));
@@ -971,14 +1020,14 @@ export class Machine {
         this.localPkgs = (this.localPkgs || 0) + 1;
       }
     });
-    P.prim("newcounter", function () { const name = this.readArgString(); const w = this.readOptRaw(); this.newCounter(name, w ? this.toks2str(w).trim() : null); });
-    P.prim("stepcounter", function () { this.stepCounter(this.readArgString()); });
-    P.prim("refstepcounter", function () { this.stepCounterRef(this.readArgString()); });
+    P.prim("newcounter", function () { const name = this.readCounterName(); const w = this.readOptRaw(); this.newCounter(name, w ? this.toks2str(w).trim() : null); });
+    P.prim("stepcounter", function () { this.stepCounter(this.readCounterName()); });
+    P.prim("refstepcounter", function () { this.stepCounterRef(this.readCounterName()); });
     // (the value ends at the argument's end, as LaTeX's \relax ends it: a number formatted right after, \arabic{q}'s
     //  digits, is never read into it)
-    P.prim("setcounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g.concat([this.csTok("relax")])); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, v, true); else this.d("E-NO-COUNTER"); });
-    P.prim("addtocounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g.concat([this.csTok("relax")])); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, this.regGet(n) + v, true); else this.d("E-NO-COUNTER"); });
-    P.xprim("value", function () { const name = this.readArgString(); const n = this.counterReg(name); this.back(n >= 0 ? this.csTok("c@" + name) : this.csTok("relax")); });
+    P.prim("setcounter", function () { const name = this.readCounterName(); const g = this.readArgRaw(); this.pushList(g.concat([this.csTok("relax")])); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, v, true); else this.d("E-NO-COUNTER"); });
+    P.prim("addtocounter", function () { const name = this.readCounterName(); const g = this.readArgRaw(); this.pushList(g.concat([this.csTok("relax")])); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, this.regGet(n) + v, true); else this.d("E-NO-COUNTER"); });
+    P.xprim("value", function () { const name = this.readCounterName(); const n = this.counterReg(name); this.back(n >= 0 ? this.csTok("c@" + name) : this.csTok("relax")); });
     // (each format: its text, or null where LaTeX stops with "Counter too large" (\alph past 26, \fnsymbol past 9, a
     //  negative one), or past the Roman numerals' bound: then the command is left as it was, said, never a made-up value)
     const az = (base) => (n) => n === 0 ? "" : n >= 1 && n <= 26 ? String.fromCharCode(base + n) : null;
@@ -988,10 +1037,14 @@ export class Machine {
         const s = this.skipSpacesRaw();
         if (s === mkChar(CAT.OTHER, 42) && this.counterReg("*") < 0) { this.back(s); this.pushList([t], "back", { noexpand: true }); return; }
         if (s !== null) this.back(s);
-        const arg = this.readArgRaw(), name = this.toks2str(arg).trim(), r = this.counterReg(name);
+        const arg = this.readArgRaw(), name = this.readCounterName(arg), r = this.counterReg(name);
         // (left as it was, and so said: a counter the renderer numbers itself (an item's, a figure's, the page's), whose
         //  value here is stale; a name that isn't a counter (or names one through a macro); a value LaTeX refuses)
         const text = r >= 0 && !this.rendererCounts?.(name) ? f(this.regGet(r)) : null;
+        // (where a number is read, \ifodd\arabic{page}: no number, said by the engine)
+        if (text === null && this.inNum && this.noNumber) { this.noNumber(name, f); return; }
+        // (in an \edef: its number at this point, kept by the engine)
+        if (text === null && this.snapshot?.(t, name, arg)) return;
         if (text === null) { this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]); this.pushList([t], "back", { noexpand: true }); return; }
         this.pushList(this.str2toks(text));
       });

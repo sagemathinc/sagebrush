@@ -24,7 +24,7 @@ const PREVIEW_DATA = new Set(("data-box data-c data-edges data-name data-frame d
 // (the style the renderer, KaTeX and the slides set: sizes and offsets in a box, never an image, an address or a value
 // read as CSS escapes; position only relative or absolute, inside the preview's own boxes)
 const PREVIEW_PROPS = new Set([...PROPS, "top", "left", "right", "bottom", "position", "aspect-ratio", "gap", "align-items", "justify-content",
-  "flex", "flex-direction", "flex-wrap", "overflow", "border-top-width", "border-bottom-width", "border-left-width", "border-right-width",
+  "flex", "flex-direction", "flex-wrap", "overflow", "box-sizing", "border-top-width", "border-bottom-width", "border-left-width", "border-right-width",
   "border-top-style", "border-bottom-style", "border-left-style", "border-right-style", "background", "column-count", "--sfs", "--spx"]);
 // (a sum of lengths, calc(100.00% + -10.00pt), as the LaTeX renderer writes a width of a share and a fixed part)
 const SUM = /^calc\(-?[\d.]+(?:%|pt|em|vh)(?: \+ -?[\d.]+(?:%|pt|em|vh)){1,3}\)$/;
@@ -60,8 +60,9 @@ function checkPreviewStyle(css: string): string {
     const i = decl.indexOf(":");
     if (i < 0) continue;
     const prop = decl.slice(0, i).trim().toLowerCase(), value = decl.slice(i + 1).trim();
-    // (a slide's aspect-ratio, 128/96: the one value with a slash)
-    if (prop === "aspect-ratio") { if (/^\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?$/.test(value)) out.push(`${prop}:${value}`); continue; }
+    // (two values of their own: a slide's aspect-ratio, 128/96, the one with a slash, and a TikZ node's text's opacity, a
+    //  number from 0 to 1 and nothing else)
+    if (prop === "aspect-ratio" || prop === "opacity") { if ((prop === "opacity" ? /^([01]|0?\.\d+)$/ : /^\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?$/).test(value)) out.push(`${prop}:${value}`); continue; }
     if (!PREVIEW_PROPS.has(prop) || !value || !(VALUE.test(value) || SUM.test(value)) || /url|expression|javascript|image|var\(|attr\(|\\/i.test(value)) continue;
     if (prop === "display" && !DISPLAY.has(value.toLowerCase())) continue;
     if (prop === "position" && !POSITION.has(value.toLowerCase())) continue;

@@ -247,6 +247,12 @@ Sage's integers are Python ints (number or BigInt), and so are Magma's in its ru
 - `%` and `//` follow Python's floor rules in both modes.
 - Magma's `div` and `mod` floor toward −∞, as Python does.
 
+**As built.** The overflow block is the wide copy of the whole function that Python's ints already have (§4.1), entered at the failing operation. What Sage adds:
+- *Whole Rationals.* `n/2` is in $\mathbb{Q}$ even when it is whole, and Sage loops are written with it (`n = n/2 if n % 2 == 0 else 3*n + 1`). So a whole Rational has a type of its own, `int:qq` (`src/jit/contract-sage.ts`): held as its numerator and boxed as the Rational, with $\mathbb{Q}$'s rules (`+`, `-`, `*`, `/`, `//` stay in $\mathbb{Q}$, `%` gives an int). A variable that is an int on one path and a Rational on another is a union of the two. `/` has a type for each pair of its operands' types, so where a variable is an int on one path and a float on another, `x/2` is exact on the first. A quotient that is not whole undoes the call.
+- *Rounded quotients.* `floor(a/b)`, `ceil(a/b)` and `int(a/b)` of integers need no whole quotient.
+- *Powers.* An exponent that is not a constant is compiled where it is not negative; a negative one undoes the call.
+- *Sage's names.* `src/jit/sage.ts` lists the functions of integers (`gcd`, `is_prime`, `valuation`, ...), an integer's methods, and what a `for` loop can go through (`[a..b]`, `srange`, `prime_range`, `divisors`). Each is recognised by identity and has a result type that is checked at run time. Ten have a kernel on plain numbers. A kernel that does not take its arguments hands them to the library's function.
+
 **Not compiled.** `IntegerMod`, `RR`/`RealField(p)` and polynomials are `opaque`. A loop over them is not worth compiling; its work is in the engines already.
 
 ## 5. Differential testing

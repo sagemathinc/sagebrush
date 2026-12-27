@@ -41,12 +41,21 @@ Copyright (c) 2001 Python Software Foundation. See
 
 - `lib/`: standard-library modules copied unchanged from CPython 3.14, each
   marked "Copied unchanged from CPython 3.14" in its first line.
+- `engine/algo-linkage/src/cut.rs` (`up` and the loop of `cut_last_merges`) and `verify_cut` in
+  `engine/algo-linkage-check`: the heap of CPython 3.14.10's `Lib/heapq.py`, rewritten in Rust (the PSF License's
+  clause 3 on derivative works).
 - `lib/pyexpat.py`: CPython 3.14's `pyexpat` module, a C module there (`Modules/pyexpat.c`): its interface, messages,
   error object and character data buffering, ported to Python over the parser described under libexpat below.
 - `lib/_io_text.py`: CPython 3.14.10's `Lib/_pyio.py` `TextIOWrapper`, `BufferedReader`, `BufferedWriter` and
   `IncrementalNewlineDecoder`, with `Lib/codecs.py`'s incremental codec base classes, changed (the PSF License's
   clause 3 on derivative works): each change is marked "(Sagebrush)" (C's argument checks, messages and behaviour,
   no thread locks, and codecs over `bytes.decode`).
+- `lib/_pyjs_open.py`: `BufferedWriter` and `BufferedRandom` are CPython 3.14.10's `Modules/_io/bufferedio.c`, ported
+  to Python over a descriptor and changed (the PSF License's clause 3 on derivative works: no thread locks, and
+  unwritten files are remembered and written before their file is opened again).
+- `lib/_codecs_stream.py`: CPython 3.14.10's `Lib/codecs.py` `StreamReader`, `StreamWriter` and `StreamReaderWriter`,
+  changed (the PSF License's clause 3 on derivative works): docstrings dropped, and each encoding's reader and writer
+  made over `lib/_io_text.py`'s incremental codecs.
 - `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
   runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
 - `lib/annotationlib.py`: CPython 3.14's `Lib/annotationlib.py` (`Format`, `ForwardRef`, the stringifier,
@@ -111,6 +120,13 @@ Copyright (c) 2001 Python Software Foundation. See
   (`Modules/_csv.c`: its dialect checks, reader state machine, writer and
   dialect registry), ported to Python, for `lib/csv.py` (CPython 3.14's,
   unchanged).
+- `lib/random.py`: CPython 3.14.10's `Lib/random.py`, changed (the PSF License's clause 3 on derivative works): in a
+  reactive notebook's cell its generators start from the cell's seed, `choices` loops over a `range` and truncates with
+  `int`, and `os`, `itertools`, `bisect` and `_collections_abc` are imported at first use, each change marked, without
+  its timing test, fork hook and command line; `lib/_random_more.py`: the code of its longer distributions, unchanged,
+  loaded at their first use;
+  `src/runtime/modules.ts`'s `_random`: the interface, checks and messages of CPython 3.14's `_random` C module
+  (`Modules/_randommodule.c`).
 - `lib/pprint.py`: CPython 3.14's `Lib/pprint.py`, changed: without a
   `dataclasses` module no object is a dataclass.
 - `lib/pickle.py`: CPython 3.14's `Lib/pickle.py`, changed: protocol 4's

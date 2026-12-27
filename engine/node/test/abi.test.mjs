@@ -172,3 +172,28 @@ test("memory: admitted and refused against the injected total, the native row, a
   assert.equal(r.zero.memory.status, "zero");
   assert.equal(r.nominal.status, "nominal");
 });
+
+test("ABI: a binary reply is a plain Uint8Array over its own ArrayBuffer; one that can't be allocated is a RangeError", { skip }, () => {
+  const r = scenario(`
+    A.init(words(), 1);
+    const req = new Uint8Array(64).fill(0xff);
+    const shape = (v) => ({ plain: Object.getPrototypeOf(v) === Uint8Array.prototype, whole: v.byteOffset === 0 && v.buffer.byteLength === v.length, some: v.length > 0 });
+    const real = ArrayBuffer;
+    const withBuffer = (f, g) => { globalThis.ArrayBuffer = f; try { return g(); } finally { globalThis.ArrayBuffer = real; } };
+    const calls = { bin: () => A.binCall(req), mp: () => A.mpCall(req) };
+    const got = {};
+    for (const [k, call] of Object.entries(calls)) got[k] = {
+      ...shape(call()),
+      refused: withBuffer(function () { throw new RangeError("Array buffer allocation failed"); }, () => { try { call(); return null; } catch (e) { return [e instanceof RangeError, e.message]; } }),
+      short: withBuffer(function (n) { return new real(n - 1); }, () => err(call)),
+      after: shape(call()),
+    };
+    out(got);`);
+  for (const k of ["bin", "mp"]) {
+    const { refused, short, after, ...first } = r[k];
+    assert.deepEqual(first, { plain: true, whole: true, some: true }, k);
+    assert.deepEqual(refused, [true, "Array buffer allocation failed"], k);
+    assert.match(short, /^bad_reply:/, k);
+    assert.deepEqual(after, first, `${k}: the next call works`);
+  }
+});

@@ -490,7 +490,7 @@ try {
   await N.ev(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent === "Retry"); if (!b) return false; b.click(); return true; })()`);
   await N.until(`/ready/.test(document.querySelector('#status').textContent)`, 60_000);
   ok(new RegExp(NAME).test(await N.text("#status")), `5: Retry: the notebook page connects to the host (${await N.text("#status")})`);
-  // (a person's Run: the cell's own Run button, whose handler captures their consent, as test-remote-paired.mjs runs it)
+  // (a person's Run: the cell's own Run button, whose handler captures their consent)
   await N.ev(`(() => { const nb = sagebrush.notebook; nb.addCell("", null, false, "code"); const c = nb.cells().at(-1); nb.setInput(c, "2+3"); c.runb.click(); return true; })()`);
   await N.until(`(sagebrush.notebook.cells().at(-1).el.querySelector('.out')?.textContent ?? '').trim() === "5"`, 120_000)
     .catch(async (e) => { throw new Error(`${e.message}: the cell says ${JSON.stringify(await N.ev("sagebrush.notebook.cells().at(-1).el.className + ' ' + sagebrush.notebook.cells().at(-1).el.textContent"))}, dialogs ${JSON.stringify(await N.ev("[...document.querySelectorAll('dialog[open], [role=dialog]')].map((d) => d.textContent.slice(0, 200))"))}, the page ${JSON.stringify(await N.text("#status"))}; the host: ${JSON.stringify(lines.slice(-6))}`); });

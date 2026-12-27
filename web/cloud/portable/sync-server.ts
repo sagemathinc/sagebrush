@@ -13,17 +13,22 @@ import { ActorRefused, installFetchGate, PortableWebSocket, type PortableState, 
 import { PortableRuntime } from "./runtime";
 import { PortableD1, gatedD1 } from "./d1";
 import { gatedBucket, type PortableR2Bucket } from "./r2";
+import { PortableDiskBucket } from "./r2-disk";
 import type { PortableAssets } from "./assets";
 import type { HostRelay } from "../hostrelay/relay.ts";
 import type { Ending, HostRelaySelf } from "../hostrelay/tokens.ts";
 import { LIMITS as SYNC_LIMITS } from "../../sync-protocol/protocol.ts";
+import { sourceOf } from "../share/source.ts";
+import { DEFAULTS } from "../../../host/src/defaults.ts";
 import { startDaily } from "./daily";
 import { migrate, migrationsOf } from "./migrate";
 import { cookiesOf, handleAuth, type AuthDeps } from "./auth/http";
+import { deleter } from "./auth/delete";
 import { reconcile, resumeAll, type Revoke } from "./auth/machine";
 import { liveSession, SESSION, sessionEnd, sha256Hex } from "./auth/store";
 import { DiskGate, gate, setGate, type GateTestHooks } from "./disk-gate";
 import { listenFiles } from "./files-listener";
+import { hadHostDrives, startHostDrives, STORE_PATH, type HostDrives } from "./host-drives";
 
 export interface SyncServerOptions {
   dataDir: string;
@@ -39,13 +44,26 @@ export interface SyncServerOptions {
   /** the address the client-IP header may be trusted from (a reverse proxy); otherwise the socket's peer */
   trustedProxy?: string;
   /** rate-limit bindings: [limit, period seconds] each, over the single-node defaults */
-  limits?: Partial<Record<"SYNC_INGRESS_IP" | "SYNC_PREAUTH" | "SYNC_ACCOUNT_INGRESS" | "SYNC_FILES_LIMIT" | "SYNC_AGENT_FAIL", [number, number]>>;
+  limits?: Partial<Record<"SYNC_INGRESS_IP" | "SYNC_PREAUTH" | "SYNC_ACCOUNT_INGRESS" | "SYNC_FILES_LIMIT", [number, number]>>;
   /**
    * The site's own relay for its people's hosts (web/cloud/hostrelay), at /relay/v1/* and /api/relay/v1/*: who may use
    * it, every account ("*") or those with these emails.  Only with `site`.  Unset: no relay, those paths answer 404.
    * `limits`: its two per-address limits, in place of the defaults (tests; null: not bound, which is refused).
    */
   relay?: { accounts: "*" | readonly string[]; limits?: Partial<Record<"HOST_RELAY_PREAUTH" | "HOST_RELAY_REG", [number, number] | null>> };
+  /**
+   * The site's own store for its people's hosts' folders (host-drives.ts, web/cloud/hostdrive), at /api/drive/v1/* and
+   * /sb-store/s3/*: who may use it, every account or those with these emails, and its keys.  Only with `site`.  Unset, or
+   * `off`: none, those paths answer 404 (`off`: what's stored of a deleted account is still removed).
+   */
+  drives?: HostDrives;
+  /**
+   * false: this site syncs nobody's files, whatever `vars` say: no account is admitted, so sync can't be turned on, no
+   * sync socket opens and no file goes up or comes down (nor by a link made before: its key isn't given), and the page
+   * says so (its status answers NO_SYNC, also to somebody not signed in). What an
+   * account synced before stays stored as it is. Unset: as `vars` say (the tests of the sync Worker itself).
+   */
+  sync?: false;
   /** serve GET /__portable/metrics (benchmarks; never on a public port) */
   metrics?: boolean;
   /** group commit across events (default on); off only for the benchmark's comparison */
@@ -129,7 +147,15 @@ export const socketHandlers = {
   },
 };
 
+/** what a site without sync answers a page's GET /api/sync/v1/status; the reason is one the page knows
+ * (web/workspace/sync-panel.ts), which then says the sentence and offers nothing to turn on */
+export const NO_SYNC = { available: false, reason: "not_on_this_site", state: "off", message: "Your notebooks and files stay in this browser. This site doesn't sync them to your other devices." };
+
 export async function startSyncServer(opts: SyncServerOptions) {
+  if (opts.sync === false) {
+    const { SYNC_ADMIT: _all, SYNC_ACCOUNTS: _some, SYNC_TEST_ACCOUNTS: _tests, SYNC_URL_KEY: _links, ...vars } = opts.vars;
+    opts = { ...opts, vars };
+  }
   // (every database below opens through the site's disk gate: serve's, made after recovery, or one made here)
   if (!gate()) setGate(new DiskGate(opts.stateDir, opts.diskHooks));
   registerWorkersShim();
@@ -164,7 +190,6 @@ export async function startSyncServer(opts: SyncServerOptions) {
     SYNC_PREAUTH: lim("SYNC_PREAUTH", [600, 60]),
     SYNC_ACCOUNT_INGRESS: lim("SYNC_ACCOUNT_INGRESS", [3000, 60]),
     SYNC_FILES_LIMIT: lim("SYNC_FILES_LIMIT", [6000, 60]),
-    SYNC_AGENT_FAIL: lim("SYNC_AGENT_FAIL", [20, 60]),
   };
   // ---- the relay: off unless asked for, and never without the site's own origin (hosts sign for it, and a browser's
   // session counts only from it) and both limits (server.ts would go on without them)
@@ -191,6 +216,11 @@ export async function startSyncServer(opts: SyncServerOptions) {
     if (!opts.trustedProxy && new URL(opts.site.origin).protocol === "https:")
       console.warn("The relay is on and no trusted_proxy is set: everyone who comes through the HTTPS proxy counts as one address, and shares one limit (RUNBOOK.md, \"The relay\").");
   }
+  // ---- hosts' copies: off unless asked for, and never without the site's own origin (a host is given the store's address)
+  const driveSite = !!opts.site && URL.canParse(opts.site.origin);
+  if (opts.drives && !opts.drives.off && !driveSite) throw new Error("hosts' folders need the site's own origin (public_url)");
+  const drives = opts.drives && (!opts.drives.off || (driveSite && hadHostDrives(opts.dataDir))) ? startHostDrives(opts.dataDir, opts.site!.origin, opts.drives) : null;
+  const driveNamed = !opts.drives || opts.drives.accounts === "*" ? null : JSON.stringify(opts.drives.accounts);
   const { monitorEventLoopDelay } = await import("node:perf_hooks");
   const loop = monitorEventLoopDelay({ resolution: 10 });
   if (opts.metrics) loop.enable();
@@ -203,6 +233,13 @@ export async function startSyncServer(opts: SyncServerOptions) {
     SYNC_ACCOUNT: runtime.namespace("SyncAccount", state),
     SYNC_DOC: runtime.namespace("SyncDoc", state),
     ...(relay ? { ...relayLimits, HOST_RELAY: runtime.namespace("HostRelay", state), HOST_RELAY_ACCOUNTS: "", HOST_RELAY_SELF: relay } : {}),
+    ...(drives ? {
+      DRIVE_STORE: drives.binding, DRIVE_STORE_URL: opts.site!.origin + STORE_PATH, DRIVE_STORE_ADMIN: opts.drives!.admin_key,
+      ...(opts.drives!.bytes ? { DRIVE_BYTES: String(opts.drives!.bytes) } : {}),
+      // (asked each time: a disabled account's hosts are refused at once)
+      ...(opts.drives!.off ? {} : { DRIVE_SELF: { allows: (account: string) => !!d1.db.query("SELECT 1 FROM accounts WHERE account_id = ? AND disabled IS NULL AND deleting IS NULL").get(account)
+        && (driveNamed === null || !!d1.db.query("SELECT 1 FROM selfhost_accounts WHERE account_id = ? AND email_canon IN (SELECT value FROM json_each(?))").get(account, driveNamed)) } }),
+    } : {}),
   });
   runtime = new PortableRuntime({
     dataDir: opts.dataDir,
@@ -263,7 +300,15 @@ export async function startSyncServer(opts: SyncServerOptions) {
   // (without the site, the routes after built-in sign-in's: sync first, then sharing, as the site's entries order them:
   // sync's sign-out revokes the session's sockets before sharing deletes the session, and its purge runs before
   // sharing's; web/cloud/site/src/prod.ts)
-  const coreRoutes = async (req: Request) => siteFetch ? siteFetch(req) : ((await sync.handleSync(req, workerEnv as never, ctx as never)) ?? (await share.handleShare(req, workerEnv as never, ctx as never)));
+  const routes = async (req: Request) => siteFetch ? siteFetch(req) : ((await sync.handleSync(req, workerEnv as never, ctx as never)) ?? (await share.handleShare(req, workerEnv as never, ctx as never)));
+  // (a site without sync: the Worker's own answer, that this account isn't admitted, in this site's words)
+  const coreRoutes = async (req: Request) => {
+    const r = await routes(req);
+    if (opts.sync !== false || !r || (r.status !== 200 && r.status !== 401) || req.method !== "GET" || new URL(req.url).pathname !== "/api/sync/v1/status") return r;
+    // (not signed in: the same words, rather than an invitation to sign in for it)
+    const { account } = r.status === 200 ? ((await r.json()) as { account?: unknown }) : {};
+    return Response.json({ ...NO_SYNC, account, limit_bytes: null, used_bytes: null }, { headers: { "cache-control": "no-store" } });
+  };
   /** After a sign-out was answered, by whichever route: the relay pipes that session opened end.  One being opened just
    * then isn't found here; the relay checks the session again before it's open (relay.ts connect) */
   const signedOut = async (req: Request, r: Response) => {
@@ -305,13 +350,14 @@ export async function startSyncServer(opts: SyncServerOptions) {
   // out this way.  (A burst in that moment still pushes it out, and it tries again: the limit on connections a minute
   // bounds how often.)  (A host's accept socket isn't counted: it opens only for a pipe that waits for it, by the pipe's secret id.)
   const waiting = new Map<PortableWebSocket, { person: boolean; who: string }>();
+  // (an IPv6 client by its /64, as the relay's own limits count it)
   type Waiting = { k?: string; state?: string; session?: string };
   const waits = (w: PortableWebSocket) => w.readyState === 1 && ["new", "checking"].includes((w.deserializeAttachment() as Waiting).state ?? "");
   const makeRoom = (ws: PortableWebSocket, ip: string) => {
     for (const w of waiting.keys()) if (!waits(w)) waiting.delete(w);
     const a = ws.deserializeAttachment() as Waiting;
     if (a.k === "accept" || !waits(ws)) return;
-    const person = a.session !== undefined, who = a.session ?? ip;
+    const person = a.session !== undefined, who = a.session ?? sourceOf(ip);
     waiting.set(ws, { person, who });
     const by = new Map<string, PortableWebSocket[]>();
     let all = 0;
@@ -348,6 +394,9 @@ export async function startSyncServer(opts: SyncServerOptions) {
       }
       const r2 = rebase(req, opts.site?.origin ?? new URL(req.url).origin, clientIp(req, peer));
       try {
+        // (a host's saved objects, by the store's own credentials: no cookie of the site's counts there)
+        const stored = await drives?.fetch(r2);
+        if (stored) return stored;
         // (built-in sign-in first; when it answers, that is the answer: its sign-out with both cookies has already gone
         // through the site's own entry, once, as `next`)
         if (authDeps) {
@@ -372,8 +421,8 @@ export async function startSyncServer(opts: SyncServerOptions) {
     // (one setting for every socket here.  With the relay on, a message just over sync's own limit at most, not Bun's 16 MiB:
     // sync's limit and the relay's 65,535 bytes are checked by their objects, which answer 1009; anything longer than this
     // is cut off at its first bytes.  Bun's own backpressure limit, where it drops a message, stays above the relay's
-    // bufferedBytes (1 MiB), so the relay acts first and ends the pipe)
-    websocket: { ...socketHandlers, ...(relay ? { maxPayloadLength: RELAY_FRAME, backpressureLimit: 16 << 20 } : {}) },
+    // bufferedBytes, so the relay acts first and ends the pipe)
+    websocket: { ...socketHandlers, ...(relay ? { maxPayloadLength: RELAY_FRAME, backpressureLimit: DEFAULTS.relay.bufferedBytes + (1 << 20) } : {}) },
   });
   // (the files origin: user content, on a hostname of its own; the files Worker needs no credential, so the site's cookies
   // and any Authorization never reach it, whatever a proxy or a browser sends)
@@ -397,7 +446,24 @@ export async function startSyncServer(opts: SyncServerOptions) {
     refusal: { "access-control-allow-origin": opts.site.origin, vary: "origin", "access-control-expose-headers": "retry-after", "cross-origin-resource-policy": "cross-origin", "cache-control": "no-store" },
   }) : null;
   runtime.start();
+  // (one account's deletion, as the host's command asks: auth/delete.ts.  One cut short goes on now, and with the daily jobs)
+  const disk = opts.bucket instanceof PortableDiskBucket ? opts.bucket : null;
+  const del = deleter(d1.db, workerEnv as never, revoke, {
+    usedBytes: async (hash, account) => {
+      const ns = workerEnv.SYNC_ACCOUNT as unknown as { idFromName(n: string): unknown; get(id: unknown): { usage(a: { account: string }): Promise<{ files: number; documents: number } | null> } };
+      const u = await ns.get(ns.idFromName("acct:" + hash)).usage({ account });
+      return u && u.files + u.documents;
+    },
+    emptyLogs: () => runtime.emptyLogs() + (disk && !disk.emptyLog() ? 1 : 0),
+    sweepFiles: () => void disk?.sweep(),
+  });
+  ctx.waitUntil(del.resume());
   // (the site's daily jobs, under their durable claim: daily.ts)
+  const jobs = scheduled;
+  if (jobs) scheduled = async () => {
+    await jobs();
+    await del.resume();
+  };
   const daily = scheduled && (opts.site?.dailyHourUtc ?? 9) < 24 ? startDaily(d1.db, "site", scheduled, { hourUtc: opts.site?.dailyHourUtc ?? 9 }) : null;
   // (changes a crash or a failed revoke left: retried now, except a reset (its one-time password would be seen by
   // nobody); a reset, and a revoke that fails again, leave the account locked and reported)
@@ -413,6 +479,8 @@ export async function startSyncServer(opts: SyncServerOptions) {
     locked,
     /** ends a session's sync sockets through its account object (built-in sign-in's revoke) */
     revoke,
+    /** one account's deletion, for the control socket's command */
+    del,
     /** the relay, for the control socket's commands: off, for good, with everything it has open; and a token revoked */
     relay: relay ? {
       async off() {
@@ -421,6 +489,8 @@ export async function startSyncServer(opts: SyncServerOptions) {
       },
       revoked: (id: string) => runtime.each("HostRelay", (o) => (o as HostRelay).revoked(id)),
     } : null,
+    /** the store for hosts' folders */
+    drives,
     server,
     runtime,
     d1,

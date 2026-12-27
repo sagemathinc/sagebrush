@@ -103,7 +103,7 @@ test("indexing, indexed assignment, growth with NaT, deletion and concatenation 
     "   28-Jun-2014   01-Jul-2014   04-Jul-2014   NaT           01-Jan-2015",
     "   0   0   0   1   0",
     "     1     4", "   28-Jun-2014", "   01-Jul-2014", "datetime",
-    "   1 sec   2 sec     NaN", "duration",
+    "     1 sec     2 sec   NaN sec", "duration",
   ]);
 });
 

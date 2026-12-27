@@ -1,13 +1,13 @@
 // ci: none (imported by other suites, not one itself: web/notebook/test-remote-kernel.mjs)
-// The GPU kernel's preview (remote-ui.js): its simulated gateway, whose runs
-// execute on a local interpreter (here a stub Kernel that records what it is
-// asked), and startPreview's kernel.  Run by test-remote-kernel.mjs (CI's
+// A remote kernel and the page's switch to one (remote-ui.js), over the simulated
+// gateway of remote-preview-fixture.js, whose runs execute on a local interpreter
+// (here a stub Kernel that records what it is asked).  Run by test-remote-kernel.mjs (CI's
 // board-unit job): runUiTests(check) -> the number of controls run.  The
-// Connect sheet and the page's wiring are checked in a browser
-// (web/test-remote-preview.mjs).
+// page's wiring is checked in a browser (web/test-remote-host-page.mjs).
 import { RemoteClient } from "./remote-client.js";
 import { RemoteKernel, NOTES } from "./remote-kernel.js";
-import { PreviewGateway, startPreview, statusText, gateFor, sha256Hex, SHEET, remoteSwitch, parseNetwork, networkText } from "./remote-ui.js";
+import { gateFor, sha256Hex, remoteSwitch } from "./remote-ui.js";
+import { PreviewGateway, startPreview, statusText, parseNetwork, networkText } from "./remote-preview-fixture.js";
 import { RemoteGate } from "./remote-gate.js";
 
 const fast = (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5)));
@@ -176,27 +176,26 @@ export async function runUiTests(check) {
   {
     c(statusText("connecting…") === "Remote compute (preview): connecting…" && statusText("ready (remote)") === "Remote compute (preview, simulated) · ready", "status text");
     c((await sha256Hex("abc")) === "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "the approvals' hash is SHA-256, hex");
-    c(/simulated/.test(SHEET.preview) && /nothing is billed/i.test(SHEET.preview) && SHEET.capNote === "You'll confirm the cap on CoCalc's page; that's the one that counts.", "the Connect sheet says it's simulated, unbilled, and carries the plan's cap note");
   }
   // 7. the switch: one current attempt; held sheets and binds across switches and newer attempts (the correctness review P1D-A1)
   {
     const deferred = () => { let resolve, reject; const p = new Promise((a, b) => { resolve = a; reject = b; }); return { p, resolve, reject }; };
     // A page as index.html's: the notebook shown, the picker, the status line and the kernel installed.
     const world = () => {
-      const w = { id: "A", pick: "gpu", statuses: [], installs: [], sheets: [], starts: [], closed: [], acts: [], localSwitches: 0, locals: [] };
+      const w = { id: "A", pick: "gpu", statuses: [], installs: [], sheets: [], starts: [], closed: [], acts: [], localSwitches: 0 };
       w.page = {
         currentId: () => w.id,
         picked: () => w.pick,
         pickLocal: () => { w.pick = "local"; },
         status: (t) => w.statuses.push(t),
         reactive: () => true,
-        makeLocal: () => { const l = { closed: false, close() { l.closed = true; } }; w.locals.push(l); return l; },
         setKernel: (k) => w.installs.push(k),
         actions: (list) => w.acts.push(list),
         switchLocal: () => { w.localSwitches++; w.leave(); },
       };
       // (each sheet and each bind is held until the test settles it; cancelSheet settles the open sheet with null, as closeSheet does)
       w.deps = {
+        kind: "gpu", label: "Remote compute", sep: ": ",
         sheet: () => { const d = deferred(); w.sheets.push(d); return d.p; },
         cancelSheet: () => { for (const d of w.sheets) d.resolve(null); },
         // (a start resolves with {failed} when the test says so; then its retry() is held until the test settles it)
@@ -350,57 +349,7 @@ export async function runUiTests(check) {
       const rf = await fresh;
       c(rf?.failed === "the gateway said no" && w.pick === "gpu" && w.installs.at(-1) === rf.kernel && /couldn't connect \(the gateway said no\)/.test(w.statuses.at(-1) ?? ""),
         "switch: the current attempt's failure to make the kernel: installed unbound, the picker stays on Remote compute, and the status says why");
-      c(w.acts.at(-1)?.map((a) => a.label).join() === "Retry,Switch to browser" && w.locals[1].closed, "switch: and it offers Retry and Switch to browser; the preview interpreter made for it is closed");
-    }
-    // 7h. the real sheet: a newer sheet or closeSheet settles the older one as cancelled (no DOM needed beyond a stub)
-    {
-      const { connectSheet, closeSheet } = await import("./remote-ui.js");
-      const stubDoc = () => {
-        const mk = (tag) => {
-          const el = { tag, children: [], listeners: {}, open: false, style: {}, attrs: {}, id: "",
-            append(...a) { el.children.push(...a); }, remove() { el.removed = true; },
-            setAttribute(k, v) { el.attrs[k] = v; }, addEventListener(t, f) { (el.listeners[t] ??= []).push(f); },
-            showModal() { el.open = true; }, close() { if (!el.open) return; el.open = false; for (const f of el.listeners.close ?? []) f(); }, focus() {} };
-          return el;
-        };
-        const byId = new Map();
-        return { head: mk("head"), body: mk("body"), createElement: mk, getElementById: (id) => byId.get(id) ?? null, _byId: byId };
-      };
-      const d = stubDoc();
-      const p1 = connectSheet(d);
-      const p2 = connectSheet(d);
-      c((await p1) === null, "sheet: a newer sheet settles the older one as cancelled");
-      closeSheet();
-      c((await p2) === null, "sheet: closeSheet settles the open one as cancelled");
-    }
-    // 7h2. the pairing sheet (the test review's r782 U3, U5): the copy button's accessible name; the Windows note only for Windows
-    {
-      const { pairSheet, closeSheet, PAIR_SHEET } = await import("./remote-ui.js");
-      const all = (el) => [el, ...(el.children ?? []).flatMap((x) => (typeof x === "object" ? all(x) : []))];
-      const sheetFor = (ua) => {
-        const d = (() => {
-          const mk = (tag) => {
-            const el = { tag, children: [], listeners: {}, open: false, style: {}, attrs: {}, id: "",
-              append(...a) { el.children.push(...a); }, remove() { el.removed = true; },
-              setAttribute(k, v) { el.attrs[k] = v; }, addEventListener(t, f) { (el.listeners[t] ??= []).push(f); },
-              showModal() { el.open = true; }, close() { if (!el.open) return; el.open = false; for (const f of el.listeners.close ?? []) f(); }, focus() {} };
-            return el;
-          };
-          return { head: mk("head"), body: mk("body"), createElement: mk, getElementById: () => null };
-        })();
-        const done = pairSheet(d, null, ua);
-        const els = all(d.body);
-        closeSheet();
-        return { els, done };
-      };
-      const win = sheetFor("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36");
-      const mac = sheetFor("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36");
-      const copyBtn = win.els.find((e) => e.tag === "button" && e.textContent === PAIR_SHEET.copy);
-      c(copyBtn?.attrs["aria-label"] === "Copy the command", `sheet: the copy button's accessible name is "Copy the command" (${copyBtn?.attrs["aria-label"]})`);
-      const note = (r) => r.els.some((e) => e.tag === "p" && e.textContent === PAIR_SHEET.windows);
-      c(note(win) && !note(mac), "sheet: the Windows note with a Windows userAgent, and not without one");
-      await win.done;
-      await mac.done;
+      c(w.acts.at(-1)?.map((a) => a.label).join() === "Retry,Switch to browser", "switch: and it offers Retry and Switch to browser");
     }
     // (a connect whose sheet is answered and whose start resolves as told: `how` {failed} or nothing)
     const connected = async (w, id = "A", how = undefined) => {

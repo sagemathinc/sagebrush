@@ -61,9 +61,11 @@ export const DOC_SYNC = { on: false, saved: null, pull: null, stoppedOf: null };
  * why, if this page's doc sync stopped it (it won't arrive); that this page's notebook sync isn't on, if there is no
  * pull to ask (the switch decided off, or failed); else that it is still arriving. */
 export const STILL_ARRIVING = "This notebook is still arriving from sync: try again in a moment";
+export const NOT_SYNCED_SEALED = "This notebook's contents aren't synced yet: they are still on the device it was made on";
 export const SYNC_NOT_ON = "Notebook sync isn't on in this page: reload it";
 export function arrivingSay(id, ds = DOC_SYNC) {
   const stopped = ds.stoppedOf?.(id) ?? null;
+  if (stopped?.code === "plain_doc") return NOT_SYNCED_SEALED;
   if (stopped) return `This notebook can't sync here: ${stopped.code}`;
   if (typeof ds.pull !== "function") return SYNC_NOT_ON;
   try { ds.pull(id); } catch {}

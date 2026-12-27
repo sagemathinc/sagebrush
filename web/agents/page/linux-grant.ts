@@ -13,16 +13,10 @@ export const RUN_TOOLS: ToolSchema[] = [
 ];
 export const RUN_NAMES = new Set(RUN_TOOLS.map((t) => t.name));
 export const RUN_INSTRUCTION = "Run what you make with run_notebook (a notebook), run_file (a .py or .sage script) and latex_build (a .tex document): they take a file in this browser, by its path (/notes/x.ipynb, or browser:/notes/x.ipynb). After you change a .tex file, build it and fix what the report says; after you change a notebook, run it or check it with notebook_check.";
-/** The grant, as the frame lists it to the guest's MCP servers. */
-export function linuxGrant(): ToolGrant {
+/** The grant, as the frame lists it to the guest's MCP servers. more: the person's memory and board (page/global.ts). */
+export function linuxGrant(more: { tools: ToolSchema[]; instruction: string } = { tools: [], instruction: "" }): ToolGrant {
   const tools: ToolSchema[] = FILE_TOOLS.map((t) => ({ name: t.name, description: t.doc, inputSchema: { type: "object", properties: t.args, required: t.required, additionalProperties: false } }));
-  return { tools: [...tools, ...RUN_TOOLS], instructions: `${FILES_INSTRUCTION} ${RUN_INSTRUCTION}` };
-}
-/** The places an agent in the browser may read for a chat (William, Dec 21: "My files by default"): this browser's own
- *  files only, unless the person turned on "also read my computers and Cloud" for that chat. Reads are the real bound on
- *  what such an agent could send elsewhere (web/cloud/linux/FRAME-THREAT-MODEL.md), so the default is the narrow one. */
-export function readablePlaces<L extends { kind: string }>(all: readonly L[], wide: boolean): L[] {
-  return wide ? [...all] : all.filter((l) => l.kind === "browser");
+  return { tools: [...tools, ...RUN_TOOLS, ...more.tools], instructions: `${FILES_INSTRUCTION} ${RUN_INSTRUCTION}${more.instruction}` };
 }
 /** A run verb's arguments, checked before the verbs see them. */
 export function runArgs(name: string, a: Record<string, unknown>): { path: string; timeout_s?: number; pages?: number[] } {
@@ -39,22 +33,24 @@ export function runArgs(name: string, a: Record<string, unknown>): { path: strin
   if (Object.keys(a).some((k) => !["path", "timeout_s", ...(name === "latex_build" ? ["pages"] : [])].includes(k))) throw new Error(`${name} takes path${name === "latex_build" ? ", pages" : ""} and timeout_s only`);
   return { path, ...(a.timeout_s !== undefined ? { timeout_s: a.timeout_s as number } : {}), ...(a.pages !== undefined ? { pages: a.pages as number[] } : {}) };
 }
-/** The run verbs' side for an agent in the browser's run (page/linux.ts linuxRun): its grant this browser's whole
- *  workspace with "May run code" (no grant dialog yet, #15053 c), bound to the chat's running turn. The grant is in force
- *  only while the page's agents are (`open`) and that turn runs (`signal`, aborted when the turn ends, by Stop, its
- *  finish or the frame going): once it isn't, the run is told (onChange) and ends at its next step, as a pairing's run
- *  ends when its grant does. */
-export function frameRunSide(o: { actor: string; agent: string; signal: AbortSignal; open(): boolean; context: { conversation: string; turnId: string }; done(v: unknown): void }): RunSide {
+/** The run verbs' side for an agent in the browser's run (page/linux.ts linuxRun): "May run code" with `folders` of this
+ *  browser's files, bound to the chat's running turn. The grant is in force only while the page's agents are (`open`),
+ *  that turn runs (`signal`, aborted when the turn ends, by Stop, its finish or the frame going) and the person still
+ *  has the files open to the chat (`may`): once it isn't, the run is told (onChange) and ends at its next step, as a
+ *  pairing's run ends when its grant does. Files only read: its code changes none, nor from when they became so. */
+export function frameRunSide(o: { actor: string; agent: string; signal: AbortSignal; open(): boolean; folders: string[]; may(): "off" | "read" | "write"; changed(f: () => void): () => void; context?: { conversation: string; turnId: string }; done(v: unknown): void }): RunSide {
   const now = Date.now();
-  const grant: Grant = { id: "linux-frame", agent: o.agent, client: /codex/.test(o.actor) ? "codex" : "claude-code", folders: ["/"], write: true, run: true, expires: null, created: now, lastUsed: now };
-  const on = () => !o.signal.aborted && o.open();
+  let grant: Grant = { id: "linux-frame", agent: o.agent, client: /codex/.test(o.actor) ? "codex" : "claude-code", folders: o.folders, write: o.may() === "write", run: true, expires: null, created: now, lastUsed: now };
+  const first = grant;
+  // (only ever narrowed while it runs)
+  const on = () => { const l = o.may(); if (grant.write && l !== "write") grant = { ...grant, write: false }; return !o.signal.aborted && o.open() && l !== "off"; };
   return {
-    grant, agent: grant.agent, actor: o.actor, now: () => Date.now(),
-    current: (g) => g === grant && on(),
+    grant: first, agent: first.agent, actor: o.actor, now: () => Date.now(),
+    current: (g) => g === first && on(),
     live: { state: (): PairState => (on() ? "granted" : "closed"), grant: () => (on() ? grant : null), closeReason: () => (o.signal.aborted ? "the turn ended" : "") },
-    onChange: (cb) => { const f = () => cb(); o.signal.addEventListener("abort", f, { once: true }); return () => o.signal.removeEventListener("abort", f); },
+    onChange: (cb) => { const f = () => cb(); o.signal.addEventListener("abort", f, { once: true }); const off = o.changed(f); return () => { off(); o.signal.removeEventListener("abort", f); }; },
     reply: (result) => o.done({ result }),
     fail: (code, message) => o.done({ error: { code, message } }),
-    context: o.context,
+    ...(o.context ? { context: o.context } : {}),
   };
 }

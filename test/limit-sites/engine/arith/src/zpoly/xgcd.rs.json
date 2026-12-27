@@ -1,0 +1,32 @@
+{
+ "engine/arith/src/zpoly/xgcd.rs ::  :: use super::{const_pow, content, divexact, gcd, max_bits, reduce, trim, SmallReducer, ZPoly}; #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "The largest coefficient size gives the number of digit powers. No refusal."
+ },
+ "engine/arith/src/zpoly/xgcd.rs :: admission :: assert_eq!(XgcdSize { count: usize::MAX, bits: u64::MAX }.bytes(), None); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Test code: the byte bound's overflow is None, never a wrapped value."
+ },
+ "engine/arith/src/zpoly/xgcd.rs :: bezout :: let bits = bound_bits(f, g).ok_or(\"xgcd: a coefficient bound too large\")?; #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Hadamard's exponent past u64: over 2^63 bits, which no memory holds; every reachable size is admitted or refused by the memory ledger."
+ },
+ "engine/arith/src/zpoly/xgcd.rs :: bezout :: let mut red = SmallReducer::new(if small { max_bits(f).max(max_bits(g)) } else { 0 }); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "The largest coefficient size gives the number of digit powers. No refusal."
+ },
+ "engine/arith/src/zpoly/xgcd.rs :: bezout :: return Err(\"xgcd: a coefficient bound too large\".into()); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "The 31-bit primes run out only past a bound of 2^30 bits, whose reservation (over 160 times its bytes) the memory ledger refuses first on wasm32."
+ },
+ "engine/arith/src/zpoly/xgcd.rs :: xgcd :: let bits = c.bits().checked_mul(e as u64).ok_or(\"xgcd: a power too large\")?; #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "The bits of a constant's power past u64, which no memory holds; every reachable size is admitted or refused by the memory ledger."
+ }
+}

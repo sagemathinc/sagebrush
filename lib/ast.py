@@ -441,7 +441,7 @@ def parse(source, filename='<unknown>', mode='exec', *,
         if "\0" in source:
             raise SyntaxError("source code string cannot contain null bytes")
     if source.startswith("﻿"):
-        raise SyntaxError("invalid non-printable character U+FEFF", (filename, 1, 1, _line(source, 1), 1, 1))
+        raise SyntaxError("invalid non-printable character U+FEFF", (filename, 1, 1, _line(source, 1).rstrip("\r\n"), 1, 1))
     # (exec mode's tokenizer ends the last line with a newline, as CPython's and Sagebrush's compile do: a SyntaxError's
     # text on it ends with one too)
     if mode == "exec" and not source.endswith("\n"):

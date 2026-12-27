@@ -326,8 +326,8 @@ This is a native, light implementation of the controls. Widgets also work on
 their own: a widget, or a `VBox`/`HBox` of them, shown as a cell's value or
 with `display()` is drawn as controls, and moving one calls its `.observe()`
 handlers (a `Button` its `on_click`) and reruns `interactive_output`.
-Setting `.value` from Python does not move a drawn control, and there is no
-`jslink` or `Layout`. Full ipywidgets would run the real traitlets/ipywidgets
+Setting `.value` from Python moves a drawn control. `Layout` is accepted and
+ignored, except a `GridBox`'s `grid_template_columns`. Full ipywidgets would run the real traitlets/ipywidgets
 Python over the Jupyter comm protocol, rendered by `@cocalc/widgets`, as
 sagejs does. That layer would load on demand.
 

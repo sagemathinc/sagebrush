@@ -7,8 +7,8 @@ Q ideal >= R ideal -> TypeError
 other ring * -> TypeError
 None + -> TypeError
 star sage.sat -> False
-star sage.sat.boolean_polynomials -> False
-solve -> ImportError
+star sage.sat.boolean_polynomials -> True
+solve -> None
 E6 0-arrows -> NotImplementedError
 no table -> (154, 20, 927)
 no room for a product -> SagebrushMemoryError

@@ -1,4 +1,4 @@
-// ci: web-browser/notebook order=82
+// ci: web-browser/reactive order=82
 // IPython's output names in the reactive notebook (design/reactive-notebook.md), on the full page in headless
 // Chromium, typed and run with Shift+Enter as a person does:
 //   1. William's report: cell 1 `10`, cell 2 `_`, both show 10; cell 1 changed to `5`, Shift+Enter: cell 2 shows 5;

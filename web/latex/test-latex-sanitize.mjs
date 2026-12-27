@@ -14,12 +14,13 @@ import katex from "katex";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installTables, installLengths, installBeamer, installFigures, installFrontmatter } from "./engine/render.mjs";
+import { installBoxes, setKatex, installTables, installLengths, installBeamer, installFigures, installFrontmatter } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
 installLengths(await import("./engine/lengths.mjs"));
 import { splitChunk } from "./split.ts";
 import { safePreviewHtml, CACHE_LIMITS, cacheSizes } from "../safe-preview.ts";
 
+installBoxes(await import("./engine/boxes.mjs"));
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 installBeamer(await import("./engine/beamer.mjs"));
 installFigures(await import("./engine/figures.mjs"));
@@ -119,6 +120,8 @@ const inert = (html) => whyActive(html) === null;
 
 // ---- a .tex that tries to make markup that runs: through the renderer and the pass, inert
 {
+  const box = pieces(String.raw`\documentclass{article}\usepackage{tcolorbox}\begin{document}\tcbox{Safe}\end{document}`).join("");
+  check("preview-sanitize-box-sizing", box.includes("box-sizing:border-box") && safePreviewHtml(box) === box, box);
   const TRIES = [
     String.raw`\href{javascript:alert(1)}{click}`, String.raw`\href{JaVaScRiPt:alert(1)}{click}`, String.raw`\href{ javascript:alert(1)}{x}`,
     String.raw`\href{java	script:alert(1)}{x}`, String.raw`\href{vbscript:msgbox(1)}{x}`, String.raw`\href{data:text/html,<script>alert(1)</script>}{x}`,
@@ -130,6 +133,8 @@ const inert = (html) => whyActive(html) === null;
     String.raw`\begin{tikzpicture}\node {<script>alert(1)</script>}; \node at (1,0) {$<img src=x onerror=alert(1)>$};\end{tikzpicture}`,
     String.raw`\begin{tikzpicture}\draw[red" onload="alert(1)] (0,0) -- (1,1);\end{tikzpicture}`,
     String.raw`\includegraphics{x" onerror="alert(1)}`, String.raw`\includegraphics{javascript:alert(1)}`,
+    String.raw`\begin{tcolorbox}[colframe={red;background:url(x)},width={2cm;position:fixed},title={<script>alert(1)</script>}]
+    \tcbox[halign={left;color:red},arc={4pt" onclick="x}]{safe}\end{tcolorbox}`,
     String.raw`\textcolor{red" onclick="alert(1)}{t}`, String.raw`\colorbox{red;background:url(javascript:alert(1))}{t}`,
     String.raw`$\href{javascript:alert(1)}{x}$`, String.raw`$\htmlClass{x" onclick="alert(1)}{y}$`, String.raw`$\url{javascript:alert(1)}$`,
     String.raw`\label{a" onclick="alert(1)}\ref{a" onclick="alert(1)}`, String.raw`\cite{k" onclick="alert(1)}`,
@@ -220,6 +225,13 @@ const inert = (html) => whyActive(html) === null;
   // (a display with nothing the page shows is an empty piece: never kept, so thousands of them in one update add no
   //  entries for each later piece to copy and join; Codex's R0 r2 #3)
   check("interact-outs-empty-not-kept", /if \(!h\) return; st\.parts = keepOuts\(st\.parts, h\)/.test(src), null);
+}
+
+// ---- opacity: a number from 0 to 1, nothing else
+{
+  const o = (v) => /opacity:([^;"]*)/.exec(safePreviewHtml('<span style="color:red;opacity:' + v + '">x</span>'))?.[1] ?? null;
+  const got = ["0", "1", "0.5", ".25", "1.5", "-1", "50%", "calc(1)", "var(--x)", "inherit", "0.5 !important", "1e-9"].map(o);
+  check("preview-opacity-a-number", JSON.stringify(got) === JSON.stringify(["0", "1", "0.5", ".25", ...Array(8).fill(null)]), got);
 }
 
 // ---- both places that put the preview into the page go through the pass

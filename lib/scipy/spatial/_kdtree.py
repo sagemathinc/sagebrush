@@ -408,7 +408,7 @@ class cKDTree:
         shape, points = self._queries(x, workers)
         # Assignment also accepts excess leading singleton axes on arrays.
         radii = np.empty(shape)
-        radii[...] = r
+        radii[...] = np.asarray(r)
         radii = radii.ravel().tolist()
         result = np.empty(len(points), dtype=np.intp if return_length else object)
         factor = 1 / _power(1 + eps, p)

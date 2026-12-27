@@ -14,6 +14,7 @@ import type { Database } from "bun:sqlite";
 import { audit, byId, mirror, nowS, OTP_S, sessionLive, type Role } from "./store.ts";
 import { makeOtp, makeVerifier, normalizeOtp, SCRYPT_GATE, type Verifier } from "./password.ts";
 import type { Gate } from "./limits.ts";
+import { deletionBegun } from "./deletion-begun.ts";
 
 export type OpKind = "reset" | "disable" | "password" | "demote" | "relink";
 /** Who asks: the host's control socket, or a signed-in admin's session (checked inside the lock's transaction) */
@@ -194,6 +195,7 @@ export function enable(db: Database, account: string, actor: Actor) {
     if (!authorized(db, actor, "")) throw new OpRefused("not allowed");
     const x = byId(db, account);
     if (!x || x.status !== "disabled" || x.pending_op !== null) throw new OpRefused("this account isn't disabled");
+    if (deletionBegun(db, account)) throw new OpRefused("this account is being deleted: it can't be enabled again");
     db.query("UPDATE selfhost_accounts SET status = 'active', updated = ? WHERE account_id = ?").run(nowS(), account);
     mirror(db, account, "active");
     audit(db, actorName(actor), "enable", x.email_canon);

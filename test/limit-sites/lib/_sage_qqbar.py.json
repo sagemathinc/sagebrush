@@ -14,6 +14,14 @@
   "owner": "algebraic numbers",
   "row": "inv-18"
  },
+ "lib/_sage_qqbar.py :: AlgebraicNumber._ordered :: from _sage_order import unsupported #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_qqbar.py :: AlgebraicNumber._ordered :: return unsupported(self, o, test) #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_qqbar.py :: AlgebraicNumber._rounded :: d = min(2 * d, _ROUND_MAX_DIGITS) #0": {
   "class": "3",
   "owner": "algebraic numbers",
@@ -38,5 +46,33 @@
   "class": "3",
   "owner": "algebraic numbers",
   "row": "inv-18"
+ },
+ "lib/_sage_qqbar.py :: _AlgebraicField.__contains__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "algebraic numbers",
+  "reason": "a value that has no conversion into QQbar yet is not in it; no size decides it"
+ },
+ "lib/_sage_qqbar.py :: _AlgebraicField.__contains__ :: except NotImplementedError: #1": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_qqbar.py :: _AlgebraicField.polynomial_root :: raise NotImplementedError(\"polynomial_root requires a real isolating interval\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "The operation needs a supported coefficient ring, isolating interval, or distinguishable embedding."
+ },
+ "lib/_sage_qqbar.py :: _isolate_pair :: if width**2 < threshold: #0": {
+  "class": "none",
+  "owner": "Sage polynomials",
+  "reason": "A display precision decision for isolated roots. No operation is refused."
+ },
+ "lib/_sage_qqbar.py :: _isolate_pair :: threshold = width * roundoff #0": {
+  "class": "none",
+  "owner": "Sage polynomials",
+  "reason": "A display precision decision for isolated roots. No operation is refused."
+ },
+ "lib/_sage_qqbar.py :: _symbolic_value :: raise NotImplementedError(\"Cannot decide if this constant is algebraic. Give an exact radical or root of unity.\") from None #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  }
 }

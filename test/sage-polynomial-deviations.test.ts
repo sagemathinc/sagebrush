@@ -53,6 +53,10 @@ print(t*W(1/5), W(1/5)*t == t*W(1/5), S(3) + W(1), (S(3) + W(1)).base_ring(), U(
 try: print(U(1) + W(1))
 except TypeError: print("TypeError")
 x = RR['x,y'].gen(0); print(1.5 % x, s + u/v, s*(u/v), (u/v)/s, ((u/v)/s)*s == u/v)
+A = ZZ['x,y']; B = QQ['x,y']; C = GF(7)['x,y']; x, y = A.gens()
+I = A.ideal(2*x, 3*y); J = B.ideal(B.gen(0), B.gen(1)); L = C.ideal(C.gen(0) + 1)
+print((I*J).ring() is B, (J*I).ring() is B, I*J == J*I, (I*J).gens())
+print((I*L).ring() is C, (L*I).ring() is C, I*L == L*I, (I*L).gens())
 `], { encoding: "utf8", timeout: 120000 });
   assert.deepEqual(output.trim().split("\n"), [
     "1/3*s -1/3*s + 1 True",
@@ -87,5 +91,7 @@ x = RR['x,y'].gen(0); print(1.5 % x, s + u/v, s*(u/v), (u/v)/s, ((u/v)/s)*s == u
     "1/5*t True 4 Rational Field False True",
     "TypeError",
     "1.50000000000000 (u + s*v)/v s*u/v u/(s*v) True",
+    "True True True [2*x^2, 2*x*y, 3*x*y, 3*y^2]",
+    "True True True [2*x^2 + 2*x, 3*x*y + 3*y]",
   ]);
 });

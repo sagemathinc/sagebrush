@@ -1273,7 +1273,7 @@ try {
   // (its whole process group: the renderer and GPU processes too, not only the main one)
   try { if (chrome?.pid) process.kill(-chrome.pid, "SIGKILL"); } catch {}
   server?.kill("SIGKILL");
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 if (fails.length) {
   console.log(`test-panel-page: ${fails.length} of ${checks} FAILED`);

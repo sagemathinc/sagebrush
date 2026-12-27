@@ -285,7 +285,7 @@ class Browser {
     for (const x of b) { const dd = x.cpuTime - (a.find((y) => y.id === x.id)?.cpuTime ?? 0); if (dd > d) { d = dd; best = x.id; } }
     return best;
   }
-  async stop() { browsers.delete(this); try { this.bws?.close(); } catch {} try { this.proc.kill("SIGKILL"); } catch {} await sleep(200); rmSync(this.profile, { recursive: true, force: true }); }
+  async stop() { browsers.delete(this); try { this.bws?.close(); } catch {} try { this.proc.kill("SIGKILL"); } catch {} await sleep(200); rmSync(this.profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 }
 class Tab {
   constructor(t, b) { this.t = t; this.b = b; this.n = 0; this.waiting = new Map(); this.errors = []; }

@@ -288,7 +288,7 @@ export function mountSmartPaste(editor: BlockEditor, host: HTMLElement): SmartPa
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   let plainUntil = 0; // (Ctrl+Shift+V pressed: the paste it makes, until then, is plain)
   let applying = false;
-  // (the paste the bar is for: where it is in the field, what it is, the choices and the one Enter takes)
+  // (the paste the bar is for: where it is in the text, what it is, the choices and the one Enter takes)
   let cur: { ta: HTMLTextAreaElement; start: number; text: string; lang: PasteLang | null; choices: PasteChoice[]; on: number } | null = null;
 
   const dismiss = () => { cur = null; bar.hidden = true; bar.replaceChildren(); };
@@ -300,7 +300,7 @@ export function mountSmartPaste(editor: BlockEditor, host: HTMLElement): SmartPa
 
   function show(ta: HTMLTextAreaElement, start: number, text: string) {
     const c = pasteChoices(text);
-    cur = { ta, start, text, lang: c.lang, choices: c.choices, on: c.choices.indexOf(c.default) };
+    cur = { ta, start: start + editor.fieldOffset, text, lang: c.lang, choices: c.choices, on: c.choices.indexOf(c.default) };
     const ls = text.replace(/^([ \t]*\n)+/, "").replace(/\s+$/, "").split("\n"), n = ls.length;
     const what = document.createElement("span");
     what.className = "sp-what";
@@ -336,9 +336,9 @@ export function mountSmartPaste(editor: BlockEditor, host: HTMLElement): SmartPa
     const p = cur;
     dismiss();
     if (!p || choice === "markdown") return;
-    const { ta, start, text } = p, end = start + text.length;
+    const { ta, text } = p, start = p.start - editor.fieldOffset, end = start + text.length;
     // (only while the paste is still there as pasted, in the field being written)
-    if (editor.field !== ta || ta.value.slice(start, end) !== text) return;
+    if (editor.field !== ta || start < 0 || ta.value.slice(start, end) !== text) return;
     const rep = fenced(text, choice === "lang" ? p.lang!.fence : "", ta.value.slice(0, start), ta.value.slice(end));
     applying = true;
     try {

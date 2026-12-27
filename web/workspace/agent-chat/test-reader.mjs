@@ -33,6 +33,11 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   check(JSON.stringify(shape(M.readerItems(t))) === JSON.stringify(["a+t1", "b+t2", "c+t3"]), "queued messages: each with its own turn, oldest first", shape(M.readerItems(t)));
 }
 {
+  // (a queued message that goes out with task updates gets another id: the same item, so it stays open and read)
+  const [q] = M.readerItems(thread([user("b", "two", { mode: "queued" })])), [sent] = M.readerItems(thread([user("sbp.6.b", "two", { context: "[note]" }), done("t2", ["r2"], 110, { answers: "sbp.6.b" })]));
+  check(q.id === "u:b" && sent.id === q.id && sent.turns.length === 1, "a queued message sent with task updates is the same item, with its turn", [q.id, sent.id]);
+}
+{
   // (Send now goes before what was queued earlier: B queued, then C sent now, ran as C, B; each turn says which it answers)
   const t = thread([user("a", "A"), done("tA", ["to A"], 101, { answers: "a" }), user("b", "B"), user("c", "C"), done("tC", ["to C"], 110, { answers: "c" }), done("tB", ["to B"], 120, { answers: "b" })]);
   check(JSON.stringify(shape(M.readerItems(t))) === JSON.stringify(["a+tA", "b+tB", "c+tC"]), "each turn with the message it says it answers, whatever order they ran in", shape(M.readerItems(t)));
