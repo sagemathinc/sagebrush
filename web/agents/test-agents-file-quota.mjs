@@ -10,7 +10,7 @@ import { file, ok, sleep, suite } from "./notebook-behind-rig.mjs";
 const path = join(dirname(file), "quota.py");
 writeFileSync(path, "original");
 writeFileSync(join(dirname(file), "newer.py"), "original");
-await suite(async ({ ev, seen, until, press, row, go, send }) => {
+await suite(async ({ tab: another, ev, seen, until, press, rename, row, go, send }) => {
   const field = 'document.querySelector("#artifacts .pane-host:not([hidden]) textarea.lf-edit")';
   const open = async () => {
     if (!(await seen(`!!${row("quota.py")}`, 1000))) { await until(`!!${row("proj")}`); await press(row("proj")); }
@@ -89,8 +89,11 @@ await suite(async ({ ev, seen, until, press, row, go, send }) => {
   const fill = async (name, tab, all) => {
     const source = `(() => {
       const mine = (k) => k.includes(${JSON.stringify(name)}) && /^sb-(host-file-kept|location-unsaved):/.test(k), put = (window.__put ??= Storage.prototype.setItem);
+      // (what its records take now is the room there is: one that goes leaves its room to the next)
+      const size = (s, but) => Object.keys(s).reduce((n, k) => n + (mine(k) && k !== but ? k.length + s.getItem(k).length : 0), 0), room = [size(sessionStorage), size(localStorage)];
       Storage.prototype.setItem = function (k, v) {
-        if (mine(k) && (this === sessionStorage ? ${tab} : ${all}) && v.length > (this.getItem(k)?.length ?? 0)) throw new DOMException("full", "QuotaExceededError");
+        const tab = this === sessionStorage;
+        if (mine(k) && (tab ? ${tab} : ${all}) && v.length > (this.getItem(k)?.length ?? 0) && size(this, k) + k.length + v.length > room[tab ? 0 : 1]) throw new DOMException("full", "QuotaExceededError");
         return put.call(this, k, v);
       };
     })()`;
@@ -173,6 +176,15 @@ await suite(async ({ ev, seen, until, press, row, go, send }) => {
   await fill("taken2.py", true, true); await type(long); await away(); await tabHas(key2t, copy2); refuse(false);
   await go(at); await show("taken2.py"); await sleep(1500);
   ok("FQ-taken-full", took2 === "typed here" && read("taken2.py") === "original" && (await shown()) === "typed here" && /This is an earlier text/.test(await bar()), "…typed on there with room for it nowhere: what this tab has a copy of is said to be an earlier text, and isn't saved by itself", { took2, file: read("taken2.py"), shown: (await shown())?.slice(0, 40), bar: await bar() });
+  // (…typed on there and kept, with no room to note that the one before it is done with: this tab's copy of that one is no
+  //  last text, and isn't saved over the later one's file)
+  await make("taken3.py"); refuse(true); await type("typed here");
+  const key3t = await ev(mine("taken3.py")), copy3t = await ev(`sessionStorage.getItem(${mine("taken3.py")})`);
+  await away(); await tabHas(key3t, null); await go(at); await show("taken3.py"); await sleep(1200);
+  const notes = `(() => { const put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k.startsWith("sb-draft-settled:")) throw new DOMException("full", "QuotaExceededError"); return put.call(this, k, v); }; })()`;
+  await ev(`(${notes}, true)`); await type(final); await away(); await tabHas(key3t, copy3t); refuse(false);
+  await go(at); await show("taken3.py"); await sleep(1500);
+  ok("FQ-taken-note", read("taken3.py") === final && (await shown()) === final && !(await stored("taken3.py")).flat().length, "…typed on there and kept, with no room to note that the first is done with: the later one is back, and saved, not this tab's", { file: read("taken3.py").slice(0, 30), shown: (await shown())?.slice(0, 30), bar: await bar(), stored: (await stored("taken3.py")).flat().map((x) => x.slice(0, 12)) });
   // (the tab's storage as it was before the text was saved: the browser ended before it had stored that)
   await make("ended.py"); refuse(true); await type("typed here");
   const key3 = await ev(mine("ended.py")), copy3 = await ev(`sessionStorage.getItem(${mine("ended.py")})`);
@@ -186,12 +198,13 @@ await suite(async ({ ev, seen, until, press, row, go, send }) => {
   ok("FQ-aged", read("aged.py") === "original" && (await shown()) === "original" && !(await bar()), "typed more than 30 days ago: put back from neither store", { file: read("aged.py"), shown: await shown(), bar: await bar() });
 
   // (a notebook, whose text the tab's store has only where the browser's has no room)
-  const cell = `document.querySelector("#artifacts .pane-host:not([hidden]) .nb-root .cell textarea")`, book = "book.ipynb", code = () => ev(`${cell}?.value ?? null`);
+  const cell = `document.querySelector("#artifacts .pane-host:not([hidden]) .nb-root .cell textarea")`, code = () => ev(`${cell}?.value ?? null`);
+  let book = "book.ipynb";
   const openBook = async () => { if (!(await seen(`!!${row(book)}`, 3000))) await press(row("proj")); await until(`!!${row(book)}`); await press(row(book)); await until(`!!${cell}`, 20000); await sleep(1500); };
   const add = async (s) => { await ev(`(() => { const t = ${cell}; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`); await send("Input.insertText", { text: s }); await sleep(1500); };
   refuse(false); await fill(book, false, true);
-  writeFileSync(join(dir, book), JSON.stringify({ cells: [{ cell_type: "code", execution_count: null, id: "c1", metadata: {}, outputs: [], source: ["x = 1"] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }));
-  chmodSync(join(dir, book), 0o444);
+  const newBook = () => writeFileSync(join(dir, book), JSON.stringify({ cells: [{ cell_type: "code", execution_count: null, id: "c1", metadata: {}, outputs: [], source: ["x = 1"] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }));
+  newBook(); chmodSync(join(dir, book), 0o444);
   await openBook(); refuse(true); await add(" # early");
   await go(await ev("location.href")); await openBook();
   const early = await code(), bar1 = await bar();
@@ -200,84 +213,125 @@ await suite(async ({ ev, seen, until, press, row, go, send }) => {
   await go(await ev("location.href")); await openBook(); refuse(false); await sleep(1500);
   ok("FQ-notebook-earlier", (await code()) === "x = 1 # early" && /This is an earlier text/.test(await bar()) && !/early/.test(readFileSync(join(dir, book), "utf8")), "…more typed with room in neither: the one before it is offered as an earlier one, and not saved by itself", { code: (await code())?.slice(0, 60), bar: await bar() });
 
-  // ---- at random (SEED, ROUNDS): the last text typed is in the file or shown, if either store had room for it; else the
-  //      latest that one had, and only then it's said to be an earlier one; and nothing earlier is saved by itself
-  //      (and another tab takes over, this one's copy from before coming back later)
-  let lostAt = null; // (the earlier text that was put back)
-  const seeds = process.env.SEEDS ? process.env.SEEDS.split(",").map(Number) : [6];
+  // (its last text only in this tab, and the one before it only looked at in another)
+  book = "book2.ipynb"; refuse(false); newBook(); chmodSync(join(dir, book), 0o444); await fill(book, false, false);
+  await openBook(); refuse(true); await add(" # early"); await fill(book, false, true); await add(` # last ${"z".repeat(3000)}`);
+  await away();
+  const keyB = await ev(mine(book)), copyB = keyB && await ev(`sessionStorage.getItem(${JSON.stringify(keyB)})`);
+  if (keyB) await tabHas(keyB, null);
+  await go(at); await openBook(); await sleep(1500);
+  const looked = await code(); await away(); if (keyB) await tabHas(keyB, copyB);
+  await fill(book, false, false); refuse(false); await go(at); await openBook(); await sleep(1500);
+  ok("FQ-notebook-behind", looked === "x = 1 # early" && /# last z/.test(await code()) && /# last z/.test(readFileSync(join(dir, book), "utf8")), "…its earlier text only looked at in another tab: this tab's later one is back, and saved", { looked, code: (await code())?.slice(0, 40), bar: await bar() });
+
+  // (another tab opens the earlier text the browser's store has, and types nothing: the last one, which only this tab has, is
+  //  still the last. The stores really full here)
+  await fill("behind", false, false);
+  const others = `document.querySelector("#artifacts .pane-host:not([hidden]) textarea.lf-edit")?.value ?? document.querySelector("#artifacts .pane-host:not([hidden]) .file-body")?.innerText ?? ""`;
+  for (const open of [false, true]) {
+    const name = `behind${open ? 2 : 1}.py`, seven = "final content\n".repeat(500);
+    await make(name); refuse(true); await type("short");
+    const left = await ev(`(() => { let n = 0; for (let m = 2 ** 23; m >= 1; m = Math.floor(m / 2)) for (;;) try { localStorage.setItem("fill" + n, "a".repeat(m)); n++; } catch { break; } const big = localStorage.getItem("fill0"); localStorage.setItem("fill0", big.slice(2048)); return n; })()`);
+    await type(seven);
+    await away();
+    const Q = await another(at);
+    if (!(await Q.seen(`!!${row(name)}`, 3000))) await Q.press(row("proj"));
+    await Q.press(row(name));
+    const saw = await Q.seen(`(${others}) === "short"`, 10000);
+    await sleep(1500);
+    if (!open) { await Q.close(); await ev(`(Object.keys(localStorage).filter((k) => /^fill\d/.test(k)).forEach((k) => localStorage.removeItem(k)), true)`); }
+    refuse(false); await send("Page.bringToFront");
+    await go(at); await show(name).catch(() => {}); await sleep(2500);
+    ok(open ? "FQ-behind-open" : "FQ-behind", left > 0 && saw && read(name) === seven && (await shown()) === seven, open ? "…that tab still open, and no more room: the same" : "an earlier text only opened in another tab, which is closed: this tab's later one is back, and saved", { saw, file: read(name).slice(0, 20), shown: (await shown())?.slice(0, 20), bar: await bar() });
+    if (open) { await Q.close(); await ev(`(Object.keys(localStorage).filter((k) => /^fill\d/.test(k)).forEach((k) => localStorage.removeItem(k)), true)`); }
+  }
+
+  // ---- at random (SEEDS, ROUNDS), in three tabs, one after the other, each with a store of its own: typed, undone, saves
+  //      refused or not, either store full or not, any tab loaded again at any moment. After each step:
+  //      - the last text typed on a line of texts (typed one from the other, whatever was only opened) is shown, in the file,
+  //        or still kept, where a store of this tab or the browser's had it; the one shown is one of those
+  //      - "an earlier text" is said only of one that others were typed after, and nothing earlier is saved by itself
+  const seeds = process.env.SEEDS ? process.env.SEEDS.split(",").map(Number) : [19];
   for (const seed of seeds) {
     let x = seed * 2654435761 >>> 0;
     const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
-    const name = `random${seed}.py`, log = [], wrong = [];
-    await make(name);
-    let no = 0, texts = ["original"], order = ["original"], full = [false, false], refused = false, last = "original", lost = false, disk = "original";
-    let copy = null; // (the copy a tab that isn't there now has: its key, the record, and whether that is settled since)
-    const check = (what, good, detail) => { if (!good) wrong.push({ step: log.length, what, detail, log: log.slice(-12) }); };
-    const settle = async () => {
-      const bars = await bar(), at = await shown();
-      check("the last text is shown", at === last, [at?.slice(0, 12), last.slice(0, 12)]);
-      check("earlier only if it is", /This is an earlier text/.test(bars) === (lost === "earlier" && !!last), [bars, lost]);
-      check("typed on only if it is", /You typed on/.test(bars) === (lost === "on"), [bars, lost]);
-      if (!refused && !lost) check("saved", read(name) === last, [read(name).slice(0, 12), last.slice(0, 12)]);
-      // (asked, or refused: the file as it was)
-      const now = read(name);
-      if (refused || lost) check("nothing saved unasked", now === disk, [now.slice(0, 12), disk.slice(0, 12)]);
-      disk = now;
-      if (copy && !lost && now === last) copy.settled = true;
+    const name = `random${seed}.py`, log = [], wrong = [], tabs = [null, null, null], short = (t) => (t === null ? null : t.slice(0, 5));
+    await make(name); refuse(true);
+    // (a text: `from`: those it was typed after, the nearest first; `ver`: the file's version it is of; `old`: put back as an
+    //  earlier one, `on`: typed on from such a one)
+    let no = 0, ver = 0, full = [false, false], refused = true, disk = "original", alive = new Set(), it = null, tabNo = 0;
+    const check = (what, good, detail) => { if (!good) wrong.push({ step: log.length, what, detail, log: log.slice(-14) }); };
+    const done = (y) => { for (const z of [...alive]) if (z === y || y.from.includes(z)) alive.delete(z); };
+    const kept = () => stored(name);
+    const settle = async (chosen = false) => {
+      const bars = await bar(), at = await shown(), now = read(name);
+      check("the text is shown", at === (it ? it.text : now), [short(at), short(it?.text ?? now)]);
+      check("earlier only if it is", /This is an earlier text/.test(bars) === (!!it?.old && !chosen), [bars, it?.old]);
+      check("typed on only if it is", /You typed on/.test(bars) === (!!it?.on && !chosen), [bars, it?.on]);
+      if (now !== disk) {
+        check("nothing earlier is saved, or unasked", chosen || (it && now === it.text && !it.old && !it.on && it.ver === ver && !refused), [short(now), it && { text: short(it.text), old: it.old, on: it.on, ver: it.ver }, ver]);
+        ver++; disk = now;
+      } else if (it && !it.old && !it.on && it.ver === ver && !refused && it.text !== now) check("saved", false, [short(now), short(it.text)]);
+      if (it && (chosen || it.text === now)) { done(it); it = null; }
     };
     for (let i = 0; i < Number(process.env.ROUNDS ?? 22) && !wrong.length; i++) {
-      const what = rnd(12);
-      if (what < 4) {
-        const t = `t${++no} ` + "y".repeat([4, 150, 1200][rnd(3)]);
-        log.push(`type ${t.slice(0, 5)} ${t.length}`); texts.push(t); order.push(t); last = t; if (lost) lost = "on";
-        await type(t);
-      } else if (what === 4 && texts.length > 1) {
-        const t = texts.at(-2); log.push(`undo to ${t.slice(0, 5)} ${t.length}`); texts.pop(); order.push(t); last = t;
-        if (lost) lost = t === lostAt ? "earlier" : "on";
-        await type(t);
-      } else if (what === 5) { refused = !refused; log.push(`refused ${refused}`); refuse(refused); continue; }
-      else if (what === 6) { full = [rnd(3) > 0, rnd(3) > 0]; log.push(`full ${full}`); await fill(name, ...full); continue; }
-      else if (what === 7 && lost) {
-        const keep = rnd(2); if (refused) continue;
-        log.push(keep ? "keep mine" : "reload theirs"); await press1(keep ? "Keep mine" : "Reload theirs"); await sleep(1500);
-        if (!keep) last = disk; else disk = last;
-        texts = [last]; order = [last]; lost = false; lostAt = null;
-      } else if (what >= 10) {
-        // (the page goes; the tab's own storage is another's then, or the first one's again)
+      const what = rnd(14);
+      const typed = async (t) => {
+        const was = it, line = was ? [was, ...was.from] : [];
+        const back = was && was.first === t;
+        if (was) alive.delete(was);
+        it = { text: t, from: line, ver: was?.ver ?? ver, first: was?.first ?? null, old: !!back, on: !back && !!(was?.old || was?.on) };
+        alive.add(it);
+        await type(t); await settle();
+      };
+      if (what < 5) { const t = `t${++no} ` + "y".repeat([4, 150, 1200][rnd(3)]); log.push(`type ${short(t)} ${t.length}`); await typed(t); }
+      else if (what === 5 && it) { const t = it.from[0]?.text ?? "original"; if (t === it.text) continue; log.push(`undo to ${short(t)}`); await typed(t); }
+      else if (what === 6) { refused = rnd(4) > 0; log.push(`refused ${refused}`); refuse(refused); }
+      else if (what === 7) { full = [[false, true], [false, true], [false, true], [true, false], [true, true], [false, false]][rnd(6)]; log.push(`full ${full}`); await fill(name, ...full); }
+      else if (what === 8 && it && (it.old || it.on || it.ver !== ver) && !refused) {
+        const keep = rnd(2); log.push(keep ? "keep mine" : "reload theirs");
+        await press1(keep ? "Keep mine" : "Reload theirs"); await sleep(1500);
+        const its = it; if (keep) await settle(true); else { done(its); it = null; await settle(true); }
+      } else if (what > 8) {
+        // (the page goes; this tab again, or another, each with its own copy)
         await away();
-        const has = await stored(name);
-        if (copy) { log.push(`the first tab again, ${copy.text.slice(0, 5)}${copy.settled ? " settled" : ""}`); await tabHas(copy.key, copy.s); has[0] = copy.settled ? [] : [copy.text]; copy = null; }
-        else if (has[0].length && has[1].length && !lost) {
-          const key = await ev(mine(name)), s = await ev(`sessionStorage.getItem(${JSON.stringify(key)})`);
-          copy = { key, s, text: has[0][0], settled: false }; log.push(`another tab, ${copy.text.slice(0, 5)}`); await tabHas(key, null); has[0] = [];
-        } else log.push("away");
-        if (read(name) !== last || lost) {
-          const had = has.flat();
-          if (!had.includes(last)) {
-            const was = order.filter((t) => had.includes(t)).at(-1) ?? null;
-            log.push(was ? was.slice(0, 5) : "nothing");
-            if (was) { last = was; lost = "earlier"; lostAt = was; texts = [was]; } else { last = disk = read(name); lost = false; lostAt = null; texts = [last]; }
-            order = [last];
-          } else if (lost === "on") lostAt = null;
-        }
-        await go(at); await show(name); await sleep(1200);
-      } else {
-        const had = (await stored(name)).flat();
-        // (in the file already: that is what's shown)
-        if (read(name) !== last || lost) {
-          if (full[0] && full[1] && !had.includes(last)) {
-            const was = order.filter((t) => had.includes(t)).at(-1) ?? null;
-            log.push(`reload, ${was ? was.slice(0, 5) : "nothing"} kept`);
-            if (was) { last = was; lost = "earlier"; lostAt = was; texts = [was]; } else { last = disk = read(name); lost = false; lostAt = null; texts = [last]; }
-            order = [last];
-          } else { log.push("reload, kept"); if (lost === "on") lostAt = null; }
-        } else log.push("reload, saved");
-        await again(name);
+        const mineNow = await ev(`((k) => (k ? [k, sessionStorage.getItem(k)] : null))(${mine(name)})`), next = what > 12 ? tabNo : rnd(3);
+        tabs[tabNo] = mineNow;
+        if (next !== tabNo) { if (mineNow) await tabHas(mineNow[0], null); if (tabs[next]) await tabHas(...tabs[next]); tabNo = next; }
+        const [inTab, inAll] = await kept(), has = (y) => inTab.includes(y.text) || inAll.includes(y.text);
+        const saves = tabs.flatMap((t) => (t ? [JSON.parse(t[1]).text] : [])), anywhere = (y) => has(y) || saves.includes(y.text);
+        // (nowhere any more: the nearest before it that is somewhere is the last there is)
+        for (const y of [...alive]) if (!anywhere(y)) { alive.delete(y); const z = y.from.find(anywhere); if (z && ![...alive].some((a) => a.from.includes(z))) { z.old = true; z.on = false; z.first = null; alive.add(z); } }
+        // (what this tab may show: a last text it has, or, where it has none, what it has of an earlier one)
+        const may = [...alive].filter(has), before = [...alive].filter((y) => !has(y)).flatMap((y) => y.from.filter(has).slice(0, 1));
+        log.push(`tab ${tabNo}: ${inTab.map(short)} | ${inAll.map(short)}`);
+        await go(at); await show(name); await sleep(1500);
+        const s = await shown(), f = read(name), after = (await kept()).flat();
+        if (may.length) {
+          for (const y of may) check(`the last text ${short(y.text)} is shown, saved or kept`, s === y.text || f === y.text || after.includes(y.text), [short(s), short(f), after.map(short)]);
+          it = may.find((y) => y.text === s) ?? before.find((y) => y.text === s) ?? null;
+        } else it = before.find((y) => y.text === s) ?? null;
+        if (it && !may.includes(it)) it = { ...it, from: it.from, old: true, on: false, view: true };
+        if (it) { it.first = it.old ? it.text : null; if (it.view) alive.add(it); }
+        // (none of them: the file as it is, with nothing asked)
+        if (!it && may.length && !may.some((y) => y.text === f)) check("a last text is shown", false, [short(s), may.map((y) => short(y.text))]);
+        await settle();
       }
-      await settle();
     }
     refuse(false);
-    ok(`FQ-random-${seed}`, !wrong.length, `${log.length} steps at random (typed, undone, refused, either store full or not, loaded again, asked): the last text is there`, wrong);
+    ok(`FQ-random-${seed}`, !wrong.length, `${log.length} steps at random in three tabs (typed, undone, refused, either store full or not, any tab loaded again, asked): the last text is there`, wrong);
   }
   refuse(false);
+
+  // ---- signed out in another tab, with a text waiting that had room nowhere (its file renamed, its tab not shown): it isn't
+  //      written down as this page goes, room by then or not
+  await make("out.py"); await make("beside.py"); await show("out.py");
+  await ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${row("out.py")}.dataset.place); l.writeIfUnchanged = async () => { throw new Error("disk full"); }; return true; })()`);
+  await type("short"); await fill("out", true, true); await type(long); await show("beside.py");
+  await rename(row("out.py"), "out2.py"); await until(`!!${row("out2.py")}`); await sleep(1500);
+  const waits = await ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`);
+  await ev(`(localStorage.removeItem("sb-hosts-v1"), new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget " + Date.now()), true)`);
+  await sleep(1500); await fill("out", false, false); await away();
+  const rest = await ev(`[localStorage, sessionStorage].flatMap((s) => Object.keys(s).filter((k) => /longer|short/.test(s.getItem(k))))`);
+  ok("FQ-out", waits && !rest.length, "signed out while such a text waits: nothing of it is kept after", { waits, rest });
 });
