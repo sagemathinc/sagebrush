@@ -14,15 +14,22 @@ import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
 /** A record as it's kept. got: when it came; since: when there was one (records.ts), if earlier; from: the host it came from, none: made in this browser. there: some host has it
  *  (one no host has goes at a sign-out: workspace/hostlink/sign-out.ts, onlyHere). */
 export type Row = { id: string; rec: Rec; got: number; since?: number; from?: string; there?: true };
+/** Applied to the latest exclusions in the same transaction as the records, so two tabs keep each other's changes. */
+type Edit = (stored: unknown) => [string, string[]][];
+function readGone(stored: unknown): Gone {
+  try { return new Gone(stored === undefined ? [] : Gone.check(stored)); }
+  catch (e) { console.warn("global: what went to make room isn't known:", e); return new Gone(); }
+}
+const editGone = (edit: (g: Gone) => void): Edit => (stored) => { const g = readGone(stored); edit(g); return g.list(); };
 export type Db = {
   /** the records, and this browser's id (made once) */
   load(): Promise<{ rows: Row[]; id: string; /** by how much the clock was put back, in all */ back?: number }>;
   setBack?(ms: number): Promise<unknown>;
-  put(rows: Row[]): Promise<void>;
+  put(rows: Row[], edit?: Edit): Promise<void>;
   /** what each chat was told of the board (board.ts) */
   told?(next?: unknown): Promise<unknown>;
   /** what went to make room (shares.ts): not taken again. drop: these go now, and are in it */
-  gone?(): Promise<unknown>; drop?(ids: string[], gone: [string, string[]][]): Promise<void>;
+  gone?(): Promise<unknown>; drop?(ids: string[], edit: Edit): Promise<void>;
 };
 export type Gave = { took: string[]; had: number; refused: { at: number; id?: string; why: string; /** later, it may be taken */ later?: true }[]; /** what went from here is wanted again: something new is said of the same */ again?: true };
 
@@ -44,9 +51,7 @@ export async function openCopy(o: CopyOptions) {
   let newest = 0, top = 0, places: { rev: number; is: ReturnType<typeof placesOf> } | undefined;
   let bytes = 0, rev = 0, keys = new Set<string>(), over = false, queue: Promise<unknown> = Promise.resolve();
   const key = await o.signer(), { rows: had, id: me, back: back0 = 0 } = await o.db.load(), shares = openShares(o.share), looked = new Map<string, number>();
-  const known = await o.db.gone?.();
-  let gone = new Gone();
-  try { if (known !== undefined) gone = new Gone(Gone.check(known)); } catch (e) { console.warn("global: what went to make room isn't known:", e); }
+  const gone = readGone(await o.db.gone?.());
   /** This device's clock was put back by so much, in all: rows have times as if it hadn't been (`tick`), so nothing gets
    *  younger or lies ahead by that. */
   let back = Number.isSafeInteger(back0) && back0 > 0 ? back0 : 0;
@@ -108,21 +113,26 @@ export async function openCopy(o: CopyOptions) {
     looked.set(share, tick());
     const l = shares.oldest(spent(all.values(), from, now()), share).map((x): [string, string[]] => [x.of, x.l.map((k) => k.id)]);
     if (!l.length) return false;
-    const next = new Gone(gone.list()), ids = l.flatMap((x) => x[1]);
-    for (const x of l) next.add(...x);
-    await o.db.drop?.(ids, next.list());
-    gone = next;
+    const ids = l.flatMap((x) => x[1]), remove = (g: Gone) => { for (const x of l) g.add(...x); };
+    await o.db.drop?.(ids, editGone(remove));
+    remove(gone);
     drops(ids);
     tell([], false); o.tell?.([], l);
     return true;
   }
   /** Something new is said of what went from here: the rest of it may come again. */
-  async function wanted(ids: string[], write = true): Promise<boolean> {
-    const ofs = whatWent(ids.flatMap((id) => all.get(id) ?? []), about, gone);
-    if (!ofs.length) return false;
-    for (const of of ofs) gone.back(of);
-    if (write) try { await o.db.drop?.([], gone.list()); } catch (e) { console.warn("global:", e); }
-    return true;
+  const wanted = (ids: string[]) => whatWent(ids.flatMap((id) => all.get(id) ?? []), about, gone);
+  async function put(list: Row[], ofs: string[]) {
+    if (!ofs.length) return o.db.put(list);
+    // A concurrent eviction of the same note may include this update. Leave that whole group excluded.
+    const known = new Map(gone.list()), back = (g: Gone) => {
+      for (const of of ofs) {
+        const ids = g.back(of);
+        if (ids && ids.some((id) => !known.get(of)?.includes(id))) g.add(of, ids);
+      }
+    };
+    await o.db.put(list, editGone(back));
+    back(gone);
   }
   /** One thing after another; nothing more once this copy is over (signed out). */
   function turn<T>(run: () => Promise<T>): Promise<T> {
@@ -157,10 +167,11 @@ export async function openCopy(o: CopyOptions) {
     }
     if (over) throw new Error("signed out");
     // (what couldn't be kept isn't here: it's asked for again)
-    if (add.length) try { await o.db.put(add.filter((r) => rows.has(r.id))); } catch (e) { drops(add.map((r) => r.id)); settle(); tell([], false); throw e; }
+    const ofs = wanted(again);
+    if (add.length) try { await put(add.filter((r) => rows.has(r.id)), ofs); } catch (e) { drops(add.map((r) => r.id)); settle(); tell([], false); throw e; }
     settle();
     // A failed write must not let an older version come back by itself.
-    if (again.length && await wanted(again)) got.again = true;
+    if (ofs.length) got.again = true;
     if (add.length) tell(got.took);
     return got;
   }
@@ -184,7 +195,12 @@ export async function openCopy(o: CopyOptions) {
     if (over) throw new Error("signed out");
     const bad = whole ? out.find((r): r is { why: string } => "why" in r) : undefined;
     if (bad) return list.map(() => bad);
-    if (rows1.length) { await o.db.put(rows1); for (const r of rows1) hold(r); settle(); await wanted(rows1.map((r) => r.id)); tell(rows1.map((r) => r.id)); }
+    if (rows1.length) {
+      // What is made here always asks for the rest of the same note or thread (whatWent).
+      await put(rows1, [...new Set(rows1.map((r) => r.rec.of).filter((of) => gone.some(of)))]);
+      for (const r of rows1) hold(r);
+      settle(); tell(rows1.map((r) => r.id));
+    }
     return out.map((r) => ("why" in r ? r : all.get(r.id)!));
   }
   async function make(kind: Rec["kind"], of: string, data: object, by: Make["by"]): Promise<Kept> {
@@ -219,7 +235,7 @@ export async function openCopy(o: CopyOptions) {
       const news = list.filter((r) => check(r.rec).ok), ids = news.map((r) => r.id);
       for (const r of news) hold(r);
       settle();
-      void wanted(ids, false);
+      for (const of of wanted(ids)) gone.back(of);
       drops(ids.filter((id) => gone.has(id)));
       if (ids.length || l.length) tell(ids, false);
     },

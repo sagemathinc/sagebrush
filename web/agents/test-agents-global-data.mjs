@@ -120,6 +120,21 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   back.stop(); for (const x of [A, B, C, W]) x.carry.stop();
   clock.ahead = was;
 }
+{
+  const tabs = [], tell = (from) => (ids, went) => { for (const x of tabs) if (x !== from()) x.copy.heard(ids.flatMap((id) => x.db.rows.get(id) ?? []), went); };
+  const A = await browser({ share: 40, tell: tell(() => A) }), B = await browser({ db: A.db, key: A.key, share: 40, tell: tell(() => B) });
+  tabs.push(A, B);
+  const hosts = ["hostA", "hostB"], notes = hosts.map((host, j) => Array.from({ length: 20 }, (_, i) => {
+    const first = said("note", nid(1100 + 20 * j + i), note({ description: "old" }), { host });
+    return [first, said("note", first.of, note({ description: "old", archived: true }), { host }, first)];
+  }).flat());
+  for (const [i, host] of hosts.entries()) await A.copy.add(notes[i], host);
+  await Promise.all(tabs.map((x, i) => x.copy.add([said("note", nid(1200 + i), note({ description: "new" }), { host: hosts[i] })], hosts[i])));
+  const C = await browser({ db: A.db, key: A.key, share: 40 }), gone = notes.flat().filter((r) => A.copy.gone(idOf(r)));
+  const retry = await C.copy.add(gone.filter((r) => !r.data.archived), "hostA");
+  ok(gone.length === 4 && !retry.took.length && [B, C].every((x) => gone.every((r) => x.copy.gone(idOf(r)))), "two tabs make room at once: both archived notes stay gone on reopening", [gone.length, retry]);
+  for (const x of [A, B, C]) x.carry.stop();
+}
 // ---- whose word it is, where that comes with it
 {
   const P = await browser({ most: 1 }), O = await signer(), H = { id: "a".repeat(26), name: "studio", key: "k".repeat(43) }, sign = async (who, r) => { const x = { v: 2, after: [], n: 1, by: { key: who.key }, ...r }; return { ...x, sig: await who.sign(textOf(x)) }; };
