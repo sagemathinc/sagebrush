@@ -577,9 +577,15 @@ People's notebooks and boards are kept in their own browsers, under the site's a
 sudo systemctl disable --now sagebrush
 sudo rm /etc/systemd/system/sagebrush.service
 sudo systemctl daemon-reload
-sudo sed -i --follow-symlinks '\|^import /etc/caddy/sagebrush\.caddy$|d' /etc/caddy/Caddyfile
+sudo sed -i -E --follow-symlinks '\|^[[:space:]]*import[[:space:]]+["`]?/etc/caddy/sagebrush\.caddy["`]?([[:space:]]+#.*)?[[:space:]]*$|d' /etc/caddy/Caddyfile
+! sudo grep -nE '(^|[^[:alnum:]_.-])sagebrush\.caddy([^[:alnum:]_.-]|$)' /etc/caddy/Caddyfile
+```
+
+If the last command prints a line that imports `/etc/caddy/sagebrush.caddy` (or just `sagebrush.caddy`, the same file), take that line out of `/etc/caddy/Caddyfile` by hand. Leave every other line. Then:
+
+```sh
 sudo rm -f /etc/caddy/sagebrush.caddy /etc/caddy/sagebrush.crt /etc/caddy/sagebrush.key
-[ -s /etc/caddy/Caddyfile ] || echo "# no sites" | sudo tee /etc/caddy/Caddyfile
+sudo test -s /etc/caddy/Caddyfile || echo "# no sites" | sudo tee /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 sudo rm -r /opt/sagebrush
 ```
@@ -594,6 +600,14 @@ sudo rm -r /opt/sagebrush
 ### The data
 
 **This deletes every account and every file on the site.** Backups you keep in `/var/lib/sagebrush` go too, and so does the backup key, without which no backup can be restored.
+
+First see whether all of it is really there:
+
+```sh
+sudo find /var/lib/sagebrush /var/lib/sagebrush/ -type l -ls
+```
+
+If that prints a link, the data is where the link points, and the next command removes only the link. Note where that is, and delete that folder too, once you have looked at what else is in it.
 
 ```sh
 sudo rm -r /var/lib/sagebrush
