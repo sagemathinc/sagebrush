@@ -1,0 +1,205 @@
+([1], [1]) ([1], [1])
+1 Algebraic Field eigenmatrix_right (True, [1.0000], [[1.0000]], Algebraic Field, Algebraic Field)
+1 Algebraic Field eigenmatrix_left (True, [1.0000], [[1.0000]], Algebraic Field, Algebraic Field)
+1 Algebraic Field right_eigenmatrix (True, [1.0000], [[1.0000]], Algebraic Field, Algebraic Field)
+1 Algebraic Field left_eigenmatrix (True, [1.0000], [[1.0000]], Algebraic Field, Algebraic Field)
+1 Algebraic Real Field eigenmatrix_right (True, [1.0000], [[1.0000]], Algebraic Real Field, Algebraic Real Field)
+1 Algebraic Real Field eigenmatrix_left (True, [1.0000], [[1.0000]], Algebraic Real Field, Algebraic Real Field)
+1 Algebraic Real Field right_eigenmatrix (True, [1.0000], [[1.0000]], Algebraic Real Field, Algebraic Real Field)
+1 Algebraic Real Field left_eigenmatrix (True, [1.0000], [[1.0000]], Algebraic Real Field, Algebraic Real Field)
+diagonal Algebraic Field eigenmatrix_right (True, [2.0000, 1.0000], [[0.00000, 1.0000], [1.0000, 0.00000]], Algebraic Field, Algebraic Field)
+diagonal Algebraic Field eigenmatrix_left (True, [2.0000, 1.0000], [[0.00000, 1.0000], [1.0000, 0.00000]], Algebraic Field, Algebraic Field)
+diagonal Algebraic Field right_eigenmatrix (True, [2.0000, 1.0000], [[0.00000, 1.0000], [1.0000, 0.00000]], Algebraic Field, Algebraic Field)
+diagonal Algebraic Field left_eigenmatrix (True, [2.0000, 1.0000], [[0.00000, 1.0000], [1.0000, 0.00000]], Algebraic Field, Algebraic Field)
+diagonal Algebraic Real Field eigenmatrix_right (True, [2.0000, 1.0000], [[0.00000, 1.0000], [1.0000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+diagonal Algebraic Real Field eigenmatrix_left (True, [2.0000, 1.0000], [[0.00000, 1.0000], [1.0000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+diagonal Algebraic Real Field right_eigenmatrix (True, [2.0000, 1.0000], [[0.00000, 1.0000], [1.0000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+diagonal Algebraic Real Field left_eigenmatrix (True, [2.0000, 1.0000], [[0.00000, 1.0000], [1.0000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+Jordan Algebraic Field eigenmatrix_right (True, [1.0000, 1.0000], [[1.0000, 0.00000], [0.00000, 0.00000]], Algebraic Field, Algebraic Field)
+Jordan Algebraic Field eigenmatrix_left (True, [1.0000, 1.0000], [[0.00000, 1.0000], [0.00000, 0.00000]], Algebraic Field, Algebraic Field)
+Jordan Algebraic Field right_eigenmatrix (True, [1.0000, 1.0000], [[1.0000, 0.00000], [0.00000, 0.00000]], Algebraic Field, Algebraic Field)
+Jordan Algebraic Field left_eigenmatrix (True, [1.0000, 1.0000], [[0.00000, 1.0000], [0.00000, 0.00000]], Algebraic Field, Algebraic Field)
+Jordan Algebraic Real Field eigenmatrix_right (True, [1.0000, 1.0000], [[1.0000, 0.00000], [0.00000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+Jordan Algebraic Real Field eigenmatrix_left (True, [1.0000, 1.0000], [[0.00000, 1.0000], [0.00000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+Jordan Algebraic Real Field right_eigenmatrix (True, [1.0000, 1.0000], [[1.0000, 0.00000], [0.00000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+Jordan Algebraic Real Field left_eigenmatrix (True, [1.0000, 1.0000], [[0.00000, 1.0000], [0.00000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+symmetric Algebraic Field eigenmatrix_right (True, [3.0000, 1.0000], [[1.0000, 1.0000], [1.0000, -1.0000]], Algebraic Field, Algebraic Field)
+symmetric Algebraic Field eigenmatrix_left (True, [3.0000, 1.0000], [[1.0000, 1.0000], [1.0000, -1.0000]], Algebraic Field, Algebraic Field)
+symmetric Algebraic Field right_eigenmatrix (True, [3.0000, 1.0000], [[1.0000, 1.0000], [1.0000, -1.0000]], Algebraic Field, Algebraic Field)
+symmetric Algebraic Field left_eigenmatrix (True, [3.0000, 1.0000], [[1.0000, 1.0000], [1.0000, -1.0000]], Algebraic Field, Algebraic Field)
+symmetric Algebraic Real Field eigenmatrix_right (True, [3.0000, 1.0000], [[1.0000, 1.0000], [1.0000, -1.0000]], Algebraic Real Field, Algebraic Real Field)
+symmetric Algebraic Real Field eigenmatrix_left (True, [3.0000, 1.0000], [[1.0000, 1.0000], [1.0000, -1.0000]], Algebraic Real Field, Algebraic Real Field)
+symmetric Algebraic Real Field right_eigenmatrix (True, [3.0000, 1.0000], [[1.0000, 1.0000], [1.0000, -1.0000]], Algebraic Real Field, Algebraic Real Field)
+symmetric Algebraic Real Field left_eigenmatrix (True, [3.0000, 1.0000], [[1.0000, 1.0000], [1.0000, -1.0000]], Algebraic Real Field, Algebraic Real Field)
+rotation Algebraic Field eigenmatrix_right (True, [1.0000*I, -1.0000*I], [[1.0000, 1.0000], [1.0000*I, -1.0000*I]], Algebraic Field, Algebraic Field)
+rotation Algebraic Field eigenmatrix_left (True, [1.0000*I, -1.0000*I], [[1.0000, -1.0000*I], [1.0000, 1.0000*I]], Algebraic Field, Algebraic Field)
+rotation Algebraic Field right_eigenmatrix (True, [1.0000*I, -1.0000*I], [[1.0000, 1.0000], [1.0000*I, -1.0000*I]], Algebraic Field, Algebraic Field)
+rotation Algebraic Field left_eigenmatrix (True, [1.0000*I, -1.0000*I], [[1.0000, -1.0000*I], [1.0000, 1.0000*I]], Algebraic Field, Algebraic Field)
+Fibonacci Algebraic Field eigenmatrix_right (True, [1.6180, -0.61803], [[1.0000, 1.0000], [0.61803, -1.6180]], Algebraic Field, Algebraic Field)
+Fibonacci Algebraic Field eigenmatrix_left (True, [1.6180, -0.61803], [[1.0000, 0.61803], [1.0000, -1.6180]], Algebraic Field, Algebraic Field)
+Fibonacci Algebraic Field right_eigenmatrix (True, [1.6180, -0.61803], [[1.0000, 1.0000], [0.61803, -1.6180]], Algebraic Field, Algebraic Field)
+Fibonacci Algebraic Field left_eigenmatrix (True, [1.6180, -0.61803], [[1.0000, 0.61803], [1.0000, -1.6180]], Algebraic Field, Algebraic Field)
+Fibonacci Algebraic Real Field eigenmatrix_right (True, [1.6180, -0.61803], [[1.0000, 1.0000], [0.61803, -1.6180]], Algebraic Real Field, Algebraic Real Field)
+Fibonacci Algebraic Real Field eigenmatrix_left (True, [1.6180, -0.61803], [[1.0000, 0.61803], [1.0000, -1.6180]], Algebraic Real Field, Algebraic Real Field)
+Fibonacci Algebraic Real Field right_eigenmatrix (True, [1.6180, -0.61803], [[1.0000, 1.0000], [0.61803, -1.6180]], Algebraic Real Field, Algebraic Real Field)
+Fibonacci Algebraic Real Field left_eigenmatrix (True, [1.6180, -0.61803], [[1.0000, 0.61803], [1.0000, -1.6180]], Algebraic Real Field, Algebraic Real Field)
+identity Algebraic Field eigenmatrix_right (True, [1.0000, 1.0000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Field, Algebraic Field)
+identity Algebraic Field eigenmatrix_left (True, [1.0000, 1.0000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Field, Algebraic Field)
+identity Algebraic Field right_eigenmatrix (True, [1.0000, 1.0000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Field, Algebraic Field)
+identity Algebraic Field left_eigenmatrix (True, [1.0000, 1.0000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Field, Algebraic Field)
+identity Algebraic Real Field eigenmatrix_right (True, [1.0000, 1.0000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Real Field, Algebraic Real Field)
+identity Algebraic Real Field eigenmatrix_left (True, [1.0000, 1.0000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Real Field, Algebraic Real Field)
+identity Algebraic Real Field right_eigenmatrix (True, [1.0000, 1.0000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Real Field, Algebraic Real Field)
+identity Algebraic Real Field left_eigenmatrix (True, [1.0000, 1.0000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Real Field, Algebraic Real Field)
+double Algebraic Field eigenmatrix_right (True, [1.0000, 2.0000, 2.0000], [[0.00000, 1.0000, 0.00000], [0.00000, 0.00000, 1.0000], [1.0000, 0.00000, 0.00000]], Algebraic Field, Algebraic Field)
+double Algebraic Field eigenmatrix_left (True, [1.0000, 2.0000, 2.0000], [[0.00000, 0.00000, 1.0000], [1.0000, 0.00000, 0.00000], [0.00000, 1.0000, 0.00000]], Algebraic Field, Algebraic Field)
+double Algebraic Field right_eigenmatrix (True, [1.0000, 2.0000, 2.0000], [[0.00000, 1.0000, 0.00000], [0.00000, 0.00000, 1.0000], [1.0000, 0.00000, 0.00000]], Algebraic Field, Algebraic Field)
+double Algebraic Field left_eigenmatrix (True, [1.0000, 2.0000, 2.0000], [[0.00000, 0.00000, 1.0000], [1.0000, 0.00000, 0.00000], [0.00000, 1.0000, 0.00000]], Algebraic Field, Algebraic Field)
+double Algebraic Real Field eigenmatrix_right (True, [1.0000, 2.0000, 2.0000], [[0.00000, 1.0000, 0.00000], [0.00000, 0.00000, 1.0000], [1.0000, 0.00000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+double Algebraic Real Field eigenmatrix_left (True, [1.0000, 2.0000, 2.0000], [[0.00000, 0.00000, 1.0000], [1.0000, 0.00000, 0.00000], [0.00000, 1.0000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+double Algebraic Real Field right_eigenmatrix (True, [1.0000, 2.0000, 2.0000], [[0.00000, 1.0000, 0.00000], [0.00000, 0.00000, 1.0000], [1.0000, 0.00000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+double Algebraic Real Field left_eigenmatrix (True, [1.0000, 2.0000, 2.0000], [[0.00000, 0.00000, 1.0000], [1.0000, 0.00000, 0.00000], [0.00000, 1.0000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+triangular Algebraic Field eigenmatrix_right (True, [6.0000, 4.0000, 1.0000], [[1.0000, 1.0000, 1.0000], [1.5625, 1.5000, 0.00000], [0.62500, 0.00000, 0.00000]], Algebraic Field, Algebraic Field)
+triangular Algebraic Field eigenmatrix_left (True, [6.0000, 4.0000, 1.0000], [[0.00000, 0.00000, 1.0000], [0.00000, 1.0000, -2.5000], [1.0000, -0.66667, 0.066667]], Algebraic Field, Algebraic Field)
+triangular Algebraic Field right_eigenmatrix (True, [6.0000, 4.0000, 1.0000], [[1.0000, 1.0000, 1.0000], [1.5625, 1.5000, 0.00000], [0.62500, 0.00000, 0.00000]], Algebraic Field, Algebraic Field)
+triangular Algebraic Field left_eigenmatrix (True, [6.0000, 4.0000, 1.0000], [[0.00000, 0.00000, 1.0000], [0.00000, 1.0000, -2.5000], [1.0000, -0.66667, 0.066667]], Algebraic Field, Algebraic Field)
+triangular Algebraic Real Field eigenmatrix_right (True, [6.0000, 4.0000, 1.0000], [[1.0000, 1.0000, 1.0000], [1.5625, 1.5000, 0.00000], [0.62500, 0.00000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+triangular Algebraic Real Field eigenmatrix_left (True, [6.0000, 4.0000, 1.0000], [[0.00000, 0.00000, 1.0000], [0.00000, 1.0000, -2.5000], [1.0000, -0.66667, 0.066667]], Algebraic Real Field, Algebraic Real Field)
+triangular Algebraic Real Field right_eigenmatrix (True, [6.0000, 4.0000, 1.0000], [[1.0000, 1.0000, 1.0000], [1.5625, 1.5000, 0.00000], [0.62500, 0.00000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+triangular Algebraic Real Field left_eigenmatrix (True, [6.0000, 4.0000, 1.0000], [[0.00000, 0.00000, 1.0000], [0.00000, 1.0000, -2.5000], [1.0000, -0.66667, 0.066667]], Algebraic Real Field, Algebraic Real Field)
+nilpotent Algebraic Field eigenmatrix_right (True, [0.00000, 0.00000, 0.00000], [[1.0000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000]], Algebraic Field, Algebraic Field)
+nilpotent Algebraic Field eigenmatrix_left (True, [0.00000, 0.00000, 0.00000], [[0.00000, 0.00000, 1.0000], [0.00000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000]], Algebraic Field, Algebraic Field)
+nilpotent Algebraic Field right_eigenmatrix (True, [0.00000, 0.00000, 0.00000], [[1.0000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000]], Algebraic Field, Algebraic Field)
+nilpotent Algebraic Field left_eigenmatrix (True, [0.00000, 0.00000, 0.00000], [[0.00000, 0.00000, 1.0000], [0.00000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000]], Algebraic Field, Algebraic Field)
+nilpotent Algebraic Real Field eigenmatrix_right (True, [0.00000, 0.00000, 0.00000], [[1.0000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+nilpotent Algebraic Real Field eigenmatrix_left (True, [0.00000, 0.00000, 0.00000], [[0.00000, 0.00000, 1.0000], [0.00000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+nilpotent Algebraic Real Field right_eigenmatrix (True, [0.00000, 0.00000, 0.00000], [[1.0000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+nilpotent Algebraic Real Field left_eigenmatrix (True, [0.00000, 0.00000, 0.00000], [[0.00000, 0.00000, 1.0000], [0.00000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000]], Algebraic Real Field, Algebraic Real Field)
+1 to 9 Algebraic Field eigenmatrix_right (True, [16.117, 0.00000, -1.1168], [[1.0000, 1.0000, 1.0000], [2.2646, -2.0000, 0.11039], [3.5292, 1.0000, -0.77921]], Algebraic Field, Algebraic Field)
+1 to 9 Algebraic Field eigenmatrix_left (True, [16.117, 0.00000, -1.1168], [[1.0000, 1.2287, 1.4574], [1.0000, -2.0000, 1.0000], [1.0000, 0.27129, -0.45743]], Algebraic Field, Algebraic Field)
+1 to 9 Algebraic Field right_eigenmatrix (True, [16.117, 0.00000, -1.1168], [[1.0000, 1.0000, 1.0000], [2.2646, -2.0000, 0.11039], [3.5292, 1.0000, -0.77921]], Algebraic Field, Algebraic Field)
+1 to 9 Algebraic Field left_eigenmatrix (True, [16.117, 0.00000, -1.1168], [[1.0000, 1.2287, 1.4574], [1.0000, -2.0000, 1.0000], [1.0000, 0.27129, -0.45743]], Algebraic Field, Algebraic Field)
+1 to 9 Algebraic Real Field eigenmatrix_right (True, [16.117, 0.00000, -1.1168], [[1.0000, 1.0000, 1.0000], [2.2646, -2.0000, 0.11039], [3.5292, 1.0000, -0.77921]], Algebraic Real Field, Algebraic Real Field)
+1 to 9 Algebraic Real Field eigenmatrix_left (True, [16.117, 0.00000, -1.1168], [[1.0000, 1.2287, 1.4574], [1.0000, -2.0000, 1.0000], [1.0000, 0.27129, -0.45743]], Algebraic Real Field, Algebraic Real Field)
+1 to 9 Algebraic Real Field right_eigenmatrix (True, [16.117, 0.00000, -1.1168], [[1.0000, 1.0000, 1.0000], [2.2646, -2.0000, 0.11039], [3.5292, 1.0000, -0.77921]], Algebraic Real Field, Algebraic Real Field)
+1 to 9 Algebraic Real Field left_eigenmatrix (True, [16.117, 0.00000, -1.1168], [[1.0000, 1.2287, 1.4574], [1.0000, -2.0000, 1.0000], [1.0000, 0.27129, -0.45743]], Algebraic Real Field, Algebraic Real Field)
+zero Algebraic Field eigenmatrix_right (True, [0.00000, 0.00000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Field, Algebraic Field)
+zero Algebraic Field eigenmatrix_left (True, [0.00000, 0.00000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Field, Algebraic Field)
+zero Algebraic Field right_eigenmatrix (True, [0.00000, 0.00000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Field, Algebraic Field)
+zero Algebraic Field left_eigenmatrix (True, [0.00000, 0.00000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Field, Algebraic Field)
+zero Algebraic Real Field eigenmatrix_right (True, [0.00000, 0.00000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Real Field, Algebraic Real Field)
+zero Algebraic Real Field eigenmatrix_left (True, [0.00000, 0.00000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Real Field, Algebraic Real Field)
+zero Algebraic Real Field right_eigenmatrix (True, [0.00000, 0.00000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Real Field, Algebraic Real Field)
+zero Algebraic Real Field left_eigenmatrix (True, [0.00000, 0.00000], [[1.0000, 0.00000], [0.00000, 1.0000]], Algebraic Real Field, Algebraic Real Field)
+Real Field with 53 bits of precision True True 1 1.00000000000000 True
+Real Field with 53 bits of precision True True 2 2.00000000000000*y - 5.00000000000000 True
+Real Field with 53 bits of precision True True 3 3.00000000000000*y^2 - 32.0000000000000*y - 12.0000000000000 True
+Real Field with 100 bits of precision True True 1 1.0000000000000000000000000000 True
+Real Field with 100 bits of precision True True 2 2.0000000000000000000000000000*y - 5.0000000000000000000000000000 True
+Real Field with 100 bits of precision True True 3 3.0000000000000000000000000000*y^2 - 32.000000000000000000000000000*y - 12.000000000000000000000000000 True
+Real Double Field True True 1 1.0 True
+Real Double Field True True 2 2.0*y - 5.0 True
+Real Double Field True True 3 3.0*y^2 - 32.0*y - 12.0 True
+Complex Field with 53 bits of precision True True 1 1.00000000000000 True
+Complex Field with 53 bits of precision True True 2 2.00000000000000*y - 5.00000000000000 True
+Complex Field with 53 bits of precision True True 3 3.00000000000000*y^2 - 32.0000000000000*y - 12.0000000000000 True
+Complex Double Field True True 1 1.0 True
+Complex Double Field True True 2 2.0*y - 5.0 True
+Complex Double Field True True 3 3.0*y^2 - 32.0*y - 12.0 True
+Algebraic Field True True 1 1 True
+Algebraic Field True True 2 2*y - 5 True
+Algebraic Field True True 3 3*y^2 - 32*y - 12 True
+Algebraic Real Field True True 1 1 True
+Algebraic Real Field True True 2 2*y - 5 True
+Algebraic Real Field True True 3 3*y^2 - 32*y - 12 True
+Finite Field of size 7 True True 1 1 True
+Finite Field of size 7 True True 2 2*y + 2 True
+Finite Field of size 7 True True 3 3*y^2 + 3*y + 2 True
+Finite Field in a of size 3^2 True True 1 1 True
+Finite Field in a of size 3^2 True True 2 2*y + 1 True
+Finite Field in a of size 3^2 True True 3 y True
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? True True 1 1 True
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? True True 2 2*y - 5 True
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? True True 3 3*y^2 - 32*y - 12 True
+Ring of integers modulo 6 True True 1 1 y + 4
+Ring of integers modulo 6 True True 2 2*y + 1 y^2 + y + 4
+Ring of integers modulo 6 True True 3 3*y^2 + 4*y y^3 + 2*y^2 + 3
+x^2 - 5.00000000000000*x - 2.00000000000000 x^2 - 5.0*x - 2.0 [(-0.37228132, 1), (5.3722813, 1)] True
+TypeError
+Integer Ring ['-2'] y^2 - 5*y - 2 ValueError x^2 - 5*x - 2
+Integer Ring ['[2.0000]', '[2.0000]'] ['1', '1']
+Integer Ring ValueError ValueError TypeError
+Rational Field ['-2'] y^2 - 5*y - 2 ValueError x^2 - 5*x - 2
+Rational Field ['[2.0000]', '[2.0000]'] ['1', '1']
+Rational Field ValueError ValueError TypeError
+Real Field with 53 bits of precision ['-2.00000000000000', '-2.00000000000000', '-2.00000000000000'] y^2 - 5.00000000000000*y - 2.00000000000000 ValueError x^2 - 5.00000000000000*x - 2.00000000000000
+Real Field with 53 bits of precision ['[2.0000]', '[2.0000]'] ['1', '1']
+Real Field with 53 bits of precision ValueError ValueError TypeError
+Real Field with 100 bits of precision ['-2.0000000000000000000000000000', '-2.0000000000000000000000000000', '-2.0000000000000000000000000000'] y^2 - 5.0000000000000000000000000000*y - 2.0000000000000000000000000000 ValueError x^2 - 5.0000000000000000000000000000*x - 2.0000000000000000000000000000
+Real Field with 100 bits of precision ['[2.0000]', '[2.0000]'] ['1', '1']
+Real Field with 100 bits of precision ValueError ValueError TypeError
+Complex Field with 53 bits of precision ['-2.00000000000000', '-2.00000000000000', '-2.00000000000000'] y^2 - 5.00000000000000*y - 2.00000000000000 ValueError x^2 - 5.00000000000000*x - 2.00000000000000
+Complex Field with 53 bits of precision ['[2.0000]', '[2.0000]'] ['1', '1']
+Complex Field with 53 bits of precision ValueError ValueError TypeError
+Real Double Field - y^2 - 5.0*y - 2.0 ValueError x^2 - 5.0*x - 2.0
+Real Double Field ['[2.0000]'] -
+Complex Double Field - y^2 - 5.0*y - 2.0 ValueError x^2 - 5.0*x - 2.0
+Complex Double Field [] -
+Algebraic Field ['-2', '-2', '-2'] y^2 - 5*y - 2 ValueError x^2 - 5*x - 2
+Algebraic Field ['[2.0000]', '[2.0000]'] ['1', '1']
+Algebraic Field ValueError ValueError TypeError
+Algebraic Real Field ['-2', '-2', '-2'] y^2 - 5*y - 2 ValueError x^2 - 5*x - 2
+Algebraic Real Field ['[2.0000]', '[2.0000]'] ['1', '1']
+Algebraic Real Field ValueError ValueError TypeError
+Finite Field of size 7 ['5'] y^2 + 2*y + 5 ValueError x^2 + 2*x + 5
+Finite Field of size 7 ['[2]', '[2]'] ['1', '1']
+Finite Field of size 7 ValueError ValueError TypeError
+Finite Field in a of size 3^2 ['1', '1', '1'] y^2 + y + 1 ValueError x^2 + x + 1
+Finite Field in a of size 3^2 ['[2]', '[2]'] ['1', '1']
+Finite Field in a of size 3^2 ValueError ValueError TypeError
+Real Double Field det ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Complex Double Field det ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Finite Field of size 2 det ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Finite Field in a of size 2^2 det ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Integer Ring det [None, 'linbox', 'generic'] Rational Field []
+Finite Field of size 2 charpoly ['flint', 'linbox', 'padic', 'pari', 'ntl', 'generic', 'crt', 'x']
+Finite Field of size 7 charpoly ['padic', 'pari', 'ntl', 'generic', 'x']
+Ring of integers modulo 6 charpoly ['padic', 'pari', 'ntl', 'generic', 'hessenberg', 'x']
+Real Field with 53 bits of precision charpoly ['flint', 'linbox', 'padic', 'pari', 'ntl', 'generic', 'crt', 'x']
+Real Double Field charpoly ['flint', 'linbox', 'padic', 'pari', 'ntl', 'generic', 'crt', 'x']
+Complex Field with 53 bits of precision charpoly ['flint', 'linbox', 'padic', 'pari', 'ntl', 'generic', 'crt', 'x']
+Algebraic Field charpoly ['flint', 'linbox', 'padic', 'pari', 'ntl', 'generic', 'crt', 'x']
+Symbolic Ring ['sage', 'x'] ['sage', 'x'] [None, 'sage']
+Algebraic Field ['x'] ['x'] [None, 'sage']
+Finite Field of size 7 ['x'] ['x'] [None, 'sage']
+Real Field with 53 bits of precision ['x'] ['x'] [None, 'sage']
+Real Field with 53 bits of precision 112900. True 0 1 4 x - 2.00000000000000 x^4 - 30.0000000000000*x^3 + 280.000000000000*x^2 - 960.000000000000*x + 1024.00000000000 x - 2.00000000000000 0.000000000000000 x^3 - 22.0000000000000*x^2 + 104.000000000000*x - 128.000000000000 -26624.0000000000*x + 16384.0000000000
+Real Field with 53 bits of precision [True, True, True, True] (x - 2.00000000000000) * x^2 [(x^3 - 22.0000000000000*x^2 + 104.000000000000*x - 128.000000000000, True, 1)]
+Real Field with 53 bits of precision 36.000 True 0 1 3 x - 2.00000000000000 x^4 - 30.0000000000000*x^3 + 280.000000000000*x^2 - 960.000000000000*x + 1024.00000000000 x - 2.00000000000000 0.000000000000000 x^2 - 10.0000000000000*x + 16.0000000000000 -320.000000000000*x + 256.000000000000
+Real Field with 53 bits of precision [True, True, True, True] (x - 2.00000000000000) * x^2 [(x^2 - 10.0000000000000*x + 16.0000000000000, True, 1)]
+Real Field with 53 bits of precision 36.000 True 0 1 3 x - 2.00000000000000 x^3 - 10.0000000000000*x^2 + 16.0000000000000*x x - 2.00000000000000 0.000000000000000 x^2 - 10.0000000000000*x + 16.0000000000000 -320.000000000000*x + 256.000000000000
+Real Field with 53 bits of precision [True, True, True, True] (x - 2.00000000000000) * x^2 [(x^2 - 10.0000000000000*x + 16.0000000000000, True, 1)]
+Real Field with 100 bits of precision 112900. True 0 1 4 x - 2.0000000000000000000000000000 x^4 - 30.000000000000000000000000000*x^3 + 280.00000000000000000000000000*x^2 - 960.00000000000000000000000000*x + 1024.0000000000000000000000000 x - 2.0000000000000000000000000000 0.00000000000000000000000000000 x^3 - 22.000000000000000000000000000*x^2 + 104.00000000000000000000000000*x - 128.00000000000000000000000000 -26624.000000000000000000000000*x + 16384.000000000000000000000000
+Real Field with 100 bits of precision [True, True, True, True] (x - 2.0000000000000000000000000000) * x^2 [(x^3 - 22.000000000000000000000000000*x^2 + 104.00000000000000000000000000*x - 128.00000000000000000000000000, True, 1)]
+Real Field with 100 bits of precision 36.000 True 0 1 3 x - 2.0000000000000000000000000000 x^4 - 30.000000000000000000000000000*x^3 + 280.00000000000000000000000000*x^2 - 960.00000000000000000000000000*x + 1024.0000000000000000000000000 x - 2.0000000000000000000000000000 0.00000000000000000000000000000 x^2 - 10.000000000000000000000000000*x + 16.000000000000000000000000000 -320.00000000000000000000000000*x + 256.00000000000000000000000000
+Real Field with 100 bits of precision [True, True, True, True] (x - 2.0000000000000000000000000000) * x^2 [(x^2 - 10.000000000000000000000000000*x + 16.000000000000000000000000000, True, 1)]
+Real Field with 100 bits of precision 36.000 True 0 1 3 x - 2.0000000000000000000000000000 x^3 - 10.000000000000000000000000000*x^2 + 16.000000000000000000000000000*x x - 2.0000000000000000000000000000 0.00000000000000000000000000000 x^2 - 10.000000000000000000000000000*x + 16.000000000000000000000000000 -320.00000000000000000000000000*x + 256.00000000000000000000000000
+Real Field with 100 bits of precision [True, True, True, True] (x - 2.0000000000000000000000000000) * x^2 [(x^2 - 10.000000000000000000000000000*x + 16.000000000000000000000000000, True, 1)]
+Real Double Field 112900. True 0 1 4 x - 2.0 x^4 - 30.0*x^3 + 280.0*x^2 - 960.0*x + 1024.0 x - 2.0 0.0 x^3 - 22.0*x^2 + 104.0*x - 128.0 -26624.0*x + 16384.0
+Real Double Field [True, True, True, True] (x - 2.0) * x^2 [(x^3 - 22.0*x^2 + 104.0*x - 128.0, True, 1)]
+Real Double Field 36.000 True 0 1 3 x - 2.0 x^4 - 30.0*x^3 + 280.0*x^2 - 960.0*x + 1024.0 x - 2.0 0.0 x^2 - 10.0*x + 16.0 -320.0*x + 256.0
+Real Double Field [True, True, True, True] (x - 2.0) * x^2 [(x^2 - 10.0*x + 16.0, True, 1)]
+Real Double Field 36.000 True 0 1 3 x - 2.0 x^3 - 10.0*x^2 + 16.0*x x - 2.0 0.0 x^2 - 10.0*x + 16.0 -320.0*x + 256.0
+Real Double Field [True, True, True, True] (x - 2.0) * x^2 [(x^2 - 10.0*x + 16.0, True, 1)]
+Complex Field with 53 bits of precision 112900. True 0 1 4 x - 2.00000000000000 x^4 - 30.0000000000000*x^3 + 280.000000000000*x^2 - 960.000000000000*x + 1024.00000000000 x - 2.00000000000000 0.000000000000000 x^3 - 22.0000000000000*x^2 + 104.000000000000*x - 128.000000000000 -26624.0000000000*x + 16384.0000000000
+Complex Field with 53 bits of precision [True, True, True, True] (x - 2.00000000000000) * x^2 [(x^3 - 22.0000000000000*x^2 + 104.000000000000*x - 128.000000000000, True, 1)]
+Complex Field with 53 bits of precision 36.000 True 0 1 3 x - 2.00000000000000 x^4 - 30.0000000000000*x^3 + 280.000000000000*x^2 - 960.000000000000*x + 1024.00000000000 x - 2.00000000000000 0.000000000000000 x^2 - 10.0000000000000*x + 16.0000000000000 -320.000000000000*x + 256.000000000000
+Complex Field with 53 bits of precision [True, True, True, True] (x - 2.00000000000000) * x^2 [(x^2 - 10.0000000000000*x + 16.0000000000000, True, 1)]
+Complex Field with 53 bits of precision 36.000 True 0 1 3 x - 2.00000000000000 x^3 - 10.0000000000000*x^2 + 16.0000000000000*x x - 2.00000000000000 0.000000000000000 x^2 - 10.0000000000000*x + 16.0000000000000 -320.000000000000*x + 256.000000000000
+Complex Field with 53 bits of precision [True, True, True, True] (x - 2.00000000000000) * x^2 [(x^2 - 10.0000000000000*x + 16.0000000000000, True, 1)]
+Complex Double Field 112900. True 0 1 4 x - 2.0 x^4 - 30.0*x^3 + 280.0*x^2 - 960.0*x + 1024.0 x - 2.0 0.0 x^3 - 22.0*x^2 + 104.0*x - 128.0 -26624.0*x + 16384.0
+Complex Double Field [True, True, True, True] (x - 2.0) * x^2 [(x^3 - 22.0*x^2 + 104.0*x - 128.0, True, 1)]
+Complex Double Field 36.000 True 0 1 3 x - 2.0 x^4 - 30.0*x^3 + 280.0*x^2 - 960.0*x + 1024.0 x - 2.0 0.0 x^2 - 10.0*x + 16.0 -320.0*x + 256.0
+Complex Double Field [True, True, True, True] (x - 2.0) * x^2 [(x^2 - 10.0*x + 16.0, True, 1)]
+Complex Double Field 36.000 True 0 1 3 x - 2.0 x^3 - 10.0*x^2 + 16.0*x x - 2.0 0.0 x^2 - 10.0*x + 16.0 -320.0*x + 256.0
+Complex Double Field [True, True, True, True] (x - 2.0) * x^2 [(x^2 - 10.0*x + 16.0, True, 1)]
