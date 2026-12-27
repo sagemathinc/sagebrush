@@ -162,6 +162,7 @@ if (process.getuid?.() !== 0) {
   ok(said.join() === Array.from({ length: MAX_ATTEMPTS }, (_, i) => `trial,${i + 1},${i + 1}`).join(), "the start goes on where its count can't be written anew, and is counted all the same", said);
   let up; try { up = markHealthy(F, "0.1.2"); } catch (e) { up = e.message; }
   ok(/^upgraded from 0\.1\.1 to 0\.1\.2$/.test(up) && readPending(F)?.attempts === 0 && !/earlier try/.test(readNote(F)?.text ?? ""), "…and so does the host that came up, which says so, not what an older note said; its starts are counted from none again", [up, readPending(F), readNote(F)]);
+  ok(new RegExp(`^ "waits": ${process.pid},?$`, "m").test(readFileSync(layout(F).pending, "utf8")), "when the trial record cannot be removed, the starter leaves this healthy process running", readPending(F));
   for (let i = 0; i < 4; i++) { startupCheck(F, "0.1.2"); trialWaits(F, "0.1.2", true); }
   ok(readPending(F).attempts === 0, "…starts that wait for a port aren't counted there either", readPending(F));
   chmodSync(F, 0o700); chmodSync(join(F, "bin"), 0o500);

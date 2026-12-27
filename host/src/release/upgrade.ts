@@ -308,7 +308,13 @@ export function beginTrial(dir: string, from: string, to: string) {
 /** The trial is over: whatever comes next, nothing goes back by itself. (The record first: without it no start is counted,
  *  and copies left by a power cut go at the next start. One that can't be taken away counts from the start again) */
 export function endTrial(dir: string) {
-  try { rmSync(layout(dir).pending, { force: true }); } catch { const p = readPending(dir); if (p) { count(dir, { ...p, attempts: 0 }); try { setStarts(dir, p.to, 0); } catch {} } return; }
+  try { rmSync(layout(dir).pending, { force: true }); } catch {
+    // The starter still sees the file. Pause its timer for this process only, as when
+    // waiting for a port. The next start clears waits and gets its own trial.
+    const p = readPending(dir);
+    if (p) { count(dir, { ...p, attempts: 0, waits: process.pid }); try { setStarts(dir, p.to, 0); } catch {} }
+    return;
+  }
   rmSync(layout(dir).starts, { force: true });
   dropKept(dir, copiesIn(dir));
 }
