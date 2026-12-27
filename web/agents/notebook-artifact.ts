@@ -196,7 +196,7 @@ const contentOf = (doc: any) => Object.fromEntries(Object.entries(doc ?? {}).fil
 /** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
  *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */
 export type NotebookExtras = {
-  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; whole(): Promise<Whole>; flush(): Promise<void> }) => NotebookChrome;
+  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void> }) => NotebookChrome;
   reactive?: boolean;
 };
 export const NOTICE = "Runs here when you click Run, with this browser workspace's full notebook access: the code can read and change any file in your workspace, not only the folders you gave the agent. An agent allowed to read this folder can read the outputs.";
@@ -229,7 +229,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   //  of it ("four copies of my empty notebook"))
   const onlyEdits = !!extras.reactive;
   let touched = false, unsaved = false;
-  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush() }) ?? null;
+  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, stopKernel: () => host.stopKernel(), whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush() }) ?? null;
   if (chrome) { box.insertBefore(chrome.top, el); el.after(chrome.warning); notice.remove(); }
   let cantRun: (mode: unknown) => string | null = () => null; // (the interpreter's, once it is loaded)
   const refuseRun = () => {
@@ -396,8 +396,15 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       };
       // (the store's record, in the notebook's form, equals what is shown: a save the store refused ("not saved: ...")
       // still resolves saved(), so it is checked here, positively; the correctness review's C2)
-      // (but for the counts: a reactive notebook counts its cells by their place, and what's stored has none till one is saved)
-      const uncounted = (c: any) => cellForm({ ...c, n: null });
+      // Reactive notebooks display the cell's position in both the prompt and its result. A different count in the
+      // file is fine. Compare the actual output and every other field as before.
+      const uncounted = (c: any) => {
+        const cell = cellForm({ ...c, n: null });
+        if (extras.reactive && Array.isArray(cell.outputs)) {
+          cell.outputs = cell.outputs.map((o) => o?.output_type === "execute_result" ? { ...o, execution_count: null } : o);
+        }
+        return cell;
+      };
       const keptAsShown = (rec: any) => !!rec && Array.isArray(rec.cells) && canonical(rec.cells.map(uncounted)) === canonical(comp.snapshot().cells.map(uncounted));
       // (1) what the person typed, saved first, and seen to be kept; then the document as stored, the form the agent
       // read it in: each named cell's hash checked against that (three-way: the cells it doesn't name aren't looked at)
