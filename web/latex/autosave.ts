@@ -36,6 +36,9 @@ export interface SaverIO {
   write(text: string): Promise<"saved" | "blocked" | "readonly">;
   /** Keep `text` as a version of this file, without writing the file (fid-checked). */
   keepVersion(text: string): Promise<void>;
+  /** Why nothing typed now may be kept for this file, not even a draft (another account was signed in here since it was
+   * opened); null: it may. */
+  shut?(): string | null;
 }
 
 export type SaveState = { k: "saved" } | { k: "edited" } | { k: "saving" } | { k: "blocked" } | { k: "readonly" } | { k: "failed"; why: string };
@@ -92,6 +95,9 @@ export class AutoSaver {
   edited(): void {
     if (this.disposed) return;
     const g = ++this.gen, text = this.ui.text();
+    // (the draft from before that stays as it is, the next page's to recover)
+    const why = this.io.shut?.();
+    if (why) { this.putting = Promise.resolve(false); this.fail(why); return; }
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
     const kept = (e: unknown) => this.fail("this browser couldn't keep a copy of your edits (" + errorText(e) + ")");
     let r: true | Promise<void>;
@@ -145,7 +151,7 @@ export class AutoSaver {
   /** The page's baseline moved to the editor's text at gen `upTo` (theirs taken, Keep mine written, a change
    * followed): this writer's drafts up to it removed; what is still pending written next. */
   settled(upTo = this.gen): void {
-    if (this.disposed) return;
+    if (this.disposed || this.io.shut?.()) return;
     void this.drafts.drop(this.id.fid, this.id.writerId, upTo).catch(() => {});
     if (this.ui.dirty()) { this.show({ k: "edited" }); this.schedule(); } else this.show({ k: "saved" });
   }
@@ -159,12 +165,14 @@ export class AutoSaver {
     this.ui.readOnly(true);
     try {
       const all = await this.drafts.all(this.id.fid).catch(() => [] as Draft[]);
+      // (another account was in since: all of them stay as they are, for the next page)
+      if (this.io.shut?.()) return { recovered: 0, kept: 0 };
       // (per writer, its highest gen)
       const best = new Map<string, Draft>();
       for (const d of all) if (d.writerId !== this.id.writerId && (!best.has(d.writerId) || best.get(d.writerId)!.gen < d.gen)) best.set(d.writerId, d);
       const live = [...best.values()].filter((d) => d.text !== savedText);
       for (const d of best.values()) if (d.text === savedText) await this.drafts.drop(d.fid, d.writerId, d.gen).catch(() => {});
-      if (this.disposed || !live.length) return { recovered: 0, kept: 0 };
+      if (this.disposed || !live.length || this.io.shut?.()) return { recovered: 0, kept: 0 };
       if (live.length === 1 && this.gen === gen0 && !this.ui.blocked()) {
         const d = live[0];
         // (made on an older revision: the bar first, before anything waits, so no write can go out before the person
@@ -179,6 +187,7 @@ export class AutoSaver {
       // (several, or an edit made meanwhile: each kept as a version, none chosen)
       let kept = 0;
       for (const d of live) {
+        if (this.io.shut?.()) break;
         try { await this.io.keepVersion(d.text); await this.drafts.drop(d.fid, d.writerId, d.gen); kept++; } catch {}
       }
       return { recovered: 0, kept };
