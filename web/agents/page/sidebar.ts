@@ -25,7 +25,7 @@ import { openProjectPage } from "./project-page";
 import { againAt, END_SHORT } from "../../workspace/agent-chat/turn-end";
 import { activity, coordinatorOf, localActivity, stoppedHere, stopWords } from "./project-who";
 import { moveTo, projectMenu, projectWindow, retitled } from "./projects";
-import { nameBeside, nameFrom } from "../../workspace/agent-name";
+import { nameNews } from "../../workspace/agent-name";
 import { whoWords } from "../dialog-head";
 import { aboutChat } from "./chat-about";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
@@ -442,7 +442,7 @@ export function renderSidebar() {
     // (its name for messages, where it isn't the title: beside it, in the row's one line)
     //  (one that nobody writes to yet: only where it isn't just what its host made of the title, or for want of one)
     const called = on?.handle ?? "";
-    if (nameBeside(t.title, called) && (on!.tags?.length || (nameFrom(t.title) !== called && !/^agent-\d+$/.test(called)))) a.append(Object.assign(document.createElement("small"), { className: "tas", textContent: `@${called}` }));
+    if (nameNews(t.title, called, !!on?.tags?.length)) a.append(Object.assign(document.createElement("small"), { className: "tas", textContent: `@${called}` }));
     if (leads) a.append(leadSign(leads));
     a.title = place ? `${t.title}, ${place === "this browser" ? "in" : "on"} ${place}` : t.title;
     if (on ? listedIn(on.tags) : listedHere(t)) {
