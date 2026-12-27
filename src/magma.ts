@@ -372,6 +372,9 @@ class Parser {
   // the names this input passes by reference, takes as references or gives cat:=: Append(~S, x) and S cat:= T write into
   // S's own sequence in place while nothing else holds it, so that a read of S that may keep it says so (_m._read)
   private grown = new Set<string>();
+  // the code of each such copy of an element (_m._elt), and the element's own, for an operator that only looks at it
+  private parts = new Map<string, string>();
+  private look(e: string): string { return this.parts.get(e) ?? e; }
   /** Whether the value of the name just read, t, may be kept by what reads it: not by S[i], S(x), #S, IsEmpty(S), nor by
    * x in S as a condition (in a loop or a set it is what is run through). */
   private keeps(t: Tok): boolean {
@@ -2690,19 +2693,20 @@ class Parser {
   }
 
   cmpExpr(): string {
-    const l = this.setExpr();
+    const l0 = this.setExpr();
     const ops: Record<string, string> = { eq: "_eq", ne: "_ne", lt: "_lt", le: "_le", gt: "_gt", ge: "_ge", in: "_in", notin: "_notin", subset: "_subset", notsubset: "_notsubset", cmpeq: "_same", cmpne: "_cmpne" };
     const t = this.peek();
     if (t.t === "kw" && ops[t.v]) {
+      const l = this.look(l0);
       this.next();
-      const r = this.setExpr();
+      const r = this.look(this.setExpr());
       // eq, ne, in and notin refuse values of different kinds, pointing at
       // the operator
       if (t.v !== "cmpeq" && t.v !== "cmpne") return `_m.${ops[t.v]}(${l}, ${r}, (${t.line}, ${t.col}))`;
       return `_m.${ops[t.v]}(${l}, ${r})`;
     }
     if (this.at("is")) this.fail("'is' is not supported");
-    return l;
+    return l0;
   }
 
   // (cat binds tighter than * / div mod, + - and the set operators, looser than ^ and the unary operators, as Magma 2.18-5
@@ -2850,7 +2854,7 @@ class Parser {
     this.expect("#");
     // (a # in #'s operand counts its own operand only: ##S @ F is #(#S) @ F, the outer # of an integer, as Magma's)
     const inner = this.at("#") ? this.deeper(() => this.cardExpr(false)) : this.at("-") || this.at("+") ? this.unary() : this.postfix(true);
-    let e = `_m._card(${inner}, (${h.line}, ${h.col}))`;
+    let e = `_m._card(${this.look(inner)}, (${h.line}, ${h.col}))`;
     if (!apply) return e;
     for (let next = this.coerceOrApply(e); next !== null; next = this.coerceOrApply(e)) e = next;
     return e;
@@ -2991,6 +2995,7 @@ class Parser {
     // (whether e is now a part, S[i] or S[i]`f, of a variable that is written into in place: what may keep it gets a copy)
     let part = false;
     const grown = head.t === "id" && this.grown.has(head.v) && this.toks[h0 - 1]?.v !== "#";
+    const looked = this.toks[h0 - 1]?.v === "(" && LOOKS.has(this.toks[h0 - 2]?.v) && !this.bound(this.toks[h0 - 2].v);
     // (the consecutive indexes and fields: a where in one reaches those before it, whose code is then built again)
     let chain: { base: string; items: string[]; steps: ((e: string) => string)[]; list: ItemList; end: number } | null = null;
     while (true) {
@@ -3000,7 +3005,11 @@ class Parser {
         this.reject(this.peek(), `a chain of more than ${MAX_CHAIN} calls or indexes is not supported yet`);
       }
       const field = this.at("[") || this.at("`");
-      if (part && !field) e = `_m._elt(${e})`;
+      if (part && !field && !looked) {
+        const copy = `_m._elt(${e})`;
+        this.parts.set(copy, e);
+        e = copy;
+      }
       part = grown && field;
       if (this.at("(")) {
         const lp = this.next();
@@ -3214,6 +3223,7 @@ class Parser {
         this.calls.set(`(${e})`, `(${inner})`);
         if (this.directs.has(inner)) this.directs.set(`(${inner})`, this.directs.get(inner)!);
       }
+      if (this.parts.has(e)) this.parts.set(`(${e})`, `(${this.look(e)})`);
       return `(${e})`;
     }
     if (this.at("[")) return this.collection("[", "]", "_m._seq");
@@ -3914,6 +3924,8 @@ interface ChainMark {
 // Intrinsics that change their first argument, P(~S, ...), so that it has a value before the call (Magma's own error
 // otherwise); any other procedure may be the one that gives its reference argument one
 const IN_PLACE = new Set("Append AssignNames ChangeUniverse Exclude ExtractRep Include Insert Prune Remove Reverse Rotate Sort Undefine".split(" "));
+// Intrinsics that only look at their first argument, and give a truth value or a number: S[i] there needs no copy of its own
+const LOOKS = new Set("Index IsDefined IsEmpty IsSubsequence Position".split(" "));
 
 interface Target {
   kind: "name" | "path" | "gens";
