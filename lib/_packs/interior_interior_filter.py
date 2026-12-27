@@ -357,7 +357,8 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
                                  factorization_method=None, disp=False, workers=None):
     """minimize(method='trust-constr').  Where it is not SciPy's: the method (an interior point method with a filter line
     search), so the iterates and all counts; bounds are kept throughout, whatever `keep_feasible` says, and the start is
-    moved inside them; a constraint with `keep_feasible` holds at every iterate (it may be computed beyond, as in SciPy); differences are of three points; the start's radius, penalty and barrier tolerance and
+    moved inside them; a constraint with `keep_feasible` holds at every iterate (it may be computed beyond, as in SciPy);
+    differences are of three points; the start's radius, penalty and barrier tolerance and
     `factorization_method` have no meaning and are ignored, and the result's `tr_radius`, `constr_penalty` and
     `barrier_tolerance` are NaN.  success is True only at a point that meets the first-order conditions.  While the method
     is on its way back to the constraints it has no multipliers: a callback's state then holds the last ones it had.
@@ -423,20 +424,22 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
     # The rows with keep_feasible: a point that breaks one is none to go to.  Its values are NaN for the kernel, which then takes a
     # shorter step.  So the differences, which may look beyond, are taken here, and the sides are a little inside: the
     # kernel itself allows 1e-10.
-    hard = np.concatenate([np.zeros(0, dtype=bool)] + [c.kept for c in cons])
-    inside = np.where(hard, 2e-10 * np.maximum(1, np.maximum(np.where(np.isfinite(clo), np.abs(clo), 0), np.where(np.isfinite(chi), np.abs(chi), 0))), 0)
-    inside[chi - clo <= 8 * inside] = 0
+    hard = np.concatenate([c.kept for c in cons]) if any(c.kept.any() for c in cons) else None
+    if hard is not None:
+        inside = np.where(hard, 2e-10 * np.maximum(1, np.maximum(np.where(np.isfinite(clo), np.abs(clo), 0), np.where(np.isfinite(chi), np.abs(chi), 0))), 0)
+        inside[chi - clo <= 8 * inside] = 0
+        clo, chi = clo + inside, chi - inside
     begun = False
 
     def constrained(X):
         nonlocal begun
-        v = np.concatenate([np.zeros(0)] + [c.values(X[0]) for c in cons])
-        if begun:
+        v = np.concatenate([c.values(X[0]) for c in cons])
+        if hard is not None and begun:
             v[hard & ((v < cl) | (v > cu))] = np.nan
         begun = True
         return _numbers(v)
     # (the kernel takes the differences of all constraints or of none)
-    by_kernel = all(c.plain for _, c in nonlinear) and not hard.any()
+    by_kernel = all(c.plain for _, c in nonlinear) and hard is None
 
     start = time.time()
     enough, go_on = np.ones(1), np.zeros(1)
@@ -524,7 +527,7 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         # (a tolerance of 0 can't be met: as small as rounding lets it be)
         tight, near = max(float(gtol), 1e-16), max(float(barrier_tol), 1e-16)
         return _run("interior_filter",
-                    (_numbers(x0), lo, hi, clo + inside, chi - inside, _whole(join(rows)), _whole(join(cols)), _whole(join(known)),
+                    (_numbers(x0), lo, hi, clo, chi, _whole(join(rows)), _whole(join(cols)), _whole(join(known)),
                      _numbers(join(vals)), hr, hc),
                     (min(tight, near), tight, tight, near, max(0, maxiter - 1), max(0.0, float(xtol)),
                      float(initial_barrier_parameter), mode, not objective.plain, bool(cons) and not by_kernel,

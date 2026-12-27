@@ -212,19 +212,15 @@ def _even(block):
     errors beside the largest numbers, and 1 <= 0 is almost true beside 1e10.  The block and None where they aren't."""
     K, D = block
     n, sparse, all_ = K.n, type(K), (K, *D.values())
-    at, v = np.concatenate([a.at for a in all_]), np.abs(np.concatenate([a.v for a in all_]))
-    i, j = at // n, at % n
-
-    def largest(e):
-        size = np.zeros(n)
-        np.maximum.at(size, i, v * e[i] * e[j])
-        return np.where(size > 0, size, 1.0)
-    e = np.ones(n)
-    size = largest(e)
+    most = np.zeros(n * n)
+    for a in all_:
+        most[a.at] = np.maximum(most[a.at], np.abs(a.v))
+    most = most.reshape(n, n)
+    e, size = np.ones(n), _size(most, 1)
     if size.max() <= _UNEVEN * size.min():
         return block, None
     for _ in range(20):
-        size = largest(e)
+        size = _size(most * e[:, None] * e, 1)
         if size.max() <= 16 * size.min():
             break
         e *= np.exp2(-np.round(np.log2(size) / 2))
@@ -234,10 +230,11 @@ def _even(block):
 
 def _broken(K, D, y, tolerance):
     """Whether K + sum_k y_k D_k has a negative eigenvalue beyond the tolerance, each row beside its own terms."""
-    n, S, T = K.n, np.zeros(K.n * K.n), np.zeros(K.n)
-    for a, t in ((K, 1.0), *((a, y[k]) for k, a in D.items())):
+    n, S, T = K.n, np.zeros(K.n * K.n), np.zeros(K.n * K.n)
+    for a, t in ((K, 1.0), *((a, float(y[k])) for k, a in D.items())):
         S[a.at] += a.v * t
-        np.add.at(T, a.at // n, np.abs(a.v) * max(1.0, abs(t)))
+        T[a.at] += np.abs(a.v) * max(1.0, abs(t))
+    T = T.reshape(n, n).sum(axis=1)
     d = 1 / np.sqrt(np.where(T > 0, T, 1.0))
     return _least(S.reshape(n, n) * d[:, None] * d) < -tolerance
 

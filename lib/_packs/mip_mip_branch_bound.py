@@ -94,20 +94,24 @@ class _Model:
         want = np.flatnonzero(good & (broken | (self.bu - self.bl <= 2 * _NEAR)))
         if not want.size:
             return
-        use = np.isin(self.rows, want)
-        order = np.argsort(self.rows[use], kind="stable")
-        rows, cols, vals = self.rows[use][order], self.cols[use][order], self.vals[use][order]
-        size, place = np.unique(np.abs(vals), return_inverse=True)
-        if size.size > 20000:
-            return  # (numbers without a pattern)
-        ratios = [_ratio(v) for v in size.tolist()]
-        begin = np.searchsorted(rows, want).tolist() + [rows.size]
-        for i, a, b in zip(want.tolist(), begin, begin[1:]):
-            parts = [ratios[k] for k in place[a:b].tolist()]
+        # (lists from here on: most rows are short)
+        entries = {i: ([], []) for i in want.tolist()}
+        for i, j, v in zip(self.rows.tolist(), self.cols.tolist(), self.vals.tolist()):
+            if i in entries:
+                entries[i][0].append(j)
+                entries[i][1].append(v)
+        ratios = {}
+        for i, (cols, vals) in entries.items():
+            for v in vals:
+                if abs(v) not in ratios:
+                    ratios[abs(v)] = _ratio(abs(v))
+            if len(ratios) > 20000:
+                return  # (numbers without a pattern)
+            parts = [ratios[abs(v)] for v in vals]
             if None in parts:
                 # (perhaps in the unit of the smallest one: 2^-30 (x - y))
-                least = float(np.abs(vals[a:b]).min())
-                parts = [_ratio(v / least) for v in np.abs(vals[a:b]).tolist()] if least > 0 else [None]
+                least = min(map(abs, vals))
+                parts = [_ratio(abs(v) / least) for v in vals] if least > 0 else [None]
                 if None in parts:
                     continue
             else:
@@ -120,14 +124,13 @@ class _Model:
             # (the row takes the multiples of `unit`)
             unit = d * least / many
             low, high = float(self.bl[i]), float(self.bu[i])
-            if not unit > 4 * _NEAR or max(abs(low), abs(high)) > 1e8 * min(unit, 1.0):
+            if unit <= 4 * _NEAR or max(abs(low), abs(high)) > 1e8 * min(unit, 1.0):
                 continue
             first, last = ceil((low - _NEAR) / unit), floor((high + _NEAR) / unit)
             if first > last:
                 self.bl[i], self.bu[i] = first * unit, last * unit
             elif first == last:
-                signs = np.sign(vals[a:b]).astype(int).tolist()
-                self.equal.append((cols[a:b].tolist(), [s * w // d for s, w in zip(signs, whole)], first))
+                self.equal.append((cols, [w // d if v > 0 else -w // d for v, w in zip(vals, whole)], first))
 
     def finite(self):
         """whether the numbers are ones a problem can have"""
