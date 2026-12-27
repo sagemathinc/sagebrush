@@ -17,6 +17,7 @@ import { InPlace, type InPlaceHost } from "./inplace";
 import type { DocEntry } from "../docsearch";
 import { answerOnly } from "./answer-only";
 import { carry } from "./take";
+import type { TypedNote } from "./note-kept";
 import { canon } from "./merge";
 
 interface Found { node: DocNode; parent: DocGroup | null; siblings: DocNode[] }
@@ -147,6 +148,11 @@ export class Editor {
   onSelect: ((ids: readonly string[]) => void) | null = null;
   /** open a note's drawer (mount.ts): O with one note selected, and the in-place toolbar's button; null: none */
   onOpenDrawer: ((id: string, keyboard: boolean) => void) | null = null;
+  /** what is typed in an item and isn't the document's yet, and that it is (inplace.ts, mount.ts) */
+  keepTyped: InPlaceHost["keepTyped"] = () => {};
+  typedGiven: InPlaceHost["typedGiven"] = () => {};
+  /** the page shown, for that */
+  pageNow: InPlaceHost["pageNow"] = () => ({ at: 0 });
   /** whether this item has a drawer (a note: not a group, a question, a shape...) */
   canOpenDrawer: ((id: string) => boolean) | null = null;
   /** whether the focus, or the text selected, is in the drawer (its keys and clipboard aren't the board's) */
@@ -351,6 +357,8 @@ export class Editor {
     if (this.leaving || !this.on) return;
     await this.back(this.redos, this.undos);
   }
+  /** Whether the change being kept takes one back: what was typed and isn't in the board any more isn't wanted there. */
+  takingBack = false;
   /** The last step of `steps` taken, the board as it is now a step of `other`. */
   private async back(steps: Step[], other: Step[]) {
     const cur = this.doc();
@@ -363,7 +371,8 @@ export class Editor {
       if (canon(next) === canon(cur)) continue;
       other.push({ doc: JSON.stringify(cur), at: this.outsideNow });
       this.selectEdge(null);
-      await this.change(next);
+      this.takingBack = true;
+      try { await this.change(next); } finally { this.takingBack = false; }
       this.gone();
       return;
     }
@@ -1314,7 +1323,7 @@ export class Editor {
    * own element, with a small toolbar over it.  Leaving keeps what was
    * written, as one undo step (with `fresh`, one with adding it).
    */
-  open(id: string, fresh = false, at?: { x: number; y: number }) {
+  open(id: string, fresh = false, at?: { x: number; y: number }, left?: TypedNote) {
     // (a sticker: its picker)
     if (this.board.item(id)?.kind === "sticker") return this.pickSticker({ id });
     // (a question: shown as a note saying it, not written in place as one)
@@ -1330,9 +1339,18 @@ export class Editor {
       this.inplace = null;
       this.select(this.selected); // (its resize handle back)
     });
-    if (!s.start(at)) return;
+    if (!s.start(at, left)) return;
     this.inplace = s;
     this.select(id);
+  }
+  /** Write on in the item of the page shown that a page gone before was writing in, with what was typed there; false: it
+   * can't be (another is being written, or it can't be written in). */
+  reopen(left: TypedNote): boolean {
+    const d = this.doc(), n = d && find(this.pg(d), left.id)?.node;
+    if (!this.allowed || this.leaving || this.inplace || !n || n.kind === "ask" || n.kind === "sticker") return false;
+    this.setOn(true);
+    this.open(left.id, false, undefined, left);
+    return this.inplace !== null;
   }
   // what editing in place needs of the editor
   private get host(): InPlaceHost {
@@ -1356,6 +1374,9 @@ export class Editor {
       bringing: (p) => this.bringing(p),
       writing: (id) => (this.inplace?.id === id ? this.inplace : null),
       which: () => this.which(),
+      pageNow: () => this.pageNow(),
+      keepTyped: (key, now) => this.keepTyped(key, now),
+      typedGiven: (key) => this.typedGiven(key),
       say: (text) => this.say(text),
       mdEditor: this.mdEditor,
       typeset: this.typeset,
