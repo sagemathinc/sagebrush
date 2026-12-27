@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=27 runner=bun chrome
+// ci: web-artifacts-files.1 order=27 runner=bun chrome
 // What the person does before the Agents page's script is there (the next UI: first-paint.js, page/first-paint.ts), held
 // back here as on a slow line: words typed, a chat or New chat clicked, Send. Nothing typed is lost, nor put over what
 // another tab has saved since, and it's in the chat it was typed for, the caret where it was; Send sends once. And as the

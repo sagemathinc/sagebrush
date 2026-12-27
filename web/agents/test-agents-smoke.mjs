@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=21 runner=bun chrome
+// ci: web-artifacts-files.1 order=21 runner=bun chrome
 // The Agents page's smoke test, run for each UI: the new page (the default, page/ui-flag.ts; "next" here) and the old one
 // (?ui=old; "classic" here). Open the page; chat with the in-tab scripted agent, which opens a file in a tab beside the chat; start a
 // second chat; switch back to the first; reload, and nothing is lost. Each page-landing slice keeps this passing both ways.
