@@ -1,7 +1,7 @@
 // ci: web-runner-sync.1 order=55 runner=bun chrome
 // New chats for a paired host, half written and not sent (page/host-agents.ts keepDrafts, takeLeft), over several tabs of
 // one browser, in headless Chromium against the assembled host: each is in one tab at a time, whatever becomes of the tab
-// (loaded again, copied, closed, crashed); one sent or deleted in another tab stays away; the latest 50 are kept, in
+// (loaded again, copied, closed, crashed); one sent or deleted in another tab stays away; the latest 50 are kept whole, in
 // 256 KiB; and what's typed for a host goes with it when it's forgotten, and all of it at a sign-out.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-new.mjs
 import { spawn } from "node:child_process";
@@ -298,8 +298,8 @@ try {
     const B = await tab(); await B.has(a[50]); await sleep(1000);
     const l = await B.list(), s = await B.stored();
     // (the other host's is one of the latest 50)
-    ok("HN-many", [...a.slice(2), other].every((x) => l.includes(x)) && l.length === 50, "closed, and opened again: the latest 50", { n: l.length, first: a.map((x, i) => (l.includes(x) ? 0 : i + 1)).filter(Boolean) });
-    ok("HN-many-words", !(a[0] in s.drafts) && !(a[1] in s.drafts) && a.slice(2).every((x) => s.drafts[x]), "…no words are kept of one that isn't", Object.keys(s.drafts).length);
+    ok("HN-many", [...a, other].every((x) => l.includes(x)) && l.length === 52, "closed, and opened again: all of them, for each has words in it", { n: l.length, first: a.map((x, i) => (l.includes(x) ? 0 : i + 1)).filter(Boolean) });
+    ok("HN-many-words", a.every((x) => s.drafts[x]), "…with their words", Object.keys(s.drafts).length);
     // (more of them than are kept, one of long ago, and one written by a page of before)
     await B.fresh("one more. "); await B.fresh("and one. "); await sleep(500);
     const old = `host-${(Date.now() - 9 * DAY).toString(36)}-longago`;

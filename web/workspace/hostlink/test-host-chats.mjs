@@ -12,6 +12,7 @@ import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
 import { lastExchanges } from "../../agents/chat-clone.ts";
 import { HostChats, inShort, keptList, LIST_KEPT, wokenBy } from "./host-chats.ts";
+import { readSent, writeSent } from "./sent-record.ts";
 import { fieldsOf } from "../agent-chat/search.ts";
 import { modelsFrom } from "../../agents/page/runs-on.ts";
 
@@ -26,6 +27,16 @@ const { ok, done } = check("host-chats");
   ok(JSON.stringify(modelsFrom(m)) === JSON.stringify({ ...m, claude: { ...m.claude, models: [{ slug: "a", name: "A", efforts: ["low", "high"], isDefault: true, defaultEffort: "low" }] } }), "what a host's agents run on: kept as it says it", modelsFrom(m));
   const x = "x".repeat(1e6), odd = modelsFrom({ claude: { models: [{ slug: "a", name: "A", x, efforts: x }], efforts: Array(1e5).fill("low"), x }, codex: { models: [{ slug: "b", name: "B", efforts: [x, 7, ...Array(1e5).fill("low")] }], default: { model: "b", name: x, effort: x, x } }, x });
   ok(JSON.stringify(odd).length < 2000 && !odd.claude.models[0].efforts && odd.codex.default.name === "b", "…nothing else that's in it", JSON.stringify(odd).slice(0, 300));
+}
+// ---- messages whose fate isn't known: none with words that are nowhere else is dropped for its age
+{
+  const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage"), m = new Map();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) } });
+  const at = Date.now() - 60 * 86_400_000, x = (id, more) => ({ host: "h", chat: "c", id, text: id, at, ...more });
+  writeSent([x("waits", { doubt: at, held: at }), x("doubt", { doubt: at }), x("long", { alone: true }), x("box"), x("taken", { taken: true }), x("done", { done: "there" })]);
+  const l = readSent().map((y) => y.id).sort().join();
+  if (real) Object.defineProperty(globalThis, "localStorage", real); else delete globalThis.localStorage;
+  ok(l === "doubt,long,waits", "messages of two months ago: one that waits, one in doubt and one too long for the box's draft are kept; one in the box, taken back or settled isn't", l);
 }
 const home = tempHome();
 const STUBS = new URL("../../../host/test/stubs/", import.meta.url).pathname;

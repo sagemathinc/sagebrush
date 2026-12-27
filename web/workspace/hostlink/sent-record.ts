@@ -19,11 +19,12 @@ const WEEK = 7 * 86_400_000, DONE_MAX = 200, IN_BOX_MAX = 50, CHARS_MAX = 512 * 
 /** how long a tab that gave one back keeps the others from it: until they've surely heard */
 const HEARD_MS = 5000;
 
-/** What's kept, of the last week; and what waits for its host, however long. */
+/** What's kept: of the last week; and however long, what has words that are nowhere else, for it's in its chat, waiting or
+ *  in doubt, or was too long for the draft. (One over a while in doubt goes back in the box, never to the host.) */
 export function readSent(): KeptSent[] {
   try {
     const v = JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]");
-    return Array.isArray(v) ? v.filter((x) => typeof x?.id === "string" && typeof x.host === "string" && (Date.now() - x.at < WEEK || (typeof x.held === "number" && !x.done && !x.taken))) : [];
+    return Array.isArray(v) ? v.filter((x) => typeof x?.id === "string" && typeof x.host === "string" && (Date.now() - x.at < WEEK || (!x.done && !x.taken && (typeof x.held === "number" || typeof x.doubt === "number" || !!x.alone)))) : [];
   } catch { return []; }
 }
 /** …written: all that are in doubt or taken back (the chats bound them); of the ones in a box, the latest, and of the

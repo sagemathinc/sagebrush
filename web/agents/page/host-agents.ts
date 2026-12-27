@@ -152,8 +152,9 @@ function keepDrafts(all = false) {
   try { if (own.length) sessionStorage.setItem(DRAFT, JSON.stringify(own)); else sessionStorage.removeItem(DRAFT); } catch {}
 }
 /** The new chats every tab keeps: each the page's that wrote it, `at` a time it was open. In full those typed in last, 50
- *  and 256 KiB at most, as stored; of the others who has them and whose they are (`only`), as long as their words are
- *  here, so these go with their host, or once their page is closed (takeLeft). */
+ *  and 256 KiB at most, as stored; of the others who has them and whose they are (`only`), so their words go with their
+ *  host, and are back in a new chat once their page is closed (takeLeft). One without words is let go of then, or after
+ *  NEW_DAYS. */
 type Kept = { id: string; host: string; page: string; at: number; typed?: number; only?: true; alone?: true; sent?: { id: string; text: string }; waits?: number; later?: Later[] };
 const NEW_MAX = 50, NEW_BYTES = 256 * 1024, NEW_DAYS = 7, begunAt = (id: string) => parseInt(id.split("-")[1], 36) || 0;
 const readNew = (): Kept[] => { const v = readJson<Kept[]>(HOST_NEW, []); return Array.isArray(v) ? v.filter((x) => [x?.id, x?.host, x?.page].every((s) => typeof s === "string")) : []; };
@@ -167,7 +168,7 @@ const unsure = new Map<string, Kept>();
 function writeNew(l: Kept[]): boolean {
   const worded = wordsKept(), bytes = (s: string) => new TextEncoder().encode(s).length;
   const all = l.map((x) => ({ x, words: x.waits !== undefined || worded(x.id), typed: x.typed ?? (begunAt(x.id) || x.at) })).sort((a, b) => +b.words - +a.words || b.typed - a.typed)
-    .map(({ x, typed }) => { const s = JSON.stringify({ id: x.id, host: x.host, page: x.page, at: x.at, typed, only: true }); return { x, s, n: bytes(s) + 1 }; });
+    .map(({ x, typed, words }) => { const s = JSON.stringify({ id: x.id, host: x.host, page: x.page, at: x.at, typed, only: true }); return { x, s, words, n: bytes(s) + 1 }; });
   let room = NEW_BYTES - 2 - all.reduce((n, e) => n + e.n, 0), full = 0;
   for (const e of all) {
     // (messages that wait are kept in full, whatever else there is no room for: nothing else has their words)
@@ -177,8 +178,8 @@ function writeNew(l: Kept[]): boolean {
     if (more > room) continue;
     room -= more; full++; e.s = s;
   }
-  // (thousands of them: the oldest go, their words too)
-  while (room < 0) { const i = all.findLastIndex((x) => x.x.waits === undefined || !!x.x.only), [e] = all.splice(i, 1); room += e.n; if (e.x.page !== page) dropDraft(e.x.id); }
+  // (thousands of them: the oldest go, but none with words)
+  while (room < 0 && all.length && !all[all.length - 1].words) room += all.pop()!.n;
   try { if (all.length) localStorage.setItem(HOST_NEW, `[${all.map((e) => e.s).join()}]`); else localStorage.removeItem(HOST_NEW); return true; } catch { return false; }
 }
 function restore(k: any): boolean {
@@ -242,8 +243,10 @@ async function takeLeft(again = 0) {
       if (x === k) { if (k.alone || worded(k.id)) mine.push(k); }
       // (in full there, as it was last; a long message on its way is in this tab's alone)
       else if (k?.page === x.page) mine.push(x.only ? k : !x.sent && (k.sent?.text.length ?? 0) > 16384 ? { ...x, sent: k.sent } : x);
-      else if (x.only || (x.waits === undefined && x.at < now - NEW_DAYS * 86_400_000)) old.push(x.id);
-      else if (x.waits !== undefined || worded(x.id)) mine.push(x);
+      // (with words in it, it's the person's however old it is; where there was no room for its choices, with those a new
+      //  chat has now)
+      else if (x.waits !== undefined || worded(x.id)) mine.push(x.only ? { ...x, key: x.id, choice: choiceOn(x.host), artifacts: [] } as Kept : x);
+      else if (x.only || x.at < now - NEW_DAYS * 86_400_000) old.push(x.id);
     }
     const typed = (x: Kept) => x.typed ?? begunAt(x.id), took = new Set(mine.sort((a, b) => typed(a) - typed(b)).filter(restore).map((x) => x.id));
     if (!took.size && !old.length) { if (unsure.size < n) keepDrafts(); return; }
@@ -786,14 +789,19 @@ async function create(host: string, project?: string) {
   keepDrafts();
   if (state.current === id) editor.focus();
 }
+/** What a new chat on that host begins with: as the last one there. */
+function choiceOn(host: string): Draft["choice"] {
+  const last = lastChoice(host);
+  return { agent: "claude", ...(last && AGENT_NAMES[last.agent] && (last.agent !== "open" || live.get(host)?.open?.models.some((m) => m.id === last.model)) ? last : {}) };
+}
 /** A new chat for that host, not shown yet: its id. */
 function blankOn(host: string, project?: string): string {
   // (one not written in yet, nor typed in, nor named or pinned by the person: that one)
   const pins = readJson<Record<string, true>>(PINS, {});
   let d = [...drafts.values()].find((x) => x.host === host && x.tags?.[0] === project && !x.making && !x.named && !pins[x.thread.id] && !x.thread.entries.length && !unsentIn(x.thread.id).trim());
   if (!d) {
-    const last = lastChoice(host), id = newHostChat();
-    d = { host, key: id, thread: newThread(id, "New chat"), choice: { agent: "claude", ...(last && AGENT_NAMES[last.agent] && (last.agent !== "open" || live.get(host)?.open?.models.some((m) => m.id === last.model)) ? last : {}) }, making: false, ...(project ? { tags: [project] } : {}) };
+    const id = newHostChat();
+    d = { host, key: id, thread: newThread(id, "New chat"), choice: choiceOn(host), making: false, ...(project ? { tags: [project] } : {}) };
     drafts.set(id, d);
   }
   return d.thread.id;

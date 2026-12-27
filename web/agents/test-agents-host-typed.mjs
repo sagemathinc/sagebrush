@@ -282,12 +282,12 @@ try {
     // (as it came up it looks for closed tabs' chats three times in 5 s, and would take these over itself: past that)
     await sleep(5500);
     await T1.die(); await T2.die();
-    // (and one of a tab closed long ago: gone)
+    // (and one of a tab closed long ago)
     const old = `host-${(Date.now() - 9 * 86_400_000).toString(36)}-oldnewx`;
     await ev(`(() => { const k = "sb-host-new-v1", l = JSON.parse(localStorage.getItem(k) ?? "[]"), d = "sagebrush-agents-drafts-v1"; l.push({ id: ${JSON.stringify(old)}, host: ${JSON.stringify(ID)}, page: "gone", at: Date.now() - 8 * 86400000, key: "k", choice: { agent: "claude" }, artifacts: [] }); localStorage.setItem(k, JSON.stringify(l)); localStorage.setItem(d, JSON.stringify({ ...JSON.parse(localStorage.getItem(d)), ${JSON.stringify(old)}: "words of long ago" })); return true; })()`);
     const T3 = await another();
     const back = await T3.until(`[${JSON.stringify(T1.id)}, ${JSON.stringify(T2.id)}].every((x) => ${onPage}.filter((y) => y === x).length === 1)`, 8000).catch(() => false), l3 = await T3.ev(onPage);
-    ok("HT-tabs-back", back && !l3.includes(D) && !l3.includes(old), "both tabs gone, the page opened in a new one: each half-written new chat is in the list again, once; one open elsewhere, or of long ago, isn't", { l3, ids: [T1.id, T2.id], D });
+    ok("HT-tabs-back", back && !l3.includes(D) && l3.includes(old), "both tabs gone, the page opened in a new one: each half-written new chat is in the list again, once, one of long ago too; one open elsewhere isn't", { l3, ids: [T1.id, T2.id], D });
     const shown = async (T, id) => { await T.ev(`(document.querySelector('#threads .thread[data-thread="${id}"]')?.click(), true)`); await sleep(500); return T.ev(`[document.querySelector("#who")?.innerText, [...document.querySelectorAll("#editor .mb-block, #editor textarea")].map((e) => e.value ?? e.innerText).join(" ")].join(" | ")`); };
     const one = await shown(T3, T1.id), two = await shown(T3, T2.id);
     ok("HT-tabs-words", /Codex/.test(one) && /half written in one tab/.test(one) && /half written in another/.test(two), "…with its words, and the agent chosen for it", { one, two });
@@ -302,7 +302,7 @@ try {
     await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === "Delete")?.click(), true)`);
     await sleep(300);
     const k = (await ev(`JSON.parse(localStorage.getItem("sb-host-new-v1") ?? "[]")`)).map((x) => x.id), d2 = Object.keys(await drafts());
-    ok("HT-tabs-deleted", !k.includes(T2.id) && k.includes(T1.id) && !k.includes(old) && !d2.includes(T2.id), "…one deleted is kept no more", { k, d2, ids: [T1.id, T2.id, old] });
+    ok("HT-tabs-deleted", !k.includes(T2.id) && k.includes(T1.id) && k.includes(old) && !d2.includes(T2.id), "…one deleted is kept no more", { k, d2, ids: [T1.id, T2.id, old] });
   }
 
   // ---- a new chat asked for while the list is drawn anew before it's shown: it's the one shown
