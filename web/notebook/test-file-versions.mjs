@@ -203,6 +203,17 @@ const by = async (what, f, want) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}${ok ? "" : `: ${got}, not ${want}`}`);
   for (const h of [P, Q]) h.close();
 };
+{ // (dated by when it was typed or read, also where what is kept has to wait for its turn, and none after it is)
+  const rows = [], b = browser("dated", () => 0)(), append = b.append; b.append = (env) => { rows.push(env.wall); append(env); };
+  const h = (await new NotebookHistory(b).init()).keepDated();
+  let free; void locks.request(`sagebrush-history-read:${b.id}`, () => new Promise((ok) => { free = ok; }));
+  const kept = h.dating(1000, () => h.opened(docOf("x"))); await sleep(5); free(); await kept;
+  const from = Date.now(); h.typed(docOf("1")); await b.appending;
+  const ok = rows.length === 2 && rows[0] === 1000 && rows[1] >= from;
+  if (!ok) wrong++;
+  console.log(`${ok ? "ok  " : "FAIL"} what waits for its turn is dated as it was read, what comes after it isn't${ok ? "" : `: ${rows}`}`);
+  h.close();
+}
 await by("opened in two tabs: one version", async () => {}, ["x"]);
 await by("read late, the file neither that by then nor what was read since: after what the tab had, before the rest", async (P, Q, read) => {
   P.typed(docOf("1")); await (await P.saving(docOf("1"), "1", "v0"))("v1");

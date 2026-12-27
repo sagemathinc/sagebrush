@@ -497,7 +497,8 @@ export function notebookChrome(o: {
         over = true; keeping.delete(hh);
       };
       const p = all();
-      if (!over) keeping.set(hh, p);
+      // (once it's over there may be none all the same: that is said then)
+      if (!over) { keeping.set(hh, p); void p.then(() => { if (h === hh && !sec.hidden && !hh.versions().length) draw(false); }); }
       return p;
     }
     /** `f` in its turn; whether it is to come (another account is in, or there's no history here: it isn't). */
@@ -535,7 +536,7 @@ export function notebookChrome(o: {
       revert.disabled = !v || v.index === vs.length - 1;
       prev.disabled = !v || v.index === 0;
       next.disabled = !v || v.index === vs.length - 1;
-      if (!v) { info.textContent = !mine() ? OTHER_NOW : why || (h && !h.clearing ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
+      if (!v) { info.textContent = !mine() ? OTHER_NOW : why || (h && !h.clearing && !keeping.has(h) ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
       info.textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}${h.metaOf(v.time)?.elsewhere ? " · changed elsewhere" : ""}`;
       const doc = h.docAt(v.time);
       view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: doc.mode, assetBase: SITE.href, remotePictures: "click" });
