@@ -1480,7 +1480,8 @@ def ascontiguousarray(a, dtype=None, *, like=None):
 
 def asfortranarray(a, dtype=None, *, like=None):
     """The array in Fortran order: itself if it is already, else a copy."""
-    a = asarray(a, dtype, like=like)
+    # (data that is no array yet is made in the order, which gives an axis of length 1 its stride there)
+    a = asarray(a, dtype, None if isinstance(a, (ndarray, _matrix_type)) else "F", like=like)
     if a.ndim == 0:
         a = a.reshape(1)
     if _contiguous(a, True):

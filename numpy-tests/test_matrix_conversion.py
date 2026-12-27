@@ -117,3 +117,8 @@ run("fromiter's array of no items has its type's stride",
     "np.fromiter([], int, like=m).strides", *["np.fromiter(%s).strides" % a for a in ("[], int", "[], float", "[], bool", "[], object", "[], complex", "[], 'U3'", "[], int, 0", "[1], int, 0", "[1], int, -5", "[1], int")],
     "np.fromiter([], int)", "np.fromiter([], int).flags.owndata", "np.fromiter([], int).base", "np.fromiter([], int).flags.writeable", "np.fromiter([], 'U3')", "np.fromiter([], int).sum()",
     "np.concatenate([np.fromiter([], int), np.fromiter([1], int)])", "np.append(np.fromiter([], float), 1)")
+
+run("asfortranarray of a list has the order's strides on axes of length 1 too",
+    "np.asfortranarray([[1, 2]], like=m).strides", *["np.asfortranarray(%s).strides" % a for a in ("[[1, 2]]", "[[1], [2]]", "[[[1, 2]]]", "[[1.5, 2]], int", "[['a', 'b']]", "[[None, 1]]", "[1, 2]", "[]", "[[]]", "range(3)",
+    "[[1, 2], [3, 4]]", "((1, 2), (3, 4))", "[[[1], [2]], [[3], [4]]]", "np.array([[1, 2]])", "np.arange(6).reshape(2, 3)", "n")],
+    "np.asfortranarray(1)", "np.asfortranarray(m)", "np.asfortranarray(A())", "np.asfortranarray([[1, 2], [3, 4]], float)", "np.asfortranarray([[1, 2], [3, 4]]).flags.owndata", "np.asfortranarray([[1, 2], [3, 4]]).base")
