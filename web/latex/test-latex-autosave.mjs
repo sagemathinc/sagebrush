@@ -233,6 +233,13 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("old-draft-abort-after-save", f.text === "small" && e.saver.state.k === "saved", e.saver.state);
 }
 
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  f.failNext = new Error("offline"); e.type("mine"); await e.saver.flush();
+  e.type("start"); t.fire(); await settle();
+  check("undo-after-failed-write", !e.saver.failed && e.saver.state.k === "saved" && f.writes === 0, e.saver.state);
+}
+
 // ---- 10. two editors of one file (two tabs): each its own draft, never replacing the other's
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t), b = editor(f, d, t);

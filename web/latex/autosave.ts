@@ -121,7 +121,7 @@ export class AutoSaver {
     if (this.timer !== null) { this.timers.clear(this.timer); this.timer = null; }
     for (;;) {
       if (this.writing) { await this.writing; continue; }
-      if (!this.ui.dirty()) { if (!this.failed) this.show({ k: "saved" }); return true; }
+      if (!this.ui.dirty()) { this.show({ k: "saved" }); return true; }
       if (this.ui.blocked()) { this.show({ k: "blocked" }); return false; }
       const g = this.gen;
       this.writing = this.writeOnce(g);
