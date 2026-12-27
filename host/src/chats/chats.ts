@@ -1103,7 +1103,7 @@ export class Chats {
     // (an event that can't be written ends the turn: it must not go on where no one can see it)
     // (worked: its agent did something, so it has what it was given, however the turn ends)
     // (given: its agent's own turn has begun; before that it waits for its program, and ungiven says that failed)
-    let lost: string | null = null, t: Turn | null = null, over = false, worked = false, ungiven = false, given = false, out = false;
+    let lost: string | null = null, t: Turn | null = null, over = false, worked = false, ungiven = false, given = false, out = false, stopped = false;
     // (a wake: what can't be written before its agent is given it means it isn't, and it goes again when it can be)
     const b = this.begun.get(chat), woke = b?.turn === turnId ? b : null;
     const notGiven = () => { if (woke && !woke.given && this.begun.get(chat) === woke) this.unhad([[chat, woke]]); };
@@ -1122,6 +1122,7 @@ export class Chats {
         over = true;
         const by = this.enders.get(turnId) ?? (event.outcome === "interrupted" ? { by: "program" } : null);
         this.enders.delete(turnId);
+        stopped = by?.by === "person";
         if (event.outcome !== "completed" && by) event = { ...event, ended: by };
       }
       if (!worked && WORK.has(String(event.type))) {
@@ -1248,7 +1249,7 @@ export class Chats {
       else if (u?.turn === turnId && !u.failed) { if (ungiven) Object.assign(u, { failed: true, msgs: msgs.filter((x) => !(lost && x.host)) }); else this.ungiven.delete(chat); }
       if (!live()) return; // (removed while it ran: its folder is aside, nothing more is written)
       if (waitingOpen && !this.stopping && !this.cut.has(mine))
-        this.drop(l, msgs.filter((x) => !x.host && !x.away && x.id !== own), stopped ? undefined : "not_started");
+        this.drop(l, msgs.filter((x) => !x.host && x.id !== own), stopped ? undefined : "not_started");
       if (mine.limited) { try { this.o.onLimited?.(l.meta); } catch {} }
       if (out) { try { this.o.onSignedOut?.(l.meta); } catch {} }
       // (its last event says which messages its agent had; if that couldn't be written, their receipts do)
