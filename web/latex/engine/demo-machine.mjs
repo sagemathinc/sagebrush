@@ -252,7 +252,7 @@ const NOT_YET = new Set(["relax", "protect"]);   // (what may stand between \glo
 //  through render.mjs installDocNames; null until a document needs it)
 // (LaTeX's own programming commands, engine/internals.mjs's, a chunk of their own: here their names, and one run before the chunk
 //  is there asks for it)
-export const INTERNALS = "@setfontsize @setsize markoverwith ULon ProvidesPackage ProvidesFile NeedsTeXFormat DeclareOption ExecuteOptions AtEndOfPackage OptionNotUsed ProcessOptions @startsection MakeLinkTarget g@addto@macro @for MakeShortVerb DefineShortVerb DeleteShortVerb UndefineShortVerb counterwithin counterwithout @addtoreset".split(" ");
+export const INTERNALS = "@setfontsize @setsize markoverwith ULon ProvidesPackage ProvidesFile NeedsTeXFormat DeclareOption ExecuteOptions AtEndOfPackage OptionNotUsed ProcessOptions @startsection MakeLinkTarget g@addto@macro @for MakeShortVerb DefineShortVerb DeleteShortVerb UndefineShortVerb counterwithin counterwithout @addtoreset fontsize".split(" ");
 let internals = null;
 export function installInternals(m) { internals = m.install({ CAT, mkChar, isCs, catOf, isB, isE, meaning, strip, commaParts, BoundError, LEVELS, SHORTVERB_CLASSES, lineCounted: (c) => c === LAZY_COUNTER || !!LINE_COUNTERS[c] }); }
 export const hasInternals = () => !!internals;
@@ -1349,6 +1349,16 @@ export class Machine extends CoreMachine {
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
     // the number read as TeX reads it, and dropped
     P.prim("penalty", function () { this.scanInt(); });
+    // (TeX's own numbers for breaking lines and pages, at LaTeX's values: set, read and compared, nothing to see)
+    for (const x of "tolerance200 pretolerance100 hyphenpenalty50 exhyphenpenalty50 clubpenalty150 widowpenalty150 displaywidowpenalty50 brokenpenalty100 interlinepenalty0 binoppenalty700 relpenalty500 predisplaypenalty10000 postdisplaypenalty0 linepenalty10 hbadness1000 vbadness1000 looseness0".split(" ")) {
+      const n = x.replace(/\d+/, ""); P.A = P.A.set("m:" + n, meaning("count", { n })); const k = "r:" + n, c = P.isCounterKey(k) ? "C" : "A"; P[c] = P[c].set(k, +x.slice(n.length));
+    }
+    // (a hanging paragraph, the renderer's: \hangindent's length after its =; \hangafter 0, every line, or another number of
+    //  lines than TeX's 1, not drawn)
+    P.prim("hangindent", function () { this.skipEquals(); this.emit(this.csTok("hangindent")); });
+    P.prim("hangafter", function () { this.skipEquals(); const n = this.scanInt(); this.emit(this.csTok(n === 1 ? "relax" : n ? "sb@hangno" : "sb@hangall")); });
+    // (pdfTeX's comparison of two texts, expanded: -1, 0 or 1)
+    P.xprim("pdfstrcmp", function () { const [a, b] = [0, 0].map(() => this.toks2str(this.expanded(this.readArgRaw()))); this.pushList(this.str2toks(a < b ? "-1" : a > b ? "1" : "0")); });
     // \sb@geometry, the package's \geometry{...} (defined when it is loaded): in the preamble, its options, as
     //  \usepackage[...]{geometry}'s (geometry's own is the preamble's only)
     P.prim("sb@geometry", function () { const a = this.readArgRaw(), s = this.toks2str(a); if (!this.getS("sb:indoc")) this.mark({ k: "geom", opt: /^\s*\\/.test(s) ? s : this.toks2str(this.expanded(a)) }); });

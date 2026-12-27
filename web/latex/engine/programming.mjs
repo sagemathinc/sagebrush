@@ -278,8 +278,36 @@ export function install(M) {
   // (a name as \csname reads it, expanded)
   M.nameArg = function () { return this.readCounterName(this.readArgRaw()); };
   // ---- plain TeX's and LaTeX's own, in the machine from the start
+  // (a length's least and greatest value in points, or null: numbers and units; a page's and a line's sizes, which the
+  //  preview doesn't have, somewhere between 1in and 100in; \pagetotal 0, as its pages have no end to come near)
+  M.dimRange = function () {
+    let g = 1, s = "", t; while ((t = this.skipSpacesX()) !== null && /^[-+]$/.test(this.toks2str([t]))) if (t === other("-")) g = -g;
+    for (; t !== null && !isCs(t) && /^[\d.,]$/.test(this.toks2str([t])); t = this.nextX()) s += this.toks2str([t]);
+    while (t === SPACE_TOK) t = this.nextX();
+    if (s) { g *= parseFloat(s.replace(",", ".")); if (!(Math.abs(g) >= 0)) return null; }
+    const n = nameOf(this, t), by = (a, b) => (g < 0 ? [b * g, a * g] : [a * g, b * g]);
+    if (n !== null) {
+      if (n === "dimexpr") { while ((t = this.nextX()) !== null && nameOf(this, t) !== "relax" && !/^[<>=]$/.test(this.toks2str([t]))); if (nameOf(this, t) !== "relax" && t !== null) this.back(t); return null; }
+      if (/^(wd|ht|dp)$/.test(n)) { const b = this.skipSpacesX(); if (!isCs(b) && b !== null) { this.back(b); this.scanInt(); } return null; }
+      return /^(sb@zpt|pagetotal)$/.test(n) ? [0, 0] : n === "maxdimen" || n === "p@" ? by(...(n === "p@" ? [1, 1] : [16384, 16384])) : /^(text(height|width)|[hv]size|(line|column|paper)width|paperheight|pagegoal)$/.test(n) ? by(72, 7200) : null;
+    }
+    let u = t === null ? "" : this.toks2str([t]) + this.toks2str([this.nextX() ?? SPACE_TOK]);
+    if (u === "tr") { for (let k = 0; k < 2; k++) this.nextX(); u = this.toks2str([this.skipSpacesX() ?? SPACE_TOK, this.nextX() ?? SPACE_TOK]); }
+    const e = this.nextX(); if (e !== SPACE_TOK && e !== null) this.back(e);
+    // (in TeX's whole 65536ths of a point, the product cut: 1in is less than 72.27pt; an em's and an ex's are the font's)
+    const p = { pt: [1, 1], in: [7227, 100], cm: [7227, 254], mm: [7227, 2540], bp: [7227, 7200], pc: [12, 1], sp: [1, 65536], em: 10, ex: 4.3 }[u.toLowerCase()];
+    if (!s || !p) return null; if (p > 0) return by(p / 2, p * 2.5);
+    const v = Math.sign(g) * Math.floor(Math.round(Math.abs(g) * 65536) * p[0] / p[1]) / 65536; return [v, v];
+  };
   M.extraPrims = function (P) {
     mathPrims(P);
+    // (\ifdim: where the two lengths can't be told apart here, said, and the \else's text)
+    P.xprim("ifdim", function () {
+      const a = this.dimRange(), r = this.skipSpacesX(), b = this.dimRange(); let v;
+      if (a && b) { const [x, y] = r === other(">") ? [b, a] : [a, b]; if (r === other("=")) v = x[1] < y[0] || y[1] < x[0] ? false : x[0] === x[1] && y[0] === y[1] ? true : v; else v = x[1] < y[0] ? true : x[0] >= y[1] ? false : v; }
+      if (v === undefined) this.said("ifdim");
+      this.condResult(!!v);
+    }, true);
     for (const [nm, type] of [["newcount", "count"], ["newtoks", "toksdef"]]) P.prim(nm, function () {
       const cs = this.nextRaw(), n = nameOf(this, cs); if (n === null || n === "par") { if (cs !== null) this.back(cs); return; }
       const id = nm + "@" + n, again = +(this.getS("sb:reg:" + id) ?? 0);   // (made again: another register, as \let\a\n keeps the first)
