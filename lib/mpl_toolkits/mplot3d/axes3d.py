@@ -87,7 +87,7 @@ def _gray_css(rgba):
 
 class _Scene(Primitive):
     """The 3-D Axes, drawn in its 2-D view: unclipped, as Matplotlib's 3-D labels reach past the box. order: its
-    _draw_order, if known; alone: its panes, grid and axes without its artists, primitives of their own then (_Solid)."""
+    _ordered, if known; alone: its panes, grid and axes without its artists, primitives of their own then (_Solid)."""
     kind = "scene3d"
 
     def __init__(self, ax, order=None, alone=False):
@@ -988,7 +988,7 @@ class Axes3D(Axes):
                   "plot_ranges": False,
                   "xmin": _VIEW[0], "xmax": _VIEW[1], "ymin": _VIEW[0], "ymax": _VIEW[1]})
         # (an artist above a title or the legend: each drawn by itself, those among them by zorder, as Matplotlib's)
-        order = self._draw_order()
+        order = self._ordered()
         p.primitives = [_Scene(self, order)]
         others = (o.get("title_z") or [3] if o.get("title") else []) + (
             [o.get("legend_z", 5)] if o.get("legend") is not False else [])
@@ -1132,17 +1132,21 @@ class Axes3D(Axes):
         if not self._axis3don:
             out, texts = [], []
         out += [t.svg(P) for t in texts]
-        if order is None:
-            order = self._draw_order()
-        if self.computed_zorder:
-            for z, art in order:
-                if art.zorder != z:
-                    art.zorder = z
+        order = self._draw_order(order)
         if not alone:
             out += [art._svg(self, P) for _, art in order]
         return "<g>%s</g>" % "".join(out)
 
-    def _draw_order(self):
+    def _draw_order(self, order=None):
+        """_ordered's (order, if known), each collection given its zorder there, as Matplotlib's draw does"""
+        order = self._ordered() if order is None else order
+        if self.computed_zorder:
+            for z, art in order:
+                if art.zorder != z:
+                    art.zorder = z
+        return order
+
+    def _ordered(self):
         """[(zorder, artist)] in the order they are drawn, as Matplotlib's computed_zorder: the collections (surfaces,
         wireframes, scatters) far to near by their nearest point, each at a zorder from one above the axes' (2.5
         by default) up, its own once drawn; then all by zorder, the lines' 2, in the order they were added."""

@@ -146,6 +146,21 @@ a.set_axis_off()
 print(*later(a.figure, {k: v for k, v in things.items() if k != "line"}))
 plt.close("all")
 
+print("the zorder computed when the canvas is drawn, not by a layout")
+a = axes()
+points = [SOLID["scatter"](a, "red"), a.scatter([0], [1], [0]), a.scatter([1], [0], [1])]
+a.set_title("T")
+print(*("%g" % p.get_zorder() for p in points))
+a.figure.tight_layout()
+print(*("%g" % p.get_zorder() for p in points))
+a.figure.canvas.draw()
+print(*("%g" % p.get_zorder() for p in points))
+points[0].set_zorder(9)
+print(*("%g" % p.get_zorder() for p in points))
+a.figure.canvas.draw()
+print(*("%g" % p.get_zorder() for p in points))
+plt.close("all")
+
 print("a figure's title and legend")
 for z, l in ((None, None), (5, None), (6, None), (4, None), (5, 5), (3, 3), (None, 3), (None, 2)):
     def sup(a, c):
