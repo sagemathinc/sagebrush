@@ -4,8 +4,9 @@
 // removed on one side are; an item whose page or group the other side
 // removed goes to the first page or the top level; pictures merge by name.
 //   bun web/board/test-merge.mjs
-import { merge3 } from "./cached.ts";
-import { canonical } from "./doc.ts";
+import { fromRecords } from "./history.ts";
+import { merge3, records } from "./cached.ts";
+import { canonical, formatError } from "./doc.ts";
 
 const fails = [];
 let checks = 0;
@@ -88,26 +89,72 @@ const BASE = {
   }
 }
 
-// Seeded pairs of edits. Each side is a forest by construction: a group
-// can only go under one already placed. Items have distinct ids across
-// pages here so that a move to another page is still the same item.
+// The original canvas can get a page id in just one tab. It is still
+// the same A and B, even when their two moves create a longer cycle.
+const itemIds = d => {
+  const found = [];
+  const walk = ns => { for (const n of ns) { found.push(n.id); if (n.kind === "group") walk(n.children); } };
+  for (const p of d.pages ?? [d]) walk(p.nodes);
+  return found.sort();
+};
+{
+  const group = (id, ...children) => ({ id, kind: "group", children });
+  const A = (...more) => group("A", { id: "a", text: "alpha" }, ...more);
+  const B = (...more) => group("B", { id: "b", text: "beta" }, ...more);
+  const base = { nodes: [A(), B()] };
+  const left = { pages: [{ id: "page-1", title: "Page 1", nodes: [B(A())] }, { id: "new", nodes: [] }] };
+  const right = { nodes: [A(group("G", B()))] };
+  for (const [a, b] of [[left, right], [right, left]]) {
+    const { doc, conflicts } = merge3(base, a, b);
+    check(doc.pages?.length === 2 && itemIds(doc).join() === "A,B,G,a,b" && node(doc, "a").text === "alpha" && node(doc, "b").text === "beta" &&
+      doc.pages[0].nodes[0]?.id === "A" && conflicts.some(c => c.cycle && c.id === "A"), "only one Add page, opposite moves through a new group");
+  }
+}
+
+// Removing the next-to-last page turns the survivor back into a canvas.
+// Another tab's added page must stay distinct from that canvas.
+{
+  const first = { id: "p", nodes: [{ id: "a" }] }, second = { id: "q", nodes: [] };
+  const base = { pages: [first, second] }, left = { nodes: first.nodes };
+  const right = { pages: [first, second, { id: "r", nodes: [{ id: "b" }] }] };
+  for (const [a, b] of [[left, right], [right, left]]) {
+    const { doc } = merge3(base, a, b);
+    check(doc.pages?.length === 2 && doc.pages[0].nodes[0]?.id === "a" && doc.pages[1].id === "r" &&
+      doc.pages[1].nodes[0]?.id === "b", "a new page and its note beside the surviving canvas");
+  }
+}
+
+// A decoder can also receive raw history records without going through
+// the cached merge. Repeated group ids must never expand the same subtree twice.
+{
+  const item = (id, parent, kind = "group") => ({ type: "item", page: "", id, parent, kind, pos: 0 });
+  const decode = items => {
+    const reports = [];
+    const doc = fromRecords(records(items), r => reports.push(r));
+    return { doc, reports };
+  };
+  const { doc, reports } = decode([item("B", ""), item("A", "B"), item("G", "A"), item("B", "G"), item("n", "B", "note")]);
+  check(!formatError(doc) && itemIds(doc).length === 5 && itemIds(doc).filter(id => id === "n").length === 1 &&
+    reports.some(r => r.field === "id"), "a repeated group id is separated and reported before linking children");
+  const cycle = decode([item("X", "Y"), item("Y", "X"), item("z", "Y", "note")]);
+  check(cycle.doc.nodes[0]?.id === "X" && itemIds(cycle.doc).join() === "X,Y,z" && cycle.reports.some(r => r.cycle), "the decoder roots and reports a disconnected cycle");
+}
+
+// Seeded three-tab edits. Place groups in random order under groups already
+// placed, move items between pages, add and drop pages, groups and notes.
+// These ids are unique across the board, so a cut to another page is a move.
+// Run the longer form with bun web/board/test-merge.mjs 5000.
 {
   let seed = 4781;
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
   const pick = xs => xs[Math.floor(random() * xs.length)];
-  const ids = d => {
-    const found = new Set();
-    const walk = ns => { for (const n of ns) { found.add(n.id); if (n.kind === "group") walk(n.children); } };
-    for (const p of d.pages ?? [d]) walk(p.nodes);
-    return found;
-  };
   const groups = ["A", "B", "C", "D", "E"], notes = ["a", "b", "c", "d", "e"];
   const baseNodes = groups.map((id, i) => ({ kind: "group", id, children: [{ id: notes[i] }] }));
   const edit = (base, side) => {
     const pages = (base.pages ?? [{ id: "page-1" }]).map(({ id }) => ({ id, nodes: [] }));
-    if (pages.length > 1 && random() < .3) pages.splice(Math.floor(random() * pages.length), 1);
-    if (!base.pages || random() < .6) pages.splice(1, 0, { id: "new" + side, nodes: [] });
-    if (base.pages && random() < .5) pages.reverse();
+    if (pages.length > 1 && random() < .5) pages.splice(Math.floor(random() * pages.length), 1);
+    if (random() < .5) pages.splice(1, 0, { id: "new" + side, nodes: [] });
+    if (random() < .5) pages.reverse();
     const places = pages.map(p => p.nodes), todo = [...groups, "g" + side];
     while (todo.length) {
       const id = todo.splice(Math.floor(random() * todo.length), 1)[0];
@@ -117,17 +164,22 @@ const BASE = {
       places.push(children);
     }
     for (const id of [...notes, "n" + side]) if (random() >= .1) pick(places).push({ id, text: side });
-    return { pages };
+    return pages.length === 1 ? { nodes: pages[0].nodes } : { pages };
   };
-  for (let i = 0; i < 400; i++) {
+  const rounds = Number(process.argv[2] ?? 300);
+  for (let i = 0; i < rounds; i++) {
     const base = i % 2 ? { nodes: baseNodes } : { pages: [{ id: "p", nodes: baseNodes.slice(0, 3) }, { id: "q", nodes: baseNodes.slice(3) }] };
-    const left = edit(base, "l"), right = edit(base, "r"), old = ids(base);
-    const l = ids(left), r = ids(right);
-    const wanted = [...new Set([...l, ...r])].filter(id => !old.has(id) || (l.has(id) && r.has(id)));
-    for (const [a, b] of [[left, right], [right, left]]) {
-      const kept = ids(merge3(base, a, b).doc);
-      const missing = wanted.filter(id => !kept.has(id));
-      check(!missing.length, "random group and page edits " + i + ": unreachable " + missing.join());
+    const tabs = ["l", "r", "s"].map(side => edit(base, side)), old = new Set(itemIds(base));
+    const lists = tabs.map(d => new Set(itemIds(d)));
+    for (const order of [[0,1,2], [1,0,2], [0,2,1], [2,0,1], [1,2,0], [2,1,0]]) {
+      let doc = tabs[order[0]];
+      for (let j = 1; j < order.length; j++) {
+        doc = merge3(base, doc, tabs[order[j]]).doc;
+        const sides = order.slice(0, j + 1).map(n => lists[n]);
+        const got = itemIds(doc), kept = new Set(got);
+        const missing = [...new Set(sides.flatMap(s => [...s]))].filter(id => (!old.has(id) || sides.every(s => s.has(id))) && !kept.has(id));
+        check(!missing.length && kept.size === got.length && got.every(id => sides.some(s => s.has(id))) && !formatError(doc), "random " + i + " order " + order + " step " + j + ", missing " + missing + ", got " + got);
+      }
     }
   }
 }

@@ -91,6 +91,28 @@ const freeDigest = () => { crypto.subtle.digest = realDigest; };
   off();
 }
 
+// Only one tab promotes the canvas. Save in either order.
+for (const reverse of [false, true]) {
+  const group = (id, ...children) => ({ id, kind: "group", children });
+  const A = (...more) => group("A", { id: "a" }, ...more), B = (...more) => group("B", { id: "b" }, ...more);
+  const base = cleanDoc({ nodes: [A(), B()] }), cache = memCache();
+  const left = cleanDoc({ pages: [{ id: "page-1", title: "Page 1", nodes: [B(A())] }, { id: "t", nodes: [] }] });
+  const right = cleanDoc({ nodes: [A(group("G", B()))] });
+  const ours = reverse ? right : left, R = fakeRemote(reverse ? left : right);
+  await cache.put({ key: "mixed", json: canonical(ours), hash: await hashOf(ours), remoteHash: await hashOf(base), base: canonical(base), at: 0 });
+  const store = cachedStore(R, "mixed", cache), shown = [];
+  const off = store.subscribe((d, notice) => shown.push({ d, notice }));
+  await store.load();
+  const status = await Promise.race([store.synced, tick(3000).then(() => "timeout")]);
+  await tick(50);
+  const kept = JSON.parse(cache.m.get("mixed").json);
+  const ids = ns => ns.flatMap(n => [n.id, ...ids(n.children ?? [])]);
+  check(status === "merged" && kept.pages?.length === 2 && kept.pages.flatMap(p => ids(p.nodes)).sort().join() === "A,B,G,a,b" &&
+    canonical(kept) === canonical(R.doc) && shown.some(s => /group.*top level/i.test(s.notice) && canonical(kept) === canonical(s.d)),
+    "one Add page with crossed group moves reaches both stores and the reader, reverse=" + reverse);
+  off();
+}
+
 // CORR-3D2-1: two edits; the first one's hash held; the remote's answer held
 {
   const cache = memCache(), base = cleanDoc(doc("base"));

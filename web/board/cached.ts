@@ -16,11 +16,10 @@
 // and to the remote once it has answered, in order.  A document from
 // elsewhere reaches the board through subscribe().
 
-import { canonical, cleanDoc, paged as promoteCanvas, getOwn, setOwn, type BoardDoc } from "./doc";
+import { canonical, cleanDoc, PAGE_KEYS, paged as promoteCanvas, getOwn, setOwn, type BoardDoc } from "./doc";
 import { canon, fromRecords, toRecords } from "./history";
 import type { BoardStore } from "./mount";
 import { openDb } from "./idb-open";
-import { cycleCuts } from "./parent-cycles";
 import { alignParallelEdges } from "./parallel-edges";
 
 /** A document kept elsewhere: CoCalc's syncdb (later); a fake one in the tests. */
@@ -147,18 +146,41 @@ export const records = (rs: any[]) => {
  * listed.  The pictures' sizes merge by name.
  */
 export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc: BoardDoc; conflicts: Conflict[] } {
-  // Both tabs moved the same canvas into a page. Its old items must still
-  // have a common ancestor under their new record keys.
-  if (!base.pages?.length && ours.pages?.length && theirs.pages?.length) {
+  // The canvas is the same page even if only one tab pressed Add page.
+  // Give all three versions its record key before comparing their fields.
+  if (!base.pages?.length && (ours.pages?.length || theirs.pages?.length)) {
     const copy = { ...base }, id = promoteCanvas(copy)[0].id;
-    if (ours.pages.some(p => p.id === id) && theirs.pages.some(p => p.id === id)) base = copy;
+    const hasCanvas = (d: BoardDoc) => !d.pages?.length || d.pages.some(p => p.id === id);
+    const promote = (d: BoardDoc) => {
+      if (d.pages?.length) return d;
+      const c = { ...d };
+      promoteCanvas(c)[0].id = id;
+      return c;
+    };
+    if (hasCanvas(ours) && hasCanvas(theirs)) {
+      base = copy;
+      ours = promote(ours);
+      theirs = promote(theirs);
+    }
   }
   const baseRecs = toRecords(base);
-  const by = (rs: any[]) => new Map(rs.map((r) => [recKey(r), r]));
   const oRecs = aligned(baseRecs, toRecords(ours), "o"), tRecs = aligned(baseRecs, toRecords(theirs), "t");
   // (pages that cannot be told apart: ours, and said so, CORR-EB9-2)
   if (!oRecs || !tRecs) return { doc: cleanDoc(ours), conflicts: [{ type: "page", page: "", id: "", field: "pages" }] };
   alignInsertions(baseRecs, oRecs, tRecs);
+  // A cut to another page changes the item's page, not its identity.
+  // Only follow an existing id that names a single item in every version
+  // where it occurs. Reused ids and independent additions stay page-local.
+  const movable = new Set(baseRecs.filter(r => r.type === "item").map(r => r.id));
+  for (const rs of [baseRecs, oRecs, tRecs]) {
+    const seen = new Set<string>();
+    for (const r of rs) if (r.type === "item") {
+      if (seen.has(r.id)) movable.delete(r.id);
+      seen.add(r.id);
+    }
+  }
+  const key = (r: any) => r.type === "item" && movable.has(r.id) ? JSON.stringify(["item", null, r.id]) : recKey(r);
+  const by = (rs: any[]) => new Map(rs.map((r) => [key(r), r]));
   const B = by(baseRecs), O = by(oRecs), T = by(tRecs), out: any[] = [], conflicts: Conflict[] = [];
   alignParallelEdges(B, O, T, canon);
   for (const k of new Set([...B.keys(), ...O.keys(), ...T.keys()])) {
@@ -196,9 +218,22 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
     if (r) out.push(r);
   }
   // (a page removed on one side: its items, kept by the other, go to the first page; a group removed: its members to the top level)
-  const pages = new Set(out.filter((r) => r.type === "page").map((r) => r.page)), paged = out.some((r) => r.type === "doc" && r.paged);
+  const header = out.find(r => r.type === "doc");
   // Pages inserted at the same position must come out in the same order in both tabs.
   const ordered = out.filter((r) => r.type === "page").sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || (a.page < b.page ? -1 : 1));
+  // A tab deleting the next-to-last page put the remaining canvas back
+  // on the document. Other tabs can still have added or edited pages.
+  if (!header.paged && ordered.length) {
+    const taken = new Set(out.flatMap(r => [r.page, r.id]));
+    let n = 1;
+    while (taken.has("page-" + n)) n++;
+    const canvas: any = { type: "page", page: "page-" + n, id: "", title: "Page 1" };
+    for (const k of PAGE_KEYS) if (header[k] !== undefined) { canvas[k] = header[k]; delete header[k]; }
+    header.paged = true;
+    ordered.unshift(canvas);
+    out.push(canvas);
+  }
+  const pages = new Set(ordered.map(r => r.page)), paged = header.paged;
   ordered.forEach((r, i) => { r.pos = i; });
   const first = ordered[0]?.page ?? "";
   // Moving an orphan onto a group with the same id can join two trees
@@ -215,21 +250,11 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
       conflicts.push({ type: "page", page: p.page, id: "", field: "" });
     }
   }
-  const groups = new Map<string, any>();
   for (const r of out) {
     if ((r.type === "item" || r.type === "edge") && paged && !pages.has(r.page)) r.page = first;
-    if (r.type === "item" && r.kind === "group") groups.set(recKey(r), r);
   }
-  const parent = (r: any) => r.parent ? groups.get(JSON.stringify(["item", r.page, r.parent])) : undefined;
-  for (const r of out) if (r.type === "item" && r.parent && !parent(r)) r.parent = "";
-  // fromRecords starts at the roots. A cycle and every item under it
-  // would otherwise disappear before the merged document is saved.
-  for (const cut of cycleCuts(groups.values(), parent, recKey)) {
-    cut.parent = "";
-    conflicts.push({ type: "item", page: cut.page, id: cut.id, field: "parent", cycle: true });
-  }
+  const doc = fromRecords(records(out), repair => conflicts.push(repair)) as any;
   // (no edges where ours had none: the records always give a list)
-  const doc = fromRecords(records(out)) as any;
   const bare = (m: any, o: any) => { if (m && Array.isArray(m.edges) && !m.edges.length && !o?.edges) delete m.edges; };
   bare(doc, ours);
   (doc.pages ?? []).forEach((p: any, i: number) => bare(p, ours.pages?.find((q) => q.id !== undefined && q.id === p.id) ?? (p.id === undefined ? ours.pages?.[i] : undefined)));
