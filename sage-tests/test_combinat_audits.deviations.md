@@ -1,0 +1,12 @@
+# test_combinat_audits: recorded deviations from Sage 10.10
+
+Every line of test_combinat_audits.out is Sage 10.10's output. The inputs below are not in that file, because Sagebrush answers them differently.
+
+| Input | Sage 10.10 | Sagebrush | Why |
+|---|---|---|---|
+| `[1,1] in Combinations([1,1],2)` | False | True | `Combinations([1,1],2).list()` is `[[1, 1]]`, in Sage too. |
+| `StandardTableaux(2)[::2]`, `StandardTableaux(4)[2:9:3]` | every tableau from start to stop | every second, every third one | Sage passes over the step of the slice. |
+| `IntegerVectors(0).cardinality()` | 1 | +Infinity | `[]`, `[0]`, `[0, 0]`, ... are all in it, in Sage too, and Sage lists them without end. `IntegerVectors(0)[0:3]` is `[[], [0], [0, 0]]` here; Sage leaves out `[]`, though `[] in IntegerVectors(0)` is True there. |
+| `c = Composition([1,2]); c.fatter() == c.fatter()` | False | True | The same compositions in the same order. |
+| `hash(Set(ZZ) + Set(QQ)) == hash(Set(QQ) + Set(ZZ))` | False | True | The two sets are equal, in Sage too. |
+| `OrderedSetPartitions([129,97,65,33,1],[1,4]).first()` after the same of `[1,33,65,97,129]` | the order of the first call | the order of its own list | Sage keeps one family for each ground set. In a program of its own the line prints the same in both. |

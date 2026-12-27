@@ -1,0 +1,96 @@
+permutations in order
+   [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]
+   ([1, 2, 3], [3, 2, 1])
+   (True, True, False, False, True, False)
+   (True, True, False)
+   [[1], [2, 1], [3, 1, 2]]
+   [3, 2, 1]
+   (True, False)
+   TypeError
+   TypeError
+   TypeError
+tableaux and set partitions in order
+   (True, True, False, False)
+   [[[1, 2], [3]], [[1, 3], [2]]]
+   [[[1], [2], [3]], [[1, 2], [3]], [[1, 2, 3]], [[1, 3], [2]]]
+   [[1, 4], [2], [3]]
+   (True, False)
+   TypeError
+   [{{1}, {2}, {3}}, {{1}, {2, 3}}, {{1, 2}, {3}}, {{1, 2, 3}}, {{1, 3}, {2}}]
+   {{1, 3}, {2}}
+   [{{1}, {2}, {3}, {4}}, {{1}, {2}, {3, 4}}, {{1}, {2, 3}, {4}}, {{1}, {2, 3, 4}}, {{1}, {2, 4}, {3}}, {{1, 2}, {3}, {4}}, {{1, 2}, {3, 4}}, {{1, 2, 3}, {4}}, {{1, 2, 3, 4}}, {{1, 2, 4}, {3}}, {{1, 3}, {2}, {4}}, {{1, 3}, {2, 4}}, {{1, 3, 4}, {2}}, {{1, 4}, {2}, {3}}, {{1, 4}, {2, 3}}]
+   [[False, True, False, True, True], [False, False, False, True, True], [True, True, False, True, True], [False, False, False, False, True], [False, False, False, False, False]]
+   [[True, False, True, False, False], [True, True, True, False, False], [False, False, True, False, False], [True, True, True, True, False], [True, True, True, True, True]]
+combinations in any order
+   [True, True, True, True, False, False, False]
+   [True, True, True, False, False, True]
+   [True, True, False]
+   True
+   True
+   False
+unions of infinite sets
+   Set of elements of Integer Ring
+   (True, True, True, True, False, False)
+   Set-theoretic union of Set of elements of Integer Ring and {1/2}
+   True
+unrank after a slice
+   []
+   ([[], [0]], [[0, 1, 2, 3], [1, 2, 3], [], [2]])
+   ([[], [0]], [[0]])
+   ([[1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 2]], [[6], [1, 1, 1, 1, 2]])
+   ([[7], [6, 1]], [[1, 1, 1, 1, 1, 1, 1], [2, 2, 1, 1, 1]])
+   ([[1, 2, 3, 4, 5], [1, 2, 3, 5, 4]], [[5, 4, 3, 2, 1]])
+   ([[7, 8], [7, 9]], [[9, 8]])
+   ([{}, {1}], [{1, 2, 3, 4, 5, 6}])
+   ([[2, 2, 1], [2, 1, 2]], [[1, 1, 1, 1, 1]])
+   ValueError
+   ValueError
+ordered set partitions
+   [{1}, {2, 3, 4, 16}]
+   [[{1}, {2, 3, 4, 16}], [{2}, {1, 3, 4, 16}], [{3}, {1, 2, 4, 16}], [{4}, {1, 2, 3, 16}], [{16}, {1, 2, 3, 4}]]
+   [{16}, {1, 2, 3, 4}]
+   [[{14, 15, 16, 17}, {18}], [{14, 15, 16, 18}, {17}], [{14, 15, 17, 18}, {16}]]
+   [[32, 1, 2, 3, 4, 5], [100, 200, 300, 400, 500], [1, 33, 9, 17, 25]]
+   [[130, 2, 34, 66, 98], [1, 33, 65, 129, 41, 9, 17], [14, 15, 16, 17, 18, 19], [3, 35, 67, 99, 131]]
+   [[{16}, {1, 2}], [{1}, {2, 16}], [{2}, {1, 16}]]
+   [[{1}, {2}, {3}], [{1}, {3}, {2}], [{2}, {1}, {3}], [{3}, {1}, {2}], [{2}, {3}, {1}], [{3}, {2}, {1}], [{1}, {2, 3}], [{2}, {1, 3}], [{3}, {1, 2}], [{1, 2}, {3}], [{1, 3}, {2}], [{2, 3}, {1}], [{1, 2, 3}]]
+power sums
+   True
+   True
+   True
+   False
+   True
+   (p[2], p[2, 1], p[2, 1], p[3, 1], p[])
+   (p[2, 1], 3*p[], 0, 1/2*p[], p[2], p[])
+   ValueError
+   TypeError
+   ValueError
+   (p[2, 1], p[3, 2, 1], p[10, 3, 2], True)
+   (p[1] + p[2], -p[1] + p[2], 0, -p[2], 2*p[2], 1/2*p[2], p[1] + 1/2*p[2], p[] - p[2], 1/2*p[] + p[2])
+   (p[2, 2], p[1, 1, 1] + 3*p[2, 1, 1] + 3*p[2, 2, 1] + p[2, 2, 2], p[], -p[] + p[1, 1])
+   ValueError
+   TypeError
+   (p[1] + p[2], p[2, 1])
+   x0^3 + x0^2*x1 + x0*x1^2 + x1^3
+   (Symmetric Functions over Rational Field in the powersum basis, 2)
+compositions with a least slope
+   [[3], [1, 2], [1, 1, 1]]
+   [[3], [1, 1, 1]]
+   [[3], [1, 2]]
+   [[4], [2, 2], [1, 3], [1, 1, 2], [1, 1, 1, 1]]
+   [[4], [2, 2], [2, 1, 1], [1, 3], [1, 2, 1], [1, 1, 2], [1, 1, 1, 1]]
+   [[2, 2], [1, 3]]
+   [[4], [2, 2]]
+   [[2, 3], [1, 2, 2], [1, 1, 3], [1, 1, 1, 2], [1, 1, 1, 1, 1]]
+   Compositions of the integer 3 satisfying constraints min_slope=0
+   [True, True, True, True, True, True, True, True, True]
+   [True, False, True]
+   [1, 4]
+   29
+refinements
+   True
+   False
+   False
+   False
+   True
+   False
