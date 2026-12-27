@@ -4914,7 +4914,7 @@ function fakeServer(status, account = "acct-x") {
   };
   return s;
 }
-const hostOf = (w, answers = {}) => ({ say: () => {}, fail: () => {}, usage: () => w.usage(), confirm: () => answers.confirm ?? true, prompt: () => answers.prompt ?? "delete" });
+const hostOf = (w, answers = {}) => ({ say: () => {}, fail: () => {}, usage: () => w.usage(), confirm: () => answers.confirm ?? true, prompt: (t) => { answers.asked = t; return answers.prompt ?? "delete"; } });
 const buttons = (el) => [...el.querySelectorAll("button")].map((b) => (b.disabled ? "[x] " : "") + b.textContent);
 const text = (el) => el.textContent;
 
@@ -5067,8 +5067,12 @@ async function s5Delete() {
   check(r.srv.deletes.length === 1 && r.srv.deletes[0].generation === 3 && typeof r.srv.deletes[0].account === "string" && r.srv.deletes[0].confirm === "delete" && /another account: nothing was deleted/.test(text(r.el)), "delete: the POST carries confirm, generation and account; 409 account_mismatch said: " + J(r.srv.deletes));
   r.s.dispose();
   // (the confirmation not typed: no POST)
-  r = await run([], "", { prompt: "nope" });
+  const no = { prompt: "nope" };
+  r = await run([], "", no);
   check(r.srv.deletes.length === 0, "delete: not typed \"delete\": nothing sent");
+  check(/for all your browsers: 10 B of/.test(no.asked) && /can't be undone/.test(no.asked) && /isn't in sync now.*Look in your other browsers first/.test(no.asked), "delete: the question says how much goes, that it's for good, and, in a browser that isn't in sync, that it may not have everything: " + no.asked);
+  const own = r.el.querySelector(".sync-delete");
+  check(!!own && [...own.querySelectorAll("button")].length === 1 && /On the server, for all your browsers: 10 B of/.test(own.textContent) && !/Turn on/.test(own.textContent), "delete: a part of its own, with what is there: " + own?.textContent);
   r.s.dispose();
   // (429: the button off for the clamped wait, then back; never a POST by itself)
   r = await run([{ status: 429, body: { retry_after: 5000 } }]);

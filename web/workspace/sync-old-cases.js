@@ -1026,6 +1026,28 @@ async function unsealed7() {
   const d = await ownerOf(w, srv).checkOld();
   check(!d.old && d.unsealed && (await isForgotten(w)), "UNSEALED7 then the site offers it: started over: " + J(d));
 }
+/** UNSEALED9: a browser that never synced, for an account whose files were synced before they were encrypted: where those
+ * files are is said, above "Turn on sync…"; not where the account has no such files, nor in a browser that has them. */
+async function unsealed9() {
+  for (const [what, state, used] of [["files from before", "active", false], ["no files", "off", false], ["a browser that synced them", "active", true]]) {
+    await dropHistory();
+    const w = await fresh(), srv = fakeServer({ available: true, state, ...(state === "active" ? { generation: 1 } : {}) });
+    if (used) await usedUnsealed(w);
+    const o = ownerOf(w, srv), el = document.body.appendChild(document.createElement("div"));
+    await o.reconcile();
+    // (the account's keys as the page reads them: none yet)
+    const client = W.SYNC_E2E_HOOK.client;
+    delete W.SYNC_E2E_HOOK.client;
+    const sec = W.syncSection(w, el, hostOf(w), { fetch: srv.fetch });
+    try {
+      await until(() => buttons(el).includes("Turn on sync…") && el.textContent.includes("encrypted in this browser before they're sent"), 3000);
+      check(buttons(el).includes("Turn on sync…") && el.textContent.includes("encrypted in this browser before they're sent") && el.textContent.includes(W.OLDER_BROWSERS) === (what === "files from before"), `UNSEALED9 ${what}: ` + J(el.innerText));
+    } finally { W.SYNC_E2E_HOOK.client = client; }
+    sec.dispose();
+    el.remove();
+    o.destroy();
+  }
+}
 /** UNSEALED8: after a start over by itself why sync is off is said on every load, in the sidebar and the panel, with what
  * may come back before anything is agreed to, until sync is turned on; then that line once. Where sync was off already, only what may come back. */
 async function unsealed8() {
@@ -1065,7 +1087,7 @@ async function unsealed8() {
   }
 }
 
-const CASES = { unsealed1, unsealed2, unsealed3, unsealed4, unsealed5, unsealed6, unsealed7, unsealed8, union, old1, old2, asked, old3, old4, old5, old6, old7, old8, old9, schema, falsePositive, old10, large, reset1, reset2, reset3, reset4, reset5, reset6, reset7, reset8, reset9, reset10 };
+const CASES = { unsealed1, unsealed2, unsealed3, unsealed4, unsealed5, unsealed6, unsealed7, unsealed8, unsealed9, union, old1, old2, asked, old3, old4, old5, old6, old7, old8, old9, schema, falsePositive, old10, large, reset1, reset2, reset3, reset4, reset5, reset6, reset7, reset8, reset9, reset10 };
 export async function run(only = "") {
   const pick = only ? only.split(",").filter(Boolean) : Object.keys(CASES);
   for (const name of pick) {
