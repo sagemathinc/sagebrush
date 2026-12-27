@@ -76,3 +76,27 @@ for e in [Z.gen(), Z3.gen(), QQ[['q']].gen(), GF(5)[['q']].gen(), QQ['x'][['q']]
         show("vectors", lambda: [matrix([r, [0, 1]]).is_invertible() for r in [B^-1*v, v*B^-1, B.solve_right(v), B.solve_left(v)]])
 A = matrix([[1 + Z.gen(), Z.gen()], [0, 1]])
 show("powers", lambda: [A^-1 == A.inverse(), A^-1*A == 1, A^3 == A*A*A, A^-2*A^2 == 1, A^1 == A, A^0 == 1])
+
+print("-- the inverse over SR")
+a = SR.var('a'); q = SR[['q']].gen(); M = matrix([[1 + a*q + O(q^3), q^0], [0*q, q^0]]); N = M^-1
+print(SR.is_field(), N[0, 0].parent())
+for f in [lambda: N.det(), lambda: N.rank(), lambda: N^-1, lambda: N.is_invertible(), lambda: N.solve_right(vector([q, 1])), lambda: N*vector([q, 1]), lambda: N.adjugate(), lambda: N.trace(), lambda: N^2,
+          lambda: (N*matrix([[q, 0], [0, 1]])).is_invertible(), lambda: matrix([[q, 0], [0, 1]]).is_invertible(), lambda: matrix([[q, 0], [0, 1]])^-1]:
+    show("", f)
+u = LaurentSeriesRing(SR, 'u').gen(); show("Laurent", lambda: [matrix([[u, 0], [0, a*u^0]]).is_invertible(), matrix([[u, a*u], [u, a*u]]).is_singular(), matrix([[u]]).is_invertible()])
+
+print("-- entries and operands of two series rings: where they meet, 2 + q is a unit")
+unit = lambda e: matrix([[e]]).is_invertible()
+row = lambda v: matrix([v, [0, 1]]).is_invertible()
+q = Z.gen(); A = matrix([[1 + q, 0], [0, 1]]); D = matrix([[0, 0], [0, 2 + q]]); s = vector(Z, [2 + q, 0]); u = vector([2 + q, 0]); y = A*vector(QQ, [1, 0])
+show("vector(Z, ...) and A*v over QQ", lambda: [row(s + y), row(y + s), row(s - y), row(y - s), unit(s*y), unit(y*s), unit(s.dot_product(y))])
+for Q in [QQ[['q']].gen(), LaurentSeriesRing(QQ, 'q').gen(), RR[['q']].gen(), QuadraticField(2, 'b')[['q']].gen(), AA[['q']].gen(), GF(5)[['q']].gen(), LaurentSeriesRing(ZZ, 'q').gen(), Z3.gen(), SR[['q']].gen()]:
+    C = matrix([[1 + Q, 0], [0, 1]]); E = matrix([[1 + Q, 0], [0, 2 + q]]); k = vector([0, 1 + Q]); T = matrix([[Q, 0], [0, 0]])
+    show(Q.parent(), lambda: [row(s + k), row(k + s), unit((s - k)[0]), unit((u + k)[0]), unit((k + u)[0]), unit(vector([1 + Q, 2 + q])[1]), row(s*(1 + Q)), row(u*C), row(C*u)])
+    show("matrices", lambda: [unit(E[1, 1]), E[1:, 1:].is_invertible(), unit(E.row(1)[1]), E.transpose()[1:, 1:].is_invertible(), (C + D)[1:, 1:].is_invertible(), unit((D + T)[1, 1]), unit((T - D)[1, 1]), unit((C*D)[1, 1]),
+         unit((D*C)[1, 1]), unit((-E)[1, 1]), unit(diagonal_matrix([2 + q, 1 + Q])[0, 0]), unit(column_matrix([[2 + q, 0], [0, 1 + Q]])[0, 0]), unit(matrix(2, 2, {(0, 0): 2 + q, (1, 1): 1 + Q})[0, 0]), unit(E.adjugate()[0, 0])])
+for F in [QQ, RR, AA, QuadraticField(2, 'b'), RIF]:
+    show(F, lambda: [unit(X[0, 0]) for X in [matrix([[2 + q, F(1)], [0, F(1)]]), matrix([[2 + q, F(1)], [0, F(1)]])[:1, :1], matrix([[2 + q, F(1)], [0, F(1)]]).transpose()]])
+show("base rings", lambda: [(identity_matrix(QQ, 2)*u).base_ring(), (A*u).base_ring(), (s + y).base_ring(), (s*y).parent()])
+I2 = identity_matrix(QQ, 2)
+show("a matrix over QQ times a series over ZZ", lambda: [X.is_invertible() for X in [I2*(2 + q), (2 + q)*I2, I2*Z(2), I2 + (1 + q), I2*u[0], identity_matrix(ZZ, 2)*(2 + q)]])

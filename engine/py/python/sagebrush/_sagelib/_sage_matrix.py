@@ -120,55 +120,96 @@ def _is_rational(x):
     return (isinstance(x, _F) or type(x).__name__ == "Rational") and not isinstance(x, bool)
 
 
-def _beside_rationals(rows, rational=None):
-    """The rows of a matrix with series over ZZ (at any depth) in the ring where they meet QQ, when an entry
-    is in QQ or rational says that one was: entries are kept as integers where they are, so QQ(1) beside
-    2 + q in ZZ[['q']] would be lost, and with it that 2 + q is a unit.
+def _meeting_ring(sources):
+    """The ring of series where the elements, vectors, matrices and rings of sources meet; None without series, or
+    where their rings don't add here."""
+    sa, base = _sa(), _sys.modules["_sage_series"]._series_base
+    rings = {}
+
+    def add(R):
+        if R is not None and R is not sa.SR and callable(R) and not isinstance(R, type):
+            rings[id(R)] = R
+    for o in sources:
+        if isinstance(o, SeriesVector):
+            add(o._ring)
+        elif isinstance(o, (Vector, Matrix)) or _is_ffvector(o) or getattr(o, "_is_ffmatrix", False):
+            R = o._base if isinstance(o, Matrix) else o._ring if isinstance(o, Vector) else o.base_ring()
+            add(R if R is not None and R is not sa.ZZ else None)
+            if isinstance(o, Matrix) and R is sa.SR or isinstance(o, Vector) and R is None:
+                for r in o._rows if isinstance(o, Matrix) else [list.__iter__(o)]:
+                    for x in r:
+                        add(_ring_beside_series(x))
+        elif base(o) or o is sa.QQ:
+            add(o)
+        else:
+            add(_ring_beside_series(o))
+    if not any(map(base, rings.values())):
+        return None
+    if len(rings) == 1:
+        return next(iter(rings.values()))
+    if any(type(P).__name__ == "RealIntervalField_" for P in rings.values()):
+        # (intervals don't add to series over ZZ or QQ here: over QQ the same series are units as over the intervals)
+        rings = {id(sa.QQ): sa.QQ, **{k: P for k, P in rings.items() if type(P).__name__ != "RealIntervalField_"}}
+    from _sage_series import _bottom, _variables
+    for S in rings.values():
+        # (SR[['q']], whose sum with q in ZZ[['q']] is over ZZ here)
+        if base(S) and _bottom(S) is sa.SR:
+            numbers = all(_bottom(P) in (sa.ZZ, sa.QQ, sa.SR) and _variables(P) <= _variables(S) and (S._laurent or not base(P) or not P._laurent) for P in rings.values())
+            return S if numbers else None
+    try:
+        R = sum(P(0) for P in rings.values()).parent()   # (from zeros: a sum with w^(2^60) is as long as that)
+    except (TypeError, ValueError, ArithmeticError, AttributeError):
+        return None
+    return R if base(R) else None
+
+
+def _ring_beside_series(x):
+    """The ring of an entry, None for an integer and for what has none."""
+    if isinstance(x, int) or isinstance(x, _SEQUENCES):
+        return None
+    if _is_rational(x):
+        return _sa().QQ
+    return x.parent() if callable(getattr(x, "parent", None)) else None
+
+
+def _in_one_series_ring(rows, *sources):
+    """The rows of a matrix with its series in the ring where they meet the other entries, and sources: what the rows
+    were computed from, or a ring.  Entries are kept in the rings that they came in, and rational numbers as integers
+    where they are; so 2 + q in ZZ[['q']] beside QQ(1) or 1 + q in QQ[['q']] would not be the unit that it is there.
 
     EXAMPLES::
 
-        sage: q = ZZ[['q']].gen(); A = matrix([[2 + q, QQ(1)], [0, 1]]); A[0, 0].parent(), A.is_invertible()
+        sage: q = ZZ[['q']].gen(); Q = QQ[['q']].gen(); A = matrix([[2 + q, QQ(1)], [0, 1]]); A[0, 0].parent(), A.is_invertible()
         (Power Series Ring in q over Rational Field, True)
         sage: B = matrix([[2 + q, 0], [0, 1]]); B.is_invertible(), (B + matrix(QQ, 2)).is_invertible(), (B*QQ(1)).is_invertible()
         (False, True, True)
+        sage: matrix([[1 + Q, 0], [0, 2 + q]])[1, 1].parent(), (vector([2 + q, 0]) + vector([0, Q]))[0].parent()
+        (Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field)
     """
     series = _sys.modules.get("_sage_series")
     if series is None or not any(isinstance(x, series.Series) for r in rows for x in r):
         return rows
-    if rational is None:
-        rational = any(_is_rational(x) for r in rows for x in r)
-    if not rational:
+    R = _meeting_ring([*sources, *(x for r in rows for x in r)])
+    if R is None or all(x._R is R for r in rows for x in r if isinstance(x, series.Series)):
         return rows
-    ZZ, zero = _sa().ZZ, _sa().QQ(0)
-
-    def integral(x):
-        B = x._R if isinstance(x, series.Series) else None
-        while B is not None and (series._series_base(B) or series._poly_base(B)):
-            B = B.base_ring()
-        return B is ZZ
-    rings = {}
-
-    def lifted(x):
-        if not integral(x):
-            return x
-        if id(x._R) not in rings:   # (from its zero: a sum with w^(2^60) is as long as that)
-            rings[id(x._R)] = (x._R(0) + zero).parent()
-        return rings[id(x._R)](x)
-    return [[lifted(x) for x in r] for r in rows]
+    return [[R(x) if isinstance(x, series.Series) else x for x in r] for r in rows]
 
 
 def _lift_vector(v, *operands):
-    """The vector v computed from operands: its series over ZZ in the ring over QQ when an operand is in QQ.
+    """The vector v computed from operands: its series in the ring where all of them meet.
 
     EXAMPLES::
 
         sage: q = ZZ[['q']].gen(); A = matrix([[2 + q, 0], [0, 1]]); v = vector(QQ, [1, 0])
-        sage: [w.base_ring() for w in (vector([2 + q, QQ(0)]), A*v, v*A, vector([2 + q, 0]) + v, vector([q])*QQ(1))]
-        [Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field]
+        sage: {w.base_ring() for w in (vector([2 + q, QQ(0)]), A*v, v*A, vector([2 + q, 0]) + v, vector([q])*QQ(1))}
+        {Power Series Ring in q over Rational Field}
     """
-    if _sys.modules.get("_sage_series") is not None and any(o._base is _sa().QQ if isinstance(o, Matrix) else _qq_operand(o) for o in operands):
-        for i, x in enumerate(_beside_rationals([[*list.__iter__(v)]], True)[0]):
-            list.__setitem__(v, i, x)
+    if _sys.modules.get("_sage_series") is not None:
+        old = [*list.__iter__(v)]
+        new = _in_one_series_ring([old], *operands)[0]
+        if new is not old:
+            for i, x in enumerate(new):
+                list.__setitem__(v, i, x)
     return v
 
 
@@ -1582,8 +1623,8 @@ def _qq_scalar(x, *operands):
     when either is over SR."""
     if any(_sr_operand(o) for o in operands):
         return _symbolic_entry(x)
-    if any(_qq_operand(o) for o in operands if isinstance(o, Vector)):
-        x = _beside_rationals([[x]], True)[0][0]
+    if type(x).__name__ == "Series":
+        x = _in_one_series_ring([[x]], *operands)[0][0]
     if (isinstance(x, int) or type(x).__name__ == "Rational") and any(_qq_operand(o) for o in operands if isinstance(o, Vector)):
         return _sa().QQ(x)
     return x
@@ -2129,7 +2170,7 @@ class Matrix:
             # an unconvertible one is Sage's TypeError; it was kept as a
             # string entry.  None is 0, as in Sage)
             rows = [[_exact_entry(base, x) for x in r] for r in rows]
-        self._poly, rows = _one_ring(_beside_rationals(rows)) if base is _sa().SR else (None, rows)
+        self._poly, rows = _one_ring(_in_one_series_ring(rows)) if base is _sa().SR else (None, rows)
         if self._poly is not None:
             self._rows = rows
         elif base is _sa().SR:
@@ -2954,16 +2995,16 @@ class Matrix:
             )
         """
         if _polynomial_scalar(c):
-            return _loose_matrix(rows, self.ncols())
+            return _loose_matrix(_in_one_series_ring(rows, self, c), self.ncols())
         base = self._base if isinstance(c, int) else _sa().SR if self._base is _sa().SR or hasattr(c, "_s") else _sa().QQ
-        return Matrix(base, rows, self.ncols())
+        return Matrix(base, _in_one_series_ring(rows, self, c), self.ncols())
 
     def _scalar_matrix(self, c, op):
         """c times the identity, for M + c, c - M and the like (Sage reads
         a scalar as that multiple of the identity of a square matrix; 0 is
         the zero matrix of any shape)."""
         n = self.nrows()
-        # (c in QQ beside series: _beside_rationals)
+        # (c in QQ beside series: _in_one_series_ring)
         base = _sa().QQ if _is_rational(c) and self._poly is None and self._base is _sa().SR and _ffmat()._nf()._loose(self) else self._base
         if c == 0:
             return _as_held(self, Matrix(base, [[0] * self.ncols() for _ in range(n)], self.ncols()))
@@ -3017,7 +3058,7 @@ class Matrix:
         if not isinstance(other, Matrix):
             return NotImplemented
         self._same_shape(other, "+")
-        return Matrix(self._same(other), _beside_rationals([[a + b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], _sa().QQ in (self._base, other._base)), self.ncols())
+        return Matrix(self._same(other), _in_one_series_ring([[a + b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], self, other), self.ncols())
 
     def __radd__(self, other):
         if _is_ffvector(other):
@@ -3048,7 +3089,7 @@ class Matrix:
         if not isinstance(other, Matrix):
             return NotImplemented
         self._same_shape(other, "-")
-        return Matrix(self._same(other), _beside_rationals([[a - b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], _sa().QQ in (self._base, other._base)), self.ncols())
+        return Matrix(self._same(other), _in_one_series_ring([[a - b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], self, other), self.ncols())
 
     def __rsub__(self, other):
         if _is_ffvector(other):
@@ -3115,7 +3156,8 @@ class Matrix:
             if v._ring is not None:
                 v = _over_qq(v, self, other)
             else:
-                v = _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
+                series = any(type(x).__name__ == "Series" for x in list.__iter__(v))
+                v = _over_qq(v, other) if self._base is not _sa().QQ or series else self._vector(v)
             v._space = None  # (not in the subspace that holds other)
             return v
         if isinstance(other, _parents.FactorizationOrder):
@@ -5249,7 +5291,7 @@ def vector(*args, **kwds):
         number = lambda x: type(x) in (float, complex) or _inexact_parent(x) is not None or _algebraic_element(x)
         v = Vector(_sr_entry(x) if number(x) else _norm(x) for x in entries)
     else:
-        v = Vector(_norm(x) for x in (_beside_rationals([entries])[0] if ring is None else entries))
+        v = Vector(_norm(x) for x in (_in_one_series_ring([entries])[0] if ring is None else entries))
     sa = _sa()
     if ring is None and _sage_ffmat._ring_class(v.base_ring()) is None:
         # (the numbers beside power series, intervals or residues of polynomials are in their ring)
@@ -5315,11 +5357,11 @@ class SeriesVector(Vector):
         self._ring = R
 
     def _beside(self, other):
-        """The vector itself, or over the ring over QQ when other is in QQ and R is over ZZ."""
-        R = _beside_rationals([[self._ring(0)]], True)[0][0].parent()
-        if R is self._ring or not (_qq_operand(other) or isinstance(other, Matrix) and other._base is _sa().QQ or isinstance(other, SeriesVector) and other._ring == R):
+        """The vector over the ring where it meets other."""
+        if isinstance(other, Matrix) and other._base is _sa().SR or not isinstance(other, (Vector, Matrix)) and _ring_beside_series(other) is None:
             return self
-        return SeriesVector(R, self)
+        R = _meeting_ring((self._ring, other))
+        return self if R is None or R is self._ring else SeriesVector(R, self)
 
     def _converted(self, xs):
         R = self._ring
@@ -5695,7 +5737,7 @@ def _loose_matrix(rows, ncols):
     """The matrix that holds rows as they are, or over the ring of its
     polynomials (_one_ring), whose _base is SR."""
     M = Matrix(_sa().SR, [], ncols)
-    M._poly, rows = _one_ring(rows)
+    M._poly, rows = _one_ring(_in_one_series_ring(rows))
     M._rows = [list(r) for r in rows]
     return M
 
@@ -5705,7 +5747,7 @@ def _over_both(A, B, rows, ncols):
     of both, its entries as they are where A or B holds polynomials."""
     base = A._same(B)
     if base is _sa().SR:
-        rows = _beside_rationals(rows, _sa().QQ in (A._base, B._base))
+        rows = _in_one_series_ring(rows, A, B)
     if base is _sa().SR and any(map(_ffmat()._nf()._loose, (A, B))):
         return _loose_matrix(rows, ncols)
     return Matrix(base, rows, ncols)
@@ -6470,7 +6512,7 @@ def matrix(*args, **kwds):
         rows = [[_sr_entry(x) for x in r] for r in rows]
     elif (base is sa.ZZ or base is sa.QQ) and _sys.modules.get("_sage_nf") is not None:
         rows = [[_nf_rational(x) for x in r] for r in rows]
-    return Matrix(base, _beside_rationals(rows, True) if vkind == 1 and base is sa.SR else rows, ncols)
+    return Matrix(base, _in_one_series_ring(rows, sa.QQ) if vkind == 1 and base is sa.SR else rows, ncols)
 
 
 Matrix_ = matrix
