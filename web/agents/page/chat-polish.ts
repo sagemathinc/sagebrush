@@ -70,15 +70,14 @@ export function retryableOf(t: Thread, turn: Turn): { other: boolean; words?: st
  *  chats' logs: there it's a message like any other, below. */
 export async function retryTurn(t: Thread, turn: Turn, other: boolean) {
   if (hostAgents?.has(t.id) && kept(turn)) return hostAgents.retry(t.id, turn.turn_id);
-  const e = messageOf(t, turn);
-  if (!e || !retryableOf(t, turn)) return;
-  if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, e.text);
-  if (other) {
-    const was = (t as OMThread).openModel;
-    await chooseOpenModel(t);
-    if ((t as OMThread).openModel === was) return;
-  }
-  if (session.retry(t, e)) { turn.retried = true; save(); renderAll(); }
+  const had = messageOf(t, turn);
+  if (!had || !retryableOf(t, turn)) return;
+  if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, had.text);
+  if (other && !(await chooseOpenModel(t))) return;
+  // (the turn and its message as the chat has them now: another tab may have written in it, or deleted it, meanwhile)
+  const now = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === turn.turn_id), e = now && messageOf(t, now);
+  if (!e || session.chat(t.id) !== t || !retryableOf(t, now)) return;
+  if (session.retry(t, e)) { now.retried = true; save(); renderAll(); }
 }
 
 // ---- Clear context (chat-clear.ts): the confirm, then the agent fresh, and the line in the log
