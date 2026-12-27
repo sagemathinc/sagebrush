@@ -15,7 +15,7 @@ import { current, save, session, state } from "./session";
 import { openProjectPage } from "./project-page";
 import { theirs } from "./outside";
 import { agentsIn, nowIn } from "./project-who";
-import { listPlace, menuKeys, renderSidebar, sidebarKey, sortBack } from "./sidebar";
+import { listPlace, menuKeys, renderSidebar, sidebarKey, sortItem } from "./sidebar";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -206,7 +206,7 @@ export function projectMenu(id: string, at: HTMLElement) {
   sectionMenu(`project:${id}`, at, (item) => {
     item("About…", () => openProjectPage(id));
     item("Rename", () => rename(id));
-    sortBack(`project:${id}`, item);
+    sortItem(`project:${id}`, item);
     if (emptyProject(id)) item("Remove", async () => {
       const p = await globalPart(true);
       if (!p) return toast(LOST, 5000);
@@ -218,16 +218,17 @@ export function projectMenu(id: string, at: HTMLElement) {
   });
 }
 /** The menu of a heading's ⋯ there: a project's, or a computer's (sidebar.ts). */
-export function sectionMenu(key: string, at: HTMLElement, items: (item: (label: string, f: () => void, danger?: boolean) => void) => void) {
+export function sectionMenu(key: string, at: HTMLElement, items: (item: (label: string, f: () => void, danger?: boolean, on?: boolean) => void) => void) {
   document.querySelector(".tmenu")?.remove();
   // (a computer's ⋯ goes with what it was for: then its heading)
   const back = () => { const h = document.querySelector(`#threads .thost[data-key="${key}"]`); (h?.querySelector<HTMLElement>(".thread-more") ?? h?.querySelector<HTMLElement>(".thost-name"))?.focus({ preventScroll: true }); };
   const menu = el("div", { className: "tmenu" });
   menu.setAttribute("role", "menu");
-  items((label, f, danger = false) => {
+  items((label, f, danger = false, on) => {
     // Give the dialog a return point even if the sidebar has been redrawn.
     const b = el("button", { type: "button", textContent: label, className: danger ? "danger" : "", onclick: () => { menu.remove(); back(); f(); } });
-    b.setAttribute("role", "menuitem");
+    b.setAttribute("role", on === undefined ? "menuitem" : "menuitemcheckbox");
+    if (on !== undefined) b.setAttribute("aria-checked", String(on));
     menu.append(b);
   });
   document.body.append(menu);

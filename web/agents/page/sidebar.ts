@@ -19,7 +19,7 @@ import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
 import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
-import { arranged, byActivity, onAgentOrder, orderOf, type Place, place } from "./agent-order";
+import { arranged, byActivity, byHand, onAgentOrder, orderOf, type Place, place } from "./agent-order";
 import { listedIn, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
 import { onAccountHosts } from "./host-follow";
@@ -298,6 +298,7 @@ export function renderSidebar() {
   const all = ownNow(chats), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned), parts: [string, { id: string; pinned?: boolean }[]][] = [["browser", pinned], ["browser", rest], ...hosts.map((h): [string, OnHost[]] => [`host:${h.id}`, onlyOn(h)]), ...groups.map((g): [string, Thread[]] => [`project:${g.id}`, g.its.map((x) => x.t)])], shown = parts.map(([part, l]) => [calm(part, l).map((t) => t.id), !!orderOf(part)]);
   const sayUntold = !hosts.length && untold(), asks = asksNow(), key = JSON.stringify([sayUntold, asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t), !isRunning(t) && stoppedHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
   if (key === sidebarKey) return;
+  const anew = !sidebarKey;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
   const on = list.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
@@ -305,26 +306,30 @@ export function renderSidebar() {
   const seen = !!on && inSight(on, list);
   // (scrolled, and more or fewer wait at its top: the rows in sight stay where they are)
   const y = list.scrollTop, first = y > 0 ? [...list.querySelectorAll<HTMLElement>(".thread[data-thread]")].find((r) => inSight(r, list)) : null, was = first?.getBoundingClientRect().top ?? 0;
-  list.innerHTML = "";
+  // (a row that would be drawn the same stays as it is, with its menu's button and the pointer over it; after a rename its
+  //  button is gone, so all are drawn anew)
+  const next = new Set<Element>(), put = (...l: Element[]) => { for (const e of l) next.add(e); }, hadRows = anew ? new Map<string, never>() : keptRows;
+  keptRows = new Map();
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
-  const group = (name: string) => list.append(Object.assign(document.createElement("div"), { className: "tgroup", textContent: name }));
+  const group = (name: string) => put(Object.assign(document.createElement("div"), { className: "tgroup", textContent: name }));
   const mine = () => { if (pinned.length) { group("Pinned"); calm("browser", pinned).forEach((t) => row(t)); group("Recent"); } calm("browser", rest).forEach((t) => row(t)); };
   // (the next UI, with projects or paired hosts: a section for each project, for each host with its chats that are in none,
   //  then this browser's own; each folds to its heading, and a heading is dragged where the person wants it)
   // (whose they are isn't known yet, as the page starts: bars in their place, as many as they had; page/first-paint.ts)
   const blank = hosts.length ? [] : blankHosts();
   inbox();
-  if (blank.length) list.append(...blankAsks());
+  if (blank.length) put(...blankAsks());
   // (no host here, and there may be some: how they come)
   if (sayUntold) {
     const hide = Object.assign(document.createElement("button"), { type: "button", className: "tnone-x", textContent: "×", title: "Don't say this again", onclick: hideUntold });
     hide.setAttribute("aria-label", hide.title);
-    list.append(Object.assign(document.createElement("div"), { className: "tnone tuntold", textContent: UNTOLD }));
-    list.lastElementChild!.append(" ", hide);
+    const said = Object.assign(document.createElement("div"), { className: "tnone tuntold", textContent: UNTOLD });
+    said.append(" ", hide);
+    put(said);
   }
   if (!hosts.length && !blank.length && !groups.length) mine();
   else {
-    const none = (text = "No chats yet", how?: () => void) => { const e = Object.assign(document.createElement("div"), { className: "tnone", textContent: text }); if (how) e.append(". ", Object.assign(document.createElement("button"), { type: "button", className: "tnone-how", textContent: "How to update", onclick: how })); list.append(e); };
+    const none = (text = "No chats yet", how?: () => void) => { const e = Object.assign(document.createElement("div"), { className: "tnone", textContent: text }); if (how) e.append(". ", Object.assign(document.createElement("button"), { type: "button", className: "tnone-how", textContent: "How to update", onclick: how })); put(e); };
     const shut = folded(), sections = [
       ...blank.map((h) => ({ key: h.key, blank: h.n, name: "", title: "", dot: "", update: undefined as string | undefined, count: h.n, name2: "", open() {}, add: (): unknown => null, body() {} })),
       ...groups.map((g) => ({ key: `project:${g.id}`, blank: -1, name: g.name, title: `${g.name}: a project. Click for its agents and what it gives them; drag to move it.`, dot: "", update: undefined, count: g.its.length, name2: g.name, open: () => openProjectPage(g.id), add: () => { const at = [...list.querySelectorAll<HTMLElement>(".thost")].find((x) => x.dataset.key === `project:${g.id}`)!; if (!newChatMenu(at, () => newHere(g.id), g.id)) newHere(g.id); },
@@ -336,7 +341,7 @@ export function renderSidebar() {
     // (one not dragged yet: a project above the others, anything else below)
     sections.sort((a, b) => bySideOrder(a.key, b.key));
     for (const s of sections) {
-      if (s.blank >= 0) { list.append(...blankRows(s.blank, !!shut[s.key])); continue; }
+      if (s.blank >= 0) { put(...blankRows(s.blank, !!shut[s.key])); continue; }
       const closed = !!shut[s.key], head = Object.assign(document.createElement("div"), { className: "tgroup thost", draggable: true });
       head.dataset.key = s.key;
       const caret = Object.assign(document.createElement("button"), { type: "button", className: "tcaret", textContent: closed ? "▸" : "▾", title: closed ? "Show its chats" : "Hide its chats" });
@@ -377,10 +382,9 @@ export function renderSidebar() {
         if (asked && cuts) asked.title += `, ${cuts.title}`;
         on.append(...both); marks.append(on);
       }
-      // (a computer's, or this browser's: only once its agents are in an order of the person's, to go back)
-      const more = pid || orderOf(s.key) ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: pid ? (emptyProject(pid) ? "About, rename, sort or remove this project" : "About, rename or sort this project") : `How the agents ${id ? "on" : "in"} ${s.name2} are sorted` }) : null;
+      const more = pid || uiNext() || orderOf(s.key) ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: pid ? (emptyProject(pid) ? "About, rename, sort or remove this project" : "About, rename or sort this project") : `How the agents ${id ? "on" : "in"} ${s.name2} are sorted` }) : null;
       // (a heading without one keeps its room, so that the counts are under one another)
-      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => (pid ? projectMenu(pid, more) : sectionMenu(s.key, more, (item) => sortBack(s.key, item))); }
+      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => (pid ? projectMenu(pid, more) : sectionMenu(s.key, more, (item) => sortItem(s.key, item))); }
       head.append(caret, name, ...(marks ? [marks] : []), ...waits, ...(upd ? [upd] : []), ...(busy ? [busy] : []), ...(s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count), title: `${s.count} ${s.count === 1 ? "agent" : "agents"}` })] : []), ...(more ? [more] : groups.length || sections.some((x) => orderOf(x.key)) ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
@@ -396,10 +400,11 @@ export function renderSidebar() {
         e.preventDefault(); head.classList.remove("dropto");
         moveSection(e.dataTransfer?.getData("text/sb-section") ?? "", s.key, sections.map((x) => x.key));
       };
-      list.append(head);
+      put(head);
       if (!closed) s.body();
     }
   }
+  putRows(list, next);
   if (first && asksDrawn !== asks.map((x) => x.c.id).join()) {
     list.scrollTop = y;
     const now = list.querySelector<HTMLElement>(`.thread[data-thread="${CSS.escape(first.dataset.thread!)}"]`);
@@ -426,7 +431,7 @@ export function renderSidebar() {
     head.setAttribute("aria-expanded", String(!shut));
     head.append(Object.assign(document.createElement("span"), { className: "tcaret", textContent: shut ? "▸" : "▾" }), "Waiting for you", Object.assign(document.createElement("span"), { className: "asks-n", textContent: String(n) }));
     head.onclick = () => fold("asks");
-    list.append(head);
+    put(head);
     if (!shut) for (const { h, c, q } of l) {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "asks-row" + (c.id === state.current && !fileMode ? " on" : "") + (h.state === "on" ? "" : " off") });
       b.dataset.asks = c.id;
@@ -435,70 +440,99 @@ export function renderSidebar() {
       b.append(Object.assign(document.createElement("span"), { textContent: q.text }), sub);
       b.title = `${q.text}\n${c.title}, on ${h.name}${h.state === "on" ? "" : `\nYou can answer when ${h.name} is back.`}`;
       b.onclick = () => (q.id ? hostAgents!.answer(c.id, q.id) : hostAgents!.open(c.id));
-      list.append(b);
+      put(b);
     }
   }
   /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it; `leads`: the project it's
-   *  listed in, if it coordinates that; `place`: where, said on it in a project that has chats of several places. */
+   *  listed in, if it coordinates that; `place`: where, said on it in a project that has chats of several places. The row it
+   *  had, if that would be drawn the same. */
   function row(t: Thread, on?: OnHost, leads = "", place = "") {
-    const wrap = Object.assign(document.createElement("div"), { className: "trow" });
-    if (t.pinned) wrap.dataset.pinned = "";
-    const lift = () => {
-      const its = on ? hosts.find((h) => h.chats.some((c) => c.id === t.id)) : undefined;
-      dragged = { chat: t.id, pinned: !!t.pinned, home: its ? `host:${its.id}` : "browser", at: (on ? listedIn(its?.chats.find((c) => c.id === t.id)?.tags) : listedHere(session.chat(t.id) as Thread)) ?? "" };
-    };
-    wrap.onpointerdown = (e) => {
-      if (!uiNext() || !e.isPrimary || e.button !== 0 || (e.target as Element).closest("input")) return;
-      dragRow(e, wrap, t, lift, (x, y) => threadMenu(t, more, a, { x, y }, !!on));
-    };
-    const a = document.createElement("button");
-    a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
-    a.dataset.thread = t.id;
-    a.append(Object.assign(document.createElement("span"), { className: "tname", textContent: t.title }));
-    // (its name for messages, where it isn't the title: beside it, in the row's one line)
-    //  (one that nobody writes to yet: only where it isn't just what its host made of the title, or for want of one)
-    const called = on?.handle ?? "";
-    if (nameNews(t.title, called, !!on?.tags?.length)) a.append(Object.assign(document.createElement("small"), { className: "tas", textContent: `@${called}` }));
-    if (leads) a.append(leadSign(leads));
-    a.title = place ? `${t.title}, ${place === "this browser" ? "in" : "on"} ${place}` : t.title;
-    if (on ? listedIn(on.tags) : listedHere(t)) {
-      const off = !!on && hosts.some((h) => h.state !== "on" && h.chats.includes(on));
-      const title = a.title;
-      const tip = () => { a.title = title + "\n" + activity(on ?? localActivity(t, isRunning(t)), off, on ? t.id : "").tip; };
-      tip();
-      a.onpointerenter = a.onfocus = tip;
-    }
-    // (beside the name: at the row's end it would push what's there)
-    if (t.pinned) { const pin = Object.assign(document.createElement("span"), { className: "tpin", title: "Pinned" }); pin.setAttribute("role", "img"); pin.setAttribute("aria-label", "Pinned"); pin.append(icon("pin")); a.append(pin); }
-    // (before its name: a long one would push it out of sight)
-    const at = on && hosts.find((h) => h.chats.includes(on)), off = !!at && at.state !== "on";
-    if (on ? on.waiting : asksHere(t)) a.prepend(Object.assign(document.createElement("span"), { className: "twait" + (off ? " off" : ""), textContent: "?", title: off ? `The agent asked you something. You can answer when ${at.name} is back.` : "Waiting for you: the agent asked you something" }));
-    // (how its last turn ended, if not well: a mark before its name, and the words after it)
-    const stop = on ? on.stopped : isRunning(t) ? null : stoppedHere(t);
-    // (one that goes on by itself is nothing to do: when, and no mark)
-    if (stop?.again) a.append(Object.assign(document.createElement("small"), { className: "tplace tagain", textContent: `goes on ${againAt(stop.again)}`, title: stopWords(stop) }));
-    else if (stop) { a.prepend(stopMark(stopWords(stop), "!", off)); a.append(Object.assign(document.createElement("small"), { className: "tplace tstopped" + (off ? " off" : ""), textContent: END_SHORT[stop.kind] })); }
-    else if (place) a.append(Object.assign(document.createElement("small"), { className: "tplace", textContent: place }));
-    // (the dot has its room also when it isn't there: what's before it stays where it is, one row under the other)
-    const end = Object.assign(document.createElement("span"), { className: "tend" });
-    if (on ? on.running : isRunning(t)) end.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
-    a.append(end);
-    a.onclick = () => {
-      if (on) { hostAgents!.open(t.id); return; }
-      void showChat(t.id);
-    };
-    const more = Object.assign(document.createElement("button"), { className: "thread-more", type: "button", textContent: "⋯", title: uiNext() ? "Rename, pin, clone or delete this chat" : "Rename, pin or delete this chat" });
-    more.setAttribute("aria-label", `More for ${t.title}`);
-    more.onclick = (e) => { e.stopPropagation(); threadMenu(t, more, a, undefined, !!on); };
-    // (the next UI: the same menu by right-click, a long press (dragRow), or the ContextMenu key (Shift+F10) on the chat)
-    if (uiNext()) {
-      wrap.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!dragged) threadMenu(t, more, a, { x: e.clientX, y: e.clientY }, !!on); });
-      a.addEventListener("keydown", (e) => { if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); threadMenu(t, more, a, undefined, !!on); } });
-    }
-    wrap.prepend(a);
-    wrap.append(more);
-    list.append(wrap);
+    const at = on && hosts.find((h) => h.chats.includes(on)), here = on ? null : howHere(t), stop = on ? on.stopped : here!.stopped;
+    const now: InRow = { t, on, host: at?.id, away: !!at && at.state !== "on" ? at.name : "" };
+    const key = JSON.stringify([t.title, !!t.pinned, t.id === state.current && !fileMode, leads, place, now.host, now.away, on ? { ...on, updated: 0 } : here, !!(on ? listedIn(on.tags) : listedHere(t)), stop ? stopWords(stop) : "", stop?.again ? againAt(stop.again) : ""]);
+    const had = hadRows.get(t.id), kept = had?.key === key && !next.has(had.row) ? had : { key, now, row: undefined as unknown as HTMLElement };
+    Object.assign(kept.now, now);
+    kept.row ??= chatRow(kept.now, stop, leads, place);
+    keptRows.set(t.id, kept);
+    next.add(kept.row);
   }
+}
+/** The rows the list has, each with what it was drawn from. */
+let keptRows = new Map<string, { key: string; now: InRow; row: HTMLElement }>();
+/** The chat of a row as it is now: a row stays while others change, so what's pressed in it reads it here (and nothing in it
+ *  holds the whole list as it was when it was drawn). `away`: the name of its host, while that is offline. */
+type InRow = { t: Thread; on?: OnHost; host?: string; away: string };
+/** The list's children made `next`, in that order: one that is there and stays isn't touched, one that isn't in it goes,
+ *  last of all: a list that is shorter meanwhile may be laid out so, as the keyboard leaves a row, and is scrolled up then. */
+function putRows(list: HTMLElement, next: Set<Element>) {
+  const old = [...list.children].filter((e) => !next.has(e));
+  let at = list.firstElementChild;
+  const on = () => { while (at && !next.has(at)) at = at.nextElementSibling; };
+  for (const e of next) {
+    on();
+    if (at && at !== e) {
+      // (the one here comes later, and the one after it is right: it's that one that moved)
+      let then = at.nextElementSibling;
+      while (then && !next.has(then)) then = then.nextElementSibling;
+      if (then === e) { const later = at; at = e; list.append(later); }
+    }
+    if (at === e) at = e.nextElementSibling; else list.insertBefore(e, at);
+  }
+  for (const e of old) e.remove();
+}
+function chatRow(now: InRow, stop: OnHost["stopped"] | ReturnType<typeof stoppedHere>, leads: string, place: string): HTMLElement {
+  const { t, on } = now, off = !!now.away;
+  const wrap = Object.assign(document.createElement("div"), { className: "trow" });
+  if (t.pinned) wrap.dataset.pinned = "";
+  const lift = () => { const { t, on, host } = now; dragged = { chat: t.id, pinned: !!t.pinned, home: host ? `host:${host}` : "browser", at: (on ? listedIn(on.tags) : listedHere(session.chat(t.id) as Thread)) ?? "" }; };
+  wrap.onpointerdown = (e) => {
+    if (!uiNext() || !e.isPrimary || e.button !== 0 || (e.target as Element).closest("input")) return;
+    dragRow(e, wrap, now.t, lift, (x, y) => threadMenu(now.t, more, a, { x, y }, !!on));
+  };
+  const a = document.createElement("button");
+  a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
+  a.dataset.thread = t.id;
+  a.append(Object.assign(document.createElement("span"), { className: "tname", textContent: t.title }));
+  // (its name for messages, where it isn't the title: beside it, in the row's one line)
+  //  (one that nobody writes to yet: only where it isn't just what its host made of the title, or for want of one)
+  const called = on?.handle ?? "";
+  if (nameNews(t.title, called, !!on?.tags?.length)) a.append(Object.assign(document.createElement("small"), { className: "tas", textContent: `@${called}` }));
+  if (leads) a.append(leadSign(leads));
+  a.title = place ? `${t.title}, ${place === "this browser" ? "in" : "on"} ${place}` : t.title;
+  if (on ? listedIn(on.tags) : listedHere(t)) {
+    const title = a.title;
+    const tip = () => { const { t, on, away } = now; a.title = title + "\n" + activity(on ?? localActivity(t, isRunning(t)), !!away, on ? t.id : "").tip; };
+    tip();
+    a.onpointerenter = a.onfocus = tip;
+  }
+  // (beside the name: at the row's end it would push what's there)
+  if (t.pinned) { const pin = Object.assign(document.createElement("span"), { className: "tpin", title: "Pinned" }); pin.setAttribute("role", "img"); pin.setAttribute("aria-label", "Pinned"); pin.append(icon("pin")); a.append(pin); }
+  // (before its name: a long one would push it out of sight)
+  if (on ? on.waiting : asksHere(t)) a.prepend(Object.assign(document.createElement("span"), { className: "twait" + (off ? " off" : ""), textContent: "?", title: off ? `The agent asked you something. You can answer when ${now.away} is back.` : "Waiting for you: the agent asked you something" }));
+  // (how its last turn ended, if not well: a mark before its name, and the words after it)
+  // (one that goes on by itself is nothing to do: when, and no mark)
+  if (stop?.again) a.append(Object.assign(document.createElement("small"), { className: "tplace tagain", textContent: `goes on ${againAt(stop.again)}`, title: stopWords(stop) }));
+  else if (stop) { a.prepend(stopMark(stopWords(stop), "!", off)); a.append(Object.assign(document.createElement("small"), { className: "tplace tstopped" + (off ? " off" : ""), textContent: END_SHORT[stop.kind] })); }
+  else if (place) a.append(Object.assign(document.createElement("small"), { className: "tplace", textContent: place }));
+  // (the dot has its room also when it isn't there: what's before it stays where it is, one row under the other)
+  const end = Object.assign(document.createElement("span"), { className: "tend" });
+  if (on ? on.running : isRunning(t)) end.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
+  a.append(end);
+  a.onclick = () => {
+    if (on) { hostAgents!.open(t.id); return; }
+    void showChat(t.id);
+  };
+  const more = Object.assign(document.createElement("button"), { className: "thread-more", type: "button", textContent: "⋯", title: uiNext() ? "Rename, pin, clone or delete this chat" : "Rename, pin or delete this chat" });
+  more.setAttribute("aria-label", `More for ${t.title}`);
+  more.onclick = (e) => { e.stopPropagation(); threadMenu(now.t, more, a, undefined, !!on); };
+  // (the next UI: the same menu by right-click, a long press (dragRow), or the ContextMenu key (Shift+F10) on the chat)
+  if (uiNext()) {
+    wrap.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!dragged) threadMenu(now.t, more, a, { x: e.clientX, y: e.clientY }, !!on); });
+    a.addEventListener("keydown", (e) => { if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); threadMenu(now.t, more, a, undefined, !!on); } });
+  }
+  wrap.prepend(a);
+  wrap.append(more);
+  return wrap;
 }
 // ---- a chat dragged: to another place in its own part of the list, to a project, or out of it (host/docs/global.md,
 // Projects). A line shows where it would land: among the rows that are pinned as it is, or aren't. Of another part, a
@@ -595,9 +629,18 @@ function dragRow(e: PointerEvent, wrap: HTMLElement, t: Thread, lift: () => void
 }
 /** A finger is held on a row: from then on it doesn't scroll the list. */
 let fingerHeld = false;
-/** A part's ⋯: what goes back to the order by the latest activity, while it has one of the person's. */
-export function sortBack(part: string, item: (label: string, f: () => void) => void) {
-  if (orderOf(part)) item(part === "browser" ? "Sort by newest" : "Sort by latest activity", () => { order = new Map(); byActivity(part); });
+/** A part's ⋯: by the latest activity (ticked: it is now), or in the person's own order: the one it had, else as it is now. */
+export function sortItem(part: string, item: (label: string, f: () => void, danger: boolean, on: boolean) => void) {
+  const on = !orderOf(part);
+  item(part === "browser" ? "Sort by newest" : "Sort by latest activity", () => {
+    // (changed in another browser while the menu was open: it is as this press wants it)
+    if (on !== !orderOf(part)) return;
+    // (as the list shows them: it keeps still under the pointer, whatever they do)
+    const all = drawn(), i = all.findIndex((x) => x.matches(".thost") && x.dataset.key === part), rows = i < 0 ? [] : partAt(all, i).in.flatMap((x) => (x.matches(".trow") ? idIn(x) ?? [] : []));
+    order = new Map();
+    if (!on) byActivity(part);
+    else if (byHand(part, rows)) toast("The agents stay in this order now. Drag one to move it.", 5000);
+  }, false, on);
 }
 /** The sign of a project's coordinator, in words too. */
 export function leadSign(project: string): HTMLElement {

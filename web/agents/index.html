@@ -80,7 +80,7 @@
   #threads .thost { display: flex; align-items: center; padding: 8px 4px 3px 5px; font-size: 13px; }
   #threads .thost[draggable="true"] { cursor: grab; } #threads .thost.dragging { opacity: .4; } #threads .thost.dropto { box-shadow: 0 -2px 0 var(--accent, #3d6e3e) inset; } #threads .thost.dropto.up { box-shadow: 0 2px 0 var(--accent, #3d6e3e) inset; }
   /* (a chat dragged: the part of the list it would land in, whole, and what that does) */
-  #threads { position: relative; } #threads .trow.dragging { opacity: .4; }
+  /* (its rows stay while others change: the browser moves nothing under the person by itself) */ #threads { position: relative; overflow-anchor: none; } #threads .trow.dragging { opacity: .4; }
   html.row-drags, html.row-drags * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
   .row-dragged { position: fixed; left: 0; top: 0; z-index: 60; max-width: 240px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .92; box-shadow: 0 4px 14px rgba(0,0,0,.18); pointer-events: none; }
   #threads .drop-here { position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent2, #1a73e8); border-radius: 8px; background: color-mix(in srgb, var(--accent2, #1a73e8) 10%, transparent); }
@@ -279,6 +279,7 @@
   .tmenu { position: fixed; z-index: 60; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0000002a; padding: 4px; display: flex; flex-direction: column; min-width: 140px; }
   .tmenu button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; font: inherit; cursor: pointer; }
   .tmenu button:hover { background: var(--side); }
+  .tmenu button[aria-checked]::after { content: "✓"; float: right; margin-left: 12px; } .tmenu button[aria-checked="false"]::after { visibility: hidden; }
   .tmenu button.danger { color: light-dark(#b3261e, #f08779); }
   #host-clones { max-width: 760px; margin: 0 auto; max-height: 50vh; overflow-y: auto; } .clq input { accent-color: var(--accent2); }
   .clq { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; overflow-wrap: anywhere; } .clq p { margin: 0 0 4px; } .clq .clq-ask { font-weight: 600; } .clq .clq-why { white-space: pre-line; max-height: 6em; overflow-y: auto; } .clq .clq-facts, .clq summary, .clq dt, .clq-tick small { color: var(--muted); font-size: 13px; }
