@@ -885,7 +885,7 @@ def Core(*args):
 
 def AlternatingGroup(*args):
     if len(args) == 2 and isinstance(args[0], _m._Cat):
-        if args[0] in ("GrpFP", "GrpPC", "GrpGPC"):
+        if args[0] == "GrpFP" and _int(args[1]):
             raise _arg_error("AlternatingGroup", "AlternatingGroup of the category %s is not supported yet" % args[0])
         if args[0] not in ("GrpPerm",) or not _int(args[1]):
             raise _bad_types("AlternatingGroup", args, _m._call_pos("AlternatingGroup"))
