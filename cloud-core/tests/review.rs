@@ -1342,8 +1342,18 @@ fn a_folder_is_read_once_for_its_files() {
     assert!(asked.get() < 1_500_000, "{} bytes", asked.get());
     asked.set(0);
     for (i, p) in names("a/b").iter().enumerate() {
-        assert!(run(core.holds(two, p, &pattern(300, 5000 + i as u32), &mut fetch)));
-        assert!(!run(core.holds(two, p, &pattern(300, i as u32), &mut fetch)));
+        assert!(run(core.holds(
+            two,
+            p,
+            &pattern(300, 5000 + i as u32),
+            &mut fetch
+        )));
+        assert!(!run(core.holds(
+            two,
+            p,
+            &pattern(300, i as u32),
+            &mut fetch
+        )));
     }
     assert!(asked.get() < 1_000_000, "{} bytes", asked.get());
     // (by turns: another version, another folder, one that isn't there, and a file in a folder's place)
@@ -1352,7 +1362,12 @@ fn a_folder_is_read_once_for_its_files() {
         assert!(run(core.read(one, &p, &mut fetch)) == pattern(300, i));
         assert!(run(core.read(two, &p, &mut fetch)) == pattern(300, 5000 + i));
         assert!(run(core.read(two, &c, &mut fetch)) == pattern(300, 9000 + i));
-        assert!(!run(core.holds(one, &c, &pattern(300, 9000 + i), &mut fetch)));
+        assert!(!run(core.holds(
+            one,
+            &c,
+            &pattern(300, 9000 + i),
+            &mut fetch
+        )));
         assert!(!run(core.holds(one, &format!("{p}/x"), &[], &mut fetch)));
         assert!(run(core.holds(one, &p, &pattern(300, i), &mut fetch)));
     }
