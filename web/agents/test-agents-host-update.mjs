@@ -383,6 +383,8 @@ try {
   // (a host that doesn't say how many turns run there: what this page knows of its chats counts, in "Your hosts" too)
   hold();
   await close(); await newThere(); await say("hold on, third"); await running(1);
+  // (the page hears of it a moment later: a host tells its list at most every 100 ms)
+  await P.until(`!!document.querySelector("#threads .thread.on .dot")`, 5000);
   now = { ready: "0.1.8", status: "ready 0.1.8", turns: undefined };
   tellPage(now);
   await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
