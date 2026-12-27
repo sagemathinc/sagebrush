@@ -19,18 +19,23 @@ const done = (id: string, part: Part) => write(read().flatMap((n) => { const lef
 /** While `f` goes on no other page takes it up (its lock goes with the page). */
 const alone = <T>(id: string, f: () => Promise<T>): Promise<T> => (navigator.locks ? navigator.locks.request(`sb-moved:${id}`, f) as Promise<T> : f());
 
-/** A move, and the work each part of it is, begun already: noted till that's over. */
+/** this page's own moves */
+const own = new Set<string>();
+/** A move, and the work each part of it is, which is begun: noted till that's over. (The work first, in the same breath: what
+ *  it finds noted, it comes after.) */
 export function noted(from: At, to: At, work: () => Partial<Record<Part, Promise<unknown>>>): void {
-  const id = crypto.randomUUID();
-  write([...read(), { id, at: Date.now(), from, to, left: ["chats", "histories"], of: tabOwner() }]);
-  const parts = work();
-  for (const p of ["chats", "histories"] as const) if (!parts[p]) done(id, p);
+  const id = crypto.randomUUID(), at = Date.now(), parts = work(), left = (["chats", "histories"] as const).filter((p) => parts[p]);
+  if (!left.length) return;
+  own.add(id);
+  write([...read(), { id, at, from, to, left, of: tabOwner() }]);
   void alone(id, () => Promise.all(Object.entries(parts).map(([p, w]) => w.catch(() => {}).then(() => done(id, p as Part)))));
 }
-/** What the pages before left of `part`, finished by `f`, in the order the files were moved. (Without locks, a move of the
- *  last minute may be another page's that is at it.) */
-export async function finish(part: Part, f: (from: At, to: At, at: number, of?: string | null) => Promise<unknown>): Promise<void> {
-  const mine = (n: Note) => n.left.includes(part);
+/** The moves of other pages of which `part` isn't done, as noted now. */
+export const others = (part: Part): string[] => read().flatMap((n) => (n.left.includes(part) && !own.has(n.id) ? [n.id] : []));
+/** What the pages before left of `part`, finished by `f`, in the order the files were moved (`only`: of these moves); one that
+ *  another page is at is waited for. (Without locks, a move of the last minute may be another page's that is at it.) */
+export async function finish(part: Part, f: (from: At, to: At, at: number, of?: string | null) => Promise<unknown>, only?: string[]): Promise<void> {
+  const mine = (n: Note) => n.left.includes(part) && (!only || only.includes(n.id));
   for (const n of read().filter(mine)) {
     if (!navigator.locks && Date.now() - n.at < ALONE_MS) continue;
     await alone(n.id, async () => { if (read().some((x) => x.id === n.id && mine(x))) { await f(n.from, n.to, n.at, n.of).catch((e) => console.warn("moved:", e)); done(n.id, part); } }).catch(() => {});

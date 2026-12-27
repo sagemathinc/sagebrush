@@ -18,7 +18,7 @@ import { historyOfAccount, openHistoryDb, renameHistories, settleHistory } from 
 import { accountHash } from "../sync-protocol/protocol";
 import { ownerNow, tabOwner } from "../workspace/hostlink/sign-out";
 import { whoMade } from "../workspace/signed-in";
-import { type At, finish } from "./moves";
+import { type At, finish, others } from "./moves";
 
 const SITE = new URL("../", import.meta.url);
 
@@ -48,11 +48,18 @@ export function notebookModule(): Promise<any> {
 }
 
 /** A place's file or folder has another name now: the TimeTravel histories kept under the old one go on under the new.
- *  Those of notebooks that go on as they are are taken along by them (renamed). One opened meanwhile waits. */
+ *  Those of notebooks that go on as they are are taken along by them (renamed), before this. */
 export function movedHistories(from: At, to: At): Promise<unknown> {
-  const at = Date.now(), who = tabOwner(), names = [...taking.values()], theirs = Promise.all(writing).then(() => Promise.all(names));
-  histories = histories.then(async () => renamedIn(from, to, at, who, new Set(await theirs))).catch((e) => console.warn("history:", e));
-  return Promise.all([histories, ...taking.keys()]);
+  const at = Date.now(), who = tabOwner(), theirs = taking.splice(0);
+  histories = before(true).then(async () => renamedIn(from, to, at, who, new Set((await Promise.all(theirs.map((t) => t.taken))).flatMap((n) => n ?? [])))).catch((e) => console.warn("history:", e));
+  return histories;
+}
+/** Once all that was asked for before now is done, in this tab and the others: the histories that move, one move after the other
+ *  (a file may be renamed again, or another get its name, before the first is done); `also`: and those that open or close here,
+ *  with what they write. */
+function before(also = false): Promise<unknown> {
+  const noted = others("histories"), here = [histories, ...(also ? writing : [])];
+  return Promise.all(here).then(() => finish("histories", leftOver, noted));
 }
 async function renamedIn(from: At, to: At, at: number, who: string | null | undefined, open: Set<string>) {
   const db = await openHistoryDb();
@@ -69,14 +76,16 @@ async function settled(db: IDBDatabase, id: string, who: string | null): Promise
   return historyOfAccount(w, id);
 }
 const historyModule = () => import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href);
-// (first, those that a page before didn't get to)
-let histories: Promise<void> = finish("histories", (from, to, at, who) => renamedIn(from, to, at, who, new Set())).catch(() => {});
-/** the open notebooks that are taking theirs along, and its name as it was */
-const taking = new Map<Promise<void>, Promise<string>>();
-/** …and by whose, from where and to where: of two of one notebook the second brings only what it adds */
-const moves = new Map<string, Promise<void>>();
-/** what those closed (or left open by another account) still write under the old name: first */
+const leftOver = (from: At, to: At, at: number, who?: string | null) => renamedIn(from, to, at, who, new Set());
+/** The moves asked for in this tab, each after the one before. (First, those that a page before didn't get to.) */
+let histories: Promise<unknown> = finish("histories", leftOver).catch(() => {});
+/** the open notebooks that take theirs along in the move that is being asked for: whose, its name as it was, and that history's
+ *  once it has moved (null: it hadn't one open) */
+const taking: { who: string | null; was: string; taken: Promise<string | null> }[] = [];
+/** those that open, or that were closed (or left open by another account) and still write */
 const writing = new Set<Promise<void>>();
+/** Once no history opens here, or moves, or is still to be written by a notebook that was closed. (For tests.) */
+export async function historiesQuiet() { for (let l: unknown = null; l !== histories || writing.size; ) { l = histories; await Promise.all([l, ...writing]); } }
 /** What TimeTravel says on a page left open from before. */
 const OTHER_NOW = "The account signed in here has changed since this page was opened: reload it to use TimeTravel.";
 
@@ -465,11 +474,14 @@ export function notebookChrome(o: {
       if (now !== whose && whose !== null) return false;
       // (or its file was renamed while another account was in: the history it has under its new name)
       if (now === whose && !elsewhere) return true;
+      const was = whose;
       whose = now; elsewhere = false;
       if (!begun) return true;
-      const at = key, before = [histories, ...taking.keys()];
+      const at = key, first = before();
       h?.close(); h = null;
-      begun = begun.then(() => Promise.all([store?.appending, ...before])).then(() => me.open(at, now, null));
+      // (what was typed before that and still waits is written first, as whose it is)
+      begun = begun.then(() => store?.appending).then(() => (queue.some((q) => q.who === was && q.base !== "head") ? me.open(at, was, first) : undefined)).then(() => me.open(at, now, first));
+      written();
       return true;
     };
     const written = () => { const p: Promise<void> = Promise.resolve(begun).then(() => store?.appending).catch(() => {}).finally(() => writing.delete(p)); writing.add(p); };
@@ -522,8 +534,8 @@ export function notebookChrome(o: {
       get shown() { return !sec.hidden; },
       show,
       /** the history opened (this notebook's, in this browser's history database), from the document as it opened */
-      start() { return (begun = me.open()); },
-      async open(at = key, who = whose, first: Promise<void> | null = histories): Promise<void> {
+      start() { begun = me.open(); written(); },
+      async open(at = key, who = whose, first = before()): Promise<void> {
         const mod = o.mod();
         if (alive) queue.push({ doc: o.comp().snapshot(), base: "head", who, at: Date.now() });
         try {
@@ -555,12 +567,22 @@ export function notebookChrome(o: {
       /** its file has another name now: its history goes on under that */
       renamed(now: string) {
         // (left open from before the account changed: its history isn't this one's to take along. renameHistories sees to it)
-        if (whose !== tabOwner()) { key = now; elsewhere = true; return written(); }
-        const at = Date.now(), who = whose, was = key, move = JSON.stringify([who, was, now]), first = moves.get(move);
+        // (nor is it one that has been, and that this notebook hasn't opened since)
+        if (elsewhere || whose !== tabOwner()) { key = now; elsewhere = true; return written(); }
+        // (of two of one notebook the second brings only what it adds)
+        const at = Date.now(), who = whose, was = key, first = taking.findLast((t) => t.who === who && t.was === was)?.taken;
         key = now;
-        const p: Promise<void> = Promise.all([begun, first]).then(async () => store?.renameTo(await settled(store.db, now, who), first ? "beside" : "over", at)).catch((e: unknown) => console.warn("history:", e)).finally(() => { taking.delete(p); if (moves.get(move) === p) moves.delete(move); });
-        moves.set(move, p);
-        taking.set(p, hashOf(who).then((w) => historyOfAccount(w, was)));
+        const taken = before(true).then(async () => {
+          if (!store) return null;
+          const again = await first, to = await settled(store.db, now, who);
+          let name = "";
+          // (all that was typed in it till then, so that what goes to another account goes there whole)
+          for (let l: unknown = null; !name || l !== store.appending; ) { await (l = store.appending); name = await settled(store.db, was, who); }
+          await store.renameTo(to, again ? "beside" : "over", at);
+          return name;
+        }).catch((e: unknown) => { console.warn("history:", e); return null; });
+        taking.push({ who, was, taken });
+        histories = taken;
       },
       record(doc: any, base: any) {
         if (!base || !mine()) return;

@@ -1,12 +1,12 @@
 // The page of test-agents-host-history-accounts.mjs: the TimeTravel of a host's notebooks as it is (notebook-chrome.ts, this
 // browser's IndexedDB, who is signed in here, the notes of moved files), over a notebook with nothing but its cells.
-import { historyOf, movedHistories, notebookChrome } from "./notebook-chrome";
+import { historiesQuiet, historyOf, movedHistories, notebookChrome } from "./notebook-chrome";
 import { noted } from "./moves";
 import { IdbPatchStore, openHistoryDb } from "../notebook/stores.js";
-import { setSignedInHere } from "../workspace/signed-in";
+import { accountAsked, setSignedInHere, whoMade } from "../workspace/signed-in";
 import { askOwner, forgetHosts, ownerNow } from "../workspace/hostlink/sign-out";
-export { accountHash } from "../sync-protocol/protocol";
-export { ownerNow };
+import { accountHash } from "../sync-protocol/protocol";
+export { accountHash, ownerNow };
 
 const PLACE = "machine:a", LOCK = "sagebrush-workspace", FILE = { mode: "python", cells: [{ id: "file", code: "file" }] };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -38,11 +38,13 @@ export function type(k: string, text: string, cell = text) {
   b.doc = { mode: "python", cells: [...FILE.cells, { id: cell, code: text }] };
   b.chrome.record(b.doc, base);
 }
-/** …just as another tab has said that this notebook's history is another now, and it's being read anew. */
-export async function typeAsReadAnew(k: string, text: string, name: string) {
+/** …just as another tab has said that this notebook's history is another now, and it's being read anew (`who`: that one signs in
+ *  at once, and types `more`). */
+export async function typeAsReadAnew(k: string, text: string, name: string, who?: string, more = "") {
   const other = new BroadcastChannel("sagebrush-history"), here = new BroadcastChannel("sagebrush-history");
-  await new Promise<void>((done) => { here.onmessage = () => { type(k, text); done(); }; other.postMessage({ from: "another tab", id: name, clear: true }); });
+  await new Promise<void>((done) => { here.onmessage = () => { type(k, text); if (who) { localStorage.setItem("sb-hosts-owner", who); type(k, more); } done(); }; other.postMessage({ from: "another tab", id: name, clear: true }); });
   other.close(); here.close();
+  if (who) await account(who);
 }
 export function close(k: string) { books.get(k)!.chrome.dispose(); books.delete(k); }
 const info = (b: Open) => b.chrome.top.querySelector(".hnb-ttinfo")!.textContent!;
@@ -93,13 +95,45 @@ export async function account(id: string | null) {
 let let_go: (() => void) | null = null;
 export const hold = () => new Promise<void>((held) => { void navigator.locks.request(LOCK, () => new Promise<void>((r) => { let_go = r; held(); })); });
 export const free = () => { let_go?.(); let_go = null; };
-/** Once nothing waits for that lock, or is written, any more. */
+/** Once no history is being opened here, and nothing waits for that lock, or is written, any more. */
 export async function settled() {
+  await historiesQuiet();
   for (let quiet = 0; quiet < 3; ) {
     await sleep(25);
     const q = await navigator.locks.query(), busy = [...q.held!, ...q.pending!].some((l) => l.name === LOCK || l.name!.startsWith("sb-moved:"));
     quiet = busy ? 0 : quiet + 1;
   }
+}
+/** `n` accounts and nobody one after the other, a minute and more each, in any order, noted as they come: what whoMade says then
+ *  of each one's time. What was made with nobody in is the next one's; what isn't known any more may be nobody's (null), never
+ *  another's, and the last ones' is known. */
+export async function turnsNoted(n: number, seed: number) {
+  const real = Date.now, wrong: string[] = [], spans: { who: string | null; at: number }[] = [], hash = new Map<string | null, string>([[null, ""]]);
+  const rnd = (k: number) => (seed = (seed * 48271) % 2147483647) % k;
+  for (const w of "abcd") hash.set(w, await accountHash(w));
+  let now = real(), who: string | null = null, unknown = 0;
+  Date.now = () => now;
+  try {
+    for (let i = 0; i < n; i++) {
+      const l = (rnd(4) ? [who === null ? "abcd"[rnd(4)] : null] : [null, ..."abcd"]).filter((w) => i === 0 || w !== who);
+      who = l[rnd(l.length)] as string | null;
+      const asked = accountAsked();
+      now += rnd(2000);
+      await setSignedInHere(who, asked);
+      spans.push({ who, at: (now += 30_000) });
+      now += 30_000 + rnd(9000);
+    }
+    const by = whoMade();
+    spans.forEach(({ who, at }, i) => {
+      const of = who ?? spans.slice(i + 1).find((s) => s.who)?.who ?? null;
+      for (const out of who ? [false] : [false, true]) {
+        const said = by(at, out);
+        if (said === null && i < n - 12) unknown++;
+        else if (said !== hash.get(of)) wrong.push(`${i} of ${n}, ${who} in${out ? ", said so" : ""}: ${[...hash].find(([, h]) => h === said)?.[0] ?? said}'s, not ${of}'s`);
+      }
+    });
+  } finally { Date.now = real; }
+  return { wrong, unknown };
 }
 /** Every row kept, [name, time, wall, what]. */
 export async function rows(): Promise<[string, string, number, string][]> {

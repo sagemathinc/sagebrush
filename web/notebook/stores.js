@@ -533,15 +533,25 @@ export async function settleHistory(db, id, who, made, parted) {
   });
   toldAnew(told, true);
 }
-/** The histories of `from`, and of what is in it if it's a folder, go on as those of `to`, but for those named in `open`: a
- * page has them open, and sees to them itself. `who`'s, whose doing it is, go over what an earlier notebook of that name left;
- * any other account's go too where it has none of that name, and else both stay as they are.
+/** The histories of `from`, and of what is in it if it's a folder, go on as those of `to`; those named in `open` have
+ * gone there already, with the notebooks that a page has open: what is still here of them joins them. `who`'s, whose doing it is, go over what an earlier notebook of that name left;
+ * any other account's go too where it has none of that name, and else both stay as they are. (What another tab gives to its
+ * account meanwhile goes along too.)
  * @param {IDBDatabase} db @param {string} from @param {string} to @param {number} at when @param {string | undefined} who @param {Set<string>} open
  * @param {(id: string) => Promise<unknown>} settle settleHistory, of one notebook */
 export async function renameHistories(db, from, to, at, who, open, settle) {
   const now = (/** @type {string} */ id) => to + id.slice(from.length);
-  for (const id of new Set((await historiesOf(db, from, true)).flatMap((h) => [h.id, now(h.id)]))) await settle(id);
-  for (const h of await historiesOf(db, from, true)) if (!open.has(h.name)) await new IdbPatchStore(db, h.name).renameTo(h.who === null ? now(h.id) : historyOfAccount(h.who, now(h.id)), h.who === who ? "over" : "free", at);
+  // (what is under the new name of one that has gone there is its own: given to whom it's of as it's opened, once theirs are there)
+  const gone = new Set([...open].map((name) => now(name.replace(/^of:[^:]*:/, ""))));
+  for (const seen = new Set(); ; ) {
+    for (const id of new Set((await historiesOf(db, from, true)).flatMap((h) => [h.id, now(h.id)]))) if (!gone.has(id)) await settle(id);
+    const l = (await historiesOf(db, from, true)).filter((h) => !seen.has(h.name));
+    if (!l.length) return;
+    for (const h of l) {
+      seen.add(h.name);
+      await new IdbPatchStore(db, h.name).renameTo(h.who === null ? now(h.id) : historyOfAccount(h.who, now(h.id)), h.who !== who ? "free" : open.has(h.name) ? "beside" : "again", at);
+    }
+  }
 }
 
 /** The SHA-256 of bytes, in hex (a 53-bit hash, "c53:...", where there is no crypto.subtle: not a secure context). */
@@ -1161,9 +1171,9 @@ export class IdbPatchStore {
   }
   /** The notebook has another name now: its versions are kept under `id` from here on, those so far too, over what an
    *  earlier notebook of that name left (`where` "free": only if nothing is there; "beside": with what is there, as also where
-   *  something was made there since it was renamed, `at`); all of them, or none (then it rejects, and they stay where they are).
+   *  something was made there since it was renamed, `at`; "again": "over", by who can't know if it was done before); all of them, or none (then it rejects, and they stay where they are).
    *  After the appends asked for before it. (No journal store's: its rows are the document's.)
-   *  @param {string} id @param {"over" | "free" | "beside"} [where] @param {number} [at] */
+   *  @param {string} id @param {"over" | "again" | "free" | "beside"} [where] @param {number} [at] */
   renameTo(id, where = "over", at = Date.now()) {
     id = admitId(id);
     return this.queue(async () => {
@@ -1182,7 +1192,7 @@ export class IdbPatchStore {
         // (a version's id begins with when it was made. None here from before the rename: a page before did it already, and what
         //  it brought is there)
         const then = at.toString(36).padStart(11, "0"), since = st.getKey(IDBKeyRange.bound([id, then], [id, "\uffff"])), older = st.getKey(IDBKeyRange.bound([this.id, ""], [this.id, then]));
-        older.onsuccess = () => go(since.result === undefined && older.result !== undefined);
+        older.onsuccess = () => go(since.result === undefined && (where === "over" || older.result !== undefined));
       });
       if (taken) return;
       const was = this.id;
