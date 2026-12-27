@@ -58,6 +58,10 @@ export class TurnEnds {
   private saidHeld = false;
   /** the turns in a row it stopped, whatever they had done by then */
   private inRow = 0;
+  /** …which they were, but for those that weren't the conversation's own (a fresh run's), the first first */
+  private row: string[] = [];
+  /** its agent's context was put back (Chats.goBack), and no turn has ended well since */
+  private back = false;
 
   constructor(private soon = GOES_ON.soon) {}
 
@@ -97,7 +101,8 @@ export class TurnEnds {
       const e = this.ends.get(p.turn_id as string);
       if (e?.kind) { e.kind = "stopped"; delete e.says; }
       return this.lapse();
-    } else if (method === "chat.cleared") { this.refused = this.inRow = 0; this.saidHeld = false; this.last = null; return this.lapse(); }
+    } else if (method === "chat.cleared") { this.afresh(); this.back = false; return this.lapse(); }
+    else if (method === "chat.back") { this.afresh(); this.back = true; return this.lapse(); }
     else if (method === "chat.notice") { if (p.held === true) this.saidHeld = true; }
     else if (method === "turn.event") return this.event(t, p.turn_id as string, p.messages, p.event as Record<string, unknown> | undefined);
     return false;
@@ -151,10 +156,13 @@ export class TurnEnds {
       else if (!kind || kind === "unknown" || n.steps) this.refused = 0;
       if (!this.refused) this.saidHeld = false;
       if (kind === "filter") this.inRow++; else if (!kind || kind === "unknown") this.inRow = 0;
+      if (!n.aside) { if (kind === "filter") this.row.push(turn); else if (!kind || kind === "unknown") this.row = []; if (!kind) this.back = false; }
       return true;
     }
     return false;
   }
+  /** Its agent goes on without what was refused. */
+  private afresh() { this.refused = this.inRow = 0; this.row = []; this.saidHeld = false; this.last = null; }
   /** A turn that has what was to go on: the messages of the one cut short are its messages now. */
   private begins(turn: string) {
     const was = this.plan?.turn;
@@ -213,6 +221,10 @@ export class TurnEnds {
   get stuck() { return this.refused > 1; }
   /** The filter stopped its last two turns: that's the person's to look at. */
   get twice() { return this.inRow > 1; }
+  /** The conversation's own turns that the filter stopped in a row, the first first. */
+  get refusals(): readonly string[] { return this.row; }
+  /** Its context was put back, and no turn has ended well since. */
+  get wentBack() { return this.back; }
   get toldHeld() { return this.saidHeld; }
   /** The last turn's end, till another begins; the one's that is to go on, also with a command after it. */
   lastEnd(): TurnEnd | null { return this.now ? null : this.last; }
