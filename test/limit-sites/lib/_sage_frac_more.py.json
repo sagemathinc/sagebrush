@@ -14,6 +14,21 @@
   "owner": "finite fields + configuration",
   "reason": "the inverse over Z/n with a modulus whose leading coefficient is no unit works modulo each prime of n, so n has to be factored; a unit leading coefficient has no such bound"
  },
+ "lib/_sage_frac_more.py :: _tower_fractions :: NotImplementedError: the fractions of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field are not available in sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "finite fields + configuration",
+  "reason": "a ring that isn't built yet (quotients and fractions of nested polynomials over a floating-point field); no limit on size"
+ },
+ "lib/_sage_frac_more.py :: _tower_fractions :: except (NotImplementedError, TypeError): #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "the question where two rings meet is answered by Sage's TypeError or by the refusal in words that is passed on; refuses nothing for size"
+ },
+ "lib/_sage_frac_more.py :: _tower_fractions :: raise NotImplementedError(\"the fractions of %s are not available in sagebrush yet\" % (T,)) from None #0": {
+  "class": "coverage",
+  "owner": "finite fields + configuration",
+  "reason": "a ring that isn't built yet (quotients and fractions of nested polynomials over a floating-point field); no limit on size"
+ },
  "lib/_sage_frac_more.py :: _tower_meet :: TypeError: unsupported operand parent(s): 'Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field' and 'Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -28,5 +43,15 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "Sage's TypeError for operands with no common ring"
+ },
+ "lib/_sage_frac_more.py :: _tower_over :: except (NotImplementedError, ValueError, AttributeError): #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "the question where two rings meet is answered by Sage's TypeError or by the refusal in words that is passed on; refuses nothing for size"
+ },
+ "lib/_sage_frac_more.py :: _tower_over :: refused = TypeError(\"unsupported operand parent(s): %r and %r\" % (str(R), str(P))) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "the question where two rings meet is answered by Sage's TypeError or by the refusal in words that is passed on; refuses nothing for size"
  }
 }
