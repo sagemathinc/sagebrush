@@ -306,6 +306,43 @@ for (const typed of [null, "A", "D"]) {
   t.fire(); await settle();
   check("recover-stale-bar-first", r.recovered === 1 && e.stale === 1 && e.text === "old edits" && f.text === "changed since" && f.writes === 0 && e.draft()?.text === "old edits" && e.saver.state.k === "blocked", { r, st: e.saver.state, f: f.text });
 }
+// (asked about and not answered: asked again at each opening, whatever was done with the editor meanwhile, never written by
+//  itself, and the draft there till it's answered)
+for (const how of ["left", "flushed", "closed", "undone", "typed on", "signed out"]) for (const down of [false, true]) {
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
+  const old = editor(f, d, t); old.type("the draft"); t.q = [];
+  if (down) d.m.set("F|" + old.writerId, { ...old.draft(), down: 1 }); else f.outside("changed since");
+  const now = f.text, want = how === "typed on" ? "the draft, more" : "the draft", seen = [];
+  for (let i = 0; i < 3; i++) {
+    const e = editor(f, d, t); await e.saver.recover(f.text);
+    const took = e.text;
+    if (how === "flushed") await e.saver.flush();
+    if (how === "undone") e.type(f.text);
+    if (how === "typed on") e.type(want);
+    if (how === "signed out") e.page.io.shut = () => "another account";
+    t.fire(); await settle();
+    if (how === "closed") await e.saver.dispose();
+    const all = await d.all("F");
+    seen.push([e.stale, took, all.length, all[0]?.text]); t.q = [];
+  }
+  check(`unanswered-${how}${down ? "-turned-down" : ""}`, f.text === now && f.writes === 0 && !f.versions.some((v) => v.includes("draft")) && seen.every(([s, took, n, x], i) => s === 1 && took === (i ? want : "the draft") && n === 1 && x === want), { f: f.text, seen, v: f.versions });
+  const e = editor(f, d, t), p = e.page; await e.saver.recover(f.text);
+  f.outside(e.text); p.savedText = f.text; p.docRev = f.rev; p.conflict = false; e.saver.settled(e.saver.gen); await settle();
+  e.type("later"); const later = e.draft()?.down; t.fire(); await settle();
+  check(`unanswered-${how}${down ? "-turned-down" : ""}-then-answered`, f.text === "later" && later === undefined && (await d.all("F")).length === 0 && e.saver.state.k === "saved", { f: f.text, later, rows: await d.all("F") });
+}
+// (…asked about in two tabs at once: neither writes it, whichever is typed in, and answered in one, the other has nothing
+//  to write later)
+for (const typed of [false, true]) {
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
+  const old = editor(f, d, t); old.type("the draft"); t.q = []; f.outside("changed since");
+  const a = editor(f, d, t); await a.saver.recover(f.text);
+  const b = editor(f, d, t); await b.saver.recover(f.text);
+  if (typed) a.type("the draft, more");
+  t.fire(); await a.saver.flush(); await b.saver.flush(); await settle();
+  const left = (await d.all("F")).map((x) => x.text).sort().join(), n = editor(f, d, t); await n.saver.recover(f.text); t.fire(); await settle();
+  check("unanswered-in-two-tabs" + (typed ? "-typed-in" : ""), a.stale === 1 && b.stale === 1 && f.text === "changed since" && f.writes === 0 && (typed ? left === "the draft,the draft, more" && f.versions.includes("the draft") && f.versions.includes("the draft, more") : left === "the draft" && n.stale === 1), { left, v: f.versions, stale: [a.stale, b.stale, n.stale] });
+}
 // (one writer's two records, as while a draft moves between drafts.ts's two stores: its newest gen is the one
 //  recovered, never the older text; the test review #551 A5)
 {
