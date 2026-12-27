@@ -87,6 +87,30 @@ print("outside", r.success, np.round(r.x, 3).tolist(), not ours or 0 <= np.min(a
 x, n, code = fmin_tnc(lambda x: (quartic(x), dquartic(x)), [0, 0, 0, 0], bounds=[(0, 1)] * 4, messages=0)
 print("fmin_tnc", (np.round(x, 5) + 0.0).tolist(), code in (0, 1, 2), type(n).__name__)
 print(fmin_tnc(quartic, [0, 0, 0, 0], dquartic, bounds=[(2, 1)] * 4, messages=0)[2])
+# TNC's end is judged in units of the variables: a box from 0 to 2 s, or `scale`
+for s in (1.0, 1e3, 1e7, 1e10, 1e-6, 1e-12):
+    for jac in (lambda x: 2 * (x / s - 1) / s, None):
+        if jac or 1 <= s <= 1e7:
+            r = minimize(lambda x: (x[0] / s - 1) ** 2, [0.0], jac=jac, method="TNC", bounds=[(0, 2 * s)])
+            print("scaled", s, r.success, round(r.x[0] / s, 4), abs(round(float(r.fun), 6)), r.nit > 0)
+r = minimize(lambda x: float((x[0] / 1e6 - 1) ** 2 + (x[1] * 1e4 - x[0] / 1e6) ** 2), [0, 0], method="TNC", bounds=[(0, 5e6), (0, 5e-4)],
+             jac=lambda x: np.array([2 * (x[0] / 1e6 - 1) - 2 * (x[1] * 1e4 - x[0] / 1e6), 2e10 * (x[1] * 1e4 - x[0] / 1e6)]) / 1e6)
+print("scaled, two", r.success, round(r.x[0] / 1e6, 3), round(r.x[1] * 1e4, 3))
+
+
+def away(x):
+    return float(np.sum((x - 2) ** 2))
+
+
+# a variable with the scale 0 stays where it is
+for scale in ([0.0, 1], [0.0, 0], [1.0, 0.01], [-1.0, 1], [1.0], [1.0, 1, 1]):
+    try:
+        x, n, code = fmin_tnc(away, [1.0, 0], lambda x: 2 * (x - 2), scale=np.array(scale), messages=0)
+        print("scale", scale, np.round(x, 5).tolist(), code)
+    except ValueError as e:
+        print("scale", scale, e)
+print("scale", np.round(fmin_tnc(away, [1.0, 0], approx_grad=True, bounds=[(0, 5), (0, 1)], scale=np.array([0.0, 1]), messages=0)[0], 5).tolist())
+fails("offset", lambda: fmin_tnc(away, [1.0, 0], lambda x: 2 * (x - 2), offset=np.array([1.0]), messages=0))
 show("maxfun", minimize(f, np.zeros(5) - 1, method="TNC", jac=g, options={"maxfun": 1}))
 show("not a number", minimize(lambda x: np.nan, [1.0, 2], method="TNC", jac=lambda x: x))
 
@@ -107,3 +131,6 @@ fails("TNC", lambda: minimize(f, [0, 0.0], method="TNC", jac=g, bounds=[(1, 0)] 
 fails("TNC", lambda: minimize(f, [0, 0.0], method="TNC", jac=g, bounds=[(1, 2)]))
 fails("TNC", lambda: minimize(f, [0, 0.0], method="TNC", jac=lambda x: np.ones(3)))
 fails("raised in f", lambda: minimize(lambda x: 1 / 0, [0, 0.0], method="TNC", jac=g))
+# a Hessian in single precision
+r = minimize(lambda x: float(x @ a @ x), [1.0, 1, 1, 1], jac=lambda x: 2 * a @ x, hess=lambda x: 2 * a.astype(np.float32), method="trust-exact")
+print("float32", r.success, np.abs(r.x).max() < 1e-5)

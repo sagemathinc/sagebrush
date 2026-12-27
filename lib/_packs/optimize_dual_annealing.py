@@ -201,7 +201,12 @@ def hop(func, x0, niter, T, stepsize, minimizer_kwargs, take_step, accept_test, 
 
     def descend(X):
         nonlocal new
-        x = np.copy(x0) if now is None else X[0].copy() if own is None else displaced(X[0].copy())
+        if now is None:
+            x = np.copy(x0)
+        else:
+            # (in the precision of the minimum it starts from, as the caller's function had it)
+            x = X[0].astype(now[0].x.dtype)
+            x = x if own is None else displaced(x)
         r = minimize(func, x, **options)
         fun = _number(r.fun)
         good = bool(r.success) and isfinite(fun) and bool(np.all(np.isfinite(r.x)))

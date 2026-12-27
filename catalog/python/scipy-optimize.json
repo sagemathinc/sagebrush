@@ -274,8 +274,9 @@
     ],
     "differs": [
       "The parameters agree with SciPy's to the digits the data give, not to the last bit. Some fits that SciPy gives up succeed; where there are several minima, the one found may be another.",
-      "With full_output=True, nfev counts this implementation's evaluations, ier is 1 for a solution, and mesg has other words.",
-      "method='trf' and 'dogbox' (and bounds) raise NotImplementedError for loss='arctan' or a function, diff_step, tr_solver='lsmr' and verbose, and for fewer points than parameters; where the data don't determine every parameter they raise RuntimeError."
+      "With full_output=True, nfev is the number of calls of f, for method='trf' and 'dogbox' too, where SciPy leaves out those for differences; it is larger than SciPy's, as several searches are compared. ier is 1 for a solution, and mesg has other words.",
+      "method='trf' and 'dogbox' (and bounds) raise NotImplementedError for loss='arctan' or a function, diff_step, tr_solver='lsmr' and verbose, and for fewer points than parameters; where the data don't determine every parameter they raise RuntimeError.",
+      "A start where the gradient is 0 but the sum of squares isn't least, such as a = 0 for a*a*x, is left; SciPy may return it."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",

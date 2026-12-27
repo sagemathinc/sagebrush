@@ -12,6 +12,7 @@ The arguments' checks, the messages and the return codes follow SciPy 1.18.1's s
 _trustregion_krylov.py and _tnc.py (BSD 3-Clause, see NOTICE.md).
 """
 
+import math
 import sys
 
 import numpy as np
@@ -219,8 +220,9 @@ def tnc(fun, x0, args=(), jac=None, bounds=None, eps=1e-8, scale=None, offset=No
         finite_diff_rel_step=None, maxfun=None, workers=None, **unknown_options):
     """minimize(method="TNC") by the pack's projected Newton method.
 
-    scale, offset, eta, stepmx, minfev and rescale steer SciPy's iteration, not its answer: they are accepted and not used.
-    gtol, ftol and xtol are in the units of x and f as given, not in scaled ones."""
+    scale holds the unit of each variable, in which the end is judged, as in SciPy: gtol is for the gradient, and xtol for a step,
+    in these units (upper - lower where both bounds are there, else 1 + |x0|); a variable with the scale 0 stays where it is.
+    offset, eta, stepmx, minfev and rescale steer SciPy's iteration, not its answer: they are accepted and not used."""
     _so._check_unknown_options(unknown_options)
     x0 = np.atleast_1d(np.asarray(x0)).astype(np.float64).reshape(-1)
     n = len(x0)
@@ -239,23 +241,59 @@ def tnc(fun, x0, args=(), jac=None, bounds=None, eps=1e-8, scale=None, offset=No
     if feasible and callable(jac):
         # (with differences a start outside its bounds is an error, as in SciPy)
         x0 = np.clip(x0, lo, hi)
+    if offset is not None and np.size(offset) != n or scale is not None and np.size(scale) != n:
+        raise ValueError("tnc: vector sizes must be equal")
+    if scale is None:
+        with np.errstate(over="ignore"):
+            scale = np.where(np.isfinite(hi - lo), hi - lo, 1 + np.abs(x0))
+    else:
+        scale = np.abs(np.asarray(scale, dtype=np.float64).reshape(-1))
+        if not np.all(np.isfinite(scale)):
+            raise ValueError("tnc: scale must be finite")
     sf = _so._prepare_scalar_function(fun, x0, jac=jac, args=args, epsilon=eps, finite_diff_rel_step=finite_diff_rel_step,
                                       bounds=(lo, hi), workers=workers)
+    if feasible:
+        lo, hi = np.where(scale == 0, x0, lo), np.where(scale == 0, x0, hi)
+    # (powers of 2, so that no digit of x is lost)
+    whole = np.array([math.ldexp(1.0, math.frexp(s)[1] - 1) if s > 0 else 1.0 for s in scale.tolist()])
+    asked = 0
 
-    def value(X):
-        return _doubles([sf.fun(X[0])])
-
-    def gradient(X):
-        g = np.asarray(sf.grad(X[0]))
+    def gradient_at(x):
+        g = np.asarray(sf.grad(x))
         if g.shape != (n,):
             raise ValueError("tnc: gradient must have shape (len(x0),)")
         return _doubles(g)
 
-    def each(X):
-        callback(X[0].copy())
-        return np.zeros(1)
+    def run(x, unit):
+        """the kernel from x on, with the variables in these units: x, f, the gradient, iterations, status"""
+        plain = bool(np.all(unit == 1))
 
-    x, f, g, nit = x0, sf.fun(x0), gradient(x0[None]), 0
+        def value(X):
+            nonlocal asked
+            asked += 1
+            return _doubles([sf.fun(X[0] if plain else X[0] * unit)])
+
+        def gradient(X):
+            return gradient_at(X[0]) if plain else _doubles(gradient_at(X[0] * unit) * unit)
+
+        def each(X):
+            callback(X[0] * unit)
+            return np.zeros(1)
+
+        got = _algos.call(_AREA, "projected-newton", (_doubles(x / unit), _doubles(lo / unit), _doubles(hi / unit)),
+                          (gtol, ftol, xtol, max(maxfun - asked, 1), max(maxCGit, 1) if maxCGit >= 0 else 0, callback is not None),
+                          (value, gradient, each))
+        if type(got) is int:
+            raise ValueError("TNC: the kernel refused the problem")
+        z, g, (f, nit, status, _) = got
+        return z * unit, f, g / unit, int(nit), int(status)
+
+    def inward(x, g, unit):
+        """the largest component of the gradient in these units, without what pushes against a bound"""
+        z = x / unit
+        return np.abs(z - np.clip(z - g * unit, lo / unit, hi / unit))
+
+    x, f, g, nit = x0, sf.fun(x0), gradient_at(x0), 0
     kind, unbounded = type(f), False
     if not feasible:
         status = -1
@@ -266,17 +304,31 @@ def tnc(fun, x0, args=(), jac=None, bounds=None, eps=1e-8, scale=None, offset=No
     elif not np.all(np.isfinite(g)):
         status = 6
     else:
-        got = _algos.call(_AREA, "projected-newton", (x0, lo, hi),
-                          (gtol, ftol, xtol, maxfun, max(maxCGit, 1) if maxCGit >= 0 else 0, callback is not None),
-                          (value, gradient, each))
-        if type(got) is int:
-            raise ValueError("TNC: the kernel refused the problem")
-        x, g, (f, nit, status, pg) = got
-        nit, status = int(nit), int(status)
+        # First with the variables as they are, but for those in a narrow box: so a box that is only there to be safe does no
+        # harm.  But where x is of the size 1e7, a gradient of 1e-7 is a large one.  So then in the units of `scale`, and in turn
+        # for as long as the one finds something lower than the other.
+        near = np.where(np.isfinite(hi - lo), np.minimum(1.0, whole), 1.0)
+        x, f, g, nit, status = run(x0, near)
+        unit = near
+        while status != 3 and status != 6:
+            pg = inward(x, g, whole)
+            if np.max(pg) <= gtol or np.sum(pg) <= 1e-8 * abs(f):
+                break
+            if asked >= maxfun:
+                status = 3
+                break
+            unit = whole if unit is near else near
+            new = run(x, unit)
+            nit += new[3]
+            lower = new[1] < f - 1e-9 * abs(f)
+            if lower or new[1] <= f and new[4] < 3:
+                x, f, g, _, status = new
+            if not lower:
+                break
         if status == 5:
             # f no longer changes by more than its rounding.  With a gradient that is small beside f, as near a minimum where the
             # rounding of f or of its differences hides the rest, that is convergence; with a large one it isn't.
-            status = 1 if pg <= 1e-5 * max(1, abs(f)) else 6
+            status = 1 if np.max(inward(x, g, near)) <= 1e-5 * max(1, abs(f)) else 6
         elif status == 6:
             unbounded, status = True, 4
         # (a number of the type that the function gave)

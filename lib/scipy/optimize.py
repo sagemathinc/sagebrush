@@ -1714,7 +1714,7 @@ class _IterativeSubproblem(_BaseQuadraticSubproblem):
         if self.maxiter < 0:
             raise ValueError("maxiter must not be set to a negative number"
                              ", use np.inf to mean infinite.")
-        if self.hess.dtype.kind not in 'biuf' or self.hess.dtype.char in 'ef':
+        if self.hess.dtype.kind not in 'biuf':
             _unsupported('trust-exact with hess dtype %s' % self.hess.dtype)
         if not np.all(np.isfinite(self.hess)):
             raise ValueError("array must not contain infs or NaNs")
@@ -1724,6 +1724,8 @@ class _IterativeSubproblem(_BaseQuadraticSubproblem):
         self.dense = square and bool(np.any(np.triu(self.hess, 2)) or np.any(np.tril(self.hess, -2)))
         if self.dense:
             return
+        if self.hess.dtype.char in 'ef':
+            _unsupported('trust-exact with hess dtype %s' % self.hess.dtype)
         self.dimension = len(self.hess)
         self.hess_gershgorin_lb,\
             self.hess_gershgorin_ub = _gershgorin_bounds(self.hess)
