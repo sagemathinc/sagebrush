@@ -111,6 +111,11 @@ async function cases(A, B) {
     const note = await A.ev(`localStorage.getItem("sb-files-moved-v1")`); await A.T.free(); await A.T.settled(); await sleep(80); await made("a", X, "a since"); await A.ev(`(localStorage.setItem("sb-files-moved-v1", ${J(note)}), true)`); await A.go(url); await sleep(50); await A.T.settled(); await sleep(80);
     const once = await A.T.look(Y);
     ok("HA-rename-again", !!note && has(once, "a at x") && has(once, "a since"), "a rename that the next page does once more loses nothing", once);
+    // (…also where one made before it, with nobody signed in, was written only after it: not looked at till then, as that makes one too)
+    await fresh(); await A.T.account("a"); await A.T.opened("m", X); await A.T.type("m", "a at x"); await A.T.settled(); await B.go(url); await B.T.hold(); await A.T.account(null); await A.T.open("n", X); await A.T.type("n", "n at x"); await A.T.close("n"); await A.T.account("a"); await sleep(20); await A.T.rename(X, Y);
+    const note2 = await A.ev(`localStorage.getItem("sb-files-moved-v1")`); await B.T.free(); await A.T.settled(); await sleep(80); const before = (await A.T.rows()).map((r) => r[0]); await A.ev(`(localStorage.setItem("sb-files-moved-v1", ${J(note2)}), true)`); await A.go(url); await sleep(50); await A.T.settled(); await sleep(80);
+    const late2 = await A.T.look(Y);
+    ok("HA-rename-again-late", !!note2 && has(late2, "a at x") && has(late2, "n at x"), "…nor where one made before the rename is written after it", { before, late2 });
     // (open in another tab too, under the name it had and the one it gets)
     await fresh(); await made("a", X, "a at x"); await made("a", Y, "a at y"); await B.go(url); await B.T.opened("x", X); await B.T.type("x", "x once", "t"); await B.T.opened("y", Y); await B.T.type("y", "y once", "u"); await B.T.settled(); await A.T.rename(X, Y); await A.T.settled(); await sleep(100); await B.T.type("x", "x once, and later", "t"); await B.T.type("y", "y once, and later", "u"); await B.T.settled(); await sleep(80);
     const tx = await A.T.look(X), ty = await A.T.look(Y);

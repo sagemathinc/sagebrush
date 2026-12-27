@@ -1228,21 +1228,21 @@ export class IdbPatchStore {
       if (!this.db || this.journal || id === this.id) return;
       let taken = false;
       await this.changed((st) => {
-        const go = (over = false) => {
+        const came = Date.now(), go = (over = false) => {
           // (its snapshots go along only with a history that is the whole of the new one: of two put together none holds)
           if (!over) for (const x of [id, this.id]) st.delete(this.snapRange(x));
           for (const range of [(i) => this.snapRange(i), (i) => this.range(i), (i) => this.range(UNSAVED + i)]) {
             if (over) st.delete(range(id));
             const r = st.openCursor(range(this.id));
-            r.onsuccess = () => { const c = r.result; if (!c) return; st.put({ ...c.value, nb: (c.value.nb === this.id ? "" : UNSAVED) + id }); c.delete(); c.continue(); };
+            r.onsuccess = () => { const c = r.result; if (!c) return; st.put({ ...c.value, nb: (c.value.nb === this.id ? "" : UNSAVED) + id, came }); c.delete(); c.continue(); };
           }
         };
         if (where === "beside") return go();
         if (where === "free") { const r = st.getKey(this.range(id)); r.onsuccess = () => { if (r.result === undefined) go(true); else taken = true; }; return; }
-        // (a version's id begins with when it was made. None here from before the rename: a page before did it already, and what
-        //  it brought is there)
-        const then = at.toString(36).padStart(11, "0"), since = st.getKey(IDBKeyRange.bound([id, then], [id, "\uffff"])), older = st.getKey(IDBKeyRange.bound([this.id, ""], [this.id, then]));
-        older.onsuccess = () => go(since.result === undefined && older.result !== undefined);
+        // (a version's id begins with when it was made. What `came` there since the rename was brought by it, by a page before
+        //  or another tab, though it was made earlier: not an earlier notebook's. Nor is it if none is here from before)
+        const then = at.toString(36).padStart(11, "0"), there = st.getAll(this.range(id)), older = st.getKey(IDBKeyRange.bound([this.id, ""], [this.id, then]));
+        older.onsuccess = () => go(older.result !== undefined && !there.result.some((v) => v.time >= then || v.came >= at));
       });
       if (taken) return;
       const was = this.id;
