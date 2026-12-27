@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startCloud } from "./test-harness.mjs";
 import { device, deviceOrigin } from "../../workspace/cloud-devices.mjs";
+import { offerSync } from "../../workspace/offer-sync.mjs";
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "../../dist"), J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0, count = 0;
@@ -48,7 +49,7 @@ async function person(who = A) {
     P.type = (t) => P.ready(`(() => { const i = document.querySelector("dialog[open] input"); if (!i) return false; i.value = ${J(t)}; return true; })()`);
     P.digits = () => P.ev(`(document.querySelector("dialog.mfk .mfk-digits") ?? document.querySelector(".e2e-enroll-dialog .e2e-code"))?.textContent`);
     P.fetched = () => P.ev(`performance.getEntriesByType("resource").some((e) => e.name.endsWith("/sagebrush-cloud.js"))`);
-    P.storage = async () => { await P.ready(`(() => { const b = document.querySelector("#wssidebar .fh button[aria-label=More]") ?? [...document.querySelectorAll("#wssidebar .fh button")].find((x) => x.textContent === "⋯"); b?.click(); return b; })()`); return P.press("Storage…"); };
+    P.storage = async () => { await P.ready(`(() => { const b = document.querySelector("#wssidebar .fh button[aria-label=More]") ?? [...document.querySelectorAll("#wssidebar .fh button")].find((x) => x.textContent === "⋯"); b?.click(); return b; })()`); await offerSync(P); return P.press("Storage…"); };
     P.front = () => P.send("Page.bringToFront");
     /** this browser waits to be approved, from its Storage panel */
     P.waits = async () => { await P.storage(); await P.press("Set up this browser from another device…"); await P.ready(`document.querySelector(".e2e-enroll-dialog .e2e-code")`); return P.ev(`document.querySelector(".e2e-enroll-dialog .e2e-code").textContent`); };
