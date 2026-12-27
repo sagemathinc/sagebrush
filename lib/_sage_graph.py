@@ -131,9 +131,15 @@ class _Edges(list):
     plain list that follows nothing any more."""
 
     def __init__(self, graph, find, options):
-        list.__init__(self, find(graph, **options))
+        list.__init__(self)
         self._graph, self._find, self._options = graph, find, options
-        self._seen, self._rows = graph._changes, graph._adj
+        self._seen = self._rows = None
+        try:
+            self._now()
+        except TypeError:
+            if not options["sort"]:
+                raise
+            # (labels that can't be compared: an error for what needs the order, not for len(E) or "in")
 
     def _now(self):
         graph = self._graph
@@ -144,18 +150,46 @@ class _Edges(list):
             self._seen, self._rows = seen, rows
         return self
 
+    def _each(self, step):
+        # (over the edges there are when the first one is asked for, without those that are deleted before their turn;
+        # a loop may change the graph, and doesn't meet the edges that it adds)
+        graph = self._graph
+        edges = list.__getitem__(self._now(), slice(None, None, step))
+        if graph is None:
+            yield from edges
+            return
+        seen, rows = graph._changes, graph._adj
+        for edge in edges:
+            if (seen == graph._changes and rows is graph._adj) or self._is_edge(edge):
+                yield edge
+
+    def _is_edge(self, edge):
+        graph, u, v = self._graph, edge[0], edge[1]
+        if graph is None:
+            return True  # (a list by itself since then)
+        found = [rows[a][b] for rows, a, b in ((graph._adj, u, v), (graph._adj, v, u)) if a in rows and b in rows[a]]
+        return any(len(edge) == 2 or any(x is edge[2] or x == edge[2] for x in labels) for labels in found)
+
     def __iter__(self):
-        # (over the edges there are now: a loop may change the graph)
-        return iter(list.__getitem__(self._now(), slice(None)))
+        return self._each(1)
 
     def __reversed__(self):
-        return iter(list.__getitem__(self._now(), slice(None, None, -1)))
+        return self._each(-1)
+
+    def __len__(self):
+        graph = self._graph
+        if graph is None or self._seen == graph._changes and self._rows is graph._adj:
+            return list.__len__(self)
+        # (how many there are needs no order)
+        return len(self._find(graph, **dict(self._options, sort=False, key=None)))
 
     def __contains__(self, edge):
         graph, options = self._graph, self._options
         if graph is None:
             return list.__contains__(self, edge)
         try:
+            # (anything with the two vertices in it, and the label: a set, an iterator)
+            edge = tuple(edge)
             if len(edge) != (3 if options["labels"] else 2):
                 return False
             u, v = edge[0], edge[1]
@@ -185,6 +219,9 @@ def _edges_method(name, changes):
 
     def method(self, *args, **kwds):
         self._now()
+        for other in args:
+            if type(other) is _Edges:
+                other._now()
         if changes:
             self._graph = None
         return plain(self, *args, **kwds)
@@ -192,7 +229,7 @@ def _edges_method(name, changes):
     return method
 
 
-for _name in ("__len__", "__getitem__", "__repr__", "__str__", "__eq__", "__ne__", "__lt__", "__le__", "__gt__",
+for _name in ("__getitem__", "__repr__", "__str__", "__eq__", "__ne__", "__lt__", "__le__", "__gt__",
               "__ge__", "__add__", "__mul__", "__rmul__", "index", "count", "copy"):
     setattr(_Edges, _name, _edges_method(_name, False))
 for _name in ("__setitem__", "__delitem__", "__iadd__", "__imul__", "append", "extend", "insert", "pop", "remove",
@@ -2093,6 +2130,7 @@ class GenericGraph:
         for i in range(len(labels) - 1, -1, -1):
             if labels[i] is label or labels[i] == label:
                 labels.pop(i)
+                self._changes += 1
                 break
         if not labels:
             self._delete_edge_pair(u, v)
@@ -3016,9 +3054,10 @@ class GenericGraph:
             frontier = found
         return dist, prev
 
-    def connected_components(self, sort=False):
+    def connected_components(self, sort=False, key=None):
         """The connected components (lists of vertices, the biggest first),
-        each in the order of a search from its first vertex, or sorted.
+        each in the order of a search from its first vertex, or sorted (by a
+        key, if there is one).
 
         EXAMPLES::
 
@@ -3027,6 +3066,8 @@ class GenericGraph:
             sage: G = Graph([(0, 2), (1, 2)]); G.connected_components(), G.connected_components(sort=True)
             ([[0, 2, 1]], [[0, 1, 2]])
         """
+        if key is not None and not sort:
+            raise ValueError("a key needs sort=True")
         places, near = self._spots(), self._near
 
         def neighbors(v):
@@ -3035,6 +3076,8 @@ class GenericGraph:
                 return near(row, places)
             return near(row, places) + near(self._in[v], places)
         out = self._components(neighbors)
+        if key is not None:
+            return [sorted(c, key=key) for c in out]
         return [_sorted(c) for c in out] if sort else out
 
     def _components(self, neighbors=None):
@@ -4300,16 +4343,15 @@ class Graph(GenericGraph):
         if inplace:
             self._check_mutable()
         g = Graph(name="Subgraph of (%s)" % self._name, weighted=self._weighted, loops=self._loops, multiedges=self._multiedges)
-        if vertices in self:
+        g._from_vertices = True  # (a vertex None is that vertex, not a new one)
+        if vertices is not None and vertices in self:
             vertices = [vertices]
-        elif self._immutable and vertices is not None:
-            vertices = list(vertices)
-            for v in vertices:
-                if v not in self:
-                    raise LookupError("the graph has no vertex %r" % (v,))
         for v in self if vertices is None else vertices:
-            if v in self and (vertex_property is None or vertex_property(v)):
-                g.add_vertices([v])
+            if v in self or self._immutable:
+                if vertex_property is None or vertex_property(v):
+                    if v not in self:
+                        raise LookupError("the graph has no vertex %r" % (v,))
+                    g.add_vertices([v])
         # Which of the edges between each pair the selectors pick.
         picked = {}
         for e in () if edges is None else edges:
@@ -4335,10 +4377,10 @@ class Graph(GenericGraph):
             for label, keep in zip(labels, mine):
                 if (keep or inplace) and (edge_property is None or edge_property((u, v, label))) and keep:
                     g.add_edges([(u, v, label)])
-        if isinstance(self._pos, dict):
-            g._pos = {v: self._pos[v] for v in g if v in self._pos}
-        if isinstance(self._pos3, dict):
-            g._pos3 = {v: self._pos3[v] for v in g if v in self._pos3}
+        # (only if the graph has them for every vertex)
+        pos, pos3 = (self.get_pos(dim) if isinstance(p, dict) else None for dim, p in ((2, self._pos), (3, self._pos3)))
+        g._from_vertices = False
+        g._pos, g._pos3 = (None if p is None else {v: p[v] for v in g} for p in (pos, pos3))
         if not inplace:
             return _as_parts(g, self)
         self.__dict__.clear()

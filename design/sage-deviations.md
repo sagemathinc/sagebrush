@@ -830,10 +830,16 @@ something: it still equals the list of the same edges and has a list's methods (
 the graph no more), and `in` agrees with what the list has (Sage: the edge `(0, 1)` is "in" `D.edges(vertices=[1])`,
 whose list doesn't have it).
 
+A loop over the edges meets those that there were when it began, without the ones that are deleted before their turn;
+Sage's meets those that are added during the loop too, so that one that adds edges need not end. Where a label is a list
+and is changed itself, a sorted `G.edges(sort=True)` that was taken before keeps its order until the graph changes.
+`G.subgraph([0, 7], edges=[])` has no vertex 7 if the graph has none (Sage: it has one).
+
 `min_spanning_tree` takes the lightest of parallel edges (Sage: the one that was added first, so its tree isn't
 minimal). `edge_connectivity` counts no loops (Sage gives 2 for the path 0, 1, 2 with loops at 0 and 2, where one edge
 is enough). A vertex named `None` is a vertex like another (Sage: a path that has one gets the diameter `+Infinity`).
-The rows are in `sage-tests/test_graph_live_edges_own.sage`.
+The rows are in `sage-tests/test_graph_live_edges_own.sage` and
+`sage-tests/test_graph_live_edges_more_own.sage`.
 
 ## `factor` of NaN and of an infinity
 
