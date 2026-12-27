@@ -362,6 +362,7 @@ export function createEditor(o: EditorOpts) {
   };
   for (const e of ["wheel", "pointerdown", "touchstart", "keydown"]) right.addEventListener(e, () => { holding++; }, { passive: true });
   const jump = (id: string) => { const e = target(id); if (e) holdAt(e, 8); return !!e; };
+  let deadSaid = false; // (that a link led nowhere: no longer said once another is followed)
   const onLink = (ev: MouseEvent) => {
     const a = (ev.target as Element).closest?.("a[href^='#']");
     if (!a || ev.button > 1) return;
@@ -369,7 +370,8 @@ export function createEditor(o: EditorOpts) {
     ev.preventDefault();
     let id = a.getAttribute("href")!.slice(1);
     try { id = decodeURIComponent(id); } catch {}
-    if (target(id)) { o.onJump?.(id); jump(id); return; }
+    if (target(id)) { if (deadSaid) { deadSaid = false; say(""); } o.onJump?.(id); jump(id); return; }
+    deadSaid = true;
     const c = lastCheck?.check, cut = !!c && (c.outcome !== "ok" || c.problems.some((p: any) => p.kind === "toolong"));
     say(!posCurrent() ? "This link's place isn't in the preview yet: try again when it has caught up." : cut ? "This link goes to a part of the document that the preview doesn't show." : "This link goes nowhere: the document doesn't have the place it names.");
   };

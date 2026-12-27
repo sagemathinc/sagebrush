@@ -3369,8 +3369,8 @@ try {
       const l1 = await follow(/Part 25$/);
       await ev(`(history.back(), true)`); await sleep(900);
       const l2 = await at();
-      const l3 = await follow(/^Gone$/);
-      check(l1.down >= 0 && l1.down < 120 && l1.hash && l2.top < 5 && !l2.hash && l3.top < 5 && !l3.hash && /doesn't have the place it names/.test(l3.said), "links: a line of the contents goes to its part, Back to the contents, and a link to a place the document hasn't says so", { l1, l2, l3 });
+      const l3 = await follow(/^Gone$/), l4 = await follow(/Part 25$/);
+      check(l1.down >= 0 && l1.down < 120 && l1.hash && l2.top < 5 && !l2.hash && l3.top < 5 && !l3.hash && /doesn't have the place it names/.test(l3.said) && l4.said === "", "links: a line of the contents goes to its part, Back to the contents, and a link to a place the document hasn't says so, until another is followed", { l1, l2, l3, l4 });
     }
     // (never on open: no runner frame, no worker script for it, no results file, after the preview has rendered)
     await sleep(1500);
