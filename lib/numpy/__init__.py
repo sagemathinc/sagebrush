@@ -353,6 +353,19 @@ def _complex_order(op, x, y, where=True):
     return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
 
 
+def _complex_scalar_order(op, x, y):
+    """<, <=, > or >= of two scalars, one of them a NumPy complex number: NumPy's scalar operators order by the real
+    part, and by the imaginary part only where the real parts are equal, so a NaN in a part not compared changes nothing
+    (np.complex128(0) < complex(1, nan) is True), where np.less and the arrays' operators give False; no warning. Only
+    where one of the two has the result's type: a complex64 with a float64 or an int64 is the ufunc's."""
+    dt = result_type(x, y)
+    if dt not in [v.dtype for v in (x, y) if isinstance(v, (generic, ndarray))]:
+        return _complex_order(op, x, y)
+    a, b = (_builtins.complex(complex64(v) if dt == complex64 else v) for v in (x, y))
+    f = _LOOP_CMP[op]
+    return bool_(f(a.imag, b.imag) if a.real == b.real else f(a.real, b.real))
+
+
 def _other_sequence(other):
     """Whether other is a sequence of a class NumPy knows nothing of (a deque, a UserList), which it reads as an array."""
     t = type(other)
