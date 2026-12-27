@@ -134,10 +134,10 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
     const id = keyId(b.id);
     // (the row first, and the hosts read after: a host the key registers just now is either among them, or finds it gone
     // as it looks once more)
-    const gone = await db.prepare("DELETE FROM relay_tokens WHERE id = ?1 AND account_id = ?2").bind(id, s.id).run() as { meta?: { changes?: number } };
-    // (asked for again where it's gone already: the page may not have heard the answer; or this stopped halfway then, and
-    // its hosts' rows, which go last, are still there)
-    if (gone?.meta?.changes || (await db.prepare("SELECT 1 AS x FROM relay_token_hosts WHERE token_id = ?1 AND account_id = ?2").bind(id, s.id).first())) await endToken(env, id, await hostsUnder(db, id, s.id));
+    await db.prepare("DELETE FROM relay_tokens WHERE id = ?1 AND account_id = ?2").bind(id, s.id).run();
+    // A retry may find neither row: a key used only by a client never registered a host.
+    // Ask the account's hosts again, limiting the cleanup to this account's sockets.
+    await endToken(env, id, await hostsUnder(db, id, s.id), s.id);
     await db.prepare("DELETE FROM relay_token_hosts WHERE token_id = ?1 AND account_id = ?2").bind(id, s.id).run();
     return json({ ok: true });
   }
@@ -182,8 +182,8 @@ async function hostsUnder(db: D1, id: string, account: string): Promise<string[]
     AND (token_id = ?1 OR token_id IN (SELECT id FROM relay_tokens WHERE account_id = ?2 AND revoked IS NULL)) GROUP BY host ORDER BY MAX(token_id = ?1) DESC`).bind(id, account).all<{ host: string }>();
   return ((hosts as { results?: { host: string }[] }).results ?? []).map((h) => h.host).filter((h) => ID_RE.test(h));
 }
-const endToken = (env: HostRelayServerEnv, id: string, hosts: string[]) => Promise.all(hosts.map((h) =>
-  env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(h)).fetch(`https://relay/revoke-token?token=${id}`, { headers: { "x-hr-id": h } }).catch(() => {})));
+const endToken = (env: HostRelayServerEnv, id: string, hosts: string[], account?: string) => Promise.all(hosts.map((h) =>
+  env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(h)).fetch(`https://relay/revoke-token?token=${id}`, { headers: { "x-hr-id": h, ...(account ? { "x-hr-account": account } : {}) } }).catch(() => {})));
 
 /** What an account has open at the hosted relay ends now: the pipes these sessions of it admitted (signed out), or, without
  *  `sessions`, all its hosts' registrations and all its pipes (disabled, deleted). Every host its tokens list is asked.
