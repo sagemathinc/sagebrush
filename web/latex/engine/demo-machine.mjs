@@ -6,7 +6,7 @@
 // incremental-demo.mjs is core/incremental.mjs with only its two import lines changed (to this module).
 import { isCodeEnv, utf8len } from "./sagetex.mjs";
 import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning } from "../core/machine.mjs";
-import { boxPackage, needsSaying } from "./packages.mjs";
+import { boxPackage, needsSaying, numbersLeft } from "./packages.mjs";
 import { JOURNAL_NAMES } from "./symbols.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning };
@@ -548,6 +548,11 @@ export class Machine extends CoreMachine {
   unset(cs) { const m = this.getS("m:" + cs); return m === undefined || (m.type === "prim" && m.name === "relax"); }
   // (a package's options: those passed on to it (\PassOptionsToPackage), then its own)
   passed(name, opt) { return [...(this.getS("opt:pkg:" + name)?.data ?? []).map((o) => this.toks2str(o)), opt].filter(Boolean).join(","); }
+  // (whether equations are numbered on the left from here on, with the options passed on to amsmath too, where it isn't loaded yet)
+  leftNums(kind, names, opt) {
+    if (kind === "pkg") opt = ["amsmath", ...names].map((n) => this.passed(n)).concat(opt).join(",");
+    const was = this.getS("sb:leq"), v = kind === "pkg" && this.loaded("pkg", "amsmath") ? was : numbersLeft(kind, names, opt, was) || undefined; this.setS("sb:leq", v, true); return v;
+  }
   // (a pseudocode line's counter set, or added to, for the renderer; v: its next argument, unless given; false: not one)
   lineCounter(name, add, v) {
     if (!LINE_COUNTERS[name] || this.counterReg(name) >= 0 || !this.loaded("pkg", LINE_COUNTERS[name])) return false;
@@ -1189,7 +1194,7 @@ export class Machine extends CoreMachine {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const rt = this.nextLong() ? this.readArgRaw() : this.shortArg(), raw = this.toks2str(rt), cls = raw.trim();
-      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(this.expanded(opt)) : "" }); this.setS("sb:cls", cls, true); this.setS("opt:cls", meaning("data", { data: this.optList(opt, true) }), true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
+      { const o = opt ? this.toks2str(this.expanded(opt)) : ""; this.mark({ k: "cls", cls, opt: o, left: this.leftNums("cls", cls, o) }); } this.setS("sb:cls", cls, true); this.setS("opt:cls", meaning("data", { data: this.optList(opt, true) }), true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
       for (const [re, names] of CLASS_NAMES) if (re.test(cls)) for (const nm of names)
         if (this.unset(nm)) this.setS("m:" + nm, meaning("prim", { name: "cls:" + nm, fn() { this.emit(this.csTok(nm)); }, pkg: true }), false);
       // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
@@ -1348,7 +1353,7 @@ export class Machine extends CoreMachine {
       }
       // The boxes chunk supplies package meanings only after local package resolution.
       for (const n of list) if (boxPackage(n, where)) this.boxPackage?.(n, opt);
-      this.mark({ k: "pkg", names: said, where, opt: opt ? this.toks2str(opt) : "" });
+      this.mark({ k: "pkg", names: said, where, opt: opt ? this.toks2str(opt) : "", left: this.leftNums("pkg", said, opt ? this.toks2str(opt) : "") });
       // (a package whose file is read here, in order, isn't the core's to read again: with the host's key the same
       //  path as the core's own (mainDir + name), it would be read twice, the second time after the later packages)
       this.pushArg(Object.keys(keyOf).length ? names.split(",").filter((x) => !keyOf[x.trim().replace(/^(\.\/)+/, "")]).join(",") : names);

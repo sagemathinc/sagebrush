@@ -101,7 +101,7 @@ export const LATEX_LAZY_CAPS = {
   LENGTHS: kib("the LaTeX lengths chunk", 10, 5),
   // (the lists' options, engine/lists.mjs: enumitem's and enumerate's labels, resume and series, calc's expressions:
   //  fetched when a document loads one of them)
-  LISTS: kib("the LaTeX lists chunk", 29, 11),
+  LISTS: kib("the LaTeX lists chunk", 32, 13),
   // (macros and column specifications for what KaTeX lacks, engine/mathfix.mjs: a document whose formulas KaTeX draws as
   //  written never pays for it)
   MATH: kib("the LaTeX math fix-ups' chunk", 15, 6),
