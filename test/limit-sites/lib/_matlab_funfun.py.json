@@ -9,6 +9,11 @@
   "owner": "MATLAB numerical methods",
   "row": "inv-23"
  },
+ "lib/_matlab_funfun.py :: _check_value :: if name in (\"MaxFunEvals\", \"MaxIter\", \"TolFun\", \"TolX\", \"TolCon\"): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the names of MATLAB's own MaxFunEvals and MaxIter options, whose values are checked to be numbers; not a limit on a computation"
+ },
  "lib/_matlab_funfun.py :: _fzero_brent :: width = lambda p, q: max(-_FMAX, min(_FMAX, R(p - q))) if not F.single else R(p - q) #0": {
   "class": "none",
   "owner": "MATLAB front end",
