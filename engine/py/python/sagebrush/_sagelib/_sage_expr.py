@@ -3915,7 +3915,77 @@ def _fraction_parts(e):
         g = _m.gcd(p, q)
         return (a, b) if g in (0, 1) else (product([a, _expr(_Fraction(1, g))]), product([b, _expr(_Fraction(1, g))]))
 
-    def parts(e):
+    def factors(d):
+        # (the integer c, {f: k}) with d = c times the product of the f^k
+        c, fs = 1, {}
+        for f in d.operands() if d._s[:1] == "M" else [d]:
+            k, op = 1, f._op()
+            if op[0] == "pow" and _re.match(r"n\d+/1;$", op[2]):
+                f, k = Expression(op[1]), int(_py_number(op[2]))
+            g = int(_leading(f))
+            if f._s[:1] == "A" and _re.match(r"\s*-(?!I\b)", str(f)):
+                g = -g  # (1 - x is -1 times x - 1)
+            if g not in (0, 1):
+                c, f = c * g ** k, (f * _expr(_Fraction(1, g))).expand()
+            if f._s != one._s:
+                fs[f._s] = fs.get(f._s, 0) + k
+        return c, fs
+
+    def one_fraction(both):
+        # the sum of the fractions n/d over one denominator, in lowest terms: what n has in common with the
+        # denominator is looked for in one factor at a time (simplify_rational of all of it takes seconds for 20)
+        known = [(n,) + factors(d) for n, d in both]
+        c = _m.lcm(*[t[1] for t in known])
+        top = {}
+        for _, _, fs in known:
+            for f, k in fs.items():
+                top[f] = max(k, top.get(f, 0))
+        whole = _expr(0)
+        for n, own, fs in known:
+            n = (n * _expr(c // own)).expand()
+            for f, k in top.items():
+                # (one after the other: expand() of a product of 20 sums takes seconds)
+                if k > fs.get(f, 0):
+                    n = (n * (Expression(f) ** (k - fs.get(f, 0))).expand()).expand()
+            whole = whole + n
+        return lowest(whole, c, top)
+
+    def lowest(n, c, fs):
+        # n over c times the product of the f^k, without what a factor of n and an f have in common
+        if n._s == _expr(0)._s:
+            return n, one
+        if c < 0:
+            n, c = product([n, _expr(-1)]), -c
+        above = []
+        for t in n.operands() if n._s[:1] == "M" else [n]:
+            op = t._op()
+            above.append([Expression(op[1]), int(_py_number(op[2]))] if op[0] == "pow" and _re.match(r"n\d+/1;$", op[2]) else [t, 1])
+        below = [[Expression(f), k] for f, k in sorted(fs.items(), key=lambda t: -len(t[0]))]
+        rational = not any(f._op()[0] == "pow" for f, _ in below)
+        out = []
+        while below:
+            f, k = below.pop()
+            for t in above if rational and f._names() else ():
+                while k and t[1] and t[0]._names():
+                    r = (t[0] / f).simplify_rational()
+                    if r._op()[0] == "add":
+                        r = _one("numerator", r._s) / _one("denominator", r._s)
+                    p, q = parts(r, False)
+                    if q._s == f._s:
+                        break
+                    t[1], k = t[1] - 1, k - 1
+                    if t[1]:
+                        above.append([p, 1])
+                    else:
+                        t[:] = p, 1
+                    if q._s != one._s:
+                        below.append([q, 1])
+            if k:
+                out.append(f ** k)
+        # (the number last: 30*(x + 1) alone would become 30*x + 30)
+        return ratio(product([t ** k for t, k in above if k]), product(out + [_expr(c)]))
+
+    def parts(e, cancel=True):
         s = e._s
         if s[:1] in "nz":
             m = _m.lcm(*[int(q) for q in _re.findall(r"/(\d+);", s)])
@@ -3923,40 +3993,31 @@ def _fraction_parts(e):
         op = e._op()
         if op[0] == "mul":
             both = [parts(t) for t in e.operands()]
-            return ratio(product([n for n, _ in both]), product([d for _, d in both]))
+            n, d = product([n for n, _ in both]), product([d for _, d in both])
+            return lowest(n, *factors(d)) if cancel and d._names() else ratio(n, d)
         if op[0] == "pow" and _re.match(r"n-?\d+/1;$", op[2]):
             k = _py_number(op[2])
             n, d = parts(Expression(op[1]))
-            return (n ** k, d ** k) if k > 0 else (d ** -k, n ** -k)
+            if k > 0:
+                return n ** k, d ** k
+            return lowest(d ** -k, *factors(n ** -k)) if cancel and n._names() else (d ** -k, n ** -k)
         if op[0] == "pow" and op[1] != "ce" and (op[2][:2] == "n-" or _negative_multiple(Expression(op[2]))):
             return one, Expression(op[1]) ** -Expression(op[2])
         if op[0] != "add":
             return e, one
         both = [parts(t) for t in e.operands()]
         if any(d._names() or _py_number(d._s) is None for _, d in both):
-            r = e.simplify_rational()
-            if r._op()[0] != "add":
-                return parts(r)
-            raw = _one("numerator", r._s), _one("denominator", r._s)
-            if raw[1]._s != one._s:
-                return parts(raw[0] / raw[1])
-            # (a denominator that isn't rational, sqrt(x) or x^y)
-            ds = []
-            for _, d in both:
-                if d._s != one._s and not any(d._s == t._s for t in ds):
-                    ds.append(d)
-            out = _expr(0)
-            for n, d in both:
-                out = out + product([n] + [t for t in ds if t._s != d._s])
-            return ratio(out, product(ds))
+            return one_fraction(both)
         m = _m.lcm(*[int(_py_number(d._s)) for _, d in both])
-        if m == 1:
+        if m == 1 and all(n._s == t._s for (n, _), t in zip(both, e.operands())):
             return e, one
         out = _expr(0)
         for n, d in both:
             out = out + product([n, _expr(m // int(_py_number(d._s)))])
         return out, _expr(m)
 
+    if not _re.search(r"n-|z|/(?!1;)", e._s):
+        return e, one  # (no fraction in it, and nothing to a negative power)
     return parts(e)
 
 
