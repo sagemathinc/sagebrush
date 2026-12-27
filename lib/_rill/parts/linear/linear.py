@@ -629,17 +629,15 @@ WHOLE_WORK = 2e8                # order^4 bits: about 0.2 seconds of elimination
 def _exactly_singular(cols):
     """Whether the determinant is 0: not if it isn't modulo one of several primes (S6d); up to the order HERE a
     0 modulo each of them is settled by the elimination in whole numbers, or by ten more primes where that takes
-    long (S6i).  Proven: False, and True from the elimination.  True from the primes alone (fifteen, or five above
-    HERE) isn't proven, only overwhelmingly likely: they would all have to divide a determinant that isn't 0."""
+    long (S6i).  Proven: False, and True from the elimination.  True from the fifteen primes alone isn't
+    proven, only overwhelmingly likely: they would all have to divide a determinant that isn't 0."""
     least = min((_exponent(e)[1] for c in cols for e in c if e), default=0)
     parts = [[_exponent(e) for e in c] for c in cols]
     n = len(cols)
     if not all(_singular_modulo(parts, least, prime) for prime in PRIMES):
         return False
     bits = max((abs(o).bit_length() + x - least for c in parts for o, x in c if o), default=0)
-    if n > HERE:
-        return True
-    if n ** 4 * bits > WHOLE_WORK:
+    if n > HERE or n ** 4 * bits > WHOLE_WORK:
         return all(_singular_modulo(parts, least, prime) for prime in MORE_PRIMES)
     with reserve(n ** 3 * (bits + n) // 200 + 4 * n * n, "double"):         # (4/27 n^3 numbers' bits at the most, twice)
         return not _whole_determinant([[o << x - least if o else 0 for o, x in c] for c in parts])
@@ -892,13 +890,21 @@ def _complex_factors(rows, spare):
 DOWN = 2.0 ** -100
 
 
+def _too_small(z):
+    """The parts of a complex number that lose bits when they are scaled down, 0 in place of the others (X7)."""
+    return complex(*(p if p * DOWN / DOWN != p and p == p else 0.0 for p in (z.real, z.imag)))
+
+
 def _within_range(solve, b):
-    """The solution for b; where it isn't finite, what 2^-100 b gives, times 2^100 (X7)."""
+    """The solution for b; where it isn't finite, what 2^-100 b gives, times 2^100, and beside it the solution for
+    the parts of b that are too small to be scaled down (X7)."""
     x = solve(b)
     if all(map(cmath.isfinite, x)) or not all(map(cmath.isfinite, b)):
         return x
-    small = solve([e * DOWN for e in b])
-    return [e if cmath.isfinite(e) else complex(f.real / DOWN, f.imag / DOWN) for e, f in zip(x, small)]
+    least = list(map(_too_small, b))
+    down = solve([(e - f) * DOWN for e, f in zip(b, least)])
+    rest = solve(least) if any(least) else [0j] * len(b)
+    return [e if cmath.isfinite(e) else complex(f.real / DOWN + g.real, f.imag / DOWN + g.imag) for e, f, g in zip(x, down, rest)]
 
 
 def _complex_substitution(low, up, perm, b):
@@ -940,14 +946,24 @@ def _complex_solution(a, b, tol, call):
     n = len(a)
     cols = [[_complex(e) for e in c] for c in a]
     data_b = _identity(n, 1 + 0j) if b is None else [[_complex(e) for e in c] for c in b]
+    after = False
     if max((max(abs(e.real), abs(e.imag)) for c in cols for e in c), default=0) > 2.0 ** 1000:      # X7
         small = [[e * DOWN for e in c] for c in cols]
-        if any(e / DOWN != f for c, d in zip(small, cols) for e, f in zip(c, d)):
+        if any(e / DOWN != f and f == f for c, d in zip(small, cols) for e, f in zip(c, d)):
             raise NotSupported("solve() for complex numbers near both ends of the range")
-        cols, data_b = small, [[e * DOWN for e in c] for c in data_b]
+        # (the parts of b too small for the factor: their solution is 2^100 times too large instead, and is scaled down)
+        least = [[_too_small(e) for e in c] for c in data_b]
+        after = any(e != 0 for c in least for e in c)
+        cols, data_b = small, [[(e - f) * DOWN for e, f in zip(c, d)] for c, d in zip(data_b, least)] + (least if after else [])
     try:
         with reserve(10 * n * n, "complex"):
-            return (_complex_by_parts if n > HERE else _complex_here)(cols, data_b, tol, call)
+            out = (_complex_by_parts if n > HERE else _complex_here)(cols, data_b, tol, call)
+        if after:
+            if not all(cmath.isfinite(e) for c in out for e in c):
+                raise NotSupported("solve() for complex numbers near both ends of the range")
+            half = len(out) // 2
+            out = [[complex(e.real + f.real * DOWN, e.imag + f.imag * DOWN) for e, f in zip(c, d)] for c, d in zip(out[:half], out[half:])]
+        return out
     except (OverflowError, ZeroDivisionError):
         raise NotSupported("solve() for complex numbers near the ends of the range") from None
 

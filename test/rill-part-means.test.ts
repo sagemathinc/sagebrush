@@ -34,7 +34,9 @@ weighted.mean({ cat("x "); 1:3 }, { cat("w "); 1:2 }, na.rm = { cat("n "); TRUE 
   assert.equal(r.stdout, "x w n [1] 2.333333\n[1] 2.333333\n[1] 2\n[1] 1.666667\n[1] 2\n[1] 5\nx w ");
 });
 
-test("summary(x, digits =) gives signif()'s digits, also where signif() itself refuses", { timeout: 120000 }, () => {
+// (13.075 and 25.275 are held a little below the half, and signif() goes by that, as its help page says; R 4.5.3 prints
+// 13.08 and 25.28: rill-tests/basis/means/DIFFERENCES.md)
+test("summary(x, digits =) gives signif()'s digits, for every number", { timeout: 120000 }, () => {
   const r = rill(`x <- c(60.35, 18.2, -47.6, 3.75)
 all(as.numeric(summary(x, digits = 2)) == signif(as.numeric(summary(x)), 2))
 summary(ToothGrowth$len, digits = 4)
@@ -43,7 +45,7 @@ summary(1.23e-20, digits = 2)[["Mean"]]
   assert.equal(r.stderr, "");
   assert.equal(r.stdout, `[1] TRUE
    Min. 1st Qu.  Median    Mean 3rd Qu.    Max.${" "}
-   4.20   13.08   19.25   18.81   25.28   33.90${" "}
+   4.20   13.07   19.25   18.81   25.27   33.90${" "}
 [1] 1.2e-20
 `);
 });

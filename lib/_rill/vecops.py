@@ -1,5 +1,5 @@
 """Rill's vector operations (design/rill.md A3): which, which.max, which.min, range, cumsum, cumprod, cummax,
-cummin, diff, unique, duplicated, any, all, %in%, match, sort and order, as R 4.5.3 gives them
+cummin, diff, unique, duplicated, %in%, match, sort and order, as R 4.5.3 gives them
 (rill-tests/vec/).
 
 What R does, observed:
@@ -181,6 +181,9 @@ def range_(sess, call, args):
         if data and has_class(data[0], "difftime") and any(has_class(v, "Date") for v in data):
             # (Summary.difftime rejects Dates among the differences, R 4.5.3; refused rather than ranged as days)
             raise NotSupported("range() of time differences and Dates together")
+        if data and all(has_class(v, "difftime") for v in data):
+            from .dates import range_of_time_differences
+            return range_of_time_differences(sess, call, args)
     if any(_is_factor_value(v) for _, v in args):
         f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
         if f is not None:
@@ -655,50 +658,6 @@ def unique(sess, call, args):
             from .dates import restore
             return restore(out, x)
         return out
-
-
-# ---------------------------------------------------------------- any and all
-
-def _any_all(sess, call, args, which_):
-    from .summary import factor_summary
-    factor_summary(sess, call, args, which_)
-    with mem.reserve(1, "logical"):
-        return _any_all_(sess, call, args, which_)
-
-
-def _any_all_(sess, call, args, which_):
-    na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
-    found_na = False
-    for name, v in args:
-        if name == "na.rm" or v is NULL:
-            continue
-        if not isinstance(v, RVector) or v.type == "complex":
-            raise NotSupported("%s() of this kind of value" % which_)
-        if v.type in ("double", "character"):
-            sess.warn("coercing argument of type '%s' to logical" % v.type, call)
-        for e in v.data:
-            if v.type == "character":
-                b = {"TRUE": True, "true": True, "T": True, "True": True, "FALSE": False, "false": False,
-                     "F": False, "False": False}.get(e)
-            elif _is_na(e):
-                b = None
-            else:
-                b = e != 0
-            if b is None:
-                found_na = True
-            elif b is (which_ == "any"):
-                return RVector("logical", [b])
-    if found_na and not na_rm:
-        return RVector("logical", [None])
-    return RVector("logical", [which_ == "all"])
-
-
-def any_(sess, call, args):
-    return _any_all(sess, call, args, "any")
-
-
-def all_(sess, call, args):
-    return _any_all(sess, call, args, "all")
 
 
 # ---------------------------------------------------------------- sort and order
