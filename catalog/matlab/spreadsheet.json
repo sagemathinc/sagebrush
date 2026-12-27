@@ -93,6 +93,7 @@
       "It writes a real .xlsx, .xlsm or .xls file without Excel, where MATLAB without Excel writes a .csv file; .csv and .xlsb are refused.",
       "A new file has the worksheets Sheet1, Sheet2 and Sheet3; in Excel their number is a setting.",
       "char and logical arrays, complex values and -Inf are refused.",
+      "The warning about an added sheet has words and an identifier of Sagebrush's own, Sagebrush:spreadsheet:sheet_added: MATLAB's are not on its page.",
       "Writing to a sheet with a table, to a part of an array formula, or to an .xls file with macros or embedded objects is refused.",
       "Formulas elsewhere in the file are marked for recalculation: their values can be read again after a spreadsheet program has saved it."
     ],
