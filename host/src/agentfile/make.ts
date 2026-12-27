@@ -32,7 +32,8 @@ function* logOf(chat: string): Generator<Record<string, any>> {
 /** A turn can start without the program ever taking its messages. The host keeps the reason on the turn, but
  *  the file leaves out instructions to retry. Give those messages waiting receipts instead, unless tried again. */
 function forFile(chat: string) {
-  const failed = new Set<string>(), waiting = new Set<string>();
+  // (taking back a message removes it from the queue, but can't take it out of the program's session)
+  const failed = new Set<string>(), waiting = new Set<string>(), refused = new Set<string>();
   const seen = asSeen((function* () {
     let turn: string | undefined, ids: string[] = [], t = 0;
     for (const x of logOf(chat)) {
@@ -42,16 +43,20 @@ function forFile(chat: string) {
       if (x.method === "turn.event") {
         if (ev?.type === "turn_started") {
           turn = p.turn_id; ids = (e?.params.messages as string[] | undefined) ?? [];
-          for (const id of ids) waiting.delete(id);
-        } else if (turn && turn === p.turn_id && (ev?.type === "turn_error" && ev.code === NOT_SIGNED_IN && ev.waits === true || ev?.type === "model_prep" && ev.state === "failed" && ev.step !== "back")) {
-          failed.add(turn);
-          for (const id of ids) waiting.add(id);
+          for (const id of ids) { waiting.delete(id); refused.delete(id); }
+        } else if (turn && turn === p.turn_id) {
+          const out = ev?.type === "turn_error" && ev.code === NOT_SIGNED_IN && ev.waits === true;
+          if (out || ev?.type === "model_prep" && ev.state === "failed" && ev.step !== "back") {
+            failed.add(turn);
+            for (const id of ids) { waiting.add(id); if (out) refused.add(id); }
+          }
         }
-      } else if (x.method === "chat.message" || x.method === "chat.receipt" && p.state === "dropped") waiting.delete(p.id);
+      } else if (x.method === "chat.cleared") refused.clear();
+      else if (x.method === "chat.message" || x.method === "chat.receipt" && p.state === "dropped") waiting.delete(p.id);
     }
     for (const id of waiting) yield { t, method: "chat.receipt", params: { id, state: "queued" } };
   })());
-  return { ...seen, failed, waiting };
+  return { ...seen, failed, refused };
 }
 
 export function make(j: Make): Made {
@@ -59,7 +64,7 @@ export function make(j: Make): Made {
   const mask = (s: string) => { const t = scrubCredentials(s, j.known); if (t !== s) keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
   // ---- its events, as the person sees the chat; for someone else, of the two of them only (and the pictures it drew)
   const drawn = new Set<string>(), step = (p: Record<string, any>) => `${p.turn_id}\n${p.event.call}`;
-  const seen = forFile(j.chat), { unsent, fresh, failed, waiting } = seen, kept = new Set<unknown>();
+  const seen = forFile(j.chat), { unsent, fresh, failed, refused } = seen, kept = new Set<unknown>();
   if (j.other) for (const e of seen.events) { const p = e.params as Record<string, any>; if (p.event?.picture) drawn.add(step(p)); }
   const log = !j.other ? seen.events : seen.events.filter((e) => {
     const p = e.params as Record<string, any>;
@@ -146,11 +151,11 @@ export function make(j: Make): Made {
     // ---- what its agent still has in its context
     const { program } = j.agent, at = join(j.chat, "agent", program === "claude" ? "claude-transcript.jsonl" : "codex-rollout.jsonl");
     // (the program can have written down a message before it refused it)
-    const withheld = j.other && j.context && waiting.size > 0;
+    const withheld = j.other && j.context && refused.size > 0;
     const wanted = !j.other || j.context && !withheld, raw = wanted && existsSync(at) ? contextOf(program, readFileSync(at, "utf8"), { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
     const c = raw && j.other ? withoutThinking(program, raw) : raw;
     if (c) f.add(`context/${program}.jsonl`, [...linesOf(c.text)].map((l) => JSON.stringify(maskAll(l, (s) => refs(mask(s), false)))).join("\n") + "\n");
-    if (withheld) left.push("The agent's context may contain a message still waiting for its program. A new agent gets the end of the chat instead");
+    if (withheld) left.push("The agent's context may contain a message that was waiting for sign-in, even one taken back since. A new agent gets the end of the chat instead");
     else if (!wanted) left.push("What the agent has in its context: a new agent gets the end of the chat, quoted");
     else if (!c) left.push("What the agent had in its context: there's none kept. A new agent gets the end of the chat instead");
     else if (c.compacted) left.push("What the agent did before its last summary, but for the chat's own messages: it doesn't have that here either");

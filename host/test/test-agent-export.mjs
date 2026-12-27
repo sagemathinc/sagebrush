@@ -136,6 +136,20 @@ try {
     ok(sent["log.jsonl"].includes("UNSENT WORDS") && sent["files/private.txt"]?.includes("PRIVATE FILE"), "once the message has reached the agent, its words and attachment travel together");
   }
 
+  // (the program may have saved even a message that was taken back after it asked for a sign-in)
+  {
+    const chat = join(home, "taken-back"), id = "failed";
+    mkdirSync(join(chat, "chunks"), { recursive: true }); mkdirSync(join(chat, "agent"));
+    writeFileSync(join(chat, "agent", "claude-transcript.jsonl"), J([cl(1, "user", "TAKEN BACK")]));
+    const rows = [msg("seen", "Before"), turn("t1", { type: "turn_started" }, { messages: ["seen"] }), turn("t1", { type: "turn_finished", outcome: "completed" }),
+      msg(id, "TAKEN BACK"), turn("t2", { type: "turn_started" }, { messages: [id] }), turn("t2", { type: "turn_error", code: "host_not_signed_in", waits: true }),
+      turn("t2", { type: "turn_finished", outcome: "error" }), { t: T0 + n++, method: "chat.receipt", params: { id, state: "dropped", reason: "withdrawn" } }];
+    writeFileSync(join(chat, "live.jsonl"), J(rows.map((e, i) => ({ seq: i + 1, ...e }))));
+    const out = join(home, "taken-back.sbagent");
+    make({ out, chat, other: true, context: true, attachments: att, known: [], agent: { program: "claude", title: "Taken back" }, from: { name: "attic", id: "f".repeat(64) }, by: "test" });
+    ok(!Object.values(await unzip(out)).join().includes("TAKEN BACK"), "taking it back doesn't put it into the shared context");
+  }
+
   // ================= what isn't made
   const no = async (what, re, ...a) => { const x = await cli("export", ...a); ok(x.code === 1 && re.test(x.err), what, x); };
   await no("over a file that's there: refused", /a file of that name already/, A, mine); ok(String((await unzip(mine))["manifest.json"]) === String(z["manifest.json"]), "…the file there is as it was");
