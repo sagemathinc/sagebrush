@@ -5302,7 +5302,7 @@ class FFVectorSpace:
         return FFVector(self._base, [self._base.random_element() for _ in range(self._n)])
 
     def __contains__(self, v):
-        if isinstance(v, int) and not isinstance(v, bool):
+        if isinstance(v, (int, float)) and not hasattr(v, "parent") or isinstance(v, int):
             return v == 0   # (the integer 0 is the zero vector)
         # (a vector of this degree whose ring coerces into the field, as Sage's: a GF(2) vector is in
         # GF(4)^n and a ZZ vector in GF(5)^n, a QQ or GF(3) one is not; audit B1407)
@@ -5640,7 +5640,7 @@ class FFSubspace(FFVectorSpace):
         if isinstance(v, FFVector) and v._space is not None and getattr(self._base, "_numeric", False) and (v._space is self or v._space == self):
             # (the basis is rounded, so the rank below may refuse the space's own elements)
             return True
-        if isinstance(v, int):
+        if isinstance(v, (int, float)):
             return True
         rows = self._basis + [[self._base(x) for x in v]]
         return len(_echelon(rows, self._base, self._n, want_rows=False)[1]) == len(self._basis)

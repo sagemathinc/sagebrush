@@ -1,0 +1,5 @@
+True True True
+[1, 2] 2
+[2] 1 False
+[(0), (1)] False
+False False

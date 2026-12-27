@@ -1599,3 +1599,15 @@ A constant whose value the certified logarithms give, such as `log(27)/log(3)`, 
 of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
 `test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
 doesn't commute with the factors; Sage 10.10 moves the unit to the front.
+
+## Operations with infinite sets
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `Set(ZZ) & Set([1]) == Set([1])` | `False` | `True` | The intersection has the one element 1. A formal set that is finite is compared by its elements; infinite ones as in Sage, by the way they are made |
+| `W = Set([1, 2]); (Set(ZZ) & W) + W` | lists 1 and 2 twice, `cardinality()` 4 | `{1, 2}` | |
+| `Set(Primes()) & Set([1, 2])`, also with `+`, `-` and `^^` | `TypeError` | the formal set | As in the other order |
+| `Set([1/2, 4]).issubset(Set(ZZ))` | doesn't end | `False` | 1/2 is no integer |
+| `list(Set(GF(2)^1))`, `Set(GF(2)^2).is_empty()` | `TypeError` | `[(0), (1)]`, `False` | |
+
+Pinned by `sage-tests/test_set_infinite_dev.sage`.

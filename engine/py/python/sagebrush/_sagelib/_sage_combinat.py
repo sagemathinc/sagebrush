@@ -2389,7 +2389,7 @@ class Set_object_enumerated:
             from _sage_ff import IntegerModRing_
             if isinstance(self._parent, _IntegerRange):
                 return _integer_key(v) in self._parent
-            if isinstance(self._parent, (Partitions, Compositions)):
+            if isinstance(self._parent, (Partitions, Compositions)) or hasattr(self._parent, "_contains_images"):
                 return v in self._parent
             if type(v) in (float, complex):
                 return type(v) is float and v == 0
@@ -2474,7 +2474,7 @@ class Set_object_enumerated:
 
     def union(self, other):
         if isinstance(other, (_InfiniteSet, _sa().Primes)):
-            return _SetUnion(self, other)
+            return _infinite_op(_SetUnion, self, other)
         _require_set(other)
         # Copy the occupied table in either operand order. Reinserting
         # its keys into an empty table can move colliding entries.
@@ -2498,6 +2498,8 @@ class Set_object_enumerated:
         return result
 
     def intersection(self, other):
+        if isinstance(other, (_InfiniteSet, _sa().Primes)):
+            return _infinite_op(_SetIntersection, self, other)
         _require_set(other)
         a, b = (other, self) if len(other) <= len(self) else (self, other)
         return Set_object_enumerated(v for v in a if b._has(v))
@@ -2518,6 +2520,8 @@ class Set_object_enumerated:
         return Set_object_enumerated(v for v in self if not other._has(v))
 
     def symmetric_difference(self, other):
+        if isinstance(other, (_InfiniteSet, _sa().Primes)):
+            return _infinite_op(_SetSymmetricDifference, self, other)
         _require_set(other)
         return other._toggle(self)
 
@@ -2552,6 +2556,8 @@ class Set_object_enumerated:
         return not self
 
     def issubset(self, other):
+        if isinstance(other, (_InfiniteSet, _sa().Primes)):
+            return all(v in other for v in self)
         other = _set(other)
         # A container with unhashable members is still an iterable.
         # Each comparison can finish before reaching the offending item.
@@ -2560,6 +2566,10 @@ class Set_object_enumerated:
         return len(self) <= len(other) and all(other._has(v) for v in self)
 
     def issuperset(self, other):
+        if isinstance(other, (_InfiniteSet, _sa().Primes)):
+            if _endless(other):
+                return False
+            other = _contents(other)
         other = _set(other)
         if isinstance(other, _UnhashableSet):
             return self.set().issuperset(other)
@@ -2623,6 +2633,57 @@ def _set(v):
     return v
 
 
+def _contents(s):
+    """The enumerated set with the elements of the set s, when s is seen to
+    be finite: one, or an intersection with one; else None."""
+    if isinstance(s, Set_object_enumerated):
+        return s
+    if not isinstance(s, _SetIntersection):
+        return None
+    if s._listed is None:
+        for a, b in (s._parent, s._parent[::-1]):
+            c = _contents(a)
+            if c is not None:
+                s._listed = Set_object_enumerated(v for v in c if v in b)
+                break
+    return s._listed
+
+
+def _endless(s):
+    """Whether the set s is infinite; refused in words when that isn't seen."""
+    if _contents(s) is not None:
+        return False
+    if isinstance(s, _SetUnion):
+        # (an operand that isn't seen to be finite is no matter beside an infinite one)
+        a, b = s._parent
+        return isinstance(a, _sa().Primes) or type(a) is _InfiniteSet or _endless(b) or _endless(a)
+    if isinstance(s, _SetOperation):
+        # (an infinite set less a finite one, or with finitely many changes)
+        a, b = s._parent
+        if isinstance(s, _SetSymmetricDifference) and _contents(a) is not None:
+            a, b = b, a
+        if isinstance(s, _SetIntersection) or _contents(b) is None or not _endless(a):
+            raise NotImplementedError("whether the %r is finite is not known" % (s,))
+    return True
+
+
+def _infinite_op(cls, a, b):
+    """The union, intersection, ... (cls) of two sets, one of them infinite or a
+    formal set: formal, except where two finite or two equal sets are joined."""
+    for s in (a, b):
+        if not isinstance(s, (Set_object_enumerated, _InfiniteSet, _sa().Primes)):
+            raise TypeError("X (=%s) must be a Set" % (s,))
+    if a is b or a == b:
+        return a if cls in (_SetUnion, _SetIntersection) else Set_object_enumerated()
+    if cls is not _SetIntersection:
+        c, d = _contents(a), _contents(b)
+        if c is not None and cls is _SetDifference:
+            return c.difference(b)
+        if c is not None and d is not None:
+            return c.union(d) if cls is _SetUnion else c.symmetric_difference(d)
+    return cls(a, b)
+
+
 def _require_set(v):
     if not isinstance(v, Set_object_enumerated):
         raise TypeError("X (=%s) must be a Set" % v)
@@ -2665,12 +2726,52 @@ class _InfiniteSet:
         except (TypeError, ValueError, ArithmeticError):
             return False
 
+    def _latex_(self):
+        return _sa().latex(self._parent)
+
     def union(self, other):
-        if not isinstance(other, (Set_object_enumerated, _InfiniteSet, _sa().Primes)):
-            raise TypeError("X (=%s) must be a Set" % other)
-        return _SetUnion(self, other)
+        return _infinite_op(_SetUnion, self, other)
+
+    def intersection(self, other):
+        """The common elements; a formal set, that is finite if one of the two is.
+
+        EXAMPLES::
+
+            sage: Z = Set(ZZ); A = Z & Set([1/2, 3]); A
+            Set-theoretic intersection of Set of elements of Integer Ring and {3, 1/2}
+            sage: 3 in A, 1/2 in A, A.cardinality(), list(A), 5 in Z - Set([5]), (Z - Set([5]))[:3]
+            (True, False, 1, [3], False, [0, 1, -1])
+            sage: A == Set([3])  # sagebrush only (Sage: False)
+            True
+        """
+        return _infinite_op(_SetIntersection, self, other)
+
+    def difference(self, other):
+        return _infinite_op(_SetDifference, self, other)
+
+    def symmetric_difference(self, other):
+        return _infinite_op(_SetSymmetricDifference, self, other)
 
     __add__ = __or__ = union
+    __and__ = intersection
+    __sub__ = difference
+    __xor__ = symmetric_difference
+
+    def an_element(self):
+        for name in ("an_element", "one"):
+            if hasattr(self._parent, name):
+                return getattr(self._parent, name)()
+        return next(iter(self))
+
+    def first(self):
+        return next(iter(self))
+
+    def unrank(self, i):
+        return self[i]
+
+    def rank(self, x):
+        """The position of x; None for what isn't an element."""
+        return _set_index(self, x, identity=False) if x in self else None
 
     def __eq__(self, other):
         return isinstance(other, _InfiniteSet) and self._parent == other._parent
@@ -2723,21 +2824,144 @@ class _InfiniteSet:
             raise ValueError("infinite list")
         if self._parent is _sa().ZZ:
             return _Z((k + 1) // 2 if k % 2 else -(k // 2))
-        if isinstance(self, _SetUnion):
+        if isinstance(self, _SetOperation):
             return _FiniteFamily.unrank(self, k)
         return self._parent.unrank(k)
 
 
-class _SetUnion(_InfiniteSet):
-    """A formal union with at least one infinite operand."""
+class _SetOperation(_InfiniteSet):
+    """A union, intersection, ... kept formal: one operand at least is infinite."""
 
-    _category_name = "Set_object_union_with_category"
+    _commutes = True
+    _listed = None  # (see _contents)
 
     def __init__(self, left, right):
         self._parent = (left, right)
 
     def __repr__(self):
-        return "Set-theoretic union of %s and %s" % self._parent
+        return "Set-theoretic %s of %s and %s" % (self._word, *self._parent)
+
+    def _latex_(self):
+        latex = _sa().latex
+        return "%s %s %s" % (latex(self._parent[0]), self._sign, latex(self._parent[1]))
+
+    def _known(self):
+        """The enumerated set that this is equal to; None when it is infinite."""
+        c = _contents(self)
+        return None if c is None and _endless(self) else c
+
+    def __eq__(self, other):
+        # Finite sets are compared by their elements, infinite ones by the
+        # way they are made, as in Sage.
+        c = _contents(self)
+        if c is not None:
+            d = _contents(other)
+            return d is not None and c == d
+        if type(other) is not type(self):
+            return False
+        a, b = self._parent
+        c, d = other._parent
+        return a == c and b == d or self._commutes and a == d and b == c
+
+    def __hash__(self):
+        c = _contents(self)
+        if c is not None:
+            return hash(c)
+        a, b = map(hash, self._parent)
+        return hash((self._word, a + b if self._commutes else (a, b)))
+
+    def is_finite(self):
+        return self._known() is not None
+
+    def cardinality(self):
+        c = self._known()
+        return _sa().Infinity if c is None else c.cardinality()
+
+    def __len__(self):
+        c = self._known()
+        return _InfiniteSet.__len__(self) if c is None else len(c)
+
+    def is_empty(self):
+        c = self._known()
+        return c is not None and not c
+
+    def __bool__(self):
+        return not self.is_empty()
+
+    def list(self):
+        c = _contents(self)
+        return _InfiniteSet.list(self) if c is None else c.list()
+
+    def __getitem__(self, k):
+        c = _contents(self)
+        return _InfiniteSet.__getitem__(self, k) if c is None else c[k]
+
+    def last(self):
+        return self.list()[-1]
+
+    def an_element(self):
+        c = _contents(self)
+        return self.first() if c is None else c.an_element()
+
+    def _enumerated(self):
+        # Indexing requires an enumerated left operand.
+        a = self._parent[0]
+        return not isinstance(a, _InfiniteSet) or a._enumerated()
+
+
+class _SetIntersection(_SetOperation):
+    """A formal intersection, finite when one of the operands is."""
+
+    _category_name = "Set_object_intersection_with_category"
+    _word, _sign = "intersection", r"\cap"
+
+    def __contains__(self, v):
+        return all(v in operand for operand in self._parent)
+
+    def __iter__(self):
+        c = _contents(self)
+        if c is not None:
+            return iter(c)
+        a, b = self._parent
+        return (v for v in a if v in b)
+
+
+class _SetDifference(_SetOperation):
+    """The elements of an infinite set that aren't in another one."""
+
+    _category_name = "Set_object_difference_with_category"
+    _word, _sign, _commutes = "difference", "-", False
+
+    def __contains__(self, v):
+        return v in self._parent[0] and v not in self._parent[1]
+
+    def __iter__(self):
+        a, b = self._parent
+        return (v for v in a if v not in b)
+
+
+class _SetSymmetricDifference(_SetOperation):
+    """The elements of exactly one of two sets."""
+
+    _category_name = "Set_object_symmetric_difference_with_category"
+    _word, _sign = "symmetric difference", r"\bigtriangleup"
+
+    def __contains__(self, v):
+        return (v in self._parent[0]) != (v in self._parent[1])
+
+    def __iter__(self):
+        a, b = self._parent
+        return _it.chain((v for v in a if v not in b), (v for v in b if v not in a))
+
+    def _enumerated(self):
+        return _SetUnion._enumerated(self)
+
+
+class _SetUnion(_SetOperation):
+    """A formal union with at least one infinite operand."""
+
+    _category_name = "Set_object_union_with_category"
+    _word, _sign = "union", r"\cup"
 
     def __contains__(self, v):
         return any(v in operand for operand in self._parent)
@@ -2767,12 +2991,18 @@ class _UnhashableSet:
         return iter(self._source)
 
     def cardinality(self):
+        if hasattr(self._source, "cardinality"):
+            return self._source.cardinality()
         return _Z(len(self._source)) if self.is_finite() else _sa().Infinity
 
     def is_finite(self):
+        if hasattr(self._source, "cardinality"):
+            return self._source.cardinality() != _sa().Infinity
         return hasattr(type(self._source), "__len__")
 
     def is_empty(self):
+        if hasattr(self._source, "cardinality"):
+            return self._source.cardinality() == 0
         if not self.is_finite():
             return False
         # A sized source supplies cardinality, but its wrapper has no len.
@@ -2793,6 +3023,8 @@ def Set(X=(), category=None):
         {1, 2, 3}
         sage: Set([])
         {}
+        sage: Set(GF(2)^2).cardinality(), 1 in Set(SymmetricGroup(2)), Set(ZZ) & Set([1])
+        (4, True, Set-theoretic intersection of Set of elements of Integer Ring and {1})
     """
     if category is not None:
         raise NotImplementedError("Set with an explicit category is not implemented")
@@ -2814,13 +3046,15 @@ def Set(X=(), category=None):
             return _InfiniteSet(X)
         _admit_set(int(n))
     from _sage_ff import IntegerModRing_, FiniteField_ext
-    if isinstance(X, (IntegerModRing_, FiniteField_ext, Partitions, Compositions, _IntegerRange)):
+    if isinstance(X, (IntegerModRing_, FiniteField_ext, Partitions, Compositions, _IntegerRange)) or hasattr(X, "_contains_images"):
         return Set_object_enumerated(_parent=X)
     try:
         return Set_object_enumerated(() if X is None else X)
     except TypeError as e:
-        if "unhashable type" in str(e):
+        if "unhashable" in str(e):
             return _UnhashableSet(X)
+        if hasattr(X, "cardinality") and X.cardinality() == _sa().Infinity:
+            return _InfiniteSet(X)
         raise
 
 
