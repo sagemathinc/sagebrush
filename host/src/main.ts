@@ -89,6 +89,7 @@ import { registerPeerVerbs } from "./verbs/peer.ts";
 import { keptNote } from "./board/kept.ts";
 import { type Board, openBoard } from "./board/store.ts";
 import { openPerson } from "./board/person.ts";
+import { openTell } from "./board/tell.ts";
 import { registerBoardTools } from "./tools/board-tools.ts";
 import { registerBoardVerbs } from "./verbs/board.ts";
 import { openXchat, type Xchat } from "./xchat/xchat.ts";
@@ -274,9 +275,11 @@ export function startHost(o: HostOptions) {
   const hostKeys = loadKeys(o.dir, log);
   const person = withSigned(openPerson({ dir: join(o.dir, "board"), seqFile: join(o.dir, "state", "board-seq.json"), macKey: hostKeys.derive("board posts by the person"), host: hostKeys.id, log }), global);
   const globalBoard = bridgeBoard({ global, board: () => board, me: globalMe, log });
-  const board: Board = openBoard({ global: globalBoard.write, claims: globalBoard.claims, over: globalBoard.over, place: global.place, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), agentsNamed: (h, scope) => messages?.agentsNamed(h, scope) ?? [], whoseWas: (h) => messages?.whoseWas(h), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
+  const board: Board = openBoard({ global: globalBoard.write, claims: globalBoard.claims, over: globalBoard.over, place: global.place, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), agentsNamed: (h, scope) => messages?.agentsNamed(h, scope) ?? [], whoseWas: (h) => messages?.whoseWas(h), get tell() { return tell; }, known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
   globalBoard.start();
   const boardScopes = (chat: string) => board.scopesFor(messages?.tagsOf(chat) ?? []);
+  // (a post that names an agent, or is for one, goes to it as a message too; and who has read which thread)
+  const tell = openTell({ dir: join(o.dir, "board"), board: () => board, messages: () => messages ?? null, scopesOf: boardScopes, place: placeOf(o.name), id: hostKeys.id, known: (chat) => !!chats?.exists(chat), became: (chat, id) => chats?.became(chat, id), log });
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
   const standingSent = new Map<string, string>();
@@ -373,7 +376,7 @@ export function startHost(o: HostOptions) {
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); },
       onClear: (chat) => { for (const f of ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel", "openmodel-session.json", "openmodel-steps.jsonl"]) rmSync(join(keptDir(chat), f), { force: true }); clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
       onRemoving: (chat, had) => messages?.keepHad(chat, had),
-      onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
+      onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); tell.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
@@ -410,7 +413,7 @@ export function startHost(o: HostOptions) {
     // (an open model's agent reads other chats only by the person's choice for that model)
     const mayRead = (chat: string) => { const ms = ch.openModelsOf(chat); return ms === null || ms.every((id) => { const m = models.get(id); return !!m && openReach(m).allow.has("chats"); }); };
     const word = openWord({ get: (c) => ch.get(c), title: (c) => ch.titleOf(c, (s) => scrubCredentials(s, knownSecrets())), may: (reader, chat) => mayRead(reader) && (reader === chat || !!xchat?.settings().agents), known: knownSecrets, came: (c) => !!ch.get(c)?.meta.came, accounts: () => new Set(transport?.sessions.list().devices.map((d) => d.account).filter(Boolean)).size });
-    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, word: (link, from, to) => word.look(link, [from, to]), alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, never: (id, why) => tell.undelivered(id, why), word: (link, from, to) => word.look(link, [from, to]), alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
     const msgs = messages;
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
     const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
@@ -420,7 +423,7 @@ export function startHost(o: HostOptions) {
     registerPeerVerbs(verbs, { peers, messages });
     registerMessageTools(tools, messages);
     registerMessageVerbs(verbs, messages);
-    registerBoardTools(tools, board, (chat) => messages!.handleOf(chat), boardScopes);
+    registerBoardTools(tools, board, (chat) => messages!.handleOf(chat), boardScopes, tell);
     registerBoardVerbs(verbs, board, {
       paired: (device) => device === SIGNED || !!transport?.sessions.ours(device),
       memory,
@@ -432,6 +435,7 @@ export function startHost(o: HostOptions) {
         const it = ch.list().filter((m) => m.last > 0 && board.isFor(its, { scopes: boardScopes(m.id), handle: msgs.handleOf(m.id), conversation: m.id }));
         return { agents: it.map((m) => m.id), wakes: it.filter((m) => x.to.length || m.updated > Date.now() - 7 * 86_400_000).map((m) => m.id) };
       },
+      seen: (t) => tell.seen(t),
       woken: (chat, key) => !!watches?.hasWake(chat, key),
       wake: (chat, text, key) => { const had = !!watches?.hasWake(chat, key); return !!watches?.wakeSaved(chat, text, key) && (had ? "had" : "sent"); },
     });
@@ -549,6 +553,7 @@ export function startHost(o: HostOptions) {
   peers.look();
   // (before anything can reach them: the turns that waited for their program when the host last stopped)
   c.resume();
+  void tell.resume().catch((e) => log(`[board] ${(e as Error).message}`));
   // (which programs are here: asked now, so the first message needn't wait for it)
   for (const k of AGENT_KINDS) void programs.findAsync(k).catch(() => {});
   const garden = makeGardener({ mem: memory, checker, log, place: global.place });

@@ -5,6 +5,9 @@
 // and refuses a call that has none: the host's own calls, a script's, a peer host's.
 //   board.list {show?, after?, max?}      -> {threads, more}    (the latest first; after: the id of the last one had)
 //   board.thread {thread, before?, max?}  -> {thread, posts, more}  (its latest posts, oldest first; before: a post's id)
+//   board.seen {thread}                   -> {agents: [{conversation, handle?, is: "read"|"part"|"told"|"not", left, at?}], posts:
+//                                            {post: [{name, is: "sent"|"held"|"no"|"going", why?}]}}  (how far each agent a
+//                                            thread is there for has come with its agents' posts; whom a post went to as a message)
 //   board.search {query, max?}            -> {hits: [{thread, post}], more}
 //   board.mine {after?}                   -> {posts, more, trouble, limit}   (the person's: which hold, which are in doubt and why;
 //                                            limit: what the page says where they post)
@@ -83,6 +86,8 @@ export type BoardWith = {
    *  was already); false: it couldn't be saved */
   wake(chat: string, text: string, key: string): "sent" | "had" | false;
   /** whether that wake was sent before */
+  /** who has read a thread, and who was told of it (board/tell.ts) */
+  seen?(t: Thread): object;
   woken(chat: string, key: string): boolean;
 };
 
@@ -107,6 +112,11 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
   /** of the conversations one of the person's posts is for, how many were given it, as it is now */
   const seenBy = (id: string) => { const x = board.person!.get(id)!, gave = new Set(board.gaveTo(x)), of = w.reach(x).agents; return { n: of.filter((c) => gave.has(c)).length, of: of.length }; };
   const head = (x: Thread) => { const c = board.claimOf(x); return { id: x.id, title: x.title, scope: board.called(x.scope), created: x.created, updated: x.updated, state: board.stateOf(x), by: x.posts[0].by, replies: x.posts.length - 1, waiting: board.waiting(x), ...(c ? { claim: c } : {}), ...(x.done ? { done: x.done } : {}), ...(x.untrusted ? { untrusted: true } : {}) }; };
+  t.register({
+    name: "board.seen",
+    params: (raw) => threadId(only(raw, ["thread"]), "thread"),
+    handler: (id) => { const x = board.get(id) ?? refused("there's no such thread"); return w.seen?.(x) ?? { agents: [], posts: {} }; },
+  });
   t.register({
     name: "board.list",
     params: (raw) => {

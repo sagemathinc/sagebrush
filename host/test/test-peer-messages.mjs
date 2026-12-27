@@ -98,6 +98,15 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
     ok(await until(() => !A.messages.held().length, 15_000) && seen.every((x) => /@tests@big-server/.test(x)) && /^Held/.test(held) && !came(B, plain).length && came(B, tests).length === n, "a message held for an agent there, whose name another one has as it goes: that one doesn't get it", [seen, held, came(B, plain)]);
     cfg(B, plain, "plain"); cfg(B, tests, "tests", "landing", "qa"); cfg(A, docs, "docs", "landing"); await until(async () => /@tests@big-server/.test(await tool(A, docs, "list_agents")), 15_000);
   }
+  {
+    const n = came(B, tests).length, said = await tool(A, docs, "board_post", { title: "The heron fixture moved", text: "It's in fixtures/new now. @tests should know." }), one = came(B, tests).slice(n);
+    ok(/@tests@big-server got it as a message from you/.test(said) && one.length === 1 && one[0].from === "docs@studio" && one[0].text.includes("fixtures/new") && /That board is on its author's host/.test(one[0].text), "a post on the board here that names an agent there: it goes to it, once, with where to answer", [said, one]);
+    // (on the board of every host it's there twice: as the message, and as a thread)
+    await until(() => !B.chats.busy()); const news = () => B.board.forTurn(tests, B.board.scopesFor(["landing", "qa"]), "tests"), m = came(B, tests).length;
+    await tool(A, docs, "board_post", { title: "Two for all hosts", text: "Nothing to do.", scope: "global" }); const it = await tool(A, docs, "board_post", { title: "One for all hosts", text: "The heron row is red. @tests@big-server", scope: "global" });
+    await until(() => ["One", "Two"].every((x) => B.board.list().some((t) => t.title === `${x} for all hosts`)) && !B.chats.busy(), 15_000);
+    ok(came(B, tests).length === m + 1 && /Two for all hosts/.test(news()) && !/One for all hosts/.test(news()), "one for every host's agents that names one there: it gets the message, and isn't told of it as news", [it, news()]);
+  }
   const e = await tool(A, docs, "send_message", { to: "secret", text: "x" });
   ok(/no agent @secret here/.test(e), "a handle with no host is one here", e);
 }

@@ -17,7 +17,7 @@ import { AWAY_ID } from "../chats/log.ts";
 import { HANDLE_RE } from "../memory/store.ts";
 import { ERR } from "../protocol.ts";
 import { hasCredential } from "../secrets.ts";
-import { AWAY_MAX, type Core, type Held, HOST_DAY, HOST_MINUTE, MASKED, MAX_HELD, MAX_TAGS, type Named } from "./messages.ts";
+import { type As, AWAY_MAX, type Core, type Held, HOST_DAY, HOST_MINUTE, MASKED, MAX_HELD, MAX_TAGS, type Named } from "./messages.ts";
 
 type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown };
 /** The person's other hosts that work with this one. place: this one's name (address.ts placeOf); secret: what only that
@@ -164,6 +164,7 @@ export function openAway(c: Core, others: Others | undefined) {
     try { c.commit({ ...st, held: line ? st.held.map((x) => (x.id === m.id ? { ...x, over: line } : x)) : st.held.filter((x) => x.id !== m.id) }); } catch (e) { log(`[messages] what became of ${m.id} couldn't be recorded (${(e as Error).message})`); if ("ok" in r) tell(m.id, r); return false; }
     back.delete(m.id); soon.delete(m.id); attempts.delete(m.id);
     if ("ok" in r) { tell(m.id, r); return true; }
+    c.never(m.id, r.no);
     log(`[messages] ${m.id} from @${m.from} to ${at} ${how}: ${r.no}`);
     if (line) say(m.id, false); else tell(m.id, r);
     return true;
@@ -308,7 +309,7 @@ export function openAway(c: Core, others: Others | undefined) {
     return p;
   }
   /** at: when it was called. */
-  async function send(fromConversation: string, handle: string, name: string, text: string, at: number, mins?: number): Promise<string> {
+  async function send(fromConversation: string, handle: string, name: string, text: string, at: number, mins?: number, as?: As): Promise<string> {
     const host = hostBy(name);
     if (Array.isArray(host)) return host.length ? `Not sent: "${name}" could be any of ${host.map((p) => `"${p}"`).join(", ")}: write @${handle}@ and one of those.` : `There's no host "${name.slice(0, 70)}" that works with this one (list_agents shows who you can write to).`;
     const { id, place } = host, to = `@${handle}@${place}`, expires = mins ? at + mins * 60_000 : undefined;
@@ -336,14 +337,14 @@ export function openAway(c: Core, others: Others | undefined) {
       const prev = c.sends.get(key);
       if (prev) { prev.n++; return `Delivered to ${to} ${Math.round((now() - prev.at) / 1000)} s ago already: the same message isn't sent twice.`; }
       if (expires !== undefined && expires < now()) return `Not sent: the ${mins} minutes it's good for were over before ${place} said who's there.`;
-      const g = c.guard({ key: fromConversation, shown: me.handle }, { key: `${handle}@${id}`, shown: to.slice(1) }, text, fromConversation);
+      const g = c.guard({ key: fromConversation, shown: me.handle }, { key: `${handle}@${id}`, shown: to.slice(1) }, as?.words ?? text, fromConversation);
       if ("no" in g) return `Not sent: ${g.no}`;
       // (what's over is on disk as that before a later one is: else a restart would send it after that one)
       retryCuts();
       const st = c.state();
       if (st.held.some((x) => x.host === id && cut.has(x.id))) return "Not sent: it couldn't be held (this host's disk can't be written now).";
       if (st.held.length >= MAX_HELD) return `Not sent: ${MAX_HELD} messages wait already; wait for the person.`;
-      const m = c.mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(is ? { is } : {}), ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
+      const m = c.mask({ id: as?.id ?? `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(is ? { is } : {}), ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
       // (on disk before it goes: whatever stops this host now, it goes on from there)
       back.add(m.id);
       end = new Promise<End>((done) => {
@@ -396,6 +397,11 @@ export function openAway(c: Core, others: Others | undefined) {
     const its = idHere(host, id), l = HANDLE_RE.test(to) ? c.hadName(to).map((at) => ({ at, x: chats.became(at, its) })) : [];
     return l.find((y) => y.x) ?? l.find((y) => y.x === undefined) ?? { x: c.state().had?.includes(its) ? "had" : null };
   }
+  /** Whether a conversation had a message with one of these ids from another host, or has it waiting. */
+  function brought(conversation: string, ids: readonly string[]): "had" | "waits" | undefined {
+    const its = places().flatMap((h) => ids.map((id) => chats.became(conversation, idHere(h.id, id))));
+    return its.includes("had") ? "had" : its.some((x) => x === "queued" || x === "starting") ? "waits" : undefined;
+  }
   /** What became of one it brought; null: it isn't here, and it may bring it (again). */
   function became(host: string, m: { id: string; to: string }): Became | null {
     const { x, at } = wasHere(host, m.id, m.to);
@@ -446,7 +452,7 @@ export function openAway(c: Core, others: Others | undefined) {
   return {
     /** Whether a host works with this one: by its id; or by whom an agent of its is called here. */
     works: (id: string | undefined, from: string) => id !== undefined ? isOther(id) : places().some((h) => h.id === from.split("@").at(-1) || h.names.includes(from.split("@").at(-1)!)),
-    reachable, unsure, send, sharing, receive, became, hostsChanged, retryCuts, placeNow,
+    reachable, unsure, send, sharing, receive, became, hostsChanged, retryCuts, placeNow, brought,
     /** connected to another host (again): who's there, and what's held for it goes */
     async met(id: string) {
       retryCuts();

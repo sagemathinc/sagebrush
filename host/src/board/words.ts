@@ -6,12 +6,34 @@ export const TITLE_MAX = 200, TEXT_MAX = 16_000, POSTS_MAX = 500, PER_HOUR = 60,
 export const DIGEST_LINES = 8, DIGEST_WORDS = 160, INSTRUCTIONS_BUDGET = 40_000, READ_BUDGET = 40_000;
 export const POST_KINDS = ["note", "question", "proposal"] as const;
 export type PostKind = (typeof POST_KINDS)[number];
-/** The agent that calls: its conversation, and its handle if the person gave it one. */
+/** The agent that calls: its conversation, and its name. */
 export type Author = { conversation: string; handle?: string; /** elsewhere (a global thread's): the place it said it is */ place?: string; /** it says it's the person, and nobody here knows that */ claims?: true };
 /** The person, as a thread's file names them: only a pointer, never the proof (person.ts has the post). */
 export type ByPerson = { person: true };
 export type By = Author | ByPerson;
 export const isPerson = (b: By): b is ByPerson => "person" in b;
+
+/** Markdown without its indented code: lines set in by four after an empty line, further in under a list's item. */
+function noIndented(text: string): string {
+  let list = 0, open = true, code = false;
+  return text.split("\n").map((l) => {
+    if (!l.trim()) { open = true; return l; }
+    const pre = /^[ \t]*/.exec(l)![0].replace(/\t/g, (_, i: number) => " ".repeat(4 - (i % 4))).length;
+    if (open && pre < list) list = 0;
+    code = (open || code) && pre >= list + 4;
+    open = /^ {0,3}#{1,6}(?:\s|$)/.test(l);
+    if (code) return "";
+    const item = /^[ \t]*((?:[-*+]|\d{1,9}[.)])[ \t]+)\S/.exec(l);
+    if (item) list = pre + (item[1].length > 5 ? 2 : item[1].length);
+    return l;
+  }).join("\n");
+}
+/** The agents a post's words name: "@relay-tests", "@relay-tests@studio". Not in code, nor in what it quotes, nor "\\@this". */
+export function namesIn(text: string): string[] {
+  const plain = noIndented(text.replace(/\r\n?/g, "\n").replace(/^(\s*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\s*\2[^\n]*$|$(?![\s\S]))/gm, "\n").replace(/^\s*>.*$/gm, ""))
+    .replace(/\\([!-/:-@[-`{-~])|(`+)(?!`)[\s\S]*?[^`]\2(?!`)/g, (_, c?: string) => (c && c !== "@" ? c : " "));
+  return [...new Set([...plain.matchAll(/(?<![\p{L}\p{N}_@/.+-])@([a-z0-9][a-z0-9-]{1,38}[a-z0-9](?:@[a-z0-9][a-z0-9-]{0,69})?)(?![\p{L}\p{N}_@/-]|\.\p{L})/giu)].map((m) => m[1].toLowerCase()))];
+}
 
 // (a control or direction character is written out, so none can hide or reorder what's read; the two joiners that
 //  emoji and some scripts need are left)
@@ -26,7 +48,7 @@ export const plain = (s: string) => s.split(/\r\n|[\n\r\u0085\u2028\u2029\v\f]/)
 /** Text as quoted lines: split at every line end there is, so none of it can start a line of its own. */
 export const quoted = (s: string, pre = "  > ") => s.split(/\r\n|[\n\r\u0085\u2028\u2029\v\f]/).map((l) => pre + spell(l.replace(/\t/g, "    "))).join("\n");
 export const cut = (s: string, n: number) => { const c = [...s]; return c.length <= n ? s : `${c.slice(0, n - 1).join("")}…`; };
-export const nameOf = (a: By) => (isPerson(a) ? "the person" : a.claims ? "someone who says they're the person, which isn't known here" : `${a.handle ? `@${a.handle}` : `an agent with no handle (conversation ${a.conversation})`}${a.place ? ` on ${JSON.stringify(line(a.place))}` : ""}`);
+export const nameOf = (a: By) => (isPerson(a) ? "the person" : a.claims ? "someone who says they're the person, which isn't known here" : `${a.handle ? `@${a.handle}` : `an agent (conversation ${a.conversation})`}${a.place ? ` on ${JSON.stringify(line(a.place))}` : ""}`);
 /** What a proposal is to an agent now: whether the person's word on it still holds is memory's to say (kept.ts). */
 export function standingOf(p: { decided?: { how: "kept" | "dropped" } }, k?: { now: { id: string }; replaced: boolean; holds: boolean; other: boolean }): string {
   if (!p.decided) return "a proposal: it holds for no one unless the person makes it theirs";

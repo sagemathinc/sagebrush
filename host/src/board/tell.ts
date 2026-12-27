@@ -1,0 +1,209 @@
+// Whom a post on the message board is told to, and who has read it.
+//   - An agent's post that names another ("@relay-tests"), or is for one (`to`), goes to it as a message too, from its
+//     author, so it hears of it now and not whenever its next turn comes. That is a message like any other (messages.ts):
+//     only between two that may write to each other, quoted as an agent's word, and under the same limits (rates.json), so
+//     agents that name each other in every reply are stopped where agents that write to each other are.
+//   - Once for each post and agent, whatever stops in between: the message's id is the post's and the agent's, and what's
+//     on its way is written down before it goes.
+//   - Everyone else hears of a post as their next turn starts, in a line (store.ts news). That wakes nobody.
+//   - For the person: which agents were told of a thread, and which read it (board_read).
+// Kept in <host>/board/reads.json. What's in it only shows and prevents a second telling: without it, a turn may start with
+// a line about what its agent read before.
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+import type { Messages } from "../messages/messages.ts";
+import { readState, type StateFormat, writeState } from "../state-file.ts";
+import { namesIn } from "./words.ts";
+import { type Author, type Board, isPerson, type Post, type Thread } from "./store.ts";
+
+/** What became of telling one agent: `to`, its conversation here ("" on another host); `name`, as the post's author writes to it. */
+export type Telling = { to: string; name: string; is: "going" | "sent" | "held" | "no"; why?: string };
+/** Up to which post an agent read a thread itself, and was told of it, and when. */
+type Mark = { read?: number; /** posts after that one which it read too */ also?: number[]; readAt?: number; told?: number; toldAt?: number };
+type State = { posts: Record<string, { thread: string; at: number; from: string; to: Telling[] }>; threads: Record<string, Record<string, Mark>> };
+const obj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x), num = (x: unknown) => x === undefined || Number.isFinite(x);
+const isTelling = (t: any) => obj(t) && typeof t.to === "string" && typeof t.name === "string" && ["going", "sent", "held", "no"].includes(t.is) && (t.why === undefined || typeof t.why === "string");
+const STATE: StateFormat<State> = {
+  name: "who was told of the board's threads", version: 1, initial: () => ({ posts: {}, threads: {} }),
+  check: (d: any) => {
+    if (!obj(d) || !obj(d.posts) || !obj(d.threads) || !Object.values(d.posts).every((p) => obj(p) && typeof p.thread === "string" && Number.isFinite(p.at) && typeof p.from === "string" && Array.isArray(p.to) && p.to.every(isTelling))
+      || !Object.values(d.threads).every((t) => obj(t) && Object.values(t).every((m) => obj(m) && num(m.read) && (m.also === undefined || (Array.isArray(m.also) && m.also.every(Number.isFinite))) && num(m.readAt) && num(m.told) && num(m.toldAt)))) throw new Error("not {posts, threads}");
+    return d as State;
+  },
+};
+const POSTS = 2000, THREADS = 500;
+/** how many agents one post can tell */
+export const TELL_MAX = 10;
+
+export type Tell = ReturnType<typeof openTell>;
+export function openTell(o: {
+  dir: string; board: () => Board; messages: () => Pick<Messages, "sendOne" | "meant" | "meantAway" | "handleOf" | "directory" | "agentsNamed" | "waits" | "brought" | "namesOf"> | null;
+  /** the scopes a conversation sees */
+  scopesOf: (chat: string) => Set<string>;
+  /** whether a conversation is still here, and whether it had a turn */
+  known: (chat: string) => boolean;
+  /** what became of a message in a conversation here (chats.ts) */
+  became: (chat: string, id: string) => "queued" | "starting" | "had" | "stopped" | "dropped" | null | undefined;
+  /** what this host is called in an agent's address, and its id */
+  place: string; id: string;
+  log?: (s: string) => void; now?: () => number;
+}) {
+  const log = o.log ?? (() => {}), now = o.now ?? Date.now, path = join(o.dir, "reads.json");
+  let st: State = STATE.initial(), writable = true;
+  try { st = readState(path, STATE); } catch (e) { writable = !/written by a newer host/.test((e as Error).message); log(`[board] ${(e as Error).message}: who read what is counted afresh`); }
+  const last = (l: Record<string, Mark>) => Math.max(0, ...Object.values(l).map((m) => Math.max(m.readAt ?? 0, m.toldAt ?? 0)));
+  function save() {
+    const posts = Object.entries(st.posts), threads = Object.entries(st.threads);
+    if (posts.length > POSTS) st.posts = Object.fromEntries(posts.sort((a, b) => b[1].at - a[1].at).slice(0, POSTS));
+    if (threads.length > THREADS) st.threads = Object.fromEntries(threads.sort((a, b) => last(b[1]) - last(a[1])).slice(0, THREADS));
+    if (writable) writeState(path, STATE, st);
+  }
+  const keep = () => { try { save(); } catch (e) { log(`[board] who was told what couldn't be written: ${(e as Error).message}`); } };
+  const idFor = (post: string, name: string) => `bp-${createHash("sha256").update(`${post}\0${name}`).digest("hex").slice(0, 24)}`;
+  /** A name as it's written here: one with this host's own place is one here. */
+  const here = (name: string) => { const [handle, host] = name.split("@"); return host === o.place || host === o.id ? handle : name; };
+  /** What became of telling one, as it is now: a message that waits may still be dropped, by the person's Stop or as its host stops. */
+  function now1(post: string, x: Telling): { is: Telling["is"]; why?: string } {
+    if (x.is === "no" || x.is === "going") return { is: x.is, ...(x.why ? { why: x.why } : {}) };
+    const id = idFor(post, x.to || x.name), waits = o.messages()?.waits(id), its = x.to ? o.became(x.to, id) : null;
+    // (its conversation first: one that was held is given to it before it's off that list)
+    if (waits && !its) return waits === "here" ? { is: "held", ...(x.why ? { why: x.why } : {}) } : { is: "going" };
+    if (!x.to) return { is: "sent" };
+    switch (its) {
+      case "queued": case "starting": return { is: "going" };
+      case "stopped": return { is: "no", why: "the person stopped that agent before it got to it" };
+      case "dropped": return { is: "no", why: "its turn ended before it got to it" };
+      case null: return x.is === "held" ? { is: "no", why: "it was discarded before it went" } : { is: "sent" };
+      default: return { is: "sent" };
+    }
+  }
+  /** What became of telling a conversation here of a post; one from another host, by the id that host gives its message. */
+  function toldOf(chat: string, p: Post): Telling["is"] | undefined {
+    const x = st.posts[p.id]?.to.find((y) => y.to === chat);
+    if (x) return now1(p.id, x).is;
+    const m = o.messages();
+    if (!m || isPerson(p.by) || p.by.place === undefined) return undefined;
+    // (by each name this host may go by there: away.ts places)
+    const came = m.brought(chat, m.namesOf(chat).flatMap((n) => [o.place, `${o.place}-${o.id.slice(0, 4)}`, o.id].map((h) => idFor(p.id, `${n}@${h}`))));
+    return came === "had" ? "sent" : came && "going";
+  }
+  const hasRead = (chat: string, thread: string, n: number) => { const m = st.threads[thread]?.[chat]; return !!m && (n <= (m.read ?? 0) || !!m.also?.includes(n)); };
+  /** What it's told: where the post stands, then its words. */
+  const words = (t: Thread, p: Post, here: boolean, named: boolean) => `[On the message board, thread ${t.id} ${JSON.stringify(t.title)}: this post, ${p.id}, ${named ? "names you" : "is for you"}.${here ? " Reply there (board_reply) with what the others should read too, or to its author alone (send_message)." : " That board is on its author's host: answer its author (send_message)."}]\n\n${p.text}`;
+
+  /** The agent a name means to this one; or why it can't be told. (undefined why: nobody has that name) */
+  function whom(chat: string, name: string, scope: string): { to: string; name: string } | { why?: string } {
+    const m = o.messages()!, [handle, host] = here(name).split("@");
+    const c = host ? undefined : m.meant(chat, handle);
+    if (c) return o.scopesOf(c).has(scope) ? { to: c, name: handle } : { why: `@${handle} isn't in the group this thread is for` };
+    const away = host ? name : m.meantAway(chat, handle);
+    if (away) return { to: "", name: away };
+    return m.agentsNamed(handle, "host").length ? { why: `@${handle} shares no tag with you, so you can't write to it: it finds this on the board if its scope has it` } : {};
+  }
+  /** Send what's written down as going to one. */
+  async function go(t: Thread, p: Post, from: string, x: Telling, named: boolean) {
+    let r: Awaited<ReturnType<Messages["sendOne"]>>;
+    try { r = await o.messages()!.sendOne(from, x.name, words(t, p, !!x.to, named), { id: idFor(p.id, x.to || x.name), words: p.text }); } catch (e) { r = { is: "no", say: (e as Error).message }; }
+    x.is = r.is;
+    if (r.is !== "sent") x.why = r.say.replace(/^(Not sent|Not delivered|Held): /, "").slice(0, 300);
+  }
+
+  return {
+    /** Why a post can't be for these agents, before it's made; or whom it's for. */
+    addressed(chat: string, to: unknown, scope: string): { ok: true; names: string[] } | { ok: false; why: string } {
+      if (to === undefined) return { ok: true, names: [] };
+      if (!Array.isArray(to) || !to.every((h) => typeof h === "string")) return { ok: false, why: "to: a list of agents' names" };
+      const names = [...new Set((to as string[]).map((h) => h.trim().replace(/^@/, "").toLowerCase()).filter(Boolean).map(here))];
+      if (names.length > TELL_MAX) return { ok: false, why: `to: at most ${TELL_MAX} agents. The others read it as their next turns start` };
+      for (const n of names) { if (n === o.messages()!.handleOf(chat)) return { ok: false, why: "to: that's you" }; const w = whom(chat, n, scope); if (!("to" in w)) return { ok: false, why: w.why ?? `there's no agent @${n.slice(0, 80)} you can write to (list_agents shows who)` }; }
+      return { ok: true, names };
+    },
+    /** An agent's post is on the board: those it's for or names are told, each once. Says who was, for its author. */
+    async post(t: Thread, p: Post, chat: string, to: string[] = []): Promise<string> {
+      const m = o.messages();
+      if (!m || isPerson(p.by) || st.posts[p.id]) return "";
+      const me = m.handleOf(chat), its = namesIn(p === t.posts[0] ? `${t.title}\n\n${p.text}` : p.text).map(here), names = [...new Set([...to, ...its])].filter((n) => n !== me);
+      if (!names.length) return "";
+      const l: { x: Telling; named: boolean }[] = [], nobody: string[] = [], over = names.slice(TELL_MAX);
+      for (const n of names.slice(0, TELL_MAX)) {
+        const w = whom(chat, n, t.scope);
+        if (!("to" in w) && w.why === undefined) { nobody.push(n); continue; }
+        // (one name with its host and without it is one agent)
+        if ("to" in w && l.some((y) => y.x.name === w.name)) continue;
+        l.push({ named: its.includes(n), x: "to" in w ? { ...w, is: "going" } : { to: "", name: n, is: "no", why: w.why } });
+      }
+      if (l.length) {
+        // (on disk before any goes, or it could be told twice after a stop)
+        st.posts[p.id] = { thread: t.id, at: now(), from: chat, to: l.map((y) => y.x) };
+        try { save(); } catch (e) { delete st.posts[p.id]; return ` Nobody was told of it as a message: that couldn't be written down (${(e as Error).message}).`; }
+        for (const y of l) if (y.x.is === "going") await go(t, p, chat, y.x, y.named);
+        keep();
+        o.board().touched(t.id);
+      }
+      const say = (is: Telling["is"]) => l.filter((y) => y.x.is === is), at = (y: { x: Telling }) => `@${y.x.name}`;
+      return [
+        say("sent").length ? ` ${say("sent").map(at).join(", ")} got it as a message from you: don't send it again.` : "",
+        ...say("held").map((y) => ` For ${at(y)} it's held: ${y.x.why}`),
+        ...say("no").map((y) => ` ${at(y)} wasn't sent it: ${y.x.why!.replace(/\.$/, "")}.`),
+        nobody.length ? ` No agent you can write to is called ${nobody.map((n) => `@${n}`).join(", ")}.` : "",
+        over.length ? ` A post tells at most ${TELL_MAX} agents: not ${over.map((n) => `@${n}`).join(", ")}.` : "",
+      ].join("");
+    },
+    /** What was on its way as the host stopped goes on: the same message, so one that had arrived isn't there twice. */
+    async resume() {
+      for (const [id, x] of Object.entries(st.posts)) {
+        const left = x.to.filter((y) => y.is === "going");
+        if (!left.length) continue;
+        const t = o.board().get(x.thread), p = t?.posts.find((q) => q.id === id);
+        for (const y of left) if (!t || !p || t.untrusted) { y.is = "no"; y.why = "its thread is gone"; } else await go(t, p, x.from, y, namesIn(p.text).some((n) => n.split("@")[0] === y.name.split("@")[0]));
+        keep();
+        o.board().touched(x.thread);
+      }
+    },
+    // ---- what the board says of its readers (store.ts)
+    read(chat: string, t: Thread, shown: readonly number[]) {
+      const its = shown.filter((n) => !hasRead(chat, t.id, n));
+      if (!its.length) return;
+      const m = ((st.threads[t.id] ??= {})[chat] ??= {}), all = new Set([...(m.also ?? []), ...its]);
+      // (up to the first that it wasn't shown; what it read after that is noted post by post)
+      for (const p of t.posts) { if (p.n > (m.read ?? 0) && !all.has(p.n) && !isPerson(p.by) && p.by.conversation !== chat) break; m.read = Math.max(m.read ?? 0, p.n); }
+      m.also = [...all].filter((n) => n > (m.read ?? 0)).sort((a, b) => a - b);
+      if (!m.also.length) delete m.also;
+      m.readAt = now();
+      keep(); o.board().touched(t.id);
+    },
+    hasRead, here,
+    told(chat: string, l: { thread: string; n: number }[]) {
+      const its = l.filter((x) => (st.threads[x.thread]?.[chat]?.told ?? 0) < x.n);
+      if (!its.length) return;
+      for (const x of its) { const m = ((st.threads[x.thread] ??= {})[chat] ??= {}); m.told = x.n; m.toldAt = now(); }
+      keep();
+      for (const x of its) o.board().touched(x.thread);
+    },
+    /** whether a conversation had a post as a message, or gets it as one with its next turn (not: one that's held) */
+    gets: (chat: string, p: Post) => ["sent", "going"].includes(toldOf(chat, p) ?? ""),
+    /** whom a post was for or named, by name */
+    names: (post: string) => (st.posts[post]?.to ?? []).filter((x) => x.is === "sent" || x.is === "held").map((x) => x.name),
+    /** For the person: each agent here that a thread is there for, and how far it has come with it; and whom its posts told. */
+    seen(t: Thread) {
+      const b = o.board(), marks = st.threads[t.id] ?? {}, agents: { conversation: string; handle?: string; is: "read" | "part" | "told" | "not"; /** posts it hasn't read */ left: number; at?: number }[] = [];
+      for (const a of o.messages()?.directory() ?? []) {
+        if (!o.scopesOf(a.conversation).has(t.scope) || !o.known(a.conversation)) continue;
+        // (the person's posts are given whole: whether one was is said under it)
+        const m = marks[a.conversation] ?? {}, its = t.posts.filter((p) => !isPerson(p.by) && (p.by as Author).conversation !== a.conversation), left = its.filter((p) => !hasRead(a.conversation, t.id, p.n) && toldOf(a.conversation, p) !== "sent");
+        if (!its.length) continue;
+        const heard = left.length < its.length, top = Math.max(0, ...left.map((p) => p.n));
+        agents.push({ conversation: a.conversation, ...(a.handle ? { handle: a.handle } : {}), is: !left.length ? "read" : (m.told ?? 0) >= top ? "told" : heard ? "part" : "not", left: left.length, ...(m.readAt ?? m.toldAt ? { at: Math.max(m.readAt ?? 0, m.toldAt ?? 0) } : {}) });
+      }
+      const posts: Record<string, { name: string; is: Telling["is"]; why?: string }[]> = {};
+      for (const p of t.posts) { const x = st.posts[p.id]; if (x) posts[p.id] = x.to.map((y) => ({ name: b.called(y.name), ...now1(p.id, y) })); }
+      return { agents, posts };
+    },
+    /** One that was held, or on its way, wasn't given to its agent after all (messages.ts). */
+    undelivered(id: string, why: string) {
+      if (!id.startsWith("bp-")) return;
+      for (const [post, x] of Object.entries(st.posts)) for (const y of x.to) if (idFor(post, y.to || y.name) === id) { y.is = "no"; y.why = why.slice(0, 300); keep(); o.board().touched(x.thread); return; }
+    },
+    forget(chat: string) { let n = 0; for (const t of Object.values(st.threads)) if (t[chat]) { delete t[chat]; n++; } if (n) keep(); },
+  };
+}

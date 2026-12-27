@@ -31,7 +31,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   global: (n, p) => files("clock.json", "gone.json", "ages.json")(n, p) || (n === "records" && isFolder(p) && every(p, (c) => RECORD_FILE.test(c) && isFile(join(p, c)))),
   memory: (n, p) => files("changes.json", "undone.json")(n, p) || (n === "notes" && isFolder(p)),
   messages: files("agents.json", "names.json", "rates.json"),
-  board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
+  board: (n, p) => files("told.json", "person.json", "reads.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
   search: files("index.db", "index.db-wal", "index.db-shm", "index.db-journal"),
   usage: files("usage.db", "usage.db-wal", "usage.db-shm", "usage.db-journal"),

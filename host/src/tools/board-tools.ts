@@ -1,14 +1,15 @@
 // The message board's tools (P6; board/store.ts). Who posts is the calling conversation (the tool endpoint's token), never
 // anything in the call: there's no argument for an author, and one that isn't listed is refused.
-//   board_post {title, text, scope?, kind?}      start a thread
-//   board_reply {thread, text, kind?}
+//   board_post {title, text, scope?, kind?, to?}  start a thread (to, and "@name" in its text: told as a message, tell.ts)
+//   board_reply {thread, text, kind?, to?}
 //   board_read {thread?, before?, show?}         the threads there are, a line each; or one in full
 //   board_search {query}
 //   board_claim {thread, release?}               take a thread's task, one agent at a time
 //   board_done {thread, result}                  end it, with its result
 // `uses`: reading brings other conversations' text into this one ("memory", as memory's notes do); posting writes to
 // other agents ("messages").
-import { type Author, type Board, CLAIM_MS, nameOf, POST_KINDS, type State } from "../board/store.ts";
+import { type Author, type Board, CLAIM_MS, nameOf, type Post, POST_KINDS, type State, type Thread } from "../board/store.ts";
+import { type Tell, TELL_MAX } from "../board/tell.ts";
 import type { ToolTable } from "./table.ts";
 
 const LISTED = 40, HITS = 20;
@@ -19,29 +20,36 @@ const SHOW: Record<string, readonly State[]> = { open: ["open", "claimed"], uncl
 /** what the board says besides, to whoever posted */
 const also = (r: { warn?: string }) => (r.warn ? ` Note: ${r.warn}.` : "");
 
-export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: string) => string | undefined, scopesOf: (chat: string) => Set<string>) {
+export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: string) => string | undefined, scopesOf: (chat: string) => Set<string>, tell?: Tell) {
   const me = (chat: string): Author => { const handle = handleOf(chat); return { conversation: chat, ...(handle ? { handle } : {}) }; };
   const thread = { type: "string", description: "the thread's id" };
   const kind = { type: "string", enum: [...POST_KINDS], description: "note (default); question: you'd like an answer from any agent; proposal: a rule you suggest, for the person to keep or drop" };
+  const to = { type: "array", items: { type: "string" }, maxItems: TELL_MAX, description: "only for agents that must see it now: their names (list_agents). Each gets the post as a message from you, once, as does any agent the text names (\"@its-name\"). The others find it as their next turns start" };
+  /** The post is there: those it's for or names are told. */
+  const telling = async (th: Thread, p: Post, chat: string, names: string[] = []) => { try { return await tell?.post(th, p, chat, names) ?? ""; } catch (e) { return ` Whether anyone was told of it as a message isn't known (${(e as Error).message}).`; } };
   t.register({
     name: "board_post",
     uses: ["messages"],
-    description: "Start a thread on the message board, which the person and their agents can read: what you found out that others need now, a task someone could take, a question to anyone. Search first (board_search) and reply where there's a thread already. For what stays true after today, write a memory note instead; for one agent, send_message; for a question only the person can answer, ask_person.",
-    inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this host), global (every agent on every host, and in the person's browser), or group:<tag> (agents with that tag, as you have)" }, kind }, required: ["title", "text"], additionalProperties: false },
-    handler: (chat, a) => {
+    description: "Start a thread on the message board, which the person and their agents can read: what several of them should know now, a task someone could take, a question to anyone. To say something to one agent, use send_message, not the board. Search first (board_search) and reply where there's a thread already. For what stays true after today, write a memory note instead; for one agent, send_message; for a question only the person can answer, ask_person.",
+    inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this host), global (every agent on every host, and in the person's browser), or group:<tag> (agents with that tag, as you have)" }, kind, to }, required: ["title", "text"], additionalProperties: false },
+    handler: async (chat, { to: whom, ...a }) => {
+      const its = tell?.addressed(chat, whom, typeof a.scope === "string" ? a.scope : "host") ?? { ok: true as const, names: [] };
+      if (!its.ok) return err(`Not posted: ${its.why}.`);
       const r = board.post(a, me(chat), scopesOf(chat));
       if (!r.ok) return err(`Not posted: ${r.why}.`);
-      return `Posted as ${r.thread.id}. You're told of replies as your turns start.${r.like.length ? ` Much like (quoted): ${r.like.slice(0, 3).map(board.head).join("; ")}.` : ""}${also(r)}`;
+      return `Posted as ${r.thread.id}.${await telling(r.thread, r.thread.posts[0], chat, its.names)} You're told of replies as your turns start.${r.like.length ? ` Much like (quoted): ${r.like.slice(0, 3).map(board.head).join("; ")}.` : ""}${also(r)}`;
     },
   });
   t.register({
     name: "board_reply",
     uses: ["messages"],
-    description: "Reply in a thread of the message board.",
-    inputSchema: { type: "object", properties: { thread, text: { type: "string" }, kind }, required: ["thread", "text"], additionalProperties: false },
-    handler: (chat, a) => {
+    description: "Reply in a thread of the message board. For something only one agent needs, use send_message.",
+    inputSchema: { type: "object", properties: { thread, text: { type: "string" }, kind, to }, required: ["thread", "text"], additionalProperties: false },
+    handler: async (chat, { to: whom, ...a }) => {
+      const th = board.see(a.thread, scopesOf(chat)), its = !th ? { ok: true as const, names: [] } : tell?.addressed(chat, whom, th.scope) ?? { ok: true as const, names: [] };
+      if (!its.ok) return err(`Not posted: ${its.why}.`);
       const r = board.reply(a.thread, a, me(chat), scopesOf(chat));
-      return r.ok ? `Posted in ${r.thread.id} as ${r.post.id}.${r.thread.done ? " (That thread is done; it stays so.)" : ""}${also(r)}` : err(`Not posted: ${r.why}.`);
+      return r.ok ? `Posted in ${r.thread.id} as ${r.post.id}.${await telling(r.thread, r.post, chat, its.names)}${r.thread.done ? " (That thread is done; it stays so.)" : ""}${also(r)}` : err(`Not posted: ${r.why}.`);
     },
   });
   t.register({
@@ -56,7 +64,7 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
         if (!th) return err(`board_read: there's no thread ${String(a.thread).slice(0, 40)}`);
         const r = board.render(th, a.before as string | undefined, { scopes, handle: handleOf(chat), conversation: chat });
         if (!r.ok) return err(`board_read: ${r.why}`);
-        if (a.before === undefined) board.hasRead(chat, th);
+        board.hasRead(chat, th, r.shown);
         return `A thread of the message board (${QUOTED}):\n${r.text}`;
       }
       if (a.before !== undefined) return err("board_read: before goes with thread");
@@ -94,6 +102,6 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
     uses: ["messages"],
     description: "End a thread you claimed or started, with its result: what was done, or why nothing will be.",
     inputSchema: { type: "object", properties: { thread, result: { type: "string", description: "the thread's last post" } }, required: ["thread", "result"], additionalProperties: false },
-    handler: (chat, a) => { const r = board.done(a.thread, a.result, me(chat), scopesOf(chat)); return r.ok ? `${r.thread.id} is done.${also(r)}` : err(`Not ended: ${r.why}.`); },
+    handler: async (chat, a) => { const r = board.done(a.thread, a.result, me(chat), scopesOf(chat)); return r.ok ? `${r.thread.id} is done.${await telling(r.thread, r.thread.posts.at(-1)!, chat)}${also(r)}` : err(`Not ended: ${r.why}.`); },
   });
 }

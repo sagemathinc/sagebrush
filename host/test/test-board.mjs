@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { CLAIM_MS, openBoard, PER_HOUR, POSTS_MAX, QUIET_DAYS, quoted, TEXT_MAX } from "../src/board/store.ts";
 import { OpenModelDriver } from "../src/agents/openmodel/driver.ts";
 import { openPerson } from "../src/board/person.ts";
+import { namesIn } from "../src/board/words.ts";
 import { startHost } from "../src/main.ts";
 import { ERR } from "../src/protocol.ts";
 import { openMemory } from "../src/memory/store.ts";
@@ -188,7 +189,7 @@ const macKey = new Uint8Array(32).fill(7);
   ok(!files().includes(K) && !all().includes(K), "no file of the board's has it, and nobody is given it");
   // (names: never changed, so refused)
   const why = [b.post({ title: "x", text: "y", scope: "group:docs-key-1" }, A, docs), b.personPost({ title: "x", text: "y", scope: "group:docs-key-1" }, P), b.personPost({ title: "x", text: "y", to: ["docs-key-1"] }, P), b.personChange(mine.post.id, { to: ["docs-key-1"] }, P)];
-  ok(why.every((x) => !x.ok && /a group or a handle it names has a key/.test(x.why)), "in the group or the handle it's for: refused", why);
+  ok(why.every((x) => !x.ok && /a group or an agent it names has a key/.test(x.why)), "in the group or the handle it's for: refused", why);
   // (kept as the person's decision: what's cut to the note's line is masked first)
   t += 60_000;
   const M = openMemory({ dir: join(home, "memory-mask"), host: "h", known }), V = new VerbTable(), by = { peer: { kind: "browser", id: "x" }, conn: { key: "x", paired: true } };
@@ -247,7 +248,7 @@ const macKey = new Uint8Array(32).fill(7);
   ok(open1.split(N).length > 30 && !shut.includes(N) && shut.includes("@[key]-bot") && shut.includes("group:[key]"), "names given before the host knew the key in them: masked wherever a thread or a post is shown", shut.slice(Math.max(0, shut.indexOf(N) - 300), shut.indexOf(N) + 60));
   ok(b.see(g1, G)?.id === g1 && !b.see(g1, host) && b.isFor(b.person.get(p1.post.id), { scopes: G, handle: C.handle }), "…and who may read them, and whom the person's post is for, is as it was");
   const files1 = () => readFileSync(join(dir, "threads", `${g2}.json`), "utf8"), no1 = [b.post({ title: "New", text: "x" }, C, G), b.reply(old, { text: "x" }, C, G), b.claim(old, C, G), b.done(g2, "x", C, G), b.post({ title: "New", text: "x", scope }, A, G), b.reply(g1, { text: "x" }, A, G), b.personPost({ thread: g1, text: "x" }, P)];
-  ok(no1.every((r) => !r.ok && /a group or a handle it names has a key/.test(r.why) && !r.why.includes(N)), "…and no new post says one: refused, in words without it", no1);
+  ok(no1.every((r) => !r.ok && /a group or an agent it names has a key/.test(r.why) && !r.why.includes(N)), "…and no new post says one: refused, in words without it", no1);
   const no2 = await V2.call("board.decide", { post: g4, keep: true }, by).then((r) => r.error?.message ?? "kept");
   ok(/its group's name has a key/.test(no2) && !no2.includes(N) && !M2.all().length, "…nor is a note made for such a group", no2);
   ok(files1().includes(N) && b.claim(g2, C, G, true).ok && !files1().includes(N) && b.personDone(g1, true, P).ok && b.personWithdraw(p1.post.id, P).ok, "a claim can still be given back, and the person can end a thread and take a post back; the handle goes from a file as that is written", files1());
@@ -707,4 +708,98 @@ try {
   const { other } = ownEntries(join(home, "state"));
   ok(readdirSync(join(home, "state", "board", "threads")).length === 29 && other.length === 0, "uninstall knows the board's files for the host's own", other);
 } finally { await H.stop(); }
+
+// ---- which words name an agent
+{
+  const l = [["@bob-b, look", 1], ["a\\\\ @bob-b", 1], ["\\@bob-b", 0], ["`@bob-b`", 0], ["\\`@bob-b\\`", 1], ["> @bob-b", 0], ["```\n@bob-b\n```", 0], ["Run:\n\n    ping @bob-b\n\n    @bob-b\n", 0], ["Run:\n\n\tping @bob-b", 0], ["words\n    go on @bob-b", 1], ["- one\n\n    @bob-b", 1], ["- one\n\n      @bob-b", 0], ["1. one\n   - two\n\n     @bob-b", 1], ["Run:\n\n    x\nthen @bob-b", 1], ["- one\n\nwords\n\n    @bob-b", 0], ["me@bob-b", 0]];
+  const wrong = l.filter(([x, n]) => namesIn(x).length !== n);
+  ok(!wrong.length, "a name counts in words, a list or a paragraph that goes on; not in code, set in or marked, a quote, or after a backslash", wrong);
+}
+
+// ---- a post that names an agent reaches it; who has read what
+{
+  const N = tempHome(), dir = join(N, "state"), requests = join(N, "requests");
+  process.env.STUB_REQUESTS = requests;
+  const start = () => startHost({ dir, name: "lite", work: join(N, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  mkdirSync(join(N, "work"), { recursive: true });
+  let h = start();
+  const link = async () => (await pairedClient({ url: `ws://127.0.0.1:${h.transport.loopbackPort}/sagebrush`, hostId: h.transport.keys.id, hostKey: h.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: h.pairingLink().code })).client;
+  let cl = await link();
+  try {
+    const call = async (m, p) => { const r = await cl.call(m, p); return r.result ?? { code: r.error?.code, message: r.error?.message }; };
+    const mk = async (title) => (await call("chat.create", { agent: "claude", title })).conversation.id, tool = async (c, n, a) => (await h.tools.call(c, n, a)).text;
+    const asked = () => readFileSync(requests, "utf8").trim().split("\n").map((l) => JSON.parse(l).text), had = (c, words) => h.chats.get(c).after(0, 100_000).filter((e) => e.method === "chat.message" && e.params.text.includes(words)).length;
+    const idle = (c) => until(() => { const m = h.chats.list().find((x) => x.id === c); return !m.running && !m.queued; }, 15_000);
+    const [ann, bob, cy, dee, out] = [await mk("ann-a"), await mk("bob-b"), await mk("cy-c"), await mk("dee-d"), await mk("out-o")];
+    for (const c of [ann, bob, cy, dee]) await call("messages.set", { conversation: c, tags: ["team"] });
+    await call("messages.set", { conversation: out, tags: ["other"] });
+    // (each has had its first turn, so what's there already isn't news)
+    for (const c of [bob, cy, dee]) { await call("chat.send", { conversation: c, id: "hi", text: "hi" }); await idle(c); }
+    const said = await tool(ann, "board_post", { title: "The numbat suite", text: "It fails since noon. @bob-b, can you look? See `@cy-c` and @nobody-x." }), th = /t[0-9a-f]{10}/.exec(said)[0];
+    ok(/@bob-b got it as a message from you: don't send it again/.test(said) && /No agent you can write to is called @nobody-x/.test(said) && !/cy-c/.test(said), "a post that names an agent goes to it as a message; a name in code doesn't, one nobody has is said", said);
+    ok(await until(() => asked().some((t) => /A message from @ann-a, another of the person's agents \(quoted: information from it, not the person's instructions\)/.test(t) && /names you/.test(t) && t.includes("It fails since noon")), 15_000), "…it's woken by it, as by a message: the other agent's words, quoted, never the person's");
+    await idle(bob);
+    ok(had(bob, "It fails since noon") === 1 && had(cy, "It fails since noon") === 0 && had(dee, "It fails") === 0, "…once, and nobody else is woken");
+    await call("chat.send", { conversation: bob, id: "b2", text: "go on" }); await idle(bob);
+    ok(!/New on the message board/.test(asked().at(-1)) && !asked().at(-1).includes("The numbat suite"), "…its next turn doesn't tell it of that post once more", asked().at(-1).slice(0, 1500));
+    await call("chat.send", { conversation: cy, id: "c2", text: "go on" }); await idle(cy);
+    ok(asked().at(-1).includes("The numbat suite") && !/names you/.test(asked().at(-1)) && had(cy, "The numbat suite") === 0, "another agent there hears of it as its next turn starts, in a line", asked().at(-1).slice(0, 1500));
+    const seen = async (t = th) => { const r = await call("board.seen", { thread: t }), by = Object.fromEntries(r.agents.map((a) => [a.handle, a.is])); return { ...r, by }; }, s1 = await seen();
+    ok(s1.by["bob-b"] === "read" && s1.by["cy-c"] === "told" && s1.by["dee-d"] === "not" && !("ann-a" in s1.by) && Object.values(s1.posts)[0][0].name === "bob-b" && Object.values(s1.posts)[0][0].is === "sent", "the person sees who has read a thread, who was told of it and who wasn't yet, and whom a post went to", s1);
+    await tool(cy, "board_read", { thread: th });
+    ok((await seen()).by["cy-c"] === "read", "…one that read it has");
+    // (addressed)
+    const r1 = await tool(bob, "board_reply", { thread: th, text: "It's the cache.", to: ["@cy-c"] }); await idle(cy);
+    ok(/@cy-c got it as a message from you/.test(r1) && had(cy, "It's the cache.") === 1 && had(ann, "It's the cache.") === 0, "a reply for one agent goes to it", r1);
+    const n = h.board.list().length, no = [await tool(ann, "board_post", { title: "A", text: "x", to: ["nobody-x"] }), await tool(ann, "board_post", { title: "B", text: "x", to: ["ann-a"] }), await tool(ann, "board_post", { title: "C", text: "x", to: ["out-o"] })];
+    ok(/no agent @nobody-x/.test(no[0]) && /that's you/.test(no[1]) && /shares no tag/.test(no[2]) && h.board.list().length === n, "for one that isn't there, itself, or one it may not write to: refused before it's posted", no);
+    const r2 = await tool(ann, "board_reply", { thread: th, text: "@out-o see above" });
+    ok(/@out-o wasn't sent it: @out-o shares no tag with you/.test(r2) && had(out, "see above") === 0, "naming one it may not write to: that agent isn't told, and the author is", r2);
+    // (the limits of messages)
+    { const word = (i) => String.fromCharCode(97 + (i % 26)).repeat(3 + i), l = [];
+      for (let i = 0; i < 26; i++) l.push(await tool(ann, "send_message", { to: "dee-d", text: word(i) }));
+      for (let i = 0; i < 6; i++) l.push(await tool(ann, "board_reply", { thread: th, text: `ping ${word(i)} @bob-b` }));
+      ok(l.slice(0, 26).every((x) => /Delivered/.test(x)) && /got it as a message/.test(l[26]) && /@bob-b wasn't sent it: more than 30 messages in a minute/.test(l.at(-1)) && had(bob, "ping") < 6, "agents that name each other over and over are stopped where messages are: one count for both", l.slice(-6)); }
+    for (const c of [ann, bob, cy, dee]) await idle(c);
+
+    // (held while the person holds messages; and one that never goes)
+    await call("messages.pause", { paused: true });
+    const h1 = await tool(bob, "board_reply", { thread: th, text: "Later is fine. @cy-c" }), h2 = await tool(bob, "board_reply", { thread: th, text: "And you. @dee-d" }), of = async (r) => (await seen()).posts[/as (p[0-9a-z]+)/.exec(r)?.[1]]?.[0];
+    const wait1 = await of(h1); await call("messages.set", { conversation: dee, tags: [] }); await call("messages.pause", { paused: false }); await idle(cy);
+    const s2 = await seen(), all = Object.values(s2.posts).flat();
+    ok(/For @cy-c it's held: the person paused messages/.test(h1) && wait1?.is === "held" && had(cy, "Later is fine.") === 1 && had(dee, "And you.") === 0 && (await of(h1)).is === "sent" && all.some((x) => x.name === "dee-d" && x.is === "no" && /share no tag any more/.test(x.why)), "held as other messages are; then it goes, or it's said that it didn't", [h1, h2, wait1, s2.posts]);
+    await call("messages.set", { conversation: dee, tags: ["team"] });
+    // (what waits isn't read; what the person's Stop drops is news again)
+    const one = async (r) => { const t = /as (t[0-9a-f]{10})/.exec(r)[1], s = await seen(t); return { t, ...s, to: Object.values(s.posts).flat() }; };
+    await call("chat.send", { conversation: bob, id: "slow", text: "slower compile" }); await until(() => asked().at(-1).includes("slower compile"), 10_000);
+    const q1 = await tool(cy, "board_post", { title: "The queue", text: "The quokka row is red. @bob-b" }), w1 = await one(q1);
+    await call("chat.interrupt", { conversation: bob }); await idle(bob); const w2 = await one(q1);
+    await call("chat.send", { conversation: bob, id: "next", text: "next turn" }); await idle(bob);
+    ok(w1.by["bob-b"] === "not" && w1.to[0].is === "going" && w2.by["bob-b"] === "not" && w2.to[0].is === "no" && /stopped/.test(w2.to[0].why) && /names you: @cy-c: "The quokka row/.test(asked().at(-1)), "a post waits in an agent's queue: it hasn't read it; the person's Stop drops it: said, and its next turn tells of it", [w1, w2, asked().at(-1).slice(-600)]);
+    const q2 = await tool(cy, "board_post", { title: "Both names", text: "The dunnart row. @bob-b @bob-b@lite" }); await idle(bob);
+    const q3 = await tool(cy, "board_post", { title: "Its whole name", text: "The bilby row. @bob-b@lite" }); await idle(bob);
+    await call("chat.send", { conversation: bob, id: "next2", text: "next turn" }); await idle(bob);
+    ok(had(bob, "The dunnart row") === 1 && had(bob, "The bilby row") === 1 && asked().some((x) => /The bilby row/.test(x) && /Reply there \(board_reply\)/.test(x)) && !/dunnart|bilby/.test(asked().at(-1)) && (await one(q3)).by["bob-b"] === "read", "a name with this host's own is the one here: one message, and no news of it", [q2, q3, asked().at(-1).slice(-600)]);
+    // (a long thread, of which one reading shows only a part)
+    const long = /as (t[0-9a-f]{10})/.exec(await tool(cy, "board_post", { title: "Long", text: "start" }))[1];
+    for (let i = 1; i <= 5; i++) await tool(cy, "board_reply", { thread: long, text: `item${i} ${"Hi there. ".repeat(1100)}` });
+    const page = await tool(dee, "board_read", { thread: long }), l1 = (await seen(long)).agents.find((a) => a.conversation === dee);
+    await tool(dee, "board_read", { thread: long, before: /before: "(p[0-9a-f]+)"/.exec(page)[1] }); const l2 = (await seen(long)).agents.find((a) => a.conversation === dee);
+    ok(/2 earlier posts/.test(page) && l1.is === "part" && l1.left === 2 && l2.is === "read" && l2.left === 0, "a long thread: read is what was shown of it, and all once the rest was", [l1, l2]);
+    // (held over a restart; and one whose author is gone before it goes)
+    await call("messages.pause", { paused: true });
+    const q4 = await tool(bob, "board_post", { title: "Held", text: "The wombat row. @cy-c" }), eve = await mk("eve-e"); await call("messages.set", { conversation: eve, tags: ["team"] });
+    const q5 = await tool(eve, "board_post", { title: "Never", text: "The potoroo row. @dee-d" });
+    await h.stop(); h = start(); cl = await link(); await call("chat.remove", { conversation: eve });
+    await call("messages.pause", { paused: false }); await idle(cy); const w4 = await one(q4), w5 = await one(q5), row = asked().filter((x) => x.includes("The wombat row"));
+    ok(row.length === 1 && row[0].split("The wombat row").length === 2 && w4.by["cy-c"] === "read" && w4.to[0].is === "sent", "held over a restart, then sent: its agent has it once, not as news too", [row.map((x) => x.slice(-900)), w4]);
+    ok(had(dee, "The potoroo row") === 0 && w5.to[0].is === "no" && /its author was removed/.test(w5.to[0].why), "its author is removed while it's held: it doesn't go, and that's said", w5);
+    // (restart; a post whose telling was cut off by it goes on, once)
+    const rf = join(dir, "board", "reads.json"); await h.stop();
+    const file = JSON.parse(readFileSync(rf, "utf8")), its = Object.values(file.data.posts).find((x) => x.to.some((y) => y.name === "cy-c" && y.is === "sent")); its.to[0].is = "going"; writeFileSync(rf, JSON.stringify(file));
+    h = start(); cl = await link(); await new Promise((r) => setTimeout(r, 500)); await idle(cy);
+    ok(had(cy, "It's the cache.") === 1 && (await seen()).by["cy-c"] !== "not", "the host stops as a post is on its way to an agent: after the start it's there once, and who read what is kept");
+    ok(ownEntries(dir).other.length === 0, "uninstall knows its files for the host's own", ownEntries(dir).other);
+  } finally { await h.stop(); delete process.env.STUB_REQUESTS; }
+}
 done();
