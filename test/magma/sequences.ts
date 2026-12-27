@@ -186,7 +186,18 @@ test("finite field cat checks both the collection allowance and the free heap be
   assert.equal(r.stdout, `32768 True True\n${what} ${need} ${need - 1}\n${what} ${need} ${need - 1024}\n`.repeat(2));
 });
 
+test("a growing cat:= leaves 8 MiB of the heap free, and 1/64 of a heap of more than 512 MiB", () => {
+  const { spawnSync } = require("node:child_process");
+  const reserve = (heap: number) => {
+    const r = spawnSync(process.execPath, [`--max-old-space-size=${heap}`, CLI, "-c", "import _magma; print(_magma._cat_reserve() / 2**20)"], { encoding: "utf8", timeout: WALL(120000) });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return Number(r.stdout);
+  };
+  assert.deepEqual([96, 512, 2048].map(reserve), [8, 8, 32]);
+});
+
 test("a growing cat:= leaves the heap's last 8 MiB free, where V8 already ends the process", () => {
+  // (these exact numbers, and those of the tests below, are for a heap of 512 MiB)
   const { spawnSync } = require("node:child_process");
   const need = 32769 * 48, reserve = 8 * 1024 * 1024;
   const py = [
@@ -202,7 +213,7 @@ test("a growing cat:= leaves the heap's last 8 MiB free, where V8 already ends t
     "    except m.MagmaError as e:",
     "        print(e.what, e.need_bytes, e.limit_bytes)",
   ].join("\n");
-  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  const r = spawnSync(process.execPath, ["--max-old-space-size=512", CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   // (the credit left: one set of slots for a saved copy, and the reserve, which the next growing cat:= checks again)
   assert.equal(r.stdout, `32769 ${32769 * 8 + reserve}\nA concatenation of 32769 finite field entries ${need + reserve} ${need + reserve - 1}\n32769 0\n`);
@@ -241,7 +252,7 @@ for i in [1..24] do ${body} history[i] := S; end for;`))}, g)`,
       "print(len(g['S']), len(g['history']))",
     ].join("\n")),
   ].join("\n");
-  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  const r = spawnSync(process.execPath, ["--max-old-space-size=512", CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.stdout, cases.map(([, out]) => out).join(""));
 });
@@ -529,14 +540,14 @@ test("finite field cat spends measured space and refreshes before refusing a cop
     "attempt()",
     // The peak is already reserved. Its unused copy slots cover 256
     // new elements (32768 * 8 / 1024). One byte short for the 257th.
-    // (a growing cat keeps the reserve, 8 MiB, free besides)
+    // (a growing cat keeps the reserve, 8 MiB in this heap, free besides)
     "m._COLLECT_MAX = 4096",
-    "free = need + 1023 + m._CAT_RESERVE",
+    "free = need + 1023 + m._cat_reserve()",
     "attempt(n, n - 1)",
-    "free = need + 257 * 48 - 1 + m._CAT_RESERVE",
+    "free = need + 257 * 48 - 1 + m._cat_reserve()",
     "attempt(n + 257, n)",
   ].join("\n");
-  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  const r = spawnSync(process.execPath, ["--max-old-space-size=512", CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const last = (32768 + 257) * 48 + 8 * 1024 * 1024;
   assert.equal(r.stdout, `ok\n1572864 1571840\nok\nok\n1572864 1572863\nok\nok\n${last} ${last - 1}\n`);
@@ -552,7 +563,7 @@ test("finite field cat:= charges saved slots until the heap credit runs out", ()
     "F = m.GF(4)",
     "n = 32768",
     "S = m.MSeq([F.K.gen()] * n, F)",
-    "free = n * 48 + 2 * 1024 + m._CAT_RESERVE",
+    "free = n * 48 + 2 * 1024 + m._cat_reserve()",
     "sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
     "m._admit_field_cat(n, n - 1)",
     "free = 0",
@@ -565,7 +576,7 @@ test("finite field cat:= charges saved slots until the heap credit runs out", ()
     "except m.MagmaError as e:",
     "    print(e.what, e.need_bytes, e.limit_bytes)",
   ].join("\n");
-  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  const r = spawnSync(process.execPath, ["--max-old-space-size=512", CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.stdout, `A concatenation of 32770 finite field entries ${32770 * 48 + 8 * 1024 * 1024} 0\n`);
 });

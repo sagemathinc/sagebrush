@@ -7345,9 +7345,18 @@ _CAT_SLOT_BYTES = 6 * _FIELD_REF_BYTES
 # V8 ends the process some MB before its heap's limit, once collections near
 # it free little (seen with 90.3 of 96 MiB live). A loop of cat:= whose
 # results are saved goes on filling the heap after the reading, so it leaves
-# these last megabytes free. With 4 MiB, 13 of 96 runs of three such loops at
-# 96 MiB were ended; with 8 MiB, none of 480.
+# these last megabytes free: more in a larger heap, whose collections take
+# longer. Such loops were ended at 96 MiB with 4 MiB left free (13 of 96
+# runs), not with 8 (480 runs); at 4288 MiB with 16 (3 of 31), not with 32 or
+# 64 (59 runs).
 _CAT_RESERVE = 8 << 20
+
+
+def _cat_reserve():
+    import _capacity
+    return max(_CAT_RESERVE, _capacity.heap_figure() // 64)
+
+
 # What an element that a growing cat:= converts takes, kept in the result:
 # 280 to 490 bytes measured in GF(4), GF(3^10) and GF(2^20), 60 in GF(p).
 _CAT_MADE_BYTES = 512
@@ -7374,7 +7383,7 @@ def _admit_field_cat(n, replacing=None, made=0):
     # when the need more than doubles or the remaining space runs out.
     # In a growing cat:= the previous result is replaced: keep its peak
     # reserved and charge the new elements, not all the old slots again.
-    reserve = 0 if replacing is None else _CAT_RESERVE
+    reserve = 0 if replacing is None else _cat_reserve()
     last_n = 0 if replacing is None else n
     if _cat_credit is not None:
         twice, left, last, saved = _cat_credit
@@ -7397,7 +7406,7 @@ def _admit_field_cat(n, replacing=None, made=0):
             # reserve is given out: saved copies were measured to take up to
             # twice their charge, and the next reading, one for each half
             # used, sees what they took.
-            left = _CAT_RESERVE + (left - _CAT_RESERVE) // 2 + n * _FIELD_REF_BYTES - made * _CAT_MADE_BYTES
+            left = reserve + (left - reserve) // 2 + n * _FIELD_REF_BYTES - made * _CAT_MADE_BYTES
         _cat_credit = 2 * need, left, last_n, None
 
 
