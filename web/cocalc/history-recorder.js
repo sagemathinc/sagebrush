@@ -89,7 +89,8 @@ function keptOf(session) {
   if (sessions.has(session)) return sessions.get(session);
   const kept = { running: new Map(), left: new Map() };
   sessions.set(session, kept);
-  // (TimeTravel cleared on purpose: what is still held of it here is never saved after all)
+  // (TimeTravel cleared on purpose: what is still held of it here is never saved after all, nor by a save under way that
+  //  hasn't sent it yet: publish)
   onHistoryCleared((id) => {
     for (const [queue, o] of kept.left) if (id === (o.id ?? historyId(session, o.path))) kept.left.delete(queue);
     for (const r of [kept.held, ...kept.running.keys()]) if (r && id === historyId(session, r.path)) r.finalPatches = [];
@@ -815,6 +816,11 @@ export class HistoryRecorder {
       this.createdDir = true;
     }
     await this.preflight(name, bytes, base == null);
+    // (a history cleared while this was on its way: keptOf. What the project has already isn't new)
+    if (this.finalPatches) {
+      const held = new Set(this.finalPatches.map((e) => e.time));
+      if (batch.some((e) => !held.has(e.time) && !this.queue.ids.has(e.time))) { this.uncertain = null; throw { code: "PAUSED" }; }
+    }
     const path = `${this.dir}/${name}`;
     try {
       if (base == null) await this.files.create(path, bytes);
