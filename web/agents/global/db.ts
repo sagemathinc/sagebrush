@@ -5,7 +5,9 @@ import { openDb } from "../../board/idb-open";
 import type { Db, Row } from "./copy";
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
-export function browserDb(): Db & { get(ids: string[]): Promise<Row[]> } {
+/** When a look found nothing written here (index.ts): by the clock, by the page's own, and which page. */
+export type Settled = { at: number; own: number; page: string };
+export function browserDb(): Db & { get(ids: string[]): Promise<Row[]>; settled(next?: Settled): Promise<Settled | undefined> } {
   const epoch = linkEpoch();
   async function use<T>(mode: IDBTransactionMode, run: (s: (n: string) => IDBObjectStore) => Promise<T>): Promise<T> {
     // (signed out since: nothing is written, nor the database made again)
@@ -30,6 +32,9 @@ export function browserDb(): Db & { get(ids: string[]): Promise<Row[]> } {
     setBack: (ms) => use("readwrite", async (s) => { s("meta").put(ms, "back"); }),
     put: (rows) => use("readwrite", async (s) => { for (const r of rows) s("records").put(r); }),
     told: (next) => use(next === undefined ? "readonly" : "readwrite", async (s) => (next === undefined ? req(s("meta").get("told")) : req(s("meta").put(next, "told")))),
+    settled: (next) => use(next ? "readwrite" : "readonly", async (s) => { if (!next) return req(s("meta").get("settled")); s("meta").put(next, "settled"); }),
+    gone: () => use("readonly", async (s) => req(s("meta").get("gone"))),
+    drop: (ids, gone) => use("readwrite", async (s) => { for (const id of ids) s("records").delete(id); s("meta").put(gone, "gone"); }),
     get: (ids) => use("readonly", async (s) => (await Promise.all(ids.map((id) => req(s("records").get(id))))).filter(Boolean) as Row[]),
   };
 }

@@ -1,6 +1,6 @@
 // The Worker that web/cloud/hostrelay/test-hostrelay.mjs runs in Miniflare: the share API (for /auth/dev's sessions),
 // and the hosted relay's routes, plus test-only hooks: x-test-preauth / x-test-reg "deny" or a key (the per-IP limiters refuse everyone, or that key),
-// x-test-limits (JSON: the object's limits for this test, merged in), x-test-accounts (HOST_RELAY_ACCOUNTS changed, for
+// x-test-limits (JSON: the object's limits for this test, merged in; with meterMs, writing a pipe's usage takes that long), x-test-accounts (HOST_RELAY_ACCOUNTS changed, for
 // the Worker and the object), x-test-unbound (the relay inert), x-test-purge-before-host-insert ("admin|self ACCOUNT
 // RID": the account's deletion, run to its end just before the object's next relay_token_hosts write), /__held?host=
 // (the held messages an object keeps), /__stored?host= (the names of all it keeps, and "alarm" with &alarm=1), /__old?host= (stores what a release before this one did), /__sids?host= (its sockets whose attachment names a session), x-test-revoke-client
@@ -15,6 +15,11 @@ export class TestHostRelay extends HostRelay {
   born = Date.now();
   /** (the limits kept over a sleep, by x-test-keep: an alarm that wakes the object has them too) */
   async alarm() { const l = await this.ctx.storage.get<object>("test-limits"); if (l) this.L = { ...HOST_RELAY_LIMITS, ...l }; await super.alarm(); }
+  meter(account: string, up: number, down: number) {
+    super.meter(account, up, down);
+    const ms = (this.L as { meterMs?: number }).meterMs;
+    if (ms) this.metering.add(new Promise((r) => setTimeout(r, ms)));
+  }
   async fetch(req: Request): Promise<Response> {
     // (/__held: how many held messages the object keeps in its storage)
     if (new URL(req.url).pathname === "/__held") return new Response(String((await this.ctx.storage.list({ prefix: "h:" })).size));

@@ -79,7 +79,7 @@ mod tests {
     #[test]
     fn long_sorts_ask() {
         let n = 1 << 20;
-        let mut v: Vec<u32> = (0..n).map(|k| k * 7919 % n).collect();
+        let mut v: Vec<u32> = (0..n).map(|k| (u64::from(k) * 7919 % u64::from(n)) as u32).collect();
         let mut asked = 0;
         let mut count = || {
             asked += 1;

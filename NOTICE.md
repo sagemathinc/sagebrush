@@ -1917,6 +1917,17 @@ from Tavmjong Bah. For further information, contact: tavmjong @ free
 . fr.
 ```
 
+### rust-gsieve (MIT OR Apache-2.0)
+
+Copyright (c) 2026 Christopher Swenson
+
+- `engine/classgroup/src/nf/gsieve/`: index calculus for discrete logarithms modulo a prime (the Gaussian integer
+  method), ported from rust-gsieve with the engine's Stop checks and memory ledger added. rust-gsieve was written
+  clean-room for Sagebrush by its author, from D. Coppersmith, A. M. Odlyzko and R. Schroeppel, "Discrete logarithms
+  in GF(p)" (1986); B. A. LaMacchia and A. M. Odlyzko, "Computation of discrete logarithms in prime fields" (1991);
+  and R. Crandall and C. Pomerance, "Prime Numbers: A Computational Perspective", section 6.4. No code from PARI,
+  Sage, CADO-NFS or another implementation was read or copied.
+
 ### smalljac (used with the author's permission)
 
 The a_p engine (`engine/ap`) is an independent Rust implementation of
