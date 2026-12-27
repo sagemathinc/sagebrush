@@ -476,11 +476,12 @@ a field, the state is `(__dict__, the rest, None)`. Any other exception is reduc
 In these cases SciPy 1.18.1 is less accurate, or refuses input that has only one sensible meaning.  The exact values
 come from rational or high-precision arithmetic.
 
-| Input (`d` is `scipy.spatial.distance`, `s` is `scipy.special`) | SciPy 1.18.1 | Sagebrush | Why ours is right |
+| Input (`d` is `scipy.spatial.distance`, `s` is `scipy.special`, `quad` is `scipy.integrate.quad`) | SciPy 1.18.1 | Sagebrush | Why ours is right |
 |---|---|---|---|
 | `s.jv(.5, 22.)` | `-0.0015056923282148668` | `-0.0015056923282148616` | The true value is `-0.00150569232821486151...` |
 | `s.jv(80.5, 0.01)` | `0.0` | `9.094633182301687e-306` | The true value is `9.09463318230167...e-306`, a normal double |
 | `s.roots_gegenbauer(3, 175)[1][0]` | `0.022441663715148524` | `0.022441663715153954` | Relative error 9e-16 against 2.4e-13 |
+| `quad(lambda x: exp(-x), 1, inf, weight='cos', wvar=0)[0]` | `1.0000000000000002` | `0.3678794411714423` | The integral is `e**-1`, `0.36787944117144232...`; QUADPACK integrates from 0 instead of 1 when `wvar` is 0, without a warning.  The same for `-inf` to `b` |
 | `d.pdist([[0]*6, [1]*6], d.hamming)` | `[0.9999999999999999]` | `[1.0]` | All 6 entries differ; SciPy's own `'hamming'` gives `[1.0]` |
 | `d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1])` | `AttributeError` | `[[0.5]]` | SciPy's value for `w=np.array([1, 1])` |
 | `KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]])` | `ValueError` | `[[0], [0, 1]]` | SciPy's value for the radii as an array |

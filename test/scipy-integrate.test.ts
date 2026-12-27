@@ -569,6 +569,59 @@ test("solve_ivp events: master's event handling where SciPy differs (backlog)", 
   ]);
 });
 
+// SciPy 1.18.1 integrates from 0 whatever the finite end is (design/python-deviations.md): the exact values here. From 0 the
+// row "zero frequency" below has SciPy's numbers.
+test("quad: weight='cos' with wvar=0 to infinity integrates from the finite end", () => {
+  assert.equal(py(`
+import math, warnings
+from scipy.integrate import quad
+inf, e, peak = math.inf, lambda x: math.exp(-abs(x)), lambda x: 1/(1 + x*x)
+for name, f, a, b, exact in (("e^-x", e, 1, inf, math.exp(-1)), ("from -2", e, -2, inf, 2 - math.exp(-2)), ("reversed", e, inf, 1, -math.exp(-1)),
+                             ("to -inf", e, -inf, -1, math.exp(-1)), ("to -inf, past 0", e, -inf, 2, 2 - math.exp(-2)), ("-inf reversed", e, -1, -inf, -math.exp(-1)),
+                             ("1/(1+x^2)", peak, 3, inf, math.atan(1/3)), ("from 0", e, 0, inf, 1), ("to 0", e, -inf, 0, 1)):
+    for w in 0, -0.:
+        value, error = quad(f, a, b, weight="cos", wvar=w)
+        plain = quad(f, a, b, epsrel=0)
+        print(name, abs(value - exact) < 1e-8, abs(value - exact) <= error <= 1.49e-8, abs(value - plain[0]) < 1e-14, abs(error - plain[1]) < 1e-14)
+print("sin", quad(e, 1, inf, weight="sin", wvar=0), quad(e, -inf, -1, weight="sin", wvar=0))
+print("complex", abs(quad(lambda x: (1 + 2j)*e(x), 1, inf, weight="cos", wvar=0, complex_func=True)[0] - (1 + 2j)*math.exp(-1)) < 1e-8)
+value, error, info = quad(e, 1, inf, weight="cos", wvar=0, limlst=4, full_output=1)
+print(sorted(info), info["lst"], info["neval"] == quad(e, 1, inf, epsrel=0, full_output=1)[2]["neval"])
+print(info["rslst"].tolist() == [value, 0, 0, 0], info["erlst"].tolist() == [error, 0, 0, 0], info["ierlst"].tolist())
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter("always")
+    quad(lambda x: 1/x, 1, inf, weight="cos", wvar=0)
+    quad(lambda x: 1/x, 1, inf, epsrel=0)
+print([w.category.__name__ for w in seen], seen[0].message.args == seen[1].message.args, str(seen[0].message).splitlines()[0])
+r = quad(lambda x: 1/x, 1, inf, weight="cos", wvar=0, full_output=1)
+print(len(r), r[2]["ierlst"][0], r[3] == str(seen[0].message))
+`), `e^-x True True True True
+e^-x True True True True
+from -2 True True True True
+from -2 True True True True
+reversed True True True True
+reversed True True True True
+to -inf True True True True
+to -inf True True True True
+to -inf, past 0 True True True True
+to -inf, past 0 True True True True
+-inf reversed True True True True
+-inf reversed True True True True
+1/(1+x^2) True True True True
+1/(1+x^2) True True True True
+from 0 True True True True
+from 0 True True True True
+to 0 True True True True
+to 0 True True True True
+sin (0.0, 0.0) (0.0, 0.0)
+complex True
+['erlst', 'ierlst', 'lst', 'neval', 'rslst'] 1 True
+True True [0, 0, 0, 0]
+['IntegrationWarning', 'IntegrationWarning'] True The maximum number of subdivisions (50) has been achieved.
+5 1 True
+`);
+});
+
 // CPython 3.14.10, NumPy 2.5.1 (X86_V3), SciPy 1.18.1. Compare tuple
 // reprs verbatim, including estimates much smaller than the tolerance.
 test("quad: integrate guide and QUADPACK rules, estimates and diagnostics", () => {
