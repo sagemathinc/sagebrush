@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync 
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { shownFile, SHOWN_MAX } from "../agents/shown.ts";
+import { placeFor } from "../share.ts";
 import { agentEnv } from "../agents/turn.ts";
 import { FsError, type Place } from "../files/place.ts";
 import type { registerFileTools } from "./file-tools.ts";
@@ -51,11 +52,14 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
     if (running.has(chat)) throw new FsError("another build or check of yours is still running: wait for it");
     if (running.size >= L.atOnce) throw new FsError(`${running.size} builds and checks are running on this host now: try again in a while`);
     return new Promise((done, fail) => {
-      const p = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env: agentEnv() as NodeJS.ProcessEnv });
+      const env = agentEnv() as NodeJS.ProcessEnv, place = placeFor([...cmd, ...args], env, cwd);
+      let p: ReturnType<typeof spawn>;
+      try { p = spawn(place.argv[0], place.argv.slice(1), { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env }); }
+      catch (e) { place.over(); throw e; }
       const out: Buffer[] = [];
       let size = 0, err = "", late = false, over = false;
       const kill = () => { if (p.pid) try { process.kill(-p.pid, "SIGKILL"); } catch {} };
-      const end = (f: () => void) => { if (over) return; over = true; clearTimeout(timer); kill(); running.delete(chat); o.onProcess?.(p.pid, false); f(); };
+      const end = (f: () => void) => { if (over) return; over = true; clearTimeout(timer); kill(); place.over(); running.delete(chat); o.onProcess?.(p.pid, false); f(); };
       const stop = (said: string) => end(() => fail(new FsError(said)));
       const timer = setTimeout(() => { late = true; kill(); }, ms);
       running.set(chat, () => stop("stopped: the turn it was for ended"));
