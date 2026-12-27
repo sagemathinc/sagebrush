@@ -6896,8 +6896,8 @@ class RealIntervalElement:
             # (as in Sage: an interval encloses a number, and these are approximations or no numbers)
             raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (self._F_, _parents.parent_of(o)))
         _without_variables(o)
-        if _is_a(o, _OF_POLYNOMIALS):
-            # (a constant one converts, but the operation is in its ring over this field)
+        if _is_a(o, _OF_POLYNOMIALS) or _is_a(o, _NUMBER_FIELD) and not _embedded(o, True):
+            # (a constant one converts, but the operation is in its ring over this field; so does 3 of a number field)
             raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (self._F_, _parents.parent_of(o)))
         return self._F_(o)
 
