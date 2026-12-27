@@ -288,7 +288,10 @@ export class ClaudeDriver {
     //  folder, and has more than the copy after a turn that was cut short, or that a host was killed in; or another
     //  account's, when that ran it last)
     const from: { f: string; at: number }[] = [], may = (f: string | null) => { try { if (f) from.push({ f, at: statSync(f).mtimeMs }); } catch {} };
-    if (s.started && this.o.kept) { may(this.o.kept(chat)); may(findTranscript(s.id, account.configDir, cwd)); }
+    if (s.started && this.o.kept) may(this.o.kept(chat));
+    // (also of a session the host was killed before it could note: it's begun, and may be in another folder)
+    const its = this.o.kept ? findTranscript(s.id, account.configDir, cwd) : null;
+    if (s.started || hasBegun(its)) may(its);
     for (const d of new Set((this.o.configDirs?.() ?? []).map((c) => configBase(c)))) {
       const f = d === configBase(account.configDir) ? null : findTranscript(s.id, d, cwd);
       if (f && (s.started || hasBegun(f))) may(f);
