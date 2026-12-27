@@ -3005,7 +3005,7 @@ class MPolynomial:
         R = self._ring
         if len(args) == 1 and isinstance(args[0], (list, tuple)):
             args = tuple(args[0])
-        if len(args) == 1 and isinstance(args[0], dict):
+        if len(args) == 1 and isinstance(args[0], dict) and not kwds:
             return self.subs(args[0])
         if kwds and not args:
             return self.subs(**kwds)
@@ -3027,6 +3027,8 @@ class MPolynomial:
             s + 1.0
             sage: R(2).subs(x=CDF(1)).parent()
             Rational Field
+            sage: x.subs({x: y}, x=1), (x + y).subs({x: 2}, x=3, y=1), (x + y).subs({x: y}, y=x)
+            (1, 3, x + y)
             sage: x.subs(y=GF(7)(1)), (x + y).subs(y=GF(7)(1))
             Traceback (most recent call last):
             ...
@@ -3040,6 +3042,13 @@ class MPolynomial:
         F = _nested(R._base)
         own = _ring_kind(R._base) in ("ZZ", "QQ", "mod", "ff", "nf") or F is not None and F[1] and F[0].base_ring() is not _sa().ZZ
         inside = lambda v: type(v) is int or isinstance(v, MPolynomial) and v._ring is R or _maps_into(R, v)
+        if fixed and kwds:
+            # (a keyword wins over the dictionary, except over a constant there when all values are in R, as in Sage)
+            named = {R._var_index(k): v for k, v in kwds.items()}
+            constants = own and all(inside(v) for v in (*new.values(), *named.values()))
+            for i, v in named.items():
+                if not (constants and R(new[i]).is_constant()):
+                    new[i] = v
         if not self._d:
             # zero: in the common parent of the coefficients and the values
             vals = list(new.values())
