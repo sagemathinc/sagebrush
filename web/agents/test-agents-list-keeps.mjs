@@ -34,7 +34,8 @@ await rig("agents-list-keeps", async (K) => {
   // (another chat shown: the two rows it's about)
   await watch();
   await K.press(K.row(ids[17])); await seen(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(ids[17])}`); await sleep(300);
-  ok((await P.ev(`document.querySelectorAll("#threads .thread.on").length`)) === 1 && [name(17), "Upgrade"].every((x, _, l) => l.includes(x)) && (await anew()).split(",").every((x) => [name(17), "Upgrade", "New chat"].includes(x)), "LK-shown: another chat shown: its row and that of the one before", await anew());
+  const two = (await anew()).split(",");
+  ok((await P.ev(`document.querySelectorAll("#threads .thread.on").length`)) === 1 && [name(17), "Upgrade"].every((x) => two.includes(x)) && two.every((x) => [name(17), "Upgrade", "New chat"].includes(x)), "LK-shown: another chat shown: its row and that of the one before", await anew());
 
   // ---- a chat's menu
   const more = (id) => `document.querySelector('${K.row(id)}').parentElement.querySelector(".thread-more")`;

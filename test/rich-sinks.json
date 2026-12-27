@@ -227,10 +227,6 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/sidebar.ts :: renderSidebar :: list.innerHTML = \"\"; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
   "web/workspace/agent-chat/view.ts :: userNode :: div.innerHTML = #0": {
    "kind": "host",
    "owner": "host"
