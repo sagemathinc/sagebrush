@@ -70,7 +70,7 @@ test("palettes and maps: the published values, a map's length, and refusals by n
   // (a map without a size, or by name, has as many colors as the current one)
   assert.equal(run([
     "colormap(gray(9)); disp([size(prism, 1) size(jet, 1)])", "colormap sky; disp(isequal(colormap, sky(9)))",
-    "colormap default; disp(isequal(colormap, parula(256)))", "figure; ax = axes; colormap(ax, hot(5)); colormap(ax, 'flag'); disp(isequal(colormap(ax), flag(5)))",
+    "colormap default; disp(isequal(colormap, viridis(256)))", "figure; ax = axes; colormap(ax, hot(5)); colormap(ax, 'flag'); disp(isequal(colormap(ax), flag(5)))",
     "colororder(\"reef\"); p = plot([1 2; 3 4]); disp(isequal(p(2).Color(:)', [0.329 0.713 1]))",
     "colororder(\"default\"); disp(isequal(p(1).Color(:)', [0 0.447 0.741]))",
     "C = colororder(ax, \"reef\"); disp(isequal(C, orderedcolors(\"reef\")))", "colororder earth; disp(isequal(colororder, orderedcolors('earth')))",

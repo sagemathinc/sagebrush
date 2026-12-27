@@ -19,7 +19,8 @@
       "How the corners are laid out in XData, YData and ZData is Sagebrush's own, and need not be MATLAB's.",
       "datetime, duration and categorical locations are refused.",
       "Stacking values of both signs in one bar is refused, and so are infinite values; a NaN has no bar.",
-      "Automatic limits and ticks follow Sagebrush's rule."
+      "Automatic limits and ticks follow Sagebrush's rule.",
+      "The width of a group of bars is Sagebrush's own."
     ],
     "status": "partial",
     "see_also": [
@@ -81,7 +82,7 @@
     ],
     "differs": [
       "Negative, infinite and NaN values are refused.",
-      "The height, the distance of an exploded slice and the number of corners were read off or estimated from published figures.",
+      "The height, the distance of an exploded slice, the labels' places and the number of corners are Sagebrush's own.",
       "How the corners are laid out in XData, YData and ZData is Sagebrush's own, and need not be MATLAB's."
     ],
     "status": "partial",

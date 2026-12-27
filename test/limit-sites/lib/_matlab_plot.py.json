@@ -248,14 +248,14 @@
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
  },
+ "lib/_matlab_plot.py :: render :: max_._opts[\"markup\"] = _mtex.Markup(_own_font(ax)) if _own_font(ax) else _mtex.MARKUP #0": {
+  "class": "none",
+  "owner": "matlab"
+ },
  "lib/_matlab_plot.py :: render :: mfig.__dict__.setdefault(\"_drawn_for\", {})[id(ax)] = max_ #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "the drawn axes of a figure, not a resource limit"
- },
- "lib/_matlab_plot.py :: render :: max_._opts[\"markup\"] = _mtex.Markup(_own_font(ax)) if _own_font(ax) else _mtex.MARKUP #0": {
-  "class": "none",
-  "owner": "matlab"
  },
  "lib/_matlab_plot.py :: zoom_ :: \"\"\"zoom(factor): the current axes' limits, factor times closer about their middle; zoom reset: these limits are the #0": {
   "class": "none",

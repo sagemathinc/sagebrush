@@ -494,17 +494,27 @@ def _real_value(f, x, solver, check):
     return v
 
 
-class _Objective:
-    """the objective of a minimizer: _real_value at x (of the shape `shaped` gives it), a NaN as Inf, worse than any number"""
+class _NoValue(Exception):
+    """the objective has no value at any point of the first simplex"""
 
-    def __init__(self, f, solver, check, shaped=lambda x: x):
-        self.f, self.solver, self.check, self.shaped, self.nan = f, solver, check, shaped, False
+
+class _Objective:
+    """the objective of a minimizer: _real_value at x (of the shape `shaped` gives it), a NaN as Inf: a point without a
+    value is never the best.  With `first` values NaN from the start on it ends in _NoValue"""
+
+    def __init__(self, f, solver, check, shaped=lambda x: x, first=0):
+        self.f, self.solver, self.check, self.shaped, self.nan, self.first = f, solver, check, shaped, False, first
 
     def __call__(self, x):
         v = _real_value(self.f, self.shaped(x), self.solver, self.check)
         if v != v:
             self.nan = True
+            if self.first:
+                self.first -= 1
+                if not self.first:
+                    raise _NoValue()
             return _math.inf
+        self.first = 0
         return v
 
     def told(self, v):
@@ -547,8 +557,8 @@ def fminbnd_(nargout, *args):
 
     Sagebrush's own choices, where the page fixes nothing: x1 > x2 returns
     NaN with exitflag -2 without evaluating fun; a complex value is an
-    error even with FunValCheck off, and a NaN then counts as Inf, worse
-    than any number; output functions are called after each evaluation;
+    error even with FunValCheck off, and a NaN then counts as Inf, since a
+    point without a value is never the best; output functions are called after each evaluation;
     and the messages other than the converged one"""
     fun, x1, x2, options = _problem(args, "fminbnd", ["objective", "x1", "x2"], 3)
     if nargout > 4:
@@ -616,7 +626,9 @@ def fminsearch_(nargout, *args):
     Sagebrush's own choices, where the page fixes nothing: what is
     measured against TolX and TolFun (the simplex's diameter and the spread
     of its values); a complex value is an error even with FunValCheck off,
-    and a NaN then counts as Inf, worse than any number; output functions
+    and a NaN then counts as Inf, since a point without a value is never the
+    best; where fun is NaN at x0 and at every point of the first simplex the
+    result is x0 with fval NaN, exitflag -1 and a warning; output functions
     are called after each iteration; and the messages other than the
     converged one"""
     fun, x0, options = _problem(args, "fminsearch", ["objective", "x0"], 2)
@@ -654,11 +666,18 @@ def fminsearch_(nargout, *args):
             _m._write("%6.0f%13.0f%17.6g         %s\n" % (info["iteration"], info["funccount"], V.told(info["fval"]), info["procedure"]))
         return outs and _call_output(outs, shaped(info["x"]), V.of(_solver_values(info)), state)
 
-    V = _Objective(f, "fminsearch", check, shaped)
+    V = _Objective(f, "fminsearch", check, shaped, n + 1)
     if show:
         _m._write(" Iteration   Func-count         f(x)         Procedure\n")
-    r = _run("simplex", "fminsearch", V, start, tolx, tolf, maxit, maxfun, out if show or outs else None)
-    if r.exitflag == -1:
+    try:
+        r = _run("simplex", "fminsearch", V, start, tolx, tolf, maxit, maxfun, out if show or outs else None)
+    except _NoValue:
+        from _matlab_minimize import Result
+        r = Result(start, _math.inf, -1, 0, n + 1, "", algorithm="Nelder-Mead simplex direct search")
+    if not r.iterations and r.exitflag == -1 and r.funccount == n + 1:
+        msg = "fminsearch stopped: the objective function is NaN at x0 and at every point of the first simplex, so there is nothing to compare."
+        _m.warning_("fminsearch: the objective function is NaN at x0 and at every point of the first simplex; no minimum was looked for.")
+    elif r.exitflag == -1:
         msg = "fminsearch stopped: an output function or plot function asked it to stop."
     elif r.exitflag == 0:
         which, lim = ("MaxFunEvals", maxfun) if r.funccount >= maxfun else ("MaxIter", maxit)

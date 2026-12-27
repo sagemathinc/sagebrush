@@ -359,7 +359,8 @@
       }
     ],
     "differs": [
-      "The documentation shows the first ten names and the number, 21. The rest are the other colormaps that colormap's page lists, in its order, without \"white\": an inference.",
+      "The first is \"viridis\", Sagebrush's default colormap; \"parula\" is not in the list, since it is refused.",
+      "The order and the last names follow colormap's page, without \"white\": an inference.",
       "\"colorcube\" is in the list, but the function is refused."
     ],
     "status": "partial",
@@ -434,6 +435,55 @@
     ],
     "status": "stub-error",
     "see_also": [
+      "colormap"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "viridis",
+    "kind": "function",
+    "signature": "c = viridis\nc = viridis(m)",
+    "summary": "The colormap viridis, Sagebrush's default, as an m-by-3 matrix.",
+    "doc": "m is a nonnegative whole number; without it the map has as many colors as the current figure's, 256 without a figure. The colors go from dark blue through green to yellow, by Nathaniel J. Smith, Stefan van der Walt and Eric Firing (CC0).",
+    "examples": [
+      {
+        "code": "viridis(3)",
+        "expected": "\nans =\n\n    0.2670    0.0049    0.3294\n    0.1276    0.5669    0.5506\n    0.9932    0.9062    0.1439\n\n"
+      }
+    ],
+    "differs": [
+      "MATLAB has no function viridis; its default colormap is parula, which Sagebrush doesn't have."
+    ],
+    "status": "partial",
+    "see_also": [
+      "colormap",
+      "turbo"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "parula",
+    "kind": "function",
+    "signature": "parula",
+    "summary": "Refused: parula's colors are MathWorks' own.",
+    "doc": "Use viridis, the default here, turbo, or a matrix of your own.",
+    "examples": [
+      {
+        "code": "parula(4)",
+        "expected": "parula is not available in Sagebrush: its colors are MathWorks' own. Use viridis (the default here), turbo, or a matrix of your own with one row [r g b] per color, values from 0 to 1.\n"
+      }
+    ],
+    "differs": [
+      "Always refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "viridis",
+      "turbo",
       "colormap"
     ],
     "tags": [

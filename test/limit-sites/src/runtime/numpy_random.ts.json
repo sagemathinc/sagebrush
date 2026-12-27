@@ -19,11 +19,6 @@
   "owner": "NumPy shim",
   "reason": "The largest concentration selects the Dirichlet sampling algorithm."
  },
- "src/runtime/numpy_random.ts :: swaps :: if (N > Number.MAX_SAFE_INTEGER) { #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: choice without replacement from a population past 2**53 draws in exact BigInt arithmetic"
- },
  "src/runtime/numpy_random.ts :: lemire53 :: if (low < threshold) continue; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -93,5 +88,10 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: the largest value of NumPy's masked rejection draw"
+ },
+ "src/runtime/numpy_random.ts :: swaps :: if (N > Number.MAX_SAFE_INTEGER) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: choice without replacement from a population past 2**53 draws in exact BigInt arithmetic"
  }
 }

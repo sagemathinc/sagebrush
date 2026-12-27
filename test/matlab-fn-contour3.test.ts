@@ -84,10 +84,10 @@ test("contour3 drawn: in the interactive view each line at its level's height, c
   const heights = lines.map((o: any) => [...new Set(o.pos.filter((_: number, k: number) => k % 3 === 2))]);
   assert.deepEqual(heights, [[3], [7]]);
   for (const o of lines) for (let k = 0; k < o.pos.length; k += 3) assert.equal(4 * o.pos[k] + 2 * o.pos[k + 1], o.pos[k + 2]);
-  // (parula's first and last colors)
-  assert.deepEqual(lines.map((o: any) => o.color), ["#3e26a8", "#f9fb15"]);
+  // (viridis's first and last colors)
+  assert.deepEqual(lines.map((o: any) => o.color), ["#440154", "#fde725"]);
   assert.deepEqual(scene.objects.filter((o: any) => o.type === "text").map((o: any) => [o.text, o.pos[2]]), [["3", 3], ["7", 7]]);
-  for (const c of ["#3e26a8", "#f9fb15"]) assert.ok(shown["image/svg+xml"].includes(`stroke="${c}"`), c);
+  for (const c of ["#440154", "#fde725"]) assert.ok(shown["image/svg+xml"].includes(`stroke="${c}"`), c);
   const dashed = await show(2, Z + "contour3(x, y, z, [3 7], 'r--')");
   assert.equal(dashed["application/vnd.sagebrush.scene3d+json"], undefined);
   assert.match(dashed["image/svg+xml"], /<path [^>]*stroke="#ff0000"[^>]*stroke-dasharray|<path [^>]*stroke-dasharray[^>]*stroke="#ff0000"/);

@@ -4,7 +4,7 @@
     "kind": "function",
     "signature": "s = RandStream('mt19937ar')\ns = RandStream('mt19937ar', Name, Value, ...)\ns = RandStream(s0)",
     "summary": "A stream of random numbers of its own, which rand, randn, randi and randperm take as their first argument.",
-    "doc": "The names are `Seed` (an integer from 0 to $2^{32}-1$, or `'shuffle'`), `NormalTransform` (`'Ziggurat'`, `'Polar'` or `'Inversion'`: how randn makes normal numbers) and `Antithetic` (true: 1 - u in place of each uniform number u). `RandStream(s0)` and `copy(s0)` are a new stream in the state of s0. A stream is a handle: variables assigned from it share it. `s.State` saves and restores its place, `get(s)` and `set(s, A)` all its properties.",
+    "doc": "The names are `Seed` (an integer from 0 to $2^{32}-1$, or `'shuffle'`), `NormalTransform` (`'Inversion'`, the default here, or `'Polar'`: how randn makes normal numbers) and `Antithetic` (true: 1 - u in place of each uniform number u). `RandStream(s0)` and `copy(s0)` are a new stream in the state of s0. A stream is a handle: variables assigned from it share it. `s.State` saves and restores its place, `get(s)` and `set(s, A)` all its properties.",
     "examples": [
       {
         "code": "s = RandStream('mt19937ar', 'Seed', 11); rand(s, 1, 4)",
@@ -18,10 +18,10 @@
     "differs": [
       "Only the generator 'mt19937ar' ('twister'): the others are refused.",
       "FullPrecision = false, Substream other than 1, and arrays of streams are refused.",
-      "randn with Antithetic on and 'Ziggurat', and the display of a stream with Antithetic on, are refused.",
+      "The NormalTransform 'Ziggurat', MATLAB's default, is refused: randn works by 'Inversion'. The display of a stream with Antithetic on is refused too.",
       "After an odd number of 'Polar' normals, randn is refused once other numbers were drawn or a property set, until reset.",
       "The words of State are in an order of Sagebrush's own.",
-      "The last digits of 'Polar' and 'Inversion' normals can differ from MATLAB's; randperm(s, n, k) with k < n gives other numbers than MATLAB's.",
+      "randn, randi and randperm give numbers of Sagebrush's own for a seed, not MATLAB's.",
       "A handle to the global stream is refused after rng: call RandStream.getGlobalStream again. rng is refused while the global stream has a NormalTransform or Antithetic of its own.",
       "RandStream.list is refused."
     ],
@@ -44,8 +44,8 @@
     "doc": "The names are those of RandStream, `NumStreams` and `StreamIndices`, which are 1 for this generator, and `CellOutput` (true: the stream in a cell).",
     "examples": [
       {
-        "code": "s = RandStream.create('mt19937ar', 'Seed', 11); randi(s, 100, 1, 5)",
-        "expected": "\nans =\n\n    19     2    47    73    43\n\n"
+        "code": "s = RandStream.create('mt19937ar', 'Seed', 11); rand(s, 1, 4)",
+        "expected": "\nans =\n\n    0.1803    0.0195    0.4632    0.7249\n\n"
       }
     ],
     "differs": [

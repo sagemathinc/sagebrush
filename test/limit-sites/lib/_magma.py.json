@@ -587,7 +587,7 @@
   "explained": true,
   "owner": "Magma compatibility",
   "reason": "the same walk counts the entries of vectors as it does those of matrices"
-  },
+ },
  "lib/_magma.py :: _ff_promote :: paid = _ff_collection_budget(U, xs, where) #0": {
   "class": "none",
   "owner": "Magma compatibility",

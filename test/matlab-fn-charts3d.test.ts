@@ -53,10 +53,10 @@ test("bar3: a bar hides what stands behind it, whatever the heights; one series 
   const c = fills(svg[0]);
   assert.equal(new Set(c).size, 2);
   assert.equal(c.length, 36);
-  assert.equal(c[c.length - 1], "#3e26a8");
+  assert.equal(c[c.length - 1], "#440154");
   // (each bar's six faces follow each other)
   for (let i = 0; i < 36; i += 6) assert.equal(new Set(c.slice(i, i + 6)).size, 1, c.join(" "));
-  assert.deepEqual([...new Set(fills(svg[1]))], ["#3e26a8"]);
+  assert.deepEqual([...new Set(fills(svg[1]))], ["#440154"]);
 });
 
 test("bar3 and bar3h refuse what they can't draw or don't know", () => {

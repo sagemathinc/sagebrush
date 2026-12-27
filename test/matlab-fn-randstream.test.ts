@@ -34,7 +34,7 @@ test("RandStream: uniform, antithetic, polar and inversion numbers, randi and ra
     "0.180269688877 0.019475241488 0.463218526498 0.724933929192", "0.819730311123 0.980524758512 0.536781473502 0.275066070808", POLAR,
     "0.286072996816 -1.749454741305 2.653318559261 0.484565132221",
     "-0.914337793158 -2.064709628811 -0.092328490373 0.597562126453", "0.914337793158 2.064709628811 0.092328490373 -0.597562126453",
-    "    19     2    47    73    43", "     2     1     5     3     6     4", "681.32259637 -0.204132646165", "   1",
+    "    19     7     2    67    47", "     2     1     5     6     4     3", "681.32259637 -0.204132646165", "   1",
     "     0     3", "     2     3     2", "single", "int8", ""].join("\n"));
 });
 
@@ -72,7 +72,7 @@ test("RandStream: the global stream, and rng", () => {
     "try, prev.Seed, catch e, disp(e.message(1:11)), end",
     "RandStream.setGlobalStream(s); try, rng(1), catch e, disp(e.message(1:4)), end",
     "f = @() RandStream.getGlobalStream; disp(f() == s)",
-  ]), ["", "g = ", "", "mt19937ar random stream (current global stream)", "             Seed: 11", "  NormalTransform: Ziggurat", "",
+  ]), ["", "g = ", "", "mt19937ar random stream (current global stream)", "             Seed: 11", "  NormalTransform: Inversion", "",
     "   1", "   1", "   11", "   1", POLAR, POLAR, "   1", "     5", "   1", "RandStream:", "rng:", "   1", ""].join("\n"));
 });
 
@@ -82,7 +82,7 @@ test("RandStream: refused in words", () => {
   const others = ["RandStream('twister', 'Antithetic', 1i)", "RandStream('twister', 'FullPrecision', 0)", "RandStream('twister', 'Other', 1)", "RandStream('twister', 'Seed')",
     "RandStream('nosuch')", "RandStream()", "[a, b] = RandStream.create('twister')", "RandStream.create('twister', 'NumStreams', 2)", "T = RandStream.list",
     "s.Seed = 3", "s.Substream = 2", "s.State = zeros(625, 1)", "s.State = zeros(625, 1, 'uint32')", "s.Other", "[s s]", "s(2)", "s'", "for q = s, end", "delete(s)",
-    "reset(5)", "reset(s, 'shuffle')", "copy(3)", "rand(3, s)", "randn(n('Antithetic', true))", "disp(n('Antithetic', true))"];
+    "reset(5)", "reset(s, 'shuffle')", "copy(3)", "rand(3, s)", "RandStream('twister', 'NormalTransform', 'Ziggurat')", "disp(n('Antithetic', true))"];
   const got = errors([...generators, ...seeds, ...others, "q = RandStream('twister', 'Seed', uint32(4294967295)); disp(q.Seed)"]);
   assert.equal(got.length, generators.length + seeds.length + others.length + 2);
   assert.deepEqual(got.splice(-2), ["   4294967295", "no error"]);

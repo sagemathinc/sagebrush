@@ -3168,7 +3168,8 @@ def _bar(args, horizontal):
         x = _colvec(list(range(1, n + 1)))
     xs = _vec(x)
     if _m._isvec(y) or _m._numel(y) == 1:
-        series = [_vec(y)]
+        # (a scalar x and a vector y: one group, as bar's page shows, a bar for each value)
+        series = [[v] for v in _vec(y)] if len(xs) == 1 and _m._numel(y) > 1 else [_vec(y)]
     else:
         Y = _m._mat(y)
         # (a matrix y: a series per column, or per row when x's length is y's number of columns
@@ -3177,8 +3178,10 @@ def _bar(args, horizontal):
             Y = Y.T
         series = [[float(t) for t in col] for col in Y.T]
     if xs:
-        # (what can't be drawn is refused before the axes change)
-        _shape("barh" if horizontal else "bar", "bar_geometry", np.array(xs), np.array(series, dtype=float).T, width, style,
+        # (what can't be drawn is refused before the axes change; a NaN is a gap, our rule: it has no bar, and where bars are
+        # stacked the others stand as if it were 0)
+        Y = np.array(series, dtype=float).T
+        _shape("barh" if horizontal else "bar", "bar_geometry", np.array(xs), np.where(np.isnan(Y), 0.0, Y), width, style,
                next((_f(v) for k, v in props.items() if k.lower() == "basevalue"), 0.0))
     ax.newplot()
     bars = []

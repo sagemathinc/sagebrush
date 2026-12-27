@@ -159,9 +159,9 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // one lazy group per MATLAB family, design/matlab.md)
   if (top === "_matlab_data") return "matlab-data";
   // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
-  if (top === "_matlab_funfun") return "matlab-funfun";
+  if (/^_matlab_(funfun|minimize)$/.test(top)) return "matlab-funfun";
   // (and the figures and plots, the same way: matlab-plot)
-  if (top === "_matlab_plot") return "matlab-plot";
+  if (/^_matlab_(plot|colormaps|shapes)$/.test(top)) return "matlab-plot";
   // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
   if (/^_matlab_(more|text|str2num)$/.test(top)) return "matlab-text";
   // (and the sparse matrices, the same way: matlab-sparse)
@@ -177,7 +177,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // design/matlab.md)
   if (top === "_matlab_matfun") return "matlab-matfun";
   // (the set functions, with the array functions: setxor is one of these; and the random numbers)
-  if (/^_matlab_(sets|random)$/.test(top)) return "matlab-arrays";
+  if (/^_matlab_(sets|random|randnum)$/.test(top)) return "matlab-arrays";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (top === "_matlab_fn") return matlabFnGroup(path);
   if (/^_matlab/.test(top)) return "matlab-more";
