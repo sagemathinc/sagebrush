@@ -118,6 +118,16 @@ await part("the person's Stop, when its agent has it and hasn't shown that yet",
   h.stop();
 });
 
+await part("codex: the person's Stop, when its agent has it and hasn't shown that yet", async () => {
+  // (its program goes on running after a Stop)
+  const h = open("stop-had-codex"), [id, a] = h.three("codex");
+  h.C.send(id, { id: "m1", text: "takes and thinks" }); await h.takes(id);
+  h.M.send(a, "kay", "had by now"); await until(() => jsonl(LOG).some((x) => x.tookIn), 10_000, 5);
+  const m = h.of(id, "had by now"), before = h.states(id, m); h.C.interrupt(id); await h.idle(id);
+  ok(before === "dispatching,delivered" && h.turns(id) === 1 && h.states(id, m) === "dispatching,delivered,read", "its own record has it: read, not dropped", [before, h.turns(id), h.states(id, m)]);
+  h.stop();
+});
+
 await part("the person's permission", async () => {
   const h = open("asks"), [id, a] = h.three("claude");
   h.C.set(id, { mode: "default" });
