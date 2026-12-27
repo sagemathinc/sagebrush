@@ -6,7 +6,7 @@
 // ci: checks.1 order=62 runner=bun
 import "../../web/own-home.mjs";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOST_MINUTE, openMessages } from "../src/messages/messages.ts";
 import { ERR } from "../src/protocol.ts";
@@ -284,6 +284,18 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   try { old.setPaused(true); } catch {}
   const f = JSON.parse(readFileSync(join(A.dir, "agents.json"), "utf8")).data;
   ok(/^Held/.test(s) && f.heldAway.length === 1 && !f.paused, "one that was stopped writes nothing over what the next one has kept", [s, f.heldAway.length, f.paused]);
+  W.end();
+}
+// A shorter file (the queue) can still be written while the delivery history can't.
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, to = "a-1-0@big-server", rates = join(A.dir, "rates.json");
+  for (const text of ["one", "two", "three"]) { await W.send(0, a, to, text); B.chats.finish(b); W.t += 1000; }
+  W.eat = (_, __, method) => { if (method === "peer.message") { renameSync(rates, rates + ".old"); mkdirSync(rates); } };
+  const sent = await W.send(0, a, to, "four"); B.chats.finish(b);
+  W.eat = null; W.halt(0); rmdirSync(rates); renameSync(rates + ".old", rates);
+  W.t += 1000; await W.start(0);
+  const retry = await W.send(0, a, to, "four");
+  ok(/^Delivered/.test(sent) && /already/.test(retry) && B.chats.texts(b).join() === "one,two,three,four" && !held(A) && !A.chats.notices(a).length, "only the history write failed: a retry after a restart knows it was delivered, and sends nothing", [sent, retry, B.chats.texts(b)]);
   W.end();
 }
 // ================= given: held, or known as sent, at any moment

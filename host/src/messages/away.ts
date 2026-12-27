@@ -125,11 +125,18 @@ export function openAway(c: Core, others: Others | undefined) {
   /** One is over. False: that can't be written, so it isn't yet. */
   function over(m: Held, r: Over): boolean {
     if (!still(m)) return true;
-    const st = c.state(), at = `@${m.to}@${placeNow(m.host!) ?? m.place ?? "a host that's gone"}`, how = "no" in r && r.unsure ? "may not have been delivered" : "wasn't delivered";
+    const st = { ...c.state() }, at = `@${m.to}@${placeNow(m.host!) ?? m.place ?? "a host that's gone"}`, how = "no" in r && r.unsure ? "may not have been delivered" : "wasn't delivered";
     // (its sender went on: the person is told, in its conversation, and it's kept till they are)
     const t = c.mask(m).text.replace(/\s+/g, " ").trim(), line = "ok" in r || ends.has(m.id) ? "" : `The message from @${m.from} to ${at} ${how}: ${r.no} It began: ${JSON.stringify(t.length > 80 ? `${t.slice(0, 80)}…` : t)}`;
     // (known as sent before it's no longer held: a retry never finds neither)
-    if ("ok" in r && r.ago !== undefined && r.ago < SAME_MS) { c.sends.set(c.keyOf(m), { id: m.id, at: now() - r.ago, state: "delivered", n: 0 }); c.keepRates(); }
+    if ("ok" in r && r.ago !== undefined && r.ago < SAME_MS) {
+      const key = c.keyOf(m), sent = { id: m.id, at: now() - r.ago, state: "delivered" as const, n: 0 };
+      c.sends.set(key, sent);
+      // If only the history write failed, keep the receipt in the same write that removes the message.
+      // keepRates also forgets expired receipts; once it succeeds it has them all.
+      if (c.keepRates()) delete st.sentAway;
+      else st.sentAway = { ...Object.fromEntries(Object.entries(st.sentAway ?? {}).filter(([k]) => c.sends.has(k))), [key]: sent };
+    }
     try { c.commit({ ...st, held: line ? st.held.map((x) => (x.id === m.id ? { ...x, over: line } : x)) : st.held.filter((x) => x.id !== m.id) }); } catch (e) { log(`[messages] what became of ${m.id} couldn't be recorded (${(e as Error).message})`); if ("ok" in r) tell(m.id, r); return false; }
     back.delete(m.id); soon.delete(m.id);
     if ("ok" in r) { tell(m.id, r); return true; }
