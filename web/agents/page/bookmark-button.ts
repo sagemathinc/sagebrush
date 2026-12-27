@@ -117,8 +117,8 @@ if (typeof window !== "undefined" && uiNext()) {
       thing: () => chatThing(current()),
     }, "mark-chat");
     headerTools.prepend(b);
-    // (nothing said yet: nothing to come back to)
-    const draw = () => { b.hidden = !current().entries.length; say(b); };
+    // (nothing said yet: nothing to come back to. Its room is kept, so nothing beside it moves as the first message is sent)
+    const draw = () => { b.classList.toggle("mark-none", !current().entries.length); say(b); };
     hooks.headerRender.push(draw);
     hooks.threadRender.push(draw);
     draw();

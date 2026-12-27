@@ -1231,7 +1231,7 @@
   body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .copy-msg:not(.link-msg, .mark-msg) { right: 28px; } body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .link-msg { right: 80px; }
   /* the bookmark icon (page/bookmark-button.ts), the same everywhere; on what is bookmarked it stays, filled */
   .mark-b { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
-  .mark-b[hidden], body.no-marks .mark-b { display: none; }
+  .mark-b[hidden], body.no-marks .mark-b { display: none; } .mark-chat.mark-none { visibility: hidden; }
   body.ui-next .top .mark-b { border: 0; padding: 0; background: none; } body.ui-next .top .mark-b:hover { background: light-dark(#0000000d, #ffffff11); }
   .mark-b:hover { background: light-dark(#0000000d, #ffffff11); color: var(--ink); }
   .mark-b[aria-pressed="true"] { color: var(--accent2); } .mark-b[aria-pressed="true"] .ic { fill: currentColor; }
