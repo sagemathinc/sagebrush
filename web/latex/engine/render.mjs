@@ -324,7 +324,10 @@ class Flow {
     if (!h.trim()) { if (pg) this.pageBreak(); return; }
     if (this.inline) { const it = this.cur().items; if (it.length) it.push(" "); it.push(h); return; }
     const cls = [this.pni ? "ni" : "", this.pal ? "al-" + this.pal : ""].filter(Boolean).join(" ");
-    this.cur().items.push('<div class="p' + (cls ? " " + cls : "") + '">' + h + "</div>");
+    // (\hangindent: every line but the first further in, or, \hangafter 0, all)
+    const w = this.hang, hang = w && this.hangs !== "no" ? ' style="padding-left:' + w + (this.hangs ? "" : ";text-indent:" + (this.pni ? "calc(0em - " : "calc(1.5em - ") + w + ")") + '"' : "";
+    this.hang = this.hangs = "";
+    this.cur().items.push('<div class="p' + (cls ? " " + cls : "") + '"' + hang + ">" + h + "</div>");
     this.atRoot(this.parPos);
     if (pg) this.pageBreak();
   }
@@ -521,7 +524,7 @@ const GOBBLE = { index: [0, 1], glossary: [0, 1], markboth: [0, 2], markright: [
   sisetup: [0, 1], captionsetup: [1, 1], setlist: [1, 1], newgeometry: [0, 1], titleformat: [1, 5], titlespacing: [0, 4], fancyhead: [1, 1], fancyfoot: [1, 1],
   fancyhf: [0, 1], linespread: [0, 1], setstretch: [0, 1], enlargethispage: [0, 1], includeonly: [0, 1], newsavebox: [0, 1], allowdisplaybreaks: [1, 0], restylefloat: [0, 1],
   floatstyle: [0, 1], newfloat: [1, 3], floatname: [0, 2], DeclareUnicodeCharacter: [0, 2], colorlet: [0, 2], pdfbookmark: [1, 2],
-  bookmark: [1, 1], urlstyle: [0, 1], newtheoremstyle: [0, 9], crefname: [0, 3], Crefname: [0, 3], includepdf: [1, 1], printbibliography: [1, 0], addbibresource: [1, 1],
+  bookmark: [1, 1], bookmarksetup: [0, 1], phantomsection: [0, 0], urlstyle: [0, 1], newtheoremstyle: [0, 9], crefname: [0, 3], Crefname: [0, 3], includepdf: [1, 1], printbibliography: [1, 0], addbibresource: [1, 1],
   usetheme: [1, 1], usecolortheme: [1, 1], usefonttheme: [1, 1], useinnertheme: [1, 1], useoutertheme: [1, 1], setbeamertemplate: [0, 2],
   setbeamercolor: [0, 2], setbeamerfont: [0, 2], setbeamersize: [0, 1], setbeamercovered: [0, 1], titlegraphic: [0, 1], logo: [0, 1],
   AtBeginSection: [1, 1], AtBeginSubsection: [1, 1], beamertemplatenavigationsymbolsempty: [0, 0] };
@@ -1144,7 +1147,7 @@ class Renderer {
     // (n.own: the document's own words of a pseudocode row, for its layout alone)
     if (!this.draws(name)) { this.unk(name, flow, st); return i + (n.own || 0); }
     if (name.startsWith("\u0001")) { flow.text(name === "\u0001~" ? " " : name.slice(1), st); return i; }
-    if (name === "par") { if (!flow.runs && flow.afterDisplay) flow.noindent = false; flow.afterDisplay = false; flow.par(); return i; }
+    if (name === "par") { if (!flow.runs && flow.afterDisplay) flow.noindent = false; flow.afterDisplay = false; flow.par(); flow.hang = flow.hangs = ""; return i; }
     if (name === "[") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === "]"); if (!r.closed) this.unclosedMath("\\[", r.m, true, flow, ctx); else this.displayMath(r.m, flow, true); return r.j; }
     if (name === "(") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === ")"); if (!r.closed) this.unclosedMath("\\(", r.m, false, flow, ctx); else flow.html(this.math(this.mathStr(r.m), false), st); return r.j; }
     if (Object.hasOwn(CMDS, name)) return CMDS[name].call(this, nodes, i, ctx, flow);
@@ -2413,6 +2416,15 @@ const CMDS = {
   todo: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="marginpar todo">' + this.inline(a, Object.assign({}, ctx, { st: { al: "" } })) + "</span>", ctx.st); return j; },
   hspace: function (nodes, i, ctx, flow) { const [, j0] = this.star(nodes, i); const [a, j] = this.arg(nodes, j0); const w = this.dim(a, ctx); this.unknownLength(a, w); flow.html('<span class="hsp" style="width:' + (w || "0") + '"></span>', ctx.st); return j; },
   vspace: function (nodes, i, ctx, flow) { const [, j0] = this.star(nodes, i); const [a, j] = this.arg(nodes, j0); const h = this.dim(a, ctx, true); this.unknownLength(a, h); flow.block('<div class="vsp" style="height:' + (h && !h.startsWith("-") ? h : "0") + '"></div>'); return j; },
+  // (\addvspace: the larger of it and the space before it)
+  addvspace: function (nodes, i, ctx, flow) {
+    const k = CMDS.vspace.call(this, nodes, i, ctx, flow), it = flow.cur().items, [b, a] = [1, 2].map((n) => /^<div class="vsp" style="height:([^"]*)"><\/div>$/.exec(it[it.length - n])?.[1]);
+    if (a && b) it.splice(-2, 2, '<div class="vsp" style="height:max(' + a + "," + b + ')"></div>');
+    return k;
+  },
+  hangindent: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i, ctx, false, true); flow.hang = /-/.test(d) ? "" : d; return j; },
+  "sb@hangall": (nodes, i, ctx, flow) => { flow.hangs = "all"; return i; },
+  "sb@hangno": (nodes, i, ctx, flow) => { flow.hangs = "no"; return i; },
   vskip: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i, ctx, true, true); flow.block('<div class="vsp" style="height:' + (d || "0") + '"></div>'); return j; },
   hskip: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i, ctx); flow.html('<span class="hsp" style="width:' + (d || "0") + '"></span>', ctx.st); return j; },
   kern: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i, ctx, false); flow.html('<span class="hsp" style="width:' + (d || "0") + '"></span>', ctx.st); return j; },

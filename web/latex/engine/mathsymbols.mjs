@@ -19,12 +19,13 @@ function define(R, cs, fix) {
 // (the handlers, merged into render.mjs's commands; getFix gives the installed math fix-ups or null)
 export const symbolCommands = (getFix) => ({
   DeclareFontFamily: function (nodes, i) { return args(this, nodes, i, 3)[1]; },
-  DeclareFontShape: function (nodes, i) { return args(this, nodes, i, 6)[1]; },
+  // (its font's file: the AMS's Cyrillic font is known by it when the family has the document's own name)
+  DeclareFontShape: function (nodes, i) { const [a, j] = args(this, nodes, i, 6); if (/>\s*(?:[a-z]+\s*\*\s*)?wncyr\d+\s*$/.test(a[4])) (this.cyrillic ??= new Set()).add(a[1]); return j; },
   // \DeclareSymbolFont{name}{encoding}{family}{series}{shape}
   DeclareSymbolFont: function (nodes, i) {
     const [a, j] = args(this, nodes, i, 5);
     if (/^[^\s{}\\]+$/.test(a[0])) {
-      (this.symFonts ??= Object.create(null))[a[0]] = { enc: a[1], family: a[2], series: a[3], shape: a[4] };
+      (this.symFonts ??= Object.create(null))[a[0]] = { enc: a[1], family: this.cyrillic?.has(a[2]) ? "wncy" : a[2], series: a[3], shape: a[4] };
       for (const cs in this.symOf ?? {}) if (this.symOf[cs].font === a[0]) define(this, cs, getFix());
     }
     return j;
