@@ -1987,6 +1987,11 @@ def _inexact_linspace(start, stop, num, endpoint, dt):
     return y, step, div
 
 
+def _past_int64(x):
+    # (a Rational that is a whole number int64 doesn't hold: an object to NumPy)
+    return _np.is_rational(x) and not -2 ** 63 <= x < 2 ** 63 and x.denominator == 1
+
+
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0, *, device=None):
     if device is not None:
         _check_device(device)
@@ -2000,6 +2005,9 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
         raise
     if n < 0:
         raise ValueError("Number of samples, %d, must be non-negative." % n)
+    if _past_int64(start) or _past_int64(stop):
+        # (objects: exact samples)
+        start, stop = [array(x, dtype=object) if _np.is_rational(x) else x for x in (start, stop)]
     # Convert array-like endpoints once, before reading their rank or
     # inferring the computation dtype. Python numbers stay weak scalars.
     if isinstance(start, (list, tuple, range)) or (_linspace_kind(start) is None and (hasattr(start, "__array__") or _arange_object(start))):

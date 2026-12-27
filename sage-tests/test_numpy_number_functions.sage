@@ -35,3 +35,12 @@ for a in (0, 1/3, 2, -7/6):
 show("arange(b, b + 1)", lambda: np.arange(b, b + 1))
 show("arange(b, b + 1, 1/2)", lambda: np.arange(b, b + 1, 1/2))
 
+print("# samples between integers past int64 are exact")
+show("linspace(b, 2, 3)", lambda: np.linspace(b, 2, 3))
+show("int(linspace(b, 2, 3)[1])", lambda: int(np.linspace(b, 2, 3)[1]))
+show("linspace(b, b + 2, 3)", lambda: np.linspace(b, b + 2, 3))
+show("linspace(-b - 1, -b + 1, 3)", lambda: np.linspace(-b - 1, -b + 1, 3))
+show("linspace(QQ(10^20), 0, 5, endpoint=False)", lambda: np.linspace(QQ(10^20), 0, 5, endpoint=False))
+show("linspace(b, [2, 4], 3)", lambda: np.linspace(b, [2, 4], 3))
+show("linspace(1/3, 2/3, 4)", lambda: np.linspace(1/3, 2/3, 4))
+
