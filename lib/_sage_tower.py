@@ -458,6 +458,18 @@ class _TowerPolynomial:
     def constant_coefficient(self):
         return self[0]
 
+    def _latex_(self):
+        """
+        EXAMPLES::
+
+            sage: s = QQ['s'].gen(); y = QQ['s']['y'].gen(); latex(s*y - 1), latex((s + 1)*y^2 - 2*s*y - s)
+            (s y - 1, \\left(s + 1\\right) y^{2} - 2 s y - s)
+        """
+        from _sage_frac_more import _nested_text
+        name = _poly._latex_variable_name(self._ring._name)
+        terms = [(name + ("^{%d}" % i if i > 1 else "") if i else "", c) for i, c in enumerate(self._c) if c]
+        return _nested_text(self.base_ring(), terms[::-1], True, True) or "0"
+
     def __repr__(self):
         parts = []
         for i in reversed(range(len(self._c))):

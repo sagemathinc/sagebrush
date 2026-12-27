@@ -1469,6 +1469,11 @@ def _nested(B):
     return (D, fractions) if isinstance(D, MPolynomialRing_) or any(k.__name__ in _UNIVARIATE_RINGS for k in type(D).__mro__) else None
 
 
+def _has_variables(B):
+    """Whether the elements of the ring B are printed in variables of their own: polynomials, fractions, series, classes."""
+    return type(B).__name__ in ("QuotientRing_", "SeriesRing_") or _nested(B) is not None
+
+
 def _own_names(D):
     return tuple(D._names) if isinstance(D, MPolynomialRing_) else (str(D.variable_name()),)
 
@@ -2519,6 +2524,8 @@ class MPolynomial:
         R = self._ring
         dom = R._dom
         names = R._names
+        if dom.generic and _has_variables(R._base):
+            return _frac_more()._nested_text(R._base, [("*".join(names[i] + ("^%d" % k if k > 1 else "") for i, k in enumerate(e) if k), c) for e, c in self._terms()])
         cx = dom.generic and (_kind(R._base) in ("complex", "QQbar", "CIF", "adic") or R._base is _sa().SR)
         out = []
         signed = dom.generic and (_ring_kind(dom.base) in ("real", "complex") or type(dom.base).__name__ in ("_AlgebraicField", "_AlgebraicRealField"))
@@ -2577,6 +2584,10 @@ class MPolynomial:
         """
         import re
         dom = self._ring._dom
+        if dom.generic and self._d and _has_variables(self._ring._base):
+            from _sage_poly import _latex_variable_name
+            names = [_latex_variable_name(n) for n in self._ring._names]
+            return _frac_more()._nested_text(self._ring._base, [(" ".join(names[i] + ("^{%d}" % k if k > 1 else "") for i, k in enumerate(e) if k), c) for e, c in self._terms()], True)
         if dom.generic:
             s = repr(self).replace("*", " ")
             return re.sub(r"\^(\d+)", r"^{\1}", s)

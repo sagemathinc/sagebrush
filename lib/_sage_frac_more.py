@@ -930,3 +930,65 @@ def polynomial_inverse_mod(self, m):
     # (another lift of the inverse over QQ, by a multiple of m, where one is found)
     from _sage_nt_more import _poly_inverse_mod
     return _poly_inverse_mod(self, m)
+
+
+def _nested_text(B, terms, latex=False, single=False):
+    """A polynomial in several variables over a ring B with variables of its own, from its (monomial, coefficient)
+    pairs, as Sage prints it.  `single`: LaTeX of a polynomial in one variable, where 2 s has no parentheses.
+
+    EXAMPLES::
+
+        sage: s = QQ['s'].gen(); t, u = QQ['s']['t,u'].gens(); t - 1, -t, (1 - s)*t - s*u - s
+        (t - 1, -t, (-s + 1)*t + (-s)*u - s)
+        sage: a, b = Frac(QQ['s'])['t,u'].gens(); a - b/s, a*(s + 1)/(2*s) - s^2, latex(a - b/s)
+        (t - 1/s*u, (s + 1)/(2*s)*t + (-s^2), t + \\left(\\frac{-1}{s}\\right) u)
+    """
+    k = B.ring().base_ring() if type(B).__name__ == "_FractionField" else None
+    # (the fractions over QQ and GF(p) have a form of their own there: integers, (s + 1)/(2*s))
+    cleared = k is not None and (k is _sa().QQ or type(k).__name__ == "IntegerModRing_")
+    if latex:
+        text, times = (lambda c: str(_sa().latex(c))), " "
+    else:
+        text, times = _cleared_text if cleared else repr, "*"
+    residues = B.characteristic() and (latex or not cleared)  # (4 is -1 over GF(5))
+    out = ""
+    for m, c in terms:
+        t, neg = text(c), False
+        if not m:
+            neg = t.startswith("-")
+            t = t[neg:]
+        elif t == "1" or t.startswith("1.") and c == 1:
+            t = m
+        elif (t == "-1" or (residues or t.startswith("-1.")) and c == -1) and not (single and residues):
+            t, neg = m, True
+        elif cleared or single:
+            neg = t.startswith("-") and not (latex and ("+" in t or "-" in t[1:]))
+            t = t[neg:]
+            t = ("\\left(%s\\right)" % t if latex and ("+" in t or "-" in t) else t) + times + m
+        elif "+" in t or "-" in t or latex and " " in t:
+            t = ("\\left(%s\\right) " if latex else "(%s)*") % t + m
+        else:
+            t += times + m
+        out += (" - " if neg else " + ") + t if out else "-" * neg + t
+    return out
+
+
+def _cleared_text(c):
+    """The fraction c over QQ or GF(p) with integers for coefficients, as Sage's multivariate polynomials print it:
+    a numerator or denominator that is not a number or a variable has parentheses."""
+    from math import gcd, lcm
+    n, d = c.numerator(), c.denominator()
+    R = n.parent()
+    if R.base_ring() is _sa().QQ:
+        cs = [x for f in (n, d) for x in f.coefficients()]
+        k = lcm(*(int(x.denominator()) for x in cs))
+        k = _sa().QQ(k) / gcd(*(int(x.numerator()) * (k // int(x.denominator())) for x in cs))
+        if k != 1:
+            n, d = n * k, d * k
+    else:
+        p = R.characteristic()
+        Q = R.change_ring(_sa().ZZ)
+        signed = lambda x: int(x) - p if 2 * int(x) > p else int(x)
+        n, d = (Q([signed(x) for x in f.list()] if hasattr(f, "list") else {e: signed(x) for e, x in f.dict().items()}) for f in (n, d))
+    n, d = (t if t.lstrip("-").isdigit() or t in R.variable_names() else "(%s)" % t for t in (str(n), str(d)))
+    return n if d == "1" else n + "/" + d
