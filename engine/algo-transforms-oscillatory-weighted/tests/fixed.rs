@@ -79,7 +79,7 @@ fn known_values() {
 }
 
 /// The cycles of `qawf` below omega = 1, whose first one is cut into pieces: length, integrals, errors, statuses and calls of
-/// f, from SciPy 1.18.1's QAWO called for each piece.
+/// f, from SciPy 1.18.1's QAWO called for each piece. The first cycle is computed as a whole, too: its calls come on top.
 #[test]
 fn long_cycles() {
     for (call, want) in lines("C ") {
@@ -90,19 +90,37 @@ fn long_cycles() {
         close(&ds(r[6]), &ds(w[1]), |_| 1e-14 * size, &call);
         let e = ds(w[2]);
         close(&ds(r[7]), &e, |k| 1e-14 * size + 1e-9 * e[k], &call);
-        assert_eq!((r[8], r[1]), (w[3], w[4]), "{call}");
+        let mut whole: Vec<String> = call.split(' ').map(String::from).collect();
+        let (first, cycle, below) = (d(&whole[4]), d(w[0]), whole[0] == "F");
+        whole[4] = format!("{:x}", if below { d(&whole[5]) - cycle } else { first }.to_bits());
+        whole[5] = format!("{:x}", if below { d(&whole[5]) } else { first + cycle }.to_bits());
+        whole[9] = format!("{:x}", (d(&whole[9]) * (1.0 - 0.9)).to_bits());
+        whole[0] = "o".into();
+        let whole = run(&whole.join(" "));
+        let calls = |t: &str| t.parse::<u64>().unwrap();
+        assert_eq!((r[8], calls(r[1])), (w[3], calls(w[4]) + calls(whole.split(' ').nth(1).unwrap())), "{call}");
     }
 }
 
 /// Every field, from SciPy 1.18.1. The weights of QAWC and QAWS use our own log and pow: there every bit must agree on
-/// every platform. cos and sin are the platform's: the last digits may differ.
+/// every platform. cos and sin are the platform's: the last digits may differ. Two integrals, of x cos(8x), don't exist: their
+/// cycles grow, so `qawf` goes on where SciPy takes the extrapolated value.
 #[test]
 fn scipy() {
+    let mut further = 0;
     for (call, want) in lines("S ") {
         let (r, want) = (run(&call), &want[0]);
         let exact = call.starts_with(['c', 's']);
         let (r, w): (Vec<&str>, Vec<&str>) = (r.split(' ').collect(), want.split(' ').collect());
         assert_eq!(r.len(), w.len(), "{call}");
+        if call.starts_with(['f', 'F']) && call[2..].starts_with("3 ") && r[1] != w[1] {
+            further += 1;
+            let first = ds(w[6]);
+            close(&ds(r[6])[..first.len()], &first, |_| 1e-13, &call);
+            close(&ds(r[0])[..1], &ds(w[0])[..1], |_| d(call.split(' ').nth(9).unwrap()), &call);
+            assert_eq!(r[2], w[2], "{call}");
+            continue;
+        }
         // the fields that hold doubles, and that of the values, whose size counts
         let (doubles, values): (&[usize], usize) = if call.starts_with(['f', 'F']) { (&[0, 5, 6, 7], 6) } else { (&[0, 6, 7, 8, 9], 8) };
         let size: f64 = ds(w[values]).iter().map(|v| v.abs()).sum();
@@ -117,4 +135,5 @@ fn scipy() {
             }
         }
     }
+    assert_eq!(further, 2);
 }

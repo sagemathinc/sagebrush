@@ -94,11 +94,11 @@ fn sums_of_cycles() {
     let r = far(1e6, 37.3, Trig::Cos, 1e-14);
     near(r.value, -1.8677993820796357e-8, 1e-14);
     assert_eq!(r.status, Status::Converged);
-    // the fifth sum is 1e-6, the cycles about 1e-3: the new table gets all sums before it. The value is an entry
-    // (order 6) of the last diagonal of the epsilon table, made from ten cycles in 30 digits by check/paths.py
+    // the fifth sum is 1e-6, the cycles about 1e-3: the new table gets all sums before it. (Ten cycles' entry of the epsilon table
+    // is -0.00032946184785951862, with an error of 1.2e-8; f faded out over 20 cycles comes nearer.) mpmath's quadosc
     let r = qawf(|x: f64| R::Ok(6.0 / (36.0 + (x - 19.65625).powi(2))), Ray::Above(0.0), 2.0, Trig::Cos, &fo(1e-5), &never).unwrap();
     assert!(r.extrapolated && r.rslst.len() == 10 && r.status == Status::Converged);
-    near(r.value, -0.00032946184785951862, 1e-12);
+    near(r.value, -0.00032945003154892510, 1e-10);
     // a step: the cycles after the first are 0
     let r = qawf(|x| R::Ok(if x < 1.5 { 1.0 } else { 0.0 }), Ray::Above(0.5), 1.0, Trig::Cos, &FourierOptions { limit: 1, ..fo(1e-8) }, &never).unwrap();
     assert!(r.value.abs() < 10.0 && r.status == Status::BadCycle && r.ierlst[0] == Status::Limit);
@@ -124,12 +124,12 @@ fn a_long_first_cycle() {
         let _ = qawf(|_| { calls.set(calls.get() + 1); R::Ok(0.0) }, Ray::Above(0.0), w, Trig::Sin, &FourierOptions { limlst: 3, ..fo(1.0) }, &never);
         calls.get()
     };
-    // cycles of 25 calls; [0, 1], [1, 2] and [2, pi] have 15 each
-    assert_eq!([first(1.0), first(1f64.next_down())], [3 * 25, 3 * 15 + 2 * 15]);
-    // far out a + 1 is a: six pieces from a + 256 on; the doubles are 256 apart
+    // cycles of 25 calls; [0, 1], [1, 2] and [2, pi] have 15 each, and so has [0, pi] as a whole. Then f is looked for
+    assert_eq!([first(1.0), first(1f64.next_down())], [3 * 25 + 256, 15 + 3 * 15 + 2 * 15 + 256]);
+    // far out a + 1 is a: six pieces from a + 256 on, and the whole cycle; the doubles are 256 apart
     let r = qawf(|_| R::Ok(1.0), Ray::Above(2f64.powi(60)), 1.0 / 2048.0, Trig::Cos, &FourierOptions { limlst: 3, ..fo(1.0) }, &never).unwrap();
     near(r.rslst[0], -1018.9861634158799, 1e-9);
-    assert_eq!(r.neval, (6 + 2) * 15);
+    assert_eq!(r.neval, (1 + 6 + 2) * 15);
     // a warning in one piece is that of the cycle
     let r = qawf(|x: f64| R::Ok(if x > 0.0 && x < 1.0 { x.powf(-1.5) } else { 0.0 }), Ray::Above(0.0), 0.01, Trig::Cos, &fo(1e-8), &never).unwrap();
     assert!(r.status == Status::BadCycle && r.ierlst[0] != Status::Converged && r.ierlst[1] == Status::Converged);
@@ -140,9 +140,10 @@ fn a_long_first_cycle() {
     let r = qawf(|x: f64| R::Ok(if x == 0.5 { f64::NAN } else { (-x).exp() }), Ray::Above(0.0), 0.01, Trig::Cos, &fo(1e-8), &never).unwrap();
     assert!(r.nonfinite == 1 && r.status == Status::Converged);
     near(r.value, 1.0 / 1.0001, 1e-8);
-    // SPEC.md, "What is not proved": f can still live between the end and the first node
+    // f lives between the end and the first node
     let r = q(1e5, 0.5);
-    assert!(r.status == Status::Converged && r.value.abs() < 1e-8);
+    near(r.value, 1e-5, 1.49e-8);
+    assert_eq!(r.status, Status::Converged);
 }
 
 /// Difference 4.
@@ -366,7 +367,7 @@ fn overflow() {
     bad(qaws(|_| Ok(1.0), 0.0, 1.2, 1e5, 0.0, Log::None, &o, &never));
     // infinite cycles of both signs; and omega = 0 with NaN
     let r = qawf(|x| R::Ok(x), Ray::Above(0.0), 7e-157, Trig::Cos, &FourierOptions { limit: 1, limlst: 3, ..fo(1.0) }, &never).unwrap();
-    assert!(r.value.is_nan() && r.abserr == f64::INFINITY && r.status == Status::Limit);
+    assert!(r.value.is_nan() && r.abserr == f64::INFINITY && r.status == Status::Limit, "{r:?}");
     let r = qawf(|_| R::Ok(f64::NAN), Ray::Above(0.0), 0.0, Trig::Cos, &fo(1.0), &never).unwrap();
     assert!(r.value.is_nan() && r.abserr == f64::INFINITY && r.erlst == [f64::INFINITY] && r.status != Status::Converged && r.nonfinite > 0);
     let far = |x: f64| R::Ok(1e308 * (-x / 100.0).exp());
@@ -376,15 +377,44 @@ fn overflow() {
     }
 }
 
-/// SPEC.md, "What is not proved": an f that oscillates itself (check/oscillating.py). With cos(px) in the weight it is right.
+/// Difference 19: an f that oscillates itself. QUADPACK's estimate is below 1.49e-8 with the errors 8.3e-6, 5.9e-7 and so on. The
+/// values are made from the closed form of the integral of e^(iqx)/(1+x), e^(-iq) E1(-iq), and by two calls with cos(px) in
+/// the weight.
 #[test]
 fn an_oscillating_f() {
     let q = |p: f64, w, t| qawf(|x: f64| R::Ok((p * x).cos() / (1.0 + x)), Ray::Above(0.0), w, t, &FourierOptions::default(), &never).unwrap();
-    for (p, w, t, exact, least) in [(6.5, 0.5, Trig::Sin, -0.010657279092691917, 8e-6), (1.5, 0.5, Trig::Cos, 0.24396163229687973, 5e-7)] {
+    for (p, w, t, exact) in [(6.5, 0.5, Trig::Sin, -0.010657279092691917), (1.5, 0.5, Trig::Cos, 0.24396163229687973), (7.5, 0.5, Trig::Cos, 0.016490315259689556)] {
         let r = q(p, w, t);
-        assert!(r.status == Status::Converged && r.abserr < 1.49e-8 && (r.value - exact).abs() > least);
+        near(r.value, exact, 1.49e-8);
+        assert!(r.status == Status::Converged && r.abserr < 2.0 * 1.49e-8 && r.extrapolated);
         near((q(0.0, w + p, t).value + q(0.0, w - p, t).value) / 2.0, exact, 1.49e-8);
     }
+    // cycles which pass through 0: QUADPACK stops there, with the errors 5.7e-7 and 2.1e-7
+    let q = |p: f64, w, t| qawf(|x: f64| R::Ok((p * x).cos() / (1.0 + x * x)), Ray::Above(0.0), w, t, &FourierOptions::default(), &never).unwrap().value;
+    near(q(5.278, 0.1279, Trig::Cos), 0.0080808332019519091711, 1.49e-8);
+    near(q(0.5309, 16.03, Trig::Cos), 1.9629415573091445077e-7, 1.49e-8);
+}
+
+/// Differences 18 and 20: peaks that the first rules miss. The closed form has erfc, here 2, with real arguments beyond 6.
+#[test]
+fn peaks() {
+    let peak = |c: f64, s: f64, w: f64, t| {
+        let r = qawf(|x: f64| R::Ok((-((x - c) / s).powi(2)).exp()), Ray::Above(0.0), w, t, &FourierOptions::default(), &never).unwrap();
+        let size = s * PI.sqrt() * (-(s * w / 2.0).powi(2)).exp();
+        near(r.value, size * if t == Trig::Cos { (w * c).cos() } else { (w * c).sin() }, 1.49e-8);
+        assert_eq!(r.status, Status::Converged);
+    };
+    // in the middle of the first cycle, where only the rule for the whole cycle has a node
+    peak(10.0, 0.05, 0.157, Trig::Sin);
+    // beyond the cycles that are enough for 0; between the nodes; and where the sums are 0 for a while
+    peak(31.0, 1.0, 0.5, Trig::Cos);
+    peak(30.31, 1.303, 0.8473, Trig::Cos);
+    peak(12.0, 0.2, 3.0, Trig::Sin);
+    peak(38.22, 1.117, 2.045, Trig::Cos);
+    peak(29.85, 0.8044, 4.791, Trig::Cos);
+    // and an f that lives near the end
+    let r = qawf(|x: f64| R::Ok((-1280.0 * x).exp()), Ray::Above(0.0), 1.0, Trig::Sin, &FourierOptions::default(), &never).unwrap();
+    near(r.value, 6.1035118997119753e-7, 1.49e-8);
 }
 
 #[test]
@@ -537,12 +567,10 @@ fn limits_of_the_rules() {
     integral(qawc(kink(1.3639235446344053), -1.1109739239340355, 1.9244964124597248, 0.7991323058583202, &tol(1e-10, 0.0, 200), &never).unwrap(), -2.991869304310184, 7e-6);
     integral(qaws(kink(0.4995579881966261), 0.0, 1.0, 0.5, -0.0921104029682861, Log::None, &tol(1e-10, 0.0, 200), &never).unwrap(), 0.1893378217687693, 1e-7);
     integral(qawo(kink(0.37108361241525306), 0.0, 1.8065392092778607, 1610.3933655999645, Trig::Sin, &std(), &never).unwrap(), -0.00065454147200244446, 4e-7);
-    // a bump away from the end, and an f that lives near it
+    // a second bump away from the end
     let ray = |f: fn(f64) -> R, w, t| qawf(f, Ray::Above(0.0), w, t, &FourierOptions::default(), &never).unwrap();
-    let r = ray(|x| Ok((-(x - 31.0) * (x - 31.0)).exp()), 0.5, Trig::Cos);
-    lost(r.value, r.abserr, r.status, -1.6291898878160258, 1.6);
-    let r = ray(|x| Ok((-1280.0 * x).exp()), 1.0, Trig::Sin);
-    lost(r.value, r.abserr, r.status, 6.1035118997119753e-7, 6e-7);
+    let r = ray(|x| Ok((-x).exp() + (-(x - 38.67) * (x - 38.67)).exp()), 1.81, Trig::Cos);
+    lost(r.value, r.abserr, r.status, 0.7331388114089371, 0.49);
     // no integral at all: the epsilon algorithm sums the cycles as Abel does, p/(p^2 + 1) for e^(-px) cos x also at p = -0.1
     let r = ray(|x| Ok(x * x), 1.0, Trig::Sin);
     near(r.value, -2.0, 1e-10);

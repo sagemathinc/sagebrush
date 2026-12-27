@@ -1,5 +1,6 @@
 //! Integrals with a weight: QUADPACK's QAWO, QAWF, QAWC and QAWS. See SPEC.md.
 mod adapt;
+mod fade;
 mod fourier;
 mod rules;
 
