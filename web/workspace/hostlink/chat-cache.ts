@@ -18,10 +18,7 @@ export const READ_WAIT_MS = 1_000;
 type Row = { host: string; chat: string; at: number; last: number; turnSeq: number; json: string; named?: boolean; /** its marks (Thread.reader), which several tabs change: kept beside it; null: none */ reader?: ReaderState | null };
 /** …when it was last seen, and by which page's writes (writer) */
 type Seen = { host: string; chat: string; at: number; by?: string; reader?: ReaderState | null };
-/** …and by a page as it went, which couldn't read the one above and so leaves it, with its marks: a row of its own beside
- *  it, till the chat is next written */
-type Left = { host: string; chat: [string]; at: number; by: string };
-export type ChatRows = { get(host: string, chat: string): Promise<Row | undefined>; keys(): Promise<{ host: string; chat: string; at: number }[]>; /** `by`, asked as the write begins: whose it is; null, and nothing is written */ put(r: Row, by: () => string | null, marks?: (kept: ReaderState | undefined) => ReaderState | undefined): Promise<void>; /** the chat alone, at once and without a read, as the page goes: its marks stay as they are; `by` as put's */ leave(r: Row, by: () => string | null): Promise<void>; /** only the marks, of one that's here */ mark(host: string, chat: string, by: () => string | null, marks: (kept: ReaderState | undefined) => ReaderState | undefined): Promise<void>; /** the row as it is now read, changed by `f` (null: left as it is) and written in one transaction, so nothing written or taken out meanwhile is undone; `by` as put's */ change(host: string, chat: string, f: (r: Row) => Row | null, by: () => string | null): Promise<void>; del(host: string, chat: string): Promise<void>; /** all that was written with this id, and nothing else, whatever is being written meanwhile */ dropBy(by: string): void };
+export type ChatRows = { get(host: string, chat: string): Promise<Row | undefined>; keys(): Promise<{ host: string; chat: string; at: number }[]>; /** `by`, asked as the write begins: whose it is; null, and nothing is written */ put(r: Row, by: () => string | null, marks?: (kept: ReaderState | undefined) => ReaderState | undefined): Promise<void>; /** the chat alone, at once and without a read, as the page goes: when it was seen and its marks stay as they are; `by` as put's */ leave(r: Row, by: () => string | null): Promise<void>; /** only the marks, of one that's here */ mark(host: string, chat: string, by: () => string | null, marks: (kept: ReaderState | undefined) => ReaderState | undefined): Promise<void>; /** the row as it is now read, changed by `f` (null: left as it is) and written in one transaction, so nothing written or taken out meanwhile is undone; `by` as put's */ change(host: string, chat: string, f: (r: Row) => Row | null, by: () => string | null): Promise<void>; del(host: string, chat: string): Promise<void>; /** all that was written with this id, and nothing else, whatever is being written meanwhile */ dropBy(by: string): void };
 
 /** Keep only these hosts' chats of what this browser has: with none, the database goes (and isn't made for looking). Done
  *  in 3 s at most: true when the others' are known to be gone, else the page's next start does it again. */
@@ -65,26 +62,24 @@ export function idbChatRows(name = HOST_CHATS_DB): ChatRows {
     // (a chat written as a page went, after its other half had been let go: as the least recent)
     async keys() {
       let all: IDBValidKey[] = [];
-      const rows = await run("readonly", (s, seen) => { const q = s.getAllKeys(); q.onsuccess = () => { all = q.result; }; return seen.getAll() as IDBRequest<(Seen | Left)[]>; });
-      const its = rows.filter((x): x is Seen => !Array.isArray(x.chat)), had = new Map(its.map((x) => [JSON.stringify([x.host, x.chat]), x]));
-      for (const x of rows) if (Array.isArray(x.chat)) { const y = had.get(JSON.stringify([x.host, x.chat[0]])); if (y) y.at = Math.max(y.at, x.at); }
+      const its = await run("readonly", (s, seen) => { const q = s.getAllKeys(); q.onsuccess = () => { all = q.result; }; return seen.getAll() as IDBRequest<{ host: string; chat: string; at: number }[]>; });
+      const had = new Set(its.map((x) => JSON.stringify([x.host, x.chat])));
       return [...its, ...(all as [string, string][]).filter((k) => !had.has(JSON.stringify(k))).map(([host, chat]) => ({ host, chat, at: 0 }))];
     },
     // (the marks read, changed and written in one go: no other tab's write comes between)
     put: async (r, by, marks = () => undefined) => void (await run("readwrite", (s, seen, t) => marksOf(s, seen, r.host, r.chat, (_x, kept) => {
       const w = by();
-      if (w !== null) { seen.put({ host: r.host, chat: r.chat, at: r.at, by: w, reader: marks(kept) ?? null }); seen.delete([r.host, [r.chat]]); s.put(r); }
+      if (w !== null) { seen.put({ host: r.host, chat: r.chat, at: r.at, by: w, reader: marks(kept) ?? null }); s.put(r); }
       go(t);
     }), true)),
     // (one with nothing beside it yet: whose it is and when, for dropBy. Where there is, that stays, with its marks: in a
     //  write of its own, as that one fails then, and the page isn't there to say the chat's is to go on)
-    leave: async (r, by) => void (await run("readwrite", (s, seen, t) => {
+    leave: async (r, by) => void (await run("readwrite", (s, _seen, t) => {
       const w = by();
       if (w === null) throw new Error("signed out");
       const beside = t.db.transaction("seen", "readwrite");
       beside.objectStore("seen").add({ host: r.host, chat: r.chat, at: r.at, by: w }).onerror = (e) => { e.preventDefault(); e.stopPropagation(); };
       beside.commit?.();
-      seen.put({ host: r.host, chat: [r.chat], at: r.at, by: w } satisfies Left);
       return s.put(r);
     })),
     mark: async (h, c, by, marks) => void (await run("readwrite", (s, seen, t) => marksOf(s, seen, h, c, (x, kept) => {
@@ -98,11 +93,11 @@ export function idbChatRows(name = HOST_CHATS_DB): ChatRows {
         const r = q.result && f(q.result), w = r ? by() : null;
         if (!r || w === null) return go(t);
         const x = seen.get([h, c]) as IDBRequest<Seen | undefined>;
-        x.onsuccess = () => { seen.put({ ...x.result, host: r.host, chat: r.chat, at: r.at, by: w }); seen.delete([h, [c]]); s.put(r); go(t); };
+        x.onsuccess = () => { seen.put({ ...x.result, host: r.host, chat: r.chat, at: r.at, by: w }); s.put(r); go(t); };
       };
       return q;
     }, true)),
-    del: async (h, c) => void (await run("readwrite", (s, seen) => { seen.delete([h, c]); seen.delete([h, [c]]); return s.delete([h, c]); })),
+    del: async (h, c) => void (await run("readwrite", (s, seen) => { seen.delete([h, c]); return s.delete([h, c]); })),
     dropBy: (by) => dropBy(name, "chats", by),
   };
 }
@@ -116,17 +111,7 @@ export function dropBy(name: string, store: string, by: string): void {
   r.onsuccess = () => {
     const t = r.result.transaction([store, "seen"], "readwrite"), c = t.objectStore("seen").openCursor();
     r.result.close();
-    c.onsuccess = () => {
-      const x = c.result;
-      if (!x) return;
-      if (x.value.by === by) {
-        const k = x.primaryKey;
-        t.objectStore(store).delete(k); x.delete();
-        // (left by a page that went, see Left: the chat itself, and what else is beside it)
-        if (Array.isArray(k) && Array.isArray(k[1])) for (const o of [store, "seen"]) t.objectStore(o).delete([k[0], k[1][0]]);
-      }
-      x.continue();
-    };
+    c.onsuccess = () => { const x = c.result; if (!x) return; if (x.value.by === by) { t.objectStore(store).delete(x.primaryKey); x.delete(); } x.continue(); };
   };
 }
 
