@@ -1708,6 +1708,7 @@ differently, by reasons, with the inputs, is in `sage-tests/test_matrix_entries.
 | `matrix(RR, [[AA(2).sqrt()]])` | `1.41421356237309` | `1.41421356237310` | It is the nearest number of `RR`. |
 | `matrix(QQ[['t']], [[GF(7)(3)]])` | holds `3` | `TypeError` | There is no map from `GF(7)` to `QQ`; `QQ` itself takes the residue's lift, as in Sage. |
 | `matrix([[q, 7], [0, 1]]).is_invertible()`, `q` = i in `ZZ['z'].quotient(z^2 + 1)` | `NotImplementedError` | `True` | The determinant i is a unit. |
+| `matrix(RIF, [[1]])*pi`, `matrix(RIF, [[1]]) + matrix([[pi]])` | over `SR` | over `RIF` | An interval stays one, as in `RIF(1)*pi`; no digit is lost, since the interval holds the number. With a variable, `matrix(RIF, [[1]])*x`, the refusal of `RIF(1)*x`. |
 
 Pinned by `sage-tests/test_matrix_entries.sage` and the examples in `lib/_sage_matrix_sr.py`.
 

@@ -1064,7 +1064,7 @@ class Vector(_FixedLength):
             w = _lift_vector(Vector(_norm(sum((a * b for a, b in zip(sv, c)), 0)) for c in other._raw_columns()), self, other)
             # (over QQ when either factor is, integral entries too, as in
             # Sage: the correctness review's CORR-DE2-2)
-            if (R := _ring_beside_rationals(self, other)) is not None:
+            if (R := _ring_beside_numbers(self, other, w)) is not None:
                 return _sa().vector(R, w)
             if other._poly is not None or w._ring is not None or _ffmat()._loose(other):
                 return _over_qq(w, self, other)
@@ -3296,7 +3296,7 @@ class Matrix:
                 v = Vector(_norm(r[0]) for r in c)
             else:
                 v = _lift_vector(Vector(_norm(sum((_entry_product(a, b) for a, b in zip(r, ov)), 0)) for r in self._rows), self, other)
-            if (R := _ring_beside_rationals(self, other)) is not None:
+            if (R := _ring_beside_numbers(self, other, v)) is not None:
                 return _sa().vector(R, v)
             if _sr_operand(self) or _sr_operand(other):
                 v._ring = _sa().SR
@@ -6025,16 +6025,19 @@ def _apart_ring(x):
     return R if type(R).__name__ in _APART else None
 
 
-def _ring_beside_rationals(A, B):
+def _ring_beside_numbers(A, B, product):
     """The ring of the product of A and B, a matrix and a vector, when one is
     over ZZ or QQ and the other over a quotient ring, intervals or a Laurent
-    series ring that takes the numbers; else None.
+    series ring that takes the numbers, or when symbolic numbers and
+    intervals gave intervals only; else None.
 
     TESTS::
 
         sage: Q = QQ['z'].quotient(polygen(QQ)^2 + 1, 'w'); A = matrix(QQ, [[1, 2], [3, 4]]); v = vector(Q, [1, 2]); w = vector([RIF(1), 2])
         sage: {(A*v).base_ring(), (v*A).base_ring()} == {Q}, {(A*w).base_ring(), (w*A).base_ring()} == {RIF}
         (True, True)
+        sage: (A.change_ring(RIF)*vector([pi, 1])).base_ring()
+        Real Interval Field with 53 bits of precision
     """
     held = lambda x: _apart_ring(x) or next((R for R in (x._ring if isinstance(x, Vector) else x._held(),) if getattr(R, "_laurent", False)), None)
     for x, y in ((A, B), (B, A)):
@@ -6042,6 +6045,8 @@ def _ring_beside_rationals(A, B):
         if R is not None and (S := y.base_ring()) in (_sa().ZZ, _sa().QQ):
             import _sage_entries
             return R if _sage_entries.common(R, S) is R else None
+        if type(R).__name__ == "RealIntervalField_" and S is _sa().SR and all(type(x).__name__ == "RealIntervalElement" for x in list.__iter__(product)):
+            return R
     return None
 
 
