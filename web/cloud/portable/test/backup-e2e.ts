@@ -601,8 +601,8 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     c?.close();
     ok(none.status === 0 && /No file is missing/.test(none.stdout) && asked.status !== 0 && /3 file\(s\).*are gone[^]*--count 3$/m.test(asked.stderr) && wrong.status !== 0 && /not 7: nothing was changed/.test(wrong.stderr) && same, `forget-files says how many files are gone, and changes nothing without that number (${none.stdout.trim()}; ${asked.stderr.trim()}; ${wrong.stderr.trim()}; ${same})`);
     ok(done.status === 0 && /1 version\(s\) of shares have lost their list/.test(done.stdout) && rows() === "h1 v0,v1 v1" && files() === before.split("|")[1] && !at("a/x/2") && !!at("a/x/1") && had === 2 && (lstatSync(join(site, "data", copy[0])).mode & 0o777) === 0o600, `with it, only the rows of what is gone go: a version with a file left stays, every file stays, and a copy is kept (${done.status} ${done.stdout.trim()} ${done.stderr.trim()}; ${rows()}; ${had})`);
-    const title = (db.query("SELECT title FROM collections WHERE id = 'c2'").get() as { title: string }).title;
-    ok(shares() === "c2 v0, v0 committed, v2 retired, v3 retired" && title === "First", `a share whose newest version is gone shows the one before, with its title (${title}), one without any is gone, and their uploads' receipts are retired (${shares()})`);
+    const { title, updated } = db.query("SELECT title, updated FROM collections WHERE id = 'c2'").get() as { title: string; updated: number };
+    ok(shares() === "c2 v0, v0 committed, v2 retired, v3 retired" && title === "First" && updated === 0, `a share whose newest version is gone shows the one before, with its title and date (${title}, ${updated}), one without any is gone, and their uploads' receipts are retired (${shares()})`);
     const more = forget(), left = checked();
     ok(more.status === 0 && /Nothing more can be taken out.*1 version\(s\).*check goes on counting/.test(more.stdout) && /^FAIL 1 of the 3 files/.test(left), `asked again it says what is left, as check does (${more.stdout.trim()}; ${left})`);
     const part = run(["backup", "--data", site, "--to", join(root, "backups-part")]);

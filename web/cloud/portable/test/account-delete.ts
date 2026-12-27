@@ -452,6 +452,18 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   writeFileSync(own, kept);
   ok(/^FAIL .*can't be compared.*SyncAccount/m.test(broken.said) && /can't be compared/.test(index2 ?? ""), `an account's database that can't be read holds the cleanup back too, and check names it (${broken.said}; ${index2})`);
   index((d) => d.query(`INSERT INTO objects (${columns.join()}) VALUES (${columns.map(() => "?").join()})`).run(...columns.map((c) => row[c])));
+  // (there, but cut short: the good copy is one that the index doesn't name)
+  const good = join(data, "ef".repeat(16));
+  renameSync(join(data, row.id), good);
+  writeFileSync(join(data, row.id), "a");
+  const cut = checked();
+  stop = await serve();
+  await Bun.sleep(300);
+  await stop();
+  ok(has() === "true,true" && existsSync(good) && owed() === 1 && /while 1 of the files synced on an earlier release/.test(cut.said), `the good copy of a synced file that is cut short stays (${has()}; ${existsSync(good)}; ${owed()}; ${cut.said})`);
+  ok(cut.status !== 0 && !/^ok/m.test(cut.said), `and check doesn't call that file there (${cut.status}; ${cut.said})`);
+  rmSync(join(data, row.id));
+  renameSync(good, join(data, row.id));
   stop = await serve();
   for (let i = 0; i < 100 && owed(); i++) await Bun.sleep(100);
   await stop();
@@ -459,13 +471,18 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   // (gone for good: said, but no reason to stop an upgrade)
   rmSync(join(data, row.id));
   const held = sweepHeld(join(site, "data", "share.sqlite"), join(site, "bucket"));
-  ok(!/^ok/m.test(checked().said), `nor does check call it there (${checked().said})`);
+  ok(!/^ok/m.test(checked().said) && /^note 1 of the 1 files that people synced.*: 1 of sixth@example\.org \(/m.test(checked().said), `check counts it as gone, and says whose it is (${checked().said})`);
   ok(/^1 of the files synced/.test(held ?? ""), `a file that the index names and that isn't there holds the cleanup back (${held})`);
   index((d) => d.query("DELETE FROM objects WHERE key = ?").run(bytes));
   const lost = checked();
   ok(!/^FAIL/m.test(lost.said) && /^note 1 of the 1 files that people synced.*are gone.*: 1 of sixth@example\.org \(/m.test(lost.said), `a synced file that is gone for good is a note, which says whose it is (${lost.said})`);
   list(others);
   const two = checked();
+  // (one of them still in the index, the other not)
+  index((d) => d.query(`INSERT INTO objects (${columns.join()}) VALUES (${columns.map(() => "?").join()})`).run(...columns.map((c) => row[c])));
+  const mixed = checked();
+  index((d) => d.query("DELETE FROM objects WHERE key = ?").run(bytes));
+  ok(mixed.said === two.said && mixed.status !== 0, `whether the index still names them or not (${mixed.status}; ${mixed.said})`);
   ok(/^note 2 of the 2 .*: 1 of sixth@example\.org, 1 of an account that isn't here any more \(0{32}\)/m.test(two.said), `and so for each account (${two.said})`);
   const last = await remove(H);
   ok(last === 0 && owed() === 1, `and it holds the cleanup back, as nobody can say more (${last}; ${owed()})`);
