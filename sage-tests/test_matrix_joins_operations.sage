@@ -1,5 +1,5 @@
-# every operation on A.stack(B) and A.augment(B) as on the same matrix typed in, over 21 rings of coefficients;
-# test_matrix_joins_operations.out has the answers of Sage 10.10
+# every operation on A.stack(B) and A.augment(B) as on the same matrix typed in, over 21 rings of coefficients:
+# power series (in four files, test_matrix_joins_operations*.sage); the .out files have the answers of Sage 10.10
 from copy import copy
 def ask(name, f):
     try: r = str(f()).replace('\n', ' ')
@@ -50,40 +50,8 @@ def all_of(P, e, g):
 ALL = (('series', 'QQ'), ('series', 'RR'), ('series', 'GF7'), ('Laurent', 'RIF'), ('Laurent', 'CC'), ('polynomials', 'Qp5'), ('quotient', 'QQ'))
 def worse(O, T, M):  # the operations that the typed matrix answers and the joined one refuses, or answers otherwise
     return [n for n, f in O.items() for t in (answer(f, T),) if t[0] != '!' and answer(f, M) != t]
-for kind in KINDS:
+for kind in ('series',):
     for b, B in BASES:
         if (kind, b) in (('fractions', 'Z6'),) or kind == 'fractions' and b in ('RDF', 'CC', 'CDF', 'RIF', 'Qp5', 'Zp5') or b == 'RIF' and kind not in ('series', 'Laurent') or kind == 'in x, y' and b in ('Qp5', 'Zp5') or kind == 'quotient' and b not in ('ZZ', 'QQ', 'GF2', 'GF5', 'GF7', 'GF4', 'GF25', 'Z6', 'AA', 'QQbar'): continue
         P = KINDS[kind](B); g = P.gens()[0]; e = 1 + g; T, J, A = joined(P, e, g); O = (all_of if (kind, b) in ALL else few)(P, e, g)
         ask('%s over %s' % (kind, b), lambda: [worse(O, T, J), worse(O, T, A)])
-
-# --- change_ring of a join over series, and over polynomials with p-adic coefficients
-for b, B in (('QQ', QQ), ('ZZ', ZZ), ('GF7', GF(7))):
-    for k in ('series', 'Laurent'):
-        P = KINDS[k](B); q = P.gen(); J = matrix([[q, 1], [1 + q, 2]]).augment(identity_matrix(2))
-        for n, R in (('itself', P), ('base_ring', J.base_ring()), ('Laurent', LaurentSeriesRing(B, 'q'))): ask('%s over %s, change_ring %s' % (k, b, n), lambda: (J.change_ring(R).base_ring(), J.change_ring(R).list(), J.change_ring(R) == J))
-for b, B in (('Qp', Qp(5, 6)), ('Zp', Zp(5, 6))):
-    x = B['x'].gen(); J = matrix([[x, 1]]).stack(matrix([[1, x]])); ask(b + '[x], change_ring', lambda: (J.change_ring(B['x']).base_ring(), J.change_ring(B['x']) == J))
-    for n, C in (('1/2', matrix(QQ, 1, 2, [1/2, 3])), ('1/5', matrix(QQ, 1, 2, [1/5, 3])), ('a vector', vector(QQ, [1/2, 3])), ('Zp', matrix(Zp(5, 6), 1, 2, [2, 3])), ('Qp', matrix(Qp(5, 6), 1, 2, [2, 1/5]))):
-        ask('%s[x] beside %s' % (b, n), lambda: (lambda M: (M.base_ring(), M.list()))(matrix([[x, 1]]).stack(C)))
-
-# --- a join over series divided by a number, and what else keeps its ring
-def coefficients(M): return [[c[0], c[1]] for c in M.list()]
-for b, B in (('RR', RR), ('RDF', RDF), ('RR100', RealField(100)), ('CC', CC), ('CDF', CDF), ('QQbar', QQbar), ('AA', AA), ('Qs2', QuadraticField(2, 's')), ('QQ', QQ), ('ZZ', ZZ), ('RIF', RIF)):
-    for k in ('series', 'Laurent'):
-        q = KINDS[k](B).gen(); M = matrix([[q, 1], [1, q]]).stack(matrix([[1, 2]])); S = matrix([[q, 1]]).stack(matrix([[1, q]]))
-        for n, f in (('M/2', lambda: M/2), ('M/(-4)', lambda: M/(-4)), ('M/int(2)', lambda: M/int(2)), ('-M/2', lambda: -M/2), ('(M+M)/2', lambda: (M + M)/2), ('(M*M)/4', lambda: (S*S)/4)): ask('%s over %s, %s' % (k, b, n), lambda: (f().base_ring(), coefficients(f())))
-        if b in ('CC', 'CDF'): ask('%s over %s, M/I' % (k, b), lambda: (M/I).base_ring()); ask('%s over %s, I*(M/I)' % (k, b), lambda: I*(M/I) == M)
-        ask('%s over %s, rings' % (k, b), lambda: [(2*M).base_ring() == M.base_ring(), (M + M).base_ring() == M.base_ring(), (S*S).base_ring() == M.base_ring(), (S^3).base_ring() == M.base_ring(), (S^0).base_ring() == M.base_ring(), M.T.base_ring() == M.base_ring(), M[:, 1].base_ring() == M.base_ring(), M[:, :0].base_ring() == M.base_ring()])
-q = LaurentSeriesRing(RIF, 'q').gen(); M = matrix([[q, 1]]).stack(matrix([[1, q]])); ask('M*RIF(3)', lambda: M*RIF(3))
-
-# --- values, maps, quotients by an element, and solutions
-for b, B in (('QQ', QQ), ('GF7', GF(7))):
-    q = B[['q']].gen(); J = matrix([[q, 1]]).stack(matrix([[1 + q, 3]])); l = LaurentSeriesRing(B, 'l').gen(); N = matrix([[l, 1]]).stack(matrix([[1 + l, 3]]))
-    for n, f in (('Laurent, N/l', lambda: N/l), ('Laurent, N/(1/l)', lambda: N/(1/l))): ask('%s, %s' % (b, n), f)
-    for n, f in (('J(2)', lambda: J(2)), ('J(q=2)', lambda: J(q=2)), ('J.subs(q=2)', lambda: J.subs(q=2)), ('apply_map', lambda: J.apply_map(lambda t: t^2)), ('J/J', lambda: (J/J) == 1)): ask('%s, %s' % (b, n), f)
-q = ZZ[['q']].gen(); D = matrix([[2, 0*q]]).stack(matrix([[0, 2 + 0*q]])); ask('solutions over QQ', lambda: D.solve_right(vector(QQ, [1/2, 1])))
-w = QQ['x'].quotient(QQ['x'].gen()^2 + 1, 'w').gen(); J = matrix([[w, 1]]).stack(matrix([[1, 2]])); X = matrix([[QQ['x'].gen(), 1], [1, 2]]); ask('a quotient and its polynomials', lambda: [J*X, X*J, J + X, X - J, X.solve_right(J)])
-
-# --- an entry that is set goes into the ring
-q = QQ[['q']].gen()
-for n, c in (('2', 2), ('1/2', 1/2), ('q + q^2', q + q^2), ('pi', pi), ('CC', CC(1, 2)), ('1/q', 1/q)): ask('set ' + n, lambda: (lambda N: (N[0, 0].parent(), N))(changed((0, 0), c)(matrix([[q, 1]]).stack(matrix([[1, q]])))))
