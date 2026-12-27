@@ -416,7 +416,7 @@ export function mountMemory(o: ViewOptions): View {
   /** What a computer that can't show its notes says. (The page's own part of it, for every host: why it isn't open.) */
   const trouble = (h: Host) => (h.has === false ? `${h.name} runs an older host program, which has no memory to show. Update it there.` : !h.on && h.id === EVERY ? `${h.name} isn't connected${h.failed && !/^closed \(\d+\)$/.test(h.failed) ? ` (${h.failed})` : ""}.` : !h.on ? `${h.away}${h.has && h.notes.size ? " Its notes may be out of date." : ""}` : h.failed ? `${h.name} didn't answer: ${h.failed}.` : reads(h) ? `Reading ${h.name}…` : null);
   function body(): Kid[] {
-    const hosts = memory.all(), troubles = (quiet = false) => hosts.flatMap((h) => { const x = quiet && reads(h) ? null : trouble(h); return x ? [el("p", "mem-none", {}, x, h.on && h.failed && h.has !== false && button("Try again", `again ${h.id}`, () => { h.failed = undefined; void memory.load(h.id); draw(); }, "mem-again"), h.old && button("How to update", `update ${h.id}`, () => o.update(h.id), "mem-again"))] : []; }), say = troubles();
+    const hosts = memory.all(), troubles = (quiet = false) => hosts.flatMap((h) => { const x = quiet && reads(h) ? null : trouble(h); return x ? [el("p", "mem-none", {}, x, h.on && h.failed && h.has !== false && button("Try again", `again ${h.id}`, () => { h.failed = undefined; void memory.load(h.id); draw(); }, "mem-again"), h.old && button("How to update", `update ${h.id}`, () => o.update(h.id), "btn mem-again"))] : []; }), say = troubles();
     // (a browser's first look: some may be on hosts it hasn't been told of)
     const untold = o.untold();
     if (untold) say.unshift(el("p", "mem-none", {}, untold));
