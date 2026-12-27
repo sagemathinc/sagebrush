@@ -19,6 +19,7 @@
 //   What a file shown came from is kept by path: only one read from the copy is compared with it, so a file read from
 //   the host itself, maybe a newer one, is never replaced by the copy's.
 import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from "../locations";
+import type { FileCache } from "../file-cache";
 import type { HostCopy } from "./host-copy";
 import type { Reply } from "./host-client";
 import { readInParts, unlessStopped, walk } from "./host-download";
@@ -52,6 +53,8 @@ export const RETRY_MIN_MS = 5_000, RETRY_MAX_MS = 60_000;
 export const READ_MAX = 64 << 20;
 /** how much of a file is asked for first where a larger one isn't wanted (read's `max`) */
 const FIRST = 128 << 10;
+/** a kept file this big is compared with the host's before it's read again (a smaller one is as quick to read) */
+export const COMPARE_MIN = 32 << 10;
 /** what one save may carry (the host's own limit for one call) */
 export const WRITE_MAX = 8 << 20;
 
@@ -87,6 +90,8 @@ export type HostLocationOptions = {
   label: string;
   /** the address name agents use for this host (host/src/address.ts placeOf) */
   place: string;
+  /** the host's files this browser read lately, kept in it (file-cache.ts); none: every open reads from the host */
+  cache?: FileCache;
   /** its folder saved in Cloud, read while the host is out of reach */
   copy?: HostCopy;
   copyAfterMs?: number;
@@ -121,6 +126,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   let saved: { time: number } | null = null, lookedAt = 0, looking: Promise<void> | null = null, waiting: ReturnType<typeof setTimeout> | null = null;
   /** the paths last read from the copy, with the version given */
   const fromCopy = new Map<string, string>();
+  /** …and those last shown as this browser keeps them, with when they were read from the host */
+  const fromKept = new Map<string, number>();
   const standIn = () => (!closed && !conn.online() ? saved : null);
   /** Whether there's a copy to show, asked of the site; told when that changed. */
   const look = (): Promise<void> => (looking ??= (async () => {
@@ -310,10 +317,15 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   /** the files found too large to open, with the version that was */
   const large = new Map<string, string>();
   const tooLarge = (size: number) => new HostFileError(`too large to open here (${sizeText(size)})`, "too_large");
+  const keep = (p: string, bytes: Uint8Array, etag: string) => { if (!closed) o.cache?.put(o.id, pathOf(p) ?? p, { bytes, version: etag, sha256: etag }); };
+  const unkeep = (p: string) => o.cache?.drop(o.id, pathOf(p) ?? p);
 
   /** a file as the host has it now */
-  async function readLive(p: string, o: { max?: number; signal?: AbortSignal } = {}): Promise<{ bytes: Uint8Array; version: string; sha256: string }> {
-    const path = await abs(p), max = Math.min(o.max ?? READ_MAX, READ_MAX);
+  async function readLive(p: string, x: { max?: number; signal?: AbortSignal } = {}): Promise<{ bytes: Uint8Array; version: string; sha256: string }> {
+    const path = await abs(p), max = Math.min(x.max ?? READ_MAX, READ_MAX);
+    // (a bigger file kept here, and the host's version still that one: not sent again)
+    const had = await o.cache?.get(o.id, pathOf(p)!);
+    if (had && had.bytes.length >= COMPARE_MIN && had.bytes.length <= max && (await stat(p)).etag === had.version) { fromCopy.delete(pathOf(p)!); fromKept.delete(pathOf(p)!); return had; }
     // (one that was too large, and still is: the host isn't asked for its bytes again)
     if (large.has(path)) { const s = await stat(p); if (s.etag === large.get(path)) throw tooLarge(s.size); large.delete(path); }
     // (in slices of the host's own size; the same version from first to last, or read again once)
@@ -321,9 +333,9 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       const parts: Uint8Array[] = [];
       let total = 0, etag: string | null = null, offset = 0, same = true;
       for (;;) {
-        if (o.signal?.aborted) throw new HostFileError("stopped", "stopped");
+        if (x.signal?.aborted) throw new HostFileError("stopped", "stopped");
         // (where only so much is wanted, a small part first: it says how large the file is)
-        const r = await call<{ data: string; size: number; etag: string; more?: boolean }>("fs.read", { path, offset, ...(o.max !== undefined && !offset ? { length: FIRST } : {}) });
+        const r = await call<{ data: string; size: number; etag: string; more?: boolean }>("fs.read", { path, offset, ...(x.max !== undefined && !offset ? { length: FIRST } : {}) });
         if (etag === null) etag = r.etag;
         else if (r.etag !== etag) { same = false; break; }
         if (r.size > READ_MAX) large.set(path, r.etag);
@@ -335,7 +347,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       if (!same) continue;
       const bytes = new Uint8Array(total);
       let at = 0; for (const b of parts) { bytes.set(b, at); at += b.length; }
-      fromCopy.delete(pathOf(p)!);
+      keep(p, bytes, etag!);
+      fromCopy.delete(pathOf(p)!); fromKept.delete(pathOf(p)!);
       return { bytes, version: etag!, sha256: etag! };
     }
     throw new HostFileError(`${p} kept changing while it was read`, "conflict");
@@ -401,7 +414,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       const r = pathOf(p) === null ? null : await o.copy!.read(absIn(pathOf(p)!));
       if (!r) throw notSaved(p);
       if (r.bytes.length > (x.max ?? READ_MAX)) throw tooLarge(r.bytes.length);
-      fromCopy.set(pathOf(p)!, r.version);
+      fromCopy.set(pathOf(p)!, r.version); fromKept.delete(pathOf(p)!);
       return { bytes: r.bytes, version: r.version, sha256: r.version, copied: true as const };
     }),
 
@@ -431,14 +444,26 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       return { ...w, saved: true };
     },
 
+    // (the host out of reach: the saved copy's, unless what's kept here was read after that was saved)
+    ...(o.cache ? { recent: async (p: string) => {
+      const q = pathOf(p), k = q === null ? null : await o.cache!.get(o.id, q);
+      if (!k || closed) return null;
+      const s = standIn(), seen = k.seen ?? 0;
+      if (s && seen < s.time && (await o.copy!.version(absIn(q!)).catch(() => null))) return null;
+      if (closed) return null;
+      fromKept.set(q!, seen);
+      return k;
+    } } : {}),
+
     async versions(paths) {
       const out: ({ path: string; version: string } | { path: string; missing: true })[] = [];
       const s = standIn();
       if (s) {
-        // (compared only with what came from the copy: of anything else it says nothing)
+        // (compared only with what came from the copy, or was kept here before it was saved: of anything else the copy
+        //  says nothing)
         tryAgain();
         for (const p of paths) {
-          const q = pathOf(p), old = q !== null && fromCopy.has(q);
+          const q = pathOf(p), old = q !== null && (fromCopy.has(q) || (fromKept.get(q) ?? Infinity) < s.time);
           const v = old ? await o.copy!.version(absIn(q)) : null;
           if (!v) throw new HostFileError(`${o.label} isn't connected`, "offline");
           out.push({ path: p, version: v });
@@ -448,10 +473,10 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       for (const p of paths) {
         // (a Trash item, or a path this location can't name: nothing there to compare)
         if (pathOf(p) === null) { out.push({ path: p, missing: true }); continue; }
-        try { out.push({ path: p, version: (await stat(p)).etag }); }
+        try { out.push({ path: p, version: (await stat(p)).etag }); fromKept.delete(pathOf(p)!); }
         // (gone: no such file, or a file where a folder of its path was. A refusal (a permission, for now) isn't gone:
         //  it's an error the person reads, and the file is read again once it can be)
-        catch (e) { const why = (e as HostFileError).reason; if (why === "not_found" || why === "not_a_folder") out.push({ path: p, missing: true }); else throw e; }
+        catch (e) { const why = (e as HostFileError).reason; if (why === "not_found" || why === "not_a_folder") { unkeep(p); out.push({ path: p, missing: true }); } else throw e; }
       }
       return out;
     },
@@ -465,23 +490,27 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       // (a conflict with no version now: the file isn't there)
       if (r.conflict) return r.etag ? { conflict: true, current: { version: r.etag, sha256: r.etag } } : { missing: true };
       if (typeof r.etag !== "string") throw new HostFileError("the host didn't say what it wrote");
+      keep(p, bytes, r.etag);
       tell();
       return { ok: true, version: r.etag, sha256: r.etag };
     },
 
     async create(p, bytes) {
       if (bytes.length > WRITE_MAX) throw new HostFileError(`too big to save to a host in one go (${bytes.length} bytes)`, "too_large");
-      await call("fs.write", { path: await abs(p), data: b64(bytes), create: true });
+      const w = await call<{ etag?: string }>("fs.write", { path: await abs(p), data: b64(bytes), create: true });
+      if (typeof w?.etag === "string" && w.etag) keep(p, bytes, w.etag);
       tell();
       return entryOf(p);
     },
     async rename(from, to) {
       await call("fs.rename", { from: await abs(from), to: await abs(to) });
+      unkeep(from); unkeep(to);
       tell();
       return entryOf(to);
     },
     async trash(p) {
       const r = await call<{ id: string; path: string }>("fs.trash", { path: await abs(p) });
+      unkeep(p);
       tell();
       // (what went, as the Trash lists it: its kind and size)
       let it: TrashItem | undefined;

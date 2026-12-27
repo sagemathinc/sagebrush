@@ -199,7 +199,7 @@ try {
       const r = await rows(), n = await users(text), now = await ids();
       ok(`FT-where${id}`, r.join() === asked.join() && n === 0 && now === was, `New chat, words, ${more ? "a section folded" : "Send"}, whose the computers are not known: it asks where; no chat made, nothing sent`, { r, n, was, now });
       const here = await ev(`[...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).querySelector("span").textContent`);
-      ok(`FT-where-here${id}`, here === "An open model in this tab, while it's open", "…in this browser, only an open model: Claude and Codex there aren't offered to this account", here);
+      ok(`FT-where-here${id}`, here === "An open model, while this tab is open", "…in this browser, only an open model: Claude and Codex there aren't offered to this account", here);
       answer(); ok(`FT-where-named${id}`, await until(`document.querySelector(".new-menu b")?.textContent === "On lab box"`, 5000) && (await rows()).join() === named.join() && (await users(text)) === 0, "…each by its name once it is", await rows());
       await ev(pick);
       if (more) ok(`FT-where-picked${id}`, await until(`document.querySelector("#editor").innerText.includes(${JSON.stringify(text)})`, 5000) && (await shown()) !== "gamma" && (await users(text)) === 0, "…then the words are in the new chat's box", { b: await box(), at: await shown() });

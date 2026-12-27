@@ -10,7 +10,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-layout.mjs
 // Each case prints its id first ("ok   L2-side-179: ..."), so a run's FAIL set is the ids of its FAIL lines.
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,13 +63,13 @@ try {
   /** A fresh page at `width`: chats and the stored layout cleared, then `stored` (a raw string) put back if given. */
   // (speed: the scripted preview's pace; 20 by default, so its replies are over at once; a case that needs a turn still
   //  running when it looks gives a slower one)
-  const fresh = async (width, { stored = null, query = "", speed = 20 } = {}) => {
+  const fresh = async (width, { stored = null, query = "", speed = 20, ui = null } = {}) => {
     await size(width);
     // (the old page's layout, but where a case names the new one)
     const url = `${origin}/agents/?speed=${speed}${/[?&](ui|new-page)\b/.test(query) ? query.replace("&new-page", "") : query + "&ui=old"}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    await ev(`(() => { localStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
+    await ev(`(() => { localStorage.clear(); ${ui ? `localStorage.setItem("sb-ui", ${JSON.stringify(ui)});` : ""} ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -319,6 +319,7 @@ try {
         else {
           document.querySelector('#acctslot .sbacct-btn').click();
           [...document.querySelectorAll('#acctslot [role=menuitem]')].find(b => b.textContent === 'Sign out').click();
+          document.querySelector('dialog.sbacct-ask .sbacct-foot button:last-child').click();
         }
         return pending;
       })()`);
