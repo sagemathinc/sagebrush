@@ -552,7 +552,7 @@ function dragRow(e: PointerEvent, wrap: HTMLElement, t: Thread, lift: () => void
   const list = $("#threads"), at = (x: number, y: number) => landing(document.elementFromPoint(x, y), y);
   letGo = pointerDrag(e, {
     grip: wrap, cls: "row-drags", wheel: true, end: () => { fingerHeld = false; dragOver(); },
-    held: (x, y) => { fingerHeld = true; menu(x, y); },
+    held: (x: number, y: number) => { fingerHeld = true; menu(x, y); },
     begin: () => { if (fingerHeld) document.querySelector(".tmenu")?.remove(); lift(); wrap.classList.add("dragging"); },
     ghost: () => Object.assign(document.createElement("div"), { className: "row-dragged", textContent: t.title }),
     view: () => { const r = list.getBoundingClientRect(), side = $("#chats").getBoundingClientRect(); return { scroller: list, top: r.top, bottom: r.bottom, left: side.left, right: side.right }; },
