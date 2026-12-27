@@ -1,0 +1,22 @@
+{
+ "lib/_sage_fraction_parts.py ::  :: _MAX_NUMERATOR, _MAX_COMMON = 30000, 60000 #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "numerator() and denominator(): past this size the numerator is not multiplied out, or no common factor is looked for in it; the fraction stays right, nothing raises"
+ },
+ "lib/_sage_fraction_parts.py :: _fraction_parts.lowest :: while k and t[1] and t[0]._names() and len(t[0]._s) < _MAX_COMMON: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "numerator() and denominator(): past this size the numerator is not multiplied out, or no common factor is looked for in it; the fraction stays right, nothing raises"
+ },
+ "lib/_sage_fraction_parts.py :: _fraction_parts.multiplied :: out = out * f if size(out) * terms > _MAX_NUMERATOR else (out * f.expand()).expand() #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "numerator() and denominator(): past this size the numerator is not multiplied out, or no common factor is looked for in it; the fraction stays right, nothing raises"
+ },
+ "lib/_sage_fraction_parts.py :: _fraction_parts.multiplied :: return n * out if size(n) * size(out) > _MAX_NUMERATOR else (n * out).expand() #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "numerator() and denominator(): past this size the numerator is not multiplied out, or no common factor is looked for in it; the fraction stays right, nothing raises"
+ }
+}

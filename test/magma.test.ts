@@ -642,19 +642,20 @@ test("functions take the values of their free variables when they are defined", 
   // a capture is a keyword-only default argument: taken once, when the def runs
   // (an unbound name is decided when the def runs: lib/_magma.py _capture); the captures are one tuple, _mcaps,
   // unpacked first in the body, so no keyword a call gives binds one (#7438)
-  assert.match(py("function f(n) return n + a; end function;"), /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: a, "a", \(1, 26\)\),\), \*\*_mkw\):\n\s*if _mkw: _m\._kw_refuse\(_mf\d+, _mkw\)\n\s*a, = _mcaps\n/);
+  assert.match(py("function f(n) return n + a; end function;"), /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: a, "a", \(1, 26\)\),\), _mself=\[None\], \*\*_mkw\):\n\s*if _mkw: _m\._kw_refuse\(_mself\[0\], _mkw\)\n\s*a, = _mcaps\n/);
   assert.match(py("function f(n) return n + a; end function;"), /return _m\._add\(n, \(a if a is not _mU else _m\._missing\("a", \(1, 26\)\)\), \(1, 24\)\)/);
   assert.match(py("function f(n) return n + a; end function;"), /^\s*_m\._named\((_mf\d+), "f"\)\n[\s\S]*^\s*f = \1$/m);
   // the function's own name is the function itself; parameters and locals are not captured
   const rec = py("function f(n) x := n; return f(x - 1); end function;");
-  assert.match(rec, /def (_mf\d+)\(n, \/, \*\*_mkw\):[\s\S]*\1\(/);
+  // (itself out of a cell of its own, filled after the def: a later function of the same Python name isn't called)
+  assert.match(rec, /def (_mf\d+)\(n, \/, \*, _mself=\[None\], \*\*_mkw\):[\s\S]*return _mself\[0\]\([\s\S]*\1\.__kwdefaults__\["_mself"\]\[0\] = \1\n/);
   // forward: each execution binds the name to a new cell (an unresolved
   // forward); f captures it through the name; g's top-level definition
   // fills the cell the name holds; inside a function, the cell of the
   // forward in that scope
   const fw = py("forward g;\nfunction f(n) return g(n); end function;\nfunction g(n) return n; end function;");
   assert.match(fw, /^ *g = _m\._Cell\("g"\)/m);
-  assert.match(fw, /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: g, "g", \(2, \d+\)\),\), \*\*_mkw\):/);
+  assert.match(fw, /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: g, "g", \(2, \d+\)\),\), _mself=\[None\], \*\*_mkw\):/);
   assert.match(fw, /_m\._define_in\(globals\(\), "g", (_mf\d+)\)\n[\s\S]*g = \1/);
   const inner = py("function B()\n  forward w;\n  function v(n) return w(n); end function;\n  function w(n) return n; end function;\n  return v;\nend function;");
   assert.match(inner, / w = _m\._Cell\("w"\)[\s\S]*_m\._define_in\(locals\(\), "w", _mf\d+\)/);
@@ -1356,20 +1357,17 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
   // what Sagebrush doesn't do yet: refused in words, never computed wrongly
   const own = [
     ["x lt x^2;", "ordering of polynomials and matrices is not supported yet"],
-    // (Magma sorts GF(9) as 0, 1, a, a^2, a^3, 2, ..., not in the order Sage has for its elements)
-    ["F9<a> := GF(9); Sort([a, F9!2]);", "ordering of polynomials and matrices is not supported yet"],
-    ["Sort([[a], [F9!1]]);", "ordering of polynomials and matrices is not supported yet"],
-    ["Max(a, F9!1);", "ordering of polynomials and matrices is not supported yet"],
+    // (Magma sorts GF(9) as 0, 1, a, a^2, a^3, 2, ..., not in the order Sage has for its elements: Sort does so,
+    // magma-tests/test_stdin_sort_kinds.m)
+    ["F9<a> := GF(9); Max(a, F9!1);", "ordering of polynomials and matrices is not supported yet"],
     ["Maximum([a, F9!1]);", "ordering of polynomials and matrices is not supported yet"],
     ["Min({a, F9!1});", "ordering of polynomials and matrices is not supported yet"],
     ["Minimum([a, F9!1]);", "ordering of polynomials and matrices is not supported yet"],
-    ["Sort([<2, a>, <1, a>, <2, F9!1>]);", "ordering of polynomials and matrices is not supported yet"],
     ["T<u> := PolynomialRing(GF(49)); u/(u+1);", "a quotient of polynomials over GF(7^2) is not supported yet"],
     ["Discriminant(f);", "Discriminant of a polynomial over a finite field (or its ring) is not supported yet"],
     ["{x};", "a set of polynomials over a finite field (or of their rings) is not supported yet"],
     ["V<v> := PolynomialRing(GF(343)); u + v;", "arithmetic of polynomials over GF(7^2) and GF(7^3) is not supported yet"],
     ["IsSquare([x]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[RngUPolElt[FldFin]]"],
-    ["Sort([x, x^2]);", "Sort of a polynomial over a finite field (or its ring) is not supported yet"],
     // (wherever they are in the arguments: CORR-53E-2)
     ["IsSquare([[], [x]]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[SeqEnum[RngUPolElt[FldFin]]]"],
     ["IsSquare([<1>, <x>]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[Tup]"],

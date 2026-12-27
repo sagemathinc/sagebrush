@@ -665,7 +665,8 @@ class FancyArrow(Polygon):
     length unless length_includes_head; shape 'full', 'left' or 'right';
     overhang the fraction its head's back is swept; head_starts_at_zero."""
 
-    _KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label"}
+    _KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label",
+           "linestyle", "ls", "zorder", "visible", "clip_on"}
     _edge_default = True  # (no edge given: rcParams' patch.edgecolor, black by default, filled or not)
 
     def __init__(self, x, y, dx, dy, *, width=0.001, length_includes_head=False, head_width=None,
@@ -1160,6 +1161,7 @@ class FancyArrowPatch(Patch):
                 warnings.warn("invalid value encountered in scalar divide", RuntimeWarning, stacklevel=2)
         t = self._text()
         t.options["zorder"] = self._zorder
+        t.options["patch"] = True
         t.options["clip"] = self._clip_on  # (clipped to the Axes unless clip_on=False, as a patch is)
         t.options["hidden"] = not self._visible
         self._legend_options(t.options)

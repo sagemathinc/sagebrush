@@ -1,0 +1,42 @@
+{
+ "engine/algo-partition-kmeans-variants/tests/fixed.rs :: a_leaf_of_one_point_is_passed_over :: let b = Bi { x: vec![0.0, 4.9, 5.1, 5.1, 5.1, 10.0], n: 6, d: 1, k: 3, w: Some(vec![10.0, 10.0, 1.0, 1.0, 1.0, 1.0]), draws: vec![0.0, 0.99, 0.0, 0.99], o: BisectingOptions { max_iter: 1, ..Default::default() } }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/fixed.rs :: bisections :: assert_eq!(BisectingOptions::default(), BisectingOptions { split: Largest::Inertia, trials: 1, max_iter: 300, tol: 0.0, absolute_tol: false }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/fixed.rs :: decisions_as_computed :: let m = Mini { x: vec![1.0], n: 1, d: 1, k: 1, w: None, start: vec![0.0], counts: Some(vec![2f64.powi(60)]), rows: vec![0; 5], ends: vec![1, 2, 3, 4, 5], picks: vec![], o: MiniBatchOptions { reassignment_ratio: 0.0, max_no_improvement: Some(1), ..o } }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/fixed.rs :: decisions_as_computed :: let o = MiniBatchOptions { reassignment_ratio: 0.5, max_no_improvement: None, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/fixed.rs :: directions :: assert_eq!(SphericalOptions::default(), SphericalOptions { max_iter: 300, tol: 0.0 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/fixed.rs :: mini_batches :: assert_eq!(MiniBatchOptions::default(), MiniBatchOptions { tol: 0.0, max_no_improvement: Some(10), reassignment_ratio: 0.01, weighted_steps: true }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/fixed.rs :: weights_far_apart :: let f = Bi { x: vec![0.0, q, 8.0 * q, 9.0 * q, 1.0], d: 1, k: 3, draws: vec![0.0, 0.99, 0.0, 0.99, 0.0, 0.0, 0.0, 0.99], o: BisectingOptions { trials: 2, max_iter: 1, ..Default::default() }, ..p.clone() }.run(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/fixed.rs :: weights_far_apart :: let o = MiniBatchOptions { reassignment_ratio: 0.0, max_no_improvement: Some(1), ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

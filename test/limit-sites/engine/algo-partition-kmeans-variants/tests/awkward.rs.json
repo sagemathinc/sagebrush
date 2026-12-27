@@ -1,0 +1,47 @@
+{
+ "engine/algo-partition-kmeans-variants/tests/awkward.rs ::  :: 0.0, -0.0, 1.0, -1.0, 3.0, 0.1, 5e-324, -5e-324, 2.2250738585072014e-308, 1e-200, -1e-160, 1e-30, 1e15, 1e160, -1e200, f64::MAX, f64::MIN, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/awkward.rs :: a_move_whose_square_underflows :: let o = SphericalOptions { max_iter: 2, tol: 5e-324 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/awkward.rs :: an_inertia_that_underflows_in_the_check :: let m = Mini { x: vec![f64::MAX, 0.0], n: 1, d: 2, k: 1, w: Some(vec![f64::MAX]), start: vec![f64::MAX, -1e200], counts: Some(vec![1e200]), rows: vec![0, 0], ends: vec![1, 2], picks: vec![], o }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/awkward.rs :: an_inertia_that_underflows_in_the_check :: let o = MiniBatchOptions { tol: 0.0, max_no_improvement: None, reassignment_ratio: 0.0, weighted_steps: true }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/awkward.rs :: awkward :: a.ends[i] = [0, 3, usize::MAX][r.below(3)]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/awkward.rs :: awkward :: for (list, bad) in [(&mut a.rows, [0, n as u32, u32::MAX]), (&mut a.picks, [0, 7, u32::MAX])] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/awkward.rs :: awkward :: let o = BisectingOptions { split: [Largest::Inertia, Largest::Size][r.below(2)], trials, max_iter: [0, 1, 2, 30, 30, 30][r.below(6)], tol: a.o.tol, absolute_tol: r.below(2) == 0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/awkward.rs :: awkward :: let o = SphericalOptions { max_iter: [0, 1, 2, 30, 30, 30][r.below(6)], tol: a.o.tol }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/awkward.rs :: awkward :: max_no_improvement: [None, Some(0), Some(2)][r.below(3)], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
