@@ -26,7 +26,7 @@ def dbscan(X, eps=0.5, *, min_samples=5, metric="minkowski", metric_params=None,
 
     A point with at least min_samples points (their weights' sum with sample_weight) within eps, itself among them, is a core
     point.  Returns the core points' row numbers and each row's cluster, -1 for noise.  algorithm, leaf_size and n_jobs are
-    checked and change no result.
+    checked and change no result, but for algorithm with metric="braycurtis" and whole numbers, as in scikit-learn.
     """
     from _packs import density_dbscan as _side
     return _side.dbscan(X, eps, min_samples=min_samples, metric=metric, metric_params=metric_params,
@@ -61,20 +61,22 @@ def birch_tree(threshold=0.5, branching_factor=50):
     return _side.Tree(threshold, branching_factor)
 
 
-def mini_batch_kmeans(X, centers, batches, *, weights=None, counts=None, picks=None, tol=0.0, max_no_improvement=10,
-                      reassignment_ratio=0.01, weighted_steps=True):
+def mini_batch_kmeans(X, centers, batches, *, weights=None, counts=None, since=None, picks=None, tol=0.0,
+                      max_no_improvement=10, reassignment_ratio=0.01, weighted_steps=True):
     """Mini-batch k-means of the rows of X from the given centres, one step for each of the batches (lists of row numbers).
 
-    counts: the weights the centres have already, to go on from an earlier result.  picks: for each batch
+    counts and since: the weights the centres have already, and the rows gone by since light centres were last looked for, both of
+    an earlier result, to go on from its centers; since is needed with counts unless reassignment_ratio is 0.  The rules for
+    stopping begin anew.  picks: for each batch
     min(len(centers), len(batch) // 2) different positions in it, whose rows replace centres lighter than reassignment_ratio
     times the heaviest; needed unless reassignment_ratio is 0.  tol is relative to the mean variance of X's columns, 0 turns
     that rule off; max_no_improvement: stop after so many steps without a new least smoothed inertia, or None.
     weighted_steps=False gives each row of a batch the weight 1, for batches that were drawn by weight.
 
-    Returns labels, inertia, centers, counts, steps, stop ("batches", "tol" or "no improvement"), smoothed and replaced.
+    Returns labels, inertia, centers, counts, steps, stop ("batches", "tol" or "no improvement"), smoothed, replaced and since.
     """
     from _packs import partition_kmeans_variants as _side
-    return _side.mini_batch(X, centers, batches, weights=weights, counts=counts, picks=picks, tol=tol,
+    return _side.mini_batch(X, centers, batches, weights=weights, counts=counts, since=since, picks=picks, tol=tol,
                             max_no_improvement=max_no_improvement, reassignment_ratio=reassignment_ratio,
                             weighted_steps=weighted_steps)
 
@@ -305,8 +307,8 @@ def probability_loss(kind, y, p, weights=None, single=False):
     """The "log" loss or "brier" score of probabilities p: a column for each class, or the probability of class 1.
 
     y holds class numbers from 0.  The Brier score of a matrix is the sum over all classes, not halved.  single: p came as float32,
-    so log loss keeps float32's distance from 0 and 1.  Returns the weighted mean, the weighted sum, and how many rows don't add
-    up to 1.
+    so log loss keeps float32's distance from 0 and 1, and a row's sum may be off by float32's rounding.  Returns the weighted mean,
+    the weighted sum, and how many rows of p (a column for each class) with a weight above 0 don't add up to 1.
     """
     from _packs import metrics_rank_metrics as _side
     return _side.loss(kind, y, p, weights, single)
