@@ -6530,6 +6530,9 @@ class RealIntervalElement:
         """
         return self._F_
 
+    def _latex_(self):
+        return str(self)
+
     def __repr__(self):
         """As Sage prints an interval: sage.rings.real_mpfi.printing_style
         'question' (the default) or 'brackets' (examples in the class's

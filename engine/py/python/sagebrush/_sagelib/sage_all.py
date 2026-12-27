@@ -1276,6 +1276,8 @@ class Rational(_Fraction):
             return _Fraction.__new__(cls, n, d)
         if x is None:
             return _Fraction.__new__(cls, 0)
+        if isinstance(x, _ContinuedFraction):
+            x = x.value()  # (a tuple too: QQ of [1; 2] is 3/2, not the pair's 1/2)
         if isinstance(x, tuple) and len(x) == 2:
             n, d = _int_value(x[0]), _int_value(x[1])
             if d == 0:

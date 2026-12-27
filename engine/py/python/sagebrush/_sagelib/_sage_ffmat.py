@@ -5024,13 +5024,15 @@ def matrix(base, *args, **kwds):
     n = _dim(args[1], "columns") if len(args) > 1 and not isinstance(args[1], (list, tuple, range)) else m
     m, n = _dimensions(m, n)
     entries = args[2] if len(args) > 2 else (args[1] if len(args) == 2 and isinstance(args[1], (list, tuple, range)) else 0)
-    if isinstance(entries, (list, tuple, range)) or hasattr(entries, "__iter__") and not isinstance(entries, (str, bytes)) and not getattr(entries, "_sb_ring_element", False):
+    from _sage_matrix import _is_one_entry
+    one = not isinstance(entries, (list, tuple, range)) and _is_one_entry(entries)
+    if isinstance(entries, (list, tuple, range)) or hasattr(entries, "__iter__") and not isinstance(entries, (str, bytes)) and not getattr(entries, "_sb_ring_element", False) and not one:
         rows = _matrix_data(entries, m, n, lambda r, c: _admit_size(base, r, c))
         P = _packed_from_ints(base, rows, m, n)
         if P is not None:
             return P
         return FFMatrix(base, rows, n)
-    if callable(entries) and not hasattr(entries, "__iter__") and not hasattr(entries, "__len__") and not hasattr(entries, "__getitem__"):
+    if callable(entries) and not one and not hasattr(entries, "__iter__") and not hasattr(entries, "__len__") and not hasattr(entries, "__getitem__"):
         # matrix(F, m, n, f): the entries f(i, j), as Sage, after the shape
         # is checked; each value converted as it is returned, and over QQbar
         # and AA (and a number field, by its coordinates) each row charged as

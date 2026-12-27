@@ -815,8 +815,17 @@ def is_invertible(a):
         (True, False)
         sage: matrix([[q, 1/q], [0, 1]]).is_invertible(), matrix([[ZZ[['q']](2), q], [0, 1]]).is_invertible()
         (True, True)
+        sage: s = QQ['z'].quotient(polygen(QQ, 'z')^2, 's').gen(); [matrix([[f, 7], [0, 1]]).is_invertible() for f in (s, 1 + s)]
+        [False, True]
     """
     d = det(a)
+    R = a._held()
+    if type(R).__name__ in ("QuotientRing_", "_QuadraticQuotient"):
+        # (not every element but 0 is a unit of a quotient ring)
+        try:
+            return bool(R(d) != 0 and 1 / R(d) != 0)
+        except ArithmeticError:
+            return False
     if not _ffmat_loose(a):
         return bool(d != 0)
     # (matrix([[q, 1/q], [0, 1]]) is one over Laurent series, though its determinant q is a power series)

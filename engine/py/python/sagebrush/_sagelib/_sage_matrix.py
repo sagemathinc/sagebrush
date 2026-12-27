@@ -39,12 +39,47 @@ def _norm(c):
 def _exact_entry(base, x):
     """x as an entry of a matrix or vector over base (ZZ or QQ), for the
     entries a constructor converts itself: a string as QQ(s) or ZZ(s) read
-    it (their TypeError if not), None as 0, anything else as it is."""
+    it (their TypeError if not), None as 0, a polynomial that is a constant."""
     if x is None:
         return 0
     if isinstance(x, str):
         return base(x)
     return _mp()._rational_constant(base, x) if type(x).__name__ in _POLYNOMIALS else x
+
+
+def _decimal_in_qq(x):
+    """QQ(x) for an inexact number x: the simplest fraction, 1/10 for 0.1. A
+    decimal literal times 1 or plus 0, which QQ refuses, is taken where its two
+    readings agree (0.1*i in matrix(QQ, 2, 2, lambda i, j: 0.1*i))."""
+    try:
+        return _sa().QQ(x)
+    except NotImplementedError:
+        if getattr(x, "_lit_ambiguous", None) is None:
+            raise
+        import _sage_nf
+        return _sa().QQ(_sage_nf._real_to_q(x))
+
+
+def _exact_rows(base, rows):
+    """rows with each entry in base, ZZ or QQ: converted as one that is
+    assigned (_exact_in), or refused. Their types are looked at first.
+
+    TESTS::
+
+        sage: matrix(QQ, [[0.1, SR(3)]]), matrix(QQ, 1, 1, lambda i, j: 0.1), vector(QQ, [0.1])
+        ([1/10    3], [1/10], (1/10))
+        sage: matrix(QQ, [[pi]])
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to convert pi to a rational
+    """
+    types = set()
+    for r in rows:
+        types.update(map(type, r))
+    if all(issubclass(t, (int, _F)) or t.__name__ == "Rational" for t in types):
+        return rows
+    return [[x if isinstance(x, int) or _is_rational(x) else _exact_entry(base, x) if x is None or isinstance(x, str) or type(x).__name__ in _POLYNOMIALS
+             else _exact_in(base, x) for x in r] for r in rows]
 
 
 def _symbolic_entry(x):
@@ -305,6 +340,12 @@ def _qq_entry(x):
     return _sa().Rational._from_coprime_ints(x, 1) if isinstance(x, int) and not isinstance(x, bool) else x
 
 
+def _sr_out(x):
+    """x as an element of SR when it is a rational number: a container over SR
+    stores one as it is (for its arithmetic), but Sage hands it out in SR."""
+    return _sa().SR(x) if isinstance(x, (int, _F)) or type(x).__name__ == "Rational" else x
+
+
 def _raw_entries(v):
     """A vector's entries as stored, an integral one as an int (for
     computing: a QQ vector holds elements of QQ)."""
@@ -475,7 +516,7 @@ def _exact_in(base, x):
             if q.denominator != 1:
                 raise TypeError
             return int(q.numerator)
-        return _norm(base(x))
+        return _norm(base(x) if base is sa.ZZ or isinstance(x, (int, _F)) or _inexact_parent(x) is None else _decimal_in_qq(x))
     except (TypeError, ValueError):
         raise TypeError("unable to convert %r to %s" % (x, "a rational" if base is sa.QQ else "an integer")) from None
 
@@ -686,8 +727,9 @@ class Vector(_FixedLength):
         # (read boundedly: a Vector is built from any iterable)
         entries = _bounded_list(entries)
         P, rows = _one_ring((entries,))
+        entries = rows[0]
         if P is not None:
-            entries, self._ring = rows[0], P
+            self._ring = P
         list.__init__(self, entries)
 
     __lt__, __le__, __gt__, __ge__ = _integer_orders()
@@ -772,11 +814,13 @@ class Vector(_FixedLength):
             return w
         # (an integral entry of a QQ vector is stored as an int: Sage hands
         # it out with parent QQ)
-        return _qq_entry(x) if self._ring is _sa().QQ else x
+        return x if self._ring is None else _qq_entry(x) if self._ring is _sa().QQ else _sr_out(x) if self._ring is _sa().SR else x
 
     def __iter__(self):
         if self._ring is _sa().QQ:
             return map(_qq_entry, list.__iter__(self))
+        if self._ring is not None and self._ring is _sa().SR:
+            return map(_sr_out, list.__iter__(self))
         return list.__iter__(self)
 
     def dict(self):
@@ -1209,12 +1253,13 @@ class Vector(_FixedLength):
         if r is not None:
             return r
         import _sage_qqbar
+        r = _held_ring((self,))
+        if r is not None:
+            return r
         if any(isinstance(x, _sage_qqbar.AlgebraicNumber) for x in self):
             return _sage_qqbar.QQbar
         if all(isinstance(x, int) for x in self):
             return sa.ZZ
-        if any(type(x).__name__ == "Series" for x in self):
-            return _mp()._series_ring(self) or sa.SR
         try:
             [_F(x) for x in self]
             return sa.QQ
@@ -1576,7 +1621,12 @@ _POW_TOTAL_BITS = 1 << 23
 
 def _base_extend(obj, R):
     # SR accepts ring elements but does not implement the parent map API.
-    if R is not obj._base and R is not _sa().SR and not R.has_coerce_map_from(obj._base):
+    if _is_padic(R):
+        import _sage_entries
+        maps = _sage_entries._goes(obj.base_ring(), R, _ffmat())
+    else:
+        maps = R is obj._base or R is _sa().SR or R.has_coerce_map_from(obj._base)
+    if not maps:
         raise TypeError("no base extension defined")
     return obj.change_ring(R)
 
@@ -2108,10 +2158,10 @@ class Matrix:
             # (a string entry converts as QQ(s) or ZZ(s) do, '1/2' in QQ, and
             # an unconvertible one is Sage's TypeError; it was kept as a
             # string entry.  None is 0, as in Sage)
-            rows = [[_exact_entry(base, x) for x in r] for r in rows]
+            rows = _exact_rows(base, rows)
         self._poly, rows = _one_ring(_beside_rationals(rows)) if base is _sa().SR else (None, rows)
-        if self._poly is not None:
-            self._rows = rows
+        if self._poly is not None or base is _sa().SR and _held_ring(rows) is not None:
+            self._rows = [list(r) for r in rows]
         elif base is _sa().SR:
             # (an inexact number is SR's inexact number, as Sage: matrix(SR,
             # [[1.0/3]]) is 0.333333333333333, not the exact binary fraction)
@@ -2182,7 +2232,14 @@ class Matrix:
             sage: m.base_ring() is K['x'], m.trace().is_irreducible()
             (True, False)
         """
-        return self._base if self._poly is None else self._poly
+        if self._poly is not None:
+            return self._poly
+        return self._held() or self._base
+
+    def _held(self):
+        """The ring of a matrix over neither its _base, SR, nor a ring of
+        polynomials: of series, of intervals, ... (_held_ring), else None."""
+        return _held_ring(self._rows) if self._base is _sa().SR and self._poly is None else None
 
     def parent(self):
         """The matrix space.
@@ -2245,13 +2302,14 @@ class Matrix:
         entries are then handed out with parent QQ)."""
         v = Vector(entries)
         sa = _sa()
-        if self._base is sa.QQ or self._base is sa.ZZ or not len(v):
+        if self._base is sa.QQ or self._base is sa.ZZ or not len(v) or self._base is sa.SR and self._poly is None and not _kinds((v,)) & 2:
             v._ring = self._base
         return v if self._poly is None else _in_ring(self._poly, v)
 
     def _out(self, x):
-        """An entry as handed out: over QQ an element of QQ."""
-        return _qq_entry(x) if self._base is _sa().QQ else x
+        """An entry as handed out: over QQ an element of QQ, over SR one of SR."""
+        sa, B = _sa(), self._base
+        return _qq_entry(x) if B is sa.QQ else _sr_out(x) if B is sa.SR and type(x).__name__ != "Expression" and self._poly is None else x
 
     def row(self, i):
         """The row i, as a vector.
@@ -2314,6 +2372,12 @@ class Matrix:
         """
         if self._base is _sa().QQ:
             return [_qq_entry(x) for r in self._rows for x in r]
+        if self._base is _sa().SR and self._poly is None:
+            types = set()
+            for r in self._rows:
+                types.update(map(type, r))
+            if any(t.__name__ != "Expression" for t in types):
+                return [_sr_out(x) for r in self._rows for x in r]
         return [x for r in self._rows for x in r]
 
     def is_square(self):
@@ -2422,6 +2486,12 @@ class Matrix:
         if self._poly is not None:
             return _mp()._converted(self._poly, x)
         if self._base is sa.SR:
+            # (the first entry tells whether they are in another ring: _held_ring)
+            first = next(iter(self._rows[0]), None) if self._rows else None
+            R = _held_ring(self._rows, type(x).__name__ == "Expression") if type(first).__name__ != "Expression" and _kind_of(first) == 2 else None
+            if R is not None:
+                import _sage_entries
+                return _sage_entries.assigned(R, x)
             # Preserve the object itself, including a mutable matrix's identity.
             from _sage_ffmat import FFMatrix
             if isinstance(x, (Matrix, FFMatrix)):
@@ -2742,6 +2812,11 @@ class Matrix:
             if self._base is _sa().SR and self._poly is None:
                 self = _loose_matrix([[_sr_rational(x) for x in r] for r in self._rows], self.ncols())
             return _in_ring(R, Matrix(self._base, [list(r) for r in self._rows], self.ncols()) if self._poly is R else self)
+        if R is not _sa().ZZ and R is not _sa().QQ and _takes_entries(R):
+            return _over_held(R, self._rows, self.ncols())
+        if _is_padic(R):
+            rows = [[_sr_rational(x) for x in r] for r in (self._rows if self._poly is None else _mp()._constants(self))]
+            return matrix(R, self.nrows(), self.ncols(), [x for r in rows for x in r])
         return Matrix(R, self._rows if self._poly is None or R is _sa().QQ or R is _sa().ZZ else _mp()._constants(self), self.ncols())
 
     # ---- arithmetic
@@ -3198,6 +3273,8 @@ class Matrix:
         r = identity_matrix(self._base, self.nrows())
         if self._poly is not None:
             r = _loose_matrix([[self._poly(x) for x in row] for row in r._rows], self.nrows())
+        elif self._held() is not None:
+            r = _over_held(self._held(), r._rows, self.nrows())
         b = self
         while e:
             if e & 1:
@@ -3803,8 +3880,9 @@ class Matrix:
         """
         return self._symbolic("factor").entrywise(self, lambda e: e.factor())
 
-    def apply_map(self, phi):
-        """The matrix of phi(e) for each entry e (over SR).
+    def apply_map(self, phi, R=None):
+        """The matrix of phi(e) for each entry e, over R or the ring where the
+        values meet.
 
         EXAMPLES::
 
@@ -3813,8 +3891,19 @@ class Matrix:
             sage: matrix([[x, 1], [1, y]]).apply_map(lambda e: e^2)
             [x^2   1]
             [  1 y^2]
+            sage: t = GF(5)[['t']].gen(); matrix([[t, 7]]).apply_map(lambda e: e + 4)
+            [4 + t     1]
+            sage: matrix(ZZ, [[1, 2]]).apply_map(lambda e: e/2)
+            [1/2   1]
         """
-        return self._symbolic("apply_map").entrywise(self, phi)
+        if not self.nrows() or not self.ncols():
+            return self.change_ring(self.base_ring() if R is None else R)
+        out = self._out
+        rows = [[phi(out(e)) for e in r] for r in self._rows]
+        M = _sa().matrix(rows) if R is None else _sa().matrix(R, rows)
+        if self._subdiv is not None:
+            M.subdivide(*[list(p) for p in self._subdiv])
+        return M
 
     def variables(self):
         """The variables of the entries, sorted.
@@ -4992,6 +5081,14 @@ def _matrix_rows_read(rows, limit, loose):
     return out
 
 
+def _is_one_entry(x):
+    """Whether x is one number or element of a ring, not a function."""
+    P = _ffmat()._scalar_parent(x)
+    if P is None or _is_symbolic_function(x) or type(x).__name__ == "Expression" and not _is_sr_scalar(x):
+        return False
+    return _ffmat()._ring_class(P) is not None or _takes_entries(P)
+
+
 def _ring_scalar(e, base):
     """(e, zero) for the scalar matrix of a ring element e (a polynomial or
     series): converted into base when one is given (its refusal is the
@@ -5165,7 +5262,8 @@ def vector(*args, **kwds):
         import _sage_ff
         entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else _exact_entry(ring, x) if type(x).__name__ in _POLYNOMIALS else _nf_rational(x) for x in entries]
         # (an exact algebraic number in QQ or ZZ is that number: vector(QQ, [AA(1/2)]) is (1/2))
-        entries = [ring(x) if _algebraic_element(x) else x for x in entries]
+        # (and a decimal the simplest fraction, as QQ reads it: 0.1 is 1/10)
+        entries = [ring(x) if _algebraic_element(x) else _decimal_in_qq(x) if ring is sa.QQ and _inexact_parent(x) is not None else x for x in entries]
     if type(ring).__name__ == "Order" and hasattr(ring, "_K"):
         # (over an order: each entry must be in it, and the vector is over the order's field)
         return _sage_ffmat.vector(ring._K, [ring(x) for x in entries])
@@ -5187,8 +5285,13 @@ def vector(*args, **kwds):
             entries = conv
         elif ring is None:
             raise TypeError("unable to find a common ring for all elements")
-    if ring is None and _meets_polynomials(entries):
+    if ring is None and (_kinds((entries,)) & 2 or _meets_polynomials(entries)):
         # (before a decimal beside a polynomial is taken for its exact value)
+        if _kinds((entries,)) & 2:
+            import _sage_entries
+            P, (entries,) = _sage_entries.one_ring((entries,))
+            if _sage_ffmat._tower(P):
+                return _sage_ffmat.vector(P, entries)
         return Vector(entries)
     if ring is None:
         ring = _inferred_field([entries], adapt=False)
@@ -5231,12 +5334,14 @@ def vector(*args, **kwds):
         v = Vector(_norm(x) for x in entries)
     sa = _sa()
     if ring is None and _sage_ffmat._ring_class(v.base_ring()) is None:
-        # (the numbers beside power series, intervals or residues of polynomials are in their ring)
+        # (the numbers beside elements of an algebra are in it)
         return Vector(map(v.base_ring(), v))
     if ring is None and v.base_ring() in (sa.QQ, sa.ZZ):
         # (vector([1/2, 2]) is over QQ by its entries: its 2 is in QQ; so are vector([4/2, 1]) and
         # vector([QQ(1), 2]), whose QQ(1) is in QQ, not ZZ)
         v._ring = sa.QQ if any(isinstance(x, _F) or _is_rational(x) for x in entries) else v.base_ring()
+    elif ring is None and v._ring is None and v.base_ring() is sa.SR:
+        v._ring = sa.SR
     if ring is sa.QQ or ring is sa.ZZ:
         for x in v:
             if not isinstance(x, int) and (ring is sa.ZZ or not _is_rational(x)):
@@ -5258,6 +5363,9 @@ def _series_entry(R, x, convert=False):
     if isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)) and x.parent() is not R._base:
         # (a finite-field element is not in a series ring over another field)
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
+    if convert and not isinstance(x, (list, tuple)):
+        import _sage_entries
+        return _sage_entries.assigned(R, x)
     try:
         y = R(x)
     except (TypeError, ValueError, ArithmeticError):
@@ -5529,7 +5637,7 @@ def _inferred_field(rows, extra=(), adapt=True):
         return None
 
     sa = _sa()
-    if _beside_polynomials(rows):
+    if _kinds(rows) & 2 or _beside_polynomials(rows):
         return None
 
     py = lambda P: P is float or P is complex
@@ -5586,13 +5694,113 @@ def _meets_polynomials(es):
     return any(type(x).__name__ in _POLYNOMIALS for x in es) and _mp()._meets_polynomials(es)
 
 
+# type of an entry -> 1 for a polynomial or a fraction of them, 2 for an entry
+# whose ring neither _base nor _poly of a matrix says (a series, a class of a
+# quotient ring, an interval, a p-adic number, an element of a tower of fields), 0 for others
+_KINDS = {int: 0, _F: 0, bool: 0, float: 0, complex: 0, str: 0, type(None): 0}
+
+
+def _kind_of(x):
+    k = _KINDS.get(type(x))
+    if k is None:
+        name = type(x).__name__
+        if name in _POLYNOMIALS:
+            k = 1
+        elif name in ("Expression", "Rational") or isinstance(x, (Matrix, Vector)):
+            k = 0
+        else:
+            f = _ffmat()
+            P = f._scalar_parent(x)
+            if P is None:
+                return 0
+            k = 2 if _takes_entries(P) or _is_padic(P) else 0
+        _KINDS[type(x)] = k
+    return k
+
+
+def _kinds(rows):
+    """The kinds (_kind_of) of the entries of rows, as bits; the types are
+    looked at, not each entry."""
+    types, k = set(), 0
+    for r in rows:
+        types.update(map(type, r))
+    for t in types:
+        n = _KINDS.get(t)
+        k |= _kind_of(next(x for r in rows for x in r if type(x) is t)) if n is None else n
+    return k
+
+
 def _one_ring(rows):
     """(P, rows over P) for rows with a polynomial or a fraction of
     polynomials, P the ring where all entries meet (_sage_matrix_poly);
-    (None, rows) for any others."""
-    if any(type(x).__name__ in _POLYNOMIALS for r in rows for x in r):
-        return _mp()._one_ring(rows)
-    return None, rows
+    (None, rows) for any others, in one ring too where an entry is a series,
+    a class of a quotient ring or the like (_sage_entries): the entries then
+    tell it (_held_ring)."""
+    k = _kinds(rows)
+    if k & 2:
+        import _sage_entries
+        P, rows = _sage_entries.one_ring(rows)
+        return P if P is not None and _poly_parent(P) else None, rows
+    return _mp()._one_ring(rows) if k else (None, rows)
+
+
+def _held_ring(rows, whole=True):
+    """The ring of rows whose entries are of kind 2 (_kind_of), all of them
+    in it since they were put there (_one_ring), so that the first tells it;
+    None for any others. Only intervals may be beside symbolic entries (over
+    SR): whole looks for one."""
+    for r in rows:
+        for x in list.__iter__(r) if isinstance(r, list) else r:
+            if _kind_of(x) != 2 or whole and type(x).__name__ == "RealIntervalElement" and any("Expression" in {t.__name__ for t in map(type, q)} for q in rows):
+                return None
+            return _ffmat()._scalar_parent(x)
+    return None
+
+
+def _even(rows, ncols):
+    """The number of columns of rows, ncols if given: a matrix of that shape
+    is admitted, and the rows are of one length, as Matrix has them.
+
+    TESTS::
+
+        sage: x = QQ['x'].gen(); matrix([[x, 1], [1]])
+        Traceback (most recent call last):
+        ...
+        ValueError: the rows of a matrix must have the same length
+    """
+    if ncols is None:
+        ncols = len(rows[0]) if rows else 0
+    _shape(len(rows), ncols)
+    if any(len(r) != ncols for r in rows):
+        raise ValueError("the rows of a matrix must have the same length")
+    return ncols
+
+
+def _over_held(R, rows, ncols):
+    """The matrix over R, a ring of polynomials, of series, of intervals or
+    the like (_takes_entries), with the entries of rows converted into R. A
+    tower of number fields has the matrices of number fields."""
+    import _sage_entries
+    ncols = _even(rows, ncols)
+    if _ffmat()._tower(R):
+        return _ffmat().FFMatrix(R, [list(r) for r in rows], ncols)
+    M = Matrix(_sa().SR, [], ncols)
+    M._rows = [[_sage_entries.assigned(R, x) for x in r] for r in rows]
+    if _poly_parent(R):
+        M._poly = R
+    elif not M._rows or not ncols:
+        M._base = R  # (no entry tells it)
+    return M
+
+
+def _takes_entries(R):
+    """Whether R is a ring that _over_held takes: one of polynomials, their
+    fractions, series, a quotient of them, intervals or a tower of fields."""
+    return type(R).__name__ in _HELD_RINGS or _ffmat()._tower(R)
+
+
+_HELD_RINGS = frozenset(("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_", "PolynomialRingInexact", "MPolynomialRing_", "_FractionField",
+                         "_TowerRing", "_SeriesPolynomialRing", "SeriesRing_", "QuotientRing_", "_QuadraticQuotient", "RealIntervalField_"))
 
 
 def _polynomials_ring(A):
@@ -5659,6 +5867,7 @@ _meet_first(Vector, Matrix)
 def _loose_matrix(rows, ncols):
     """The matrix that holds rows as they are, or over the ring of its
     polynomials (_one_ring), whose _base is SR."""
+    ncols = _even(rows, ncols)
     M = Matrix(_sa().SR, [], ncols)
     M._poly, rows = _one_ring(rows)
     M._rows = [list(r) for r in rows]
@@ -6307,19 +6516,21 @@ def matrix(*args, **kwds):
         return _sage_padic.padic_matrix(*args)
     if args and (args[0] is sa.SR or args[0] in (sa.ZZ, sa.QQ)):
         base, args = args[0], args[1:]
+    if base is None and args and _takes_entries(args[0]):
+        base, args = args[0], args[1:]
     if base is None and args and not isinstance(args[0], (list, tuple, range)) and _is_parent(args[0]):
         # a ring this function does not know: never iterated (Zp's K[0],
         # K[1], ... would build polynomial rings forever)
         raise NotImplementedError("matrices over %r are not available in sagebrush yet" % (args[0],))
     if len(args) >= 2 and isinstance(args[0], int) and isinstance(args[1], int):
         r, c = _dimensions(args[0], args[1])
-        ent = args[2] if len(args) > 2 else 0
+        ent = args[2] if len(args) > 2 and args[2] is not None else 0
         ncols = c
         if base is None and not _is_matrix_row(ent) and not callable(ent):
             inferred = _inferred_field([[ent]])
             if _sage_ffmat._is_ff(inferred):
                 return _sage_ffmat.matrix(inferred, r, c, ent)
-        if isinstance(ent, (int, _F)) or type(ent).__name__ == "Rational":
+        if isinstance(ent, (int, _F)) or type(ent).__name__ == "Rational" or _kind_of(ent) or _is_one_entry(ent) or isinstance(ent, str) and base is not None:
             if ent != 0 and r != c:
                 # (matrix(QQ, 2, 3, 1) was a 2 x 3 "diagonal" matrix)
                 raise TypeError("nonzero scalar matrix must be square")
@@ -6351,7 +6562,7 @@ def matrix(*args, **kwds):
                 for j in range(c):
                     v = ent(i, j)
                     if base is sa.ZZ or base is sa.QQ:
-                        q = _F(v)
+                        q = _F(_decimal_in_qq(v) if base is sa.QQ and _inexact_parent(v) is not None else v)
                         if base is sa.ZZ and q.denominator != 1:
                             raise TypeError("no conversion of this rational to integer")
                         x = _norm(q)
@@ -6404,6 +6615,11 @@ def matrix(*args, **kwds):
         import _sage_padic
         return _sage_padic.padic_matrix(pb, rows)
     if base is None:
+        if _kinds(rows) & 2:
+            # (each entry in the ring where all of them meet)
+            import _sage_entries
+            P, rows = _sage_entries.one_ring(_beside_rationals(rows, vkind == 1 or None))
+            return _over_held(P, rows, ncols) if _sage_ffmat._tower(P) else _loose_matrix(rows, ncols)
         base = _inferred_field(rows, _row_rings(args[-1]) if args else ())
         if base is None and _beside_polynomials(rows):
             return _loose_matrix(rows, ncols)
@@ -6435,6 +6651,8 @@ def matrix(*args, **kwds):
         rows = [[_sr_entry(x) for x in r] for r in rows]
     elif (base is sa.ZZ or base is sa.QQ) and _sys.modules.get("_sage_nf") is not None:
         rows = [[_nf_rational(x) for x in r] for r in rows]
+    if _takes_entries(base):
+        return _over_held(base, rows, ncols)
     return Matrix(base, _beside_rationals(rows, True) if vkind == 1 and base is sa.SR else rows, ncols)
 
 
@@ -6529,7 +6747,13 @@ def _blocks_meet(parents):
     for P in parents:
         if isinstance(P, _FloatParent):
             P = _sa().CDF if str(P).startswith("Complex") else _sa().RDF
-        j = P if base is None else _ffmat()._meet_ring(base, P)
+        if base is None:
+            j = P
+        elif any(_takes_entries(R) and not _poly_parent(R) for R in (base, P)):
+            import _sage_entries
+            j = _sage_entries.common(base, P)
+        else:
+            j = _ffmat()._meet_ring(base, P)
         if j is None:
             raise _no_common_parent(base, P)
         base = j
@@ -6773,7 +6997,7 @@ def block_matrix(*args, **kwds):
     sa = _sa()
     args = list(args)
     base = None
-    if args and (args[0] in (sa.ZZ, sa.QQ) or _field_base(args[0])):
+    if args and (args[0] in (sa.ZZ, sa.QQ) or _field_base(args[0]) or _takes_entries(args[0])):
         base = args.pop(0)
     subdivide = kwds.get("subdivide", True)
     # (every input read boundedly; the grid and then the output's size are
@@ -6960,7 +7184,7 @@ def block_matrix(*args, **kwds):
         # (a Python float or complex with integers and rationals only: over RDF or CDF, as Sage; it was read as
         # an exact rational, #19635)
         base = sa.CDF if any(str(P).startswith("Complex") for P in floats) else sa.RDF
-    elif base is None and any(_poly_parent(P) for P in others) and not any("Series Ring" in str(P) for P in others):
+    elif base is None and any(_poly_parent(P) or _takes_entries(P) for P in others):
         # (the ring where all of them meet, the entries in it)
         base = _blocks_meet(parents)
         if base is not _sa().SR:
@@ -6968,7 +7192,7 @@ def block_matrix(*args, **kwds):
             for i, r in enumerate(grid):
                 bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
                 rows += [[x for b in bs for x in b._rows[t]] for t in range(heights[i])]
-            m = _in_ring(base, _loose_matrix(rows, total))
+            m = _in_ring(base, _loose_matrix(rows, total)) if _poly_parent(base) else _over_held(base, rows, total)
             return _block_lines(m, heights, widths) if subdivide else m
     elif base is None and any("Polynomial Ring" in str(P) or "Series Ring" in str(P) for P in others):
         base = _other_block_ring(parents, others)
@@ -6998,6 +7222,9 @@ def block_matrix(*args, **kwds):
             bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
             for t in range(heights[i]):
                 rows.append([x for b in bs for x in b._rows[t]])
+        if _takes_entries(base):
+            m = _over_held(base, rows, total)
+            return _block_lines(m, heights, widths) if subdivide else m
         if base is not sa.ZZ and base is not sa.QQ:
             # (every entry in the ring, not only the block that decided it)
             rows = [[base(x) for x in row] for row in rows]
@@ -7139,6 +7366,9 @@ def identity_matrix(base, n=None):
     if _is_padic(base):
         import _sage_padic
         return _sage_padic.padic_matrix(base, n, n, 1)
+    if _takes_entries(base):
+        n, _ = _shape(n, n)
+        return _over_held(base, [[int(i == j) for j in range(n)] for i in range(n)], n)
     if not _plain_base(base):
         raise NotImplementedError("matrices over %r are not available in sagebrush yet" % (base,))
     n, _ = _shape(n, n)
@@ -7163,7 +7393,10 @@ def zero_matrix(base, nrows=None, ncols=None):
     if _is_padic(base):
         import _sage_padic
         return _sage_padic.padic_matrix(base, nrows, nrows if ncols is None else ncols, 0)
-    if base not in (sa.ZZ, sa.QQ):
+    if _takes_entries(base):
+        nrows, ncols = _shape(nrows, nrows if ncols is None else ncols)
+        return _over_held(base, [[0] * ncols for _ in range(nrows)], ncols)
+    if base not in (sa.ZZ, sa.QQ) and base is not sa.SR:
         # zero_matrix(n) or zero_matrix(m, n)
         base, nrows, ncols = sa.ZZ, base, nrows
     nrows, ncols = _shape(nrows, nrows if ncols is None else ncols)

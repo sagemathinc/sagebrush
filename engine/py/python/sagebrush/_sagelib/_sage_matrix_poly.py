@@ -3,7 +3,7 @@ the ring where their entries meet, arithmetic beside another ring, values and
 substitution. Loaded on first use by _sage_matrix, _sage_matrix_sr and
 _sage_ffmat."""
 import functools as _ft
-from _sage_matrix import (Matrix, SeriesVector, Vector, _F, _POLYNOMIALS, _bounded_list, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _loose_matrix,
+from _sage_matrix import (Matrix, SeriesVector, Vector, _F, _POLYNOMIALS, _bounded_list, _decimal_in_qq, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _loose_matrix,
                           _poly_base, _poly_scalar, _polynomials_ring, _sa, _scalar_field, _series_entry, _shape, _vector_dim)
 
 
@@ -160,6 +160,9 @@ def _converted(P, x):
     f = _ffmat()
     if f._symbolic_several(P) and f._meet_ring(P, f._scalar_parent(x) or P) == P:
         return _into(P, x)
+    if type(x).__name__ not in _POLYNOMIALS and type(x) is not int and _inexact_parent(x) is not None and type(f._numerators(P)).__name__ == "MPolynomialRing_" \
+            and _exact_ring(P) and not f._characteristic(P):
+        x = _decimal_in_qq(x)  # (the simplest fraction, 1/3 for RR(1/3), as in one variable)
     return P(x)
 
 
@@ -850,15 +853,6 @@ def _at(x, B, a):
     for c in reversed(x.list()):
         v = v * a + B(c.n(B.precision()) if decimal and _ffmat()._nf_base(c.parent()) else c)
     return v
-
-
-def _loose_matrix(rows, ncols):
-    """The matrix that holds rows as they are, or over the ring of its
-    polynomials (_one_ring), whose _base is SR."""
-    M = Matrix(_sa().SR, [], ncols)
-    M._poly, rows = _one_ring(rows)
-    M._rows = [list(r) for r in rows]
-    return M
 
 
 def _vector_subs(P, v, args, kw):

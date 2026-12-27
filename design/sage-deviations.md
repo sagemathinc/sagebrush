@@ -1599,3 +1599,16 @@ A constant whose value the certified logarithms give, such as `log(27)/log(3)`, 
 of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
 `test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
 doesn't commute with the factors; Sage 10.10 moves the unit to the front.
+
+## Every entry of a matrix or vector is in its ring, or it is refused
+
+`matrix(R, rows)`, `vector(R, entries)`, `change_ring` and an assignment convert an entry in one way. What Sagebrush does
+differently, by reasons, with the inputs, is in `sage-tests/test_matrix_entries.deviations.md`. Three points of principle:
+
+| Input | Sage 10.10 | Sagebrush | Why Sagebrush's is right |
+|---|---|---|---|
+| `matrix(RR, [[AA(2).sqrt()]])` | `1.41421356237309` | `1.41421356237310` | It is the nearest number of `RR`. |
+| `matrix(QQ[['t']], [[GF(7)(3)]])` | holds `3` | `TypeError` | There is no map from `GF(7)` to `QQ`; `QQ` itself takes the residue's lift, as in Sage. |
+| `matrix([[q, 7], [0, 1]]).is_invertible()`, `q` = i in `ZZ['z'].quotient(z^2 + 1)` | `NotImplementedError` | `True` | The determinant i is a unit. |
+
+Pinned by `sage-tests/test_matrix_entries.sage` and the examples in `lib/_sage_matrix_sr.py`.

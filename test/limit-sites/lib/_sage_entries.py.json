@@ -1,0 +1,17 @@
+{
+ "lib/_sage_entries.py ::  :: _FAILS = (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a caught refusal of another conversion: refuses nothing itself"
+ },
+ "lib/_sage_entries.py :: _find_common :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a caught refusal of another conversion: refuses nothing itself"
+ },
+ "lib/_sage_entries.py :: common :: raise NotImplementedError(\"a matrix with entries of %s and %s is not available in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "two rings that meet only in one we do not have: an unsupported feature, not a cap"
+ }
+}
