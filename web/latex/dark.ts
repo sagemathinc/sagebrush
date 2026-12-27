@@ -12,7 +12,7 @@ export const DARK_CSS = `
 :root .tex-page { background: light-dark(#eef0f2, #111412); color: light-dark(#222, #e4e6e1); }
 :root .tex-page .tex-left { background: light-dark(#fbfbf8, #161917); border-right-color: light-dark(#ccc, #39403a); }
 :root .tex-page .tex-right { background: light-dark(#e3e5e8, #0f1210); }
-:root .tex-page .tex-src { caret-color: light-dark(#1d2330, #e4e6e1); } :root .tex-page .tex-hl { color: light-dark(#1d2330, #dfe2dc); }
+:root .tex-page .tex-src { caret-color: light-dark(#1d2330, #e4e6e1); } :root .tex-page :is(.tex-hl, .tex-ed.bare .tex-src) { color: light-dark(#1d2330, #dfe2dc); }
 :root .tex-page .c-cmd { color: light-dark(#2a4d9b, #8fb5f2); } :root .tex-page .c-cmt { color: light-dark(#7a7a72, #8f988f); } :root .tex-page .c-math { color: light-dark(#8a3b12, #e6b673); }
 :root .tex-page .c-brace { color: light-dark(#6b6b6b, #a3aba4); } :root .tex-page .c-verb { color: light-dark(#2b6b38, #8fd3a6); }
 :root .tex-page .tex-hl .diag-err { color: light-dark(#b3261e, #ff8a80); } :root .tex-page .tex-hl .diag-warn { color: light-dark(#8a5a00, #e3c26b); }

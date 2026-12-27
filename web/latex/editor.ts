@@ -253,11 +253,9 @@ export function createEditor(o: EditorOpts) {
   // ---- source and preview in sync
   // the source line of an offset; the textarea scrolled so that line is a third of the way down (the highlighter's
   // line elements give the wrapped lines' real heights)
-  const lineOf = (off: number) => { let n = 0; const t = src.value; for (let i = t.indexOf("\n"); i >= 0 && i < off; i = t.indexOf("\n", i + 1)) n++; return n; };
   const revealSource = (a: number, b: number) => {
     src.focus(); src.setSelectionRange(a, b);
-    const line = hl.children[lineOf(a)] as HTMLElement | undefined;
-    if (line) src.scrollTop = Math.max(0, line.offsetTop - src.clientHeight / 3);
+    src.scrollTop = Math.max(0, highlighter.topOf(src.value, a) - src.clientHeight / 3);
   };
   // the positions are of the shown reply's revision: after an edit since (its reply still to come, or one that
   // failed), no sync either way (ux2 r2 #1)

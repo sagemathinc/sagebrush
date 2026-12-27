@@ -1097,7 +1097,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const dropImages = () => { for (const u of blobs) URL.revokeObjectURL(u); blobs.clear(); };
   if (long) {
     const n = namesIn(opened.text, inputs.docPath), tok = gate.token();
-    void Promise.race([Promise.all([readInputs(n.files, tok), resolveImages(n.images, tok)]), new Promise((f) => setTimeout(f, 1000))]).then(() => E.begin());
+    void Promise.race([Promise.all([readInputs(n.files, tok), resolveImages(n.images, tok)]), new Promise((f) => setTimeout(() => setTimeout(f, 300), 700))]).then(() => E.begin());
   }
   // (back in this tab, an image not found is looked for again: the file may have been moved or added meanwhile)
   window.addEventListener("focus", () => {
