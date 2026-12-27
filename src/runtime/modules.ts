@@ -1,6 +1,6 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, dictMeta, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
@@ -34,15 +34,19 @@ export const loader: {
   cached?: (module: any, name?: string) => void;
   // A module file found on sys.path, about to run (raises to refuse it: web/worker.ts, the notebook's import rule).
   admit?: (name: string, file: string, source: string) => void;
-  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: boolean }) => any;
+  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: number; topAwait?: boolean; noImpliedDedent?: boolean; expression?: boolean }) => any;
+  /** The names a class body that begins on a line of a script binds, or those local to (or free in) the functions,
+   * lambdas and comprehensions that begin there; null if the script can't be read. */
+  localNames: (script: { lines: string[]; sage?: boolean; future?: number }, line: number, inClass: boolean) => Set<string> | null;
   graded: (name: string, m: any) => void;
-  astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => any;
+  astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number, barry?: boolean, noImpliedDedent?: boolean) => any;
   resource: (path: string) => string | null;
   resourceNames: (dir: string) => string[] | null;
   nsPath: (m: any) => any;
 } = {
   load: () => null,
   exec: () => null,
+  localNames: () => new Set(),
   graded: () => {},
   astTree: () => null,
   resource: () => null,
@@ -344,9 +348,9 @@ newBuiltinModule("_pyjs_import", (m) => {
 // lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and
 // positions), or the SyntaxError compile() gives
 newBuiltinModule("_pyjs_ast", (m) => {
-  m.tree = builtin((src: any, filename: any, mode: any, version: any) => {
-    if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int)");
-    return loader.astTree(src, filename, mode, version < 0 ? undefined : version);
+  m.tree = builtin((src: any, filename: any, mode: any, version: any, barry: any = false, noImpliedDedent: any = false) => {
+    if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int, barry_as_FLUFL=False, dont_imply_dedent=False)");
+    return loader.astTree(src, filename, mode, version < 0 ? undefined : version, barry === true, noImpliedDedent === true);
   }, "tree");
   // (the str that compile() reads a bytes source as: its BOM, coding declaration or UTF-8, and their SyntaxErrors)
   m.source = builtin((src: any, filename: any) => {
@@ -415,7 +419,7 @@ export function builtinName(b: any, k: string, G?: any): any {
   if (v === undefined) {
     const lazy = G === undefined ? undefined : G[NS_LAZY];
     if (lazy !== undefined) {
-      const w = lazyName(lazy, k);
+      const w = lazyName(G, k);
       if (w !== undefined) return w;
     }
     // (annotationlib's fake-globals run of a function not compiled as an __annotate__ (a hand-written one), whose
@@ -455,9 +459,9 @@ export function nameLoad(G: any, b: any, k: string): any {
 // error, a domain that fails to import, is the load's own
 // (the session itself back: not one of its names; any exception, a KeyError included, is the domain's own and
 // propagates)
-export function lazyName(lazy: any, k: string): any {
-  const v = callObj(getattr(lazy, "_miss"), [k]);
-  return v === lazy ? undefined : v;
+export function lazyName(g: any, k: string): any {
+  const v = callObj(getattr(g[NS_LAZY], "_miss"), [k]);
+  return v === g[NS_LAZY] ? undefined : (dictMeta(globalsDict(g)).loads++, v);
 }
 // (the importing code's builtins' __import__, those it started with:
 // CPython's IMPORT_NAME, the frame's builtins)
@@ -529,7 +533,7 @@ export function importFrom(m: any, name: string): any {
   }
   // (a session's module, Sage mode's __main__: a Sage name not loaded yet, `from __main__ import X`)
   if (m[NS_LAZY] !== undefined) {
-    const lv = lazyName(m[NS_LAZY], name);
+    const lv = lazyName(m, name);
     if (lv !== undefined) return lv;
   }
   // an attribute from the module's __getattr__ (PEP 562, or a module
@@ -2562,7 +2566,8 @@ export class PyWeakRef {
   }
 }
 const weakable = (o: any) => (o !== null && typeof o === "object" && (hasInstanceDictLocal(o) || o instanceof O.PySet)) || (typeof o === "function");
-const hasInstanceDictLocal = (o: any) => o.$cls !== undefined && o.$cls.$ctor !== null && !Array.isArray(o);
+// (an instance of a class made from list has weak references, one made from tuple has none, as CPython's)
+const hasInstanceDictLocal = (o: any): boolean => o.$cls !== undefined && o.$cls.$ctor !== null && !o.$cls.$mro.includes(T.tuple);
 const registry = new FinalizationRegistry((r: PyWeakRef) => {
   if (r.cb !== null && r.cb !== undefined) {
     try {

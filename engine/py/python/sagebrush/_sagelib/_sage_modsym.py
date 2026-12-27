@@ -16,6 +16,7 @@ Farey paths from the right. T_n is Merel's sum over the integer matrices [a, b; 
 d > c >= 0, and its matrix's rows are the images of the basis (Sage's
 matrices act on the right)."""
 from fractions import Fraction as _Fr
+from _parents import _SERIES, _is_a, _numpy_kind
 from math import gcd as _gcd, comb as _comb, lcm as _lcm
 
 # ---- admission: every container this module builds is charged, in
@@ -1726,6 +1727,65 @@ def _intersect(B1, B2, n):
 from _sage_modular import (Gamma0, ModularSymbols, _factor, _gamma0_index, _divisors, _hecke_index, _phi,
                            _positive_level)
 
+def _is_infinite(x):
+    """Whether x is oo or -oo (the same point of P^1(Q)), not text that says
+    so, and not SR(oo), an element of the symbolic ring."""
+    return not getattr(x, "_sr_infinity", False) and not isinstance(x, (int, str, float)) and str(x) in ("+Infinity", "-Infinity", "Infinity")
+
+
+def _cusp_fraction(a, b=None):
+    """Integers p, q with p/q the cusp a, or a/b (q = 0 for Infinity).
+
+    a is a rational number, a cusp, oo, or a pair of integers if there is no b.
+    A real number stands for the rational number QQ(a), so 0.1 is 1/10.  The
+    denominator b must be an integer: it is never truncated."""
+    if b is None:
+        # (the usual arguments first)
+        if isinstance(a, int):
+            if _numpy_kind(type(a)) == "bool":
+                raise TypeError("unable to convert %r to a cusp" % (a,))  # (NumPy's bool is no integer)
+            return int(a), 1
+        if type(a).__name__ == "Rational":
+            return int(a.numerator()), int(a.denominator())
+    from sage_all import ZZ
+    from _sage_modular import _to_qq
+    if a is None:
+        raise TypeError("unable to convert None to a cusp")
+    if b is None and isinstance(a, (tuple, list)) and not hasattr(a, "base_ring"):
+        if len(a) != 2 or None in a:
+            raise TypeError("unable to convert %r to a cusp" % (a,))
+        return int(ZZ(a[0])), int(ZZ(a[1]))
+    if _is_a(a, _SERIES):
+        raise TypeError("unable to convert %r to a cusp" % (a,))
+    if isinstance(a, _Cusp):
+        p, q = a._a, a._b
+    elif _is_infinite(a):
+        p, q = 1, 0
+    else:
+        try:
+            x = _to_qq(a)
+        except TypeError:
+            # (a residue class is its least representative, as in Sage; an element of GF(9) is no cusp, not even 2)
+            P = a.parent() if callable(getattr(a, "parent", None)) else None
+            if callable(getattr(P, "order", None)) and P.order() != P.characteristic():
+                raise
+            x = ZZ(a)
+        if not isinstance(x, (int, _Fr)):
+            raise TypeError("unable to convert %r to a cusp" % (a,))
+        p, q = int(x.numerator()), int(x.denominator())
+    if b is None:
+        return p, q
+    if isinstance(b, _Cusp):
+        if b._b != 1:
+            raise TypeError("unable to convert (%r, %r) to a cusp" % (a, b))
+        b = b._a
+    if _is_infinite(b):
+        if q == 0:
+            raise TypeError("unable to convert (%r, %r) to a cusp" % (a, b))
+        return 0, 1
+    return (p, q * int(ZZ(b))) if q else (1, 0)
+
+
 class _Cusp:
     """A cusp a/b of P^1(Q): b = 0 for Infinity.
 
@@ -1735,18 +1795,23 @@ class _Cusp:
         [0, 1/6, 1/4, 1/3, 1/2, Infinity]
         sage: Gamma0(12).cusps()[0].parent()
         Set P^1(QQ) of all cusps
+
+    A cusp is no number: it converts where that is asked for, QQ(c), and
+    is no coefficient or entry of its own accord::
+
+        sage: c = Cusp(1/2); QQ(c), GF(5)(c), vector(QQ, [c]), c in QQ['x'], QQ[['q']](1) == Cusp(1)
+        (1/2, 3, (1/2), False, False)
+        sage: QQ[['q']].gen() + c
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand type(s) for +: 'Series' and '_Cusp'
     """
 
+    _no_scalar = True  # (_parents.in_no_ring)
+
     def __init__(self, a, b=None):
-        if b is None:
-            if isinstance(a, _Cusp):
-                a, b = a._a, a._b
-            elif str(a) in ("Infinity", "+Infinity"):
-                a, b = 1, 0
-            else:
-                q = _Fr(str(a)) if not isinstance(a, int) else _Fr(a)
-                a, b = q.numerator, q.denominator
-        a, b = int(a), int(b)
+        if type(a) is not int or type(b) is not int:
+            a, b = _cusp_fraction(a, b)
         if b == 0:
             if a == 0:
                 raise TypeError("unable to convert (0, 0) to a cusp")
@@ -1773,17 +1838,152 @@ class _Cusp:
         return self._b == 0
 
     def parent(self):
-        return _CuspsSet()
+        from _sage_modular import Cusps
+        return Cusps
+
+    def _other(self, x):
+        """x as a cusp for a comparison, or None: integers (NumPy's too),
+        elements of QQ and oo only, as in Sage (Cusp(1/2) == 0.5 is False,
+        and so is Cusp(1/2) == Fraction(1, 2), Python's)."""
+        if isinstance(x, _Cusp):
+            return x
+        if _numpy_kind(type(x)) in ("int", "bool"):
+            return _Cusp(int(x))
+        if isinstance(x, int) or type(x).__name__ == "Rational" or _is_infinite(x):
+            return _Cusp(x)
+        return None
 
     def __eq__(self, other):
-        try:
-            o = other if isinstance(other, _Cusp) else _Cusp(other)
-        except (TypeError, ValueError, ZeroDivisionError):
-            return False
-        return (self._a, self._b) == (o._a, o._b)
+        o = self._other(other)
+        return o is not None and (self._a, self._b) == (o._a, o._b)
 
     def __ne__(self, other):
         return not self == other
+
+    # (the order of QQ, and Infinity, which is -Infinity too, after all of it)
+    def __lt__(self, other):
+        o = self._other(other)
+        if o is None:
+            return NotImplemented
+        return self._b != 0 and (o._b == 0 or self._a * o._b < o._a * self._b)
+
+    def __gt__(self, other):
+        o = self._other(other)
+        return NotImplemented if o is None else o < self
+
+    def __le__(self, other):
+        o = self._other(other)
+        return NotImplemented if o is None else not o < self
+
+    def __ge__(self, other):
+        o = self._other(other)
+        return NotImplemented if o is None else not self < o
+
+    def __neg__(self):
+        return _Cusp(-self._a, self._b)
+
+    def __pos__(self):
+        return self
+
+    def _rational_(self):
+        if self._b == 0:
+            raise TypeError("cusp Infinity is not a rational number")
+        return _Fr(self._a, self._b)
+
+    def _integer_(self, ZZ=None):
+        from sage_all import Integer
+        if self._b != 1:
+            raise TypeError("cusp %r is not an integer" % (self,))
+        return Integer(self._a)
+
+    def _latex_(self):
+        if self._b == 0:
+            return "\\infty"
+        return str(self._a) if self._b == 1 else "\\frac{%d}{%d}" % (self._a, self._b)
+
+    def apply(self, g):
+        """The image (a u + b v)/(c u + d v) of this cusp u/v under the
+        matrix g = [a, b, c, d].
+
+        EXAMPLES::
+
+            sage: Cusp(1/2).apply([2, 1, 1, 1]), Cusp(oo).apply([1, 2, 3, 4]), Cusp(1/2).apply([1, 0, 2, -1])
+            (4/3, 1/3, Infinity)
+        """
+        a, b, c, d = g
+        return _Cusp(a * self._a + b * self._b, c * self._a + d * self._b)
+
+    def galois_action(self, t, N):
+        """The cusp on X_1(N) that the automorphism zeta_N -> zeta_N^t takes
+        this cusp u/v to: u/(v t') with t t' = 1 mod N (Stevens, Arithmetic
+        on Modular Curves, section 1.3).  Where u and v t' have a common
+        factor, the denominator is v t' + k N with the least k > 0 that has
+        none with u; and 0/m is N/m, as in Sage's manual.
+
+        EXAMPLES::
+
+            sage: Cusp(1/2).galois_action(3, 11), Cusp(2/3).galois_action(6, 11), Cusp(0).galois_action(3, 50)
+            (1/8, 2/17, 50/17)
+
+        At level 1 every t is 1 modulo 1, so nothing moves.  Sage 10.10 may
+        name another cusp of the same class, there and where u and v t' have
+        a common factor::
+
+            sage: Cusp(2/7).galois_action(1, 1), Cusp(-5).galois_action(5, 12), Cusp(0).galois_action(11, 12)  # sagebrush only
+            (2/7, -5/17, 12/11)
+        """
+        from sage_all import ZZ
+        t, N = int(ZZ(t)), abs(int(ZZ(N)))
+        if self._b == 0:
+            return self
+        if N == 0 or _gcd(t, N) != 1:
+            raise ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (t, N))
+        u, v = self._a, self._b * (pow(t, -1, N) if N > 1 else 1)
+        if u == 0:
+            u = N if v > 1 else 0
+        while _gcd(u, v) != 1:
+            v += N  # (ends: a common prime divides t', so it doesn't divide N)
+        return _Cusp(u, v)
+
+    def is_gamma0_equiv(self, other, N):
+        """Whether some matrix of Gamma0(N) takes this cusp to other: with
+        s_i u_i = 1 mod v_i for the cusps u_i/v_i, s_1 v_2 = s_2 v_1 modulo
+        gcd(v_1 v_2, N) (Cremona, Algorithms for Modular Elliptic Curves,
+        Proposition 2.2.3).
+
+        EXAMPLES::
+
+            sage: Cusp(1/4).is_gamma0_equiv(3/4, 12), Cusp(1/2).is_gamma0_equiv(1/3, 6)
+            (True, False)
+        """
+        from sage_all import ZZ
+        o = other if isinstance(other, _Cusp) else _Cusp(other)
+        N = int(ZZ(N))
+        s1, s2 = (pow(c._a, -1, c._b) if c._b > 1 else c._a if c._b == 0 else 0 for c in (self, o))
+        g = _gcd(self._b * o._b, N)
+        d = s1 * o._b - s2 * self._b
+        return d % g == 0 if g else d == 0
+
+    def is_gamma1_equiv(self, other, N):
+        """(True, s), s = 1 or -1, if some matrix of Gamma1(N) takes this
+        cusp u_1/v_1 to the one other = u_2/v_2, v_2 = s v_1 mod N and
+        u_2 = s u_1 mod gcd(v_1, N) (Diamond and Shurman, A First Course in
+        Modular Forms, Proposition 3.8.3); else (False, 0).
+
+        EXAMPLES::
+
+            sage: Cusp(2/5).is_gamma1_equiv(3/5, 5), Cusp(1/5).is_gamma1_equiv(2/5, 5)
+            ((True, -1), (False, 0))
+        """
+        from sage_all import ZZ, Integer
+        o = other if isinstance(other, _Cusp) else _Cusp(other)
+        N = abs(int(ZZ(N)))
+        g = _gcd(self._b, N)
+        for s in (1, -1):
+            dv, du = o._b - s * self._b, o._a - s * self._a
+            if (dv % N == 0 if N else dv == 0) and (du % g == 0 if g else du == 0):
+                return True, Integer(s)
+        return False, Integer(0)
 
     def __hash__(self):
         return hash((self._a, self._b))
@@ -1796,9 +1996,11 @@ class _Cusp:
         return "%d/%d" % (self._a, self._b)
 
 
-class _CuspsSet:
-    def __repr__(self):
-        return "Set P^1(QQ) of all cusps"
+def _cusp_rep(u, d, g):
+    """a/d with the least a = u mod g prime to d, g dividing d."""
+    while _gcd(u, d) != 1:
+        u += g
+    return _Cusp(u, d)
 
 
 class _ManinSymbol:
@@ -2284,6 +2486,16 @@ class _ModularSymbolsSubspace:
     def base_ring(self):
         """The coefficient field of the ambient space."""
         return self._A.base_ring()
+
+    def character(self):
+        """The character of the ambient space.
+
+        EXAMPLES::
+
+            sage: ModularSymbols(DirichletGroup(5).gen()^2).cuspidal_submodule().character()
+            Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1
+        """
+        return self._A.character()
 
     def _gamma1_parts(self):
         """One nontrivial cuspidal summand for each Galois orbit."""
@@ -2869,15 +3081,7 @@ class Gamma0Methods:
                 out.append(_Cusp(0, 1))
                 continue
             g = _gcd(d, N // d)
-            for u in range(1, g + 1):
-                if g > 1 and _gcd(u, g) != 1:
-                    continue
-                if g == 1 and u > 1:
-                    break
-                a = u
-                while _gcd(a, d) != 1 or a % g != u % g:
-                    a += 1
-                out.append(_Cusp(a, d))
+            out += [_cusp_rep(u, d, g) for u in range(1, g + 1) if _gcd(u, g) == 1]
         out.sort(key=lambda c: _Fr(c._a, c._b))
         return out + [_Cusp(1, 0)]
 
@@ -2895,6 +3099,39 @@ class Gamma0Methods:
         if c._b == 0:
             return Integer(1)
         return Integer(self._N // _gcd(c._b * c._b, self._N))
+
+    def are_equivalent(self, x, y):
+        """Whether the cusps x and y are equivalent under Gamma0(N).
+
+        EXAMPLES::
+
+            sage: Gamma0(12).are_equivalent(1/2, 3/2), Gamma0(12).are_equivalent(1/2, 1/4)
+            (True, False)
+        """
+        return _Cusp(x).is_gamma0_equiv(y, self._N)
+
+    def reduce_cusp(self, c):
+        """The cusp in cusps() that c is equivalent to.
+
+        EXAMPLES::
+
+            sage: [Gamma0(12).reduce_cusp(c) for c in (5/2, 7/8, 3, oo, 5/36)]
+            [1/2, 1/4, 0, Infinity, Infinity]
+        """
+        c, N = _Cusp(c), self._N
+        d = _gcd(c._b, N)
+        if d == N:
+            return _Cusp(1, 0)
+        if d == 1:
+            return _Cusp(0, 1)
+        g = _gcd(d, N // d)
+        return next(r for r in (_cusp_rep(u, d, g) for u in range(1, g + 1) if _gcd(u, g) == 1)
+                    if r.is_gamma0_equiv(c, N))
+
+    def is_regular_cusp(self, c):
+        """True: every cusp of a group that contains -1 is regular."""
+        _Cusp(c)
+        return True
 
     def is_even(self):
         """True: -1 is in Gamma0(N).

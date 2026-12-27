@@ -6,14 +6,16 @@
 //     sagebrush-host wrapper, and an option is given where the container is run: there's no service there to install.
 //   - A command is on a line of its own, indented by two spaces, with nothing else on it, so a line, or a block of them,
 //     can be copied whole (only a link, or a line of a log after a |, is indented too).
-//   - A pairing link with only a loopback port works in a browser on this computer and nowhere else: said with the link,
-//     and, where the person is clearly elsewhere (over ssh, or no display here), what to do instead.
+//   - A pairing link with only a loopback port works in a browser on this machine and nowhere else: said with the link,
+//     and, where the person is clearly elsewhere (over ssh, or no display here), what to do instead. So is a relay that
+//     refuses this host (no relay token, say) or doesn't answer: the link then works from nowhere else either.
 //   - Whether the host outlives the person's login (systemd's lingering), and what to do in a shell systemd --user
 //     doesn't work in (after su, say).
 // Nothing here changes anything; the texts are pure functions of what they're given, tested on their own.
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { PairAnswer } from "./ask.ts";
 import { isInstalled, layout } from "./upgrade.ts";
 
 /** A word for a shell, quoted when it needs it. */
@@ -45,21 +47,32 @@ export function userName(): string {
   return process.env.USER || String(process.getuid?.() ?? "USER");
 }
 
-/** Why a browser on this computer may well not be the person's: they're here over ssh, there's no display, or this is a
+/** Why a browser on this machine may well not be the person's: they're here over ssh, there's no display, or this is a
  *  container (which can't tell). */
 export function awayFrom(env: Record<string, string | undefined> = process.env, platform: string = process.platform): "ssh" | "no display" | "container" | null {
   if (inContainer(env)) return "container";
   if (env.SSH_CONNECTION || env.SSH_CLIENT || env.SSH_TTY) return "ssh";
   return platform === "linux" && !env.DISPLAY && !env.WAYLAND_DISPLAY ? "no display" : null;
 }
-export type LinkInfo = { link: string; relay: boolean; port?: number };
+export type LinkInfo = Pick<PairAnswer, "link" | "relay" | "port" | "off">;
+/** What the relay's refusal means, and what to do: a paragraph after the link; without a link, all there is to say. */
+export function relayOffText(p: LinkInfo, dir: string): string {
+  const { at, why, token, down } = p.off!, here = "a browser on this machine";
+  return [
+    `The relay at ${at} ${why}.${down ? (p.port ? ` Until it can be, the link works only in ${here}.` : " The link works once it can be.") : p.port ? ` The link works only in ${here}.` : ""}`,
+    ...(!token ? [] : inContainer()
+      ? ["For a link that works anywhere, run the container again, on the same volume, with your relay token in SB_RELAY_TOKEN (-e SB_RELAY_TOKEN)."]
+      : [`For a link that works anywhere, set SB_RELAY_TOKEN to your relay token in this terminal (export SB_RELAY_TOKEN=...), and then run:${lines(command(dir, "install"))}`]),
+  ].join("\n");
+}
 /** A pairing link, and where it works. */
 export function linkText(p: LinkInfo, o: { dir: string; away: ReturnType<typeof awayFrom>; user: string }): string {
   const out = ["Open this link in the browser you want to pair (it works once, for 5 minutes; never send it to anyone):", `  ${p.link}`];
-  if (p.relay || !p.port) return out.join("\n");
   // (Chrome asks before a site may connect to 127.0.0.1, and blocks it until the person says yes)
   const ask = "If the browser asks whether the site may reach apps or services on this device, allow it: that's the host.";
-  if (!o.away) return [...out, "This host has no relay, so the link works only in a browser on this computer.", ask].join("\n");
+  if (p.off) return [...out, relayOffText(p, o.dir), ...(p.port ? [ask] : [])].join("\n");
+  if (p.relay || !p.port) return out.join("\n");
+  if (!o.away) return [...out, "This host has no relay, so the link works only in a browser on this machine.", ask].join("\n");
   return [
     ...out,
     `The link works only in a browser on THIS computer (the host has no relay)${{ ssh: ", and you're here over ssh", "no display": ", and this computer has no display", container: "" }[o.away]}. To use a browser on another computer, either:`,

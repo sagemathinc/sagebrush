@@ -1,0 +1,22 @@
+{
+ "engine/algo-descent-large-unconstrained/tests/round4.rs :: hess_vec :: let r = go(&mut NoH, &[0.0; 2], Some(&b), &Options { max_iterations: 1, ..o.clone() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round4.rs :: lanczos_one_variable_without_gradient :: assert_eq!((s.kind, s.work), (SubKind::Limit, 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round4.rs :: lanczos_one_variable_without_gradient :: let s = trs_lanczos(&mut times(&[-3.0]), &[0.0], 0.5, &LanczosOptions { max_steps: 1, ..o }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round4.rs :: projected_newton_near_a_bound :: let r = go(&mut p, &[0.0, 5e-4, 0.0], Some(&b), &Options { max_iterations: 1, keep_log: true, ..o.clone() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

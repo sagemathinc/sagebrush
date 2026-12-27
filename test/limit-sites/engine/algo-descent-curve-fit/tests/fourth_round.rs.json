@@ -1,0 +1,32 @@
+{
+ "engine/algo-descent-curve-fit/tests/fourth_round.rs :: a_fit_with_a_cut_matrix_is_refused :: g.k = usize::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fourth_round.rs :: a_fit_with_a_cut_matrix_is_refused :: |f| f.covariance.as_mut().unwrap().rows = usize::MAX, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fourth_round.rs :: a_sum_made_small_by_rounding_is_not_better :: assert_eq!((p.lower.kind, p.upper.kind), (LimitKind::Crossing, LimitKind::Open)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fourth_round.rs :: infeasibility_of_an_implicit_fit_that_was_stopped :: assert!(f.status == Status::IterationLimit && want > 0.01, \"{want}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fourth_round.rs :: infeasibility_of_an_implicit_fit_that_was_stopped :: let fit = |max_iter| fit_odr(&circle, OdrData { x: &x, k: 2, sx: Some(&sx), y: None, sy: None }, &[0.2, 1.0, 1.0], &OdrOptions { max_iter, ..Default::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fourth_round.rs :: infeasibility_of_an_implicit_fit_that_was_stopped :: let want = (0..9).map(gap).fold(0.0, f64::max) / (shifts / 9.0).sqrt(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

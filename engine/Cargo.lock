@@ -773,7 +773,19 @@ name = "sagebrush-algos-approx"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-approx-taylor-diff",
 ]
+
+[[package]]
+name = "sagebrush-algos-approx-taylor-diff"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-approx-taylor-diff-check",
+]
+
+[[package]]
+name = "sagebrush-algos-approx-taylor-diff-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-arima"
@@ -932,10 +944,57 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-density"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-density-dbscan",
+ "sagebrush-algos-density-hdbscan",
+]
+
+[[package]]
+name = "sagebrush-algos-density-dbscan"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-density-dbscan-check",
+]
+
+[[package]]
+name = "sagebrush-algos-density-dbscan-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-density-hdbscan"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-density-hdbscan-check",
+]
+
+[[package]]
+name = "sagebrush-algos-density-hdbscan-check"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-descent"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-descent-curve-fit",
+ "sagebrush-algos-descent-large-unconstrained",
+]
+
+[[package]]
+name = "sagebrush-algos-descent-curve-fit"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-tails",
+]
+
+[[package]]
+name = "sagebrush-algos-descent-large-unconstrained"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-nd",
 ]
 
 [[package]]
@@ -1013,7 +1072,24 @@ name = "sagebrush-algos-frames"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-frames-fill",
+ "sagebrush-algos-frames-groupby",
 ]
+
+[[package]]
+name = "sagebrush-algos-frames-fill"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-frames-fill-check",
+]
+
+[[package]]
+name = "sagebrush-algos-frames-fill-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-frames-groupby"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-glm"
@@ -1167,7 +1243,17 @@ name = "sagebrush-algos-metrics"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-metrics-cluster-metrics",
+ "sagebrush-algos-metrics-rank-metrics",
 ]
+
+[[package]]
+name = "sagebrush-algos-metrics-cluster-metrics"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-metrics-rank-metrics"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-mip"
@@ -1188,7 +1274,31 @@ name = "sagebrush-algos-mixtures"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-mixtures-gmm-em",
 ]
+
+[[package]]
+name = "sagebrush-algos-mixtures-gmm-em"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-mixtures-gmm-em-check",
+]
+
+[[package]]
+name = "sagebrush-algos-mixtures-gmm-em-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-modes"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-modes-kde-meanshift",
+]
+
+[[package]]
+name = "sagebrush-algos-modes-kde-meanshift"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-multiple"
@@ -1238,6 +1348,38 @@ version = "0.1.0"
 dependencies = [
  "algohost",
  "diffevol",
+ "sagebrush-algos-optimize-dual-annealing",
+ "sagebrush-algos-optimize-global-direct",
+ "sagebrush-algos-optimize-qap",
+]
+
+[[package]]
+name = "sagebrush-algos-optimize-dual-annealing"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-optimize-dual-annealing-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-optimize-dual-annealing",
+]
+
+[[package]]
+name = "sagebrush-algos-optimize-global-direct"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-optimize-qap"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-optimize-qap-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-optimize-qap",
 ]
 
 [[package]]
@@ -1253,6 +1395,30 @@ version = "0.1.0"
 dependencies = [
  "algohost",
 ]
+
+[[package]]
+name = "sagebrush-algos-partition"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-partition-birch",
+ "sagebrush-algos-partition-kmeans-variants",
+]
+
+[[package]]
+name = "sagebrush-algos-partition-birch"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-partition-kmeans-variants"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-partition-kmeans-variants-check",
+]
+
+[[package]]
+name = "sagebrush-algos-partition-kmeans-variants-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-pde"
@@ -1322,7 +1488,12 @@ name = "sagebrush-algos-records"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-records-quantiles",
 ]
+
+[[package]]
+name = "sagebrush-algos-records-quantiles"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-register"
@@ -1365,6 +1536,25 @@ version = "0.1.0"
 dependencies = [
  "algohost",
 ]
+
+[[package]]
+name = "sagebrush-algos-roots"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-roots-poly-roots",
+]
+
+[[package]]
+name = "sagebrush-algos-roots-poly-roots"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-roots-poly-roots-check",
+]
+
+[[package]]
+name = "sagebrush-algos-roots-poly-roots-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-sampler"
@@ -1448,7 +1638,19 @@ name = "sagebrush-algos-special"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-special-tails",
 ]
+
+[[package]]
+name = "sagebrush-algos-special-tails"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-tails-check",
+]
+
+[[package]]
+name = "sagebrush-algos-special-tails-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-spectra"
@@ -1551,6 +1753,41 @@ name = "sagebrush-algos-waves"
 version = "0.1.0"
 dependencies = [
  "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-windows"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-windows-roll-moments",
+ "sagebrush-algos-windows-roll-order",
+]
+
+[[package]]
+name = "sagebrush-algos-windows-roll-moments"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-windows-roll-moments-check",
+]
+
+[[package]]
+name = "sagebrush-algos-windows-roll-moments-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-windows-roll-order"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-windows-roll-order-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-windows-roll-order",
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -1759,6 +1996,7 @@ dependencies = [
 name = "sagebrush-node"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "napi",
  "napi-build",
  "napi-derive",

@@ -1,0 +1,217 @@
+{
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"diff_background\", \"limits80\", &[99999999.97485328, 100000000.00462621, 0.9902615170889365, 1.019104065554148, -0.009242625523765983, 0.010365836144690416, 0.9975934995704331, 1.0396803245102468]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"diff_background\", \"limits95\", &[99999999.96618477, 100000000.01329473, 0.981863907766945, 1.0275016748761394, -0.014951698031542242, 0.016074908652466677, 0.9853397726199906, 1.0519340514606894]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"diff_bigline\", \"limits80\", &[48928473635.79058, 52271526364.20942, 6399363080.9282055, 7257779776.214651]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"diff_bigline\", \"limits95\", &[47573074484.079575, 53626925515.920425, 6051328707.819136, 7605814149.323721]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"diff_sine\", \"limits80\", &[1.9800414948808511, 2.019619019877048, 0.9999999847286158, 1.0000000221907666]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"diff_sine\", \"limits95\", &[1.9691146251288365, 2.030545889629063, 0.9999999743857749, 1.0000000325336074]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"diff_unix\", \"limits80\", &[0.8742663655701737, 1.0231311150223008, 4.95130757669968, 5.0955203199835655, 1699999994.4544249, 1700000006.219502, 598.5560990788765, 623.8081942404497]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"diff_unix\", \"limits95\", &[0.8309238707409481, 1.0664736098515264, 4.909319529810848, 5.137508366872398, 1699999991.0289812, 1700000009.6449456, 591.2038628510543, 631.1604304682719]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"ellipse\", \"limits95\", &[-1.2367930982520372, -0.7619672262913187, -3.1650161428020014, -2.697082435309079, 0.07882104819711061, 0.09632509085615282, 0.010368307117158693, 0.022091604638124707, 0.07230163991230565, 0.0872060184186905]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"ends_rates\", \"limits80\", &[4.833816053617626, 6.004152082416202, 0.19233190187760835, 0.2301099787046217, 3.2604635464753877, 10.902578184677516, 0.8104577620227563, 2.273032658947073]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"ends_rates\", \"limits95\", &[4.424471941870213, 6.413496194163614, 0.17911840342780477, 0.24332347715442526, 0.5875093252351045, 13.575532405917798, 0.2988983403580687, 2.784592080611761]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"ends_wall\", \"limits80\", &[1.429261613239776, 2.331470292547134, 0.32342871294236564, 0.5840959684511214]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"ends_wall\", \"limits95\", &[1.1556503058516057, 2.6050815999353043, 0.24437659317358698, 0.6631480882199001]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"nist_BoxBOD\", \"limits80\", &[194.86738870886845, 232.75142907192733, 0.3869255410942245, 0.7075494297441742]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"nist_BoxBOD\", \"limits95\", &[179.50777570157925, 248.11104207921653, 0.2569325729904977, 0.8375423978479011]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"nist_Misra1a\", \"limits80\", &[235.27083865129256, 242.61341970643085, 0.0005403009783161243, 0.0005600118852957028]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"nist_Misra1a\", \"limits95\", &[233.04406645526097, 244.84019190246244, 0.0005343232847379273, 0.0005659895788738997]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"odr_unix\", \"limits95\", &[0.8270372511227218, 1.0981949094590067, 4.932042739141399, 5.221218544560053, 1699999979.594734, 1700000015.7618945, 571.4390349432693, 629.250515204414]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"quad\", \"limits80\", &[0.496429566030531, 0.764322921602416, 1.3555188610879743, 1.520300194806571, -0.13397440906863836, -0.1142526251853125]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"quad\", \"limits95\", &[0.41414616138845883, 0.8466063262444882, 1.3049062987462057, 1.5709127571483397, -0.14003195207888203, -0.1081950821750688]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"quadabs\", \"limits80\", &[0.47385282481028246, 0.7868996628226645, 1.3416318965481095, 1.5341871593464358, -0.13563646451672892, -0.11259056973722192]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"quadabs\", \"limits95\", &[0.39099433189251664, 0.8697581557404304, 1.2906655971273735, 1.5851534587671718, -0.14173634439890753, -0.10649068985504331]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"quadone\", \"limits80\", &[0.4769409949603471, 0.7961056401117415, 1.4260376857293147, 1.5987970455967853, -0.14304195187659666, -0.12592212875220452]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"quadone\", \"limits95\", &[0.37890962128789113, 0.8941370137841975, 1.3729746738329034, 1.6518600574931965, -0.14830030302359654, -0.12066377760520464]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_bisquare_fixed\", \"limits80\", &[0.6743857041624073, 1.227910760148396, 0.6405442566230489, 0.7601193352202785]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_bisquare_fixed\", \"limits95\", &[0.5278764717982494, 1.374419992512554, 0.6088946451272191, 0.7917689467161083]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_bisquare_mad\", \"limits80\", &[0.8647330974138443, 1.0752812467402113, 0.6806611099765346, 0.7261447086536627]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_bisquare_mad\", \"limits95\", &[0.809004368605801, 1.1310099755482546, 0.6686223286146405, 0.7381834900155567]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_cauchy_fixed\", \"limits80\", &[0.8529175233247754, 1.0947340798441667, 0.6746578693158043, 0.7268962159619399]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_cauchy_fixed\", \"limits95\", &[0.7889125470631464, 1.1587390561057958, 0.6608312141638254, 0.7407228711139188]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_cauchy_mad\", \"limits80\", &[0.8716313769383378, 1.0945247120610353, 0.6748836026255848, 0.7230340662367024]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_cauchy_mad\", \"limits95\", &[0.8126350748292241, 1.153521014170149, 0.6621389447544482, 0.735778724107839]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_huber_fixed\", \"limits80\", &[0.8885075328744662, 1.193659133801004, 0.6505398600106548, 0.716460139987619]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_huber_fixed\", \"limits95\", &[0.8077387829814665, 1.2744278836940037, 0.6330918158576185, 0.7339081841406553]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_huber_mad\", \"limits80\", &[0.8905491135435359, 1.170117056086975, 0.6563747105229842, 0.7167682886300315]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_huber_mad\", \"limits95\", &[0.8165519489839193, 1.2441142206465916, 0.6403894959920412, 0.7327535031609745]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_soft_l1_fixed\", \"limits80\", &[0.8733062097105089, 1.229908699237309, 0.6411244352045766, 0.7181593774389066]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_soft_l1_fixed\", \"limits95\", &[0.7789192322201138, 1.3242956767277039, 0.6207345176571863, 0.7385492949862968]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_soft_l1_mad\", \"limits80\", &[0.8679420907053595, 1.186703407703595, 0.6512622313110488, 0.7201225459826672]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"robust_soft_l1_mad\", \"limits95\", &[0.7835710665651594, 1.271074431843795, 0.6330360069806572, 0.7383487703130588]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"york\", \"limits95\", &[4.6514862574722855, 6.308334190593445, -0.6433840410087805, -0.31768277388362354]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"yorkabs\", \"limits95\", &[4.901778205973082, 6.0580422420926485, -0.5941819367309508, -0.36688487816145327]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/common/expected.rs ::  :: (\"yorkexp\", \"limits95\", &[4.950975663116893, 7.640934826607365, 0.10401833914174496, 0.1936787350133417]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
