@@ -4,10 +4,11 @@
 // closes.
 //   bun host/test/test-fs-verbs.mjs
 // ci: checks.1 order=59 runner=bun
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ERR } from "../src/protocol.ts";
 import { startHost } from "../src/main.ts";
+import { Place } from "../src/files/place.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -26,6 +27,14 @@ const r = (c, m, p) => c.call(m, p);
 
 const hm = await r(A, "fs.home", {});
 ok(hm.result?.home === home && hm.result?.place === "test-box", "fs.home: the home folder and this host's place name", hm);
+{
+  // (a home folder that is a link: where it leads, too)
+  const way = join(root, "way");
+  symlinkSync(home, way);
+  const at = new Place({ home: way, dir: join(way, ".h") });
+  ok(at.home === way && at.homeReal() === realpathSync(home) && !("real" in hm.result) === (realpathSync(home) === home), "a home folder that is a link: its real path is known, and said only then", [at.home, at.homeReal(), hm.result]);
+  rmSync(way);
+}
 const rd = await r(A, "fs.read", { path: join(home, "docs", "a.txt") });
 ok(Buffer.from(rd.result?.data ?? "", "base64").toString() === "hello files\n" && rd.result?.size === 12 && typeof rd.result?.etag === "string", "fs.read: the bytes (base64), size and etag", rd);
 const wr = await r(A, "fs.write", { path: join(home, "docs", "a.txt"), data: Buffer.from("changed\n").toString("base64"), etag: rd.result.etag });

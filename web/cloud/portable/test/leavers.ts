@@ -2,7 +2,7 @@
 // stops it (disk-gate.ts).
 //
 //   bun web/cloud/portable/test/leavers.ts <run-dir>
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { connect as tcp, type Socket } from "node:net";
 import { join } from "node:path";
 import { DiskGate, freshSite, readRecord, setGate } from "../disk-gate";
@@ -95,6 +95,19 @@ const ask = (port: number, method = "GET") => new Promise<Socket>((done) => {
   }
   main.stop(true);
   other.stop(true);
+}
+// ---- a stored file that was cut, or grew: over both listeners never a download that looks whole, and the site stops
+for (const [what, harm] of [["cut", (f: string) => truncateSync(f, 150_000)], ["emptied", (f: string) => truncateSync(f, 0)], ["longer", (f: string) => writeFileSync(f, new Uint8Array(200_004))]] as const) for (const files of [false, true]) {
+  const name = `odd-${what}-${files}`, g = site(name), b = new PortableDiskBucket(join(root, name, "b"));
+  await b.put("k", new Uint8Array(200_003).fill(5));
+  const answer = async () => new Response(((await b.get("k")) as unknown as { body: ReadableStream<Uint8Array> }).body, { headers: { "content-length": "200003" } });
+  const l = files ? await listenFiles("127.0.0.1", 0, answer) : Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: answer, error: () => new Response("", { status: 500 }) });
+  const get = () => fetch(`http://127.0.0.1:${l.port}/k`, { signal: AbortSignal.timeout(10_000) }).then(async (r) => `${r.status}, ${(await r.arrayBuffer()).byteLength} bytes`, (e) => (e as Error).name).catch((e) => (e as Error).name);
+  const before = await get(), data = join(root, name, "b", "data");
+  harm(join(data, readdirSync(data)[0]));
+  const got = await get();
+  ok(before === "200, 200003 bytes" && !got.startsWith("200") && got !== "TimeoutError" && g.poisoned && readRecord(g.stateDir)?.state === "poisoned", `a stored file ${what}, over ${files ? "the files" : "the site's"} listener: refused (${got}), and the site stops (${say(g)})`);
+  l.stop(true);
 }
 setGate(null);
 console.log(`${count - failures}/${count} checks passed`);

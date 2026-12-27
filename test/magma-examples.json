@@ -81,6 +81,7 @@
   "Nullspace": "> Nullspace(Matrix(GF(5), 2, 2, [1, 2, 2, 4]));\nVector space of degree 2, dimension 1 over GF(5)\nEchelonized basis:\n(1 2)",
   "ElementaryDivisors": "> ElementaryDivisors(Matrix(Integers(), 2, 2, [2, 4, 6, 8]));\n[ 2, 4 ]",
   "EllipticCurve": "> E := EllipticCurve([0, 0, 1, -1, 0]);\n> Conductor(E);\n37\n> aInvariants(E);\n[ 0, 0, 1, -1, 0 ]\n> jInvariant(E);\n110592/37\n> Discriminant(E);\n37\n> Conductor(EllipticCurve(\"11a1\"));\n11",
+  "Error": "> e := Error(\"too small\"); e`Object; try error e; catch f print \"caught:\", f`Object; end try;\ntoo small\ncaught: too small",
   "Eltseq": "> P<x> := PolynomialRing(Integers());\n> Eltseq(3*x^2 + 1);\n[ 1, 0, 3 ]",
   "EulerPhi": "> EulerPhi(36);\n12",
   "Evaluate": "> P<x> := PolynomialRing(Integers());\n> f := x^2 + 1;\n> Evaluate(f, 3);\n10\n> Evaluate(f, 1/2);\n5/4\n> Evaluate(f, GF(5) ! 2);\n0",
@@ -351,6 +352,9 @@
   "MultiplyColumn": "> A := Matrix(2, 2, [1, 2, 3, 4]);\n> MultiplyColumn(A, 5, 2);\n[ 1 10]\n[ 3 20]",
   "RemoveRow": "> A := Matrix(3, 2, [1, 2, 3, 4, 5, 6]);\n> RemoveRow(A, 2);\n[1 2]\n[5 6]",
   "RemoveColumn": "> A := Matrix(2, 3, [1, 2, 3, 4, 5, 6]);\n> RemoveColumn(A, 1);\n[2 3]\n[5 6]",
-  "ChangeRing(Mtrx, Rng)": "> A := Matrix(2, 2, [1, 2, 3, 9]);\n> ChangeRing(A, GF(7));\n[1 2]\n[3 2]"
+  "ChangeRing(Mtrx, Rng)": "> A := Matrix(2, 2, [1, 2, 3, 9]);\n> ChangeRing(A, GF(7));\n[1 2]\n[3 2]",
+  "SetVerbose": "> SetVerbose(\"User1\", 1); vprint User1: \"working\"; SetVerbose(\"User1\", 0); vprint User1: \"silent\";\nworking",
+  "GetVerbose": "> GetVerbose(\"User1\"); SetVerbose(\"User1\", 1); GetVerbose(\"User1\");\n0\n1",
+  "IsVerbose": "> SetVerbose(\"LLL\", 2); IsVerbose(\"LLL\"); IsVerbose(\"LLL\", 3);\ntrue\nfalse"
  }
 }
