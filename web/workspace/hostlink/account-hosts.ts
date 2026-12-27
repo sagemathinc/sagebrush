@@ -1,0 +1,363 @@
+// The person's hosts, the same in each of the account's browsers: the account's own record (../e2e/account-record.ts) kept
+// in step with what this browser has (account-local.ts), and what this browser signs so that a host knows it, and lets the
+// others in (host/src/link/vouch.ts). In the Cloud chunk; the page tells it what its connections say (`Connections`).
+//
+// - Taken over first, then written: what's there is put in place here, and only then is it the version this browser took
+//   last; what this browser adds goes up after. A page closed anywhere between does the same again.
+// - One tab at a time (a lock); each reads afresh what this browser has.
+// - Every account has a record from the start, so having one says nothing. It's written again after a browser came in (which
+//   waits for that), and after one was removed.
+// - Vouchers: for each host that knows this browser, and each of the account's browsers that it doesn't know. Not by itself
+//   for one that came in with the recovery code, or was let in, at any remove, by one that did: whoever finds the code has
+//   that much. It's the person's word (`letIn`), or its own approval in this browser, that lets it in.
+// - What the account's browsers sign with is in the list too, so what the person wrote or named in one, a project say, is
+//   theirs in the others without comparing codes. Not of one that waits for their word.
+// - What a host says it knows is what drops a voucher or makes a new one, so two browsers don't undo each other's.
+import { channelText, VOUCHED_KINDS, voucherText, type AccountNamed, type Identity } from "../../../host/src/link/vouch.ts";
+import { addedBy, emptyList, NewerList, readList, sameList, writeList, type AccountList, type ListedHost, type ListedVoucher } from "../account-list";
+import type { Chunk, Device } from "../my-files-keys";
+import type { AccountRecord, RecordRead } from "../e2e/account-record";
+import { aloneHosts, followed, leaveAccount, letIn, localList, setAlone, setIn, setLetIn, settle } from "./account-local";
+import { copyHidden, forgetKept, HOSTS_ARRANGED, HOSTS_FORGOTTEN, HOSTS_KEY, linkEpoch, ownerNow } from "./sign-out";
+import { keepOnlyHosts } from "./chat-cache";
+import { forgetHostRecord, hostRecords, HOSTS_CHANGED } from "./hosts";
+import { idbStore, resetDeviceKey } from "./device-key";
+import { signKey } from "./sign-key";
+
+const DAY = 86_400_000;
+export const ACCOUNT_HOSTS = {
+  /** the record looked at this often while the page is seen, and at the most so often as it's looked at again */
+  lookMs: 60_000, soonMs: 10_000,
+  /** …while this browser waits for its first one, in its first minute and after */
+  waitMs: 2_000, waitLongMs: 15_000,
+  /** what changed here goes up after this long */
+  settleMs: 400,
+  /** another try after one that failed */
+  againMs: 20_000,
+  /** a voucher as old as this is made anew for a browser that hasn't come yet (a host takes one for 14 days) */
+  renewMs: 7 * DAY, voucherMs: 14 * DAY,
+  /** how long a dialog waits for the hosts that are connected, and for the record */
+  tellMs: 6_000, writeMs: 10_000,
+};
+
+/** What a host answered as it was told which browsers the account removed; "away": not connected. */
+export type Told = "told" | "older" | "away";
+/** The page's connections to its hosts (agents/page/host-follow.ts). */
+export interface Connections {
+  /** Tell each host that is connected which browsers the account has removed. */
+  tell(removed: string[]): Promise<Map<string, Told>>;
+  /** Ask `host` to drop these browsers of the account, this one last; `forget`: the host is forgotten, not the browsers. */
+  drop(host: ListedHost, identities: string[], forget: boolean): Promise<void>;
+}
+type Browser = { id: string; name: string; kind: string; key: string; by: string | null; code: boolean; added: number; removed: boolean; at: number | null };
+/** A browser of the account that a host doesn't know yet, and that the person is asked about first. */
+export type Asked = { id: string; name: string; at: number | null; /** who let it in, if it didn't come in with the code itself */ by: string | null; hosts: string[] };
+type Keys = { readonly current: Device | null; chunk(): Promise<Chunk>; id(): Promise<string>; onChange(f: () => void): () => void };
+type Options = {
+  account: string; keys: Keys;
+  /** whether this browser's hosts are the signed-in account's by now */
+  ours(): Promise<boolean>;
+  now?: () => number;
+  /** the key this browser signs with what the person says to all their agents */
+  signer?: () => Promise<string>;
+  /** (tests: a stand-in for the account's record) */
+  record?: (d: Device) => Pick<AccountRecord, "read" | "write">;
+};
+
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const vouched = (kind: string) => (VOUCHED_KINDS as readonly string[]).includes(kind);
+/** A browser's name as a voucher has it. */
+const named = (s: string) => [...s.replace(/[\p{Cc}\p{Cf}\p{Cs}]+/gu, " ").trim()].slice(0, 80).join("");
+const within = <T>(p: Promise<T>, ms: number, or: T): Promise<T> => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(or), ms))]);
+const whyOf = (e: unknown) => (e as { why?: string } | null)?.why;
+
+export class AccountHosts {
+  /** the account's list as last read or written; null: not read yet */
+  list: AccountList | null = null;
+  /** hosts the account has no room for; hosts it has another key for */
+  left: string[] = [];
+  otherKey: string[] = [];
+  /** this browser has no list yet: none of the others has written one since it came in */
+  waiting = false;
+  /** the list is from before this browser came in with the recovery code */
+  old = false;
+  /** a newer Sagebrush wrote the list: it's neither read nor written here */
+  newer = false;
+  /** hosts whose program is from before this */
+  readonly older = new Set<string>();
+  private devices: Browser[] = [];
+  private device: Device | null = null;
+  private of: AccountNamed | null = null;
+  private readonly subs = new Set<() => void>();
+  private conns: Connections | null = null;
+  /** the browsers each host that is connected says it knows, by their keys */
+  private readonly knows = new Map<string, ReadonlySet<string>>();
+  /** the browsers to sign for at every host, whatever is known of them there: just approved, or let in */
+  private readonly fresh = new Set<string>();
+  private orOlder = false;
+  private running: Promise<void> | null = null;
+  private more = false;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private lookedAt = 0;
+  private waitedSince = 0;
+  private readonly now: () => number;
+
+  constructor(private readonly o: Options) {
+    this.now = o.now ?? Date.now;
+    o.keys.onChange(() => { if (o.keys.current?.device.id !== this.device?.device.id) { this.device = null; this.soon(0); } });
+    if (typeof window === "undefined") return;
+    for (const e of [HOSTS_CHANGED, HOSTS_ARRANGED]) window.addEventListener(e, () => this.soon());
+    // (a sign-out, or somebody else signed in: nothing more goes up from here for this one)
+    window.addEventListener(HOSTS_FORGOTTEN, () => { this.list = null; this.left = []; this.otherKey = []; this.knows.clear(); this.fresh.clear(); this.tell(); });
+    window.addEventListener("storage", (e) => { if (e.key === HOSTS_KEY) this.soon(); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && this.now() - this.lookedAt > ACCOUNT_HOSTS.soonMs) this.soon(0); });
+    window.addEventListener("online", () => this.soon(0));
+    if (o.keys.current) this.soon(0);
+  }
+  connect(c: Connections) { this.conns = c; }
+  onChange(f: () => void): () => void { this.subs.add(f); return () => this.subs.delete(f); }
+  private tell() { for (const f of [...this.subs]) try { f(); } catch (e) { console.warn("hosts:", e); } }
+  /** Whether the account is the one signed in here, for certain: else nothing of its hosts is said, shown or signed. */
+  private get here(): boolean { return ownerNow() === this.o.account && !copyHidden(); }
+  /** This browser is one of the account's, and what it signs with is here. */
+  get ready(): boolean { return this.here && !!this.device && !!this.of; }
+  /** Whether this browser follows the account's list by now. */
+  get follows(): boolean { return this.here && this.list !== null; }
+  /** The account's hosts; none while it isn't certain that it's signed in. */
+  private get hosts(): ListedHost[] { return this.here ? this.list?.hosts ?? [] : []; }
+
+  // ---- in step
+  /** Looked at in a moment. */
+  soon(ms = ACCOUNT_HOSTS.settleMs) {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => { this.timer = null; void this.sync(); }, ms);
+  }
+  private later() {
+    if (this.timer || typeof document === "undefined" || !this.o.keys.current) return;
+    const waited = this.waiting && this.now() - this.waitedSince > 60_000;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      if (document.visibilityState === "visible" && navigator.onLine !== false) void this.sync(); else this.later();
+    }, this.waiting ? (waited ? ACCOUNT_HOSTS.waitLongMs : ACCOUNT_HOSTS.waitMs) : this.failed ? ACCOUNT_HOSTS.againMs : ACCOUNT_HOSTS.lookMs);
+  }
+  private failed = false;
+  /** In step with the account, now; asked again meanwhile: once more after. */
+  sync(): Promise<void> {
+    if (this.running) { this.more = true; return this.running; }
+    return (this.running = (async () => {
+      do {
+        this.more = false;
+        this.lookedAt = this.now();
+        try {
+          const run = async () => { this.failed = !(await this.once()); };
+          if (typeof navigator !== "undefined" && navigator.locks) await navigator.locks.request("sagebrush-account-hosts", run); else await run();
+        } catch (e) {
+          this.failed = true;
+          if (e instanceof NewerList) this.newer = true;
+          else if (whyOf(e) === "waiting") this.wait(true);
+          else console.warn("hosts:", e);
+        }
+      } while (this.more);
+      // (in the same step as the look at `more`: one asked for after it is a run of its own)
+      this.running = null; this.tell(); this.later();
+    })());
+  }
+  private wait(on: boolean) { if (on && !this.waiting) this.waitedSince = this.now(); this.waiting = on; }
+
+  private async read(d: Device) {
+    const l = await d.devices({ removed: true, asLoaded: true }), view = await d.chain();
+    this.devices = l.map(({ device: x, at }) => ({ id: x.id, name: x.name, kind: x.kind, key: b64u(x.sign), by: x.by, code: x.code, added: x.added, removed: x.removed !== null, at }));
+    this.of = { site: d.site, account: d.account, generation: view.generation };
+    this.device = d;
+  }
+  private browser(id: string) { return this.devices.find((x) => x.id === id); }
+  /** The account's other browsers now, the ones that may use its hosts. */
+  private others() { return this.devices.filter((x) => !x.removed && vouched(x.kind) && x.id !== this.device?.device.id); }
+  /** Whether what a browser signs is the person's word here: one of the account's now, and not one that waits for theirs. */
+  private counts(id: string) { const x = this.browser(id); return !!x && !x.removed && vouched(x.kind) && this.mayUse(x); }
+  private mayUse(x: Browser) { return !x.code || x.by === this.device?.device.id || letIn().includes(x.id); }
+
+  /** Whether this browser could (whose its hosts are may not be known yet). */
+  private async once(): Promise<boolean> {
+    const d = this.o.keys.current, epoch = linkEpoch(), { account } = this.o;
+    if (!d) return false;
+    // (whose the hosts here are comes first; and a sign-out at any point ends this. The keys may be read again meanwhile,
+    //  which gives the same browser anew)
+    const ours = async () => (await this.o.ours()) && this.here && linkEpoch() === epoch && this.o.keys.current?.device.id === d.device.id;
+    if (!(await ours())) return false;
+    const rec = this.o.record?.(d) ?? (await this.record(d)), me = d.device.id;
+    for (let i = 0; i < 6; i++) {
+      const r = await rec.read({ orOlder: this.orOlder });
+      await this.read(d);
+      if (!(await ours())) return false;
+      if (r.usable === false && r.why === "waiting") { this.wait(true); return true; }
+      // (what this browser took last tells what changed here only while it still has what it took)
+      const base = followed(account) && r.base ? readList(r.base) : null;
+      if (r.usable === false && r.why === "removed" && !r.base && !this.orOlder) { this.wait(true); return true; }
+      let there = r.usable ? readList(r.data) : base ?? emptyList();
+      if (r.usable && r.next && base) there = addedBy(base, there, r.signer);
+      const before = new Set(hostRecords().map((h) => h.id)), key = await (this.o.signer ?? (async () => (await signKey()).key))().catch(() => undefined);
+      if (!(await ours())) return false;
+      const s = settle(account, base, there, me, this.now(), { key, counts: (id) => this.counts(id) });
+      await this.swept(before);
+      if (r.usable) { if (r.old) this.old = true; await r.took(); }
+      this.wait(false);
+      this.newer = false;
+      const fresh = [...this.fresh].filter((id) => this.browser(id));
+      const want: AccountList = { ...s.list, vouchers: await this.vouchers(d, s.list), signers: s.list.signers.filter((x) => this.browser(x.by)?.removed === false) };
+      const due = !r.usable || !r.current || !sameList(want, readList(r.data)) || this.others().some((x) => x.added > r.at);
+      if (due) {
+        const wrote = await rec.write((now) => (same(now, r) ? writeList(want) : null), { orOlder: this.orOlder });
+        if (!wrote) continue;
+      }
+      this.list = want; this.left = s.left; this.otherKey = s.otherKey;
+      for (const id of fresh) this.fresh.delete(id);
+      return true;
+    }
+    throw new Error("the account's other browsers are changing its hosts; tried again later");
+  }
+  /** The hosts among `before` that are gone from here: the key each knew this browser by goes, and what was kept of its chats. */
+  private async swept(before: Set<string>) {
+    const now = new Set(hostRecords().map((h) => h.id)), gone = [...before].filter((id) => !now.has(id));
+    if (!gone.length) return;
+    void keepOnlyHosts(now);
+    for (const id of gone) await idbStore(id).clear().catch((e) => console.warn("hosts:", e));
+    if (!now.size) await resetDeviceKey().catch(() => {});
+  }
+  private async record(d: Device) { const m = await this.o.keys.chunk(); return new m.AccountRecord(d, d.site, m.keptRecord); }
+
+  // ---- letting the others in
+  private async vouchers(d: Device, l: AccountList): Promise<ListedVoucher[]> {
+    const f = followed(this.o.account), now = this.now(), others = this.others(), me = d.device.id;
+    const current = new Set([me, ...others.map((x) => x.id)]), out: ListedVoucher[] = [];
+    const known = (host: string, x: Browser) => this.knows.get(host)?.has(x.key);
+    for (const v of l.vouchers) {
+      const to = this.browser(v.to);
+      if (to && current.has(v.to) && current.has(v.by) && now - v.at < ACCOUNT_HOSTS.voucherMs && known(v.host, to) !== true) out.push(v);
+    }
+    for (const h of l.hosts) {
+      if (!f?.hosts[h.id]?.in || f.hosts[h.id].other) continue;
+      for (const x of others) {
+        const had = out.findIndex((v) => v.host === h.id && v.to === x.id);
+        if (!this.mayUse(x) || known(h.id, x) === true) continue;
+        // (only where the host said it doesn't know it, or for one just let in: another browser may know more)
+        if (!(this.fresh.has(x.id) && !(had >= 0 && out[had].by === me)) && !(known(h.id, x) === false && (had < 0 || now - out[had].at > ACCOUNT_HOSTS.renewMs))) continue;
+        const v = { host: h.id, to: x.id, by: me, at: now, sig: b64u(await d.device.sign(new TextEncoder().encode(voucherText({ of: this.of!, host: h.id, hostKey: h.key, identity: x.key, kind: x.kind as "browser", name: named(x.name), by: this.browser(me)!.key, at: now })))) };
+        if (had >= 0) out[had] = v; else out.push(v);
+      }
+    }
+    return out;
+  }
+  /** What this browser says of itself to the host `h` as it connects with the channel key `channel`; undefined while it
+   *  can't yet. */
+  async identity(h: { id: string; key: string }, channel: Uint8Array): Promise<Identity | undefined> {
+    const d = this.device, of = this.of, me = d && this.browser(d.device.id);
+    if (!this.here || !d || !of || !me || me.removed || !vouched(me.kind)) return undefined;
+    const kind = me.kind as "browser", sig = b64u(await d.device.sign(new TextEncoder().encode(channelText(of, h, b64u(channel), me.key, kind))));
+    const v = this.list?.vouchers.find((x) => x.host === h.id && x.to === me.id), by = v && this.browser(v.by);
+    return { of, key: me.key, sig, ...(v && by ? { voucher: { of, host: h.id, hostKey: h.key, identity: me.key, kind, name: named(me.name), by: by.key, at: v.at, sig: v.sig } } : {}) };
+  }
+  /** This browser's voucher for a host, by its signature: another one is worth another try. */
+  voucherFor(host: string): string { return this.list?.vouchers.find((v) => v.host === host && v.to === this.device?.device.id)?.sig ?? ""; }
+  /** The browsers the account has removed, by their keys: what each host is told. */
+  removedKeys(): string[] { return this.devices.filter((x) => x.removed && vouched(x.kind)).sort((a, b) => a.added - b.added).map((x) => x.key).slice(-200); }
+
+  /** A host let this browser in (`on` false: it doesn't know it). */
+  accepted(host: string, on: boolean) { setIn(this.o.account, host, on); }
+  /** A host says which browsers it knows. */
+  heard(host: string, keys: string[]) {
+    const was = this.knows.get(host), now = new Set(keys);
+    if (was && was.size === now.size && keys.every((k) => was.has(k))) return;
+    this.knows.set(host, now);
+    this.tell();
+    const l = this.list, wrong = l && this.others().some((x) => { const v = l.vouchers.some((y) => y.host === host && y.to === x.id); return now.has(x.key) ? v : !v && this.mayUse(x); });
+    if (wrong) this.soon();
+  }
+
+  /** A host isn't connected any more: what it said may be over by now. */
+  unheard(host: string) { this.knows.delete(host); }
+
+  // ---- what the dialogs ask for (my-files-keys-ui.ts)
+  /** The names of the account's hosts. */
+  names(): string[] { return this.hosts.map((h) => h.name); }
+  /** …of those that need an update before another browser can use them. */
+  olderNames(): string[] { return this.hosts.filter((h) => this.older.has(h.id)).map((h) => h.name); }
+  /** `id` was approved in this browser: signed for at every host, and the record written again, which it waits for. Whether
+   *  that is done; if not, it's tried again by itself. */
+  async approved(id: string): Promise<boolean> {
+    this.fresh.add(id);
+    return within(this.wrote(), ACCOUNT_HOSTS.writeMs, false);
+  }
+  private async wrote(): Promise<boolean> {
+    // (one under way may have read the browsers before this: `sync` looks once more after it)
+    await this.sync();
+    return !this.failed && this.follows;
+  }
+  /** In by the recovery code: the list as it is, though it may be old; and written again, before any other browser is
+   *  removed, after which its last version may not be readable. */
+  async recovered(): Promise<void> {
+    this.orOlder = true;
+    await within(this.wrote(), ACCOUNT_HOSTS.writeMs, false);
+  }
+  /** The hosts that the browser `id` added. */
+  addedBy(id: string): ListedHost[] { return this.hosts.filter((h) => h.by === id); }
+  /** After a removal: the record without it, and the hosts told. In words, for the dialog. */
+  async removed(): Promise<string> {
+    await within(this.wrote(), ACCOUNT_HOSTS.writeMs, false);
+    const hosts = this.hosts;
+    if (!hosts.length) return "";
+    const told = this.conns ? await within(this.conns.tell(this.removedKeys()), ACCOUNT_HOSTS.tellMs, new Map<string, Told>()) : new Map<string, Told>();
+    const of = (t: Told) => hosts.filter((h) => (told.get(h.id) ?? "away") === t).map((h) => h.name), know = of("told"), older = of("older"), away = of("away");
+    return [
+      know.length ? `${and(know)} ${know.length === 1 ? "doesn't" : "don't"} let it in any more.` : "",
+      away.length ? `${and(away)} ${away.length === 1 ? "isn't" : "aren't"} connected, and still ${away.length === 1 ? "lets" : "let"} it in until one of your browsers reaches ${away.length === 1 ? "it" : "them"}.` : "",
+      older.length ? `${and(older)} ${older.length === 1 ? "needs" : "need"} an update to be told.` : "",
+    ].filter(Boolean).join(" ");
+  }
+  /** The browsers that wait for the person's word before they may use the hosts. */
+  asks(): Asked[] {
+    if (!this.here) return [];
+    const f = followed(this.o.account);
+    return this.others().filter((x) => !this.mayUse(x)).flatMap((x): Asked[] => {
+      const hosts = this.hosts.filter((h) => f?.hosts[h.id]?.in && this.knows.has(h.id) && !this.knows.get(h.id)!.has(x.key)).map((h) => h.name);
+      return hosts.length ? [{ id: x.id, name: x.name, at: x.at, by: (x.by && this.browser(x.by)?.name) || null, hosts }] : [];
+    });
+  }
+  async letIn(id: string): Promise<boolean> { setLetIn(id); return this.approved(id); }
+  /** Forget these hosts, in all the account's browsers. */
+  async forget(ids: string[]): Promise<void> {
+    const before = new Set(hostRecords().map((h) => h.id));
+    for (const h of this.hosts.filter((x) => ids.includes(x.id))) {
+      await within(this.conns?.drop(h, this.devices.filter((x) => !x.removed && vouched(x.kind)).map((x) => x.key), true) ?? Promise.resolve(), ACCOUNT_HOSTS.tellMs, undefined);
+      forgetKept(h.id); forgetHostRecord(h.id);
+    }
+    await this.swept(before);
+    await within(this.wrote(), ACCOUNT_HOSTS.writeMs, false);
+  }
+  /** The name of the browser that added a host, for the list; null: this one, or not known. */
+  adder(host: string): string | null { const by = this.hosts.find((h) => h.id === host)?.by; return by && by !== this.device?.device.id ? this.browser(by)?.name ?? null : null; }
+  /** The hosts of this browser alone, and one put in the account. */
+  alone(): string[] { return aloneHosts().map((h) => h.id); }
+  keep(id: string) { const r = hostRecords().find((h) => h.id === id); if (r) { setAlone(r, false); this.tell(); this.soon(0); } }
+
+  // ---- the end
+  /** This browser is about to be forgotten by the person's word: each host reached drops it, and its own record goes. */
+  async leave(): Promise<void> {
+    const me = this.device && this.browser(this.device.device.id)?.key;
+    if (me && this.conns) for (const h of this.list?.hosts ?? []) if (this.knows.has(h.id)) await within(this.conns.drop(h, [me], false), 2000, undefined);
+    await this.gone();
+  }
+  /** This browser isn't one of the account's any more: what it had of the account's hosts goes. */
+  async gone(): Promise<void> {
+    this.device = null; this.list = null;
+    const before = new Set(hostRecords().map((h) => h.id));
+    leaveAccount(this.o.account);
+    await this.swept(before);
+    await this.o.keys.chunk().then(async (m) => m.forgetRecord(await this.o.keys.id())).catch((e) => console.warn("hosts:", e));
+    this.tell();
+  }
+  stop() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
+}
+/** Whether the record is still what it was as it was read. */
+const same = (a: RecordRead, b: RecordRead) => (a.usable === true ? b.usable && a.version === b.version : b.usable === false && a.why === b.why);
+export const and = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`);

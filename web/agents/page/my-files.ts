@@ -12,6 +12,10 @@ import type { HistoryUI } from "../../workspace/files-history";
 import { SyncOwner } from "../../workspace/sync-owner";
 import { accountChanged, setAccountHere } from "./account-here";
 import { letFilesGo } from "./pane";
+import { knowOwner } from "../../workspace/account";
+import type { AccountHosts } from "../../workspace/hostlink/account-hosts";
+import { ownerNow } from "../../workspace/hostlink/sign-out";
+import { follow } from "./host-follow";
 import { hosts, workspace } from "./state";
 import { toast } from "./dom";
 import { uiNext } from "./ui-flag";
@@ -126,9 +130,11 @@ function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {
+  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; leave?: (over: Promise<void>) => Leaving; ours?: () => Promise<boolean> }): { mf: MyFiles; ui: KeysUI; hosts: AccountHosts | null } }, number]) => {
     chunk = m;
-    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), leave: letFilesGo }));
+    const r = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), leave: letFilesGo, ours: async () => (await knowOwner()) === "in" && ownerNow() === who });
+    ({ mf, ui } = r);
+    if (r.hosts) follow(r.hosts);
     mf.onCopied = copied;
     // (this browser is one of the account's from now on, or isn't any more)
     let keyed = "";

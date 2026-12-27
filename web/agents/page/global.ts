@@ -5,10 +5,12 @@
 import { knowOwner } from "../../workspace/account";
 import type { FrameCall, ToolResult, ToolSchema } from "../../workspace/agent-frame-host";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
-import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copyHidden, copyOf, copySettled, copyWaits, dropCopy, HOSTS_FORGOTTEN, ownerNow, ownerSettled } from "../../workspace/hostlink/sign-out";
+import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copyHidden, copyOf, copySettled, copyWaits, dropCopy, HOSTS_ACCOUNT, HOSTS_FORGOTTEN, ownerNow, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { dropSignKey } from "../../workspace/hostlink/sign-key";
+import { accountSigners } from "../../workspace/hostlink/account-local";
 import type { GlobalPart } from "../global/index";
 import { type HostLink, linkOf, onOurs, ourHosts } from "./host-live";
+import { onAccountHosts } from "./host-follow";
 import { toast } from "./dom";
 import { askWhose } from "./global-whose";
 import { GLOBAL_INSTRUCTION, GLOBAL_NAMES, GLOBAL_TOOLS } from "./global-tools";
@@ -104,7 +106,7 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
     if (!(await known(over))) return null;
     const m = (await import(new URL("./global.js", import.meta.url).href)) as typeof import("../global/index");
     if (over()) return null;
-    const p = await theirs(m.openGlobal, over);
+    const p = await theirs(() => m.openGlobal(accountSigners), over);
     if (!p || over()) { p?.stop(); return null; }
     part = p; failed = ""; link.down = undefined;
     link.client = { call: p.call } as unknown as HostLink["client"];
@@ -201,6 +203,9 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(COPY_ASK, ask);
   window.addEventListener("storage", (e) => { if (e.key !== COPY_WHOSE) return; if (e.newValue !== null) ask(); else if (waits === "later") { waits = ""; void globalPart(); } });
   onOurs.add(meet);
+  // (what the account's other browsers signed is the person's, once it's known which they are)
+  onAccountHosts(() => part?.copy.known());
+  window.addEventListener("storage", (e) => { if (e.key === HOSTS_ACCOUNT) part?.copy.known(); });
   setTimeout(() => void globalPart(), 1000);
 }
 

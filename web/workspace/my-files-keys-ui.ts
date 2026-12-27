@@ -6,6 +6,8 @@
 // - A new browser is approved by its six digits, which the person types into the one that is already in: this one shows
 //   none, and nothing is answered before they choose Show code. The name a new browser gives itself is only that.
 // - A change of the account's browsers or code needs a sign-in confirmed lately (the server's rule): asked for in place.
+// - A new browser gets the person's hosts with the files (hostlink/account-hosts.ts), and a removed one loses them. Not one
+//   that came in with the recovery code: another browser asks first.
 // - A recovery code is shown once, on a sheet to print or save, and is never kept here. Its last characters are typed back
 //   once it's saved, and all of it whenever the person checks it, from the list: there, what there is if this browser is lost.
 //   A dot on the account's button says when to look (needsLook); nothing opens by itself for it.
@@ -13,6 +15,7 @@ import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
 import { download, leftWords, saveBlob } from "./place-download";
+import { and, type AccountHosts, type Asked } from "./hostlink/account-hosts";
 import { signedInAgain, signInAgainUrl } from "./sign-in-again";
 
 export const KEYS_UI = {
@@ -41,6 +44,8 @@ const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 const cancelled = () => Object.assign(new Error("cancelled"), { code: "cancelled" });
 /** (of a browser that may be the only one that can finish a removal) */
 const FINISHER = "One of them may have to finish removing another: without it, your files can only be looked at and copied.";
+/** Names in a sentence, not all of very many. */
+const list = (l: string[]) => and(l.length > 6 ? [...l.slice(0, 5), `${l.length - 5} more`] : l);
 const digits = (c: string) => `${c.slice(0, 3)} ${c.slice(3)}`;
 
 const CSS = `
@@ -182,7 +187,11 @@ export class KeysUI {
   private sheet = false;
   private seen: Device | null = null;
 
-  constructor(private readonly mf: MyFiles, private readonly keys: DriveKeys, private readonly email = "") {
+  /** the browsers asked about that came in with the recovery code, answered or put off in this page */
+  private readonly askedIn = new Set<string>();
+
+  constructor(private readonly mf: MyFiles, private readonly keys: DriveKeys, private readonly email = "", private readonly hosts: AccountHosts | null = null) {
+    hosts?.onChange(() => { this.changed(); void this.look(); });
     keys.onChange(() => { void this.known(); this.changed(); });
     mf.onChange((v) => { this.changed(); this.offer(v); });
     this.timer = setInterval(() => void this.look(), KEYS_UI.askMs);
@@ -214,6 +223,8 @@ export class KeysUI {
     if (this.keys.unfinished) return say("unfinished", "Removing a browser isn't finished yet. Until it is, a new browser can't open your files.", act("Try again", () => void this.finish()));
     if (this.code) return say("code", `Your new recovery code isn't in use yet: ${this.opens(this.code)}`, act("Finish", () => void this.newCode()));
     if (d.recoveryUnconfirmed && !this.sheet) return say("unsaved", "You haven't saved a recovery code. Without one, nobody can open your files if you lose this browser.", act("Get a new code", () => void this.newCode()));
+    const x = this.hosts?.asks()[0];
+    if (x) return say("letin", `“${x.name}” came in with the recovery code. It can't use your hosts yet.`, act("Answer", () => void this.letIn(x)));
     return null;
   }
   /** Which code opens what, while one is being replaced. */
@@ -446,6 +457,8 @@ export class KeysUI {
       if (!this.keys.current) await this.keys.need();
       const d = this.keys.current;
       if (d) {
+        // (its hosts' list first: once a browser is removed, what it wrote last isn't read any more)
+        if (this.hosts) { b.say([p("One moment…", "mfk-small")]); await this.hosts.recovered(); }
         // (whether an earlier removal waits for one of them: said in the list)
         await this.keys.finish().catch((e) => console.warn("my files: keys", e));
         const asked = await this.others(b, d);
@@ -453,10 +466,19 @@ export class KeysUI {
         // (a removal whose answer was lost is finished too)
         const box = this.box ?? b;
         if (asked) await this.lastStep(box).catch((e) => { if (box.over) throw e; if (codeOf(e) !== "cancelled") console.warn("my files: keys", e); });
+        await this.hostsNow(this.box ?? b, asked);
       }
     }
     (this.box ?? b).say([p("Opening My files…")], [], true);
     await this.mf.unlock();
+  }
+  /** After a recovery: which hosts were told of the browsers `removed`, and how this one gets in at its hosts. */
+  private async hostsNow(b: Box, removed: boolean) {
+    const words = removed ? await this.hosts?.removed() : "", n = this.hosts?.names() ?? [], on = [{ label: "Go on", primary: true }];
+    if (words) await b.ask([p(words)], on, { escape: false });
+    if (!n.length) return;
+    b.name("Your hosts");
+    await b.ask([p(`Your hosts are listed again: ${list(n)}. The list may be a little old.`), p("The recovery code doesn't open them. In a browser that uses them, let this one in; or run this on each, and open the link it shows here:"), h("pre", { textContent: "~/.sagebrush-host/bin/current pair" })], on, { escape: false });
   }
   private choose(how: How = "chosen"): Promise<void> { return this.flow("Your other browsers", (b) => this.open(b), how); }
   /** Which of the account's other browsers stay: asked again until the ones to go are removed, or the person keeps all.
@@ -603,7 +625,9 @@ export class KeysUI {
       // (in with the recovery code: which of the others stay is said first)
       if (!d || (await this.keys.undecided())) return;
       const s = this.newest(await this.waiting(d));
-      if (s) await this.answer(d, s);
+      if (s) return await this.answer(d, s);
+      const x = this.hosts?.asks().find((y) => !this.askedIn.has(y.id));
+      if (x) await this.letIn(x, "auto");
     } catch (e) { console.warn("my files: keys", e); } finally { this.asking = false; }
   }
   /** The browsers that wait; and when the account's browsers changed since this one read them, whether it is still one. */
@@ -634,11 +658,11 @@ export class KeysUI {
       const a = await d.approveEnrollment(session, opts);
       let sent = false;
       try {
-        const code = await a.code(opts);
+        const code = await a.code(opts), hosts = this.gets();
         for (let tries = 0; ; tries++) {
           const input = h("input", { type: "text", className: "mfk-six", inputMode: "numeric", autocomplete: "off", maxLength: 9 }) as HTMLInputElement;
           input.setAttribute("aria-label", "Six digits");
-          if ((await b.ask([p("Type the six digits the other browser shows:"), input, ...(tries ? [p("Not those digits. Look again.", "mfk-bad")] : []), p(`It calls itself “${a.device.name}”. Only the digits tell that it's yours.`, "mfk-small")],
+          if ((await b.ask([p("Type the six digits the other browser shows:"), input, ...(tries ? [p("Not those digits. Look again.", "mfk-bad")] : []), ...(hosts ? [p(hosts)] : []), p(`It calls itself “${a.device.name}”. Only the digits tell that it's yours.`, "mfk-small")],
             [{ label: "Cancel" }, { label: "Go on", primary: true }], { focus: input, enter: "Go on" })) === "Cancel") return;
           if (input.value.replace(/\D/g, "") === code) break;
           if (tries >= 2) throw Object.assign(new Error("the digits differ"), { code: "mismatch" });
@@ -652,9 +676,47 @@ export class KeysUI {
           await this.held(d, b, session);
           return;
         }
-        await b.ask([p(`Added “${a.device.name}”. It opens your files now.`)], [{ label: "Done", primary: true }]);
+        await this.added(b, d, a.device.name, a.device.id);
       } finally { if (!sent) await a.cancel().catch(() => {}); }
     }, "auto");
+  }
+  /** What a browser added here gets besides the files. */
+  private gets(): string {
+    const l = this.hosts?.names() ?? [];
+    return l.length ? `It gets your files and your hosts: ${list(l)}.` : "";
+  }
+  /** `name` is one of the account's browsers now: it gets the hosts too. */
+  private async added(b: Box, _d: Device, name: string, id: string) {
+    const n = this.hosts?.names().length ?? 0;
+    if (this.hosts) await this.hosts.approved(id);
+    const older = this.hosts?.olderNames() ?? [];
+    await b.ask([p(`Added “${name}”. It opens your files${n ? ", and uses your hosts," : ""} now.`), ...(older.length ? [p(`${and(older)} ${older.length === 1 ? "needs" : "need"} an update first. Until then, pair that browser there with a link.`)] : [])], [{ label: "Done", primary: true }]);
+  }
+  /** A browser that came in with the recovery code, or was let in by one that did: the person's word before it may use the hosts. */
+  private letIn(x: Asked, how: How = "chosen"): Promise<void> {
+    this.askedIn.add(x.id);
+    return this.flow("Let it use your hosts?", async (b) => {
+      const d = this.keys.current, on = x.at === null ? "" : ` on ${new Date(x.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+      if (!d) return;
+      const said = await b.ask([p(x.by ? `“${x.name}” was let in${on} by “${x.by}”, which came in with the recovery code.` : `“${x.name}” came in with the recovery code${on}.`),
+        p(`If it's yours, let it use your hosts: ${list(x.hosts)}. If it isn't, remove it: somebody has your recovery code.`)], [{ label: "Remove it" }, { label: "Let it in", primary: true }]);
+      if (said === "Let it in") { b.say([p("Letting it in…")]); await this.hosts!.letIn(x.id); return; }
+      b.name(`Remove “${x.name}”?`);
+      const words = await this.remove(b, d, x);
+      if (words) await b.ask([p(words), p("Get a new recovery code too, in Browsers and recovery: the old one may be in other hands.")], [{ label: "Done", primary: true }]);
+    }, how);
+  }
+  /** Remove `x`, if the person says so, with the hosts it added: what became of it, in words; null: kept. */
+  private async remove(b: Box, d: Device, x: { id: string; name: string; about?: string }, waits = false): Promise<string | null> {
+    const its = (this.hosts?.addedBy(x.id) ?? []).map((host) => ({ host, box: h("input", { type: "checkbox", checked: true }) as HTMLInputElement }));
+    const ticks = its.length ? [p("It added these hosts. The ticked ones are forgotten in all your browsers:"), h("div", { className: "mfk-list" }, ...its.map((t) => h("label", { className: "mfk-tick" }, t.box, h("span", { textContent: t.host.name }))))] : [];
+    if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p(`It can't open your files${this.hosts?.names().length ? ", or use your hosts," : ""} any more. If it's opened again, it deletes its copies of what is in Cloud. What somebody took from it before stays theirs.`), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : []), ...ticks], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") return null;
+    await b.signedIn("Removing it…", () => this.drop(d, x.id));
+    await this.lastStep(b);
+    const gone = its.filter((t) => t.box.checked).map((t) => t.host.id);
+    if (gone.length) await this.hosts!.forget(gone);
+    const hosts = (await this.hosts?.removed()) ?? "";
+    return [this.keys.unfinished ? `Removed “${x.name}”, but it isn't finished yet: a new browser can't open your files until it is. It's tried again by itself.` : `Removed “${x.name}”.`, hosts].filter(Boolean).join(" ");
   }
   /** What was approved and waits for a confirmed sign-in: added, or not, by the person's word. */
   private async held(d: Device, box?: Box, session?: string) {
@@ -670,7 +732,7 @@ export class KeysUI {
           if (r !== "done") throw Object.assign(new Error("too late"), { code: "stale" });
         });
         done = true;
-        await b.ask([p(`Added “${x.name}”. It opens your files now.`)], [{ label: "Done", primary: true }]);
+        await this.added(b, d, x.name, x.device);
       } finally { if (!done) await d.dropEnrollment(x).catch(() => {}); }
     };
     if (box) return add(box);
@@ -745,10 +807,8 @@ export class KeysUI {
         await this.keys.finish().catch((e) => console.warn("my files: keys", e));
         const waits = this.keys.unfinished === "unseen" || this.keys.unfinished === "failed";
         b.name(`Remove “${x.name}”?`);
-        if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p("It can't open your files any more. If it's opened again, it deletes its copies of what is in Cloud. What somebody took from it before stays theirs."), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : [])], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
-        await b.signedIn("Removing it…", () => this.drop(d, x.id));
-        await this.lastStep(b);
-        said = this.keys.unfinished ? `Removed “${x.name}”, but it isn't finished yet: a new browser can't open your files until it is. It's tried again by itself.` : `Removed “${x.name}”.`;
+        const words = await this.remove(b, d, x, waits);
+        if (words) said = words;
       }
     });
   }
@@ -872,6 +932,7 @@ export class KeysUI {
       if (leave && !(await leave())) return;
       const failed = (e: unknown) => { console.warn("my files: sign out", e); return false; };
       const { done: cleared, open } = await this.mf.clear({ read: true, hold: true }).catch((e) => ({ done: failed(e), open: [] as string[] }));
+      if (forgets) await this.hosts?.leave().catch(failed);
       const forgot = !forgets || (await this.keys.forget().then(() => true, failed));
       if (!cleared || !forgot) {
         const left = [...(cleared ? [] : ["its copies weren't deleted"]), ...(forgot ? [] : ["it wasn't forgotten"])].join(", and ");

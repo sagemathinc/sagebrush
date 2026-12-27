@@ -16,13 +16,13 @@ import { openTools } from "./tools";
 import { findBookmark } from "../../../host/src/tools/find-bookmark";
 import { seenIn } from "../../../host/src/global/marks";
 
-export async function openGlobal() {
+export async function openGlobal(theirs?: () => string[]) {
   const db = browserDb(), chan = typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-global") : null;
   // (another tab's writes that come while this one still reads: read after)
   const early: string[] = [];
   let heard = (ids: string[]) => { early.push(...ids); };
   if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string")); };
-  const copy = await openCopy({ db, signer: signKey, tell: (ids) => chan?.postMessage(ids) });
+  const copy = await openCopy({ db, signer: signKey, theirs, tell: (ids) => chan?.postMessage(ids) });
   heard = (ids) => void db.get(ids).then((l) => copy.heard(l), () => {});
   if (early.length) heard(early);
   const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
