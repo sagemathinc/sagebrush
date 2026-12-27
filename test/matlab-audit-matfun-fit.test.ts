@@ -65,3 +65,35 @@ test("fminunc doesn't call a point a minimum because the start was steep", () =>
   const want = [[0, 1], [0, 1], [2, 0], [Math.log(2) / 3, 2 ** (1 / 3) + 2 ** (-2 / 3)]];
   want.forEach(([x, v], k) => { near(out[k][0], x, 5e-3); near(out[k][1], v, 1e-5); assert.ok(out[k][2] > 0, `flag ${out[k][2]}`); });
 });
+
+test("lsqcurvefit and fsolve: values of very different sizes, columns that rounding hides, and the limit of evaluations", () => {
+  const quiet = (more = "") => `optimoptions('lsqcurvefit', 'Display', 'off'${more})`;
+  const lsq = (f: string, x0: string, t: string, y: string, more = "") =>
+    `[b, rn, ~, fl, o] = lsqcurvefit(${f}, ${x0}, ${t}, ${y}, [], [], ${quiet(more)}); ` + print("b(1)", "b(end)", "rn", "fl", "o.funcCount");
+  const out = rows([
+    // (b - 100 b^2 = 0.002 at (1 - sqrt(0.2)) / 200; a large constant beside it hides nothing of it)
+    lsq("@(b, t) [1e8; b - 100 * b^2]", "0", "0", "[1e8; .002]"),
+    // (exp(-2000 x) = 1/5)
+    "[x, F, fl] = fsolve(@(x) [1e9 * (x(1) - .5); .002 - .01 * exp(-2000 * x(2))], [0; 0], optimoptions('fsolve', 'Display', 'off')); " + print("x", "fl"),
+    // (the constant's whole column is lost at the first step)
+    lsq("@(b, t) 2 * t + b", "0", "1e8 * (1:3)", "2e8 * (1:3) + 3"),
+    // (the exact Jacobian given: small steps beside b(1) = 1e7, but each lowers the sum of squares)
+    lsq("@(b, t) deal([b(1), .001 * b(2)^2], [1 0; 0 .002 * b(2)])", "[1e7 10]", "0", "[1e7 .001]", ", 'SpecifyObjectiveGradient', true"),
+    // (six hours: the columns differ by 3e-7 of their size)
+    lsq("@(b, t) b(1) + b(2) * t", "[0 0]", "738000 + (0:5) / 24", "200 * (738000 + (0:5) / 24) + 3"),
+    lsq("@(b, t) [b(1), .001 * b(2)^2]", "[1e7 10]", "0", "[1e7 .001]", ", 'MaxFunctionEvaluations', 8"),
+  ]);
+  near(out[0][0], (1 - Math.sqrt(0.2)) / 200, 1e-9); near(out[0][2], 0, 1e-15); assert.equal(out[0][3], 1);
+  near(out[1][0], 0.5, 1e-9); near(out[1][1], Math.log(5) / 2000, 1e-9); assert.equal(out[1][2], 1);
+  near(out[2][0], 3, 1e-6); near(out[2][2], 0, 1e-12); assert.ok(out[2][3] > 0);
+  near(out[3][1], 1, 1e-4); near(out[3][2], 0, 1e-12); assert.ok(out[3][3] > 0);
+  near(out[4][1], 200, 1e-4); near(out[4][2], 0, 1e-10); assert.ok(out[4][3] > 0);
+  assert.ok(out[5][4] <= 8, `${out[5][4]} evaluations`);
+});
+
+test("fminunc from steeper starts, and beside a large constant", () => {
+  const f = "optimoptions('fminunc', 'Display', 'off')";
+  // (minimum at 0: 1, and 1e7 more in the last)
+  const out = rows(["exp(x) - x, 34", "exp(x) - x, 38", "exp(x) - x + 1e7, 15"].map((g) => `[x, v, fl] = fminunc(@(x) ${g}, ${f}); ` + print("x", "v", "fl")));
+  [1, 1, 1e7 + 1].forEach((v, k) => { near(out[k][0], 0, 1e-3); near(out[k][1], v, 1e-6); assert.equal(out[k][2], 1); });
+});

@@ -1239,28 +1239,24 @@ The rest:
   the largest gradient component with OptimalityTolerance times that of the
   first gradient, or 1: MathWorks' fminunc example prints a measure divided
   by 1 plus the first one. From a very steep start that alone holds far
-  from a minimum (exp(x) - x from 15 stopped at -4470), so a gradient above
-  OptimalityTolerance must also be small for the point: each component times
-  the variable's size, or 1, at most 1e-3 of the function's size, or 1.
-  MATLAB may stop earlier there;
-- lsqcurvefit's damping, a multiple of diag(J'*J), starts at 1e-3 of its
-  largest entry. Where that is more than 1, as for data with large values,
-  the steps are short and the fit can stop near x0. So a second fit goes on
-  from its result with a damping of at most 1 and, if the better of the two
-  stopped at a limit, a third one starts so from x0. The smallest sum of
-  squares is returned, with its exit flag; iterations and funcCount count
-  all the fits. A default limit is for each fit, so funcCount can be up to
-  about three times 100*numberOfVariables; a limit the user sets is for all
-  of them together, and the first fit gets it first;
+  from a minimum (exp(x) - x from 15 stopped at -4470). So where the
+  gradient is above OptimalityTolerance itself, up to three points down the
+  slope are asked (x's own size away, a hundredth and a ten-thousandth of
+  it): if the function is lower there as the slope says, by a tenth of it at
+  least, the search starts again from that point. MATLAB may stop earlier;
 - where the rounding of the function's values is over a tenth of a
   difference column, lsqcurvefit's and fsolve's Jacobian takes that column
   again with a longer step (one more evaluation): a constant beside data
-  near 1e8 has no effect at the usual step of 1.5e-8. And lsqcurvefit stops
-  with success only where a full step would lower the sum of squares by at
-  most 1e-6 of it, to first order; else it goes on with longer difference
-  steps wherever rounding is over 1e-4 of a column, and with steps from the
-  scaled Jacobian itself instead of J'*J. A line through six days near
-  738000 needs that;
+  near 1e8 has no effect at the usual step of 1.5e-8. Each row's value of
+  the longer step counts only if it is within the rounding of the shorter
+  one's; elsewhere the function's curvature has spoiled it. And lsqcurvefit
+  stops with success only where a full step would lower the sum of squares
+  by at most 1e-6 of it, to first order, or three small steps brought no
+  more than that; else it goes on with up to three longer difference steps
+  wherever rounding is over 1e-7 of a column, and with steps from the scaled
+  Jacobian itself instead of J'*J. A line through six days, or six hours,
+  near 738000 needs that. No longer step is taken past the limit of
+  evaluations;
 - quad's own choices: a subinterval with an Inf or NaN value is not
   subdivided (with a warning), the trace's number format, and a single
   result for single limits or values;
