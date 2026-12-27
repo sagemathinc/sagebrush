@@ -148,6 +148,7 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
 const DREW = "Drew a picture";
 const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image"), [DREW]: iconHtml("image") };
 
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 /** why a chat's context may be cleared for its agent to go on (TurnHooks.ended) */
 const AFRESH_WHY = {
   stuck: "Something earlier in this chat sets off the provider's filter, so it will refuse every message.",
@@ -171,7 +172,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (Stop beside the last line of what it has cost, while it runs)
   const stop = turn.outcome || turn.away || h.lost ? null : h.stop?.(turn) ?? null, spent = stop ? turn.parts.findLastIndex((p) => p.kind === "message" && isDollars(p.id)) : -1;
   // (the last message, where it's the very error the turn ended with)
-  const plain = (s: string) => s.replace(/\s+/g, " ").trim(), lastSaid = h.next && turn.error && !turn.error.signIn ? turn.parts.at(-1) : undefined, saidAgain = lastSaid?.kind === "message" && plain(lastSaid.text) === plain(turn.error!.message) ? turn.parts.length - 1 : -1;
+  const lastSaid = h.next && turn.error && !turn.error.signIn ? turn.parts.at(-1) : undefined, saidAgain = lastSaid?.kind === "message" && oneLine(lastSaid.text) === oneLine(turn.error!.message) ? turn.parts.length - 1 : -1;
   // (each message, tool row and steer says its part's index (data-part): find in the chat (search.ts) finds a hit by it)
   for (let pi = 0; pi < turn.parts.length; pi++) {
     const p = turn.parts[pi];
