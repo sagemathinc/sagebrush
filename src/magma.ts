@@ -2961,8 +2961,8 @@ class Parser {
       for (const n of names) if (n !== null) this.tryRefs?.add(n);
       const to = inPlace ? ""
         : `, _mto=(${this.atTop() ? "globals()" : "None"}, (${lp.line}, ${lp.col}), ${names.map((n) => (n === null ? "None" : JSON.stringify(n))).join(", ")})`;
-      // (Append(~S, x) writes into the variable's own sequence)
-      const refs = inPlace && head.v === "Append" && names.length === 1 && names[0] !== null && a.refPos[0] === 0 ? "_m._VAR" : `[${a.refPos.join(", ")}]`;
+      // (Append(~S, x), Include(~S, x) and the like write into the variable's own collection)
+      const refs = inPlace && IN_OWN.has(head.v) && names.length === 1 && names[0] !== null && a.refPos[0] === 0 ? "_m._VAR" : `[${a.refPos.join(", ")}]`;
       e = `_m._refcall(${e}, ${refs}, ${a.code}${mal}${to})`;
     }
     else {
@@ -3924,6 +3924,8 @@ interface ChainMark {
 // Intrinsics that change their first argument, P(~S, ...), so that it has a value before the call (Magma's own error
 // otherwise); any other procedure may be the one that gives its reference argument one
 const IN_PLACE = new Set("Append AssignNames ChangeUniverse Exclude ExtractRep Include Insert Prune Remove Reverse Rotate Sort Undefine".split(" "));
+// Those of them that write into a variable's own sequence, list or set in place (lib/_magma.py _target)
+const IN_OWN = new Set("Append Exclude Include Insert Remove".split(" "));
 // Intrinsics that only look at their first argument, and give a truth value or a number: S[i] there needs no copy of its own
 const LOOKS = new Set("Index IsDefined IsEmpty IsSubsequence Position".split(" "));
 
