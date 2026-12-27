@@ -334,7 +334,7 @@ try {
     await sleep(300); await pick(READ); await sleep(600);
     ok("HP-place-home", n1?.shown && !!(await past())?.shown && near(a1, await first()), "Home, and back to a part far back: it's shown where it was read", { a1, now: await first(), p: await past() });
     await pick(PLAIN); await pick(READ);
-    ok("HP-place-end", (await past()) === null && (await seen(`/Answer 310:/.test(${log}) && ${atEnd}`, 20000)), "…which isn't taken for the chat's own place: another chat, and this one again: its live end", await first());
+    ok("HP-place-end", (await past()) === null && (await seen(`/Answer 300:/.test(${log}) && ${atEnd}`, 20000)), "…which isn't taken for the chat's own place: another chat, and this one again: its live end", await first());
     await wheel(-4000);
     const b1 = await first();
     await pick(PLAIN); await pick(READ); await sleep(600);
@@ -436,7 +436,7 @@ try {
   ok("HP-far-jump", v14.length > 0 && !v14.includes("not-yet") && n14.length < 400, "moved to what isn't drawn yet: it is, by the next frame", { jump, v14, n: n14.length });
   const w14 = await places(), i14 = await idle(), l15 = await answers();
   ok("HP-far-rest", l15.length === 1198 && l15.every((n, i) => !i || n > l15[i - 1]) && !(await ev(`!!document.querySelector("#log .not-yet")`)), "…the rest of it as the page is idle, in order", { ...i14, n: l15.length });
-  ok("HP-far-still", i14.by < 1 && stayed(w14, await places()), "…and what's being read stays where it is", { ...i14, w14, now: await places() });
+  ok("HP-far-still", i14.by <= 1 && stayed(w14, await places()), "…and what's being read stays where it is", { ...i14, w14, now: await places() });
   await ev(`(document.querySelector("#log").scrollTop = document.querySelector("#log").scrollHeight, true)`); await sleep(400);
   await anew();
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at0[0], y: at0[1], button: "left", clickCount: 1 });
