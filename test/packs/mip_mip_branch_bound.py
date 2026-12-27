@@ -212,3 +212,20 @@ for name, a, b, whole in (("one fixed", [[.5, -.5, 1], [0, 0, 1]], [.75, .25], [
 # 800 fractions whose common denominator has 300 digits
 s = milp(np.ones(800), integrality=1, bounds=(0, 1), constraints=([[1 / i for i in range(1, 801)]], 1., 1.))
 print("harmonic", s.status, num(s.fun))
+# two inequalities that are one row with two sides, or an equation
+for name, a, b, whole in (("a row and its negative", [[.5, -.5], [-.5, .5]], [.4, -.1], 1), ("a row and a multiple", [[.3, -.6], [-1, 2]], [.2, -1 / 3], 1),
+                          ("an equation as two", [[1, -2, 2], [-.5, 1, -1]], [.5, -.25], 1), ("in tenths", [[.3, -.9], [-.1, .3]], [.2, -.05], 1),
+                          ("three of them", [[.5, -.5], [.5, -.5], [-1, 1]], [7, .4, -.2], 1),
+                          ("one value each", [[1.5, -1.5, .5], [.5, .5, -.5], [-1.5, 1.5, -.5], [-1, -1, 1]], [-.5, .05, .6, .5], 1),
+                          ("beside a fixed variable", [[.5, -.5, 1], [-.5, .5, 0], [0, 0, 1], [0, 0, -1]], [.9, -.1, .5, -.5], [1, 1, 0]),
+                          ("two equations as four", [[1, -1, 1], [-1, 1, -1], [2, 4, 1], [-2, -4, -1]], [.5, -.5, 0, 0], [1, 1, 0])):
+    end(name, [1] * len(a[0]), integrality=whole, constraints=(a, -INF, b))
+for a, b in (([[.3, -.6], [-.1, .2]], [.9, -.3]), ([[.5, -.5], [-.5, .5]], [.6, -.1]), ([[.5, -.5], [-1, 1]], [1.2, -.8])):
+    s = milp([1, 2], integrality=1, constraints=(a, -INF, b))
+    print("whole solution of two", s.status, num(s.fun), s.x.round(6).tolist())
+# (as two rows these kept the search from finding a point)
+for a, b in (([[-4, 8, 12, 8], [2, -4, -6, -4]], [56, -25]), ([[2, -4, -6, -4], [-2, 4, 6, 4]], [-25, 28])):
+    s = milp([0] * 4, integrality=[1, 1, 1, 0], constraints=(a, -INF, b), options={"time_limit": 20})
+    print("a point of two rows", s.status, s.success, bool(np.all(np.dot(a, s.x) <= np.add(b, 1e-6))) if s.success else None)
+s = milp([0] * 4, integrality=[1, 1, 1, 0], constraints=([[-4, 8, 12, 8], [2, -4, -6, -4]], [50, -INF], [56, INF]), options={"time_limit": 20})
+print("beside a row without sides", s.status, s.success)

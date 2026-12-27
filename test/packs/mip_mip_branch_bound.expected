@@ -86,3 +86,17 @@ no whole solution, a whole number between 2 False True
 whole solution, one fixed 0 1.25 [1.0, 0.0, 0.25]
 whole solution, the same number twice 0 3.5 [1.0, 1.0, 0.5]
 harmonic 0 1.0
+no whole solution, a row and its negative 2 False True
+no whole solution, a row and a multiple 2 False True
+no whole solution, an equation as two 2 False True
+no whole solution, in tenths 2 False True
+no whole solution, three of them 2 False True
+no whole solution, one value each 2 False True
+no whole solution, beside a fixed variable 2 False True
+no whole solution, two equations as four 2 False True
+whole solution of two 0 3.0 [3.0, 0.0]
+whole solution of two 0 1.0 [1.0, 0.0]
+whole solution of two 0 1.0 [1.0, 0.0]
+a point of two rows 0 True True
+a point of two rows 0 True True
+beside a row without sides 0 True

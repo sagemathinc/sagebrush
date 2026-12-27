@@ -344,3 +344,35 @@ told("a sphere's edge", lambda x: (x[0] + 2) ** 2 + 4 * (x[1] - 3) ** 2 + 9 * (x
 s = minimize(lambda x: (x[0] - 1) ** 2 + (x[1] - 2) ** 2, [0., .5], method=T, bounds=Bounds([0, -1], [0, 5], keep_feasible=True),
              constraints=NonlinearConstraint(lambda x: x[0] + x[1], 0., 1., keep_feasible=True), options={"maxiter": 1000})
 print("one fixed, kept", s.success, float(s.x[0]), float(s.grad[0]), s.jac[0][0].tolist() == [0, 1])
+# x0 keeps the constraints with keep_feasible but not the bounds, or not an equation: it is no answer, and the way goes on from it.  Bounds and
+# kept rows may leave a point, a line, or nothing
+FREE = (None, None)
+
+
+def under(a, b):
+    return LinearConstraint(a, -np.inf, b, keep_feasible=True)
+
+
+for name, f, x0, bounds, cons in (
+        ("one point", lambda x: x[0] ** 2, [0.], [(1, 2)], under([[1]], 1)),
+        ("a fixed variable", lambda x: (x[0] + 2.088) ** 2, [-4.], [(-1, -1)], under([[.5]], -.5)),
+        ("on the way", lambda x: (x[0] - .501) ** 2 + (x[1] - 2.161) ** 2, [-1., 0.], [(1, None), FREE], [under([[1, 2]], 0), LinearConstraint([[-1, 1]], -np.inf, -2)]),
+        ("far", lambda x: 1e-10 * (x[0] ** 2 + x[1] ** 2), [0., 0.], [(1e5, None), FREE], under([[1, 1]], 0)),
+        ("a line and an equation", lambda x: (x[0] - 3) ** 2 + x[1] ** 2, [0., 0.], [FREE] * 2, [under([[1, 1], [-1, -1]], [0, 0]), LinearConstraint([[1, 0]], 1, 1)]),
+        ("a plane", lambda x: (x[0] - 3) ** 2 + (x[1] - 1) ** 2 + x[2] ** 2, [0., 0., 0.], [FREE] * 3, under([[1, 1, 1], [-1, -1, -1], [1, 0, 0]], [0, 0, 1])),
+        ("a corner", lambda x: (x[0] - 3) ** 2 + x[1] ** 2, [0., 0.], [(0, None)] * 2, [under([[1, 1]], 0), LinearConstraint([[1, -1]], -1, 1)]),
+        ("a row of zeros", lambda x: (x[0] - 3) ** 2 + (x[1] - 1) ** 2, [0., 0.], None, under([[0, 0], [1, 1]], [0, 1])),
+        ("a curve's end", lambda x: x[0] ** 2, [0.], [(1, 2)], NonlinearConstraint(lambda x: x[0] ** 2, -np.inf, 1, keep_feasible=True)),
+        ("nothing", lambda x: x[0] ** 2, [0.], [(2, 3)], under([[1]], 1)),
+        ("nothing beside an equation", lambda x: x[0] ** 2, [0.], None, [under([[1]], 1), LinearConstraint([[1]], 2, 2)])):
+    s = minimize(f, x0, method=T, bounds=bounds, constraints=cons)
+    print("from outside,", name, s.success, (s.x.round(3) + 0.).tolist() if s.success else s.status, bool(s.constr_violation <= 1e-8))
+# the table of verbose=2 and 3
+import contextlib
+import io
+for level, kw in ((2, {}), (3, {"bounds": [(.5, 2)]}), (2, {"constraints": LinearConstraint([[1]], .5, 2)})):
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        s = minimize(lambda x: x[0] ** 2, [1.], method=T, options={"verbose": level}, **kw)
+    table = [[c.strip() for c in line.split("|")[1:-1]] for line in said.getvalue().splitlines() if line.startswith("|")]
+    print("verbose", level, s.success, table[0][:4], len({len(r) for r in table}) == 1, [int(r[0]) for r in table[2:]] == list(range(1, s.nit + 1)), "Number of iterations: %d," % s.nit in said.getvalue())

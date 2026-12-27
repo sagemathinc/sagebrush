@@ -116,3 +116,17 @@ kept, and bounds True True [0.2, 0.2] 1.0
 kept, nowhere else True True [1.0] 4.0
 kept, a sphere's edge True True [-0.19, 1.26, 0.68] 15.56
 one fixed, kept True 0.0 0.0 True
+from outside, one point True [1.0] True
+from outside, a fixed variable True [-1.0] True
+from outside, on the way True [1.333, -0.667] True
+from outside, far True [100000.0, -100000.0] True
+from outside, a line and an equation True [1.0, -1.0] True
+from outside, a plane True [1.0, 0.0, -1.0] True
+from outside, a corner True [0.0, 0.0] True
+from outside, a row of zeros True [1.5, -0.5] True
+from outside, a curve's end True [1.0] True
+from outside, nothing False 4 False
+from outside, nothing beside an equation False 4 False
+verbose 2 True ['niter', 'f evals', 'CG iter', 'obj func'] True True True
+verbose 3 True ['niter', 'f evals', 'CG iter', 'obj func'] True True True
+verbose 2 True ['niter', 'f evals', 'CG iter', 'obj func'] True True True

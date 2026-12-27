@@ -52,6 +52,17 @@ class _Model:
         self.ptr = np.concatenate([[0], np.cumsum(np.bincount(cols, minlength=self.c.size))]).astype(np.uint32)
         self._divide()
         self._whole_rows()
+        self._without_free()
+
+    def _without_free(self):
+        """Leaves out the rows without sides, where there are integers: they allow every point, but the search takes far longer with them."""
+        stay = np.isfinite(self.bl) | np.isfinite(self.bu)
+        if stay.all() or not self.whole.any() or not self.finite():
+            return
+        use = stay[self.rows]
+        self.rows, self.cols, self.vals = (np.cumsum(stay) - 1)[self.rows[use]].astype(np.uint32), self.cols[use], self.vals[use]
+        self.ptr = np.concatenate([[0], np.cumsum(np.bincount(self.cols, minlength=self.c.size))]).astype(np.uint32)
+        self.bl, self.bu = self.bl[stay], self.bu[stay]
 
     def _divide(self):
         """A row of integers over integer variables takes only multiples of their common divisor, so its sides move to
@@ -90,23 +101,33 @@ class _Model:
         if not self.vals.size or not self.whole.any():
             return
         # (rows with both sides, that have an integer variable or are part of the equations; of the plain ones with whole numbers the equations)
-        both = (np.bincount(self.rows, minlength=m) > 0) & np.isfinite(self.bl) & np.isfinite(self.bu)
-        level = both & (self.bu - self.bl <= 2 * _NEAR)
+        filled = np.bincount(self.rows, minlength=m) > 0
         broken, mixed = np.zeros(m, bool), np.zeros(m, bool)
         broken[self.rows[self.vals != np.rint(self.vals)]] = True
         stuck = self.lb == self.ub
         mixed[self.rows[(self.whole[self.cols] == 0) | stuck[self.cols]]] = True
-        want = np.flatnonzero(both & (broken | mixed | level))
-        if not want.size:
-            return
-        # (lists from here on: most rows are short)
-        entries = {i: {} for i in want.tolist()}
-        for i, j, v in zip(self.rows.tolist(), self.cols.tolist(), self.vals.tolist()):
-            if i in entries and v:
-                entries[i][j] = v
-        fixed = {j: float(self.lb[j]) for j in np.flatnonzero(stuck).tolist()}
-        if not self._put_in(entries, fixed, level):
-            return
+        fixed = {j: (float(self.lb[j]), 0.0) for j in np.flatnonzero(stuck).tolist()}
+        # (for the search too: it finds a point of 50 <= -4x + 8y + 12z + 8w <= 56 at once, and none for long where these are two rows)
+        self.bl, self.bu, made = self._joined({}, True)
+        while True:
+            bl, bu, joined = self._joined(fixed)
+            both = filled & np.isfinite(bl) & np.isfinite(bu) & (bl - bu <= 2 * _NEAR)
+            level = both & (bu - bl <= 2 * _NEAR)
+            want = np.flatnonzero(both & (broken | mixed | level | made | joined))
+            if not want.size:
+                return
+            # (lists from here on: most rows are short)
+            entries = {i: {} for i in want.tolist()}
+            for i, j, v in zip(self.rows.tolist(), self.cols.tolist(), self.vals.tolist()):
+                if i in entries and v:
+                    entries[i][j] = v
+            known = len(fixed)
+            if not self._put_in(entries, fixed, level, bl, bu):
+                return
+            # (what an equation has fixed may have hidden that two rows are one)
+            half = filled & (np.isfinite(self.bl) != np.isfinite(self.bu))
+            if len(fixed) == known or np.count_nonzero(half) < 2:
+                break
         ratios = {}
         eliminate = []
         for i, (row, low, high) in entries.items():
@@ -137,9 +158,82 @@ class _Model:
         for exact, low, high, near, i in _without(eliminate, self.whole):
             self._multiples(i, exact, low, high, _NEAR * near, 1.0)
 
-    def _put_in(self, entries, fixed, level):
-        """Puts the values of `fixed` variables into the rows, `entries`, which become (coefficients, low, high), and goes on with those that
-        an equation with one variable left fixes.  False if there is no point."""
+    def _joined(self, fixed, only=False):
+        """The rows' sides, where rows that are multiples of each other are one row with two sides: 0.5x - 0.5y <= 0.4 and
+        -0.5x + 0.5y <= -0.1 say 0.1 <= 0.5x - 0.5y <= 0.4, which no integers meet, and neither of the two says so alone.  For
+        a_i = t a_k is a_i x = t (a_k x), so each side of row k, times t, is one of row i, and of the other kind where t < 0; the
+        points allowed stay the same.  `fixed` variables, {variable: (value, what it may be off by)}, count as numbers.
+        Gives the sides, and which rows have got theirs from others: one for each set of such rows.  The others stay as they are, or,
+        with `only`, get none: then the row with the largest numbers stands for all, so that the solver's tolerance holds for each."""
+        bl, bu, joined = self.bl.copy(), self.bu.copy(), np.zeros(self.bl.size, bool)
+        m, n = bl.size, self.c.size
+        value, off, still = np.zeros(n), np.zeros(n), np.ones(n, bool)
+        if fixed:
+            at = np.fromiter(fixed, np.int64, len(fixed))
+            still[at] = False
+            value[at], off[at] = np.array(list(fixed.values())).T
+        use = (self.vals != 0) & (np.isfinite(bl) | np.isfinite(bu))[self.rows]
+        number = use & ~still[self.cols]
+        r, c, v = self.rows[number], self.cols[number], self.vals[number]
+        shift = np.bincount(r, v * value[c], minlength=m)
+        loose = np.bincount(r, np.abs(v) * off[c] + 1e-16 * np.abs(v * value[c]), minlength=m)
+        use &= still[self.cols]
+        order = np.flatnonzero(use)[np.argsort(self.rows[use], kind="stable")]
+        r, c, v = self.rows[order].astype(np.int64), self.cols[order], self.vals[order]
+        if not r.size:
+            return bl, bu, joined
+        # each row's entries in the order of the columns, over the first of them
+        first = np.flatnonzero(np.concatenate([[True], r[1:] != r[:-1]]))
+        row, count, lead = r[first], np.diff(np.append(first, r.size)), v[first]
+        part = v / np.repeat(lead, count)
+        # rows of a kind get neighbours by a sum with fixed random weights, and are then compared entry by entry
+        mark = np.bincount(np.repeat(np.arange(row.size), count), part * np.random.RandomState(1).uniform(1, 2, n)[c])
+        order = np.lexsort((mark, count, c[first]))
+        a, b = order[:-1], order[1:]
+        near = np.flatnonzero((count[a] == count[b]) & (c[first[a]] == c[first[b]]) & (np.abs(mark[a] - mark[b]) <= 1e-9 * np.abs(mark[b])))
+        if not near.size:
+            return bl, bu, joined
+        a, b, k = a[near], b[near], count[a[near]]
+        step = np.arange(k.sum()) - np.repeat(np.cumsum(k) - k, k)
+        one, two = np.repeat(first[a], k) + step, np.repeat(first[b], k) + step
+        # (0.9 / 0.3 and 0.3 / 0.1 differ by rounding)
+        differ = (c[one] != c[two]) | (np.abs(part[one] - part[two]) > 4 * 2.0 ** -52 * np.abs(part[two]))
+        same = np.bincount(np.repeat(np.arange(k.size), k), differ, minlength=k.size) == 0
+        link = np.zeros(row.size, bool)
+        link[near[same] + 1] = True
+        kind = np.cumsum(~link) - 1  # (of the rows in `order`)
+        more = np.bincount(kind)[kind] > 1
+        order, kind = order[more], kind[more]
+        if not order.size:
+            return bl, bu, joined
+        # (else the one with the smallest: the tolerance of each other one is less than its own there)
+        by = np.lexsort((np.abs(lead[order]) * (-1 if only else 1), kind))
+        order, kind = order[by], kind[by]
+        start = np.flatnonzero(np.concatenate([[True], kind[1:] != kind[:-1]]))
+        sizes = np.diff(np.append(start, kind.size))
+        head = np.repeat(order[start], sizes)
+        t, k = lead[head] / lead[order], row[order]
+        wide = np.abs(t) * loose[k]
+        low, high = t * (bl[k] - shift[k]), t * (bu[k] - shift[k])
+        low, high = np.where(t > 0, low, high) - wide, np.where(t > 0, high, low) + wide
+        i = row[order[start]]
+        low, high = low[np.lexsort((low, kind))[start + sizes - 1]] + shift[i], high[np.lexsort((high, kind))[start]] + shift[i]
+        got = np.isfinite(low) & np.isfinite(high) & (high - low < bu[i] - bl[i])
+        if only:
+            # (sides that rounding has crossed are one; what is crossed by more is left for the solver to see)
+            crossed = low > high
+            got &= low - high <= 1e-9 * np.maximum(1, np.abs(low))
+            low, high = np.where(crossed, 0.5 * low + 0.5 * high, low), np.where(crossed, 0.5 * low + 0.5 * high, high)
+            others = np.repeat(got, sizes)
+            others[start] = False
+            bl[k[others]], bu[k[others]] = -_INF, _INF
+        i = i[got]
+        bl[i], bu[i], joined[i] = low[got], high[got], True
+        return bl, bu, joined
+
+    def _put_in(self, entries, fixed, level, bl, bu):
+        """Puts the values of `fixed` variables into the rows, `entries`, with the sides bl and bu, which become (coefficients, low, high),
+        and goes on with those that an equation with one variable left fixes, which go into `fixed`.  False if there is no point."""
         where = {}
         for i, row in entries.items():
             for j in row:
@@ -148,14 +242,14 @@ class _Model:
         # (what the values may be off by, in the unit of the row)
         loose = dict.fromkeys(entries, 0.0)
         single = [i for i, row in entries.items() if level[i] and len(row) == 1]
-        waiting = [(j, x, 0.0) for j, x in fixed.items() if j in where]
+        waiting = [(j, x, off) for j, (x, off) in fixed.items() if j in where]
         while waiting or single:
             if not waiting:
                 i = single.pop()
                 if len(entries[i]) != 1:
                     continue
                 (j, v), = entries[i].items()
-                x = (0.5 * float(self.bl[i]) + 0.5 * float(self.bu[i]) - moved[i]) / v
+                x = (0.5 * float(bl[i]) + 0.5 * float(bu[i]) - moved[i]) / v
                 off = (_NEAR + loose[i]) / abs(v)
                 if self.whole[j]:
                     if off < 0.25:
@@ -166,6 +260,7 @@ class _Model:
                     else:
                         continue
                 waiting.append((j, x, off))
+                fixed[j] = x, off
             j, x, off = waiting.pop()
             for i in where.pop(j, ()):
                 v = entries[i].pop(j)
@@ -174,7 +269,7 @@ class _Model:
                 if level[i] and len(entries[i]) == 1:
                     single.append(i)
         for i, row in entries.items():
-            entries[i] = row, float(self.bl[i]) - moved[i] - loose[i], float(self.bu[i]) - moved[i] + loose[i]
+            entries[i] = row, float(bl[i]) - moved[i] - loose[i], float(bu[i]) - moved[i] + loose[i]
         return True
 
     def _multiples(self, i, row, low, high, near, size):
