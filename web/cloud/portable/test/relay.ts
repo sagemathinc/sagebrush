@@ -86,7 +86,7 @@ function sock(path: string, headers: Record<string, string> = {}) {
 type Sock = ReturnType<typeof sock>;
 const newHost = () => signer(crypto.getRandomValues(new Uint8Array(32)));
 type Key = ReturnType<typeof newHost>;
-async function register(k: Key, token: string) {
+async function register(k: Key, token?: string) {
   const c = sock(`/relay/v1/host?host=${idOf(k.pub)}`);
   const ch = await c.json();
   c.ws.send(JSON.stringify({ t: "register", pub: b64u(k.pub), sig: k.sign(registerText(ch?.origin, ch?.nonce)), token }));
@@ -369,6 +369,11 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
   const listed = await admin("relay-tokens");
   ok(enrolled.ok && made === 50 && !(await admin("relay-token")).ok && listed.ok && listed.relay_tokens?.length === 50 && listed.relay_tokens.every(t => t.id.startsWith("rt")),
     "admin relay-token: all 50 tokens beside a key, and only those tokens listed", { enrolled: enrolled.status, made });
+  const first = await register(key);
+  const revoked = await admin("relay-revoke", "rk" + idOf(key.pub));
+  const again = await enroll(), second = await register(key);
+  ok(first.ok && !revoked.ok && again.ok && second.ok, "admin relay-revoke accepts only tokens and leaves a key usable on re-enrollment");
+  first.c.ws.close(); second.c.ws.close();
 }
 
 // ---- a client's own token revoked, from the command line and on the site: the pipe it opened ends

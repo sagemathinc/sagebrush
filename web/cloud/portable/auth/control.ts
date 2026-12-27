@@ -66,7 +66,7 @@ export async function runCommand(db: Database, revoke: Revoke, c: ControlRequest
     if (c.op === "relay-tokens")
       return { ok: true, relay_tokens: db.query("SELECT id, label, created, last_used, revoked FROM relay_tokens WHERE account_id = ? AND id NOT LIKE 'rk%' ORDER BY created DESC").all(x.account_id) as RelayTokenRow[] };
     if (c.op === "relay-revoke") {
-      if (db.query("UPDATE relay_tokens SET revoked = ? WHERE id = ? AND account_id = ? AND revoked IS NULL").run(nowS(), c.id ?? "", x.account_id).changes !== 1) return { ok: false, error: "that account has no such live token (relay-tokens lists them, by id)" };
+      if (db.query("UPDATE relay_tokens SET revoked = ? WHERE id = ? AND account_id = ? AND revoked IS NULL AND id NOT LIKE 'rk%'").run(nowS(), c.id ?? "", x.account_id).changes !== 1) return { ok: false, error: "that account has no such live token (relay-tokens lists them, by id)" };
       audit(db, "host", "relay-revoke", email);
       await relay?.revoked(c.id!);
       return { ok: true };
