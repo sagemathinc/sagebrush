@@ -467,7 +467,7 @@ try {
     ok(await seen(`${width} === 20 && /read only/.test(${says})`), "(a picture open from the host, newer than its copy)", [await ev(width), await ev(says)]);
     stop();
     await seen(`/offline · read only copy/.test((${place})?.textContent ?? "")`);
-    ok(await seen(`/Read only · lab box isn't connected/.test(${says})`) && (await sleep(1500), (await ev(width)) === 20), "the host off: it stays the host's, never the copy's older one, and says that the host isn't connected", [await ev(width), await ev(says)]);
+    ok(await seen(`/Read only · lab box is offline/.test(${says})`) && (await sleep(1500), (await ev(width)) === 20), "the host off: it stays the host's, never the copy's older one, and says that the host is offline", [await ev(width), await ev(says)]);
     if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-picture-off.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
     await press(row("still.png"));
     ok(await seen(`${width} === 30 && /read only · saved copy/.test(${says})`), "one opened now: from the copy, and said to be", [await ev(width), await ev(says)]);
@@ -477,7 +477,7 @@ try {
     await press(row("plan.board.json"));
     const first = await seen(`!!document.querySelector('#artifacts iframe.board-frame') && /^Saved$/.test(${says})`);
     stop();
-    ok(first && await seen(`/^Not connected$/.test(${says})`) && (await sleep(1500), /^Not connected$/.test(await ev(says))), "a board open from the host: it stays the host's while that's off", await ev(says));
+    ok(first && await seen(`/^Offline$/.test(${says})`) && (await sleep(1500), /^Offline$/.test(await ev(says))), "a board open from the host: it stays the host's while that's off", await ev(says));
     start();
     ok(await seen(`/^Saved$/.test(${says})`, 40_000), "…and is live again after", await ev(says));
     // (the site has no place for hosts' folders any more, while this host's is saved)
