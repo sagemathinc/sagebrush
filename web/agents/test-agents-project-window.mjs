@@ -130,9 +130,9 @@ await rig("agents-project-window", async (K) => {
   for (const [d, how] of [[false, "light"], [true, "dark"]]) { await K.dark(d); await K.shot(`columns-${how}`); await side("200px"); await K.shot(`columns-narrow-${how}`); await side(""); }
   await K.dark(false);
   for (const k of [S, `host:${K.idOf(H1)}`]) await K.press(`${K.sec(k)} .tcaret`);
-  await seen(`document.querySelectorAll("#threads .tcount").length === 2`);
+  await seen(`document.querySelectorAll('#threads .tcaret[aria-expanded="false"]').length === 2`);
   const counts = await P.ev(`[...document.querySelectorAll("#threads .tcount")].map((e) => e.getBoundingClientRect().right)`);
-  ok(same(counts), "PW-counts: how many chats a closed project has, and a closed computer: under one another", counts);
+  ok(counts.length >= 2 && same(counts), "PW-counts: how many chats each project and computer has, open or closed: under one another", counts);
   await K.shot("columns-counts");
   for (const k of [S, `host:${K.idOf(H1)}`]) await K.press(`${K.sec(k)} .tcaret`);
   await K.size(1400, 900); await P.ev(`(document.querySelector("nav.side").removeAttribute("style"), true)`);

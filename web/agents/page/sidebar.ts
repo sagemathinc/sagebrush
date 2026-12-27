@@ -347,15 +347,16 @@ export function renderSidebar() {
         b.setAttribute("aria-label", b.title);
         return [b];
       });
-      // (closed: whether any of its chats waits for the person, how many, and whether one works)
-      const inside = !closed ? [] : s.key === "browser" ? all.map(howHere) : pid ? groups.find((g) => g.id === pid)!.its.map((x) => x.on ?? howHere(x.t)) : hosts.find((h) => h.id === id)!.chats.filter((c) => !listedIn(c.tags));
+      // (how many of its chats work now, and how many there are: also open, where most may be out of sight; closed: whether one
+      //  waits for the person, or was stopped)
+      const inside = s.key === "browser" ? all.map(howHere) : pid ? groups.find((g) => g.id === pid)!.its.map((x) => x.on ?? howHere(x.t)) : hosts.find((h) => h.id === id)!.chats.filter((c) => !listedIn(c.tags));
       // (one whose host is offline can't be seen to now: grey, not a colour that asks for something)
       const away = (c: unknown) => hosts.some((h) => h.state !== "on" && (h.chats as unknown[]).includes(c));
-      const asks = inside.filter((c) => c.waiting).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks" + (inside.some((c) => c.waiting && !away(c)) ? "" : " off"), textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, halted = inside.filter((c) => c.stopped && !c.stopped.again && !c.waiting), cut = halted.length, cuts = cut ? stopMark(`${cut} ${cut === 1 ? "chat" : "chats"} stopped`, cut > 1 ? `!${cut}` : "!", halted.every(away)) : null, busy = inside.some((c) => c.running) ? Object.assign(document.createElement("span"), { className: "dot", title: "working" }) : null;
+      const asks = closed ? inside.filter((c) => c.waiting).length : 0, runs = inside.filter((c) => c.running).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks" + (inside.some((c) => c.waiting && !away(c)) ? "" : " off"), textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, halted = !closed ? [] : inside.filter((c) => c.stopped && !c.stopped.again && !c.waiting), cut = halted.length, cuts = cut ? stopMark(`${cut} ${cut === 1 ? "chat" : "chats"} stopped`, cut > 1 ? `!${cut}` : "!", halted.every(away)) : null, busy = runs ? Object.assign(document.createElement("span"), { className: "truns", textContent: `${runs} of`, title: `${runs} of ${s.count} ${s.count === 1 ? "agent is" : "agents are"} working` }) : null;
       const more = pid ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: "About, rename or remove this project" }) : null;
       // (a heading without one keeps its room, so that the counts are under one another)
       if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => projectMenu(pid, more); }
-      head.append(caret, name, ...(asked ? [asked] : []), ...(cuts ? [cuts] : []), ...(busy ? [busy] : []), ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), ...(more ? [more] : groups.length ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
+      head.append(caret, name, ...(asked ? [asked] : []), ...(cuts ? [cuts] : []), ...waits, ...(upd ? [upd] : []), ...(busy ? [busy] : []), ...(s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count), title: `${s.count} ${s.count === 1 ? "agent" : "agents"}` })] : []), ...(more ? [more] : groups.length ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section");
