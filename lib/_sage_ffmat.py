@@ -1786,9 +1786,14 @@ def _coerced_eq(x, y):
     groups = _sys.modules.get("_sage_groups")
     if getattr(type(y), "_no_scalar", False) or groups is not None and isinstance(y, groups._MatrixGroupElement):
         return y == x
+    import _sage_matrix
+    if isinstance(x, _sage_matrix.SeriesVector) or isinstance(y, _sage_matrix.SeriesVector):
+        if all(isinstance(w, (_sage_matrix.Vector, FFVector)) for w in (x, y)):
+            return _sage_matrix._series_op(x, y, "==")
+        if _integral_zero(y):
+            return not any(x)
     # A nonconstant polynomial cannot equal a matrix of constants.
     # Compare constant polynomials by their scalar coefficients.
-    import _sage_matrix
     if _sage_matrix._poly_scalar(y) and (not hasattr(x, "nrows") or x.nrows() != x.ncols()):
         # (no coercion of a polynomial into a free module or a space of
         # matrices that are not square, as Sage: its zero is unequal to theirs)
@@ -2451,8 +2456,9 @@ class FFVector:
     def __mul__(self, o):
         if o is _sa().I and _nf_ring(self._base):
             o = _nf()._i_scalar(self._base, o)
-        if type(o).__name__ == "Series" and len(self):
-            return o._times_vector(self)
+        if type(o).__name__ == "Series":
+            from _sage_matrix import Vector
+            return Vector._series_multiple(self, o, False)
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
@@ -2500,6 +2506,9 @@ class FFVector:
         """
         if o is _sa().I and _nf_ring(self._base):
             o = _nf()._i_scalar(self._base, o)
+        if type(o).__name__ == "Series":
+            from _sage_matrix import Vector
+            return Vector._series_multiple(self, o, True)
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
@@ -2541,6 +2550,9 @@ class FFVector:
         """
         if o is _sa().I and _nf_ring(self._base):
             o = _nf()._i_scalar(self._base, o)
+        if type(o).__name__ == "Series":
+            from _sage_matrix import Vector
+            return Vector._series_multiple(self, ~o, False)
         r = _nf_divide(self, o)
         if r is not None:
             return r
@@ -2591,6 +2603,9 @@ class FFVector:
             ...
             ArithmeticError: degrees (2 and 1) must be the same
         """
+        import _sage_matrix
+        if isinstance(o, _sage_matrix.SeriesVector):
+            return _sage_matrix._series_op(self, o, "dot")
         if _vec_base(o) is None:
             raise TypeError("Cannot convert %s to sage.modules.free_module_element.FreeModuleElement" % type(o).__name__)
         return _vector_op(self, o, "dot")
@@ -2875,7 +2890,7 @@ def _ff_index(k, n):
         if k.step == 0:
             raise ValueError("slice step cannot be zero")
         return k
-    if isinstance(k, (list, tuple)):
+    if isinstance(k, (list, tuple, range)):
         # (a list of indices, as before: an empty one selects nothing)
         return k
     import operator
@@ -3142,14 +3157,26 @@ class FFMatrix:
                 raise IndexError("index must be an integer or pair of integers")
             i = _ff_index(_read_key(ij[0]), len(self._rows))
             j = _ff_index(_read_key(ij[1]), self._ncols)
-            if isinstance(i, slice) or isinstance(j, slice):
-                rows = self._rows[i] if isinstance(i, slice) else [self._rows[i]]
-                width = _count(j, self._ncols)
-                return FFMatrix(self._base, [r[j] if isinstance(j, slice) else [r[j]] for r in rows], width)
-            return self._rows[i][j]
-        if isinstance(ij, slice):
-            return FFMatrix(self._base, self._rows[ij], self._ncols)
+            if isinstance(i, int) and isinstance(j, int):
+                return self._rows[i][j]
+            return self._block(i, j)
+        if isinstance(ij, (slice, list, tuple)):
+            return self._block(ij, slice(None))
         return _frozen(FFVector(self._base, self._rows[_read_key(ij)]))
+
+    def _block(self, i, j):
+        # (rows and columns each by an index, a slice or a list of indices, as Matrix.__getitem__; the
+        # block's shape is checked before its indices are read, and kept when it has no rows)
+        from _sage_matrix import _count, _select, _shape
+        asked = (i, len(self._rows)), (j, self._ncols)
+        _shape(*(len(k) if isinstance(k, range) else _count(k, n) for k, n in asked))
+        # (the entries of a range differ, and only -n, ..., n - 1 are indices: a longer one is not listed)
+        if any(isinstance(k, range) and len(k) > 2 * n for k, n in asked):
+            raise IndexError("matrix index out of range")
+        i, j = (list(k) if isinstance(k, range) else k for k in (i, j))
+        rs, cs = _select(i, len(self._rows))[0], _select(j, self._ncols)[0]
+        rows = self._rows
+        return FFMatrix(self._base, [[rows[r][c] for c in cs] for r in rs], len(cs))
 
     def __iter__(self):
         """The rows, one after the other, as vectors that may be changed (M[i] and M.rows() are immutable)."""
@@ -4219,6 +4246,10 @@ class FFMatrix:
             # (by a matrix: X with X*o = self, as Sage's o.solve_left(self))
             from _sage_ffmat_more import _matrix_divide
             return _matrix_divide(self, o)
+        if isinstance(o, (int, _F)) and o == 0 and (isinstance(o, int) or self._base.characteristic() == 0):
+            # (an exact 0, over the inexact fields too, as Sage; RR(0) divides to infinities, and a rational
+            # does not divide a matrix over a finite ring)
+            raise ZeroDivisionError("rational division by zero")
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "/")
@@ -5472,7 +5503,7 @@ class FFVectorSpace:
         return FFVector(self._base, [self._base.random_element() for _ in range(self._n)])
 
     def __contains__(self, v):
-        if isinstance(v, int) and not isinstance(v, bool):
+        if isinstance(v, (int, float)) and not hasattr(v, "parent") or isinstance(v, int):
             return v == 0   # (the integer 0 is the zero vector)
         # (a vector of this degree whose ring coerces into the field, as Sage's: a GF(2) vector is in
         # GF(4)^n and a ZZ vector in GF(5)^n, a QQ or GF(3) one is not; audit B1407)
@@ -5860,7 +5891,7 @@ class FFSubspace(FFVectorSpace):
         if isinstance(v, FFVector) and v._space is not None and getattr(self._base, "_numeric", False) and (v._space is self or v._space == self):
             # (the basis is rounded, so the rank below may refuse the space's own elements)
             return True
-        if isinstance(v, int):
+        if isinstance(v, (int, float)):
             return True
         rows = self._basis + [[self._base(x) for x in v]]
         return len(_echelon(rows, self._base, self._n, want_rows=False)[1]) == len(self._basis)
