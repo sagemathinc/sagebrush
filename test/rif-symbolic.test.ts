@@ -16,7 +16,7 @@ test("RealIntervalField(prec)(sqrt(2)) and friends are as tight as prec, and con
     "1024 True True True True",
     "True",
     "True",
-    "NotImplementedError",
+    "TypeError",
     "True",
     "200 True",
     "2000 True",
@@ -28,5 +28,7 @@ test("RealIntervalField(prec)(sqrt(2)) and friends are as tight as prec, and con
     "0.624673903256678 pi 4.24934780651336",
     "300 True",
     "1100 the real and imaginary parts of a constant nested this deeply are not available in sagebrush yet",
+    "x == 1", "1 == x", "x + 1 != 1", "1 != x", "[x == 1]",
+    "1 == 1 False True",
   ]);
 });

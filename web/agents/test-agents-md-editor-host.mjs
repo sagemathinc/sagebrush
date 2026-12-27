@@ -5,6 +5,7 @@
 // the path the agent finds them at, shown in the message sent, and read from the host again after a reload; the site is
 // never asked for one.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-md-editor-host.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

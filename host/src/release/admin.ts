@@ -57,7 +57,7 @@ export type AdminOptions = {
   /** a new pairing link (main.ts), or null while the host isn't up */
   pair?: () => PairAnswer | null;
   /** the browsers and apps paired with it, and forgetting one by its code (its key's fingerprint); null while it isn't up */
-  browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number }[] | null;
+  browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number; /** it has no way in any more, since then */ left?: number; idle?: true }[] | null;
   remove?: (code: string) => { ok: true } | { ok: false; error: string };
   /** its loopback port */
   port?: () => number | undefined;
@@ -234,7 +234,7 @@ export function startAdmin(o: AdminOptions) {
       if (path === "/admin/browsers") {
         const l = o.browsers?.();
         // (never a key: the code is enough to name one)
-        return l ? Response.json({ browsers: l.map(({ fingerprint, name, kind, added, lastUsed }) => ({ code: fingerprint, name, kind, added, lastUsed })) }) : new Response("not up yet", { status: 503 });
+        return l ? Response.json({ browsers: l.map(({ fingerprint, name, kind, added, lastUsed, left, idle }) => ({ code: fingerprint, name, kind, added, lastUsed, ...(left && !idle ? { out: left } : {}), ...(idle ? { idle } : {}) })) }) : new Response("not up yet", { status: 503 });
       }
       if (path === "/admin/remove") {
         if (!o.remove) return new Response("not up yet", { status: 503 });

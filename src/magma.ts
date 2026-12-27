@@ -32,7 +32,8 @@ export const parseWork = { fails: 0, statements: 0 };
 // (Magma 2.18-5 itself runs 5000 nested parentheses), never a host or Python error (test/magma-malformed.test.ts):
 // - MAX_NESTING, the parser's one budget: every recursive step of the parse charges it (statements, expressions,
 //   each sign, not, select branch and time prefix), so mixed constructs add up as the recursion does.  Measured
-//   with a 250 KB JS stack, the worst step costs about 1.4 KB, and 100 steps leave room for the caller's frames.
+//   with a 250 KB JS stack, the worst step costs about 2.4 KB, so 100 steps only just fit there; a statement that
+//   does overflow the stack is refused in the same words (Parser.program).
 // - The generated Python, against the engine compiler, whose stack use grows with brackets and indentation
 //   together: the deepest bracket nesting it compiles is about B0 - I/5 at indentation I, with B0 = 183 at
 //   Node's default stack, 108 at 600 KB, 69 at 400 KB and 39 at 250 KB, and indentation is limited to about
@@ -272,9 +273,9 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
-  "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
-  "NthPrime PrimesInInterval PrimesUpTo " +
+export const CALL_POS = new Set(("Alt Append Center ChangeRing CharacteristicPolynomial Coefficient Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
+  "Exp FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
+  "NthPrime Pi Precision PrimesInInterval PrimesUpTo " +
   "Abs DivisorSigma Floor Gamma0 IsPrime Seqint " +
   "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
@@ -424,6 +425,19 @@ class Parser {
       return f();
     } finally {
       this.depth--;
+    }
+  }
+  /** The parser's fields, and how long its lists are, at the start of a top-level statement. */
+  private state(): [string, unknown, number][] {
+    return Object.entries(this).map(([k, v]) => [k, v, Array.isArray(v) ? v.length : 0]);
+  }
+  /** Back to that state, but for the place in the text and the bindings to undo: the host's stack may run out anywhere,
+   * between a scope's opening and the try that closes it too. */
+  private asBefore(before: [string, unknown, number][]) {
+    for (const [k, v, n] of before) {
+      if (k === "i" || k === "bindJournal") continue;
+      (this as unknown as Record<string, unknown>)[k] = v;
+      if (Array.isArray(v) && v.length > n) v.length = n;
     }
   }
   /** the top-level statement refused, at its start, in Magma's form */
@@ -668,8 +682,9 @@ class Parser {
   // try ... catch), so the tokens are walked from the statement's start, anonymous functions among them. A semicolon
   // ends the statement only outside all blocks. null: no block, so ordinary line recovery. -1: still waiting for the
   // end at the prompt. A token: Magma's own bad syntax there (a wrong terminator, an unbalanced bracket), which ends
-  // the statement for Magma as well.
-  blockEnd(): number | Tok | null {
+  // the statement for Magma as well.  all: a statement refused for its size, which ends at its own semicolon, on whatever
+  // line, also when no block has begun yet where the parse stopped.
+  blockEnd(all = false): number | Tok | null {
     // (what begins no value, after an operator that needs one)
     const bad = (a: Tok, b: Tok) => a.t !== "id" && a.t !== "str" && BINARY.has(a.v) && b.t !== "id" && b.t !== "str" && NO_START.has(b.v) && !(a.v === "^" && b.v === "^");
     const VALUE = new Set(["id", "num", "real", "str", "true", "false", "not", "assigned"]);
@@ -690,14 +705,14 @@ class Parser {
     };
     for (let k = this.stmtFrom; k < this.toks.length - 1; k++) {
       const t = this.toks[k], open = blocks[blocks.length - 1]?.t;
-      if (!compound && k > this.stmtFrom && k >= this.i) return null;
+      if (!compound && !all && k > this.stmtFrom && k >= this.i) return null;
       if (compound && k >= this.i && bad(t, this.toks[k + 1])) return this.toks[k + 1];
       const statement = start;
       start = false;
       if (t.t === "op") {
         if (t.v === ";") {
           if (compound && inBracket()) return t;
-          if (!open) return compound ? k + 1 : null;
+          if (!open) return compound || all ? k + 1 : null;
           brackets.length = blocks[blocks.length - 1].base;
           label = -1;
           start = true;
@@ -790,6 +805,9 @@ class Parser {
       // definition doesn't make its name a function's for later calls; only the keys it sets, so translation stays
       // linear in the program's length)
       this.bindJournal = [];
+      this.stmtFrom = i0;
+      this.depth = 0;
+      const before = this.state();
       try {
         // each top-level statement on its own, as Magma runs them; what an
         // error does is up to _m._report (a file stops, a session goes on)
@@ -797,8 +815,6 @@ class Parser {
         this.topWitnesses = [];
         this.hasIterators = false;
         this.topLoops = false;
-        this.stmtFrom = i0;
-        this.depth = 0;
         this.emit("try:");
         this.block(() => {
           this.emit(`_m._here(${t.line}, ${t.col})`);
@@ -825,7 +841,12 @@ class Parser {
             if (names) this.emit(`_m._unset(globals(), [${names}])`);
           });
         }
-      } catch (e) {
+      } catch (err) {
+        // (the host's stack ran out before MAX_NESTING, as it can where the stack is small: the same refusal; V8's
+        // and Safari's words, V8's while it compiles a regular expression, then Firefox's)
+        const over = err instanceof Error && !(err instanceof MagmaSyntaxError) && /call stack|stack overflow|too much recursion/i.test(err.message);
+        const e = over ? new MagmaSyntaxError(TOO_DEEP, t.line, t.col, true, true) : err;
+        if (over) this.asBefore(before);
         // (a construct Sagebrush doesn't have yet: said so, where it is)
         const u = e instanceof MagmaSyntaxError && !e.verbatim ? this.unsupported(i0, this.i) : null;
         // (the line the statement is dropped through, in a session: the error's)
@@ -854,7 +875,7 @@ class Parser {
         const atEnd = !e.verbatim && this.peek().t === "eof" && e.line === this.peek().line && e.col === this.peek().col;
         this.emit(`_m._syntax_error(${atEnd ? 0 : e.line}, ${e.col}, ${JSON.stringify(e.message)}${u || e.verbatim ? ", True" : ""})`);
         if (this.recover === "file") break;
-        const end = e.whole ? this.blockEnd() : null;
+        const end = e.whole ? this.blockEnd(e.message === TOO_DEEP || e.message === TOO_LONG) : null;
         if (atEnd || end === -1) {
           this.incomplete = true;
           break;
