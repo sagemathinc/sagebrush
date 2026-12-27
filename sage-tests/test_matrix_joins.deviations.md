@@ -139,3 +139,25 @@ divides the other (z^4 - 1 and z^6 - 1) and two names, Sage's answer depends on 
 
 ## 11. Fractions of ZZ['x'] beside power series in x over QQ
 `matrix([[1/x]]).stack(matrix([[t]]))`, t the generator of `QQ[['x']]`: TypeError in Sage, for the sum too; ours is over the Laurent series, `[x^-1, x]`, the ring of our sum. Both entries are exact there.
+
+## 12. Functions of different arguments
+`f(x) = a*x`, `k(t) = t^3`. The entries of a matrix with functions are functions of the same arguments. Sage's sum of two functions, of two matrices and its vectors take the arguments of both, `(t, x)`; its matrices
+do so only where one function has the arguments of the other. Else a matrix is over the symbolic ring, without arguments, or over the ring of one of the functions, by the order of the entries. Ours: always the arguments that the sum of the entries has.
+
+| question | Sage 10.10 | ours |
+|---|---|---|
+| `f + k` | `(t, x) \|--> t^3 + a*x` | the same |
+| `matrix([[f, 1]]) + matrix([[1, k]])` | `[(t, x) \|--> a*x + 1 (t, x) \|--> t^3 + 1]` | the same |
+| `matrix([[f, k]])` | `[a*x t^3]` | `[(t, x) \|--> a*x (t, x) \|--> t^3]` |
+| `matrix([[f, k, f]])` | `[x \|--> a*x x \|--> t^3 x \|--> a*x]` | `[(t, x) \|--> a*x (t, x) \|--> t^3 (t, x) \|--> a*x]` |
+| `matrix([[k, f, k]])` | `[t \|--> t^3 t \|--> a*x t \|--> t^3]` | `[(t, x) \|--> t^3 (t, x) \|--> a*x (t, x) \|--> t^3]` |
+| `matrix([[f], [1]]).augment(matrix([[1], [k]])).det()` | `a*t^3*x - 1` | `(t, x) \|--> a*t^3*x - 1` |
+| `matrix([[f], [1]]).augment(matrix([[1], [k]])).det()(3, 5)` | `!TypeError` | `135*a - 1` |
+
+## 13. Elimination in matrices of functions
+Sage's `rref` of `matrix([[f], [1]]).augment(matrix([[1], [f]]))`, as of the same matrix typed in, stops at `[1, a*x; 0, -a^2*x^2 + 1]`, and its `inverse` is `[0, 1; 1, -a*x]`, which isn't the inverse. Ours are the identity and the inverse.
+
+## 14. Elimination over power series and intervals
+For a matrix over `QQ[['q']]` Sage 10.10 refuses `rank`, `pivots` and the kernels (NotImplementedError), and `rref` where the rank is less than the number of rows; ours gives them, for a join as for the same matrix typed in:
+`matrix([[q, 1], [0, 1]]).augment(identity_matrix(2))` has rank 2 and pivots (0, 1). Over intervals Sage's `rref` leaves the quotient of a pivot by itself, `1.?`, and what it subtracts, `0.?`; ours has 1 and 0 there. Where every
+possible pivot of a column is an interval with 0 in it, Sage takes it for 0 or not by its rounding, and ours refuses (NotImplementedError), as before joins kept their ring.

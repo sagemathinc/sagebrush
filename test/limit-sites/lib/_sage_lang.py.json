@@ -28,5 +28,10 @@
   "class": "none",
   "owner": "Sage arithmetic",
   "reason": "User-supplied approximation bounds and exclusivity check."
+ },
+ "lib/_sage_lang.py :: _as_functions.function :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "an entry that has no symbolic form stays as it is beside the functions of the matrix; nothing is refused"
  }
 }

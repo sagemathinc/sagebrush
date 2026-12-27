@@ -2038,13 +2038,16 @@ class SymbolicFunction:
     def _fast_callable(self, names=None):
         return self._expr._fast_callable(names if names is not None else [str(a) for a in self._args])
 
-    def _wrap(self, r):
+    def _wrap(self, r, args=None):
         from _sage_expr import Expression
-        from _sage_matrix import Vector
+        from _sage_matrix import Matrix, Vector
+        args = self._args if args is None else args
         if isinstance(r, Expression) and not r.is_relational():
-            return SymbolicFunction(r, self._args)
+            return SymbolicFunction(r, args)
         if isinstance(r, Vector) and all(isinstance(e, Expression) for e in r):
-            return SymbolicFunction(r, self._args)
+            return SymbolicFunction(r, args)
+        if isinstance(r, Matrix) and r._poly is None and r._base is (SR := _sys.modules["sage_all"].SR):
+            return Matrix(SR, _as_functions(r._rows, args), r.ncols())
         return r
 
     def _each(self, f):
@@ -2179,8 +2182,8 @@ class SymbolicFunction:
     integrate = integral
 
     def _binop(self, other, op, rev=False):
-        o = other._expr if isinstance(other, SymbolicFunction) else other
-        return self._wrap(op(o, self._expr) if rev else op(self._expr, o))
+        o, args = (other._expr, _all_arguments(self._args, other._args)) if isinstance(other, SymbolicFunction) else (other, None)
+        return self._wrap(op(o, self._expr) if rev else op(self._expr, o), args)
 
     def __add__(self, o): return self._binop(o, lambda a, b: a + b)
     def __radd__(self, o): return self._binop(o, lambda a, b: a + b, True)
@@ -2218,6 +2221,9 @@ class SymbolicFunction:
     def __hash__(self):
         return hash((repr(self),))
 
+    def __bool__(self):
+        return bool(self._expr)
+
     def __iter__(self):
         if self._vec:
             return iter([SymbolicFunction(e, self._args) for e in self._expr])
@@ -2251,6 +2257,56 @@ class SymbolicFunction:
         def f(*args, **kw):
             return self._wrap(m(*args, **kw))
         return f
+
+
+def _all_arguments(p, q):
+    """The arguments of f + g, for f of the arguments p and g of q: those of
+    the one that has the other's too, else the ones both begin with and the
+    others by name.
+
+    EXAMPLES::
+
+        sage: f(x) = x; g(y) = y^2; h(y, x) = x - y; f + g, f*h, (f + g)(3, 5)
+        ((x, y) |--> y^2 + x, (y, x) |--> x*(x - y), 28)
+    """
+    P, Q = list(map(str, p)), list(map(str, q))
+    if set(Q) <= set(P):
+        return p
+    if set(P) <= set(Q):
+        return q
+    k = 0
+    while P[k:k + 1] == Q[k:k + 1]:
+        k += 1
+    rest = dict(zip(P[k:] + Q[k:], p[k:] + q[k:]))
+    return p[:k] + tuple(rest[n] for n in sorted(rest))
+
+
+def _as_functions(rows, args=()):
+    """rows, the entries of a matrix with a function f(x) = ... among them,
+    every one as a function of the arguments of all (and of args).
+
+    EXAMPLES::
+
+        sage: var('a')
+        a
+        sage: f(x) = a*x; M = matrix([[f, a]]); M, M[0, 1](3)
+        ([x |--> a*x   x |--> a], a)
+    """
+    calls = {tuple(map(str, x._args)): x for r in rows for x in r if isinstance(x, SymbolicFunction)}
+    if any(x._vec for x in calls.values()):
+        return rows
+    for x in calls.values():
+        args = _all_arguments(args, x._args)
+    names = tuple(map(str, args))
+
+    def function(x):
+        if isinstance(x, SymbolicFunction):
+            return x if tuple(map(str, x._args)) == names else SymbolicFunction(x._expr, args)
+        try:
+            return SymbolicFunction(x, args)
+        except (TypeError, NotImplementedError):
+            return x
+    return [[function(x) for x in r] for r in rows]
 
 
 # (Sage's callable expressions are symbolic Expressions: type(f) shows the

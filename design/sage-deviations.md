@@ -1632,3 +1632,15 @@ entries, and Sagebrush the empty ones too.
 All pairs that differ are in `sage-tests/test_matrix_joins.deviations.md`, `test_matrix_join_basic.deviations.md` and
 `test_matrix_join_rings.deviations.md`. Pinned by "matrices side by side are over the ring where their two rings meet, as one below the other" in
 `test/sage-deviations.test.ts`.
+
+A matrix with functions `f(x) = a*x`, `k(t) = t^3` among its entries, typed in or joined, holds functions of the arguments that the sum of its entries
+has. Sage does the same where one function has all the arguments of the others, and in every sum and vector; else its matrix has no arguments,
+or those of one function, by the order of the entries.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `matrix([[f, k]])` | `[a*x t^3]` | `[(t, x) \|--> a*x (t, x) \|--> t^3]` |
+| `matrix([[f, k, f]])` | `[x \|--> a*x x \|--> t^3 x \|--> a*x]` | `[(t, x) \|--> a*x (t, x) \|--> t^3 (t, x) \|--> a*x]` |
+| `matrix([[f], [1]]).augment(matrix([[1], [k]])).det()(3, 5)` | `TypeError` | `135*a - 1` |
+
+Pinned by "a matrix of functions has the arguments of all of them" in `test/sage-deviations.test.ts`.

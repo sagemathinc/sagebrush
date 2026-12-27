@@ -319,7 +319,7 @@ def _made(T, rows, m, n):
             return sa.matrix(T, m, n, [x for r in rows for x in r])
         poly, base = T, sa.SR
     M = _sm.Matrix.__new__(_sm.Matrix)
-    M._base, M._poly, M._rows, M._nc = base, poly, rows, n
+    M._base, M._poly, M._rows, M._nc = base, poly, _sm._one_arguments(rows) if T is sa.SR else rows, n
     M._subdiv, M._immutable = None, False
     return M
 

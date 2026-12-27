@@ -217,3 +217,39 @@ for a, F in (('Qp', Qp(5, 4)), ('Zp', Zp(5, 4))):
     M = A.stack(B, subdivide=True); N = copy(M); N.subdivide(1, 1)
     ask(a + ' transpose, copy, sum', lambda: [lines(m) for m in (M.transpose(), copy(M), M + M, N, M)])
     ask(a + ' without rows', lambda: lines(matrix(QQ, 0, 2).stack(matrix(F, 0, 2), subdivide=True)))
+
+# --- matrices of functions f(x) = ...: every entry of a join, and what is made of it, is a function
+var('a b'); y = var('y'); x = var('x'); f(x) = a*x; h(x) = x^2; g(x, y) = a*x + y; r(y, x) = x - 2*y
+def called(name, v, M):  # each entry of M() called with v
+    ask(name, lambda: (lambda A: [SR(u(*v)).expand() for u in (A.list() if hasattr(A, 'nrows') else A if isinstance(A, (list, tuple)) else [A])])(M()))
+print(matrix([[f], [1]]).augment(matrix([[1], [f]])).det()(3), matrix([[f, 1]]).stack(matrix([[1, f]])).det()(3))
+for n, v, A, B in (('f, 1', (3,), [f, 1], [1, f]), ('f, functions', (3,), [f, h], [h, f]), ('f, expressions', (3,), [f, 1], [b, x]), ('f, rationals', (3,), [f, 1], [1/2, 3]),
+                   ('g, 1', (3, 5), [g, 1], [2, g]), ('f, g', (3, 5), [f, 1], [b, g]), ('r, f', (3, 5), [r, 1], [f, y])):
+    for how, M in (('augment', lambda: matrix([[e] for e in A]).augment(matrix([[e] for e in B]))), ('stack', lambda: matrix([A]).stack(matrix([B])))):
+        s = n + ', ' + how
+        print(s); print(M())
+        for w, G in (('entries', lambda M: M), ('det', lambda M: M.det()), ('trace', lambda M: M.trace()), ('transpose', lambda M: M.transpose()), ('column', lambda M: M[:, 1]), ('product', lambda M: M*M), ('sum', lambda M: M + M.transpose()), ('multiples', lambda M: f*M*2), ('charpoly', lambda M: M.charpoly('T').list()), ('adjugate', lambda M: M.adjugate()),
+                     ('sum of the entries', lambda M: sum(M.list())), ('joined again', lambda M: M.augment(M)[:, 1:3].det())):
+            called(s + ', ' + w, v, lambda: G(M()))
+called('a vector on the right', (3,), lambda: matrix([[f], [1]]).augment(vector([b, x]))); called('a vector of functions on the right', (3,), lambda: matrix([[f], [1]]).augment(vector([h, f])).det())
+called('blocks', (3, 5), lambda: block_matrix([[matrix([[f, 1]]), matrix([[g]])]], subdivide=False)); called('diagonal blocks', (3,), lambda: block_diagonal_matrix(matrix([[f, 1]]), matrix([[h]]), subdivide=False))
+called('typed in', (3,), lambda: matrix([[f, b, x], [2, 1/2, h]])); called('typed in, two arguments', (3, 5), lambda: matrix([[g, f], [b, 1]])); called('typed in, det', (3,), lambda: matrix([[f, 1], [1, f]]).det())
+def put():
+    M = matrix([[f, 1]]).stack(matrix([[1, f]])); M[0, 1] = b; return M
+called('an entry replaced', (3,), put); print(matrix(SR, [[f, 1]]), matrix([[f, 1]]).change_ring(SR)); called('f + g, f*g', (3, 5), lambda: [f + g, g*f, f - r, r*f])
+
+# --- elimination after a join: the same answers as for the same entries typed in
+q = QQ[['q']].gen(); w = QQ['z'].quotient(z^2 - 2, 'w').gen(); L.<l> = LaurentSeriesRing(QQ); C = matrix(QQ, 2, 1, [-1/3, 2]); Q3.<u, v> = QQ[]
+OPS = {'rank': lambda M: M.rank(), 'pivots': lambda M: M.pivots(), 'rref': lambda M: M.rref(), 'echelon_form': lambda M: M.echelon_form(), 'inverse': lambda M: M[0:2, 0:2].inverse(), 'det': lambda M: M[0:2, 0:2].det(), 'right_kernel': lambda M: M.right_kernel().dimension(), 'left_kernel': lambda M: M.left_kernel().dimension(),
+       'solve_right': lambda M: (M*M.solve_right(M.column(0)) - M.column(0)).is_zero(), 'charpoly': lambda M: M[0:2, 0:2].charpoly('T').list()}
+def answer(f, M):
+    try: return str(f(M))
+    except Exception as e: return '!' + type(e).__name__
+some = ('rref', 'echelon_form', 'inverse', 'det', 'charpoly', 'solve_right')
+for n, A, shown in (('quotient', matrix([[w, 1], [1, 1]]), OPS), ('quotient of rank 1', matrix([[w, 1], [w, 1]]), OPS), ('series', matrix([[q, 1], [0, 1]]), some), ('series of rank 1', matrix([[q, 1], [q, 1]]), ('det', 'charpoly')), ('Laurent series', matrix([[l, 1], [0, 1]]), some), ('polynomials', matrix([[u, 1], [v, 1]]), ('rank', 'pivots', 'rref', 'inverse', 'det')),
+                    ('intervals', matrix([[RIF(1, 2), 1], [0, 1]]), ('rank', 'pivots', 'inverse', 'det')), ('intervals of rank 1', matrix([[RIF(1, 2), 1], [RIF(1, 2), 1]]), ('det',))):
+    for how, M in (('augment 0', A.augment(matrix(QQ, 2, 1))), ('augment QQ', A.augment(C)), ('augment 1', A.augment(identity_matrix(2))), ('augment itself', A.augment(A)), ('stack itself', A.stack(A)), ('stack QQ', A.stack(C.transpose()))):
+        T = matrix([list(row) for row in M.rows()])
+        ask('%s, %s: unlike the same matrix typed in' % (n, how), lambda: sorted(k for k, G in OPS.items() if answer(G, M) != answer(G, T)))
+        ask('%s, %s' % (n, how), lambda: ', '.join('%s %s' % (k, answer(OPS[k], M).replace('\n', ' ')) for k in shown))
+ask('intervals of rank 1, augment QQ', lambda: matrix([[RIF(1, 2), 1], [RIF(1, 2), 1]]).augment(C).rank())

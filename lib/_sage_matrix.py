@@ -47,6 +47,20 @@ def _exact_entry(base, x):
     return _mp()._rational_constant(base, x) if type(x).__name__ in _POLYNOMIALS else x
 
 
+def _one_arguments(rows):
+    """rows of entries over SR; where one is a function f(x) = ..., all of
+    them as functions of the same arguments (_sage_lang._as_functions)."""
+    m = _sys.modules.get("_sage_lang")
+    if m is None or not any(m.SymbolicFunction in set(map(type, r)) for r in rows):
+        return rows
+    return m._as_functions(rows)
+
+
+def _expression_of(x):
+    """x, or for a function f(x) = x^2 its expression x^2: what it is in SR."""
+    return x._expr if type(x).__name__ == "Expression" and _is_symbolic_function(x) and not x._vec else x
+
+
 def _symbolic_entry(x):
     """x as an entry over SR (a number field's element by its embedding, a
     polynomial as an expression in its variable). An irrational algebraic
@@ -2051,7 +2065,7 @@ class Matrix:
             # Python float stays one, SR(0.1r); an inexact number is SR's; an
             # algebraic number its exact form, or NotImplementedError)
             number = lambda x: type(x) in (float, complex) or _inexact_parent(x) is not None or _algebraic_element(x)
-            self._rows = [[_sr_entry(x) if number(x) else _norm(x) for x in r] for r in rows]
+            self._rows = _one_arguments([[_sr_entry(x) if number(x) else _norm(x) for x in r] for r in rows])
         else:
             self._rows = [[_norm(x) for x in r] for r in rows]
         if base is _sa().QQ or base is _sa().ZZ:
@@ -2361,7 +2375,8 @@ class Matrix:
                     raise TypeError("positive characteristic not allowed in symbolic computations")
                 from _sage_expr import _ObjectExpression
                 return _ObjectExpression(x)
-            return sa.SR(x)
+            e = self._rows[0][0] if self._rows and self._nc else 0
+            return type(e)(sa.SR(x), e._args) if _is_symbolic_function(e) else sa.SR(x)
         if self._base is sa.QQ or self._base is sa.ZZ:
             return _exact_in(self._base, x)
         return _norm(x)
@@ -2631,7 +2646,7 @@ class Matrix:
         if R is _sa().SR:
             if self._poly is not None and _ffmat()._symbolic_several(self._poly):
                 raise TypeError("no conversion of %r to %r" % (self._poly, R))
-            return Matrix(R, _inferred_rows(R, self._rows), self.ncols())
+            return Matrix(R, _inferred_rows(R, [list(map(_expression_of, r)) for r in self._rows]), self.ncols())
         if _ffmat()._poly_ring(R) or type(R).__name__ in ("MPolynomialRing_", "_FractionField"):
             if self._base is _sa().SR and self._poly is None:
                 self = _loose_matrix([[_sr_rational(x) for x in r] for r in self._rows], self.ncols())
@@ -3540,6 +3555,7 @@ class Matrix:
         """
         if self._base is _sa().ZZ:
             return Matrix(_sa().QQ, self._rows, self._nc).echelon_form()
+        self = _by_entries(self)
         if self._poly is not None:
             import _sage_matrix_sr
             return _sage_matrix_sr.field_echelon_form(self)
@@ -5491,6 +5507,25 @@ def _in_ring(P, r):
     return _mp()._in_ring(P, r)
 
 
+def _by_entries(A):
+    """A, or for a matrix that records a ring other than one of polynomials
+    (a join over power series, a quotient ring, intervals) the matrix that
+    its entries give when they are typed in, which records none: elimination
+    works on the entries of such a ring.
+
+    EXAMPLES::
+
+        sage: q = QQ[['q']].gen(); W = matrix([[q, 1], [0, 1]]).augment(identity_matrix(2)); W.rank(), W.pivots()
+        (2, (0, 1))
+    """
+    P = getattr(A, "_poly", None)
+    if P is None or type(P(0)).__name__ in _POLYNOMIALS:
+        return A
+    M = Matrix(_sa().SR, [], A.ncols())
+    M._rows = [list(r) for r in A._rows]
+    return M
+
+
 def _as_held(A, M):
     """M, entries of the matrix A, over A's ring of polynomials when it has
     one, also when M shows none (it is empty)."""
@@ -5527,6 +5562,8 @@ def _normal_form(f):
     _sage_matrix_poly."""
     @_ft.wraps(f)
     def g(self, *args, **kw):
+        if self._poly is not None and f.__name__ != "charpoly":
+            self = _by_entries(self)
         return f(self, *args, **kw) if self._poly is None else _mp()._normal_form(f, self, args, kw)
     return g
 
@@ -5544,7 +5581,7 @@ def _loose_matrix(rows, ncols):
     polynomials (_one_ring), whose _base is SR."""
     M = Matrix(_sa().SR, [], ncols)
     M._poly, rows = _one_ring(rows)
-    M._rows = [list(r) for r in rows]
+    M._rows = _one_arguments([list(r) for r in rows])
     return M
 
 
@@ -6302,7 +6339,7 @@ def matrix(*args, **kwds):
         k = max([kind(x) for r in rows for x in r] + [vkind])
         base = (sa.ZZ, sa.QQ, sa.SR)[k]
     elif base is sa.SR:
-        rows = [[_sr_entry(x) for x in r] for r in rows]
+        rows = [[_sr_entry(_expression_of(x)) for x in r] for r in rows]
     elif (base is sa.ZZ or base is sa.QQ) and _sys.modules.get("_sage_nf") is not None:
         rows = [[_nf_rational(x) for x in r] for r in rows]
     return Matrix(base, rows, ncols)
@@ -6836,7 +6873,7 @@ def block_matrix(*args, **kwds):
                 rows.append([x for b in bs for x in b._rows[t]])
         if base is not sa.ZZ and base is not sa.QQ:
             # (every entry in the ring, not only the block that decided it)
-            rows = [[base(x) for x in row] for row in rows]
+            rows = [[x if base is sa.SR and _is_symbolic_function(x) else base(x) for x in row] for row in rows]
         else:
             import _sage_ff
             rows = [[x if isinstance(x, int) or base is sa.QQ and isinstance(x, _F) else

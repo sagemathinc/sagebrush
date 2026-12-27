@@ -526,3 +526,15 @@ test("matrices side by side are over the ring where their two rings meet, as one
   assert.deepEqual(runSage(src).trimEnd().split("\n"), rows.map((r) => r[2]));
   assert.ok(rows.every((r) => r[1] !== r[2]));
 });
+
+test("a matrix of functions has the arguments of all of them", () => {
+  // [input, Sage 10.10, Sagebrush]
+  const rows: [string, string, string][] = [
+    ["matrix([[f, k]])", "[a*x t^3]", "[(t, x) |--> a*x (t, x) |--> t^3]"],
+    ["matrix([[f, k, f]])", "[x |--> a*x x |--> t^3 x |--> a*x]", "[(t, x) |--> a*x (t, x) |--> t^3 (t, x) |--> a*x]"],
+    ["matrix([[f], [1]]).augment(matrix([[1], [k]])).det()(3, 5)", "TypeError", "135*a - 1"],
+  ];
+  const src = ["a = var('a'); t = var('t'); f(x) = a*x; k(t) = t^3", ...rows.map((r) => `print(${r[0]})`)].join("\n") + "\n";
+  assert.deepEqual(runSage(src).trimEnd().split("\n"), rows.map((r) => r[2]));
+  assert.ok(rows.every((r) => r[1] !== r[2]));
+});
