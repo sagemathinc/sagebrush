@@ -281,6 +281,13 @@ const hello = (c) => c.hello({ kind: "host" });
   ok(await until(() => closed().length) && closed().every((l) => l.length < 280 && /\(4000 done and more /.test(l) && !/[\p{Cc}\p{Zl}]/u.test(l)), "why a connection closed: one short line too", closed());
   ok(await until(() => connected(A) === "beta" && connected(B) === "alpha"), "(connected again)");
 }
+// ---- what went from here to make room isn't asked for again
+{
+  const asked = [], here = new Set(), Y = openCarry({ digest: () => "here", get: (id) => here.has(id), gone: (id) => id === "went", add: (l) => { for (const r of l) here.add(r.id); return { took: l.map((r) => r.id), refused: [] }; }, onChange: () => () => {} }, 60_000, () => {});
+  await Y.met({ id: "hostG", call: async (m, p) => { if (m === "global.take") asked.push(...p.ids); return { result: m === "global.hello" ? { digest: "there" } : m === "global.have" ? { ids: ["went", "new"], more: false } : { records: p.ids.map((id) => ({ id })), left: 0 } }; } });
+  ok(asked.join() === "new", "a host has one that went from here to make room, and a new one: only the new one is asked for", asked);
+  Y.stop();
+}
 // ---- the relay's token goes over TLS, or to this machine
 {
   let dialed = 0; const WS = globalThis.WebSocket; globalThis.WebSocket = class { constructor() { dialed++; } };
@@ -481,6 +488,13 @@ for (const last of [false, true]) {
   await page(A, P, [again], true); await page(B, P, [again], true);
   ok(await until(() => connected(A) === "beta,gamma" && connected(B) === "alpha,gamma"), "the person has it back: connected again", [A.peers.list(), B.peers.list()]);
   ok(await until(() => has(B, "after the removal") && has(A, "from the removed one")), "…with what they missed");
+}
+// ---- a host's key that turns out to be one of the person's browsers' (which it stays: a removed one's isn't let in either)
+{
+  const key = keyOfHost(B), S = A.transport.sessions, was = connected(A);
+  S.hello(key, { code: S.newCode().code, kind: "browser" });
+  A.peers.look();
+  ok(was === "beta,gamma" && S.knows(key) && await until(() => connected(A) === "gamma", 2000), "a connected host's key is one of this host's browsers' too: that connection ends, and no other", [was, A.peers.list()]);
 }
 // ---- the browser that said it is removed from every host: its yes goes with it
 {
