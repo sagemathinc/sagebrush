@@ -1,0 +1,143 @@
+[
+  {
+    "name": "bubblechart",
+    "kind": "function",
+    "signature": "b = bubblechart(x, y, sz, c)",
+    "summary": "Circles at the points (x, y) whose areas show the sizes sz.",
+    "doc": "x, y and sz are vectors of one length, or matrices with a set of bubbles in each column (a vector then goes with every set); one size serves all bubbles. c is a color, a value for each bubble (looked up in the colormap), or a matrix with an RGB row for each bubble or, with matrices, each set. An axes may come first, and properties such as MarkerFaceAlpha (0.6 at first) and MarkerEdgeColor last. Areas are linear in the sizes, from the smallest to the largest bubble of the axes: bubblelim and bubblesize change that range.",
+    "examples": [
+      {
+        "code": "b = bubblechart([1 2 4], [3 1 2], [10 40 25]);\ndisp(b.SizeData), disp(b.MarkerFaceAlpha)",
+        "expected": "    10    40    25\n    0.6000\n"
+      },
+      {
+        "code": "b = bubblechart(1:3, [2 4; 3 5; 1 6], [7 8 9]);\ndisp(numel(b))",
+        "expected": "     2\n"
+      }
+    ],
+    "differs": [
+      "A table of data is not supported: give its variables. Nor are polar and geographic axes, infinite sizes, or alpha values for each bubble.",
+      "The documentation doesn't say how a size of NaN, a size below the lower limit, or sizes that are all the same are drawn: here not at all, as the smallest bubble, and as the largest bubble."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bubblelim",
+      "bubblesize",
+      "bubblelegend",
+      "scatter"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "bubblelim",
+    "kind": "function",
+    "signature": "lim = bubblelim",
+    "summary": "The sizes drawn as the smallest and the largest bubble of the axes.",
+    "doc": "bubblelim([lo hi]) sets them: larger sizes are drawn as the largest bubble. bubblelim('auto') takes the smallest and the largest size of all bubble charts in the axes, and bubblelim('manual') keeps the limits as they are when more are added; bubblelim('mode') tells which it is. An axes may come first. A new plot with hold off makes them automatic again.",
+    "examples": [
+      {
+        "code": "bubblechart(1:4, [2 1 4 3], [6 11 3 8]);\nbubblelim",
+        "expected": "\nans =\n\n     3    11\n\n"
+      },
+      {
+        "code": "bubblechart(1:2, 1:2, [4 9]);\nbubblelim([0 20])\nbubblelim('mode')",
+        "expected": "\nans =\n\n    'manual'\n\n"
+      }
+    ],
+    "differs": [
+      "Without bubbles in the axes, or with bubbles that all have one size, the documentation doesn't say what the automatic limits are: asking for them is an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bubblechart",
+      "bubblesize"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "bubblesize",
+    "kind": "function",
+    "signature": "r = bubblesize",
+    "summary": "The diameters, in points, of the axes' smallest and largest bubbles.",
+    "doc": "bubblesize([a b]) sets them, two increasing positive numbers; they are [3 50] at first. An axes may come first. A new plot with hold off sets them back.",
+    "examples": [
+      {
+        "code": "bubblechart(1:3, 1:3, [2 5 6]);\nbubblesize",
+        "expected": "\nans =\n\n     3    50\n\n"
+      },
+      {
+        "code": "bubblechart(1:3, 1:3, [2 5 6]);\nbubblesize([8 25])\ndisp(bubblesize)",
+        "expected": "     8    25\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "bubblechart",
+      "bubblelim"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "bubblelegend",
+    "kind": "function",
+    "signature": "lgd = bubblelegend(title)",
+    "summary": "A legend that shows which sizes the axes' bubbles stand for.",
+    "doc": "It shows the smallest and the largest bubble with the bubble limits, and one between them, and follows bubblelim and bubblesize. Its properties are given after the title: Location ('northeast', 'eastoutside' and so on), Style ('vertical', 'horizontal' or 'telescopic'), NumBubbles (2 or 3), LimitLabels, BubbleSizeOrder, Box and others.",
+    "examples": [
+      {
+        "code": "bubblechart(1:3, 1:3, [2 5 6]);\nlgd = bubblelegend('Price', 'NumBubbles', 2);\ndisp(lgd.Title.String), disp(lgd.NumBubbles)",
+        "expected": "Price\n     2\n"
+      }
+    ],
+    "differs": [
+      "The locations 'best' and 'layout' are not supported, nor the legend's Layout property, nor Units other than 'normalized'.",
+      "The documentation gives no default for Location, LimitLabels, EdgeColor and FontSize: until they are set, the legend is drawn at the upper right with the limits as its labels, and reading them is an error. An outside location beside a colorbar is drawn inside the axes."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bubblechart",
+      "bubblelim",
+      "legend"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "bubblecloud",
+    "kind": "function",
+    "signature": "b = bubblecloud(sz, labels, groups)",
+    "summary": "A chart of packed circles, one for each positive size, with a cloud for each group.",
+    "doc": "sz is a vector of sizes that aren't negative (0, NaN and Inf are left out), labels a cell array or string array, and groups a cell array, a string array or a logical vector: each group has a cloud of its own, a color and an entry in the legend. A figure may come first, and properties such as LegendTitle, FaceColor and FaceAlpha last. The chart takes the place of the current axes; title and colororder work with it, and hold does not.",
+    "examples": [
+      {
+        "code": "b = bubblecloud([12 5 0 9], [\"w\" \"x\" \"y\" \"z\"], [true false true true]);\ndisp(b.LegendVisible), disp(b.FaceAlpha)",
+        "expected": "on\n    0.6000\n"
+      },
+      {
+        "code": "try, bubblecloud([3 -1]), catch e, disp(e.message), end",
+        "expected": "bubblecloud: the sizes must not be negative.\n"
+      }
+    ],
+    "differs": [
+      "A table of data is not supported: give its variables. Nor are panels, tabs and layouts as the parent: call nexttile first.",
+      "The documentation doesn't describe the arrangement: here a bubble's area is proportional to its size, the largest are in the middle, groups given as text are in sorted order, and long labels are shortened.",
+      "Another plot into the chart's figure turns the chart into an axes, so its handle stays valid."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bubblechart",
+      "histogram"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

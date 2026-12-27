@@ -1,0 +1,57 @@
+[
+  {
+    "name": "tilenum",
+    "kind": "function",
+    "signature": "num = tilenum(t, row, col)\nnum = tilenum(ax)",
+    "summary": "The numbers of a tiled layout's tiles, by row and column or by the axes in them.",
+    "doc": "row and col have the same size, and num has it too; a place outside the grid gives NaN. The tiles are counted along the rows, or down the columns when the layout's TileIndexing is 'columnmajor'. For axes, or an array of them, num is the tile each is in, the upper left one of those it spans. A layout made with 'flow', 'vertical' or 'horizontal' has no fixed grid, so it takes only the second form.",
+    "examples": [
+      {
+        "code": "t = tiledlayout(3, 5);\ntilenum(t, [1 3 4], [4 2 1])",
+        "expected": "\nans =\n\n     4    12   NaN\n\n"
+      },
+      {
+        "code": "tiledlayout(2, 4); a = nexttile(3); b = nexttile(5, [1 2]);\ntilenum([a b])",
+        "expected": "\nans =\n\n     3     5\n\n"
+      }
+    ],
+    "differs": [
+      "Legends, colorbars and layouts within layouts are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "tilerowcol"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "tilerowcol",
+    "kind": "function",
+    "signature": "[row, col] = tilerowcol(t, num)\n[row, col] = tilerowcol(ax)",
+    "summary": "The rows and columns of a tiled layout's tiles, by number or by the axes in them.",
+    "doc": "row and col have the size of num; a number the layout has no tile for gives NaN in both. The tiles are counted along the rows, or down the columns when the layout's TileIndexing is 'columnmajor'. For axes, or an array of them, it is the place of the upper left tile of each. A layout made with 'flow', 'vertical' or 'horizontal' has no fixed grid, so it takes only the second form.",
+    "examples": [
+      {
+        "code": "t = tiledlayout(3, 5);\n[row, col] = tilerowcol(t, [7 15 16])",
+        "expected": "\nrow =\n\n     2     3   NaN\n\n\ncol =\n\n     2     5   NaN\n\n"
+      },
+      {
+        "code": "tiledlayout(4, 3); ax = nexttile(5, [2 2]);\n[row, col] = tilerowcol(ax)",
+        "expected": "\nrow =\n\n     2\n\n\ncol =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Legends, colorbars and layouts within layouts are refused.",
+      "In a 'flow' layout the places are those of Sagebrush's grid, about square; MATLAB's also depends on the figure's shape."
+    ],
+    "status": "partial",
+    "see_also": [
+      "tilenum"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

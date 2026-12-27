@@ -1,0 +1,34 @@
+[
+  {
+    "name": "binscatter",
+    "kind": "function",
+    "signature": "h = binscatter(x, y, N)",
+    "summary": "A binned scatter plot: the points counted in Nx-by-Ny rectangular bins, drawn as colored tiles.",
+    "doc": "x and y are vectors of the same length, and N is the number of bins in both directions or [Nx Ny], at most 250 each. The bins are equal and span the data, or XLimits and YLimits where they are given: points outside those are left out. A bin contains its lower edges, and the last bin its upper edge too. h.Values(i, j) is the number of points in x bin i and y bin j, and h.XBinEdges and h.YBinEdges are the edges. An axes can come first; XLimits, YLimits, ShowEmptyBins, FaceColor and FaceAlpha are given as pairs of a name and a value, or set on h later, as NumBins can be.",
+    "examples": [
+      {
+        "code": "h = binscatter([0 1 2 5 6], [0 3 1 2 4], [3 2]); disp(h.Values)",
+        "expected": "     1     1\n     1     0\n     0     2\n"
+      },
+      {
+        "code": "h = binscatter([0 1 2 5 6], [0 3 1 2 4], [3 2]); disp(h.XBinEdges)",
+        "expected": "     0     2     4     6\n"
+      }
+    ],
+    "differs": [
+      "The number of bins must be given: the automatic one is refused, as its exact rule isn't documented.",
+      "Tables, dates and durations, single data, matrices of several data sets and FaceAlpha 'flat' are refused, and so is data with NaN or Inf unless the limits are given.",
+      "After xlim, ylim or another change of the axes' limits the tiles stay as they are, and Values, XBinEdges and YBinEdges can't be read; MATLAB bins again.",
+      "The tiles have the figure's colormap (parula), not MATLAB's sky, and a legend doesn't list the plot."
+    ],
+    "status": "partial",
+    "see_also": [
+      "histogram",
+      "scatter",
+      "histcounts"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

@@ -1,0 +1,121 @@
+[
+  {
+    "name": "savefig",
+    "kind": "function",
+    "signature": "savefig(filename)\nsavefig(fig, filename)\nsavefig(fig, filename, version)",
+    "summary": "Saves figures to a .fig file that openfig opens again.",
+    "doc": "Without fig, the current figure is saved; an array of figures goes into one file. A name without an extension gets .fig, and another extension is an error. The whole figure is saved: its axes, plots, texts, colormaps and UserData, and the limits that linkaxes ties together. The version is '-v7.3', '-v7' or '-v6'.",
+    "examples": [
+      {
+        "code": "f = figure('Name', 'waves'); plot(sin(0:0.5:6), 'r');\nsavefig(f, 'waves.fig'); close(f)\ng = openfig('waves'); g.Name, close(g)",
+        "expected": "\nans =\n\n    'waves'\n\n"
+      }
+    ],
+    "differs": [
+      "The file is in Sagebrush's own format: MATLAB can't open it, and the version changes nothing in it.",
+      "A figure that holds a function handle, an object of a class or a handle to something outside the saved figures is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "openfig",
+      "saveas",
+      "save"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "openfig",
+    "kind": "function",
+    "signature": "openfig(filename)\nopenfig(filename, copies)\nopenfig(___, visibility)\nfig = openfig(___)",
+    "summary": "Opens the figures of a .fig file that savefig wrote.",
+    "doc": "The extension .fig can be left out, and the file is looked for in the current folder and on the search path. 'new', the default, always opens another copy; 'reuse' brings the copy that openfig opened before to the front if it is still open. 'visible' and 'invisible' say whether the figure is shown; without them it is as it was saved. The figures take the next free numbers.",
+    "examples": [
+      {
+        "code": "bar([4 7 5]); savefig('b.fig'); close\nf = openfig('b.fig', 'invisible'); g = openfig('b.fig', 'reuse');\nisequal(f, g), close(f)",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "FIG-files that MATLAB wrote are refused: Sagebrush opens those of its own savefig.",
+      "Several figures come back as a column."
+    ],
+    "status": "partial",
+    "see_also": [
+      "savefig",
+      "figure",
+      "close"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "orient",
+    "kind": "function",
+    "signature": "orient orientation\norient(fig, orientation)\nor = orient\nor = orient(fig)",
+    "summary": "The orientation of the page a figure is printed on.",
+    "doc": "'landscape' and 'portrait' set the figure's PaperOrientation. If its PaperPositionMode is 'manual', 'landscape' also makes the figure fill the page but for a margin of 0.25 inches, and 'portrait' puts it back at the default PaperPosition. 'tall' is portrait with the figure filling the page. Without an orientation, orient returns the current one.",
+    "examples": [
+      {
+        "code": "f = figure; orient(f, 'tall'); or = orient(f), f.PaperPosition, close(f)",
+        "expected": "\nor =\n\n    'tall'\n\n\nans =\n\n    0.2500    0.2500    8.0000   10.5000\n\n"
+      }
+    ],
+    "differs": [
+      "print writes SVG files, which have no page, so the orientation doesn't change them.",
+      "The default page is US letter and the default PaperUnits 'inches', wherever you are."
+    ],
+    "status": "partial",
+    "see_also": [
+      "print",
+      "figure"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "hgexport",
+    "kind": "function",
+    "signature": "hgexport(fig, filename)",
+    "summary": "Writes a figure to an EPS file.",
+    "doc": "The file holds the picture of the whole figure at its size on the screen, 96 pixels to the inch. The name must end in .eps. MATLAB removed hgexport in R2025a.",
+    "examples": [
+      {
+        "code": "f = figure; plot([2 1 3]); hgexport(f, 'zigzag.eps')\nt = fileread('zigzag.eps'); t(1:23), close(f)",
+        "expected": "\nans =\n\n    '%!PS-Adobe-3.0 EPSF-3.0'\n\n"
+      }
+    ],
+    "differs": [
+      "The picture is an image of 288 dots per inch, not lines and letters.",
+      "'-clipboard' is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "print",
+      "saveas"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "copygraphics",
+    "kind": "function",
+    "signature": "copygraphics(obj)\ncopygraphics(obj, Name=Value)",
+    "summary": "Copies a figure to the clipboard, which programs in Sagebrush can't reach: it is refused.",
+    "alternative": "saveas",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "see_also": [
+      "saveas",
+      "print"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

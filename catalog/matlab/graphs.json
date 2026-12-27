@@ -1,0 +1,537 @@
+[
+  {
+    "name": "graph",
+    "kind": "class",
+    "signature": "G = graph(s, t, weights, names)",
+    "summary": "An undirected graph: nodes, edges, and their weights and other properties.",
+    "doc": "graph() has no nodes; graph(A) takes a symmetric adjacency matrix, or one triangle of a matrix with 'upper' or 'lower': its nonzeros are the weights, and a logical matrix gives none. graph(s, t) joins node s(k) to t(k), numbers or names; weights, node names, a number of nodes or tables of properties may follow, and 'omitselfloops'. G.Edges lists the edges by their first, then their second node, the smaller node first; G.Nodes the nodes' properties. Parallel edges and self-loops are allowed.",
+    "examples": [
+      {
+        "code": "G = graph([1 3 2], [4 1 4], [2.5 7 1])",
+        "expected": "\nG = \n\n  graph with properties:\n\n    Edges: [3×2 table]\n    Nodes: [4×0 table]\n\n"
+      },
+      {
+        "code": "G = graph([0 4 0; 4 0 6; 0 6 0], {'p' 'q' 'r'}); G.Edges",
+        "expected": "\nans =\n\n  2×2 table\n\n       EndNodes       Weight\n    ______________    ______\n\n    {'p'}    {'q'}      4   \n    {'q'}    {'r'}      6   \n\n"
+      }
+    ],
+    "differs": [
+      "The graph algorithms and plot are not part of this: a function that isn't here is refused.",
+      "G.Edges and G.Nodes are tables that can be shown, indexed as G.Edges(k,:) and G.Edges.Weight, and given new variables; other operations on tables are refused, and so is showing a variable that is a cell array of anything but text.",
+      "Edge weights are double or single; other classes are refused. Names given as strings are kept as a cell array of character vectors.",
+      "Arrays of graphs are refused: use a cell array."
+    ],
+    "status": "partial",
+    "see_also": [
+      "digraph",
+      "addedge",
+      "addnode",
+      "numnodes"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "digraph",
+    "kind": "class",
+    "signature": "G = digraph(s, t, weights, names)",
+    "summary": "A directed graph: nodes, edges from one to another, and their weights and other properties.",
+    "doc": "The arguments are those of graph; an adjacency matrix need not be symmetric, and A(i, j) is the weight of the edge from i to j. G.Edges lists the edges by source, then by target.",
+    "examples": [
+      {
+        "code": "G = digraph({'mill' 'port'}, {'port' 'city'}); G.Edges",
+        "expected": "\nans =\n\n  2×1 table\n\n          EndNodes      \n    ____________________\n\n    {'mill'}    {'port'}\n    {'port'}    {'city'}\n\n"
+      },
+      {
+        "code": "G = digraph([0 5; 0 1], 'omitselfloops')",
+        "expected": "\nG = \n\n  digraph with properties:\n\n    Edges: [1×2 table]\n    Nodes: [2×0 table]\n\n"
+      }
+    ],
+    "differs": [
+      "The graph algorithms and plot are not part of this: a function that isn't here is refused.",
+      "G.Edges and G.Nodes are tables that can be shown, indexed as G.Edges(k,:) and G.Edges.Weight, and given new variables; other operations on tables are refused, and so is showing a variable that is a cell array of anything but text.",
+      "Edge weights are double or single; other classes are refused. Names given as strings are kept as a cell array of character vectors.",
+      "Arrays of graphs are refused: use a cell array."
+    ],
+    "status": "partial",
+    "see_also": [
+      "graph",
+      "flipedge",
+      "successors"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "addedge",
+    "kind": "function",
+    "signature": "H = addedge(G, s, t, w)",
+    "summary": "The graph with more edges; nodes it hasn't yet are added.",
+    "doc": "The new edges are given as end nodes, with weights or a table of the edges' variables, or as an edge table with EndNodes first. New nodes of a named graph that are given by number are named Node4, Node5 and so on.",
+    "examples": [
+      {
+        "code": "G = addedge(graph([1 2], [2 3]), 3, [1 5]); G.Edges.EndNodes",
+        "expected": "\nans =\n\n     1     2\n     1     3\n     2     3\n     3     5\n\n"
+      }
+    ],
+    "differs": [
+      "Edges without weights can't be added to a graph with weights, nor edges or nodes without values for its other variables: they are refused, since the filling values aren't confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rmedge",
+      "addnode"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "addnode",
+    "kind": "function",
+    "signature": "H = addnode(G, nodes)",
+    "summary": "The graph with more nodes: a number of them, their names, or a table of their properties.",
+    "doc": "Adding named nodes to a graph without names names the others Node1, Node2 and so on.",
+    "examples": [
+      {
+        "code": "G = addnode(graph(1, 2), {'hub'}); G.Nodes.Name",
+        "expected": "\nans =\n\n  3×1 cell array\n\n    {'Node1'}\n    {'Node2'}\n    {'hub'  }\n\n"
+      }
+    ],
+    "differs": [
+      "Nodes without values can't be added to a graph whose nodes have variables other than Name: use a table."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rmnode",
+      "addedge"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "rmnode",
+    "kind": "function",
+    "signature": "H = rmnode(G, nodes)",
+    "summary": "The graph without some nodes and the edges at them.",
+    "doc": "The remaining nodes are numbered again from 1. A node the graph hasn't is an error.",
+    "examples": [
+      {
+        "code": "G = rmnode(digraph([1 2 3], [2 3 4]), 2); G.Edges.EndNodes",
+        "expected": "\nans =\n\n     2     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "addnode",
+      "rmedge"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "rmedge",
+    "kind": "function",
+    "signature": "H = rmedge(G, s, t)",
+    "summary": "The graph without the edges between nodes s and t, or without those of some indices.",
+    "doc": "rmedge(G, s, t) removes all edges between each pair, and passes over a pair that has none; rmedge(G, idx) removes rows idx of G.Edges.",
+    "examples": [
+      {
+        "code": "G = rmedge(graph([1 1 2], [2 3 3]), 1, 3); G.Edges.EndNodes",
+        "expected": "\nans =\n\n     1     2\n     2     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "addedge",
+      "rmnode"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "numnodes",
+    "kind": "function",
+    "signature": "n = numnodes(G)",
+    "summary": "The number of nodes of a graph.",
+    "examples": [
+      {
+        "code": "numnodes(graph([1 2], [2 6]))",
+        "expected": "\nans =\n\n     6\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "numedges"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "numedges",
+    "kind": "function",
+    "signature": "n = numedges(G)",
+    "summary": "The number of edges of a graph.",
+    "examples": [
+      {
+        "code": "numedges(digraph([1 2 2], [2 1 2]))",
+        "expected": "\nans =\n\n     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "numnodes"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "degree",
+    "kind": "function",
+    "signature": "d = degree(G, nodes)",
+    "summary": "The number of edges at each node of an undirected graph.",
+    "doc": "A self-loop counts twice. Without nodes the result is a column for all of them, else it has the size of nodes.",
+    "examples": [
+      {
+        "code": "degree(graph([1 1 3], [2 3 3]))",
+        "expected": "\nans =\n\n     2\n     1\n     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "indegree",
+      "outdegree",
+      "neighbors"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "indegree",
+    "kind": "function",
+    "signature": "d = indegree(G, nodes)",
+    "summary": "The number of edges into each node of a directed graph.",
+    "doc": "Without nodes the result is a column for all of them, else it has the size of nodes.",
+    "examples": [
+      {
+        "code": "indegree(digraph([1 2 4], [3 3 1]), [3 1])",
+        "expected": "\nans =\n\n     2     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "outdegree",
+      "inedges"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "outdegree",
+    "kind": "function",
+    "signature": "d = outdegree(G, nodes)",
+    "summary": "The number of edges out of each node of a directed graph.",
+    "doc": "Without nodes the result is a column for all of them, else it has the size of nodes.",
+    "examples": [
+      {
+        "code": "outdegree(digraph([1 1 4], [3 2 1]), [1 2])",
+        "expected": "\nans =\n\n     2     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "indegree",
+      "outedges"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "neighbors",
+    "kind": "function",
+    "signature": "n = neighbors(G, node)",
+    "summary": "The nodes joined to a node of an undirected graph, each once.",
+    "doc": "Numbers for a node number, names for a name.",
+    "examples": [
+      {
+        "code": "neighbors(graph([5 2 5], [1 5 3]), 5)",
+        "expected": "\nans =\n\n     1\n     2\n     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "successors",
+      "predecessors",
+      "degree"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "successors",
+    "kind": "function",
+    "signature": "n = successors(G, node)",
+    "summary": "The nodes that edges from a node of a directed graph lead to, each once.",
+    "doc": "Numbers for a node number, names for a name.",
+    "examples": [
+      {
+        "code": "successors(digraph([2 2 3], [4 1 2]), 2)",
+        "expected": "\nans =\n\n     1\n     4\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "predecessors",
+      "outedges"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "predecessors",
+    "kind": "function",
+    "signature": "n = predecessors(G, node)",
+    "summary": "The nodes that edges into a node of a directed graph come from, each once.",
+    "doc": "Numbers for a node number, names for a name.",
+    "examples": [
+      {
+        "code": "predecessors(digraph({'a' 'b'}, {'c' 'c'}), 'c')",
+        "expected": "\nans =\n\n  2×1 cell array\n\n    {'a'}\n    {'b'}\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "successors",
+      "inedges"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "outedges",
+    "kind": "function",
+    "signature": "[e, n] = outedges(G, node)",
+    "summary": "The edges out of a node, and the nodes at their other ends.",
+    "doc": "In an undirected graph, all edges at the node. e holds rows of G.Edges; a node reached by several edges is in n once for each.",
+    "examples": [
+      {
+        "code": "[e, n] = outedges(digraph([1 2 2], [2 3 1]), 2)",
+        "expected": "\ne =\n\n     2\n     3\n\n\nn =\n\n     1\n     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "inedges",
+      "successors"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "inedges",
+    "kind": "function",
+    "signature": "[e, n] = inedges(G, node)",
+    "summary": "The edges into a node of a directed graph, and the nodes they come from.",
+    "doc": "e holds rows of G.Edges.",
+    "examples": [
+      {
+        "code": "[e, n] = inedges(digraph([1 2 2], [3 3 1]), 3)",
+        "expected": "\ne =\n\n     1\n     3\n\n\nn =\n\n     1\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "outedges",
+      "predecessors"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "findnode",
+    "kind": "function",
+    "signature": "k = findnode(G, names)",
+    "summary": "The numbers of nodes given by name, 0 for a name the graph hasn't.",
+    "doc": "The result is a column.",
+    "examples": [
+      {
+        "code": "findnode(graph({'x' 'y'}, {'y' 'z'}), {'z' 'w'})",
+        "expected": "\nans =\n\n     3\n     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "findedge",
+      "numnodes"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "findedge",
+    "kind": "function",
+    "signature": "[idx, m] = findedge(G, s, t)",
+    "summary": "The indices of the edges between nodes, or the end nodes of edges.",
+    "doc": "findedge(G, s, t) gives the rows of G.Edges for each pair, 0 for a pair without an edge; with parallel edges it gives all of them, and m says which pair each belongs to. [s, t] = findedge(G, idx) gives the end nodes of edges as numbers.",
+    "examples": [
+      {
+        "code": "findedge(graph([1 2 3], [2 3 4]), [4 1], [3 3])",
+        "expected": "\nans =\n\n     3\n     0\n\n"
+      },
+      {
+        "code": "[s, t] = findedge(digraph([3 1], [1 2]), 2)",
+        "expected": "\ns =\n\n     3\n\n\nt =\n\n     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "findnode",
+      "edgecount"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "edgecount",
+    "kind": "function",
+    "signature": "n = edgecount(G, s, t)",
+    "summary": "The number of edges between nodes s and t.",
+    "doc": "One of s and t may be a single node; the result is a column.",
+    "examples": [
+      {
+        "code": "edgecount(digraph([1 1 2], [2 2 1]), 1, [1 2])",
+        "expected": "\nans =\n\n     0\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "findedge",
+      "ismultigraph"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "ismultigraph",
+    "kind": "function",
+    "signature": "tf = ismultigraph(G)",
+    "summary": "Whether two nodes have more than one edge between them.",
+    "doc": "In a directed graph the edges must go the same way.",
+    "examples": [
+      {
+        "code": "ismultigraph(digraph([1 2], [2 1]))",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "simplify",
+      "edgecount"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "simplify",
+    "kind": "function",
+    "signature": "[H, ei, ec] = simplify(G, method)",
+    "summary": "The graph with one edge for all parallel ones, and without self-loops.",
+    "doc": "method says which edge is kept, 'first' (the default), 'last', 'min' or 'max' by weight or by the variable 'PickVariable', or that weights are combined, 'sum' or 'mean', also of 'AggregationVariables'. 'keepselfloops' keeps one self-loop at a node. ei(k) is the edge of H for edge k of G, ec(j) how many edges edge j of H stands for.",
+    "examples": [
+      {
+        "code": "H = simplify(graph([1 2 1], [2 1 3], [4 6 1]), 'mean'); H.Edges.Weight",
+        "expected": "\nans =\n\n     5\n     1\n\n"
+      }
+    ],
+    "differs": [
+      "ei and ec are refused when self-loops are removed.",
+      "'min' and 'max' of a variable with NaN are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ismultigraph"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "flipedge",
+    "kind": "function",
+    "signature": "H = flipedge(G, s, t)",
+    "summary": "A directed graph with its edges reversed: all, those between nodes, or those of some indices.",
+    "doc": "Weights and other properties stay with their edges. A pair of nodes without an edge is an error.",
+    "examples": [
+      {
+        "code": "H = flipedge(digraph([1 2], [2 3], [5 8]), 1); H.Edges.EndNodes",
+        "expected": "\nans =\n\n     2     1\n     2     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "digraph",
+      "reordernodes"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "reordernodes",
+    "kind": "function",
+    "signature": "[H, idx] = reordernodes(G, order)",
+    "summary": "The graph with its nodes in another order.",
+    "doc": "Node k of H is node order(k) of G, with its properties. order has each node once, as numbers or names; H.Edges.Weight equals G.Edges.Weight(idx).",
+    "examples": [
+      {
+        "code": "[H, idx] = reordernodes(digraph([1 2], [2 3], [5 8]), [3 2 1]); H.Edges.Weight, idx",
+        "expected": "\nans =\n\n     8\n     5\n\n\nidx =\n\n     2\n     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "rmnode",
+      "flipedge"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  }
+]

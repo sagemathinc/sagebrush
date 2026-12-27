@@ -1,0 +1,284 @@
+[
+  {
+    "name": "campos",
+    "kind": "function",
+    "signature": "p = campos\ncampos([x y z])\ncampos('auto')\ncampos('manual')\nm = campos('mode')\ncampos(ax, ___)",
+    "summary": "The position of the camera that looks at the axes.",
+    "doc": "In the units of the axes. campos('mode') is 'auto' or 'manual'; campos('auto') and campos('manual') set it. The automatic position lies in the direction that view gives.",
+    "examples": [
+      {
+        "code": "surf(magic(4)); campos([20 -30 40])\ncampos",
+        "expected": "\nans =\n\n    20   -30    40\n\n"
+      }
+    ],
+    "differs": [
+      "While an aspect ratio is set (axis equal, daspect, pbaspect), reading the automatic value is refused.",
+      "Axes seen from above that hold images, bars, areas or contours refuse a moved camera.",
+      "The automatic distance is derived from the documented default view angle, not confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "camtarget",
+      "camup",
+      "camva",
+      "view"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "camtarget",
+    "kind": "function",
+    "signature": "t = camtarget\ncamtarget([x y z])\ncamtarget('auto')\ncamtarget('manual')\nm = camtarget('mode')\ncamtarget(ax, ___)",
+    "summary": "The point that the camera looks at.",
+    "doc": "In the units of the axes; automatically the center of the plot box. camtarget('mode') is 'auto' or 'manual'; camtarget('auto') and camtarget('manual') set it.",
+    "examples": [
+      {
+        "code": "plot3([0 4], [0 2], [0 6]); axis([0 4 0 2 0 6])\ncamtarget",
+        "expected": "\nans =\n\n     2     1     3\n\n"
+      }
+    ],
+    "differs": [
+      "Axes seen from above that hold images, bars, areas or contours refuse a moved camera."
+    ],
+    "status": "partial",
+    "see_also": [
+      "campos",
+      "camdolly",
+      "campan"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "camup",
+    "kind": "function",
+    "signature": "u = camup\ncamup([x y z])\ncamup('auto')\ncamup('manual')\nm = camup('mode')\ncamup(ax, ___)",
+    "summary": "The direction that points up in the picture.",
+    "doc": "Automatically the z direction, or y for axes seen from above; its length has no effect. camup('mode') is 'auto' or 'manual'; camup('auto') and camup('manual') set it.",
+    "examples": [
+      {
+        "code": "surf(magic(4)); camup([0 1 0]); camup('mode')",
+        "expected": "\nans =\n\n    'manual'\n\n"
+      }
+    ],
+    "differs": [
+      "Axes seen from above that hold images, bars, areas or contours refuse a moved camera."
+    ],
+    "status": "partial",
+    "see_also": [
+      "camroll",
+      "campos",
+      "view"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "camva",
+    "kind": "function",
+    "signature": "a = camva\ncamva(angle)\ncamva('auto')\ncamva('manual')\nm = camva('mode')\ncamva(ax, ___)",
+    "summary": "The camera's view angle, in degrees.",
+    "doc": "A smaller angle shows the plot larger. Automatically it is the smallest angle that shows the whole plot box. camva('mode') is 'auto' or 'manual'; camva('auto') and camva('manual') set it.",
+    "examples": [
+      {
+        "code": "surf(magic(4)); camva(7); camva",
+        "expected": "\nans =\n\n     7\n\n"
+      }
+    ],
+    "differs": [
+      "While an aspect ratio is set (axis equal, daspect, pbaspect), reading the automatic value is refused.",
+      "Axes seen from above that hold images, bars, areas or contours refuse a moved camera.",
+      "The angle must be less than 180."
+    ],
+    "status": "partial",
+    "see_also": [
+      "campos",
+      "camlookat",
+      "camproj"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "camproj",
+    "kind": "function",
+    "signature": "p = camproj\ncamproj('orthographic')\ncamproj('perspective')\ncamproj(ax, ___)",
+    "summary": "The projection of a 3-D plot: orthographic or perspective.",
+    "doc": "Orthographic, the default, keeps parallel lines parallel; in perspective what is far looks smaller.",
+    "examples": [
+      {
+        "code": "surf(magic(4)); camproj('perspective'); camproj",
+        "expected": "\nans =\n\n    'perspective'\n\n"
+      }
+    ],
+    "differs": [
+      "A perspective is drawn without the interactive view."
+    ],
+    "status": "partial",
+    "see_also": [
+      "camva",
+      "campos"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "camorbit",
+    "kind": "function",
+    "signature": "camorbit(dtheta, dphi)\ncamorbit(dtheta, dphi, 'data', direction)\ncamorbit(dtheta, dphi, 'camera')\ncamorbit(ax, ___)",
+    "summary": "Turns the camera around its target.",
+    "doc": "The angles are in degrees: dphi up, then dtheta to the right, about the direction ('x', 'y', 'z' or a vector; 'z' by default) or, with 'camera', about the camera's own up direction. The up direction turns with the camera.",
+    "examples": [
+      {
+        "code": "surf(magic(4)); view(0, 0); camorbit(30, 0)\n[az, el] = view;\nround([az el])",
+        "expected": "\nans =\n\n    30     0\n\n"
+      }
+    ],
+    "differs": [
+      "Axes seen from above that hold images, bars, areas or contours refuse a moved camera.",
+      "The up direction read afterwards is not confirmed against MATLAB."
+    ],
+    "status": "partial",
+    "see_also": [
+      "campan",
+      "camroll",
+      "view"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "campan",
+    "kind": "function",
+    "signature": "campan(dtheta, dphi)\ncampan(dtheta, dphi, 'data', direction)\ncampan(dtheta, dphi, 'camera')\ncampan(ax, ___)",
+    "summary": "Turns the camera's target around the camera.",
+    "doc": "The angles are in degrees: dphi up, then dtheta to the right, about the direction ('x', 'y', 'z' or a vector; 'z' by default) or, with 'camera', about the camera's own up direction.",
+    "examples": [
+      {
+        "code": "surf(magic(4)); campan(1, 0); camtarget('mode')",
+        "expected": "\nans =\n\n    'manual'\n\n"
+      }
+    ],
+    "differs": [
+      "Axes seen from above that hold images, bars, areas or contours refuse a moved camera.",
+      "That positive angles look right and up is not confirmed: the documentation does not say."
+    ],
+    "status": "partial",
+    "see_also": [
+      "camorbit",
+      "camtarget",
+      "camdolly"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "camroll",
+    "kind": "function",
+    "signature": "camroll(dtheta)\ncamroll(ax, dtheta)",
+    "summary": "Turns the camera about its line of sight.",
+    "doc": "By dtheta degrees clockwise, so the picture turns counterclockwise.",
+    "examples": [
+      {
+        "code": "surf(magic(4)); view(0, 0); camroll(90); camup",
+        "expected": "\nans =\n\n     1     0     0\n\n"
+      }
+    ],
+    "differs": [
+      "Axes seen from above that hold images, bars, areas or contours refuse a moved camera."
+    ],
+    "status": "partial",
+    "see_also": [
+      "camup",
+      "camorbit"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "camdolly",
+    "kind": "function",
+    "signature": "camdolly(dx, dy, dz)\ncamdolly(dx, dy, dz, targetmode)\ncamdolly(dx, dy, dz, targetmode, coordsys)\ncamdolly(ax, ___)",
+    "summary": "Moves the camera, with its target or alone.",
+    "doc": "In the camera's coordinates dx = 1 moves it right until the middle of the scene is at the left edge, dy moves it up, and dz is the part of the way to the target; with 'data', dx, dy and dz are in the units of the axes. The target moves along ('movetarget') or stays ('fixtarget').",
+    "examples": [
+      {
+        "code": "surf(magic(4)); t = camtarget;\ncamdolly(1, 2, 0, 'movetarget', 'data'); camtarget - t",
+        "expected": "\nans =\n\n     1     2     0\n\n"
+      }
+    ],
+    "differs": [
+      "'pixels' is refused.",
+      "Axes seen from above that hold images, bars, areas or contours refuse a moved camera."
+    ],
+    "status": "partial",
+    "see_also": [
+      "campos",
+      "camtarget",
+      "campan"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "camlookat",
+    "kind": "function",
+    "signature": "camlookat\ncamlookat(ax)\ncamlookat(objects)",
+    "summary": "Moves the camera so that objects about fill the axes.",
+    "doc": "The direction and the view angle stay; the target becomes the middle of the objects' bounding box.",
+    "examples": [
+      {
+        "code": "a = plot3([0 2], [0 2], [0 2]); hold on; plot3([5 9], [5 9], [5 9]);\ncamlookat(a); camtarget",
+        "expected": "\nans =\n\n     1     1     1\n\n"
+      }
+    ],
+    "differs": [
+      "The view angle is held afterwards, as campos and camva then show.",
+      "Axes seen from above that hold images, bars, areas or contours refuse a moved camera."
+    ],
+    "status": "partial",
+    "see_also": [
+      "camva",
+      "camtarget",
+      "camproj"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "lightangle",
+    "kind": "function",
+    "signature": "lightangle(az, el)\nlightangle(ax, az, el)\nlightangle(l, az, el)\nl = lightangle(___)\n[az, el] = lightangle(l)",
+    "summary": "Makes or moves a light by its azimuth and elevation.",
+    "doc": "The angles are view's, in degrees. A new light is infinitely far away; a 'local' one keeps its distance from the camera's target.",
+    "examples": [
+      {
+        "code": "surf(magic(4)); l = lightangle(20, 50);\n[az, el] = lightangle(l); round([az el])",
+        "expected": "\nans =\n\n    20    50\n\n"
+      }
+    ],
+    "differs": [
+      "The length of an infinite light's Position is not confirmed against MATLAB."
+    ],
+    "status": "partial",
+    "see_also": [
+      "camlight",
+      "light",
+      "view"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

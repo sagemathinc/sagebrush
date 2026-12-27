@@ -1,0 +1,88 @@
+[
+  {
+    "name": "alpha",
+    "kind": "function",
+    "signature": "alpha value\nalpha alphadata\nalpha facealpha\nalpha alphadatamapping\nalpha(objects, ___)\nalpha(ax, ___)",
+    "summary": "The transparency of plotted objects.",
+    "doc": "A number from 0 (clear) to 1 (opaque), 'clear' or 'opaque' for surfaces, patches, bars, areas, scatter plots and images; 'x', 'y', 'z', 'color', 'rand' or an array as the data that the transparency follows; 'flat', 'interp' or 'texture' for the faces; 'scaled', 'direct' or 'none' for how the data become transparency.",
+    "examples": [
+      {
+        "code": "s = surf(magic(4)); alpha(0.4); s.FaceAlpha",
+        "expected": "\nans =\n\n    0.4000\n\n"
+      },
+      {
+        "code": "s = surf(magic(4)); alpha(s, 'z'); s.FaceAlpha",
+        "expected": "\nans =\n\n    'flat'\n\n"
+      }
+    ],
+    "differs": [
+      "'interp' gives each face the mean opacity of its corners.",
+      "A bar's or a marker's edge fades with its face.",
+      "Surfaces whose faces differ in transparency are drawn without the interactive view."
+    ],
+    "status": "partial",
+    "see_also": [
+      "alim",
+      "alphamap",
+      "surf"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "alim",
+    "kind": "function",
+    "signature": "a = alim\nalim([amin amax])\nalim('auto')\nalim('manual')\nm = alim('mode')\nalim(ax, ___)",
+    "summary": "The data values at the two ends of the alphamap.",
+    "doc": "Automatically the smallest and largest scaled alpha data of the axes.",
+    "examples": [
+      {
+        "code": "surf(magic(3)); alpha z; alim",
+        "expected": "\nans =\n\n     1     9\n\n"
+      }
+    ],
+    "differs": [
+      "Automatic limits of alpha data that are all equal are not confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "alpha",
+      "alphamap",
+      "clim"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "alphamap",
+    "kind": "function",
+    "signature": "a = alphamap\nalphamap(vector)\nalphamap(word)\nalphamap(word, length)\nalphamap(word, delta)\na = alphamap(word)\nalphamap(fig, ___)\nalphamap(ax, ___)",
+    "summary": "The list of opacities that alpha data are mapped to.",
+    "doc": "The words are 'default' (64 values from 0 to 1), 'rampup', 'rampdown', 'vup' (opaque in the middle) and 'vdown', of the current length or the one given, and 'increase' and 'decrease', by 0.1 or the delta given. With an output, nothing is set.",
+    "examples": [
+      {
+        "code": "alphamap('vup', 5)",
+        "expected": ""
+      },
+      {
+        "code": "a = alphamap('rampdown', 3)",
+        "expected": "\na =\n\n    1.0000    0.5000         0\n\n"
+      }
+    ],
+    "differs": [
+      "'spin' is refused: the direction is not documented.",
+      "For an even length, 'vup' is 1 at both middle elements, which is not confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "alpha",
+      "alim",
+      "colormap"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

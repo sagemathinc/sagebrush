@@ -1,0 +1,54 @@
+[
+  {
+    "name": "optimplotx",
+    "kind": "function",
+    "signature": "stop = optimplotx(x, optimValues, state)\noptions = optimset('PlotFcns', @optimplotx)",
+    "summary": "Plot function for fminbnd, fminsearch and fzero: the current point, a bar for each variable.",
+    "doc": "Named in the `PlotFcns` option of `optimset`, by name or handle, alone or in a cell array with other plot functions; the solver calls it at each iteration, and the figure shows the last point. It never asks the solver to stop.",
+    "examples": [
+      {
+        "code": "o = optimset('PlotFcns', @optimplotx);\nx = fminsearch(@(v) (v(1) - 3)^2 + (v(2) + 2)^2, [1 1], o);\nt = get(gca, 'Title'); disp(t.String)",
+        "expected": "Current Point\n"
+      }
+    ],
+    "differs": [
+      "Marker, colors and the arrangement of several axes are Sagebrush's own; MATLAB's documentation gives only the kind of plot, the title and the labels."
+    ],
+    "status": "partial",
+    "see_also": [
+      "optimplotfval",
+      "fminsearch",
+      "fzero",
+      "optimset"
+    ],
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "optimplotfval",
+    "kind": "function",
+    "signature": "stop = optimplotfval(x, optimValues, state)\noptions = optimset('PlotFcns', @optimplotfval)",
+    "summary": "Plot function for fminbnd, fminsearch and fzero: the function value at each iteration, the latest one in the title.",
+    "doc": "Named in the `PlotFcns` option of `optimset`, by name or handle, alone or in a cell array with other plot functions; the solver calls it at each iteration. It never asks the solver to stop. The other predefined plot function, `optimplotfunccount`, is refused.",
+    "examples": [
+      {
+        "code": "o = optimset('PlotFcns', 'optimplotfval');\nx = fminbnd(@(t) (t - 2)^2 + 5, 0, 7, o);\nt = get(gca, 'Title'); disp(t.String)",
+        "expected": "Current Function Value: 5\n"
+      }
+    ],
+    "differs": [
+      "Marker, colors and the arrangement of several axes are Sagebrush's own; MATLAB's documentation gives only the kind of plot, the title and the labels."
+    ],
+    "status": "partial",
+    "see_also": [
+      "optimplotx",
+      "fminsearch",
+      "fzero",
+      "optimset"
+    ],
+    "tags": [
+      "optimization"
+    ]
+  }
+]

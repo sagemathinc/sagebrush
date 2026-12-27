@@ -1,0 +1,174 @@
+[
+  {
+    "name": "geoaxes",
+    "kind": "function",
+    "signature": "geoaxes\ngeoaxes(Name, Value)\ngeoaxes(parent, ___)\ngx = geoaxes(___)\ngeoaxes(gx)",
+    "summary": "New geographic axes, a map in the Web Mercator projection; geoaxes(gx) makes gx the current axes.",
+    "doc": "Properties: Basemap, MapLayout ('normal' or 'maximized', which fills the figure and hides labels, ticks, grid and titles), TickLabelFormat, Grid, LatitudeLabel, LongitudeLabel, Position, OuterPosition, Units, NextPlot, ColorOrder, Colormap, CLim and the rest that axes share. The parent is a figure or a tiled layout. title, subtitle, text(lat, lon, txt), legend, colorbar, grid and hold work on it; plots and functions of Cartesian axes (plot, xlim, xlabel, axis equal, view) are errors.",
+    "examples": [
+      {
+        "code": "gx = geoaxes('Basemap', 'none');\ngx.LongitudeLabel.String = 'East of Greenwich';\ndisp(gx.LatitudeLabel.String), disp(gx.TickLabelFormat)\nclose",
+        "expected": "Latitude\ndms\n"
+      }
+    ],
+    "differs": [
+      "Base maps come from a server and are not drawn: the background is plain, and a note says so.",
+      "The limits the map ends up with (LatitudeLimits, LongitudeLimits), MapCenter and ZoomLevel are refused, to read and to set: they depend on the map's size in pixels.",
+      "Scalebar, LatitudeAxis and LongitudeAxis are refused; no scale bar is drawn.",
+      "Position after OuterPosition was set, and OuterPosition after Position was, are refused.",
+      "A default such as defaultGeoaxesBasemap can be set on groot only after the first geographic function has run.",
+      "A geographic axes with nothing in it is not shown."
+    ],
+    "status": "partial",
+    "see_also": [
+      "geoplot",
+      "geoscatter",
+      "geolimits",
+      "geobasemap",
+      "geotickformat"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "geoplot",
+    "kind": "function",
+    "signature": "geoplot(lat, lon)\ngeoplot(lat, lon, LineSpec)\ngeoplot(lat1, lon1, LineSpec1, ___, latN, lonN, LineSpecN)\ngeoplot(___, Name, Value)\ngeoplot(gx, ___)\nh = geoplot(___)",
+    "summary": "Lines through latitudes and longitudes, in degrees, on a map.",
+    "doc": "lat is from -90 to 90, and NaN makes a gap. Vectors have one length; a vector goes with the dimension of a matrix that has its length (its columns, if the matrix is square), and two matrices column by column. h has a line for each, with LatitudeData and LongitudeData. Without current geographic axes a new one is made, in the place of current Cartesian axes. With automatic limits the map shows the data and a margin.",
+    "examples": [
+      {
+        "code": "h = geoplot([46.2 47.4 NaN 46.9], [6.1 8.5 8 7.4], 'b--o');\ndisp(h.LatitudeData), disp(h.LineStyle)\nclose",
+        "expected": "   46.2000   47.4000       NaN   46.9000\n--\n"
+      },
+      {
+        "code": "h = geoplot([12 24 36], [5 15 25; 6 17 28]);\ndisp(h(2).LongitudeData)\nclose",
+        "expected": "     6    17    28\n"
+      }
+    ],
+    "differs": [
+      "Base maps come from a server and are not drawn: the background is plain, and a note says so.",
+      "Tables are refused.",
+      "Coordinates that are empty, infinite or not of class double or single are refused.",
+      "Where current Cartesian axes have hold on, geoplot is refused: call geoaxes first.",
+      "The margin around the data and the places of the ticks are Sagebrush's choice, and the poles are left out."
+    ],
+    "status": "partial",
+    "see_also": [
+      "geoscatter",
+      "geoaxes",
+      "geolimits",
+      "plot"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "geoscatter",
+    "kind": "function",
+    "signature": "geoscatter(lat, lon)\ngeoscatter(lat, lon, A)\ngeoscatter(lat, lon, A, C)\ngeoscatter(___, 'filled')\ngeoscatter(___, marker)\ngeoscatter(___, Name, Value)\ngeoscatter(gx, ___)\ns = geoscatter(___)",
+    "summary": "Markers at latitudes and longitudes, in degrees, on a map, with sizes and colors of their own.",
+    "doc": "A is the markers' area in points squared: one number, one for each point, or a matrix of the coordinates' size; [] is the default, 36. C is a color, an RGB row for each point, or a number for each point, whose color is its place in the colormap between the axes' CLim. For matrices of coordinates each column is a set of markers, and C may have an RGB row for each set. Giving C sets MarkerFaceColor to 'flat', as the documentation says.",
+    "examples": [
+      {
+        "code": "s = geoscatter([46.2 47.4 46.9], [6.1 8.5 7.4], [40 90 60], [3; 1; 2], 'filled');\ndisp(s.SizeData), disp(s.CData')\nclose",
+        "expected": "    40    90    60\n     3     1     2\n"
+      }
+    ],
+    "differs": [
+      "Base maps come from a server and are not drawn: the background is plain, and a note says so.",
+      "Tables are refused.",
+      "Text that is both a marker and a color ('r*') is refused: give them one after the other.",
+      "Where current Cartesian axes have hold on, geoscatter is refused: call geoaxes first."
+    ],
+    "status": "partial",
+    "see_also": [
+      "geoplot",
+      "geoaxes",
+      "geolimits",
+      "scatter"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "geolimits",
+    "kind": "function",
+    "signature": "geolimits(latlim, lonlim)\ngeolimits('auto')\ngeolimits('manual')\ngeolimits(gx, ___)",
+    "summary": "Sets the latitudes and longitudes a map shows.",
+    "doc": "Each pair has the smaller number first. The map widens one of the two about its middle, so that the projection keeps its shape. 'manual' keeps the view while more is plotted, 'auto' goes back to the data's.",
+    "examples": [
+      {
+        "code": "geoplot([46.2 47.4], [6.1 8.5])\ngeolimits([45 48], [5 11])\nclose",
+        "expected": ""
+      }
+    ],
+    "differs": [
+      "Returning the limits, [latlim, lonlim] = geolimits, is refused: the ones the map ends up with depend on its size in pixels.",
+      "Latitudes beyond 85 degrees are cut off there, and limits wholly beyond them refused.",
+      "'auto' and 'manual' are errors when the current axes is not geographic."
+    ],
+    "status": "partial",
+    "see_also": [
+      "geoplot",
+      "geoaxes"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "geobasemap",
+    "kind": "function",
+    "signature": "geobasemap(basemap)\ngeobasemap(gx, basemap)\nbmap = geobasemap\nbmap = geobasemap(gx)",
+    "summary": "Sets or returns the name of a map's base map.",
+    "doc": "The names: 'streets-light' (the default), 'streets-dark', 'streets', 'satellite', 'topographic', 'landcover', 'colorterrain', 'grayterrain', 'bluegreen', 'grayland', 'darkwater' and 'none'. The name is kept, also when a new plot replaces the old.",
+    "examples": [
+      {
+        "code": "geoaxes; geobasemap grayland\ndisp(geobasemap)\nclose",
+        "expected": "grayland\n"
+      }
+    ],
+    "differs": [
+      "Base maps come from a server and are not drawn: the background is plain, and a note says so.",
+      "Custom base maps are refused.",
+      "It is an error when the current axes has a Cartesian plot, or, to read the name, isn't geographic."
+    ],
+    "status": "partial",
+    "see_also": [
+      "geoaxes",
+      "geoplot"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "geotickformat",
+    "kind": "function",
+    "signature": "geotickformat(fmt)\ngeotickformat(gx, fmt)\nfmt = geotickformat\nfmt = geotickformat(gx)",
+    "summary": "Sets or returns how a map's tick labels show degrees.",
+    "doc": "'dd' is decimal degrees, 'dm' degrees and decimal minutes, 'dms' (the default) degrees, minutes and decimal seconds, each with N, S, E or W; '-dd', '-dm' and '-dms' have a minus sign for south and west in place of the letter.",
+    "examples": [
+      {
+        "code": "geoaxes; geotickformat -dm\ndisp(geotickformat)\nclose",
+        "expected": "-dm\n"
+      }
+    ],
+    "differs": [
+      "A label shows the minutes and seconds that the ticks need, at every zoom level.",
+      "It is an error when the current axes has a Cartesian plot, or, to read the format, isn't geographic."
+    ],
+    "status": "partial",
+    "see_also": [
+      "geoaxes",
+      "geolimits"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

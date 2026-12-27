@@ -1,0 +1,35 @@
+[
+  {
+    "name": "fill3",
+    "kind": "function",
+    "signature": "fill3(X, Y, Z, C)\nfill3(X1, Y1, Z1, C1, ..., Xn, Yn, Zn, Cn)\nfill3(___, Name, Value)\nfill3(ax, ___)\np = fill3(___)",
+    "summary": "Filled polygons in 3-D axes, a patch for each.",
+    "doc": "X, Y and Z hold the corners: vectors of one length for one polygon, or matrices of one size with a polygon in each column. A vector next to matrices is shared by all the polygons; its length is the matrices' number of rows, or of columns, and then each row is a polygon. An open outline is closed. C is a color name or an RGB triplet (one color for all), a vector with a value for each polygon (its color in the colormap), or a matrix of the size of X with a value for each corner, blended across the polygon. The names and values after that, such as FaceAlpha, EdgeColor or LineStyle, are the patches' properties.",
+    "examples": [
+      {
+        "code": "p = fill3([0 4; 3 7; 1 5], [0 0; 1 1; 5 5], [2 1; 2 3; 6 9], [10 20]);\nsize(p)\np(2).ZData'",
+        "expected": "\nans =\n\n     2     1\n\n\nans =\n\n     1     3     9\n\n"
+      },
+      {
+        "code": "fill3([0 5 2], [1 1 6], [3 4 8], 'm', 'FaceAlpha', 0.5)",
+        "expected": ""
+      }
+    ],
+    "differs": [
+      "Colors given for each corner are averaged: each polygon is drawn in one color in the picture (the interactive 3-D view blends them).",
+      "With three polygons, a 1-by-3 C with values from 0 to 1 could be an RGB triplet or a value for each polygon, and is refused: give the values as a column.",
+      "datetime, duration and categorical coordinates, and polar axes, aren't supported yet.",
+      "XData, YData, ZData and CData are doubles whatever the class of the arguments."
+    ],
+    "status": "partial",
+    "see_also": [
+      "patch",
+      "fill",
+      "surf",
+      "colormap"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]
