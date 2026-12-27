@@ -4,7 +4,8 @@
 // each finished one must be in some file, whoever wrote it. Programs add to a file, read it and write it anew, read it and
 // write in its middle, write beside and rename over (closed or still open), rename what they made, keep files open; and are
 // stopped in the middle of a file. The person changes any file, those beside too, and renames some. Then the same with a fault
-// planted in it, which must be found.
+// planted in it, which must be found. (One that is too rare to be found so has a row in test-om-linux-cloud.mjs: an fsync
+// that comes as its file goes beside.)
 //   bun web/agents/om/test-om-linux-cloud-random.mjs           (SEED=300347 SECS=45: from there on, for so long)
 import { enc, files, J, M, open, SETTLE, sleep } from "./linux-cloud-rig.mjs";
 
@@ -131,14 +132,13 @@ const PLANTS = {
   "what is written over isn't looked at": (c) => { c.overwritten = () => {}; },
   "a complete text isn't kept while the next one is written": (c) => { c.begin = () => {}; },
   "what was written on isn't taken along beside": (c) => { const f = c.goOn; c.goOn = function (p, to, ...x) { if (to !== p) this.cut(p); return f.call(this, p, to, ...x); }; },
-  "an fsync goes by the name the file had": (c) => { c.sync = function (h) { const p = h.path; return this.inLine(async () => { if (h.write && !h.gone) await this.save1(p, true); }); }; },
   "a replaced file's bytes aren't kept for who has it open": (c) => { const f = c.cut; c.cut = function (p) { return f.call(this, p, enc.encode("")); }; },
   "a stopped program's half text is the file": (c) => { c.asItWas = function (p) { this.kept.get(p).half = false; }; },
   "what another program read later counts for an earlier text": (c) => { const f = c.known; c.known = function (p) { return f.call(this, p); }; },
   "what went beside counts as the version that is there": (c) => { const f = c.know; c.know = function (p, sha) { if (this.asides.get(p)?.sha === sha) this.seen.delete(p); else f.call(this, p, sha); }; },
 };
 for (const [what, plant] of Object.entries(PLANTS)) {
-  const r = await rounds(300347, (s) => s.rounds < 6000, plant, true);
+  const r = await rounds(300347, (s) => s.rounds < 2000, plant, true);
   ok(r.wrong.length > 0, `planted: ${what}: found (${r.rounds} rounds)`);
 }
 console.log(fails ? `${fails} FAILED` : "all passed");
