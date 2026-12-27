@@ -95,14 +95,14 @@ export const LATEX_LAZY_CAPS = {
   INTERACT: kib("the LaTeX interact chunk", 11, 5),
   // (LaTeX's own programming commands, engine/internals.mjs: \@startsection, \@for, a package's options, short verbatim
   //  characters; the main group has their names only)
-  INTERNALS: kib("the LaTeX programming commands chunk", 9, 4),
+  INTERNALS: kib("the LaTeX programming commands chunk", 10, 4),
   // (the astronomy journal abbreviations' text, engine/journals.mjs: fetched when a document uses one)
   JOURNALS: kib("the LaTeX journal abbreviations chunk", 3, 1),
   // (lengths of the document's own, expressions and \kern's, engine/lengths.mjs: fetched when a document has one)
   LENGTHS: kib("the LaTeX lengths chunk", 10, 5),
   // (the lists' options, engine/lists.mjs: enumitem's and enumerate's labels, resume and series, calc's expressions:
   //  fetched when a document loads one of them)
-  LISTS: kib("the LaTeX lists chunk", 29, 11),
+  LISTS: kib("the LaTeX lists chunk", 32, 13),
   // (macros and column specifications for what KaTeX lacks, engine/mathfix.mjs: a document whose formulas KaTeX draws as
   //  written never pays for it)
   MATH: kib("the LaTeX math fix-ups' chunk", 15, 6),
