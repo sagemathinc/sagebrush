@@ -132,6 +132,22 @@ test("finite field cat:= promoting the field after 84 saved copies at 160 MiB co
 test("finite field cat:= of a sequence without a declared field, saved 200 times at 96 MiB, completes or refuses in words", () =>
   convertedCopies(200, 96, "S := [a]; S[24000] := a;", "S cat:= [F!i];"));
 
+// The same with fewer entries: the elements to make are counted also where the slots alone need no reading of the heap.
+test("finite field cat:= promoting the field of 21125 entries after 125 saved copies at 96 MiB completes or refuses in words", () =>
+  convertedCopies(126, 96, "S := [F|a : j in [1..21000]];", "if i eq 126 then S cat:= [K.1]; else S cat:= [F!i]; end if;"));
+// A cat that replaces nothing makes the entries anew each time.
+test("finite field cat into a larger field, 6 results saved at 96 MiB, completes or refuses in words", () =>
+  convertedCopies(6, 96, "T := [F|a : j in [1..24000]];", "S := T cat [K.1];"));
+
+// An element of GF(p) takes 60 bytes, not the 512 of one of GF(p^n): 200000 of them fit here.
+test("integers put into a sequence over GF(2) by cat:= are counted at what they take", () => {
+  const { spawnSync } = require("node:child_process");
+  const src = 'S := [GF(2)|1]; S cat:= [1..200000]; print #S, S[#S], "continued";\n';
+  const r = spawnSync(process.execPath, ["--max-old-space-size=160", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.equal(r.stdout.trim(), "200001 0 continued");
+});
+
 test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes, and reads the live heap only a few times", () => {
   const { spawnSync } = require("node:child_process");
   // Sized for margin. At 96 MiB the CLI alone fills about three quarters of the heap, where a heap reading also counts
