@@ -1291,9 +1291,13 @@ compares random nested entries with fractions over `QQ[x,y]`.
 | `CuspForms(11).sturm_bound(CuspForms(23))` | `NotImplementedError` | `49` | The Sturm bound of level 253, the least common multiple: a form of one space and one of the other that agree to it are equal. It was 5, the larger of the two spaces' own bounds, which does not show that. Different weights, and different characters, are refused. |
 | `CuspForms(11).0 + ModularForms(11).eisenstein_subspace().gen(0)` | `TypeError` | the sum, in `ModularForms(11)` | Both forms are in that space. |
 | `CuspForms(11).q_expansion_basis()[0].prec()`, after `q_expansion_basis(9)` | `9` | `6` | The default precision depends on the space only, not on earlier calls. |
+| `f(1/(10^18 + 9))`, with `f = EllipticCurve('11a1').modular_symbol()` | `7/10` | `1/5` | {0, 1/q} is the image of {0, oo} under [1, 0; q, 1], so the value depends on q modulo 11 only, and f(1/10) = 1/5 in both systems. The same for f((2^59 + 1)/(2^59 - 1)) on 37a1: `0` in Sage, `-1` here and at the equal value f(2/41). |
+| `CuspForms(11, 1).hecke_polynomial(4)`, `ModularForms(2, 1).hecke_polynomial(4)` | `ValueError` | `1` | Gamma0(N) has no forms of weight 1, and the characteristic polynomial of the 0 by 0 matrix is 1, as Sage gives it for `CuspForms(1, 1)`. |
+| `Cusp(-5).galois_action(5, 12)`, `Cusp(0).galois_action(11, 12)`, `Cusp(30).galois_action(2, 27)`, `Cusp(2/7).galois_action(1, 1)` | `-5/-7`, `0/-1`, `30/149`, `0` | `-5/17`, `12/11`, `30/41`, `2/7` | The same classes. The image of u/v is the class of u/(v t'), t t' = 1 modulo N (Stevens, Arithmetic on Modular Curves, section 1.3); where u and v t' have a common factor any v t' + k N prime to u will do, and here it is the one with the least k. At level 1 all cusps are equivalent and every t is 1, so the cusp stays; Sage prints Infinity or 0 there. |
+| `Cusp(x*i)`, x = 1.23456789, i = 1 from `range(2)` | `111246778/90109891` | `123456789/100000000` | Sage tells a Python int from an Integer, and has the second value for `Cusp(x*1)`. In the browser and in the JavaScript command line both are one type, and the value for an Integer is given; the native command line answers as Sage. |
 
-Pinned by `engine/py/test_modular_forms.py`, and the last three by the doctests of `sturm_bound`, `eisenstein_subspace` and
-`q_expansion_basis` in `lib/_sage_modular.py`.
+Pinned by `engine/py/test_modular_forms.py`, and from `sturm_bound` on by the doctests of `sturm_bound`, `eisenstein_subspace`,
+`q_expansion_basis`, `hecke_matrix` and `EllipticCurveModularSymbol` in `lib/_sage_modular.py` and of `galois_action` in `lib/_sage_modsym.py`.
 
 ## The order of factorizations of ideals
 
