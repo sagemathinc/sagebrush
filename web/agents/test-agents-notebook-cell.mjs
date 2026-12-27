@@ -110,6 +110,18 @@ try {
       })()`);
       const cell = JSON.parse(out.text ?? "{}").cells?.[0], att = Object.values(cell?.attachments ?? {});
       ok("NC-download", out.name === "Box.ipynb" && att.length === 1 && att[0]["image/png"] === PNG && !/sagebrush\/file/.test(out.text), "File > Download: the .ipynb has the picture in it, as Jupyter keeps it", [out.name, cell?.attachments]);
+      // At phone width the magnifier can be at the end of the first row or at the start of the next one.
+      await P.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      const search = 'document.querySelector(".pane-host:not([hidden]) [data-nb=docsearch]")';
+      await P.until(`${search}?.offsetWidth > 0`);
+      await P.ev(`${search}.focus()`);
+      await P.send("Input.insertText", { text: "linear_sum_assignment" });
+      await P.until(`${search}.getAttribute("aria-expanded") === "true"`);
+      const field = await P.ev(`(() => {
+        const q = ${search}, r = q.getBoundingClientRect();
+        return { focus: q === document.activeElement, text: q.value, left: r.left, right: r.right, screen: innerWidth };
+      })()`);
+      ok("NC-search", field.focus && field.text === "linear_sum_assignment" && field.left >= 0 && field.right <= field.screen, "on a phone the expanded function search fits, including its right end", field);
     }
     ok("NC-errors", !P.errors.length, "no error in the page", P.errors);
   }
