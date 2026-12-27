@@ -71,9 +71,9 @@ export function showHistoryNotice(text: string, stopped?: string): HTMLElement |
 }
 
 const LOSS_ID = "sagebrush-loss-notice";
-/** This browser's files were a copy of an account's My files: what they agreed on with Cloud is kept outside the storage
- *  that was lost (cloud-volume.ts's base, my-files-ws.ts's scope). */
-const inCloud = () => { try { return Object.keys(localStorage).some((k) => k.startsWith("sagebrush-cloud-folder:") && k.includes("my-files")); } catch { return false; } };
+/** This browser's files were a copy of an account's My files: which of them were read back from Cloud is kept outside the
+ *  storage that was lost (my-files-read.ts), as was, in builds of before, what they agreed on with it (record-store.ts). */
+const inCloud = () => { try { return Object.keys(localStorage).some((k) => /^sagebrush-(myfiles-read|cloud-folder):/.test(k) && k.includes("my-files") && localStorage.getItem(k)); } catch { return false; } };
 
 /** The notice that this browser's copy of the workspace was lost or is missing changes (design/workspace-
  * durability.md A.2, A.3): what the record outside IndexedDB says it had, and the person's choices.  The
