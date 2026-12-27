@@ -52,7 +52,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     version.textContent = t; version.title = words;
     const old = needsUpdate(link);
     up.classList.toggle("new", !!updates.ready || old);
-    up.textContent = old ? "How to update" : updates.ready ? "Update…" : "Updates…";
+    up.textContent = old || updates.ready ? "Update…" : "Updates…";
     none.textContent = words ? "" : link.client ? "Asking…" : `Shown when ${r.name} is connected.`;
   }
 
@@ -94,7 +94,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
   function draw() {
     if (!d.isConnected) return;
     const chats = h.chats(), n = chats.length, working = link.client ? chats.filter((c) => c.running).length : 0, why = h.state() === "off" && link.down && !link.no ? whyAway(r.name, link.down) : "";
-    const t = `${h.words()} · ${n} ${n === 1 ? "chat" : "chats"}${working ? ` (${working} working now)` : ""}${why ? ` · ${why}` : ""}`;
+    const t = needsUpdate(link) ? h.words() : `${h.words()} · ${n} ${n === 1 ? "chat" : "chats"}${working ? ` (${working} working now)` : ""}${why ? ` · ${why}` : ""}`;
     if (state.textContent !== t) state.textContent = state.title = t;
     dot.className = `conn ${h.state()}`;
     // (its place is kept while there's nothing to press)

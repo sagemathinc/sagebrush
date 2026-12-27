@@ -56,6 +56,8 @@ await follow("hosts-follow-before", 3, async ({ h, load, tab, pair, shot, text, 
   // ---- the second alone has this page: the first hasn't said which hosts there are
   const UNTOLD = "Open Sagebrush once in the browser where you added your hosts: they come from there.", side = `document.querySelector("#threads").innerText`, marks = `document.querySelector("#marks-page").innerText`;
   earlier(false, [origins[1]]);
+  // (as where the site offers the hosts' installer)
+  await b.ev(`(localStorage.setItem("sb-hosts-preview", "1"), true)`);
   await load(b, 1);
   ok(await seen(b, `${side}.includes(${J(UNTOLD)})`, 30000), "b: its first list is empty, and it says where the hosts come from", await b.ev(side));
   await shot(b, "untold", [1280, 800]); await shot(b, "untold-narrow", [390, 760]); await shot(b, "x", [1280, 800]);
@@ -80,6 +82,14 @@ await follow("hosts-follow-before", 3, async ({ h, load, tab, pair, shot, text, 
   await b.ev(`(document.querySelector("#side-marks").click(), true)`);
   ok(await seen(b, `/my lab needs an update before[^]*How to update/.test(${marks})`, 10000) && !/Nothing yet|offline/.test(await b.ev(marks)), "…and the bookmarks say what they wait for", await b.ev(marks));
   await shot(b, "old-marks", [1280, 800]);
+  const WIN = `document.querySelector("dialog.win[open]")`, BOARD = `document.querySelector("#board-page")`;
+  await b.ev(`(document.querySelector("#side-memory").click(), true)`);
+  ok(await seen(b, `/my lab needs an update before[^]*How to update/.test(${WIN}?.innerText)`, 10000) && !/No notes yet|offline|isn't connected/.test(await b.ev(`${WIN}.innerText`)), "…and the notes", await b.ev(`${WIN}?.innerText`));
+  await shot(b, "old-notes", [1280, 800]);
+  await b.ev(`(${WIN}.close(), document.querySelector("#side-board").click(), true)`);
+  ok(await seen(b, `/my lab needs an update before[^]*How to update/.test(${BOARD}.innerText)`, 10000) && !/Nothing on the board|offline|not connected/.test(await b.ev(`${BOARD}.innerText`)), "…and the board", await b.ev(`${BOARD}.innerText`));
+  await shot(b, "old-board", [1280, 800]);
+  await b.ev(`(document.querySelector("#side-marks").click(), true)`); await b.until(`!!document.querySelector("#marks-page .k-none .k-more")?.checkVisibility()`, 10000);
   await b.ev(`(document.querySelector("#marks-page .k-none .k-more").click(), true)`);
   ok(await seen(b, `(() => { const d = document.querySelector("dialog.host-page-dlg[open]"); return !!d && /^Version on /.test(d.querySelector("h3").textContent) && /Needs an update/.test(d.innerText) && !!d.querySelector(".host-ver details[open]") && /Then open Sagebrush in “[^”]+” once/.test(d.innerText); })()`, 10000), "…where a press shows how to update it", await b.ev(`document.querySelector("dialog.host-page-dlg[open]")?.innerText`));
   await shot(b, "old-how", [1280, 800]); await shot(b, "old-how-narrow", [390, 760]); await shot(b, "x", [1280, 800]);

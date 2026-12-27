@@ -154,7 +154,7 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
       out.push(line(m as Seen, n));
     }
     list.replaceChildren(...out);
-    const lines = miss.map((x) => { const p = el("p", its.length ? "k-none k-miss" : "k-none", {}, x.text); if (x.how) { const b = el("button", "k-more", { type: "button" }, "How to update"); b.onclick = x.how; p.append(" ", b); } return p; });
+    const lines = miss.map((x) => { const p = el("p", "k-none k-miss", {}, x.text); if (x.how) { const b = el("button", "k-more", { type: "button" }, "How to update"); b.onclick = x.how; p.append(" ", b); } return p; });
     if (!its.length && (narrowed || !lines.length || (his && o.history.off()))) list.append(el("p", "k-none", {}, narrowed ? (his ? "Nothing you opened fits that." : "No bookmark fits that.") : his ? (o.history.off() ? "Nothing is noted here." : "Nothing yet. The chats and files you open are listed here.") : "Nothing yet. Press the bookmark icon at a message or a notebook's cell, or at the top of a chat, a file or a whiteboard, and it's here."));
     if (its.length > most) { const b = el("button", "k-more", { type: "button" }, `Show more (${its.length - most})`); b.onclick = () => { most += SHOWN; draw(); }; list.append(b); }
     if (other) { const b = el("button", "k-more", { type: "button" }, `${other} in ${his ? "Bookmarks" : "History"}`); b.onclick = () => to(his ? "" : "history", true); list.append(b); }
