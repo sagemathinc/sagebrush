@@ -71,6 +71,21 @@ const refused = (message, data, code = -32004) => ({ error: { code, message, dat
   ok(h.called("kernel.stop")[1]?.id === "nbleft" && !JSON.parse(store.get("sb-host-kernels-v1"))[`${h.place.id}\0`], "one a closed page left: stopped by the next page that opens a notebook there");
 }
 
+// The host is still reachable when storage is full. An offline Stop waits in this page too.
+{
+  const h = fakeHost(), save = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error("full"); };
+  try {
+    await stopThere(h.place, "now");
+    ok(h.called("kernel.stop")[0]?.id === "now", "an online Stop gets through when storage is full");
+    h.set(false);
+    await stopThere(h.place, "later");
+    h.set(true);
+    await sleep(20);
+    ok(h.called("kernel.stop")[1]?.id === "later", "an offline Stop is remembered here when storage is full");
+  } finally { localStorage.setItem = save; }
+}
+
 // two tabs: each its own kernel and its own record
 {
   const h = fakeHost(), a = worker(h);

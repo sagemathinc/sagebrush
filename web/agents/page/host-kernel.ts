@@ -169,23 +169,33 @@ export async function takeBack(p: HostPlace, path: string): Promise<Taken | null
 // ---- kernels to stop. One whose host can't be reached is stopped when it can: by this page once it's connected again,
 // else by the next one that opens a notebook there (the host ends it by itself after its keep time).
 const stopping = new Set<string>();
+// Keep a page's queue in memory too: storage can be full or unavailable, even on removing a stop.
+const stops = new Map<string, Set<string>>();
 /** Those this page ended: a list of what runs there that was asked for before has them still. */
 export const endedHere = new Set<string>();
 export async function stopThere(p: HostPlace, id?: string): Promise<void> {
   const key = keyOf(p.id, ""), left = () => { const s = kept(key).stop; return Array.isArray(s) ? s.filter((x) => typeof x === "string") : []; };
-  if (id) endedHere.add(id);
-  if (id) keep(key, { stop: [...left().slice(1 - MAX_STOP), id] });
-  if (stopping.has(p.id) || !left().length) return;
+  const pending = stops.get(key) ?? new Set(left());
+  if (id) {
+    endedHere.add(id);
+    pending.add(id);
+    keep(key, { stop: [...new Set([...left(), ...pending])].slice(-MAX_STOP) });
+  }
+  if (stopping.has(p.id) || !pending.size) return;
+  stops.set(key, pending);
   stopping.add(p.id);
   try {
     if (!p.conn.online()) await p.conn.ensure().catch(() => false);
-    for (let l; (l = left()).length;) {
+    while (pending.size) {
+      const next = pending.values().next().value!;
       if (!p.conn.online()) { const off = p.conn.onState(() => { if (p.conn.online()) { off(); void stopThere(p); } }); return; }
-      const r = await p.conn.call("kernel.stop", { id: l[0] });
+      const r = await p.conn.call("kernel.stop", { id: next });
       // (no answer: asked again, once it's connected if it isn't)
       if (r.result === undefined && !r.error) { await new Promise((f) => setTimeout(f, AGAIN_MS)); continue; }
-      keep(key, { stop: left().filter((x) => x !== l[0]) });
+      pending.delete(next);
+      keep(key, { stop: left().filter((x) => x !== next) });
     }
+    stops.delete(key);
   } finally { stopping.delete(p.id); }
 }
 

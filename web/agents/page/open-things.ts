@@ -35,7 +35,7 @@ export function openThings(o: { call: Call; changed: () => void }) {
   let looks = 0, tabs: Proc[] = [];
   /** The hosts asked anew. One that can't be asked now, or is too old to say: nothing of it is listed. */
   async function look() {
-    const n = ++looks;
+    const n = ++looks, ended = [...endedHere];
     await Promise.all([gatherPresence(() => []).then((r) => { if (n === looks) tabs = r.procs.filter((p) => (p.kind === "notebook" || p.kind === "board") && typeof p.kernel?.key === "string"); }), ...(ourHosts() ?? []).map(async (r) => {
       const [k, t] = await Promise.all([o.call<{ kernels?: unknown }>(r.id, "kernel.list"), o.call<{ now?: number; terminals?: unknown }>(r.id, "term.list")]);
       if (n !== looks) return;
@@ -44,7 +44,11 @@ export function openThings(o: { call: Call; changed: () => void }) {
       const had = terms.get(r.id) ?? [], late = "ok" in t && Number.isFinite(t.ok.now) ? Date.now() - t.ok.now! : 0;
       terms.set(r.id, "ok" in t && Array.isArray(t.ok.terminals) ? (t.ok.terminals as Term[]).filter(isTerm).slice(0, MOST).map((x) => ({ ...x, at: had.find((y) => y.id === x.id && y.device === x.device && y.since === x.since)?.at ?? x.since + late })) : []);
     })]);
-    if (n === looks) o.changed();
+    if (n === looks) {
+      // A fresh list wins, even if the host refused a Stop. Keep ignoring entries stopped during this look.
+      for (const id of ended) endedHere.delete(id);
+      o.changed();
+    }
   }
   const homeOf = async (host: string) => {
     if (!homes.has(host)) { const h = await o.call<{ home?: unknown }>(host, "fs.home"); if ("ok" in h && typeof h.ok.home === "string") homes.set(host, h.ok.home.replace(/\/+$/, "")); }
