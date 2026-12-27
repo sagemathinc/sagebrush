@@ -29,7 +29,7 @@ async function savedMeanwhile() {
       }
       say({ id: m.id, done: true, ms: 1 });
     };
-    const w1 = { terminate() {}, postMessage(m) { if (m.code !== undefined || m.interact !== undefined) queue = queue.then(() => work(m)); } };
+    const w1 = { terminate() {}, interrupt() {}, postMessage(m) { if (m.code !== undefined || m.interact !== undefined) queue = queue.then(() => work(m)); } };
     const k = new WorkerKernel({ createWorker: () => w1 });
     k.start();
     let doc = { id: crypto.randomUUID(), name: "meanwhile", mode: "python", rev: 1, cells };
@@ -40,7 +40,7 @@ async function savedMeanwhile() {
       return { saved: "saved", rev: doc.rev };
     } };
     const root = document.body.appendChild(document.createElement("div"));
-    const nb = createNotebook(root, { kernel: k, reactive, staleOnLoad: true, ...(reactive ? { analyzer: { analyze: async (c, mode) => analysisToWire(analyzeCell(/^\w+$/.test(c) ? c : "1", "c", { mode })) } } : {}) });
+    const nb = createNotebook(root, { kernel: k, reactive, staleOnLoad: true, ...(reactive ? { analyzer: { analyze: async (c, mode) => analysisToWire(analyzeCell(/^\w+$|=/.test(c) ? c : "1", "c", { mode })) } } : {}) });
     await nb.attach(st);
     return { nb, st, saves, sent, k, tell: (d) => told(structuredClone({ ...d, rev: doc.rev + 1 })), type: (i, text) => { const { ta } = nb.cells()[i]; ta.value = text; ta.dispatchEvent(new Event("input", { bubbles: true })); }, last: () => saves.at(-1), end: () => { nb.destroy(); root.remove(); } };
   };
@@ -111,6 +111,34 @@ async function savedMeanwhile() {
       await sleep(700);
       o.end();
       return { mid, saves: o.saves.length, seed: /^[0-9a-f]{64}$/.test(o.last()?.seed), cell: o.last()?.cells[0] };
+    },
+    // Stop while the names an edited cell no longer defines are forgotten (a step of its own, before the first cell),
+    // heard from the kernel, or, from one that says nothing itself, in the step's end (done, or skipped); or no Stop, the
+    // step not run ("none": no connection, say). Then Run all, nothing edited
+    async stopForgetting() {
+      return Promise.all(["kernel", "done", "skipped", "none"].map(async (how) => {
+        const o = await open([{ id: "a", code: "w = 1" }, { id: "b", code: "print 100" }], { reactive: true });
+        await o.nb.runAll();
+        const { k } = o, on = k.on, execute = k.execute, asked = [];
+        let first = true;
+        k.on = (event, f) => (event === "interrupt" && how !== "kernel" ? undefined : on.call(k, event, f));
+        k.execute = (code, opts, sink) => {
+          asked.push(code || "forget " + opts.forget);
+          const end = !code && first ? { done: () => sink.done(1, { interrupted: true }), skipped: () => sink.skipped(), none: () => sink.stopped("\nNot run.\n") }[how] : null;
+          first = false;
+          return execute.call(k, code, opts, end ? { ...sink, done: end } : sink);
+        };
+        o.type(0, "v = 2");
+        const run = o.nb.runAll();
+        for (let i = 0; i < 200 && !asked.length; i++) await sleep(5);
+        if (how !== "none") k.interrupt();
+        await run;
+        const stopped = asked.splice(0), waits = o.nb.cells().map((c) => c.el.classList.contains("stale"));
+        await o.nb.runAll();
+        const r = { how, stopped, waits, next: asked, left: o.nb.cells().filter((c) => c.el.classList.contains("stale")).length };
+        o.end();
+        return r;
+      }));
     },
     // a widget in a cell that has ended, moved by another's run
     async widget() {

@@ -6,6 +6,8 @@ members = [
     "algo-host",
     # approx
     "algos-approx",
+    "algo-approx-taylor-diff",
+    "algo-approx-taylor-diff-check",
     # arima
     "algos-arima",
     # audio
@@ -54,8 +56,16 @@ members = [
     "algos-cylinder",
     # dates
     "algos-dates",
+    # density
+    "algos-density",
+    "algo-density-dbscan",
+    "algo-density-dbscan-check",
+    "algo-density-hdbscan",
+    "algo-density-hdbscan-check",
     # descent
     "algos-descent",
+    "algo-descent-curve-fit",
+    "algo-descent-large-unconstrained",
     # design
     "algos-design",
     # distributions
@@ -78,6 +88,9 @@ members = [
     "algos-forecast",
     # frames
     "algos-frames",
+    "algo-frames-fill",
+    "algo-frames-fill-check",
+    "algo-frames-groupby",
     # glm
     "algos-glm",
     # hazards
@@ -122,12 +135,19 @@ members = [
     "algos-mesh",
     # metrics
     "algos-metrics",
+    "algo-metrics-cluster-metrics",
+    "algo-metrics-rank-metrics",
     # mip
     "algos-mip",
     # mixed
     "algos-mixed",
     # mixtures
     "algos-mixtures",
+    "algo-mixtures-gmm-em",
+    "algo-mixtures-gmm-em-check",
+    # modes
+    "algos-modes",
+    "algo-modes-kde-meanshift",
     # multiple
     "algos-multiple",
     # multivariate
@@ -144,10 +164,20 @@ members = [
     "algos-optimize",
     "algo-diffevol",
     "algo-diffevol-check",
+    "algo-optimize-dual-annealing",
+    "algo-optimize-dual-annealing-check",
+    "algo-optimize-global-direct",
+    "algo-optimize-qap",
+    "algo-optimize-qap-check",
     # orthogonal
     "algos-orthogonal",
     # panel
     "algos-panel",
+    # partition
+    "algos-partition",
+    "algo-partition-birch",
+    "algo-partition-kmeans-variants",
+    "algo-partition-kmeans-variants-check",
     # pde
     "algos-pde",
     # penalised
@@ -168,6 +198,7 @@ members = [
     "algos-quality",
     # records
     "algos-records",
+    "algo-records-quantiles",
     # register
     "algos-register",
     # regress
@@ -180,6 +211,10 @@ members = [
     "algos-resistant",
     # risks
     "algos-risks",
+    # roots
+    "algos-roots",
+    "algo-roots-poly-roots",
+    "algo-roots-poly-roots-check",
     # sampler
     "algos-sampler",
     # scattered
@@ -204,6 +239,8 @@ members = [
     "algos-spatial",
     # special
     "algos-special",
+    "algo-special-tails",
+    "algo-special-tails-check",
     # spectra
     "algos-spectra",
     # spectrum
@@ -232,6 +269,12 @@ members = [
     "algos-wavelets",
     # waves
     "algos-waves",
+    # windows
+    "algos-windows",
+    "algo-windows-roll-moments",
+    "algo-windows-roll-moments-check",
+    "algo-windows-roll-order",
+    "algo-windows-roll-order-check",
     # zeta
     "algos-zeta",
 ]
