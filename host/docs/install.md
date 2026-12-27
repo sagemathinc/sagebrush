@@ -264,8 +264,9 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/start`, a
   copy of each is kept first (`state/before-<version>`), and if it's gone back from they're put back as they were, by the new
   version itself before it switches (the one before may be from before there were copies); what the new version had written
   is kept in `state/newer-<version>` (`newer-<version>+2` and so on if there's one already: each trial's stays). After the
-  trial the copies go, so a rollback by hand later doesn't change the files. The host writes down each file it keeps there
-  (`state/kept-files`) before it makes it, and only ever deletes those: anything else with such a name stays. Removing a device ends the trial at once: no older copy may bring one back.
+  trial the copies go, so a rollback by hand later doesn't change the files. Before making each copy, the host records
+  its path in a list marked as its own. If `state/kept-files` belongs to you, the host leaves it alone and uses
+  `kept-files+2` or the next free name. Removing a device ends the trial at once so no older copy can bring it back.
 - **The admin endpoint** the command line uses (`upgrade`, `rollback`, `pair`, and `install` over a running host) is a Unix
   socket in `state/`, a folder only the user can enter; its name and a token new at each start are in `state/admin.json`
   (0600). It's never a TCP port, which another user of the computer could take while the host restarts, to answer in

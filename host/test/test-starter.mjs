@@ -260,6 +260,20 @@ for (const sh of shells) {
   ok(during && whole(D, ...backups) && texts(D) === "sessions.json,chats/abc/meta.json,gone.json,same.json" && JSON.parse(readFileSync(join(D, "state", "newer-0.1.2+2", "sessions.json"), "utf8")).v === 2, "…nor touched by a trial that's gone back from: the updater's own copies go beside them", [during, whole(D, ...backups), texts(D), readdirSync(join(D, "state"))]);
   D = set(); mineIn(D, ...backups); migrate(D); endTrial(D);
   ok(whole(D, ...backups) && !existsSync(join(D, "state", "before-0.1.1", "chats")) && !existsSync(join(D, "state", "before-0.1.1+2")) && !existsSync(join(D, "state", "kept-files")), "…nor by one that's over, whose own copies all go", readdirSync(join(D, "state"), { recursive: true }));
+  // The list of copies can itself have the name of a person's file, even one listing a backup.
+  for (const rollback of [false, true]) {
+    D = set();
+    const state = join(D, "state"), list = join(state, "kept-files"), personal = "before-0.1.1/letter.txt\n";
+    mineIn(D, "before-0.1.1/letter.txt", "kept-files+2");
+    writeFileSync(list, personal);
+    const intact = () => existsSync(list) && readFileSync(list, "utf8") === personal && whole(D, "before-0.1.1/letter.txt", "kept-files+2") && ownEntries(D).other.includes(list);
+    migrate(D);
+    const during = intact();
+    if (rollback) { switchTo(D, "0.1.1"); asHost(D, "0.1.1"); } else endTrial(D);
+    ok(during && intact() && !existsSync(join(state, "before-0.1.1", "sessions.json")) &&
+      (rollback ? texts(D) === "sessions.json,chats/abc/meta.json,gone.json,same.json" : readdirSync(state).every((f) => !f.startsWith("kept-files+") || f === "kept-files+2")),
+      `the person's kept-files and its entries stay untouched during migration and ${rollback ? "rollback" : "cleanup"}`, readdirSync(state));
+  }
   // (the same version fails twice: what each trial wrote is kept)
   D = set();
   const fails = (word) => {

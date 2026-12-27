@@ -25,7 +25,7 @@
 //   <dir>/state/before-<from> first (keepOlder), and they're put back, with the newer ones kept in <dir>/state/newer-<to>
 //   (restoreOlder): by the new version itself before it switches back, since `from` may be a version from before there were
 //   copies, and by `from` at its start, for what's left. Once the trial is over the copies go: a rollback after that is
-//   the person's. Each file kept there is written down in <dir>/state/kept-files before it's made: only those are ever put
+//   the person's. Each file kept there is written down in a marked list in <dir>/state before it's made: only those are ever put
 //   back or deleted, and none is written over, nor anything else that has such a name (it goes in a folder with +2 to its
 //   name then).
 import { createHash, createPublicKey, randomBytes, sign, verify, type KeyObject } from "node:crypto";
@@ -324,12 +324,34 @@ export const onTrial = (dir: string, running: string) => readPending(dir)?.to ==
 // ---- the state files a version on trial brings up to its own formats
 /** The record of what's kept in state/ (paths in there, one a line; a line cut short by a power cut says nothing). */
 export const KEPT = "kept-files";
-const KEPT_RE = /^(before|newer)-([^/+]+)(?:\+\d+)?\/(.+)$/;
-export function keptFiles(dir: string): Set<string> {
-  let t = "";
-  try { t = readFileSync(join(dir, "state", KEPT), "utf8"); } catch {}
-  return new Set(t.split("\n").filter((l) => VERSION_RE.test(KEPT_RE.exec(l)?.[2] ?? "") && !l.split("/").includes("..")));
+const HEADER = "sagebrush-host upgrade copies v1\n";
+const listName = (n: string) => /^kept-files(?:\+\d+)?$/.test(n);
+/** The name alone doesn't make a file the updater's. Read just the marker until we know. */
+export function isKeptList(path: string): boolean {
+  if (!listName(basename(path))) return false;
+  try {
+    const st = lstatSync(path);
+    if (!st.isFile() || st.nlink !== 1) return false;
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW), head = Buffer.alloc(HEADER.length);
+    try { return readSync(fd, head, 0, head.length, 0) === head.length && head.toString() === HEADER; } finally { closeSync(fd); }
+  } catch { return false; }
 }
+// Look for an existing list before choosing a free name. The person may have moved
+// their own kept-files away since we started using kept-files+2.
+const KEPT_RE = /^(before|newer)-([^/+]+)(?:\+\d+)?\/(.+)$/;
+function keptList(state: string) {
+  let entries: string[] = [];
+  try { entries = readdirSync(state); } catch {}
+  const found = entries.find((n) => isKeptList(join(state, n)));
+  if (found) {
+    const path = join(state, found), lines = readFileSync(path, "utf8").split("\n").slice(1, -1);
+    return { path, existing: true, files: new Set(lines.filter((l) => VERSION_RE.test(KEPT_RE.exec(l)?.[2] ?? "") && !l.split("/").includes(".."))) };
+  }
+  let name = KEPT;
+  for (let i = 2; entries.includes(name); i++) name = `${KEPT}+${i}`;
+  return { path: join(state, name), existing: false, files: new Set<string>() };
+}
+export const keptFiles = (dir: string) => keptList(join(dir, "state")).files;
 /** A place for `text`, a copy of the state file `rel`, in state/<folder>, where there's nothing yet; written down, and then
  *  written. The folder it's in. */
 function keep(dir: string, folder: string, rel: string, text: string): string {
@@ -338,9 +360,10 @@ function keep(dir: string, folder: string, rel: string, text: string): string {
   while (isThere(join(state, at(i), rel))) i++;
   const name = `${at(i)}/${rel}`, to = join(state, name);
   mkdirSync(dirname(to), { recursive: true, mode: 0o700 });
-  if (!keptFiles(dir).has(name)) {
-    const fd = openSync(join(state, KEPT), "a", 0o600);
-    try { writeSync(fd, `\n${name}\n`); fsyncSync(fd); } finally { closeSync(fd); }
+  const { path, existing, files } = keptList(state);
+  if (!files.has(name)) {
+    const fd = openSync(path, existing ? constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW : "wx", 0o600);
+    try { writeFileSync(fd, `${existing ? "" : HEADER}\n${name}\n`); fsyncSync(fd); } finally { closeSync(fd); }
   }
   writeFileAtomic(to, text);
   return join(state, at(i));
@@ -348,15 +371,17 @@ function keep(dir: string, folder: string, rel: string, text: string): string {
 /** Those files deleted, with what a write of one cut short left, and the folders that are empty then. */
 function dropKept(dir: string, names: string[]) {
   if (!names.length) return;
-  const state = join(dir, "state"), left = keptFiles(dir);
+  const state = join(dir, "state"), { path, existing, files: left } = keptList(state);
+  if (!existing) return;
   for (const n of names) {
+    if (!left.has(n)) continue;
     const f = join(state, n), tmp = `.${basename(f)}.`;
     if (isFile(f)) rmSync(f);
     try { for (const x of readdirSync(dirname(f))) if (x.startsWith(tmp) && /^[0-9a-f]{12}\.tmp$/.test(x.slice(tmp.length))) rmSync(join(dirname(f), x)); } catch {}
     try { for (let d = dirname(f); d !== state; d = dirname(d)) rmdirSync(d); } catch {}
     left.delete(n);
   }
-  if (left.size) put(join(state, KEPT), [...left].map((n) => `${n}\n`).join("")); else rmSync(join(state, KEPT), { force: true });
+  if (left.size) put(path, HEADER + [...left].map((n) => `${n}\n`).join("")); else rmSync(path, { force: true });
 }
 const isFile = (f: string) => { try { return lstatSync(f).isFile(); } catch { return false; } };
 /** The copies kept for the version before (of: for that one). */
