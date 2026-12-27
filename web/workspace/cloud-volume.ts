@@ -1912,6 +1912,7 @@ export class VolumeSync {
     const settled = async (s: SyncState) => {
       if (refused) throw refused.error;
       await this.record.kept();
+      if (s.state === "idle") this.rested = true;
       return this.tell(s);
     };
     // (a file of ours the volume can't take beside one that isn't here: kept, and said, for the person to rename)
@@ -1930,7 +1931,7 @@ export class VolumeSync {
     };
     const lost: string[] = []; // (listed here without contents that no snapshot has any more)
     const tooLarge: string[] = [], tooLargeAt: Record<string, string> = Object.create(null);
-    const idle = (generation: number, snapshot: string | null): SyncState => (this.rested = true, { state: "idle", generation, snapshot, conflicts: [...new Set(this.conflicts)],
+    const idle = (generation: number, snapshot: string | null): SyncState => ({ state: "idle", generation, snapshot, conflicts: [...new Set(this.conflicts)],
       ...(tooLarge.length ? { too_large: tooLarge, too_large_at: tooLargeAt } : {}), ...(Object.keys(unread).length ? { unread: Object.keys(unread).sort() } : {}), ...(Object.keys(unread).some(forRoom) ? { no_room: Object.keys(unread).filter(forRoom).sort() } : {}), ...(away.size + held.length ? { name_taken: [...new Set([...away, ...held])] } : {}), ...(long.size ? { too_long: [...long].sort() } : {}), ...(lost.length ? { lost: lost.sort() } : {}) });
 
     if (ours.size === 0) {
@@ -2125,6 +2126,7 @@ export class VolumeSync {
     this.apartFrom(left, agreed);
     if (deferred.size > 0) return "more";
     await standing();
+    this.rested = true;
     return this.tell(idle(generation, staged.snapshot));
   }
 
