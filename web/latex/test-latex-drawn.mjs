@@ -12,6 +12,7 @@ try {
   const entry = join(dir, "probe.js");
   writeFileSync(entry, `
     import { drawnList, DRAW, PATCH_BUDGET } from ${JSON.stringify(join(import.meta.dir, "drawn.ts"))};
+    import { links } from ${JSON.stringify(join(import.meta.dir, "reader.ts"))};
     import { asWords } from ${JSON.stringify(join(import.meta.dir, "diff.ts"))};
     import { safePreviewHtml } from ${JSON.stringify(join(import.meta.dir, "../safe-preview.ts"))};
     DRAW.all = 1; PATCH_BUDGET.ms = Infinity;
@@ -29,6 +30,10 @@ try {
       v.at(40); v.at(44);
       out.backwards = s.anchorNode?.parentElement === els[44].querySelector("b") &&
         s.focusNode?.parentElement === els[40].querySelector("b") && s.toString().startsWith("part 40") && s.toString().endsWith("part 44");
+      preview.style.zoom = "2";
+      const reader = links({ ...v, preview, right }, () => {}, new AbortController().signal);
+      right.scrollTop = els[1].getBoundingClientRect().top - right.getBoundingClientRect().top + 1.5 * els[1].offsetHeight;
+      out.place = reader.place()?.[0];
       document.querySelector("pre").textContent = JSON.stringify(out);
       v.stop();
     });
@@ -40,5 +45,6 @@ try {
   const dom = execFileSync(process.env.CHROME || "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--user-data-dir=" + join(dir, "profile"), "--dump-dom", "file://" + html], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   const out = JSON.parse(/<pre>([^<]+)<\/pre>/.exec(dom)[1]);
   assert.ok(out.backwards, "a backwards selection across two placeholders survives drawing both ends");
+  assert.equal(out.place, 1, "at 200% zoom, history records the paragraph still visible at the top");
   console.log("ok: drawing the LaTeX preview");
 } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
