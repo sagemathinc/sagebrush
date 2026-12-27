@@ -15,7 +15,8 @@ import { engineInputs, admitInput, type Known } from "./inputs";
 import { AutoSaver, errorText, type SaveState } from "./autosave";
 import { bundle, moreButton, textHistory, type TextHistoryOptions } from "../timetravel/text-history";
 import { leaver } from "./leave";
-import { browserDrafts, newWriterId } from "./drafts";
+import { newWriterId } from "./drafts";
+import type { KeptDrafts } from "./kept";
 import { type Token } from "./gate";
 import { createEditor, drawnChunk, keep, type Editor } from "./editor";
 
@@ -124,7 +125,9 @@ const BANNER_OFF = "sagebrush-latex-banner-dismissed";
 
 // (sandbox: the hosting page's runner and kernel classes, for Run, boot.ts; none, Run says why it can't run)
 type Host = {
-  ws: Workspace; fid: string; back(): void; sandbox?: { WorkerKernel: unknown; RunnerWorker: unknown } | null;
+  ws: Workspace; fid: string; back(): void;
+  /** What is typed and isn't in the file yet, kept in this browser (kept.ts) */
+  drafts: KeptDrafts; /** `ws` and `drafts` for another file, opened here in this one's place (each is of one file) */ its?(fid: string): Pick<Host, "ws" | "drafts">; sandbox?: { WorkerKernel: unknown; RunnerWorker: unknown } | null;
   /** The File menu drawn into `menu` by the notebook page's own one (boot.ts texFileMenu, U0); its key handler returned */
   fileMenu?(menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }): (e: KeyboardEvent) => void;
   /** A comment's text drawn into `box` as Markdown with math, by the notebook page's own renderer (boot.ts) */
@@ -223,9 +226,9 @@ let mounts = 0;
 let closing: Promise<unknown> = Promise.resolve();
 // (a controlled switch waits for the editor shown to settle first, held read-only, and only the newest intent goes on:
 //  leave.ts)
-const { intent, leaveOk } = leaver(() => current, (lost) => confirm(leaveWords ?? (lost ? LEAVE_LOST : LEAVE)));
-// (the document shown is another place's (place-ws.ts): a draft here isn't offered again, so what isn't in its file is asked
-//  about before leaving, whatever kept it from being saved, in these words)
+const { intent, leaveOk } = leaver(() => current, (lost) => confirm(lost ? LEAVE_LOST : leaveWords ?? LEAVE));
+// (the document shown is another place's (place-ws.ts): what isn't in its file is asked about before leaving, whatever kept
+//  it from being saved, in these words)
 let leaveWords: string | undefined;
 // the history entry shown, so a declined Back or Forward goes back to exactly it: its id (history.state.sbTexId), URL
 // and Navigation API key where there is one (traverseTo); else its position (history.state.sbTex: every entry this
@@ -520,7 +523,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // another .tex (from the files beside this page, New, an example): opened here, in place, its URL pushed; a new tab
   // as before (boot.ts's hook); unsaved changes asked about first
   const g: any = globalThis, bootHook = (g.__sbTexBoot ??= g.__sbTex);
-  const openHere = (fid: string) => { void mount(root, { ...host, fid }); };
+  const openHere = (fid: string) => { void mount(root, { ...host, ...host.its?.(fid), fid }); };
   openFile = openHere;
   g.__sbTex = (e: Entry, tab?: boolean) => {
     if (tab || !/\.tex$/i.test(e.path) || !e.fid) return bootHook(e, tab);
@@ -1126,7 +1129,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // the file's bytes, fid and revision together (readUpTo, under the workspace's lock); one asked for meanwhile, or
   // during a Save or a choice in the bar (Keep mine, Use theirs), runs after it.
   let checking = false, again = false, acting = false, goneSaid = false, checkTimer: any = null, docPath = where.path;
-  let conflict: { fid: string; rev: number; theirs: boolean; by: string; text?: string } | null = null;
+  let conflict: { fid: string; rev: number; theirs: boolean; by: string; text?: string; said?: string } | null = null;
   // (who changed it, a label only: the one actor among this file's ops since the last check, "elsewhere" once there
   //  is a second (one string, however many ops wait); this tab's own Save's ops are its own)
   let actor: string | null = null;
@@ -1152,19 +1155,22 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     return { o, ok, why: !o.saveable ? o.why : r.entry.remote ? "it is in the cloud; open it on the device that made it" : !ok ? "the whole file couldn't be read" : "" };
   };
   // (their text in the editor, as the text saved: the selection and scroll kept, clamped to its length)
-  const install = (text: string, rev: number, nextEol: "\n" | "\r\n", ok: boolean, why: string, mine?: string) => {
-    const a = src.selectionStart, b = src.selectionEnd, d = src.selectionDirection, top = src.scrollTop, lft = src.scrollLeft;
-    E.setText(text);
-    src.setSelectionRange(Math.min(a, text.length), Math.min(b, text.length), d);
+  // (`mine`: the person's text, in the copy beside it; `both`: with what they've typed since put together with it (kept.ts
+  //  join), an edit then)
+  const install = (text: string, rev: number, nextEol: "\n" | "\r\n", ok: boolean, why: string, mine?: string, both?: { text: string; sel: [number, number] }) => {
+    const shown = both?.text ?? text, [a, b] = both?.sel ?? [src.selectionStart, src.selectionEnd], d = src.selectionDirection, top = src.scrollTop, lft = src.scrollLeft;
+    E.setText(shown);
+    src.setSelectionRange(Math.min(a, shown.length), Math.min(b, shown.length), d);
     src.scrollTop = top; src.scrollLeft = lft;
     savedText = text; docRev = rev; eol = nextEol; setSaveable(ok, why);
     tt.came(text);
-    conflict = null; bar.hidden = true; saver?.settled(undefined, mine);
+    conflict = null; bar.hidden = true;
+    if (both) { edits++; tt.typed(shown); saver?.edited(); } else saver?.settled(undefined, mine);
   };
   const changedBy = (by: string) => by === "elsewhere" ? "This file was changed elsewhere" : by[0].toUpperCase() + by.slice(1) + " changed this file";
   const showBar = (c: NonNullable<typeof conflict>) => {
     conflict = c;
-    barText.textContent = changedBy(c.by) + " while you were editing.";
+    barText.textContent = c.said || changedBy(c.by) + " while you were editing.";
     // (Keep mine only where this text can be saved; Use theirs only where theirs is text)
     keepMine.hidden = !saveable; useTheirs.hidden = !c.theirs;
     bar.hidden = false;
@@ -1219,6 +1225,12 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         install(j.o.text, rev, j.o.eol, j.ok, j.why);
         if (!same) say(by === "elsewhere" ? "Updated elsewhere" : "Updated by " + by);
         return;
+      }
+      // (other lines than the person's: both, with nothing asked)
+      if (!conflict && j.ok && j.o.kind === "text" && j.o.eol === eol) {
+        const both = host.drafts.join(savedText, src.value, j.o.text, [src.selectionStart, src.selectionEnd]);
+        if (both === undefined) { keepActor(by); clearTimeout(checkTimer); checkTimer = setTimeout(() => void check(), 300); return; }
+        if (both) { const was = src.value; install(j.o.text, rev, eol, true, "", undefined, both); if (both.text !== was) say(by === "elsewhere" ? "Updated elsewhere" : "Updated by " + by); return; }
       }
       showBar({ fid: r.entry.fid!, rev, theirs: j.o.kind === "text", by, ...(j.o.kind === "text" ? { text: j.o.text } : {}) });
     } finally { checking = false; if (again && live()) void check(); }
@@ -1301,13 +1313,13 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         if (typeof made === "string") beside.push(nameOf(made)); // (a place's file: kept beside it)
       },
       shut: () => host.ws.othersWhy,
-    }, browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
+    }, host.drafts, { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
       text: () => src.value,
       dirty: isDirty,
       rev: () => docRev,
       blocked: () => !!conflict || acting,
       adopt: (t) => { E.setText(t); edits++; tt.typed(t); },
-      stale: () => showBar({ fid: host.fid, rev: docRev, theirs: true, by: "elsewhere" }),
+      stale: () => showBar({ fid: host.fid, rev: docRev, theirs: true, by: "elsewhere", said: host.drafts.said }),
       readOnly: (ro) => { roSaver = ro; src.readOnly = ro || held; },
       state: (st) => { if (live()) showSave(st); },
     }, { set: (f, ms) => setTimeout(f, ms), clear: (h) => clearTimeout(h as any) });

@@ -41,6 +41,7 @@ export const LATEX_LAZY = {
   RUN: "dist/sagebrush-latex-run.js",
   INTERACT: "dist/sagebrush-latex-interact.js",
   VIEW: "dist/sagebrush-latex-view.js",
+  KEPT: "dist/sagebrush-latex-kept.js",
   READER: "dist/sagebrush-latex-reader.js",
   DRAWN: "dist/sagebrush-latex-drawn.js",
   SHARE: "dist/sagebrush-latex-share.js",
@@ -95,7 +96,7 @@ export const LATEX_LAZY_CAPS = {
   FIGURES: kib("the LaTeX figures chunk", 99, 39),
   // (the editor's own page, /tex-frame/, frame.ts with boot-place.ts: loaded only by the Agents page, for a .tex of a
   //  host or of My files)
-  FRAME: kib("the LaTeX editor's own page's chunk", 118, 50),
+  FRAME: kib("the LaTeX editor's own page's chunk", 119, 50),
   // (journal classes' front matter, engine/frontmatter.mjs: revtex, aastex and elsarticle; an article never pays for it)
   FRONTMATTER: kib("the LaTeX front matter chunk", 17, 7),
   // (geometry's options read into the page, engine/geometry.mjs: fetched when a document loads geometry)
@@ -109,6 +110,8 @@ export const LATEX_LAZY_CAPS = {
   INTERNALS: kib("the LaTeX programming commands chunk", 10, 4),
   // (the astronomy journal abbreviations' text, engine/journals.mjs: fetched when a document uses one)
   JOURNALS: kib("the LaTeX journal abbreviations chunk", 3, 1),
+  // (what is typed and isn't in its file yet, kept.ts with the Agents page's keeper of such text: fetched beside the editor)
+  KEPT: kib("the LaTeX typed text chunk", 48, 20),
   // (lengths of the document's own, expressions and \kern's, engine/lengths.mjs: fetched when a document has one)
   LENGTHS: kib("the LaTeX lengths chunk", 14, 7),
   // (the lists' options, engine/lists.mjs: enumitem's and enumerate's labels, resume and series, calc's expressions:
