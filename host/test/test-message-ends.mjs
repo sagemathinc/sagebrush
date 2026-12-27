@@ -59,8 +59,8 @@ const heard = (H, c) => H.lines.filter(([x]) => x === c).map(([, l]) => l);
   // (two agents there have written to @tests, which hasn't answered: one shares a tag with @docs)
   for (const x of [near, far]) { await B.M.send(x, "tests", `from ${x}`, undefined, { expects: true }); const id = asked(B).at(-1).id; B.fate.set(id, ended(`t${x}`, null)); }
   B.E.ended(t1);
-  const la = await A.M.reachableAway(a), lc = await A.M.reachableAway(c), its = la.find((x) => x.to === "tests@big")?.state, other = lc.find((x) => x.to === "tests@big")?.state;
-  ok(/^working for/.test(its) && /^idle for/.test(other), "two agents of one name there, each in a project of its own: an agent here is told what the one it may write to does", [its, other]);
+  const la = await A.M.reachableAway(a), lc = await A.M.reachableAway(c), its = la.find((x) => x.to === "tests@big")?.state, other = lc.find((x) => x.to === "tests@big")?.state, anew = (await A.M.reachableAway(a)).find((x) => x.to === "tests@big")?.state;
+  ok(/^working for/.test(its) && /^idle for/.test(other) && /^working for/.test(anew), "two agents of one name there, each in a project of its own: an agent here is told what the one it may write to does", [its, other, anew]);
   ok(/hasn't answered @near@big /.test(its) && !/@far/.test(its), "…and whose messages that one hasn't answered: only of those that share a tag with the agent that asks", its);
   const wire = JSON.stringify(W.wire.map((x) => [x.p, x.r]));
   ok(W.wire.some((x) => x.method === "peer.agents" && x.r.agents.some((e) => e.does?.length)) && !/landing|store|attic|"far"/.test(wire.replaceAll(JSON.stringify(W.wire.find((x) => x.r.agents)?.x ?? ""), "")), "…no tag goes between hosts but as a hash, nor who only shares another", wire.slice(0, 900));
@@ -100,7 +100,7 @@ const heard = (H, c) => H.lines.filter(([x]) => x === c).map(([, l]) => l);
 // ================= an agent outside
 {
   const ID = "x".repeat(26), P = `pj-${"a".repeat(16)}`, dir = join(home, "out"), chats = mkChats(Date.now); mkdirSync(dir);
-  const M = openMessages({ dir, chats, retryMs: 3_600_000, listMs: 20, alert: () => {}, outsiders: { list: () => [{ key: "k", id: ID, name: "sage", called: "sage", computer: "laptop", on: true, projects: [P] }], instead: () => undefined, connected: () => false, tell: () => {} } }), c = chats.add("aa".repeat(8));
+  const M = openMessages({ dir, chats, retryMs: 3_600_000, listMs: 20, alert: () => {}, others: { place: "studio", list: () => [{ id: "b".repeat(26), name: "Outside", connected: false }], call: async () => ({}), secret: () => null }, outsiders: { list: () => [{ key: "k", id: ID, name: "sage", called: "sage", computer: "laptop", on: true, projects: [P] }], instead: () => undefined, connected: () => false, tell: () => {} } }), c = chats.add("aa".repeat(8));
   M.setAgent(c, { handle: "docs", tags: [P] });
   const plain = await M.send(c, "sage@outside", "one"), s = await M.send(c, "sage@outside", "two", undefined, { expects: true });
   ok(/^Held: /.test(plain) && !/expect_reply/.test(plain) && /^Held: .* This host can't tell you whether an agent outside has begun or answers/.test(s) && "why" in M.whom(c, "sage@outside"), "an answer asked for from an agent outside: said that this host can't see to that", [plain, s]);
