@@ -1335,6 +1335,9 @@ class FFMatrixMethods:
             # field, CDF(1, 2)/matrix(RDF, ...) over CDF as Sage)
             # (a Python complex is refused, as Sage: complex(1, 2)/M fails there)
             F = _pushout(self._base, o)
+            if F is not None and _num_kind(F) is not None and _num_kind(self._base) is not None and type(o) is not complex and not (_complex_kind(o) is not None and not _num_kind(self._base)[0]):
+                # (a number of a lower precision: the matrix rounded to it first)
+                return FFMatrix(F, [[F(x) for x in r] for r in self._rows], self._ncols)._rdivide(F(o))
             if F is None or _complex_kind(o) is None or type(o) is complex:
                 return NotImplemented
             c = F(o)

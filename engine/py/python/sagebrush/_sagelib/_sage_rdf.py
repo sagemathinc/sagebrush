@@ -1115,7 +1115,7 @@ class ComplexDoubleElement:
             return _parents.complex_order(self, o, _parents._op.eq)
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
-        if getattr(o, "_is_ffmatrix", False):
+        if getattr(o, "_is_ffmatrix", False) or type(o).__name__ == "Matrix":
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
             return NotImplemented
@@ -1418,6 +1418,8 @@ def _det(M):
     n = M.nrows()
     if n == 0:
         return M._base.one()
+    if not np.isfinite(_array(M)).all():
+        raise ValueError("array must not contain infs or NaNs")
     if n <= 3:
         # small matrices: by the cofactor formula, as Sage
         a = M._rows
