@@ -40,7 +40,7 @@ import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
-import { DiskGate, freshSite, siteBegun, halfMade, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
+import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -741,6 +741,8 @@ async function check(argv: string[]) {
   if (relayBad) say(false, relayBad);
   else console.log(c.relay ? `note the relay for people's hosts is on, for ${relayFor(c.relay)}` : "note the relay for people's hosts is off");
   console.log(c.backup_recipient ? `note backups are encrypted to ${c.backup_recipient.slice(0, 12)}…; its key file isn't checked here (keep it off this machine too)` : "note no backup key: run sagebrush-server backup-key before the first backup");
+  const lost = indexLost(paths(dir).bucket);
+  if (lost) say(false, `${lost}: restore the site from a backup (RUNBOOK.md)`);
   const dbFile = join(paths(dir).data, "share.sqlite");
   if (!diskGood) console.log("note the databases weren't read: the disk-state record isn't clean (above). If this site's init was cut short, run the same init again");
   // (an init cut short can leave any of the tables out: nothing more of the database is read then)

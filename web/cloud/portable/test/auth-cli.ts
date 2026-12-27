@@ -423,6 +423,17 @@ ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.
   { const q = new Database(join(half, "data", "share.sqlite")); q.run("DELETE FROM selfhost_meta WHERE k = 'bootstrapped'"); q.run("DELETE FROM selfhost_accounts"); q.close(); }
   const chk = run("check", "--data", half), srv = run("serve", "--data", half, "--share", share);
   ok(h0.status === 0 && chk.status === 1 && /^FAIL this site has no first admin/m.test(chk.stdout) && srv.status === 2 && /no first admin.*Run the same init again/.test(srv.stderr), `a site whose init was cut short before its admin: check fails and serve refuses, saying what to run (${chk.status}, ${srv.status}: ${srv.stderr.trim().slice(0, 200)})`);
+  // (check says it of the store for files too)
+  {
+    const data = join(half, "bucket", "data"), kept = existsSync(join(half, "bucket"));
+    if (!kept) {
+      mkdirSync(data, { recursive: true });
+      writeFileSync(join(data, "0".repeat(32)), "x");
+      const r = run("check", "--data", half);
+      rmSync(join(half, "bucket"), { recursive: true });
+      ok(r.status === 1 && /^FAIL .*index\.sqlite: missing.*restore/m.test(r.stdout), `check names a file store that isn't complete (${r.status} ${r.stdout.match(/^FAIL.*/gm)})`);
+    } else ok(false, "this site has no file store yet");
+  }
   // (killed among the migrations: a database without a table, or with the first of them only; check goes on to the release's files)
   const file = join(half, "data", "share.sqlite"), whole = readFileSync(file), rel = join(root, "a-release");
   mkdirSync(join(rel, "share"), { recursive: true });
