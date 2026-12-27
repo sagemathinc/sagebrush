@@ -38,7 +38,9 @@ conversations open as usual.
   when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`, `said_again`: the same words were
   sent again after an install failed; `late`: it waited for a sign-in and was sent over a day ago). A dropped message never ran. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
-  note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
+  note) whose turn a restart ended before its agent had it, `unread`: its question is open again. What a watch saw
+  that went into a running turn (`author` `host`, `steer`) has the same receipts; `unread` when that turn ended without
+  its agent known to have it: it's given again, in a turn of its own (sensors.md).
 - `chat.stop`: the person pressed Stop, for the turn `turn_id` of `agent`; before what follows from it, and also when that
   turn had ended by itself just before.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or

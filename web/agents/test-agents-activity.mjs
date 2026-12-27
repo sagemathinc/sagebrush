@@ -488,7 +488,7 @@ try {
   const many = await ev(`(() => { const u = document.querySelector("#wakes-list .wl-rows"), r = document.querySelector("#wakes-list").getBoundingClientRect(), l = [...u.children]; return { n: l.length, scrolls: u.scrollHeight > u.clientHeight + 20, inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, words: l.at(-1).textContent, title: l.at(-1).title }; })()`);
   ok("A-wakes-ten", many.n === 11 && many.scrolls && many.inside && /^When a line is added to log-\d \(in .*work\/some\/folder\)$/.test(many.words) && /work\/some\/folder\/log-\d"/.test(many.title), "eleven of them: a row each, scrolled in the list, the full path in the title", many);
   await shot("wakes-ten"); await wide();
-  // (two new lines come as it works: they wait for its turn's end. That's no fault: said in plain words and colour, the
+  // (two new lines come as it works: they go into its turn, within a minute. That's no fault: said in plain words and colour, the
   //  clock as it was)
   const opened = async () => { if (!(await ev(`!!document.querySelector("#wakes-list")`))) await mouse("#chat-activity"); };
   const note = () => ev(`(() => { const p = document.querySelector("#wakes-list .wl-note"); return p && { words: p.textContent, holds: p.classList.contains("holds"), plain: (() => { const m = document.createElement("i"); m.style.color = "var(--muted)"; document.body.append(m); const c = getComputedStyle(m).color; m.remove(); return getComputedStyle(p).color === c; })(), act: p.querySelector("button")?.textContent ?? "" }; })()`);
@@ -498,10 +498,10 @@ try {
   await seen(`!!document.querySelector('#threads [data-thread="${idle.id}"] .dot')`);
   mkdirSync(join(home, "work", "some", "folder"), { recursive: true }); writeFileSync(join(home, "work", "some", "folder", "log-0"), "one\ntwo\n"); H.watches.tick();
   await opened();
-  const CAME = "2 new lines came. idle sees them when this turn ends.";
+  const CAME = "2 new lines came. idle gets them within a minute.";
   await seen(`document.querySelector("#wakes-list .wl-note")?.textContent.startsWith("2 ")`);
   const wait = [await note(), await alarm(), H.watches.held().map((x) => x.reason)];
-  ok("A-wakes-turn", wait[0]?.words === CAME && !wait[0].holds && wait[0].plain && !wait[1][3] && wait[1][4] === usual && wait[1][0] === "11" && !/held|paused/.test(wait[1][1]) && wait[2].join() === "busy", "new lines that wait for the turn's end: said so, with no warning's colour, sign or count", wait);
+  ok("A-wakes-turn", wait[0]?.words === CAME && !wait[0].holds && wait[0].plain && !wait[1][3] && wait[1][4] === usual && wait[1][0] === "11" && !/held|paused/.test(wait[1][1]) && wait[2].join() === "busy", "new lines that go into the running turn: said so, with no warning's colour, sign or count", wait);
   await both("wakes-turn");
   await mouse("#wakes-list .wl-more");
   ok("A-wakes-turn-window", await seen(`[...document.querySelectorAll("dialog.win .act-none")].some((e) => e.textContent === ${JSON.stringify(CAME)}) && !document.querySelector("dialog.win .holds")`, 3000), "…the same words in Activity, as plainly", await text(D));
@@ -530,6 +530,28 @@ try {
   delete after["sensor.list"];
   for (const i of (await verb(c1, "sensor.list")).items.filter((i) => i.conversation === idle.id && !i.state.startsWith("ended"))) await verb(c1, "sensor.end", { id: i.id });
   ok("A-wakes-gone", await seen(`document.querySelector("#chat-activity").hidden && !document.querySelector("#wakes-list")`), "all of them deleted: the clock goes, and its list with it", await alarm());
+
+  // ---- what an agent left running after its turn: listed where its wake-ups are, and ended there
+  const job = (title) => H.tools.call(idle.id, "job", { command: `echo "<b>${title}</b> is up"; sleep 300`, title }).then((r) => /j[0-9a-f]{8}/.exec(r.text)[0]);
+  const js = [await job("dev server"), await job("long test")], LIST = "#wakes-list .wl-jobs";
+  ok("A-jobs", await seen(`/^0 wake-ups, 2 jobs run: /.test(document.querySelector("#chat-activity").title)`), "two jobs run: the clock is there, and says so", await alarm());
+  ok("A-jobs-count", (await alarm())[0] === "2", "…and counts them", await alarm());
+  await mouse("#chat-activity");
+  ok("A-jobs-list", await has(LIST, /long test[^]*for less than a minute: <b>long test<\/b> is up[^]*End/) && (await ev(`document.querySelectorAll("${LIST} li").length`)) === 2 && !(await ev(`!!document.querySelector("${LIST} b")`)), "its list has each: its name, since when and its last line, as text", await text("#wakes-list"));
+  await shot("jobs-list");
+  await mouse(`${LIST} li:nth-child(2) button`);
+  ok("A-jobs-end", await seen(`document.querySelectorAll("${LIST} li").length === 1`) && (await verb(c1, "job.list")).jobs.length === 1, "End ends that one, and the list has the other", await text("#wakes-list"));
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await job("another"); await until(`/ 2 jobs run/.test(document.querySelector("#chat-activity").title)`);
+  await verb(c1, "chat.send", { conversation: idle.id, id: "stop-me", text: "slower work" }); await until(`!!document.querySelector("#stop") && document.querySelector("#stop").offsetParent !== null`);
+  await mouse("#stop");
+  ok("A-jobs-stop", await has("#toast", /2 jobs go on[^]*End them too/), "Stop ends the turn: the jobs go on, which is said, with a way to end them", await text("#toast"));
+  await shot("jobs-stop");
+  await mouse("#activity-btn");
+  ok("A-jobs-window", await has(D, /Jobs that go on after a turn[^]*another[^]*of “[^”]*” on lab box, for less than a minute/), "the Activity window lists them too, with their chat", await body());
+  await shot("jobs-window"); await shut();
+  await mouse("#toast button");
+  ok("A-jobs-all", await seen(`document.querySelector("#chat-activity").hidden`) && !(await verb(c1, "job.list")).jobs.length, "End them too: all of them end", await alarm());
   await mouse("#activity-btn");
 
   // ---- a computer that stops

@@ -9,4 +9,4 @@ export type Spent = { of: "chat" | "host" | "share"; used: number; limit: number
 export type HeldWhy = "busy" | "restart" | "later" | "soon" | "paused" | "limit" | "failing";
 /** lines: how many new lines they are, if watched files' are all there is. `why`: the reason in words (what pages before
  *  `reason` show). */
-export type HeldWakes = { conversation: string; n: number; oldest: number; why: string; reason: HeldWhy; lines?: number; until?: number; limit?: Spent; since?: number; error?: string };
+export type HeldWakes = { conversation: string; n: number; oldest: number; why: string; reason: HeldWhy; lines?: number; until?: number; /** busy, but only for the minute between two that go into a running turn */ minute?: true; limit?: Spent; since?: number; error?: string };
