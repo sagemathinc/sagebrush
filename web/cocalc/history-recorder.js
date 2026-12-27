@@ -159,12 +159,12 @@ async function leaveLocal(kept, session, store, files, local) {
 }
 // What is typed while a notebook's history is cleared is no version before that has ended (web/notebook/history.js holding):
 // waited for, within the seal's limit. One that hasn't ended with something typed by then: not saved.
+const clears = globalThis[Symbol.for("sagebrush.historyClears")] ??= new Set(), clearsRunning = () => [...clears].filter((c) => !c.over);
 async function clearsEnded(env, strict) {
-  const clears = globalThis[Symbol.for("sagebrush.historyClears")] ?? new Set();
   if (!clears.size) return;
   let timer;
   const limit = new Promise((resolve) => { timer = env.setTimeout(() => resolve(true), strict ? env.historySealMs ?? 10_000 : env.historyDiscardMs ?? 3000); });
-  try { while (clears.size) if (await Promise.race([Promise.all([...clears].map((c) => c.done)), limit]) === true) break; }
+  try { while (clearsRunning().length) if (await Promise.race([Promise.all(clearsRunning().map((c) => c.done)), limit]) === true) break; }
   finally { env.clearTimeout(timer); }
   if (strict && [...clears].some((c) => c.again || c.edits.length)) throw historyUnsaved();
 }
@@ -229,7 +229,8 @@ export function holdHistories(session, store, say = () => {}) {
   // (another account's, found by an earlier sign-out here, are not this tab's to save, so never to be waited for; a later
   //  sign-out here reads what is left of them again)
   dropForeign(kept);
-  const unsaved = () => !!store?.recorder?.fresh().length || unsavedIn(kept).length > 0;
+  // (nor what is typed while a history is cleared before that has ended)
+  const unsaved = () => clears.size > 0 || !!store?.recorder?.fresh().length || unsavedIn(kept).length > 0;
   if (!unsaved()) { say(true); return Promise.resolve(); }
   say(false);
   const save = async () => {
@@ -246,7 +247,7 @@ export function holdHistories(session, store, say = () => {}) {
   const saving = save();
   return new Promise((resolve) => {
     env.setTimeout(resolve, 1000);
-    globalThis.navigator?.locks?.request(HELD(session), { mode: "shared" }, () => { resolve(); return saving; }).catch(() => {});
+    globalThis.navigator?.locks?.request(HELD(session), { mode: "shared" }, () => { void Promise.all(clearsRunning().map((c) => c.done)).then(resolve); return saving; }).catch(() => {});
   });
 }
 /** Resolves once no other tab holds versions (holdHistories), at once if none does; rejects HISTORY_UNSAVED after `ms`. */
@@ -396,7 +397,7 @@ export class HistoryRecorder {
   // `at`: the version it starts again from. What was made from that on, and from nothing older, is after the Clear (its
   // word can come late, once a version refused for it has been made again): that is saved.
   clearedNow(at) {
-    const before = new Set(), of = (e) => at === undefined || e.time < at || (e.parents ?? []).some((p) => before.has(p) || this.cleared.has(p));
+    const before = new Set(), of = (e) => at === undefined || e.time < at || (e.parents ?? []).some((p) => p < at || before.has(p) || this.cleared.has(p));
     const made = new Map([...this.history.patches(), ...(this.finalPatches ?? [])].map((e) => [e.time, e]));
     for (const t of [...made.keys()].sort()) if (of(made.get(t))) before.add(t);
     for (const t of this.given) if (at === undefined || t < at) before.add(t);

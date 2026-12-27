@@ -340,6 +340,32 @@ try {
     const got = await words(b, "yyy"), still = SIGNED.test(r.status) ? null : await a.ev("T.texts().includes(" + JSON.stringify(Y) + ")");
     ok(same(got, [1]) || still, `a Clear running with something typed as another tab signs out: in the project, or not signed out and still here (${JSON.stringify([r.status, got, still])})`);
   }
+  // (the Clear's deletion done, its history not read again yet, or just read: what is typed then waits)
+  const reading = (t, ms, read = false) => t.ev(`(() => { const h = T.p.nbHistory, init = h.init.bind(h); h.init = async () => { h.init = init; const r = ${read} ? await init() : null; await new Promise((r) => setTimeout(r, ${ms})); return r ?? init(); }; void T.clear("${X}").catch(() => {}); T.edit(${JSON.stringify(Y)}); T.edit(${JSON.stringify(Z)}); return 1; })()`);
+  // (the project's versions made from nothing, and those whose parent isn't there: after a Clear of all before, 1 and 0)
+  const chain = (t) => t.ev(`(async () => { const db = await new Promise((r) => { const q = indexedDB.open("test-project"); q.onsuccess = () => r(q.result); }), st = db.transaction("files").objectStore("files"), all = (x) => new Promise((r) => { x.onsuccess = () => r(x.result); }); const [keys, vals] = await Promise.all([all(st.getAllKeys()), all(st.getAll())]); db.close(); const m = new Map(); for (const [i, k] of keys.entries()) if (k.includes("/history/v1/")) for (const e of JSON.parse(await new Response(new Blob([vals[i].bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text()).envs) m.set(e.time, e); const l = [...m.values()]; return [l.filter((e) => !e.parents?.length).length, l.filter((e) => e.parents?.some((p) => !m.has(p))).length]; })()`);
+  for (const sealed of [false, true]) {
+    const [a, b] = await fresh(N, M);
+    await a.ev(`(async () => { T.edit("${X}"); await T.kept(); if (${sealed}) await T.p.nb.store.recorder.seal(); })()`); await reading(a, 400);
+    const r = await b.ev("T.signOut()"); await sleep(300);
+    const got = await words(b, "yyy", "zzz"), [, orphans] = await chain(b);
+    ok(SIGNED.test(r.status) && same(got, [1, 1]) && !orphans, `another tab signs out as a Clear reads its history again${sealed ? ", all from before saved already" : ""}: what was typed meanwhile is in the project, with what it was made from (${JSON.stringify([r.status, got, orphans])})`);
+  }
+  for (const read of [false, true]) {
+    const [a] = await fresh(N);
+    await a.ev(`(async () => { T.edit("${X}"); await T.kept(); })()`); await reading(a, 400, read);
+    await a.ev(`(async () => { await T.touch(${JSON.stringify(N)}, ${JSON.stringify(Z)}); await T.open(${JSON.stringify(M)}); })()`);
+    let got; for (let i = 0; i < 40 && !same(got, [1, 1]); i++) { await sleep(100); got = await words(a, "yyy", "zzz"); }
+    const made = await chain(a);
+    ok(same(got, [1, 1]) && same(made, [1, 0]), `the notebook left as a Clear reads its history again${read ? " (read by then)" : ""}: all of the new history is in the project, whole (${JSON.stringify([got, made])})`);
+  }
+  for (const read of [false, true]) {
+    // (longer than the other tab waits: it doesn't sign out, or it's saved)
+    const [a, b] = await fresh(N, M);
+    await a.ev(`(async () => { T.edit("${X}"); await T.kept(); })()`); await reading(a, 7000, read);
+    const r = await b.ev("T.signOut()"), got = await words(b, "yyy", "zzz");
+    ok(!SIGNED.test(r.status) || same(got, [1, 1]), `another tab signs out as a Clear takes longer than it waits${read ? ", its history read by then" : ""}: refused, nothing said to be saved that isn't (${JSON.stringify([r.status, got])})`);
+  }
   for (const how of ["left", "word comes late", "signed out at once", "signed out as it is made again"]) {
     // (another tab clears it and goes to another notebook; its word is late, and what is typed here is refused by the store)
     const [a, c] = await fresh(N, N);

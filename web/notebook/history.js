@@ -543,7 +543,7 @@ export class NotebookHistory extends PatchHistory {
     let timer;
     const over = new Promise((resolve) => { timer = setTimeout(() => resolve(true), ms); });
     try {
-      while (this.waiting() || this.unsure.size) if (await Promise.race([this.clearing?.done ?? Promise.resolve(this.store.appending).then(() => new Promise((r) => setTimeout(r))), over])) return;
+      while (this.clearing || this.unsure.size) if (await Promise.race([this.clearing?.done ?? Promise.resolve(this.store.appending).then(() => new Promise((r) => setTimeout(r))), over])) return;
     } finally { clearTimeout(timer); }
   }
   /** `work(hold)`, a Clear, after one under way; what is typed from now on until it has ended is recorded then, in its
@@ -551,7 +551,7 @@ export class NotebookHistory extends PatchHistory {
   async holding(work, again = false) {
     const { key } = this, prior = held.get(key);
     let end;
-    const hold = { edits: [], again, done: new Promise((resolve) => { end = resolve; }) };
+    const hold = { key, edits: [], again, done: new Promise((resolve) => { end = resolve; }) };
     held.set(key, hold);
     if (!this.store.journal) clears.add(hold);
     this.working++;
@@ -561,7 +561,7 @@ export class NotebookHistory extends PatchHistory {
       await work(hold);
       done = true;
     } finally {
-      let to = this;
+      let to = this, kept = false;
       try {
         // (the notebook may be shown by another object now, opened while this ran: it reads what is there now, and has
         //  what was typed; none does, it's recorded here all the same)
@@ -570,14 +570,21 @@ export class NotebookHistory extends PatchHistory {
         to = this.shut ? others.findLast((h) => !h.shut) ?? this : this;
         if (hold.edits.length && !to.session) await to.init();
         if (held.get(key) === hold) held.delete(key);
-        for (const e of hold.edits) {
-          const env = to.recordNow(fromRecords(e.doc), e.base ? fromRecords(e.base) : NO_VERSIONS, e.meta);
-          if (env?.time) for (const h of new Set([this, to])) h.recovered.set(env.time, env);
-        }
+        for (const e of hold.edits) to.recordNow(fromRecords(e.doc), e.base ? fromRecords(e.base) : NO_VERSIONS, e.meta);
+        kept = true;
+        // (with what they were made from, the version a Clear starts again from above all: a recorder that took its list
+        //  before has neither)
+        for (const h of new Set([this, to])) for (const env of to.patches()) h.recovered.set(env.time, env);
       } finally {
         if (held.get(key) === hold) held.delete(key);
         if (!--this.working && this.shut) super.close();
-        void Promise.resolve(hold.edits.length ? to.store.appending : null).catch(() => {}).then(() => { clears.delete(hold); end(); });
+        void Promise.resolve(hold.edits.length ? to.store.appending : null).catch(() => {}).then(() => {
+          // (what was typed couldn't be recorded, the database closed under it, say: `over`, and a sign-out is told, till
+          //  a Clear forgets it or the page goes)
+          if (kept || !hold.edits.length) clears.delete(hold); else hold.over = true;
+          if (kept && done && !again) for (const c of clears) if (c.over && c.key === key) clears.delete(c);
+          end();
+        });
       }
     }
     this.emit();
