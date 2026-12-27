@@ -19,7 +19,7 @@ from fractions import Fraction as _Fraction
 from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
-    "AbelianGroup", "AdditiveAbelianGroup", "GL", "MatrixGroup", "Sp",
+    "AbelianGroup", "AdditiveAbelianGroup", "GL", "MatrixGroup", "SL", "Sp",
     "flatten", "Sequence", "add", "mul", "reduce", "compose", "exists", "basis", "charpoly",
     "gen", "objgen", "is_odd", "odd_part", "prime_to_m_part", "log2",
     # permutation groups (Sagebrush's engine)
@@ -3253,7 +3253,7 @@ def _the_integer(n):
         # (known to finitely many digits only: no integer is singled out)
         raise TypeError("a p-adic number is not exactly an integer")
     if kind == "RealIntervalElement":
-        if n._lo != n._hi or n._lo.denominator != 1:
+        if n._lo != n._hi or type(n._lo) is float or n._lo.denominator != 1:
             raise ValueError("unable to convert interval %s to an integer" % n)
         return int(n._lo)
     if kind == "_TowerPolynomial" and n.degree() <= 0:
@@ -4934,11 +4934,11 @@ def bsgs(a, b, bounds, operation="*", identity=None, inverse=None, op=None):
 
 def _dl_rho_digit(gamma, h, pi):
     """discrete_log's digit c in [0, pi) with gamma^c = h by the engine's
-    Pollard rho, for integers modulo an odd prime of at most 1024 bits and a
-    gamma of prime order pi from 2^28 up (_sage_ff._rho_digit); None where
-    that does not apply, and baby-step giant-step finds the digit.  An h
-    that is no power of gamma is a ValueError, as it is from bsgs; h = 0,
-    whose inverse bsgs asks for, is left to it.
+    index calculus or Pollard rho, for integers modulo an odd prime of at most
+    1024 bits and a gamma of prime order pi from 2^28 up (_sage_ff._rho_digit).
+    Return None otherwise so the caller falls back to baby-step giant-step
+    (including h = 0, where bsgs raises on the missing inverse).  Raise
+    ValueError when h is not a power of gamma.
 
     EXAMPLES::
 
@@ -5055,9 +5055,9 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
     use baby-step giant-step, Pollard rho, or Pollard lambda, as selected.
     The result is reduced modulo ord. For integers modulo an odd prime of at
     most 1024 bits, a digit of prime order from 2^28 up that bounds do not
-    narrow is found by Pollard's rho in the engine (sagebrush.nf.dlog),
-    whatever the algorithm named: baby-step giant-step's table of the
-    order's square root is not built.
+    narrow is found in the engine (sagebrush.nf.dlog) by index calculus or
+    Pollard's rho, whatever the algorithm named: baby-step giant-step's
+    table of the order's square root is not built.
 
     EXAMPLES::
 
@@ -6250,6 +6250,7 @@ def _sine_of_pi(G, lo, hi):
 
 def _interval_factorial(x):
     """An interval holding Gamma(y + 1) for each y in x."""
+    x._finite()
     lo, hi = x._lo + 1, x._hi + 1
     F = x.parent()
     if min(_math.floor(hi), 0) >= lo:

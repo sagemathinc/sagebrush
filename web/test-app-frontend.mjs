@@ -2,8 +2,8 @@
 // The desktop app's page (app/build-frontend.mjs) builds from web/dist with
 // every file its worker needs, the pinned zone data's included, and its check
 // fails on what does not match: a file in lib/tzdata the worker does not name,
-// a zone file whose bytes are not those its index names, a missing index, an
-// unknown directory in lib/. (ci.yml's app check, run by the VM CI too: a
+// a zone file whose bytes are not those its index names, a missing index, the
+// same for the packs' files in lib/algos, an unknown directory in lib/. (ci.yml's app check, run by the VM CI too: a
 // lib/tzdata the check did not know failed only GitHub's app workflow.)
 // Build web/dist first: bun web/build.ts
 import { execFileSync, spawnSync } from "node:child_process";
@@ -151,6 +151,32 @@ try {
   r = check();
   ok(r.status === 1 && r.out.includes(`lib/tzdata/${index}: missing from app/dist`), "the zone data's index missing: refused");
   renameSync(join(dir, index), join(ctz, index));
+
+  // (the packs' files, lib/algos: their index, an area's module, a Python file)
+  const calgos = join(copy, "lib", "algos"), packIndex = readdirSync(calgos).find((f) => f.startsWith("index-"));
+  const packNames = JSON.parse(readFileSync(join(calgos, packIndex), "utf8"));
+  for (const [what, f] of [["an area's module", `${Object.values(packNames.areas)[0]}.wasm`], ["a pack's Python file", `${Object.values(packNames.python)[0]}.json`]]) {
+    const was = readFileSync(join(calgos, f));
+    writeFileSync(join(calgos, f), Buffer.concat([was, Buffer.from([32])]));
+    r = check();
+    ok(r.status === 1 && r.out.includes(`lib/algos/${f} (`) && r.out.includes("not the bytes the packs' index names"), `${what} with other bytes: refused`);
+    rmSync(join(calgos, f));
+    r = check();
+    ok(r.status === 1 && r.out.includes(`lib/algos/${f} (`) && r.out.includes("missing from app/dist"), `${what} missing: refused`);
+    writeFileSync(join(calgos, f), was);
+  }
+  const packBytes = readFileSync(join(calgos, packIndex));
+  writeFileSync(join(calgos, packIndex), Buffer.concat([packBytes, Buffer.from([32])]));
+  r = check();
+  ok(r.status === 1 && r.out.includes(`lib/algos/${packIndex}: not the bytes the worker was built with`), "the packs' index with other bytes: refused");
+  rmSync(join(calgos, packIndex));
+  r = check();
+  ok(r.status === 1 && r.out.includes(`lib/algos/${packIndex}: missing from app/dist`), "the packs' index missing: refused");
+  writeFileSync(join(calgos, packIndex), packBytes);
+  writeFileSync(join(calgos, "extra.wasm"), "");
+  r = check();
+  ok(r.status === 1 && r.out.includes("lib/algos/extra.wasm: in app/dist but not the worker's"), "a file in lib/algos the packs' index does not name: refused");
+  rmSync(join(calgos, "extra.wasm"));
 
   mkdirSync(join(copy, "lib", "other"));
   r = check();

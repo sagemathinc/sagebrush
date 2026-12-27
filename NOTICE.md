@@ -506,7 +506,7 @@ adapts the FFT tutorial, its example plots and scipy.fft docstring examples.
 `lib/scipy/cluster/hierarchy.py` adapts SciPy 1.18.1's `scipy/cluster/hierarchy`
 (argument checks, messages, `ClusterNode` and the MATLAB conversions), and the kernel
 `engine/algo-linkage` its `_hierarchy.pyx`, `_structures.pxi` and
-`_hierarchy_distance_update.pxi`. `lib/scipy/_differentialevolution.py` and the kernel
+`_hierarchy_distance_update.pxi`. `lib/_packs/diffevol.py` and the kernel
 `engine/algo-diffevol` adapt `scipy/optimize/_differentialevolution.py`: the rules, the order
 of the random draws and of the floating-point operations. Each kernel's PROVENANCE.md names
 the functions; the licenses are in its folder.
@@ -1916,6 +1916,17 @@ dealings in this Font Software without prior written authorization
 from Tavmjong Bah. For further information, contact: tavmjong @ free
 . fr.
 ```
+
+### rust-gsieve (MIT OR Apache-2.0)
+
+Copyright (c) 2026 Christopher Swenson
+
+- `engine/classgroup/src/nf/gsieve/`: index calculus for discrete logarithms modulo a prime (the Gaussian integer
+  method), ported from rust-gsieve with the engine's Stop checks and memory ledger added. rust-gsieve was written
+  clean-room for Sagebrush by its author, from D. Coppersmith, A. M. Odlyzko and R. Schroeppel, "Discrete logarithms
+  in GF(p)" (1986); B. A. LaMacchia and A. M. Odlyzko, "Computation of discrete logarithms in prime fields" (1991);
+  and R. Crandall and C. Pomerance, "Prime Numbers: A Computational Perspective", section 6.4. No code from PARI,
+  Sage, CADO-NFS or another implementation was read or copied.
 
 ### smalljac (used with the author's permission)
 

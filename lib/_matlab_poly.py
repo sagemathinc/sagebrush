@@ -592,8 +592,10 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
     matrix with one output subscript in each row, or a cell array of index vectors, one for each dimension; data a
     scalar or one value for each row; fun's results, one scalar (or one-element cell) for each group, give the
     output its class; without fun the groups are summed"""
-    if issparse is not None and _numel(issparse) == 1 and _m.cond(issparse):
-        return _m._sp.from_full(accumarray_n(nargout, subs, vals, sz, func, fill))
+    return _accumarray(subs, vals, sz, func, fill, issparse is not None and _numel(issparse) == 1 and _m.cond(issparse))
+
+
+def _accumarray(subs, vals, sz, func, fill, sparse):
     nv = _numel(vals)
     if not _isnumlike(vals):
         raise _err("accumarray: the data must be numeric, logical or char, not %s." % class_(vals))
@@ -633,13 +635,28 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
         dims = need if nd > 1 else [need[0], 1 if _numel(subs) or _dims(subs) != (0, 0) else 0]
     while len(dims) > 2 and dims[-1] == 1:
         dims.pop()
-    total = _m._prod(dims)
+    # (a sparse result with fill value 0 is computed as the column of the places that have data)
+    places = None
+    few = sparse and len(dims) == 2 and not (fill is not None and _numel(fill) == 1 and _isnumlike(fill) and _farr(fill).reshape(-1)[0] != 0)
+    if few:
+        _m._sp._size_limit(*dims)
     # each row's position in the output, in column order
     at = np.zeros(n, dtype=np.int64)
     step = 1
     for k in range(nd):
         at += (S[:, k] - 1) * step
         step *= dims[k] if k < len(dims) else 1
+    height, width = dims[:2]
+    if few:
+        places, at = np.unique(at, return_inverse=True)
+        at, dims = np.asarray(at, dtype=np.int64).reshape(-1), [places.size, 1]
+    total = _m._prod(dims)
+
+    def made(r):
+        if places is None or class_(r) not in ("double", "single", "logical"):
+            return _m._sp.from_full(r) if sparse else r  # (which refuses the classes no sparse matrix has)
+        return _m._sp._in_order(height, width, places, _m._arr(r).reshape(-1))
+
     V = _farr(vals).reshape(-1)
     known = _builtin_of(func)
     if known == "sum" or not known and (func is None or _numel(func) == 0):
@@ -659,7 +676,7 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
             hit = np.zeros(total, dtype=bool)
             hit[at] = True
             out = np.where(hit, out, fillv)
-        return _finish(_m._canon(out.reshape(_m._stored(dims))), cls)
+        return made(_finish(_m._canon(out.reshape(_m._stored(dims))), cls))
     # the groups: the rows sorted by position, each group's in the order given; the groups in the order they first appear
     by = np.argsort(at, kind="stable")
     ps = at[by]
@@ -694,7 +711,7 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
             items = [np.zeros((0, 0)) for _ in range(total)]
         for p, r in results.items():
             items[p] = r.a[0]
-        return Cell(items, tuple(dims))
+        return made(Cell(items, tuple(dims)))
     if cls is None:
         # (no groups at all: max and min keep the data's class; another function's is not known, the fill value's then)
         cls = class_(vals) if known in ("max", "min") and class_(vals) != "char" else \
@@ -704,7 +721,7 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
     for p, v in vs.items():
         out[p] = v
     shaped = _m._canon(out.reshape(_m._stored(dims)))
-    return Char(shaped) if cls == "char" else _finish(shaped, cls)
+    return made(Char(shaped) if cls == "char" else _finish(shaped, cls))
 
 
 def _builtin_of(f):
@@ -876,12 +893,13 @@ def interp1_n(*args):
         # (cubic convolution, since R2020b, for evenly spaced points; for others the page's fallback, spline)
         if len(X) < 3:
             raise _err("interp1: the 'cubic' method needs at least three sample points.")
-        h = (X[-1] - X[0]) / (len(X) - 1)
+        h = X[-1] / (len(X) - 1) - X[0] / (len(X) - 1) if _math.isinf(X[-1] - X[0]) else (X[-1] - X[0]) / (len(X) - 1)
         tol = 64 * 2.220446049250313e-16 * h + 4 * 2.220446049250313e-16 * max(abs(X[0]), abs(X[-1]))
         if any(abs(X[t + 1] - X[t] - h) > tol for t in range(len(X) - 1)):
             method = "spline"
     cubic = nofill or method in ("cubic", "spline")
     if cubic:
+        from _matlab_numeric import _cubic_values
         # (the slopes are set up one sample at a time, a complex column as two real ones; a
         # spline's tridiagonal system is solved in its band, but densely when an entry is not
         # finite: n^2 entries and about n^3 steps for n samples, admitted by dense() below)
@@ -918,12 +936,27 @@ def interp1_n(*args):
             # start value; each step single when an operand is. Of the usual forms, this one
             # alone matched Octave's results on queries chosen so that the forms all differ)
             R = lambda z, on: _m._single_values(z) if on else z
-            sl = R(R(y1 - y0, v_single) / R(xk1 - xk, x_single), v_single or x_single)
-            dq = R(qs - xk, q_single or x_single)
-            return np.where(qs == xk, y0, np.where(qs == xk1, y1, R(R(sl * dq, True) + y0, True)))
-        t = (qs - xk) / (xk1 - xk)
+            dy, w, dq = R(y1 - y0, v_single), R(xk1 - xk, x_single), R(qs - xk, q_single or x_single)
+            sl = R(dy / w, v_single or x_single)
+            up = R(sl * dq, True)
+            r = R(up + y0, True)
+            # (a step that leaves single's range, or its full precision at the small end: in double)
+            out_ = np.zeros(qs.shape, dtype=bool)
+            for a, b in ((dy, y1 - y0), (w, xk1 - xk), (dq, qs - xk), (sl, (y1 - y0) / (xk1 - xk)), (up, (y1 - y0) / (xk1 - xk) * (qs - xk))):
+                out_ |= np.isfinite(b) & (np.isinf(a) | (b != 0) & (np.abs(b) < 2.0 ** -126))
+            r = np.where(out_, _m._single_values(line(y0, y1)), r) if np.any(out_) else r
+            return np.where(qs == xk, y0, np.where(qs == xk1, y1, r))
         # (at a sample point, the sample, whatever its neighbour: y0 + (y1 - y0) may round, or be NaN)
-        return np.where(qs == xk, y0, np.where(qs == xk1, y1, y0 + t * (y1 - y0)))
+        return np.where(qs == xk, y0, np.where(qs == xk1, y1, line(y0, y1)))
+
+    def line(y0, y1):
+        w, dq = xk1 - xk, qs - xk
+        # (points, or a query and a point, so far apart that their difference overflows: halves)
+        t = np.where(np.isinf(w) | np.isinf(dq), (qs / 2 - xk / 2) / (xk1 / 2 - xk / 2), dq / w)
+        dy = y1 - y0
+        # (finite values so far apart that their difference overflows: each times its own weight)
+        far = np.isinf(dy) & np.isfinite(y0) & np.isfinite(y1) & (t >= 0) & (t <= 1)
+        return np.where(far, y0 * (1 - t) + y1 * t, y0 + t * dy)
 
     # (every query is computed, and the filled ones replaced afterwards)
     with np.errstate(all="ignore"):
@@ -931,18 +964,17 @@ def interp1_n(*args):
             col = V[:, j]
             if cubic:
                 def piecewise(y):
-                    d = _m._pchip_slopes(X, y) if method == "pchip" else _m._spline_slopes(X, y, dense) if method == "spline" else \
-                        _makima_slopes(X, y) if method == "makima" else _keys_slopes(X, y)
-                    vals = np.zeros(qs.size)
-                    for i in np.flatnonzero(live):
-                        vals[i] = _hermite(X, y, d, float(qs[i]), int(k[i]))
+                    def usual():
+                        d = _m._pchip_slopes(X, y) if method == "pchip" else _m._spline_slopes(X, y, dense) if method == "spline" else \
+                            _makima_slopes(X, y) if method == "makima" else _keys_slopes(X, y)
+                        return np.array([_hermite(X, y, d, float(qs[i]), int(k[i])) for i in on.tolist()], dtype=np.float64)
+                    vals, on = np.zeros(qs.size), np.flatnonzero(live)
+                    if on.size:
+                        vals[on] = _cubic_values(method, X, y, qs[on], usual)
                     if method in ("cubic", "makima"):
                         # (at a sample point the sample, beside a NaN too)
                         ya = np.array(y)
                         vals = np.where(qs == xk, ya[k], np.where(qs == xk1, ya[k + 1], vals))
-                    if not np.all(np.isfinite(vals)) and np.all(np.isfinite(y)) and max(abs(t) for t in y) > 2.0 ** 900:
-                        # (a slope or a sum overflowed on the way: those again from the values over 2^8)
-                        vals = np.where(np.isfinite(vals), vals, _m._scale2(piecewise([t / 256 for t in y]), 8))
                     return vals
                 if V.dtype.kind == "c":
                     # (the real and imaginary parts apart: a NaN in one leaves the other)
