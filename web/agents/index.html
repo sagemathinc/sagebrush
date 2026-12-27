@@ -80,7 +80,7 @@
   #threads .thost { display: flex; align-items: center; padding: 8px 4px 3px 5px; font-size: 13px; }
   #threads .thost[draggable="true"] { cursor: grab; } #threads .thost.dragging { opacity: .4; } #threads .thost.dropto { box-shadow: 0 -2px 0 var(--accent, #3d6e3e) inset; } #threads .thost.dropto.up { box-shadow: 0 2px 0 var(--accent, #3d6e3e) inset; }
   /* (a chat dragged: the part of the list it would land in, whole, and what that does) */
-  #threads { position: relative; } #threads .trow.dragging { opacity: .4; }
+  /* (its rows stay while others change: the browser moves nothing under the person by itself) */ #threads { position: relative; overflow-anchor: none; } #threads .trow.dragging { opacity: .4; }
   html.row-drags, html.row-drags * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
   .row-dragged { position: fixed; left: 0; top: 0; z-index: 60; max-width: 240px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .92; box-shadow: 0 4px 14px rgba(0,0,0,.18); pointer-events: none; }
   #threads .drop-here { position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent2, #1a73e8); border-radius: 8px; background: color-mix(in srgb, var(--accent2, #1a73e8) 10%, transparent); }
