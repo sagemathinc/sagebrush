@@ -205,8 +205,17 @@ function shortened(all: Turn[], max = MAX_TURNS): Turn[] {
   }
   return all;
 }
-/** The accounts that were, or may have been, signed in here at `at`. */
-export const inHereAt = (at: number): string[] => [...new Set(turns().filter((t) => t.who !== "" && at >= t.from && at <= (t.to ?? Infinity)).map((t) => t.who))];
+/** Whose what was made here at a time is, by the turns as they are now: the account that was signed in then, or the first that
+ *  was after, if nobody was; "": nobody's yet. null: it can't be told (two accounts may have been, turns that were joined, or
+ *  before there were any). `out`: it's known that nobody was signed in on the page that made it. */
+export function whoMade(): (at: number, out?: boolean) => string | null {
+  const all = turns(), one = (l: string[]) => (l.every((w) => w === l[0]) && l[0] !== MIXED ? l[0] : null);
+  return (at, out = false) => {
+    const then = all.filter((t) => at >= t.from && at <= (t.to ?? Infinity)), l = then.flatMap((t) => t.who || []);
+    if (l.length) return one(l);
+    return at > 0 && (out || then.length) ? one([all.find((t) => t.who && t.from > at)?.who ?? ""]) : null;
+  };
+}
 const nameOf = (t: Turn): string => `${t.who} ${t.from} ${t.read} ${t.to}`;
 /** Whether another account than `who` was signed in here at `at` (null: a time not known, so at any time kept here).
  *  `past`: the turns that no longer count (awayPast). */

@@ -475,53 +475,67 @@ export const openBlobDb = ({ onVersionChange } = {}) => open("sagebrush-blobs", 
 /** @param {{ onVersionChange?: () => void }} [opts] */
 export const openShareSentDb = ({ onVersionChange } = {}) => open("sagebrush-share-sent", { records: { keyPath: "key" } }, onVersionChange);
 
-/** The histories kept under `from`, and under what is in it if it's a folder, go on under `to` (IdbPatchStore's renameTo),
- * but for those in `open`: a page has them open, and sees to them itself.
- * @param {IDBDatabase} db @param {string} from @param {string} to @param {Set<string>} open */
-export async function renameHistories(db, from, to, open) {
-  /** @type {string[]} */ const ids = [];
-  await new Promise((ok, no) => {
-    const r = db.transaction("history", "readonly").objectStore("history").openKeyCursor(IDBKeyRange.bound([from, ""], [from + "/\uffff", "\uffff"]));
-    r.onsuccess = () => {
-      const c = r.result;
-      if (!c) return ok(undefined);
-      const id = /** @type {[string, string]} */ (c.key)[0];
-      if ((id === from || id.startsWith(from + "/")) && !open.has(id)) ids.push(id);
-      c.continue([id, "\uffff"]);
+// A place's notebook (its id: "place:<place>:<path>") has a history here for each account: "of:<the account's hash>:<id>", and
+// "of::<id>" for what was made with nobody signed in. So whatever waits to be written, cleared or renamed is still that
+// account's when its turn comes, whoever is signed in by then. Under the id alone is what was kept before this, and what
+// can't be told whose it is: nobody is shown that.
+const OF = "of:";
+/** @param {string} who an account's hash, or "" @param {string} id */
+export const historyOfAccount = (who, id) => `${OF}${who}:${id}`;
+/** The histories here of the notebook `id` (`under`: also of those in it, a folder): {name, who (null: not known), id}.
+ * @param {IDBDatabase} db @param {string} id @returns {Promise<{ name: string, who: string | null, id: string }[]>} */
+function historiesOf(db, id, under = false) {
+  return new Promise((ok, no) => {
+    /** @type {{ name: string, who: string | null, id: string }[]} */ const out = [];
+    const st = db.transaction("history", "readonly").objectStore("history");
+    const names = (a, b, done) => {
+      const r = st.openKeyCursor(IDBKeyRange.bound([a, ""], [b, "\uffff"]));
+      r.onerror = () => no(r.error);
+      r.onsuccess = () => {
+        const c = r.result;
+        if (!c) return done();
+        const name = /** @type {[string, string]} */ (c.key)[0], m = /^of:([^:]*):([^]*)$/.exec(name), of = m ? m[2] : name;
+        if (of === id || (under && of.startsWith(id + "/"))) out.push({ name, who: m ? m[1] : null, id: of });
+        c.continue([name, "\uffff"]);
+      };
     };
-    r.onerror = () => no(r.error);
+    names(id, under ? id + "/\uffff" : id, () => names(OF, OF + "\uffff", () => ok(out)));
   });
-  for (const id of ids) await new IdbPatchStore(db, id).renameTo(to + id.slice(from.length));
 }
-
-/** The histories kept under a place's names (`of`, how they all begin) are `who`'s from now on ("": nobody's in particular), who
- * has the place here now. Those of the account before are set aside for it, under a name with that account in it, and `who`'s
- * own, set aside before, are back; what nobody in particular made goes on with `who`. All in one transaction, or nothing of
- * it (it rejects). Nothing is deleted.
- * `makers(ms)`: the accounts that may have made a version then. It's asked only where it isn't noted yet whose they are: a history
- * with versions from one account's time is that one's; one with several accounts' stays aside.
- * @param {IDBDatabase} db @param {string} of @param {string} who @param {(ms: number) => string[]} makers @returns {Promise<void>} */
-export async function historiesFor(db, of, who, makers) {
-  const whose = ["whose:" + of, ""], aside = (/** @type {string} */ w) => `was:${w}:`;
-  if ((await idb(db, "history", "readonly", (st) => st.get(whose)))?.who === who) return;
-  await new Promise((ok, no) => {
-    const tx = db.transaction("history", "readwrite"), st = tx.objectStore("history");
-    const each = (from, f, done) => { const r = st.openCursor(IDBKeyRange.bound([from, ""], [from + "\uffff", "\uffff"])); r.onsuccess = () => { const c = r.result; if (!c) return done(); f(c); c.continue(); }; };
-    // (beside what is there already: a version's name is its own)
-    const move = (from, to, done) => each(from, (c) => { const nb = to(c.value.nb); if (nb === null) return; st.put({ ...c.value, nb }); c.delete(); }, done);
-    const back = () => { st.put({ nb: whose[0], time: whose[1], who }); if (who) move(aside(who) + of, (nb) => nb.slice(aside(who).length), () => {}); };
-    const r = st.get(whose);
-    r.onsuccess = () => {
-      const was = r.result?.who;
-      if (was === who) return;
-      if (was !== undefined) return was === "" ? back() : move(of, (nb) => aside(was) + nb, back);
-      /** @type {Map<string, Set<string>>} */ const by = new Map();
-      each(of, (c) => { const l = by.get(c.value.nb) ?? new Set(); for (const w of makers(c.value.env?.wall ?? NaN)) l.add(w); by.set(c.value.nb, l); },
-        () => move(of, (nb) => { const l = [...(by.get(nb) ?? [])]; return l.some((w) => w !== who) ? aside(l.length > 1 ? "several" : l[0]) + nb : null; }, back));
-    };
-    tx.oncomplete = () => ok(undefined);
-    tx.onabort = () => no(tx.error ?? new Error("the histories' owner wasn't noted"));
+/** What is kept here of the notebook `id` with no account named is given to those it's of: each version to the account `made`
+ * says (signed-in.ts whoMade); "" is `who`'s, the one that is here now; null stays where nobody is shown it. Nothing is deleted.
+ * `parted` (history.js) keeps every version whole as those it was made from go elsewhere.
+ * @param {IDBDatabase} db @param {string} id @param {string} who @param {(at: number, out: boolean) => string | null} made
+ * @param {(envs: any[], of: Map<string, string | null>, times: string[]) => Promise<Map<string, any>>} parted */
+export async function settleHistory(db, id, who, made, parted) {
+  const all = (/** @type {string} */ nb) => idb(db, "history", "readonly", (st) => st.getAll(IDBKeyRange.bound([nb, ""], [nb, "\uffff"])));
+  const loose = [...(await all(id)).map((r) => ({ r, was: /** @type {string | null} */ (null) })), ...(await all(historyOfAccount("", id))).map((r) => ({ r, was: "" }))];
+  /** @type {Map<string, string | null>} */ const of = new Map();
+  for (const { r, was } of loose) { const w = r.env ? made(r.env.wall, was === "") : null; of.set(r.time, w === "" ? who : w); }
+  if (!loose.some(({ r, was }) => of.get(r.time) !== was)) return;
+  // (a version may be made from one that went to its account before)
+  const others = [];
+  for (const h of await historiesOf(db, id)) if (h.who) for (const r of await all(h.name)) { others.push(r.env); of.set(r.time, h.who); }
+  const envs = await parted([...others, ...loose.map(({ r }) => r.env)].filter(Boolean), of, loose.flatMap(({ r }) => (r.env ? [r.time] : [])));
+  await new IdbPatchStore(db, id).changed((st) => {
+    for (const { r, was } of loose) {
+      const env = envs.get(r.time) ?? r.env, to = r.env && !envs.has(r.time) ? null : (of.get(r.time) ?? null), nb = to === null ? id : historyOfAccount(to, id);
+      if (to === was && env === r.env) continue;
+      // (another tab may have done it meanwhile)
+      const g = st.getKey([r.nb, r.time]);
+      g.onsuccess = () => { if (g.result === undefined) return; if (nb !== r.nb) st.delete([r.nb, r.time]); st.put({ ...r, nb, env }); };
+    }
   });
+}
+/** The histories of `from`, and of what is in it if it's a folder, go on as those of `to`, but for those named in `open`: a
+ * page has them open, and sees to them itself. `who`'s, whose doing it is, go over what an earlier notebook of that name left;
+ * any other account's go too where it has none of that name, and else both stay as they are.
+ * @param {IDBDatabase} db @param {string} from @param {string} to @param {string | undefined} who @param {Set<string>} open
+ * @param {(id: string) => Promise<unknown>} settle settleHistory, of one notebook */
+export async function renameHistories(db, from, to, who, open, settle) {
+  const now = (/** @type {string} */ id) => to + id.slice(from.length);
+  for (const id of new Set((await historiesOf(db, from, true)).flatMap((h) => [h.id, now(h.id)]))) await settle(id);
+  for (const h of await historiesOf(db, from, true)) if (!open.has(h.name)) await new IdbPatchStore(db, h.name).renameTo(h.who === null ? now(h.id) : historyOfAccount(h.who, now(h.id)), h.who === who);
 }
 
 /** The SHA-256 of bytes, in hex (a 53-bit hash, "c53:...", where there is no crypto.subtle: not a secure context). */
@@ -1132,31 +1146,45 @@ export class IdbPatchStore {
     return this.deleteQueued(opts, true);
   }
   /** The notebook has another name now: its versions are kept under `id` from here on, those so far too, over what an
-   *  earlier notebook of that name left; all of them, or none (then it rejects, and they stay where they are). After the
-   *  appends asked for before it. (No journal store's: its rows are the document's.) */
-  renameTo(id) {
+   *  earlier notebook of that name left (`over` false: only where nothing is there); all of them, or none (then it rejects, and
+   *  they stay where they are). After the appends asked for before it. (No journal store's: its rows are the document's.) */
+  renameTo(id, over = true) {
     id = admitId(id);
     return this.queue(async () => {
       if (!this.db || this.journal || id === this.id) return;
-      await this.allowed();
-      await underLock(!this.owned || lockedUpdates.has(this), async () => {
-        const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
-        if (why) throw new Error(`not done: ${why}`);
-        await new Promise((ok, no) => {
-          const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), f = st.get([FENCE, ""]);
-          let refused = null;
-          f.onsuccess = () => {
-            refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
-            if (refused) return;
-            for (const mark of ["", UNSAVED]) {
-              st.delete(this.range(mark + id));
-              const r = st.openCursor(this.range(mark + this.id));
-              r.onsuccess = () => { const c = r.result; if (!c) return; st.put({ ...c.value, nb: mark + id }); c.delete(); c.continue(); };
-            }
-          };
-          tx.oncomplete = () => { if (refused) return no(new Error(`not done: ${refused}`)); this.id = id; ok(undefined); };
-          tx.onabort = () => no(new Error(`not done: ${tx.error?.message ?? "the write was stopped"}`));
-        });
+      let taken = false;
+      await this.changed((st) => {
+        const go = () => {
+          for (const mark of ["", UNSAVED]) {
+            st.delete(this.range(mark + id));
+            const r = st.openCursor(this.range(mark + this.id));
+            r.onsuccess = () => { const c = r.result; if (!c) return; st.put({ ...c.value, nb: mark + id }); c.delete(); c.continue(); };
+          }
+        };
+        if (over) return go();
+        const r = st.getKey(this.range(id));
+        r.onsuccess = () => { if (r.result === undefined) go(); else taken = true; };
+      });
+      if (!taken) this.id = id;
+    });
+  }
+  /** `f(st)` in a transaction of its own, with the workspace's word and lock, and its fence read there; it rejects, with nothing
+   *  changed, where one of them says no.
+   *  @param {(st: IDBObjectStore) => void} f */
+  async changed(f) {
+    await this.allowed();
+    await underLock(!this.owned || lockedUpdates.has(this), async () => {
+      const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
+      if (why) throw new Error(`not done: ${why}`);
+      await new Promise((ok, no) => {
+        const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), r = st.get([FENCE, ""]);
+        let refused = null;
+        r.onsuccess = () => {
+          refused = this.owned ? fenceRefusal(r.result?.fence, this.fence, this.phase) : null;
+          if (!refused) f(st);
+        };
+        tx.oncomplete = () => (refused ? no(new Error(`not done: ${refused}`)) : ok(undefined));
+        tx.onabort = () => no(new Error(`not done: ${tx.error?.message ?? "the write was stopped"}`));
       });
     });
   }

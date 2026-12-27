@@ -14,10 +14,10 @@ import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
 import type { Whole } from "./notebook-whole";
-import { historiesFor, openHistoryDb, renameHistories } from "../notebook/stores.js";
+import { historyOfAccount, openHistoryDb, renameHistories, settleHistory } from "../notebook/stores.js";
 import { accountHash } from "../sync-protocol/protocol";
-import { ownerNow } from "../workspace/hostlink/sign-out";
-import { inHereAt } from "../workspace/signed-in";
+import { ownerNow, tabOwner } from "../workspace/hostlink/sign-out";
+import { whoMade } from "../workspace/signed-in";
 import { type At, finish } from "./moves";
 
 const SITE = new URL("../", import.meta.url);
@@ -48,24 +48,32 @@ export function notebookModule(): Promise<any> {
 }
 
 /** A place's file or folder has another name now: the TimeTravel histories kept under the old one go on under the new.
- *  `open`: those of notebooks that go on as they are, which take theirs along (renamed). One opened meanwhile waits. */
-export function movedHistories(from: At, to: At, open: Set<string>): Promise<unknown> {
-  histories = histories.then(() => renamedIn(from, to, open)).catch((e) => console.warn("history:", e));
-  return Promise.all([histories, ...taking]);
+ *  Those of notebooks that go on as they are are taken along by them (renamed). One opened meanwhile waits. */
+export function movedHistories(from: At, to: At): Promise<unknown> {
+  const who = tabOwner(), theirs = Promise.all(taking.values());
+  histories = histories.then(async () => renamedIn(from, to, who, new Set(await theirs))).catch((e) => console.warn("history:", e));
+  return Promise.all([histories, ...taking.keys()]);
 }
-async function renamedIn(from: At, to: At, open: Set<string>) {
+async function renamedIn(from: At, to: At, who: string | null | undefined, open: Set<string>) {
   const db = await openHistoryDb();
-  if (db) try { for (const p of new Set([from.place, to.place])) await ours(db, p); await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), open); } finally { db.close(); }
+  if (db) try { await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), who === undefined ? undefined : await hashOf(who), open, (id) => settled(db, id, who ?? null)); } finally { db.close(); }
 }
-/** What is kept here of a place's notebooks is kept for the account it was made by (seen to before any of it is read, or gets
- *  another name). */
-const ours = async (db: IDBDatabase, place: string) => { const id = ownerNow(); await historiesFor(db, historyOf(place, ""), id ? await accountHash(id) : "", inHereAt); };
-/** Where a place's notebook has its history in this browser. */
+/** Where a place's notebook has its history in this browser: each account its own (stores.js). */
 export const historyOf = (place: string, path: string) => `place:${place}:${path}`;
+const hashOf = async (who: string | null) => (who ? accountHash(who) : "");
+/** The name of `who`'s history of a notebook, once what is kept of it with no account named has gone to those it's of. */
+async function settled(db: IDBDatabase, id: string, who: string | null): Promise<string> {
+  const w = await hashOf(who);
+  await settleHistory(db, id, w, whoMade(), async (...a) => (await historyModule()).parted(...a));
+  return historyOfAccount(w, id);
+}
+const historyModule = () => import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href);
 // (first, those that a page before didn't get to)
-let histories: Promise<void> = finish("histories", (from, to) => renamedIn(from, to, new Set())).catch(() => {});
-/** the open notebooks that are taking theirs along */
-const taking = new Set<Promise<void>>();
+let histories: Promise<void> = finish("histories", (from, to, who) => renamedIn(from, to, who, new Set())).catch(() => {});
+/** the open notebooks that are taking theirs along, and its name as it was */
+const taking = new Map<Promise<void>, Promise<string>>();
+/** What TimeTravel says on a page left open from before. */
+const OTHER_NOW = "The account signed in here has changed since this page was opened: reload it to use TimeTravel.";
 
 export type NotebookChrome = {
   /** the toolbar, the line, the kernel's details and the panels: put above the notebook */
@@ -441,11 +449,23 @@ export function notebookChrome(o: {
     sec.append(head, el("p", "muted hnb-ttnote", "The cells as they were, version by version, kept in this browser (outputs are not kept). Reverting adds a new version, so it can be undone here too."), viewEl);
     top.append(sec);
     let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<void> | null = null;
-    const queue: { doc: any; base: any }[] = [];
-    const versions = () => h?.versions() ?? [];
-    // (the account has changed, and this page, of the one before, hasn't heard it yet: it adds nothing here)
-    let whose = ownerNow();
-    const others = () => { const now = ownerNow(), is = !!now && !!whose && now !== whose; if (!is) whose = now ?? whose; return is; };
+    /** whose history it is: the account of the page as it was opened */
+    let whose = tabOwner();
+    // (what waits for the history, with whose it is and when it was typed)
+    const queue: { doc: any; base: any; who: string | null; at: number }[] = [];
+    /** Whether it's still theirs. (Another account is in, or nobody, and this page hasn't heard it yet: it shows and adds nothing.)
+     *  Nobody's goes on as the account's that signs in, in that one's history. */
+    const mine = () => {
+      const now = ownerNow();
+      if (now === whose || whose !== null) return now === whose;
+      whose = now;
+      if (!begun) return true;
+      const at = key, before = [...taking.keys()];
+      h?.close(); h = null;
+      begun = begun.then(() => Promise.all([store?.appending, ...before])).then(() => me.open(at));
+      return true;
+    };
+    const versions = () => (mine() && h?.versions()) || [];
     function draw(toEnd = false) {
       const vs = versions(), atEnd = +slider.value === +slider.max;
       slider.max = String(Math.max(0, vs.length - 1));
@@ -454,7 +474,7 @@ export function notebookChrome(o: {
       revert.disabled = !v || v.index === vs.length - 1;
       prev.disabled = !v || v.index === 0;
       next.disabled = !v || v.index === vs.length - 1;
-      if (!v) { info.textContent = why || (h ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
+      if (!v) { info.textContent = !mine() ? OTHER_NOW : why || (h ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
       info.textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}`;
       const doc = h.docAt(v.time);
       view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: doc.mode, assetBase: SITE.href, remotePictures: "click" });
@@ -476,7 +496,7 @@ export function notebookChrome(o: {
     };
     clear.onclick = async () => {
       const comp = o.comp();
-      if (!h || !comp || !confirm(`Forget every past version of "${o.path.split("/").pop()}"? The notebook itself stays as it is.`)) return;
+      if (!mine() || !h || !comp || !confirm(`Forget every past version of "${o.path.split("/").pop()}"? The notebook itself stays as it is.`)) return;
       await h.clear(comp.snapshot());
       draw(true);
     };
@@ -490,44 +510,50 @@ export function notebookChrome(o: {
       if (on) draw(true);
       else { view?.destroy?.(); view = null; o.comp()?.resize?.(); }
     }
-    return {
+    const me = {
       get shown() { return !sec.hidden; },
       show,
       /** the history opened (this notebook's, in this browser's history database), from the document as it opened */
-      start() { return (begun = this.open()); },
-      async open() {
-        const at = key;
-        const comp = o.comp(), mod = o.mod();
-        queue.push({ doc: comp.snapshot(), base: "head" });
+      start() { return (begun = me.open()); },
+      async open(at = key): Promise<void> {
+        const who = whose, mod = o.mod();
+        if (alive) queue.push({ doc: o.comp().snapshot(), base: "head", who, at: Date.now() });
         try {
-          const [hmod, db] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href), mod.openHistoryDb()]);
+          const [hmod, db] = await Promise.all([historyModule(), mod.openHistoryDb()]);
           await histories;
-          if (!alive || others()) return;
+          // (closed meanwhile: what was typed in it is kept all the same)
+          if (!alive && !queue.some((q) => q.who === who && q.base !== "head")) return;
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
-          const place = /^place:(.+?):\//.exec(at)?.[1];
-          if (place) await ours(db, place);
-          const hh = new hmod.NotebookHistory((store = new mod.IdbPatchStore(db, at)));
+          const its = new mod.IdbPatchStore(db, await settled(db, at, who)), append = its.append.bind(its), hh = new hmod.NotebookHistory(its);
+          store = its;
           await hh.init();
-          // (asked again: what waits to be recorded is of the account that was in as it was typed)
-          if (!alive || others()) return hh.close();
+          // (each with the time it was typed: by that it's known whose it is, where nobody was signed in)
+          for (const q of queue.splice(0)) {
+            if (q.who !== who) { queue.push(q); continue; }
+            its.append = (env: any, from: any) => append({ ...env, wall: q.at }, from);
+            hh.record(q.doc, q.base === "head" ? hh.docOfHead() : q.base);
+          }
+          its.append = append;
+          if (!alive || whose !== who) return hh.close();
           h = hh;
-          for (const { doc, base } of queue.splice(0)) if (base) h.record(doc, base === "head" ? h.docOfHead() : base);
           h.on(() => { if (!sec.hidden) draw(false); });
           if (!sec.hidden) draw(true);
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
       },
       /** its file has another name now: its history goes on under that */
       renamed(now: string) {
+        const who = whose, was = key;
         key = now;
-        const p: Promise<void> = Promise.resolve(begun).then(() => store?.renameTo(now)).catch((e: unknown) => console.warn("history:", e)).finally(() => taking.delete(p));
-        taking.add(p);
+        const p: Promise<void> = Promise.resolve(begun).then(async () => store?.renameTo(await settled(store.db, now, who))).catch((e: unknown) => console.warn("history:", e)).finally(() => taking.delete(p));
+        taking.set(p, hashOf(who).then((w) => historyOfAccount(w, was)));
       },
       record(doc: any, base: any) {
-        if (!base || others()) return;
-        if (h) h.record(doc, base); else queue.push({ doc, base });
+        if (!base || !mine()) return;
+        if (h) h.record(doc, base); else queue.push({ doc, base, who: whose, at: Date.now() });
       },
       close() { try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
     };
+    return me;
   }
   const keys = item("Keyboard shortcuts", "Keyboard shortcuts (H in command mode)", "H");
   keys.dataset.nb = "keys";

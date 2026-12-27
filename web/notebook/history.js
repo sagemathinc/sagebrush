@@ -537,6 +537,20 @@ export function replayHistory(envs) {
   store.clear = async () => {};
   return new NotebookHistory(store);
 }
+/** The changes `envs` are kept in more than one history from now on: `of`, by a change's id, says in which. How each of `times`
+ * is kept there: as it is, or, made from one that is in another history (or gone), as a first one, its version the same. One
+ * whose version can't be had any more is left out. */
+export async function parted(envs, of, times) {
+  const h = await replayHistory(envs).init(), by = new Map(envs.map((e) => [e.time, e])), out = new Map();
+  for (const time of times) {
+    const env = by.get(time);
+    if ((env.parents ?? []).every((p) => of.has(p) && of.get(p) === of.get(time))) { out.set(time, env); continue; }
+    const { hash: _h, inexact: _i, mergeParent: _p, mergePatch: _m, ...e } = env;
+    try { out.set(time, { ...e, patch: codec.makePatch(codec.fromString(""), h.valueAt(time)), parents: [] }); } catch {}
+  }
+  h.close();
+  return out;
+}
 
 // (a published history's one writer: nobody's id; the length of patchflow's client ids)
 const PUBLISHED_CLIENT = "S000000000000000";
