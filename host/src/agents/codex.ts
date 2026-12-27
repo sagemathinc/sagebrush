@@ -17,6 +17,7 @@ import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts"
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, copyRecord, endOf, limitEnds, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
+import type { Drawn } from "./drawn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { CodexMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
 import { codexEnd, type EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
@@ -134,6 +135,20 @@ export type CodexOptions = {
    *  but the default: the host's own tools it needn't ask about */
   approve?: Approve;
   quiet?: string[];
+  /** keeps a picture Codex drew (base64), to be shown in the chat (drawn.ts); without this, only its step is */
+  keepDrawn?: (data: unknown) => Drawn | { why: string };
+  log?: (s: string) => void;
+};
+
+/** Items with a row of their own (toolWords has their words), besides commands, tools, edits, searches and pictures. */
+const ROWS = new Set(["collabAgentToolCall", "sleep", "plan"]);
+/** Items without one: what only repeats another's, or was said to the model alone. */
+const NO_ROW = new Set(["userMessage", "agentMessage", "reasoning", "contextCompaction", "hookPrompt", "functionCallOutput", "subAgentActivity"]);
+/** Why Codex drew no picture. */
+const undrawn = (it: any): string => {
+  if (it.failure?.type !== "usageLimitExceeded") return "not drawn";
+  const { until } = limitEnds(it.failure.resetsAt);
+  return `not drawn: Codex's limit for pictures is reached${until ? ` (until ${new Date(until).toISOString().slice(0, 16).replace("T", " ")} UTC)` : ""}`;
 };
 
 export class CodexDriver {
@@ -145,6 +160,8 @@ export class CodexDriver {
   private last = new Map<string, Promise<void>>();
   private waiting = new Set<() => void>();
   private stopped = false;
+  /** the kinds of item it has said it can't show */
+  private odd = new Set<string>();
   constructor(private o: CodexOptions) {}
 
   running(chat: string) { return this.procs.has(chat); }
@@ -423,20 +440,41 @@ export class CodexDriver {
       calls.set(id, { at: Date.now(), tool, on, input });
       emit({ type: "tool_call_started", call: id, tool: what, name: what, summary: on.slice(0, 200), input: input.slice(0, 16384) });
     };
-    const toolFinished = (id: string, ok: boolean, output: string, killed = wasKilled(output)) => {
+    const toolFinished = (id: string, ok: boolean, output: string, killed = wasKilled(output), more: { on?: string; why?: string; picture?: Drawn } = {}) => {
       const c = calls.get(id);
       if (!c) return;
-      const line = callRow(c.on, killed && mine?.place.outOfMemory() ? noMemory("it") : null, toolOutcome(c.tool, output, ok), ok);
-      emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line, ...toolBody(c.input, output), duration_ms: Date.now() - c.at });
+      if (more.on) { c.on = more.on; c.input = more.on; }
+      const line = callRow(c.on, more.why ?? (killed && mine?.place.outOfMemory() ? noMemory("it") : null), toolOutcome(c.tool, output, ok), ok);
+      emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line, ...toolBody(c.input, output), duration_ms: Date.now() - c.at, ...(more.picture ? { picture: more.picture } : {}) });
     };
     const text = (id: string, t: string) => { emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text: t }); };
-    const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch"]);
+    const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch", "imageGeneration", "imageView"]);
     const label = (it: any) => it.type === "commandExecution" ? "shell" : it.type === "mcpToolCall" ? `${it.server ?? "mcp"}.${it.tool ?? "tool"}` : it.type === "fileChange" ? "edit" : it.type === "webSearch" ? "web_search" : String(it.type);
     const what = (it: any) => it.type === "commandExecution" ? String(it.command ?? "")
       : it.type === "mcpToolCall" ? JSON.stringify(it.arguments ?? {})
       : it.type === "fileChange" ? JSON.stringify({ path: (it.changes ?? []).map((x: any) => String(x?.path ?? "")).join(", ") })
-      : it.type === "webSearch" ? JSON.stringify({ query: it.query || it.action?.query || "", ...(it.action ? { action: it.action } : {}) }) : "";
+      : it.type === "webSearch" ? JSON.stringify({ query: it.query || it.action?.query || "", ...(it.action ? { action: it.action } : {}) })
+      : JSON.stringify({ path: it.path, prompt: it.revisedPrompt ?? it.prompt, text: it.text, ms: it.durationMs });
     const textOf = (x: any) => Array.isArray(x) ? x.map((y) => (typeof y === "string" ? y : y?.text ?? "")).join("\n") : typeof x === "string" ? x : "";
+
+    // (a picture it drew comes with the item: kept, and shown at its step)
+    const drew = (it: any) => {
+      const failed = it.status === "failed" || !!it.failure, d = failed ? { why: undrawn(it) } : this.o.keepDrawn?.(it.result) ?? { why: "drawn, but it can't be shown here" };
+      const on = typeof it.revisedPrompt === "string" ? it.revisedPrompt : undefined, at = !failed && typeof it.savedPath === "string" ? `Codex has it at ${it.savedPath}` : "";
+      if ("why" in d) toolFinished(it.id, false, at, false, { on, why: d.why }); else toolFinished(it.id, true, "", false, { on, picture: d });
+    };
+    const odd = new Set<string>();
+    const other = (it: any) => {
+      if (NO_ROW.has(it.type)) return;
+      if (ROWS.has(it.type)) { toolStarted(it.id, label(it), what(it)); return toolFinished(it.id, it.status !== "failed", ""); }
+      // (a kind from after this version: said once a turn, and once in the host's log)
+      const kind = typeof it.type === "string" && /^[A-Za-z_]{1,40}$/.test(it.type) ? it.type : "unnamed";
+      if (!this.odd.has(kind)) { this.odd.add(kind); this.o.log?.(`[codex] it did something this version can't show: ${kind}`); }
+      if (odd.has(kind)) return;
+      odd.add(kind);
+      toolStarted(it.id, "unshown", JSON.stringify({ kind }));
+      toolFinished(it.id, it.status !== "failed", "");
+    };
 
     // (this turn lets go of its process: a dropped one ends now)
     const letGo = () => {
@@ -502,10 +540,12 @@ export class CodexDriver {
           if (it.type === "agentMessage" && it.text) text(`codex:${mine?.thread ?? "t"}:${it.id}`, it.text);
           else if (it.type === "contextCompaction") compacted();
           else if (it.type === "reasoning") { const r = textOf(it.summary) || textOf(it.content); if (r) emit({ type: "thinking_delta", text: r }); }
-          else if (TOOLISH.has(it.type)) {
+          else if (it.type === "imageGeneration") { toolStarted(it.id, label(it), what(it)); drew(it); }
+          else if (!TOOLISH.has(it.type)) other(it);
+          else {
             toolStarted(it.id, label(it), what(it));
             const ok = !["failed", "declined"].includes(it.status) && !it.error && (it.exitCode === undefined || it.exitCode === null || it.exitCode === 0);
-            const out = it.type === "commandExecution" ? it.aggregatedOutput : it.type === "mcpToolCall" ? (it.error?.message ?? (it.result?.content ?? []).map((x: any) => x?.text ?? "").join("")) : what(it);
+            const out = it.type === "commandExecution" ? it.aggregatedOutput : it.type === "mcpToolCall" ? (it.error?.message ?? (it.result?.content ?? []).map((x: any) => x?.text ?? "").join("")) : it.type === "imageView" ? "" : what(it);
             toolFinished(it.id, ok, String(out ?? ""), it.exitCode === 137 || wasKilled(String(out ?? "")));
           }
         } else if (m.method === "error" && pr.error?.message && !pr.willRetry) {

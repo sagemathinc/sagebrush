@@ -153,6 +153,12 @@ function start() {
   // (by the event's path: the composer's own click handler has put its field in the chip's place by now)
   const chipOf = (e: Event) => { const c = (e.target as Element | null)?.closest?.<HTMLElement>(".sb-chip"); return c && !e.composedPath().some((x) => x instanceof Element && x.id === "editor") ? c : null; };
   document.addEventListener("click", (e) => { const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(c.dataset.addr ?? ""); });
+  // (a picture an agent drew, in the chat)
+  document.addEventListener("click", (e) => {
+    const path = (e.target as Element | null)?.closest?.<HTMLElement>("[data-drawn]")?.dataset.drawn, chat = current().id;
+    const at = path && (hostAgents?.attach(chat) ? hostAgents.attachedAt(chat, path) : `browser:${path}`);
+    if (at) void openAddress(at);
+  });
   document.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(c.dataset.addr ?? ""); });
   installChipCopy();
   // (a place registered, gone or changed state: the chat's addresses made chips where they now can be, and every chip's

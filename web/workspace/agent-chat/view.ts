@@ -2,7 +2,7 @@
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { messageKey } from "./preface";
-import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, limitLine, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, limitLine, langOf, own, pictureOf, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 import { isDollars } from "./long-turn";
 import { againAt } from "./turn-end";
 import { subscriptionHtml, useBox, usdWords } from "./use-box";
@@ -24,6 +24,9 @@ export interface TurnHooks {
   /** whether a turn runs in another tab, so that its permission prompts are answered there */
   inOtherTab?(turn: Turn): boolean;
   openArtifact(id: string): void;
+  /** a picture the agent drew, by its file: its blob: URL, if it is at hand (else it's asked for, and the turn drawn again).
+   *  Without this, none is shown */
+  picture?(path: string): { url: string } | null;
   md(src: string): string;
   /** the same for a message of the person's own inside a turn, its lines kept as written; without it, md */
   said?(src: string): string;
@@ -139,7 +142,7 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   return div;
 }
 
-const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image") };
+const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image"), "Drew a picture": iconHtml("image") };
 
 /** why a chat's context may be cleared for its agent to go on (TurnHooks.ended) */
 const AFRESH_WHY = {
@@ -186,6 +189,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       const t = own(turn.tools, p.call);
       if (t && t.status !== "running" && !leaves(t)) steps[parts.length] = t;
       if (t) parts.push(toolHtml(t, !!h.next, pi));
+      if (t && h.picture) parts.push(drawnHtml(t, h.picture));
     } else if (p.kind === "attention") {
       const a = own(turn.attention, p.id);
       if (!a) continue;
@@ -293,7 +297,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
 /** Whether a call left something the person should see without opening anything: a file it changed or kept (the words are
  *  the agents' own for it: host/src/agents/tools.ts, web/agents/om). */
 const CHANGES = /^(?:wrote|edited|copied|moved|trashed|write|edit|multiedit|notebookedit|copy|move|trash|diff|image)$/i;
-const leaves = (t: ToolCall) => !!t.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
+const leaves = (t: ToolCall) => (t.tool === "Drew a picture" && t.status !== "ok") || !!t.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
 /** A length of time, in short: "0.9 s", "2 min 5 s". */
 const secs = (ms: number) => (ms < 59_950 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(Math.round(ms / 1000) / 60)} min ${Math.round(ms / 1000) % 60} s`);
 /** The next UI: two or more finished calls one after the other, with any thinking between them, made one quiet line in
@@ -388,7 +392,7 @@ function attButtons(a: Attention): string {
 }
 
 /** A step's words while it runs ("Ran Python": "Running Python"). */
-const DOING: Record<string, string> = { Ran: "Running", Read: "Reading", Wrote: "Writing", Edited: "Editing", Listed: "Listing", Opened: "Opening", Searched: "Searching", Checked: "Checking", Fetched: "Fetching" };
+const DOING: Record<string, string> = { Ran: "Running", Read: "Reading", Wrote: "Writing", Edited: "Editing", Listed: "Listing", Opened: "Opening", Searched: "Searching", Checked: "Checking", Fetched: "Fetching", Drew: "Drawing", Looked: "Looking" };
 const doing = (name: string) => { const [first] = name.split(" ", 1); return Object.hasOwn(DOING, first) ? DOING[first] + name.slice(first.length) : name; };
 export function toolHtml(t: ToolCall, next = false, part?: number): string {
   const icon = Object.hasOwn(TOOL_ICON, t.tool) ? TOOL_ICON[t.tool] : "•";
@@ -410,12 +414,22 @@ export function toolHtml(t: ToolCall, next = false, part?: number): string {
   return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" ? " open" : ""}><summary>${state}${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
 }
 
+/** The picture a call drew, under its row, in a box of its own size before it's there: a click opens it beside. */
+function drawnHtml(t: ToolCall, get: NonNullable<TurnHooks["picture"]>): string {
+  const p = pictureOf(t.picture);
+  if (!p) return "";
+  const it = get(p.path), what = esc(t.summary?.trim() || "A picture the agent drew");
+  return `<button type="button" class="drawn" data-drawn="${esc(p.path)}" title="Open it beside the chat" style="--w:${p.w};--h:${p.h}">${it ? `<img src="${esc(it.url)}" alt="${what}">` : `<span role="img" aria-label="${what}">${iconHtml("image")}</span>`}</button>`;
+}
+
 const isText = (a: Artifact) => a.kind === "code" && /\.(txt|log|csv|tsv)$/i.test(a.path ?? a.title);
 export const artifactIconName = (a: Artifact): IconName => (a.kind === "markdown" ? "document" : a.kind === "diff" ? "diff" : a.kind === "notebook" ? "notebook" : a.kind === "board" ? "board" : isText(a) ? "file" : a.path && fileIcon(a.path) !== "file" ? fileIcon(a.path) : "code");
+/** What a file is that isn't text, by its name. */
+const mediaOf = (a: Artifact) => ([["Picture", /\.(?:png|jpe?g|gif|webp|svg|avif|bmp|ico|tiff?)$/i], ["PDF", /\.pdf$/i], ["Audio", /\.(?:mp3|m4a|wav|ogg|oga|opus|flac|aac)$/i], ["Video", /\.(?:mp4|m4v|webm|mov|mkv|ogv)$/i]] as const).find(([, re]) => re.test(a.path ?? a.title))?.[0];
 /** …as HTML */
 export const artifactIcon = (a: Artifact): string => iconHtml(artifactIconName(a));
 export function artifactLabel(a: Artifact) {
-  return a.kind === "markdown" ? "Document" : a.kind === "diff" ? "Changes" : a.kind === "notebook" ? "Notebook" : a.kind === "board" ? "Board" : /\.pdf$/i.test(a.path ?? "") ? "PDF" : isText(a) ? "Text" : `Code${langOf(a.lang) ? ` · ${esc(langOf(a.lang)!)}` : ""}`;
+  return a.kind === "markdown" ? "Document" : a.kind === "diff" ? "Changes" : a.kind === "notebook" ? "Notebook" : a.kind === "board" ? "Board" : mediaOf(a) ?? (isText(a) ? "Text" : `Code${langOf(a.lang) ? ` · ${esc(langOf(a.lang)!)}` : ""}`);
 }
 
 /** The largest table a diff here makes, in (removed-side lines × added-side lines) of its changed middle: the notebook
