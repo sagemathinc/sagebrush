@@ -143,7 +143,8 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   await press(`document.querySelector("#artifacts .tab-wrap.on [data-close], #artifacts .tab-wrap.on .tab-x, #artifacts .tab-wrap.on button:last-child")`);
   ok("TT-close", await keptIs("host:/proj/prog.py", 4) && await (async () => { for (const t = Date.now(); Date.now() - t < 5000; await sleep(100)) if (/# last$/.test(has("prog.py"))) return true; return false; })(), "typed, and closed at once: the last words are a version", [await kept(), has("prog.py")]);
 
-  // ---- LaTeX
+  // ---- LaTeX (its source beside it, as if chosen)
+  await ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   await openFile("paper.tex");
   const doc = D(true), src = `${doc}.querySelector(".tex-src")`;
   await until(`!!${src} && !!${doc}.querySelector(".tex-page[data-view]") && /Hello/.test(${src}.value) && !${src}.readOnly`, 30000); // (read only till it has looked for unsaved text)

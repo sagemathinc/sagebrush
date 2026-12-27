@@ -293,6 +293,11 @@ for (const [pre, body] of [["\\newcommand{\\sectionname}{\\sage{1+1}}", "\\secti
     const h = e.update(doc(H, body)).chunks.join("").split("<h2")[0].replace(/<math[^]*?<\/math>|<[^>]+>|\s/g, "");
     check(h === name + "andSee1", "forward names in formulas, " + name, h);
   }
+  // (each edit of a kept document gives what a render from the start gives: a title changed, one before it put in or taken
+  //  away, the title named also in the text)
+  const f = new Engine(), at = (first, name) => doc(H, "$\\nameref{i}$, $\\nameref{s}$, $\\nameref{t}$\\section{T \\nameref{i}}\\label{t}\n\nWords.\n\n" + first + "\\section{" + name + "}\\label{i}\n\n\\section{See \\ref{i}}\\label{s}\n\n\\nameref{i}, \\nameref{s}, \\nameref{t}, $\\nameref{s}$."), off = [];
+  for (const [first, name] of [["", "Intro"], ["", "Revised"], ["\\section{New}\n\n", "Revised"], ["", "Revised again"], ["", "Intro"]]) if (f.update(at(first, name)).chunks.join("") !== new Engine().update(at(first, name)).chunks.join("")) off.push(first + name);
+  check(!off.length, "names in formulas after edits are those of a render from the start", off);
 }
 
 // Custom link text, including a number, belongs to one link. Unknown labels keep the text.
