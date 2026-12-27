@@ -5,21 +5,22 @@
 import { createHash } from "node:crypto";
 import { accessSync, closeSync, constants, lstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { join } from "node:path";
-import { compareVersions, type FileEntry } from "../release/upgrade.ts";
+import { compareVersions, platformKey, type FileEntry } from "../release/upgrade.ts";
 import PINNED from "./program.json";
 
 export type Bytes = { sha256: string; size: number };
-/** `exe`: the program as it is once unpacked. `earlier`: those of versions this host's older releases installed. */
-export type Pinned = { version: string; files: Record<string, FileEntry & { exe: Bytes }>; earlier?: (Bytes & { version: string })[] };
+/** `exe`: the program as it is once unpacked. `earlier`: those of versions this host's older releases installed, each with
+ *  its platform (the key it had in `files`). */
+export type Pinned = { version: string; files: Record<string, FileEntry & { exe: Bytes }>; earlier?: (Bytes & { version: string; platform: string })[] };
 export const EXE = "sagebrush";
 const DIR_RE = /^sagebrush-(\d+\.\d+\.\d+)$/;
 /** A folder being filled (program.ts): what it's named, and what's in it. */
 export const TMP_RE = /^\.install-sagebrush-(\d+)-\d+$/, TMP_FILES = ["by", "sagebrush.xz", "sagebrush.xz.part", EXE];
 
-const known = new Map<string, Bytes[]>();
+const known = new Map<string, (Bytes & { platform: string })[]>();
 /** The programs of this pin are the host's (also a test's own pin). */
 export function know(p: Pinned) {
-  for (const f of [...Object.values(p.files).map((x) => ({ version: p.version, ...x.exe })), ...(p.earlier ?? [])]) known.set(f.version, [...(known.get(f.version) ?? []), f]);
+  for (const f of [...Object.entries(p.files).map(([platform, x]) => ({ version: p.version, platform, ...x.exe })), ...(p.earlier ?? [])]) known.set(f.version, [...(known.get(f.version) ?? []), f]);
 }
 know(PINNED as Pinned);
 
@@ -35,10 +36,10 @@ export function sha256Of(p: string): string {
   if (asOf(p) === as) read.set(as, sha256);
   return sha256;
 }
-/** Is the file `p` the program of `version`, as it was installed? */
-function isProgram(p: string, version: string): boolean {
+/** Is the file `p` the program of `version`, as it was installed (`platform`: the one for that, else for any)? */
+function isProgram(p: string, version: string, platform?: string): boolean {
   try {
-    const s = lstatSync(p), of = s.isFile() ? (known.get(version) ?? []).filter((k) => k.size === s.size) : [];
+    const s = lstatSync(p), of = s.isFile() ? (known.get(version) ?? []).filter((k) => k.size === s.size && (!platform || k.platform === platform)) : [];
     return of.length > 0 && of.some((k) => k.sha256 === sha256Of(p));
   } catch { return false; }
 }
@@ -51,10 +52,11 @@ export function placeOf(p: string): "none" | "own" | "other" {
     return version && readdirSync(p).every((n) => n === EXE && isProgram(join(p, n), version)) ? "own" : "other";
   } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? "none" : "other"; }
 }
-/** Is the program in the folder `p` the host's own, and this user may run it? */
-export function runsIn(p: string): boolean {
+/** Is the program in the folder `p` the host's own, and this user may run it? One for another platform (the folder came
+ *  from another computer) isn't: it can't run here. */
+export function runsIn(p: string, platform = platformKey()): boolean {
   const version = DIR_RE.exec(p.slice(p.lastIndexOf("/") + 1))?.[1], exe = join(p, EXE);
-  try { accessSync(exe, constants.X_OK); return !!version && lstatSync(p).isDirectory() && isProgram(exe, version); } catch { return false; }
+  try { accessSync(exe, constants.X_OK); return !!version && lstatSync(p).isDirectory() && isProgram(exe, version, platform); } catch { return false; }
 }
 /** The host's own copy of the program, the newest if there are several; null: none. */
 export function ownCopy(dir: string): string | null {

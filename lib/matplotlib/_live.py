@@ -206,9 +206,9 @@ def _css_rows(rows, opaque=False):
     return out
 
 
-def _recolors(art, p, alpha, face_edges):
+def _recolors(art, p, alpha, face_edges, own_edges=False):
     """scatter's points p drawn in the colors its collection art has when they are: alpha one number for them all, or None;
-    face_edges, the edges in the faces' colors"""
+    face_edges, the edges in the faces' colors; own_edges, in the color= the points were made with"""
     inner = p._refresh
 
     def recolored():
@@ -219,7 +219,9 @@ def _recolors(art, p, alpha, face_edges):
         # (no values, no color: every point unfilled)
         out = _css_rows(rows, alpha is not None) or ["none"]
         p.options.update(colors=out, late=None)
-        if face_edges:
+        if own_edges:
+            p.options["edgecolor"] = _css_rows(art.get_edgecolors(), alpha is not None)
+        elif face_edges:
             p.options["edgecolor"] = list(out)
         elif art._alpha_now is not None and p.options.get("edgecolor") is not None:
             # (an alpha for each point: its edge's too)
@@ -320,6 +322,54 @@ class NoNorm(Normalize):
         return value
 
     inverse = __call__
+
+
+class ScaleNorm(Normalize):
+    """A norm through an axis scale of the default parameters, as matplotlib makes one of the names 'symlog' (linear
+    within 2 of 0, then by decades) and 'asinh'"""
+
+    def __init__(self, name):
+        super().__init__()
+        self._name = name
+
+    def _scaled(self, v):
+        import numpy as np
+        if self._name == "asinh":
+            return np.arcsinh(v)
+        far = np.abs(v)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = np.sign(v) * 2 * (1 / 0.9 + np.log10(far / 2))
+        return np.where(far <= 2, v / 0.9, out)
+
+    def __call__(self, value, clip=None):
+        import numpy as np
+        result, is_scalar = self.process_value(value)
+        if self.vmin is None or self.vmax is None:
+            self.autoscale_None(result)
+        if self.vmin > self.vmax:
+            raise ValueError("vmin must be less or equal to vmax")
+        if self.vmin == self.vmax:
+            out = np.zeros(np.shape(result))
+        else:
+            if self.clip if clip is None else clip:
+                result = np.clip(result, self.vmin, self.vmax)
+            lo, hi = self._scaled(np.array([float(self.vmin), float(self.vmax)]))
+            out = (self._scaled(np.asarray(result, dtype=float)) - lo) / (hi - lo)
+        return np.atleast_1d(out)[0] if is_scalar else out
+
+    def inverse(self, value):
+        raise NotImplementedError("the inverse of a norm of the scale %r is not supported by Sagebrush's matplotlib" % self._name)
+
+
+def scale_norm(name):
+    """the norm of a scale's name other than 'linear' and 'log'; one not supported refused"""
+    if name not in ("symlog", "asinh"):
+        from matplotlib.pyplot import _SCALES
+        if name not in _SCALES:
+            raise ValueError("Invalid norm str name; the following values are supported: %s" % ", ".join(map(repr, _SCALES)))
+        raise NotImplementedError("norm=%r: only 'linear', 'log', 'symlog' and 'asinh' are supported by Sagebrush's "
+                                  "contourf" % (name,))
+    return ScaleNorm(name)
 
 
 def contour_grid(X, Y, shape, origin, extent):

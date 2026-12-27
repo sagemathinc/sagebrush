@@ -1,0 +1,62 @@
+{
+ "engine/algo-records-quantiles/tests/fixed.rs :: edges :: assert_eq!((MAX_LEN, MAX_CLASSES), (140_737_488_355_328, 2_147_483_646)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/tests/fixed.rs :: edges :: for k in [0, MAX_CLASSES + 1] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/tests/fixed.rs :: empty_nan_and_errors :: const WIDE_W: [f64; 3] = [5e-324, f64::MAX, 1e-300]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/tests/fixed.rs :: every_long_function_can_be_stopped :: assert_eq!(call(&count(usize::MAX)), None, \"{name}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/tests/fixed.rs :: five_numbers :: assert!(r.min.is_nan() && r.lower_hinge.is_nan() && r.median.is_nan() && r.upper_hinge.is_nan() && r.max.is_nan()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/tests/fixed.rs :: five_numbers :: assert_eq!((r.min, r.lower_hinge, r.median, r.upper_hinge, r.max), (1.0, 1.5, 2.5, 3.5, 4.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/tests/fixed.rs :: five_numbers :: assert_eq!((r.min, r.lower_hinge, r.median, r.upper_hinge, r.max), (1.0, 9.5, 18.0, 23.0, 26.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/tests/fixed.rs :: five_numbers :: assert_eq!((r.min, r.lower_hinge, r.median, r.upper_hinge, r.max), (2.0, 2.0, 2.0, 2.0, 2.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/tests/fixed.rs :: five_numbers :: assert_eq!((r.min, r.lower_hinge, r.median, r.upper_hinge, r.max), (3.0, 5.5, 13.0, 18.0, 24.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/tests/fixed.rs :: infinities_and_extremes :: assert_eq!(q(&[f64::MAX, f64::MAX], Float(0.3), 7), Ok(f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/tests/fixed.rs :: positions :: assert_eq!(at(MAX_LEN + 1, Float(0.5), 7, false), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/tests/fixed.rs :: positions :: assert_eq!(at(MAX_LEN, Ratio(u64::MAX - 1, u64::MAX), 9, true).map(|r| r.1), Ok(MAX_LEN)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

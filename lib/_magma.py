@@ -2866,6 +2866,12 @@ def _is_copied(x):
     return isinstance(x, (MSeq, MSet, MTuple, MRec, MList))
 
 
+def _holds_none(v):
+    """Whether _own takes all that the container v holds as it is.  (By the
+    types met: a sequence's thousands of elements have one or two.)"""
+    return not any(issubclass(t, (MSeq, MSet, MTuple, MRec, MList, _Undeclared)) for t in set(map(type, _copied_parts(v))))
+
+
 def _copied_parts(v):
     return v.items if isinstance(v, MSet) else v.vals.values() if isinstance(v, MRec) else v
 
@@ -2925,12 +2931,17 @@ def _own(v, name=None, depth=0, cat=False):
         old = saved[1] if dest and saved and dest == saved[0] else 0
         left -= (len(v) - old) * _FIELD_REF_BYTES
         _cat_credit = twice, left, last, (dest, len(v)) if dest else None
-    if depth == 0 and _is_copied(v) and any(_is_copied(x) for x in _copied_parts(v)):
+    if not _is_copied(v):
+        return v
+    # (a field's sequence is scanned one by one still, though it holds none: with copies of it that nearly fill the
+    # heap, a loop that makes them faster leaves V8's collector behind, and the process ends out of memory)
+    flat = not any(_is_copied(x) for x in v) if field_seq else _holds_none(v)
+    if depth == 0 and not flat:
         # (a value with containers in it: the size of its copy first)
         if _own_size(v, {}) > _OWN_CONTAINERS_MAX:
             raise _own_refusal()
     if isinstance(v, MSeq):
-        items = v if field_seq else [_own(x, None, depth + 1) for x in v]
+        items = v if field_seq else list(v) if flat else [_own(x, None, depth + 1) for x in v]
         t = MSeq(items, v.universe, getattr(v, "sample", None))
         _keep_inf(t, v, v[0] if len(v) else _UNDEF)
         # (a copy of ConjugacyClasses' sequence prints as its table too)
@@ -2940,14 +2951,14 @@ def _own(v, name=None, depth=0, cat=False):
         # (of its own class: an assigned orbit is still a GSet, printed GSet{@ ... @}, as Magma's)
         s = type(v)((), v.kind, v.universe)
         _keep_inf(s, v, v.items[0] if v.items else _UNDEF)
-        s.items = [_own(x, None, depth + 1) for x in v.items]
+        s.items = list(v.items) if flat else [_own(x, None, depth + 1) for x in v.items]
         s.keys = {k: (list(val) if v.kind == "multi" else val) for k, val in v.keys.items()}
         s.range = v.range
         return s
     if isinstance(v, MTuple):
-        return MTuple([_own(x, None, depth + 1) for x in v])
+        return MTuple(list(v) if flat else [_own(x, None, depth + 1) for x in v])
     if isinstance(v, MList):
-        return MList([_own(x, None, depth + 1) for x in v])
+        return MList(list(v) if flat else [_own(x, None, depth + 1) for x in v])
     if isinstance(v, MRec):
         return v._copy(depth)
     return v
@@ -3842,7 +3853,7 @@ def _assign_path(obj, path, val):
     if kind == "attr":
         if isinstance(obj, MRec) or _is_err(obj):
             if len(path) == 1:
-                obj._set(i, val, pos)
+                obj._set(i, val if val is _DELETE else _own(val), pos)  # (the field's own copy, as an element's)
             else:
                 obj._set(i, _assign_path(obj._get(i, pos), path[1:], val), pos)
             return obj
