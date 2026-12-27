@@ -39,3 +39,10 @@ for K in [ZZ,QQ]:
     Q = Polyhedron(vertices=[[0,0],[1,0],[0,1]], base_ring=K)
     e = 10^-30
     print(Q.contains([1/2,1/2]), Q.contains([1/2,1/2+e]), Q.interior_contains([1/2,1/2]), Q.interior_contains([1/2,1/2-e]), Q.contains([-e,0]))
+# A flat body far from the origin, and one that ends just below whole numbers.
+S = Polyhedron(vertices=[[10^9,0],[10^9+1,0]], base_ring=RDF)
+print([S.contains([10^9+1/2,10.0^-k]) for k in [1,2,3,4,5]], S.contains([10^9+1/2,0]))
+S = Polyhedron(vertices=[[10^9,10^9,0],[10^9+1,10^9,0],[10^9,10^9+1,0]], base_ring=RDF)
+print([S.contains([10^9+1/4,10^9+1/4,10.0^-k]) for k in [1,2,3,4,5]], S.contains([10^9+1/4,10^9+1/4,0]))
+print([Polyhedron(vertices=[[0,0],[2-10.0^-k,0],[0,2-10.0^-k]], base_ring=RDF).integral_points() for k in [3,4,10,13]])
+print([Polyhedron(vertices=[[10^9,0]], base_ring=RDF).contains([10^9,10.0^-k]) for k in [1,2,3,4,5]])

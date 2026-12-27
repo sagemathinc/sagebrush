@@ -707,11 +707,14 @@ class Polyhedron_:
 
     def _extent(self):
         """The size of each coordinate, the largest |x| of a vertex. One that is zero, or only the rounding error of a
-        zero, has the size of the smallest other one (1 if there is none)."""
+        zero, has the size of the smallest other one, but not more than the body is wide (1 for a single vertex): how
+        far a flat body lies from the origin says nothing about the direction across it."""
         if getattr(self, "_extent_cache", None) is None:
-            S = [max((abs(float(v._v[i])) for v in self.vertices()), default=0.0) for i in range(self._n)]
+            C = [[float(v._v[i]) for v in self.vertices()] or [0.0] for i in range(self._n)]
+            S = [max(abs(x) for x in c) for c in C]
             noise = 2.0 ** -48 * max(S, default=0.0)
             least = min((x for x in S if x > noise), default=1.0)
+            least = min(least, max((max(c) - min(c) for c in C), default=0.0) or 1.0)
             self._extent_cache = [x if x > noise else least for x in S]
         return self._extent_cache
 
@@ -1158,7 +1161,8 @@ class Polyhedron_:
             return ()
         import math
         vs = [v._v for v in self.vertices()]
-        t = [self._integral_slack(i) for i in range(self._n)]
+        # (which whole numbers to try; over RDF contains() decides, which allows for some 1e-8 of the width)
+        t = [min(0.5, 2.0 ** -20 * max(1.0, x)) for x in self._extent()] if self._ring == "RDF" else [0] * self._n
         rngs = [range(math.ceil(min(v[i] for v in vs) - t[i]), math.floor(max(v[i] for v in vs) + t[i]) + 1) for i in range(self._n)]
         pts = [p for p in itertools.product(*rngs) if self.contains(p)]
         return tuple(_sa().vector(_sa().ZZ, list(p)) for p in sorted(pts))
