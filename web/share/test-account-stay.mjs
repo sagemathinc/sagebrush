@@ -23,7 +23,7 @@ const dev = await startDev({ sitePort: 0, filesPort: 0, limits: { [A]: limits, [
 const J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const quiet = (p) => p.then(() => true, () => false);
 let failures = 0, count = 0;
-const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail).slice(0, 1500) : "")); if (!c) failures++; };
+const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail).slice(0, 900) : "")); if (!c) failures++; };
 const D = await device();
 // (every question of a page or the browser, by its tab: one of the kind `stay` is told to stay, any other one yes)
 const asked = [], closing = new Set();
@@ -37,6 +37,9 @@ const tab = async (path, ready = "true", first) => {
     void P.send("Page.handleJavaScriptDialog", { accept: m.params.type !== stay }).catch(() => {});
   });
   await P.send("Page.enable", {});
+  // (every tab is one in front here, and draws; a space, drawn without a graphics card, takes a processor each: these draw
+  //  twice a second, as nobody looks at them)
+  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (location.pathname.startsWith("/space/")) { const draw = requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => setTimeout(() => draw(f), 500); }` });
   // (told nothing by another tab while it is asleep)
   await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener("storage", (e) => { if (window.__asleep) e.stopImmediatePropagation(); }, true);` });
   await first?.(P);
@@ -66,8 +69,14 @@ const as = async (who) => {
   await S.ev(`fetch("/auth/logout", { method: "POST" }).then((r) => r.status)`);
   if (who) await S.ev(`fetch("/auth/dev", { method: "POST", headers: { "content-type": "application/json" }, body: ${J(J({ token: "dev-token", account_id: who }))} }).then((r) => r.status)`);
   const before = await signedIn();
-  await go(S, "/", "document.querySelector('#acctslot')?.childElementCount");
-  await S.until(who ? `(localStorage.getItem("sagebrush-signed-in") ?? "") !== "" && (${J(was === who)} || localStorage.getItem("sagebrush-signed-in") !== ${J(before)})` : `(localStorage.getItem("sagebrush-signed-in") ?? "") === ""`, 20000);
+  // (read as a page loads, once: a page whose question to the site ran out of time on a busy machine is loaded again)
+  const read = who ? `(localStorage.getItem("sagebrush-signed-in") ?? "") !== "" && (${J(was === who)} || localStorage.getItem("sagebrush-signed-in") !== ${J(before)})` : `(localStorage.getItem("sagebrush-signed-in") ?? "") === ""`;
+  for (let i = 0; ; i++) {
+    await go(S, "/", "document.querySelector('#acctslot')?.childElementCount");
+    if (i === 4) await S.until(read, 20000);
+    else if (!(await quiet(S.until(read, 20000)))) continue;
+    break;
+  }
   if (who === A) await files();
   was = who;
 };
@@ -165,11 +174,17 @@ try {
     }
   }
 
+  const TALK = "\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{Hello}\nA talk\n\\end{frame}\n\\end{document}\n";
+  // (a name with an ending of its own is a talk's)
   const shareOf = (title, names) => S.ev(`(async () => {
-    const b = new TextEncoder().encode(${J(J(nbDoc("print('the book')")))}), sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    const files = [];
+    for (const [name, text] of ${J(names.map((n) => (/\.tex$/.test(n) ? [n, TALK] : [n + ".ipynb", J(nbDoc("print('the book')"))])))}) {
+    const b = new TextEncoder().encode(text), sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
     await fetch("/api/share/blob/" + sha256, { method: "PUT", body: b });
+    files.push({ path: name, sha256, size: b.length });
+    }
     const attempt = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
-    const r = await fetch("/api/share/first-upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: ${J(title)}, license: "MIT", files: ${J(names)}.map((n) => ({ path: n + ".ipynb", sha256, size: b.length })), attempt }) });
+    const r = await fetch("/api/share/first-upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: ${J(title)}, license: "MIT", files, attempt }) });
     return new URL((await r.json()).url, location.href).pathname; })()`);
   if (want("shared")) {
     const link = await shareOf("Book", ["ch1", "ch2", "ch3", "ch4", "ch5"]);
@@ -306,7 +321,7 @@ try {
     ok(asked.some((d) => d.type === "confirm") && /# later/.test(now.code), "…and the book's version is shown only once what isn't saved was asked about", { now, asked: asked.map((d) => d.says) });
     // (typed in while another notebook is on its way: the collection's files wait here until they are let through)
     for (const T of [P, Q]) await shut(T);
-    const slow = await shareOf("Slow", ["one", "two", "three"]);
+    const slow = await shareOf("Slow", ["one", "two", "three", "talk.tex"]);
     await as(null);
     const NAME = `document.querySelector("#nbname").textContent`;
     const R = await tab(`${slow}?f=one.ipynb`, TA, (P) => P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{
@@ -361,7 +376,23 @@ try {
     let1 = await through("one.ipynb");
     now = await here(R);
     ok(let1 === 1 && now.name === "one.ipynb" && !asks().length && /# and kept/.test(await bytes("/Slow/two.ipynb")), "…with somebody signed in: saved in their copy, and nothing is asked", { let1, now, asks: asks(), kept: await bytes("/Slow/two.ipynb") });
+    // (a talk of the collection, opened right after something was typed)
+    const TALKS = `!document.querySelector("#talkbar").hidden && document.querySelector("#talkname").textContent === "talk.tex" && document.querySelector("#nb").hidden`;
+    await end(R, "  # before the talk");
+    await list(R, "talk.tex");
+    const shows = await quiet(R.until(TALKS, 15000));
+    ok(shows && !asks().length && /# before the talk/.test(await bytes("/Slow/one.ipynb")), "…a talk opened right after typing: what was typed is saved first, and nothing is asked", { shows, asks: asks(), kept: await bytes("/Slow/one.ipynb") });
+    await as(null);
+    await go(R, `${slow}?f=three.ipynb`, TA);
+    stay = "confirm"; asked.length = 0;
+    await end(R, "  # and not saved");
+    await list(R, "talk.tex");
+    for (let i = 0; i < 150 && !asks().length; i++) await sleep(100);
+    now = await here(R);
+    ok(!(await R.ev(TALKS)) && now.name === "three.ipynb" && /# and not saved/.test(now.code) && J(asks()) === J(["confirm"]), "…signed out, where it can't be saved: asked first, and told to stay, it's all there", { now, asks: asks() });
+    stay = "beforeunload";
     await shut(R);
+    await as(A);
   }
 
   // (a text too long to be kept as a draft: the browser asks about it, once the page's own question is told yes)
@@ -446,6 +477,14 @@ try {
     await P.send("Page.bringToFront");
     await P.ev(`(() => { if (${el("tools")}.hidden) ${el("edit")}.click(); ${el("save")}.click(); const n = ${el("name")}; n.value = ${J(name)}; n.form.requestSubmit(); return true; })()`);
   };
+  /** …and what the page itself says came of it: "" once it is saved, else why it isn't. (It says "Saving…" till then, however
+   *  long that is on a busy machine: only a save that never ends runs into the end here.) */
+  const outcome = async (P) => {
+    const word = `(${el("problem")}.textContent || (/^✓ Saved/.test(${el("saved")}.textContent) ? "saved" : ""))`;
+    await quiet(P.until(word, 120000));
+    const why = await P.ev(word);
+    return why === "saved" ? "" : why || `it says nothing but ${await P.ev(`${el("saved")}.textContent`)}`;
+  };
   const LOADS = `performance.timeOrigin`, SKETCH = `!!${el("save")} && globalThis.space3d?.space?.nodes.length > 0 && !${el("edit")}.disabled`;
   const there = (path) => quiet((async () => { for (let i = 0; i < 100; i++) { if (!/^none/.test(await bytes(path))) return; await sleep(100); } throw 0; })());
   // (the site doesn't say who is signed in there, as on a bad connection: that page isn't loaded again by itself)
@@ -475,7 +514,7 @@ try {
     for (const P of all) await P.ev("(window.__same = true)");
     // (Save tried there already)
     const refused = [];
-    for (const P of [sketch, other]) { await makes(P, "Early"); await quiet(P.until(`!!${el("problem")}?.textContent`, 10000)); refused.push(await P.ev(`${el("problem")}?.textContent ?? ""`)); }
+    for (const P of [sketch, other]) { await makes(P, "Early"); refused.push(await outcome(P)); }
     ok(refused.every((t) => /sign in as that account/.test(t)), "a space loaded signed out: Save says to sign in as that account", refused);
     await as(A);
     for (const P of tabs) await typing(P);
@@ -488,7 +527,7 @@ try {
     await retry.until("document.querySelector('#ws-error').hidden && !!window.__pageFiles?.w", 20000);
     ok(await retry.ev("window.__same === true"), "…and with Retry, where the site doesn't answer who it is: the files open in the page as it is");
     // (a sketch's copy saved; the files of two others are still opening as nobody is signed in any more)
-    const saves = async (P, name) => { await makes(P, name); const made = await there(`/${name}.space.json`); ok(made, `a space loaded signed out, once somebody is signed in: a copy is saved (${name})`, made || (await P.ev(`({ says: ${el("problem")}?.textContent, hint: ${el("hint")}?.textContent, save: [${el("save")}.disabled, ${el("save")}.textContent], open: ${el("name")}?.form.closest("dialog")?.open, name: ${el("name")}?.value, sees: document.visibilityState, here: Object.entries(localStorage).filter(([k]) => /signed-in|bound/.test(k)) })`))); await sleep(300); return bytes(`/${name}.space.json`); };
+    const saves = async (P, name) => { await makes(P, name); const why = await outcome(P); ok(!why && (await there(`/${name}.space.json`)), `a space loaded signed out, once somebody is signed in: a copy is saved (${name})`, why); await sleep(300); return bytes(`/${name}.space.json`); };
     /** (what is done in it now, where it stayed) */
     const lets = async (P) => { const went = await quiet(P.until("window.__same !== true", 10000)); if (!went) { await P.send("Page.bringToFront"); await nudge(P)(); await P.ev(`(${el("save")}.click(), true)`); await sleep(2000); } return went; };
     const one = await saves(sketch, "One");
@@ -505,7 +544,7 @@ try {
     await quiet(slowRetry.until("window.__same !== true && document.querySelector('#ws-error')?.hidden === false", 10000));
     await sleep(3000);
     ok(loads === 1 && !asked.some((d) => d.P === slowRetry), "the Agents page whose files were still opening as their account was signed out: it loads again once, and asks nothing", { loads, asked: asked.map((d) => [d.type, d.says]) });
-    const slowSays = await slow.ev(`({ same: window.__same === true, says: ${el("problem")}?.textContent ?? "" })`);
+    const slowSays = { says: await outcome(slow), same: await slow.ev("window.__same === true") };
     ok(slowSays.same && /sign in as that account/.test(slowSays.says), "a space whose files were still opening then: Save says to sign in as that account", slowSays);
     const last = await Promise.all(tabs.map((P) => P.ev("window.__same === true")));
     for (const P of tabs) await typing(P);
@@ -517,7 +556,8 @@ try {
     ok(went && (await bytes("/One.space.json")) === one, "a space loaded signed out, with a copy saved since: signed out again, it lets go of the files as any other page does", { went });
     const none = await bytes("/Slow.space.json");
     await makes(slow, "Slow");
-    ok(/^none/.test(none) && (await there("/Slow.space.json")), "…and the one that was still opening: nothing of it was saved, and it is once that account is in again", none);
+    const again = await outcome(slow);
+    ok(/^none/.test(none) && !again && (await there("/Slow.space.json")), "…and the one that was still opening: nothing of it was saved, and it is once that account is in again", { none, again });
     const two = await saves(other, "Two");
     await as(B);
     const wentTwo = await lets(other);
@@ -548,7 +588,7 @@ try {
       await sleep(3000);
       const all = await S.ev(`${W}.list("/Turns").then((es) => es.map((e) => e.path).filter((p) => p.includes(${J(n)})), () => [])`), text = await Promise.all(all.map(bytes)), says = await P.ev(STATUS);
       await makes(Q, n);
-      const made = who ? (await quiet(Q.until(`!!${el("problem")}?.textContent`, 10000)), !/^none/.test(await bytes(`/${n}.space.json`))) : await there(`/${n}.space.json`), why = await Q.ev(`${el("problem")}?.textContent ?? ""`);
+      const why = await outcome(Q), made = who ? !/^none/.test(await bytes(`/${n}.space.json`)) : !why && (await there(`/${n}.space.json`));
       if (who) {
         ok(!text.length && says.includes(OTHER) && /first words and the next/.test(await P.ev(`${TA}.value`)), `a shared collection typed in while ${label} was signed in, then this browser's own account: nothing of it is saved to that one's files, it says why, and the text is still there to copy`, { all, text, says });
         await pressRetry(R);
