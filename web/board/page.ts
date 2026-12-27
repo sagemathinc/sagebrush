@@ -55,7 +55,7 @@ import { boardPictureFiles, copyBoardPictures, filePictureNames } from "../works
 import { BoardHistory, SCHEMA, fromRecords, type HistoryModule, type Records } from "./history";
 import { BoardRecordStore, boardKind, journalId } from "./journal";
 import { canon, boardMerge3 } from "./merge";
-import { editRecords, fromEditRecords } from "./lossless";
+import { editTriple, fromEditRecords } from "./lossless";
 // (a TimeTravel version's merge (history.ts recordInto): the journal's ledger, no deadline, the same on every device)
 const pageMerge = (base: any[], head: any[], local: any[]) => boardMerge3(base, head, local, { work: 2_000_000 });
 import { mountBoard, type BoardHost, type BoardTimeTravel } from "./mount";
@@ -1564,7 +1564,7 @@ const host: BoardHost = {
     // (a frame: the host's changes, and whether Edit is offered at all)
     ...(fromParent ? {
       rebase(base: BoardDoc, target: BoardDoc, now: BoardDoc) {
-        const r = pageMerge(editRecords(base), editRecords(target), editRecords(now));
+        const r = pageMerge(...editTriple(base, target, now));
         return "refused" in r || r.reports.length ? null : fromEditRecords(r.records);
       },
       subscribe(f: (d: BoardDoc, notice?: string) => void | Promise<void>) { editSubs.add(f); return () => { editSubs.delete(f); }; },

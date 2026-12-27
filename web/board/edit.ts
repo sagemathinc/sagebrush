@@ -359,14 +359,14 @@ export class Editor {
     let d = JSON.parse(step.target);
     if (step.base) {
       d = this.rebase?.(JSON.parse(step.base), d, cur);
+      // Even when this step overlaps, the next step started at this step's target.
+      // Try it against what is actually shown on the next Undo or Redo.
+      const next = from.at(-1);
+      if (next) next.base ??= step.target;
       if (!d) {
-        from.length = 0;
         this.say("That change overlaps one made elsewhere. The board was left as it is.");
         return;
       }
-      // The next step back started here, unless an earlier update already marked it.
-      const next = from.at(-1);
-      if (next) next.base ??= step.target;
     }
     to.push({ target: JSON.stringify(cur) });
     this.selectEdge(null);
@@ -375,8 +375,9 @@ export class Editor {
   }
   /** A change from elsewhere. Remember the starting point of each direction, so a step applies only its own
    * changes. Do the merge on demand, never walk the whole history for each incoming update. */
-  elsewhere(prev: BoardDoc) {
-    if (!this.rebase) { this.undos = []; this.redos = []; return; }
+  elsewhere(prev: BoardDoc | null) {
+    if (this.edgeSel !== null) this.followEdge(prev, this.edgeSel);
+    if (!prev || !this.rebase) { this.undos = []; this.redos = []; return; }
     const undo = this.undos.at(-1), redo = this.redos.at(-1);
     if (undo) undo.base ??= JSON.stringify(prev);
     if (redo) redo.base ??= JSON.stringify(prev);
@@ -490,6 +491,31 @@ export class Editor {
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
     return true;
+  }
+
+  // An incoming edit can shift the selected arrow. Follow its ends, and for parallel
+  // arrows require an unambiguous match. Never act on the old slot's new occupant.
+  private followEdge(prev: BoardDoc | null, selected: number) {
+    const now = this.doc(), before = prev && this.pg(prev), after = now && this.pg(now);
+    const old = before?.edges ?? [], edge = old[selected];
+    if (edge && after && before?.id === after.id) {
+      const edges = after.edges ?? [];
+      const ends = (e: DocEdge) => e.from === edge.from && e.to === edge.to;
+      const same = (e: DocEdge) => ends(e) && e.label === edge.label && e.arrow === edge.arrow && e.line === edge.line && e.hidden === edge.hidden;
+      for (const matches of [ends, same]) {
+        const found = edges.filter(matches);
+        if (found.length === 1 && old.filter(matches).length === 1) {
+          this.selectEdge(edges.indexOf(found[0]));
+          if (this.edgeSel !== null) return;
+        }
+      }
+    }
+    this.selectEdge(null);
+    // Leave a draft label available to copy, but don't let the panel edit a different arrow.
+    if (this.panel?.classList.contains("board-edge-editor")) {
+      for (const b of this.panel.querySelectorAll<HTMLButtonElement>(".be-done,.be-del")) b.disabled = true;
+      this.say("The selected arrow was removed or changed elsewhere. You can still copy the label.");
+    }
   }
 
   // (an edge is selected by its index in the document, and drawn so by its
@@ -1044,18 +1070,20 @@ export class Editor {
     this.panel = p;
     const done = () => {
       const label = $<HTMLInputElement>(".be-label").value.trim(), arrow = $<HTMLSelectElement>(".be-arrow").value, line = $<HTMLSelectElement>(".be-line").value;
+      const selected = this.edgeSel;
+      if (selected === null) return;
       this.close();
       this.commit((d) => {
-        const x = this.pg(d).edges?.[src] as DocEdge | undefined;
+        const x = this.pg(d).edges?.[selected] as DocEdge | undefined;
         if (!x) return;
         const set = (k: "label" | "arrow" | "line", v: string) => { if (v) (x as any)[k] = v; else delete x[k]; };
-        set("label", label);
-        set("arrow", arrow);
-        set("line", line);
+        if (label !== (e.label ?? "")) set("label", label);
+        if (arrow !== (e.arrow ?? "")) set("arrow", arrow);
+        if (line !== (e.line ?? "")) set("line", line);
         if (reversed) [x.from, x.to] = [x.to, x.from];
       });
     };
-    const del = () => { this.close(); this.deleteEdge(src); };
+    const del = () => { this.close(); if (this.edgeSel !== null) this.deleteEdge(this.edgeSel); };
     $(".be-done").onclick = done;
     $(".be-cancel").onclick = () => this.close();
     $(".be-del").onclick = del;

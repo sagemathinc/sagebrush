@@ -183,3 +183,45 @@ export function firstDifference(x: any, y: any, path: string): string | null {
 }
 
 export { keyOf };
+
+/** The two orders, woven together if the entries they share are still in order. Keep a new
+ * prefix before the first old entry and a new suffix after the last, even if a step restores
+ * entries at either end. A real reorder is left to the ordinary three-way merge. */
+function weave(left: string[], right: string[]): string[] | null {
+  const at = new Map(left.map((k, i) => [k, i])), out: string[] = [];
+  let i = 0, j = 0;
+  for (let n = 0; n < right.length; n++) {
+    const k = at.get(right[n]);
+    if (k === undefined) continue;
+    if (k < i) return null;
+    while (j < n) out.push(right[j++]);
+    while (i <= k) out.push(left[i++]);
+    j++;
+  }
+  return out.concat(left.slice(i), right.slice(j));
+}
+
+/** A local step over a later edit. Number siblings on the same scale in the three inputs so that
+ * adding or deleting a sibling doesn't look like an edit of everything after it. These positions
+ * are used only for this merge, never written to the history or the file. */
+export function editTriple(base: BoardDoc, target: BoardDoc, now: BoardDoc): [Rec[], Rec[], Rec[]] {
+  const inputs: [Rec[], Rec[], Rec[]] = [editRecords(base), editRecords(target), editRecords(now)];
+  const lists = new Map<string, Rec[][]>();
+  inputs.forEach((rows, i) => {
+    for (const r of rows) {
+      if (r.type === "doc") continue;
+      const group = r.type === "page" ? "pages" : JSON.stringify([r.type, r.page, r.parent]);
+      let list = lists.get(group);
+      if (!list) lists.set(group, list = [[], [], []]);
+      list[i].push(r);
+    }
+  });
+  for (const list of lists.values()) {
+    const [before, to, current] = list.map(rows => rows.map(keyOf));
+    const both = weave(before, to), all = both && weave(both, current);
+    if (!all) continue;
+    const pos = new Map(all.map((k, i) => [k, i]));
+    for (const rows of list) for (const row of rows) row.pos = pos.get(keyOf(row));
+  }
+  return inputs;
+}
