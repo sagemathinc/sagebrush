@@ -133,8 +133,8 @@ for (const agent of ["claude", "codex"]) {
     await next("thanks"); }
   { // (its turn completed, and what waited has begun as they pressed)
     // (a message that this turn takes no more, so it waits for the next)
-    const T = await running(), takes = C.takesWake; C.takesWake = () => false; C.send(id, { id: `m${++n}`, text: "slow question", from: "helper" });
-    await until(() => C.running.get(id)?.id !== T && C.isRunning(id), 8000, 2); C.takesWake = takes;
+    const T = await running(), takes = C.takesMore; C.takesMore = () => false; C.send(id, { id: `m${++n}`, text: "slow question", from: "helper" });
+    await until(() => C.running.get(id)?.id !== T && C.isRunning(id), 8000, 2); C.takesMore = takes;
     const T2 = C.running.get(id)?.id, had = C.interrupt(id, T), on = !!T2 && C.running.get(id)?.id === T2; await idle();
     const end = ends().at(-1); t = await woken("it's six");
     ok(had && on && end.outcome === "completed" && HELD("an earlier turn of yours")(t), `${agent}: Stop, its turn just completed and another agent's message begun: it counts for that turn, the new one goes on, and it stands`, [had, on, end, t]);

@@ -1,8 +1,8 @@
 // Another agent's message, while the agent it's for works (host/src/chats/chats.ts, tell and feed): it goes into the
 // running turn (Claude Code, Codex, an open model), quoted and said to be that agent's; those that come before it was read
 // go in together, in their order; never while the agent waits for the person's permission; a turn that ends before it was
-// read gives it to the next, which says so, and the person's Stop drops it; and the host killed around it gives it at most
-// once, or says that it may have come already.
+// read gives it to the next, which says so, and the person's Stop drops it; and the host killed around it gives it once:
+// again where its agent's record doesn't have it (test-hand-over.mjs: where that can't be told).
 //   bun host/test/test-told-at-once.mjs
 // ci: checks.1 order=101 runner=bun
 import "../../web/own-home.mjs";
@@ -152,8 +152,8 @@ await part("from another host, and as the turn begins", async () => {
 await part("the host killed around it", async () => {
   const state = (s) => (e) => e.method === "chat.receipt" && e.params.state === s && /^am-/.test(e.params.id);
   const points = [
-    ["as it's given", state("dispatching"), "possibly"],
-    ["once it was given, not read", state("delivered"), "maybe"],
+    ["as it's given", state("dispatching"), "again"],
+    ["once it was given, not read", state("delivered"), "again"],
     ["once it was read", state("read"), "never"],
     ["while it waits for one before it", state("queued"), "waits"],
     ["as two that waited are given together", (e) => e.method === "chat.receipt" && e.params.state === "dispatching" && e.params.ids?.length === 2, "two"],
@@ -170,9 +170,9 @@ await part("the host killed around it", async () => {
     const b = open(`${name}-after`); await b.idle(id);
     const its = (x) => b.evs(id).filter((e) => e.params.event?.type === "turn_started" && e.params.messages?.includes(b.of(id, x))).length;
     const r = b.reply(id), again = r.split("> news").length - 1, warned = b.evs(id).filter((e) => e.method === "chat.notice" && /may not have been read/.test(e.params.text)).length;
-    const good = { two: !its("2nd") && !its("3rd") && ["2nd", "3rd"].every((x) => /possibly_delivered/.test(b.states(id, b.of(id, x)))) && warned >= 1, possibly: !its("news") && warned === 1 && /possibly_delivered/.test(b.states(id, b.of(id, "news"))), maybe: its("news") === 1 && again === 1 && MAYBE.test(r) && !warned, never: !its("news") && !warned,
-      waits: its("news") === 1 && its("more news") === 1 && r.indexOf("> news") < r.indexOf("> more news") && r.split("> more news").length === 2 && r.split("may have reached you already").length === 2 }[then];
-    ok(cut && good, `${agent}, killed ${when}: ${{ two: "both possibly delivered, and neither given again", possibly: "said to be possibly delivered, and not given again", maybe: "the next turn has it, saying it may have come already", never: "nothing more", waits: "both, in their order; the first may have come already" }[then]}`, { its: its("news"), warned, s: b.states(id, b.of(id, "news")), r });
+    const good = { two: its("2nd") === 1 && its("3rd") === 1 && r.indexOf("> 2nd") < r.indexOf("> 3rd") && !MAYBE.test(r) && !warned, again: its("news") === 1 && again === 1 && !MAYBE.test(r) && !warned, never: !its("news") && !warned,
+      waits: its("news") === 1 && its("more news") === 1 && r.indexOf("> news") < r.indexOf("> more news") && r.split("> more news").length === 2 && !MAYBE.test(r) }[then];
+    ok(cut && good, `${agent}, killed ${when}: ${{ two: "neither came to be in its record: both given, once, in their order", again: "it never came to be in its record: the next turn has it, once", never: "nothing more", waits: "both, once, in their order" }[then]}`, { its: its("news"), warned, s: b.states(id, b.of(id, "news")), r });
     const n = b.turns(id); b.stop();
     const c = open(`${name}-after`); await c.idle(id);
     ok(c.turns(id) === n, "…and the start after that gives nothing more", [n, c.turns(id)]);

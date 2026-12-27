@@ -330,10 +330,10 @@ export function openEnds(o: EndsOptions) {
     const mins = Math.round((e.after! - e.at) / 60_000), them = `@${e.name}${e.host ? `@${place(e.host)}` : ""}`;
     let why = o.held(e.id);
     if (why === undefined) {
-      if (!e.host) why = unbegun(o.chats.fateOf(e.to!, e.id)) ? "it waits behind the turn that runs there" : "";
+      if (!e.host) why = unbegun(o.chats.fateOf(e.to!, e.id)) ? "the turn that runs there hasn't come to it" : "";
       else {
         const r = await o.others?.call(e.host, "peer.waits", { ids: [e.id] }, 30_000);
-        why = Array.isArray(r?.result?.ids) ? (r!.result.ids.includes(e.id) ? "it waits behind the turn that runs there" : "") : `it's on ${place(e.host)}, which can't be asked now whether it has begun`;
+        why = Array.isArray(r?.result?.ids) ? (r!.result.ids.includes(e.id) ? "the turn that runs there hasn't come to it" : "") : `it's on ${place(e.host)}, which can't be asked now whether it has begun`;
       }
     }
     if (stopped || !st.asked.some((x) => x.id === e.id)) return;

@@ -38,7 +38,7 @@ const trim = (m: Map<string, unknown>, max: number) => { while (m.size > max) m.
 type Ev = { t: number; method: string; params: Record<string, unknown> };
 
 export class TurnEnds {
-  private messages = new Map<string, { turn?: string; dropped?: { why?: string }; unsure?: true }>();
+  private messages = new Map<string, { turn?: string; dropped?: { why?: string }; unsure?: true; /** it went into that turn as it ran, and isn't known to be read */ unread?: true }>();
   private kinds = new Map<string, Kind>();
   /** of the turn that runs, the last one, and those whose work isn't done */
   private work = new Map<string, Work>();
@@ -77,11 +77,14 @@ export class TurnEnds {
       // (a wake its agent isn't known to have had: its watch gives it again. An answer that wasn't read is given again here)
       if (p.state === "dropped" || p.state === "queued" || p.state === "unread" && this.kinds.get(id)?.host) { for (const w of this.work.values()) if (w.given.delete(id)) w.lost = true; }
       else if ((p.state === "started" || p.state === "delivered" || p.state === "read") && !this.kinds.get(id)?.goes) this.work.get(p.turn_id as string)?.given.add(id);
+      // (into the turn that runs, several in one line: its agent may have them from now on)
+      if (p.state === "dispatching" && typeof p.turn_id === "string") for (const x of Array.isArray(p.ids) ? p.ids : [id]) { const m = this.messages.get(x); if (m) m.turn ??= p.turn_id; }
       const m = this.messages.get(id);
       if (!m) return false;
       if (p.state === "dropped") { m.dropped = { ...(typeof p.reason === "string" ? { why: p.reason } : {}) }; return true; }
       // (cut off before its agent had it: it waits for another turn)
       if (p.state === "queued") delete m.turn;
+      if (p.state === "delivered") m.unread = true; else delete m.unread;
       if (p.state === "possibly_delivered") m.unsure = true;
       if ((p.state === "started" || p.state === "delivered") && typeof p.turn_id === "string") m.turn = p.turn_id;
     } else if (method === "chat.ask") { if (this.now && p.turn_id === this.now.turn) this.now.asks = true; }
@@ -196,7 +199,8 @@ export class TurnEnds {
     const m = this.messages.get(id);
     if (!m) return null;
     if (m.dropped) return { is: "dropped", ...m.dropped };
-    if (!m.turn) return { is: "queued" };
+    // (nor has one begun on what it isn't known to have read: where it ends so, the next is given it)
+    if (!m.turn || m.unread) return { is: "queued" };
     const end = this.ends.get(m.turn);
     if (!end) return { is: "runs", turn: m.turn };
     const { again, ...rest } = end, still = again && this.plan === end;
