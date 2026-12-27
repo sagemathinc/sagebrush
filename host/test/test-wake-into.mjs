@@ -148,6 +148,7 @@ function open(name, hooks = {}) {
   const W = openWatches({ dir: join(root, "watches"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, every, changed: () => hooks.changed?.(root),
     deliver: (c, id, text) => C.wake(c, { id, text }), takes: (c) => C.takesWake(c), into: (c, id, text) => C.wakeInto(c, { id, text }), had: (c, id) => C.had(c, id) });
   const h = { root, C, W, stop: () => { W.stop(); C.stopAll(); } };
+  C.resume(); // (as a host does once it's up: what never ran before it ended runs now)
   h.watch = (id) => W.add(id, { kind: "file", path: hooks.log ?? log });
   h.says = async (s) => { appendFileSync(hooks.log ?? log, `${s}\n`); W.tick(); await nap(60); W.tick(); };
   h.evs = (id) => C.get(id).after(0, 1e9);
@@ -246,8 +247,8 @@ await part("the host killed around it", async () => {
     h.stop();
     const b = open(`${name}-after`, { log: join(work, `${name}.log`) });
     await nap(100); b.W.tick(); await nap(100); await b.idle(id); b.W.tick(); await nap(100); await b.idle(id);
-    // (the turn that was cut off isn't run again; so each one more is the wake's)
-    const w = b.wakes(id), told = b.evs(id).filter((e) => e.method === "chat.notice" && /may not have been answered/.test(e.params.text)).length, own = w.filter((x) => x.turn_id);
+    // (the turn that was cut off isn't run again, unless its program had none of it yet: then the wake goes into that one)
+    const w = b.wakes(id), told = b.evs(id).filter((e) => e.method === "chat.notice" && /may not have been answered/.test(e.params.text)).length, own = w.filter((x) => x.turn_id || then === "again" && b.states(id, x.id).endsWith("read"));
     const good = { again: own.length === 1 && !MAYBE.test(own[0].text) && !told, never: !own.length && !told }[then];
     ok(cut && good, `killed ${when}: ${{ again: "it's given at the next start, once", never: "nothing more" }[then]}`, { cut, told, w: w.map((x) => [x.turn_id, x.text.slice(-120)]), s: w.map((x) => b.states(id, x.id)) });
     const n = w.length; b.stop();
@@ -300,7 +301,7 @@ await part("what the agent has seen itself, on the assembled host", async () => 
       appendFileSync(join(w, `${id}.log`), "news of the file\n"); await until(() => { H.watches.tick(); return mine() === 2; }, 3000);
       const said = looks ? [await call("jobs"), await call("watches"), await call("watches")] : [], left = mine();
       const running = H.chats.isRunning(id);
-      await until(() => !H.chats.isRunning(id), 15_000); H.watches.tick(); await nap(400); H.watches.tick(); await until(() => !H.chats.isRunning(id), 15_000);
+      await until(() => !H.chats.isRunning(id), 15_000); H.watches.tick(); await nap(400); if (!looks) await until(() => { H.watches.tick(); return turns() === 2; }, 10_000); H.watches.tick(); await until(() => !H.chats.isRunning(id), 15_000);
       return { said, left, running, turns: turns(), wakes: wakes() };
     };
     const [saw, not] = await Promise.all([go(true), go(false)]);
@@ -350,6 +351,22 @@ await part("what has been seen: what stays", async () => {
   const all = got.slice(1).join("\n");
   ok(!/exit 2/.test(all) && /exit 3/.test(all) && /hourly/.test(all), "what it didn't see comes, and a reminder", got);
   w.stop();
+});
+// (what it was told as it asked, and the host ended before that turn did: whether it had the answer isn't known)
+await part("asked for, and the host killed", async () => {
+  const dir = join(home, "wasked"), log = join(work, "asked.log"), got = []; let runs = true;
+  writeFileSync(log, "");
+  const mk = (dir) => openWatches({ dir, checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, every, deliver: (c, id, text) => { if (runs) return "busy"; got.push(text); return true; }, waits: () => (runs ? "turn" : null), had: () => true });
+  const w = mk(dir); w.add("c1", { kind: "file", path: log });
+  const line = async (w, s) => { appendFileSync(log, `${s}\n`); w.tick(); await nap(50); w.tick(); };
+  await line(w, "one"); const said = w.news("c1"), twice = w.news("c1");
+  cpSync(dir, `${dir}-after`, { recursive: true });
+  runs = false; w.tick(); await nap(150);
+  ok(/"one"/.test(said) && !MAYBE.test(said) && twice === "" && !got.length && !/"one"/.test(JSON.stringify(JSON.parse(readFileSync(join(dir, "watches.json"), "utf8")).data.asked)), "told as it asked, once; its turn over, nothing more is kept of it", { said, twice, got });
+  w.stop(); runs = true;
+  const b = mk(`${dir}-after`); await line(b, "two"); runs = false; b.tick(); await nap(50); b.tick();
+  ok(got.length === 1 && got[0].indexOf('"one"') > 0 && got[0].indexOf('"one"') < got[0].indexOf('"two"') && got[0].split("\n").filter((l) => MAYBE.test(l)).length === 1, "the host killed before that turn was over: it's told again, first, saying it may have come already", got);
+  b.stop();
 });
 rmSync(join(home, "cc"), { recursive: true, force: true });
 done();

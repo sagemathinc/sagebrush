@@ -174,8 +174,10 @@ await part("the host killed around it", async () => {
     const b = open(`${name}-after`); await b.idle(id);
     const its = (x) => b.evs(id).filter((e) => e.params.event?.type === "turn_started" && e.params.messages?.includes(b.of(id, x))).length;
     const r = b.reply(id), again = r.split("> news").length - 1, warned = b.evs(id).filter((e) => e.method === "chat.notice" && /may not have been read/.test(e.params.text)).length;
+    // (on a busy machine its program may have the first in its record by then)
+    const had = !its("news") && b.states(id, b.of(id, "news")) === "dispatching,delivered,read";
     const good = { two: its("2nd") === 1 && its("3rd") === 1 && r.indexOf("> 2nd") < r.indexOf("> 3rd") && !MAYBE.test(r) && !warned, again: its("news") === 1 && again === 1 && !MAYBE.test(r) && !warned, never: !its("news") && !warned,
-      waits: its("news") === 1 && its("more news") === 1 && r.indexOf("> news") < r.indexOf("> more news") && r.split("> more news").length === 2 && !MAYBE.test(r) }[then];
+      waits: (its("news") === 1 ? r.indexOf("> news") < r.indexOf("> more news") : had) && its("more news") === 1 && r.split("> more news").length === 2 && !MAYBE.test(r) }[then];
     ok(cut && good, `${agent}, killed ${when}: ${{ two: "neither came to be in its record: both given, once, in their order", again: "it never came to be in its record: the next turn has it, once", never: "nothing more", waits: "both, once, in their order" }[then]}`, { its: its("news"), warned, s: b.states(id, b.of(id, "news")), r });
     const n = b.turns(id); b.stop();
     const c = open(`${name}-after`); await c.idle(id);
