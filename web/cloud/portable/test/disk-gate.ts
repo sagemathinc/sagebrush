@@ -14,9 +14,11 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, re
 import { dirname, join } from "node:path";
 import { exitWithParent } from "./watchdog";
 import { compareSince, compareWithDisk as compareAsHere, type Compared, filesToCompare, type ToCompare, tryRoots, type CompareSeams } from "../disk-compare";
-import { databasesUnder, ownLostFound, DiskGate, DiskPoisoned, type GateTestHooks, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite } from "../disk-gate";
+import { databasesUnder, ownLostFound, DiskGate, DiskPoisoned, type GateTestHooks, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite, openDatabase, syncNew } from "../disk-gate";
 import { PortableD1 } from "../d1";
 import { PortableDiskBucket } from "../r2-disk";
+import { PortableRuntime } from "../runtime";
+import { FileLedgers } from "../../store/ledger-disk";
 
 let count = 0, failures = 0;
 const ok = (c: unknown, what: string) => {
@@ -1074,7 +1076,7 @@ async function commands(root: string, shim: string) {
   }
 }
 
-async function pragmas() {
+async function pragmas(root: string) {
   let msg = "";
   try {
     new PortableD1(":memory:");
@@ -1082,6 +1084,33 @@ async function pragmas() {
     msg = (e as Error).message;
   }
   ok(/pragmas not in effect/.test(msg), "D1's pragmas are read back: a journal mode SQLite didn't take refuses to open");
+  // (the undo journal of a new database's switch to its log is gone for good before anything is written to it)
+  const made: [string, (dir: string) => unknown][] = [
+    ["D1", (d) => new PortableD1(join(d, "share.sqlite")).prepare("CREATE TABLE t (x)").run()],
+    ["the bucket's index", (d) => new PortableDiskBucket(d)],
+    ["the alarms' index", (d) => new PortableRuntime({ dataDir: d, stateDir: d, classes: {} })],
+    ["the ledger", (d) => new FileLedgers(d, undefined, undefined, openDatabase, syncNew)],
+  ];
+  for (const [n, [what, open]] of made.entries()) {
+    const d = join(root, `synced-${n}`), ops: string[] = [];
+    mkdirSync(d);
+    let fail = false;
+    const hooks: GateTestHooks = {
+      fault: (_, op) => {
+        ops.push(op ?? "");
+        if (fail && /^sync/.test(op ?? "")) throw Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" });
+      },
+    };
+    const g = new DiskGate(d, hooks);
+    setGate(g);
+    await open(d);
+    const at = (x: RegExp) => ops.findIndex((o) => x.test(o)), order = [at(/journal_mode *= *WAL/), at(/^sync/), at(/^CREATE TABLE/)];
+    fail = true;
+    let e: unknown;
+    try { await open(d); } catch (x) { e = x; }
+    setGate(null);
+    ok(order[0] >= 0 && order[0] < order[1] && order[1] < order[2] && e instanceof DiskPoisoned && g.poisoned, `${what}: its folder is made durable after it has its log, before its first table; where that fails the site stops (${order}; ${(e as Error)?.message?.slice(0, 80)})`);
+  }
 }
 
 async function main() {
@@ -1108,7 +1137,7 @@ async function main() {
   await commands(root, shim);
   await poisonedExitKeepsWal(root);
   await flushOnClose(root);
-  await pragmas();
+  await pragmas(root);
   console.log(`${count - failures}/${count} checks passed`);
   process.exit(failures ? 1 : 0);
 }

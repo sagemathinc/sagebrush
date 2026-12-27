@@ -352,6 +352,17 @@ export function openDatabase(file: string, opts: { readonly?: boolean } = {}): D
   return opts.readonly ? new Database(file, { readonly: true }) : new Database(file, { create: true });
 }
 
+/** The folder of a database just switched to its write-ahead log, made durable before there is any data: the undo journal
+ * of that switch, back after a power cut, would take the database back to nothing (halfMade) */
+export function syncNew(file: string): void {
+  gate()?.enter("statement", `sync the folder of ${file}`);
+  try {
+    fsyncPath(dirname(file));
+  } catch (e) {
+    throw gate()?.poison(`the folder of ${file} couldn't be made durable: ${(e as Error).message}`, e) ?? e;
+  }
+}
+
 /** A database's write-ahead log written into it and cut to nothing: what was deleted, overwritten in the database itself
  * (secure_delete), is till then still in the log as it was.  Whether it was: not while something reads it (a backup). */
 export function emptyLog(db: Database): boolean {
