@@ -730,6 +730,19 @@ try {
     ok(J((await b.ev(`get("/later.ipynb")`))?.cells) === J(["readable again"]) && !/only in Cloud.*later/.test(await b.ev(`view().line`)), "28: …readable again: here too", await b.ev(`view().line`));
   }
 
+  // ---- 28b. one cell edited in both browsers, and a folder with nothing in it but another has the name of the copy
+  {
+    const book = (code) => J({ cells: [{ cell_type: "code", id: "one", metadata: {}, source: code, execution_count: null, outputs: [] }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+    const there = (code) => a.ev(`(t.put("cell.ipynb", ${J(book(code))}), t.sync().then((s) => s.state))`);
+    await a.ev(`t.sync().then((s) => s.state)`); await there("1\n2\n3"); await trySend(b);
+    await there("A\n2\n3");
+    await b.ev(`(async () => { const r = await ws.read("/cell.ipynb"), c = structuredClone(r.content); c.cells[0].code = "1\\n2\\nB"; await ws.mkdir("/cell (conflict, dev-b).ipynb"); await ws.mkdir("/cell (conflict, dev-b).ipynb/notes"); await ws.write("/cell.ipynb", c, { base: r.rev }); return true; })()`);
+    await trySend(b);
+    const got = { ls: (await b.ev(`ws.list("/", { recursive: true })`)).filter((e) => e.path.startsWith("/cell")).map((e) => e.path + ":" + e.kind).sort(), one: await b.ev(`get("/cell.ipynb")`), copy: await b.ev(`get("/cell (conflict, dev-b 2).ipynb")`) };
+    ok(J(got) === J({ ls: ["/cell (conflict, dev-b 2).ipynb:notebook", "/cell (conflict, dev-b).ipynb/notes:folder", "/cell (conflict, dev-b).ipynb:folder", "/cell.ipynb:notebook"], one: { kind: "notebook", cells: ["A\n2\nB"] }, copy: { kind: "notebook", cells: ["1\n2\nB"] } }),
+      "28b: one cell edited in both, folders where its copy would be: they stay, the copy has the next name", got);
+  }
+
   // ---- 29. another account's session while My files was being set up
   {
     const e = await devices[1].tab();

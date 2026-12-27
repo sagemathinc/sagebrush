@@ -9,6 +9,8 @@
 //   - Anything else, a board or a picture: null.
 // Pure: no page, no store.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
+import { splitNote } from "../notebook/nbformat.js";
+import { withMark } from "../../src/exact-json.ts";
 import { mergeNotebookText } from "../agents/notebook-merge";
 import { mergeLines } from "./merge-lines";
 import { kindOf, nameOf } from "./paths";
@@ -31,7 +33,7 @@ export function mergeBoth(path: string, base: Bytes, mine: Bytes, theirs: Bytes)
   if (b === null || m === null || t === null) return null;
   const kind = kindOf("/" + path);
   let out: string | null = null;
-  const texts = { merge: mergeLines, cells: [] as string[] };
+  const texts = { merge: mergeLines, own: (metadata: any) => withMark(splitNote(metadata)[0], "failed", undefined), cells: [] as string[] };
   try {
     if (kind === "notebook") out = mergeNotebookText({ fromFile, toIpynb }, nameOf("/" + path), b, m, t, false, undefined, true, texts);
     else if (kind !== "board" && !/\.(json|geojson|jsonl|ndjson)$/i.test(path) && ![b, m, t].some(isJson)) out = mergeLines(b, m, t);

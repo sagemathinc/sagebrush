@@ -80,7 +80,7 @@ export interface Files {
    *  as `ident`, where that is given */
   write(path: string, bytes: Bytes, expect?: string | null, ident?: string): Promise<boolean | "unread" | "full">;
   /** as `write`, for bytes that aren't the volume's yet: a file changed here and there, put together, or this side's of it kept
-   *  beside that. Without it: `write` */
+   *  beside that; no folder makes way for it. Without it: `write` */
   put?(path: string, bytes: Bytes, expect: string | null): Promise<boolean | "unread" | "full">;
   /** to Trash: recoverable; false if what's there isn't `expect` */
   remove(path: string, expect?: string): Promise<boolean>;
@@ -1358,7 +1358,7 @@ export class VolumeSync {
       return true;
     };
     // (ours as it is now, kept as `copy` too, to be pushed under that name: before what is put together is written over it.
-    //  `was`: as the try before this one left that copy)
+    //  `was`: as the try before this one left that copy. False too where a folder has the name)
     const copied = async (copy: string, bytes: Bytes, sha: string, was: string | null) => {
       this.noted([copy]);
       if ((await (this.files.put ? this.files.put(copy, bytes, was) : this.files.write(copy, bytes, was))) !== true) return false;
@@ -1367,6 +1367,22 @@ export class VolumeSync {
       this.noted([copy]); // (as for `aside`)
       if (was === null) this.conflicts.push(copy);
       return true;
+    };
+    // (the copy that a sync cut short, or a try that wasn't written, made of ours at `p` as it is now)
+    const copyThere = async (p: string, now: string) => {
+      const noted = new Set(this.noted()), copies: string[] = [];
+      if (noted.size === 0) return null;
+      try { conflictName(as(p), device, (c) => (noted.has(c) ? copies.push(c) > 0 : taken(c)), this.files.maxPath ?? Infinity); } catch (e) { if (!(e instanceof NoRoom)) throw e; }
+      for (const c of copies) if (local.has(c) && (await this.files.sha(c)) === now) return { copy: c, sha: now, made: false };
+      return null;
+    };
+    // (…and one that isn't wanted after all: to Trash, if nobody changed it)
+    const uncopied = async ({ copy, sha }: { copy: string; sha: string }) => {
+      if (!(await this.files.remove(copy, sha).catch(() => false))) return; // (no room in Trash, say: it stays, one more)
+      local.delete(copy);
+      ours.delete(copy);
+      this.conflicts = this.conflicts.filter((c) => c !== copy);
+      this.noted([], [copy]);
     };
     // (a file that isn't the volume's moved to `copy`, still not the volume's: never pushed. With `sha`, the volume's own
     //  file as someone else left it, no longer the volume's from now on: said as a conflict. Disowned within the change, so
@@ -1572,7 +1588,7 @@ export class VolumeSync {
         if (unchanged(p, sha)) continue;
         twins.delete(p);
         // (each step only if the file is still what was just read here: an edit landing in between starts the file again)
-        let kept: { copy: string; sha: string } | null = null; // (what `copied` made of it)
+        let kept: { copy: string; sha: string; made: boolean } | null = null; // (what `copied` made of it: `made`, for this file now)
         for (let tries = 0; ; tries++) {
           if (tries === FILE_TRIES) throw new Error(`${p} couldn't be written: it kept changing here, or something that isn't synced has its name`);
           const now = await this.files.sha(p);
@@ -1598,8 +1614,13 @@ export class VolumeSync {
           //  one starts from there, or keeps both, so nothing deleted here meanwhile is back)
           if (now !== null && !known(p).includes(now)) {
             const one = await bothOf(p, now, bytes, sha), both = one?.bytes, is = both && (await sha256(both)), note = { sha, snapshot: head.snapshot! };
-            const by = one?.mine ? kept?.copy ?? copyName(as(p)) : null, safe = !one?.mine || (by !== null && (await copied(by, one.mine, now, kept?.sha ?? null)));
-            if (by !== null && safe) kept = { copy: by, sha: now };
+            let safe = !one?.mine;
+            if (one?.mine) {
+              if (!kept?.made) kept = await copyThere(p, now);
+              const by = kept?.copy ?? copyName(as(p));
+              safe = by !== null && (kept?.sha === now || (await copied(by, one.mine, now, kept?.sha ?? null)));
+              if (by !== null && safe && kept?.sha !== now) kept = { copy: by, sha: now, made: true };
+            }
             if (both && is && safe && this.join(base, p, { ...note, is }) && (await this.noteKept())) {
               const put = await (is !== sha && this.files.put ? this.files.put(p, both, now) : this.files.write(p, both, now));
               if (!put) continue;
@@ -1610,7 +1631,19 @@ export class VolumeSync {
                 break;
               }
             }
-            // (or both kept, ours under a new name)
+            // (or both kept: ours in the copy that is there already, if there is one, as it is now, and theirs written here…)
+            if (!kept?.made) kept = await copyThere(p, now);
+            if (kept && !(await this.files.foreign?.(p))) {
+              const { copy, sha: was } = kept, mine = was === now ? null : await this.files.read(p);
+              if (!mine || ((await sha256(mine)) === now && (await copied(copy, mine, now, was)))) {
+                kept.sha = now;
+                const put = await journal.change(p, known(p), sha, () => this.files.write(p, bytes, now), (r) => r === true);
+                if (put === true) break;
+                if (!put) continue;
+              }
+            }
+            kept = null;
+            // (…or ours under a new name)
             const copy = copyName(as(p));
             if (copy === null) { long.add(p); leave(p); break; }
             await makeWay(p, copy, now);
@@ -1625,6 +1658,8 @@ export class VolumeSync {
             if (way === null) { leave(p); break; }
             if (!way) continue;
           }
+          // (put back meanwhile as it was before: the copy of what was undone goes)
+          if (kept?.made && now !== null) { await uncopied(kept); kept = null; }
           const ident = now === null ? journal.identFor(p) ?? this.files.ident?.(p) : undefined;
           const put = await journal.change(p, known(p), sha, () => this.files.write(p, bytes, now, ident), (r) => r === true, ident !== undefined, ident);
           // (not taken here: only in the volume, and what this device had there is still what it agreed on)

@@ -293,7 +293,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       return b;
     },
-    async write(rel, bytes, expect, ident) {
+    // (`way`: an empty folder of that name makes way, as for a file of the volume's)
+    async write(rel, bytes, expect, ident, way = true) {
       here();
       rel = rel.normalize("NFC");
       const p = at(rel), kind = kindOf(p);
@@ -324,7 +325,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (typeof expect === "string") return false;
         try { if (!(await parents(rel))) return false; } catch (x) { if (full(x)) return "full"; throw x; }
         const folder = await ws.stat(p);
-        if (folder && (folder.kind !== "folder" || !(await dropEmpty(ws, folder)))) return false;
+        if (folder && (!way || folder.kind !== "folder" || !(await dropEmpty(ws, folder)))) return false;
         // (new here: made only if nothing is at its path, never over a file another tab made meanwhile; the account's)
         let made: Entry | null = null;
         try {

@@ -782,7 +782,7 @@ export class MyFiles {
     // (what a pull wrote here was read from Cloud; what it put together wasn't: that counts once it is read back. Told to this
     //  sync's own record, also as the page has let go of it)
     const write = files.write;
-    files.put = write;
+    files.put = (path, bytes, expect) => write(path, bytes, expect, undefined, false);
     files.write = async (path, bytes, ...how) => {
       const r = await write(path, bytes, ...how);
       if (r === true) await read.pulled(path, bytes);
