@@ -187,6 +187,16 @@ try {
   ok("B-late-form", (await val(TITLE)) === "Half a title" && (await verb(c1, "board.thread", { thread: slow.thread.id })).thread.state === "done", "…and answered late, it leaves the form that was opened since", await text(MAIN));
 
   // ---- the form keeps who a post is for, and one being posted stays until its answer
+  // On one host an agent named in the words can be woken even with no agent ticked.
+  {
+    const summary = FORM + " details.more > summary";
+    await type(WORDS, "@builder please check.");
+    const typed = await text(summary);
+    await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await newOne();
+    const opened = await text(summary);
+    await type(WORDS, "Only in code: `@builder`");
+    ok("B-wake-mention", /may wake/.test(typed) && opened === typed && await text(summary) === "More", "More warns that a name in the words can wake an agent, also on reopening, but not a name in code", [typed, opened, await text(summary)]);
+  }
   await type(WORDS, "Rebase first."); await has(FOR, /group algebra/, 5000);
   await choose(FOR, "group:algebra"); await tick(FORM, "builder"); await choose(`${FORM} input[type=date]`, new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10));
   const MORE = `${FORM} details.more`, more = (open) => ev(`(document.querySelector(${JSON.stringify(MORE)}).open = ${open}, true)`);

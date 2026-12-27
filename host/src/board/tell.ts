@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { Messages } from "../messages/messages.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
+import { namesIn } from "./words.ts";
 import { type Author, type Board, isPerson, type Post, type Thread } from "./store.ts";
 
 /** What became of telling one agent: `to`, its conversation here ("" on another host); `name`, as the post's author writes to it. */
@@ -33,12 +34,6 @@ const STATE: StateFormat<State> = {
 const POSTS = 2000, THREADS = 500;
 /** how many agents one post can tell */
 export const TELL_MAX = 10;
-
-/** The agents a post's words name: "@relay-tests", "@relay-tests@studio". Not in code, nor in what it quotes. */
-export function namesIn(text: string): string[] {
-  const plain = text.replace(/^(\s*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\s*\2[^\n]*$|$(?![\s\S]))/gm, "\n").replace(/^\s*>.*$/gm, "").replace(/(`+)(?!`)[\s\S]*?[^`]\1(?!`)/g, " ");
-  return [...new Set([...plain.matchAll(/(?<![\p{L}\p{N}_@/.+-])@([a-z0-9][a-z0-9-]{1,38}[a-z0-9](?:@[a-z0-9][a-z0-9-]{0,69})?)(?![\p{L}\p{N}_@/-]|\.\p{L})/giu)].map((m) => m[1].toLowerCase()))];
-}
 
 export type Tell = ReturnType<typeof openTell>;
 export function openTell(o: {

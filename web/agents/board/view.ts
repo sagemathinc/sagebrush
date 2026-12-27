@@ -6,6 +6,7 @@
 //   A rule is shown whole and as it is, character by character (`keeps`, from the host), over the button that keeps it.
 // - Nothing is assumed of a call that got no answer: what was typed stays, and the page says so.
 // - What the person types is theirs until it's posted: kept in the tab through a redraw, another thread and a reload.
+import { namesIn } from "../../../host/src/board/words";
 import { calledScope } from "../project-names";
 import type { Answer, Board, Boards, Head, Note, Post, Seen, Who } from "./data";
 import { endedAt, EVERY, isPerson, needs } from "./data";
@@ -348,7 +349,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       said?.();
     }
     void draw();
-    return { el: l, on: () => c.checked, /** as the host is asked: at once; not at all, the person says; or as it finds best */ asked: () => (c.checked ? { wake: true } : choice === false ? { wake: false } : {}), draw, off: () => { c.checked = false; choice = null; } };
+    return { el: l, /** as the host is asked: at once; not at all, the person says; or as it finds best */ asked: () => (c.checked ? { wake: true } : choice === false ? { wake: false } : {}), draw, off: () => { c.checked = false; choice = null; } };
   }
   const send = (e: KeyboardEvent) => e.key === "Enter" && !e.isComposing && (e.shiftKey || e.ctrlKey || e.metaKey);
   const why = (a: Extract<Answer, { no: string }>) => (a.unsure ? `${a.no} It may have arrived all the same: look at the thread before you send it again. Your words are still here.` : a.no);
@@ -379,7 +380,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const keep = (k: string, v: string) => { draft(`new/${k}`, v); draft("new/host", host); };
     title.oninput = () => keep("title", title.value);
     until.onchange = until.oninput = () => keep("until", until.value);
-    const typed = text.oninput as () => void; text.oninput = () => { typed(); draft("new/host", host); };
+    const typed = text.oninput as () => void; text.oninput = () => { typed(); draft("new/host", host); sayMore(); };
     const say = el("p", "say", { role: "alert", hidden: true }), off = el("p", "seen off", { role: "status", hidden: true }), limit = el("p", "limit", {}), slot = el("span", "", {}), wslot = el("span", "", {});
     let who: ReturnType<typeof whom>, wake: ReturnType<typeof waker>;
     async function forHost() {
@@ -432,7 +433,13 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     // (what is chosen under More is said on it: a wake never goes with a post unseen)
     const sum = el("summary", "", {}, "More"), more = el("details", "more", { open: !!until.value }, sum, el("div", "opts", {}, el("label", "", {}, "Until ", until), wslot));
     // (also as an agent is chosen, the form is opened again, or it is for others now: that may tick Wake, folded in here)
-    function sayMore() { sum.textContent = more.open ? "More" : ["More", until.value && `until ${until.value}`, wake.on() && "wakes them now"].filter(Boolean).join(" · "); }
+    function sayMore() {
+      if (more.open) { sum.textContent = "More"; return; }
+      // With no explicit choice, a single host can wake agents named in the post (board.post).
+      const asked = wake.asked().wake;
+      const mentions = asked === undefined && host !== EVERY && text.value.includes("@") && namesIn(text.value).length > 0;
+      sum.textContent = ["More", until.value && `until ${until.value}`, asked ? "wakes them now" : mentions && "may wake agents named in the text"].filter(Boolean).join(" · ");
+    }
     more.ontoggle = sayMore;
     const body = el("div", "posts form", {}, title, text,
       el("div", "opts", {}, el("label", "", {}, "Host ", hostPick), el("label", "", {}, "For ", scopePick), slot),
