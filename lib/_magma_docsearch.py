@@ -18,6 +18,14 @@ import sys as _sys
 
 # name -> (areas, summary), written for Sagebrush
 TABLE = {
+    "PowerSeriesRing": (["power and Laurent series"], "Power series in a named variable, optionally truncated at absolute precision prec."),
+    "LaurentSeriesRing": (["power and Laurent series"], "Laurent series in a named variable, allowing negative exponents."),
+    "O": (["power and Laurent series"], "The series error term starting at the indicated power of the variable."),
+    "Precision": (["power and Laurent series"], "A power series element is an invalid argument to Precision in Magma 2.18-5."),
+    "ComplexField": (["rationals and reals"], "Complex numbers at a given decimal precision, initially 30 digits."),
+    "Real": (["rationals and reals"], "The real component at the precision of the complex field."),
+    "Imaginary": (["rationals and reals"], "The imaginary component at the precision of the complex field."),
+    "SetDefaultRealField": (["rationals and reals"], "Set the field used by RealField() in the current session."),
     "Vector": (["matrices"], "A row vector over the integers or the rationals, which a matrix multiplies on the right."),
     "Solution": (["matrices"], "The vector v with v * A = w, for a matrix A and a vector w."),
     "VectorSpace": (["matrices"], "The full vector space of degree n over a finite field or the rationals. V.i is its i-th unit vector."),
@@ -73,7 +81,7 @@ TABLE = {
     "IntegerRing": (["structures"], "The ring of integers (the same as Integers())."),
     "Rationals": (["structures", "rationals and reals"], "The field of rational numbers."),
     "RationalField": (["structures", "rationals and reals"], "The field of rational numbers (the same as Rationals())."),
-    "RealField": (["rationals and reals"], "The real numbers to a given number of significant digits (30 by default)."),
+    "RealField": (["rationals and reals"], "The real numbers at the requested precision or the session default (initially 30 digits)."),
     "Parent": (["structures"], "The structure an object belongs to."),
     "Type": (["structures"], "The category of an object, such as RngIntElt or SeqEnum."),
     "ISA": (["structures"], "Whether one type is also another, as a square matrix (AlgMatElt) is a matrix (MtrxS)."),
@@ -116,7 +124,7 @@ TABLE = {
     "Isqrt": (["integers"], "The integer part of the square root of n."),
     "IsEven": (["integers"], "Whether an integer is even."),
     "IsOdd": (["integers"], "Whether an integer is odd."),
-    "Valuation": (["integers"], "The exponent of the prime p in n."),
+    "Valuation": (["integers", "power and Laurent series"], "The exponent of the prime p in n, or the least exponent with a nonzero coefficient in a series."),
     "Intseq": (["integers"], "The digits of n in a base (10 by default), least significant first."),
     "Seqint": (["integers"], "The integer with given digits in a base (the inverse of Intseq)."),
     "ChineseRemainderTheorem": (["integers"], "The integer congruent to given residues modulo given moduli."),
@@ -135,7 +143,7 @@ TABLE = {
     "Numerator": (["rationals and reals"], "The numerator of a rational number."),
     "Denominator": (["rationals and reals"], "The denominator of a rational number."),
     "Sqrt": (["rationals and reals"], "The square root of a real number."),
-    "Exp": (["rationals and reals"], "The exponential function."),
+    "Exp": (["rationals and reals", "power and Laurent series"], "The exponential of a real number or of a truncated series with positive valuation."),
     "Log": (["rationals and reals"], "The natural logarithm, or the logarithm to a given base."),
     "Pi": (["rationals and reals"], "The number pi, to the precision of a real field."),
     "Max": (["integers", "rationals and reals", "sequences and sets"], "The largest of its arguments."),
@@ -181,7 +189,7 @@ TABLE = {
     "GroebnerBasis": (["polynomials"], "The reduced lexicographic Gröbner basis of the polynomial ideal I."),
     "Degree": (["polynomials", "finite fields"], "The degree of a polynomial (total degree in several variables) or field. Degree(E, k) gives the degree over the subfield k."),
     "Coefficients": (["polynomials"], "The coefficients in ascending degree for one variable, or nonzero coefficients in descending lexicographic order for several variables."),
-    "Coefficient": (["polynomials"], "The coefficient of x^i in a polynomial."),
+    "Coefficient": (["polynomials", "power and Laurent series"], "The coefficient of x^i in a polynomial or series."),
     "LeadingCoefficient": (["polynomials"], "The coefficient of the highest power."),
     "Evaluate": (["polynomials"], "A polynomial's value at a point."),
     "Derivative": (["polynomials"], "The derivative of a polynomial, or its partial derivative with respect to a generator."),
@@ -296,6 +304,42 @@ TABLE = {
 # lists where the two differ.
 EXAMPLES = {
     "AbelianGroup": "> A := AbelianGroup([4, 6]); B, g := quo<A | A.1*2>; #B;\n12",
+    "PowerSeriesRing": """\
+> P<q> := PowerSeriesRing(Rationals()); P;
+Power series ring in q over Rational Field""",
+    "LaurentSeriesRing": """\
+> L<t> := LaurentSeriesRing(Rationals()); L;
+Laurent series field in t over Rational Field""",
+    "O": """\
+> P<q> := PowerSeriesRing(Rationals()); f := 1 + q + O(q^5); f; f^2; 1/f;
+1 + q + O(q^5)
+1 + 2*q + q^2 + O(q^5)
+1 - q + q^2 - q^3 + q^4 + O(q^5)""",
+    "Precision": """\
+> P<q> := PowerSeriesRing(Rationals());
+> f := 1 + q + O(q^5); f; f^2; 1/f; Precision(f);
+1 + q + O(q^5)
+1 + 2*q + q^2 + O(q^5)
+1 - q + q^2 - q^3 + q^4 + O(q^5)
+
+>> f := 1 + q + O(q^5); f; f^2; 1/f; Precision(f);
+                                              ^
+Runtime error in 'Precision': Bad argument types
+Argument types given: RngSerPowElt[FldRat]""",
+    "ComplexField": """\
+> C<i> := ComplexField(10); C; z := 1 + 2*i; z; z^2;
+Complex field of precision 10
+1.000000000 + 2.000000000*i
+-3.000000000 + 4.000000000*i""",
+    "Real": """\
+> C<i> := ComplexField(10); z := 1 + 2*i; Real(z), Imaginary(z);
+1.000000000 2.000000000""",
+    "Imaginary": """\
+> C<i> := ComplexField(10); z := 1 + 2*i; Real(z), Imaginary(z);
+1.000000000 2.000000000""",
+    "SetDefaultRealField": """\
+> SetDefaultRealField(RealField(20)); Pi(RealField());
+3.1415926535897932385""",
     "Vector": """\
 > Vector(Rationals(), [1, 2, 3]);
 (1 2 3)""",

@@ -537,7 +537,7 @@ try {
     for (const ui of ["next", "classic"]) {
       await open(ui);
       await A.type("only in this page");
-      const typed = await A.until(`/only in this page/.test(document.querySelector("#editor textarea")?.value ?? "")`, 5000);
+      const typed = await A.until(`/only in this page/.test(document.querySelector("#editor textarea")?.value ?? document.querySelector("#editor").innerText)`, 5000);
       await back();
       const said = await A.until(SAID, 8000);
       await sleep(1500);
