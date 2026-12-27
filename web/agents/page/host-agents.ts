@@ -121,11 +121,11 @@ const past = hostPast({
   whole: (id) => endHere(id),
   part: (id) => hostOf(id)?.chats.part(id) ?? null,
   events: (id) => hostOf(id)?.chats.eventsOf(id) ?? null,
-  async earlier(id) {
+  async earlier(id, bytes) {
     const l = hostOf(id);
     if (!l) return "that chat is no longer here";
     if (!l.link.client && !(await openLink(l.record, l.link, true))) return "not connected";
-    return l.chats.earlier(id, putIn(l, id));
+    return l.chats.earlier(id, putIn(l, id), bytes);
   },
   take(id, blank, from, events) {
     const l = hostOf(id);

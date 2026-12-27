@@ -163,6 +163,9 @@ type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<vo
 /** What's asked for first of a chat, and once what's here is far behind: its last events, so many at most, in about so many
  *  bytes; more of them as they're needed, a piece at a time; and to have all of it, larger ones. */
 const TAIL = 200, FIRST_BYTES = 40_000, MORE_BYTES = 60_000, ALL_BYTES = 1_000_000;
+/** How big the next piece is, after one of `bytes` that took `ms`: three times that, till one takes seconds. (How long a
+ *  small one took says nothing of the line: nearly all of it is the way there and back.) */
+export const nextPiece = (bytes: number, ms: number): number => Math.round(Math.max(MORE_BYTES, Math.min(ALL_BYTES, ms > 2500 ? (bytes * 2500) / ms : 3 * bytes)));
 /** …and as many characters of the end of one too big to be kept whole */
 const KEPT_END = 1_000_000;
 
@@ -562,7 +565,7 @@ export class HostChats {
       const t0 = performance.now(), r = await this.before(c, from, bytes);
       if (typeof r === "string") { no = r; break; }
       parts.unshift(r.events); from = r.from;
-      bytes = Math.max(MORE_BYTES, Math.min(ALL_BYTES, 3 * bytes, Math.round((bytes * 600) / Math.max(1, performance.now() - t0))));
+      bytes = nextPiece(bytes, performance.now() - t0);
     }
     await c.up;
     if (parts.length && c.from && c.from <= start && from < c.from && this.convs.get(conversation) === c) put(() => { this.partly(c, from, [...parts.flat().filter((e) => e.seq <= c.from!), ...c.events!]); this.endCut(conversation); this.on.change?.(conversation, true); });

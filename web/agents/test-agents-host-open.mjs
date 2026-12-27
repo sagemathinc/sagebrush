@@ -12,7 +12,7 @@ import { hostPage, sleep } from "./host-page-kit.mjs";
 
 const TABLE = !!process.env.TABLE;
 /** a chat of 72 turns: about 3,500 events and 8 MB */
-const TURNS = 72, BIG = (n) => chatId(100 + n), SMALL = chatId(99), COUNT = TABLE ? 1 : 12;
+const TURNS = 72, BIG = (n) => chatId(100 + n), SMALL = chatId(99), HEAVY = chatId(98), /** its turns, whose tools print half a megabyte each */ HEAVIES = 16, COUNT = TABLE ? 1 : 12;
 // (every call the host gets; `at` one of them: held, refused or changed before the host sees it)
 const calls = [], at = {}, call0 = VerbTable.prototype.call;
 VerbTable.prototype.call = async function (name, raw, ctx) { calls.push([name, raw]); const r = await at[name]?.(raw); return r ?? call0.call(this, name, raw, ctx); };
@@ -23,6 +23,7 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
   const dir = join(K.home, ".lab-box", "chats");
   for (let n = 1; n <= COUNT; n++) synthChat(dir, { id: BIG(n), title: `Long ${n}`, turns: TURNS, at: Date.now() - n * 86_400_000, events: (i) => workTurn(i, { body: 4300, file: i === 3 ? "plan.md" : undefined }) });
   synthChat(dir, { id: SMALL, title: "Short", turns: 2, at: Date.now() - 40 * 86_400_000, events: (i) => turnEvents(i) });
+  if (!TABLE) synthChat(dir, { id: HEAVY, title: "Heavy", turns: HEAVIES, at: Date.now() - 39 * 86_400_000, events: (i) => workTurn(i, { body: 26_000 }) });
   const H = K.host("lab box", { origins: [] }), last = (id) => H.chats.get(id).last;
 
   const row = (id) => `document.querySelector('#threads .thread[data-thread="${id}"]')`;
@@ -221,6 +222,36 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     await press(`document.querySelector(".rl-all")`);
     ok("HO-turns-all", (await seen(`${count} === "${TURNS} turns" && document.querySelector(".rl-before").hidden`, 20000)) && !(await part()), "…Load all: all of them", await ev(count));
     await press(`document.querySelector(".rd-toggle [data-view=log]")`);
+  }
+
+  // ---- a chat of few long turns, over a slow way: its tools' rows are closed, so a megabyte is a line or two
+  {
+    await pick(HEAVY); await until(`[...document.querySelectorAll("#log .msg")].some((m) => m.textContent.startsWith("Answer ${HEAVIES}:"))`, 8000); await quiet();
+    const p0 = await part(), n0 = calls.length, room = () => ev(`(() => { const l = document.querySelector("#log"); return [l.scrollTop, l.clientHeight, l.scrollHeight].map(Math.round); })()`);
+    K.far.ms = 350;
+    // (up to within a screen of what isn't here, once)
+    await ev(`(document.querySelector("#log").scrollTop = 0, true)`); await sleep(100);
+    const t0 = Date.now(), ahead = await until1(async () => { const [y, h] = await room(); return y >= 3 * Math.max(1000, h) || !(await part()); }, 30_000), ms = Date.now() - t0, asks = asked(HEAVY, n0);
+    ok("HO-ahead", p0?.from > 0 && ahead && asks.length <= 9 && asks.slice(1).some((x) => x.bytes > 60_000), "scrolled up once: three screens above are there, in larger pieces, not a line at a time", { ms, asks: asks.map((x) => x.bytes), room: await room(), p: await part() });
+    // to the first message: only what's there
+    await ev(`(document.querySelector("#log").scrollTop = 1e9, true)`);
+    if (await part()) {
+      await quiet(1500);
+      const n1 = calls.length, d1 = K.far.down;
+      await press(`document.querySelector("#to-start")`);
+      const there = await seen(`(() => { const l = document.querySelector("#log"), u = l.querySelector(".user"), r = u?.getBoundingClientRect(), b = l.getBoundingClientRect(); return l.scrollTop < 1 && /Question 1:/.test(u?.textContent) && r.top >= b.top && r.top < b.bottom; })()`, 8000), bytes = K.far.down - d1, l = asked(HEAVY, n1);
+      ok("HO-start", there && l[0]?.after === 0 && l.length <= 4 && bytes < 1_500_000, "the button to the first message: it's there after one question, and not all that is between", { there, bytes, l });
+      ok("HO-start-back", (await press(`document.querySelector("#past-jump button")`), await seen(`${atEnd} && [...document.querySelectorAll("#log .msg")].some((m) => m.textContent.startsWith("Answer ${HEAVIES}:"))`, 8000)), "…and Jump to latest goes back");
+      await quiet(1500);
+    } else ok("HO-start", false, "all of it was here already: nothing to go to");
+    const n2 = calls.length, left = (await part())?.from ?? 0;
+    await press(`document.querySelector(".rd-toggle [data-view=turns]")`);
+    const t2 = Date.now();
+    await press(`document.querySelector(".rl-all")`);
+    const all = await seen(`document.querySelector("#reader-list .rl-count").textContent === "${HEAVIES} turns" && document.querySelector(".rl-before").hidden`, 60_000), l2 = asked(HEAVY, n2);
+    ok("HO-all-few", left > 0 && all && l2.length <= 16, "Load all over a slow way: a few large pieces", { ms: Date.now() - t2, left, asks: l2.map((x) => x.bytes) });
+    await press(`document.querySelector(".rd-toggle [data-view=log]")`);
+    K.far.ms = 25;
   }
 
   // ---- its host's list slow to come: a chat opened by its address is there before it, one this browser knows and one it doesn't
