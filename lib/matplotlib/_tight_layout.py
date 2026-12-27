@@ -201,7 +201,13 @@ def axes_tight_bbox(ax, dpi):
         right = ax.get("yright", False)
         side = "right" if right else "left"
         sp[side] = (x1, y0, x1 + ty, y1) if right else (x0 - ty, y0, x0, y1)
-        for name in ("bottom", side):
+        # (ticks on the other side too: above, right of the axes, left of a twin's)
+        far = "left" if right else "right"
+        fx, fy = (max([0.0] + [ax[a + k + "_len"] * pt for k in ("tick", "minor") if ax["far_" + a + k] and ax.get(a + k + "s" * (k == "tick"))])
+                  for a in "xy")
+        sp["top"] = (x0, y1, x1, y1 + fx)
+        sp[far] = (x0 - fy, y0, x0, y1) if right else (x1, y0, x1 + fy, y1)
+        for name in ("bottom", side, "top", far):
             if ax["spines"].get(name, True) and _sized(sp[name]):
                 out.append(sp[name])
         # x: the tick labels under the axes, centered on their ticks; the label under them (and the bottom spine)
@@ -253,6 +259,13 @@ def axes_tight_bbox(ax, dpi):
                                         bold=ax.get("yminor_bold", False))
                                for py, t in ax["yminor"] if t) if b is not None]
         ybox = [b for b in yl if _sized(b)]
+        # (their labels there)
+        for k, turn in (("tick", ax["yrot"]), ("minor", ax["yminor_rot"])):
+            if ax["far_y%s_labels" % k]:
+                out_ = (ax["y%s_len" % k] + ax["y%s_pad" % k]) * pt
+                ybox += [b for b in (text_box(t, ax["y%s_size" % k], dpi, x0 - out_ if right else x1 + out_, py, "right" if right else "left",
+                                              "center_baseline", turn, bold=ax.get("y%s_bold" % k, False))
+                                     for py, t in ax["yticks" if k == "tick" else "yminor"] if t) if _sized(b)]
         if ax["ylabel"] and right:
             edge = _union(yl + [sp["right"]])[2]
             at, ha, va, turn, mode = ax.get("ylabel_at") or (0.5, "center", "top", 90.0, None)
@@ -426,6 +439,9 @@ def _layout_input(ax, dpi):
         xticks=xticks, yticks=yticks,
         xtick_labels=o.get("xtick_labels", True) is not False and math.isfinite(xrot),
         ytick_labels=o.get("ytick_labels", True) is not False and math.isfinite(yrot),
+        **{"far_%s%s" % (a, k): bool(o.get("%s%s_%s" % (a, k, "top" if a == "x" else "left" if twin else "right"))) for a in "xy" for k in ("tick", "minor")},
+        far_ytick_labels=bool(o.get("ytick_labels_left" if twin else "ytick_labels_right")) and math.isfinite(yrot),
+        far_yminor_labels=bool(o.get("yminor_labels_left" if twin else "yminor_labels_right")),
         xtick_marks=o.get("xtick_marks", True) is not False, ytick_marks=o.get("ytick_marks", True) is not False,
         xminor=xminor, yminor=yminor,
         # (minor tick marks turned off (tick_params(which='minor', bottom=False)) reach out by nothing)

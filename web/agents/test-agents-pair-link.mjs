@@ -293,7 +293,10 @@ try {
     const of = (o, query = "") => `${query}#${new URLSearchParams(Object.entries({ ...all, ...o }).filter(([, v]) => v !== null))}`, by = (relay) => of({ relay, port: null });
     const LINKS = [
       [true, "a port", of({})], [true, "a port and a relay", of({ relay: "wss://relay.example/relay" })],
-      ...["wss://relay.example", "wss://relay.example/", "WSS://Relay.example:8443/a/b.c~d/", "ws://127.0.0.1:9000", "ws://[::1]:9000/relay", own].map((r) => [true, `a relay, ${r}`, by(r)]),
+      ...["wss://relay.example", "wss://relay.example/", "WSS://Relay.example:8443/a/b.c~d/", "ws://127.0.0.1:9000", own].map((r) => [true, `a relay, ${r}`, by(r)]),
+      // (a relay by an IPv6 address: this page can't dial it, so the link's port is its way, or there's none)
+      ...["ws://[::1]:9000/relay", "wss://[2001:db8::1]/relay", "ws://[::ffff:127.0.0.1]:9000"].flatMap((r) => [[false, `no way but a relay, ${r}`, by(r)], [true, `a port, and a relay, ${r}`, of({ relay: r })]]),
+      [false, "a port, and a relay, ws://[2001:db8::1]:9000", of({ relay: "ws://[2001:db8::1]:9000" })],
       [false, "nothing in them", "#pair=&host="], [false, "no more than names", "#pair&host&key&port"], [false, "no code", of({ pair: null })], [false, "an empty code", of({ pair: "" })],
       [false, "a code in small letters", of({ pair: P.toLowerCase() })], [false, "a short code", of({ pair: P.slice(1) })], [false, "no host", of({ host: null })], [false, "a host in capitals", of({ host: I.toUpperCase() })],
       [false, "a long host", of({ host: I + "b" })], [false, "no key", of({ key: null })], [false, "a short key", of({ key: K.slice(1) })], [false, "a key with a +", of({ key: "+" + K.slice(1) })],

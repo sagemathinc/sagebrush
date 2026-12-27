@@ -863,7 +863,8 @@ Proofs:
   commute, so the first is wrong.  The same holds for `RDF`, `CC`, `AA` and `QQbar`.
 - **Quotients of `ZZ[t]`.**  The map `ZZ[t]/(f) -> QQ[t]/(f)` exists for every monic `f`; Sage uses it for
   `t^3 + 2`.  There `w*w = 1` for `f = t^2 - 1`, so `(1/2)/w = w/2`.
-- **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.
+- **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.  Over the
+  p-adics Sagebrush follows Sage here: `f.subs(0)` is `f`, unchanged, for `f` in `Qp(5)['x']`.
 - **Powers modulo 6.**  The text of Sage's power has terms `0*u^2*v` without a sign before them and does not parse.
 - **Order of coefficients.**  `f < g` and `g < f` can not both hold.  Sage compares the leading coefficients in the
   generator `a` only; where these are equal, the next ones decide here.
@@ -1165,6 +1166,9 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 In one case both answers are right. The Jordan form of `[[u, 1], [0, -u]]` with $u^2 = 2$, over a relative extension of
 $\mathbb{Q}(u)$, is diagonal; Sage lists the block of $-u$ first and Sagebrush that of $u$. The order of the blocks
 isn't part of the definition.
+
+With `w = SR.var('w')`, `QQ[sqrt(-2)]['w'](I*sqrt(2)*w)` is `a*w` in Sagebrush and a `TypeError` in Sage 10.10, which does
+convert `sqrt(-2)*w`, the same expression here (pinned by `sage-tests/test_polyconv_deviations.sage`).
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
@@ -1637,6 +1641,23 @@ Pinned by `sage-tests/test_nf_edges`, `test_nf_review2`, `test_nf_scalars`, `tes
 fixed precision when that is its correct rounding; a rational number is compared with the exact value, so
 `AA(1/10) == RDF('0.1')` is False (True in Sage). Pinned by `sage-tests/test_b104_p1` and `test_b104_exact`.
 
+## gcd and resultant over inexact fields
+
+The coefficients of a polynomial over `RR`, `CC`, `RDF`, `CDF`, `RealField(n)` or `ComplexField(n)` are rational numbers, or Gaussian rationals. `gcd`, `xgcd`, `lcm`, `resultant`, `discriminant`, `is_squarefree`,
+`radical`, `squarefree_decomposition`, `valuation(p)`, `subresultants`, `pseudo_quo_rem` and `inverse_mod` are computed exactly with these numbers, and only the result is rounded. Sage rounds on the way.
+
+| Input, `x = RR['x'].gen()` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `((x-1)^2*(x-2)).discriminant()`, `((x-1)^2*(x-2)).resultant(x-1)` | `2.81892564846231e-18`, `1.08420217248550e-19` | `0.000000000000000` twice |
+| `f = 3*(x-1)^2*(x+2)^3; f.is_squarefree(), f.squarefree_decomposition()` | `True`, and `f` itself | `False`, `(3) * (x-1)^2 * (x+2)^3` |
+| `((x-1)^2*(x-2)).gcd(x^3-x)` | `1.00000000000000` | `x - 1.00000000000000` |
+| `((x-0.1)^2).is_squarefree()`; with `(x-1/2)^2` | `False` twice | `True`, for `0.1^2` is rounded in the product, which is then no square; `False` |
+| `xgcd(f, g)[0]` with the roots 1/2, 1/4, 3, 7 of `f` and 1/2, 1/4, 5, 11 of `g` | `1.00000000000000` | `x^2 - 0.750000000000000*x + 0.125000000000000` |
+| `matrix(RR, [[0]]).charpoly().is_gen()` | `False`, though it is `x` | `True` |
+| a coefficient that is infinite or NaN | `NaN`, `0` or `-infinity` | `ValueError` |
+
+Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage` and `test_inexact_poly_functions_dev.sage`; the answers that agree by `sage-tests/test_inexact_poly_gcd.sage` and `test_inexact_poly_functions.sage`.
+
 ## Rounding, norms and roots of algebraic numbers
 
 | Input | Sage 10.10 | Sagebrush |
@@ -1813,3 +1834,31 @@ arguments. Sagebrush does the same for every function; the arguments of several 
 | `J.diff(2)` of a vector `J(x, y) = …` | the Jacobian with each entry differentiated by its own first variable | `TypeError` (the second derivatives are no matrix); of functions of one variable the derivatives |
 | `binomial(f, h)` | `x \|--> binomial(a*x, a + y)` | `(x, y) \|--> binomial(a*x, a + y)` |
 | `f == QQ['x'].gen()` | `RuntimeError` | `x \|--> a*x == x` |
+
+## Operations with infinite sets
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `Set(ZZ) & Set([1]) == Set([1])` | `False` | `True` | The intersection has the one element 1. A formal set that is finite is compared by its elements; infinite ones as in Sage, by the way they are made |
+| `W = Set([1, 2]); (Set(ZZ) & W) + W` | lists 1 and 2 twice, `cardinality()` 4 | `{1, 2}` | |
+| `Set(Primes()) & Set([1, 2])`, also with `+`, `-` and `^^` | `TypeError` | the formal set | As in the other order |
+| `Set([1/2, 4]).issubset(Set(ZZ))` | doesn't end | `False` | 1/2 is no integer |
+| `list(Set(GF(2)^1))`, `Set(GF(2)^2).is_empty()` | `TypeError` | `[(0), (1)]`, `False` | |
+| `list(Set(ZZ) & Set([17, 8, 3, 1/2, 3/2]))` | `[17, 3, 8]` | `[8, 17, 3]` | The same elements in another order, so indices and ranks differ too: the common elements are put into a new set, in the order that set has here |
+| `0 in Set(Primes()) & Set(GF(2)^2)`, and the other operations with `Set(Primes())` on the left | `TypeError` | the formal set | As in the other order |
+
+Pinned by `sage-tests/test_set_infinite_dev.sage`. The operations that agree are in `sage-tests/test_set_infinite.sage` and `test_set_formal.sage`.
+
+## Real and other vectors in a module over QQ or ZZ
+
+A vector over `RR`, `RDF` or `RealField(n)` is in a proper subspace of `QQ^n` if it is there exactly, or if the coordinates found from its entries, in its own field, give the vector again.
+So `(1/3, 1)` is in the span of `(1, 3)` and `(0.1, 0.3)` isn't, as in Sage.
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `vector(RR, [0.1, 0.3]) in (QQ^2).span_of_basis([[1,1],[0,1]])` | `False` | `True` | The space is all of `QQ^2`. At the last bits of a vector the two may differ in other proper subspaces too |
+| `vector(SR, [0, 0]) in (QQ^2).subspace([])` | `False` | `True` | It is the zero vector |
+| `vector(O, [1, 3]) in QQ^2`, `O` the ring of integers of `QuadraticField(-1)` | `False` | `True` | A vector over `O` has the field as its base ring here; over the field Sage says `True` too |
+| `vector(RR['x'], [1, 3]) in (ZZ^2).span([[1,0],[0,1]])` | `False` | `True` | As over `RR` |
+
+Pinned by `sage-tests/test_module_sums_dev.sage`; the answers that agree by `sage-tests/test_module_sums.sage`.

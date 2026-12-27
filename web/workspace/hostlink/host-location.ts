@@ -19,6 +19,7 @@
 //   What a file shown came from is kept by path: only one read from the copy is compared with it, so a file read from
 //   the host itself, maybe a newer one, is never replaced by the copy's.
 import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from "../locations";
+import { HOME_MOVED } from "../address";
 import type { FileCache } from "../file-cache";
 import type { HostCopy } from "./host-copy";
 import type { Reply } from "./host-client";
@@ -100,6 +101,13 @@ export type HostLocationOptions = {
 export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocation & { readonly place: { name: string }; close(): void } {
   // (`told`: as last said, kept while the host is away)
   let home: string | null = null, told: readonly string[] = [];
+  /** the home folder as first said. Every path the page has of this location is from it, so another one (said on a later
+   *  connection, or by the saved copy) is refused: the same path there is another file */
+  let base: string | null = null;
+  const sameHome = (h: string): string => {
+    if (base !== null && h !== base) throw new HostFileError(`${o.label}'s home folder was ${base} and is ${h} now: reload this page to see its files there`, HOME_MOVED);
+    return (base = h);
+  };
   const listeners = new Set<() => void>();
   const tell = () => { for (const f of [...listeners]) { try { f(); } catch {} } };
   // (the folders listed, the last one last; those of open files, with who follows them; and those watched on this
@@ -157,7 +165,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   }
   /** whether what's asked for now is the copy's to give */
   const copyNow = async () => { if (o.copy && !conn.online() && !standIn()) await look(); return !!standIn(); };
-  const absIn = (p: string) => { const h = o.copy!.home() ?? "/"; return p === "/" ? h : h === "/" ? p : h + p; };
+  const absIn = (p: string) => { const c = o.copy!.home(), h = c === null ? "/" : sameHome(c); return p === "/" ? h : h === "/" ? p : h + p; };
   const notSaved = (p: string) => new HostFileError(`${o.label} isn't connected, and ${p} isn't in its saved copy`, "offline");
   /** (one of many that are) */
   const notInCopy = (p: string) => new HostFileError(`${p} isn't in ${o.label}'s saved copy`, "not_saved");
@@ -174,9 +182,14 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   const clean = (h: string) => h.replace(/\/+$/, "") || "/";
   async function top(): Promise<string> {
     if (home !== null && conn.online()) return home;
-    const h = await call<{ home: string; real?: string }>("fs.home", {});
+    const mine = opened, h = await call<{ home: string; real?: string }>("fs.home", {});
+    // (another connection meanwhile: what this one said isn't kept for it)
+    if (mine !== opened) return top();
     if (typeof h?.home !== "string" || !h.home.startsWith("/")) throw new HostFileError("the host didn't say where its home folder is");
-    home = clean(h.home);
+    const now = clean(h.home);
+    // (moved: an address is read by the first one still, and its file refused, saying why)
+    if (base !== null && now !== base) told = [base];
+    home = sameHome(now);
     // (`real`: where a home folder that is a link leads, by which an agent there may write its files' paths)
     told = [...new Set([home, ...(typeof h.real === "string" && h.real.startsWith("/") ? [clean(h.real)] : [])])];
     return home;
@@ -188,7 +201,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     return p === "/" ? h : (h === "/" ? p : h + p);
   };
   const rel = (a: string): string | null => {
-    const h = home ?? "/";
+    const h = base ?? "/";
     if (a === h) return "/";
     if (h === "/") return a;
     return a.startsWith(h + "/") ? a.slice(h.length) : null;

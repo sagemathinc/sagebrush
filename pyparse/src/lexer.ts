@@ -220,6 +220,22 @@ export class TokState {
     this.addedNewline = false;
   }
 
+  /** After an error: goes on reading at the byte `at`, as inside a line (for a text that need not be Python, sage-text.ts). */
+  resume(at: number): void {
+    this.done = E_OK;
+    this.error = null;
+    this.tail = null;
+    this.atbol = 0;
+    this.start = -1;
+    this.cur = at;
+    let start = at;
+    while (start > 0 && this.buf[start - 1] !== C.nl) start--;
+    this.lineStart = start;
+    this.bufStart = this.lineStart;
+    const e = this.buf.indexOf(C.nl, at);
+    this.inp = e < 0 ? this.end : e + 1;
+  }
+
   get mode(): Mode {
     return this.modes[this.modeIndex];
   }
@@ -279,9 +295,14 @@ export class TokState {
     return decodeBytes(this.buf, this.lineStart, e);
   }
 
+  /** The characters of the line before byte `at`. */
+  private charsTo(at: number): number {
+    return [...decodeBytes(this.buf, this.lineStart, at)].length;
+  }
+
   syntaxerrorRange(msg: string, col: number, endCol: number): number {
     if (this.done === E_ERROR) return T.ERRORTOKEN;
-    if (col === -1) col = [...decodeBytes(this.buf, this.lineStart, this.cur)].length;
+    if (col === -1) col = this.charsTo(this.cur);
     if (endCol === -1) endCol = col;
     this.error = { type: "SyntaxError", msg, lineno: this.lineno, offset: col, text: this.lineText(), end_lineno: this.lineno, end_offset: endCol };
     this.done = E_ERROR;
@@ -622,7 +643,7 @@ export class TokState {
 
   private stringPrefixError(b: boolean, r: boolean, u: boolean, f: boolean, t: boolean): boolean {
     const err = (a: string, b2: string) => {
-      this.syntaxerrorRange(`'${a}' and '${b2}' prefixes are incompatible`, this.start + 1 - this.lineStart, this.cur - this.lineStart);
+      this.syntaxerrorRange(`'${a}' and '${b2}' prefixes are incompatible`, this.charsTo(this.start) + 1, this.charsTo(this.cur));
       return true;
     };
     if (u && b) return err("u", "b");
@@ -982,7 +1003,8 @@ export class TokState {
         const isPunct = c === C.colon || c === C.rbrace || (c === C.bang && !(this.cur < this.inp && this.buf[this.cur] === C.eq)) || c === C.lbrace;
         if (isPunct && this.insideFString() && cur_tok.curly_bracket_expr_start_depth >= 0) {
           const cursor = cur_tok.curly_bracket_depth - (c !== C.lbrace ? 1 : 0);
-          const cursorInFormatWithDebug = cursor === 1 && (cur_tok.in_debug || cur_tok.in_format_spec);
+          // (a second field in a format, "{x:{y}{z=}}", starts after the first one's end has reset in_format_spec)
+          const cursorInFormatWithDebug = cursor === 1 && (cur_tok.in_debug || cur_tok.in_format_spec || (c === C.lbrace && cur_tok.curly_bracket_expr_start_depth === 1));
           const cursorValid = cursor === 0 || cursorInFormatWithDebug;
           if (cursorValid) this.updateFtstringExpr(c);
           if (cursorValid && c !== C.lbrace) this.setFtstringExpr(token, c);
@@ -1190,7 +1212,7 @@ export class TokState {
           } else if (nonzero) {
             this.backup(c);
             return this.syntaxerrorRange("leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers",
-              this.start + 1 - this.lineStart, zerosEnd - this.lineStart);
+              this.charsTo(this.start) + 1, this.charsTo(zerosEnd));
           } else {
             if (!this.verifyEndOfNumber(c, "decimal")) return fail();
             state = "end";

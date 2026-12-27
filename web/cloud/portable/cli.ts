@@ -17,6 +17,8 @@
 //   sagebrush-server backup --data DIR --to DEST [--s3-endpoint URL] [--loopback-drill]
 //   sagebrush-server restore --from DEST (--id ID | --latest) --into DIR --key FILE|- [--s3-endpoint URL] [--loopback-drill]
 //   sagebrush-server backup-key --data DIR --out FILE
+//   sagebrush-server forget-files --data DIR [--count N]      for a site that lost files and has no backup: says how many
+//                          are gone; with that number, takes their rows out (a copy of the database is kept)
 // DEST: a directory or s3://BUCKET[/PREFIX] (backup/store.ts: https, credentials from the environment only).  The
 // backup key (an age identity and a MAC key) is made by init beside the data directory, never in it: backup needs only
 // the config's public half; restore needs the key file (or stdin), never argv.
@@ -40,7 +42,8 @@ import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
-import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
+import { ONLY_ITS_LOG, storeCounts, storeLost } from "./store-check.ts";
+import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, onlyItsLog, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -508,6 +511,8 @@ async function serve(argv: string[]) {
       },
     });
     const assets = new PortableAssets(join(share, "site"), JSON.parse(readFileSync(join(share, "site-manifest.json"), "utf8")));
+    const lost = storeLost(join(p.data, "share.sqlite"), p.bucket);
+    if (lost) throw new Error(`${lost}. Restore the site from a backup (RUNBOOK.md)`);
     const s = await startSyncServer({
       dataDir: p.data, stateDir: p.state, bucket: new PortableDiskBucket(p.bucket), hostname: host, port: Number(portS),
       auth: c.auth === "builtin" ? { mode: "builtin", origin: pub.origin, signup: c.signup === true } : undefined,
@@ -580,8 +585,9 @@ async function backup(argv: string[]) {
     setGate(null);
     for (const l of locks) l.close();
     console.log(`${store.drill ? "DRILL (http on this machine, not a backup to rely on): " : ""}Backed up ${dir}: ${r.files} files (${r.databases} databases), ${r.record.bytes} bytes encrypted, to ${store.where} as ${r.record.id}.`);
+    if (r.without) console.error(`WARNING: the site has lost ${r.without} file(s), or parts of them, and this backup is without them too. Run check, and see RUNBOOK.md, section 12.`);
   } catch (e) {
-    if (e instanceof BackupError || (e as Error).name === "S3Error") die((e as Error).message);
+    if (e instanceof BackupError || (e as Error).name === "S3Error" || /^(E[A-Z0-9]+|SQLITE_\w+)$/.test((e as NodeJS.ErrnoException).code ?? "")) die((e as Error).message);
     throw e;
   }
 }
@@ -675,6 +681,45 @@ async function backupKey(argv: string[]) {
   console.log(`A new backup key: ${file}. Backups from now on need it${c.backup_recipient ? "; those made before need the previous key file" : ""}. Keep a copy somewhere other than this machine and the backup bucket.`);
 }
 
+/** The one deliberate step after files were lost for good: serve never takes it by itself */
+async function forget(argv: string[]) {
+  const dir = dataDir(arg(argv, "data")), given = arg(argv, "count"), p = paths(dir), shareDb = join(p.data, "share.sqlite");
+  const { forgetFiles, lostFiles } = await import("./store-forget.ts");
+  const locks = coldLocks(dir);
+  const markers = restoreMarkers(dir);
+  if (markers.length) die(unfinishedMessage(dir));
+  const rec = readRecord(p.state);
+  if (rec?.state !== "clean") die(`this site's disk-state record isn't "clean" (${rec?.state ?? "none"}): start the server first, which checks it (RUNBOOK.md, "After a disk error")`);
+  if (!setUp(dir)) die(UNFINISHED);
+  let lost: ReturnType<typeof lostFiles>;
+  try {
+    lost = lostFiles(shareDb, p.bucket);
+  } catch (e) {
+    return die(`the site's files can't be looked at, so nobody can say what is gone: ${(e as Error).message}. Nothing was changed`);
+  }
+  if (typeof lost === "string") return die(lost);
+  const kept = lost.kept.length ? `  ${lost.kept.length} version(s) of shares have lost their list of files, but not the files: they are left as they are, their links don't work, and check goes on counting their lists as missing until their owners delete those shares.` : "";
+  const cut = lost.cut.length ? `\n${lost.cut.length} more file(s) are there with another size than they were stored with, and are left as they are. To go on without them for good, move them to a folder outside the site's directory and run this again:\n${lost.cut.map((f) => `  ${f}`).join("\n")}` : "";
+  if (!lost.count) return console.log(`${lost.kept.length ? "Nothing more can be taken out of the site's lists." : "No file is missing: nothing to do."}${kept}${cut}`);
+  const what = `${lost.count} file(s) of this site are gone (looked for in ${p.bucket})`;
+  if (given === undefined) return die(`${what}.${kept}${cut}\nIf they are on a disk that isn't mounted, or in a backup, stop here: mount it, or restore the backup.\nTo go on without them for good, run the same command with --count ${lost.count}`);
+  if (given !== String(lost.count)) die(`${what}, not ${given}: nothing was changed`);
+  const g = new DiskGate(p.state);
+  setGate(g);
+  let copies: string[];
+  try {
+    copies = forgetFiles(shareDb, p.bucket, lost, new Date().toISOString().replace(/[-:.]/g, ""));
+  } catch (e) {
+    if (g.poisoned) g.kill(`stopped after a disk error: ${g.reason}`);
+    g.closeAll();
+    return die(`${(e as Error).message}: run it again`);
+  }
+  g.closeAll();
+  setGate(null);
+  for (const l of locks) l.close();
+  console.log(`The site no longer lists ${lost.count} file(s) that are gone. No file was removed.${kept}${cut}\nAs it was before: ${copies.join(", ")}. Delete ${copies.length > 1 ? "these copies" : "this copy"} when all is well: people deleted later are still in it.`);
+}
+
 /**
  * Changes nothing (it writes and removes a small file in each data directory, to see whether the disk can be compared):
  * one line per finding, exit 1 if any fails.  The directory's and config's permissions, the two origins
@@ -741,14 +786,19 @@ async function check(argv: string[]) {
   if (relayBad) say(false, relayBad);
   else console.log(c.relay ? `note the relay for people's hosts is on, for ${relayFor(c.relay)}` : "note the relay for people's hosts is off");
   console.log(c.backup_recipient ? `note backups are encrypted to ${c.backup_recipient.slice(0, 12)}…; its key file isn't checked here (keep it off this machine too)` : "note no backup key: run sagebrush-server backup-key before the first backup");
-  let lost: string | null;
+  const dbFile = join(paths(dir).data, "share.sqlite"), store = paths(dir).bucket;
   try {
-    lost = indexLost(paths(dir).bucket, diskGood);
+    const lost = diskGood ? storeLost(dbFile, store) : indexLost(store, false);
+    if (lost) say(false, `${lost}: restore the site from a backup, or see RUNBOOK.md, section 12`);
+    if (diskGood) {
+      const n = storeCounts(dbFile, store);
+      if (!lost || n.missing) say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
+      if (!lost || n.damaged) say(n.damaged === 0, n.damaged ? `${n.damaged} of the ${n.indexed} files in ${store} are missing or have another size than they were stored with: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file in its store has its size (${n.indexed})`);
+      if (n.unnamed) console.log(`note ${n.unnamed} file(s) in ${join(store, "data")} that its index doesn't name (${n.missing + n.damaged ? "its index may be older than they are: RUNBOOK.md, section 12, before anything else" : "an upload or a deletion that was cut short leaves such files; the next deletion of an account removes them"})`);
+    }
   } catch (e) {
-    lost = `${join(paths(dir).bucket, "index.sqlite")}: ${(e as Error).message}`;
+    say(false, `${store}: ${(e as Error).message}`);
   }
-  if (lost) say(false, `${lost}: restore the site from a backup (RUNBOOK.md)`);
-  const dbFile = join(paths(dir).data, "share.sqlite");
   if (!diskGood) console.log("note the databases weren't read: the disk-state record isn't clean (above). If this site's init was cut short, run the same init again");
   // (an init cut short can leave any of the tables out: nothing more of the database is read then)
   else if (!setUp(dir)) say(false, UNFINISHED);
@@ -852,6 +902,7 @@ function siteThere(dir: string): void {
 function setUp(dir: string, email?: string): boolean {
   const f = join(paths(dir).data, "share.sqlite");
   if (!existsSync(f)) return false;
+  if (onlyItsLog(f)) die(ONLY_ITS_LOG(f));
   const db = new Database(f, { readonly: true });
   try {
     const has = (t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
@@ -987,8 +1038,8 @@ export async function main(argv: string[]) {
     version();
     process.exit(0);
   }
-  const run = { init, serve, admin, relay, drive, signup, check, backup, restore, "backup-key": backupKey, integrity }[cmd as string] ?? null;
-  if (!run) die("usage: sagebrush-server init|serve|admin|relay|drive|signup|check|backup|restore|backup-key ... | --version");
+  const run = { init, serve, admin, relay, drive, signup, check, backup, restore, "backup-key": backupKey, "forget-files": forget, integrity }[cmd as string] ?? null;
+  if (!run) die("usage: sagebrush-server init|serve|admin|relay|drive|signup|check|backup|restore|backup-key|forget-files ... | --version");
   await run!(rest);
 }
 
