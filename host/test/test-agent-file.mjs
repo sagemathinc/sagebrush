@@ -91,6 +91,12 @@ try {
   await cli(home, "import", fz.f, "--mine", "--copy"); const G = newest("Files"), said = evs(G).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("");
   ok(said.includes(`${att}/${G.slice(0, 6)}-report.pdf`) && !JSON.stringify(evs(G)).includes("agentfile:") && existsSync(join(att, `${G.slice(0, 6)}-report.pdf`)), "one that an answer names too is found from there as well", said);
 
+  writeFileSync(join(att, "report"), "DIFFERENT");
+  const prefix = H.chats.create("claude", "Missing attachment").id;
+  await say(prefix, `File: \`${att}/report final.pdf\``);
+  const missing = await out(prefix);
+  ok(!missing.z["files/report"] && /1 attached file: not there any more/.test(missing.r.out), "a missing attachment never picks up a different file whose name ends at the space", missing.r.out);
+
   // ================= whole, or refused
   const good = [msg("p1", "One"), msg("p2", "Two")], bad = async (what, f, re) => { const before = H.chats.list().length, x = [await cli(home, "import", f), await cli(home, "import", f, "--mine", "--copy")]; ok(x.every((r) => r.code === 1 && re.test(r.err)) && H.chats.list().length === before && list(join(dir, "incoming")).every((s) => s.startsWith("brief-")), `${what}: refused, also only to look at`, x); };
   const other = craft("Changed", good, { parts: { "transcript.md": "# The chat as it was\n" } }), bytes = readFileSync(other), zip = await unzip(other), was = JSON.parse(zip["manifest.json"]).files["transcript.md"].sha256, now = createHash("sha256").update("# The chat as it is.\n").digest("hex"), m = bytes.lastIndexOf(was);
