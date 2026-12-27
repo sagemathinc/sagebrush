@@ -5417,6 +5417,16 @@ class Polynomial_ff:
         return c
 
     # ---- data
+    def is_constant(self):
+        """Whether the degree is at most 0.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(7)[]; x.is_constant(), R(3).is_constant(), R(0).is_constant()
+            (False, True, True)
+        """
+        return self.degree() <= 0
+
     def parent(self):
         """The polynomial ring.
 
