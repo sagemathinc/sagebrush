@@ -17,6 +17,7 @@ import { InPlace, type InPlaceHost } from "./inplace";
 import type { DocEntry } from "../docsearch";
 import { answerOnly } from "./answer-only";
 
+interface Step { target: string; base?: string }
 interface Found { node: DocNode; parent: DocGroup | null; siblings: DocNode[] }
 
 /** Whether a key is a menu's, not the board's: the focus in an open menu (the account's, File, More), whose keys run
@@ -93,8 +94,9 @@ export class Editor {
   get escapes() {
     return this.on && (this.edgeSel !== null || this.selected.length > 0 || !!this.panel || this.drawing.value || this.erasing.value || this.connecting.value || this.selecting.value);
   }
-  private undos: string[] = [];
-  private redos: string[] = [];
+  private undos: Step[] = [];
+  private redos: Step[] = [];
+  rebase?: (base: BoardDoc, target: BoardDoc, now: BoardDoc) => BoardDoc | null;
   private selected: string[] = [];
   private edgeSel: number | null = null; // the selected edge: its index in the page's edges
   private panel: HTMLElement | null = null; // an edge's
@@ -109,7 +111,7 @@ export class Editor {
   onSettled: (() => void) | null = null;
   private hold(on: boolean) {
     this.moving = on;
-    if (!on) this.onSettled?.();
+    if (!on) { this.onSettled?.(); this.released(); }
   }
   /** Whether the page's keys and clipboard are this board's (one of several on a page: focus.ts) */
   isActive: () => boolean = () => true;
@@ -268,9 +270,9 @@ export class Editor {
     let stepped = record;
     // (not recorded: a setting kept in the document, the toolbar's tools, is no step to undo)
     if (!record) {}
-    else if (!merge || !this.undos.length) this.undos.push(before);
+    else if (!merge || !this.undos.length || this.undos.at(-1)?.base) this.undos.push({ target: before });
     // (merged back to where it started: no step at all)
-    else if (this.undos.at(-1) === after) { this.undos.pop(); stepped = false; }
+    else if (this.undos.at(-1)?.target === after) { this.undos.pop(); stepped = false; }
     if (this.undos.length > 200) this.undos.shift();
     this.redos = [];
     await this.change(d, by);
@@ -313,6 +315,16 @@ export class Editor {
   get unkept() {
     return this.pending > 0 || !!this.failed;
   }
+  // A board following a live file waits to redraw until the gesture or note and its commit are done.
+  private release: (() => void) | null = null;
+  private idle: Promise<void> | null = null;
+  busy(): Promise<void> | null {
+    if (this.moving || this.writing) return this.idle ??= new Promise<void>((resolve) => { this.release = resolve; });
+    return this.pending ? this.changing.then(() => {}) : null;
+  }
+  private released() {
+    if (!this.moving && !this.writing) { this.release?.(); this.release = this.idle = null; }
+  }
   /** Whether something is being written where it is. */
   get writing() {
     return !!this.inplace;
@@ -334,26 +346,42 @@ export class Editor {
     // left Edit meanwhile: the correctness review's MODE658-UNDO-1)
     await this.inplace?.end();
     if (this.leaving || !this.on) return;
-    const cur = this.doc(), prev = this.undos.pop();
-    if (!cur || !prev) return;
-    this.redos.push(JSON.stringify(cur));
-    this.selectEdge(null);
-    await this.change(this.keep(cur, JSON.parse(prev)));
-    this.gone();
+    await this.step(this.undos, this.redos);
   }
   async redo() {
     if (this.leaving || !this.on) return;
     await this.inplace?.end();
     if (this.leaving || !this.on) return;
-    const cur = this.doc(), next = this.redos.pop();
-    if (!cur || !next) return;
-    this.undos.push(JSON.stringify(cur));
+    await this.step(this.redos, this.undos);
+  }
+  private async step(from: Step[], to: Step[]) {
+    const cur = this.doc(), step = from.pop();
+    if (!cur || !step) return;
+    let d = JSON.parse(step.target);
+    if (step.base) {
+      d = this.rebase?.(JSON.parse(step.base), d, cur);
+      if (!d) {
+        from.length = 0;
+        this.say("That change overlaps one made elsewhere. The board was left as it is.");
+        return;
+      }
+      // The next step back started here, unless an earlier update already marked it.
+      const next = from.at(-1);
+      if (next) next.base ??= step.target;
+    }
+    to.push({ target: JSON.stringify(cur) });
     this.selectEdge(null);
-    await this.change(this.keep(cur, JSON.parse(next)));
+    await this.change(this.keep(cur, d));
     this.gone();
   }
-  /** Forget the undo and redo steps (the document changed elsewhere: an undo would write the older one back). */
-  forget() { this.undos = []; this.redos = []; }
+  /** A change from elsewhere. Remember the starting point of each direction, so a step applies only its own
+   * changes. Do the merge on demand, never walk the whole history for each incoming update. */
+  elsewhere(prev: BoardDoc | null) {
+    if (!prev || !this.rebase) { this.undos = []; this.redos = []; return; }
+    const undo = this.undos.at(-1), redo = this.redos.at(-1);
+    if (undo) undo.base ??= JSON.stringify(prev);
+    if (redo) redo.base ??= JSON.stringify(prev);
+  }
   // (the settings undo leaves as they are: the toolbar's tools)
   private keep(cur: BoardDoc, d: BoardDoc): BoardDoc {
     if (cur.tools) d.tools = cur.tools;
@@ -1268,6 +1296,7 @@ export class Editor {
     const s: InPlace = new InPlace(this.host, id, fresh, () => {
       if (this.inplace !== s) return;
       this.inplace = null;
+      this.released();
       this.select(this.selected); // (its resize handle back)
     });
     if (!s.start(at)) return;

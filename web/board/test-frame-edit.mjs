@@ -24,6 +24,9 @@ const BOARD = JSON.stringify({ format: "sagebrush-board", version: 1, title: "Ed
   { id: "a", text: "hello", x: 0, y: 0, w: 200, h: 80 },
   { id: "b", text: "other", x: 300, y: 0, w: 200, h: 80 },
 ] });
+const PAGED = JSON.stringify({ format: "sagebrush-board", version: 1, pages: [
+  { id: "first", nodes: JSON.parse(BOARD).nodes }, { id: "next", nodes: [] },
+] });
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const BOARD_PIC = JSON.stringify({ format: "sagebrush-board", version: 1, title: "Editing", images: { pic: { w: 1, h: 1, src: PNG } }, nodes: [
   { id: "a", text: "with a picture", image: "pic", x: 0, y: 0, w: 200, h: 120 },
@@ -50,7 +53,7 @@ const parent = createServer((req, res) => {
 import { editState } from "/edit-state.js";
 window.got = []; window.mode = "save";
 const ref = location.search.includes("ref=1");
-const text = ref ? ${JSON.stringify(BOARD_REF)} : location.search.includes("pic=1") ? ${JSON.stringify(BOARD_PIC)} : ${JSON.stringify(BOARD)}, grant = !location.search.includes("edit=0");
+const text = location.search.includes("pages=1") ? ${JSON.stringify(PAGED)} : ref ? ${JSON.stringify(BOARD_REF)} : location.search.includes("pic=1") ? ${JSON.stringify(BOARD_PIC)} : ${JSON.stringify(BOARD)}, grant = !location.search.includes("edit=0");
 // (the host's pictures, and those this channel may name: the board's as posted, and those put and checked)
 const pictures = new Map(), allowed = new Set();
 if (ref) { pictures.set(${JSON.stringify(REF_NAME)}, { type: "image/png", bytes: Uint8Array.from(atob(${JSON.stringify(PNG_REF)}), (c) => c.charCodeAt(0)).buffer }); allowed.add(${JSON.stringify(REF_NAME)}); }
@@ -206,6 +209,47 @@ try {
   check(!!(await until(() => frame(`__revoked.includes(__blobs[1][0])`), 5000)), "...and the last one revoked once handed over");
   await frame(`${$("unsaved-discard")}.click()`);
   check(!!(await until(() => frame(`!document.getElementById("sbb-unsaved") && sagebrushEdit.totals().bytes === 0`))), "Discard: the bar gone, nothing held");
+  // Keep an edit's starting point while the host delivers a new revision.
+  contexts.clear();
+  await send("Page.navigate", { url: parentUrl + "?pages=1" });
+  frame = await frameEval();
+  await until(() => frame("!!window.sagebrushEdit && !!window.sagebrush?.board?.snapshot().doc?.pages"));
+  if (!await frame(`${$("edit")}.getAttribute("aria-pressed") === "true"`)) await frame(`${$("edit")}.click()`);
+  await sleep(400);
+  const point = text => frame(`(() => {
+    const el = [...document.querySelectorAll("#board *")].reverse().find(e => e.textContent.trim() === ${JSON.stringify(text)});
+    const r = el.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  const mouse = (type, p, clickCount = 1) => send("Input.dispatchMouseEvent", { type, ...p, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount });
+  const change = async (id, fields) => {
+    const rev = await top(`(remote([{ op:"set", key:{ type:"item", page:"first", id:${JSON.stringify(id)} }, fields:${JSON.stringify(fields)} }]), rev())`);
+    if (!await until(() => frame(`sagebrushEdit.revision === "${rev}"`), 5000)) throw Error("host update did not arrive");
+  };
+  const both = test => until(async () => await top(`(n => ${test})(st.board().pages[0].nodes)`) &&
+    await frame(`!sagebrushEdit.pending && (n => ${test})(sagebrush.board.snapshot().doc.pages[0].nodes)`), 5000);
+  const start = await point("hello"), drop = { x: start.x + 90, y: start.y + 40 };
+  await mouse("mousePressed", start); await mouse("mouseMoved", drop);
+  await change("b", { text: "new words" });
+  await mouse("mouseReleased", drop);
+  check(await both('n[0].x > 0 && n[1].text === "new words"'), "a host update during a drag keeps the drop and the update");
+
+  await frame("sagebrush.board.edit(d => { d.pages[0].nodes[0].title = 'My title'; })");
+  if (!await both('n[0].title === "My title"')) throw Error("title edit not saved");
+  await change("a", { y: 130 });
+  await frame('document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }))');
+  check(await both('!n[0].title && n[0].y === 130'), "undo after a host update removes only the local title");
+
+  const note = await point("new words");
+  for (const c of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, note, c);
+  if (!await until(() => frame("document.activeElement.matches('textarea, [contenteditable=true]')"))) throw Error("note did not open");
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "End", code: "End", windowsVirtualKeyCode: 35, modifiers: 2 });
+  await send("Input.insertText", { text: " typed" });
+  await change("b", { title: "Host", text: "More new words" });
+  await frame(`${$("pgnext")}.click()`);
+  check(await both('n[1].title === "Host" && n[1].text === "More new words typed"') && await frame("sagebrush.board.snapshot().page === 1"),
+    "switching pages keeps both ends of a note and the host's title");
+
   // a board with a picture, kept inline by the host: an edit sends it with its bytes, and the host's board keeps them
   contexts.clear();
   await send("Page.navigate", { url: parentUrl + "?pic=1" });

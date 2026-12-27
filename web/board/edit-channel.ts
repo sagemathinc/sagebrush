@@ -53,6 +53,8 @@ export interface Kept { id: number; why: string; revision: string; txs: Tx[]; vi
 
 /** What the frame shows: the page's side of the channel. */
 export interface EditUi {
+  /** While an editor action is in progress, take the host's changes but leave the view it started on alone. */
+  busy?(): Promise<void> | null;
   /** show this board (the host's state with the frame's unsaved changes over it), with a note for the caption;
    * a promise: resolved once the editor shows it (the channel's view of what the user sees moves only then) */
   show(doc: BoardDoc, note?: string): void | Promise<unknown>;
@@ -541,8 +543,22 @@ export class EditChannel {
     for (const t of this.unsaved) applyTo(m, t.changes, true);
     return m;
   }
+  private deferred = false;
+  private notice?: string;
   /** Show the view, if it isn't what the editor has. */
   private refresh(note?: string) {
+    // A drag needs the items under the pointer until release. An open note still has the fields it started
+    // with. Diff its edit against those, then show the latest host state with any unsaved edits over it.
+    if (note) this.notice = note;
+    if (this.deferred) return;
+    const busy = this.ui.busy?.();
+    if (busy) {
+      this.deferred = true;
+      void busy.then(() => { this.deferred = false; this.refresh(); });
+      return;
+    }
+    note = this.notice;
+    this.notice = undefined;
     const m = this.viewMap(), d = boardOf(m), shown = recordsOf(cleanDoc(d));
     const same = shown.size === this.view.size && [...shown].every(([k, r]) => { const o = this.view.get(k); return !!o && sameJson(o, r); });
     if (same && !note) return;

@@ -102,6 +102,90 @@ try {
   await B.send("Page.navigate", { url: base });
   check(await B.until(`!!${W}`, 60000), "tab B, the notebook page, has the workspace");
   const write = (doc) => B.ev(`${W}.read(${JSON.stringify(path)}).then((r) => ${W}.write(${JSON.stringify(path)}, ${JSON.stringify(doc)}, { base: r.rev })).then((r) => r.rev)`);
+  // A browser board embedded as it is beside a chat. The other tab writes during a gesture or note.
+  {
+    await A.send("Page.navigate", { url: base + "agents/" });
+    await A.until("location.pathname === '/agents/' && document.readyState === 'complete'");
+    await A.send("Page.bringToFront");
+    await A.ev(`(() => {
+      const f = window.__board = document.createElement("iframe");
+      f.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:99999;border:0";
+      f.src = ${JSON.stringify(unconfined + "&embed=1")};
+      document.body.append(f); return true;
+    })()`);
+    const w = "__board.contentWindow", nodes = w + ".sagebrush.board.snapshot().doc.pages[0].nodes";
+    const read = () => B.ev(`${W}.read(${JSON.stringify(path)}).then(r => r.content.pages)`);
+    const update = async (f) => {
+      const pages = await read();
+      f(pages);
+      await write({ title: "Untitled board", pages });
+      await sleep(600); // allow the other tab's write to reach followWrites before release
+    };
+    const saved = async () => {
+      await sleep(300);
+      await A.ev(`(async () => {
+        const flush = ${w}.sagebrush.wsFlush;
+        let p;
+        do { p = flush(); await p; } while (flush() !== p);
+        return true;
+      })()`);
+      return read();
+    };
+    if (!await A.until(`!!${w}.sagebrush?.board?.snapshot()?.doc`)) throw Error("missing board frame");
+    await write({ title: "Untitled board", pages: [
+      { id: "p", nodes: [{ id: "a", text: "Drag me", x: 0, y: 210 }, { id: "b", text: "Type here", x: 420, y: 210 }, { id: "c", text: "Other", x: 0, y: 460 }], edges: [] },
+      { id: "q", nodes: [{ id: "a", text: "On second page", x: 0, y: 210 }], edges: [] },
+    ] });
+    if (!await A.until(`${nodes}.length === 3`)) throw Error("missing notes");
+    const press = key => A.ev(`(${w}.document.querySelector('[data-sbb="${key}"]').click(), true)`);
+    if (!await A.ev(`${w}.document.querySelector('[data-sbb="edit"]').getAttribute("aria-pressed") === "true"`)) await press("edit");
+    const at = text => A.ev(`(() => {
+      const r = [...${w}.document.querySelectorAll("#board *")].reverse().find(e => e.textContent.trim() === ${JSON.stringify(text)}).getBoundingClientRect();
+      return { x: r.x + r.width/2, y: r.y + r.height/2 };
+    })()`);
+    const mouse = (type, p, clickCount = 1) => A.send("Input.dispatchMouseEvent", { type, ...p, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount });
+    const typeIn = async text => {
+      const p = await at(text);
+      for (const c of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, p, c);
+      if (!await A.until(`${w}.document.activeElement.matches('textarea, [contenteditable=true]')`)) throw Error("note did not open");
+      await A.send("Input.dispatchKeyEvent", { type: "keyDown", key: "End", code: "End", windowsVirtualKeyCode: 35, modifiers: 2 });
+      await A.send("Input.insertText", { text: " Typed." });
+    };
+    const p = await at("Drag me"), q = { x: p.x + 95, y: p.y + 46 };
+    await mouse("mousePressed", p);
+    await mouse("mouseMoved", q);
+    await update(pages => pages[0].nodes[2].text = "Agent");
+    await mouse("mouseReleased", q);
+    const dragged = (await saved())[0].nodes;
+    check(dragged[0].x > 50 && dragged[2].text === "Agent", "a workspace write during a drag keeps the drop and the write");
+    await A.ev(`${w}.sagebrush.board.edit(d => { d.pages[0].nodes[0].x = 150 })`);
+    await saved();
+    await update(pages => pages[0].nodes[2].text = "Agent again");
+    if (!await A.until(`${nodes}[2].text === "Agent again"`)) throw Error("write before undo did not arrive");
+    await A.ev(`${w}.document.body.dispatchEvent(new ${w}.KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }))`);
+    const undone = (await saved())[0].nodes;
+    check(undone[0].x === dragged[0].x && undone[2].text === "Agent again", "undo changes just the local move after a workspace write");
+    await typeIn("Type here");
+    await update(pages => { pages[0].nodes[1].title = "First"; pages[0].nodes[1].text = "Agent Type here"; });
+    await press("pgnext");
+    const first = (await saved())[0].nodes[1];
+    check(first.title === "First" && first.text === "Agent Type here Typed.", "switching pages keeps the new title and both edits to the note");
+    await typeIn("On second page");
+    await update(pages => pages[1].nodes[0].title = "Second");
+    const closed = await A.ev(`new Promise(resolve => {
+      addEventListener("message", e => {
+        if (e.source !== ${w} || e.data?.id !== "test") return;
+        if (e.data.ok) __board.remove();
+        resolve(e.data.ok);
+      });
+      ${w}.postMessage({ t: "may-close", id: "test" }, location.origin);
+    })`);
+    const second = (await read())[1].nodes[0];
+    check(closed && second.title === "Second" && second.text === "On second page Typed.", "closing the frame keeps the open note and the title written elsewhere");
+    await A.send("Page.navigate", { url: unconfined });
+    await A.until("!!window.sagebrush?.board?.snapshot?.()?.doc", 60000);
+    origin0 = await A.ev("performance.timeOrigin");
+  }
   const states = () => A.ev(`window.sagebrush.board.outputs().then((os) => Object.fromEntries(os.map((o) => [o.id, o.state])))`);
   const runBtn = `document.querySelector("[data-sbb=runpaused]")`;
   const runIt = () => A.ev(`(${runBtn}.click(), 1)`);

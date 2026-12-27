@@ -38,7 +38,7 @@
 // (§8.2), its changes credited to agent:page.
 import { synthetic } from "./board";
 import { termKeep } from "../shell/term-keep.ts";
-import { ITEM_MODES, anyCode, isBoard, type BoardDoc, type BoardMode } from "./doc";
+import { ITEM_MODES, anyCode, formatError, isBoard, type BoardDoc, type BoardMode } from "./doc";
 import { FallbackKernel, fallbackMenus } from "../notebook/fallback-kernel.js";
 import { BoardCode, siteEngine } from "./code";
 import { createRunnerPill } from "../notebook/runner-pill.js";
@@ -53,7 +53,9 @@ import { Images, keepHere } from "./images";
 import { boardPictureFiles, copyBoardPictures, filePictureNames } from "../workspace/board-pictures";
 import { BoardHistory, type HistoryModule } from "./history";
 import { BoardRecordStore, boardKind, journalId } from "./journal";
-import { canon, boardMerge3 } from "./merge";
+import { canon, boardMerge3, keyOf } from "./merge";
+import { editRecords, fromEditRecords } from "./lossless";
+import { mergeText } from "./edit-state";
 // (a TimeTravel version's merge (history.ts recordInto): the journal's ledger, no deadline, the same on every device)
 const pageMerge = (base: any[], head: any[], local: any[]) => boardMerge3(base, head, local, { work: 2_000_000 });
 import { mountBoard, type BoardHost, type BoardTimeTravel } from "./mount";
@@ -699,6 +701,7 @@ if (fromParent) {
             // changes may name pictures this browser doesn't hold, fetched before they are shown)
             const p = m.pictures === "by-reference" ? (pics = new PictureChannel((x, t) => port.postMessage(x, t ?? []), { blob: (n) => host.images.blob(n), put: (b) => host.images.put(b) })) : null;
             const ch = (editCh = new EditChannel(m.text, revision, (x) => port.postMessage(x), {
+              busy: () => mounted.busy(),
               // (resolved once the editor shows it: the channel takes the user's actions against what they see)
               show: (d, note) => {
                 const toEditor = () => Promise.all([...editSubs].map((f) => f(d, note)));
@@ -847,6 +850,26 @@ function boardRenameSoon(id: string, title: unknown) {
     }
   }, 800);
 }
+/** Apply only unambiguous edits. The history merge compares lines. Within one line of a note,
+ * accept separate edits too, but only when neither writer needs precedence. */
+function mergeEdit(base: BoardDoc, target: BoardDoc, now: BoardDoc): BoardDoc | null {
+  // Going through the records replaces the format and version. Check the incoming board first.
+  if (formatError(now)) return null;
+  const before = editRecords(base), r = pageMerge(before, editRecords(target), editRecords(now));
+  if ("refused" in r) return null;
+  if (r.reports.length) {
+    const old = new Map(before.map(row => [keyOf(row), row])), rows = new Map(r.records.map(row => [keyOf(row), row]));
+    for (const p of r.reports) {
+      if (p.kind !== "text-overlap" || p.field !== "text") return null;
+      const text = old.get(p.key)?.text, row = rows.get(p.key);
+      if (typeof text !== "string" || !row) return null;
+      const both = mergeText(text, p.kept, p.other);
+      if (both !== mergeText(text, p.other, p.kept)) return null;
+      row.text = both;
+    }
+  }
+  return fromEditRecords(r.records);
+}
 function wsSave(id: string, d: BoardDoc, bridge?: string) {
   // (a board that can't be written here: this edit isn't kept, said, and so leaving is held back from now on)
   if (wsBlocked) { wsRefused = wsBlocked; throw wsBlocked; }
@@ -902,6 +925,19 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
         if (wsLatest.get(epoch) === d) wsLatest.delete(epoch);
         dropPending(id, header + "\n");
         return;
+      }
+      // A write arrived while the person was dragging or typing. The edit finished on its original
+      // view. Show and save both over exactly that write, or let the usual conflict keep two copies.
+      if (wsDeferred) {
+        const { base, incoming, rev } = wsDeferred;
+        wsDeferred = null;
+        const both = mergeEdit(base, d, incoming);
+        if (both && await showWrite(both)) {
+          if (wsLatest.get(epoch) !== d) return;
+          wsRev = rev;
+          wsSave(id, mounted.currentDoc()!);
+          return;
+        }
       }
       let path = await w.pathOf("board", id);
       // (a board of this browser's kept before, not brought in: in the workspace now, under its own id)
@@ -1014,6 +1050,10 @@ async function wsConflict(w: Workspace, id: string, d: BoardDoc, header: string,
  * own save in flight (the same queue), so this page's own write is known by its revision and passed over; while a
  * save of this page's waits, nothing: that save meets the write as a conflict, and both are kept (wsConflict). */
 let wsFollowing = false;
+let wsDeferred: { base: BoardDoc; incoming: BoardDoc; rev: number } | null = null;
+function queueWrite(w: Workspace, id: string) {
+  wsWriting = wsWriting.then(() => adoptWrite(w, id)).catch((e) => console.warn("board: a write made elsewhere not shown:", e));
+}
 function followWrites(w: Workspace, id: string) {
   if (wsFollowing) return;
   wsFollowing = true;
@@ -1023,7 +1063,7 @@ function followWrites(w: Workspace, id: string) {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      wsWriting = wsWriting.then(() => adoptWrite(w, id)).catch((e) => console.warn("board: a write made elsewhere not shown:", e));
+      queueWrite(w, id);
     }, 100);
   });
 }
@@ -1038,14 +1078,26 @@ async function adoptWrite(w: Workspace, id: string) {
     cur = path ? await w.read(path) : null;
   }
   if (!cur || cur.rev === wsRev || !isBoard(cur.content) || wsLatest.size) return;
+  // Do not hold up the save queue for an open note. Its save takes the latest deferred write.
+  // If the gesture ends without a save, read again so the board still catches up.
+  const busy = mounted.busy(), base = mounted.currentDoc();
+  if (busy && base) {
+    const pending = wsDeferred = { base, incoming: cur.content as BoardDoc, rev: cur.rev };
+    void busy.then(() => { if (wsDeferred === pending) queueWrite(w, id); });
+    return;
+  }
+  wsDeferred = null;
   // (shown first, fenced: an edit made here meanwhile (while its pictures were read) wins, and this page then keeps the
   // revision it had, so that edit's save meets the write as a conflict and both are kept (wsConflict); only a version
   // shown, with no save of this page's waiting, becomes the one this page writes over)
-  let shown = true;
-  for (const f of wsSubs) if ((await f(cur.content as BoardDoc, undefined, { held: true, fenced: true })) === false) shown = false;
-  if (!shown || wsLatest.size || wsCopy) return;
+  if (!await showWrite(cur.content as BoardDoc) || wsLatest.size || wsCopy) return;
   wsEpoch++;
   wsRev = cur.rev;
+}
+async function showWrite(d: BoardDoc) {
+  let shown = true;
+  for (const f of wsSubs) if ((await f(d, undefined, { held: true, fenced: true })) === false) shown = false;
+  return shown;
 }
 /** The pending copy of `id` dropped, only if it still starts with `prefix` (its own). */
 function dropPending(id: string, prefix: string) {
@@ -1508,6 +1560,7 @@ const host: BoardHost = {
       if (keepsNothing()) return;
       try { localStorage.removeItem(saveKey); } catch {}
     },
+    ...(fromParent || (local && ws) ? { rebase: mergeEdit } : {}),
     // (a board of the workspace: its version from elsewhere, when this page's write met it: CORR-AA2-1)
     ...(local && ws ? {
       subscribe(f: (d: BoardDoc, notice?: string, from?: { held?: true; fenced?: true }) => unknown) { wsSubs.add(f); return () => { wsSubs.delete(f); }; },
