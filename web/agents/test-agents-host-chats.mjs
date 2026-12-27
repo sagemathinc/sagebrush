@@ -260,7 +260,7 @@ try {
   const mute = createServer((c) => { c.on("error", () => {}); setTimeout(() => c.destroy(), 700); });
   await new Promise((r, no) => mute.once("error", no).listen(hostPort, "127.0.0.1", r));
   await say("while away");
-  ok("HC-kept", await seen(`/while away/.test(${text("#editor")}) && !/while away/.test(${log})`, 15000), "a message then: not shown as sent, its text kept in the box", { box: await ev(text("#editor")), log: await ev(log) });
+  ok("HC-kept", await seen(`/while away[^]*Not sent yet: it goes when [^]* is back\\./.test(${log}) && !/while away/.test(${text("#editor")})`, 15000), "a message then: it waits in the chat, and is said not to be sent yet", { box: await ev(text("#editor")), log: await ev(log) });
   ok("HC-tried", await seen(`/not connected/.test(${who}) && !/connecting/.test(${who})`), "…the try over: not connected again, never left at connecting", await ev(who));
   const said = await ev(`(clearInterval(window.__saying), [...window.__said])`);
   ok("HC-box-says", said.some((x) => x.startsWith("connecting|")) && said.every((x) => new Set(x.split("|")).size === 1), "the header, its tooltip and the box say the same of the host, also while it's being reached", said);

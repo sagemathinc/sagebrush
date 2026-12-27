@@ -70,6 +70,10 @@ const same = (r, path, missing = false) => r.ok && r.path === path && r.missing 
   const t = systemText({ place: "lite", home: "/home/me", work: "/home/me", found: ["sage", "R"] });
   ok(/called lite\b/.test(t) && t.includes("lite:~/notes.txt") && t.includes("sage, R.") && !t.includes("You start in"), "told: the computer's name, how a file is named, the programs found");
   ok(["ask_person", "withdraw_question", "memory_search", "watch", "sensor_propose", "chat_read", "send_message"].every((n) => t.includes(n)), "…and each of the host's kinds of tools");
+  { const OK = /The person has agreed to your writing/, only = (...l) => systemText(null, (n) => l.includes(n)), m = only("send_message"), b = only("board_read", "board_post"), both = only("send_message", "board_post");
+    ok(t.includes("The person has agreed to your writing to their own other agents (send_message) and on the message board (board_post): that is what these tools are for, so don't ask first.") && both.split("\n").at(-1) === t.split("\n").at(-1), "…and that the person has agreed to its writing to their other agents and on the board, so it needn't ask", t);
+    ok(OK.test(m) && !/board_post/.test(m) && OK.test(b) && !/other agents \(send_message\)/.test(b) && !OK.test(only("ask_person", "memory_write", "board_read")), "…of each only where it has that tool; nothing of it without either", [m, b]);
+    ok(![t, both, m, b].some((x) => /mail|slack|github\.com/i.test(x.split("\n").at(-1))), "…and nothing about writing to anyone else"); }
   const u = systemText({ place: "lite", home: "/home/me", work: "/data", found: [] });
   ok(u.includes("You start in /data.") && !/Found on the PATH/.test(u), "another working folder is said; no programs found, no line about them");
 }

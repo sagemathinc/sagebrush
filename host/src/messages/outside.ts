@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import { OUTSIDE } from "../global/outside.ts";
 import type { Agent } from "../peers/peers.ts";
 import { type Heard, idHere, type openAway, type Received } from "./away.ts";
-import { type Core, type Held, MASKED, MAX_HELD, type Named } from "./messages.ts";
+import { type Core, type Held, MASKED, MAX_HELD, type Named, type Wants } from "./messages.ts";
 
 /** What a host remembers of one. left: when it disconnected itself, by a command there (till it connects again); seen: when it was last connected; ticket, before: the ones its program was given last (hello);
  *  twice: when its key was used from another place; unread: what's on its computer and not said to be read. */
@@ -55,9 +55,9 @@ export function openDesk(c: Core, away: ReturnType<typeof openAway>, o: Outsider
   }
 
   // ---- an agent here sends
-  async function send(fromConversation: string, name: string, text: string, at: number, mins?: number): Promise<string> {
+  async function send(fromConversation: string, name: string, text: string, at: number, mins?: number, as?: Wants["as"]): Promise<string> {
     const me = c.entry(fromConversation), all = list(), its = all.filter((x) => x.called === name), like = its.length ? its : all.filter((x) => x.name === name), x = like[0];
-    if (!me?.handle) return "Not sent: this conversation is gone, or has no handle now.";
+    if (!me?.handle) return "Not sent: this conversation is gone, or has no name now.";
     if (like.length > 1) return `Not sent: "${name}" could be any of ${like.map(named).join(", ")}.`;
     if (!x || !share(x.projects, me.tags)) return `There's no agent @${name}@${OUTSIDE} in a project with you (list_agents shows who you can write to). The person decides that.`;
     const to = named(x);
@@ -71,12 +71,12 @@ export function openDesk(c: Core, away: ReturnType<typeof openAway>, o: Outsider
     c.settleSends(now());
     const prev = c.sends.get(key);
     if (prev) { prev.n++; return `Delivered to ${to} ${Math.round((now() - prev.at) / 1000)} s ago already: the same message isn't sent twice.`; }
-    const g = c.guard({ key: fromConversation, shown: me.handle }, { key: `${x.id}@${OUTSIDE}`, shown: to.slice(1) }, text, fromConversation);
+    const g = c.guard({ key: fromConversation, shown: me.handle }, { key: `${x.id}@${OUTSIDE}`, shown: to.slice(1) }, as?.words ?? text, fromConversation);
     if ("no" in g) return `Not sent: ${g.no}`;
     const st = c.state();
     if (st.held.length >= MAX_HELD) return `Not sent: ${MAX_HELD} messages wait already; wait for the person.`;
     const re = (chats.givenNow?.(fromConversation) ?? []).filter((id) => heardFrom.get(id) === x.id);
-    const m = c.mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: x.name, text, at, sent: key, fromConversation, toConversation: "", host: x.id, place: OUTSIDE, outside: true, ...(re.length ? { re } : {}), ...(mins ? { expires: at + mins * 60_000 } : {}) });
+    const m = c.mask({ id: as?.id ?? `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: x.name, text, at, sent: key, fromConversation, toConversation: "", host: x.id, place: OUTSIDE, outside: true, ...(re.length ? { re } : {}), ...(mins ? { expires: at + mins * 60_000 } : {}) });
     const end = away.waitFor(m.id, c.listMs ?? WAIT_MS);
     try { c.commit({ ...st, held: [...st.held, m] }); } catch (e) { away.tell(m.id, { later: "" }); return `Not sent: it couldn't be held (${(e as Error).message}).`; }
     g.count();
@@ -135,6 +135,7 @@ export function openDesk(c: Core, away: ReturnType<typeof openAway>, o: Outsider
     const x = by(id), out = new Map<string, { handle: string; projects: string[]; busy: boolean }>();
     for (const [conv, e] of Object.entries(c.state().agents).filter((y): y is [string, Named] => !!y[1].handle && !!x && share(y[1].tags, x.projects))) {
       const was = out.get(e.handle);
+      c.known1(conv);
       out.set(e.handle, { handle: e.handle, projects: [...new Set([...(was?.projects ?? []), ...e.tags.filter((t) => x!.projects.includes(t))])], busy: !!was?.busy || !!chats.isRunning?.(conv) });
     }
     return [...out.values()].sort((a, b) => (a.handle < b.handle ? -1 : 1));

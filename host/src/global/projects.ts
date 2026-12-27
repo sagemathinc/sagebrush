@@ -32,6 +32,8 @@ export function projectsOf(records: Iterable<Kept>): Map<string, Project> {
   for (const [id, l] of by) { const d = projectNow(l); if (d) out.set(id, { id, name: d.name, ...(d.gone ? { gone: true as const } : {}), ...coordinatorIn(d) }); }
   return out;
 }
+/** The agent that coordinates one: nobody does a project that was removed. */
+export function coordinatorOf(all: ReadonlyMap<string, Project> | undefined, id: string): Coordinator | undefined { const p = all?.get(id); return p && !p.gone ? p.coordinator ?? undefined : undefined; }
 /** A name as it may be: one line, with nothing in it that can't be seen; "" if nothing is left. */
 export const projectName = (s: unknown): string => (typeof s === "string" ? s.replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, NAME_MAX).replace(/[\ud800-\udbff]$/, "").trim() : "");
 export const NAME_MAX = 60;

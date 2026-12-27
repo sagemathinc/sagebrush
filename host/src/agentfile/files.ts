@@ -23,8 +23,10 @@ const HOUR = 3_600_000, AT_ONCE = 4, MB = 1e6;
 
 /** Where a file came from, for people. */
 export const placeOf = (f: { kind: string; name?: string }) => `${f.kind === "cocalc" ? "CoCalc" : f.kind === "sagebrush" ? "a Sagebrush host" : "another place"}${f.name ? ` (${f.name})` : ""}`;
+/** What an agent's file ends in: a zip, which says so to every computer. (`.sbagent` alone, as earlier ones: taken in too.) */
+export const ENDING = ".sbagent.zip";
 /** A file's name from a title. */
-export const nameFor = (title: string) => `${line(title, 60).replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "") || "agent"}.sbagent`;
+export const nameFor = (title: string) => `${line(title, 60).replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "") || "agent"}${ENDING}`;
 
 export type AgentFiles = ReturnType<typeof openAgentFiles>;
 export function openAgentFiles(o: {

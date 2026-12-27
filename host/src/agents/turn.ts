@@ -5,6 +5,7 @@
 
 import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:fs";
 
+import type { EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 import { agentName } from "./programs.ts";
 
 export type Emit = (event: Record<string, unknown>) => void;
@@ -52,7 +53,14 @@ export type Account = { id: string; configDir?: string; subscription?: { id: str
  *  with the sign-in it was (`agent`, `account`), in the host's words. The program's own ("Please run /login") name a way
  *  that isn't here. */
 export const NOT_SIGNED_IN = "host_not_signed_in";
-export const notSignedIn = (agent: "claude" | "codex", account: string) => ({ type: "turn_error", code: NOT_SIGNED_IN, message: `${agentName(agent)} isn't signed in on this host.`, agent, account });
+export const notSignedIn = (agent: "claude" | "codex", account: string) => ({ type: "turn_error", code: NOT_SIGNED_IN, message: `${agentName(agent)} isn't signed in on this host.`, agent, account, kind: "signin" as EndKind });
+
+/** When a usage limit that is reached ends (ms), as its program said (`resetsAt`: seconds, or ms from some), for its turn's
+ *  error; nothing when it didn't say, or named a time that can't be. */
+export function limitEnds(resetsAt: unknown, now = Date.now()): { until?: number } {
+  const n = Number(resetsAt), at = n >= 1e11 ? n : n * 1000;
+  return typeof resetsAt === "number" && at > now && at < now + 366 * 86_400_000 ? { until: at } : {};
+}
 
 /** A tool call's body as the page shows it opened: its input, then its output, each capped. */
 export const TOOL_INPUT_CAP = 4096, TOOL_OUTPUT_CAP = 16384;

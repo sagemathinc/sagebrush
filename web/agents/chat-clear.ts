@@ -5,7 +5,10 @@
 // "Context cleared" line. What stays: the agent's configuration (kind, model, folder, handle, tags, memory scopes) and
 // its sensors and watches, unless the person asks its sensors deleted too. Never while a turn runs: "Stop and clear".
 import { dialogStyle } from "./chat-clone";
+import { type About, headFor, whoWords } from "./dialog-head";
 type Opts = {
+  /** which chat it is */
+  about: About;
   /** what answers here, in words */
   agent: string;
   /** a host's chat: its name, and how many sensors and watches it has there (null: not known, so none can be deleted) */
@@ -20,7 +23,7 @@ export function clearDialog(o: Opts): Promise<{ stop: boolean; sensors: boolean 
   dialogStyle();
   return new Promise((done) => {
     const dlg = el("div", { className: "cl-dlg" });
-    dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Clear context");
+    dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", `Clear context: ${whoWords(o.about)}`);
     const from = document.activeElement as HTMLElement | null;
     const close = (v: { stop: boolean; sensors: boolean } | null) => { dlg.remove(); from?.focus?.({ preventScroll: true }); done(v); };
     const del = el("input", { type: "checkbox", className: "cc-del-sensors" });
@@ -29,8 +32,8 @@ export function clearDialog(o: Opts): Promise<{ stop: boolean; sensors: boolean 
     cancel.onclick = () => close(null);
     go.onclick = () => close({ stop: o.running, sensors: del.checked });
     const box = el("div", { className: "cl-box" },
-      el("h2", { textContent: "Start this agent fresh?" }),
-      el("p", { textContent: `${o.agent} forgets this conversation; the log stays here for you. Kept: ${keeps}.` }),
+      headFor(el("h2"), "Clear context", o.about),
+      el("p", { textContent: `Start this agent fresh? ${o.agent} forgets this conversation; the log stays here for you. Kept: ${keeps}.` }),
       o.running ? el("p", { className: "cl-err", textContent: `It's working now: Stop and clear stops its turn first.${o.host ? " Messages that wait aren't sent." : ""}` }) : null,
       o.sensors ? el("label", { className: "cl-opt" }, del, el("span", { textContent: `Also delete its sensors and watches (${o.sensors})` })) : null,
       el("div", { className: "cl-foot" }, cancel, go));

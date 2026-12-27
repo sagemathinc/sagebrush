@@ -30,7 +30,7 @@ try {
   H.messages.setAgent(a, { handle: "build", tags: ["app"] });
   H.messages.setAgent(b, { tags: ["app"] });
   H.watches.setPaused(true);
-  ok(kinds(b) === "", "an agent without a name receives no messages");
+  ok(kinds(b) === "messages", "an agent nobody named gets messages too: it has a name of its own", kinds(b));
   H.messages.setAgent(b, { handle: "review" });
   { // (each change sent the whole list to every window: with many chats, the host did nothing else)
     await new Promise((r) => setTimeout(r, 400));

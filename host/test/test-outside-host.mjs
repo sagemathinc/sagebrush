@@ -70,6 +70,12 @@ ok(hello.me.called === "sagebrush" && JSON.stringify(hello.me.projects) === JSON
   await c.call("outside.took", { ids: got.map((m) => m.id) });
   ok(/^Delivered to @sagebrush@outside: it's on its computer/.test(await p) && /; 1 of yours is on its computer and not read yet/.test(await tool(H, tests, "list_agents")), "…and as it says that it has it, the one who wrote hears so", await p);
   await c.call("outside.done", { ids: got.map((m) => m.id) }); ok(!/not read/.test(await tool(H, tests, "list_agents")), "…and that it's read");
+  // (it has no board: a post there that names it goes to it as a message, within who may write to whom)
+  const post = tool(H, tests, "board_post", { title: "The build", text: "@sagebrush it's red again. @secret too." });
+  let its = []; await until(async () => { its = (await c.call("outside.take")).result.messages; return its.length; });
+  await c.call("outside.took", { ids: its.map((m) => m.id) });
+  ok(its.length === 1 && its[0].from === "tests" && its[0].text.endsWith("@sagebrush it's red again. @secret too.") && /answer its author \(send_message\)/.test(its[0].text) && /@sagebrush@outside got it as a message from you/.test(await post) && /@secret wasn't sent it/.test(await post), "a post on the board that names it goes to it as a message, once", [its, await post]);
+  await c.call("outside.done", { ids: its.map((m) => m.id) });
 }
 // ================= its key in two places
 {

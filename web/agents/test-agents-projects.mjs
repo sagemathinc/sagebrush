@@ -54,7 +54,7 @@ try {
   const list = () => P.ev(LIST), is = async (want, ms) => seen(`JSON.stringify(${LIST}) === ${JSON.stringify(JSON.stringify(want))}`, ms);
   const press = (sel) => P.ev(`(document.querySelector(${JSON.stringify(sel)}).click(), true)`), row = (id) => `#threads .thread[data-thread="${id}"]`;
   const item = async (label) => { await P.until(`[...document.querySelectorAll(".tmenu button, .new-menu button")].some((b) => b.textContent.startsWith(${JSON.stringify(label)}))`); await P.ev(`([...document.querySelectorAll(".tmenu button, .new-menu button")].find((b) => b.textContent.startsWith(${JSON.stringify(label)})).click(), true)`); };
-  const windowOf = async (id) => { await P.ev(`(document.querySelector('${row(id)}').parentElement.querySelector(".thread-more").click(), true)`); await item("Project…"); await P.until(`!!${D}`); };
+  const windowOf = async (id) => { await P.ev(`(document.querySelector('${row(id)}').parentElement.querySelector(".thread-more").click(), true)`); await item([H1, H2].some((h) => h.chats.list().some((c) => c.id === id)) ? "Name and project…" : "Project…"); await P.until(`!!${D}`); };
   /** Fill the open window: selects and inputs by their row's label. */
   const fill = (label, value) => P.ev(`(() => { const r = [...${D}.querySelectorAll(".hcs-row")].find((x) => x.firstChild.textContent === ${JSON.stringify(label)}), x = r.lastElementChild, v = ${JSON.stringify(value)}; if (x.tagName === "SELECT") { x.value = [...x.options].find((o) => o.textContent === v).value; x.dispatchEvent(new Event("change")); } else { x.value = v; x.dispatchEvent(new Event("input")); } return true; })()`);
   const has = (label) => P.ev(`[...${D}.querySelectorAll(".hcs-row")].find((x) => x.firstChild.textContent === ${JSON.stringify(label)})?.lastElementChild.value`), says = () => P.ev(`${D}.querySelector(".pj-says").textContent`), no = () => P.ev(`${D}.querySelector(".pj-no").textContent`);
@@ -77,36 +77,35 @@ try {
 
   // ---- a chat put in a new project
   await windowOf(relay);
-  ok((await has("Project")) === "" && (await has("Agents call it")) === "" && (await says()) === "", "PJ-window: a chat in no project: nothing chosen, nothing said");
+  ok((await has("Project")) === "" && (await has("Name for messages")) === "relay-tests" && (await says()) === "In no project: no other agent can write to it, nor it to them.", "PJ-window: a chat in no project: its name, and what being in none means");
   await fill("Project", "New project…"); await fill("New project", "Sagebrush");
-  ok((await has("Agents call it")) === "relay-tests" && (await says()) === "It and the agents in Sagebrush can write to each other.", "PJ-says: a name for its agent from the chat's, and what it may do then, in one line", [await has("Agents call it"), await says()]);
-  await fill("Agents call it", "");
-  ok(/^Without a name it neither gets messages nor sends any/.test(await says()), "PJ-nameless: without a name: that it gets no messages", await says());
-  await fill("Agents call it", "tests"); await go();
+  ok((await has("Name for messages")) === "relay-tests" && (await says()) === "In project Sagebrush: no other agent is there yet.", "PJ-says: what it may do there then, in one line", [await has("Name for messages"), await says()]);
+  ok(await P.ev(`${D}.querySelector("h3").textContent === "Name and project Relay tests on lite" && ${D}.querySelector("h3").title === "Relay tests on lite"`), "PJ-whose: the window says whose it is", await P.ev(`${D}.querySelector("h3").textContent`));
+  await fill("Name for messages", "tests"); await go();
   ok(await shut() && await is([["Sagebrush", "Relay tests @lite"], first[0], first[1].filter((x) => x !== "Relay tests"), first[2]]), "PJ-made: the project above the others, the chat in it, everything else where it was", await list());
   const SB = names(H1)[0]?.id ?? (await until(() => names(H1)[0]), names(H1)[0]?.id);
   ok(await until(() => names(H2)[0]?.name === "Sagebrush") && H1.messages.handleOf(relay) === "tests" && H1.messages.tagsOf(relay).join() === SB && [...H1.global.of(SB)].every((k) => k.person), "PJ-record: its name is one record the browser signed, on both hosts; the chat has its id", [names(H2), H1.messages.directory()]);
 
   // ---- the other host's chat beside it
   await windowOf(docs); await fill("Project", "Sagebrush");
-  ok((await says()) === "It and the agents in Sagebrush, on big-server and lite, can write to each other.", "PJ-both-hosts: on two hosts: the window names both", await says());
+  ok((await says()) === "In project Sagebrush: it and @tests can write to each other, also on lite.", "PJ-both-hosts: with whom, and on which other computer", await says());
   await shot("window");
-  await fill("Agents call it", "docs"); await go();
+  await fill("Name for messages", "docs"); await go();
   ok(await shut() && (await list())[0].slice(1).sort().join() === "Docs @big-server,Relay tests @lite", "PJ-spans: one project over two hosts, each chat with its host's name", await list());
-  await windowOf(loose); await fill("Project", "Sagebrush"); ok((await has("Agents call it")) === "tests", "(its own name is kept)"); await go();
+  await windowOf(loose); await fill("Project", "Sagebrush"); ok((await has("Name for messages")) === "tests", "(its own name is kept)"); await go();
   ok(await seen(`/@tests already there/.test(${D}?.querySelector(".pj-no").textContent)`) && !H1.messages.tagsOf(loose).length, "PJ-same-name: a name another agent there has: refused, in the window", await no());
   await go("Cancel"); await shut();
 
   // ---- a second one, of the same name, and of another
   await windowOf(other); await fill("Project", "New project…"); await fill("New project", " sagebrush "); await go();
   ok(await seen(`/There is a project called sagebrush already/.test(${D}?.querySelector(".pj-no").textContent)`), "PJ-same-project: two projects of one name: refused", await no());
-  await fill("New project", "CoCalc"); await fill("Agents call it", "tests"); await go();
+  await fill("New project", "CoCalc"); await fill("Name for messages", "tests"); await go();
   ok(await shut() && await is([["CoCalc", "Upgrade the kernels @big-server"], (await list())[1], ...(await list()).slice(2)]) && H2.messages.handleOf(other) === "tests", "PJ-two: a second project, with a tests of its own", await list());
   const CC = H2.messages.tagsOf(other)[0];
   await windowOf(docs);
   ok(await P.ev(`${D}.querySelector("details") && !${D}.querySelector("details").hidden && ${D}.querySelector(".pj-others").textContent === "CoCalc"`), "PJ-others: with two there, whom else it may write to can be ticked");
   await P.ev(`(${D}.querySelector(".pj-others input").click(), true)`);
-  ok((await says()) === "It and the agents in Sagebrush and CoCalc, on big-server and lite, can write to each other.", "…and the line says all of them", await says());
+  ok((await says()) === "In project Sagebrush: it and @tests can write to each other, also on lite. Also with those in CoCalc.", "…and the line says all of them", await says());
   await go(); await shut();
   ok(await until(() => H2.messages.tagsOf(docs).join() === `${SB},${CC}`) && (await list()).filter((s) => s.some((x) => x.startsWith("Docs"))).length === 1, "PJ-home: it's listed once, in its own project", await list());
 
@@ -146,7 +145,7 @@ try {
   // ---- dragged
   await P.ev(`(() => { const d = new DataTransfer(), a = document.querySelector('${row(loose)}').parentElement, b = document.querySelector('${sec(CC)}'), e = (t, on) => on.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: d })); e("dragstart", a); e("dragover", b); e("drop", b); return true; })()`);
   ok(await until(() => H1.messages.tagsOf(loose).join() === CC) && (await shut()), "PJ-drag: a chat dragged onto a project: it's in it, with no window (test-agents-project-drag.mjs has the rest)", H1.messages.directory());
-  await windowOf(loose); await fill("Agents call it", "try-out"); await go();
+  await windowOf(loose); await fill("Name for messages", "try-out"); await go();
   ok(await shut() && await until(() => H1.messages.handleOf(loose) === "try-out"), "…and its name changed in its window", H1.messages.directory());
 
   // ---- renamed
@@ -159,7 +158,7 @@ try {
   // ---- this browser's own
   const own = await P.ev(`document.querySelector('#threads .thost[data-key="browser"]') && [...document.querySelectorAll("#threads .thread")].at(-1).dataset.thread`), calls = H1.messages.directory().length;
   await windowOf(own); await fill("Project", "Sagebrush");
-  ok((await has("Agents call it")) === undefined && /only listed there: it gets no messages/.test(await says()), "PJ-own: a chat of this browser's own: only listed, and the window says so", await says());
+  ok((await has("Name for messages")) === undefined && /only listed there: it has no name for messages, and gets none/.test(await says()), "PJ-own: a chat of this browser's own: only listed, and the window says so", await says());
   await go(); await shut();
   ok(await seen(`JSON.stringify(${LIST}).includes("@this browser")`) && H1.messages.directory().length === calls, "…it's in the list there, and no host is told", await list());
   await sleep(600); await P.navigate(`${origin}/agents/?speed=20&n=own`);
@@ -190,6 +189,20 @@ try {
   ok(await P.ev(`(() => { const r = ${D}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && ${D}.scrollWidth <= ${D}.clientWidth + 1; })()`), "…and the window fits");
   await go("Cancel"); await shut();
   await P.send("Emulation.clearDeviceMetricsOverride"); await P.ev(`(document.body.classList.remove("nav-open"), true)`);
+
+  // ---- a new chat: the name others will write to stands in the menu, and is the person's to change there
+  {
+    const NAME = `document.querySelector(".new-menu .new-name input")`, was = new Set(H1.messages.directory().map((a) => a.conversation));
+    await press("#new"); await P.until(`!!${NAME}`);
+    const stands = await P.ev(`${NAME}.value`), had = [...H1.messages.directory(), ...H2.messages.directory()].map((a) => a.handle);
+    ok(/^agent-\d+$/.test(stands) && !had.includes(stands), "PJ-new-name: New chat shows the name it will have for messages, one that no other has", [stands, had]);
+    await P.ev(`(${NAME}.value = "@Proofs", true)`); await item("On lite");
+    await P.until(`!!document.querySelector("#editor textarea, #editor .cm-content")`); await P.ev(`(document.querySelector("#editor textarea, #editor .cm-content").focus(), true)`);
+    await P.send("Input.insertText", { text: "Look at the proof of the lemma" }); await sleep(200); await press("#send-primary");
+    const its = () => H1.messages.directory().find((a) => !was.has(a.conversation));
+    ok(await until(() => its()?.handle === "proofs", 10_000) && await seen(`[...document.querySelectorAll("#threads .tas")].some((e) => e.textContent === "@proofs")`), "PJ-new-named: the one typed there is its name from the start, and the list says it", [its(), await list()]);
+    const id = its()?.conversation; await until(() => !H1.chats.isRunning(id), 10_000); H1.chats.remove(id);
+  }
 
   // ---- taken out of the lists, once it's empty
   const hid = (await H2.tools.call(other, "memory_write", { kind: "fact", description: "The kernels need 8 GB", scope: "project" })).text;

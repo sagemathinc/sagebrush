@@ -825,7 +825,7 @@ try {
   // (its link closed with a number and no words)
   await ev(`(() => { for (const w of window.socks) if (w.url.includes(":${H2.transport.loopbackPort}/")) w.close(); return true; })()`);
   await H2.stop();
-  ok("M-off", await has(D + ".win-body", /workshop isn't connected[^]*as they last were[^]*far disk/, 15000), "one that stopped is shown as it last was", await body());
+  ok("M-off", await has(D + ".win-body", /workshop is offline\. Its notes may be out of date\.[^]*far disk/, 15000), "one that stopped is shown as it last was", await body());
   ok("M-off-words", !/closed \(\d+\)/.test(await body()), "without the number of its close", await body());
   // (the list of that one alone, and it's forgotten in another tab: the list is of those left, and so is the file)
   await ev(`(() => { const s = document.querySelector('dialog.win [data-key="only"]'); s.value = ${JSON.stringify(ID2)}; s.onchange(); localStorage.setItem("sb-hosts-v1", JSON.stringify(JSON.parse(localStorage.getItem("sb-hosts-v1")).filter((h) => h.id !== ${JSON.stringify(ID2)}))); window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })); })()`);

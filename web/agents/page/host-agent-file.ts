@@ -2,6 +2,8 @@
 // a chat on a host, and Import an agent… in ＋ New chat and on a host's own page. The host makes and reads the file; it
 // passes through here in small parts. What's in a file is shown before anything is taken in, and whose it is, is the
 // person's to say: someone else's, unless they say it's theirs.
+import { headFor } from "../dialog-head";
+import { aboutChat } from "./chat-about";
 import { AGENT_NAMES, why, type AgentKind } from "../../workspace/hostlink/host-chats";
 import { readInParts } from "../../workspace/hostlink/host-download";
 import type { Reply } from "../../workspace/hostlink/host-client";
@@ -39,12 +41,13 @@ let A: Filer | null = null;
 function exportIt(chat: string) {
   const p = A?.of(chat);
   if (!A || !p) return;
-  const d = A.dialog("host-chat-dlg", "Export this agent"), stop = new AbortController();
+  const d = A.dialog("host-chat-dlg", "Export"), stop = new AbortController();
+  headFor(d.querySelector("h3")!, "Export", aboutChat(chat));
   d.classList.add("af-dlg");
-  const me = pick("radio", "For me", "The whole chat, and what the agent knows.", true), other = pick("radio", "For someone else", "Only what the two of you wrote, and the files you attached.");
+  const me = pick("radio", "For me", "The whole chat, and what the agent knows.", true), other = pick("radio", "For someone else", "Only your messages and the agent's answers, and the files you attached.");
   const knows = pick("checkbox", "Also what the agent knows", "That holds things the chat doesn't show, such as what it read in your files.");
   knows.row.classList.add("af-sub");
-  const note = el("p", { className: "clq-note" }), doing = el("p", { className: "muted af-doing" }), go = el("button", { type: "button", className: "primary", textContent: "Export" }), shut = el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), body = el("div", {}, el("p", { className: "muted" }, `"${text(p.title, 200)}" as a file, to go on with it on another computer or give it to someone.`), me.row, other.row, knows.row);
+  const note = el("p", { className: "clq-note" }), doing = el("p", { className: "muted af-doing" }), go = el("button", { type: "button", className: "primary", textContent: "Export" }), shut = el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), body = el("div", {}, el("p", { className: "muted" }, `The agent as a file, to go on with it on another computer or give it to someone.`), me.row, other.row, knows.row);
   note.setAttribute("role", "status"); doing.setAttribute("role", "status");
   const ready = () => { knows.box.disabled = !other.box.checked; knows.row.classList.toggle("off", !other.box.checked); };
   me.box.onchange = other.box.onchange = ready; ready();
@@ -61,7 +64,7 @@ function exportIt(chat: string) {
       if (stop.signal.aborted) return drop();
       const parts: Uint8Array[] = []; let got = 0;
       await readInParts((_, q, ms) => { const { offset, length } = q as { offset: number; length: number }; return call(p, "agentfile.read", { id, offset, length }, ms) as Promise<any>; }, "", (b, all) => { parts.push(b); got += b.length; doing.textContent = `Downloading: ${size(got)} of ${size(all)}`; }, { signal: stop.signal });
-      const a = el("a", { href: URL.createObjectURL(new Blob(parts as BlobPart[], { type: "application/zip" })), download: text(m.name, 80) || "agent.sbagent" });
+      const a = el("a", { href: URL.createObjectURL(new Blob(parts as BlobPart[], { type: "application/zip" })), download: text(m.name, 80) || "agent.sbagent.zip" });
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
       drop();
       doing.textContent = "";
@@ -82,10 +85,10 @@ function importInto(at?: string) {
   const one = at ? all.find((h) => h.record.id === at) : all.length === 1 ? all[0] : undefined;
   if (at && !one) { d.remove(); toast("That computer isn't connected.", 5000); return; }
   const where = el("select", {}, ...all.map((h) => el("option", { value: h.record.id, textContent: h.record.name })));
-  const file = el("input", { type: "file", accept: ".sbagent", hidden: true }), choose = el("button", { type: "button", className: "primary", textContent: "Choose a file…", onclick: () => file.click() });
+  const file = el("input", { type: "file", accept: ".sbagent,.zip,application/zip", hidden: true }), choose = el("button", { type: "button", className: "primary", textContent: "Choose a file…", onclick: () => file.click() });
   const body = el("div"), note = el("p", { className: "clq-note" }), doing = el("p", { className: "muted af-doing" }), shut = el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), row = el("div", { className: "row" }, shut, choose);
   note.setAttribute("role", "status"); doing.setAttribute("role", "status");
-  body.append(el("p", { className: "muted" }, "An agent that you or someone else exported (.sbagent)", ...(one ? [`, to ${one.record.name} (`, stateMark(one.link), ")."] : ["."])), ...(one ? [] : [el("label", { className: "hcs-row" }, el("span", { textContent: "On" }), where)]));
+  body.append(el("p", { className: "muted" }, "An agent that you or someone else exported (.sbagent.zip)", ...(one ? [`, to ${one.record.name} (`, stateMark(one.link), ")."] : ["."])), ...(one ? [] : [el("label", { className: "hcs-row" }, el("span", { textContent: "On" }), where)]));
   d.append(body, file, doing, note, row);
   let id = "", h = one ?? all[0], busy = false;
   const drop = () => { if (id && !busy) void call(h, "agentfile.drop", { id }).catch(() => {}); if (!busy) id = ""; };

@@ -104,7 +104,7 @@ const go = (...args) => run(...args).over;
 {
   const r = await go("disconnect"), s = await go("send", "tests", "x"), i = await go("inbox");
   ok(r.code === 0 && /Told: .*big-server/.test(r.out) && !existsSync(join(dir, "host-keys.json")) && s.code === 1 && /you disconnected yourself on/.test(s.out) && i.code === 4, "it disconnects itself: its key is gone, and it says so from then on", [r, s, i]);
-  ok(/^Not sent: @sagebrush@outside disconnected itself/.test(await tool(B, tests, "send_message", { to: "sagebrush@outside", text: "Are you there?" })) && /which it left/.test(await tool(B, tests, "list_agents")), "…and the agents on a host are told, at once and in list_agents");
+  ok(/^Not sent: @sagebrush@outside disconnected itself/.test(await tool(B, tests, "send_message", { to: "sagebrush@outside", text: "Are you there?" })) && /@sagebrush@outside .*it disconnected itself; the person can connect it again/.test(await tool(B, tests, "list_agents")), "…and the agents on a host are told, at once and in list_agents");
 }
 await go("stop"); A.stop(); B.stop(); await relay.stop();
 done();

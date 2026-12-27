@@ -28,13 +28,13 @@ await rig("agents-project-window", async (K) => {
 
   await name(S);
   ok(await seen(`${D}?.querySelector("h3").textContent === "Sagebrush"`) && await K.has("Sagebrush", ["Relay tests", "Upgrade the kernels"]), "PW-open: a project's name opens its window; its chats stay as they are in the list");
-  ok(await are(["Relay tests @relay-tests on lite idle since …", "Upgrade the kernels no name yet on big-server idle since …"]), "PW-who: its agents: what others call each, its computer, how it is", await rows());
-  ok(await P.ev(`(() => { const t = ${D}.innerText; return /can write to each other, also from one computer to another when the two work together/.test(t) && /as its word, never as yours/.test(t) && /on the computer they were written on\\. They aren't copied to the others/.test(t) && /no files, terminals or commands of one computer to agents on another/.test(t); })()`), "PW-says: what it gives them, and what it doesn't", await P.ev(`${D}.innerText`));
+  ok(await are(["Relay tests @relay-tests on lite idle since …", "Upgrade the kernels @upgrade-the-kernels on big-server idle since …"]), "PW-who: its agents: what others call each, its computer, how it is", await rows());
+  ok(await P.ev(`(() => { const t = ${D}.innerText; return /can write to each other by their names, also from one computer to another when the two work together/.test(t) && /as its word, never as yours/.test(t) && /on the computer they were written on\\. They aren't copied to the others/.test(t) && /no files, terminals or commands of one computer to agents on another/.test(t); })()`), "PW-says: what it gives them, and what it doesn't", await P.ev(`${D}.innerText`));
   await K.shot("a14-window");
   // (one comes in from elsewhere, one is renamed: in place)
   await P.ev(`(window.__row = ${D}.querySelector(".pp-row"), true)`);
   H1.messages.setAgent(loose, { handle: "tries", tags: [S] }); H1.chats.set(relay, { title: "Relay suites" });
-  ok(await are(["Relay suites @relay-tests on lite idle since …", "Try something @tries on lite idle since …", "Upgrade the kernels no name yet on big-server idle since …"]) && await P.ev(`window.__row.isConnected`), "PW-now: it changes while it's open, each line in its place", await rows());
+  ok(await are(["Relay suites @relay-tests on lite idle since …", "Try something @tries on lite idle since …", "Upgrade the kernels @upgrade-the-kernels on big-server idle since …"]) && await P.ev(`window.__row.isConnected`), "PW-now: it changes while it's open, each line in its place", await rows());
   await P.ev(`(${D}.querySelector(".hp-details").open = true, true)`);
   ok(await seen(`/lite and big-server don't work together now|big-server and lite don't work together now/.test(${D}.innerText)`), "PW-apart: Details: which of its computers don't work together", await P.ev(`${D}.querySelector(".hp-details").innerText`));
   await K.shot("a14-details");
@@ -47,11 +47,11 @@ await rig("agents-project-window", async (K) => {
   ok(await seen(`/running since/.test(${text(relay)})`, 3000), "PW-run: when this turn started", await rows());
   ok(await seen(`/idle since/.test(${text(relay)}) && /stub reply to:/.test(${text(relay)}) && !/Second line/.test(${text(relay)})`, 3000), "PW-idle: time and just the first line of the reply", await rows());
   ok(await P.ev(`${one(relay)}.getBoundingClientRect().top === ${pos} && window.__row.isConnected`), "PW-still: the agent stays put");
-  ok(await seen(`/messages/.test(${text(relay)}) && /nothing wakes it: write to it/.test(${text(up)})`, 500), "PW-wakes: a named peer and an agent with no wake source", await rows());
+  ok(await seen(`/messages/.test(${text(relay)}) && /wakes on messages/.test(${text(up)})`, 500), "PW-wakes: each is woken by messages, also one nobody named", await rows());
   const alarm = H2.watches.add(up, { kind: "time", in_minutes: 60, note: "Later" });
   ok(await seen(`/reminder/.test(${text(up)})`, 1800), "PW-reminder: an armed reminder appears while open", await rows());
   H2.watches.cancel(null, alarm.watch.id);
-  ok(await seen(`/nothing wakes it/.test(${text(up)})`, 1800), "PW-cancel: removing the last wake changes the line");
+  ok(await seen(`!/reminder/.test(${text(up)})`, 1800), "PW-cancel: removing the last wake changes the line");
   H1.chats.ask(loose, [{ text: "Which tests should I run?" }]);
   H2.chats.send(up, { id: "build", text: "slower Rebuild" });
   ok(await seen(`/waiting for you/.test(${text(loose)}) && /Which tests/.test(${text(loose)}) && /running since/.test(${text(up)})`, 1700), "PW-ask: what needs an answer", await rows());
@@ -155,6 +155,30 @@ await rig("agents-project-window", async (K) => {
   H1.watches.setPaused(false);
   await until(() => !H1.watches.held().length && !H1.chats.isRunning(relay), 15_000);
   await P.ev(`(${D}.close(), true)`);
+
+  // ---- a name for messages: changed in the window; beside a title that says otherwise in the list, whose row stays as high
+  {
+    const it = `${D}.querySelector('.pp-item:has([data-agent="${relay}"])')`, high = (sel) => P.ev(`document.querySelector('${sel}').getBoundingClientRect().height`), nameIn = (v) => P.ev(`(() => { const i = ${it}.querySelector(".pp-naming input"); i.value = ${JSON.stringify(v)}; ${it}.querySelector(".pp-naming .primary").click(); return true; })()`);
+    H1.chats.set(relay, { title: "Relay tests" }); await seen(`!document.querySelector('${K.row(relay)} .tas') && document.querySelector('${K.row(relay)}').textContent.includes("Relay tests")`);
+    const plain = await high(K.row(relay));
+    await name(S); await are(["x"], 300);
+    const rowHigh = await P.ev(`${it}.getBoundingClientRect().height`);
+    await P.ev(`(${it}.querySelector(".pp-edit").click(), true)`);
+    ok(await P.ev(`${it}.querySelector(".pp-naming input").value === "relay-tests" && ${it}.getBoundingClientRect().height === ${rowHigh}`), "PW-name: an agent's name can be changed in its row, which stays as high");
+    await nameIn("tries");
+    ok(await seen(`/@tries already there/.test(${it}.querySelector(".pp-naming small")?.textContent ?? "")`), "PW-name-taken: one another there has: said in the row, and it stays open", await P.ev(`${it}.innerText`));
+    await nameIn("relay");
+    ok(await seen(`!${it}.querySelector(".pp-naming") && / @relay/.test(${it}.querySelector(".pp-as").textContent)`) && H1.messages.directory().find((a) => a.conversation === relay).handle === "relay", "PW-name-saved: it's so on its computer, and in the row", await rows());
+    await P.ev(`(${D}.close(), true)`);
+    ok(await seen(`document.querySelector('${K.row(relay)} .tas')?.textContent === "@relay"`) && (await high(K.row(relay))) === plain, "PW-beside: the list says @relay beside the title Relay tests, in a row as high as before", [plain, await high(K.row(relay))]);
+    H1.messages.setAgent(relay, { handle: "relay-tests" });
+    ok(await seen(`!document.querySelector('${K.row(relay)} .tas')`), "PW-one: a name that is the title isn't said twice");
+    await K.press(`.trow:has([data-thread="${relay}"]) .thread-more`); await K.item("Rename");
+    await seen(`!!document.querySelector("#threads .trow input")`);
+    await P.ev(`(() => { const i = document.querySelector("#threads .trow input"); i.value = "Night runs"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+    ok(await seen(`/Other agents still write to it as @relay-tests/.test(document.querySelector("#toast").innerText) && document.querySelector('${K.row(relay)} .tas')?.textContent === "@relay-tests"`) && H1.chats.list().find((c) => c.id === relay).title === "Night runs" && H1.messages.directory().find((a) => a.conversation === relay).handle === "relay-tests", "PW-retitled: a new title: the name others write to stays, and that's said, with a way to change it", [await K.said(), H1.chats.list().find((c) => c.id === relay).title]);
+    H1.chats.set(relay, { title: "Relay suites" });
+  }
 
   // ---- an agent's line is the way to its chat; one that isn't connected says so
   await name(S); await are(["x"], 300);

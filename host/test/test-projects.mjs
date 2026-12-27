@@ -78,7 +78,7 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   ok(w.set("a", undefined) === "ok" && /@tests was another agent's/.test(w.set("e", "tests", SB)) && w.set("a", undefined, SB) === "ok" && /Delivered/.test(w.send("c", "tests")), "…nor when it left the project; it comes back under its own");
   w.M.forget(id("a")); w.chats.delete(id("a"));
   ok(/is gone/.test(w.set("e", "tests", SB)) && w.set("e", "tests", "elsewhere") === "ok", "…nor when it's removed; where none of them can write to it, it's free");
-  ok(w.set("e", "", SB) === "ok" && w.M.handleOf(id("e")) === undefined && w.M.tagsOf(id("e")).join() === SB && /no handle/.test(w.send("e", "docs")) && !w.M.reachable(id("c")).some((x) => !x.handle) && far(w.M).length && far(w.M).every((x) => x.handle), "in a project without a name: it neither writes nor is written to, here or from another host");
+  ok(w.set("e", "", SB) === "ok" && w.M.handleOf(id("e")) === "t-e" && w.M.tagsOf(id("e")).join() === SB && /Delivered/.test(w.send("e", "docs")) && /Delivered/.test(w.send("c", w.M.handleOf(id("e")))) && far(w.M).some((x) => x.handle === w.M.handleOf(id("e"))), "in a project with its name taken away: it has the host's own for it, so it writes and is written to", w.M.handleOf(id("e")));
   ok(JSON.parse(readFileSync(join(home, "names/agents.json"), "utf8")).data.agents[id("e")].tags.join() === SB && open("names").M.tagsOf(id("e")).join() === SB, "kept across a restart");
   // (renamed while a message waits)
   const h = open("held");
@@ -140,7 +140,7 @@ try {
   const its = (chat, handle, tags) => H.board.isFor(one.post, { scopes: H.board.scopesFor(tags), handle, conversation: chat });
   ok(its(a, "checks", [SB]) && !its(d, "tests", [SB]), "…it's that agent's instruction under any name, and nobody else's");
   const both = await tool(c, "memory_write", { kind: "handoff", to: "docs", description: "Not yours" });
-  ok(/^NO .*share no tag/.test(both), "no handoff into another project", both);
+  ok(/^NO .*share no project or tag/.test(both), "no handoff into another project", both);
 
   // ---- its coordinator: chosen by the person's record alone, told to its agents, and no right
   const me = H.transport.keys.id, turnOf = (chat, more = {}) => { const s = H.chats.o.augment({ id: chat, agent: "claude", ...more }, "go on", "x"); H.chats.o.onStarted({ id: chat }, true); return s; }, about = (s) => s.split("\n\n---\n").filter((x) => /coordinator/.test(x)).join("|");
@@ -173,7 +173,8 @@ try {
   await set(a, { tags: [] });
   ok(/^\[Project "Sagebrush 2" has no coordinator now: ask the person\.\]$/.test(about(turnOf(b))) && /You're no longer in project "Sagebrush 2", nor its coordinator/.test(about(turnOf(a))) && /has no coordinator now/.test(await tool(b, "list_agents")), "moved out: there's none, and both are told");
   await set(a, { tags: [SB] }); turnOf(a); await set(a, { handle: "" });
-  ok(/^\[You're no longer the coordinator of project "Sagebrush 2", and it has none now\.\]$/.test(about(turnOf(a))) && !about(turnOf(a)), "its name taken away: it isn't any more, and is told so");
+  { const now = H.messages.handleOf(a);
+    ok(!!now && now !== "checks" && about(turnOf(b)).includes(`is @${now}`) && !about(turnOf(a)), "its name taken away: it has the host's own for it, and is still the coordinator", now); }
   await set(a, { handle: "tests" }); turnOf(a); turnOf(b);
   await choose(null);
   ok(/You're no longer the coordinator of project "Sagebrush 2", and it has none now/.test(about(turnOf(a))) && /has no coordinator now/.test(about(turnOf(b))) && !about(turnOf(b)), "taken away by the person: both are told, once");
@@ -192,7 +193,7 @@ try {
   ok(made.result?.handle === "hub-2" && homeOf(H.messages.tagsOf(made.result.conversation)) === CC, "a clone is in the project its source is in", made);
   await set(b, { handle: "" });
   const plain = await client.call("clone.make", { from: b });
-  ok(plain.result?.handle === null && H.messages.tagsOf(plain.result.conversation).join() === SB, "…and one of an agent without a name has none", plain);
+  ok(/^[a-z0-9-]+-\d+$/.test(plain.result?.handle) && plain.result.handle === H.messages.handleOf(plain.result.conversation) && H.messages.tagsOf(plain.result.conversation).join() === SB, "…and one of an agent whose name the host made has a name too", plain);
   await client.close();
 } finally { await H.stop(); }
 done();

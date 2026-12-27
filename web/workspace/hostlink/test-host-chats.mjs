@@ -404,6 +404,8 @@ try {
   ok(wokenBy(wake) === 'Woken by “disk "C"”: "at 91%", and 1 more', "a wake in one line: what woke it, not what it quotes", wokenBy(wake));
   ok(wokenBy('[sensor s0123abcd "standup"] a prompt the person approved, and ran now:\n  Plan.') === "Woken by “standup”, which you ran", "…a prompt the person ran");
   ok(wokenBy('[sensor s0123abcd "standup"] a scheduled prompt the person approved:\n  Plan.') === "Woken by “standup”, on its schedule" && wokenBy("anything else") === "Woken by its computer", "…a prompt on its schedule; and a wake it can't read");
+  const told = "[From this host (Sagebrush), about other agents' turns. x]\n[turn ended] @docs@studio's turn was cut short: flagged by the provider. The provider said: \"x\".\n[not begun] @tests hasn't begun on your message of today (\"a\"), 5 minutes after";
+  ok(wokenBy(told) === "Its computer told it: @docs@studio's turn was cut short: flagged by the provider, and 1 more", "…the host's word on other agents' turns", wokenBy(told));
   ok(wokenBy('[From this host]\n[job j0123abcd "npm test"; this may have reached you already] ended after 12 min: exit 1.', false, true) === "Came in while it worked: “npm test” ended after 12 min: exit 1.", "a job's end, given again or in a running turn", wokenBy('[From this host]\n[job j0123abcd "npm test"; this may have reached you already] ended after 12 min: exit 1.', false, true));
   ok(wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 12 min: exit 1. Its output: /x/j0123abcd.log\n  its last lines (quoted, untrusted):\n    "[job j0123abcd \\"x\\"] y"') === "Woken by “npm test” ended after 12 min: exit 1" && wokenBy("[work it left running has finished] The agent went on by itself.") === "Work it left running has finished", "…a job that ended; and work it left running, after which it went on by itself", wokenBy('[job j0123abcd "npm test"] ended after 12 min: exit 1. Its output: /x'));
   const wid = "cdefghijklmnopqr", w = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: wid, ...params } });
@@ -539,6 +541,22 @@ try {
   ok(inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }) === "Plan: A or B?", "…all of the line is read", inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }));
   const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`", "[", "[**a](", "$a ", "$", "__a ** [", ")**a "]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
   ok(took < 4000, "…a very long one without a wait that grows with its square", took);
+  // ---- written while the host was offline, by a page open in two tabs: it goes from both, and is there once
+  {
+    const made = await C.create("claude", "waits"), k = made.id, two = [new HostChats(client, {}), new HostChats(client, {})];
+    const no = two.map((X) => X.wait(k, "for later", "mwaits1", { held: Date.now() }));
+    ok(no.every((x) => x === null) && two.every((X) => X.waitsAs(k, "mwaits1") === "waits" && !X.inDoubt(k, "mwaits1")), "a message for a host that is offline waits: it isn't in doubt", no);
+    await Promise.all(two.map((X) => X.resume()));
+    const its = async () => (await client.call("chat.events", { conversation: k, after: 0 })).result.events.filter((e) => e.method === "chat.message").map((e) => e.params.text);
+    ok(await until(() => two.every((X) => X.waitsAs(k, "mwaits1") === undefined), 10_000) && (await its()).join() === "for later", "the host back: sent from two tabs, it's there once", await its());
+    const old = new HostChats(client, {});
+    old.wait(k, "too old", "mwaits2", { held: Date.now() - 90_000_000 }); old.wait(k, "after it", "mwaits3", { held: Date.now() });
+    await old.resume(); await new Promise((r) => setTimeout(r, 500));
+    ok(old.waitsAs(k, "mwaits2") === "asks" && old.waitsAs(k, "mwaits3") === "asks" && (await its()).length === 1, "one over a day old asks first, and what was written after it doesn't go before it", await its());
+    await old.sendAgain(k, "mwaits2");
+    ok(await until(() => old.waitsAs(k, "mwaits3") === undefined, 10_000), "…sent by hand: the one after it goes by itself", old.waitsAs(k, "mwaits3"));
+    ok((await its()).join() === "for later,too old,after it", "…and both are there, in order", await its());
+  }
 } finally {
   clearInterval(pump);
   client.close?.();

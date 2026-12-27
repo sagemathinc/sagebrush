@@ -81,6 +81,9 @@ await rig("agents-outside", async (K) => {
   ok(/Thanks, reading them/.test((await go("inbox", "--wait", "--for", "20s")).out), "OU-from: and they to it");
 
   // ---- where it's shown
+  await K.press(`.trow:has([data-thread="${docs}"]) .thread-more`); await K.item("Name and project…");
+  ok(await seen(`/it, @tests and @sagebrush@outside can write to each other, also on big-server/.test(document.querySelector("dialog.project-dlg[open] .pj-says")?.innerText ?? "")`), "OU-named: a chat's window says that its agent can write with it too", await P.ev(`document.querySelector("dialog.project-dlg[open]")?.innerText`));
+  await P.ev(`(document.querySelector("dialog.project-dlg[open]")?.close(), true)`);
   await P.ev(`(document.querySelector('${K.sec(S)} .thost-name').click(), true)`);
   ok(await seen(`/sagebrush.*@sagebrush@outside.*on work laptop.*connected/s.test(document.querySelector("dialog.project-page[open] .pp-outs")?.innerText ?? "")`), "OU-project: in its project's window: who, where, and how it is", await P.ev(`document.querySelector("dialog.project-page[open]")?.innerText`));
   await K.shot("outside-project");

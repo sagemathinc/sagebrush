@@ -411,7 +411,7 @@ try {
   await P.navigate(`${site}/agents/?speed=20&again=2`);
   await P.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
   await page();
-  r = await says(/^Too old to be updated from here How to update it/);
+  r = await says(/^Works, but needs an update by hand How to update it/);
   ok(r.ok && !(await buttons()).length, "HU-old: a host from before it could say its version: how to update it there", r.line);
   await shot("too-old");
   // ---- a host's page closed: nothing of it is kept (each one's line follows the host while it's open)

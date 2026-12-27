@@ -33,12 +33,12 @@ await rig("agents-project-drag", async (K) => {
   await sleep(1200);
   ok(await P.ev(`window.__row.isConnected`), "PD-calm: the list isn't drawn anew under the pointer");
   await d.over(K.row(docs)); await d.drop();
-  ok(await until(() => of(relay) === JSON.stringify(["relay-tests", [S]])) && !(await dlg()), "PD-in: let go there: it's in the project, with a name of its title, and no window", [of(relay), await dlg()]);
-  ok(await said(`/^Relay tests is in Sagebrush now, as @relay-tests\\. It can now write to the 2 agents of Sagebrush, and they to it\\.Undo$/`), "PD-said: …and what it can do now is said", await K.said());
+  ok(await until(() => of(relay) === JSON.stringify(["relay-tests", [S]])) && !(await dlg()), "PD-in: let go there: it's in the project, under the name its title gave it, and no window", [of(relay), await dlg()]);
+  ok(await said(`/^Relay tests is in Sagebrush now\\. It can now write to the 2 agents of Sagebrush, and they to it\\.Undo$/`), "PD-said: …and what it can do now is said", await K.said());
   ok(await K.has("Sagebrush", ["Docs of the relay", "Kernel", "Relay tests"]) && !(await mark()), "PD-drawn: …the list has it there, and what changed meanwhile", await K.list());
   await K.shot("a5-done");
   await undo();
-  ok(await until(() => of(relay) === free) && await said(`/^Relay tests is in no project again/`), "PD-undo: Undo: no name and no project, as before", [of(relay), await K.said()]);
+  ok(await until(() => of(relay) === free) && await said(`/^Relay tests is in no project again/`), "PD-undo: Undo: in no project, as before", [of(relay), await K.said()]);
 
   // ---- given up
   d = await K.drag(K.row(relay));
@@ -51,7 +51,7 @@ await rig("agents-project-drag", async (K) => {
   d = await K.drag(K.row(docs)); await d.over(K.sec(C));
   ok((await mark()) === "Move here: CoCalc", "PD-folded: a folded project's heading is marked", await mark());
   await d.drop();
-  ok(await until(() => of(docs) === JSON.stringify(["docs", [C]])) && await said(`/^Docs of the relay is in CoCalc now\\. No other agent there has a name/`), "PD-moved: from one project to another, under the name it has", [of(docs), await K.said()]);
+  ok(await until(() => of(docs) === JSON.stringify(["docs", [C]])) && await said(`/^Docs of the relay is in CoCalc now\\. No other agent is there yet/`), "PD-moved: from one project to another, under the name it has", [of(docs), await K.said()]);
   await undo();
   ok(await until(() => of(docs) === JSON.stringify(["docs", [S]])), "…and back", of(docs));
   d = await K.drag(K.row(docs)); await d.over(K.sec(`host:${K.idOf(H1)}`));

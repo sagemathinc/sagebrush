@@ -103,6 +103,7 @@ try {
   const sys = JSON.parse(readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").at(-1)).argv;
   const sysFile = sys[sys.indexOf("--append-system-prompt-file") + 1];
   ok(readFileSync(sysFile, "utf8").includes("Releases use two keys: active and recovery"), "Claude Code's system prompt carries the person's confirmed decisions (standing notes)");
+  ok(readFileSync(sysFile, "utf8").includes("The person has agreed to your writing to their own other agents (send_message) and on the message board (board_post)"), "…and that its writing to their other agents needs no asking first");
   await client.call("chat.send", { conversation: c1, id: "m2", text: "And the quokka harness again?" });
   await until(() => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === c1 && n.params.event.params.event?.type === "turn_finished").length >= 2, 15_000);
   const replies = client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === c1 && typeof n.params.event.params.event?.text === "string" && n.params.event.params.event.text.startsWith("stub reply")).map((n) => n.params.event.params.event.text);

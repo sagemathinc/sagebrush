@@ -10,19 +10,20 @@ import { HOST_SENT } from "./sign-out";
 
 /** What another page made of one: the person took it back there; its host has it; it's over, its words the person's. */
 export type Fate = "taken" | "there" | "back";
-/** `alone`: its chat's draft was too long to keep it. `doubt`: it's shown in the chat, in doubt, sent then. `steer`:
- *  guidance for a turn (`turn`: that one's id). `passed`: one sent after it is there. `taken`: the person took it back, and
+/** `alone`: its chat's draft was too long to keep it. `doubt`: it's shown in the chat, in doubt, sent then. `held`: it
+ *  waits for its host, which was offline as it was written, then (`doubt` too, for a page from before there were these).
+ *  `steer`: guidance for a turn (`turn`: that one's id). `passed`: one sent after it is there. `taken`: the person took it back, and
  *  its host hasn't said it knows (`told`: it's too old to, and the person was told). `done`: settled, only its id is kept. */
-export type KeptSent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back" };
+export type KeptSent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back" };
 const WEEK = 7 * 86_400_000, DONE_MAX = 200, IN_BOX_MAX = 50, CHARS_MAX = 512 * 1024;
 /** how long a tab that gave one back keeps the others from it: until they've surely heard */
 const HEARD_MS = 5000;
 
-/** What's kept, of the last week. */
+/** What's kept, of the last week; and what waits for its host, however long. */
 export function readSent(): KeptSent[] {
   try {
     const v = JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]");
-    return Array.isArray(v) ? v.filter((x) => typeof x?.id === "string" && typeof x.host === "string" && Date.now() - x.at < WEEK) : [];
+    return Array.isArray(v) ? v.filter((x) => typeof x?.id === "string" && typeof x.host === "string" && (Date.now() - x.at < WEEK || (typeof x.held === "number" && !x.done && !x.taken))) : [];
   } catch { return []; }
 }
 /** …written: all that are in doubt or taken back (the chats bound them); of the ones in a box, the latest, and of the
@@ -38,6 +39,13 @@ const fate = (x: KeptSent | undefined): Fate | undefined => x?.done ?? (x?.taken
 export const fateOf = (id: string): Fate | undefined => fate(readSent().find((x) => x.id === id));
 /** …of each that something became of. */
 export const fates = (): Map<string, Fate> => new Map(readSent().flatMap((x) => { const f = fate(x); return f ? [[x.id, f] as const] : []; }));
+
+/** One that waits for its host from now on: written at once, so the browser may die, and the other tabs have it too. False:
+ *  there's no room for it. */
+export function keepHeld(m: { host: string; chat: string; id: string; text: string; held: number }): boolean {
+  writeSent([...readSent().filter((x) => x.id !== m.id), { ...m, at: Date.now(), doubt: m.held }]);
+  return readSent().some((x) => x.id === m.id);
+}
 
 /** What became of one here, for the other pages: at once. (One settled that was never written concerns none of them.) */
 export function shareFate(m: { host: string; chat: string; id: string; text: string }, f: Fate) {

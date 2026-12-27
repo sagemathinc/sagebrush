@@ -173,8 +173,8 @@ export function openClones(o: ClonesOptions) {
   }
   /** The next free handle after `handle`: lite-test, then lite-test-2. Never one another request waits for. */
   function nextHandle(handle: string, tags: readonly string[]): string | null {
-    const base = handle.replace(/-\d{1,4}$/, "").slice(0, 35);
-    for (let n = 2; n < 10_000; n++) { const h = `${base}-${n}`; if (HANDLE_RE.test(h) && free(h, tags)) return h; }
+    const base = handle.replace(/-\d{1,4}$/, "").slice(0, 35), all = new Set(o.messages.directory().map((x) => x.handle));
+    for (let n = 2; n < 10_000; n++) { const h = `${base}-${n}`; if (HANDLE_RE.test(h) && !all.has(h) && free(h, tags)) return h; }
     return null;
   }
   const free = (h: string, tags: readonly string[]) => o.messages.handleFree(h, tags) && !st.requests.some((r) => (r.state === "waiting" || r.state === "approving") && r.facts.handle === h);
@@ -188,7 +188,7 @@ export function openClones(o: ClonesOptions) {
     else {
       const f = factsNow(r.facts.requester.conversation, r.facts.source.conversation, { ...r.facts, sensors: r.facts.sensors !== null });
       if (!f.ok) why = f.why;
-      else if (text(f.facts) !== text(r.facts)) why = "something it says (a title, a handle, a tag, the model, what it or the agent that asked may do, a sensor) changed since it was asked";
+      else if (text(f.facts) !== text(r.facts)) why = "something it says (a title, a name, a tag, the model, what it or the agent that asked may do, a sensor) changed since it was asked";
       else if (r.facts.handle && !o.messages.handleFree(r.facts.handle, r.facts.tags)) why = `@${r.facts.handle} was taken since`;
     }
     return why ? decide(r.id, "void", why) : r;
@@ -237,7 +237,7 @@ export function openClones(o: ClonesOptions) {
       if (a.handle || a.tags.length) { const r = o.messages.setAgent(id, { ...(a.handle ? { handle: a.handle } : {}), tags: [...a.tags].sort((x, y) => place(x) - place(y)) }); if (!r.ok) throw new Error(r.why); }
       count(id, st.making.filter((k) => k !== key));
       log(`[clones] ${id} cloned from ${from} by ${by}, tags [${a.tags.join(", ")}]`);
-      return { conversation: id, handle: a.handle, tags: a.tags, summary: !!digest, sensors, sensorsLeft: left };
+      return { conversation: id, handle: o.messages.handleOf(id) ?? null, tags: a.tags, summary: !!digest, sensors, sensorsLeft: left };
     } catch (e) { undo(id); throw e; }
   }
   /** (its key stays among those begun until its conversation is really gone) */
@@ -290,7 +290,7 @@ export function openClones(o: ClonesOptions) {
         const h = typeof a.source === "string" ? a.source.trim().replace(/^@/, "").toLowerCase() : "";
         // (two may have one name: the one it may write to is meant)
         const l = all.filter((x) => !!h && x.handle === h), c = (l.length === 1 ? l : l.filter((x) => x.tags.some((t) => o.messages.tagsOf(chat).includes(t))))[0]?.conversation;
-        if (!c) return no("source: self, or the handle of an agent on this host");
+        if (!c) return no("source: self, or the name of an agent on this host");
         source = c;
       }
       const mine = party(chat), theirs = party(source);
@@ -315,7 +315,7 @@ export function openClones(o: ClonesOptions) {
       } else {
         const base = theirs.handle ?? mine.handle;
         if (base) handle = nextHandle(base, tags);
-        if (!handle && tags.length) return no("name: give the clone a handle");
+        if (!handle && tags.length) return no("name: give the clone a name");
       }
       const f = factsNow(chat, source, { handle, tags, summary: a.summary === true, sensors: a.sensors === true });
       if (!f.ok) return f;
@@ -376,7 +376,7 @@ export function openClones(o: ClonesOptions) {
       let handle: string | null = null;
       if (p.handle !== undefined) {
         handle = p.handle.trim().replace(/^@/, "").toLowerCase();
-        if (!HANDLE_RE.test(handle)) return { ok: false, why: "a handle: 3 to 40 lowercase letters, digits and dashes, not starting or ending with a dash" };
+        if (!HANDLE_RE.test(handle)) return { ok: false, why: "a name: 3 to 40 lowercase letters, digits and dashes, not starting or ending with a dash" };
         // (one only an agent's request waits for is the person's to give: that request is void then)
         if (!o.messages.handleFree(handle, tags)) return { ok: false, why: `@${handle} is taken there, or was` };
       } else if (src.handle) handle = nextHandle(src.handle, tags);

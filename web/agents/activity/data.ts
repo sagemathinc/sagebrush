@@ -161,6 +161,7 @@ export function waitOf(h: Host, kept: Kept, who: string, running?: boolean, now 
     case "restart": return calm(`once ${h.name} has restarted`);
     case "later": return calm(`at ${at(x.until ?? now)}: a paid model's reminders come a few minutes apart`);
     case "paused": return { words: `${pausedWords(h)} ${wait} until you resume.`, holds: true, act: "resume" };
+    case "refused": return { words: `${wait} until the context of its chat is cleared: the provider refuses every message there.`, holds: true };
     case "failing": return { words: `${wait}: ${one ? "it hasn't" : "they haven't"} reached ${who}, tried since ${at(x.since ?? x.oldest)}${x.error ? ` (${x.error})` : ""}. ${h.name} tries again by itself: look into it only if this lasts.`, holds: true };
     case "limit": return l?.of === "chat" ? { words: `${first} has used its ${n(l.limit)} wake-ups for today. ${wait}.`, holds: true, act: "raise-chat" }
       : l?.of === "share" ? { words: `${first} has used ${n(l.used)} wake-ups today, far more than the other agents on ${h.name}. ${wait}.`, holds: true, act: "raise" }

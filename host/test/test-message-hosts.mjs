@@ -334,11 +334,11 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   W.eat = (_a, _b, m) => m === "peer.message"; W.t += 61_000; const s = W.send(0, a, "lead@big-server", "its answer is lost"); await until(() => B.chats.waiting(b).length + B.chats.texts(b).length > 1, 2000, 5); W.eat = null;
   B.M.setAgent(b, { handle: "chief" }); await W.on(0, 1); const said = await s; B.chats.finish(b); await W.on(0, 1);
   ok(B.chats.texts(b).filter((x) => x === "its answer is lost").length === 1 && !held(A) && !A.chats.notices(a).length, "…and where the answer to one was lost, and it's renamed before that's asked: still once", [said, B.chats.texts(b), held(A), A.chats.notices(a)]);
-  // (who sends gets another name, or none)
+  // (who sends gets another name, or the host's own for it)
   W.off(0, 1); await W.send(0, a, "chief@big-server", "held as docs"); A.M.setAgent(a, { handle: "docs" }); await W.on(0, 1); B.chats.finish(b); await W.on(0, 1);
   ok(B.chats.all.get(b).log.at(-1)?.text === "held as docs" && B.chats.all.get(b).log.at(-1).from === "docs@studio", "one that waited here as its sender was renamed goes under the new name", B.chats.all.get(b).log.at(-1));
-  W.off(0, 1); await W.send(0, a, "chief@big-server", "from nobody"); A.M.setAgent(a, { handle: "" }); await W.on(0, 1); await sleep(5);
-  ok(!held(A) && !B.chats.texts(b).includes("from nobody") && A.chats.notices(a).filter((x) => /its sender has no name for agents any more\. It began: "from nobody"/.test(x)).length === 1, "…and one whose sender has no name now doesn't, and that's said", [held(A), A.chats.notices(a)]);
+  W.off(0, 1); await W.send(0, a, "chief@big-server", "from nobody"); A.M.setAgent(a, { handle: "" }); await W.on(0, 1); B.chats.finish(b); await W.on(0, 1);
+  ok(!held(A) && !!A.M.handleOf(a) && A.M.handleOf(a) !== "docs" && B.chats.all.get(b).log.at(-1)?.text === "from nobody" && B.chats.all.get(b).log.at(-1).from === `${A.M.handleOf(a)}@studio`, "…and so does one whose sender's name was taken out: the host gave it another", [held(A), A.M.handleOf(a), B.chats.all.get(b).log.at(-1), A.chats.notices(a)]);
   W.end();
 }
 {

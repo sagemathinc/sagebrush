@@ -1,28 +1,26 @@
-// The Agents page: projects (the next UI only; host/docs/global.md, Projects). A chat's window for the project it's in and
-// what other agents call it there, a project's own menu in the chat list, and the names the list shows at once as the page
+// The Agents page: projects (the next UI only; host/docs/global.md, Projects). A chat's window for its name for messages and
+// the project it's in, a project's own menu in the chat list, and the names the list shows at once as the page
 // starts. What's kept and who may write to whom is the hosts' (host/src/messages/messages.ts); a project's name is a record
 // this browser signs (agents/global/projects.ts). Only what the person presses here comes to either.
 import type { Thread } from "../../workspace/agent-chat/events";
 import { PROJECTS_KEY } from "../../workspace/hostlink/sign-out";
 import { cacheProjectNames, calledTag, listedIn, projectNames, PROJECT_TAG } from "../project-names";
+import { nameBeside, nameFrom, nameNews } from "../../workspace/agent-name";
+import { headFor } from "../dialog-head";
+import { aboutChat } from "./chat-about";
 import { $, toast } from "./dom";
 import { globalPart, onProjects } from "./global";
 import { hooks } from "./hooks";
 import { current, save, session, state } from "./session";
 import { openProjectPage } from "./project-page";
-import { nowIn } from "./project-who";
+import { theirs } from "./outside";
+import { agentsIn, nowIn } from "./project-who";
 import { listPlace, menuKeys, renderSidebar, sidebarKey } from "./sidebar";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-/** A chat's name as other agents could write it: "Relay tests" is relay-tests. */
-function asName(title: string): string {
-  let s = "";
-  for (const w of title.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").split(/[^a-z0-9]+/).filter(Boolean)) { if (s && s.length + w.length > 23) break; s += (s ? "-" : "") + w.slice(0, 24); }
-  return s.length < 3 ? "" : s;
-}
 const LOST = "Your projects can't be opened in this browser now.";
 
 export function dialog(title: string, ...kids: Node[]) {
@@ -56,43 +54,51 @@ const row = (label: string, x: HTMLElement) => el("label", { className: "hcs-row
 /** The computers with a chat of any of these projects or groups, by name. */
 const where = (tags: readonly string[]) => (hostAgents?.hosts() ?? []).filter((h) => h.chats.some((c) => c.tags?.some((t) => tags.includes(t)))).map((h) => h.name);
 
-/** A chat's window: the project it's in, what the agents there call it, and whom else it may write to. `to`: another
- *  project than its own chosen already (dropped on it), and `why` that wasn't done at once. */
+/** What was typed as tags: by commas or spaces, each once. */
+export const tagsOf = (t: string) => [...new Set(t.toLowerCase().split(/[\s,]+/).map((x) => x.replace(/^[#@]+/, "")).filter(Boolean))];
+/** A chat's window: its name for messages, the project it's in and with whom it can write there; under More, whom else it may
+ *  write to (other projects, tags). `to`: another project than its own chosen already (dropped on it), and `why` that
+ *  wasn't done at once. */
 export function projectWindow(chat: string, to?: string, why?: string) {
   const on = hostAgents?.agentIn(chat), own = on ? undefined : session.chat(chat) as Thread | undefined;
   if (!on && !own) return;
-  const tags = on?.tags ?? [], was = on ? tags.find((t) => PROJECT_TAG.test(t)) : own!.project, title = on?.title ?? own!.title;
-  const pick = el("select"), fresh = el("input", { type: "text", maxLength: 60, placeholder: "Its name" }), name = el("input", { type: "text", maxLength: 41, spellcheck: false, autocapitalize: "off", value: on?.handle ?? "" }), says = el("p", { className: "pj-says" });
-  const others = el("div", { className: "pj-others" }), more = el("details", {}, el("summary", { textContent: "Also writes to" }), others), also = new Set(tags.filter((t) => t !== was)), freshRow = row("New project", fresh);
-  let typed = !!on?.handle;
+  const its = on?.tags ?? [], was = on ? its.find((t) => PROJECT_TAG.test(t)) : own!.project, plain = its.filter((t) => !PROJECT_TAG.test(t));
+  const pick = el("select"), fresh = el("input", { type: "text", maxLength: 60, placeholder: "Its name" }), says = el("p", { className: "pj-says" });
+  // (none: a new chat its host hasn't made yet, or a host from before every agent had one)
+  const name = el("input", { type: "text", maxLength: 41, spellcheck: false, autocapitalize: "off", value: on?.handle ?? "", placeholder: "from its first message" });
+  const tags = el("input", { type: "text", maxLength: 450, spellcheck: false, autocapitalize: "off", value: plain.join(", "), placeholder: "none" });
+  const others = el("div", { className: "pj-others" }), othersRow = el("div", { className: "pj-also" }, el("span", { textContent: "Also writes to" }), others), also = new Set(its.filter((t) => t !== was && PROJECT_TAG.test(t))), freshRow = row("New project", fresh);
+  const all = el("p", { className: "muted pj-all" }, `What all agents on ${on?.host ?? ""} may do (read each other's chats, write to each other) is set in `, el("button", { type: "button", className: "linkish", textContent: `${on?.host ?? ""}'s own window`, onclick: () => { d.close(); const h = hostAgents?.hosts().find((x) => x.name === on?.host); if (h) hostAgents!.panel(h.id, "agents"); } }), ".");
+  const more = el("details", {}, el("summary", { textContent: "More" }), othersRow, row("Tags", tags), el("p", { className: "muted", textContent: "Agents that have a tag in common can write to each other too, without a project." }), all);
   const options = (v: string) => {
     const there = projectNames().filter((p) => !p.gone || p.id === v);
     pick.replaceChildren(el("option", { value: "", textContent: "None" }), ...there.map((p) => el("option", { value: p.id, textContent: p.name })), ...(v && v !== "new" && !there.some((p) => p.id === v) ? [el("option", { value: v, textContent: "A project not known here yet" })] : []), el("option", { value: "new", textContent: "New project…" }));
     pick.value = v;
   };
-  const inside = () => [...(pick.value && pick.value !== "new" ? [pick.value] : []), ...[...also].filter((t) => t !== pick.value && (!PROJECT_TAG.test(t) || !!pick.value))];
+  const inside = () => [...new Set([...(pick.value && pick.value !== "new" ? [pick.value] : []), ...[...also].filter((t) => t !== pick.value && !!pick.value), ...tagsOf(tags.value)])];
   function draw() {
-    const p = pick.value, isNew = p === "new";
-    freshRow.hidden = !isNew;
-    name.disabled = !p && !name.value;
-    // (a name of the chat's own title, the person's to change; once they typed one, or took it out, it's theirs)
-    if (!typed) name.value = p && title !== "New chat" ? asName(title) : "";
-    const l = [...projectNames().filter((x) => !x.gone && x.id !== p).map((x) => x.id), ...tags.filter((t) => t !== p && !projectNames().some((x) => x.id === t))];
-    more.hidden = !on || !p || !l.length;
-    others.replaceChildren(...[...new Set(l)].map((t) => { const c = el("input", { type: "checkbox", checked: also.has(t) }); c.onchange = () => { if (c.checked) also.add(t); else also.delete(t); say(); }; return el("label", {}, c, PROJECT_TAG.test(t) ? calledTag(t) : `group ${t}`); }));
+    const p = pick.value;
+    freshRow.hidden = p !== "new";
+    const l = [...new Set([...projectNames().filter((x) => !x.gone && x.id !== p).map((x) => x.id), ...also])].filter((t) => t !== p);
+    othersRow.hidden = !p || !l.length;
+    others.replaceChildren(...l.map((t) => { const c = el("input", { type: "checkbox", checked: also.has(t) }); c.onchange = () => { if (c.checked) also.add(t); else also.delete(t); say(); }; return el("label", {}, c, calledTag(t)); }));
     say();
   }
   function say() {
-    const p = pick.value, its = inside(), names = [...(p === "new" ? [fresh.value.trim() || "the new project"] : []), ...its.map(calledTag)], hosts = [...new Set([...where(its), ...(on ? [on.host] : [])])].sort();
-    says.textContent = !p ? "" : !on ? "A chat in this browser is only listed there: it gets no messages." : !name.value.trim() ? "Without a name it neither gets messages nor sends any."
-      : `It and the agents in ${list(names)}${hosts.length > 1 ? `, on ${list(hosts)},` : ""} can write to each other.`;
+    const p = pick.value, called = p === "new" ? fresh.value.trim() || "the new project" : p && calledTag(p), with_ = (tag: string) => agentsIn(tag).filter((a) => a.chat !== chat);
+    if (!on) { says.textContent = p ? "A chat in this browser is only listed there: it has no name for messages, and gets none." : ""; return; }
+    const more = inside().filter((t) => t !== p), its = p && p !== "new" ? with_(p) : [], n = its.length, out = p && p !== "new" ? theirs().filter((x) => x.projects.includes(p) && !x.ended) : [], hosts = [...new Set(its.map((a) => a.host.name))].filter((h) => h !== on.host).sort();
+    const also1 = more.length ? ` ${p ? "Also with" : "It and"} those in ${list(more.map((t) => (PROJECT_TAG.test(t) ? calledTag(t) : `tag ${t}`)))}${p ? "" : " can write to each other"}.` : "";
+    says.textContent = (!p ? (more.length ? "In no project." : "In no project: no other agent can write to it, nor it to them.")
+      : !n && !out.length ? `In project ${called}: no other agent is there yet.`
+      : `In project ${called}: ${list(["it", ...(n ? [n > 1 ? `the other ${n}` : its[0].handle ? `@${its[0].handle}` : "the other one"] : []), ...(out.length ? [out.length > 1 ? `${out.length} agents outside` : `@${out[0].called}@outside`] : [])])} can write to each other${hosts.length ? `, also on ${list(hosts)}` : ""}.`) + also1;
   }
   options(to ?? was ?? "");
-  more.open = [...also].length > 0;
+  more.open = also.size + plain.length > 0;
   pick.onchange = () => { draw(); if (pick.value === "new") fresh.focus(); };
-  name.oninput = () => { typed = true; say(); };
-  fresh.oninput = say;
-  const d = dialog(title, el("div", { className: "hcs" }, row("Project", pick), freshRow, ...(on ? [row("Agents call it", name)] : [])), says, more);
+  fresh.oninput = tags.oninput = say;
+  const d = dialog("", el("div", { className: "hcs" }, ...(on ? [row("Name for messages", name)] : []), row("Project", pick), freshRow), says, ...(on ? [more] : []));
+  headFor(d.querySelector("h3")!, on ? "Name and project" : "Project", aboutChat(chat));
   draw();
   form(d, "Save", async () => {
     if (pick.value === "new") {
@@ -105,11 +111,26 @@ export function projectWindow(chat: string, to?: string, why?: string) {
     }
     const id = pick.value;
     if (!on) { listIn(chat, id); return null; }
-    const no = await hostAgents!.putIn(chat, { handle: name.value.trim(), tags: inside() });
+    const no = await hostAgents!.putIn(chat, { handle: name.value.trim().replace(/^@/, "").toLowerCase(), tags: inside() });
     if (no === null) void coordinatorAfter(chat).then((x) => { if (x.said) toast(x.said, 6000); });
     return no;
   }, why);
   if (why && on) { name.focus(); name.select(); }
+}
+/** An agent's name for messages changed, and nothing else of it. null once it's so, or why not. */
+export async function nameAgent(chat: string, name: string): Promise<string | null> {
+  const on = hostAgents?.agentIn(chat);
+  if (!on) return "That chat is no longer here.";
+  const no = await hostAgents!.putIn(chat, { handle: name.trim().replace(/^@/, "").toLowerCase(), tags: on.tags });
+  if (no === null) void coordinatorAfter(chat).then((x) => { if (x.said) toast(x.said, 6000); });
+  return no;
+}
+/** A chat's title was changed by the person: its name for messages stays (others write to it, and have it in what they
+ *  wrote), so that's said where it now reads otherwise, with the way to change it. */
+export function retitled(chat: string, was: string) {
+  const on = hostAgents?.agentIn(chat);
+  if (!on?.handle || !on.tags.length || !nameBeside(on.title, on.handle) || nameBeside(was, on.handle)) return;
+  toast(`Other agents still write to it as @${on.handle}.`, 8000, { label: "Change…", run: () => projectWindow(chat) });
 }
 /** Which agent coordinates a project, as the person says it: signed by this browser. null once it's so, or why not. */
 export async function coordinate(project: string, c: { host: string; chat: string; name: string } | null): Promise<string | null> {
@@ -133,8 +154,8 @@ export async function coordinatorAfter(chat: string, now: { handle?: string; tag
   }
   return { said: said.join(" "), undo: async () => { for (const f of undo) await f(); } };
 }
-/** A chat dropped on a project, or (`to`: "") back on its own computer's part of the list: there at once, its name with it
- *  (one without a name gets its title's), and what that means said, with an Undo. Who may write to whom is its host's to
+/** A chat dropped on a project, or (`to`: "") back on its own computer's part of the list: there at once, its name with it,
+ *  and what that means said, with an Undo. Who may write to whom is its host's to
  *  say, as in the window, which is opened only where that host says no: then there's something for the person to decide. */
 export async function moveTo(chat: string, to: string) {
   const on = hostAgents?.agentIn(chat), own = on ? undefined : session.chat(chat) as Thread | undefined;
@@ -148,7 +169,7 @@ export async function moveTo(chat: string, to: string) {
     toast(to ? `${title} is listed in ${calledTag(to)} now. A chat in this browser gets no messages from agents.` : out, SAY, { label: "Undo", run: () => put(was) });
     return;
   }
-  const before = { handle: on.handle ?? "", tags: on.tags }, now = { handle: on.handle ?? (to && title !== "New chat" ? asName(title) : ""), tags: to ? [to, ...on.tags.filter((t) => t !== to && t !== was)] : on.tags.filter((t) => !PROJECT_TAG.test(t)) };
+  const before = { handle: on.handle ?? "", tags: on.tags }, now = { handle: on.handle ?? (to ? nameFrom(title) : ""), tags: to ? [to, ...on.tags.filter((t) => t !== to && t !== was)] : on.tags.filter((t) => !PROJECT_TAG.test(t)) };
   const slow = setTimeout(() => toast(`Moving ${title}…`, 30_000), 700);
   let no: string | null;
   try { no = await hostAgents!.putIn(chat, now); } catch (e) { no = String((e as Error)?.message ?? e); } finally { clearTimeout(slow); }
@@ -230,12 +251,12 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener("storage", (e) => { if (e.key === PROJECTS_KEY || e.key === null) redraw(); });
   hooks.headerRender.push((t) => drawPlace(t));
 }
-/** In the chat's header: the project it's in, and its name there. */
+/** In the chat's header: the project it's in, and its name for messages. (In no project, only a name its title doesn't say.) */
 function drawPlace(t: Thread) {
   const on = hostAgents?.agentIn(t.id), id = listedIn(on ? on.tags : t.project ? [t.project] : []);
   let b = document.getElementById("in-project") as HTMLButtonElement | null;
-  if (!b) { b = el("button", { id: "in-project", type: "button", title: "Its project, and what other agents call it" }); $("#who-info").after(b); b.onclick = () => projectWindow(state.current); }
-  const text = [id && calledTag(id), on?.handle && `@${on.handle}`].filter(Boolean).join(" · ");
+  if (!b) { b = el("button", { id: "in-project", type: "button", title: "Its project, and its name for messages" }); $("#who-info").after(b); b.onclick = () => projectWindow(state.current); }
+  const name = on?.handle && (id || nameNews(on.title, on.handle, on.tags.length > 0)) ? `@${on.handle}` : "", text = [id && calledTag(id), name].filter(Boolean).join(" · ");
   b.hidden = !text;
-  if (b.textContent !== text) b.textContent = text;
+  if (b.textContent !== text) b.replaceChildren(...(id ? [el("span", { textContent: calledTag(id) })] : []), ...(id && name ? [el("span", { textContent: " · " })] : []), ...(name ? [el("span", { className: "ip-as", textContent: name })] : []));
 }

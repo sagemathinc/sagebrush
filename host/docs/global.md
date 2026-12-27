@@ -42,7 +42,7 @@ The person's hosts reach each other through the relay they're on, with no page o
 - A no counts from any browser that ever was the person's, and holds until a yes that comes after it. Of a yes and a no that didn't see each other, the no holds.
 - Each host decides this for itself, from its own copy, at every call. One that's no longer among them loses its connections at once, both ways, and what was being asked gets no answer. It keeps the records it has.
 
-**How.** Each host dials every other one, on its own relay with its own token, and only asks: `global.hello`, `global.have`, `global.take`. Nothing is pushed on a host; it's told that there's something new (`global.new`) and asks for it. What it can ask for is that, `ping`, and the three calls for messages (`peer.agents`, `peer.message`, `peer.became`). No file, terminal, chat, sign-in or device is reached this way. A record names no address, so hosts on different relays, or on none, aren't linked: a page carries their records.
+**How.** Each host dials every other one, on its own relay with its own token, and only asks: `global.hello`, `global.have`, `global.take`. Nothing is pushed on a host; it's told that there's something new (`global.new`) and asks for it. What it can ask for is that, `ping`, and the calls between agents: who is there and what each does now, with the start of what it wrote last (`peer.agents`), a message (`peer.message`), what became of one (`peer.became`: whether it came; `peer.ended`, `peer.waits`: how the turn that had it ended), and a project's coordinator having an agent of it start afresh (`peer.clear`). No file, terminal, sign-in or device is reached this way, and no chat but by those. A record names no address, so hosts on different relays, or on none, aren't linked: a page carries their records.
 
 A connection that ends is tried again after 1 second, then 2, and so on up to a minute; a host that isn't there, every 5 minutes, and it dials as soon as it's back.
 
@@ -128,6 +128,8 @@ Only the person's later version replaces one of theirs, whatever another record 
 - tell its own agents anything, as it could before;
 - keep back what it has;
 - write to an agent on another host as an agent of its own, where it names a tag that one has, while it's linked;
+- learn what each agent that has a tag it names does now, with the start of what that one wrote last, and be told how its turns ended where a message from this host was in them;
+- where the person made an agent of its own a project's coordinator: have an agent of that project start afresh, once a day, and only while its provider refuses whatever it's asked. Nothing said there is lost;
 - guess the tags on another host: tags come to it as hashes, but it has the key to those, so it can try words, and ask which agents have one. How many tags a host asks about it sees anyway. A tag isn't a password: don't put a secret in one.
 
 It can't:

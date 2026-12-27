@@ -65,7 +65,7 @@ try {
       if (d) {
         const at = (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(","); };
         const main = d.querySelector(".hp-main");
-        seen.places.add([at(d), ...[...d.querySelectorAll(".hp-head button"), ...main.querySelectorAll(".hp-row, .hp-act, .hp-v, .hp-reach, .row, .row button, summary")].map(at)].join(" "));
+        seen.places.add([at(d), ...[...d.querySelectorAll(".hp-head button"), ...main.querySelectorAll(".hp-row, .hp-now, .hp-act, .hp-v, .hp-reach, .row, .row button, summary")].map(at)].join(" "));
         const t = main.innerText; seen.first ??= t; seen.texts.add(t); seen.frames++;
       }
       if (seen.on) requestAnimationFrame(look);
@@ -106,7 +106,7 @@ try {
   // ---- what's said, and the presses in it
   mode = {}; acc = [signIn("default", `${EMAIL}, max`)]; await go(); await on(); await watch(settled(/ada/));
   const said = await rows();
-  ok(said.join(" / ") === `connected · 0 chats / Sign-ins | Manage… / Claude Code | ${EMAIL}, max | Sign out / Codex | not signed in | Sign in / Version | 0.1.11, doesn't update itself | Updates…`, "HW-lines: a line each: how it is, who each program is signed in as with what can be pressed, the version", said);
+  ok(said.join(" / ") === `connected / Sign-ins | Manage… / Claude Code | ${EMAIL}, max | Sign out / Codex | not signed in | Sign in / Version | 0.1.11, doesn't update itself | Updates…`, "HW-lines: a line each: how it is, who each program is signed in as with what can be pressed, the version", said);
   ok(await P.ev(`!${D}.querySelector(".hp-details").open && !/${ID}|relay|Paired|Forget/.test(${D}.innerText) && !/computer/i.test(${D}.textContent)`), "HW-few: its id, how it's reached, its pairings and Forget are under Details, closed", await P.ev(`${D}.innerText`));
   await close();
 
@@ -160,20 +160,21 @@ try {
   // ---- the host off: known before, and never
   mode = {}; acc = CASES[1][1]; await go(); await on(); await seen(`localStorage.getItem("sb-host-facts-v1")?.includes("${EMAIL}")`); H.stop();
   await P.until(`!document.querySelector("#threads .thost .conn.on")`, 15_000);
-  r = await watch(settled(/not connected/), 20_000);
-  ok(r.s && r.places === 1 && r.first.includes(EMAIL) && await P.ev(`[...${D}.querySelectorAll(".hp-row button")].some((b) => b.textContent === "Reconnect now" && !b.classList.contains("off")) && ${D}.querySelector(".hp-row:nth-of-type(3) .hp-act").disabled`), "HW-off: a host that's off: what was last known, Reconnect in its place, nothing moved", { ...r, rows: await rows() });
+  r = await watch(settled(/offline/), 20_000);
+  ok(r.s && r.places === 1 && r.first.includes(EMAIL) && await P.ev(`[...${D}.querySelectorAll(".hp-row button")].some((b) => b.textContent === "Try now" && !b.classList.contains("off")) && ${D}.querySelector(".hp-row:nth-of-type(3) .hp-act").disabled`), "HW-off: a host that's off: what was last known, Reconnect in its place, nothing moved", { ...r, rows: await rows() });
+  ok((await rows())[1].startsWith("Sign-ins when last connected") && /this page connects by itself/.test(await P.ev(`${D}.querySelector(".hp-now").textContent`)), "HW-off-then: …said to be from when it was last connected, and what to do", await rows());
   ok(await reach() === YOU, "HW-off-reach: …what its agents can reach too", await reach());
   await shot("wide-off");
   await close(); await forgetFacts(); await go(); await forgetFacts();
   await size(390, 844, true); await sleep(300);
-  r = await watch(settled(/not connected/), 20_000);
+  r = await watch(settled(/offline/), 20_000);
   ok(r.s && r.places === 1 && /not known/.test((await rows())[2]), "HW-off-new: …and nothing known of it, on a phone", { ...r, rows: await rows() });
   ok(await reach() === "", "HW-off-new-reach: …nor said what its agents can reach", await reach());
   await close(); await size(1280, 900);
   // (and back, with the window open)
-  await watch(settled(/not connected/), 20_000);
+  await watch(settled(/offline/), 20_000);
   await P.ev(`(window.__watch(() => {}), true)`);
-  H = start(port); await P.ev(`([...${D}.querySelectorAll("button")].find((b) => b.textContent === "Reconnect now").click(), true)`);
+  H = start(port); await P.ev(`([...${D}.querySelectorAll("button")].find((b) => b.textContent === "Try now").click(), true)`);
   ok(await seen(settled(/^connected/), 20_000) && await seen(settled(/ada\.lovelace/)) && await P.ev(`window.__seen.places.size === 1`), "HW-back-on: it comes back while the window is open: filled in, in place", { places: await P.ev(`window.__seen.places.size`), rows: await rows() });
   await close();
 

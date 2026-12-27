@@ -127,6 +127,13 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const c = collect();
   ok((await within(D.turn("c5", "t7", "crash", c.emit).done)) === "error" && /something broke/.test(c.ev.find((e) => e.type === "turn_error")?.message ?? ""), "the program stops mid-turn: an error with the last of its stderr", c.ev.find((e) => e.type === "turn_error"));
   const l = collect();
+  const soon = Math.floor(Date.now() / 1000) + 3600;
+  const lu = collect(), tu = D.turn("c6", "t8u", `limit ${soon}`, lu.emit, { id: "acct-2", configDir: join(home, "acct2") });
+  await within(tu.done);
+  const said = lu.ev.find((e) => e.type === "turn_error");
+  ok(said?.until === soon * 1000 && said.message === "usage limit reached", "a limit reached: its turn's error says when it ends", said);
+  const lp = collect(); await within(D.turn("c6", "t8p", `limit ${soon - 7200}`, lp.emit, { id: "acct-2", configDir: join(home, "acct2") }).done);
+  ok(lp.ev.some((e) => e.type === "turn_error" && !("until" in e)), "…never a time that is past", lp.ev.find((e) => e.type === "turn_error"));
   const tl = D.turn("c6", "t8", "limit me", l.emit, { id: "acct-2", configDir: join(home, "acct2") });
   ok((await within(tl.done)) === "error" && tl.limited === true && limits.some(([acc, info]) => acc === "acct-2" && info.status === "rejected"), "a rate limit: the turn is marked limited, and the pool hears it for that account", limits);
   ok(logLines().filter((x) => x.argv).at(-1).env.CLAUDE_CONFIG_DIR === join(home, "acct2"), "an account's own config folder: CLAUDE_CONFIG_DIR");
@@ -453,6 +460,9 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   // (item 10: Codex's structured rate limit: the turn is limited)
   const tr = D.turn("x1", "t11", "ratelimited", collect().emit, A1);
   ok((await within(tr.done)) === "error" && tr.limited === true, "Codex's rateLimitExceeded (and a full window): the turn is limited");
+  const inAnHour = Math.floor(Date.now() / 1000) + 3600, cu = collect();
+  await within(D.turn("x1", "t11u", `ratelimited ${inAnHour} ${inAnHour + 7200}`, cu.emit, A1).done);
+  ok(cu.ev.find((e) => e.type === "turn_error")?.until === (inAnHour + 7200) * 1000, "…and says when it ends: the later of two that are full", cu.ev.find((e) => e.type === "turn_error"));
 
   // (the person signed in with another account, and the one this process has in memory is refused: Codex says to sign in
   //  again for as long as it runs, so the next turn has a new one, on the same thread)

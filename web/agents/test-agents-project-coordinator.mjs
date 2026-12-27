@@ -17,12 +17,12 @@ await rig("agents-project-coordinator", async (K) => {
   const SIGN = `[...document.querySelectorAll("#threads .tlead")].map((e) => e.closest(".thread").dataset.thread + " " + e.getAttribute("aria-label")).join()`, sign = (id) => seen(`${SIGN} === ${js(id ? `${id} coordinator of Sagebrush` : "")}`);
 
   await window_();
-  ok(await P.ev(`${D}.querySelector(".pp-lead select").disabled && /Give one of its agents a name first/.test(${says})`), "PC-nobody: with nobody who has a name in it there's nothing to choose, and it says why", await P.ev(says));
+  ok(await P.ev(`${D}.querySelector(".pp-lead select").disabled && /Once it has an agent on one of your computers/.test(${says})`), "PC-nobody: with nobody in it there's nothing to choose, and it says why", await P.ev(says));
   await close();
   H1.messages.setAgent(relay, { handle: "relay-tests", tags: [S] }); H1.messages.setAgent(docs, { tags: [S] }); H2.messages.setAgent(up, { handle: "upgrades", tags: [S] });
   await K.has("Sagebrush", ["Relay tests", "Docs", "Upgrade the kernels"]);
   await window_();
-  ok(await seen(`${OPTS}.split(",").sort().join() === "@relay-tests on lite,@upgrades on big-server,None"`) && /It gets no right over them/.test(await P.ev(says)), "PC-may: the person can choose one that has a name, on either computer; what it means stands there", [await P.ev(OPTS), await P.ev(says)]);
+  ok(await seen(`${OPTS}.split(",").sort().join() === "@docs on lite,@relay-tests on lite,@upgrades on big-server,None"`) && /It gets no right over them/.test(await P.ev(says)), "PC-may: the person can choose any of them, on either computer; what it means stands there", [await P.ev(OPTS), await P.ev(says)]);
   await pick(up);
   const c = { host: K.idOf(H2), chat: up, name: "upgrades" };
   ok(await both(c) && await seen(`/@upgrades, *coordinator/.test(${D}.querySelector('.pp-row[data-agent="${up}"]').textContent)`), "PC-chosen: both computers have it, signed by this browser, and its line says so", [on(H1), on(H2)]);
@@ -32,7 +32,7 @@ await rig("agents-project-coordinator", async (K) => {
   await K.shot("coordinator-list");
 
   // ---- renamed, in its window
-  await K.press(`${K.row(up)} ~ .thread-more`); await K.item("Project…"); await P.until(`!!${W}`);
+  await K.press(`${K.row(up)} ~ .thread-more`); await K.item("Name and project…"); await P.until(`!!${W}`);
   const fill = (v) => P.ev(`(() => { const i = [...${W}.querySelectorAll("input")].find((x) => x.maxLength === 41); i.value = ${js(v)}; i.dispatchEvent(new Event("input")); ${W}.querySelector(".row .primary").click(); return true; })()`);
   await fill("kernels");
   ok(await both({ ...c, name: "kernels" }) && await sign(up), "PC-renamed: its new name is in the project's record", [on(H1), on(H2)]);

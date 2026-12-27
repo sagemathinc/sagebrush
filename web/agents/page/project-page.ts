@@ -9,7 +9,7 @@ import { hooks } from "./hooks";
 import { openMemoryWindow } from "./memory";
 import { onOutside, openOutside, theirs } from "./outside";
 import { activity, localActivity, type Agent, agentsIn, coordinatorOf, worksWith } from "./project-who";
-import { coordinate, dialog, rename } from "./projects";
+import { coordinate, dialog, nameAgent, rename } from "./projects";
 import { isRunning, state } from "./session";
 import { leadSign } from "./sidebar";
 import { hostAgents } from "./state";
@@ -22,7 +22,7 @@ export function openProjectPage(id: string) {
   const d = dialog(calledTag(id)), head = d.querySelector("h3")!, button = (textContent: string, onclick: () => void, className = "") => el("button", { type: "button", textContent, onclick, className });
   d.classList.add("host-page-dlg", "project-page");
   const list = el("div", { className: "pp-list" }), none = el("p", { className: "muted", textContent: "No agents yet. Drag one here in the chat list, or start a new chat." }), count = el("span", { className: "hp-v" });
-  const rows = new Map<string, { el: HTMLElement; now: HTMLElement; line: HTMLElement; wake: HTMLElement; name: HTMLElement; as: HTMLElement; at: HTMLElement; said: string; called: string }>();
+  const rows = new Map<string, { box: HTMLElement; el: HTMLElement; now: HTMLElement; line: HTMLElement; wake: HTMLElement; name: HTMLElement; as: HTMLElement; at: HTMLElement; said: string; called: string }>();
   /** One agent's line: its chat's name, what others call it, its computer, and how it is. A press shows its chat. */
   function row(a: Agent, lead?: string) {
     const off = a.host.state !== "on", info = activity(a, off, a.chat);
@@ -38,25 +38,46 @@ export function openProjectPage(id: string) {
       }, "pp-row");
       b.dataset.agent = a.chat;
       b.append(name, as, at, now, line, wake);
-      rows.set(a.chat, (r = { el: b, now, line, wake, name, as, at, said: "", called: "" }));
-      list.append(b);
+      const box = el("div", { className: "pp-item" }, b, ...(a.host.id ? [Object.assign(button("Name…", () => naming(a.chat), "pp-edit"), { title: "Change its name for messages" })] : []));
+      rows.set(a.chat, (r = { box, el: b, now, line, wake, name, as, at, said: "", called: "" }));
+      list.append(box);
     }
     // (the space: its words are read out one after another)
     const put = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
     put(r.name, a.title);
-    const as = a.handle ? ` @${a.handle}` : a.host.id ? " no name yet" : "", leads = a.chat === lead;
-    if (r.called !== as + leads) { r.called = as + leads; r.as.replaceChildren(as, ...(leads ? [", ", leadSign(calledTag(id)), " coordinator"] : [])); }
+    const as = a.handle ? ` @${a.handle}` : a.host.id && a.updated !== Infinity ? " no name yet" : "", leads = a.chat === lead;
+    if (r.called !== as + leads) { r.called = as + leads; r.as.title = as || (a.host.id ? "Its first message names it" : "A chat in this browser gets no messages"); r.as.replaceChildren(as, ...(leads ? [", ", leadSign(calledTag(id)), " coordinator"] : [])); }
     put(r.at, ` ${a.host.id ? "on" : "in"} ${a.host.name}`);
-    const kind = JSON.stringify([info, a.running, a.waiting]);
+    const stopped = !off && !a.waiting && !a.running && !!a.stopped && !a.stopped.again, kind = JSON.stringify([info, a.running, a.waiting, stopped]);
     if (r.said === kind) return;
     r.said = kind;
     r.el.title = info.tip;
     r.el.dataset.question = info.question ?? "";
-    const dot = !off && (a.waiting || a.running) ? el("span", { className: a.waiting ? "pp-ask" : "dot" }) : null;
+    const dot = !off && (a.waiting || a.running || stopped) ? el("span", { className: a.waiting ? "pp-ask" : a.running ? "dot" : "pp-stop" }) : null;
     r.now.replaceChildren(" ", ...(dot ? [dot] : []), info.status);
     put(r.line, info.line && " " + info.line);
     r.line.classList.toggle("holds", info.holds);
     put(r.wake, info.wake && " " + info.wake);
+  }
+  /** Its name for messages, changed in its own row, which is as high as it was. */
+  function naming(chat: string) {
+    const r = rows.get(chat), a = agentsIn(id).find((x) => x.chat === chat);
+    if (!r || !a || r.box.querySelector(".pp-naming")) return;
+    const name = el("input", { type: "text", maxLength: 41, value: a.handle ?? "", spellcheck: false, autocapitalize: "off", placeholder: "from its title" }), say = el("small", { textContent: `Name for messages of ${a.title}` });
+    name.setAttribute("aria-label", `Name for messages of ${a.title}`); say.setAttribute("role", "status");
+    const ok = button("Save", () => void save(), "primary"), shut = () => { f.remove(); r.el.inert = false; (r.box.querySelector(".pp-edit") as HTMLElement | null)?.focus(); }, f = el("div", { className: "pp-naming" }, el("div", {}, el("span", { textContent: "@" }), name, ok, button("Cancel", shut)), say);
+    async function save() {
+      if (ok.disabled) return;
+      ok.disabled = true;
+      const e = name.value.trim() === (a!.handle ?? "") ? null : await nameAgent(chat, name.value).catch((x) => String((x as Error)?.message ?? x));
+      ok.disabled = false;
+      if (e === null) { shut(); draw(); return; }
+      say.textContent = say.title = e; say.classList.add("pj-no"); name.focus();
+    }
+    f.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(); } else if (e.key === "Enter" && e.target === name && !e.isComposing) { e.preventDefault(); void save(); } });
+    r.el.inert = true;
+    r.box.append(f);
+    name.focus(); name.select();
   }
   function its(): Agent[] {
     const here = (state.threads as Thread[]).filter((t) => t.project === id).map((t): Agent => ({ chat: t.id, title: t.title, host: { id: "", name: HERE, state: "on" }, ...localActivity(t, isRunning(t)) }));
@@ -71,7 +92,7 @@ export function openProjectPage(id: string) {
     const options = [["", "None"], ...may.map((a) => [a.chat, `@${a.handle} on ${a.host.name}`]), ...(v && !may.some((a) => a.chat === v) ? [[v, `@${c!.name} on a computer not connected now`]] : [])], sig = JSON.stringify([options, v]);
     if (sig !== offered && !busy) { offered = sig; pick.replaceChildren(...options.map(([value, textContent]) => el("option", { value, textContent }))); pick.value = v; }
     pick.disabled = busy || options.length < 2;
-    const t = no || (busy ? "Saving…" : c?.gone ? `@${c.name} was its coordinator and is out of the project now, so there's none.` : options.length < 2 ? "Give one of its agents a name first (its ⋯, then Project…): then it can be the coordinator." : "Hands out the work and keeps the overview: the others report to it, and ask it before they ask you. It gets no right over them.");
+    const t = no || (busy ? "Saving…" : c?.gone ? `@${c.name} was its coordinator and is out of the project now, so there's none.` : options.length < 2 ? "Once it has an agent on one of your computers, that can be the coordinator." : "Hands out the work and keeps the overview: the others report to it, and ask it before they ask you. It gets no right over them.");
     if (leads.textContent !== t) leads.textContent = t;
     leads.classList.toggle("pj-no", !!no);
   }
@@ -132,7 +153,7 @@ export function openProjectPage(id: string) {
     el("div", { className: "pp-lead" }, el("h4", { textContent: "Coordinator" }), pick), leads,
     el("div", { className: "pp-h" }, el("h4", { textContent: "Agents outside" }), outCount, button("Connect one…", () => { d.close(); void openOutside({ connect: true }); }, "pp-link")), outs,
     lines("What it gives them",
-      "Those that have a name can write to each other, also from one computer to another when the two work together.",
+      "They can write to each other by their names, also from one computer to another when the two work together.",
       "What an agent writes reaches the others as its word, never as yours.",
       "Notes and board threads for the project are given to its agents on the computer they were written on. They aren't copied to the others."),
     lines("What it doesn't", "It opens no files, terminals or commands of one computer to agents on another."),
@@ -145,13 +166,13 @@ export function openProjectPage(id: string) {
     const p = projectNames().find((q) => q.id === id), l = its();
     if (!p) { d.close(); return; }
     if (head.textContent !== p.name) head.textContent = p.name;
-    for (const [chat, r] of rows) if (!l.some((a) => a.chat === chat)) { r.el.remove(); rows.delete(chat); }
+    for (const [chat, r] of rows) if (!l.some((a) => a.chat === chat)) { r.box.remove(); rows.delete(chat); }
     const c = coordinatorOf(id), lead = c?.here && c.chat;
     for (const a of l) row(a, lead);
     drawLead(l); drawOutside();
     if (details.open) void drawTogether(l);
     none.hidden = l.length > 0;
-    const on = l.filter((a) => a.running && a.host.state === "on").length, t = l.length ? `${l.length}${on ? ` · ${on} working now` : ""}` : "";
+    const near = l.filter((a) => a.host.state === "on"), on = near.filter((a) => a.running).length, cut = near.filter((a) => a.stopped && !a.stopped.again && !a.running && !a.waiting).length, t = l.length ? `${l.length}${on ? ` · ${on} working now` : ""}${cut ? ` · ${cut} stopped` : ""}` : "";
     if (count.textContent !== t) count.textContent = t;
   }
   hooks.sideRender.push(draw); hooks.activity.push(draw); onOutside.add(draw);

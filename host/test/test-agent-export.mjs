@@ -136,7 +136,7 @@ try {
 
   // ================= by a page, in pieces
   const x = await call("agentfile.export", { conversation: A, other: true }), size = x.size, parts = [];
-  ok(/^[a-z2-7]{16}$/.test(x.id) && x.name === "Numbats.sbagent" && x.messages === 3 && x.left_out.length > 2, "a page: made, and what's in it", x);
+  ok(/^[a-z2-7]{16}$/.test(x.id) && x.name === "Numbats.sbagent.zip" && x.messages === 3 && x.left_out.length > 2, "a page: made, and what's in it", x);
   for (let at = 0; at < size;) { const p = await call("agentfile.read", { id: x.id, offset: at }); const b = Buffer.from(p.data, "base64"); parts.push(b); at += b.length; }
   const got = Buffer.concat(parts); writeFileSync(join(home, "got.sbagent"), got);
   ok(got.length === size && !HIDDEN.test(Object.values(await unzip(join(home, "got.sbagent"))).map(String).join()), "…and fetched whole");

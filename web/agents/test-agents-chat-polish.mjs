@@ -476,12 +476,27 @@ try {
       { kind: "user", id: "u2", text: "And 3+3?", mode: "sent", time: 4 },
       { kind: "turn", turn_id: "T2", state: "error", outcome: "error", error: { code: "credit_limit", message: "Your OpenRouter key is out of credit." }, parts: [], tools: {}, attention: {}, started: 5, finished: 6, agent: "Agent 1B · OpenRouter in browser" },
     ] }] };
+  // ---- …stopped by the provider's filter, or too long for its model: its context cleared by a press, and it goes on
+  for (const [message, why, again] of [["OpenRouter's provider (X) failed: flagged: something. HTTP 403. Tried 1 time over 1 s.", /^The provider's filter stopped this/, false], ["OpenRouter's provider (X) failed: This endpoint's maximum context length is 32768 tokens. HTTP 400. Tried 1 time over 1 s.", /^This chat has become too long/, true]]) {
+    const t = structuredClone(kept); Object.assign(t.threads[0].entries[3], { error: { code: "open_model", message } });
+    await fresh({ threads: t });
+    await until(`!!document.querySelector('#log .turn-stuck')`, 10000).catch(notYet);
+    const was = await ev(`({ p: document.querySelector('#log .turn-stuck p')?.textContent ?? "", on: document.querySelector('#log .turn-stuck input')?.checked })`);
+    await click("#log [data-afresh]");
+    await until(`document.querySelectorAll('#log .turn').length === 3`, 10000).catch(notYet);
+    const now = await ev(`({ all: document.querySelector('#log').innerText, users: document.querySelectorAll('#log .user').length, left: document.querySelectorAll('#log .turn-stuck').length })`);
+    ok(again ? "OM-full" : "OM-filter", why.test(was.p) && was.on === again && /What is 2\+2\?[^]*And 3\+3\?[^]*Context cleared/.test(now.all) && now.left === 0 && (again ? now.users === 2 : now.users === 3 && /Context cleared[^]*Your context was cleared, so you don't have what was said here before/.test(now.all)), again ? "a chat too long for its model: cleared, and the last message sent again" : "stopped by the filter: cleared, what was said still above the line, and asked to go on", { was, now });
+  }
   await fresh({ threads: kept });
   await until(`document.querySelectorAll('#log .turn').length === 2`, 10000).catch(notYet);
   const omView = await ev(`({ pi: !!document.querySelector('#log .turn .avatar svg.pi-mark'), retry: [...document.querySelectorAll('#log .turn button.retry')].map((b) => b.textContent), err: [...document.querySelectorAll('#log .turn-error')].map((x) => x.textContent) })`);
   ok("OM-pi", omView.pi, "an open model's turns: Pi's mark");
   ok("OM-retry-other", omView.retry.join() === "Retry,Retry with another model…", "its failed turn: Retry, and Retry with another model…", omView.retry);
   ok("OM-wording", omView.err.join() === "Your OpenRouter key is out of credit.", "a key's used-up credit in its own words, no \"Error:\"", omView.err);
+  const omEnds = await ev(`document.querySelectorAll('#log .turn-stuck').length`);
+  ok("OM-credit-stays", omEnds === 0, "…nothing offers to clear anything for that");
+  const omRow = await ev(`[...document.querySelectorAll('#threads .thread[data-thread="omchat"] :is(.tstop, .tstopped)')].map((x) => x.title || x.textContent)`);
+  ok("OM-stopped", omRow.join() === "Stopped: out of credit,no credit", "its row in the list says that it stopped, and why", omRow);
   await click("#threads .thread-more");
   await until(`!!document.querySelector('.tmenu')`, 3000);
   ok("CC-menu", (await menuItems()).join() === "Rename,Pin,Agent and model…,Clone…,Clear context…,Project…,Delete", "an open model's chat: Agent and model…, Clone… and Clear context…", await menuItems());
@@ -493,7 +508,7 @@ try {
   await sleep(400);
   const markers = () => ev(`[...document.querySelectorAll('#log .marker')].map((m) => m.textContent)`);
   const m1 = await markers();
-  ok("CLR-menu", cd.h === "Start this agent fresh?" && cd.go === "Clear" && /Agent 1B · OpenRouter forgets this conversation/.test(cd.p) && m1.length === 1 && /^Context cleared · /.test(m1[0]), "Clear context…: asked first, then a \"Context cleared\" line in the log", { cd, m1 });
+  ok("CLR-menu", /^Clear context .+ in this browser$/.test(cd.h) && /^Start this agent fresh\?/.test(cd.p) && cd.go === "Clear" && /Agent 1B · OpenRouter forgets this conversation/.test(cd.p) && m1.length === 1 && /^Context cleared · /.test(m1[0]), "Clear context…: asked first, then a \"Context cleared\" line in the log", { cd, m1 });
   // ("/clear": the same confirm; Cancel clears nothing; the command is never sent)
   await say("/clear");
   await until(`!!document.querySelector('.cl-dlg')`, 3000);

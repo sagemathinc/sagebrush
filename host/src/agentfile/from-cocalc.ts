@@ -1,6 +1,6 @@
 // An agent's file (format.ts) from a thread of a CoCalc chat, made where the chat is: in its CoCalc project.
 //   sagebrush-host agent from-cocalc CHAT                  the chat's threads
-//   sagebrush-host agent from-cocalc CHAT --thread ID      that one, as TITLE.sbagent
+//   sagebrush-host agent from-cocalc CHAT --thread ID      that one, as TITLE.sbagent.zip
 // or, with nothing to install there, the same as one script for Node (cocalc-to-sagebrush.ts).
 //   - The messages come from CoCalc's own `cocalc export chat`, run without pictures and without any token in its
 //     environment: it needs only the chat's file here. Codex's context comes with it. Claude Code's doesn't, and is read
@@ -100,7 +100,7 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
   const left: string[] = [], counts = { keys: 0, away: 0, lost: 0 };
   const mask = (s: string) => { const t = scrubCredentials(s); if (t !== s) counts.keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
   const title = mask(line(info.title)) || "An agent from CoCalc";
-  const file = resolve(o.out ?? `${title.replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "agent"}.sbagent`);
+  const file = resolve(o.out ?? `${title.replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "agent"}.sbagent.zip`);
   if (existsSync(file)) throw new Error(`there's a ${basename(file)} already: --out names another`);
   const address = (s: string | undefined) => { try { const u = new URL(s ?? ""); return /^https?:$/.test(u.protocol) ? u : null; } catch { return null; } };
   const own = address(env.COCALC_API_URL)?.origin, site = address(o.site ?? env.COCALC_API_URL);

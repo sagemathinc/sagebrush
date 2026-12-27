@@ -146,7 +146,7 @@ try {
   ok(b2.code === 0 && !!newest("No brief"), "…and it can be tried again", b2);
   const mdir = join(dir, "messages"), modes = [mdir, ...list(mdir).map((f) => join(mdir, f))].map((p) => [p, lstatSync(p).mode & 0o777]); chmodSync(mdir, 0o500);
   let nn; try { nn = await cli(home, "import", craft("Nameless", good), "--mine", "--copy", "--name", "bilby"); } finally { for (const [p, mode] of modes) chmodSync(p, mode); }
-  ok(nn.code === 0 && H.messages.handleOf(newest("Nameless")) === undefined && /couldn.t be given its name: [^]*Give it one in the Agents page/.test(nn.out) && !/@bilby,/.test(nn.out), "its name can't be written: the person is told that it has none, and why", nn);
+  ok(nn.code === 0 && H.messages.handleOf(newest("Nameless")) === undefined && /couldn.t have the name it was to have: [^]*You can give it another in the Agents page/.test(nn.out) && !/@bilby,/.test(nn.out), "its name can't be written: the person is told that it has none, and why", nn);
   await say(newest("Nameless"), "hi"); ok(/You are now an agent with no name yet on/.test(told()), "…and so is its agent", told());
 
   // ================= a long one doesn't hold the host up
