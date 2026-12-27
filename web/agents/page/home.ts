@@ -422,7 +422,8 @@ export function mountHome() {
   // (A10: what this chat has made or opened, always a click away once it has any, open in its pane or not: in the
   //  header, where it folds onto a second row beside an open pane, in place of the chat's own ☰ row and the pane's ☰)
   $("#arts-top").onclick = () => artifactBrowser();
-  hooks.threadRender.push((t) => artsTop(t));
+  // (of the chat, also where a part of it far back is what's drawn)
+  hooks.threadRender.push(() => artsTop(current()));
   // (the whitespace and Explore in 3D only where the 3D view is)
   for (const b of document.querySelectorAll<HTMLButtonElement>("#home [data-home]")) {
     if (b.dataset.home === "space" || b.dataset.home === "explore3d") b.hidden = !space3dHere();

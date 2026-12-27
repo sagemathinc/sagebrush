@@ -465,7 +465,7 @@ w.I.stop();
   const got = [await place({ entry: "p3" }), await place({ entry: "t3", part: partKey("m3") }), await place({ entry: "t3" })].map((x) => x.result?.seq);
   ok(said > 0 && got[0] === said && got[1] === told && got[2] > said && got[2] <= told, "chat.place: where the person's message, one of an agent's, and a turn began", { got, said, told });
   const nowhere = [await place({ entry: "p999" }), await place({ entry: "t3", part: "zzzzzzz" }), await place({ entry: "p3' OR 1=1 --" })];
-  ok(nowhere.every((x) => x.result?.seq === null), "…null for one that isn't there, whatever the id is", nowhere);
+  ok(nowhere.every((x) => x.result?.seq === null && x.result.gone === true), "…null for one that isn't there, whatever the id is, and that it's gone", nowhere);
   ok((await place({ entry: 5 })).error?.code === -32602 && (await place({ conversation: chatId(999), entry: "p3" })).error?.code === -32602, "…and refused for no id, or no conversation");
   const id = (await client.call("chat.create", { agent: "claude" })).result.conversation.id;
   await client.call("chat.send", { conversation: id, id: "q1", text: "tell me of the axolotl" });

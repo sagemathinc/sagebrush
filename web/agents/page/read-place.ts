@@ -86,6 +86,9 @@ export function placeAt(entry: string, off: number) {
   put();
 }
 
+/** Whether a chat was left somewhere else than at its end. */
+export const leftAt = (id: string) => places.has(id);
+
 /** All of chat `id` is here: to its place, if that wasn't drawn before; one left near its end stays there as it grows. */
 export function placeCame(id: string) {
   if (awaited === id) { toPlace(id); if ($("#log").clientHeight) awaited = ""; }

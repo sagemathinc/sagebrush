@@ -14,7 +14,10 @@ import { deleteDb, HOST_CHATS_DB, HOSTS_KEY, linkEpoch, undoOnForget } from "./s
 export const CHAT_MAX = 8_000_000, COUNT_MAX = 200;
 /** how long a reader waits for what's kept (then none does, till the database has answered): it never holds a chat */
 export const READ_WAIT_MS = 1_000;
-type Row = { host: string; chat: string; at: number; last: number; turnSeq: number; json: string };
+/** (`part`: what's in it came after event `from`, to `last`, and `events` are its events, as JSON. Where that isn't from the
+ *  chat's beginning the row itself has no `last`: an older page, which takes what's kept for the whole chat, reads it from
+ *  its host instead) */
+type Row = { host: string; chat: string; at: number; last?: number; turnSeq: number; json: string; part?: { from: number; last: number; events: string; /** what waited before them, as JSON */ waiting?: string } };
 export type ChatRows = { get(host: string, chat: string): Promise<Row | undefined>; keys(): Promise<{ host: string; chat: string; at: number }[]>; /** `by`, asked as the write begins: whose it is; null, and nothing is written */ put(r: Row, by: () => string | null): Promise<void>; /** the row as it is now read, changed by `f` (null: left as it is) and written in one transaction, so nothing written or taken out meanwhile is undone; `by` as put's */ change(host: string, chat: string, f: (r: Row) => Row | null, by: () => string | null): Promise<void>; del(host: string, chat: string): Promise<void>; /** all that was written with this id, and nothing else, whatever is being written meanwhile */ dropBy(by: string): void };
 
 /** Keep only these hosts' chats of what this browser has: with none, the database goes (and isn't made for looking). Done
@@ -113,19 +116,31 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
         const r = await soon(() => rows.get(host, chat), undefined);
         if (!r) return null;
         const thread = JSON.parse(r.json) as Thread;
-        if (!thread || thread.id !== chat || !Array.isArray(thread.entries) || !Array.isArray(thread.artifacts) || !Number.isSafeInteger(r.last) || !Number.isSafeInteger(r.turnSeq)) return null;
-        return { thread, last: r.last, turnSeq: r.turnSeq };
+        const p = r.part, last = p ? p.last : r.last;
+        if (!thread || thread.id !== chat || !Array.isArray(thread.entries) || !Array.isArray(thread.artifacts) || !Number.isSafeInteger(last) || !Number.isSafeInteger(r.turnSeq)) return null;
+        if (!p) return { thread, last: last!, turnSeq: r.turnSeq };
+        const events = JSON.parse(p.events) as KeptChat["events"];
+        const waiting = p.waiting === undefined ? undefined : JSON.parse(p.waiting) as KeptChat["waiting"];
+        return Array.isArray(events) && events.length === last! - p.from && events[0].seq === p.from + 1 ? { thread, last: last!, turnSeq: r.turnSeq, from: p.from, events, ...(Array.isArray(waiting) ? { waiting } : {}) } : null;
       } catch { return null; }
     },
-    put(host: string, chat: string, k: KeptChat) {
+    /** (`end`: what to keep of one that's too big: its end) */
+    put(host: string, chat: string, k: KeptChat, end?: () => KeptChat | null) {
       // (a sign-out meanwhile, in this tab or another, forgot these copies (sign-out.ts): none is written after it)
       const epoch = linkEpoch();
       const json = JSON.stringify(k.thread);
-      if (json.length > CHAT_MAX) { quiet(rows.del(host, chat)); return; }
+      let part = k.events ? { from: k.from ?? 0, last: k.last, events: JSON.stringify(k.events), ...(k.waiting ? { waiting: JSON.stringify(k.waiting) } : {}) } : undefined;
+      // (one that's all here is kept without them where that's too much)
+      if (part && !part.from && json.length + part.events.length > CHAT_MAX) part = undefined;
+      if (json.length + (part?.events.length ?? 0) + (part?.waiting?.length ?? 0) > CHAT_MAX) {
+        const less = end?.();
+        if (less) this.put(host, chat, less); else quiet(rows.del(host, chat));
+        return;
+      }
       quiet((async () => {
         if (linkEpoch() !== epoch) return;
         // (asked again as the write begins: the database may have been a while opening)
-        await rows.put({ host, chat, at: now(), last: k.last, turnSeq: k.turnSeq, json }, () => (linkEpoch() === epoch ? writer(rows, epoch) : null));
+        await rows.put({ host, chat, at: now(), ...(part ? { part } : {}), ...(k.from ? {} : { last: k.last }), turnSeq: k.turnSeq, json }, () => (linkEpoch() === epoch ? writer(rows, epoch) : null));
         const all = await rows.keys();
         if (all.length > COUNT_MAX) for (const x of all.sort((a, b) => a.at - b.at).slice(0, all.length - COUNT_MAX)) await rows.del(x.host, x.chat);
       })());

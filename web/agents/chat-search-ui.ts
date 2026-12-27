@@ -294,7 +294,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   const label = () => {
     if (query && far) {
       const { got } = far, k = got && idx >= 0 ? got.hits.findIndex((f) => isAt(f, hits[idx])) : -1;
-      count.textContent = got === undefined ? "…" : !got ? (hits.length ? `${idx + 1} of ${hits.length} here` : "None here")
+      count.textContent = got === undefined ? "…" : !got ? (hits.length ? `${idx + 1} of ${hits.length} · searched only the part this browser has` : "None in the part this browser has")
         : !got.total && !hits.length ? "No results" : `${k >= 0 ? `${got.starts[k] + hits[idx].nth + 1} of ` : ""}${Math.max(got.total, hits.length)}${got.more ? "+" : ""}${k >= 0 ? "" : " found"}`;
       prevB.disabled = nextB.disabled = Math.max(hits.length, got?.total ?? 0) < 2;
       return;

@@ -525,9 +525,9 @@ for (const how of ["stopped", "killed", "an update now"]) {
 {
   // (a wake, stopped while it waits, the host gone as the Stop is written: it isn't given again)
   fresh(); R.limit = 1_000_000; let H = start("i12"), at = null;
-  const w = H.chats.create("codex"), say = H.transport.notify, n = given().length;
+  const w = H.chats.create("codex"), say = H.transport.each, n = given().length;
   H.chats.wake(w.id, { id: "w1", text: "a wake stopped" }); await partWay(H, w.id);
-  H.transport.notify = (m, p) => { if (!at && p?.event?.method === "chat.stop") { at = join(home, "i12-2"); cpSync(join(home, "i12"), at, { recursive: true }); } return say.call(H.transport, m, p); };
+  H.transport.each = (f) => { const p = f("")?.params; if (!at && p?.event?.method === "chat.stop") { at = join(home, "i12-2"); cpSync(join(home, "i12"), at, { recursive: true }); } return say.call(H.transport, f); };
   H.chats.interrupt(w.id); await idle(H, w.id); H.stop();
   fresh(); H = start("i12-2"); await sleep(800); const had = H.chats.had(w.id, "w1"); H.stop();
   H = start("i12-2"); await sleep(300);
@@ -551,9 +551,9 @@ for (const how of ["stopped", "killed", "an update now"]) {
 {
   // (Stop while it waits, and the host gone as soon as what waited behind it is dropped)
   fresh(); R.limit = 1_000_000; let H = start("i11"), at = null;
-  const a = H.chats.create("codex"), say = H.transport.notify, n = given().length;
+  const a = H.chats.create("codex"), say = H.transport.each, n = given().length;
   H.chats.send(a.id, { id: "m1", text: "stopped in time" }); await partWay(H, a.id); H.chats.send(a.id, { id: "m2", text: "behind it" });
-  H.transport.notify = (m, p) => { if (!at && p?.event?.method === "chat.receipt" && p.event.params.state === "dropped") { at = join(home, "i11-2"); cpSync(join(home, "i11"), at, { recursive: true }); } return say.call(H.transport, m, p); };
+  H.transport.each = (f) => { const p = f("")?.params; if (!at && p?.event?.method === "chat.receipt" && p.event.params.state === "dropped") { at = join(home, "i11-2"); cpSync(join(home, "i11"), at, { recursive: true }); } return say.call(H.transport, f); };
   H.chats.interrupt(a.id); await idle(H, a.id); H.stop();
   fresh(); H = start("i11-2"); await sleep(1500);
   const last = turnEvents(H, a.id).at(-1);
