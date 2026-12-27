@@ -101,7 +101,7 @@ export const chatMd = (src: string): string => md(src, { links: uiNext() });
 //  nothing would open. As the chat list's rows, page/sidebar.ts)
 let pressedLine: Element | null = null, turnHeld = false;
 if (typeof window !== "undefined" && uiNext()) {
-  const press = (e: Event) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-stop-turn]") : null; };
+  const press = (e: Event) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-stop-turn], #log [data-now]") : null; };
   const up = () => { const was = pressedLine; if (was) setTimeout(() => { if (pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } }, 0); };
   addEventListener("pointerdown", (e) => { if (e.button === 0) press(e); }, true);
   addEventListener("keydown", (e) => { if (e.key === " ") press(e); }, true);
@@ -111,9 +111,10 @@ if (typeof window !== "undefined" && uiNext()) {
 /** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now; on
  *  Stop, on Stop. */
 function replaceTurn(was: HTMLElement, node: HTMLElement) {
-  const at = document.activeElement, stop = !!at?.matches("[data-stop-turn]") && was.contains(at), k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
+  const at = document.activeElement, stop = !!at?.matches("[data-stop-turn]") && was.contains(at), now = !!at?.matches("[data-now]") && was.contains(at), k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
   was.replaceWith(node);
   if (stop) node.querySelector<HTMLElement>("[data-stop-turn]")?.focus({ preventScroll: true });
+  if (now) node.querySelector<HTMLElement>("[data-now]")?.focus({ preventScroll: true });
   if (k === undefined || !uiNext()) return;
   const det = [...node.querySelectorAll<HTMLElement>("details[data-k]")].find((d) => d.dataset.k === k);
   (det?.parentElement?.closest("details:not([open])") ?? det)?.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
@@ -364,7 +365,9 @@ export function renderThread() {
   $("#log-tools").hidden = instead || thread.entries.length === 0;
   // (#1792: everything the chat has made, to open again, even with the pane closed)
   $("#all-arts-chat").hidden = !thread.artifacts.length;
-  const nearEnd = !instead && inEnd(log);
+  const nearEnd = !instead && inEnd(log), sameChat = keptOf === thread.id && !instead, top = log.scrollTop, bottom = top + log.clientHeight;
+  if (!sameChat) keepRoom(log, 0);
+  keptOf = instead ? "" : thread.id;
   const seen = new Set<string>();
   let prev: HTMLElement | null = null;
   const inline = inlineOf(thread);
@@ -404,6 +407,13 @@ export function renderThread() {
   else if (shown && uiNext()) typeset(document.createElement("i"), thread);
   // (short ones: enough of them for the chat to be read a while)
   if (left.length) { const log = $("#log"); while (left.length && log.scrollHeight < 3 * log.clientHeight) { const n = left.length - TAIL; drawMore((k) => k > n); } }
+  // (what was drawn is less high than what was there: the words stay where they are, over the room it had, which what
+  //  comes next takes. Not where most of what was in view is gone)
+  if (sameChat && uiNext()) {
+    const room = Math.ceil(bottom - (log.scrollHeight - kept));
+    keepRoom(log, room > 0 && room < log.clientHeight / 2 ? room : 0);
+    if (kept && !nearEnd && log.scrollTop < top) log.scrollTop = top;
+  }
   if (nearEnd) follow(); // (however much was added at once: a long message, a long part of a reply)
   drawNear();
   // (what the chat holds, not what is drawn of it: the Turns view draws a turn at a time, and nothing came by that)
@@ -440,7 +450,9 @@ let endOf = "", endAt = "";
 let later = ""; // (in the Turns view, at a turn that isn't the last: the chat's last entry, not drawn here)
 const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
-  const log = $("#log"), b = $("#to-end"), away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
+  const log = $("#log"), b = $("#to-end");
+  if (log.scrollHeight - log.scrollTop - log.clientHeight <= 3) endTop = { chat: renderedThread, top: log.scrollTop };
+  const away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
   if (b.hidden === away) b.hidden = $("#to-start").hidden = !away;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
   const say = b.classList.contains("new") ? "To the latest message (there is something new)" : "To the latest message";
@@ -473,7 +485,14 @@ export function mountToEnd() {
 
 /** how tall the chat was as it was last drawn: what is under it may have grown since */
 let tall = 0;
-const inEnd = (log: HTMLElement) => log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall) < 80;
+/** The chat is at its end: there, or what's in it has grown since it was put there. Not once the person has scrolled up,
+ *  by however little: what they read stays where it is. */
+export const inEnd = (log: HTMLElement) => { const under = log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall); return under <= 3 || (under < 80 && endTop.chat === renderedThread && log.scrollTop >= endTop.top - 1); };
+/** how far it was scrolled as it was last at its end, and in which chat */
+let endTop = { chat: "", top: 0 };
+/** The room kept under the chat (its --kept), and for which chat. */
+let kept = 0, keptOf = "";
+function keepRoom(log: HTMLElement, px: number) { if (kept !== px) { kept = px; log.style.setProperty("--kept", `${px}px`); } }
 /** Whatever changes the room the chat has, a longer message being written or a card that asks: its end stays in view. */
 export function keepEnd() {
   if (typeof ResizeObserver === "undefined") return;
@@ -545,7 +564,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ended: (t: Turn) => endedOf(thread, t),
     ...(!turn.outcome && hostAgents?.lost(thread.id) ? { lost: hostAgents.lost(thread.id)! } : {}),
-    ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other), stop: (t: Turn) => (thread === current() && isRunning(thread) && !session.inOtherTab(thread, t) ? () => interrupt(thread) : null) } : {}),
+    ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other), stop: (t: Turn) => (thread === current() && isRunning(thread) && !session.inOtherTab(thread, t) ? () => interrupt(thread) : null) } : {}),
     ...(hostAgents?.has(thread.id) && hooks.hostSignIn ? { signIn: (t: Turn) => hostAgents!.signIn(thread.id, t.error!.signIn!) } : {}),
   });
   // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)
