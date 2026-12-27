@@ -73,7 +73,7 @@ def _slope(g, d):
 
 def _units(H):
     """the units of the variables in which the diagonal of a semidefinite H is 1 (1 for a variable without curvature)"""
-    d = np.diag(H).clip(0.0, None)
+    d = H.reshape(-1)[::len(H) + 1]
     return 1 / np.sqrt(np.where(d > 0, d, 1.0))
 
 
@@ -85,17 +85,21 @@ def _flat(H, level, size=0.0):
     comes out as some 1e-17, and only this bound says that it can be 0: its own size doesn't.  A row of zeros in H is a variable with an exact
     direction."""
     n, curved = len(H), np.any(H != 0, axis=1)
+    whole = bool(curved.all())
     c, free = np.flatnonzero(curved), np.flatnonzero(~curved)
-    w, V = np.linalg.eigh(H[c][:, c]) if c.size else (np.zeros(0), np.zeros((0, 0)))
+    w, V = np.linalg.eigh(H if whole else H[c][:, c]) if c.size else (np.zeros(0), np.zeros((0, 0)))
     size = max(float(w[-1]), size) if c.size else 1.0
     if c.size and w[0] < -level * size:
         return None
-    zero = w <= level * size
-    k = int(np.sum(zero))
+    # (w ascends)
+    k = int(np.sum(w <= level * size))
+    blur = min(level * size / float(w[k]), 1.0) if k < c.size else level
+    if whole:
+        return V[:, :k].copy(), np.full((n, k), blur)
     N, error = np.zeros((n, k + free.size)), np.zeros((n, k + free.size))
-    N[c, :k] = V[:, zero]
+    N[c, :k] = V[:, :k]
     N[free, np.arange(k, k + free.size)] = 1.0
-    error[c, :k] = min(level * size / float(w[k]), 1.0) if k < c.size else level
+    error[c, :k] = blur
     return N, error
 
 
@@ -194,20 +198,32 @@ def _falls(H, problem, s):
     return way
 
 
-def _hides(H, g, A, s):
+def _curved(H, unit):
+    """whether H has a curvature beyond rounding errors in every direction"""
+    n = len(H)
+    try:
+        np.linalg.cholesky(H * unit * unit[:, None] - 8 * (n + 10) * n * _EPS * np.eye(n))
+    except np.linalg.LinAlgError:
+        return False
+    return True
+
+
+def _hides(H, g, A, l, u, s):
     """whether the minimum s leaves room for a way down.  Along a d without curvature that keeps the sides g'd >= (g + Hx - A'y - z)'d, as y and z have the
     right signs: so a slope of g is hidden only by what is left of that gradient and by the rounding errors of H times x.  1000 of them for each term
     count as nothing beside g; for more, x has to be far beyond g, and H without curvature somewhere."""
     unit = _units(H)
+    enough = 1000 * len(g) * _EPS * float((unit * np.abs(g)).max())
+    # (first with bounds that cost less: the kernel's residual, and |h_ij| <= sqrt(h_ii h_jj) if H is semidefinite)
+    if s.convexity != 3 and s.stationarity * float(unit.max()) + _EPS * float(np.abs(s.x) @ (1 / unit)) <= enough / 4:
+        return False
+    if (l > -np.inf).all() and (u < np.inf).all():
+        return False  # (a box holds no direction at all)
+    if s.convexity == 0 and _curved(H, unit):
+        return False
     left = np.abs(g + H @ s.x - A.T @ s.y - s.z)
     blur = _EPS * (np.abs(H) @ np.abs(s.x))
-    if np.max(unit * np.maximum(left, blur)) <= 1000 * len(g) * _EPS * np.max(unit * np.abs(g)):
-        return False
-    try:
-        np.linalg.cholesky(H * unit * unit[:, None] - 8 * (len(g) + 10) * len(g) * _EPS * np.eye(len(g)))
-    except np.linalg.LinAlgError:
-        return True
-    return False
+    return float((unit * np.maximum(left, blur)).max()) > enough and (s.convexity == 0 or not _curved(H, unit))
 
 
 def _reach(H, problem, x):
@@ -244,9 +260,9 @@ def minimize(H, g, A, cl, cu, l, u, x0=None, max_iter=None, local=False):
                 s.verdict = GLOBAL
     if not convex or s.verdict not in (GLOBAL, NEAR_GLOBAL, UNBOUNDED, UNRESOLVED):
         return s
-    unit, found, reach = _units(H), s.verdict in (GLOBAL, NEAR_GLOBAL), 0.0
+    found, reach = s.verdict in (GLOBAL, NEAR_GLOBAL), 0.0
     if found:
-        if not (g.any() and s.x.any() and _hides(H, g, A, s)):
+        if not (g.any() and s.x.any() and _hides(H, g, A, l, u, s)):
             return s
         reach = _reach(H, problem, s.x)
     way = _falls(H, problem, s)
@@ -259,7 +275,7 @@ def minimize(H, g, A, cl, cu, l, u, x0=None, max_iter=None, local=False):
         return s
     if found and way is None and reach <= 1e3:
         return s
-    d = np.diag(H).clip(0.0, None)
+    d, unit = np.diag(H).clip(0.0, None), _units(H)
     level = 2 * (d.size + 10) * _EPS
     more = level * d
     x, nit, solved = np.zeros(d.size), s.nit, False
