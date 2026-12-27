@@ -46,7 +46,7 @@ export function links(E: Editor, jumped: (id: string) => void, signal: AbortSign
     jump, print: () => void printPreview(say, E),
     /** In its print layout, for a browser an agent drives, whose own print-to-PDF then makes the file; false puts it back. */
     printMode: (on: boolean) => { if (on) all ??= E.whole(true); else { void all?.then((done) => done()); all = null; } printMode(on); },
-    place: (): [number, number] | null => { const g = E.els(), k = g.findIndex((x) => topOf(x) + x.offsetHeight > 0); return k < 0 ? null : [k, topOf(g[k])]; },
+    place: (): [number, number] | null => { const g = E.els(), y = right.getBoundingClientRect().top, k = g.findIndex((x) => x.getBoundingClientRect().bottom > y); return k < 0 ? null : [k, topOf(g[k])]; },
     goPlace: ([k, y]: [number, number]) => { const g = E.at(k); if (g) holdAt(g, y); },
   };
 }
