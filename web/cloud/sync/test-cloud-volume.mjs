@@ -257,12 +257,13 @@ const FOLDERS = {
 /** A folder that is an account's copy of its My files (my-files-ws.ts, as the sync sees it): files that aren't the
  *  volume's (`held`), changes another account made to its files (`theirs`, each its own, forgotten once a sync that began
  *  after it is done; `under`: what the account had there; `turns`: the times another account was in, forgotten likewise, and
- *  `trashed`: the last removal at a name, with the turn it was made in), contents it can't read (they begin with `later`) and a name it refuses. A file a sync makes is the volume's only
+ *  `trashed`: the removals at a name, each with the turn it was made in), contents it can't read (they begin with `later`) and a name it refuses. A file a sync makes is the volume's only
  *  a moment after it's there (write's `between`). Each file has an identity (`id`), kept when it is edited or renamed; one
  *  that isn't the account's and has the bytes of one that is, is in `twins`, by it. */
 FOLDERS.mine = (later) => {
   const f = memFiles(), held = new Set(), theirs = new Map(), under = new Map(), ids = new Map(), twins = new Set(), let_go = new Set(), turns = new Set(), trashed = new Map();
   let made = 0, yes = 0;
+  const bin = (p, turn) => { trashed.set(p, [...(trashed.get(p) ?? []), { id: "bin-" + ++made, turn }]); };
   const id = (p) => ids.get(p), fresh = () => "file-" + ++made;
   const sync = { ...f,
     // (how many files it may hold: the person's own aren't stopped here)
@@ -280,11 +281,12 @@ FOLDERS.mine = (later) => {
     // (as the real one: known by its identity, but one let go before stays so)
     async adopt(p, idents) { if (!f.files.has(p) || !idents.includes(id(p))) return null; if (!let_go.has(id(p))) held.delete(p); return id(p); },
     async which(p, idents) { return f.files.has(p) && idents.includes(id(p)) ? id(p) : null; },
-    // (one that's gone: as Trash says of the last one removed under that name; else, as with one renamed, it isn't known when
-    //  it went, and so whose doing it was, once another account was in)
-    async foreign(p) {
+    async removals() { return [...trashed].flatMap(([from, l]) => l.map(({ id }) => ({ id, from }))); },
+    // (one that's gone: as Trash says of the last one removed under that name since it was here; else, as with one renamed, it
+    //  isn't known when it went, and so whose doing it was, once another account was in)
+    async foreign(p, old) {
       if (f.files.has(p)) return theirs.has(p);
-      const other = turns.size > 0 && (!trashed.has(p) || turns.has(trashed.get(p)));
+      const last = trashed.get(p)?.findLast((x) => old && !old.has(x.id)), other = turns.size > 0 && (!last || turns.has(last.turn));
       if (other) sync.onBack?.(p);
       return other;
     },
@@ -309,7 +311,7 @@ FOLDERS.mine = (later) => {
     async remove(p, expect) {
       if (held.has(p)) return false;
       const done = await f.remove(p, expect);
-      if (done) { theirs.delete(p); ids.delete(p); trashed.set(p, null); }
+      if (done) { theirs.delete(p); ids.delete(p); bin(p, null); }
       return done;
     },
     async rename(a, b, expect) {
@@ -325,7 +327,7 @@ FOLDERS.mine = (later) => {
     // (one that isn't the account's)
     keep(p, text, as) { this.put(p, text, as); held.add(p); },
     // (`turn`: the other account's, if it was that one's doing)
-    del(p, turn = null) { this.leave(p); trashed.set(p, turn); },
+    del(p, turn = null) { this.leave(p); bin(p, turn); },
     // (renamed: not in Trash)
     leave(p) { f.del(p); ids.delete(p); held.delete(p); theirs.delete(p); } };
 };
@@ -3747,6 +3749,156 @@ try {
     const here = [...ws.entries.values()].filter((e) => e.kind === "file" && !e.trashed).map((e) => e.path + "=" + dec.decode(e.bytes)).sort().join(" ");
     ok(sent.state === (lost ? "error" : "idle") && s.state === "idle" && other.paths().map((p) => p + "=" + other.text(p)).join() === "deep=mine" && here === "/deep=mine /notes=theirs",
       `My files: renamed and back, then edited by another account${lost ? ", the rename's reply lost" : ""}: Cloud keeps what it had, and the other's isn't sent, and both are here: ` + JSON.stringify([s.state, other.paths(), here]));
+  }
+
+  // ---- what counts as deleted here, where another account was in too: a removal in Trash says so of the file it took, and
+  // nothing of a later one of that name; no clock is asked which came first
+  {
+    const make = async () => {
+      const ws = memWorkspace(), kept = new Map(), store = { get: (k) => kept.get(k) ?? null, set: (k, v) => void kept.set(k, v), all: () => [...kept] }, client = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(client, mockCore, pass), not = new Set();
+      const d = { ws, store, client, clock: 1000, turn: null, late: null, lose: false, fail: false, bins: 0 };
+      ws.list = async (root) => [...ws.entries.values()].filter((e) => (root === "/" ? !e.path.startsWith("/Trash/") : e.path.startsWith(root + "/")));
+      const commit = async (...a) => { if (d.fail) { d.fail = false; throw new CloudError(503, "unavailable", "injected"); } if (!d.lose) return client.commit(...a); d.lose = false; d.late = () => client.commit(...a); throw new CloudError(503, "unavailable", "timed out"); };
+      const files = myFilesFiles(ws, { scope: vid, store, owned: async () => (e) => !not.has(e.fid), disown: async (e) => void not.add(e.fid), away: async (at) => !!d.turn && (at === null || (at >= d.turn[0] && at <= d.turn[1])) });
+      const open = async (f, c, device, s) => new VolumeSync(f, { vid, client: c, repo: await VolumeSync.open(client, mockCore, vid, pass), device, store: s, now: () => ++d.clock });
+      d.sync = await open(files, { ...client, commit }, "dev-a", store);
+      d.write = async (path, text) => { const e = ws.entries.get(path); if (e) await ws.write(path, enc.encode(text)); else await ws.create(path, { content: enc.encode(text) }); ws.entries.get(path).updated = d.clock; };
+      // (a file, or a folder with what's in it, put in Trash)
+      d.bin = (path) => {
+        const top = "/Trash/" + ++d.bins;
+        if (!ws.entries.has(path)) ws.folder(path);
+        ws.move(path, top);
+        ws.entries.get(top).trashed = { from: path, at: ++d.clock, id: "bin-" + d.bins };
+      };
+      // (another account in this browser for a while, which writes `text` over the file)
+      d.other = async (path, text) => { d.turn = [d.clock + 5, d.clock + 50]; d.clock += 20; if (path) await d.write(path, text); d.clock += 100; };
+      d.here = () => [...ws.entries.values()].filter((e) => e.kind === "file" && !e.path.startsWith("/Trash/")).map((e) => e.path.slice(1) + "=" + dec.decode(e.bytes)).sort().join(" ");
+      d.there = memFiles();
+      d.elsewhere = await open(d.there, client, "dev-c", memStore());
+      d.cloud = async () => { await d.elsewhere.sync(); return d.there.paths().map((p) => p + "=" + d.there.text(p)).join(" "); };
+      return d;
+    };
+    const before = {
+      "one of that name before": async (d) => { await d.write("/deep", "old"); await d.sync.sync(); d.bin("/deep"); await d.sync.sync(); },
+      "…the clock set back": async (d) => { await d.write("/deep", "old"); await d.sync.sync(); d.clock += 1e6; d.bin("/deep"); await d.sync.sync(); d.clock -= 1e6; },
+      "two of that name before": async (d) => { for (const t of ["old", "older"]) { await d.write("/deep", t); await d.sync.sync(); d.bin("/deep"); await d.sync.sync(); } },
+      "…neither in sync before": async (d) => { for (const t of ["old", "older"]) { await d.write("/deep", t); d.bin("/deep"); } },
+      "one of that name before, from another device": async (d) => { d.there.put("deep", "old"); await d.elsewhere.sync(); await d.sync.sync(); d.there.del("deep"); await d.elsewhere.sync(); d.bin("/deep"); await d.sync.sync(); },
+    };
+    for (const [what, first] of Object.entries(before)) for (const lost of [false, true]) {
+      const d = await make();
+      await first(d);
+      await d.write("/notes", "mine");
+      await d.sync.sync();
+      await d.ws.rename("/notes", "/deep");
+      d.lose = lost;
+      const sent = await d.sync.sync();
+      await d.ws.rename("/deep", "/notes");
+      await d.late?.();
+      await d.other("/notes", "theirs");
+      const s = await d.sync.sync();
+      await d.sync.sync();
+      const cloud = await d.cloud();
+      ok(sent.state === (lost ? "error" : "idle") && s.state === "idle" && cloud === "deep=mine" && d.here() === "deep=mine notes=theirs", `My files: what counts as deleted here, ${what}${lost ? ", a reply lost" : ""}: ` + JSON.stringify([s.state, cloud, d.here()]));
+    }
+    // (in a folder that was deleted before)
+    for (const lost of [false, true]) {
+      const d = await make();
+      await d.write("/d/x", "old");
+      await d.sync.sync();
+      d.bin("/d");
+      await d.sync.sync();
+      await d.write("/d/x", "mine");
+      d.lose = lost;
+      await d.sync.sync();
+      await d.late?.();
+      await d.ws.rename("/d/x", "/y");
+      await d.other("/y", "theirs");
+      const s = await d.sync.sync();
+      await d.sync.sync();
+      const cloud = await d.cloud();
+      ok(s.state === "idle" && cloud === "d/x=mine" && d.here() === "d/x=mine y=theirs", `My files: what counts as deleted here, in a folder${lost ? ", a reply lost" : ""}: ` + JSON.stringify([s.state, cloud, d.here()]));
+    }
+    // (one that came from another device under a name deleted here before, renamed before the next sync)
+    {
+      const d = await make();
+      await d.write("/deep", "old");
+      await d.sync.sync();
+      d.bin("/deep");
+      await d.sync.sync();
+      await d.elsewhere.sync();
+      d.there.put("deep", "mine");
+      await d.elsewhere.sync();
+      await d.sync.sync();
+      await d.ws.rename("/deep", "/notes");
+      await d.other("/notes", "theirs");
+      const s = await d.sync.sync();
+      await d.sync.sync();
+      const cloud = await d.cloud();
+      ok(s.state === "idle" && cloud === "deep=mine" && d.here() === "deep=mine notes=theirs", "My files: what counts as deleted here, one from another device: " + JSON.stringify([s.state, cloud, d.here()]));
+    }
+    // (renamed, and the push that says so fails; edited by another account before the next one)
+    {
+      const d = await make();
+      await d.write("/deep", "old");
+      await d.sync.sync();
+      d.bin("/deep");
+      await d.sync.sync();
+      await d.write("/deep", "mine");
+      await d.sync.sync();
+      await d.ws.rename("/deep", "/notes");
+      d.fail = true;
+      const first = await d.sync.sync();
+      await d.other("/notes", "theirs");
+      const s = await d.sync.sync();
+      await d.sync.sync();
+      const cloud = await d.cloud();
+      ok(first.state === "error" && s.state === "idle" && cloud === "deep=mine" && d.here() === "deep=mine notes=theirs", "My files: what counts as deleted here, a push that failed: " + JSON.stringify([first.state, s.state, cloud, d.here()]));
+    }
+    // (deleted by the person since it was in sync: deleted in Cloud, whatever else Trash has, and whatever the clock says)
+    for (const old of [0, 1, 2]) for (const back of [0, 1e6]) for (const lost of [false, true]) {
+      const d = await make();
+      for (let i = 0; i < old; i++) { await d.write("/deep", "old " + i); await d.sync.sync(); d.bin("/deep"); await d.sync.sync(); }
+      await d.write("/deep", "mine");
+      await d.write("/keep", "kept");
+      await d.sync.sync();
+      d.clock += 1e6 - back;
+      await d.other(null);
+      d.bin("/deep");
+      d.lose = lost;
+      await d.sync.sync();
+      await d.late?.();
+      const s = await d.sync.sync(), cloud = await d.cloud();
+      ok(s.state === "idle" && cloud === "keep=kept" && d.here() === "keep=kept", `My files: a file deleted here after another account was in (${old} of its name before${back ? ", the clock set back" : ""}${lost ? ", the reply lost" : ""}): deleted in Cloud: ` + JSON.stringify([s.state, cloud, d.here()]));
+    }
+    // (a folder deleted, one of its files made again, and the push that says so fails: the others stay deleted)
+    {
+      const d = await make();
+      for (const p of ["/d/x", "/d/y", "/keep"]) await d.write(p, "one");
+      await d.sync.sync();
+      await d.other(null);
+      d.bin("/d");
+      await d.write("/d/x", "two");
+      d.fail = true;
+      const first = await d.sync.sync(), s = await d.sync.sync(), cloud = await d.cloud();
+      ok(first.state === "error" && s.state === "idle" && cloud === "d/x=two keep=one" && d.here() === "d/x=two keep=one", "My files: a folder deleted, one file of it made again, after another account was in; the push fails once: the others are deleted: " + JSON.stringify([first.state, s.state, cloud, d.here()]));
+    }
+    // (a record from before removals were noted in it: which of them were there isn't known, and the file is back)
+    {
+      const d = await make();
+      await d.write("/deep", "mine");
+      await d.sync.sync();
+      let had = 0;
+      for (const [k, v] of d.store.all()) if (typeof v === "string" && v.startsWith("{") && v.includes('"old":')) { const b = JSON.parse(v); delete b.old; d.store.set(k, JSON.stringify(b)); had++; }
+      await d.other(null);
+      d.bin("/deep");
+      await d.sync.fresh();
+      const s = await d.sync.sync(), back = d.here();
+      d.bin("/deep");
+      await d.sync.sync();
+      const cloud = await d.cloud();
+      ok(had === 1 && s.state === "idle" && back === "deep=mine" && cloud === "" && d.here() === "", "My files: a file deleted here, by a record that doesn't note removals: back, and deleted the next time: " + JSON.stringify([had, s.state, back, cloud, d.here()]));
+    }
   }
 
   // ---- what agents of one page were given (given.ts): one number, one file

@@ -61,8 +61,12 @@ export interface Files {
   which?(path: string, idents: string[]): Promise<string | null>;
   /** whether what differs at `path` here (written, made or removed) was done by someone else than the volume's account
    *  (another account signed in here then): not sent as its change; what was written is set aside, no longer the
-   *  volume's (`disown`), and the volume's own is written back */
-  foreign?(path: string): Promise<boolean>;
+   *  volume's (`disown`), and the volume's own is written back. Of one that's gone, what was removed here (`removals`)
+   *  says whose doing that was, but for `old`: those that were there when a file was here under its name since, which so
+   *  weren't this one's. (Without `old` that isn't known of any) */
+  foreign?(path: string, old?: ReadonlySet<string>): Promise<boolean>;
+  /** what was removed here and is still known (in Trash), each by an id of its own, never used again, and the name it had */
+  removals?(): Promise<Removal[]>;
   /** the file at `path` is no longer the volume's to receive, if it is still these bytes (SHA-256): false if it isn't */
   disown?(path: string, sha: string): Promise<boolean>;
   /** whatever a listing keeps between calls is read again by the next one */
@@ -133,6 +137,7 @@ export function readBase(t: string | null): Base | null {
 export function copyOf(b: Base): Base {
   const list = (l: unknown) => (Array.isArray(l) ? [...l] : []), c: Base = { ...b, files: Object.assign(Object.create(null), b.files), owed: Object.assign(Object.create(null), b.owed), away: list(b.away), twins: list(b.twins), removed: list(b.removed), unread: Object.assign(Object.create(null), b.unread) };
   if (typeof c.seen?.snapshot !== "string" || typeof c.seen.time !== "number") delete c.seen;
+  if (!Array.isArray(c.old)) delete c.old;
   return c;
 }
 class TextRecord implements BaseRecord {
@@ -200,8 +205,12 @@ export type SyncState =
  *  `time`: the snapshot's own, which each commit makes later than the one it's made on. `removed`: of `files`, those the
  *  person had removed or renamed here when this device let go of its copies (`forget`): theirs, whoever was signed in since.
  *  `seen`: the snapshot it had last agreed with then, `snapshot` being null since: HEAD has to be that one or a later one,
- *  and nothing else is known of it. */
-export type Base = { generation: number; snapshot: string | null; time?: number; files: Record<string, string>; owed?: Record<string, string | string[]>; away?: string[]; unread?: Record<string, string>; twins?: string[]; removed?: string[]; seen?: Seen };
+ *  and nothing else is known of it. `old`: the removals (`Files.removals`) that were there already when the files were last
+ *  looked at, of a name something was here under then: none of them is why it's gone since. (No time says so: a clock may
+ *  be set back) */
+export type Base = { generation: number; snapshot: string | null; time?: number; files: Record<string, string>; owed?: Record<string, string | string[]>; away?: string[]; unread?: Record<string, string>; twins?: string[]; removed?: string[]; old?: string[]; seen?: Seen };
+/** A file or folder removed here, and the path it had. */
+export type Removal = { id: string; from: string };
 /** A snapshot, and its time. */
 type Seen = { snapshot: string; time: number };
 /** What HEAD has to follow, as `b` has it. */
@@ -985,11 +994,11 @@ export class VolumeSync {
       if (sha !== undefined) { const was = known(p).includes(sha) ? sha : agreed; if (was !== undefined) files[p] = was; }
       else if (agreed === undefined) continue;
       else if (skipped.has(p)) files[p] = agreed;
-      else if (missing.includes(p) && (base!.removed?.includes(p) || !(await this.files.foreign?.(p)))) { files[p] = agreed; removed.push(p); }
+      else if (missing.includes(p) && (base!.removed?.includes(p) || !(await this.files.foreign?.(p, base!.old && new Set(base!.old))))) { files[p] = agreed; removed.push(p); }
     }
     const owed = Object.fromEntries(Object.entries(base?.owed ?? {}).filter(([p]) => local.has(p)));
     const seen = seenIn(base);
-    const next: Base = { generation: 0, snapshot: null, files, ...(Object.keys(owed).length ? { owed } : {}), ...(removed.length ? { removed } : {}), ...(seen ? { seen } : {}) };
+    const next: Base = { generation: 0, snapshot: null, files, ...(Object.keys(owed).length ? { owed } : {}), ...(removed.length ? { removed } : {}), ...(base?.old ? { old: base.old } : {}), ...(seen ? { seen } : {}) };
     await this.record.kept(); // (all of before: what is unsaid below is this alone)
     // (the record first: the journal of another says nothing)
     this.record.keep(Object.keys(files).length || next.owed || seen ? next : null);
@@ -1210,6 +1219,8 @@ export class VolumeSync {
     // (what p may have here without the person having changed it)
     const known = (p: string): States => journal.did.get(p) ?? [baseFiles[p] ?? owed[p] ?? null].flat();
     const skipped = new Set<string>(), others = new Set<string>(), apart = new Set<string>(), lookalikes = this.files.lookalikes === true;
+    // (what was removed here, read before the files are: none of it is why one that's listed after goes later)
+    const removals = (await this.files.removals?.()) ?? [], old = base?.old && new Set(base.old);
     const local = await this.files.list(skipped, others, apart);
     // (another tab on this folder may have changed it since the base was read: its lines are known from here. A base it kept
     // meanwhile starts this again at the first change made here, or at the base kept below)
@@ -1299,7 +1310,7 @@ export class VolumeSync {
     //  if it had changed there; what they wrote over it first moved aside, below)
     const removed = new Set(base?.removed);
     if (this.files.foreign) for (const [p, sha] of [...ours]) {
-      if ((sha === null && removed.has(p)) || !(await this.files.foreign(p))) continue;
+      if ((sha === null && removed.has(p)) || !(await this.files.foreign(p, old))) continue;
       ours.delete(p);
       // (or one an unfinished pull brought, not in the base yet)
       if (known(p).some((x) => x !== null)) redo.set(p, sha);
@@ -1315,7 +1326,21 @@ export class VolumeSync {
     //  taken for deleted. It is written back, and the other moved aside, still not the volume's. One with the same bytes
     //  stays: there is nothing to bring back)
     for (const p of apart) if (p in baseFiles && !redo.has(p) && (await this.files.sha(p)) !== baseFiles[p]) redo.set(p, null);
-    const baseNow = (generation: number, snapshot: string | null, time = headSnap?.time_ms): Base => ({ generation, snapshot, ...(time === undefined ? {} : { time }), files: agreed, owed, away: [...away], ...(Object.keys(unread).length ? { unread } : {}), ...(twins.size ? { twins: [...twins] } : {}), ...(removed.size ? { removed: [...removed].filter((p) => p in agreed && ours.get(p) === null) } : {}) });
+    /** `Base.old` as it is now. */
+    const oldNow = (): { old?: string[] } => {
+      if (!this.files.removals) return {};
+      const here = new Set<string>();
+      // (those listed, and those this sync has written since)
+      if (removals.length) for (const p of [...local.keys(), ...Object.keys(agreed).filter((p) => ours.get(p) !== null)]) for (const f of [p, ...above(p)]) here.add(f);
+      return { old: removals.filter((r) => old?.has(r.id) || here.has(r.from)).map((r) => r.id) };
+    };
+    // (a file that went with its folder, while another is there again: the person's doing, known by now, and that removal
+    //  says so no more once it is noted for the other)
+    if (removals.length) {
+      const from = new Set(removals.map((r) => r.from));
+      for (const [p, sha] of ours) if (sha === null && above(p).some((f) => from.has(f))) removed.add(p);
+    }
+    const baseNow = (generation: number, snapshot: string | null, time = headSnap?.time_ms): Base => ({ generation, snapshot, ...(time === undefined ? {} : { time }), files: agreed, owed, away: [...away], ...(Object.keys(unread).length ? { unread } : {}), ...(twins.size ? { twins: [...twins] } : {}), ...(removed.size ? { removed: [...removed].filter((p) => p in agreed && ours.get(p) === null) } : {}), ...oldNow() });
 
     const remove = (p: string, sha: string) => journal.change(p, known(p), null, () => this.files.remove(p, sha), (r) => r);
 
@@ -1790,7 +1815,7 @@ export class VolumeSync {
           this.again = true; // (back since: compared by the next sync)
           continue;
         }
-        if (!removed.has(p) && (await this.files.foreign?.(p))) {
+        if (!removed.has(p) && (await this.files.foreign?.(p, old))) {
           this.again = true; // (removed by someone else since: the next sync brings it back)
           continue;
         }

@@ -38,6 +38,10 @@ const relOf = (p: string) => (p.startsWith("/") && p.length > 1 ? p.slice(1).nor
 /** The identity a held file is kept by: its own (a data file's fid, a document's ref), else its path when it has none. */
 export const identOf = (e: Pick<Entry, "ident" | "fid" | "ref" | "path">) => e.ident ?? e.fid ?? e.ref ?? "path:" + e.path;
 
+/** The one time an entry in Trash was put there: its own id. (An entry from before they had one: its place there, and what
+ *  is noted with it) */
+const removalOf = (e: Entry) => e.trashed!.id ?? JSON.stringify([e.path, e.trashed!.at, e.trashed!.from]);
+
 /** How many files `wipe` puts in Trash before it empties it of them: a page closed in between leaves no more there. */
 const WIPE_AT_ONCE = 32;
 
@@ -245,14 +249,18 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const p = abs(rel.normalize("NFC"));
       try { return normPath(p) !== p || within(p, TRASH) || DRIVE_FOLDER.test(p.slice(1)); } catch { return true; }
     },
-    async foreign(rel) {
+    async removals() {
+      return (await ws.list(TRASH)).flatMap((e) => { const from = e.trashed && relOf(e.trashed.from); return from ? [{ id: removalOf(e), from }] : []; });
+    },
+    async foreign(rel, old) {
       if (!o.away || !(await o.away(null))) return false;
       const e = await statFile(rel);
       if (e) return o.away(e.updated);
-      // (removed: when it, or a folder it was in, was put in Trash; not in Trash any more: when isn't known)
+      // (removed: when it, or a folder it was in, was put in Trash. Not in Trash any more, or nothing there but what was
+      //  before it (`old`), as when it was renamed: when isn't known)
       const p = at(rel);
       let when: number | null = null;
-      for (const x of await ws.list(TRASH)) if (x.trashed && within(p, x.trashed.from)) when = Math.max(when ?? 0, x.trashed.at);
+      for (const x of await ws.list(TRASH)) if (x.trashed && within(p, x.trashed.from) && old && !old.has(removalOf(x))) when = Math.max(when ?? 0, x.trashed.at);
       return o.away(when);
     },
     // (by the identity of the entry whose contents these are: one put there meanwhile is left as it was)
