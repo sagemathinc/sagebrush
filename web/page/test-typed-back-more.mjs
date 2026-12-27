@@ -225,6 +225,20 @@ try {
     globalThis.window = globalThis; globalThis.parent = globalThis; globalThis.addEventListener ??= () => {};
     const S = await import("../workspace/hostlink/sign-out.ts");
     const m = await import("../agents/page/kept-files.ts?page");
+    // (a cell typed in, typed on and undone, each with its save; the first is answered, and the second lands as the page goes)
+    for (const last of ["A", "C"]) {
+      let text = "abc";
+      const on = {}, of = (code) => [c("a", code)], N = { cells: () => [{ id: "a", type: "code", ta: { value: text } }], savedCells: of(text), on(e, f) { on[e] = f; return () => delete on[e]; }, applyEdits: async () => {} };
+      const ref = `aba${last}`, K = keepCells(N, { ref, name: () => "x", shown: () => true, back() {}, ask() {} }); await sleep(20);
+      for (text of ["A", "B", last]) { on.change({ cells: of(text) }); m.flush(); }
+      N.savedCells = of("A"); on.saved("saved", { more: true }); m.flush();
+      const left = Object.keys(localStorage).filter((k) => k.startsWith(KEPT) && k.includes(ref)).map((k) => JSON.parse(JSON.parse(localStorage.getItem(k)).text));
+      const all = () => Object.keys(localStorage).filter((k) => k.startsWith(KEPT) && k.includes(ref)).length;
+      ok(left.length === 1 && J(backIn(left[0], of("B"))) === J({ set: of(last), insert: [] }), `cells: A, B and ${last} typed, each with its save, the first answered and the second landed as the page went: it's ${last}`, left);
+      N.savedCells = of(last); on.saved("saved", {}); m.flush();
+      ok(!all(), "cells: …and nothing is kept once the last is answered", all());
+      K.end(true);
+    }
     localStorage.setItem("sagebrush-myfiles-bound", "an account"); // (signed-in.ts)
     m.keepNow(S.UNSAVED_PREFIX + J(["browser", "/note.txt"]), { text: "n".repeat(530_000), base: null });
     m.keepNow(S.UNSAVED_PREFIX + J(["browser", "/short.txt"]), { text: "n", base: null });

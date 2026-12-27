@@ -77,8 +77,9 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
     return { text: JSON.stringify(t), base: null, as: "notebook" as const, name: o.name() };
   };
   const keep = () => { if (on && o.shown()) keepFile(k, typed); };
-  // (`more`: a later save than the one that's answered is on its way, or due; what the notebook has saved says which it was)
-  const answered = (more?: boolean) => { const was = only(nb.savedCells ?? []), n = more ? sent.findLastIndex((l) => l.length === was.length && l.every((c, i) => c.id === was[i].id && eq(c, was[i]))) : sent.length - 1; sent = sent.slice(n + 1); };
+  // (`more`: a later save than the one that's answered is on its way, or due; what the notebook has saved says which it was: the
+  //  first that is like it, for one like it may come again after another text, undone, and that one may land yet)
+  const answered = (more?: boolean) => { const was = only(nb.savedCells ?? []), n = more ? sent.findIndex((l) => l.length === was.length && l.every((c, i) => c.id === was[i].id && eq(c, was[i]))) : sent.length - 1; sent = sent.slice(n + 1); };
   const offs = [
     nb.on("dirty", keep),
     nb.on("change", (doc: { cells?: Cell[] }) => { if (on && o.shown()) { sent.push(only(doc.cells ?? [])); last = differs(); keep(); } }),
