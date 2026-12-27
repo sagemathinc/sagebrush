@@ -970,5 +970,20 @@
   ["f <- function(...) weighted.mean(c(1, 2, 4), ..1); f(c(1, 0, 0))", "[1] 1\n", ""],
   ["f <- function(...) weighted.mean(c(1, 2, 4), ..2); f(1, c(0, 0, 1))", "[1] 4\n", ""],
   ["f <- function(...) solve(m, ..1); f(c(1, 0))", "[1]  0.6 -0.2\n", ""],
-  ["f <- function(...) solve(m, ..2); f(1)", "     [,1] [,2]\n[1,]  0.6 -0.2\n[2,] -0.2  0.4\n", ""]]}
+  ["f <- function(...) solve(m, ..2); f(1)", "     [,1] [,2]\n[1,]  0.6 -0.2\n[2,] -0.2  0.4\n", ""]]},
+ {"about": "numbers near an end of the range, numbers that meet a prime, dependent columns, labels", "setup": "", "calls": [
+  ["d <- 1 - (1:100)/2^24; det(diag(d))", "[1] 0.999699\n", ""],
+  ["d <- 1 - (1:100)/2^24; determinant(diag(d), FALSE)$sign", "[1] 1\n", ""],
+  ["d <- 1 - (1:100)/2^24; all(solve(diag(d), d + 0i) == 1)", "[1] TRUE\n", ""],
+  ["det(matrix(c(0.1, 0.2, 0.3, 0.2, 0.4, 0.6, 1, 2, 4), 3))", "[1] 0\n", ""],
+  ["x <- matrix(c(1, 0, 0, 1e8, 0, 9), 3); q <- qr(x); q$rank; all(qr.X(q) == x); all(qr.Q(q) %*% qr.R(q) == x)", "[1] 1\n[1] TRUE\n[1] TRUE\n", ""],
+  ["q <- qr(matrix(c(1, 0, 0, 1e8, 0, 9), 3)); qr.qy(q, qr.qty(q, c(1, 2, 3)))", "[1] 1 2 3\n", ""],
+  ["m <- t(factor(c(\"a\", \"b\"))); diag(m) <- factor(\"b\"); as.character(m)", "[1] \"b\" \"b\"\n", ""],
+  ["m <- t(factor(c(\"a\", \"b\"))); diag(m) <- \"b\"; as.character(m)", "[1] \"b\" \"b\"\n", ""],
+  ["kronecker(complex(real = NA, imaginary = 5), 1:2, function(x, y) Im(x) + y)", "[1] 6 7\n", ""],
+  ["kronecker(complex(real = NA, imaginary = 5), 1:2)", "[1] NA NA\n", ""],
+  ["kappa(matrix(c(1, NA, 0, 1), 2), norm = \"I\", triangular = TRUE, uplo = \"U\", method = \"direct\")", "[1] 1\n", ""],
+  ["solve(matrix(1+1i), 1e308+1e308i)", "[1] 1e+308+0i\n", ""],
+  ["solve(diag(1+1i, 2), rep(1e308+1e308i, 2))", "[1] 1e+308+0i 1e+308+0i\n", ""],
+  ["solve(matrix(1e308+1e308i), 1e308+1e308i)", "[1] 1+0i\n", ""]]}
 ]

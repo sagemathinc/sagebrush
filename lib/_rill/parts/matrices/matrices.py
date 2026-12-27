@@ -6,7 +6,7 @@ import fractions
 import math
 
 from ...adapt import (NULL, Name, NotSupported, RError, RList, RVector, as_matrix, attr, exact_sum, force,
-                      int_, is_df, is_factor, is_function, listed, matmul, repeated, reserve, standing_function, to_strings)
+                      int_, is_df, is_factor, is_function, listed, matmul, repeated, reserve, standing_function, to_strings, whole_na)
 
 Fraction = fractions.Fraction
 
@@ -258,11 +258,12 @@ def r_matrix(sess, call, args):
         sess.warn(warning, call)
     labels = _dimnames_argument(_given(args, "dimnames"), (rows, cols), call)
     cells = rows * cols
-    with reserve(cells, "integer" if kind == "logical" else kind):                                                        # [B9]
+    again = (cells + n, "list") if n and (cells % n or by_row) else (0, "list")        # the list that is cut or turned
+    with reserve(cells, "integer" if kind == "logical" else kind, again):              # [B9]
         if not n:
             grid = [NULL if kind == "list" else None] * cells                         # [B6]
         else:
-            grid = values[:cells] if cells <= n else (values * (cells // n + 1))[:cells]
+            grid = values[:cells] if cells <= n else (values * -(-cells // n))[:cells] if cells % n else values * (cells // n)
             if by_row and cells:
                 grid = _turned(grid, cols)                                            # [B5]
     attrs = _attrs([rows, cols], labels)
@@ -604,7 +605,7 @@ def _kronecker(sess, call, x, y, fun, label, extra):
     else:
         kind = "list"
     kinds = [kind] if fun is None else ["list" if isinstance(v, RList) else v.type for v in (x, y)]
-    with reserve(cells, kind, (cells, "list"), *((cells, k) for k in kinds)):
+    with reserve(cells, kind, (cells, "integer"), (cells, "list"), *((cells, k) for k in kinds)):
         # where[p] = position of X's term + nx * position of Y's term for cell p, built extent by extent
         where, sx, sy = [0] if cells else [], 1, nx
         for a, b in zip(dx, dy):
@@ -662,13 +663,22 @@ def r_kronecker(sess, call, args):
     fun = _function_of(sess, _given(args, "FUN"), call)
     label = _one_yes(_given(args, "make.dimnames", RVector("logical", [False])), call, text_allowed=False)
     extra = [(k, listed(force(v))) for k, v in args if k not in ("X", "Y", "FUN", "make.dimnames")]
-    if fun is None and extra:
-        raise RError("the product \"*\" takes no further arguments", call)              # [E12]
+    if fun is None:
+        if extra:
+            raise RError("the product \"*\" takes no further arguments", call)          # [E12]
+        return r_x(sess, call, [("X", x), ("Y", y)], label)
     return _kronecker(sess, call, x, y, fun, label, extra)
 
 
-def r_x(sess, call, args):
-    return _kronecker(sess, call, _need(args, "X", call), _need(args, "Y", call), None, False, [])
+@whole_na
+def _by_product(sess, call, args):
+    (_, x), (_, y), (_, label) = args
+    return _kronecker(sess, call, x, y, None, label, [])
+
+
+def r_x(sess, call, args, label=False):
+    """The product itself, which takes a number with NA in one part for NA; FUN gets such a number as it is [E13]."""
+    return _by_product(sess, call, [("X", _need(args, "X", call)), ("Y", _need(args, "Y", call)), ("label", label)])
 
 
 # ---------------------------------------------------------------- sums and means over dimensions
@@ -810,7 +820,7 @@ def _position(k, word):
         if shape is None or len(shape) != 2:
             raise RError("a matrix-like object is required as argument to '%s'" % word, call)   # [G4]
         rows, cols = shape
-        with reserve(rows * cols, "integer", *([(shape[k], "character")] * 3 if as_factor else ())):
+        with reserve(rows * cols, "integer", *([(shape[k], "character")] * 3 if as_factor else [(shape[k], "integer"), (shape[k], "list")])):
             codes = list(range(1, shape[k] + 1))
             attrs = {}
             if as_factor:                                                             # [G5]

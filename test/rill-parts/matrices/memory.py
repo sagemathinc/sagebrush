@@ -64,5 +64,11 @@ for dim in ((600, 600), (100, 10000), (250000, 4)):
     x = V.RVector("logical", [i % 3 == 0 for i in range(dim[0] * dim[1])], {"dim": ints(*dim)})
     for name in ("t", "lower.tri", "upper.tri"):
         measure("%s %d x %d" % (name, *dim), f[name], [("x", x)])
+# (more rows than cells, a list repeated, one long row)
+measure("row without columns", f["row"], [("x", grid(doubles(usual, 0), 10000, 0))])
+one = V.RList([ints(1)])
+measure("matrix, a list of one repeated", f["matrix"], [("data", one), ("nrow", ints(50000))])
+measure("matrix, a list repeated and cut", f["matrix"], [("data", V.RList([ints(1)] * 3)), ("nrow", ints(50000)), ("ncol", ints(1))])
+measure("kronecker of a long row", f["kronecker"], [("X", grid(doubles(usual, 50000), 1, 50000)), ("Y", grid(doubles(usual, 1), 1, 1))])
 measure("slice.index", f["slice.index"], [("x", m), ("MARGIN", ints(1, 2))])
 done()
