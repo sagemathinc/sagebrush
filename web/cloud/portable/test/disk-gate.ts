@@ -667,6 +667,18 @@ async function killWhileArmed(root: string) {
     const said = integrityCheck([], [b4]);
     let no = "";
     try { new PortableDiskBucket(b4); } catch (e) { no = (e as Error).message; }
+    // (nor with an index that has nothing in it, or not its table of files; the index stays as it is too)
+    const others: string[] = [];
+    for (const make of [() => writeFileSync(index4, ""), () => { const d = new Database(index4); d.run("CREATE TABLE other (x)"); d.close(); }]) {
+      rmSync(index4, { force: true });
+      make();
+      const before = readFileSync(index4).toString("hex");
+      let why = "opened";
+      try { new PortableDiskBucket(b4).close(); } catch (e) { why = (e as Error).message; }
+      others.push(`${/without its table of files, with 1 of.*Restore/.test(why)} ${integrityCheck([], [b4]).length} ${readFileSync(index4).toString("hex") === before} ${readdirSync(join(b4, "data")).length}`);
+    }
+    rmSync(index4);
+    ok(others.every((x) => x === "true 1 true 1"), `a bucket whose index doesn't list files isn't opened over them (${others})`);
     // (one that isn't used yet, with a file that isn't its own: opened)
     const b5 = join(root, "unused-bucket");
     mkdirSync(join(b5, "data"), { recursive: true });

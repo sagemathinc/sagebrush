@@ -430,6 +430,9 @@ ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.
       mkdirSync(data, { recursive: true });
       writeFileSync(join(data, "0".repeat(32)), "x");
       const r = run("check", "--data", half);
+      writeFileSync(join(half, "bucket", "index.sqlite"), "");
+      const e = run("check", "--data", half);
+      ok(e.status === 1 && /^FAIL .*index\.sqlite: without its table of files.*restore/m.test(e.stdout), `and one whose index lists no files (${e.status} ${e.stdout.match(/^FAIL.*/gm)})`);
       rmSync(join(half, "bucket"), { recursive: true });
       ok(r.status === 1 && /^FAIL .*index\.sqlite: missing.*restore/m.test(r.stdout), `check names a file store that isn't complete (${r.status} ${r.stdout.match(/^FAIL.*/gm)})`);
     } else ok(false, "this site has no file store yet");

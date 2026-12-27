@@ -741,7 +741,12 @@ async function check(argv: string[]) {
   if (relayBad) say(false, relayBad);
   else console.log(c.relay ? `note the relay for people's hosts is on, for ${relayFor(c.relay)}` : "note the relay for people's hosts is off");
   console.log(c.backup_recipient ? `note backups are encrypted to ${c.backup_recipient.slice(0, 12)}…; its key file isn't checked here (keep it off this machine too)` : "note no backup key: run sagebrush-server backup-key before the first backup");
-  const lost = indexLost(paths(dir).bucket);
+  let lost: string | null;
+  try {
+    lost = indexLost(paths(dir).bucket, diskGood);
+  } catch (e) {
+    lost = `${join(paths(dir).bucket, "index.sqlite")}: ${(e as Error).message}`;
+  }
   if (lost) say(false, `${lost}: restore the site from a backup (RUNBOOK.md)`);
   const dbFile = join(paths(dir).data, "share.sqlite");
   if (!diskGood) console.log("note the databases weren't read: the disk-state record isn't clean (above). If this site's init was cut short, run the same init again");

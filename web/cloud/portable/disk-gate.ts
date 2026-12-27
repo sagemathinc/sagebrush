@@ -557,12 +557,26 @@ function readDatabase<T>(f: string, read: (d: Database) => T): T {
   }
 }
 
-/** What is wrong with a disk bucket's index before it is opened; null: nothing.  (It is made before the first file) */
-export function indexLost(bucket: string): string | null {
-  const data = join(bucket, "data");
-  if (existsSync(join(bucket, "index.sqlite")) || !existsSync(data)) return null;
+/** What is wrong with a disk bucket's index before it is opened; null: nothing.  Its table of files is made before the
+ * first file, so files without that table aren't a new bucket's.  Nothing is written.  `read` false: no database is read */
+export function indexLost(bucket: string, read = true): string | null {
+  const data = join(bucket, "data"), index = join(bucket, "index.sqlite");
+  const there = existsSync(index);
+  if (!existsSync(data) || (there && (!read || hasObjects(index)))) return null;
   const n = readdirSync(data).filter((f) => /^[0-9a-f]{32}$/.test(f)).length;
-  return n ? `${join(bucket, "index.sqlite")}: missing, with ${n} of its files still there` : null;
+  return n ? `${index}: ${there ? "without its table of files" : "missing"}, with ${n} of its files still there` : null;
+}
+
+function hasObjects(index: string): boolean {
+  const d = new Database(index, { readonly: true });
+  try {
+    return !!d.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'objects'").get();
+  } catch (e) {
+    if (halfMade(index, e)) return false;
+    throw e;
+  } finally {
+    d.close();
+  }
 }
 
 /**
