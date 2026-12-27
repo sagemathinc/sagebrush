@@ -168,7 +168,7 @@ try {
   ok(await seen(Q, `/lab box/.test(document.querySelector("dialog[open].sb-hosts-dlg")?.innerText ?? "")`, 5000), "(the list of hosts open there)", said);
   await Q.ev(`((t) => { t.textContent = "plan.txt on lab box"; t.hidden = false; return true; })(document.querySelector("#toast"))`);
   await Q.ev(`(document.getElementById("new").click(), true)`);
-  ok(await Q.ev(`/lab box/.test(document.querySelector(".new-menu")?.innerText ?? "")`), "(and the menu for a new chat, which names it)", await Q.ev(`document.querySelector(".new-menu")?.innerText`));
+  ok(await seen(Q, `/lab box/.test(document.querySelector(".new-menu")?.innerText ?? "")`, 5000), "(and the menu for a new chat, which names it)", await Q.ev(`document.querySelector(".new-menu")?.innerText`));
   const hash = await Q.ev(`localStorage.getItem("sagebrush-signed-in")`);
   who = null;
   const n1 = Q.loads;

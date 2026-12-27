@@ -128,6 +128,17 @@ try {
     for (const c of [x, y]) { await ends(c.id, 2); await Bun.sleep(200); ok(/first words/.test(texts(c.id)) && !/words behind/.test(texts(c.id)) && kinds(c.id).filter((e) => e === "turn_started").length === 2, `…signed in${agent === "codex" ? ", after a restart" : ""}: only the message that had been refused goes`, texts(c.id)); }
   }
 
+  // ---- what a sensor left for an agent whose turn then failed, having done nothing: in what it's given next
+  {
+    const x = H.chats.create("codex", "failed"); H.chats.leaveNote(x.id, "[From a sensor: the lab is warm]");
+    writeFileSync(out, ""); await say(x.id, "elsewhere it fails"); await ends(x.id, 1); rmSync(out);
+    const no = evs(x.id).find((e) => e.params.event?.type === "turn_error")?.params.event;
+    await say(x.id, "once more"); await ends(x.id, 2);
+    // (its stand-in says again all that it's given)
+    const given = evs(x.id).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("");
+    ok(no && !no.waits && /once more/.test(given) && /the lab is warm/.test(given), "a note for a turn that failed before its agent did anything: with its next message", [no, given, evs(x.id).map((e) => e.params.event?.type ?? e.method)]);
+  }
+
   // ---- what its agent asked, and what was stopped, before: told to nobody after
   const asks = async (id, q) => { H.chats.ask(id, [{ text: q }]); return evs(id).findLast((e) => e.method === "chat.ask").params.id; };
   const got = () => readFileSync(process.env.STUB_REQUESTS, "utf8").trim().split("\n").map((l) => JSON.parse(l).text).at(-1);
@@ -146,8 +157,19 @@ try {
   ok(/poem/.test(p6) && !/build is red/.test(p6), "…nor what a sensor had left for its next turn", p6);
   H.chats.leaveNote(q7.id, "[From a sensor: the disk is full]");
 
+  // (killed as a turn that wasn't signed in had just ended, a message steered into it: nothing says yet that it waits)
+  const st = H.chats.create("claude", "steered");
+  {
+    const l = H.chats.get(st.id), ev = (event) => l.append("turn.event", { turn_id: "tsteered1", agent: "claude", event }), msg = (id, text, more = {}) => l.append("chat.message", { id, author: "person", text, ...more });
+    msg("s1", "the otter plan", { turn_id: "tsteered1" }); l.append("chat.receipt", { id: "s1", state: "started", turn_id: "tsteered1" }); l.append("turn.event", { turn_id: "tsteered1", agent: "claude", event: { type: "turn_started" }, messages: ["s1"] });
+    msg("s2", "and its ending"); for (const state of ["dispatching", "delivered"]) l.append("chat.receipt", { id: "s2", state, turn_id: "tsteered1" });
+    ev({ type: "turn_error", code: "host_not_signed_in", message: "not signed in", agent: "claude", waits: true }); ev({ type: "turn_finished", outcome: "error" });
+  }
+
   // ---- a restart
   client.close?.(); H.stop(); H = start(); client = await connect();
+  H.chats.signedIn("claude"); await ends(st.id, 2);
+  ok(/the otter plan[^]*and its ending/.test(got()), "killed as a turn that wasn't signed in had ended: signed in, its message goes, and what was steered into it", [got(), evs(st.id).slice(-6)]);
   const p2 = await poem(q2, 2), p4 = await poem(q4, 2), p7 = await poem(q7, 2);
   ok(!/build is red/.test(p7) && /disk is full/.test(p7), "after a restart too: of what a sensor left, only what came after the clear", p7);
   ok(!/chocolate/.test(p2), "after a restart too: nothing of the question", p2);
