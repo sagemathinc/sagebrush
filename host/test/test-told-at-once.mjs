@@ -145,6 +145,18 @@ await part("the person's permission", async () => {
   ok(h.states(id, h.of(id, "while it asks")) === "queued" && h.C.openApprovals(id).length === 1, "its agent waits for the person's permission: nothing goes in", h.states(id, h.of(id, "while it asks")));
   h.C.decide(id, h.C.openApprovals(id)[0].id, { allow: true }); await h.idle(id);
   ok(h.states(id, h.of(id, "while it asks")).endsWith("read") && h.reply(id).split("> while it asks").length === 2, "…it goes once they answered, once", h.states(id, h.of(id, "while it asks")));
+  // (and while an update waits for that turn)
+  h.C.send(id, { id: "m2", text: "ask touch made2" }); await until(() => h.C.openApprovals(id).length);
+  h.C.paused = "the host is restarting for an update";
+  const told = h.M.send(a, "kay", "as it asks again"), its = () => h.evs(id).filter((e) => e.method === "chat.receipt" && (e.params.ids ?? [e.params.id]).includes(h.of(id, "as it asks again"))).map((e) => e.params), at = its();
+  h.C.decide(id, h.C.openApprovals(id)[0].id, { allow: true }); await h.idle(id);
+  ok(/in the turn that agent still runs, or, if that ends first, once that's done/.test(told) && at.map((x) => x.state).join() === "queued" && !at[0].reason && its().at(-1).state === "read", "an update waits for that turn: its sender is told that it's read in that turn, or else after the update; and it is, in that turn", [told, its()]);
+  h.C.send(id, { id: "m3", text: "ask touch made3" });
+  h.C.paused = null; await until(() => h.C.openApprovals(id).length, 10_000); h.C.paused = "the host is restarting for an update";
+  h.M.send(a, "kay", "not in time"); const no = h.evs(id).findLast((e) => e.method === "chat.receipt").params;
+  process.kill(h.pid, "SIGKILL"); await until(() => !h.C.isRunning(id), 10_000); await nap(100);
+  const end = h.evs(id).filter((e) => e.method === "chat.receipt" && e.params.id === h.of(id, "not in time")).map((e) => `${e.params.state}/${e.params.reason ?? ""}`).join();
+  ok(!no.reason && end === "queued/,queued/update", "…that turn ends before that: it's said then that it waits for the update", [no, end]);
   h.stop();
 });
 

@@ -19,6 +19,7 @@ const home = tempHome("sbupw-"), STUBS = new URL("./stubs/", import.meta.url).pa
 process.env.STUB_LOG = join(home, "stub.log");
 process.env.STUB_REQUESTS = join(home, "requests.log");
 process.env.STUB_HOLD = join(home, "hold");
+process.env.STUB_OUT = join(home, "signed-out");
 mkdirSync(join(home, "work"), { recursive: true });
 /** turns whose words say "hold on" run until they're let go */
 const hold = () => writeFileSync(process.env.STUB_HOLD, "hold on"), letGo = () => rmSync(process.env.STUB_HOLD, { force: true });
@@ -95,6 +96,7 @@ const open = (dir) => new Chats({
   claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" },
   codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
   account: () => ({ id: "default", configDir: join(home, "accounts") }),
+  contextNote: (_m, c) => `\n(shown: ${c.path})`,
 });
 let copies = 0;
 /** What a host killed just now leaves. */
@@ -201,5 +203,73 @@ for (const agent of ["claude", "codex"]) await part(`"now" cuts turns off, and t
   letGo();
   ok(await until(() => turns(H, fresh) === 2 && !H.busy(), 15_000) && given().at(-1).includes(`${agent} barely begun`), "the update given up after it cut a turn off: that goes on at once; one that had done nothing yet is given its message again", given().at(-1));
   H.stopAll();
+});
+
+for (const agent of ["claude", "codex"]) await part(`another host's message, while an update waits: ${agent}`, async () => {
+  const dir = join(home, `far-${agent}`), C = open(dir), id = C.create(agent, "t").id, from = "docs@studio";
+  C.send(id, { id: "m0", text: "hello" }); await until(() => !C.busy(), 10_000);
+  const far = { id: "ap-1", text: `${agent} from afar`, from };
+  // ---- the update given up: it goes on, and that host, asking what became of it, or sending it again, is told so
+  C.paused = PAUSED;
+  const s1 = C.send(id, far), b1 = C.became(id, "ap-1"); C.paused = null;
+  await until(() => times(far.text) === 1 && !C.busy(), 10_000);
+  const b2 = C.became(id, "ap-1"), again = C.send(id, far); await until(() => !C.busy(), 10_000); await nap(100);
+  ok(s1 === "queued" && b1 === "queued" && b2 === "had" && again === "duplicate" && times(far.text) === 1, "the update given up: its agent is given it once, also as it's sent again", [s1, b1, b2, again, times(far.text)]);
+  // ---- it keeps its place before what the person sent after it
+  C.paused = PAUSED;
+  const two = { id: "ap-2", text: `${agent} sent first`, from };
+  C.send(id, two); C.send(id, { id: "m1", text: `${agent} sent second` });
+  const early = killed(dir); C.stopAll();
+  for (const [how, d] of [["stopped", dir], ["killed", early]]) {
+    const n = given().length, D = open(d), r = D.send(id, two), was = D.became(id, "ap-2"); D.resume();
+    await nap(150); await until(() => !D.busy(), 15_000); await nap(150);
+    const all = given().slice(n).join("\n"), at = [two.text, `${agent} sent second`].map((x) => all.indexOf(x));
+    ok(r === "duplicate" && was === "queued" && at[0] >= 0 && at[0] < at[1] && all.split(two.text).length === 2 && !/dropped/.test(receipts(D, id, "ap-2")) && D.became(id, "ap-2") === "had", `the host ${how}, and it's sent again: it's there still, and both run, once, in the order they came`, [r, was, at, receipts(D, id, "ap-2")]);
+    D.stopAll();
+  }
+});
+
+for (const agent of ["claude", "codex"]) await part(`what goes on has what it had: ${agent}`, async () => {
+  let dir = join(home, `has-${agent}`), C = open(dir);
+  const cutNow = async (id, n) => { await until(() => turns(C, id) === n, 10_000); C.paused = PAUSED; C.interruptAll(); await until(() => !C.busy(), 10_000); };
+  const again = async (how) => { if (how !== "given up") { const to = how === "killed" ? killed(dir) : dir; C.stopAll(); C = await started(dir = to); } else { C.paused = null; await nap(150); await until(() => !C.busy(), 15_000); await nap(150); } return given().filter((t) => t.includes(GO_ON)).at(-1) ?? ""; };
+  for (const how of ["stopped", "killed", "given up"]) {
+    // ---- with the file that was open beside it
+    const file = C.create(agent, "file").id;
+    C.send(file, { id: "c1", text: `slower summarize this, ${how}`, context: { path: `${agent}-${how}.pdf` } });
+    await cutNow(file, 1);
+    let g = await again(how);
+    ok(g.includes(`summarize this, ${how}`) && g.includes(`(shown: ${agent}-${how}.pdf)`) && turns(C, file) === 2, `cut off before it did anything, ${how}: given again with the file that was shown`, g);
+    // ---- an answer to a question
+    const asks = C.create(agent, "asks").id;
+    C.ask(asks, [{ text: "Which one?" }]); C.answer(asks, "q1", { id: "a1", text: `slower page two, ${how}` });
+    await cutNow(asks, 1); g = await again(how);
+    ok(/answer to your question q1/.test(g) && g.includes(`page two, ${how}`) && C.openQuestions(asks).length === 0, `an answer, ${how}: given again, and its question isn't open any more`, [g, C.openQuestions(asks)]);
+    // ---- the person had stopped the turn before it
+    const stop = C.create(agent, "stop").id;
+    C.send(stop, { id: "s1", text: "slower old work" }); await until(() => turns(C, stop) === 1, 10_000); C.interrupt(stop); await until(() => !C.busy(), 10_000);
+    C.send(stop, { id: "s2", text: `slower new request, ${how}` }); await cutNow(stop, 2);
+    const cuts = ends(C, stop).map((e) => e.ended?.why).join(); g = await again(how);
+    ok(cuts === "stopped,upgrade" && turns(C, stop) === 3 && g.includes(`new request, ${how}`) && !g.includes("old work") && /the person stopped (your last|an earlier) turn/.test(g) && !/hasn't written since/.test(g), `the person's Stop of the turn before, ${how}: only the new request goes on, and it's told of that Stop`, [cuts, turns(C, stop), g]);
+    C.send(stop, { id: "s3", text: "and then?" }); await until(() => turns(C, stop) === 4 && !C.busy(), 10_000);
+    ok(!/the person stopped/.test(given().at(-1)), "…once: they have written since", given().at(-1));
+  }
+  // ---- an answer whose question the person closed meanwhile isn't given again
+  const closed = C.create(agent, "closed").id;
+  C.ask(closed, [{ text: "Which one?" }]); C.answer(closed, "q1", { id: "a2", text: "slower never mind" });
+  await cutNow(closed, 1); C.dismiss(closed, "q1"); await again("stopped");
+  ok(turns(C, closed) === 1 && C.openQuestions(closed).length === 0, "an answer to a question closed since: nothing goes on", [turns(C, closed), given().at(-1)]);
+  // ---- the same words with another file, while its agent wasn't signed in and an update waited
+  for (const [said, more] of [[false, false], [false, true], [true, true]]) {
+  writeFileSync(process.env.STUB_OUT, "");
+  const out = C.create(agent, "out").id, doc = (x) => ({ path: `${agent}-doc-${x}-${said}-${more}.pdf` });
+  C.send(out, { id: "d1", text: "summarize this file", context: doc("a") }); await until(() => !C.busy(), 10_000);
+  C.paused = PAUSED;
+  C.send(out, { id: "d2", text: "summarize this file", context: doc("b") }); if (more) C.send(out, { id: "d3", text: "summarize this file", context: doc("a") });
+  rmSync(process.env.STUB_OUT); if (said) C.signedIn(agent); const n = given().length; await again("stopped");
+  const all = given().slice(n).join("\n"), shown = ["a", "b"].map((x) => all.split(`(shown: ${doc(x).path})`).length - 1);
+  ok(shown.join() === "1,1" && /said_again/.test(receipts(C, out, "d1")) === more && !/dropped/.test(receipts(C, out, "d2")), `the same words with two files, signed in ${said ? "before" : "as"} the host starts: both are given, each once${more ? "; the same with the same file is said again" : ""}`, [shown, ["d1", "d2", "d3"].map((x) => receipts(C, out, x))]);
+  }
+  C.stopAll();
 });
 done();
