@@ -1708,7 +1708,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
   const host = (l: Live) => {
     const b = item(`On ${l.record.name}`, "…", () => void create(l.record.id, project)), sub = b.lastElementChild!;
     b.classList.add("on-host");
-    sub.before(stateMark(l.link, (s) => { sub.textContent = s.dot === "off" ? "Write now, send once it's back" : "Claude Code or Codex"; }));
+    sub.before(stateMark(l.link, (s) => { sub.textContent = s.dot === "off" ? "Write now, send once it's back" : "Keeps running when you close this page"; }));
   };
   const order = { on: 0, wait: 1, off: 2 }, hosts = (which = (_l: Live) => true) => { for (const l of [...live.values()].filter(which).sort((a, b) => order[hostState(a.link).dot] - order[hostState(b.link).dot] || a.record.name.localeCompare(b.record.name))) host(l); }, off = (l: Live) => hostState(l.link).dot === "off";
   hosts((l) => !off(l));
