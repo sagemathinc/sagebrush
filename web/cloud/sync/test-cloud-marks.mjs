@@ -75,6 +75,10 @@ const PLANTS = [
   ["what is at the old name of a move that waits is sent", "staying.add(p);", "", 1],
   ["contents are let go of before the record says so", "this.saveBase({ ...base, files: next }, () => {});\n    await this.record.kept();\n    const gone", "const gone", 1],
   ["…or is kept", "await this.record.kept();\n    const gone", "const gone", 1],
+  ["a file put back from Trash, its removal not answered, goes on standing for its old path", "!since?.has(was.mark.v)", "!since", 1],
+  ["one listed since that removal is taken for one from before it", "!since?.has(was.mark.v) && ", "", 1],
+  ["one put back, its removal not found among the last commits, is taken off the list", "c.files[p] === null)", "false)", 1],
+  ["files are let go of though the record couldn't be kept a moment ago", "this.rested = false;\n    this.from", "this.from", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;
