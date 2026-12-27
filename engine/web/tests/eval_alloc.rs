@@ -181,13 +181,16 @@ fn eval_peaks_caps_and_baselines() {
     let zeros = format!("1/3,-2/5{}", ",0".repeat(5000));
     let big_v = format!("-{}/{}", "e7".repeat(40), "9".repeat(70));
     // (a, v, the ledger's requirement: the same on both targets)
-    let cases: [(&str, &str, &str, u64); 6] = [
-        ("a_i = 1/(i+1) at -7/3", &harmonic, "-7/3", 280),
-        ("a_i = 1/(i+1) at a multi-limb point", &harmonic, &big_v, 23_106),
-        ("wide integers at an integer (q = 1)", &wide, "-123456789abcdef0123", 1_553),
-        ("rational coefficients at 3/4", &rat, "3/4", 191),
-        ("trailing zeros stepped over", &zeros, "b/2", 22),
+    let ones = vec!["1"; 40].join(",");
+    let long_v = format!("-{}/{}", "e7".repeat(3000), "9".repeat(6001));
+    let cases: [(&str, &str, &str, u64); 7] = [
+        ("a_i = 1/(i+1) at -7/3", &harmonic, "-7/3", 267),
+        ("a_i = 1/(i+1) at a multi-limb point", &harmonic, &big_v, 29_752),
+        ("wide integers at an integer (q = 1)", &wide, "-123456789abcdef0123", 1_158),
+        ("rational coefficients at 3/4", &rat, "3/4", 178),
+        ("trailing zeros stepped over", &zeros, "b/2", 20),
         ("a cancellation to zero: 2 - 6x at 1/3", "2,-6", "1/3", 13),
+        ("1 + x + ... at a long point, by transforms", &ones, &long_v, 253_725),
     ];
     // (a warm-up call: the interrupt hooks' phase names are a one-time global
     // allocation)

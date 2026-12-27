@@ -249,16 +249,130 @@ fn ledger_and_meter_are_exact() {
 /// `with_capacity` or `Vec::new()`.
 #[test]
 fn eval_paths_allocate_only_through_the_ledger() {
+    let split = include_str!("split.rs");
     let src = include_str!("../peval.rs");
     // (all of the production code: up to the final test module, not the
     // first cfg(test) item, the BY_D pin's thread-local)
     let end = src.rfind("#[cfg(test)]\nmod tests;").expect("the test module's declaration");
-    let code: Vec<&str> = src[..end].lines().filter(|l| !l.trim_start().starts_with("//")).collect();
+    let code: Vec<&str> = src[..end].lines().chain(split.lines()).filter(|l| !l.trim_start().starts_with("//")).collect();
     for f in ["fn horner", "fn write_token", "fn a0_reply", "fn point_reduced", "pub fn reply("] {
         assert!(code.iter().any(|l| l.contains(f)), "the check misses {}", f);
     }
     for bad in [".to_vec()", "vec![", ".clone()", "Vec::with_capacity", "String::with_capacity", "Vec::new()", "Vec::<", "String::new", "String::from", "Box::new"] {
         let hits: Vec<&&str> = code.iter().filter(|l| l.contains(bad)).collect();
         assert!(hits.is_empty(), "{}: {:?}", bad, hits);
+    }
+}
+
+/// `f` with the plain blocks' log forced (None: the plain rule alone).
+fn forced<T>(l: Option<u32>, f: impl FnOnce() -> T) -> T {
+    split::FORCE.with(|c| c.set(Some(l)));
+    let r = f();
+    split::FORCE.with(|c| c.set(None));
+    r
+}
+
+/// By halves, every length 1 to 70 and every plain block's length give the
+/// reference's reply (sparse and unreduced shapes, p and q of either size,
+/// negative, 1).
+#[test]
+fn halves_match_the_reference() {
+    let mut g = Rng(0x2026_1227_0001);
+    for len in 1..=70u64 {
+        for l in 0..4 {
+            let (nb, db) = (1 + g.below(200), if g.below(2) == 0 { 0 } else { 1 + g.below(60) });
+            let a = (0..len).map(|_| if g.below(4) == 0 { "0".to_string() } else { g.token(nb, db, true) }).collect::<Vec<_>>().join(",");
+            let (vb, wb) = (1 + g.below(300), if g.below(3) == 0 { 0 } else { 1 + g.below(300) });
+            for v in [g.token(vb, wb, false), "-1".to_string(), "1/3".to_string(), "-5".to_string()] {
+                assert_eq!(forced(Some(l), || call(&a, &v)).unwrap(), want(&a, &v), "l={} a={} v={}", l, a, v);
+            }
+        }
+    }
+}
+
+/// [`call`] without caps, as the op's.
+fn uncapped(a: &str, v: &str) -> Result<String, String> {
+    reply(&scan(a).unwrap(), &scan(v).unwrap(), r_of(a, v), &crate::qpoly::NO_CAPS)
+}
+
+/// Long points take the transform, and the replies are the plain rule's; a
+/// long common factor of S_0 and q^n is found by the repeated gcd.
+#[test]
+fn long_values_match_the_plain_rule() {
+    let mut g = Rng(0x2026_1227_0002);
+    let ones = vec!["1"; 40].join(",");
+    let rat = (0..60).map(|_| g.token(300, 100, true)).collect::<Vec<_>>().join(",");
+    let long_an = format!("{},{:x}", (0..9).map(|_| g.token(500, 0, true)).collect::<Vec<_>>().join(","), UBig::from(6u8).pow(4000));
+    let (p, r) = (format!("{:x}", g.ubig(20_000) | UBig::ONE), format!("-{:x}", g.ubig(30_000)));
+    // (6^k x^k: every power of 6 in q^n cancels)
+    let sixes = (0..30).map(|k| format!("{:x}", UBig::from(6u8).pow(k))).collect::<Vec<_>>().join(",");
+    let six = format!("{:x}/{:x}", UBig::from(5u8).pow(4000), UBig::from(6u8).pow(40));
+    let points = [p.clone(), r, format!("1/{p}"), format!("-7/{p}"), format!("{:x}/{:x}", UBig::from(7u8).pow(5000), UBig::from(10u8).pow(3000)), six];
+    for a in [&ones, &rat, &long_an, &sixes] {
+        for v in &points {
+            assert!(split::block_log(9, &coef(v, 0), &coef(v, 1)).is_some(), "the split is chosen");
+            let plain = forced(None, || uncapped(a, v)).unwrap();
+            assert!(uncapped(a, v).unwrap() == plain, "a={:.60} v={:.60}", a, v);
+        }
+    }
+    let v = &points[5];
+    assert!(uncapped(&sixes, v).unwrap() == want(&sixes, v));
+    assert_eq!(BY_D.with(|b| b.get()), Some(false));
+}
+
+/// A point's numerator (0) or denominator (1), on a ledger of its own.
+fn coef(v: &str, which: usize) -> Coef<'static> {
+    let led: &'static Words = Box::leak(Box::new(Words::new(u64::MAX)));
+    let mut m = Meter::new(u64::MAX);
+    let t = |m: &mut Meter| Coef::tagged(led, 0, "scratch", m).unwrap();
+    let (mut p, mut q) = (t(&mut m), t(&mut m));
+    load(v, &mut p, &mut q, &mut m).unwrap();
+    [p, q].into_iter().nth(which).unwrap()
+}
+
+/// A long value's requirement and units are exact too.
+#[test]
+fn long_values_ledger_and_meter_are_exact() {
+    let mut g = Rng(33);
+    let a = (0..37).map(|_| g.token(200, 120, true)).collect::<Vec<_>>().join(",");
+    for v in [format!("-{:x}/3", g.ubig(30_000) * 3u8 + 1u8), format!("1/{:x}", g.ubig(30_000))] {
+        let (out, req, used) = run(&a, &v, None, None);
+        assert!(out.is_ok());
+        assert_eq!(run(&a, &v, Some(req), None).0, out);
+        assert_eq!(run(&a, &v, Some(req - 1), None).0, Err(DivFault::Memory));
+        assert_eq!(run(&a, &v, None, Some(used)).0, out);
+        assert_eq!(run(&a, &v, None, Some(used - 1)).0, Err(DivFault::Work));
+    }
+}
+
+/// Timings of the plain rule and of the halves for each plain block's
+/// length: `cargo test --release -p sagebrush-arith --lib eval_times -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement"]
+fn eval_times() {
+    let mut g = Rng(34);
+    for frac in [false, true] {
+        for bits in [2u64, 16, 64, 256, 1024, 4096, 16384] {
+            for total in [1u64 << 14, 1 << 16, 1 << 18, 1 << 20] {
+                let n = total / bits;
+                if n < 1 {
+                    continue;
+                }
+                let a = (0..=n).map(|_| format!("{:x}", 1 + g.below(1000))).collect::<Vec<_>>().join(",");
+                let p = (g.ubig(bits) | UBig::ONE) | (UBig::ONE << (bits as usize - 1));
+                let v = if frac { format!("{:x}/{:x}", &p, &p + 2u8) } else { format!("{:x}", p) };
+                let time = |l: Option<u32>| {
+                    let go = || {
+                        let t = std::time::Instant::now();
+                        forced(l, || reply(&scan(&a).unwrap(), &scan(&v).unwrap(), r_of(&a, &v), &crate::qpoly::NO_CAPS)).unwrap();
+                        t.elapsed().as_secs_f64() * 1e3
+                    };
+                    let first = go();
+                    if first > 100.0 { first } else { (0..4).map(|_| go()).fold(first, f64::min) }
+                };
+                let row = (0..=n.ilog2()).filter(|l| (bits << l) <= 1 << 15).map(|l| format!("{}:{:.3}", bits << l, time(Some(l)))).collect::<Vec<_>>().join("  ");
+                eprintln!("q={} bits={bits} value 2^{}: plain {:.3} | {row}", if frac { "long" } else { "1" }, total.ilog2(), time(None));
+            }
+        }
     }
 }

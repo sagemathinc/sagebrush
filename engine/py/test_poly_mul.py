@@ -951,6 +951,16 @@ def qeval_checks(r):
         assert P.qeval(a, v) == want, (a, v)
         n += 1
     assert P.qeval([1, 0, 1], Fraction(1, 3)) == Fraction(10, 9) and P.qeval([1, 2, 3], Fraction(1, 3)) == 2
+    # long points (by halves, with transforms): the integers a(p/q) q^n, by Horner's rule on int
+    for terms, bits in ((60, 30_000), (7, 200_000), (900, 700)):
+        for q in (1, 6, r.getrandbits(bits) | 1):
+            a = [r.randint(-99, 99) for _ in range(terms - 1)] + [6]
+            v = Fraction(-r.getrandbits(bits) | 1, q)
+            top, power = 0, 1
+            for c in reversed(a):
+                top, power = top * v.numerator + c * power, power * v.denominator
+            assert P.qeval(a, v) == Fraction(top, power // v.denominator), (terms, bits, q)
+            n += 1
     assert P.qeval([], 5) == 0 and P.qeval([Fraction(1, 2), 3], 0) == Fraction(1, 2)
     assert P.qeval([1, 0, 1], Fraction(-1, 3), raw=True) == "a/9"
     name = "_sbengine" if hasattr(E, "_sbengine") else "_native"
