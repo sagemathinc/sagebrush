@@ -34,12 +34,27 @@
   "owner": "MATLAB front end",
   "reason": "no cap: rescale's InputMin and InputMax arguments, and np.maximum in zscore's scaling; InputMin above InputMax is no interval"
  },
+ "lib/_matlab_rescale.py :: rescale :: r = np.minimum(np.maximum(r, low), high) # rounding may pass the far end #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "no cap: rescale's InputMin and InputMax arguments, and np.maximum in zscore's scaling; InputMin above InputMax is no interval"
+ },
  "lib/_matlab_rescale.py :: rescale :: raise ValueError(\"rescale: InputMin must not exceed InputMax\") #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "no cap: rescale's InputMin and InputMax arguments, and np.maximum in zscore's scaling; InputMin above InputMax is no interval"
  },
  "lib/_matlab_rescale.py :: rescale :: s = (inputmax-A)/(inputmax-inputmin). Each end is then hit exactly (t = 0 #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "no cap: rescale's InputMin and InputMax arguments, and np.maximum in zscore's scaling; InputMin above InputMax is no interval"
+ },
+ "lib/_matlab_rescale.py :: rescale :: x = np.minimum(np.maximum(np.where(missing, a, x), a), b) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "no cap: rescale's InputMin and InputMax arguments, and np.maximum in zscore's scaling; InputMin above InputMax is no interval"
+ },
+ "lib/_matlab_rescale.py :: zscore :: mean = np.minimum(np.maximum(mid + (first + second), lo), hi) #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "no cap: rescale's InputMin and InputMax arguments, and np.maximum in zscore's scaling; InputMin above InputMax is no interval"
