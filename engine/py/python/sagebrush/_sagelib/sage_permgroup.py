@@ -1453,37 +1453,175 @@ class PermutationGroupElement:
         return h.inverse() * self * h
 
 
-# (is_isomorphic: the largest order it handles, and its search's budget)
-_ISO_MAX = 5040
-_ISO_STEPS = 2_000_000
+class _ElementTables:
+    """The elements of a finite group as 0, 1, ..., for _isomorphic.
+
+    Elements are products x*g with the generators, made by breadth first
+    search; x -> x*g and x -> g^-1*x are lists.  A subclass has times(x, g),
+    invert(g) and image(i) (element i as a factor for times).
+    """
+
+    def __init__(self, one, gens):
+        self.gens = gens
+        self.elements = [one]
+        self.index = {one: 0}
+        self.right = [[] for g in gens]
+        self.word = [None]  # (the element before it, the generator)
+        for i, x in enumerate(self.elements):
+            for k, g in enumerate(gens):
+                y = self.times(x, g)
+                j = self.index.get(y)
+                if j is None:
+                    j = self.index[y] = len(self.elements)
+                    self.elements.append(y)
+                    self.word.append((i, k))
+                self.right[k].append(j)
+        self._classes()
+
+    def _classes(self):
+        """The kind of each element: its order and the size of its conjugacy class."""
+        from math import gcd
+        size, conjugate = len(self.elements), []
+        for k, g in enumerate(self.gens):
+            left = [self.index[self.invert(g)]]
+            for i in range(1, size):
+                j, m = self.word[i]
+                left.append(self.right[m][left[j]])
+            conjugate.append([self.right[k][i] for i in left])
+        self.first, classes, where = [], [], [None] * size
+        for i in range(size):
+            if where[i] is None:
+                where[i], found = len(classes), [i]
+                for y in found:
+                    for c in conjugate:
+                        if where[c[y]] is None:
+                            where[c[y]] = len(classes)
+                            found.append(c[y])
+                self.first.append(i)
+                classes.append(len(found))
+        # (the powers of an element x give the orders of their classes too)
+        orders = [1] + [None] * (len(classes) - 1)
+        for k, i in enumerate(self.first):
+            if orders[k] is None:
+                x, powers = self.image(i), [0]
+                y = self.times(self.elements[0], x)
+                while y != self.elements[0]:
+                    powers.append(self.index[y])
+                    y = self.times(y, x)
+                for e, j in enumerate(powers):
+                    orders[where[j]] = len(powers) // gcd(len(powers), e)
+        self.kind = [(orders[k], classes[k]) for k in where]
 
 
-def _iso_closure(G):
-    """All elements of G as image tuples (0-based), by closure under its generators."""
-    gens = list(G._gens)
-    e = tuple(range(G._n))
-    seen = {e}
-    todo = [e]
-    while todo:
-        x = todo.pop()
-        for g in gens:
-            y = tuple(g[i] for i in x)
-            if y not in seen:
-                seen.add(y)
-                todo.append(y)
-    return seen
+class _PermutationTables(_ElementTables):
+    """An element is known by the images of a base, so only the generators grow with the degree."""
+
+    def __init__(self, G, gens):
+        from _sage_permgroup_more import _base_points
+        self.base = [b for b in _base_points(G)]
+        super().__init__(tuple(self.base), gens)
+
+    def times(self, x, g):
+        return tuple([g[v] for v in x])
+
+    def invert(self, g):
+        back = [0] * len(g)
+        for v, w in enumerate(g):
+            back[w] = v
+        return tuple([back[b] for b in self.base])
+
+    short = None
+
+    def _short_words(self):
+        """Each element as a word in g, g^2, g^4, ...: few factors, also where a generator has a large order."""
+        factors = []
+        for g, r in zip(self.gens, self.right):
+            power, least, j = 1, 1, r[0]
+            while j:
+                least, j = least + 1, r[j]
+            while power < least:
+                factors.append((g, r))
+                g, r, power = tuple([g[v] for v in g]), [r[j] for j in r], 2 * power
+        self.short, todo = {0: None}, [0]
+        for i in todo:
+            for g, r in factors:
+                if r[i] not in self.short:
+                    self.short[r[i]] = i, g
+                    todo.append(r[i])
+
+    def image(self, i):
+        if self.short is None:
+            self._short_words()
+        word = []
+        while i:
+            i, g = self.short[i]
+            word.append(g)
+        x = range(len(self.gens[0]))
+        for g in reversed(word):
+            x = [g[v] for v in x]
+        return x
 
 
-def _iso_orders(S):
-    """Each element's order."""
-    out = {}
-    for x in S:
-        k, y = 1, x
-        while any(v != i for i, v in enumerate(y)):
-            y = tuple(x[i] for i in y)
-            k += 1
-        out[x] = k
-    return out
+def _isomorphic(A, B, abelian):
+    """Whether two groups of the same order are isomorphic, from their tables.
+
+    An isomorphism is searched for from A's generators: images of the same
+    kinds, extended to all of A and checked to be a bijective homomorphism.
+    An exhausted search proves that there is none.
+    """
+    n, gens = len(A.elements), A.gens
+    if sorted(A.kind) != sorted(B.kind):
+        return False
+    # (finite abelian groups with as many elements of each order are isomorphic)
+    if abelian or not gens:
+        return True
+    # Followed by an inner automorphism of B an isomorphism is one still, so for the
+    # first generator one image of each conjugacy class is enough: the one with the
+    # most images goes first.
+    count = {}
+    for k in B.kind:
+        count[k] = count.get(k, 0) + 1
+    at = [r[0] for r in A.right]
+    turn = sorted(range(len(gens)), key=lambda k: count[A.kind[at[k]]])
+    turn = turn[-1:] + turn[:-1]
+    images = {}
+
+    def extends(ims):
+        m, used = [None] * n, [False] * n
+        m[0], used[0], todo = 0, True, [0]
+        steps = [(A.right[k], images[h]) for k, h in zip(turn, ims)]
+        for x in todo:
+            z = B.elements[m[x]]
+            for r, h in steps:
+                y, w = r[x], B.index[B.times(z, h)]
+                if m[y] is None:
+                    if used[w]:
+                        return False
+                    m[y], used[w] = w, True
+                    todo.append(y)
+                elif m[y] != w:
+                    return False
+        return len(todo) == n
+
+    def search(ims):
+        k = len(ims)
+        if k == len(gens):
+            return extends(ims)
+        g = turn[k]
+        for h in range(n) if k else B.first:
+            if B.kind[h] != A.kind[at[g]]:
+                continue
+            if h not in images:
+                images[h] = B.image(h)
+            # (a product of two generators keeps its kind)
+            if all(A.kind[A.right[g][at[turn[j]]]] == B.kind[B.index[B.times(B.elements[i], images[h])]]
+                   for j, i in enumerate(ims)) and search(ims + [h]):
+                return True
+            if h not in ims:
+                del images[h]
+        return False
+
+    return search([])
 
 
 def _partitions(n):
@@ -2428,12 +2566,9 @@ class PermutationGroup:
 
     def is_isomorphic(self, right):
         """Whether self and right are isomorphic as groups (Sage's, by GAP's
-        IsomorphismGroups): different orders or element-order counts prove
-        they aren't; else an isomorphism is searched for from self's
-        generators (images of the same orders, extended to all of self and
-        checked to be a bijective homomorphism). An exhausted search proves
-        there is none. Groups of order above _ISO_MAX, or a search past
-        _ISO_STEPS steps, are refused rather than guessed.
+        IsomorphismGroups): different orders, or orders and conjugacy class
+        sizes of the elements, prove they aren't; else an isomorphism is
+        searched for (_isomorphic).
 
         EXAMPLES::
 
@@ -2444,56 +2579,18 @@ class PermutationGroup:
         """
         if not isinstance(right, PermutationGroup):
             raise TypeError("right must be a permutation group")
-        n = int(self.order())
-        if n != int(right.order()):
-            return False
-        if n > _ISO_MAX:
-            raise NotImplementedError("is_isomorphic of permutation groups of order %d (above %d) is not available in Sagebrush yet" % (n, _ISO_MAX))
-        A, B = _iso_closure(self), _iso_closure(right)
-        oa, ob = _iso_orders(A), _iso_orders(B)
-        if sorted(oa.values()) != sorted(ob.values()):
-            return False
-        gens = [g for g in self._gens if any(x != i for i, x in enumerate(g))]
-        if not gens:
+        if self._gens == right._gens:
             return True
-        cands = [[h for h in B if ob[h] == oa[g]] for g in gens]
-        steps = [0]
-
-        def comp(p, q):
-            return tuple(q[i] for i in p)
-
-        def extends(ims):
-            # the map gens[i] -> ims[i], extended along words; None if it isn't a bijective homomorphism
-            ida, idb = tuple(range(len(gens[0]))), tuple(range(len(ims[0])))
-            m = {ida: idb}
-            todo = [ida]
-            while todo:
-                x = todo.pop()
-                for g, h in zip(gens, ims):
-                    steps[0] += 1
-                    if steps[0] > _ISO_STEPS:
-                        raise NotImplementedError("is_isomorphic: the isomorphism search passed %d steps; not available in Sagebrush for these groups yet" % _ISO_STEPS)
-                    y, z = comp(x, g), comp(m[x], h)
-                    w = m.get(y)
-                    if w is None:
-                        m[y] = z
-                        todo.append(y)
-                    elif w != z:
-                        return False
-            return len(m) == n and len(set(m.values())) == n
-
-        def search(ims):
-            k = len(ims)
-            if k == len(gens):
-                return extends(ims)
-            for h in cands[k]:
-                # (a product of two generators keeps its order under an isomorphism)
-                if all(oa[comp(gens[j], gens[k])] == ob[comp(ims[j], h)] for j in range(k)):
-                    if search(ims + [h]):
-                        return True
+        if self.order() != right.order() or self.is_abelian() != right.is_abelian():
             return False
+        abelian = self.is_abelian()
+        return _isomorphic(self._tables(), right._tables(), abelian)
 
-        return search([])
+    def _tables(self):
+        from _sage_permgroup_more import few_gens
+        gens = [tuple(g) for g in few_gens(self) if any(x != i for i, x in enumerate(g))]
+        _admit("Isomorphism of permutation groups", int(self.order()) * (800 + 80 * len(gens)))
+        return _PermutationTables(self, gens)
 
     def is_subgroup(self, other):
         """Is self a subgroup of other? For anything but a permutation group: are the generators in it?

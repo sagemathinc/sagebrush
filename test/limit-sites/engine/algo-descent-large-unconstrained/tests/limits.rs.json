@@ -1,0 +1,92 @@
+{
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: accuracy_of_the_model_step :: let o = |m| Options { max_iterations: 1, second_check: SecondCheck::Never, ..opts(m) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: defaults :: assert_eq!((l.tol, l.max_steps, l.restart, l.max_doubles, l.cancel.is_none()), (1e-10, 300, true, usize::MAX, true)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: defaults :: max_doubles: usize::MAX, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: defaults :: max_evaluations: 50000, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: defaults :: max_iterations: 15000, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: defaults :: max_radius: 1e100, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: defaults :: max_step: f64::INFINITY, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: defaults :: x_limit: 1e50, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: extreme_ratios :: let b = [1.175571492617749, -0.37195930678200995, -0.37195930678200995, f64::MAX]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: gradient :: let o = Options { max_iterations: 3, second_check: SecondCheck::Never, ..opts(CgHagerZhang) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: inner_steps_taken :: let o = Options { max_iterations: 1, initial_radius: Some(10.0), second_check: SecondCheck::Never, ..opts(m) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: memory_limit :: fn memory_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: memory_limit :: let run = |m, max_doubles| minimize(&mut quad(&a, &vec![-1.0; n], false, true), &vec![0.0; n], None, &Options { max_doubles, ..opts(m) }, Hooks::default()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: near_a_bound :: let o = Options { max_iterations: 1, second_check: SecondCheck::Never, ..opts(ProjectedNewton) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: options_in_runs :: let o = Options { memory: memory.unwrap_or(Options::default().memory), gtol: 0.0, max_iterations: 14, ..opts(m) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: projected_newton_trials :: let o = Options { c1, max_iterations: 1, second_check: SecondCheck::Never, ..opts(ProjectedNewton) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: projected_newton_trials :: let o = Options { max_evaluations: 4, second_check: SecondCheck::Never, ..opts(ProjectedNewton) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/limits.rs :: warm_parts :: let r = go(&mut quad(&[0.0], &[-UNIT], false, true), &[0.0], None, &Options { max_iterations: 1, ..opts(Cubic) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -74,13 +74,25 @@ export interface MediatedChannel {
   request(h: { op: string; args: Record<string, unknown> }, opts?: { body?: Uint8Array; max?: number }): { bytes: Uint8Array } | { json: any };
 }
 let med: { ch: MediatedChannel; cancelled: () => never } | null = null;
-/** The Terminal command's worker: its file channel, and how a Stop ends the program (KeyboardInterrupt). */
-export function mediate(ch: MediatedChannel, cancelled: () => never) {
+// (the mediated roots: null, every path but the scratch trees (a Terminal command's, a cocalc.ai project's); else only
+// these folders and what is below them, by path segment (an agent's Python in the Agents page: /cloud), every other path
+// this worker's own as without mediate())
+let medRoots: string[] | null = null;
+// (an address's place as a path's start, below those roots: "browser:/x" is "/cloud/My files/x")
+let medPlaces = new Map<string, string>();
+/** The Terminal command's worker: its file channel, and how a Stop ends the program (KeyboardInterrupt). With `roots`,
+ * only those folders (absolute, by path segment) are the page's: the rest stays this worker's own. `places` maps an
+ * address's place to its folder there ({browser: "/cloud/My files"}): open("browser:/x") then opens /cloud/My files/x. */
+export function mediate(ch: MediatedChannel, cancelled: () => never, roots?: string[], places?: Record<string, string>) {
   med = { ch, cancelled };
-  // (the scratch tree is this worker's own, and always there)
+  medRoots = roots ? roots.map((x) => resolve(x)).filter((x) => x !== "/" && !scratch(x)) : null;
+  medPlaces = new Map(Object.entries(places ?? {}).map(([p, r]): [string, string] => [p, resolve(r)]).filter(([, r]) => (medRoots ?? []).some((x) => under(r, x))));
+  // (the scratch tree is this worker's own, and always there; a root's folder is named in its parent's listing)
   if (!dirs.has("/tmp")) dirs.set("/tmp", Date.now());
+  for (const x of medRoots ?? []) ensureDirs(x + "/.");
 }
-const live = (r: string) => med !== null && !scratch(r);
+const under = (r: string, root: string) => r === root || r.startsWith(root + "/");
+const live = (r: string) => med !== null && !scratch(r) && (medRoots === null || medRoots.some((x) => under(r, x)));
 // A Terminal command's stdin: its finite bytes, then end of file (plan §2: a command whose stdin wasn't redirected gets
 // none, so input() raises EOFError at once).  Read through descriptor 0, as sys.stdin reads.
 let termStdin: Uint8Array | null = null, termStdinPos = 0;
@@ -268,6 +280,12 @@ function fail(code: string, errno: number, what: string, path: string): never {
 
 export function resolve(p: string): string {
   p = String(p);
+  // (an address of a mediated place: its path)
+  if (medPlaces.size) {
+    const m = /^([a-z0-9-]{2,63}):(\/.*)?$/.exec(p);
+    const root = m ? medPlaces.get(m[1]) : undefined;
+    if (root !== undefined) p = root + (m![2] ?? "/");
+  }
   const parts = (p.startsWith("/") ? p : cwd + "/" + p).split("/");
   const out: string[] = [];
   for (const s of parts) {
@@ -311,7 +329,7 @@ export function load(entries: [string, Uint8Array, string?][]) {
 // git blob id in place of the SHA-256 (web/gh). One without either hash isn't mounted: nothing is read unchecked.
 const HEX = (n: number) => new RegExp(`^[0-9a-f]{${n}}$`);
 export function mount(entries: [string, Remote][]) {
-  if (med !== null) throw new Error("a shared collection can't be mounted in a Terminal command");
+  if (med !== null && medRoots === null) throw new Error("a shared collection can't be mounted in a Terminal command");
   for (const [p, remote] of entries) {
     const sha256 = typeof remote.sha256 === "string" && HEX(64).test(remote.sha256) ? remote.sha256 : undefined;
     const gitSha1 = !sha256 && typeof remote.gitSha1 === "string" && HEX(40).test(remote.gitSha1) ? remote.gitSha1 : undefined;
@@ -546,7 +564,6 @@ export function holdFd(fd: number): void {
   h.held = true;
   if (h.read && !("fid" in h) && h.entry.path !== null) hooks.read(h.entry.path, h.entry.origin);
 }
-const under = (k: string, d: string) => k === d || k.startsWith(d + "/");
 // (a descriptor follows its file through a rename, and keeps its bytes when it is removed or replaced, an os.open one
 // before open() has it too, as tempfile's: the workspace files open under r, about to be removed or replaced, with their bytes; then, once they are, each a
 // file with no name)

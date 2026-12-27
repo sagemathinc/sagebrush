@@ -413,6 +413,9 @@ class TickText:
     def get_rotation(self):
         return self._rot
 
+    def get_visible(self):
+        return True  # (a hidden one isn't listed)
+
     def __repr__(self):
         x, y = self.get_position()
         return "Text(%r, %r, %r)" % (x, y, self._text)
@@ -452,7 +455,8 @@ def _tick_space(ax, a):
     p = ax._active_position()
     w, h = ax.figure._size
     length = (p.width * w if a == "x" else p.height * h) * 72
-    return max(2, min(9, int(math.floor(length / (ax._tick_size(a) * (3 if a == "x" else 2))))))
+    size = ax._tick_size(a) * (3 if a == "x" else 2)
+    return max(2, min(9, int(math.floor(length / size)))) if size > 0 else 9
 
 
 def ticklabels(ax, a):
