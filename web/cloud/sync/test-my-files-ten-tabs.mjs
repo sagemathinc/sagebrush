@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=51 chrome
+// ci: web-sync.12 order=144 chrome
 // Ten tabs of one browser, an agent at work in each, all on My files, and a second browser of the same account: nothing
 // an agent was told is saved may be lost. Real Chromes (cloud-devices.mjs) with the real workspace, My files, Web Lock,
 // BroadcastChannel and storage of the page, against the REAL /api/cloud/v1 in Miniflare (test-harness.mjs startCloud).
@@ -208,21 +208,21 @@ try {
     await a2.send("Page.close").catch(() => {});
   }
 
-  // ---- 1b. the tab that syncs writes down what it agreed with Cloud in localStorage, which another tab sees 300 ms late
+  // ---- 1b. the tab that syncs writes down what it agreed with Cloud, which another tab sees 300 ms late
   {
     const a3 = await tab(0), h1 = await holder(), other = h1 === a3 ? a : a3;
     await other.until(settled, 30000);
-    await other.ev(`(() => { const get = Storage.prototype.getItem, seen = new Map(); window.waited = false;
-      const look = () => { for (const k of Object.keys(localStorage)) if (k.startsWith("sagebrush-cloud-folder:")) { const l = seen.get(k) ?? seen.set(k, []).get(k), v = get.call(localStorage, k); if (!l.length || l.at(-1)[1] !== v) l.push([l.length ? performance.now() : -Infinity, v]); } };
-      look();
-      const t = setInterval(look, 5);
-      Storage.prototype.getItem = function (k) { const l = seen.get(k); return l ? l.filter(([at]) => at <= performance.now() - 300).at(-1)?.[1] ?? null : get.call(this, k); };
-      window.late = () => { clearInterval(t); Storage.prototype.getItem = get; };
+    // (from the first file that comes on, this tab reads the record as it was before, until 300 ms after the last word of it)
+    await other.ev(`(() => { const r = mf.sync.record, load = r.load, ch = new BroadcastChannel("sagebrush-my-files-record"); let until = 0; window.waited = false; window.stale = 0;
+      r.load = async () => { if (performance.now() < until) stale++; else await load.call(r); };
+      const unwatch = ws.watch(() => { until ||= Infinity; });
+      ch.onmessage = () => { until = performance.now() + 300; };
+      window.late = () => { r.load = load; unwatch(); ch.close(); };
       mf.onChange((v) => { if (v.pending > 0) waited = true; }); })()`);
     await b.ev(`Promise.all([1, 2, 3, 4, 5].map((i) => do_.create("/late-" + i + ".txt", "late " + i))).then(() => mf.flush(20000))`);
     await other.until(`files().then((f) => [1, 2, 3, 4, 5].every((i) => f["/late-" + i + ".txt"]))`, 30000);
     const waited = await other.until(`waited`, 10000).then(() => true, () => false), right = await other.until(settled, 10000).then(() => true, () => false);
-    ok(waited && right, "1b: what was agreed with Cloud seen late by another tab: the changes it takes for waiting are counted again, and it says saved", { waited, view: await other.ev(`view()`) });
+    ok(waited && right, "1b: what was agreed with Cloud seen late by another tab: the changes it takes for waiting are counted again, and it says saved", { waited, stale: await other.ev(`stale`), view: await other.ev(`view()`) });
     await other.ev(`late()`);
     a3.go();
     await a3.send("Page.close").catch(() => {});

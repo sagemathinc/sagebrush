@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=50 chrome
+// ci: web-sync.12 order=142 chrome
 // My files told of changes made elsewhere (web/workspace/my-files-feed.ts, my-files.ts; the server's end, feed.ts), in
 // headless Chromiums, each its own profile and session, against the real /api/cloud/v1 in Miniflare:
 //   1. with the timed look off, a file made in one browser is in the other's list within a second of its push; the one that

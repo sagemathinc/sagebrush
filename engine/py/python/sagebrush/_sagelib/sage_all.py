@@ -19,7 +19,7 @@ from fractions import Fraction as _Fraction
 from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
-    "AbelianGroup", "GL", "MatrixGroup", "Sp",
+    "AbelianGroup", "AdditiveAbelianGroup", "GL", "MatrixGroup", "Sp",
     "flatten", "Sequence", "add", "mul", "reduce", "compose", "exists", "basis", "charpoly",
     "gen", "objgen", "is_odd", "odd_part", "prime_to_m_part", "log2",
     # permutation groups (Sagebrush's engine)
@@ -916,7 +916,8 @@ def parent(x):
     return T
 
 
-from _pyjs_docsearch import search_doc
+# (search_doc and the interact controls, _pyjs_docsearch and _interact: loaded at their first use, through the index
+# (__getattr__ below), so neither mode's start holds them)
 
 # `from sage.x.y import name` for code written for Sage (pyjs only: under
 # CPython a real Sage may be installed)
@@ -929,9 +930,6 @@ if _sys0.implementation.name == "pyjs":
 if "_sage_shim" in _sys0.modules and _sys0.modules["_sage_shim"]._INSTALLED:
     import sage
     __all__.append("sage")
-
-from _interact import (interact, slider, range_slider, selector, checkbox, input_box,
-                       color_selector, text_control)
 
 
 # ------------------------------------------------------------------ Rational
@@ -6463,7 +6461,7 @@ def _complex_factorial(z):
             return make(v)
         # (an element of RR may be past the doubles)
         parts = [_cc_mp()._R(v), _cc_mp()._R(0)]
-        return _cc_from_mp(ComplexNumberMP(_cc_mp(), *parts), allow_wide=True)
+        return _cc_from_mp(ComplexNumberMP(_cc_mp(), *parts))
     if double and not (abs(float(re)) < float("inf") and abs(float(im)) < float("inf")):
         raise ValueError("cannot convert float %s to integer" % ("NaN" if re != re or im != im else "infinity"))
     try:
@@ -6483,7 +6481,7 @@ def _complex_factorial(z):
         if max(abs(a), abs(b)) == float("inf"):
             raise _double_overflow()
         return make(a, b)
-    return ComplexNumberMP(make, *parts) if p != 53 else _cc_from_mp(ComplexNumberMP(_cc_mp(), *parts), allow_wide=True)
+    return ComplexNumberMP(make, *parts) if p != 53 else _cc_from_mp(ComplexNumberMP(_cc_mp(), *parts))
 
 
 def _double_overflow():
@@ -6814,16 +6812,10 @@ def sqrt(x, prec=None, extend=None, all=False):
         sage: sqrt(16), sqrt(9/4), sqrt(2), sqrt(2.0)
         (4, 3/2, sqrt(2), 1.41421356237310)
 
-    Of an element of CC, Sage's sqrt: an exact 0 real part on the negative
-    real axis, |z| correctly rounded (here the bounds of its rounding, in
-    exact fractions)::
+    Of an element of CC each part is rounded once::
 
         sage: sqrt(CC(-4, 0)), sqrt(CC(-3, 4)), sqrt(CC(0, 0))
         (2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 0.000000000000000)
-        sage: import random, math; from fractions import Fraction as F; from _sage_matrix import _hypot_rn  # sagebrush only
-        sage: random.seed(1); xs = [(math.ldexp(random.uniform(1, 2), random.randint(-60, 60)), math.ldexp(random.uniform(1, 2), random.randint(-60, 60))) for i in range(1000)]  # sagebrush only
-        sage: all((F(h) - F(math.ulp(h)) / 2) ** 2 <= F(x) ** 2 + F(y) ** 2 <= (F(h) + F(math.ulp(h)) / 2) ** 2 for x, y in xs for h in [_hypot_rn(x, y)])  # sagebrush only
-        True
     """
     if prec is not None:
         from _sage_ff import FiniteFieldElement, IntegerMod, _prime_field_constant
@@ -6856,22 +6848,13 @@ def sqrt(x, prec=None, extend=None, all=False):
         return ([r, -r] if r else [r]) if all else r
     if isinstance(x, float):
         if isinstance(x, _RealBig):
-            # an element of RR past the doubles: its root in the MP field
-            # (CC holds doubles only)
-            r = (-x).sqrt() if x < 0 else x.sqrt()
-            if x > 0:
-                return r
-            if isinstance(r, _RealBig):
-                raise NotImplementedError("sqrt(%s): a complex number past the double range is not available in sagebrush yet" % x)
-            return CC(0, float(r))
+            # an element of RR past the doubles
+            return CC(0, (-x).sqrt()) if x < 0 else x.sqrt()
         if x < 0:
             return CC(0, _math.sqrt(-x))
         return RealNumber(_math.sqrt(x))
     if type(x).__name__ == "ComplexNumber":
-        # (an element of CC: Sage's sqrt, step by step, not its power z^0.5,
-        # which is exp(log(z)/2) and NaN at 0)
-        from _sage_matrix import _cc_sqrt
-        return _cc_sqrt(x)
+        return x.sqrt()
     if isinstance(x, complex):
         return CC(x ** 0.5)
     if isinstance(x, int) and x >= 0:

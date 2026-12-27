@@ -511,11 +511,8 @@ export function dirModule(g: any): any[] {
   const more = lazyUnloaded(g);
   return more.length ? [...new Set([...ks, ...more])].sort() : ks;
 }
-// A lazy namespace's names not loaded yet (dir(), tab completion: src/interactive.ts); none for any other namespace
-export function lazyUnloaded(g: any): string[] {
-  const lazy = g[Obj.NS_GLOBALS] === undefined ? g[Obj.NS_LAZY] : undefined;
-  return lazy === undefined ? [] : (O.toArray(Obj.callObj(Obj.getattr(lazy, "_unloaded"), [])) as string[]);
-}
+// (tab completion: src/interactive.ts)
+export const lazyUnloaded = Ty.lazyUnloaded;
 export function sortedKeys(d: any): any[] {
   if (Obj.typeOf(d) === T.dict) return O.toArray(d).sort();
   const a = mappingKeys(d);
@@ -1597,7 +1594,8 @@ function pyFrames(sites: any[]): Frame[] {
     if (kind === "module" || raw === "") name = "<module>";
     const at = cs.getEnclosingLineNumber?.();
     const fn = at === undefined ? `${info.filename}:${name}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
-    frames.push({ file: info.filename, line: pyLine, name, text: Ty.stripChars(info.lines[pyLine - 1] ?? "", null, true, true), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
+    // (its line's text only when a traceback shows it: a library module's source is read then, src/compile.ts sourceOnUse)
+    frames.push({ file: info.filename, line: pyLine, name, get text() { return Ty.stripChars(info.lines[pyLine - 1] ?? "", null, true, true); }, fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
   }
   return frames.reverse();
 }
