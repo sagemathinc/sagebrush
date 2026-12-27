@@ -745,7 +745,7 @@ export function openWatches(o: WatchesOptions) {
       const text = buf.subarray(0, take).toString("utf8");
       s.offset += take;
       checks.set(w.id, { at: now(), ok: true });
-      const lines = text.split("\n").filter((l) => l && testRe(w.spec.regex, l));
+      const lines = text.split(/\r?\n/).filter((l) => l && testRe(w.spec.regex, l));
       // (at most 12 wakes an hour: past that, lines wait, and go with the next wake or as soon as one is free)
       if (lines.length) { s.queued = [...(s.queued ?? []), ...lines.map((l) => l.slice(0, 300))].slice(-200); s.matched = (s.matched ?? 0) + lines.length; }
       saveSoon();

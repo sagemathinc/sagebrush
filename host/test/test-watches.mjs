@@ -178,6 +178,16 @@ await part("validation, PRs, repos, files", async () => {
     t = start;
     ws.stop();
   }
+  {
+    const path = join(work, "windows.log");
+    writeFileSync(path, "");
+    const { ws, delivered } = harness("windows-lines");
+    ws.add("c", { kind: "file", path: "/windows.log", regex: "^DONE$" });
+    appendFileSync(path, "DONE\r\n");
+    ws.tick(); await settle();
+    ok(delivered.length === 1 && /DONE/.test(delivered[0].text), "a whole-line match works with CRLF");
+    ws.stop();
+  }
   // ---- reminders, files
   {
     const { ws, delivered } = harness("time");
