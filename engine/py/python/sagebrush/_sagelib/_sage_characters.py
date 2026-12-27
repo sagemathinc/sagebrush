@@ -2,7 +2,7 @@
 
 from fractions import Fraction as _Fraction
 from functools import lru_cache
-from math import lcm
+from math import gcd, lcm
 
 from _sage_nf import _cyclotomic_coordinates, _prime_divisors
 from sage_permgroup import _admit_partitions, _partitions
@@ -92,7 +92,122 @@ def _embed(c, n):
     return out
 
 
+class _Table:
+    """Irreducible characters by their restrictions to cyclic subgroups.
+
+    The engine gives the eigenvalues' multiplicities for a few elements g whose powers meet every class. If g has the
+    eigenvalue z^a, then g^t has z^(a*t).
+    """
+
+    def __init__(self, orders, reply):
+        self.size = len(orders)
+        self._orders = orders
+        self._place = [None]*len(orders)
+        for c, (_, classes) in enumerate(reply["cyclic"]):
+            for t, j in enumerate(classes):
+                if self._place[j] is None:
+                    if len(classes) // gcd(t, len(classes)) != orders[j]:
+                        raise ArithmeticError("character columns do not match the classes")
+                    self._place[j] = c, t, len(classes)
+        self._rows = [[tuple((a, x) for a, x in enumerate(map(int, s)) if x) for s in row] for row in reply["rows"]]
+        if None in self._place or len(self._rows) != self.size:
+            raise ArithmeticError("incomplete character table")
+        self._coords = {}
+
+    def degree(self, i):
+        return sum(x for _, x in self._rows[i][0])
+
+    def spectrum(self, i, j):
+        """The pairs (a, multiplicity of z^a), a increasing, for z of the order of class j."""
+        c, t, m = self._place[j]
+        s = self._rows[i][c]
+        if t == 1:
+            return s
+        d = m // self._orders[j]
+        if len(s) == 1:
+            return ((s[0][0]*t % m // d, s[0][1]),)
+        out = {}
+        for a, x in s:
+            a = a*t % m // d
+            out[a] = out.get(a, 0) + x
+        return tuple(sorted(out.items()))
+
+    def value(self, i, j):
+        """A name for the value at class j: equal names, equal values."""
+        return self._orders[j], self.spectrum(i, j)
+
+    def coords(self, i, j):
+        name = self.value(i, j)
+        if name not in self._coords:
+            m, s = name
+            spectrum = [0]*m
+            for a, x in s:
+                spectrum[a] = x
+            self._coords[name] = _trace(m, spectrum)
+        return self._coords[name]
+
+
+class _AbelianTable(_Table):
+    """The characters of an abelian group, as homomorphisms into the e-th roots of unity, for the exponent e.
+
+    Adjoin the generators g one after another. If s > 0 is least with g^s in the group H so far, then a homomorphism z^f
+    on H extends in exactly s ways, by the solutions u of s*u = f(g^s) modulo e: s divides e, and some extension exists,
+    so s divides f(g^s). At the end these are |G| different characters, hence all.
+    """
+
+    def __init__(self, group, orders):
+        classes = [g._im for g, _ in group._classes()]
+        e = lcm(*orders)
+        ring = list(range(e))  # (one object for each exponent)
+        members, rows = [tuple(range(group._n))], [[0]]
+        for g in group._gens:
+            where = {h: i for i, h in enumerate(members)}
+            powers, x = [members[0]], tuple(g)
+            while x not in where:
+                powers.append(x)
+                x = tuple([g[i] for i in x])
+            s, at = len(powers), where[x]
+            if s == 1:
+                continue
+            if e % s or any(f[at] % s for f in rows):
+                raise ArithmeticError("a character does not extend")
+            members = [tuple([p[i] for i in h]) for p in powers for h in members]
+            rows = [[ring[(a + t*u) % e] for t in range(s) for a in f]
+                    for f in rows for u in range(f[at]//s, e, e//s)]
+        where = {h: i for i, h in enumerate(members)}
+        if len(where) != len(classes) or len(members) != len(classes) or any(h not in where for h in classes):
+            raise ArithmeticError("incomplete character table")
+        columns = [where[h] for h in classes]
+        self.size = len(orders)
+        self._orders, self._exponent, self._coords = orders, e, {}
+        self._rows = [[f[c] for c in columns] for f in rows]
+
+    def degree(self, i):
+        return 1
+
+    def spectrum(self, i, j):
+        return ((self._rows[i][j] * self._orders[j] // self._exponent, 1),)
+
+    def value(self, i, j):
+        return self._rows[i][j]
+
+    def coords(self, i, j):
+        a = self._rows[i][j]
+        if a not in self._coords:
+            d = gcd(a, self._exponent)
+            m = self._exponent // d
+            spectrum = [0]*m
+            spectrum[a//d % m] = 1
+            self._coords[a] = _trace(m, spectrum)
+        return self._coords[a]
+
+
 def _values(rows, n):
+    field, convert = _converter(n)
+    return field, [tuple(convert(c) for c in row) for row in rows]
+
+
+def _converter(n):
     from _sage_nf import CyclotomicField
     admit("Cyclotomic character values", n * 256)
     field = CyclotomicField(n)
@@ -104,7 +219,7 @@ def _values(rows, n):
             seen[c] = field._from_model(_embed(c, n))
         return seen[c]
 
-    return field, [tuple(convert(c) for c in row) for row in rows]
+    return field, convert
 
 
 # rewritten from public sources: Sage 10.10 printed answers
@@ -131,7 +246,7 @@ def _linear_order(m, rotation=None):
     return order
 
 
-def _product_order(group, orders, spectra):
+def _product_order(group, orders, table):
     """Independent cyclic factors with prime-power orders."""
     columns = {g._im: i for i, (g, _) in enumerate(group._classes())}
     digits = []
@@ -146,7 +261,7 @@ def _product_order(group, orders, spectra):
             return None
         p = primes[0]
         size *= m
-        if size > len(spectra):
+        if size > table.size:
             return None
         place = m
         depth = 0
@@ -154,14 +269,41 @@ def _product_order(group, orders, spectra):
             place //= p
             digits.append((depth, p, -position, j, place))
             depth += 1
-    if size != len(spectra):
+    if size != table.size:
         return None
     digits.sort(reverse=True)
     return sorted(range(size), key=lambda i: tuple(
-        (spectra[i][j].index(1)//place) % p for _, p, _, j, place in digits))
+        (table.spectrum(i, j)[0][0]//place) % p for _, p, _, j, place in digits))
 
 
-def _row_order(group, orders, spectra, rows, coords):
+def _spectral_ranks(table):
+    """The place of each row by degree, then by its spectra, class after class, a larger multiplicity first."""
+    parts = {}
+    for i in range(table.size):
+        parts.setdefault(table.degree(i), []).append(i)
+    parts = [parts[d] for d in sorted(parts)]
+    # Spectra of one degree have equal sums: none begins another, and the first difference of the pairs (a, -x)
+    # decides as that of the full lists of multiplicities does.
+    for j in range(table.size):
+        if len(parts) == table.size:
+            break
+        finer = []
+        for part in parts:
+            if len(part) == 1:
+                finer.append(part)
+                continue
+            split = {}
+            for i in part:
+                split.setdefault(tuple([(a, -x) for a, x in table.spectrum(i, j)]), []).append(i)
+            finer.extend(split[key] for key in sorted(split))
+        parts = finer
+    ranks = [0]*table.size
+    for place, i in enumerate(i for part in parts for i in part):
+        ranks[i] = place
+    return ranks
+
+
+def _row_order(group, orders, table, rows):
     from sage_permgroup import _Generated
     n = group._n
     size = int(group.order())
@@ -170,23 +312,35 @@ def _row_order(group, orders, spectra, rows, coords):
         if len(group._gens) == 1:
             generator = group._class_index(group.gen(0))
         else:
-            product = _product_order(group, orders, spectra)
+            product = _product_order(group, orders, table)
             if product is not None:
                 return product
+
+    def exponent(i, j):
+        # (of a linear character)
+        return table.spectrum(i, j)[0][0]
+
     if len(orders) > 1 and orders[generator] == size:
         ranks = {e: i for i, e in enumerate(_linear_order(size))}
-        return sorted(range(len(rows)), key=lambda i: ranks[spectra[i][generator].index(1)])
+        return sorted(range(len(rows)), key=lambda i: ranks[exponent(i, generator)])
 
-    linear = [i for i, row in enumerate(spectra) if row[0][0] == 1]
+    degrees = [table.degree(i) for i in range(len(rows))]
+    linear = [i for i, d in enumerate(degrees) if d == 1]
     m = len(linear)
-    index_two = m == 2 and all(row[0][0] != 2 for row in spectra)
+    index_two = m == 2 and 2 not in degrees
+    spectral = []
+
+    def coords(i):
+        return [table.coords(i, j) for j in range(len(orders))]
 
     def fallback(i):
         if index_two:
-            return tuple((len(c), c) for c in coords[i])
+            return tuple((len(c), c) for c in coords(i))
         if m == 1:
-            return spectra[i][0][0], tuple((len(c), c if len(c) > 1 else (-c[0],)) for c in coords[i])
-        return spectra[i][0][0], tuple(tuple(-x for x in s) for s in spectra[i])
+            return degrees[i], tuple((len(c), c if len(c) > 1 else (-c[0],)) for c in coords(i))
+        if not spectral:
+            spectral.extend(_spectral_ranks(table))
+        return spectral[i]
 
     if group._natural_action() == "alternating":
         # Restrict symmetric characters to even classes. The inner product
@@ -204,7 +358,7 @@ def _row_order(group, orders, spectra, rows, coords):
             coeffs = [x._c[0] * int(s) for x, (_, s) in zip(rows[i], classes)]
             for k, r in enumerate(restricted):
                 if sum(a*b for a, b in zip(coeffs, r)):
-                    return k, tuple(map(split_value, coords[i])), coords[i]
+                    return k, tuple(map(split_value, coords(i))), coords(i)
             raise ArithmeticError("missing constituent of symmetric restrictions")
 
         return sorted(range(len(rows)), key=occurrence)
@@ -216,10 +370,9 @@ def _row_order(group, orders, spectra, rows, coords):
         ranks = {e: i for i, e in enumerate(_linear_order(n, "polygon"))}
 
         def signs(i):
-            s = spectra[i]
-            if s[0][0] == 1:
-                return 1, s[rotation].index(1), s[1].index(1), fallback(i)
-            return 2, min(ranks[j] for j, x in enumerate(s[rotation]) if x), fallback(i)
+            if degrees[i] == 1:
+                return 1, exponent(i, rotation), exponent(i, 1), fallback(i)
+            return 2, min(ranks[a] for a, _ in table.spectrum(i, rotation)), fallback(i)
 
         return sorted(range(len(rows)), key=signs)
 
@@ -233,7 +386,7 @@ def _row_order(group, orders, spectra, rows, coords):
         if {orders[a], orders[b]} == {m, 2*m+1}:
             kernel, complement, sign = (a, b, 1) if orders[b] == m else (b, a, -1)
             candidates = (complement,)
-            result[m:] = sorted(result[m:], key=lambda i: -spectra[i][kernel][sign])
+            result[m:] = sorted(result[m:], key=lambda i: -dict(table.spectrum(i, kernel)).get(sign % orders[kernel], 0))
     # Linear characters separate points of the abelianization. Distinct
     # values on a single class certify a cyclic quotient and a generator.
     if m > 1:
@@ -241,17 +394,17 @@ def _row_order(group, orders, spectra, rows, coords):
             order = orders[j]
             if order % m:
                 continue
-            exponents = [spectra[i][j].index(1) for i in linear]
+            exponents = [exponent(i, j) for i in linear]
             if len(set(exponents)) == m:
                 ranks = {e*(order//m): k for k, e in enumerate(_linear_order(m))}
-                result[:m] = sorted(linear, key=lambda i: ranks[spectra[i][j].index(1)])
+                result[:m] = sorted(linear, key=lambda i: ranks[exponent(i, j)])
                 break
     r = max(orders)
     if 2*r == size and m == 4 and orders.count(2) == 1 and r >= 4:
         j = orders.index(r)
         ranks = {e: i for i, e in enumerate(_linear_order(r, "dicyclic"))}
         result[m:] = sorted(result[m:], key=lambda i: min(
-            ranks[e] for e, x in enumerate(spectra[i][j]) if x))
+            ranks[a] for a, _ in table.spectrum(i, j)))
     return result
 
 
@@ -270,30 +423,21 @@ def character_data(group):
         _check_integer_table(rows, sizes, order)
         return _values([[(x,) for x in row] for row in rows], 1)
 
-    # The engine checks degree squares and the exact Gram matrix on spectra.
     orders = [int(g.order()) for g, _ in classes]
-    admit("Character spectra", k * (64*k + 40*sum(orders)))
-    spectra = group._q("characters", natural="class_types" in group._cache)
-    if len(spectra) != k or any(len(row) != k for row in spectra):
-        raise ArithmeticError("incomplete character table")
-    traces = {}
-    coords = []
-    n = 1
-    for row in spectra:
-        out = []
-        for j, (m, spectrum) in enumerate(zip(orders, row)):
-            key = tuple(map(int, spectrum))
-            row[j] = key
-            if m != len(key):
-                raise ArithmeticError("character columns do not match the classes")
-            if key not in traces:
-                traces[key] = _trace(m, spectrum)
-            c = traces[key]
-            out.append(c)
-            n = lcm(n, len(c))
-        coords.append(out)
-    field, rows = _values(coords, n)
-    return field, [rows[i] for i in _row_order(group, orders, spectra, rows, coords)]
+    if k == order:
+        table = _AbelianTable(group, orders)
+    else:
+        # The engine checks degree squares and the exact Gram matrix on spectra.
+        table = _Table(orders, group._q("characters", natural="class_types" in group._cache))
+    # Equal values become one number, made once.
+    names = {}
+    named = [[names.setdefault(table.value(i, j), (i, j)) for j in range(k)] for i in range(k)]
+    coords = {at: table.coords(*at) for at in names.values()}
+    n = lcm(*map(len, coords.values()))
+    field, convert = _converter(n)
+    numbers = {at: convert(c) for at, c in coords.items()}
+    rows = [tuple([numbers[at] for at in row]) for row in named]
+    return field, [rows[i] for i in _row_order(group, orders, table, rows)]
 
 
 def _need_group(G):

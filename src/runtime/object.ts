@@ -1121,7 +1121,7 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
     if (lazy !== undefined) {
       // (the session itself back: not one of its names, modules.ts lazyName)
       const v = callObj(getattr(lazy, "_miss"), [name]);
-      if (v !== lazy) return v;
+      if (v !== lazy) return dictMeta(globalsDict(o)).loads++, v;
     }
     if (dflt !== undefined) return dflt;
     raiseMissing(`module '${o.__name__}' has no attribute '${name}'`, ownMissing(o), name, o, key);
@@ -2073,10 +2073,10 @@ export class PyDict {
   declare $cls: any; // on the prototype: dict, or a Python subclass
   $m = new Map<any, any>();
   $orig: Map<any, any> | null = null; // normalized -> original key, when they differ
-  $buckets: Map<number, any[]> | null = null; // hash -> entries {k, h}
+  $buckets: Map<number, any[]> | null = null; // bucketOf(hash) -> entries {k, h}, h the exact hash
   // hash -> numeric primitive keys, built on demand so that an object key
   // equal to a number (e.g. mpmath's mpf(1) == 1) finds its entry.
-  $nidx: Map<number, any[]> | null = null;
+  $nidx: Map<Hash, any[]> | null = null;
   $hasNum = false;
   // (the keys deleted since the dict was made, cleared or copied compactly:
   // CPython's deleted entries, which dict.copy counts, ops.ts's dictCopy)
@@ -2103,10 +2103,12 @@ export interface DictMeta {
   // (the reversed() of its values that took no keys yet, if any: told just
   // before a key is deleted, so that it takes them as they were)
   rev: WeakRef<{ keep(): void }> | null;
+  // (the lazy names, NS_LAZY, that a first use put there: a loop over the dict isn't disturbed by those)
+  loads: number;
 }
 
 export function dictMeta(d: PyDict): DictMeta {
-  return (d.$it ??= { clears: 0, ver: 0, shared: false, rev: null });
+  return (d.$it ??= { clears: 0, ver: 0, shared: false, rev: null, loads: 0 });
 }
 
 // A store into a dict that has had an iterator: one over a key already
@@ -2126,7 +2128,7 @@ function put(d: PyDict, x: DictMeta, mk: any, v: any): void {
 // A dict key's (a set element's) hash: an exact TypeError from it becomes
 // CPython 3.14's "cannot use 'list' as a dict key (unhashable type:
 // 'list')" (dict_unhashable_type; a set's dict is marked $elem)
-function keyHash(d: PyDict | null, k: any): number {
+function keyHash(d: PyDict | null, k: any): Hash {
   try {
     return hooks.hash(k);
   } catch (e: any) {
@@ -2137,7 +2139,7 @@ function keyHash(d: PyDict | null, k: any): number {
 }
 // (h: k's hash, made once by the caller, as CPython hashes a key once per
 // operation, CORR-D77-2)
-function numAlias(d: PyDict, k: any, h: number): any {
+function numAlias(d: PyDict, k: any, h: Hash): any {
   // (a str subclass key with its own __eq__ or __hash__ is the str key of
   // its value when it hashes as that str and the two compare equal, as
   // CPython's lookup compares them: K('ab') finds 'ab')
@@ -2313,8 +2315,13 @@ export function newDict(): PyDict {
   return new PyDict();
 }
 
+// A key's hash, exact: a bigint past the safe integers (ops.ts's hashKey). The buckets are kept by a safe integer
+// made of it, a cheap Map key (its high and low bits: hashes that follow each other don't share a bucket), and an entry
+// matches only a key of the same exact hash, as CPython compares the full hashes before __eq__.
+export type Hash = number | bigint;
+export const bucketOf = (h: Hash): number => (typeof h === "number" ? h : Number(BigInt.asIntN(53, h ^ (h >> 53n))));
 // Hooks filled in by ops.ts (hash and equality need the full operator set).
-export const hooks: { hash: (x: any) => number; special: (o: any, name: string) => any; eq: (a: any, b: any) => boolean; repr: (x: any) => string; primProxy: (base: PyType) => PyType; typeCall: any; importModule: (name: string) => any; callerModule: () => string; excResumed: (e: any) => void; excThrown: (e: any) => void; genRaised: (e: any) => void; isinstance: (x: any, spec: any) => boolean; issubclass: (c: any, spec: any) => boolean; toList: (x: any) => any[]; sortList: (a: any[]) => void; realIsinstance: (x: any, spec: any) => boolean; realIssubclass: (c: any, spec: any) => boolean } = {
+export const hooks: { hash: (x: any) => Hash; special: (o: any, name: string) => any; eq: (a: any, b: any) => boolean; repr: (x: any) => string; primProxy: (base: PyType) => PyType; typeCall: any; importModule: (name: string) => any; callerModule: () => string; excResumed: (e: any) => void; excThrown: (e: any) => void; genRaised: (e: any) => void; isinstance: (x: any, spec: any) => boolean; issubclass: (c: any, spec: any) => boolean; toList: (x: any) => any[]; sortList: (a: any[]) => void; realIsinstance: (x: any, spec: any) => boolean; realIssubclass: (c: any, spec: any) => boolean } = {
   typeCall: null,
   // (isinstance() and issubclass()'s whole protocol, builtins.ts; never
   // through the replaceable builtins)
@@ -2373,15 +2380,16 @@ function primitiveKey(k: any, owner = k): any {
   return undefined;
 }
 
-function bucketEntry(d: PyDict, k: any, create: boolean, h: number = keyHash(d, k)): any {
-  let list = d.$buckets?.get(h);
+function bucketEntry(d: PyDict, k: any, create: boolean, h: Hash = keyHash(d, k)): any {
+  const b = bucketOf(h);
+  let list = d.$buckets?.get(b);
   if (list !== undefined) {
-    for (const e of list) if (e.k === k || hooks.eq(e.k, k)) return e;
+    for (const e of list) if (e.k === k || (e.h === h && hooks.eq(e.k, k))) return e;
   }
   if (!create) return undefined;
   const e = { k, h };
   d.$buckets ??= new Map();
-  if (list === undefined) d.$buckets.set(h, (list = []));
+  if (list === undefined) d.$buckets.set(b, (list = []));
   list.push(e);
   return e;
 }
@@ -2397,7 +2405,7 @@ function strOnly(d: PyDict, k: any): void {
 // hashed by Python code), else undefined: an operation made of two (get
 // then set, get then delete) hashes it once, as CPython's (CORR-D77-2);
 // a class namespace's dict refuses it first, unhashed
-export function dictKeyHash(d: PyDict, k: any): number | undefined {
+export function dictKeyHash(d: PyDict, k: any): Hash | undefined {
   if (typeof k === "string") return undefined;
   strOnly(d, k);
   return primitiveKey(k) !== undefined ? undefined : keyHash(d, k);
@@ -2410,7 +2418,7 @@ export function strBucket(d: PyDict, s: string, k: any = s): any {
   return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(s));
 }
 
-export function dictGet(d: PyDict, k: any, kh?: number): any {
+export function dictGet(d: PyDict, k: any, kh?: Hash): any {
   if (typeof k === "string") {
     const v = d.$m.get(k);
     if (v !== undefined || d.$buckets === null) return v;
@@ -2441,7 +2449,7 @@ function setAttrKey(d: PyDict, name: string, key: StrLayout, v: any): void {
   if (fresh) (d.$orig ??= new Map()).set(name, key);
 }
 
-export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
+export function dictSet(d: PyDict, k: any, v: any, kh?: Hash): void {
   if (typeof k === "string") {
     if (d.$buckets !== null && !d.$m.has(k)) {
       const e = strBucket(d, k);
@@ -2520,7 +2528,7 @@ function beforeDelete(x: DictMeta): void {
   }
 }
 
-export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
+export function dictDelete(d: PyDict, k: any, kh?: Hash): boolean {
   if (typeof k !== "string") strOnly(d, k);
   const x = d.$it;
   if (x !== null) beforeDelete(x);
@@ -2537,7 +2545,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
       const e = strBucket(d, p, k);
       if (e === undefined) return false;
       // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted: restarted, as below)
-      const list = d.$buckets?.get(e.h);
+      const list = d.$buckets?.get(bucketOf(e.h));
       if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
       list.splice(list.indexOf(e), 1);
       return d.$m.delete(e);
@@ -2558,7 +2566,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
   }
   // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted during the lookup: the lookup
   // restarted, as CPython's does when the table changes)
-  const list = d.$buckets?.get(e.h);
+  const list = d.$buckets?.get(bucketOf(e.h));
   if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
   list.splice(list.indexOf(e), 1);
   d.$dead++;
@@ -2570,7 +2578,7 @@ export function dictDeleteEntry(d: PyDict, mk: any): void {
   const x = d.$it;
   if (x !== null) beforeDelete(x);
   if (mk !== null && typeof mk === "object" && d.$buckets !== null) {
-    const list = d.$buckets.get(mk.h);
+    const list = d.$buckets.get(bucketOf(mk.h));
     if (list !== undefined) {
       const i = list.indexOf(mk);
       if (i >= 0) list.splice(i, 1);

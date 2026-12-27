@@ -16,15 +16,25 @@
 // - The install layout (service.ts lays it out): <dir>/versions/<v>/sagebrush-host, and <dir>/bin/current (what the
 //   service runs) and <dir>/bin/previous, links to those, each switched atomically (a new link renamed over the old).
 // - An upgrade (admin.ts) drains (no new turns; the running ones end, or with "now" are interrupted), switches current,
-//   writes <dir>/upgrade-pending.json {from, to, attempts, at} and exits with RESTART_CODE for the service to start the
-//   new one. At each start (startupCheck, before the host loads) the pending upgrade's attempts go up; the host being up
-//   (listening, its verbs ready: markHealthy) ends it. A start past MAX_ATTEMPTS switches back to `from`, with a note.
+//   writes <dir>/upgrade-pending.json {from, to, attempts, waits, at} and exits with RESTART_CODE for the service to start
+//   the new one. That's on trial until it has been up for a while (listening, its verbs ready: markHealthy). Each start is
+//   counted before the program runs, by what the service runs (starter.ts), and a start past MAX_ATTEMPTS runs `from`
+//   again instead, whatever is wrong with the new one: `from` then writes the note (startupCheck). Started some other way
+//   (a supervisor that runs bin/current itself), the new version counts its own starts, and switches back itself.
+// - State files the new version brought up to a newer format while on trial, which `from` couldn't read: each is copied to
+//   <dir>/state/before-<from> first (keepOlder), and they're put back, with the newer ones kept in <dir>/state/newer-<to>
+//   (restoreOlder): by the new version itself before it switches back, since `from` may be a version from before there were
+//   copies, and by `from` at its start, for what's left. Once the trial is over the copies go: a rollback after that is
+//   the person's. Each file kept there is written down in <dir>/state/kept-files before it's made: only those are ever put
+//   back or deleted, and none is written over, nor anything else that has such a name (it goes in a folder with +2 to its
+//   name then).
 import { createHash, createPublicKey, randomBytes, sign, verify, type KeyObject } from "node:crypto";
-import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import { readState, writeState, type StateFormat } from "../state-file.ts";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { isThere, readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { isChannel, isKey, type Channel } from "./key.ts";
+import { MAX_ATTEMPTS, PUT_BACK_STARTS, STARTER_ENV } from "./starter.ts";
 
 /** The exit code that asks the service (systemd's Restart=always, launchd's KeepAlive, the Docker entrypoint's loop) to
  *  start the host again. */
@@ -58,8 +68,8 @@ export function compareVersions(a: string, b: string): number {
 export type FileEntry = { name: string; sha256: string; size: number };
 export type Manifest = { format: typeof FORMAT; channel: Channel; version: string; created: string; valid_until: string; files: Record<string, FileEntry>;
   /** For who publishes it (release/publish.mjs), not looked at by a host: its programs follow the channel their install
-   *  names, and its install.sh's sha256. */
-  channel_by_install?: boolean; install_sh?: string };
+   *  names, its install.sh's sha256, and the commit of master it was built from. */
+  channel_by_install?: boolean; install_sh?: string; commit?: string };
 export type KeyStatement = { format: typeof KEYS_FORMAT; seq: number; active: string[]; revoked: string[] };
 
 /** A public key: an Ed25519 key's raw 32 bytes, base64 (as key.ts has it), or a KeyObject. */
@@ -193,7 +203,7 @@ export function verifyManifest(bytes: Uint8Array, sig: string, keys: Keys, runni
 // ---- the install layout
 export const layout = (dir: string) => ({
   bin: join(dir, "bin"), current: join(dir, "bin", "current"), previous: join(dir, "bin", "previous"), versions: join(dir, "versions"),
-  pending: join(dir, "upgrade-pending.json"), note: join(dir, "upgrade-note.json"), admin: join(dir, "state", "admin.json"),
+  start: join(dir, "bin", "start"), pending: join(dir, "upgrade-pending.json"), starts: join(dir, "upgrade-starts"), back: join(dir, "upgrade-starts.back"), note: join(dir, "upgrade-note.json"), admin: join(dir, "state", "admin.json"),
 });
 export const exeOf = (dir: string, v: string) => join(dir, "versions", v, EXE);
 const LINK_RE = new RegExp(`(?:^|/)versions/([^/]+)/${EXE}$`);
@@ -247,22 +257,22 @@ export function switchTo(dir: string, v: string): { from: string | null; to: str
 
 // ---- a pending upgrade, its health, and the note the person sees
 export type Pending = {
-  from: string; to: string; attempts: number; at: number;
+  from: string; to: string; at: number;
+  /** the starts the new version counted itself (one the starter counts: starts()) */
+  attempts: number;
+  /** the process that waits for something outside its version (trialWaits), or 0: the starter doesn't take it for hung */
+  waits?: number;
   /** why the last start failed, when the host could say (startFailed) */
   why?: string;
 };
 export type Note = { kind: "upgraded" | "rolled-back" | "failed"; from: string; to: string; at: number; text: string };
+const textOf = (f: string): string | null => { try { return readFileSync(f, "utf8"); } catch { return null; } };
 const readJson = <T>(f: string): T | null => { try { return JSON.parse(readFileSync(f, "utf8")) as T; } catch { return null; } };
 const text = (v: unknown) => JSON.stringify(v, null, 1) + "\n";
 /** A small file of this host's own, whole or as it was (0600). Where no new file can be made (a full disk: an upgrade may be
  *  what filled it), it's written over the old one, which takes no more room. Throws when that can't be either. */
 export function put(f: string, t: string) {
-  const tmp = `${f}.tmp-${randomBytes(4).toString("hex")}`;
-  try {
-    mkdirSync(join(f, ".."), { recursive: true, mode: 0o700 });
-    // (nothing of it stays when it can't be written)
-    try { writeFileSync(tmp, t, { mode: 0o600 }); renameSync(tmp, f); } catch (e) { rmSync(tmp, { force: true }); throw e; }
-  } catch (e) { if (!over(f, t)) throw e; }
+  try { mkdirSync(join(f, ".."), { recursive: true, mode: 0o700 }); writeFileAtomic(f, t); } catch (e) { if (!over(f, t)) throw e; }
 }
 /** (only this user's own private file, never what a link leads to; a write that stops half way is taken back) */
 function over(f: string, t: string): boolean {
@@ -282,6 +292,120 @@ function over(f: string, t: string): boolean {
 }
 export const readPending = (dir: string) => readJson<Pending>(layout(dir).pending);
 export const writePending = (dir: string, p: Pending) => put(layout(dir).pending, text(p));
+/** The starts of version `to` the starter counted (starter.ts), and that number set. `file`: those it put aside as it went back. */
+export function starts(dir: string, to: string, file = layout(dir).starts): number {
+  try { return readFileSync(file, "utf8").split("\n").filter((l) => l === to).length; } catch { return 0; }
+}
+// (never an empty file: on a full disk the starter can still add a line to one that has its room)
+const setStarts = (dir: string, to: string, n: number) => put(layout(dir).starts, "\n" + `${to}\n`.repeat(Math.max(0, n)));
+/** `to` is about to be installed: what's counted of an earlier try goes, for a host from before starts were counted leaves
+ *  it there. Another version's stays: that one may be on trial. */
+export function forgetStarts(dir: string, to: string) {
+  const L = layout(dir), t = textOf(L.starts);
+  rmSync(L.back, { force: true });
+  const lines = t?.split("\n") ?? [], others = lines.filter((l) => l && l !== to);
+  if (!lines.includes(to)) return;
+  // (taking it away works on a full disk too)
+  if (others.length) put(L.starts, "\n" + others.map((l) => `${l}\n`).join("")); else rmSync(L.starts, { force: true });
+}
+/** Just before bin/current goes from `from` to `to`: `to` is on trial from here on. */
+export function beginTrial(dir: string, from: string, to: string) {
+  const p = readPending(dir), good = p?.to === from && typeof p.from === "string" && VERSION_RE.test(p.from) && p.from !== to && existsSync(exeOf(dir, p.from));
+  setStarts(dir, to, 0);
+  rmSync(layout(dir).back, { force: true });
+  // (`from` still on trial itself: a failure goes back to the last version known to work)
+  writePending(dir, { from: good ? p.from : from, to, attempts: 0, waits: 0, at: Date.now() });
+}
+/** The trial is over: whatever comes next, nothing goes back by itself. (The record first: without it no start is counted,
+ *  and copies left by a power cut go at the next start. One that can't be taken away counts from the start again) */
+export function endTrial(dir: string) {
+  try { rmSync(layout(dir).pending, { force: true }); } catch { const p = readPending(dir); if (p) { count(dir, { ...p, attempts: 0 }); try { setStarts(dir, p.to, 0); } catch {} } return; }
+  for (const f of [layout(dir).starts, layout(dir).back]) rmSync(f, { force: true });
+  dropKept(dir, copiesIn(dir));
+}
+/** Is `running` still on trial here? */
+export const onTrial = (dir: string, running: string) => readPending(dir)?.to === running;
+
+// ---- the state files a version on trial brings up to its own formats
+/** The record of what's kept in state/ (paths in there, one a line; a line cut short by a power cut says nothing). */
+export const KEPT = "kept-files";
+const KEPT_RE = /^(before|newer)-([^/+]+)(?:\+\d+)?\/(.+)$/;
+export function keptFiles(dir: string): Set<string> {
+  let t = "";
+  try { t = readFileSync(join(dir, "state", KEPT), "utf8"); } catch {}
+  return new Set(t.split("\n").filter((l) => VERSION_RE.test(KEPT_RE.exec(l)?.[2] ?? "") && !l.split("/").includes("..")));
+}
+/** A place for `text`, a copy of the state file `rel`, in state/<folder>, where there's nothing yet; written down, and then
+ *  written. The folder it's in. */
+function keep(dir: string, folder: string, rel: string, text: string): string {
+  const at = (i: number) => (i > 1 ? `${folder}+${i}` : folder), state = join(dir, "state");
+  let i = 1;
+  while (isThere(join(state, at(i), rel))) i++;
+  const name = `${at(i)}/${rel}`, to = join(state, name);
+  mkdirSync(dirname(to), { recursive: true, mode: 0o700 });
+  if (!keptFiles(dir).has(name)) {
+    const fd = openSync(join(state, KEPT), "a", 0o600);
+    try { writeSync(fd, `\n${name}\n`); fsyncSync(fd); } finally { closeSync(fd); }
+  }
+  writeFileAtomic(to, text);
+  return join(state, at(i));
+}
+/** Those files deleted, with what a write of one cut short left, and the folders that are empty then. */
+function dropKept(dir: string, names: string[]) {
+  if (!names.length) return;
+  const state = join(dir, "state"), left = keptFiles(dir);
+  for (const n of names) {
+    const f = join(state, n), tmp = `.${basename(f)}.`;
+    if (isFile(f)) rmSync(f);
+    try { for (const x of readdirSync(dirname(f))) if (x.startsWith(tmp) && /^[0-9a-f]{12}\.tmp$/.test(x.slice(tmp.length))) rmSync(join(dirname(f), x)); } catch {}
+    try { for (let d = dirname(f); d !== state; d = dirname(d)) rmdirSync(d); } catch {}
+    left.delete(n);
+  }
+  if (left.size) put(join(state, KEPT), [...left].map((n) => `${n}\n`).join("")); else rmSync(join(state, KEPT), { force: true });
+}
+const isFile = (f: string) => { try { return lstatSync(f).isFile(); } catch { return false; } };
+/** The copies kept for the version before (of: for that one). */
+const copiesIn = (dir: string, of?: string) => [...keptFiles(dir)].filter((n) => { const m = KEPT_RE.exec(n)!; return m[1] === "before" && (of === undefined || m[2] === of); });
+/** The format version a state file has (0: from before they had one), or null: it can't be told. */
+const formatOf = (f: string): number | null => { try { const d = JSON.parse(readFileSync(f, "utf8")); return d && typeof d === "object" && Object.hasOwn(d, "v") ? (Number.isSafeInteger(d.v) ? d.v : null) : 0; } catch { return null; } };
+/** `path`, at format version `v`, is about to be brought up by `running`: while that's on trial, a copy is kept for the
+ *  version it came from. */
+export function keepOlder(dir: string, running: string, path: string, v: number) {
+  const p = readPending(dir), rel = relative(dir, path);
+  if (p?.to !== running || typeof p.from !== "string" || !VERSION_RE.test(p.from) || !rel || rel.startsWith("..") || isAbsolute(rel)) return;
+  const kept = copiesIn(dir, p.from).find((n) => KEPT_RE.exec(n)![3] === rel && isFile(join(dir, "state", n))), to = kept && join(dir, "state", kept), had = to ? formatOf(to) : null;
+  // (one from a version in between, itself never known to work: the oldest is the one `from` can read)
+  if (had !== null && had < v) return;
+  const text = readFileSync(path, "utf8");
+  if (to) writeFileAtomic(to, text); else keep(dir, `before-${p.from}`, rel, text);
+}
+/** `running` runs again after another version's trial, or is about to: each state file that one brought up is put back as
+ *  `running` had it, the newer one kept beside it, never lost. How many can't be now: each is said, and tried again at the
+ *  next start. */
+export function restoreOlder(dir: string, running: string, log?: (s: string) => void): number {
+  const copies = copiesIn(dir, running), state = join(dir, "state");
+  if (!copies.length) return 0;
+  const p = readPending(dir), v = p && p.to !== running ? p.to : p?.from, of = typeof v === "string" && VERSION_RE.test(v) ? v : "0.0.0-unknown", aside = new Set<string>(), over: string[] = [];
+  let n = 0, left = 0;
+  for (const c of copies) {
+    const old = join(state, c), rel = KEPT_RE.exec(c)![3], path = join(dir, rel);
+    try {
+      if (!isFile(old)) { over.push(c); continue; }
+      // (gone since: what the person deleted stays deleted. Never brought up after all: it's the same, or newer)
+      const now = existsSync(path) ? formatOf(path) : -1, was = formatOf(old);
+      if (was === null || (now !== null && now <= was)) { over.push(c); continue; }
+      // (kept already, if this was cut short; what another trial left there stays beside it)
+      const text = readFileSync(path, "utf8"), had = [...keptFiles(dir)].find((x) => { const m = KEPT_RE.exec(x)!; return m[1] === "newer" && m[2] === of && m[3] === rel && textOf(join(state, x)) === text; });
+      aside.add(had ? join(state, had.split("/")[0]) : keep(dir, `newer-${of}`, rel, text));
+      renameSync(old, path);
+      over.push(c);
+      n++;
+    } catch (err: any) { left++; log?.(`[upgrade] ${path} couldn't be put back as ${running} had it: ${err?.message ?? err}`); }
+  }
+  dropKept(dir, over);
+  if (n) log?.(`[upgrade] ${n} file(s) put back as ${running} had them; the newer ones are in ${[...aside].join(" and ")}`);
+  return left;
+}
 export const readNote = (dir: string) => readJson<Note>(layout(dir).note);
 export const writeNote = (dir: string, n: Note) => put(layout(dir).note, text(n));
 // (the versions rolled back here because they didn't come up healthy: never offered again, however many there are)
@@ -302,9 +426,8 @@ export function addFailed(dir: string, v: string) {
   mkdirSync(join(dir, "state"), { recursive: true, mode: 0o700 });
   writeState(failedFile(dir), FAILED, [...have, v]);
 }
-/** How many starts a new version gets to come up healthy; the next one rolls it back. */
-export const MAX_ATTEMPTS = 2;
-export type Startup = { action: "none" } | { action: "trial"; attempts: number } | { action: "rolled-back"; from: string; to: string; text: string };
+export { MAX_ATTEMPTS };
+export type Startup = { action: "none" } | { action: "trial"; attempts: number } | { action: "again" } | { action: "rolled-back"; from: string; to: string; text: string } | { action: "back"; to: string; text: string };
 /** A record that can't be written stops nothing: it's left as it was. */
 const count = (dir: string, p: Pending) => { try { writePending(dir, p); } catch {} };
 /** A note for the person, and what it says. Where it can't be written an older one goes: it would be taken for this one. */
@@ -319,31 +442,54 @@ function switchBack(dir: string, from: string, to: string) {
     try { relink(`../versions/${to}/${EXE}`, L.previous); } catch {}
   }
 }
-/** At the start of the host, before anything else: a pending upgrade to this version counts one more attempt; one more
- *  than MAX_ATTEMPTS switches bin/current back to the version it came from (the caller exits for the service to start
- *  that), with a note. Where it can't be switched back the record stays: this start goes on, and the next one tries again.
- *  A pending upgrade to another version is over (it was rolled back, or never switched). */
-export function startupCheck(dir: string, running: string): Startup {
+/** Whether the starter counted this start (on a full disk it may not have been able to: then it's counted here). */
+const counted = () => process.env[STARTER_ENV] === "1";
+const attemptsOf = (p: Pending) => (Number.isSafeInteger(p.attempts) ? Math.max(0, p.attempts) : 0);
+/** At the start of the host, before anything else. A pending upgrade to this version: one more start of its trial (counted
+ *  by the starter already, or here); one more than MAX_ATTEMPTS switches bin/current back to the version it came from (the
+ *  caller exits for the service to start that), with a note, once the state files it brought up are as that one had them
+ *  ("again": one can't be put back yet, so the caller exits for another start to try). Where it can't be switched back the
+ *  record stays: this start goes on, and the next one tries again. A pending upgrade from this version to another one is
+ *  over: it was never switched, or the starter went back from it ("back": the note is written here). */
+export function startupCheck(dir: string, running: string, log?: (s: string) => void): Startup {
+  restoreOlder(dir, running, log);
   const p = readPending(dir);
-  if (!p) return { action: "none" };
-  if (p.to !== running) { try { unlinkSync(layout(dir).pending); } catch {} return { action: "none" }; }
-  const attempts = (Number.isSafeInteger(p.attempts) ? p.attempts : 0) + 1;
-  if (attempts <= MAX_ATTEMPTS) { count(dir, { ...p, attempts }); return { action: "trial", attempts }; }
-  const done = () => { try { unlinkSync(layout(dir).pending); } catch {} };
-  if (typeof p.from !== "string" || !VERSION_RE.test(p.from) || !existsSync(exeOf(dir, p.from))) {
-    done();
-    note(dir, { kind: "failed", from: String(p.from), to: p.to, at: Date.now(), text: `the upgrade to ${p.to} didn't come up healthy, and ${p.from} isn't there to go back to` });
+  const L = layout(dir), over = () => { for (const f of [L.pending, L.starts, L.back]) try { unlinkSync(f); } catch {} };
+  if (!p) {
+    // (a trial that was over just before a power cut: its copies are of no use any more)
+    const here = new Set(copiesIn(dir, running));
+    dropKept(dir, copiesIn(dir).filter((n) => !here.has(n)));
     return { action: "none" };
   }
+  if (p.to !== running) {
+    const failed = p.from === running && typeof p.to === "string" && VERSION_RE.test(p.to) && starts(dir, p.to) + starts(dir, p.to, L.back) + attemptsOf(p) >= MAX_ATTEMPTS;
+    const text = failed ? wentBack(dir, p) : "";
+    over();
+    return failed ? { action: "back", to: p.to, text } : { action: "none" };
+  }
+  const here = attemptsOf(p) + (counted() ? 0 : 1), attempts = starts(dir, running) + here;
+  if (attempts <= MAX_ATTEMPTS) { count(dir, { ...p, attempts: here, waits: 0 }); return { action: "trial", attempts }; }
+  if (typeof p.from !== "string" || !VERSION_RE.test(p.from) || !existsSync(exeOf(dir, p.from))) {
+    note(dir, { kind: "failed", from: String(p.from), to: p.to, at: Date.now(), text: `the upgrade to ${p.to} didn't come up healthy, and ${p.from} isn't there to go back to` });
+    endTrial(dir);
+    return { action: "none" };
+  }
+  // (before the switch: `from` may be a version that puts nothing back itself. Not for good, though: a file that never can
+  //  be keeps nobody from the rest)
+  if (restoreOlder(dir, p.from, log) && attempts <= MAX_ATTEMPTS + PUT_BACK_STARTS) { count(dir, { ...p, attempts: here }); return { action: "again" }; }
   try { switchBack(dir, p.from, p.to); } catch { return { action: "trial", attempts }; }
-  done();
+  const text = wentBack(dir, p);
+  over();
+  return { action: "rolled-back", from: p.from, to: p.to, text };
+}
+/** The upgrade in `p` failed, and p.from runs again: remembered, with a note, which it returns. */
+function wentBack(dir: string, p: Pending): string {
   // (a failed-releases file this host can't read is left as it is; the rollback still happens, and the note says the
   //  failure wasn't recorded)
   let unrecorded = "";
   try { addFailed(dir, p.to); } catch (e: any) { unrecorded = ` (not recorded as failed: ${e?.message ?? e})`; }
   const why = typeof p.why === "string" && p.why ? `: ${p.why}` : ` (it started ${MAX_ATTEMPTS} times without coming up; its log says more)`;
-  const said = note(dir, { kind: "rolled-back", from: p.from, to: p.to, at: Date.now(), text: `the upgrade to ${p.to} failed${why}; rolled back to ${p.from}${unrecorded}. ${p.to} isn't offered again by itself; running install.sh again installs it anyway` });
-  return { action: "rolled-back", from: p.from, to: p.to, text: said };
+  return note(dir, { kind: "rolled-back", from: p.from, to: p.to, at: Date.now(), text: `the upgrade to ${p.to} failed${why}; rolled back to ${p.from}${unrecorded}. ${p.to} isn't offered again by itself; running install.sh again installs it anyway` });
 }
 const onPending = (dir: string, running: string, f: (p: Pending) => Pending) => {
   // (a record that can't be written, on a full disk say, is left as it was: never a reason of its own not to start)
@@ -353,13 +499,25 @@ const onPending = (dir: string, running: string, f: (p: Pending) => Pending) => 
 export const startFailed = (dir: string, running: string, why: string) => onPending(dir, running, (p) => ({ ...p, why: why.replace(/\s+/g, " ").trim().slice(0, 300) }));
 /** The host waits for something outside its version (its port, say: main.ts): this start isn't counted while it does, and
  *  is again (`waiting` false) once it goes on. */
-export const trialWaits = (dir: string, running: string, waiting: boolean) => onPending(dir, running, (p) => ({ ...p, attempts: Math.max(0, p.attempts + (waiting ? -1 : 1)) }));
-/** The host is up: a pending upgrade to this version succeeded, and what the person is told of it; null: there was none. */
-export function markHealthy(dir: string, running: string): string | null {
+export const trialWaits = (dir: string, running: string, waiting: boolean) => { recount(dir, running, waiting ? -1 : 1); onPending(dir, running, (p) => ({ ...p, waits: waiting ? process.pid : 0 })); };
+/** One start of a version on trial more, or fewer (-1: it was stopped, or restarted, as it should be: not a failed one). */
+export const recount = (dir: string, running: string, by: 1 | -1) => onPending(dir, running, (p) => {
+  if (!counted()) return { ...p, attempts: Math.max(0, attemptsOf(p) + by) };
+  setStarts(dir, running, starts(dir, running) + by);
+  return p;
+});
+/** How long a new version has to stay up before its trial is over: one that fails some seconds after it came up is gone
+ *  back from too (starter.ts TRIAL_SECONDS covers both). */
+export const SETTLE_MS = 30_000;
+/** The same for a trial of another length (SB_TRIAL_SECONDS, in tests). */
+export const settleMs = () => (/^\d{1,4}$/.test(process.env.SB_TRIAL_SECONDS ?? "") ? Math.min(SETTLE_MS, Number(process.env.SB_TRIAL_SECONDS) * 250) : SETTLE_MS);
+/** The host is up: a pending upgrade to this version succeeded, and what the person is told of it (null: there was none).
+ *  Its trial ends once it has stayed up for `afterMs`; then `over` is called (at once, if it isn't on trial). */
+export function markHealthy(dir: string, running: string, afterMs = 0, over?: () => void): string | null {
   const p = readPending(dir);
-  if (!p || p.to !== running) return null;
-  // (a record that can't be taken away counts from the start again: this version did come up)
-  try { unlinkSync(layout(dir).pending); } catch { count(dir, { ...p, attempts: 0 }); }
+  if (!p || p.to !== running) { over?.(); return null; }
+  const end = () => { if (onTrial(dir, running)) endTrial(dir); over?.(); };
+  if (afterMs > 0) setTimeout(() => { try { end(); } catch {} }, afterMs); else end();
   return note(dir, { kind: "upgraded", from: p.from, to: p.to, at: Date.now(), text: compareVersions(p.to, p.from) > 0 ? `upgraded from ${p.from} to ${p.to}` : `rolled back from ${p.from} to ${p.to}` });
 }
 
