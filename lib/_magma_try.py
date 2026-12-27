@@ -86,13 +86,15 @@ _OWN_WORDS = _re.compile(
 
 # (Magma's own errors that hold such words: numbers past its bounds, and a program's string said back)
 _MAGMAS = _re.compile(r"(?:Integer is|Limits are|Argument \d+ \(-?\d+\) is) too large|String \".*\" does not represent an? .*", _re.S)
+# (and the one of Magma's that begins with a small letter)
+_GRAPH = _re.compile(r"argument \d+ does not yield a pair or a set or sequence of pairs in the map's graph")
 # (what a message quotes is the program's: a name, a string)
 _QUOTED = _re.compile(r"\"[^\"]*\"|(?<![A-Za-z])'[^'\n]*'")
 
 
 def _own(text):
     """Whether text is a refusal in Sagebrush's words, not an error of Magma's."""
-    return _MAGMAS.fullmatch(text) is None and _OWN_WORDS.search(_QUOTED.sub("''", text)) is not None
+    return (_MAGMAS.fullmatch(text) or _GRAPH.fullmatch(text)) is None and _OWN_WORDS.search(_QUOTED.sub("''", text)) is not None
 
 
 def _words(e):

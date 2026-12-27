@@ -18,7 +18,7 @@
 //   with the kernel's cache too (disk-compare.ts), so that the check sees what it would see after a reboot.
 import { Database, type Statement } from "bun:sqlite";
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { isProbe, uptime, type Armed, type Compared } from "./disk-compare.ts";
 import { writeAll } from "./write-all.ts";
 
@@ -122,6 +122,13 @@ export function makeReserve(stateDir: string): void {
   }
   renameSync(file + ".tmp", file);
   fsyncPath(stateDir);
+}
+
+/** The record while init makes the databases: "armed", as any server's that is writing.  An init that is cut short leaves
+ * it so, and what is there is checked before it is served */
+export function siteBegun(stateDir: string): void {
+  makeReserve(stateDir);
+  writeRecord(stateDir, { state: "armed", boot_id: bootId(), at: new Date().toISOString(), up: uptime() ?? undefined });
 }
 
 /** A fresh site's record ("clean", this boot) and reserve: init, and a start on a directory with no database yet */
@@ -443,20 +450,36 @@ function gated(db: Database, g: DiskGate, ro: boolean): Database {
 
 // ---- recovery, before anything opens a database (startSyncServer)
 
-/** Every SQLite database under these directories */
-export function databasesUnder(dirs: string[]): string[] {
+/** Whether `p` is a file system's own lost+found: root's, at the top of a mounted disk (so what holds it is on another
+ * device than the folder above).  A folder of that name anywhere else is like any other */
+export function ownLostFound(p: string, stat: (p: string) => { uid: number; dev: number } = lstatSync): boolean {
+  if (basename(p) !== "lost+found") return false;
+  const top = dirname(p);
+  return stat(p).uid === 0 && stat(top).dev !== stat(dirname(top)).dev;
+}
+
+/** Every SQLite database under these directories.  What can't be looked at may hold one: each such place in `unseen` */
+export function databasesUnder(dirs: string[], unseen: string[] = []): string[] {
   const out: string[] = [];
   const visit = (p: string) => {
     let names: string[];
     try {
       names = readdirSync(p);
-    } catch {
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      // (not there: a site not started yet.  A mounted disk's own lost+found is root's, and holds nothing of the site's)
+      if (code !== "ENOENT" && !(code === "EACCES" && !dirs.includes(p) && ownLostFound(p))) unseen.push(`${p} can't be listed: ${(e as Error).message}`);
       return;
     }
     for (const n of names.sort()) {
       const f = join(p, n);
-      // (a `check` beside this one makes and removes its small file meanwhile, disk-compare.ts)
-      const st = lstatSync(f, { throwIfNoEntry: !isProbe(n) });
+      let st: ReturnType<typeof lstatSync> | undefined;
+      try {
+        // (a `check` beside this one makes and removes its small file meanwhile, disk-compare.ts)
+        st = lstatSync(f, { throwIfNoEntry: !isProbe(n) });
+      } catch (e) {
+        unseen.push(`${f} can't be looked at: ${(e as Error).message}`);
+      }
       if (!st) continue;
       if (st.isDirectory()) visit(f);
       else if (n.endsWith(".sqlite")) out.push(f);
@@ -487,7 +510,7 @@ function bootTime(): number {
  */
 export function integrityCheck(dirs: string[], buckets: string[], say: (line: string) => void = () => {}): string[] {
   const problems: string[] = [];
-  const all = databasesUnder([...dirs, ...buckets]);
+  const all = databasesUnder([...dirs, ...buckets], problems);
   let told = Date.now();
   for (const [i, f] of all.entries()) {
     if (Date.now() - told >= 10_000) {
@@ -542,7 +565,8 @@ export function recovery(stateDir: string, dirs: string[], buckets: string[], ch
     makeReserve(stateDir);
     return { ok: true, note: "" };
   }
-  const exists = databasesUnder([...dirs, ...buckets]).length > 0;
+  // (a place that can't be looked at may have one: then this is no new site, and the check says what is wrong)
+  const unseen: string[] = [], exists = databasesUnder([...dirs, ...buckets], unseen).length + unseen.length > 0;
   if (!r && !exists) {
     freshSite(stateDir);
     return { ok: true, note: "a new site" };

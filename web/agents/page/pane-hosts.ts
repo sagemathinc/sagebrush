@@ -262,7 +262,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const bh = browserHead(a.path);
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
     else h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span></div><div class="file-body"></div>`;
-    const f = mountFile(a, $(".file-body", h.el), $(".saved", h.el), () => pinHost(h, a));
+    const f = mountFile(threadId, a, $(".file-body", h.el), $(".saved", h.el), () => pinHost(h, a));
     h.leave = f.leave;
     h.unsaved = f.unsaved;
     h.copy = f.text;
