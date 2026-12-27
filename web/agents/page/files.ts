@@ -35,6 +35,7 @@ import { locations, onLocations, registerLocation, type FileLocation, type Locat
 import { CLOUD_PLACE } from "../../workspace/address";
 import { browserLocation } from "../../workspace/location-browser";
 import { openVersions } from "./host-versions";
+import { downloadAll } from "./download-all";
 import { agoWords } from "../../workspace/copied";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { openGallery } from "../../examples/open";
@@ -71,7 +72,7 @@ async function keepFileCopy(path: string, text: string, signal?: AbortSignal): P
   }
 }
 export type Released = { ok: true } | { ok: false; why: string };
-type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
+type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; saved?: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
 const FILE_COLOR_MAX = 256 * 1024;
 export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
@@ -494,11 +495,13 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
 // editor's leave guard answers, its edit written or the person asked ({t: "may-close", id, ok}); only from that frame,
 // of this very origin. The file is the editor's to write: nothing here writes it.
 const TEX_CLOSE_MS = 30_000;
+export const TEX_READY = ".tex-page[data-view] .tex-main";
 /** Whether the page in `frame` (the LaTeX editor's, a board's) has everything kept, asked of it once `ready` is there
  * (before that there is nothing in it to keep: nor in a page that never loaded, the network gone, say, whose document is
  * the browser's own, null here); no answer within 30 seconds counts as no, and so does another page of this site there
- * than the one it was given: nothing says what that one has. */
-export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promise<boolean> => new Promise((done) => {
+ * than the one it was given: nothing says what that one has. `t`: the question; "saved": only whether its file has all of
+ * it (a .tex's; a board's own answer is that). */
+export const askFrame = (frame: HTMLIFrameElement | null, ready: string, t: "may-close" | "saved" = "may-close"): Promise<boolean> => new Promise((done) => {
   const w = frame?.contentWindow;
   if (!w) return done(true);
   const d = frame!.contentDocument;
@@ -506,15 +509,15 @@ export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promis
   const at = d.location.href;
   if (!d.querySelector(ready)) return done(at === "about:blank" || new URL(at).searchParams.get("embed") === "1");
   const id = crypto.randomUUID();
-  const t = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
+  const late = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
   const on = (e: MessageEvent) => {
-    if (e.source !== w || e.origin !== location.origin || e.data?.t !== "may-close" || e.data.id !== id) return;
-    clearTimeout(t);
+    if (e.source !== w || e.origin !== location.origin || e.data?.t !== t || e.data.id !== id) return;
+    clearTimeout(late);
     removeEventListener("message", on);
     done(e.data.ok === true);
   };
   addEventListener("message", on);
-  w.postMessage({ t: "may-close", id }, location.origin);
+  w.postMessage({ t, id }, location.origin);
 });
 export function mountTexFrame(path: string, box: HTMLElement, wide = false): FileHost & { settle: () => Promise<void>; stay: () => void } {
   let alive = true;
@@ -541,7 +544,7 @@ export function mountTexFrame(path: string, box: HTMLElement, wide = false): Fil
   void workspace!.read(path).then((r) => { if (typeof r.content === "string") text = r.content; else if (r.content instanceof Uint8Array) text = new TextDecoder().decode(r.content); }, () => {});
   // (no editor in the frame yet: nothing typed there to keep. Its parts are there before it has read the file; it can
   //  be typed in, and hears this question, from when its view is set (data-view), in one step with both)
-  const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
+  const mayClose = () => askFrame(frame, TEX_READY);
   const dispose = async () => {
     alive = false;
     frame?.remove();
@@ -553,6 +556,7 @@ export function mountTexFrame(path: string, box: HTMLElement, wide = false): Fil
     flush: async () => {},
     // (asked as before a close: its edit written, or the person asked in the frame)
     leave: mayClose,
+    saved: () => askFrame(frame, TEX_READY, "saved"),
     // (renamed next: its last edit written first)
     settle: async () => { if (!(await mayClose())) throw new Error(`${path.split("/").pop()}'s last edit isn't written yet`); },
     stay: () => frame?.contentWindow?.postMessage({ t: "stay" }, location.origin),
@@ -739,9 +743,13 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     // (a folder of one of the person's hosts: a shell there, page/host-term.ts)
     terminalIn: (place) => place.startsWith("machine:"),
     terminal: (a) => openShellIn(a.place, a.path),
-    // (a host, or a folder of one while none is saved: its saving in Cloud, page/host-drive.ts; a file in the saved
-    //  folder: as it was before, page/host-versions.ts)
+    // (this browser's files: all of them as one .zip, page/download-all.ts; a host, or a folder of one while none is
+    //  saved: its saving in Cloud, page/host-drive.ts; a file in the saved folder: as it was before, page/host-versions.ts)
     acts: (a, kind) => {
+      if (a.place === "browser") return kind !== "place" ? [] : [{ label: "Download everything…", ext: ".zip", run: () => downloadAll(ws, async () => {
+        const open = [...hosts.entries()].flatMap(([key, h]) => { const f = fileOfHost(key); return f?.place === "browser" && f.path ? [{ h, path: f.path }] : []; });
+        return (await Promise.all(open.map(async ({ h, path }) => { try { return (await (h.saved ?? h.leave)?.()) === false ? path : ""; } catch { return path; } }))).filter(Boolean);
+      }) }];
       const id = a.place.startsWith("machine:") ? a.place.slice("machine:".length) : "", rec = id && hostRecords().find((r) => r.id === id);
       if (rec && kind === "file") { const abs = driveHas(id, a.path); return abs ? [{ label: "Earlier versions…", run: () => openVersions(id, abs) }] : []; }
       if (!rec || !driveHere(id) || (kind === "folder" && (driveOn(id) || locations().some((l) => l.id === a.place && l.status() !== "online")))) return [];
