@@ -7,7 +7,7 @@
 // A draft has the keeper's id in both, for life; one saved or let go is noted by the keeper as settled, and what the database
 // still has of it goes then. Outside the editor's own chunk: the page that opens the editor gives it (boot.ts, boot-place.ts).
 // Drafts of version 48 and before (drafts.ts) are found by the document's own id, and put back as they were.
-import { claimDraft, draftHere, fileUnkept, follow, isKept, keepFile, keepNow, mayBeLeft, settledSince, settling, takeLeft, theirs, typedNow, whose } from "../agents/page/kept-files";
+import { claimDraft, draftHere, fileUnkept, follow, isKept, keepFile, keepNow, mayBeLeft, ownLeft, settledSince, settling, takeLeft, theirs, typedNow, whose } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import type { Sent } from "../workspace/location-doc";
 import { hostRecords } from "../workspace/hostlink/hosts";
@@ -23,7 +23,7 @@ export type KeptDrafts = DraftStore & {
   /** Why the text put back isn't the last one typed, for the bar that asks about it; "": the file was changed elsewhere */
   readonly said: string;
   /** The editor's text and the file's, both made from `base`, as one with all that either changed, and where the selection is
-   *  in it, as a file beside a chat has it (location-doc.ts); null: the same or touching lines, asked; undefined: not now, an
+   *  in it, as a file beside a chat has it (location-doc.ts); null: the same or touching lines, or typed and taken back meanwhile, asked; undefined: not now, an
    *  input method is composing */
   join(base: string, mine: string, theirs: string, sel: [number, number]): { text: string; sel: [number, number] } | null | undefined;
 };
@@ -181,15 +181,17 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
   const left = async (): Promise<Kept | null> => {
     await settling();
     if (mine && file.fid && file.where) await follow(k, file.fid, file.where).catch(() => {});
-    let v = mayBeLeft(k) ? await takeLeft(k, "text") : null;
-    const its = v && draftHere(k);
+    // (this very page's, whose editor of the file was closed for another file's; or a page's that is gone)
+    const own = draftHere(k), here = !!own && !settledSince(k, own.id, own.at);
+    let v = here ? ownLeft(k) : mayBeLeft(k) ? await takeLeft(k, "text") : null;
+    const its = here || v ? draftHere(k) : null;
     const all = (await Promise.all([TEX_KEPT_DB, OWN_DB].map(async (db) => (await rowsOf(db, rowFile)).map((row) => ({ db, row }))))).flat().sort((a, b) => b.row.at - a.row.at);
     let down: Row | null = null;
     for (const { db, row } of all) {
       if (!(row.at > Date.now() - DAYS * 86_400_000) || settledSince(k, row.id, row.at)) { void dropRow(db, rowFile, row.id, row.at); continue; }
       if (!theirs(row.place, row)) continue;
       if (row.down) { down ??= row; continue; }
-      if (its ? row.id === its.id && row.at > its.at : !v && await claimDraft(k, row.id, row.at)) v = { text: row.text, base: row.old ? null : row.base, sent: row.old ? null : row.sent, old: row.old, ...(file.fid ? { fid: file.fid } : {}) };
+      if (its ? row.id === its.id && (row.at > its.at || !v) : !v && await claimDraft(k, row.id, row.at)) v = { text: row.text, base: row.old ? null : row.base, sent: row.old ? null : row.sent, old: row.old, ...(file.fid ? { fid: file.fid } : {}) };
     }
     // (asked about when there's nothing else of it)
     if (!v && down) { turned = down; return { text: (down as Row).text, base: null, old: 1 }; }
@@ -225,7 +227,7 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
       if (composing) return undefined;
       // (theirs is this text, or a write of this page's, or of the one before it, that landed with no answer: the person's text
       //  since is over that)
-      const text = b === a || b === base || b === sent?.text || (b === late && Date.now() < lateTill) ? a : mergeLines(base, a, b);
+      const text = b === a || b === base || b === sent?.text || (b === late && Date.now() < lateTill) ? a : a === base ? null : mergeLines(base, a, b);
       return text === null ? null : { text, sel: placesIn(a, text).range(...sel) };
     },
   } };

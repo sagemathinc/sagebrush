@@ -258,14 +258,22 @@ async function openIds(): Promise<Set<string> | null> {
 export const draftHere = (k: string) => { const d = drafts.get(k); return d ? { ...d } : null; };
 export const settledSince = (k: string, id: string, at: number) => isSettled(id, keyOf(...fileOf(k), id), at);
 export async function claimDraft(k: string, id: string, at: number): Promise<boolean> {
-  const key = keyOf(...fileOf(k), id);
+  const key = keyOf(...fileOf(k), id), other = () => { const d = drafts.get(k); return !!d && !settledSince(k, d.id, d.at); };
   for (const end = Date.now() + 1500; ; await new Promise((ok) => setTimeout(ok, 100))) {
-    if (drafts.has(k) || rows().some((r) => tag(r.id, r.key) === tag(id, key)) || isSettled(id, key, at)) return false;
+    if (other() || rows().some((r) => tag(r.id, r.key) === tag(id, key)) || isSettled(id, key, at)) return false;
     if (await claim(id, key)) break;
     if (Date.now() > end) return false;
   }
   drafts.set(k, { id, at });
   return true;
+}
+/** What a view of file `k` that this page had and closed left kept here: this page's own draft still. */
+export function ownLeft(k: string): Kept | null {
+  flush();
+  const r = usable().find((r) => isMine(r) && UNSAVED_PREFIX + JSON.stringify([r.place, r.path]) === k);
+  if (!r) return null;
+  const { on, from, ...row } = r.row;
+  return asked(row);
 }
 /** Whether another page kept text of file `k`: it may be one still open. */
 export const mayBeLeft = (k: string) => { const [place, path] = fileOf(k); return usable().some((r) => r.place === place && r.path === path && !isMine(r)); };
