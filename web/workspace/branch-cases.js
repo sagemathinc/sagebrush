@@ -535,19 +535,84 @@ const CASES = {
   },
 
   async bytes(check) {
-    // (row 5: 256 MiB of small files at N-1, N, N+1; one copy at N)
-    const L = W.BRANCH_LIMITS, w = await fresh("bytes");
+    // (row 5: the most git_branch copies, 64 MiB of files at N-1, N, N+1, every one different, so the store takes all of it)
+    const L = W.BRANCH_LIMITS, MiB = 2 ** 20;
+    check(L.bytes === 64 * MiB && W.STORE_LIMITS.historyBytes === L.bytes, `git_branch's limit is what the branch store takes in all: ${L.bytes / MiB} and ${W.STORE_LIMITS.historyBytes / MiB} MiB`);
     const n = 256, size = L.bytes / n;
-    const chunk = new Uint8Array(size);
-    for (let i = 0; i < n - 1; i++) { chunk[0] = i; await w.putFile(`/A/f${i}.bin`, chunk); }
-    await w.putFile(`/A/f${n - 1}.bin`, chunk.subarray(1));
-    check((await recOf(w, "x")) === null && (await caught(make(w, "m1"))) === null, "N-1 bytes: made");
-    await w.remove("/Branches/m1"); await reconcile(w);
-    await w.write(`/A/f${n - 1}.bin`, chunk, { base: (await w.read(`/A/f${n - 1}.bin`)).rev });
-    const t0 = performance.now();
-    check((await caught(make(w, "m"))) === null && (await recOf(w, "m")).bytes === L.bytes, `N = 256 MiB: made, charged exactly (${Math.round(performance.now() - t0)} ms)`);
-    await w.putFile("/A/plus.bin", new Uint8Array(1));
-    check((await caught(make(w, "o")))?.message === T.bytes && !(await w.stat("/Branches/o")), "N+1 bytes: refused, nothing made");
+    const fill = async (w, last) => { const chunk = new Uint8Array(size); for (let i = 0; i < n; i++) { chunk[0] = i; await w.putFile(`/A/f${i}.bin`, i < n - 1 ? chunk : chunk.subarray(0, last)); } };
+    const under = await fresh("bytes-under");
+    await fill(under, size - 1);
+    check((await caught(make(under, "m1"))) === null && (await recOf(under, "m1"))?.status === "ready", "N-1 bytes: made");
+    const w = await fresh("bytes");
+    await fill(w, size);
+    const t0 = performance.now(), e = await caught(make(w, "m")), rec = await recOf(w, "m");
+    check(e === null && rec?.status === "ready" && rec.bytes === L.bytes, `N = 64 MiB: made, charged exactly (${e?.message ?? "made"}, ${Math.round(performance.now() - t0)} ms)`);
+    check((await (await W.openBranchStore(w.dbName)).usage()) === L.bytes, "and its history holds every byte of it");
+    // (its history full, the same main branches again: the store has all of it)
+    check((await caught(make(w, "again"))) === null, "the same files again, with no history left: made (nothing new to keep)");
+    await under.write(`/A/f${n - 1}.bin`, new Uint8Array(size + 1), { base: (await under.read(`/A/f${n - 1}.bin`)).rev });
+    const no = await caught(make(under, "o"));
+    check(no?.message === T.bytes(L.bytes + 1) && no.code === "limit" && !(await under.stat("/Branches/o")) && (await recOf(under, "o")) === null, `N+1 bytes: refused, nothing made (${no?.message})`);
+    check(/come to 64\.1 MiB, and git_branch copies at most 64 MiB:/.test(no?.message ?? ""), "it says the folder's size and the limit");
+  },
+
+  async room(check) {
+    // (what the history has left, checked before anything is made: the bound lowered, so that small files reach it)
+    const REAL = W.HISTORY_CAP.bytes, MiB = 2 ** 20;
+    let copies = 0;
+    W.GIT_BRANCH_HOOK.step = (s) => { if (s !== "captured") copies++; };
+    const refused = async (w, name) => {
+      copies = 0;
+      const e = await caught(make(w, name)), clean = !(await w.stat("/Branches/" + name)) && (await recOf(w, name)) === null && copies === 0;
+      return { e, clean };
+    };
+    try {
+      const w = await fresh("room"), store = await W.openBranchStore(w.dbName);
+      const file = (byte, n) => new Uint8Array(n).fill(byte);
+      await w.putFile("/A/one.bin", file(1, 300_000));
+      W.HISTORY_CAP.bytes = 300_000;
+      check((await caught(make(w, "a"))) === null && (await store.usage()) === 300_000, "exactly what is left: made");
+      check((await caught(make(w, "b"))) === null, "the same file with nothing left: made (nothing new to keep)");
+      await w.putFile("/A/two.bin", file(2, 200_000));
+      W.HISTORY_CAP.bytes = 300_000 + 199_999;
+      const r = await refused(w, "c");
+      check(r.e?.message === T.room(200_000, 199_999) && r.e.code === "limit" && r.clean, `one byte short: refused, no folder, no record, nothing copied (${r.e?.message})`);
+      check((await store.usage()) === 300_000, "and nothing of it in the history");
+      W.HISTORY_CAP.bytes++;
+      check((await caught(make(w, "c"))) === null, "with that byte: made");
+      // (a notebook is kept twice: its cells' text, and the whole document with its outputs)
+      const w2 = await fresh("room-doc");
+      await w2.createByPerson("/nb.ipynb", { content: { cells: [{ code: "1", outputs: [{ type: "text", text: "x".repeat(400_000) }], n: 1 }] } });
+      W.HISTORY_CAP.bytes = 300_000;
+      const d = await refused(w2, "d");
+      check(/^a branch of main needs 0\.4 MiB of this workspace's branch history, which has 0\.2 MiB left of 0\.3 MiB .*files, saving and TimeTravel work as before$/.test(d.e?.message ?? "") && d.clean, `a notebook's outputs count: refused before anything is made (${d.e?.message})`);
+      // (what a branch needs is counted as its copies will be, to the byte: on one of two equal workspaces it is made with
+      //  room to spare, which says what it takes; on the other, one byte short is refused before anything is made, and
+      //  with that byte it is made)
+      const empty = { cells: [] };
+      const exact = {
+        "a notebook saved ten times": async (w) => { await w.createByPerson("/a.ipynb", { content: empty }); for (let i = 0; i < 9; i++) await w.write("/a.ipynb", empty, { base: (await w.read("/a.ipynb")).rev }); },
+        "a notebook renamed, its title left": async (w) => { await w.createByPerson("/a.ipynb", { content: empty }); await w.rename("/a.ipynb", "/longname.ipynb", { retitle: false }); },
+        "a notebook in Jupyter's form, no cell ids": async (w) => { await w.create("/j.ipynb", { content: { cells: [{ cell_type: "code", source: ["a\\n", "b"], metadata: {}, outputs: [], execution_count: null }], metadata: { kernelspec: { name: "ir" } }, nbformat: 4, nbformat_minor: 4 } }); },
+        "a board": async (w) => { await w.createByPerson("/b.board.json"); },
+        "two equal boards and a file of one's text": async (w) => { await w.createByPerson("/b.board.json"); const { content } = await w.read("/b.board.json"); await w.create("/c.board.json", { content }); await w.putFile("/t.txt", enc(JSON.stringify(content))); },
+        "a branch's notebook moved back to main": async (w) => { await w.createByPerson("/a.ipynb", { content: empty }); await make(w, "first"); await w.remove("/a.ipynb"); await w.rename("/Branches/first/a.ipynb", "/a.ipynb"); },
+        "a notebook, and a file of its exact JSON": async (w) => { await w.createByPerson("/a.ipynb", { content: empty }); await w.putFile("/t.txt", enc(JSON.stringify((await w.read("/a.ipynb")).content))); },
+      };
+      for (const [what, build] of Object.entries(exact)) {
+        W.HISTORY_CAP.bytes = REAL;
+        const [one, two] = [await fresh("exact"), await fresh("exact")];
+        for (const w of [one, two]) await build(w);
+        const s1 = await W.openBranchStore(one.dbName), s2 = await W.openBranchStore(two.dbName);
+        const was = await s1.usage(), free = await caught(make(one, "m")), need = (await s1.usage()) - was;
+        W.HISTORY_CAP.bytes = was + need - 1;
+        const no = await refused(two, "m");
+        W.HISTORY_CAP.bytes++;
+        const yes = await caught(make(two, "m2")), left = W.HISTORY_CAP.bytes - (await s2.usage());
+        check(free === null && need > 0 && no.e?.code === "limit" && no.clean && yes === null && left === 0,
+          `${what}: needs ${need} bytes; with one less refused before anything is made, with them made (${JSON.stringify([free?.message, no.e?.message?.slice(0, 60), no.clean, yes?.message, left])})`);
+      }
+    } finally { W.HISTORY_CAP.bytes = REAL; }
   },
 };
 
