@@ -5,7 +5,7 @@
 //   host.facts {}                     -> {agents: [as accounts.list, each and each sign-in with asking?, unknown?], devices, left: [as device.list], ends: true}
 //                                       all a host's own window shows, at once: the sign-ins as last heard (asking: not
 //                                       yet), asked again behind the answer. accounts.list waits for the programs
-//   accounts.who {identity}           -> {who?} (a past turn, even after sign-out)
+//   accounts.who {identity}           -> {who?} (a past turn, even after sign-out, till that sign-in is removed)
 //   accounts.add {agent, name?}       -> {id}               (not signed in yet: that's done in a terminal on the host)
 //   accounts.signout {agent, id, key} -> {signedOut: true}
 //   accounts.remove {agent, id, key}  -> {removed: true, folderLeft?: true}    (signed out, and its folder deleted; folderLeft: it

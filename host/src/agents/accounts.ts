@@ -42,7 +42,7 @@ const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export const MAX_ACCOUNTS = 32;
 const isSpec = (a: any): a is AccountSpec => !!a && typeof a === "object" && typeof a.id === "string" && ID_RE.test(a.id) && AGENT_KINDS.includes(a.agent)
   && (a.configDir === undefined || (typeof a.configDir === "string" && a.configDir.length > 0 && a.configDir.length <= 1024 && !a.configDir.includes("\0")));
-export const ACCOUNTS: StateFormat<{ accounts: AccountSpec[]; identities?: Record<string, string> }> = {
+export const ACCOUNTS: StateFormat<{ accounts: AccountSpec[]; identities?: Record<string, string>; signIns?: Record<string, string[]> }> = {
   name: "accounts",
   version: 1,
   initial: () => ({ accounts: [] }),
@@ -50,9 +50,12 @@ export const ACCOUNTS: StateFormat<{ accounts: AccountSpec[]; identities?: Recor
     if (!d || !Array.isArray(d.accounts) || d.accounts.length > MAX_ACCOUNTS || !d.accounts.every(isSpec)) throw new Error("accounts: a list of {id, agent, configDir?}");
     if (new Set(d.accounts.map((a: AccountSpec) => `${a.agent}/${a.id}`)).size !== d.accounts.length) throw new Error("accounts: an id is listed twice");
     if (d.identities !== undefined && (!d.identities || typeof d.identities !== "object" || Array.isArray(d.identities) || !Object.entries(d.identities).every(([id, who]) => /^[a-f0-9]{32}$/.test(id) && typeof who === "string"))) throw new Error("accounts: invalid sign-in identities");
+    if (d.signIns !== undefined && (!d.signIns || typeof d.signIns !== "object" || Array.isArray(d.signIns) || !Object.entries(d.signIns).every(([id, of]) => /^[a-f0-9]{32}$/.test(id) && Array.isArray(of) && of.every((x) => typeof x === "string")))) throw new Error("accounts: invalid sign-ins of an identity");
     return d;
   },
 };
+
+type Names = { identities: Record<string, string>; /** the sign-ins (agent/id) a name was seen on */ signIns: Record<string, string[]> };
 
 export const DEFAULT_ACCOUNT: Account = { id: "default" };
 /** The name of a folder the host makes for an added sign-in, and the file in it that says so (the folder's name). */
@@ -103,7 +106,8 @@ export type AccountsOptions = {
 
 export function accountChoice(stateDir: string, log: (s: string) => void = () => {}, o: AccountsOptions = {}) {
   const file = join(stateDir, "accounts.json"), root = join(stateDir, "accounts");
-  const saved = readState(file, ACCOUNTS), identities = saved.identities ?? {};
+  const saved = readState(file, ACCOUNTS);
+  let names: Names = { identities: saved.identities ?? {}, signIns: saved.signIns ?? {} };
   let specs = saved.accounts.map((a) => (a.configDir ? { ...a, configDir: resolve(o.work ?? ".", a.configDir) } : a));
   /** a program's own sign-in on this computer, while none is listed for it */
   const own: Record<AgentKind, AccountSpec> = { claude: { id: DEFAULT_ACCOUNT.id, agent: "claude" }, codex: { id: DEFAULT_ACCOUNT.id, agent: "codex" } };
@@ -232,19 +236,31 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   };
   /** One the host made and someone deleted is made again before a program uses it (it would make its own, unmarked). */
   const ready = (s: AccountSpec) => { if (folderOf(s) === "gone") try { mkdirSync(root, { recursive: true, mode: 0o700 }); makeFolder(s.configDir!); } catch (e) { log(`[accounts] the folder of the ${s.agent} sign-in ${s.id} couldn't be made (${(e as NodeJS.ErrnoException).code})`); } };
-  const write = (next: AccountSpec[]) => { if (!next.every(isSpec)) refuse("a sign-in's folder has too long a path to be kept: nothing was changed"); writeState(file, ACCOUNTS, { accounts: next, identities }); specs = next; saved.accounts = next; };
-  // A turn keeps only a random reference. The host's private account state remembers each distinct display
-  // string once, even when a sign-in is removed or reused. Only the person's client can ask for it.
+  const write = (next: AccountSpec[], as = names) => { if (!next.every(isSpec)) refuse("a sign-in's folder has too long a path to be kept: nothing was changed"); writeState(file, ACCOUNTS, { accounts: next, ...as }); names = as; specs = next; saved.accounts = next; };
+  // A turn keeps only a random reference. The host's private account state remembers each distinct display string once
+  // (what the page's list of sign-ins shows, never a token or an account's id), and whose it was: it outlives a
+  // sign-out, and goes with the last sign-in that had it. Only the person's client can ask for it.
   function identityOf(s: AccountSpec) {
-    const c = known.get(kid(s));
+    const c = known.get(kid(s)), { identities, signIns } = names;
     if (!c?.signedIn || !c.who) return;
-    const was = Object.keys(identities).find((id) => identities[id] === c.who);
-    if (was) return was;
-    const id = randomBytes(16).toString("hex");
-    try { writeState(file, ACCOUNTS, { accounts: saved.accounts, identities: { ...identities, [id]: c.who } }); }
-    catch { log("[accounts] couldn't save the turn's sign-in identity"); return; }
-    identities[id] = c.who;
+    const id = Object.keys(identities).find((id) => identities[id] === c.who) ?? randomBytes(16).toString("hex"), of = signIns[id] ?? [];
+    if (of.includes(kid(s))) return id;
+    const next: Names = { identities: { ...identities, [id]: c.who }, signIns: { ...signIns, [id]: [...of, kid(s)] } };
+    try { writeState(file, ACCOUNTS, { accounts: saved.accounts, ...next }); }
+    catch { log("[accounts] couldn't save the turn's sign-in identity"); return identities[id] && id; }
+    names = next;
     return id;
+  }
+  /** The names without those only this sign-in had (`who`: its name now, for one kept before it was written whose it was). */
+  function namesWithout(s: AccountSpec, who?: string): Names {
+    const next: Names = { identities: {}, signIns: {} };
+    for (const [id, name] of Object.entries(names.identities)) {
+      const was = names.signIns[id], of = was?.filter((x) => x !== kid(s)) ?? [];
+      if (was ? was.length && !of.length : name === who) continue;
+      next.identities[id] = name;
+      if (of.length) next.signIns[id] = of;
+    }
+    return next;
   }
   /** Do `f` while no turn can start on this sign-in; refused if one runs on it. */
   async function leave<T>(s: AccountSpec, f: () => Promise<T>): Promise<T> {
@@ -322,7 +338,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       for (const m of members) if (!(m.limited_until && m.limited_until > Date.now())) saving(`${meta.agent}/${m.id}`, () => pool.report(m.id, { status: "rejected" }));
       log(`the subscription ${id} (${meta.agent}) is limited: the next turns use another while there is one`);
     },
-    who: (id: string) => Object.hasOwn(identities, id) ? identities[id] : undefined,
+    who: (id: string) => Object.hasOwn(names.identities, id) ? names.identities[id] : undefined,
     accounts: () => specs.map((a) => ({ ...a })),
     /** A conversation is gone. */
     forget(chat: string) { turnOn.delete(chat); for (const k of AGENT_KINDS) current.delete(`${k}/${chat}`); },
@@ -377,20 +393,21 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       await leave(s, () => signedOut(s));
       log(`[accounts] signed the ${agent} sign-in ${id} out`);
     }),
-    /** Signed out, off the list, and its folder deleted (`folderLeft`: that couldn't be done). */
+    /** Signed out, off the list, its names forgotten, and its folder deleted (`folderLeft`: that couldn't be done). */
     remove: (agent: AgentKind, id: string, was?: string): Promise<{ folderLeft: boolean }> => inLine(async () => {
       const s = find(agent, id, was);
       await mayChange(agent);
       const at = folderOf(s);
       if (at === "listed" || at === "theirs") refuse(`"${id}" wasn't added here: only a sign-in added here can be removed`);
       let folderLeft = false;
+      const who = known.get(kid(s))?.who;
       await leave(s, async () => {
         // (with something else in its folder's place there's nothing of this sign-in to sign out, or delete; and another
         //  entry of the same folder goes on using it)
         const only = same(s).length === 1;
         if (at !== "replaced" && only) await signedOut(s);
         // (off the list first: a crash here leaves a folder nothing uses, never an entry without one)
-        write(specs.filter((x) => x !== s));
+        write(specs.filter((x) => x !== s), namesWithout(s, who));
         forgetKnown(s);
         for (const [c, x] of [...current]) if (x === id && c.startsWith(`${agent}/`)) current.delete(c);
         const pool = pools.get(agent);
