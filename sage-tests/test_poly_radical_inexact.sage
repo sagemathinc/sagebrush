@@ -1,4 +1,4 @@
-# Roots and radicals where Sage 10.10 differs (design/sage-deviations.md, Roots and radicals of polynomials with real or complex coefficients).
+# Roots and radicals where Sage 10.10 differs (design/sage-deviations/polynomial-radicals.md).
 R.<r> = RR[]; D.<d> = RDF[]; C.<c> = CC[]
 print(((r + 1)^2*(r + 3)).radical())
 print(((d + 1)^2*(d + 3)).radical())

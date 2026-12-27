@@ -1,4 +1,4 @@
-## `//` of polynomials in several variables over a field of fractions
+# `//` of polynomials in several variables over a field of fractions: where Sagebrush differs from Sage 10.10
 
 Over `F = Frac(QQ['s'])` or `Frac(GF(5)['s'])`, with `x, y` the variables of `F['x,y']` and `s` that of `F`:
 

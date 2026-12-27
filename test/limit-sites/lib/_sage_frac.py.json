@@ -176,5 +176,20 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the two have no common rounded ring: the comparison's other rules decide; refuses nothing"
+ },
+ "lib/_sage_frac.py :: _converted :: TypeError: unsupported operand parent(s): 'Univariate Polynomial Ring in y over Multivariate Polynomial Ring in x, z over Rational Field' and 'Multivariate Polynomial Ring in y, t over Rational Field' #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "an example's printed error: the two rings share no ring, as in Sage"
+ },
+ "lib/_sage_frac.py :: _pair :: except (TypeError, ValueError, NotImplementedError) as e: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "another route is tried, then the same error goes on; refuses nothing"
+ },
+ "lib/_sage_frac.py :: _pair :: t = None if isinstance(e, NotImplementedError) else _met(a, b, op, reverse) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "chooses the next route; refuses nothing"
  }
 }

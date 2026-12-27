@@ -332,8 +332,7 @@ def polynomial_member(R, x, B=None):
             if c and b and not any(x._c) and _residues_meet(B, x._R._base):
                 return True  # (GF(4)'s O(x^2) is in GF(8)['x'], its 1 + O(x^2) is not, as Sage)
             return (not c or bool(b) or B is _ZZ[0]) and _all_in(x._c or [x._R._base(0)], B)
-        # (x + O(x^2) equals x: with an error term it is in the ring of its variable as its known terms are)
-        if x._R is B or x._R._laurent or x._prec is not None and (several or _names(R) != {x._R._name}) or x._R._name not in _names(R) or _is_a(x._R._base(0), _POLYNOMIALS_SERIES):
+        if x._R is B or x._R._laurent or x._prec is not None or x._R._name not in _names(R) or _is_a(x._R._base(0), _POLYNOMIALS_SERIES):
             return x in B
         if _characteristic(x) and B is not _ZZ[0] and not _ring_characteristic(B):
             return False
