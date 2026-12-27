@@ -23,7 +23,13 @@ export function moveSection(from: string, to: string, shown: string[]) {
   const all = [...fresh.filter((k) => at(k, order) < 0), ...order, ...fresh.filter((k) => at(k, order) > 0)], i = all.indexOf(from), j = all.indexOf(to);
   if (i < 0 || j < 0 || i === j) return;
   all.splice(i, 1); all.splice(j, 0, from);
-  try { localStorage.setItem(SIDE_ORDER_KEY, JSON.stringify(all)); } catch {}
+  // Keep the new order here even if the write fails. A later change to the stored value takes precedence.
+  list = all;
+  try {
+    const value = JSON.stringify(all);
+    localStorage.setItem(SIDE_ORDER_KEY, value);
+    was = value;
+  } catch {}
   dispatchEvent(new Event(HOSTS_ARRANGED));
 }
 /** `f` whenever the order is changed, here or in another tab. */

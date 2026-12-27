@@ -347,7 +347,8 @@ try {
     await a.ev(`(${ROW("shut.ipynb")}.click(), true)`);
     await a.until(`[...document.querySelectorAll('#artifacts .pane-host')].some((x) => x.offsetParent !== null && /6 \\* 7/.test(x.textContent))`, 20000);
     const loads0 = a.loads;
-    await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
+    // (its address has something after the #, which no way to sign in may send)
+    await a.ev(`(() => { history.replaceState(history.state, "", location.pathname + location.search + "#aside=NOT-FOR-THE-SITE"); document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
     await asks(a, "Sign out?");
     await press(a, "Sign out");
     for (let i = 0; i < 300 && a.loads === loads0; i++) await new Promise((r) => setTimeout(r, 100));
@@ -365,8 +366,9 @@ try {
     ok(nb === true && file === true && places.length === 2 && places.every((x) => /My files/.test(x)), "a: …and the notebook that was open, and the file, say that they open again once signed in, and are in My files", { nb, file, places });
     await quiet(a.until(`document.readyState === "complete"`, 20000));
     const out = await quiet(a.ev(`(async () => { for (let i = 0; i < 100 && !document.querySelector("#side-files-body .files-locked"); i++) await new Promise((r) => setTimeout(r, 100));
-      const l = document.querySelector("#side-files-body .files-locked"), bar = document.querySelector("#ws-error"); return { says: l?.textContent, to: l?.querySelector("a")?.getAttribute("href")?.startsWith("/auth/login?return="), bar: !bar.hidden, alert: bar.textContent.trim() }; })()`));
-    ok(out?.says === "Sign in to see your files." && out.to && !out.bar, "a: signed out: Files says to sign in, with its link; there's no bar as if something had failed", out);
+      const l = document.querySelector("#side-files-body .files-locked"), bar = document.querySelector("#ws-error"); return { says: l?.textContent, to: l?.querySelector("a")?.getAttribute("href")?? "", hash: location.hash, bar: !bar.hidden, alert: bar.textContent.trim() }; })()`));
+    ok(out?.says === "Sign in to see your files." && out.to.startsWith("/auth/login?return=") && !out.bar, "a: signed out: Files says to sign in, with its link; there's no bar as if something had failed", out);
+    ok(out?.hash === "#aside=NOT-FOR-THE-SITE" && !out.to.includes("NOT-FOR"), "a: …and the link hasn't what's after the address's #", out);
   }
 } catch (e) {
   console.error(e);

@@ -15,7 +15,8 @@ function decide(): boolean {
   try {
     q = new URLSearchParams(location.search).get("ui");
     const f = readPairing(location.href);
-    link = "pairing" in f && !!f.pairing.code;
+    // (or an agent outside's, page/outside.ts: only the new page has those)
+    link = ("pairing" in f && !!f.pairing.code) || /^#(.*&)?outside=/.test(location.hash);
   } catch {}
   const old = q === "old" || q === "classic", now = !old && (link || q === "next" || q === "new");
   try {

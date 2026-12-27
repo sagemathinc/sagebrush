@@ -16,7 +16,7 @@ import { askWhose } from "./global-whose";
 import { GLOBAL_INSTRUCTION, GLOBAL_NAMES, GLOBAL_TOOLS } from "./global-tools";
 import { uiNext } from "./ui-flag";
 
-let part: GlobalPart | null = null, opening: Promise<GlobalPart | null> | null = null, failed = "", turn = 0;
+let part: GlobalPart | null = null, whose: string | null = null, opening: Promise<GlobalPart | null> | null = null, failed = "", turn = 0;
 /** whether the person is being asked whose what's here is, or left that open: then it stays shut till they open a window */
 let waits: "" | "asked" | "later" = "";
 /** what an agent's call does then, as it can't wait for that */
@@ -108,7 +108,7 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
     if (over()) return null;
     const p = await theirs(() => m.openGlobal(accountSigners), over);
     if (!p || over()) { p?.stop(); return null; }
-    part = p; failed = ""; link.down = undefined;
+    part = p; whose = ownerNow(); failed = ""; link.down = undefined;
     link.client = { call: p.call } as unknown as HostLink["client"];
     p.copy.onChange(news);
     changed(); tellProjects(); meet();
@@ -211,6 +211,8 @@ if (typeof window !== "undefined" && uiNext()) {
 
 /** This browser's copy, if it's open. */
 export const globalNow = () => (copyHidden() ? null : part);
+/** …and the account it is: as it was opened, for another tab may have signed somebody else in since. */
+export const globalOf = (): string | null => (globalNow() ? (whose ??= ownerNow()) : null);
 
 // ---- the agents in this page
 /** Whether a chat's agent has the memory and the board (it does, unless the person turned it off for that chat). */

@@ -4,7 +4,7 @@
 // this browser signs (agents/global/projects.ts). Only what the person presses here comes to either.
 import type { Thread } from "../../workspace/agent-chat/events";
 import { PROJECTS_KEY } from "../../workspace/hostlink/sign-out";
-import { calledTag, listedIn, projectNames, PROJECT_TAG } from "../project-names";
+import { cacheProjectNames, calledTag, listedIn, projectNames, PROJECT_TAG } from "../project-names";
 import { $, toast } from "./dom";
 import { globalPart, onProjects } from "./global";
 import { hooks } from "./hooks";
@@ -224,10 +224,7 @@ if (typeof window !== "undefined" && uiNext()) {
   const redraw = () => { if (sidebarKey) { renderSidebar(); drawPlace(current()); } };
   // (the page's copy says what they're called: kept for the next start, so the list is as it will be at once)
   onProjects.add((p) => {
-    if (p) {
-      const l = [...p.projects.all().values()].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
-      try { if (l.length) localStorage.setItem(PROJECTS_KEY, JSON.stringify(l)); else localStorage.removeItem(PROJECTS_KEY); } catch {}
-    }
+    cacheProjectNames(p ? [...p.projects.all().values()].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1)) : null);
     redraw();
   });
   window.addEventListener("storage", (e) => { if (e.key === PROJECTS_KEY || e.key === null) redraw(); });
