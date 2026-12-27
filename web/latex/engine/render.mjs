@@ -123,8 +123,6 @@ export function installJournals(m) { journals = m.install(); }
 // (the names a document prints, redefined or in babel's languages, engine/docnames.mjs, the same way: until then English)
 export let docNames = null;
 export function installDocNames(m) { const x = m.install({ meaning, mkChar, CAT, catOf, depthOf }); docNames = x.renderer; setDocNames(x.machine); }
-// (hyperref's names for \autoref, by counter; a theorem's only where its counter is named "theorem" (#18813))
-const AUTO = { part: "Part", chapter: "chapter", section: "section", subsection: "subsection", subsubsection: "subsubsection", paragraph: "paragraph", subparagraph: "subparagraph", equation: "Equation", figure: "Figure", table: "Table", item: "item", footnote: "footnote", appendix: "Appendix", theorem: "Theorem" };
 // natbib's citations (engine/natbib.mjs) are a chunk too, installed by the host (installNatbib): until then a document
 // that loads natbib is cited as LaTeX's own \cite would and the render says it needs it (needNatbib)
 let natbib = false;
@@ -137,7 +135,7 @@ export function installTables(m) { m.install(Renderer.prototype, { esc, Flow, CA
 // reference is empty, a note numbered, and the render
 // says it needs them (needRefNames)
 let refNames = false;
-export function installRefNames(m) { m.install(Renderer.prototype, { esc, unesc }); refNames = true; }
+export function installRefNames(m) { m.install(Renderer.prototype, { esc, unesc, names: () => docNames }); refNames = true; }
 // how a code item (\sage, \py, \magma and their environments) is shown (engine/sageshow.mjs) is a chunk too, for a document
 // that has one: until then an item is nothing and the render says it needs it (needSageShow)
 const none = () => "";
@@ -993,11 +991,6 @@ class Renderer {
   group(nodes, ctx, flow) { const ts = this.tikzStyles, tb = this.tikzBytes, fk = this.floatKind; this.walk(nodes, ctx, flow); this.tikzStyles = ts; this.tikzBytes = tb; this.floatKind = fk; }
   // (a name as it prints with the node n, HTML, `en` in English; with what follows it, unless it is empty)
   name(n, k, en, after = "") { const x = n.nms?.[k + "name"], h = x ? this.inline(x, { st: {} }) : en; return h && h + after; }
-  autoText(L, num, r) {
-    const k = L.auto ?? this.thms[L.kind]?.shared ?? L.kind, d = AUTO[k];
-    if (this.cls === "beamer") return num;
-    return docNames ? docNames.auto(this, k, num, r.names ?? this.nm, r.key) : d ? d + " " + num : num;
-  }
   loaded(kind, name) { return this.loads.has(kind + ":" + name); }
   // (each environment ended by another's \end, or by \end{document}, in the body: said where the \end is, with its
   //  \begin's line, the "bpos" marker's (moved with the text when a run reuses it). Found before the walk, in reading
@@ -2071,7 +2064,7 @@ class Renderer {
       const parts = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => { const b = this.bib.get(k); return b && !/^cite(author|year)/.test(r.cmd) ? (plain ? b.lab : '<a href="#' + b.id + '">' + b.lab + "</a>") : this.citeMiss(k, plain); });
       return "[" + this.preNote(r, plain) + parts.join(", ") + (r.opt ? ", " + this.noteHtml(r.opt, plain) : "") + "]";
     }
-    if (/^([cC]ref|nameref|hyperref)$/.test(r.cmd) && !refNames) { this.needRefNames = true; return ""; }
+    if (/^([cC]ref|(name|hyper|auto)ref)$/.test(r.cmd) && !refNames) { this.needRefNames = true; return ""; }
     if (r.cmd === "cref" || r.cmd === "Cref") return this.cref(r, plain);
     const L = this.labels.get(r.key);
     if (r.cmd === "hyperref") return this.linkEnd(r, plain, L);
