@@ -342,7 +342,9 @@ def array_ndmax(a, dtype, copy, order, ndmin, ndmax, like):
         if dtype is not None and _dtype(dtype).kind == "O":
             return _np.array(a if copy is False else _np._object_array(a, ndmax), dtype, False if copy is False else None, ndmin, order)
         # (data too deep is refused before its items are read)
-        return _np.array(_np.read_within(a, ndmax), dtype, copy, ndmin, order)
+        if ndmax < 64:
+            a = _np.read_within(a, ndmax) if dtype is None else _np.read_within_as(a, ndmax, dtype)
+        return _np.array(a, dtype, copy, ndmin, order)
     r = _np.array(a, dtype, copy, ndmin, order)
     if r.ndim > ndmax:
         raise ValueError("object too deep for desired array")

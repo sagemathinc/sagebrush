@@ -14544,6 +14544,12 @@ newBuiltinModule("_numpy", (m) => {
   // dimensions: deeper data and a ragged shape refused)
   fn("read_data", (x: any) => ((conversion = ++conversions), readData(x)));
   fn("read_within", (x: any, limit: number) => ((conversion = ++conversions), checkRagged(x, limit)));
+  // (the same for a dtype asked for, which the data's own __array__ methods are asked for too)
+  fn("read_within_as", (x: any, rank: number, dtype: any) => {
+    conversion = ++conversions;
+    const dt = anySpec(dtype);
+    return checkRagged(x, rank, dt instanceof StrDType && !dt.n ? null : dt);
+  });
   fn("holds_object_item", (x: any) => ((conversion = ++conversions), wholeShape(x, () => holdsObjectItem(x, 0))));
   fn("check_ragged", (x: any) => (checkRagged(x), null));
   fn("objects_discovered", (x: any) => ((conversion = ++conversions), wholeShape(x, () => objFromPy(x, true))));
