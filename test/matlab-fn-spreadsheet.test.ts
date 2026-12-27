@@ -50,7 +50,7 @@ test("writematrix: 15 significant digits, a single's 7, integers, N-d and empty 
     "writematrix(int8([-128 127]), 'b.xlsx'); x = readmatrix('b.xlsx', 'OutputType', 'int8'); fprintf('%d %d %s\\n', x, class(x))",
     "writematrix(reshape(1:8, 2, 2, 2), 'c.xlsx'); disp(readmatrix('c.xlsx'))",
     "writematrix(zeros(0, 3), 'd.xlsx'); disp(size(readmatrix('d.xlsx')))",
-    "warning('off', 'MATLAB:xlswrite:AddSheet'); writematrix(1, 'e.xlsx', 'Sheet', 3); fprintf('%s,', sheetnames('e.xlsx')); fprintf('\\n')",
+    "warning('off', 'Sagebrush:spreadsheet:sheet_added'); writematrix(1, 'e.xlsx', 'Sheet', 3); fprintf('%s,', sheetnames('e.xlsx')); fprintf('\\n')",
     fails("writematrix(-Inf, 'g.xlsx')"), fails("writematrix(1, 'e.xlsx', 'WriteMode', 'append', 'Range', 'A1')"),
     fails("writematrix(zeros(1, 257), 'g.xls')"), fails("writematrix(1, 'g.xlsx', 'Sheet', 'a:b')"), "disp(exist('g.xlsx', 'file'))",
   ]), "0\n0.3333333\n-128 127 int8\n     1     3     5     7\n     2     4     6     8\n     0     0\nSheet1,Sheet2,Sheet3,\n" +
@@ -83,7 +83,7 @@ test("xlswrite: what it refuses, its status and message, and the extension it ad
     "xlswrite('a.xlsx', {[1 2], 'x'; '', NaN}); [~, t, r] = xlsread('a.xlsx'); disp(size(r)), disp(t{1})",
     fails("xlswrite('a.csv', 1)"), fails("xlswrite('z.xlsx', 'abc')"), fails("xlswrite('z.xlsx', true)"), fails("xlswrite('z.xlsx', [1 2], 1, 'A1:B2')"),
     fails("xlswrite('z.xlsx', 1i)"), fails("xlswrite('z.xlsx', [])"), fails("xlswrite('z.xlsx')"), fails("xlsread('a.xlsx', -1)"), "disp(exist('z.xlsx', 'file'))",
-  ]), "   1\nMATLAB:xlswrite:AddSheet\n   1\n   0\n     2\n     3\n     1     1\nx\n" +
+  ]), "   1\nSagebrush:spreadsheet:sheet_added\n   1\n   0\n     2\n     3\n     1     1\nx\n" +
     "xlswrite: '.csv' files are not supported in Sagebrush: use .xlsx, .xlsm or .xls; writematrix writes .csv files.\n" +
     "xlswrite: a char array is not supported in Sagebrush: write {'text'} to put a text into one cell.\n" +
     "xlswrite: logical arrays are not supported in Sagebrush: write double(A) for zeros and ones.\n" +
