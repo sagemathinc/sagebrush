@@ -329,7 +329,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         // (new here: made only if nothing is at its path, never over a file another tab made meanwhile; the account's)
         let made: Entry | null = null;
         try {
-          if (!(await makeAt(ws, p, async () => { made = await ws.create(p, { content, ...(ident === undefined ? {} : { ident }) }); }))) return false;
+          if (!(await makeAt(ws, p, async () => { made = await ws.create(p, { content, ...(ident === undefined ? {} : { ident }) }); }, way))) return false;
         } catch (x) {
           if (codeOf(x) === "invalid" && kind !== "file") return "unread";
           if (full(x)) return "full";

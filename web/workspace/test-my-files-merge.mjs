@@ -380,13 +380,13 @@ for (const typed of [false, true]) {
 // ---- …and one copy, whatever comes between it and the notebook put together: another edit here, or a write that fails
 {
   const start = async (o = {}) => {
-    const base = memClient(), vid = await VolumeSync.create(base, mockCore, "pass"), two = [], at = (code) => enc.encode(book([cell("a", code), cell("b", "y = 2")]));
+    const base = memClient(), vid = await VolumeSync.create(base, mockCore, "pass"), two = [], at = (code, y = "y = 2", o) => enc.encode(book([cell("a", code, o), cell("b", y)]));
     for (const name of ["a", "b"]) {
-      const files = new Map(), m = new Map(), is = async (p) => (files.has(p) ? sha256(files.get(p)) : null), d = { files, late: null, fail: 0, refuse: false };
+      const files = new Map(), m = new Map(), is = async (p) => (files.has(p) ? sha256(files.get(p)) : null), d = { files, late: null, meanwhile: null, fail: 0, refuse: false };
       const own = {
         async list() { const out = new Map(); for (const [p, b] of files) out.set(p, await sha256(b)); return out; },
         sha: is, async read(p) { return files.get(p); },
-        async write(p, b, expect) { if (p === "n.ipynb" && expect) { if (d.late) { files.set(p, d.late); d.late = null; } if (d.fail) { d.fail--; throw new Error("the disk is full"); } } if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); return true; },
+        async write(p, b, expect) { if (p === "n.ipynb" && expect) { if (d.meanwhile) { d.meanwhile(); d.meanwhile = null; return false; } if (d.late) { files.set(p, d.late); d.late = null; } if (d.fail) { d.fail--; throw new Error("the disk is full"); } } if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); return true; },
         async remove(p, expect) { if ((await is(p)) !== expect) return false; files.delete(p); return true; },
         async rename(from, to, expect) { if ((await is(from)) !== expect) return "changed"; if (files.has(to)) return "taken"; files.set(to, files.get(from)); files.delete(from); return "done"; },
       };
@@ -397,15 +397,16 @@ for (const typed of [false, true]) {
     a.files.set("n.ipynb", at("1\n2\n3"));
     await a.sync.sync(); await b.sync.sync();
     a.files.set("n.ipynb", at("A\n2\n3")); await a.sync.sync();
-    b.files.set("n.ipynb", at("1\n2\nB"));
-    if (o.late) b.late = at(o.late);
+    b.files.set("n.ipynb", at("1\n2\nB", ...(o.mine ?? [])));
+    if (o.late) b.late = at(...[o.late].flat());
+    if (o.meanwhile) b.meanwhile = () => o.meanwhile(b, at);
     Object.assign(b, { fail: o.fail ?? 0, refuse: !!o.refuse });
     const said = [];
     for (let i = 0; i < 4; i++) { said.push(...((await b.sync.sync()).conflicts ?? [])); if (o.between) o.between(b, at); }
     b.refuse = false;
     for (const d of [a, b, a]) await d.sync.sync();
     const all = (d) => [...d.files.values()].map((x) => fromFile("n.ipynb", dec.decode(x)).cells[0].code.replaceAll("\n", " ")).sort();
-    return { a: all(a), b: all(b), said: new Set(said).size, names: [...b.files.keys()] };
+    return { a: all(a), b: all(b), said: new Set(said).size, names: [...b.files.keys()], whole: [a, b].map((d) => [...d.files.values()].map((x) => brief(dec.decode(x))).sort()) };
   };
   for (const [what, o, want, copies = 1] of [
     ["another edit here in the other's line as it's written: two files, the last text in one", { late: "X\n2\nB" }, ["A 2 3", "X 2 B"]],
@@ -414,6 +415,17 @@ for (const typed of [false, true]) {
     ["…three times: two files", { fail: 3 }, ["1 2 B", "A 2 3"]],
     ["the note of it refused: two files", { refuse: true }, ["1 2 B", "A 2 3"]],
   ]) { const r = await start(o); ok(J(r.a) === J(want) && J(r.b) === J(want) && r.said === copies, "one cell edited in both, " + what, r); }
+  // (the copy edited, and the notebook saved again as it was, before the two together are written: the copy doesn't keep it)
+  const c = await start({ mine: ["y = 2", { out: "mine", n: 1 }], meanwhile: (b, at) => b.files.set([...b.files.keys()].find((p) => p !== "n.ipynb"), at("copy, edited")) });
+  ok(c.whole.every((l) => l.length === 3 && l.some((x) => x.includes("copy, edited")) && l.some((x) => /mine/.test(x) && /1\n2\nB/.test(x))), "…the copy edited meanwhile, the notebook as it was: another copy of it, its output too", c);
+  // (the edit taken back, but the copy edited, or another file under its name by then: neither goes)
+  for (const moved of [false, true]) {
+    const r = await start({ meanwhile: (b, at) => { const copy = [...b.files.keys()].find((p) => p !== "n.ipynb"); if (moved) b.files.set("moved.ipynb", b.files.get(copy)); b.files.set(copy, at("another")); b.files.set("n.ipynb", at("1\n2\n3")); } });
+    ok(J(r.a) === J([...(moved ? ["1 2 B"] : []), "A 2 3", "another"]) && J(r.b) === J(r.a), "…the edit here taken back, " + (moved ? "another file under the copy's name" : "the copy edited") + ": it stays", r);
+  }
+  // (what the copy was for is undone, and another cell's edit stays)
+  const u = await start({ mine: ["z"], late: ["1\n2\n3", "z"] });
+  ok(J(u.a) === J(["A 2 3"]) && J(u.b) === J(u.a) && u.whole.every((l) => /b:z/.test(l[0])), "…its edit taken back meanwhile, another cell's not: one file with both, and no copy", u);
 }
 // ---- what both were made from is no longer in the volume: two files, and the sync comes to rest. And what is kept of a file
 //      put together goes with the record of the volume (forget)

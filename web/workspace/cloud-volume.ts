@@ -1376,7 +1376,8 @@ export class VolumeSync {
       for (const c of copies) if (local.has(c) && (await this.files.sha(c)) === now) return { copy: c, sha: now, made: false };
       return null;
     };
-    // (…and one that isn't wanted after all: to Trash, if nobody changed it)
+    // (…and one that isn't wanted after all: to Trash, if nobody changed it. Only where one tab at a time syncs, as My files'
+    //  do: "put back as it was" may be another tab's doing otherwise)
     const uncopied = async ({ copy, sha }: { copy: string; sha: string }) => {
       if (!(await this.files.remove(copy, sha).catch(() => false))) return; // (no room in Trash, say: it stays, one more)
       local.delete(copy);
@@ -1614,6 +1615,9 @@ export class VolumeSync {
           //  one starts from there, or keeps both, so nothing deleted here meanwhile is back)
           if (now !== null && !known(p).includes(now)) {
             const one = await bothOf(p, now, bytes, sha), both = one?.bytes, is = both && (await sha256(both)), note = { sha, snapshot: head.snapshot! };
+            // (a copy somebody changed since doesn't keep ours any more: another is made)
+            const stands = async () => { if (kept && (await this.files.sha(kept.copy)) !== kept.sha) kept = null; };
+            await stands();
             let safe = !one?.mine;
             if (one?.mine) {
               if (!kept?.made) kept = await copyThere(p, now);
@@ -1628,10 +1632,13 @@ export class VolumeSync {
               if (put === true) {
                 this.isJoined(base, p, note);
                 if (is !== sha) merged.set(p, is);
+                // (what the copy was for is undone meanwhile: nothing of ours is missing from this)
+                if (kept?.made && !one?.mine) await uncopied(kept);
                 break;
               }
             }
             // (or both kept: ours in the copy that is there already, if there is one, as it is now, and theirs written here…)
+            await stands();
             if (!kept?.made) kept = await copyThere(p, now);
             if (kept && !(await this.files.foreign?.(p))) {
               const { copy, sha: was } = kept, mine = was === now ? null : await this.files.read(p);
