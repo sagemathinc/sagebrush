@@ -472,7 +472,7 @@ export class HostChats {
             // (a host from before `end` gives as many events, however big: the last ones too, as the list says how many it has)
             // (…what a copy here doesn't say, which messages wait before it, only a question for the end is told)
             const tail = this.brief ? BRIEF.tail : TAIL, news = has - c.last, on = c.last > 0 && news <= (this.brief === false ? TAIL : FAR) && !(c.from && !c.waiting && news <= tail), after = end && !on ? Math.max(c.last, has - tail) : c.last;
-            const r = got ?? await this.client.call("chat.events", { conversation, after, brief: true, ...(end && !on ? { max: Math.min(max, tail), bytes: this.brief ? BRIEF.bytes : FIRST_BYTES, end: true, ...(after > c.last || !c.last || (c.from && !c.waiting) ? { waiting: true } : {}) } : { max: this.brief && max === EVENTS_PAGE ? 2000 : max, ...(on ? { bytes: PAGE_BYTES } : {}) }) });
+            const r = got ?? await this.client.call("chat.events", { conversation, after, brief: true, ...(end && !on ? { max: this.brief && max === EVENTS_PAGE ? tail : Math.min(max, tail), bytes: !this.brief ? FIRST_BYTES : c.last > 0 && news <= tail ? PAGE_BYTES : BRIEF.bytes, end: true, ...(after > c.last || !c.last || (c.from && !c.waiting) ? { waiting: true } : {}) } : { max: this.brief && max === EVENTS_PAGE ? 2000 : max, ...(on ? { bytes: PAGE_BYTES } : {}) }) });
             got = undefined;
             const res = r.result as { events?: unknown[]; last?: number; waiting?: unknown; brief?: unknown } | undefined;
             if (res) this.brief = res.brief === true;
