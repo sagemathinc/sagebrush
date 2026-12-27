@@ -373,15 +373,17 @@ class WaterfallPatch(ChartPatch):
 
 
 class ParetoLine(_p.Line):
-    """pareto's cumulative line: when it goes, the axes at the right that measures it goes too"""
+    """pareto's cumulative line: when it goes, the axes at the right that measures it (right; None for a copy of the line
+    alone) goes too"""
+    right = None
 
     def delete(self):
-        ax = self.parent
+        ax, r = self.parent, self.right
         _p.Line.delete(self)
-        r = getattr(ax, "right_axes", None)
         if r is not None:
             _p._invalidate(r)
-            ax.right_axes = None
+            if getattr(ax, "right_axes", None) is r:
+                ax.right_axes = None
 
 
 class RightAxes(_p.Axes):
@@ -707,7 +709,7 @@ def pareto_(nargout, *args):
     for k, v in (("XLim", [0.5, n + 0.5]), ("YLim", [0.0, total]), ("YTick", at), ("XTick", [])):
         right.set_prop(k, _p._colvec(v))
     right.set_prop("YTickLabel", _m.Cell([_m.Char("%d%%" % math.floor(100 * t / total + 0.5)) for t in at], (len(at), 1)))
-    ax.right_axes = right
+    ax.right_axes = line.right = right
     ax.touch()
     if not nargout:
         return _m.NOVAL

@@ -275,6 +275,9 @@ class GObj(_m.HandleObj):
     def adopting(self, o):
         """called before o is put in this object: a transform refuses what it can't move"""
 
+    def copied(self):
+        """called on a copy (copyobj), once what it keeps is its own"""
+
     def set_children(self, value):
         """Children: the same objects in another order (the first is in front)"""
         new = _m._handles(value)
@@ -1009,6 +1012,10 @@ class Axes(GObj):
         elif mode != "add":
             self.reset(keep)
         self.touch()
+
+    def plain(self):
+        """the axes a Cartesian plot is about to begin in: these (polar ones are replaced)"""
+        return self
 
     def clear_children(self, hidden=False, keep=None):
         """the objects gone (those with hidden handles only if hidden), the colors and styles started again"""
@@ -2183,6 +2190,14 @@ def call(name, nargout, args):
     if nargout == 0 and name not in _RETURN_ALWAYS and not (name in _QUERIES and r is not None):
         return _m.NOVAL
     return _m.NOVAL if r is None else r
+
+
+def run(f, name, nargout, args):
+    """a graphics function of lib/_matlab_fn/, called as call() calls those here: polar axes in use, and properties linked"""
+    r = f(nargout, *args) if _around is None else _around(lambda n, a: f(n, *a), name, nargout, list(args))
+    for g in _AFTER:
+        g()
+    return r
 
 
 _RETURN_ALWAYS = {"gcf", "gca", "groot", "ishold", "get", "isgraphics", "ishandle", "ishghandle", "parula", "jet", "hot", "gray", "cool",
@@ -6886,6 +6901,15 @@ class TiledLayout(GObj):
 class TileOptions(_m.HandleObj):
     """an axes' Layout in a tiled layout: its Tile and TileSpan, read and set there"""
     _mclass = "matlab.graphics.layout.TiledChartLayoutOptions"
+
+    # (gone with its axes)
+    @property
+    def valid(self):
+        return self.alive and self.ax.valid
+
+    @valid.setter
+    def valid(self, v):
+        self.alive = v
 
     def __init__(self, ax):
         _m.HandleObj.__init__(self)
