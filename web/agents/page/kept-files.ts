@@ -25,7 +25,12 @@ import { filesBound, filesLocked, othersSinceKept, pageSeen, type Seen } from ".
 import type { Kept } from "./location-file";
 
 const someId = () => Math.random().toString(36).slice(2);
-const page = someId(), DAYS = 30, ONE = 512 * 1024, ALL = 1024 * 1024, MARKS = 32;
+/** What is this page's alone, not each script's that has a copy of this file (the Code page's is one of its own): who it is,
+ *  whether it says it's open, what is being found out, which files' texts came from a host, and who was signed in here as it
+ *  began (the first script's word: it is the one that asks). */
+type Here = { page: string; seen: () => Seen; free: (() => void) | null; left: boolean; busy: Promise<void> | null; began: boolean; moved: Map<string, string> };
+const here: Here = ((globalThis as any)[Symbol.for("sagebrush.kept-files.v1")] ??= { page: someId(), seen: pageSeen, free: null, left: false, busy: null, began: false, moved: new Map() });
+const page = here.page, DAYS = 30, ONE = 512 * 1024, ALL = 1024 * 1024, MARKS = 32;
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 /** `at`: when the text was typed; `on`, without locks: when its page was last known to be open, 0 once it's closed */
 /** `from`: the host it was typed on, of a file that is in this browser now */
@@ -40,7 +45,7 @@ const shut = (k: string) => fileOf(k)[0] === OWN && !moved.has(k) && wiped && fi
 export function whose(k: string): Whose | null {
   if (fileOf(k)[0] !== OWN) return {};
   if (shut(k)) return null;
-  const of = filesBound(), seen = pageSeen();
+  const of = filesBound(), seen = here.seen();
   return of === null ? { seen } : othersSinceKept(seen, of) ? null : { of, seen };
 }
 /** Whether a text kept of a file at `place` is of whom this browser's files are now. */
@@ -69,7 +74,7 @@ type Now = Kept | (() => Kept | null);
 const waiting = new Map<string, Now>();
 /** the files of no host whose text this page keeps here, each with the host it's from: moved from one, with a text of a page
  *  closed since */
-const moved = new Map<string, string>();
+const moved = here.moved;
 /** The host the text of file `k`, in this browser now, was typed on; undefined: none. */
 export const typedOn = (k: string) => moved.get(k);
 /** Signed out: every such file, each let go of by `drop`; what's typed in it from here on is this browser's own. */
@@ -155,12 +160,12 @@ function say(k: string, why: string) {
 }
 
 const LOCK = "sb-file-kept-", OPEN_MS = 180_000, locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-let held = false;
-/** This page says it's open, from its first such text until it's closed. */
+/** This page says it's open, from its first such text until it's left: one the browser keeps for the Back button would say so
+ *  for as long as it's kept, and nobody could have the text. */
 function hold() {
-  if (held) return;
-  held = true;
-  locks?.request(LOCK + page, () => new Promise<void>(() => {})).catch(() => {});
+  if (here.free || here.left) return;
+  const over = new Promise<void>((ok) => { here.free = ok; });
+  locks?.request(LOCK + page, () => over).catch(() => {});
 }
 /** Which records are of pages closed since. */
 async function closed(): Promise<(r: Left) => boolean> {
@@ -207,7 +212,7 @@ function leftText(r: Left): LeftText {
 }
 /** The texts closed pages left of the file at `path`, or of what's under that folder, once those on their way are there. */
 export async function leftUnder(place: string, path: string): Promise<LeftText[]> {
-  while (busy) await busy;
+  while (here.busy) await here.busy;
   const gone = await closed();
   return usable().filter((r) => r.place === place && r.page !== page && (r.path === path || r.path.startsWith(path === "/" ? "/" : path + "/")) && gone(r)).map(leftText);
 }
@@ -269,8 +274,8 @@ export function moveLeft(from: { place: string; path: string }, to: { place: str
       setTimeout(() => moved.delete(k));
     }
   }
-  if (!busy && !rows().some(under)) return;
-  during((busy ?? Promise.resolve()).then(async () => {
+  if (!here.busy && !rows().some(under)) return;
+  during((here.busy ?? Promise.resolve()).then(async () => {
     const gone = await closed();
     for (const r of rows()) if (under(r) && gone(r)) {
       const path = to.path + r.path.slice(from.path.length);
@@ -279,13 +284,12 @@ export function moveLeft(from: { place: string; path: string }, to: { place: str
     }
   }));
 }
-let busy: Promise<void> | null = null;
 function during(p: Promise<unknown>) {
-  const q: Promise<void> = Promise.allSettled([busy, p]).then(() => { if (busy === q) busy = null; });
-  busy = q;
+  const q: Promise<void> = Promise.allSettled([here.busy, p]).then(() => { if (here.busy === q) here.busy = null; });
+  here.busy = q;
 }
 /** What is being found out about the texts kept: a file's view waits for it. */
-export const settling = () => busy;
+export const settling = () => here.busy;
 /** This tab's own copies that say another page wrote them: the page this tab showed before (loaded again), whose record is
  *  this one's now. Or one still open, for a tab opened from another, or duplicated, begins with a copy of its storage: that
  *  page's text stays that page's, and the copy goes. */
@@ -316,10 +320,12 @@ if (typeof window !== "undefined") {
   rows(); // (those too old go)
   // (the tab's own copies say which host they're from, also one too long for a record)
   try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) try { const { from } = JSON.parse(sessionStorage.getItem(k)!); if (typeof from === "string") cameFrom(k, from); } catch {} } catch {}
-  during(reclaim());
+  if (!here.began) { here.began = true; during(reclaim()); }
   window.addEventListener(HOSTS_FORGOTTEN, () => { wiped = true; });
   const open = (on: number) => { for (const r of rows()) if (r.page === page) try { localStorage.setItem(r.key, JSON.stringify({ ...r.row, on })); } catch {} };
-  window.addEventListener("pagehide", () => { flush(); if (!locks) open(0); });
+  window.addEventListener("pagehide", () => { flush(); if (!locks) open(0); here.left = true; here.free?.(); here.free = null; });
+  // (back again, as it was: its texts are its own, those nobody took meanwhile)
+  window.addEventListener("pageshow", () => { here.left = false; if (rows().some((r) => r.page === page)) hold(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
   // (no locks here, as at a plain http address of one's own server: open still, by the time beside its text)
   if (!locks) window.setInterval(() => open(Date.now()), 20_000);
