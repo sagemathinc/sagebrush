@@ -418,7 +418,7 @@ export function startHost(o: HostOptions) {
     registerMessageVerbs(verbs, messages);
     registerBoardTools(named, board, (chat) => messages!.handleOf(chat), boardScopes);
     registerBoardVerbs(verbs, board, {
-      paired: (device) => device === SIGNED || !!transport?.sessions.list().devices.some((d) => d.key === device),
+      paired: (device) => device === SIGNED || !!transport?.sessions.ours(device),
       memory,
       // (woken: each agent the person named; else those it's for that did anything in the last week. Never a conversation
       //  nobody has written in yet)

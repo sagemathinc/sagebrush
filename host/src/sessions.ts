@@ -10,6 +10,16 @@
 //     fingerprint or a late one is refused, and so is one from any device but the one that asked.
 //   - Removing (device.remove): the key is forgotten and refused from then on (a removed key never pairs or is added
 //     again: that device makes a new key); its live connections are ended at once (transport.ts, on `onChange`).
+//   - Its own identity (link/vouch.ts): a browser or an app may also say, at hello, who it is in the person's account: a
+//     signing key, by which it signs its channel key. It's kept with the device, and never changes. From then on that
+//     browser comes back with a new channel key by itself (it signed out, and in again): the new key takes the old one's
+//     place, and the old one is refused.
+//   - Vouched for: a browser whose identity isn't known here is let in by a voucher, which one that is known here signed
+//     for this host and that identity, both of one account, at most voucherTtlMs ago. No new right: a device could add another before
+//     (device.add); this one needn't be connected at the same time. A voucher counts only while its signer is known here.
+//   - Refusing identities (device.refuse): a paired browser says which ones the account has removed. They're gone here,
+//     and refused, also with a voucher. device.remove refuses the removed browser's identity too, except to forget the
+//     host itself (`forget`). Only the host's own one-time code lets a refused identity in again.
 //   - Leaving (device.leave): a browser that is signed out says so itself. It has no way in from then on, and stays in the
 //     list, as signed out, until it's removed: what it had signed is still the person's (peers/peers.ts), and a removal
 //     takes that back.
@@ -20,20 +30,41 @@
 //     that fails leaves both as they were.
 // The file (sessions.json) is versioned (state-file.ts) at mode 0600. Version 0 is the prototype's list of remembered
 // sessions: the ones paired with the code from a device key carry over; the rest (loopback sessions with no key, ones
-// added without a fingerprint check, peer hosts) pair again.
+// added without a fingerprint check, peer hosts) pair again. What identities added is written so that a host from before
+// them still reads the file, and keeps it: fields of a device's own, and refused identities among the removed keys (both
+// are 32 bytes in base64url). Such a host, put back after an update, knows the same devices and refuses the same ones.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { DEFAULTS } from "./defaults.ts";
+import { channelText, isVouchedKind, sameAccount, voucherText, type AccountNamed, type HostNamed, type Identity, type Voucher } from "./link/vouch.ts";
 import { readState, writeState, type StateFormat } from "./state-file.ts";
-import { b32lower, unb64u } from "./relay/wire.ts";
+import { b32lower, unb64u, verifySig } from "./relay/wire.ts";
 import { CLIENT_KINDS, type ClientKind } from "./verbs.ts";
 
-export type Device = { key: string; kind: ClientKind; name: string; via: "pair" | "device"; added: number; lastUsed: number; addedBy?: string; /** its signing key (verbs/global.ts), once it said it: what it signs is the person's */ signer?: string; /** those it had before that one */ before?: string[] };
+export type Device = { key: string; kind: ClientKind; name: string; via: "pair" | "device"; added: number; lastUsed: number; addedBy?: string;
+  /** its signing key (verbs/global.ts), once it said it: what it signs is the person's */
+  signer?: string;
+  /** those it had before that one */
+  before?: string[];
+  /** who it is in the person's account (link/vouch.ts), once it said so */
+  identity?: string;
+  /** which account that is (accountOf) */
+  account?: string;
+  /** the identity of the device that let it in, if that one had one */
+  letInBy?: string;
+  /** the channel keys it had here before, the newest last */
+  was?: string[] };
 /** One with no way in any more, that nobody removed: since when, and whether it was let go as idle. */
 export type Left = Device & { left: number; idle?: true };
 type SessionsFile = { devices: Device[]; removed: string[]; left?: Left[]; /** every signing key a device here has had */ signed?: string[] };
 
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/, SIGNER_RE = /^B[A-Za-z0-9_-]{86}$/;
-const isDevice = (d: any): d is Device => !!d && KEY_RE.test(d.key) && CLIENT_KINDS.includes(d.kind) && typeof d.name === "string" && d.name.length <= 80 && (d.via === "pair" || d.via === "device") && Number.isSafeInteger(d.added) && Number.isSafeInteger(d.lastUsed) && (d.addedBy === undefined || typeof d.addedBy === "string") && (d.signer === undefined || (typeof d.signer === "string" && SIGNER_RE.test(d.signer))) && (d.before === undefined || (Array.isArray(d.before) && d.before.every((k: unknown) => typeof k === "string" && SIGNER_RE.test(k))));
+/** a device's earlier channel keys kept */
+const WAS = 20;
+const isDevice = (d: any): d is Device => !!d && KEY_RE.test(d.key) && CLIENT_KINDS.includes(d.kind) && typeof d.name === "string" && d.name.length <= 80 && (d.via === "pair" || d.via === "device") && Number.isSafeInteger(d.added) && Number.isSafeInteger(d.lastUsed) && (d.addedBy === undefined || typeof d.addedBy === "string") && (d.signer === undefined || (typeof d.signer === "string" && SIGNER_RE.test(d.signer))) && (d.before === undefined || (Array.isArray(d.before) && d.before.every((k: unknown) => typeof k === "string" && SIGNER_RE.test(k))))
+  && [d.identity, d.account, d.letInBy].every((k) => k === undefined || KEY_RE.test(k)) && (d.was === undefined || (Array.isArray(d.was) && d.was.every((k: unknown) => typeof k === "string" && KEY_RE.test(k))));
+
+/** Which account a browser says it's of, in one word: SHA-256 of its site, its id there and its key chain's generation. */
+const accountOf = (a: AccountNamed) => createHash("sha256").update(`sagebrush-host-account/1 ${JSON.stringify([a.site, a.account, a.generation])}`).digest("base64url");
 
 export const SESSIONS: StateFormat<SessionsFile> = {
   name: "sessions",
@@ -68,9 +99,17 @@ export function fingerprint(key: string): string {
 }
 const normFp = (s: string) => s.toUpperCase().replace(/[^A-Z2-7]/g, "");
 
-export type Refusal = "unknown" | "no-code" | "bad-code" | "locked" | "expired" | "removed" | "full" | "kind";
+export type Refusal = "unknown" | "no-code" | "bad-code" | "locked" | "expired" | "removed" | "full" | "kind"
+  /** its identity's signature isn't right, or isn't the identity this device said before */
+  | "identity"
+  /** its identity is refused here */
+  | "browser-removed"
+  /** the voucher isn't one for it here, or this host doesn't know who signed it */
+  | "voucher"
+  /** …too old, or dated ahead of this host's clock */
+  | "voucher-old";
 export type HelloOutcome = { ok: true; device: Device; paired: "new" | "known" } | { ok: false; reason: Refusal; message: string; fingerprint?: string };
-export type SessionEvent = { type: "added"; device: Device } | { type: "removed" | "left"; key: string } | { type: "locked" };
+export type SessionEvent = { type: "added"; device: Device; /** …again: it had signed out */ back?: true } | { type: "removed" | "left"; key: string } | { type: "rekeyed"; was: string; device: Device } | { type: "locked" };
 
 export type SessionsOptions = {
   path: string;
@@ -80,6 +119,9 @@ export type SessionsOptions = {
   deviceIdleMs?: number;
   addTtlMs?: number;
   maxDevices?: number;
+  voucherTtlMs?: number;
+  /** this host, as a browser's statements name it: without it, no identity is taken */
+  host?: HostNamed;
   onChange?: (e: SessionEvent) => void;
   /** a device is about to be removed: no older copy of the file may ever come back (release/upgrade.ts endTrial) */
   beforeRemove?: () => void;
@@ -98,6 +140,10 @@ const MSG: Record<Refusal, string> = {
   removed: "This device was removed from this host. To use it again, pair it with a new link. " + NEW_LINK + ".",
   full: "This host has as many devices as it keeps: remove one first.",
   kind: "This device paired as another kind of client.",
+  identity: "This browser couldn't prove who it is to this host. Reload the page and try again.",
+  "browser-removed": "This browser was removed from this host. To use it again, pair it with a new link. " + NEW_LINK + ".",
+  voucher: "This host doesn't know this browser yet. Open Sagebrush in one of your browsers that uses this host, and it lets this one in. Or use a link. " + NEW_LINK + ".",
+  "voucher-old": "This browser was let in too long ago, or this host's clock is wrong. Open Sagebrush in one of your browsers that uses this host, and it lets this one in again. Or use a link. " + NEW_LINK + ".",
 };
 
 export class Sessions {
@@ -111,11 +157,11 @@ export class Sessions {
   private wrong = 0;
   private locked = false;
   private pending = new Map<string, { fingerprint: string; expires: number; by: string; name: string; kind: ClientKind }>();
-  readonly o: Required<Omit<SessionsOptions, "onChange" | "beforeRemove">> & Pick<SessionsOptions, "onChange" | "beforeRemove">;
+  readonly o: Required<Omit<SessionsOptions, "onChange" | "beforeRemove" | "host">> & Pick<SessionsOptions, "onChange" | "beforeRemove" | "host">;
 
   constructor(o: SessionsOptions) {
     const D = DEFAULTS;
-    this.o = { now: Date.now, codeTtlMs: D.codeTtlMs, maxWrongCodes: D.maxWrongCodes, deviceIdleMs: D.deviceIdleMs, addTtlMs: D.addTtlMs, maxDevices: D.maxDevices, ...o };
+    this.o = { now: Date.now, codeTtlMs: D.codeTtlMs, maxWrongCodes: D.maxWrongCodes, deviceIdleMs: D.deviceIdleMs, addTtlMs: D.addTtlMs, maxDevices: D.maxDevices, voucherTtlMs: D.voucherTtlMs, ...o };
     this.f = readState(o.path, SESSIONS);
     for (const d of this.f.devices) { this.devices.set(d.key, d); this.saved.set(d.key, d.lastUsed); }
     this.removed = new Set(this.f.removed);
@@ -162,16 +208,53 @@ export class Sessions {
   }
 
   /** A connection's hello: its device key (from the channel), and the code if it has one. */
-  hello(key: string, o: { code?: string; kind: ClientKind; name?: string }): HelloOutcome {
+  hello(key: string, o: { code?: string; kind: ClientKind; name?: string; identity?: Identity }): HelloOutcome {
     const no = (reason: Refusal, extra: { fingerprint?: string } = {}): HelloOutcome => ({ ok: false, reason, message: MSG[reason], ...extra });
     if (!KEY_RE.test(key)) return no("unknown");
     if (this.removed.has(key)) return no("removed");
     this.prune();
+    const id = o.identity;
+    // (its signature first: what is known here of an identity is said only to whoever has its key)
+    if (id && !this.proven(key, o.kind, id)) return no("identity");
     const d = this.devices.get(key);
     if (d) {
       if (d.kind !== o.kind) return no("kind");
+      if (id && d.identity === id.key && d.account !== accountOf(id.of)) return no("identity");
+      if (id && d.identity !== id.key) {
+        // (never another than it said before: else a browser about to be removed could go on as somebody else)
+        if (d.identity) return no("identity");
+        if (this.removed.has(id.key)) { this.drop([d], []); return no("browser-removed"); }
+        // (the same browser, known by another channel key too, since before it said who it is: this one is it now)
+        const twin = this.byIdentity(id.key) ?? this.leftAs(id.key);
+        this.replace(twin, { ...this.sameAs(twin, d), identity: id.key, account: accountOf(id.of) });
+        return { ok: true, device: this.devices.get(key)!, paired: "known" };
+      }
       this.touch(d);
       return { ok: true, device: d, paired: "known" };
+    }
+    // (a browser this host knows, with a new channel key)
+    const had = id && this.byIdentity(id.key);
+    if (id && had) {
+      if (had.kind !== o.kind) return no("kind");
+      if (had.account !== accountOf(id.of)) return no("identity");
+      const now = this.now();
+      this.replace(had, { ...had, key, lastUsed: now, was: [...(had.was ?? []), had.key].slice(-WAS) });
+      return { ok: true, device: this.devices.get(key)!, paired: "known" };
+    }
+    // (…that had signed out here, and is signed in again: what it proves is what it said when it was let in. One let go
+    //  as idle is let in anew)
+    const out = id && this.leftAs(id.key);
+    if (id && out && !out.idle && !this.removed.has(id.key)) {
+      if (out.kind !== o.kind) return no("kind");
+      if (out.account !== accountOf(id.of)) return no("identity");
+      if (this.devices.size >= this.o.maxDevices) return no("full");
+      const { left: _l, idle: _i, ...rest } = out;
+      this.replace(out, { ...rest, key, lastUsed: this.now(), was: [...(out.was ?? []), out.key].slice(-WAS) });
+      return { ok: true, device: this.devices.get(key)!, paired: "known" };
+    }
+    if (id && o.code === undefined) {
+      if (this.removed.has(id.key)) return no("browser-removed");
+      if (id.voucher) return this.vouched(key, o.kind, id, id.voucher, no);
     }
     if (o.code === undefined) return no("unknown", { fingerprint: fingerprint(key) });
     if (this.locked) return no("locked");
@@ -185,13 +268,76 @@ export class Sessions {
     // (at the cap: refused, saying why; the code stays usable once a device is removed)
     if (this.devices.size >= this.o.maxDevices) return no("full");
     const now = this.now();
-    const dev: Device = { key, kind: o.kind, name: (o.name ?? "").slice(0, 80), via: "pair", added: now, lastUsed: now };
-    this.commit(new Map(this.devices).set(key, dev), this.removed, this.without(key));
+    const dev: Device = { ...this.sameAs(id && this.leftAs(id.key), {}), key, kind: o.kind, name: (o.name ?? "").slice(0, 80), via: "pair", added: now, lastUsed: now, ...(id ? { identity: id.key, account: accountOf(id.of) } : {}) };
+    // (the code is from the host's own terminal: it lets in again a browser that was refused)
+    const removed = new Set(this.removed);
+    if (id) removed.delete(id.key);
+    this.commit(new Map(this.devices).set(key, dev), removed, this.without(key, id?.key));
     this.code = null;
     this.pending.delete(key);
     this.emit({ type: "added", device: dev });
     return { ok: true, device: dev, paired: "new" };
   }
+
+  /** A device that's known says who it is after its hello: as if it had said so then. */
+  identify(key: string, identity: Identity): HelloOutcome {
+    const d = this.devices.get(key);
+    return d ? this.hello(key, { kind: d.kind, identity }) : { ok: false, reason: "unknown", message: MSG.unknown };
+  }
+
+  /** The one with this identity that left (signed out, or let go as idle), if there's one. */
+  private leftAs(identity: string): Left | undefined { for (const d of this.left.values()) if (d.identity === identity) return d; }
+  /** `d`, with what's kept of the same browser as this host knew it before: its earlier channel keys, and signing keys. */
+  private sameAs<T extends Partial<Device>>(was: Device | undefined, d: T): T {
+    if (!was) return d;
+    const before = [...(was.before ?? []), ...(was.signer ? [was.signer] : []), ...(d.before ?? [])].filter((k) => k !== d.signer);
+    return { ...d, was: [...(was.was ?? []), was.key, ...(d.was ?? [])].slice(-WAS), ...(before.length ? { before: [...new Set(before)].slice(-8) } : {}) };
+  }
+  /** The device with this identity, if there's one. */
+  private byIdentity(identity: string): Device | undefined { for (const d of this.devices.values()) if (d.identity === identity) return d; }
+  /** Whether whoever says hello with this channel key has the identity it says. */
+  private proven(key: string, kind: ClientKind, id: Identity): boolean {
+    const raw = unb64u(id.key, 32);
+    return !!this.o.host && !!raw && isVouchedKind(kind) && verifySig(raw, channelText(id.of, this.o.host, key, id.key, kind), id.sig);
+  }
+  /** `next` in the place of `was` (the same browser): the old channel key is refused from then on, its connections ended. */
+  private replace(was: Device | undefined, next: Device) {
+    const devices = new Map(this.devices), removed = new Set(this.removed);
+    const gone = !!was && devices.delete(was.key);
+    if (was && was.key !== next.key) { removed.delete(was.key); removed.add(was.key); }
+    const back = !!was && !gone && !devices.has(next.key);
+    this.commit(devices.set(next.key, next), removed, this.without(next.key, next.identity));
+    this.pending.delete(next.key);
+    if (was && gone) this.emit({ type: "rekeyed", was: was.key, device: next });
+    else if (back) this.emit({ type: "added", device: next, back });
+  }
+  /** Let in the browser `id`, with this channel key, by its voucher (an identity that isn't known or refused here). */
+  private vouched(key: string, kind: ClientKind, id: Identity, v: Voucher, no: (reason: Refusal) => HelloOutcome): HelloOutcome {
+    // (who signed it is looked up before the signature is: a stranger's costs nothing. And both are the same answer)
+    // (one that signed out since is still the person's, until it's removed; one let go as idle isn't)
+    const out = this.leftAs(v.by), by = this.byIdentity(v.by) ?? (out?.idle ? undefined : out), raw = unb64u(v.by, 32), host = this.o.host!, account = accountOf(id.of);
+    if (!by || !raw || by.account !== account || !sameAccount(v.of, id.of) || v.host !== host.id || v.hostKey !== host.key || v.identity !== id.key || v.kind !== kind || !verifySig(raw, voucherText(v), v.sig)) return no("voucher");
+    const now = this.now();
+    if (now - v.at > this.o.voucherTtlMs || v.at - now > DEFAULTS.voucherAheadMs) return no("voucher-old");
+    if (this.devices.size >= this.o.maxDevices) return no("full");
+    const dev: Device = { ...this.sameAs(this.leftAs(id.key), {}), key, kind, name: v.name, via: "device", added: now, lastUsed: now, addedBy: fingerprint(by.key), identity: id.key, account, letInBy: v.by };
+    this.commit(new Map(this.devices).set(key, dev), this.removed, this.without(key, id.key));
+    this.pending.delete(key);
+    this.emit({ type: "added", device: dev });
+    return { ok: true, device: dev, paired: "new" };
+  }
+  /** These gone, whether they're here or left, their channel keys and these identities refused: written once, then their
+   *  connections ended. */
+  private drop(gone: Device[], identities: string[]) {
+    const devices = new Map(this.devices), left = new Map(this.left), removed = new Set(this.removed);
+    for (const d of gone) { devices.delete(d.key); left.delete(d.key); }
+    for (const k of [...gone.map((d) => d.key), ...identities]) { removed.delete(k); removed.add(k); }
+    this.o.beforeRemove?.();
+    this.commit(devices, removed, left);
+    for (const d of gone) this.emit({ type: "removed", key: d.key });
+  }
+  /** Whether a device is one of this host's now, by its channel key or one it had before. */
+  ours(key: string): boolean { this.prune(); return this.devices.has(key) || [...this.devices.values()].some((d) => d.was?.includes(key)); }
 
   /** The device for a key, if it may call now (known, not removed, not idle); its last use noted. */
   allowed(key: string): Device | null {
@@ -226,7 +372,8 @@ export class Sessions {
     this.commit(devices, this.removed, this.without(key).set(key, { ...d, left: this.now() }));
     this.emit({ type: "left", key });
   }
-  private without(key: string) { const l = new Map(this.left); l.delete(key); return l; }
+  /** Those that left, without the one with this key, or this identity. */
+  private without(key: string, identity?: string) { const l = new Map(this.left); l.delete(key); if (identity) for (const d of this.left.values()) if (d.identity === identity) l.delete(d.key); return l; }
 
   // ---- device.add's two steps, device.remove, device.list (verbs/device.ts); `by` is the calling device's key
 
@@ -255,27 +402,41 @@ export class Sessions {
     if (normFp(fp) !== normFp(p.fingerprint)) { this.pending.delete(key); throw new DeviceError("that fingerprint isn't the new device's: nothing was added; ask again and compare both screens"); }
     if (this.removed.has(key)) { this.pending.delete(key); throw new DeviceError(MSG.removed); }
     if (this.devices.size >= this.o.maxDevices) throw new DeviceError(MSG.full);
-    const now = this.now();
-    const dev: Device = { key, kind: p.kind, name: p.name, via: "device", added: now, lastUsed: now, addedBy: fingerprint(by) };
+    const now = this.now(), letInBy = this.devices.get(by)!.identity;
+    const dev: Device = { key, kind: p.kind, name: p.name, via: "device", added: now, lastUsed: now, addedBy: fingerprint(by), ...(letInBy ? { letInBy } : {}) };
     this.commit(new Map(this.devices).set(key, dev), this.removed, this.without(key));
     this.pending.delete(key);
     this.emit({ type: "added", device: dev });
     return dev;
   }
 
-  /** Forget a device and refuse its key from then on. True if it was one of this host's (or had left, or waited to be added). */
-  remove(by: string, key: string): boolean { this.mustBe(by); return this.removeHere(key); }
+  /** Forget a device and refuse its key from then on, and its identity, except to `forget` this host itself: then that
+   *  browser may be let in again. True if it was one of this host's (or had left, or waited to be added). */
+  remove(by: string, key: string, o: { forget?: boolean } = {}): boolean { this.mustBe(by); return this.removeHere(key, o); }
   /** …asked for on the host itself (release/browsers.ts), where no device needs to be left that could ask. */
-  removeHere(key: string): boolean {
+  removeHere(key: string, o: { forget?: boolean } = {}): boolean {
     if (!KEY_RE.test(key)) throw new DeviceError("key: a device key, 32 bytes in base64url");
     const was = this.devices.has(key) || this.left.has(key) || this.pending.has(key);
     const devices = new Map(this.devices); devices.delete(key);
-    const removed = new Set(this.removed); removed.delete(key); removed.add(key);
+    const removed = new Set(this.removed), identity = o.forget ? undefined : (this.devices.get(key) ?? this.left.get(key))?.identity;
+    for (const k of identity ? [key, identity] : [key]) { removed.delete(k); removed.add(k); }
     this.o.beforeRemove?.();
     this.commit(devices, removed, this.without(key));
     this.pending.delete(key);
     this.emit({ type: "removed", key });
     return was;
+  }
+
+  /** The account has removed these browsers: refused from now on, and gone if they're known here. How many were. */
+  refuse(by: string, identities: string[]): number {
+    this.mustBe(by);
+    if (!identities.every((k) => KEY_RE.test(k))) throw new DeviceError("identities: browsers' keys, 32 bytes in base64url");
+    const all = new Set(identities);
+    if (all.has(this.devices.get(by)!.identity ?? "")) throw new DeviceError("a browser can't refuse itself");
+    const gone = [...this.devices.values(), ...this.left.values()].filter((d) => d.identity && all.has(d.identity)), fresh = [...all].filter((k) => !this.removed.has(k));
+    // (said at every connection: written only when it says something new)
+    if (gone.length || fresh.length) this.drop(gone, fresh);
+    return gone.length;
   }
 
   list(): { devices: (Device & { fingerprint: string })[]; left: (Left & { fingerprint: string })[]; waiting: { key: string; fingerprint: string; name: string; kind: ClientKind; expires: number }[] } {
