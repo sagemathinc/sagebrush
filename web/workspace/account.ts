@@ -113,7 +113,11 @@ export interface DeleteHost {
   /** runs `go` once the page's pending edits are saved, or not at all; `go` says whether the account is gone (if not, what
    *  was put away to leave the page comes back) */
   leave(go: () => Promise<boolean>): Promise<void>;
-  /** what this browser forgets with a sign-out: who was signed in, its paired hosts and its site keys */
+  /** whether to go on, asked before the site is: the person, where notes or board posts are in this browser only, or that
+   *  can't be told, as `forget` deletes them */
+  mayForget(): Promise<boolean>;
+  /** what this browser forgets with a sign-out: who was signed in, its paired hosts, its copies of what they have (notes and
+   *  board posts too) and its site keys */
   forget(): Promise<void>;
 }
 
@@ -445,7 +449,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     //  answer is yes)
     item("Sign out", () => void (pageHooks().asks?.() ? Promise.resolve(true) : askSignOut({ parent: slot, returnFocus: btn })).then((yes) => (yes ? navigate(signOut, false) : undefined)));
     if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
-    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), forget: forgetHere, dialog: (title, mayClose) => accountDialog(title, { parent: slot, returnFocus: btn }, mayClose) }));
+    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget, forget: forgetHere, dialog: (title, mayClose) => accountDialog(title, { parent: slot, returnFocus: btn }, mayClose) }));
     btn.onclick = () => {
       if (!menu.hidden) return close();
       if (browsers) browsers.hidden = !host.browsers!();
@@ -540,6 +544,17 @@ export const ONLY_HERE_QUESTION =
 /** …and when this browser can't say whether anything is (it's slow to answer, or can't read it). */
 export const MAYBE_ONLY_HERE_QUESTION =
   "This browser can't tell now whether your hosts have all your notes and board posts. Signing out deletes any that are only here. Sign out anyway?";
+
+/** What the account's deletion asks in the same cases, before the site is asked for anything. */
+export const DELETE_ONLY_HERE_QUESTION =
+  "Some notes or board posts are only in this browser: none of your hosts has them yet. Deleting your account deletes them too, and nothing brings them back. Delete it anyway?";
+export const DELETE_MAYBE_ONLY_HERE_QUESTION =
+  "This browser can't tell now whether your hosts have all your notes and board posts. Deleting your account deletes any that are only here, and nothing brings them back. Delete it anyway?";
+/** Whether this browser may forget what forgetHere deletes: at once where hosts have it all, else as the person says. */
+async function mayForget(): Promise<boolean> {
+  const here = await onlyHere().catch(() => null);
+  return here === false || confirm(here ? DELETE_ONLY_HERE_QUESTION : DELETE_MAYBE_ONLY_HERE_QUESTION);
+}
 
 /** My files is still opening, and only it can delete this browser's copies of the account's files: waited for, shown, for as
  *  long as the person likes. "on": it's there. "keep": sign out, the copies left. "stay": don't sign out. */

@@ -1,8 +1,9 @@
 // "Delete account…", last in the account's menu at the sidebar's foot (web/workspace/account.ts): what goes, what stays and
 // that it can't be undone, in words; a phrase to type; then the site is asked (POST /api/share/delete-account,
 // web/cloud/share/server.ts). The site wants a sign-in of the last minutes: without one it deletes nothing, and the dialog
-// has the link that confirms it. What it says happened is only what the site answered: an answer that never came is said to
-// be not known.
+// has the link that confirms it. What it says happened is only what the site itself answered, in its own JSON: an answer
+// that never came, or that something else gave, is said to be not known, and nothing of this browser's goes. Notes and board
+// posts that are in this browser only go with the account: the person is asked about them before the site is.
 import type { DeleteHost } from "../../workspace/account";
 
 export const DELETE_URL = "/api/share/delete-account";
@@ -17,10 +18,11 @@ export const GOES = [
   "What Sagebrush's server keeps for you: synced files and notebooks, My files, and folders your hosts save there. This takes time: for My files more than an hour, and up to a day or two.",
   "Your hosts' connections through this site, and your relay tokens.",
   "Your sign-in, on every browser, with your name and email address.",
+  "In this browser: your hosts, and its copies of their chats and files and of your notes and board posts. Notes and posts that none of your hosts has yet are lost.",
 ];
 export const STAYS = [
   "Your own computers: the files and chats on them aren't touched.",
-  "Files a browser keeps stay in that browser. If they belong to My files, they open only while you're signed in to this account, so not after this. Download what you want to keep first.",
+  "The files in a browser's Files stay in that browser (notes and board posts don't). If they belong to My files, they open only while you're signed in to this account, so not after this. Download what you want to keep first.",
   "Classes you teach here go on for their students, without your name.",
   "A record that an account was deleted, by a code that doesn't show who you are, and backups of the database until they expire.",
 ];
@@ -29,10 +31,11 @@ export const TYPE = `Type “${PHRASE}” to confirm.`;
 export const SIGN_IN = "Nothing is deleted yet. First confirm that it's you by signing in again (this opens a new tab). Then choose Delete account here again.";
 export const CONFIRM_IT = "Confirm it's you";
 export const EDITS = "Some changes on this page aren't saved, so nothing was deleted.";
+export const KEPT = "Nothing was deleted. Pair a host, or open one that is paired, and your notes and posts are copied to it.";
 export const SIGNED_OUT = "This browser isn't signed in any more. Reload the page. If you can sign in, the account wasn't deleted.";
 export const OTHER = "Another account is signed in to this browser now, so nothing was deleted. Reload the page to see which.";
 export const REFUSED = "The site didn't delete anything. Try again later.";
-export const UNKNOWN = "The site didn't answer, so it isn't known whether the account was deleted. Reload the page: if you're still signed in, it wasn't.";
+export const UNKNOWN = "The site gave no clear answer, so it isn't known whether the account was deleted. Reload the page: if you're still signed in, it wasn't.";
 export const DONE = "Your account is closed. You're signed out everywhere, and your links have stopped working. What the server kept for you is being deleted, which can take a day or two. If a part can't be deleted yet, the site tries again every day until it is.";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => {
@@ -43,17 +46,21 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 const typed = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase() === PHRASE;
 
 type Answer = "done" | "sign_in" | "signed_out" | "other" | "refused" | "unknown";
+/** What the site answered. Only its own words count, {ok: true, request_id} or {error}: a page of something in between (a
+ *  proxy, a sign-in wall), whatever its status, says nothing about the account. */
 async function ask(account: string): Promise<Answer> {
   try {
     const r = await fetch(DELETE_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: PHRASE, account }), signal: AbortSignal.timeout(POST_MS) });
-    if (r.ok) return "done";
-    if (r.status === 401) return ((await r.json().catch(() => null)) as { error?: unknown } | null)?.error === "fresh_auth_required" ? "sign_in" : "signed_out";
+    const j = (await r.json().catch(() => null)) as { ok?: unknown; request_id?: unknown; error?: unknown } | null;
+    if (r.ok) return j?.ok === true && typeof j.request_id === "string" && !r.redirected ? "done" : "unknown";
+    if (typeof j?.error !== "string" || r.redirected) return "unknown";
+    if (r.status === 401) return j.error === "fresh_auth_required" ? "sign_in" : "signed_out";
     return r.status === 409 ? "other" : r.status >= 500 ? "unknown" : "refused";
   } catch {
     return "unknown";
   }
 }
-const SAID = { sign_in: SIGN_IN, signed_out: SIGNED_OUT, other: OTHER, refused: REFUSED, unknown: UNKNOWN };
+const SAID = { kept: KEPT, sign_in: SIGN_IN, signed_out: SIGNED_OUT, other: OTHER, refused: REFUSED, unknown: UNKNOWN };
 
 export function openDeleteAccount(host: DeleteHost): HTMLDialogElement {
   let busy = false, gone = false;
@@ -86,9 +93,10 @@ export function openDeleteAccount(host: DeleteHost): HTMLDialogElement {
     say("Deleting your account…");
     draw();
     dlg.focus();
-    let a: Answer | null = null;
+    let a: Answer | "kept" | null = null;
     try {
       await host.leave(async () => {
+        if (!(await host.mayForget())) { a = "kept"; return false; }
         a = await ask(host.account);
         if (a !== "done") return false;
         gone = true;
@@ -100,7 +108,7 @@ export function openDeleteAccount(host: DeleteHost): HTMLDialogElement {
     }
     busy = false;
     if (!gone) {
-      say(a ? SAID[a as Exclude<Answer, "done">] : EDITS, a !== "sign_in");
+      say(a ? SAID[a as keyof typeof SAID] : EDITS, a !== "sign_in" && a !== "kept");
       confirmIt.hidden = a !== "sign_in";
       draw();
       (a === "sign_in" ? confirmIt.querySelector("a")! : cancel).focus();
