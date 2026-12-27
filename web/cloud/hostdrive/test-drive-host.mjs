@@ -316,6 +316,32 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
   d.close(); site.stop();
 }
 {
+  // many files, stopped among them, and killed: what's there is whole, and another time goes on from it; what the person
+  // changed or wrote meanwhile stays
+  const site = startSite(store), vol = await store.volume(), src = join(root, "among-src"), N = 3000, text = (i) => `${i} `.repeat(200);
+  for (let i = 0; i < N; i++) put(src, `d/f${i}`, text(i));
+  await saveIn(vol, src);
+  const d = new Drive({ dir: join(root, "among-host"), host: "hostC", home: root, log: () => {}, restoreRate: 1e9, times: { quiet: 50, gap: 50, start: 100, retry: 100, retryMost: 200 } });
+  for (const how of ["stopped", "killed"]) {
+    const T = join(root, `among-${how}`), at = (i) => join(T, `d/f${i}`), names = () => { try { return readdirSync(join(T, "d")); } catch { return []; } };
+    const back = () => d.restore({ folder: T, site: site.url, volume: vol.volume, grant: site.giveRead(vol), password: PASS, generation: 1, rate: 0 });
+    back();
+    const c = d.putter, gone = new Promise((r) => c.once("exit", r));
+    for (const end = Date.now() + 30_000; names().length < 100 && Date.now() < end; ) await new Promise((r) => setImmediate(r));
+    if (how === "stopped") d.restoreStop(); else c.kill("SIGKILL");
+    await gone; await until(() => !d.putter, 5000);
+    const there = names().filter((n) => n.startsWith("f")).map((n) => Number(n.slice(1))), beside = names().length - there.length, whole = there.every((i) => readFileSync(at(i), "utf8") === text(i));
+    ok(there.length >= 80 && there.length < N && whole && (how === "stopped" ? beside === 0 : beside <= 10), `${how} among many files: each is whole or isn't there`, [there.length, beside, whole]);
+    const has = there[0], lacks = Array.from({ length: N }, (_, i) => i).find((i) => !there.includes(i));
+    writeFileSync(at(has), "changed\n"); writeFileSync(at(lacks), "mine\n");
+    back();
+    const r = await until(() => d.status().restore?.state === "done" && d.status().restore.done, 60_000);
+    const right = Array.from({ length: N }, (_, i) => i).filter((i) => readFileSync(at(i), "utf8") === (i === has ? "changed\n" : i === lacks ? "mine\n" : text(i))).length;
+    ok(r?.kept === 2 && r.missing === 0 && r.had === there.length - 1 && r.files === N - there.length - 1 && right === N, "…and another time goes on from there, and leaves what the person changed or wrote meanwhile", [r, there.length, right]);
+  }
+  d.close(); site.stop();
+}
+{
   // stopped in the middle of a file: that one is finished first, so the folder has whole files and nothing else. Killed there,
   // as when the machine loses its power: its name has nothing, never half of it, and another time brings it whole
   const site = startSite(store), vol = await store.volume(), src = join(root, "cut-src"), bytes = randomBytes(60 << 20);
@@ -378,6 +404,18 @@ if (process.getuid?.() !== 0) {
   const unsaid = await until(() => (d.status().state === "stopped" ? d.status() : null), 10_000);
   none = false;
   ok(unsaid?.why === "room" && (await until(() => d.status().state === "saved", 10_000)), "no room for the host's own record of a save: said as that, and tried again", [unsaid, d.status()]);
+  d.close();
+}
+{
+  // (a save that ends for folders with too many files, and the counting after it, as the saving process is asked and answers)
+  const W = join(root, "full-work"), out = join(root, "looks.jsonl"), fake = join(root, "full.mjs"), full = [{ path: "frames", files: 350_000 }]; put(W, "a.txt", "a\n"); put(root, "full-other/a.txt", "a\n");
+  writeFileSync(fake, `import { appendFileSync } from "node:fs"; for await (const l of console) { const o = JSON.parse(l); if (o.look) appendFileSync(${JSON.stringify(out)}, JSON.stringify(o.look.stopped ?? null) + "\\n"); console.log(JSON.stringify(o.look ? { done: { files: 1, stopped: null } } : { failed: { code: "many", message: "too many files in one folder", full: ${JSON.stringify(full)} } })); process.exit(0); }`);
+  const logs = [], d = new Drive({ dir: join(root, "full-host"), host: "hostN", home: root, log: (s) => logs.push(s), times: { quiet: 50, gap: 50, start: 50, retry: 60_000 }, saver: { command: process.execPath, args: [fake] } });
+  d.on({ folder: W, site: "http://127.0.0.1:1", volume: "v_x", grant: "hd_" + "n".repeat(43), git: false, skip: [], rate: 0 });
+  const said = await until(() => (d.status().state === "stopped" ? d.status() : null), 10_000);
+  await d.look({ folder: W, git: false, skip: [] }); await d.look({ folder: join(root, "full-other"), git: false, skip: [] });
+  const asked = readFileSync(out, "utf8").trim().split("\n");
+  ok(said?.why === "many" && JSON.stringify(said.full) === JSON.stringify(full) && asked[0] === JSON.stringify(full) && asked[1] === "null" && logs.length > 0 && !logs.join().includes("frames"), "a save that stops for a folder with too many files: the status names it, and that folder counted again is told of it, no other", [said, asked]);
   d.close();
 }
 {

@@ -730,7 +730,7 @@ try {
     await new Promise((r) => setTimeout(r, 1500));
     ok(await Q.ev(`(async () => { const [p] = await pendingN(); return (await fetch("/api/sync/v1/e2e/enroll/" + p.session + "/4")).status; })()`) === 404, "other digits: asked again, and nothing is approved");
     await typeCode(r.codes.n);
-    await P.until(`dlgText().includes("choose They match in the new browser")`, 20000);
+    await P.until(`dlgText().includes('click "They match" in the new browser')`, 20000);
     // (SEC A C1/N1: E approved, and N still posts no phase 5 and keeps no commit before its own person's tap)
     await new Promise((r) => setTimeout(r, 2500));
     const before = await Q.ev(`(async () => { const s = bigOf(); const p = await pendingN(); const session = p[0]?.session; const m = session ? (await fetch("/api/sync/v1/e2e/enroll/" + session + "/5")).status : null; return { p: p.map((x) => ({ phase: x.phase, commit: !!x.commit })), m, dev: !!(await deviceOf("ENR")) }; })()`);

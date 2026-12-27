@@ -617,7 +617,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       await typed6(d, stop, code, a.device.name);
       d.show(line("Sending your approval…"));
       await a.approve();
-      d.show(line("The digits match. Now choose They match in the new browser."), cancel());
+      d.show(line("The digits match. Now click \"They match\" in the new browser."), cancel());
       const dd = d;
       await a.complete({ signal: stop.signal, onCommit: () => dd.show(line("Adding the new browser…")) });
       sent = true;

@@ -4,7 +4,7 @@ time a classed vector is replaced in, not at Rill's start."""
 
 from .assign import _names
 from .eval import NotSupported, RError
-from .values import Lang, RVector, Sym, has_class
+from .values import Lang, RVector, Sym, has_class, head_of
 
 
 def _method_call(call, value, double):
@@ -19,7 +19,7 @@ def _method_call(call, value, double):
         return Lang(sym(name), list(call.args))
     target = call.args[0][1] if isinstance(call, Lang) and call.args else None
     if not (isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name in ("<-", "=", "<<-")
-            and isinstance(target, Lang) and isinstance(target.fn, Sym) and target.fn.name in ("[", "[[")
+            and head_of(target) in ("[", "[[")
             and target.args and isinstance(target.args[0][1], Sym)):
         return None
     nm = _names(value)
