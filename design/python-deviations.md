@@ -527,6 +527,30 @@ Sagebrush's sum is the nearer one for these inputs, and pandas' is for some othe
 Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
 
+## Small singular values of matrices with rows or columns of very different size
+
+| Input | NumPy 2.5.1 | Sagebrush | Exact value |
+|---|---|---|---|
+| `np.linalg.svdvals(D @ M)[-1]` with `D = np.diag([1e-12, 1, 1e12])`, `M = np.array([[2., 1, 1], [1, 3, 1], [1, 1, 4]])` | `0.0` | `1.468576323488312e-12` | `1.46857632348831...e-12` |
+| `np.linalg.cond([[1, 0, 1e-5], [0, 1e-50, 0], [0, 0, 1e-5], [0, 0, 0], [0, 0, 0]])` | `inf` | `1.00000000005e+50` | `1.00000000005...e+50` |
+
+LAPACK's result has an error up to $\varepsilon\sigma_1$ in each singular value, which can be all of a small one. Where the
+matrix is well conditioned once its rows and columns are scaled to one size, Sagebrush looks for the small values by Jacobi
+rotations too (`src/runtime/jacobi_svd.ts`). They are taken only where they are proved: with
+$\|A v_j - \sigma_j u_j\| \le 2^{-42} \sigma_j$ for all $j$ together (or the same of $A^T$, for a square matrix), computed with
+twice the digits, and orthonormal $u_j$ and $v_j$, each $\sigma_j$ is right to a relative $10^{-12}$ (Ostrowski's theorem). For
+any other matrix, and for every one with more than 50 rows and more than 50 columns, where this would take 10 times as long and
+more, the usual result stays, so a small value can still be lost, mostly as NumPy loses it. (Not always: with
+`A = np.eye(51); A[0, 0], A[0, 1] = 1e-20, 1` NumPy's smallest value is `7.07e-21`, and Sagebrush's is `0`.)
+
+`svdvals`, `cond` and `matrix_rank` with a `tol` of 0 use this. `svd` with its vectors, and `pinv`, need the proof for $A$ and
+$A^T$ both, because a vector's tiny entries count there: for the first matrix above, `np.linalg.svd` still gives NumPy's `0.0`.
+
+With `hermitian=True` and a NaN in the lower triangle, the singular values are NaN where NumPy's or the iteration's would be
+finite numbers. `pinv` stays as NumPy's there.
+
+Pinned by `test/linalg-orthogonal.test.ts`.
+
 ## `sin` and `cos`: the nearest float
 
 `math.sin`, `math.cos`, `np.sin` and `np.cos` give the float nearest to the exact value. The C library that CPython

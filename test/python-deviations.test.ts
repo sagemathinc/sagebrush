@@ -322,11 +322,12 @@ test("NumPy: a polynomial beside a NumPy integer, and scalars NumPy refuses; Boo
   const out = run([
     "import math, numpy as np",
     "print(repr(np.int64(3) - np.poly1d([1, 2])), repr(3 - np.poly1d([1, 2])))", // NumPy: array([2, 1]) first
-    "print(math.trunc(np.float32(1.5)), round(np.bool_(True)), np.sqrt(2**64))", // NumPy: TypeError each
+    "print(math.trunc(np.float32(1.5)), round(np.bool_(True)))", // NumPy: TypeError each
+    "try: np.sqrt(2**64)\nexcept TypeError as e: print(e)", // as NumPy: an array of objects
     "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
     "print(plt.hist([0, 0], bins=1, weights=[True, True])[0].tolist())", // Matplotlib: [1.0]
   ].join("\n"));
-  assert.equal(out, "poly1d([-1,  1]) poly1d([-1,  1])\n1 1 4294967296.0\n[2.0]");
+  assert.equal(out, "poly1d([-1,  1]) poly1d([-1,  1])\n1 1\nloop of ufunc does not support argument 0 of type int which has no callable sqrt method\n[2.0]");
 });
 
 test("NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the reference's CPU", () => {

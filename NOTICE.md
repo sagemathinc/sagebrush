@@ -1193,6 +1193,9 @@ significant digits of its result and when it is a whole number's Float, as SymPy
 and `Number.__divmod__` (`sympy/core/numbers.py`) and mpmath's `mpf_mod` (mpmath 1.3.0, BSD 3-Clause, the
 remainder of the exact values rounded to 53 bits).
 
+`lib/sympy`'s sums, products and powers with `oo` and `-oo` follow SymPy 1.14.0's `Infinity` (`sympy/core/numbers.py`),
+`Add.flatten` (`sympy/core/add.py`), `Mul.flatten` (`sympy/core/mul.py`) and `Pow` (`sympy/core/power.py`).
+
 ```
 Copyright (c) 2006-2023 SymPy Development Team
 
