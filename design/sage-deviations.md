@@ -1637,6 +1637,23 @@ Pinned by `sage-tests/test_nf_edges`, `test_nf_review2`, `test_nf_scalars`, `tes
 fixed precision when that is its correct rounding; a rational number is compared with the exact value, so
 `AA(1/10) == RDF('0.1')` is False (True in Sage). Pinned by `sage-tests/test_b104_p1` and `test_b104_exact`.
 
+## gcd and resultant over inexact fields
+
+The coefficients of a polynomial over `RR`, `CC`, `RDF`, `CDF`, `RealField(n)` or `ComplexField(n)` are rational numbers, or Gaussian rationals. `gcd`, `xgcd`, `lcm`, `resultant`, `discriminant`, `is_squarefree`,
+`radical`, `squarefree_decomposition`, `valuation(p)`, `subresultants`, `pseudo_quo_rem` and `inverse_mod` are computed exactly with these numbers, and only the result is rounded. Sage rounds on the way.
+
+| Input, `x = RR['x'].gen()` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `((x-1)^2*(x-2)).discriminant()`, `((x-1)^2*(x-2)).resultant(x-1)` | `2.81892564846231e-18`, `1.08420217248550e-19` | `0.000000000000000` twice |
+| `f = 3*(x-1)^2*(x+2)^3; f.is_squarefree(), f.squarefree_decomposition()` | `True`, and `f` itself | `False`, `(3) * (x-1)^2 * (x+2)^3` |
+| `((x-1)^2*(x-2)).gcd(x^3-x)` | `1.00000000000000` | `x - 1.00000000000000` |
+| `((x-0.1)^2).is_squarefree()`; with `(x-1/2)^2` | `False` twice | `True`, for `0.1^2` is rounded in the product, which is then no square; `False` |
+| `xgcd(f, g)[0]` with the roots 1/2, 1/4, 3, 7 of `f` and 1/2, 1/4, 5, 11 of `g` | `1.00000000000000` | `x^2 - 0.750000000000000*x + 0.125000000000000` |
+| `matrix(RR, [[0]]).charpoly().is_gen()` | `False`, though it is `x` | `True` |
+| a coefficient that is infinite or NaN | `NaN`, `0` or `-infinity` | `ValueError` |
+
+Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage` and `test_inexact_poly_functions_dev.sage`; the answers that agree by `sage-tests/test_inexact_poly_gcd.sage` and `test_inexact_poly_functions.sage`.
+
 ## Rounding, norms and roots of algebraic numbers
 
 | Input | Sage 10.10 | Sagebrush |

@@ -3339,14 +3339,28 @@ class Matrix:
         return self.inverse()
 
     # ---- linear algebra (sagebrush.linalg)
-    def determinant(self):
-        """The determinant (exact over ZZ and QQ).
+    def determinant(self, **kwds):
+        """The determinant (exact over ZZ and QQ). algorithm=, one of
+        Sage's names, changes nothing.
 
         EXAMPLES::
 
             sage: matrix(ZZ, [[1, 2], [3, 4]]).determinant(), matrix(QQ, [[1/2, 1], [1, 3]]).det()
             (-2, 1/2)
+            sage: matrix(ZZ, [[1, 2], [3, 4]]).det(algorithm='padic')
+            -2
         """
+        if kwds:
+            algorithm = kwds.pop("algorithm", "pari")
+            if kwds:
+                raise TypeError("determinant() got an unexpected keyword argument '%s'" % next(iter(kwds)))
+            if self._base is _sa().ZZ:
+                if algorithm == "linbox":
+                    raise RuntimeError("det(algorithm='linbox') has no proof and is not available")
+                if algorithm not in ("default", "flint", "ntl", "padic", "pari"):
+                    raise TypeError("no algorithm '%s'" % (algorithm,))
+            elif self._base is _sa().QQ and algorithm not in (None, "flint", "generic", "pari"):
+                raise ValueError("no algorithm '%s'" % (algorithm,))
         if not self.is_square():
             raise ValueError("self must be a square matrix")
         if self._base is _sa().SR:
@@ -3410,7 +3424,8 @@ class Matrix:
         return Matrix(_sa().QQ, linalg.inverse(self._rows))
 
     def charpoly(self, var="x", algorithm=None):
-        """The characteristic polynomial det(x I - self).
+        """The characteristic polynomial det(x I - self). The algorithm, one
+        of Sage's names, changes nothing.
 
         EXAMPLES::
 
@@ -4369,19 +4384,28 @@ class Matrix:
                 out.append((_primitive(g.list()), int(e)))
         return out
 
-    def eigenvalues(self, extend=True):
+    def eigenvalues(self, extend=True, **kwds):
         """The eigenvalues with multiplicity, in QQbar where they aren't all
-        rational; with extend=False the rational ones only.
+        rational; with extend=False the rational ones only. The algorithm
+        can be 'sage'.
 
         EXAMPLES::
 
             sage: matrix(ZZ, 2, [1, 1, 1, 0]).eigenvalues(), matrix(ZZ, 2, [1, 1, 1, 0]).eigenvalues(extend=False)
             ([-0.618033988749895?, 1.618033988749895?], [])
         """
+        algorithm = self._algorithm("eigenvalues", kwds)
         if self._base is _sa().SR:
             return self._symbolic_eigen('eigenvalues')
         import _sage_eigen
-        return _sage_eigen.eigenvalues(self, extend)
+        return _sage_eigen.eigenvalues(self, extend, algorithm)
+
+    def _algorithm(self, name, kwds):
+        """The algorithm= among the keywords; there is none over SR, as in Sage."""
+        algorithm = kwds.pop("algorithm", None) if self._base is not _sa().SR else None
+        if kwds:
+            raise TypeError("%s() got an unexpected keyword argument '%s'" % (name, next(iter(kwds))))
+        return algorithm
 
     def _symbolic_eigen(self, name, side=None, other=None):
         _no_generalized(self, other)
@@ -4410,7 +4434,7 @@ class Matrix:
 
     right_eigenvectors = eigenvectors_right
 
-    def eigenvectors_left(self, other=None, *, extend=True):
+    def eigenvectors_left(self, other=None, *, extend=True, **kwds):
         """[(value, basis, multiplicity)]: the eigenvalues with the reduced
         echelon bases of their left eigenspaces.
 
@@ -4419,10 +4443,11 @@ class Matrix:
             sage: matrix(QQ, 2, [2, 0, 1, 5]).eigenvectors_left()
             [(5, [(1, 3)], 1), (2, [(1, 0)], 1)]
         """
+        algorithm = self._algorithm("eigenvectors_left", kwds)
         if self._base is _sa().SR:
             return self._symbolic_eigen('eigenvectors', "left", other)
         import _sage_eigen
-        return _sage_eigen.eigenvectors(self, "left", other, extend=extend)
+        return _sage_eigen.eigenvectors(self, "left", other, extend=extend, algorithm=algorithm)
 
     left_eigenvectors = eigenvectors_left
 
@@ -4543,6 +4568,8 @@ class Matrix:
         _no_generalized(self, other)
         return self._eigenmatrix("right")
 
+    right_eigenmatrix = eigenmatrix_right
+
     def eigenmatrix_left(self, other=None):
         """(D, P) with D diagonal and P self = D P; P's rows are eigenvectors.
 
@@ -4554,6 +4581,8 @@ class Matrix:
         """
         _no_generalized(self, other)
         return self._eigenmatrix("left")
+
+    left_eigenmatrix = eigenmatrix_left
 
     def diagonal(self):
         """The diagonal entries.

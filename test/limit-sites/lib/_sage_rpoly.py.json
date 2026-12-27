@@ -18,11 +18,6 @@
   "owner": "polynomials over inexact fields",
   "reason": "Roots support RR and CC, and CDF with CDF as target."
  },
- "lib/_sage_rpoly.py :: PolynomialRingInexact.fraction_field :: raise NotImplementedError(\"the fraction field of %r is not available in sagebrush yet\" % (self,)) #0": {
-  "class": "coverage",
-  "owner": "Sage polynomials",
-  "reason": "Rational functions over inexact fields other than real fields are unavailable."
- },
  "lib/_sage_rpoly.py :: _refuse_foreign :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (sym, a, b)) #0": {
   "class": "none",
   "owner": "polynomials over inexact fields",
