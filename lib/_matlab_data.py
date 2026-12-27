@@ -303,9 +303,9 @@ def _grad1(F, x, s):
         if i.start < i.stop:
             h, D = x[i] - x[j], F[i] - F[j]
             G[at] = _m._div(D, h)
-            off = _off(x, (h, i, j))
+            off = _off(x, (h, i, j)) | _off(F, (D, i, j))
             if np.any(off):
-                G[at] = np.where(off, _m._div(D / 2, x[i] / 2 - x[j] / 2), G[at])
+                G[at] = np.where(off, _m._div(F[i] / 2 - F[j] / 2, x[i] / 2 - x[j] / 2), G[at])
     return G
 
 
@@ -326,6 +326,8 @@ def gradient_(nargout, F, *h):
 def _extrapolate(xe, xa, ga, xb, gb):
     """the line through (xa, ga) and (xb, gb), at xe"""
     r = ga + _m._div((xe - xa) * (gb - ga), xb - xa)
+    if not np.all(np.isfinite(r)):
+        r = np.where(np.isfinite(r), r, (ga / 4 + _m._div((xe - xa) * (gb / 4 - ga / 4), xb - xa)) * 4)
     if max(abs(t) for x in (xe, xa, xb) for t in (x.real, x.imag)) > 2.0 ** 940:
         # (a step may have passed the largest double)
         t = 2.0 ** -60
@@ -348,7 +350,7 @@ def _del2_1(F, x, s):
     F = F if s == 1.0 else F * s * s
     low, mid, high, y = slice(0, n - 2), slice(1, n - 1), slice(2, n), x.reshape(shp)
 
-    def half(y, h):
+    def half(y, h, F=F):
         a, b = h[:-1], h[1:]
         w, d = a + b, y[high] - y[low]
         # (steps that go back, much longer than their sum: it is taken from the coordinates, or its digits cancel)
@@ -356,9 +358,14 @@ def _del2_1(F, x, s):
         return _m._div(_m._div(F[high] - F[mid], b) - _m._div(F[mid] - F[low], a), np.where(back, d, w) if np.any(back) else w)
 
     G[1:-1] = half(y, h)
-    off = _off(y, (h[:-1], low, mid), (h[1:], mid, high), (h[:-1] + h[1:], low, high))
+    off = _off(y, (h[:-1], low, mid), (h[1:], mid, high), (h[:-1] + h[1:], low, high)) \
+        | _off(F, (F[mid] - F[low], low, mid), (F[high] - F[mid], mid, high))
+    whole = np.isfinite(F) & np.isfinite(y)
+    off |= ~np.isfinite(G[1:-1]) & whole[low] & whole[mid] & whole[high]
     if np.any(off):
-        G[1:-1] = np.where(off, half(y / 4, np.diff(y / 4, axis=0)) / 16, G[1:-1])
+        # (large values over 2^6, so that their second differences stay in range too)
+        c = 2.0 ** -6 if float(np.max(np.abs(np.where(whole, F, 0)))) > 2.0 ** 900 else 1.0
+        G[1:-1] = np.where(off, half(y / 4, np.diff(y / 4, axis=0), F * c) * (0.0625 / c), G[1:-1])
     if n == 3:
         G[0] = G[-1] = G[1]
     else:
@@ -535,8 +542,12 @@ def _cov(X, w):
     n, k = X.shape
     if n == 0:
         return np.full((k, k), _math.nan)
-    Xc = X - np.sum(X, axis=0) / n
-    den = n - 1 if (w == 0 and n > 1) else n
+    return _products(X - np.sum(X, axis=0) / n, n - 1 if (w == 0 and n > 1) else n)
+
+
+def _products(Xc, den):
+    """the columns' inner products over den"""
+    k = Xc.shape[1]
     C = np.zeros((k, k), dtype=Xc.dtype)
     for i in range(k):
         for j in range(k):
@@ -588,7 +599,10 @@ def corrcoef_(nargout, x, *args):
             return _math.nan
         a, b = _vec(x)[0], _vec(y)[0]
         return 1.0 if a != b and a == a and b == b else _math.nan
-    C = _cov(_variables(x, y), 0)
+    X = _variables(x, y)
+    # (a coefficient doesn't change with a variable's unit: the squares of very large or very small deviations would
+    # leave the range)
+    C = _products(_centred(X, 0)[1], max(X.shape[0] - 1, 1)) if X.shape[0] else _cov(X, 0)
     # (as MATLAB documents: R(i, j) = C(i, j) / (sigma_i sigma_j), the
     # coefficients between -1 and 1, and the diagonal 1 by convention, also
     # for a constant variable; NaN for a variable with NaN, as Octave's)
@@ -1403,6 +1417,32 @@ def _moving(A, kb, kf, stat, w, omit, ends):
     return res
 
 
+def _moving_std(A, kb, kf, stat, w, omit, ends):
+    """_moving's standard deviations, also where the squares of a window's values leave the range: there from the values
+    times a power of 2 of the window's own size"""
+    r = _moving(A, kb, kf, stat, w, omit, ends)
+    v = 0.0 if isinstance(ends, str) else ends
+    sizes = [np.abs(t) for t in ((A.real, A.imag) if np.iscomplexobj(A) else (A,))] + [np.abs(np.array([[np.real(v), np.imag(v)]], dtype=np.float64))]
+    far = lambda a: np.any((a > 2.0 ** 400) & (a < _math.inf) | (a > 0) & (a < 2.0 ** -400))
+    if not A.size or not r.size or not any([far(a) for a in sizes]):
+        return r
+    if np.iscomplexobj(A) or isinstance(v, complex):
+        # (the two parts apart, as either may be far smaller than the other)
+        gone = np.isnan(A)
+        a, b = (_moving_std(np.where(gone, _math.nan, t), kb, kf, stat, w, omit, ends if isinstance(ends, str) else u)
+                for t, u in ((np.real(A), float(np.real(v))), (np.imag(A), float(np.imag(v)))))
+        return np.where(np.isfinite(a) & np.isfinite(b), np.abs(_m._cplx(a, b)), r)
+    # (each window's largest magnitude: its exponent, in steps of 350)
+    top = _moving(np.abs(A), kb, kf, "max", 0, True, ends if ends in ("shrink", "discard") else 0.0 if isinstance(ends, str) or np.isnan(ends) else abs(ends))
+    band = np.array([round(_math.frexp(t)[1] / 350) if 0 < t < _math.inf else 0 for t in top.reshape(-1).tolist()], dtype=np.int64).reshape(top.shape)
+    for b in np.unique(band).tolist():
+        if b:
+            k = -350 * int(b)
+            u = ends if isinstance(ends, str) else float(_m._scale2(np.array([float(ends)]), k)[0])
+            r = np.where(band == b, _m._scale2(_moving(_m._scale2(A, k), kb, kf, stat, w, omit, u), -k), r)
+    return r
+
+
 def _moving_prod(A, kb, kf, omit, v):
     """_moving's product for real data and a complex v with an infinite part outside it: each window's product of the data, real (a complex
     one would make Inf + NaNi of an infinite element), times v's power, a zero part staying zero"""
@@ -1468,7 +1508,7 @@ def _mov(stat, fname, takes_w=False):
         if stat in ("max", "min") and np.iscomplexobj(M):
             raise _err("%s: complex values are not supported in Sagebrush." % fname)
         F, how = _to_front(M, axis)
-        res = _out(_from_front(_moving(F, kb, kf, stat, w, omit, ends), how), _cls(x))
+        res = _out(_from_front((_moving_std if stat == "std" else _moving)(F, kb, kf, stat, w, omit, ends), how), _cls(x))
         if isinstance(ends, complex) and _cls(x) == "single" and np.iscomplexobj(res) and not np.any(np.imag(res)):
             res = _out(_md(res).real, "single")  # (an imaginary part below single's smallest value)
         if nargout >= 2 and stat in ("var", "std"):
@@ -1518,16 +1558,64 @@ def zscore_(nargout, X, flag=None, dim=None):
         M = M.reshape(M.shape + (1,))
     ax = tuple(axes)
     n = _m._prod([M.shape[a] for a in axes])
+    den = max(n - 1, 1) if w == 0 else max(n, 1)
+    if n:
+        mu, dev, k = _centred(M, ax)
+    else:
+        mu = np.full([1 if a in ax else s for a, s in enumerate(M.shape)], np.nan)
+        dev, k = M - mu, np.zeros(mu.shape, dtype=np.int64)
     with np.errstate(invalid="ignore", divide="ignore"):
-        mu = np.mean(M, axis=ax, keepdims=True) if n else np.full([1 if a in ax else s for a, s in enumerate(M.shape)], np.nan)
-        dev = M - mu
-        den = max(n - 1, 1) if w == 0 else max(n, 1)
         sigma = np.sqrt(np.sum((dev * np.conj(dev)).real, axis=ax, keepdims=True) / den) if n else mu.real.copy()
         Z = dev / np.where(sigma == 0, 1.0, sigma)
     cls = _cls(X)
     if nargout <= 1:
         return _out(Z, cls)
-    return [_out(Z, cls), _out(mu, cls), _out(sigma, cls)]
+    return [_out(Z, cls), _out(mu, cls), _out(_shifted(sigma, -k) if np.any(k) else sigma, cls)]
+
+
+def _centred(M, ax, ok=None, constant=True):
+    """(mean, D, k) of M over ax, an axis or a tuple of them, which stay with length 1, for its elements where ok (all by default): the
+    deviations from the mean are D / 2^k, k = 0 unless they are very large or very small, when D's squares would leave
+    the range otherwise. Equal elements have exactly their value as the mean, and deviations of 0 (constant: always, else
+    only where they are very large)"""
+    if np.iscomplexobj(M):
+        # (each part's mean and deviations by themselves: either may be far smaller than the other)
+        a, b = _centred(M.real, ax, ok, constant), _centred(M.imag, ax, ok, constant)
+        k = np.where(np.any(a[1] != 0, axis=ax, keepdims=True), a[2], b[2])
+        k = np.where(np.any(b[1] != 0, axis=ax, keepdims=True), np.minimum(k, b[2]), k)
+        D = [np.where(k == t[2], t[1], _shifted(t[1], k - t[2])) if np.any(k != t[2]) else t[1] for t in (a, b)]
+        join = lambda x, y: (lambda r: r.astype(np.complex64) if M.dtype == np.complex64 else r)(_m._cplx(x, y))
+        mean, D = join(a[0], b[0]), join(*D)
+        usual = (a[2] == 0) & (b[2] == 0) & np.any(D != 0, axis=ax, keepdims=True)
+        if np.any(usual):
+            with np.errstate(all="ignore"):
+                c = np.sum(M if ok is None else np.where(ok, M, 0), axis=ax, keepdims=True) /                     (_m._prod([M.shape[t] for t in (ax if type(ax) is tuple else (ax,))]) if ok is None else ok.sum(axis=ax, keepdims=True).astype(M.real.dtype))
+                mean, D = np.where(usual, c, mean), np.where(usual, M - c, D)
+        return mean, D, k
+    count = _m._prod([M.shape[a] for a in (ax if type(ax) is tuple else (ax,))])
+    small = M.dtype == np.float32
+    low, high = (40, 120) if small else (400, 1000)
+    if ok is None:
+        n, V, hi, lo = count, M, M.max(axis=ax, keepdims=True), M.min(axis=ax, keepdims=True)
+    else:
+        n, V = ok.sum(axis=ax, keepdims=True).astype(M.dtype), np.where(ok, M, 0)
+        hi, lo = (np.where(ok, M, t).max(axis=ax, keepdims=True) if t < 0 else np.where(ok, M, t).min(axis=ax, keepdims=True) for t in (-_math.inf, _math.inf))
+    exponents = lambda t: np.array([_math.frexp(v)[1] if 0 < v < _math.inf else 0 for v in t.astype(np.float64).reshape(-1).tolist()], dtype=np.int64).reshape(t.shape)
+    with np.errstate(all="ignore"):
+        top = np.maximum(np.abs(hi), np.abs(lo))
+        mean = np.sum(V, axis=ax, keepdims=True) / n
+        if np.any(np.isinf(mean) & np.isfinite(top)):
+            # (the sum of finite values overflowed)
+            t = 2.0 ** -(_math.ceil(_math.log2(max(count, 1))) + 1)
+            mean = np.where(np.isinf(mean) & np.isfinite(top), np.sum(V * t, axis=ax, keepdims=True) / n / t, mean)
+        same = (hi == lo) & np.isfinite(hi) & (constant | (exponents(top) > low))
+        mean = np.where(same, lo, mean)
+        # (the difference of the largest values may overflow: quarters)
+        q = np.where(exponents(top) > high, 2, 0)
+        D = np.where(same, 0, np.where(q > 0, M / 4 - mean / 4, M - mean)).astype(M.dtype)
+        e = exponents((np.abs(D) if ok is None else np.where(ok, np.abs(D), 0)).max(axis=ax, keepdims=True))
+        k = np.where(np.abs(e) > low, -e, 0)
+    return mean, _shifted(D, k) if np.any(k) else D, k - q
 
 
 # ------------------------------------------------------------------ rescale, normalize
@@ -1588,18 +1676,30 @@ def _col_median(S, n):
     return np.where(n == 0, _math.nan, med)
 
 
+def _shifted(F, k):
+    """F times 2^k, for whole numbers k (one for each column of F, or each part), in F's class (in two factors: 2^k alone may overflow)"""
+    h = k // 2
+    two = lambda e: np.array([_math.ldexp(1.0, t) for t in e.reshape(-1).tolist()], dtype=F.real.dtype).reshape(e.shape)
+    with np.errstate(over="ignore", under="ignore"):
+        return F * two(h) * two(k - h)
+
+
 def _col_mean(F, ok, n):
-    with np.errstate(invalid="ignore", divide="ignore"):
-        return np.where(ok, F, 0).sum(axis=0) / n.astype(F.real.dtype)
+    if not F.shape[0]:
+        return np.full(F.shape[1], _math.nan)
+    return _centred(F, 0, ok, False)[0][0]
 
 
-def _col_std(F, ok, n, mean):
+def _col_std(F, ok, n):
     """the standard deviation normalized by n - 1 (0 for one value), NaN omitted"""
-    d = np.where(ok, F - mean, 0)
+    if not F.shape[0]:
+        return np.full(F.shape[1], _math.nan)
+    _, d, k = _centred(F, 0, ok, False)
+    d = np.where(ok, d, 0)
     ss = (d * np.conj(d)).real.sum(axis=0)
     with np.errstate(invalid="ignore", divide="ignore"):
-        v = ss / np.maximum(n - 1, 1).astype(ss.dtype)
-    return np.where(n == 0, _math.nan, np.sqrt(v))
+        v = np.sqrt(ss / np.maximum(n - 1, 1).astype(ss.dtype))
+    return np.where(n == 0, _math.nan, _shifted(v, -k[0]) if np.any(k) else v)
 
 
 @_bi("rescale")
@@ -1752,6 +1852,17 @@ def normalize_(nargout, A, *args):
         M = M.astype(np.complex64 if np.iscomplexobj(M) else np.float32)
     F, how = _to_front(M, axis)
     L, R = F.shape
+    text = lambda t: t is None or _istext(t)
+    unit = np.zeros(R, dtype=np.int64)
+    if L and (method in ("zscore", "norm", "medianiqr") or method == "scale" and text(scale) or method == "centerscale" and text(center) and text(scale)):
+        # (these don't change with the data's unit: columns whose sums, deviations or norms could overflow over a power
+        # of 2)
+        p = float(_scalar(mtype)) if method == "norm" and mtype is not None and not _istext(mtype) and _m._numel(mtype) == 1 else 1.0
+        up = 3 + _math.ceil(_math.log2(L) * min(max(1.0, 1 / p if p > 0 else 1.0), 40.0))
+        big = np.maximum(np.abs(F.real), np.abs(F.imag)) if np.iscomplexobj(F) else np.abs(F)
+        big = np.where(np.isnan(big), 0, big).max(axis=0).astype(np.float64)
+        unit = np.array([up if (120 if F.real.dtype == np.float32 else 1000) < _math.frexp(t)[1] and t < _math.inf else 0 for t in big.tolist()], dtype=np.int64)
+        F = _shifted(F, -unit) if np.any(unit) else F
     ok, n, S = _colstats(F) if not np.iscomplexobj(F) else (~np.isnan(F), (~np.isnan(F)).sum(axis=0), None)
 
     def needs_real(why):
@@ -1762,7 +1873,7 @@ def normalize_(nargout, A, *args):
         if kind == "mean":
             return _col_mean(F, ok, n)
         if kind == "std":
-            return _col_std(F, ok, n, _col_mean(F, ok, n))
+            return _col_std(F, ok, n)
         needs_real("'%s'" % kind)
         if kind == "median":
             return _col_median(S, n)
@@ -1804,8 +1915,17 @@ def normalize_(nargout, A, *args):
             if p == _math.inf:
                 Sc = np.where(n > 0, np.where(ok, np.abs(F), -_math.inf).max(axis=0) if L else zero, 0.0)
             else:
-                Sc = np.where(ok, Aab, 0) ** p
-                Sc = Sc.sum(axis=0) ** (1 / p)
+                Aab = np.where(ok, Aab, 0)
+                Sc = (Aab ** p).sum(axis=0) ** (1 / p)
+                # (the powers of finite values can overflow, or be so small that they lose digits: those columns over
+                # their largest magnitude)
+                top = Aab.max(axis=0) if L else zero
+                far = np.isfinite(top) & (top > 0)
+                q = np.where(far, top, one) ** p * L
+                far &= ~((q < np.finfo(q.dtype).max) & (q > np.finfo(q.dtype).tiny * 2.0 ** 60))
+                if np.any(far):
+                    u = np.where(far, top, one)
+                    Sc = np.where(far, u * ((Aab / u) ** p).sum(axis=0) ** (1 / p), Sc)
         C = zero
     elif method == "scale":
         t = _m.Char("std") if scale is None else scale
@@ -1865,6 +1985,12 @@ def normalize_(nargout, A, *args):
                 N.imag = D.imag / Sc
             else:
                 N = D / Sc
+                # (a difference of finite values that overflows: halves)
+                over = np.isinf(D) & np.isfinite(F) & np.isfinite(C)
+                if np.any(over):
+                    N = np.where(over, (F / 2 - C / 2) / Sc * 2, N)
+    if np.any(unit):
+        C, Sc = _shifted(np.asarray(C, dtype=N.dtype), unit), _shifted(np.asarray(Sc, dtype=N.real.dtype), unit)
     cls = _cls(A)
     Nout = _out(_from_front(N, how), cls)
     if nargout <= 1:
