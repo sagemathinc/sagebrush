@@ -10,7 +10,7 @@ import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, 
 import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING, MARKS_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
-import { STEER_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
+import { STEER_PREFIX, TOLD_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
 import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
@@ -728,6 +728,17 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     await until(() => finished(c.L).length === 1);
     ok(H.chats.openQuestions(c.id).length === 1, "stopped before it replied: the question is open again");
   }
+  // (…and another agent's message as the model gives an empty reply, one that's cut off at its length, or writes a tool call as text: with its next request)
+  for (const [what, first, nudge] of [["an empty reply", { text: "" }, "Your last reply was empty"], ["a reply cut off at its length", { text: "The proof co", finish: "length" }, "Your last reply was cut off at its length limit"], ["a tool call written as text", { text: '{"name": "ls", "arguments": {"path": "."}}' }, TEXT_CALL_NUDGE]]) {
+    const n1 = seen.length; let more; const holds = new Promise((r) => (more = r));
+    script = () => (seen.length === n1 + 1 ? { ...first, holds: [holds] } : { text: "thanks" });
+    c = newChat(`meanwhile ${what}`);
+    H.chats.send(c.id, { id: "g1", text: "look around" }); await until(() => seen.length === n1 + 1);
+    const got = H.chats.send(c.id, { id: "am-w1", text: "from another agent", from: "alpha" });
+    more(); await until(() => finished(c.L).length === 1);
+    const next = seen[n1 + 1]?.body.messages.filter((x) => x.role === "user").map((x) => textOf(x.content)) ?? [];
+    ok(got === "delivered" && seen.length === n1 + 2 && next.at(-1).startsWith(TOLD_PREFIX) && next.at(-1).includes("from another agent") && next.at(-2).startsWith(nudge), `${what}: what came meanwhile is in the model's next request`, { got, n: seen.length - n1, next });
+  }
   // (5) the failure guard stops the rest of the same reply's calls
   script = (b) => (b.messages.at(-1)?.role === "tool" ? { text: "done" } : { calls: [{ name: "read", args: { path: "nope.txt" } }, { name: "read", args: { path: "nope.txt" } }, { name: "read", args: { path: "nope.txt" } }, { name: "write", args: { path: "after-guard.txt", content: "x" } }] });
   c = newChat("c5");
@@ -844,6 +855,32 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   client.close?.();
 }
 H.stop();
+});
+
+// ================= the host ends before the model said a word
+await part("what a turn was asked, and the host ends", async () => {
+  const opts = { name: "ends", work, origins: [], site: "https://sagebrush.space", port: 0, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: () => {} };
+  // (before the model said a word: what it was asked is there, once, after as many turns as there were before; also where the
+  //  host gives it again itself, after an update)
+  for (const n of [1, 2]) for (const how of ["stopped", "killed", "an update now", "an update now, killed", "an update now, given up", "killed as it asks again", "an update now as it asks again, killed"]) {
+    const dir = join(home, `asked-${n}-${how.replace(/\W+/g, "-")}`), S = startHost({ ...opts, dir }), m1 = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
+    const { id } = S.chats.create("open", "a"), L = S.chats.get(id), before = ["June", "July"].slice(-n); S.chats.set(id, { model: m1.id });
+    for (const [i, w] of before.entries()) { script = () => ({ text: `${w}: ${i + 7}` }); S.chats.send(id, { id: `b${i}`, text: `Count orders in ${w}.` }); await until(() => finished(L).length === i + 1 && !S.chats.busy()); }
+    const empty = /asks again/.test(how), n1 = seen.length, at = n1 + (empty ? 2 : 1);
+    script = () => (empty && seen.length === n1 + 1 ? { text: "" } : { text: "x", holds: [new Promise(() => {})] });
+    S.chats.send(id, { id: "c", text: "Count orders in August." }); await until(() => seen.length === at);
+    script = () => ({ text: "August: 9" });
+    if (/killed/.test(how)) cpSync(dir, `${dir}-after`, { recursive: true });
+    if (/update/.test(how)) { S.chats.paused = "restarting"; S.chats.interruptAll(); if (/killed/.test(how)) cpSync(dir, `${dir}-after`, { recursive: true, force: true }); }
+    let T = S;
+    if (/given up/.test(how)) { await until(() => !S.chats.busy()); S.chats.paused = null; } else { S.stop(); T = startHost({ ...opts, dir: /killed/.test(how) ? `${dir}-after` : dir }); }
+    if (!/update/.test(how)) T.chats.send(id, { id: "d", text: "Continue." });
+    await until(() => seen.length > at && !T.chats.busy(), 15_000);
+    // (a host that was stopped or killed gives it again itself, and then what the person wrote after)
+    const last = seen.at(-1), asked = ((/update/.test(how) ? seen[at] : last)?.body.messages ?? []).filter((x) => x.role === "user").map((x) => textOf(x.content)), all = asked.join("\n"), where = [...before, "August"].map((w) => all.indexOf(`Count orders in ${w}.`));
+    ok(where.every((x, i) => x >= 0 && x > (where[i - 1] ?? -1)) && all.split("orders in August").length === 2 && (/update/.test(how) ? asked.at(-1).includes("[after the host's update] Go on") : asked.at(-1).includes("Continue.")) && seen.length <= at + (/update/.test(how) ? 1 : 2), `${how}, before the model said anything, ${n === 1 ? "a turn" : `${n} turns`} before it: the next request has what it was asked, once, in its place`, asked.map((x) => x.slice(-160)));
+    T.stop();
+  }
 });
 
 // ================= a conversation's own temperature and step limit (chat.set)

@@ -310,11 +310,13 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     steeringMode: "all",
     identity: null as any,
     finishTurn: async ({ message, toolResults }) => {
+      // (what came meanwhile goes into the next request, whatever that one is for)
+      const came = () => { for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: t, timestamp: Date.now() }); };
       if (message.stopReason === "error" || message.stopReason === "aborted") return;
       const noCall = !toolResults.length && !message.content.some((c) => c.type === "toolCall");
-      if (noCall && !textOf(message) && !nudged && calls < cap) { nudged = true; agent.steer({ role: "user", content: EMPTY_NUDGE, timestamp: Date.now() }); return { action: "continue" }; }
+      if (noCall && !textOf(message) && !nudged && calls < cap) { nudged = true; agent.steer({ role: "user", content: EMPTY_NUDGE, timestamp: Date.now() }); came(); return { action: "continue" }; }
       // (cut off in its words: gone on with. One cut off in a tool call wasn't run: Pi tells the model so, which makes it anew)
-      if (noCall && message.stopReason === "length" && textOf(message) && cuts < CUT_MAX && calls < cap && !o.signal.aborted) { cuts++; o.onCut?.(calls); agent.steer({ role: "user", content: CUT_NUDGE, timestamp: Date.now() }); return { action: "continue" }; }
+      if (noCall && message.stopReason === "length" && textOf(message) && cuts < CUT_MAX && calls < cap && !o.signal.aborted) { cuts++; o.onCut?.(calls); agent.steer({ role: "user", content: CUT_NUDGE, timestamp: Date.now() }); came(); return { action: "continue" }; }
       const tc = noCall ? textToolCall(textOf(message), toolArgs) : null;
       if (tc && textCalls < 2 && calls < cap) {
         textCalls++;
@@ -332,12 +334,13 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         o.onStep?.(s);
         if (stuck) return { action: "end" };
         agent.steer({ role: "user", content: `${TEXT_CALL_NUDGE}\nIts result${s.result.isError ? " (an error)" : ""}:\n${clip(s.result.text) || "(no output)"}`, timestamp: Date.now() });
+        came();
         return { action: "continue" };
       }
       if (stuck) return { action: "end" };
       if (calls >= cap) return { action: "end" };
       if (toolResults.length && calls === cap - 1) agent.steer({ role: "user", content: LAST_REPLY, timestamp: Date.now() });
-      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: t, timestamp: Date.now() });
+      came();
       return undefined;
     },
   });
