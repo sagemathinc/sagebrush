@@ -7,7 +7,7 @@
 // ci: checks.1 order=101 runner=bun
 import "../../web/own-home.mjs";
 import { createHmac } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentFolders } from "../src/agents/folder.ts";
 import { Chats } from "../src/chats/chats.ts";
@@ -126,6 +126,28 @@ await part("codex: the person's Stop, when its agent has it and hasn't shown tha
   const m = h.of(id, "had by now"), before = h.states(id, m); h.C.interrupt(id); await h.idle(id);
   ok(before === "dispatching,delivered" && h.turns(id) === 1 && h.states(id, m) === "dispatching,delivered,read", "its own record has it: read, not dropped", [before, h.turns(id), h.states(id, m)]);
   h.stop();
+});
+
+for (const agent of ["claude", "codex"]) for (const has of [true, false]) await part(`${agent}: the person's Stop, and the host gone before that is settled; its agent ${has ? "has it" : "doesn't have it"}`, async () => {
+  // (a copy as the Stop is written, which a host then starts from: nothing after it was)
+  const name = `stop-down-${agent}-${has}`; let cut = false;
+  if (agent === "claude") process.env.STUB_THINK_MS = "1500";
+  const h = open(name, (root, e) => { if (!cut && e.method === "chat.stop") { cut = true; cpSync(root, join(home, `${name}-after`), { recursive: true }); } }), [id, a] = h.three(agent), words = has ? `had ${agent}` : `not had ${agent}`;
+  const took = jsonl(LOG).filter((x) => x.tookIn).length;
+  h.C.send(id, { id: "m1", text: agent === "codex" ? "takes and thinks" : "go" }); await h.takes(id);
+  if (agent === "claude") await until(() => given().some((g) => g.endsWith("go")), 5000);
+  h.M.send(a, "kay", words);
+  if (has) await until(() => agent === "codex" ? jsonl(LOG).filter((x) => x.tookIn).length > took : given().some((g) => g.includes(`> ${words}`)), 10_000, 5);
+  const m = h.of(id, words), before = h.states(id, m); h.C.interrupt(id); await h.idle(id); h.stop(); delete process.env.STUB_THINK_MS;
+  // (sent just before the Stop, Claude Code's stand-in may take it in all the same: what's right is what the record says)
+  const recs = [process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME ?? join(process.env.HOME, ".codex")].flatMap((d) => existsSync(d) ? readdirSync(d, { recursive: true }).map(String).filter((x) => x.endsWith(".jsonl")).map((x) => join(d, x)) : []);
+  const there = recs.some((x) => readFileSync(x, "utf8").includes(`> ${words}`));
+  const b = open(`${name}-after`); await b.idle(id);
+  const s = b.states(id, m), l = b.evs(id), at = (f) => l.findIndex(f), end = at((e) => e.params.event?.type === "turn_finished" && e.params.event.ended?.by === "person");
+  ok(cut && before === "dispatching,delivered" && b.turns(id) === 1 && s === `dispatching,delivered,${there ? "read" : "dropped"}` && (there || !has), there ? "its own record has it: read, not dropped" : "its record doesn't: dropped, as a Stop does", [cut, before, b.turns(id), s, there]);
+  if (there) ok(at((e) => e.params.id === m && e.params.state === "read") < end, "…and that's said before the turn's end is", l.slice(-6).map((e) => e.params.state ?? e.params.event?.type));
+  b.stop();
+  const c = open(`${name}-after`); await c.idle(id); ok(c.states(id, m) === s && c.turns(id) === 1, "…and the start after that says nothing more", c.states(id, m)); c.stop();
 });
 
 await part("the person's permission", async () => {
