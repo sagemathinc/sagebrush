@@ -1,0 +1,141 @@
+Runtime error: z
+false
+2
+Runtime error: z
+false
+false
+Runtime error: k
+false
+Runtime error: k
+false
+false
+
+>> delete a; delete b; procedure r(~x,~y) error "u"; end procedure;
+          ^
+User error: Identifier 'a' has not been declared or assigned
+Runtime error: u
+false
+Runtime error: u
+false true
+false
+
+s1(
+    a: <unassigned>,
+    b: <unassigned>
+)
+>> procedure s1(~a,~b) q3(~a); assigned b; b; end procedure;
+                                           ^
+Runtime error: Variable 'b' has not been initialized
+
+false
+false
+
+s2(
+    a: <unassigned>,
+    b: <unassigned>
+)
+>> procedure s2(~a,~b) ok := exists(a){k:k in [1] | k gt 5}; assigned b; b;
+                                                                         ^
+Runtime error: Variable 'b' has not been initialized
+
+false
+4
+true
+false
+
+s4(
+    a: <unassigned>,
+    b: <unassigned>
+)
+>> procedure s4(~a,~b) x, a := f(1); assigned b; b; end procedure;
+                                                 ^
+Runtime error: Variable 'b' has not been initialized
+
+false
+false
+
+s6(
+    a: <unassigned>,
+    b: <unassigned>
+)
+>> procedure s6(~a,~b) try q4(~a); catch e assigned b; end try; b;
+                                                                ^
+Runtime error: Variable 'b' has not been initialized
+
+false
+x
+
+>>   catch e print "o", e`Object; end try; a; b;
+                                           ^
+User error: Identifier 'a' has not been declared or assigned
+-1
+o Runtime error: Variable 'a' has not been initialized
+
+
+>>   print "x"; catch e print "o", e`Object; end try; a; b; c;
+                                                      ^
+User error: Identifier 'a' has not been declared or assigned
+2
+3
+
+>> a := 1; b := 2; c := 3; ok := exists(a){k:k in [1] | k gt 5}; try c := a;
+                                                                          ^
+User error: Identifier 'a' has not been declared or assigned
+
+>>   print "x"; catch e print "o", e`Object; end try; a; b; c;
+                                                      ^
+User error: Identifier 'a' has not been declared or assigned
+2
+3
+y
+
+>>   if true then ok := exists(a){k:k in [1] | k gt 5}; print "y"; c := a;
+                                                                        ^
+Runtime error: Variable 'a' has not been initialized
+
+3
+x
+
+>>   end try; end try; print "x"; catch e print "o", e`Object; end try; a; b;
+                                                                        ^
+User error: Identifier 'a' has not been declared or assigned
+-1
+x
+
+>>   catch e print "o", e`Object; end try; a; b;
+                                           ^
+User error: Identifier 'a' has not been declared or assigned
+7
+1
+7
+1
+1
+8
+false
+false
+
+>> assigned a; a; b;
+               ^
+User error: Identifier 'a' has not been declared or assigned
+8
+false
+o Runtime error: Variable 'a' has not been initialized
+
+false
+false true
+
+>>   catch f print assigned b, assigned c; end try; b;
+                                                    ^
+User error: Identifier 'b' has not been declared or assigned
+after false
+3
+after false
+3
+
+d(
+    a: 3
+)
+>> procedure d(~a) if a eq 3 then delete a; end if;
+                                  ^
+Runtime error in delete: Variable "a" has already been deleted
+3
