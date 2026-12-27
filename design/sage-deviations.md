@@ -1702,7 +1702,6 @@ that is not below the exact value. Sage's answer is an upper bound too, but it c
 | `RIF('[2 .. 1]')` | keeps the ends in this order; its diameter is -1 | `ValueError` |
 | `x + RIF(1)` | `x + 1` | `NotImplementedError` |
 | `RIF(1, oo) + 1`, `RIF(1, oo).sqrt()` | `[2.0000000000000000 .. +infinity]`, `[1.0000000000000000 .. +infinity]` | `NotImplementedError` |
-| `RIF(0).sqrt().endpoints()` | `(0.000000000000000, -0.000000000000000)` | `(-1.05879118406788e-22, 1.05879118406788e-22)` |
 | `CC(1) + RIF(1)` | `TypeError` | `2.00000000000000` |
 | `RIF(None)`, `RIF(GF(7)(3))`, `RIF('1.5?')` | `0`, `3`, `2.?` | `TypeError` |
 | `RIF(int(0), int(0)).upper()` | `-0.000000000000000` | `0.000000000000000` |
@@ -1713,6 +1712,17 @@ that is not below the exact value. Sage's answer is an upper bound too, but it c
 An interval that is no point neither equals a symbolic constant it contains nor differs from it: `bool(RIF(3, 4) == pi)` and
 `bool(RIF(3, 4) != pi)` are `False`, a `TypeError` in Sage.
 `bool(RIF(1) == cos(1)^2 + sin(1)^2)` is `True` here if the equality is proved, and a `TypeError` in Sage.
+
+## Norms and systems over RDF and CDF
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `matrix(CDF, [[1e200]]).norm('frob')`, the same over RDF | `+infinity`: the square is past the doubles | `1e+200` |
+| `matrix(CDF, [[1e-200]]).norm('frob')`, the same over RDF | `0.0` | `1e-200` |
+| `matrix(RDF, [[1, 1]]).solve_right(vector(RDF, [2]))` | `(0.9999999999999996, 0.9999999999999999)`, the shortest solution but for rounding | `(2.0, 0.0)`, which solves the system exactly |
+| `matrix(RDF, [[1], [1]]).solve_right(vector(RDF, [1, 2]))` | `(1.4999999999999998)`, least squares | `ValueError`: no solutions |
+
+A system with more than one solution has no answer that is the right one: Sagebrush gives one with the other unknowns 0, as over QQ.
 
 ## Intervals, relations and algebraic coefficients in the symbolic ring
 
