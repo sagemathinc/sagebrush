@@ -201,12 +201,16 @@ try {
   // ---- told of the other's changes, and quiet otherwise (the timed look is 30 s without the feed, minutes with it)
   {
     const row = (name) => `[...document.querySelectorAll("#side-files-body .ft-name")].some((x) => x.textContent === ${J(name)})`;
+    // (from when it's in Cloud: before that a waits a moment for more changes, and sends it in nine requests, one after the
+    //  other, each of which this test's own Cloud takes seconds to answer on a computer that is busy)
+    await a.ev(`(performance.clearResourceTimings(), true)`);
     const t = Date.now();
     await put(a, "/told.txt", "made on a");
-    await b.until(row("told.txt"), 20000);
-    const took = Date.now() - t;
-    ok(took < 5000, "b: a file made on a is in b's Files tree a moment later", took);
-    console.log(`     (${took} ms after it was made)`);
+    await b.until(row("told.txt"), 30000);
+    const there = Date.now();
+    const sent = await a.ev(`(() => { const e = performance.getEntriesByType("resource").find((e) => e.name.endsWith("/commit")); return e ? Math.round(performance.timeOrigin + e.responseEnd) : null; })()`), took = sent && there - sent;
+    ok(sent !== null && took < 5000, "b: a file made on a is in b's Files tree a moment later", { took, sent: sent && sent - t });
+    console.log(`     (${took} ms after it was in Cloud, ${there - t} ms after it was made)`);
     await b.until(`(${PLACE}).line === "saved"`);
     await new Promise((r) => setTimeout(r, 2500));
     // (six minutes gone by, then the page shown: a look that finds nothing)
@@ -259,6 +263,8 @@ try {
   await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
   await a.until(`true`).then(() => new Promise((r) => setTimeout(r, 200)));
   await asks(a, "Sign out?");
+  // (its title is there first, its text once it's known what waits)
+  await a.until(`/hasn't reached Cloud yet/.test(${DLG}?.innerText ?? "")`, 20000).catch(() => {});
   const said = await a.ev(`${DLG}.innerText`);
   ok(/1 change in My files hasn't reached Cloud yet/.test(said) && dialogs.length === 0, "a: Sign out offline with a change not in Cloud: asked first", { said, dialogs });
   await press(a, "Stay");
