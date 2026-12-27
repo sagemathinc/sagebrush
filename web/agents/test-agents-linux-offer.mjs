@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=24 runner=bun chrome
+// ci: web-artifacts-hosts.1 order=13 runner=bun chrome
 // Who the Agents page offers Claude and Codex in the browser to (workspace/linux-may.ts, page/state.ts): the page at its
 // real addresses, https://sagebrush.space and https://dev.sagebrush.space, its files from this checkout's build and the
 // site's answers from here (Chrome's Fetch interception; nothing goes out, no name resolves), under its real policy.
