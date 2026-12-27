@@ -2416,28 +2416,21 @@ class Polynomial:
         if n > 1 and self._c:
             if not any(self._c[:-1]):
                 return _monomial_power(self, n)
-            _admit_power(self, n)
+            bits = _admit_power(self, n)
             p = _packed_power(self, n)
             if p is not None:
                 return p
-        r, b, k = Polynomial(self._ring, [1]), self, n
-        try:
-            while k:
-                if k & 1:
-                    r = r * b
-                k >>= 1
-                if k:
-                    b = b * b
-        except ValueError as e:
-            # (a product past the engine's caps, which _admit_power's lower bound let through: the same refusal)
-            m = _re.search(r"(bits [^=]*|points|bytes) = (\d+) is more than (\d+) \(a smaller product per call\)", str(e))
-            if m is None:
-                raise
-            import _memguard
-            need, most = (int(m.group(i)) * 8 // {"bi": 64, "po": 1, "by": 8}[m.group(1)[:2]] for i in (2, 3))
-            raise _memguard.memory_guard("A power of degree %d of a polynomial" % ((len(self._c) - 1) * n),
-                                         need, most, "one polynomial", fixed=True) from None
-        return r
+            _admit_products(self, n, bits)
+        # (from the first factor, not from 1: a product by a constant is the
+        # engine's qpoly_scale, which takes less than its products do)
+        r, b, k = None, self, n
+        while k:
+            if k & 1:
+                r = b if r is None else r * b
+            k >>= 1
+            if k:
+                b = b * b
+        return Polynomial(self._ring, [1]) if r is None else r
 
     @staticmethod
     def _exponent(n):
@@ -4135,9 +4128,10 @@ def _admit_terms(n, what, each=_COEFF_BYTES):
         raise _memguard.memory_guard(what, n * each, limit, "one polynomial")
 
 
-# The most bits of one engine product of polynomials over ZZ or QQ (its
-# number of coefficients times the width of each).
-_ENGINE_PRODUCT_BITS = 1 << 25
+# The bits of a power (its number of coefficients times the width of each)
+# from which its memory is looked at before the first product: below them the
+# engine's product takes at most 64 MiB or so, which it doesn't ask for either.
+_POWER_BITS_ASKED = 1 << 25
 
 
 def _monomial_power(f, n):
@@ -4213,14 +4207,15 @@ def _admit_power(f, n):
     engine's slot for a coefficient also holds the denominators and the
     largest numerators of the last product's two factors f^i and f^(n - i):
     together L^n, and a numerator at least the n-th power of f's content
-    (its numerators' gcd), of its first and of its last nonzero one."""
+    (its numerators' gcd), of its first and of its last nonzero one.
+    Return that lower bound in bits, or 0 for a small one."""
     import math
     d = (len(f._c) - 1) * n
     what = "A power of degree %d of a polynomial" % d
     _admit_terms(d + 1, what)
     if f._ring._base is ZZ and \
-            (d + 1) * n * (max(abs(c) for c in f._c).bit_length() + len(f._c).bit_length()) <= _ENGINE_PRODUCT_BITS:
-        return  # (an upper bound of its size: the usual case)
+            (d + 1) * n * (max(abs(c) for c in f._c).bit_length() + len(f._c).bit_length()) <= _POWER_BITS_ASKED:
+        return 0  # (an upper bound of its size: the usual case)
     pairs = [(int(c.numerator), int(c.denominator)) if isinstance(c, _F) else (int(c), 1) for c in f._c]
     content, L = 0, 1
     for p, q in pairs:
@@ -4243,8 +4238,23 @@ def _admit_power(f, n):
     each = n * (lg(max(sum(a * a for a in v), value * value)) / 2 - s + lg(L) - 1e-9) - math.log2(d + 1)
     ends = max(content, abs(pairs[-1][0]), abs(next(p for p, q in pairs if p)))
     each = max(each, n * (lg(L) + lg(ends) - 1e-9))
-    if each > 0:
-        _admit_terms(1, what, int((d + 1) * each) // 8)
+    bits = max(0, int((d + 1) * each))
+    _admit_terms(1, what, bits // 8)
+    return bits
+
+
+def _admit_products(f, n, bits):
+    """Refuse f^n, a result of at least so many bits, by repeated products when the memory cannot hold the last one: a
+    product of m words takes at least 80 m bytes in the engine (zmul's peak)."""
+    if bits > _POWER_BITS_ASKED:
+        import _capacity
+        import _memguard
+        need, limit = 10 * bits // 8, _capacity.poly_share()
+        if limit is None:
+            limit = _ENGINE_POLY_DEFAULT_BYTES
+        if need > limit:
+            raise _memguard.memory_guard("A power of degree %d of a polynomial" % ((len(f._c) - 1) * n), need, limit,
+                                         "one polynomial computation")
 
 
 def _admit_resultant(A, B, da=1, db=1):
