@@ -146,6 +146,8 @@ export type HostAgents = {
   /** what's here of a chat, where that's only its end; more of it, or all */
   part(id: string): { from: number; files: boolean } | null;
   earlier(id: string, all?: boolean): Promise<void>;
+  /** What was left out of a tool's row, by its event's number, put there; null, or why not. */
+  fill(id: string, seq: number): Promise<string | null>;
   /** a chat looked at far back, with only a part of it loaded (host-past.ts) */
   readonly past: {
     open(chat: string, seq: number): Promise<{ show(): void } | string>;

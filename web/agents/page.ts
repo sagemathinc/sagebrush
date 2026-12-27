@@ -85,6 +85,7 @@ import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts }
 import { drawnAt, firstDone, firstDraw, takenAsNew, unsentShown } from "./page/first-paint";
 import { keepOffline } from "../keep-offline";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
+import { mountLeftOut } from "./page/left-out";
 import { allOf, copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, partHere, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
@@ -290,6 +291,7 @@ const addLine = (chat: string, line: string) => {
 };
 let mdBox: ReturnType<typeof mountMd> | null = null;
 mountToEnd();
+mountLeftOut();
 const attachments = mountAttach({
   composer: $(".composer"),
   area: $("main"),

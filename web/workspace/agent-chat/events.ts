@@ -22,10 +22,11 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   | { type: "text_delta"; message: string; revision: number; text: string }
   | { type: "message_truncated"; message: string; revision: number }
   | { type: "thinking_delta"; text: string }
-  | { type: "tool_call_started"; call: string; tool: string; name?: string; summary?: string; input?: string }
+  // (`input_left`, and `body_left` and `diff_left` of its end: so many characters that weren't sent (a host's chat.events, `brief`); they're in its event `at`)
+  | { type: "tool_call_started"; call: string; tool: string; name?: string; summary?: string; input?: string; input_left?: number; at?: number }
   | { type: "tool_output"; call: string; text: string }
   | {
-      type: "tool_call_finished";
+      type: "tool_call_finished"; body_left?: number; diff_left?: number; at?: number;
       call: string;
       status: string;
       summary?: string;
@@ -135,6 +136,9 @@ export interface ToolCall {
   body_cut?: boolean;
   duration_ms?: number;
   diff?: { path: string; before: string; after: string };
+  /** what of it isn't here: its host has it, in the events of these numbers of the chat's log (what it was given, what came
+   *  back; `diff`: that is a change to a file). Never the same as a call that gave nothing. */
+  left?: { in?: number; out?: number; diff?: true };
   /** the addresses of the files the call kept (an open model's Python run), as the page knows them */
   saved?: string[];
   picture?: Picture;
@@ -519,7 +523,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       break;
     case "tool_call_started": {
       const input = toolInput(e.tool, e.name, e.input);
-      put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary, e.tool), ...(input !== undefined ? { input } : {}), status: "running", output: "" });
+      put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary, e.tool), ...(input !== undefined ? { input } : {}), ...(input !== undefined && e.input_left !== undefined && e.at ? { left: { in: e.at } } : {}), status: "running", output: "" });
       // (a call started again under the same id (an agent's retry) is a part again, as always; the next UI draws its one
       //  row, where it first came: view.ts)
       turn.parts.push({ kind: "tool", call: e.call });
@@ -539,6 +543,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       tool.body_cut = e.body_cut;
       tool.duration_ms = count(e.duration_ms);
       tool.diff = e.diff;
+      if ((e.body_left !== undefined || e.diff_left !== undefined) && e.at) tool.left = { ...tool.left, out: e.at, ...(e.diff_left !== undefined ? { diff: true as const } : {}) };
       const pic = pictureOf(e.picture);
       if (pic) tool.picture = pic;
       if (Array.isArray(e.saved)) tool.saved = e.saved.filter((x) => typeof x === "string").slice(0, 200);

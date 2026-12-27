@@ -12,13 +12,13 @@
 // for that. What's on the screen stays where it is here too.
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { newThread } from "../../workspace/agent-chat/events";
-import { eventsUpTo, foldEvents, isEvent, nextPiece, why, type AgentKind, type LogEvent } from "../../workspace/hostlink/host-chats";
+import { eventsUpTo, fillIn, foldEvents, isEvent, leftAround, leftOf, nextPiece, why, type AgentKind, type LogEvent } from "../../workspace/hostlink/host-chats";
 import type { Reply } from "../../workspace/hostlink/host-client";
 import type { SearchOptions } from "../../workspace/agent-chat/search";
 import type { FarHit, WholeChat } from "../chat-search-ui";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { drawnChat, drawnThread, isAbove, renderAll, renderThread, renderedNode, scrollToEnd } from "./render";
+import { drawnChat, drawnThread, drawTurnAnew, isAbove, renderAll, renderThread, renderedNode, scrollToEnd } from "./render";
 import { leftAt } from "./read-place";
 import { state } from "./session";
 import { uiNext } from "./ui-flag";
@@ -45,6 +45,8 @@ class Pieces {
   came(ms: number) { if (++this.row > 1 || ms > 2500) this.bytes = nextPiece(this.bytes, ms); }
 }
 const sizeOf = (events: LogEvent[]) => events.reduce((n, e) => n + JSON.stringify(e.params).length, 0);
+/** A chat opened shows at least this long, however few screens it is (up to so many events). */
+const RECENT = 3_600_000, RECENT_MAX = 4000, RECENT_BYTES = 300_000;
 /** at the end of the log's box, or as good as */
 const END = 80;
 const INTERNAL = -32603;
@@ -66,6 +68,9 @@ export interface PastGlue {
   events(chat: string): { from: number; events: readonly LogEvent[] } | null;
   /** more of it, before that, about so many bytes: null once it's here, else why not */
   earlier(chat: string, bytes: number): Promise<string | null>;
+  /** whether its host leaves out what tools were given and gave; and what was, of one event: here from now on (the event), or why not */
+  brief(chat: string): boolean;
+  fill(chat: string, seq: number): Promise<LogEvent | string>;
   /** a view that reaches the chat's end: the live chat is here from there on */
   take(chat: string, blank: Thread, from: number, events: LogEvent[]): void;
   /** whether it's been begun to load */
@@ -109,7 +114,7 @@ export function hostPast(g: PastGlue) {
   /** The log's events after `after`, about so many bytes of them; or why not. */
   async function read(chat: string, after: number, bytes: number): Promise<{ events: LogEvent[]; last: number } | string> {
     for (let max = Math.min(2000, Math.max(MOST, Math.ceil(bytes / 300))); ; ) {
-      const r = await g.call(chat, "chat.events", { conversation: chat, after, max, bytes });
+      const r = await g.call(chat, "chat.events", { conversation: chat, after, max, bytes, brief: true });
       // (too big for the connection: fewer at a time)
       if (r.error?.code === INTERNAL && max > 1) { max = Math.max(1, Math.floor(max / 8)); continue; }
       const res = r.result as { events?: unknown[]; last?: number } | undefined, events: LogEvent[] = [];
@@ -238,18 +243,20 @@ export function hostPast(g: PastGlue) {
   // ---- the live chat, of which only the end is here
   let rising = "", pieces = { chat: "", up: new Pieces() }, stuck: { chat: string; at: number; why: string } | null = null;
   const nearEnd = () => { const box = log(); return box.scrollHeight - box.scrollTop - box.clientHeight < END; };
+  /** Whether what was said lately isn't all here yet. */
+  const lately = (chat: string) => { const p = g.part(chat); return !!p?.events.length && g.brief(chat) && p.events.length < RECENT_MAX && p.events[0].t > Date.now() - RECENT; };
   /** The next piece before what's here of it, as the person comes near that. */
   function up() {
     const chat = state.current, box = log();
     if (pieces.chat !== chat) pieces = { chat, up: new Pieces() };
     const its = pieces.up;
-    if (rising || !g.part(chat) || drawnChat() !== chat || !its.need(box.scrollTop, box.clientHeight, !nearEnd()) || (stuck?.chat === chat && Date.now() - stuck.at < 2500)) return;
+    if (rising || !g.part(chat) || drawnChat() !== chat || (!its.need(box.scrollTop, box.clientHeight, !nearEnd()) && !lately(chat)) || (stuck?.chat === chat && Date.now() - stuck.at < 2500)) return;
     // (what's here is still being drawn)
     const first = drawnThread().entries[0];
     if (first && isAbove(idOf(first))) return;
     rising = chat;
     const t0 = performance.now();
-    void g.earlier(chat, its.bytes).then((no) => { its.came(performance.now() - t0); stuck = no === null ? null : { chat, at: Date.now(), why: no }; }).finally(() => { rising = ""; if (stuck) setTimeout(look, 2600); look(); });
+    void g.earlier(chat, lately(chat) ? Math.max(RECENT_BYTES, its.bytes) : its.bytes).then((no) => { its.came(performance.now() - t0); stuck = no === null ? null : { chat, at: Date.now(), why: no }; }).finally(() => { rising = ""; if (stuck) setTimeout(look, 2600); look(); });
   }
   /** What's before it put there (`f`), and drawn. */
   function put(chat: string, f: () => void) {
@@ -344,10 +351,43 @@ export function hostPast(g: PastGlue) {
     if (above.firstChild!.textContent !== t) above.firstChild!.textContent = t;
   }
 
+  /** What was left out of a tool's row, there; null, or why not. */
+  async function fill(chat: string, seq: number): Promise<string | null> {
+    const e = await g.fill(chat, seq);
+    if (typeof e === "string") return e;
+    if (view?.chat === chat) { const i = view.events.findIndex((x) => x.seq === seq); if (i >= 0) view.events[i] = e; fillIn(view.thread, e); }
+    return null;
+  }
+  /** …of the row that a match is in: all of it, and drawn. False: the match can't be shown. */
+  async function filled(chat: string, seq: number): Promise<boolean> {
+    const all = shown()?.events ?? g.events(chat)?.events ?? [], l = leftAround(all, seq);
+    if (!l.length) return true;
+    const no = (await Promise.all(l.map((s) => fill(chat, s)))).find((x) => x !== null);
+    if (state.current !== chat) return false;
+    const turn = all.find((x) => x.seq === seq)!.params.turn_id;
+    if (typeof turn === "string") drawTurnAnew(turn);
+    if (no) toast(`Couldn't load what that tool gave: ${no}`, 4000);
+    return !no;
+  }
   /** For find in this chat: the whole chat, searched by its host. */
   const whole = (): WholeChat | null => {
-    const v = shown() ?? (g.part(state.current) ? { chat: state.current } : null);
+    const left = () => { const e = g.events(state.current); return !!e && e.events.some((x) => leftOf(x.params.event as Record<string, unknown> | undefined)); };
+    const v = shown() ?? (g.part(state.current) || left() ? { chat: state.current } : null);
     if (!v) return null;
+    /** The chat at one of its events. */
+    const to = async (seq: number): Promise<boolean> => {
+      const now = shown();
+      if (v.chat !== state.current) return false;
+      if (hereLive(v.chat, seq)) { if (now) { view = null; renderThread(); } return true; }
+      if (now && seq > now.from && seq <= now.to && begun(now.events, seq) && (now.to >= now.last || ended(now.events, seq))) return true;
+      const n = await around(v.chat, seq);
+      if (shown() !== now || v.chat !== state.current) return shown() === null && v.chat === state.current;
+      if (typeof n === "string") { toast(`Couldn't go there: ${n}`, 4000); return false; }
+      if (now) n.blank = now.blank;
+      view = n;
+      renderThread();
+      return true;
+    };
     return {
       at: () => (shown() ?? g.part(v.chat))?.from ?? 0,
       async find(query: string, o: SearchOptions) {
@@ -356,19 +396,7 @@ export function hostPast(g: PastGlue) {
         const hits = a.hits.slice(0, 2000).filter((h) => typeof h?.entry === "string" && Number.isSafeInteger(h.seq) && Number.isSafeInteger(h.n) && h.n > 0 && ["text", "summary", "body"].includes(h.field));
         return { hits: hits.map((h): FarHit => ({ seq: h.seq, entry: h.entry, field: h.field, key: typeof h.key === "string" ? h.key : "", piece: Number.isSafeInteger(h.piece) ? h.piece : 0, n: h.n })), more: a.more === true || !!a.reading || !!a.unread || hits.some((h) => h.more === true) };
       },
-      async go(seq: number) {
-        const now = shown();
-        if (v.chat !== state.current) return false;
-        if (hereLive(v.chat, seq)) { if (now) { view = null; renderThread(); } return true; }
-        if (now && seq > now.from && seq <= now.to && begun(now.events, seq) && (now.to >= now.last || ended(now.events, seq))) return true;
-        const n = await around(v.chat, seq);
-        if (shown() !== now || v.chat !== state.current) return shown() === null && v.chat === state.current;
-        if (typeof n === "string") { toast(`Couldn't go there: ${n}`, 4000); return false; }
-        if (now) n.blank = now.blank;
-        view = n;
-        renderThread();
-        return true;
-      },
+      go: async (seq: number) => (await to(seq)) && (await filled(v.chat, seq)),
     };
   };
 
@@ -407,7 +435,7 @@ export function hostPast(g: PastGlue) {
     blank: (chat: string): Thread | null => (view?.chat === chat && !g.begun(chat) ? view.blank : null),
     /** the thread shown in place of the chat's, or null */
     thread: (): Thread | null => { const v = shown(); return v ? drawnOf(v) : null; },
-    whole, look, put,
+    whole, look, put, fill,
     /** Much came in the chat since it was read here, and only its end is here from now on. Where the person is reading
      *  further up in it, that stays in sight, as a view. */
     behind(chat: string) {
