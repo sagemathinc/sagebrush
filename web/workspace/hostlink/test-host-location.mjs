@@ -123,7 +123,14 @@ try {
     writeFileSync(join(current, "notes.md"), "new home");
     away(false);
     const fresh = await read(current), old = await read(home);
-    ok(!fresh.isError && /new home/.test(fresh.text) && old.isError && /outside the home folder/.test(old.text), "after reconnecting, absolute addresses use only the new home", [fresh.text, old.text]);
+    const moved = /home folder was .* and is .* now: reload this page/;
+    ok([fresh, old].every((x) => x.isError && !/new home/.test(x.text)) && moved.test(old.text), "after reconnecting with another home folder, nothing is read by an address, and the page is to be loaded again", [fresh.text, old.text]);
+    // (a path the page had already, as an open tab's: neither read, nor listed, nor a file made there)
+    const held = await Promise.all([M.read("/notes.md"), M.list("/"), M.create("/made.md", enc("x"))].map((x) => x.then(() => "done", (e) => e.message)));
+    ok(held.every((x) => moved.test(x)) && !existsSync(join(current, "made.md")) && !existsSync(join(home, "made.md")), "…nor by a path the page had already, and nothing is made there", held);
+    away(true); current = home; away(false);
+    ok(!(await read(home)).isError && dec((await M.read("/notes.md")).bytes) === "# notes\n", "…its first home folder again: as before");
+    current = join(root, "moved");
     M.close();
     // (the first thing asked while it's away: what is asked for connects it again, and it has another home folder then)
     const all4 = [["read", "/notes.md"], ["ls", ""], ["open", "/notes.md"]], shown = [], first = [];
@@ -135,10 +142,21 @@ try {
       there = false; for (const f of heard) f();
       at = current;
       const n = shown.length, r = await ask();
-      first.push([!was.isError, r.isError && /outside the home folder of test host/.test(r.text) && !/new home/.test(r.text), shown.length === n, there, tool, r.text]);
+      first.push([!was.isError, r.isError && moved.test(r.text) && !/new home/.test(r.text), shown.length === n, there, tool, r.text]);
       N.close();
     }
     ok(first.every((x) => x.slice(0, 4).every(Boolean)), "…also when the first question is what connects it again: never the new home's file of that name", first);
+    // (asked on one connection, answered once there's another, whose home folder is another)
+    {
+      let at = home, gen = 0, hold = null;
+      const heard = new Set(), again = (h) => { at = h; gen++; for (const f of [...heard]) f(); };
+      const K = hostLocation({ ...conn, gen: () => gen, onState: (f) => { heard.add(f); return () => heard.delete(f); }, call: (m, p, ms) => (m !== "fs.home" ? conn.call(m, p, ms) : hold === null ? new Promise((r) => { hold = () => r({ result: { home } }); }) : Promise.resolve({ result: { home: at } })) }, { id: "late", label: "test host", place: "test-host" });
+      const late = K.read("/notes.md").then((r) => dec(r.bytes), (e) => e.message);
+      await until(() => hold, 3000);
+      again(current); hold();
+      ok((await late) === "new home" && K.homes()[0] === current, "an answer from the connection before isn't taken for this one's", [await late, K.homes()]);
+      K.close();
+    }
     F.close(); G.close(); W.close();
   }
 
@@ -482,6 +500,13 @@ try {
     await wake();
     ok(await until(() => textA === "a, on the host\n", 8000) && C.copied() === null && C.writable(), "the host back: the document shows its file, live again", textA);
     ok(toldC > 0 && C.copied("/cc/a.txt") === null && dec((await C.read("/cc/a.txt")).bytes) === "a, on the host\n", "…and every read is the host's");
+    // (a copy saved from another home folder: none of its files is taken for this one's)
+    copy.home = () => join(home, "cc");
+    await drop(); await until(() => C.copied() !== null, 3000);
+    const other = await reason(C.read("/a.txt")), others = await reason(C.list("/"));
+    ok(other === "home_moved" && others === "home_moved", "a copy of another home folder than the host's: nothing is read from it", { other, others });
+    copy.home = () => home;
+    await wake();
     there = false;
     await drop();
     await new Promise((r) => setTimeout(r, 400));
