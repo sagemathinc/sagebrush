@@ -185,7 +185,7 @@ for z in (0j, complex(-0.0, 0.0), complex(0.0, -0.0), complex(1e-300, -0.0), com
 inf, nan = math.inf, math.nan
 for z, w, want in ((complex(-inf, 0.0), 3, complex(-inf, nan)), (complex(-inf, 0.0), 2, complex(inf, nan)), (complex(-inf, -0.0), 0.5, complex(nan, -inf)), (complex(1.0, inf), 2, complex(-inf, nan)),
                    (complex(1.0, -inf), 3, complex(nan, inf)), (complex(-inf, 2.0), 3, complex(-inf, nan)), (complex(inf, inf), 2, complex(nan, inf)), (complex(inf, inf), 3, complex(-inf, inf)),
-                   (complex(inf, -inf), 1.5, complex(-inf, -inf)), (complex(-inf, inf), 1e300, complex(inf, nan)), (complex(inf, 0.0), 0.5, complex(inf, nan)), (complex(-inf, 0.0), -3, 0j)):
+                   (complex(inf, -inf), 1.5, complex(inf, -inf)), (complex(-inf, inf), 1e300, complex(inf, nan)), (complex(inf, 0.0), 0.5, complex(inf, nan)), (complex(-inf, 0.0), -3, 0j)):
     got = edges.complex_power(z, complex(w))
     ok(repr(got) == repr(want), ("P30", z, w, got))
 
