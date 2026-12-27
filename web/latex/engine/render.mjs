@@ -2055,10 +2055,14 @@ class Renderer {
   }
   // (natbib's note before a citation, "[see 1, p. 5]": its text and a space, first inside the brackets)
   preNote(r, plain) { return r.pre && r.pre.trim() ? this.noteHtml(r.pre, plain) + " " : ""; }
+  // Inside a link, strip other links after resolving deferred references and citations.
+  linkText(h) {
+    return h.replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false)).replace(/<a\b[^>]*>|<\/a>/g, "");
+  }
   // (depth: tocdepth; past it nothing under the heading)
   linesHtml(name, lines, depth = 9) {
     if (!lines?.length) return "";
-    return '<div class="toc"><h2>' + name + "</h2>" + lines.filter((t) => t.level <= depth).map((t) => '<div class="toc' + Math.min(3, t.level) + '"><a' + (t.id ? ' href="#' + t.id + '"' : "") + ">" + (t.num ? '<span class="tocnum">' + esc(t.num) + "</span>" : "") + t.title.replace(/<a [^>]*>|<\/a>/g, "") + "</a></div>").join("") + "</div>";
+    return '<div class="toc"><h2>' + name + "</h2>" + lines.filter((t) => t.level <= depth).map((t) => '<div class="toc' + Math.min(3, t.level) + '"><a' + (t.id ? ' href="#' + t.id + '"' : "") + ">" + (t.num ? '<span class="tocnum">' + esc(t.num) + "</span>" : "") + this.linkText(t.title) + "</a></div>").join("") + "</div>";
   }
   // an item rendered: shown, unless in the preamble; inside a title field (\title, \author, \date, \institute, \thanks),
   // kept with that field instead, and shown only if \maketitle or \titlepage prints it (run)
