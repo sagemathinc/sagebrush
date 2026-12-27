@@ -17,6 +17,17 @@ def _channel(x):
 
 
 class Color(tuple):
+    """A color, from a name, a hexadecimal string or three numbers.
+
+    EXAMPLES::
+
+        sage: __import__('_sage_interact').Color('red')  # sagebrush only
+        RGB color (1.0, 0.0, 0.0)
+        sage: __import__('_sage_interact').Color('#00ff00')  # sagebrush only
+        RGB color (0.0, 1.0, 0.0)
+        sage: __import__('_sage_interact').Color(1/2, 1, 1, space='hsv')  # sagebrush only
+        RGB color (0.0, 1.0, 1.0)
+    """
     def __new__(cls, r="blue", g=None, b=None, space="rgb"):
         if g is not None or b is not None:
             r = (r, g, b)
@@ -64,28 +75,79 @@ class Color(tuple):
     __hash__ = tuple.__hash__
 
     def rgb(self):
+        """Red, green and blue, each from 0 to 1.
+
+        EXAMPLES::
+
+            sage: __import__('_sage_interact').Color('blue').rgb()  # sagebrush only
+            (0.0, 0.0, 1.0)
+        """
         return tuple(self)
 
     def hsv(self):
+        """Hue, saturation and value.
+
+        EXAMPLES::
+
+            sage: __import__('_sage_interact').Color('blue').hsv()  # sagebrush only
+            (0.6666666666666666, 1.0, 1.0)
+        """
         return colorsys.rgb_to_hsv(*self)
 
     def hls(self):
+        """Hue, lightness and saturation.
+
+        EXAMPLES::
+
+            sage: __import__('_sage_interact').Color(1, 1/2, 1/2).hls()  # sagebrush only
+            (0.0, 0.75, 1.0)
+        """
         return colorsys.rgb_to_hls(*self)
 
     def hsl(self):
+        """Hue, saturation and lightness.
+
+        EXAMPLES::
+
+            sage: __import__('_sage_interact').Color(1, 1/2, 1/2).hsl()  # sagebrush only
+            (0.0, 1.0, 0.75)
+        """
         h, l, s = self.hls()
         return h, s, l
 
     def blend(self, color, fraction=0.5):
+        """The color between this one and another: fraction 0 is this one, 1 the other.
+
+        EXAMPLES::
+
+            sage: __import__('_sage_interact').Color('red').blend(__import__('_sage_interact').Color('blue'))  # sagebrush only
+            RGB color (0.5, 0.0, 0.5)
+            sage: __import__('_sage_interact').Color('red').blend(__import__('_sage_interact').Color('blue'), 0.25)  # sagebrush only
+            RGB color (0.75, 0.0, 0.25)
+        """
         if not isinstance(color, Color):
             raise TypeError("a color blends with another Color")
         t = float(fraction)
         return Color(tuple((1 - t) * x + t * y for x, y in zip(self, color)))
 
     def lighter(self, fraction=1 / 3):
+        """This color blended with white.
+
+        EXAMPLES::
+
+            sage: __import__('_sage_interact').Color(0, 0, 0).lighter(0.5)  # sagebrush only
+            RGB color (0.5, 0.5, 0.5)
+        """
         return self.blend(Color((1, 1, 1)), fraction)
 
     def darker(self, fraction=1 / 3):
+        """This color blended with black.
+
+        EXAMPLES::
+
+            sage: __import__('_sage_interact').Color('red').darker(0.5)  # sagebrush only
+            RGB color (0.5, 0.0, 0.0)
+        """
         return self * (1 - float(fraction))
 
     def __add__(self, other):
@@ -103,4 +165,11 @@ class Color(tuple):
         return self * (1 / float(divisor))
 
     def html_color(self):
+        """The color in hexadecimal, for a web page.
+
+        EXAMPLES::
+
+            sage: __import__('_sage_interact').Color('red').html_color()  # sagebrush only
+            '#ff0000'
+        """
         return "#" + "".join("%02x" % int(x * 255) for x in self)

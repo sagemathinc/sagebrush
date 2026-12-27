@@ -30,6 +30,13 @@ _next = [0]
 # rewritten from public sources: Sage manual, sage.repl.ipython_kernel.widgets
 # and widgets_sagenb, and Sage 10.10 printed answers.
 class Control:
+    """A control: a start value and how the page's value becomes the function's.
+
+    EXAMPLES::
+
+        sage: __import__('_interact').checkbox(False)  # sagebrush only
+        checkbox(False)
+    """
     kind = "input"
 
     def __init__(self, default, label=None):
@@ -40,18 +47,50 @@ class Control:
 
     @property
     def value(self):
+        """The value the control starts with, as Sage's ipywidgets controls give it.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').checkbox(False).value  # sagebrush only
+            False
+            sage: __import__('_interact').input_box('2+2').value  # sagebrush only
+            '2+2'
+        """
         return self.default
 
     def spec(self):
+        """The control's description for the page.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').checkbox().spec()  # sagebrush only
+            {'kind': 'checkbox', 'value': True}
+        """
         return {"kind": self.kind, "value": self.default}
 
     def convert(self, v):
+        """The function's argument for the page's value v.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').text_control('Hi').convert('Hi')  # sagebrush only
+            'Hi'
+        """
         return v
 
     def _initial(self):
         return self.convert(self.default)
 
     def get_interact_value(self):
+        """The function's argument before anybody has touched the control.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').input_box('2+2').get_interact_value()  # sagebrush only
+            4
+            sage: __import__('_interact').color_selector('red').get_interact_value()  # sagebrush only
+            RGB color (1.0, 0.0, 0.0)
+        """
         return self._initial()
 
 
@@ -242,6 +281,15 @@ class _Slider(Control):
         return min(self.vmax, max(self.vmin, x))
 
     def spec(self):
+        """The slider's description for the page, whose numbers are doubles.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').slider(1, 5, 1, 2).spec()  # sagebrush only
+            {'ints': True, 'kind': 'slider', 'max': 5.0, 'min': 1.0, 'step': 1.0, 'value': 2.0}
+            sage: __import__('_interact').slider([1/2, 3/4]).spec()['labels']  # sagebrush only
+            ['1/2', '3/4']
+        """
         s = {"kind": self.kind, "min": self.vmin, "max": self.vmax, "step": self.step, "value": self.default,
              "ints": self.ints}
         if self.values is None:
@@ -293,6 +341,15 @@ class _Slider(Control):
         return tuple(out)
 
     def convert(self, v):
+        """The slider's value at the page's number, or at the page's index for a slider over a list.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').slider(1, 5).convert(3)  # sagebrush only
+            3
+            sage: __import__('_interact').slider([1/2, 3/4]).convert(1)  # sagebrush only
+            3/4
+        """
         return self._page((v,))[0]
 
     def _initial(self):
@@ -303,6 +360,13 @@ class _Slider(Control):
 
     @property
     def value(self):
+        """The value the slider starts with.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').slider(1, 9, 2, 5).value  # sagebrush only
+            5
+        """
         return self._initial() if self.values is not None else self.default
 
 
@@ -310,6 +374,13 @@ class _RangeSlider(_Slider):
     kind = "range"
 
     def convert(self, v):
+        """The two values at the page's pair of numbers.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').range_slider(1, 9).convert([2, 7])  # sagebrush only
+            (2, 7)
+        """
         return self._page(_pair(v))
 
 
@@ -329,25 +400,60 @@ class _Selector(Control):
 
     @property
     def value(self):
+        """The choice the selector starts with.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').selector(['a', 'b'], default='b').value  # sagebrush only
+            'b'
+        """
         return self._initial()
 
     def spec(self):
+        """The selector's choices and which of them is chosen, by its index.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').selector([1/2, 3/4]).spec()['options']  # sagebrush only
+            ['1/2', '3/4']
+        """
         s = super().spec()
         labels = self.spec_labels
         s.update(options=labels if labels is not None else list(map(_label, self.values)), buttons=self.buttons)
         return s
 
     def convert(self, v):
+        """The choice with index v.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').selector([1/2, 3/4]).convert(1)  # sagebrush only
+            3/4
+        """
         return None if v is None else self.values[_index(v, self.values)]
 
 
 class checkbox(Control):
+    """A checkbox; its value is True or False.
+
+    EXAMPLES::
+
+        sage: __import__('_interact').checkbox(False, 'Grid')  # sagebrush only
+        checkbox(False)
+    """
     kind = "checkbox"
 
     def __init__(self, default=True, label=None):
         super().__init__(bool(default), label)
 
     def convert(self, v):
+        """The box's state as True or False.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').checkbox().convert(0)  # sagebrush only
+            False
+        """
         return bool(v)
 
 
@@ -366,6 +472,13 @@ class _InputBox(Control):
         super().__init__("" if default is None else str(default), label)
 
     def spec(self):
+        """The box's description for the page, with its width and its rows.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').input_box('x', width=20, height=3).spec()  # sagebrush only
+            {'kind': 'input', 'rows': 3, 'value': 'x', 'width': 20}
+        """
         s = super().spec()
         if self.width is not None:
             s["width"] = self.width
@@ -584,16 +697,39 @@ def _sage_slider(c, vmin, vmax, step_size, default, label, display_value):
 
 
 class slider(_Slider):
+    """A slider from vmin to vmax, or over the values of a list.
+
+    The step is given as step_size, the start as default.
+
+    EXAMPLES::
+
+        sage: __import__('_interact').slider(1, 10, 1, 4)  # sagebrush only
+        slider(4)
+    """
     def __init__(self, vmin, vmax=None, step_size=None, default=None, label=None, display_value=True):
         _sage_slider(self, vmin, vmax, step_size, default, label, display_value)
 
 
 class range_slider(_RangeSlider):
+    """A slider with two handles; its value is a pair.
+
+    EXAMPLES::
+
+        sage: __import__('_interact').range_slider(1, 10, 1, (2, 5))  # sagebrush only
+        range_slider((2, 5))
+    """
     def __init__(self, vmin, vmax=None, step_size=None, default=None, label=None, display_value=True):
         _sage_slider(self, vmin, vmax, step_size, default, label, display_value)
 
 
 class selector(_Selector):
+    """A menu of choices, or buttons with ``buttons=True``, nrows or ncols.
+
+    EXAMPLES::
+
+        sage: __import__('_interact').selector(['red', 'blue'], default='blue')  # sagebrush only
+        selector('blue')
+    """
     def __init__(self, values, label=None, default=None, nrows=None, ncols=None, width=None, buttons=False):
         self.layout = {k: int(v) for k, v in (("nrows", nrows), ("ncols", ncols), ("width", width))
                        if _dimension(v) is not None}
@@ -602,11 +738,34 @@ class selector(_Selector):
         _check_choice(self)
 
     def spec(self):
+        """The selector's description for the page, with its rows, columns and width.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').selector([1..4], nrows=2).spec()['nrows']  # sagebrush only
+            2
+        """
         return dict(super().spec(), **self.layout)
 
 
 class input_box(_InputBox):
+    """A box for an expression, evaluated as Sage; ``type=str`` keeps the text.
+
+    EXAMPLES::
+
+        sage: __import__('_interact').input_box('2+2', 'n')  # sagebrush only
+        input_box('2+2')
+    """
     def convert(self, v):
+        """The value of the text typed.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').input_box().convert('2^10')  # sagebrush only
+            1024
+            sage: __import__('_interact').input_box(type=str).convert('2^10')  # sagebrush only
+            '2^10'
+        """
         import __main__
         from sage_all import sage_eval
         if self.type is str:
@@ -622,18 +781,46 @@ class input_box(_InputBox):
 
 
 class color_selector(_ColorSelector):
+    """A color menu; its value is a Color.
+
+    EXAMPLES::
+
+        sage: __import__('_interact').color_selector('red')  # sagebrush only
+        color_selector('#ff0000')
+    """
     def __init__(self, default=(0, 0, 1), label=None, widget=None, hide_box=False):
         self.hide_box = bool(hide_box)
         super().__init__(_si().Color(default).html_color(), label)
 
     def convert(self, v):
+        """The page's color as a Color.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').color_selector().convert('#ff0000')  # sagebrush only
+            RGB color (1.0, 0.0, 0.0)
+        """
         return _si().Color(v)
 
     def spec(self):
+        """The selector's description for the page: the color in hexadecimal.
+
+        EXAMPLES::
+
+            sage: __import__('_interact').color_selector('red').spec()['value']  # sagebrush only
+            '#ff0000'
+        """
         return dict(super().spec(), hex=True, hide_box=self.hide_box)
 
 
 class text_control(_TextControl):
+    """Text shown among the controls; it isn't passed to the function by Sage's notebook widgets.
+
+    EXAMPLES::
+
+        sage: __import__('_interact').text_control('Hello')  # sagebrush only
+        text_control('Hello')
+    """
     _passed = True
 
     def __init__(self, value=""):
