@@ -86,4 +86,8 @@ await hostPage("agents-first-look", { ms: 5 }, async (K) => {
   await ev(`(document.querySelector("#threads .thost .thost-name").click(), true)`);
   await seen(`!!document.querySelector("dialog.host-page-dlg[open] .hp-now")`); await sleep(500);
   await shot("window-offline");
+  await ev(`([...document.querySelectorAll("dialog.host-page-dlg[open] button")].find((b) => b.textContent === "Memory…").click(), true)`);
+  const mem = `(document.querySelector("dialog.win[open] .win-body")?.innerText ?? "")`;
+  ok("FL-memory-offline", await seen(`/lab box is offline\\./.test(${mem})`, 5000) && !(await ev(`/No notes yet/.test(${mem})`)), "Memory, its only host offline: says that, and not that there are no notes", await ev(mem));
+  await shot("memory-offline");
 });

@@ -327,6 +327,13 @@ try {
   await ev(`[...document.querySelectorAll('.sbag-bar button')].find((b) => b.textContent === 'Disconnect').click()`);
   await until(`document.querySelector('#conn-status').textContent.length > 0`);
 
+  // a runner that never comes: what to run there, on a line of its own
+  R.offline = 1e6;
+  ok(await chatHere(), "Chat here, the computer's runner off");
+  const cmd = `document.querySelector('#conn-cmd')`;
+  ok(await until(`/^Couldn't connect to laptop\\. If its runner is off/.test(document.querySelector('#conn-alert').textContent)`, 60000) && await ev(`${cmd}.querySelector('code')?.textContent === 'sagebrush remote --serve-agents' && ${cmd}.querySelector('button')?.textContent === 'Copy' && ${cmd}.getBoundingClientRect().top >= document.querySelector('#conn-alert').getBoundingClientRect().bottom`), "…said, with the command that starts it under it, and Copy", [await bar(), await ev(`${cmd}?.innerText`)]);
+  R.offline = 0;
+
   // into the browser's back/forward cache (the two events, on a page that isn't frozen): the leg ends as when a page is
   // left, with no Disconnect sent (the agent there is not stopped), whatever its state; the return is not connected
   {
