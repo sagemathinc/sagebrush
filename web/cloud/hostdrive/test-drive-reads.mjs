@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { RepoKey } from "../../../host/src/drive/repo-key.ts";
 import { restore } from "../../../host/src/drive/restore.ts";
 import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
@@ -73,11 +73,12 @@ const READS = {
 const old = clock() / 1000 - 600;
 /** The folder with just these files: one that has its text already isn't touched, for a save reads again what was written since,
  *  and what it sends anew can't show what it lost. */
-const lay = (dir, files) => {
+const lay = (to, files) => {
+  const dir = join(root, basename(to));
   mkdirSync(dir, { recursive: true });
   for (const p of Object.keys(here(dir))) if (!(p in files)) rmSync(join(dir, p));
   for (const e of readdirSync(dir, { withFileTypes: true, recursive: true }).filter((x) => x.isDirectory()).map((x) => join(x.parentPath, x.name)).sort().reverse()) if (!readdirSync(e).length) rmdirSync(e);
-  for (const [p, t] of Object.entries(files)) { const f = join(dir, p); if (existsSync(f) && readFileSync(f, "utf8") === t) continue; mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, t); utimesSync(f, old + t.length, old + t.length); }
+  for (const [p, t] of Object.entries(files)) { const f = join(dir, p); if (existsSync(f) && readFileSync(f, "utf8") === t) continue; mkdirSync(join(dir, dirname(p)), { recursive: true }); writeFileSync(f, t); utimesSync(f, old + t.length, old + t.length); }
 };
 const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
 const here = (dir, p = "") => Object.assign({}, ...(existsSync(join(dir, p)) ? readdirSync(join(dir, p), { withFileTypes: true }) : []).map((e) => { const q = p ? `${p}/${e.name}` : e.name; return e.isDirectory() ? here(dir, q) : { [q]: readFileSync(join(dir, q), "utf8") }; }));
@@ -118,7 +119,7 @@ const inTurn = async (jobs, f, n = 8) => { let i = 0; await Promise.all(Array.fr
 /** One case, on one state of the host's list, with everything failing in turn. */
 async function all(name, t, list) {
   // (how it starts, made once: each run has a copy of it)
-  const at = join(root, `${made}`), v0 = volume(), folder = at + "-folder", state0 = at + "-state", before = {}, wrong0 = bad.length;
+  const at = join(root, `${made}`), v0 = volume(), folder = at + "-folder", state0 = join(root, `${basename(at)}-state`), before = {}, wrong0 = bad.length;
   mkdirSync(state0, { recursive: true });
   if (!t.none) for (const l of SAVES) { for (const p of l) before[p] = START[p]; lay(folder, before); const s = await saving(v0, folder, state0); if (s.error) throw s.error; }
   if (list === "older") { lay(folder, but({ "d/one": "one, theirs", "d/e/theirs": "theirs" })); const s = await saving(v0, folder, at + "-other"); if (s.error) throw s.error; }
