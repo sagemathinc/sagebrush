@@ -3,7 +3,7 @@
 // ci: checks.1 order=51 runner=bun
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { availableAt, pick, Pool, score, turnCost } from "../src/pool.ts";
+import { availableAt, pick, Pool, score, turnCost, usedOf } from "../src/pool.ts";
 import { check, tempHome } from "./kit.mjs";
 
 const { ok, done } = check("pool");
@@ -68,11 +68,35 @@ q.report("a", { status: "allowed", rateLimitType: "five_hour", resetsAt: s(now +
 ok(q.members[0].limited_until === s(now + 30 * H) * 1000, "…but an \"allowed\" for the five-hour window doesn't clear a weekly limit");
 q.report("a", { status: "allowed", rateLimitType: "seven_day", resetsAt: s(now + 30 * H), utilization: 0.1 }, now + 2000);
 ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week clears the weekly limit (review #12)");
+
+// ---- what the person's clients are told of it (usedOf)
+{
+  const p = new Pool(null, ["a", "b"]), at = s(now + 2 * H) * 1000, wk = s(now + 30 * H) * 1000;
+  ok(eq(usedOf(p.members[0], now), {}), "nothing reported yet: nothing is said, not 0", usedOf(p.members[0], now));
+  p.report("a", { rateLimitType: "five_hour", utilization: 0.42, resetsAt: at / 1000 }, now); p.report("a", { rateLimitType: "seven_day", utilization: 0.07, resetsAt: wk / 1000 }, now + 5);
+  ok(eq(usedOf(p.members[0], now), { five: { used: 0.42, resets: at }, week: { used: 0.07, resets: wk }, at: now + 5 }), "both windows, their resets, and when that was heard", usedOf(p.members[0], now));
+  p.report("a", { status: "allowed", rateLimitType: "five_hour", resetsAt: at / 1000 }, now + 60_000);
+  ok(usedOf(p.members[0], now).at === now + 5, "a report that says no utilization isn't news of it", usedOf(p.members[0], now));
+  p.report("a", { status: "rejected", rateLimitType: "seven_day_opus", resetsAt: wk / 1000 }, now + 10); p.report("a", { rateLimitType: "seven_day", utilization: 0.37, resetsAt: wk / 1000 }, now + 20);
+  ok(usedOf(p.members[0], now).limited === wk && usedOf(p.members[0], now).week.used === 0.37, "one model's week is full while the week isn't: how much is used, said without a status, doesn't lift the limit", usedOf(p.members[0], now));
+  ok(usedOf(p.members[0], wk + 1).limited === undefined && eq(usedOf(p.members[1], now), {}), "a limit that has ended isn't told, nor another subscription's");
+}
 const before = q.samples.length;
 for (const x of [-0.01, 1.01, NaN, Infinity]) q.sample(x);
 ok(q.samples.length === before, "samples outside 0..1 (and not numbers) are dropped");
 q.sample(0); q.sample(1);
 ok(q.samples.length === before + 2, "samples of exactly 0 and 1 are kept");
+// ---- a number that is no longer to be trusted doesn't decide between subscriptions
+{
+  const MIN = 60_000, full = (heard, resets = now + 2 * H) => { const p = new Pool(null, ["a", "b"]); p.report("a", { rateLimitType: "five_hour", utilization: 1, resetsAt: s(resets) }, heard); return p; };
+  ok(full(now - 29 * MIN).pick("a", now).id === "b", "a full window heard 29 minutes ago: the other subscription is taken");
+  ok(full(now - 31 * MIN).pick("a", now).id === "a", "heard 31 minutes ago: it doesn't decide, the conversation stays where it is");
+  ok(full(now - 20 * MIN, now - 5 * MIN).pick("a", now).id === "a", "its reset has passed: it doesn't decide either, however lately it was heard");
+  const l = new Pool(null, ["a", "b"]); l.report("a", { status: "rejected", rateLimitType: "five_hour", resetsAt: s(now + 2 * H) }, now - 60 * MIN);
+  ok(l.pick("a", now).id === "b", "a limit it hit holds till its reset, however long ago that was");
+  const f = join(home, "undated.json"); writeFileSync(f, JSON.stringify({ v: 1, data: { members: [{ id: "a", five_hour: { utilization: 1, resets_at: s(now + 2 * H) } }, { id: "b" }], samples: [] } }));
+  ok(new Pool(f, ["a", "b"]).pick("a", now).id === "a", "one kept from before it was noted when it was heard: too old to decide");
+}
 // (review #11: turns reserved hold until the window's reset when that comes first)
 {
   const A = { id: "a", five_hour: { utilization: 0.85, resets_at: s(now + 60_000) }, reserved: 0.1 }, B = { id: "b", limited_until: now + 120_000 };
