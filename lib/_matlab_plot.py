@@ -1947,10 +1947,17 @@ def colormap_values(name, m=256):
 
 
 class _MCmap:
-    """a MATLAB colormap (an m-by-3 matrix) for the SVG renderer: color k of m for t in [0, 1]"""
+    """an axes' colormap (an m-by-3 matrix) for the SVG renderer: color k of m for t in [0, 1].  It is read when a color is
+    first asked for, so that a figure without mapped colors doesn't load the tables (_cmap_data)"""
 
-    def __init__(self, values):
-        self.M = _m._mat(values)
+    def __init__(self, ax):
+        self.ax, self.map = ax, None
+
+    @property
+    def M(self):
+        if self.map is None:
+            self.map = _m._mat(self.ax.get_prop("Colormap"))
+        return self.map
 
     def _color(self, t):
         m = self.M.shape[0]
@@ -5033,7 +5040,7 @@ def render(fig):
         # (MATLAB's log axes: its own log-domain rule, not matplotlib's log autoscaling and nonpositive-limit warning)
         max_._opts["log_autoscale"] = "domain"
         if ax.is3d():
-            _draw_axes3d(ax, max_, mfig, _MCmap(ax.get_prop("Colormap")), _vec(ax.get_prop("CLim")))
+            _draw_axes3d(ax, max_, mfig, _MCmap(ax), _vec(ax.get_prop("CLim")))
         else:
             _draw_axes(ax, max_, mfig)
     if top is not None:
@@ -5103,7 +5110,7 @@ def _log_span(ax, k, span):
 
 
 def _draw_axes(ax, mx, mfig):
-    cmap = _MCmap(ax.get_prop("Colormap"))
+    cmap = _MCmap(ax)
     clim = _vec(ax.get_prop("CLim"))
     # (YDir reverse, as images have: drawn with y negated, the ticks relabeled)
     global _FLIP
@@ -6478,7 +6485,7 @@ def figure_scene(fig):
     ax = axes[0]
     if getattr(ax, "legend", None) is not None and _m._text(ax.legend.props.get("Visible", _m.Char("on"))) == "on":
         return None
-    cmap = _MCmap(ax.get_prop("Colormap"))
+    cmap = _MCmap(ax)
     clim = _vec(ax.get_prop("CLim"))
     proj = _Proj(ax)
     objs = []

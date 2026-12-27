@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // lib/_matlab_colormaps.py: hot, hsv and turbo have tests of their own; the other values were worked out by hand from matplotlib's segment data (its licence), and
 // viridis's are rows 1, 129 and 256 of its published table (CC0).
@@ -83,4 +86,23 @@ test("the name parula draws with viridis and gives a warning", () => {
   const shown = (code: string) => spawnSync(process.execPath, [CLI, "--matlab"], { input: code, encoding: "utf8", timeout: 120000 }).stderr.match(/Warning: parula/g)?.length ?? 0;
   assert.equal(shown("imagesc([1 2; 3 4]); colormap parula\n"), 1);
   assert.equal(shown("warning('off', 'all'); colormap parula\n"), 0);
+});
+
+test("the colormap tables (_cmap_data) are loaded by the first drawing with mapped colors, not by lines and bars", () => {
+  const dir = mkdtempSync(join(tmpdir(), "matlab-maps-"));
+  try {
+    const r = spawnSync(process.execPath, [CLI, "-c", `
+import sys, _matlab as m, _matlab_plot as p
+import numpy as np
+def draw(name, *args):
+    p.call("figure", 0, [])
+    p.call(name, 0, list(args))
+    p.call("print", 0, [m.Char("-dsvg"), m.Char(${JSON.stringify(join(dir, "a.svg"))})])
+    print(name, "_cmap_data" in sys.modules)
+v = np.arange(1.0, 11.0).reshape(1, -1)
+draw("plot", v); draw("bar", np.array([[1.0, 2.0, 3.0]])); draw("plot3", v, v, v); draw("imagesc", np.arange(9.0).reshape(3, 3))
+`], { encoding: "utf8", timeout: 120000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(r.stdout.trim().split("\n"), ["plot False", "bar False", "plot3 False", "imagesc True"]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
