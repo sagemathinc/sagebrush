@@ -90,7 +90,9 @@ const HOW = {
   "a link": async (P) => { await P.send("Runtime.evaluate", { expression: `location.assign("/version.json")`, userGesture: true }); await P.until(`location.pathname === "/version.json" && document.readyState === "complete"`, 15_000); return P; },
   "a reload": async (P) => { await P.ev(`(window.__was = 1, 1)`); await P.send("Runtime.evaluate", { expression: "location.reload()", userGesture: true }); await P.until(`!window.__was && document.readyState === "complete"`, 30_000); return P; },
   "the tab closed": async (P) => { await P.send("Page.close").catch(() => {}); await sleep(300); return B.tab(); },
-  "the tab crashed": async (P) => { void P.send("Page.crash", {}, 1000).catch(() => {}); await sleep(500); void B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {}); return B.tab(); },
+  "the tab crashed": async (P) => { void P.send("Page.crash", {}, 1000).catch(() => {}); await sleep(500); void B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {});
+    // (a busy computer may take seconds over a crash, in which the tab still counts as open)
+    await A.until(`navigator.locks.query().then((q) => !q.held.some((l) => l.name.startsWith("sb-file-kept-")))`, 15_000); return B.tab(); },
 };
 const only = process.env.ONLY?.split(",");
 let n = 0;
