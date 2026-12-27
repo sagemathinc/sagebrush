@@ -41,4 +41,11 @@ await suite(async ({ ev, seen, until, press, row, go }) => {
   await until(`/no room to keep/.test(document.body.innerText)`);
   const previous = await ev(local);
   ok("FQ-local", previous?.text === "short" && previous.old && !previous.base && !previous.sent, "the previous draft still fits with a warning when local storage is full", previous);
+  const tab = await ev(draft("sessionStorage", "sb-location-unsaved:"));
+  ok("FQ-tab", tab?.text === "short" && tab.old && !tab.base && !tab.sent, "the tab also marks its previous draft as earlier", tab);
+  // Only the tab's copy available at reload.
+  await ev(`(Object.keys(localStorage).filter(k => k.startsWith("sb-host-file-kept:") && k.includes("quota.py")).forEach(k => localStorage.removeItem(k)), true)`);
+  await go(await ev("location.href")); await open();
+  const asked = await seen(`/earlier text of yours/.test(document.body.innerText) && ${field}?.value === "short"`, 8000);
+  ok("FQ-ask", asked && readFileSync(path, "utf8") === "original", "on reload an earlier draft requires a choice before saving");
 });
