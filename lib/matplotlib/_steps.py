@@ -39,9 +39,9 @@ def plot(ax, groups, style, kw):
 
 
 def set_drawstyle(line, style):
-    from matplotlib.pyplot import _flat, _markevery_pick, _step_vertex
+    from matplotlib.pyplot import _PLACED, _flat, _markevery_pick, _step_vertex
     style, p = _checked(style), line._prim
-    x, y = line.get_xdata(), line.get_ydata()
+    x, y = line.get_xdata(_PLACED), line.get_ydata(_PLACED)
     # (the limits stay those of the data, as matplotlib's)
     line._hold_limits()
     p._xgiven, p._ygiven = x, y

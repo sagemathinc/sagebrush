@@ -2982,7 +2982,9 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
                   points, weight, wvar, wopts, maxp1, limlst)
         im = quad(lambda x, *ar: complex(func(x, *ar)).imag, a, b, args, full_output, epsabs, epsrel, limit,
                   points, weight, wvar, wopts, maxp1, limlst)
-        r = (re[0] + 1j * im[0], re[1] + 1j * im[1])
+        value = re[0] + 1j * im[0]
+        # (for b < a SciPy forgets the sign: design/python-deviations.md)
+        r = (-value if flip else value, re[1] + 1j * im[1])
         if full_output:
             r = r + ({"real": re[2:], "imag": im[2:]},)
         return r

@@ -284,7 +284,8 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
   P.until = async (expr, ms = WAIT_MS) => {
     const t = Date.now();
     await waitFor("A14.until", expr, (remaining) => P.ev(expr, {}, remaining), ms);
-    return Date.now() - t;
+    // (how long it took, never 0: what is there at once isn't taken for what never came, where only that it came is asked)
+    return Math.max(1, Date.now() - t);
   };
   P.load = async (go) => {
     const before = P.loads;

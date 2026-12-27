@@ -1,0 +1,18 @@
+#[i : i in [1..200] | Random(5) in {0..5}];
+{Random(3) : i in [1..400]} eq {0..3};
+{Random(Integers(), 2) : i in [1..400]} eq {-2..2};
+Random(0);
+Random(Integers(), 0);
+Random(5, 5);
+Type(Random(5));
+Random(2^100) le 2^100;
+Random(-1);
+x := Random(-2^70);
+Random(5, 2);
+  x := Random(5, 2);
+Random("a");
+Random(2.5);
+Random(1/2);
+Random(Integers());
+Random(Rationals());
+Random(true);

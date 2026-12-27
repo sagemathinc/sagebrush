@@ -371,25 +371,28 @@ export const GENERATED = {
         "9734fb2acf90c9e4424e5d9b034533fe6068247f9ddce420b55932d56269ddf0",
 
       "scripts/build-cli.mjs":
-        "fd1812283b8bbe8c2084444e8b6d692fae0ec5ed9f02861b47f735e932e25b6d",
+        "eba86561bd0187acfbac293f9d05d751803872603480e35ed531bdc56f096cbd",
 
       "scripts/build-id.mjs":
         "147c4fa164bf8b76e1be83f4ce48caf720dfbc1b2bae6419c929e771038f7536",
 
       "scripts/check-no-server-imports.mjs":
-        "5195b9c9ea7cff3ef994ac435e8af0eaea66b32ac9c64966d41d10d56a8df60a",
+        "e08133841cc70b3de0f5bf03753e9b9a12f67f920b8eddfe7d10ec22e43b3581",
 
       "scripts/cli-sidecar.mjs":
-        "33b5c7e2260da1241f981514ea982b10171b346cabab208f48c5d5dd8f672ef4",
+        "8a28b6339b292b068ddb2d5f3cd577e6d9f774858bbda44b8a1d3dfd0f90b83f",
 
       "scripts/examples-lib.mjs":
         "cf7ddb9772d3607d30327e31270474b37c0d0b266adb30fc6784125ddaf4df32",
 
       "scripts/lazy-lib.mjs":
-        "05424c5f94201738e9e71d52491c4b592d40ff85de4da568d63be21f5752bc7f",
+        "4334a8ccdcc30afbad2c01e7fd1d469055f7c607580f0613db05bf7b3ebfcdb0",
 
       "scripts/packages.mjs":
         "ce6c19776746fd2095f805bd3f9272d2f0b02db7df5fbac055af2d3baf761ede",
+
+      "scripts/packs-notices.mjs":
+        "9e508a9692a6c7b25d7316bbb270315278f1edf4592d0b6d7540e1025b83a261",
 
       "scripts/plotly-notices.mjs":
         "afb201975ba8ee5c6105a311c5fdd04ceffea1914124c06db9aaf271a3f1e2c1",
