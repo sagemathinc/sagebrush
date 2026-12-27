@@ -7,11 +7,11 @@
     "doc": "A file goes into a destination that is a folder, or gets the destination's name. A folder's contents go into the destination folder, which is made if needed, as it is for several items. A writable file with the destination's name is replaced; with 'f' a read-only one too, which stays read-only. The copy keeps the time of the last change. A failure is an error when no output is asked for.",
     "examples": [
       {
-        "code": "f=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\ncopyfile p.txt q.txt\ndisp(fileread('q.txt'))",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\ncopyfile p.txt q.txt\ndisp(fileread('q.txt'))\ncd(old); rmdir(d, 's')",
         "expected": "pear\n"
       },
       {
-        "code": "ok = copyfile('nothing.txt', 'q.txt')",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nok = copyfile('nothing.txt', 'q.txt')\ncd(old); rmdir(d, 's')",
         "expected": "\nok =\n\n  logical\n\n   0\n\n"
       }
     ],

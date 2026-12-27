@@ -6966,6 +6966,11 @@ def isa_(x, name):
         return _cd().isa(x, n)
     if n == c:
         return True
+    if isinstance(x, (ValueObj, HandleObj)):
+        # (an object that knows the classes above its own)
+        f = getattr(x, "isa", None)
+        if f is not None:
+            return f(n)
     if n == "handle":
         # (optimoptions' object is a value)
         return isinstance(x, HandleObj) and not getattr(x, "_value_class", False) or type(x) is HandleArr

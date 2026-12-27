@@ -182,7 +182,8 @@
     "differs": [
       "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds.",
       "Whether a qualification passes or fails is decided in every case the documentation describes. Where MATLAB's text of a failure isn't documented (integer classes, sparse matrices, string arrays, AbsTol and RelTol together), the call stops with an error that says so instead of printing a guess.",
-      "A failure with arrays of 50 to 499 elements is refused: where MATLAB starts to shorten their display isn't documented."
+      "A failure with arrays of 50 to 499 elements is refused: where MATLAB starts to shorten their display isn't documented.",
+      "Constraints, tolerances and comparators are equal when made with equal arguments; two whose options differ are refused, since an option may be given with its default value."
     ],
     "status": "partial",
     "see_also": [
@@ -472,7 +473,8 @@
       }
     ],
     "differs": [
-      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds."
+      "What MATLAB prints for an assumption that holds, and for a fatal assertion, isn't documented: those calls stop with an error that says whether the condition holds.",
+      "Of the framework's own objects the documented superclasses are known (Constraint, BooleanConstraint, Tolerance, Diagnostic, handle); asking for another class of the framework is refused."
     ],
     "status": "partial",
     "see_also": [
