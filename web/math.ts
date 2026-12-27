@@ -5,16 +5,22 @@ import katex from "katex";
 import { newMacros, sharedMacros, unnumbered } from "./math-macros.js";
 
 let css: Promise<void> | null = null;
-/** KaTeX's stylesheet, added once: resolved once it has loaded (or failed), so math is first shown already styled. */
+/** KaTeX's stylesheet, added once, and the fonts nearly every formula has: resolved once they are there (or failed, or
+ *  haven't come in 3 s), so math is first shown as it stays. (A line with a formula is half a pixel higher in KaTeX's font
+ *  than in the one that stands in for it till then: all below it would move as the font comes.) */
 export function ready(): Promise<void> {
-  // (a page that carries the stylesheet itself, an exported board, has #sb-katex)
-  css ??= document.getElementById("sb-katex") ? Promise.resolve() : new Promise<void>((done) => {
-    const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href: new URL("katex/katex.min.css", import.meta.url).href });
-    link.onload = link.onerror = () => done();
-    document.head.appendChild(link);
-  });
+  // (a page that carries the stylesheet itself, an exported board, or has asked for it already, agents/first-paint.js, has
+  //  #sb-katex: a link's sheet is there once it has loaded)
+  css ??= new Promise<void>((done) => {
+    const has = document.getElementById("sb-katex");
+    if (has && !(has instanceof HTMLLinkElement && !has.sheet)) return done();
+    const link = has ?? Object.assign(document.createElement("link"), { rel: "stylesheet", href: new URL("katex/katex.min.css", import.meta.url).href });
+    for (const e of ["load", "error"]) link.addEventListener(e, () => done());
+    if (!has) document.head.appendChild(link);
+  }).then(() => Promise.race([Promise.all(FONTS.map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 3000))])).then(() => {}, () => {});
   return css;
 }
+const FONTS = ["1em KaTeX_Main", "italic 1em KaTeX_Math", "1em KaTeX_Size1", "1em KaTeX_Size2"];
 // (which commands KaTeX itself defines, asked once each: a chat's own macros may not redefine them)
 const known = new Map<string, boolean>();
 /** True when KaTeX has `name` ("\\le") of its own (a command, a symbol or a macro): rendering it alone doesn't fail
