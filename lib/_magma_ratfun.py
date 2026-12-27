@@ -6,7 +6,7 @@ Rewritten from public sources: Magma 2.18's printed answers (which values meet, 
 
 import _magma as _m
 from _magma import (MRange, MReal, MSeq, MSet, MTuple, MagmaError, _Fraction, _MFFMat, _MFFPoly, _MFFPolyRing,
-                    _MFinField, _MFunRat, _MFunRatElt, _NFElt, _MResElt, _QQ, _UNDEF, _ZZ,
+                    _MFinField, _MFunRat, _MFunRatElt, _NFElt, _fixed_universe, _MResElt, _QQ, _UNDEF, _ZZ,
                     _bad_types, _ext_type, _ffsub, _ffwrap, _fun_field, _incompatible, _int, _is_ff, _num, _sfrac,
                     _smat, _sp, _zq_poly)
 
@@ -859,7 +859,7 @@ def matrix_binary(op, a, b, pos):
     if not (_num(c) or _is_ff(c) or _zq_poly(c) or isinstance(c, (_MFunRatElt, _MFFPoly, MReal, _MResElt, _NFElt, _m._MMPoly))) or isinstance(c, bool):
         raise _meeting(_BAD, op, a, b, pos)
     if not algebra:
-        if o in "+-" and op.endswith(":="):
+        if op.endswith(":=") and (o in "+-" or o == "/" and not A):
             raise MagmaError(_BAD, "'%s'" % op, True, pos)
         if o in "+-" or not A and o == "/":
             raise _meeting(_BAD, op, a, b, pos)
@@ -875,7 +875,12 @@ def matrix_binary(op, a, b, pos):
             raise _meeting(_BAD if op.endswith(":=") or number or not isinstance(R, _MFunRat) else _NC, op, a, b, pos)
         if not op.endswith(":="):
             raise _no_division(F, op, pos)
-        return _scalar_op(o, F, rows, M, v, True, op, pos)
+        # (c /:= M is c times the inverse of M)
+        if o == "/" and not A:
+            o, rows = "*", _inverse_rows(F, rows)
+            if rows is None:
+                raise MagmaError("Argument 1 is not invertible", "'%s'" % op, True, pos)
+        return _scalar_op(o, F, rows, M, v, A, op, pos)
     k = _by_value(R, c)
     if k is not None:
         if isinstance(R, _MFunRat):
@@ -1023,13 +1028,37 @@ class _NoUniverse(Exception):
     pass
 
 
+def _tells(x):
+    """Whether x says which ring its elements are of, as a sequence or a set with nothing in it, at any depth, doesn't."""
+    if not isinstance(x, (MSeq, MSet)):
+        return True
+    return _fixed_universe(x) is not None or any(y is not _UNDEF and _tells(y) for y in _items(x))
+
+
+def _first_told(x):
+    """The first element of the sequence or set x that says its ring, or else its first one; None if there is none."""
+    first = None
+    for y in _items(x):
+        if y is not _UNDEF:
+            if _tells(y):
+                return y
+            first = y if first is None else first
+    return first
+
+
+def _universe_of(x):
+    """The universe of the collection x, ("struct", the ring) or ("elt", an element that says it), or None."""
+    u = _m._universe(x, True)
+    return ("elt", _first_told(x)) if u is not None and u[0] == "elt" and not _tells(u[1]) else u
+
+
 def holds_functions(x):
     """Whether x is a rational function, or a tuple, sequence or set with one: by the first element of a sequence or
-    a set, whose elements are of one kind."""
+    a set that says its ring, for its elements are of one kind."""
     while isinstance(x, (MSeq, MSet)) and not isinstance(x, MTuple):
         if isinstance(getattr(x, "universe", None), _MFunRat):
             return True
-        x = next((y for y in (x.items if isinstance(x, MSet) else x) if y is not _UNDEF), None)
+        x = _first_told(x)
     if isinstance(x, MTuple):
         return any(holds_functions(y) for y in x)
     return isinstance(x, _MFunRatElt)
@@ -1086,9 +1115,10 @@ def _put(R, x):
                 _propagate(e)
         raise _NoUniverse
     if isinstance(x, _MFunRatElt):
-        # (a constant counts as such everywhere, a polynomial in its own ring only)
+        # (a constant counts as such everywhere, a polynomial in its own ring only, and in another field of functions
+        # it is taken over as a quotient: t/2 is u/2 there)
         y = _plain(x)
-        if _num(y) or _is_ff(y) or k is None or k[0] == 2 or _scalar_ring(y) is R:
+        if _num(y) or _is_ff(y) or k is None or k[0] != 2 and _scalar_ring(y) is R:
             x = y
     j = None if isinstance(x, (bool, str)) or not (_num(x) or _is_ff(x) or _zq_poly(x) or isinstance(x, (_MFFPoly, _MFunRatElt))) else _kind(_scalar_ring(x))
     if j is None or k is None:
@@ -1200,6 +1230,67 @@ def _items(s):
     return s.items if isinstance(s, MSet) else s
 
 
+def _is_scalar(x):
+    """Whether _put knows the ring of x: a number, a polynomial, a rational function or a finite field's element."""
+    return _num(x) or _is_ff(x) or isinstance(x, _MFunRatElt) or (_zq_poly(x) or isinstance(x, _MFFPoly)) and _kind(_scalar_ring(x)) is not None
+
+
+def _beside(y, x):
+    """x looked up at the place of y, which is no number, polynomial, rational function or finite field's element, or x
+    itself is none: x in y's structure, or as it is where the two compare."""
+    if isinstance(x, _MFunRatElt):
+        x = _plain(x)
+        if not (_num(x) or _is_ff(x)):
+            raise _Absent if isinstance(y, _smat.Matrix) else _NoUniverse
+    unknown = MagmaError("membership of this value among rational functions is not supported yet", "'in'", True)
+    matrices = isinstance(x, _smat.Matrix), isinstance(y, _smat.Matrix)
+    if _num(y) or isinstance(y, MReal):
+        if _num(x) or isinstance(x, MReal):
+            return x
+        if matrices[0]:
+            raise _Absent
+        if _is_ff(x) or _zq_poly(x):
+            raise _NoUniverse
+        raise unknown
+    if _is_scalar(y):
+        raise unknown
+    if all(matrices):
+        if (x.nrows(), x.ncols()) != (y.nrows(), y.ncols()):
+            raise _NoUniverse
+        return x
+    if _m._is_struct(x) or _m._is_struct(y):
+        if type(x) is not type(y):
+            raise _NoUniverse
+        return x
+    if matrices[1] and _num(x):
+        try:
+            return _m._more().number_places(x, y)
+        except _m._more().Elsewhere:
+            raise _Absent
+    z = _m._elt_into(x, y)
+    if z is _m._NOCOERCE:
+        raise _NoUniverse
+    if z is None:
+        if type(x) is not type(y):
+            raise unknown
+        return x
+    return z
+
+
+def _into_structure(R, x):
+    """x in the structure R, a component of a product that isn't one of _put's rings."""
+    if isinstance(x, _MFunRatElt):
+        x = _plain(x)
+        if not (_num(x) or _is_ff(x)):
+            raise _NoUniverse
+    z = _m._NOCOERCE if isinstance(x, (bool, str)) else _m._coerce_struct(x, R)
+    if z is _m._NOCOERCE:
+        raise _NoUniverse
+    if z is None:
+        raise MagmaError("membership of this value among rational functions is not supported yet", "'in'", True)
+    return z
+
+
 def _place(u, x):
     """x as an element of the universe u, ("struct", a ring or a product) or ("elt", one of its elements)."""
     what, y = u
@@ -1208,7 +1299,7 @@ def _place(u, x):
             if not isinstance(x, MTuple) or len(x) != len(y.rings):
                 raise _NoUniverse
             return MTuple([_place(("struct", R), c) for R, c in zip(y.rings, x)])
-        return _put(y, x)
+        return _put(y, x) if _kind(y) is not None else _into_structure(y, x)
     if isinstance(y, MTuple):
         if not isinstance(x, MTuple) or len(x) != len(y):
             raise _NoUniverse
@@ -1216,21 +1307,30 @@ def _place(u, x):
     if isinstance(y, (MSeq, MRange, MSet)):
         if not isinstance(x, (MSeq, MRange)) if not isinstance(y, MSet) else not isinstance(x, MSet):
             raise _NoUniverse
-        inner = _m._universe(y, True)
+        inner = _universe_of(y)
         if inner is None:
             return x
-        items = [c if c is _UNDEF else _place(inner, c) for c in _items(x)]
-        return MSet(items, kind=x.kind) if isinstance(x, MSet) else MSeq(items)
+        if isinstance(x, MSet):
+            return _m._more().mapped_set(x, lambda c: _place(inner, c))
+        return MSeq([c if c is _UNDEF else _place(inner, c) for c in x])
     if isinstance(y, (bool, str)) or isinstance(x, (bool, str)):
         if type(x) is not type(y):
             raise _NoUniverse
         return x
-    return _put(_scalar_ring(y), x)
+    return _put(_scalar_ring(y), x) if _is_scalar(y) and (_is_scalar(x) or _is_sequence(x)) else _beside(y, x)
+
+
+def _with_real(x):
+    """Whether x is, or a tuple or collection x holds, a real number or a rational: these may be equal, and a set keeps
+    them under two keys."""
+    if isinstance(x, (MTuple, MSeq, MSet)):
+        return any(_with_real(y) for y in _items(x))
+    return isinstance(x, (MReal, _Fraction))
 
 
 def member(x, s, op, pos):
     """x in s, for a sequence, range or set s, and rational functions in x or in s."""
-    u = _m._universe(s, True)
+    u = _universe_of(s)
     if u is None:
         return False
     try:
@@ -1245,15 +1345,15 @@ def member(x, s, op, pos):
         raise
     if isinstance(s, MRange):
         return _m._in_range(y, s)
-    if isinstance(s, MSet):
+    if isinstance(s, MSet) and (y in s or not _with_real(y)):
         return y in s
-    return any(z is not _UNDEF and _m._cmpeq(y, z) for z in s)
+    return any(z is not _UNDEF and _m._cmpeq(y, z) for z in _items(s))
 
 
 def index(name, s, x):
     """Index(s, x) and Position(s, x), where rational functions are in x or in s."""
     cannot = MagmaError("Cannot coerce element into the universe", "'%s'" % name, True, _m._located(name))
-    u = _m._universe(s, True)
+    u = _universe_of(s)
     if u is None:
         return 0
     R = None

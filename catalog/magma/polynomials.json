@@ -773,7 +773,7 @@
     "name": "SquarefreePart",
     "kind": "function",
     "signature": "(<RngUPolElt> f) -> RngUPolElt",
-    "summary": "The product of the different irreducible factors of f; f itself if it has no factor twice.",
+    "summary": "The product of the different irreducible factors of f; f itself if it has no factor twice (over a finite field made monic).",
     "examples": [
       {
         "code": "P<x> := PolynomialRing(Integers()); SquarefreePart((x - 1)^3*(2*x + 1)^2); SquarefreePart(4*x^2 - 4);",

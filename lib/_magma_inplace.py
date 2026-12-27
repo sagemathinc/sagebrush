@@ -156,11 +156,37 @@ def _multiset_key(x):
     shape, keys = None, []
     for y in x.items:
         p = _key(y)
-        if p is None or p[0] is not str and p[0][0] not in ("n", "q", "t"):
+        if p is None or p[0] not in (str, bool) and p[0][0] not in ("n", "q", "t"):
             return None
         shape = _meet(shape, p[0])
         keys.append((p[1], x.keys[x._item_key(y)][1]))
     return ("m", shape), tuple(sorted(keys))
+
+
+@functools.total_ordering
+class _RangeKey:
+    """The key of a range: compared, with that of another or with a sequence's, as the numbers of the range in turn, and
+    none of them is written out."""
+
+    def __init__(self, r):
+        self.size, self.of = r.size(), r
+
+    def __eq__(self, other):
+        return self._sign(other) == 0
+
+    def __lt__(self, other):
+        return self._sign(other) < 0
+
+    def _sign(self, other):
+        if isinstance(other, _RangeKey):
+            return _compare_ranges(self.of, other.of)
+        for i, y in enumerate(other):
+            if i == self.size:
+                return -1
+            x = self.of.a + i * self.of.c
+            if x != y:
+                return 1 if x > y else -1
+        return self.size > len(other)
 
 
 def _key(x):
@@ -176,6 +202,8 @@ def _key(x):
     if t is MTuple:
         parts = [_key(y) for y in x]
         return None if None in parts else (("t",) + tuple(s for s, _ in parts), tuple(k for _, k in parts))
+    if t is MRange:
+        return ("q", "n" if x.size() else None), _RangeKey(x)
     if t is MSeq:
         shape, keys = None, []
         for y in x:

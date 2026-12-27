@@ -1663,6 +1663,7 @@ def _key(x):
 
 
 _RATFUN = None
+_FUN_FIELDS = False  # (whether the session has made a field of rational functions)
 
 
 def _ratfun():
@@ -6742,7 +6743,7 @@ def _in(x, s, pos=None, op="in"):
         x = p.constant_coefficient()
         if _is_ff(x):
             x = int(x)
-    if isinstance(s, (MSeq, MRange, MSet)) and _RATFUN is not None and (_ratfun().holds_functions(x) or _ratfun().holds_functions(s)):
+    if isinstance(s, (MSeq, MRange, MSet)) and _FUN_FIELDS and (_ratfun().holds_functions(x) or _ratfun().holds_functions(s)):
         return _ratfun().member(x, s, op, pos)
     if isinstance(x, (MTuple, MSeq, MRange, MSet)) and isinstance(s, (MSeq, MSet)):
         w = _witness_elt(s)
@@ -10464,6 +10465,8 @@ class _MFunRat:
     _named = False  # (whether its generator was given a name)
 
     def __init__(self, ground, source=None):
+        global _FUN_FIELDS
+        _FUN_FIELDS = True
         self._ground = ground
         self._char = ground.p if isinstance(ground, _MFinField) else 0
         self._name = "$.1"
@@ -15695,7 +15698,7 @@ def _index_of(name, s, x):
         if not isinstance(x, str):
             raise _bad_types(name, (s, x))
         return s.find(x) + 1
-    if isinstance(s, (MSeq, MRange, MSet)) and _RATFUN is not None and (_ratfun().holds_functions(x) or _ratfun().holds_functions(s)):
+    if isinstance(s, (MSeq, MRange, MSet)) and _FUN_FIELDS and (_ratfun().holds_functions(x) or _ratfun().holds_functions(s)):
         return _ratfun().index(name, s, x)
     if isinstance(x, MTuple) and isinstance(s, (MSeq, MSet)) and _takes_numbers(_witness_elt(s)):
         try:

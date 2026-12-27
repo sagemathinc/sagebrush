@@ -914,6 +914,11 @@ def _apart_rings():
     return MagmaError("Bad argument types", "'IsDivisibleBy'", True, _located("IsDivisibleBy"))
 
 
+def _field_goes_into(K, F):
+    """Whether the finite field K is F or a subfield of it: a field made by a polynomial isn't one of GF(q)'s."""
+    return K is F or K.p == F.p and F.n % K.n == 0 and not _m._ff_unrelated(K, F)
+
+
 def _divide_polys(a, b, no, over_zero):
     args = (a, b)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
@@ -923,9 +928,9 @@ def _divide_polys(a, b, no, over_zero):
                 R = x.R
         for x in args:
             if isinstance(x, _MFFPoly):
-                fits = x.R is R or x.R.F.p == R.F.p and R.F.n % x.R.F.n == 0
+                fits = x.R is R or _field_goes_into(x.R.F, R.F)
             else:
-                fits = _int(x) or _zq_poly(x) and x._ring._base is _sp.ZZ or _is_ff(x) and _ffwrap(x.parent()).p == R.F.p and R.F.n % _ffwrap(x.parent()).n == 0
+                fits = _int(x) or _zq_poly(x) and x._ring._base is _sp.ZZ or _is_ff(x) and _field_goes_into(_ffwrap(x.parent()), R.F)
             if not fits:
                 raise _apart_rings()
         f, g = (_MFFPoly(R, _m._ffp_bring(R, x, "'IsDivisibleBy'")) for x in args)

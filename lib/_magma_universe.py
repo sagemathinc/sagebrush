@@ -1111,6 +1111,17 @@ def admit_product(P, val, spent):
             _m._admit_matrix_lifts(spent[0], 1, 1)
 
 
+def mapped_set(x, f):
+    """The set x with f(y) for each element y, in a multiset as often as y."""
+    out = MSet(kind=x.kind)
+    for y in x.items:
+        z = f(y)
+        out.add(z)
+        if x.kind == "multi":
+            out.keys[out._item_key(z)][1] += x.keys[x._item_key(y)][1] - 1
+    return out
+
+
 class Elsewhere(Exception):
     """The value looked up is in no collection of this kind, though the two have a universe in common."""
 
@@ -1134,7 +1145,7 @@ def number_places(x, w):
         if inner is None or not _m._takes_numbers(inner) and not isinstance(_m._witness_elt(x), _smat.Matrix):
             return x
         if isinstance(x, MSet):
-            return MSet([number_places(c, inner) for c in _m._ff_walk(x)], x.kind)
+            return mapped_set(x, lambda c: number_places(c, inner))
         return MSeq([c if c is _UNDEF else number_places(c, inner) for c in x])
     if _num(w):
         if isinstance(x, _smat.Matrix):
