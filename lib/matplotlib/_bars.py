@@ -270,24 +270,79 @@ def texts(v):
     return v
 
 
-def _units(ax, a, names):
+def _units(ax, a, names, line=False):
     """the categories of ax's a axis with those of names not there yet put after them: one list, for every Axes sharing the
-    axis when it was made, as matplotlib's UnitData (an Axes cleared since has none)"""
+    axis when it was made, as matplotlib's UnitData. An Axes that joined since, or was cleared, has none: a new list then,
+    the lines of the others placed anew after its own; but bars, points or bins among the others stay where they are, and
+    so does the list (matplotlib, which doesn't move them, labels them with the new categories). line: names are a line's"""
     k = "_" + a + "cats"
     cats = ax._opts.get(k)
     if cats is None:
-        cats = []
-        for g in ax._group(a):
+        group = ax._group(a)
+        cats = next((g._opts[k] for g in group if k in g._opts and k + "_fixed" in g._opts), None)
+        if cats is None:
+            cats = list(dict.fromkeys(names))
+            for g in group:
+                _place_lines(g, a, cats)
+        for g in group:
             g._opts[k] = cats
-    there = set(cats)
-    cats.extend(v for v in dict.fromkeys(names) if v not in there)
+    if not line:
+        ax._opts[k + "_fixed"] = True
+    _more(cats, names)
     return cats
 
 
-def categories(ax, a, *values):
+def _more(cats, names):
+    there = set(cats)
+    cats.extend(v for v in dict.fromkeys(names) if v not in there)
+
+
+def _place_lines(ax, a, cats):
+    """ax's lines of strings at their places in cats, those not there put after them"""
+    from matplotlib.pyplot import Line2D
+    import numpy as np
+    for p in ax._prims:
+        given = p.__dict__.get("_%stext" % a)
+        if given is None:
+            continue
+        names = np.asarray(texts(given)).ravel().tolist()
+        _more(cats, names)
+        at = {v: float(i) for i, v in enumerate(cats)}
+        xs = [at[v] for v in names]
+        for k in a + "s", "_%sdata" % a, "_%sgiven" % a:
+            if k in p.__dict__:
+                setattr(p, k, list(xs))
+        for k in "bbox", "_plotted_xs", "_plotted_ys":
+            p.__dict__.pop(k, None)
+        p._proc = None
+        Line2D(p)._restep()
+        # (the data limits are of the lines where they are now)
+        ax.__dict__.pop("_data_sum", None)
+
+
+def join_categories(ax, a, other):
+    """ax joins other's a axis, both having categories: other's for both, ax's own after them, if only lines are placed by
+    one of the two lists (bars and points of both stay where they are, as in matplotlib)"""
+    k = "_" + a + "cats"
+    mine, cats = ax._opts.get(k), other._opts.get(k)
+    if mine is None or cats is None or mine is cats:
+        return
+    group = ax._group(a)
+    if any(k + "_fixed" in g._opts and g._opts.get(k) is mine for g in group):
+        if any(k + "_fixed" in g._opts and g._opts.get(k) is cats for g in group):
+            return
+        mine, cats = cats, mine
+    for g in group:
+        if g._opts.get(k) is mine:
+            g._opts[k] = cats
+            _place_lines(g, a, cats)
+    label_categories(other, a, cats)
+
+
+def categories(ax, a, *values, line=False):
     """strings as positions on the a axis, as matplotlib's category units: 0, 1, ... in the order first seen on any Axes
     sharing it, its ticks theirs; a value that is no string among them its TypeError. values: each a string, a list, an array
-    or rows of them; returns them so with the positions in place of the strings"""
+    or rows of them; returns them so with the positions in place of the strings. line: a line's"""
     def plain(v):
         v = v.tolist() if hasattr(v, "tolist") else v
         return [plain(t) for t in v] if isinstance(v, (list, tuple)) else v
@@ -304,7 +359,7 @@ def categories(ax, a, *values):
             names[str(v)] = None
     for v in values:
         seen(v)
-    cats = _units(ax, a, names)
+    cats = _units(ax, a, names, line)
     at = {v: float(i) for i, v in enumerate(cats)}
 
     def placed(v):
@@ -359,6 +414,8 @@ def bin_count(rule, sets, range, weights):
     if not n:
         return 1
     if x.dtype.kind == "b":
+        if x.min() == x.max():
+            return 1
         raise TypeError("numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, "
                         "or the logical_xor function instead.")
     least, most = float(x.min()), float(x.max())

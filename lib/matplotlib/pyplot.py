@@ -576,9 +576,10 @@ def _clim_pair(clim):
         lo, hi = clim
     except (TypeError, ValueError):
         lo, hi = clim, None
-        if hasattr(clim, "__len__") and not isinstance(clim, str):
+        if hasattr(clim, "__len__") and not isinstance(clim, str) and not hasattr(clim, "item"):
             float(clim)  # (its TypeError)
-    return lo, hi
+    # (an array of one value is that value; of more, NumPy's ValueError)
+    return tuple(v.item() if hasattr(v, "shape") else v for v in (lo, hi))
 
 
 def _given_rows(v):
@@ -1041,7 +1042,7 @@ class Line2D:
         self._prim.__dict__.pop("_%stext" % a, None)
         if ax is None or not _bars_mod().has_text(v):
             return v
-        placed = _bars_mod().categories(ax, a, [v] if isinstance(v, str) else v)
+        placed = _bars_mod().categories(ax, a, [v] if isinstance(v, str) else v, line=True)
         self._prim.__dict__["_%stext" % a] = v
         return placed
 
@@ -4138,6 +4139,8 @@ class Axes:
             else:
                 self._opts.pop(k, None)
         self.__dict__["_locator_" + a] = other._locator_axes(a)
+        if "_" + a + "cats" in self._opts:
+            _bars_mod().join_categories(self, a, other)
         # (other's limits read, over the group joined, and set on this Axes alone; its own scale until then)
         if getattr(other, "_lim", None) is not None:
             lims, auto = tuple(other._lim[a]), other._autos[a][0]  # (a 3-D Axes keeps them in its own form)
@@ -4172,7 +4175,7 @@ class Axes:
                         or isinstance(v, str) or hasattr(v, "dtype")) and _bars_mod().has_text(v):
                     import numpy as np
                     given = _bars_mod().texts(v)
-                    placed = _TextData(_bars_mod().categories(self, a, given))
+                    placed = _TextData(_bars_mod().categories(self, a, given, line=True))
                     placed.given = np.array(given)  # (its own copy, as matplotlib's)
                     x, y, any_text = (placed, y, True) if a == "x" else (x, placed, True)
             out.append((x, y, fmt))
@@ -7549,6 +7552,9 @@ class Axes:
         tw.zorder = self.zorder + 0.0 or 0  # (drawn over its host, whose zorder it takes, as matplotlib's)
         self.figure.axes.append(tw)
         tw._share("x", self)
+        if "_xcats" in self._opts:
+            # (its categories too, as matplotlib's twin has its units)
+            tw._opts["_xcats"] = self._opts["_xcats"]
         for ax in (self, tw):
             ax._opts["_adjustable"] = "datalim"
         if not self.get_in_layout():
@@ -8073,6 +8079,7 @@ class Axes:
                 # (the locator they share is a linear scale's again, also for an Axes that stays logarithmic)
                 ax._opts["_" + a + "linloc"] = True
         for a in ("x", "y"):
+            self._opts.pop("_" + a + "cats_fixed", None)
             self._opts.pop("_" + a + "cats", None)  # (its own categories; the others keep theirs, as matplotlib's units)
             if self._share_lead[a] is not None:
                 self._share(a, self._share_lead[a])

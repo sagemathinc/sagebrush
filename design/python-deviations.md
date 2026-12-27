@@ -641,3 +641,21 @@ The reference is SciPy 1.18.1.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
+
+## Matplotlib: categories of an axis shared after something was drawn
+
+Matplotlib gives an Axes that joins an axis with `sharex` after strings were drawn on it (or draws its first strings after
+`clear()`) a new list of categories. It moves the lines drawn before to their places in that list, but not bars, points
+and bins, whose labels are then another category's. Sagebrush does as Matplotlib where only lines were drawn; else the
+list there is stays and new categories come after it.
+
+| Input | Matplotlib 3.11.1 | Sagebrush |
+|---|---|---|
+| `a.bar(['A','B'], [1,2]); b.sharex(a); b.bar(['B','C'], [3,4])` | ticks B, C: the A bar is over "B" | ticks A, B, C, each bar over its own |
+| with `sharex=True`, `b.bar(['A','B'], [1,2]); a.clear(); a.bar(['C','D'], [1,2])` | ticks C, D on both | ticks A, B, C, D |
+| `a.plot(['A','B'], [1,2]); b.plot(['B','C'], [1,2]); b.sharex(a)` | ticks A, B: b's points over them | ticks A, B, C, b's line at B and C |
+
+Where bars or points were drawn by strings on both axes before they are joined, the places are as Matplotlib's.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.

@@ -255,9 +255,10 @@ def f4b(n):
     if n==1: b.clear(); G(a.plot(['C','D'],Y)[0])
     if n==2: a.clear(); G(a.plot(['C'],[1])[0]); G(b.plot(['D'],[1])[0])
     return q,L(a),L(b)
-for n in range(3): t(('4b',n),lambda:f4b(n))
+# (n 0 and 2, 4c with bars: a deviation, test/python-deviations.test.ts)
+t(('4b',1),lambda:f4b(1))
 def f4c():
-    a,b=ax(ncols=2); a.bar(X,Y); b.sharex(a); l=b.plot(['C','B'],Y)[0]; return R(l.get_xdata(orig=False)),L(a),L(b)
+    a,b=ax(ncols=2); a.plot(X,Y); b.sharex(a); l=b.plot(['C','B'],Y)[0]; return R(l.get_xdata(orig=False)),L(a),L(b)
 t('4c',f4c)
 def f5(x):
     a=ax(); l=a.plot(x,Y,color='red',lw=3)[0]; l.set_drawstyle('steps-post'); p=img(a.figure); return bool(((p[:,:,0]>200)&(p[:,:,1]<60)).sum()>200), R(l.get_xdata(orig=False)), list(l.get_xdata()), l.get_drawstyle()
@@ -305,3 +306,31 @@ t(22,f22)
 def given(l):
     a=ax(); a.bar(X,Y); a.set_xticklabels(l); o=L(a); a.bar(['C','D'],Y); return o,L(a)
 for l in (['x','y'],['x'],['x','y','z']): t(('labels',len(l)),lambda:given(l))
+# (round 2: what was drawn before an axis is shared stays over its own categories)
+def at(l): return R(l.get_xdata(orig=False)) if hasattr(l,'get_xdata') else [p.get_x()+p.get_width()/2 for p in l] if hasattr(l,'patches') else l.get_offsets()[:,0].tolist()
+def draw(a,k,s): r=getattr(a,k)(s,range(1,len(s)+1)); return r[0] if isinstance(r,list) else r
+def shared(how,k,k2):
+    if how=='sharex=': f=plt.figure(); a=f.add_subplot(121)
+    else: a=ax(ncols=2)[0]; f=a.figure; b=f.axes[1]
+    ls=[draw(a,k,X),draw(a,k,['E'])]
+    if how=='sharex=': b=f.add_subplot(122,sharex=a)
+    elif how=='twinx': b=a.twinx()
+    else: b.sharex(a)
+    ls.append(draw(b,k2,['B','C']))
+    if how=='three': c=f.add_subplot(133,sharex=b); ls.append(draw(c,k2,['D','A']))
+    f.canvas.draw(); return [at(l) for l in ls],L(a),L(b),[round(float(v),3) for v in a.get_xlim()]
+K=('plot','step','bar','scatter')
+for k in K:
+    for k2 in K: t(('twinx',k,k2),lambda:shared('twinx',k,k2))
+for how in ('sharex','sharex=','three'):
+    for k in K[:2]:
+        for k2 in K if how!='three' else K[:2]: t((how,k,k2),lambda:shared(how,k,k2))
+def set_after():
+    a,b=ax(ncols=2); l=a.plot(X,Y)[0]; l.set_xdata(['B','F']); b.sharex(a); m=b.plot(['C','B'],Y)[0]; a.figure.canvas.draw(); return at(l),at(m),L(a),[round(float(v),3) for v in a.get_xlim()]
+t('set, then shared',set_after)
+def ys():
+    a,b=ax(ncols=2); l=a.plot(Y,X,'o')[0]; b.sharey(a); m=b.plot(Y,['B','C'],'--')[0]; return R(l.get_ydata(orig=False)),R(m.get_ydata(orig=False)),[i.get_text() for i in a.get_yticklabels()]
+t('sharey',ys)
+for d in ([False,False],[True],np.array([True]*3),[True,False]):
+    for b in ('sqrt','auto','fd'): t(('bool',b),lambda:(lambda r:(r[0].tolist(),r[1].tolist()))(ax().hist(d,bins=b)))
+for c in (np.array([2]),np.array([1,2]),np.array([1,2,3]),[2]): t('clim',lambda:tuple(map(float,plt.imshow([[-3,-1],[1,4]],clim=c).get_clim())))

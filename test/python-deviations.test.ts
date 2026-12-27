@@ -402,3 +402,25 @@ test("sin and cos give the float nearest to the exact value, also where glibc an
     "-0.2160964679907942 True", "-0.2160964679907942 True", "-0.19200394107242127 True",
   ]);
 });
+
+test("Matplotlib: an axis shared after bars were drawn keeps their categories; lines alone are placed anew", () => {
+  const out = run([
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "at = lambda l: [float(v) for v in l.get_xdata(orig=False)] if hasattr(l, 'get_xdata') else [float(p.get_x() + p.get_width()/2) for p in l]",
+    "def show(f, *ls):",
+    "    f.canvas.draw(); print([at(l) for l in ls], *[''.join(t.get_text() for t in x.get_xticklabels()) for x in f.axes])",
+    "f, (a, b) = plt.subplots(1, 2); r = a.bar(['A','B'], [1,2]); b.sharex(a); show(f, r, b.bar(['B','C'], [3,4]))",
+    "f, (a, b) = plt.subplots(1, 2); r = a.bar(['A','B'], [1,2]); b.sharex(a); show(f, r, b.plot(['C','B'], [3,4])[0])",
+    "f, (a, b) = plt.subplots(1, 2, sharex=True); r = b.bar(['A','B'], [1,2]); a.clear(); show(f, r, a.bar(['C','D'], [1,2]))",
+    "f, (a, b) = plt.subplots(1, 2); r = a.plot(['A','B'], [1,2])[0]; s = b.plot(['B','C'], [1,2])[0]; b.sharex(a); show(f, r, s)",
+    "f, (a, b) = plt.subplots(1, 2); r = a.plot(['A','B'], [1,2])[0]; s = b.bar(['B','C'], [1,2]); b.sharex(a); show(f, r, s)",
+  ].join("\n"));
+  // (Matplotlib: [0, 1] and [0, 1] each time, the ticks BC, CB, CD, AB, AB)
+  assert.equal(out, [
+    "[[0.0, 1.0], [1.0, 2.0]] ABC ABC",
+    "[[0.0, 1.0], [2.0, 1.0]] ABC ABC",
+    "[[0.0, 1.0], [2.0, 3.0]] ABCD ABCD",
+    "[[0.0, 1.0], [1.0, 2.0]] ABC ABC",
+    "[[2.0, 0.0], [0.0, 1.0]] BCA BCA",
+  ].join("\n"));
+});
