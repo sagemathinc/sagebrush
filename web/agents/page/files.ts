@@ -529,7 +529,7 @@ export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promis
   addEventListener("message", on);
   w.postMessage({ t: "may-close", id }, location.origin);
 });
-export function mountTexFrame(path: string, box: HTMLElement, wide = false): FileHost & { settle: () => Promise<void>; stay: () => void } {
+export function mountTexFrame(path: string, box: HTMLElement): FileHost & { settle: () => Promise<void>; stay: () => void } {
   let alive = true;
   let frame: HTMLIFrameElement | null = null, over: ReturnType<typeof texOpeningOver> | null = null;
   let text = "";
@@ -544,8 +544,7 @@ export function mountTexFrame(path: string, box: HTMLElement, wide = false): Fil
       frame.className = "tex-frame";
       frame.title = path.split("/").pop()!;
       frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:var(--bg)";
-      // (wide: in Home, at full width, the source and the PDF side by side, as on its own page)
-      frame.src = "/?tex=" + encodeURIComponent(e.fid) + "&latex=1&embed=1" + (wide ? "&view=both" : "");
+      frame.src = "/?tex=" + encodeURIComponent(e.fid) + "&latex=1&embed=1";
       over = texOpeningOver(frame);
       host.append(frame, over.el);
     },
