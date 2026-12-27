@@ -14,8 +14,8 @@ abelian subgroups
    (('g',), (f^2,))
    ('g',)
 points of a set
-   [(2, Permutation Group with generators [(8,1)]), (2, Permutation Group with generators [(8,1)]), (2, Permutation Group with generators [(8,1)]), (2, Permutation Group with generators [(8,1)]), (2, Permutation Group with generators [(8,1)])]
-   [Permutation Group with generators [()], Permutation Group with generators [(8,1)], Permutation Group with generators [(), (8,1)]]
+   [(2, Permutation Group with generators [(8,1)]), (2, Permutation Group with generators [(8,1)]), (2, Permutation Group with generators [(8,1)]), (2, Permutation Group with generators [(8,1)])]
+   [Permutation Group with generators [(8,1)], Permutation Group with generators [(8,1)], Permutation Group with generators [(8,1)], Permutation Group with generators [()]]
    [[8, 1], [8, 1, 2], [8, 1, 16], [8, 1, 9], [1, 2, 3, 4, 8, 16]]
    Permutation Group with generators [(8,1,2)]
    Permutation Group with generators [(8,2)]
@@ -137,3 +137,20 @@ subgroups from collections
    [4, 4, 2, 4]
    TypeError
    TypeError
+image lists on sets
+   [3, 3, 3, 3]
+   [1, 2, 3]
+   2
+   3
+   1
+   False
+   (1,8)
+texts of images
+   [2, 2, 2, 2]
+   ValueError
+   ValueError
+vectors in matrix classes
+   [[True, False, False], [False, True, False], [False, False, True], [True, False, False], [False, True, False], [False, False, True], [True, False, False], [False, True, False], [False, False, True], [True, False, False], [False, True, False], [False, False, True]]
+   [[True, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, True], [False, False, True, False, False, False, False, False], [True, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, True], [False, False, True, False, False, False, False, False], [True, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, True], [False, False, True, False, False, False, False, False]]
+   [True, False]
+   [True, True, True, False, False, True]

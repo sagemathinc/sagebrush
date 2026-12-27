@@ -148,7 +148,8 @@ _BAD_TEXT = "invalid string to initialize a permutation"
 
 # (the usual short texts; everything else goes through the loops below)
 _USUAL_TEXT = _re.compile(r"(?:\((?:0|[1-9][0-9]{0,14})(?:,(?:0|[1-9][0-9]{0,14}))*\))+")
-_IMAGES = _re.compile(r"\s*[0-9]+\s*,(\s*[0-9]+\s*,)*(\s*[0-9]+)?\s*")  # (a list of images in a text: 2,1)
+# (a list of images in a text: 2,1)
+_IMAGES = _re.compile(r"\s*(?:0|[1-9][0-9]*)\s*,(\s*(?:0|[1-9][0-9]*)\s*,)*(\s*(?:0|[1-9][0-9]*))?\s*")
 _INTEGER = _re.compile(r"[+-]?(?:0(?:_?0)*|[1-9][0-9]*(?:_[0-9]+)*)")
 _RATIO = _re.compile(r"([+-]?[0-9]+(?:_[0-9]+)*)/([0-9]+(?:_[0-9]+)*)")
 _DECIMAL = _re.compile(r"[+-]?(?:[0-9]+\.[0-9]*|\.[0-9]+|[0-9]+(?=[eE]))(?:[eE][+-]?[0-9]+)?")
@@ -784,6 +785,27 @@ def _count(domain):
         return None
 
 
+class _SetPoints(list):
+    """The points of a set in an order that need not be Python's: no list of images can be read by it."""
+
+
+def _any_table(points):
+    """Whether Python lists a set of these points in increasing order, whatever was in the set before.
+
+    So it is for integers below the size of the smallest table for so many members: each stands in its own slot.
+
+    EXAMPLES::
+
+        sage: from sage_permgroup import _any_table
+        sage: _any_table([3, 1, 2]), _any_table([1, 8]), _any_table(range(1, 13)), _any_table([1, 1/2])
+        (True, False, True, False)
+    """
+    size = 8
+    while 5 * len(points) >= 3 * (size - 1):
+        size *= 2
+    return len(points) < 2 or all(isinstance(x, int) and 0 <= x < size for x in points)
+
+
 def _given_domain(domain):
     """The points of domain=, as a list or a range, in the order in which it gives them."""
     finite = getattr(domain, "is_finite", None)
@@ -794,13 +816,17 @@ def _given_domain(domain):
         _admit_images(count)
     if type(domain) is range:
         return domain
-    if type(domain) in (set, frozenset) and all(isinstance(x, int) for x in domain):
-        # (a list of images names the points in the domain's order: {1, 8} is 8, 1 in Python, where the command line's
-        # sets keep the order of insertion)
-        from _sage_combinat import _occupied, _set_slots
-        if [*{1, 8}] != [8, 1]:
-            return [*_occupied(_set_slots([*domain]))]
-    out = []
+    if type(domain) in (set, frozenset) and [*{1, 8}] != [8, 1]:
+        # The command line's sets keep the order of insertion. Python's order depends on the members that a set has had
+        # before too: {1, 8} is 8, 1, and {1, 2, 3, 4, 8} without 2, 3, 4 is 1, 8.
+        if _any_table(domain):
+            return sorted(domain)
+        out = _SetPoints(domain)
+        if all(isinstance(x, int) for x in out):
+            from _sage_combinat import _occupied, _set_slots
+            out[:] = _occupied(_set_slots([*out]))
+        return out
+    out = _SetPoints() if type(domain) is _SetPoints or getattr(domain, "_of_set", False) else []
     for x in domain:
         out.append(x)
         if not len(out) & 65535:
@@ -1568,6 +1594,7 @@ class PermutationGroup:
 
     # (whether gens() are the caller's own: see _bare in _sage_permgroup_more)
     _given = True
+    _of_set = False  # (whether the points are a _SetPoints)
     _labels = None  # (the points, when they are not 1..n; pickles made before labels have none)
 
     def __new__(cls, *args, **keywords):
@@ -1913,6 +1940,7 @@ class PermutationGroup:
     def _set_domain(self, dom):
         self._positions = _domain_table(dom)
         self._labels = tuple(dom)
+        self._of_set = type(dom) is _SetPoints
 
     def _images(self, g):
         """The images of g as positions in the domain, a list; whether g lies in the group isn't asked."""
@@ -1942,6 +1970,10 @@ class PermutationGroup:
         if form is None:
             raise ValueError(_BAD_DATA)
         cycles, images = form
+        if cycles is None and self._of_set and len(images):
+            # (no ValueError: `in` would make False of it)
+            raise RuntimeError("a list of images follows the order of the domain, and the order of this set is not known: "
+                               "give the domain as a list, or the permutation in cycles")
         return _list_images(images, n, table) if cycles is None else _cycle_images(cycles, n, table)
 
     def _position(self, point, text="%r does not belong to the domain"):
@@ -2061,7 +2093,10 @@ class PermutationGroup:
             sage: PermutationGroup(['(1,2,3)']).domain()
             [1, 2, 3]
         """
-        return _PermutationDomain(self._labels) if self._labels is not None else _PermutationDomain(_Int(i) for i in range(1, self._n + 1))
+        points = _PermutationDomain(self._labels if self._labels is not None else (_Int(i) for i in range(1, self._n + 1)))
+        if self._of_set:
+            points._of_set = True  # (for the groups made on it)
+        return points
 
     def gens(self):
         """The generators.
@@ -3188,7 +3223,9 @@ def _on_points(name, n, cls, text):
         if isinstance(n, (set, frozenset)):
             raise TypeError("the points of %s %s group need an order: give a list, not a %s"
                             % ("a" if name == "symmetric" else "an", name, type(n).__name__))
-        labels = list(_given_domain(n))
+        labels = _given_domain(n)
+        if type(labels) is range:
+            labels = list(labels)
         n = len(labels)
     n = _named_degree(n, double=True)
     if labels is not None and labels != list(range(1, n+1)):

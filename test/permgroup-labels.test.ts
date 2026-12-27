@@ -91,3 +91,31 @@ show(lambda: (H.orbit(1), H.orbits(), H.stabilizer(1).order(), H.orbit(2)))
     "((1, 2, 0), ((0, 1, 2), (3,)), 1, (1, 0, 2))",
   ]);
 });
+
+test("a list of images on a set whose order is not known is refused, not guessed", () => {
+  // Sage 10.10 has 1 for D, 2 for {1,8} and {1,8,1/2}, 4 for the frozenset: the order of a set depends on its history,
+  // which the command line's sets don't keep.
+  const src = `
+def show(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+
+P = PermutationGroup
+D = {1,2,3,4,8}; D.remove(2); D.remove(3); D.remove(4)
+G = P([(1,8)], domain={1,8})
+show(lambda: P([[1,8]], domain=D).order())
+show(lambda: P([[1,8]], domain={1,8}).order())
+show(lambda: P([[1,8,16,24,32]], domain=frozenset({1,8,16,24,32})).order())
+show(lambda: P([[1/2,1,8]], domain={1,8,1/2}).order())
+show(lambda: G([8,1]))
+show(lambda: [8,1] in G)
+show(lambda: G.subgroup([(1,8)])([8,1]))
+show(lambda: SymmetricGroup(G.domain())([8,1]))
+show(lambda: (P([(1,8)], domain=D).order(), P([(1/2,1)], domain={1,8,1/2}).order(), G((1,8)) == G.gen(0), (1,8) in G, G([]).order()))
+show(lambda: P([[1,8]], domain=sorted(D)).order())
+`;
+  const stdout = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.deepEqual(stdout.trim().split("\n"), [...Array(8).fill("RuntimeError"), "(2, 2, True, True, 1)", "1"]);
+});

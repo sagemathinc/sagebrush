@@ -31,10 +31,10 @@ show("abelian subgroups",
      lambda: A.subgroup([a^2], "g").variable_names())
 
 show("points of a set",
-     lambda: [(P([[1,8]], domain=D).order(), P([[1,8]], domain=D)) for D in ({1,8}, {8,1}, frozenset([1,8]), [8,1], (8,1))],
-     lambda: [P(L, domain={1,8}) for L in ([[8,1]], [(1,8)], [[1,8],[8,1]])],
+     lambda: [(P([[1,8]], domain=D).order(), P([[1,8]], domain=D)) for D in ([8,1], (8,1), {8:0,1:0}, Set([1,8]))],
+     lambda: [P(L, domain={1,8}) for L in ([(1,8)], ["(1,8)"], [[(8,1)]], [])],
      lambda: [list(P([(1,8)], domain=D).domain()) for D in ({1,8}, {1,2,8}, {1,8,16}, {1,9,8}, {1,2,3,4,8,16})],
-     lambda: P([[1,2,8]], domain={1,2,8}), lambda: P([[2,1,8]], domain={1,2,8}),
+     lambda: P([[1,2,8]], domain=[8,1,2]), lambda: P([[2,1,8]], domain=[8,1,2]),
      lambda: P([[1,2,3]], domain={1,2,3}), lambda: P([[2,3,1]], domain={3,2,1}))
 
 show("points 1/2 and 0.5",
@@ -101,3 +101,16 @@ show("elements in groups of other kinds",
      lambda: [g in C4 for g in (a, m, D.0)], lambda: [g in GL(2,2) for g in (a, c, D.0)])
 show("subgroups from collections",
      lambda: [A.subgroup(K).order() for K in (Set([a]), {a:1}, Family([a^2]), iter([a]))], lambda: A.subgroup([c]), lambda: A.subgroup(None))
+
+# image lists on a set whose order is increasing in every table; texts of images; vectors in matrix classes
+show("image lists on sets",
+     lambda: [P([[2,3,1]], domain=D).order() for D in ({1,2,3}, {3,1,2}, frozenset([2,3,1]), set(range(1,4)))],
+     lambda: [P([L], domain={3,5,7}).order() for L in ([3,5,7], [5,3,7], [5,7,3])], lambda: P([[2,3,0,1]], domain={0,1,2,3}).order(),
+     lambda: P([[2,3,1,4,5,6,7,8,9,10,11,12]], domain=set([1..12])).order(), lambda: P([[8]], domain={8}).order(),
+     lambda: [2,3,1] in P([(1,2)], domain={1,2,3}), lambda: P([(1,8)], domain=[1,8])([8,1]))
+show("texts of images", lambda: [P([t]).order() for t in ("2,1", " 2 , 1 ", "2,1,", "10,2,3,4,5,6,7,8,9,1")], lambda: P(["0,1"]), lambda: P(["00,1"]))
+show("vectors in matrix classes",
+     lambda: [[vector(R, v) in C for C in GL(2,2).conjugacy_classes()] for R in (RR,QQ,GF(2),GF(3)) for v in ([1,0,0,1],[0,1,1,0],[0,1,1,1])],
+     lambda: [[vector(R, v) in C for C in GL(2,3).conjugacy_classes()] for R in (RR,ZZ,GF(3)) for v in ([1,0,0,1],[0,1,1,0],[2,0,0,2])],
+     lambda: [vector(RR, v) in GL(2,2).conjugacy_classes()[0] for v in ([1,0,0,1],[0,1,1,0])],
+     lambda: [C.is_rational() for C in GL(2,3).conjugacy_classes() if C.representative().order() not in (4,6)])

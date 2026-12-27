@@ -1881,7 +1881,7 @@ class _MatrixClass:
         try:
             if not hasattr(x, "nrows"):
                 if hasattr(x, "dot_product"):
-                    x = x.list()  # (a vector: the entries, row by row)
+                    x = G(x).matrix().list()  # (a vector: the entries, row by row)
                 if isinstance(x, (list, tuple)):
                     x = [r.list() if hasattr(r, "dot_product") else r for r in x]
                     x = matrix(list(x) if any(isinstance(r, (list, tuple)) for r in x) else
