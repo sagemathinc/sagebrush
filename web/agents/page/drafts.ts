@@ -45,6 +45,10 @@ const off = () => localStorage.onlyHere === true;
 const kept = (id: string) => { mend(DRAFTS); const t = readDrafts()[id] ?? ""; had.set(id, t); return t; };
 // (Where the stored draft is another tab's, what's typed here stays in draftsPending, and is kept beside it as this page's
 //  words (HOST_EARLY), which follow that draft once this page is closed; the draft itself once that one is gone.)
+/** the chats a message has just left the box of, which their record doesn't have yet */
+const leaves = new Set<string>();
+// (the page goes in good order: both are written now)
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => leaves.clear(), true);
 /** the chats typed in since the last write: what a write is for */
 const fresh = new Set<string>();
 /** when each was typed last */
@@ -137,8 +141,9 @@ function writeDrafts() {
   let l = l0;
   const beside = new Set<string>();
   // (what was typed since the last write, what's sent or cleared and still stored, and words beside another tab's draft.
-  //  Not one that wasn't kept: it waits for the person to type in it)
-  const now = [...draftsPending].filter(([id, t]) => fresh.has(id) || !t.trim() || homeless.has(id) || l0.some((e) => own(e, id) && e.text === t));
+  //  Not one that wasn't kept: it waits for the person to type in it.
+  //  Nor is one let go of that was sent and isn't in its chat's record yet)
+  const now = [...draftsPending].filter(([id, t]) => !(leaves.has(id) && !t.trim())).filter(([id, t]) => fresh.has(id) || !t.trim() || homeless.has(id) || l0.some((e) => own(e, id) && e.text === t));
   fresh.clear();
   if (!now.length) return;
   const puts: [string, string][] = [];
@@ -425,9 +430,22 @@ export function putDraft(id: string, text: string, now = false) {
   clearTimeout(draftTimer);
   draftTimer = window.setTimeout(flushDrafts, 300);
 }
+/** Sent in a chat of this browser's own, whose record takes a moment to be written (`stored`): the box is empty at once, and
+ *  what's kept of it goes when the message is there, so a browser that dies between the two has it. */
+export function sentFrom(id: string, stored: Promise<unknown>) {
+  leaves.add(id);
+  draftsPending.set(id, "");
+  void stored.catch(() => {}).then(() => { if (leaves.delete(id)) flushDrafts(); });
+}
 /** A chat that is deleted: its words go, whichever tab wrote them (or this one before it was loaded again). */
 export function dropDraft(id: string) {
   kept(id); putDraft(id, "", true); forgetEarly(id);
+}
+/** A chat has another id now: what's typed in it is under that one, then no longer under this (kept by a page that died, too). */
+export function moveDraft(from: string, to: string) {
+  const text = unsentIn(from);
+  if (text.trim()) putDraft(to, text, true);
+  kept(from); putDraft(from, "", true);
 }
 /** What's typed in a chat and not sent: in the box, if it's the one shown there, else its draft. */
 export const unsentIn = (id: string): string => (draftOf === id ? editor.value : waits(id) ? early : draftsPending.get(id) ?? readDrafts()[id] ?? "");

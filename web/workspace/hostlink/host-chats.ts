@@ -689,7 +689,7 @@ export class HostChats {
     if (was === "old") this.toldOld(p);
     return { was, text: p.text };
   }
-  private take(p: Sent) { this.settled(p); delete p.at; p.doubt = false; p.taken = true; this.on.shared?.share(p, "taken"); this.unshow(p); this.on.back?.(p.conversation, p.text, p.mark); }
+  private take(p: Sent) { this.settled(p); delete p.at; p.doubt = false; p.taken = true; this.unshow(p); this.on.back?.(p.conversation, p.text, p.mark); this.on.shared?.share(p, "taken"); }
   private toldOld(p: Sent) { p.told = true; this.trim((x) => x.told); }
   /** The host is told that one was taken back, and the person if it turns out otherwise than they know. */
   private async say(p: Sent) {

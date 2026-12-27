@@ -155,8 +155,8 @@ function drop(b: Box, box = false) {
   // (words taken out a moment ago: out of what's kept too)
   if (box && b.timer) keep(b, true);
   clearTimeout(b.timer); boxes.delete(b.key); b.el.remove();
-  if (!box) put(b.key, null);
   for (const l of b.late.splice(0)) toMessage(b.chat, l);
+  if (!box) put(b.key, null);
 }
 function toMessage(chat: string, text: string) { if (!A?.who(chat)) return; addUnsent(chat, text); }
 /** Whether the caret is nowhere else now: in this box, or on nothing (a button gone, a box out of use while it sends). */
@@ -220,7 +220,7 @@ function make(chat: string, q: Question, whole: boolean): Box {
   plus.setAttribute("aria-label", "Attach a file to this answer");
   const go = el("button", { type: "button", className: "primary ask-send", title: "Send this answer (Shift+Enter)", onclick: () => void send(b) });
   const no = el("button", { type: "button", className: "ask-dismiss", textContent: "Dismiss", title: "Close this question without an answer: the agent hears it with your next message", onclick: () => void dismiss(b) });
-  const move = el("button", { type: "button", className: "ask-move", textContent: "Put it in the message box", onclick: () => { const t = textOf(b); drop(b); toMessage(chat, t); A?.redraw(); composer.focus(); } });
+  const move = el("button", { type: "button", className: "ask-move", textContent: "Put it in the message box", onclick: () => { toMessage(chat, textOf(b)); drop(b); A?.redraw(); composer.focus(); } });
   const away = el("button", { type: "button", className: "ask-away", textContent: "Discard", onclick: () => { next(b, true); A?.redraw(); } });
   function buttons() {
     const t = textOf(b);

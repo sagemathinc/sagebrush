@@ -1,12 +1,12 @@
 // The Agents page (web/agents/page.ts): sending.
 import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
 import { toast } from "./dom";
-import { putDraft } from "./drafts";
+import { putDraft, sentFrom } from "./drafts";
 import { hooks } from "./hooks";
 import { chooseLinuxAgent } from "./linux";
 import { noAgent, showWays } from "./no-agent";
 import { renderAll, renderThread, scrollToEnd } from "./render";
-import { current, live, session } from "./session";
+import { chatStore, current, live, session } from "./session";
 import { hostAgents, dictation, draftOf, editor, linuxFor, linuxOf, pageAgent, setPendingFirst } from "./state";
 import { clearContext } from "./chat-polish";
 import { filesOnWay } from "./md-composer";
@@ -46,7 +46,9 @@ export function submit(mode: UserEntry["mode"]) {
   for (const f of hooks.sent) f(current());
   editor.value = "";
   fitComposer();
-  putDraft(draftOf || current().id, "", true);
+  const id = draftOf || current().id;
+  // (a host's chat has written it already: host-agents.ts)
+  if (chatStore && !hostAgents?.has(id)) sentFrom(id, chatStore.flush()); else putDraft(id, "", true);
   renderAll();
   scrollToEnd(true);
   if (stay) editor.focus();
