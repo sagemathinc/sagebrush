@@ -21,7 +21,7 @@ export const here = new URL(".", import.meta.url).pathname;
 // hasn't)
 export const LATEX = existsSync(join(here, "..", "dist", "sagebrush-latex.js"));
 if (process.env.AGENTS_LATEX === "1" && !LATEX) throw new Error("AGENTS_LATEX=1 but this web/dist has no sagebrush-latex.js");
-// (the pane frames the editor's own page wherever the build has it (web/agents/page.ts mountTexFrame; no host list
+// (the pane frames the editor's own page wherever the build has it (web/agents/page/place-views.ts mountPlaceTexFrame; no host list
 // since #18147), so its layout is the frame's in every build with LaTeX. The frame's sections below drive the editor
 // through a "test" build's hooks (__sbTexWs, SAGEBRUSH_LATEX_PREVIEW=test): they run where its page module has them; a
 // default build checks the frame itself, in "latex")
