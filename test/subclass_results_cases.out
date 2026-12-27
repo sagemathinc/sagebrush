@@ -107,3 +107,36 @@ False {'name': 'x'} x
 'function' object has no attribute 'calls'
 True 1
 cannot create weak reference to 'T' object
+('L', 1)
+('L', 3)
+('L', 0) PropL v vd {'__doc__': 'vd', 'log': None, 'seen': 'v'}
+{'__doc__': 'fdoc', 'doc': 7, 'name': 3, 'get': 4, 'fgetter': 5} 7 3 5 fdoc True
+['__doc__', 'fgetter', 'get', 'name']
+property 'fdoc' 'kdoc' None 'fdoc' 'kdoc' 'fdoc'
+property 'dd' 'dd' 'dd' 'dd' 'dd' 'dd'
+property None 'kdoc' None None 'kdoc' None
+property None 'kdoc' None None 'kdoc' None
+property '' '' '' '' '' ''
+changed fdoc kdoc
+None
+fdoc later
+True None True
+PropA 'fdoc' 'kdoc' None 'fdoc' 'kdoc' 'fdoc'
+PropA 'dd' 'kdoc' None 'fdoc' 'kdoc' 'fdoc'
+PropA None 'kdoc' None None 'kdoc' None
+PropA None 'kdoc' None None 'kdoc' None
+PropA '' 'kdoc' None 'fdoc' 'kdoc' 'fdoc'
+changed fdoc kdoc
+None
+fdoc later
+True None True
+PropOne.__init__() takes 2 positional arguments but 5 were given
+1 4 True {'made': 1, '__doc__': 'fdoc'}
+{'made': 1, '__doc__': None} True
+set __doc__ fdoc
+set __doc__ None
+dyn dyn
+bad
+bad
+7 7
+[1.0, 2.0] 5 2 2.0 ['get', 'set']

@@ -229,3 +229,69 @@ except AttributeError as e: print(e)
 o = L([1]); print(weakref.ref(o)() is o, len(weakref.WeakValueDictionary({1: o})))
 try: weakref.ref(T())
 except TypeError as e: print(e)
+
+
+# A class made from property: a copy by @x.setter is one of the same class, the docstring and attributes of any name are
+# in its instance's __dict__, and property's arguments may be given by name.
+def fdoc(self):
+    "fdoc"
+    return 5
+def nodoc(self): return 6
+def kdoc(self):
+    "kdoc"
+    return 7
+class PropA(property): pass
+class PropL(property):
+    "class docs"
+    def __init__(self, fget=None, fset=None, fdel=None, doc=None, log=None):
+        super().__init__(fget, fset, fdel, doc); self.log = log
+    def __get__(self, o, t=None):
+        if o is None: return self
+        return ("L", super().__get__(o, t))
+    def __set_name__(self, owner, name):
+        super().__set_name__(owner, name); self.seen = name
+class HasProp:
+    _v = 1
+    @PropL
+    def v(self): "vd"; return self._v
+    @v.setter
+    def v(self, x): self._v = x
+    @v.deleter
+    def v(self): self._v = 0
+o = HasProp(); print(o.v); o.v = 3; print(o.v); del o.v
+print(o.v, type(HasProp.v).__name__, HasProp.v.__name__, HasProp.v.__doc__, vars(HasProp.v))
+q = PropA(fdoc); q.doc = 7; q.name = 3; q.get = 4; q.fgetter = 5
+print(vars(q), q.doc, q.name, q.__get__(1), q.__doc__, q.fget is fdoc); del q.doc; print(sorted(vars(q)))
+for c in (property, PropA):
+    for v in (c(fdoc), c(fdoc, doc="dd"), c(nodoc), c(None, nodoc), c(fdoc, None, None, "")):
+        print(c.__name__, *(repr(w.__doc__) for w in (v, v.getter(kdoc), v.getter(nodoc), v.setter(nodoc), v.setter(nodoc).getter(kdoc), v.deleter(nodoc))))
+    a = c(fdoc); a.__doc__ = "changed"; print(a.__doc__, a.setter(nodoc).__doc__, a.getter(kdoc).__doc__); del a.__doc__; print(a.__doc__)
+    a = c(fdoc); fdoc.__doc__ = "later"; print(a.__doc__, c(fdoc).__doc__); fdoc.__doc__ = "fdoc"
+    print(a.getter(None).fget is fdoc, a.setter(None).fset, c(fget=fdoc, fset=nodoc).fset is nodoc)
+class PropOne(property):
+    def __init__(self, fget): super().__init__(fget)
+try: PropOne(fdoc).setter(nodoc)
+except TypeError as e: print(e)
+class PropNew(property):
+    def __new__(cls, *a, **k): r = super().__new__(cls); r.made = len(a); return r
+m = PropNew(fdoc); print(m.made, m.setter(nodoc).made, m.setter(nodoc).fget is fdoc, vars(m)); m.__init__(nodoc); print(vars(m), m.fget is nodoc)
+class PropSet(property):
+    def __setattr__(self, n, v): print("set", n, v); super().__setattr__(n, v)
+PropSet(fdoc); PropSet(nodoc)
+class DynDoc:
+    @property
+    def __doc__(self): return "dyn"
+    def __call__(self, s): return 1
+print(property(DynDoc()).__doc__, PropA(DynDoc()).__doc__)
+class BadDoc:
+    @property
+    def __doc__(self): raise ValueError("bad")
+for c in (property, PropA):
+    try: c(BadDoc())
+    except ValueError as e: print(e)
+print(staticmethod(kdoc).__get__(1)(2), classmethod(kdoc).__get__(1)())
+
+# The runtime calls an array's own methods: an attribute of such a name on an instance is the program's.
+import array
+class ArrA(array.array): pass
+z = ArrA("d", [1, 2]); z.get = 5; z.set = 4; print(list(z), z.get, len(z), z[1], sorted(vars(z)))

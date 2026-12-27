@@ -20,6 +20,7 @@ import {
   unexpectedKeyword,
   notBaseType,
   jsLayoutWith,
+  putAttr,
 } from "./object";
 import * as O from "./ops";
 import { timsort } from "./listsort";
@@ -748,14 +749,37 @@ export class PyProperty {
   // (name: __set_name__'s, as CPython's prop_name; kept by getter, setter
   // and deleter)
   name: any = null;
+  // (whether the docstring came from the getter, as CPython's getter_doc: a copy with another getter reads its own)
+  getterDoc = false;
   constructor(public fget: any, public fset: any, public fdel: any, public doc: any) {}
 }
-const property = builtinType("property", [object], (fget: any = null, fset: any = null, fdel: any = null, doc: any = null) => new PyProperty(fget, fset, fdel, doc));
+// property.__init__: the docstring given, else the getter's as it is now. An instance of a subclass has it as its own
+// attribute (its class has a __doc__, None too, which would hide the field); one without a __dict__ keeps it in the field.
+function initProperty(p: PyProperty, fget: any, fset: any, fdel: any, doc: any): PyProperty {
+  p.fget = fget;
+  p.fset = fset;
+  p.fdel = fdel;
+  p.doc = null;
+  p.getterDoc = false;
+  if (doc === null && fget !== null) {
+    doc = getattr(fget, "__doc__", null);
+    p.getterDoc = doc !== null;
+  }
+  if (typeOf(p) === property) p.doc = doc;
+  else
+    try {
+      setattr(p, "__doc__", doc);
+    } catch (e) {
+      if (doc !== null || !isinstance(toPyExc(e), T.AttributeError)) throw e;
+    }
+  return p;
+}
+const property: PyType = builtinType("property", [object], (fget: any = null, fset: any = null, fdel: any = null, doc: any = null) => initProperty(new PyProperty(null, null, null, null), fget, fset, fdel, doc));
 property.$kw = (pos, names, values) => {
   const a = O.toArray(pos);
   const s = sig(["fget", "fset", "fdel", "doc"]);
   const b = bindArgs("property", s, a, names, values);
-  return new PyProperty(b[0] ?? null, b[1] ?? null, b[2] ?? null, b[3] ?? null);
+  return initProperty(new PyProperty(null, null, null, null), b[0] ?? null, b[1] ?? null, b[2] ?? null, b[3] ?? null);
 };
 bindClass(PyProperty, property);
 // (a property's missing accessor as CPython's: "property 'key' of 'X' object
@@ -789,10 +813,11 @@ method(property, "__set_name__", (p: PyProperty, _owner: any, name: any) => {
   return null;
 });
 getset(property, "__name__", (p: PyProperty) => propName(p) ?? raise(T.AttributeError, "'property' object has no attribute '__name__'"), (p: PyProperty, v: any) => void (p.name = v));
-// getter/setter/deleter(None) keep the existing function, as CPython does.
+// getter/setter/deleter(None) keep the existing function, as CPython does. The copy is made by calling the property's own
+// class, so a subclass's __get__, __init__ and attributes stay with `@x.setter`.
 const propCopy = (p: PyProperty, fget: any, fset: any, fdel: any) => {
-  const q = new PyProperty(fget, fset, fdel, p.doc);
-  q.name = p.name;
+  const q = callObj(typeOf(p), [fget, fset, fdel, p.getterDoc && fget !== null ? null : p.doc]);
+  if (q instanceof PyProperty) q.name = p.name;
   return q;
 };
 method(property, "getter", (p: PyProperty, f: any) => propCopy(p, f ?? p.fget, p.fset, p.fdel));
@@ -803,7 +828,12 @@ getset(property, "fget", (p) => p.fget);
 getset(property, "__isabstractmethod__", (p: PyProperty) => [p.fget, p.fset, p.fdel].some((f) => f !== null && O.truth(getattr(f, "__isabstractmethod__", false))));
 getset(property, "fset", (p) => p.fset);
 getset(property, "fdel", (p) => p.fdel);
-getset(property, "__doc__", (p) => p.doc ?? (p.fget !== null ? p.fget.__doc__ ?? null : null), (p, v) => void (p.doc = v));
+// (a subclass without a __doc__ of its own comes here too: its instances keep theirs in their __dict__, as CPython's)
+const ownDoc = (p: PyProperty): boolean => typeOf(p) !== property && hasInstanceDict(p);
+getset(property, "__doc__", (p) => (hasOwn.call(p, "__doc__") ? p.__doc__ : p.doc) ?? null, (p, v) => (ownDoc(p) ? putAttr(p, "__doc__", v) : void (p.doc = v)), (p) => {
+  if (hasOwn.call(p, "__doc__")) delete p.__doc__;
+  p.doc = null;
+});
 
 // asDunder(): the function implicit special-method calls use, which take
 // the instance first (CPython binds the descriptor instead).
@@ -823,7 +853,7 @@ export class PyClassMethod {
 }
 const staticmethod = builtinType("staticmethod", [object], (f: any) => new PyStaticMethod(f));
 bindClass(PyStaticMethod, staticmethod);
-method(staticmethod, "__get__", (s: PyStaticMethod, _o: any, _t: any) => s.f);
+method(staticmethod, "__get__", (s: PyStaticMethod, _o: any, _t: any = null) => s.f);
 // (callable since CPython 3.10: a staticmethod used directly, as a __get__)
 const staticCall = method(staticmethod, "__call__", (s: PyStaticMethod, ...a: any[]) => callObj(s.f, a));
 staticCall.$kw = (pos: any[], names: string[], values: any[]) => callKw(pos[0].f, pos.slice(1), names, values);
@@ -850,7 +880,7 @@ bindClass(PyClassMethod, classmethod);
   };
   object.$dict.set("__init_subclass__", new PyClassMethod(isub));
 }
-method(classmethod, "__get__", (s: PyClassMethod, o: any, t: any) => bindMethod(s.f, t === null || t === undefined ? typeOf(o) : t));
+method(classmethod, "__get__", (s: PyClassMethod, o: any, t: any = null) => bindMethod(s.f, t === null || t === undefined ? typeOf(o) : t));
 getset(classmethod, "__func__", (s) => s.f);
 getset(classmethod, "__isabstractmethod__", (s: PyClassMethod) => isAbstractAttr(s.f));
 
@@ -6044,6 +6074,8 @@ method(type, "mro", (c: any) => mroImplementation(c).filter((x: any) => !x.$hidd
 // `fields`: the layout's own implementation property names (not Python attributes).
 export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false, adoptable?: (o: any) => boolean, copyOf?: (o: any) => any) {
   P.$jsBase = jsClass;
+  // (and the layout's methods, which the runtime calls on an instance: array's `get`)
+  fields = [...fields, ...Object.getOwnPropertyNames(jsClass.prototype).filter((k) => k !== "constructor" && !k.startsWith("$"))];
   if (fields.length) P.$impl = new Set(fields);
   // (a subclass's instance is the base type's object, re-prototyped; for a value type (copyReturnedArg: complex),
   // when the base call handed back one of its own arguments, as complex(z) gives z itself, a copy of it, so the
@@ -6118,16 +6150,17 @@ subclassable(staticmethod, PyStaticMethod, ["f"]);
 subclassable(classmethod, PyClassMethod, ["f"]);
 // property subclasses commonly override __init__ and call super().__init__.
 property.$jsBase = PyProperty;
-allocator(property, (cls: PyType, ..._args: any[]) => {
-  const o = cls === property ? new PyProperty(null, null, null, null) : new cls.$ctor!();
-  o.fget = o.fset = o.fdel = o.doc = null;
-  return o;
-});
+property.$impl = new Set(["fget", "fset", "fdel", "doc", "name", "getterDoc"]);
+{
+  const blank = (cls: PyType) => {
+    const o = cls === property ? new PyProperty(null, null, null, null) : new cls.$ctor!();
+    o.fget = o.fset = o.fdel = o.doc = null;
+    return o;
+  };
+  allocator(property, (cls: PyType, ..._args: any[]) => blank(cls), (pos) => blank(pos[0]));
+}
 method(property, "__init__", (p: PyProperty, fget: any = null, fset: any = null, fdel: any = null, doc: any = null) => {
-  p.fget = fget;
-  p.fset = fset;
-  p.fdel = fdel;
-  p.doc = doc;
+  initProperty(p, fget, fset, fdel, doc);
   return null;
 }, sig(["self", "fget", "fset", "fdel", "doc"]));
 
