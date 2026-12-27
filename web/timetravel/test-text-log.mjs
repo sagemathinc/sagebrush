@@ -3,6 +3,7 @@
 // and what its Changes show (panel.ts's line diff's input).
 //   bun web/timetravel/test-text-log.mjs
 import { createImmerDbCodec, PatchHistory } from "../notebook/patch-history.js";
+import { textHistory } from "./text-history.ts";
 import { TextLog } from "./log.ts";
 import { needed, once, signOf } from "./once.ts";
 import { fileHistoryKey, ownHistory } from "./own-files.ts";
@@ -22,6 +23,17 @@ const shelf = () => {
 const open = (s) => new TextLog({ PatchHistory, createImmerDbCodec }, s.tab()).init();
 const texts = (l) => l.versions().map((v) => l.textAt(v.time));
 const AGENT = { kind: "agent", actor: "agent:claude", label: "Claude Code", place: "this browser", person: null };
+{
+  // (a rename waits for the file's closing history, even as its bundle is being fetched)
+  const events = [], module = "data:text/javascript," + encodeURIComponent("export function keep(key, o) { return o; }");
+  let moves = Promise.resolve();
+  const h = textHistory({ module, key: () => "old", ready: () => moves, came: () => events.push("written"), close: () => events.push("closed") });
+  h.opened("base"); h.came("change");
+  await Promise.resolve();
+  moves = h.close().then(() => events.push("moved"));
+  await Promise.race([moves, Bun.sleep(1000)]);
+  ok("TL-moving", events.join() === "written,closed,moved", "the history closes before its own rename, even on first load", events);
+}
 
 {
   const s = shelf(), l = await open(s);

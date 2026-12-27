@@ -67,16 +67,20 @@ const AFTER_MS = 500; // (a notebook's: notebook.js's "change")
 export function textHistory(o: TextHistoryOptions): TextHistory {
   let last: string | null = null; // (the text the versions so far come to)
   let now = "", timer = 0, over = false, on = false;
-  let kept: Promise<Kept | null> | null = null, turn: Promise<unknown> = Promise.resolve();
+  let kept: Promise<Kept | null> | null = null, turn: Promise<unknown> | null = null;
   const load = () => (kept ??= (async () => {
     const key = await o.key();
     if (key === null) return null;
     const m = await bundle(o.module);
-    await o.ready?.();
     return m.keep(key, o, (x) => show(x));
   })().catch((e) => { console.warn("history:", e); kept = null; throw e; }));
   // (one at a time, in the order they happened)
-  const then = (f: (k: Kept) => unknown) => { const p = turn.then(load).then((k) => k && f(k)); turn = p.catch(() => {}); return p; };
+  const then = (f: (k: Kept) => unknown) => {
+    // Wait for moves already under way. A later rename may itself be waiting for this view to close.
+    const p = (turn ?? o.ready?.() ?? Promise.resolve()).then(load).then((k) => k && f(k));
+    turn = p.catch(() => {});
+    return p;
+  };
   const flush = () => {
     if (!timer) return;
     clearTimeout(timer); timer = 0;
@@ -118,7 +122,7 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
     close() {
       flush();
       over = true;
-      if (!kept) return Promise.resolve();
+      if (!kept || !turn) return Promise.resolve();
       return turn.then(() => kept).then((k) => k?.close()).catch(() => {});
     },
   };
