@@ -1,0 +1,7 @@
+{
+ "engine/algos-descent/src/curve_fit.rs :: jac_b :: Status::IterationLimit => 3.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
