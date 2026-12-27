@@ -53,7 +53,8 @@ import { sayAsks, sayWhileReading } from "./say";
 import { uiNext } from "./ui-flag";
 import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
 import { codexDefault, defaultLevel, modelsFrom, rowOf, rows, runsOn } from "./runs-on";
-import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
+import { importAgent, mountAgentFiles } from "./host-agent-file";
+import { type Cloner, cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";
 import { headFor, whoWords } from "../dialog-head";
@@ -1626,6 +1627,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   const none = [...menu.children];
   item("In this browser", inTab(), here);
   menu.lastElementChild!.lastElementChild!.classList.add("new-in-tab");
+  if (live.size) item("Import an agent…", "", importAgent);
   item("Add a host…", "", openHostsDialog);
   if (d) { d.append(menu, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }))); d.showModal(); }
   else {
@@ -1662,19 +1664,20 @@ let cloned = 0, shownClone = 0; // (the clones the person made here, counted: th
 if (typeof window !== "undefined" && uiNext()) {
   setHostAgents(hostAgents);
   sayWhileReading((id) => loads.has(id));
-  const of = (id: string) => { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; };
+  const of = (id: string) => { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s), agent: s.agent } : null; };
   mountNames({ of, dialog, panel });
+  const runs: Cloner["runs"] = (host, agent, model, effort) => { const l = live.get(host); return l ? runsThere(l, { agent, model, effort }) : { model: "", effort: "" }; };
+  // (the person went elsewhere since they asked for it: they stay there. Of two clones, the later one is shown)
+  const making = (host: string) => {
+    const at = placeMoves(), n = ++cloned;
+    return (id: string) => { const l = live.get(host); if (l) void l.chats.refresh().then(() => { if (placeMoves() !== at || n < shownClone || !session.chat(id)) return; shownClone = n; return bringChat(id, show); }); };
+  };
   mountClones({
-    of,
-    runs: (host, agent, model, effort) => { const l = live.get(host); return l ? runsThere(l, { agent, model, effort }) : { model: "", effort: "" }; },
+    of, runs, making,
     mode: (host, agent, id) => { const m = live.get(host)?.chats.modes[agent]; const w = m ? modeWords(m, id) : "?"; return w.includes("?") ? "" : w; },
-    // (the person went elsewhere since they asked for it: they stay there. Of two clones, the later one is shown)
-    making(host) {
-      const at = placeMoves(), n = ++cloned;
-      return (id) => { const l = live.get(host); if (l) void l.chats.refresh().then(() => { if (placeMoves() !== at || n < shownClone || !session.chat(id)) return; shownClone = n; return bringChat(id, show); }); };
-    },
     dialog, redraw,
   });
+  mountAgentFiles({ of, runs, making, dialog, hosts: () => [...live.values()].map((l) => ({ record: l.record, link: l.link })).sort((a, b) => a.record.name.localeCompare(b.record.name)) });
   mountApprovals({
     of(id) { const l = drafts.has(id) ? undefined : hostOf(id), x = l && hostAgents.label(id); return l && x ? { host: l.record.name, agent: x.agent, chats: l.chats } : null; },
     waiting(id) { const c = summaryOf(id); return c ? approvalsOf(c) : []; },

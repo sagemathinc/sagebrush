@@ -68,7 +68,7 @@ function disclosure(e: UserEntry) {
 }
 
 /** Which question of the agent's a message answers. */
-const answersTag = (e: UserEntry) => (e.answers ? `<div class="tag answers">Answers: ${esc(e.answers)}</div>` : "");
+const answersTag = (e: UserEntry) => (e.theirs ? `<div class="tag">Someone else wrote this</div>` : "") + (e.answers ? `<div class="tag answers">Answers: ${esc(e.answers)}</div>` : "");
 
 const UNSENT = {
   unknown: "Not sent: the agent can't say whether it already has this message",

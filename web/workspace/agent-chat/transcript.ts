@@ -33,7 +33,7 @@ function fileLine(a: Artifact, o: TranscriptOptions): string {
 export function userMarkdown(e: UserEntry): string {
   if (e.marker) return `--- ${e.text.trim()} ---`;
   const tag = e.mode === "note" ? " (a note, not sent to the agent)" : e.unsent ? " (not sent)" : e.doubt ? " (sent, no answer yet)" : e.mode === "queued" ? " (queued)" : "";
-  return `**You${tag}:**\n\n${e.text.trim()}`;
+  return `**${e.theirs ? "Someone else" : "You"}${tag}:**\n\n${e.text.trim()}`;
 }
 
 /** One turn of the agent's, as Markdown: its messages, a line per tool call and per file, a line per prompt. */

@@ -110,6 +110,8 @@ export interface UserEntry {
   fresh?: true;
   /** the question of the agent's this answers, in short (a chat on one of the person's hosts) */
   answers?: string;
+  /** (a chat on a host, begun from another person's file) that person wrote it, not the one who reads it here */
+  theirs?: true;
 }
 
 export interface ToolCall {
