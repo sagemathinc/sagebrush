@@ -1,6 +1,7 @@
 # MATLAB's quadprog (lib/_packs/quadprog_active_set.py, engine/algo-quadprog-active-set).  The first rows are the examples of
 # its documentation page; those of random problems were computed in rationals, by trying every set of active constraints; the
 # rest is by hand.
+from fractions import Fraction
 import numpy as np
 
 INF = np.inf
@@ -68,6 +69,59 @@ def checked(minimize):
         if not good:
             wrong.append((i, s.verdict))
     return answers, rays, wrong
+
+
+def decided():
+    """Programs with a singular H = C'*C whose answer is known: each unbounded one has a direction d of integers that proves it in rationals,
+    and the others have f = -C'*w, so that the objective is |C x - w|^2 / 2 and a constant."""
+    yield [[4, 5, -5], [0, -3, 3], [3, -5, 5]], 1, [-0.2, 0.3, 0.2], [[3, 3, 1], [-2, -3, 3], [2, 3, -3]], [-12, 21, -18], [-INF] * 3, [-1, INF, 4], [0, -1, -1]
+    yield [[-4, -2, -2, 0], [-4, -2, -2, -4]], 1, [0.2, -0.2, -0.1, -0.1], [[2, -3, 0, 2]], [-1], [-INF, -2, -INF, -INF], [-1, 1, INF, -1], [-1, 0, 2, 0]
+    yield [[4, 0, -4, -3, 5, 5]], 1, [5], [], [], [-INF, -INF, -4, 0, -INF, -4], [INF, INF, 1, 2, 2, 1], None
+    yield [[1, 1, -3], [-2, -1, 3]], 1, [0.3, 0.1, -0.2], [], [], [-2, -INF, -INF], [INF] * 3, [0, -3, -1]
+    yield [[0, 5, 0], [3, 0, 1]], 1000, [0, 300, -100], [], [], [-INF] * 3, [0, 2, INF], [-1, 0, 3]
+    yield [[-3, 5, -5], [4, 0, 0]], 100, [10, -10, -20], [], [], [-6, -INF, 1], [0, INF, INF], [0, 1, 1]
+    yield [[8, 0, -8], [-8, 0, 6]], 100, [30, -30, -20], [], [], [-33, -31, -INF], [INF] * 3, [0, 1, 0]
+    yield [[-7, -4]], 10000, [-21000, -12000.00001], [], [], [-INF, -INF], [1, INF], [-4, 7]
+    yield [[3, 2]], 100, [-59.9999999, -39.9999999], [], [], [-INF, -INF], [INF, INF], [2, -3]
+    yield [[-6, 0, -9, 1]], 0.1, [0.09], [], [], [-INF, -INF, 1, -INF], [5, -1, INF, 5], None
+    yield [[0, 2, 0, 3000, 0.001]], 100, [-50], [], [], [-INF, -INF, 1, -4, -INF], [1, 5, INF, 2, INF], None
+
+
+def certified(minimize):
+    """Random programs made around their certificate, in decimals: a direction d with C d = 0 that keeps every side while f falls, or an f that
+    is -C'*w and multipliers of the sides.  Which ones are answered the other way, and how many aren't answered?"""
+    r = np.random.default_rng(11)
+    wrong, unknown = [], 0
+    for i in range(1500):
+        n, k, m = int(r.integers(2, 6)), int(r.integers(1, 4)), int(r.integers(0, 4))
+        x, d, A = r.integers(-3, 4, n), r.integers(-3, 4, n), r.integers(-3, 4, (m, n))
+        d[0] = d[0] or 1
+        low, high, scale = r.random(n) < 0.4, r.random(n) < 0.4, 10.0 ** r.integers(-3, 4)
+        C = r.integers(-5, 6, (k, n))
+        if i % 2:
+            # (each row is a sum of d_j e_h - d_h e_j)
+            C = np.zeros((k, n), int)
+            for row in C:
+                for _ in range(2):
+                    j, h = r.permutation(n)[:2]
+                    a = r.integers(-2, 3)
+                    row[h] += a * d[j]
+                    row[j] -= a * d[h]
+            A, low, high = np.where((A @ d > 0)[:, None], -A, A), low & (d >= 0), high & (d <= 0)
+            f = r.integers(-3, 4, n)
+            f = f if f @ d < 0 else -f
+            if f @ d == 0:
+                continue
+        else:
+            f = -10 * (C.T @ r.integers(-5, 6, k)) - 10 * (A.T @ r.integers(0, 4, m)) + r.integers(0, 4, n) * low - r.integers(0, 4, n) * high
+        C, A = C / 10, A.astype(float)
+        s = minimize(C.T @ C * scale, f / 10 * scale if i % 2 else f / 100 * scale, A, np.full(m, -INF), A @ x + r.integers(0, 3, m),
+                     np.where(low, x - 1.0, -INF), np.where(high, x + 1.0, INF))
+        if s.verdict == 7:
+            unknown += 1
+        elif (s.verdict == 4) != bool(i % 2) or s.verdict not in (0, 1, 4) or (s.verdict < 4 and np.max(np.abs(s.x)) > 1e9):
+            wrong.append((i, s.verdict))
+    return wrong, unknown
 
 
 def text(v):
@@ -159,6 +213,29 @@ def main():
         print(tag, int(flag), text(fval), bool(np.all(x.reshape(-1) >= args[6])))
     show("singular, and falls for ever", S.T @ S, [-1, 0, 0], None, None, None, None, [0, 0, 0])
     print("random singular problems", *checked(side.minimize))
+
+    # unbounded beside a singular H, and not: a last bit of H, of f or of the null space decided before
+    flags = []
+    for C, scale, f0, B, c, lo, up, d in decided():
+        C = np.array(C, float)
+        f0 = np.array(f0, float) if d else -C.T / 10 @ np.array(f0, float) * scale
+        x, fval, flag, _, _ = quadprog((C / 10).T @ (C / 10) * scale, f0, B or None, c or None, None, None, lo, up)
+        if d:
+            Q = lambda row: [Fraction(repr(float(t))) for t in row]
+            assert all(sum(a * b for a, b in zip(Q(row), d)) == 0 for row in C) and sum(a * b for a, b in zip(Q(f0), d)) < 0
+            assert all(sum(a * b for a, b in zip(row, d)) <= 0 for row in B) and all(t >= 0 or b == -INF for t, b in zip(d, lo)) and all(t <= 0 or b == INF for t, b in zip(d, up))
+        flags.append("%d%s" % (flag, "" if flag == (-3 if d else 1) else " (wrong)"))
+    print("decided", *flags)
+    # (convex on -3x + 2y + 2z = 7 only)
+    show("falls along an equation", [[0.9018, -1.2015, 0.0027], [-1.2015, 1.6012, -0.0036], [0.0027, -0.0036, -0.00039]], [0, 0, 0], None, None, [[-3, 2, 2]], 7.0, [-2, -INF, -INF])
+    # an answer is one of the problem given, not the last attempt at it
+    G = np.array([[0, 0.0005, 0, 0, 10, 0, 0], [0, 0, 0, -0.0004, 0, 0, 30]])
+    A7 = [[-3, -3, -3, 1, 2, 2, -2], [3, -1, 0, 2, 0, 0, 1], [-2, -1, 3, -2, 1, -1, 1], [1, -1, 3, 1, -1, 2, 3], [-3, 3, -1, 1, -2, 0, -2]]
+    f7 = np.array([0, 9.5001e-06, 0, -9.59976e-06, 0.190002, 0, 0.719982])
+    H7 = np.round(G.T @ G * 0.001, 14)
+    s = side.minimize(H7, f7, A7, [1, -INF, -6, -INF, -INF], [5, -8, INF, INF, INF], [-5, -INF, -INF, -INF, -4, -INF, -INF], [INF, INF, INF, INF, 0, 1, INF])
+    print("gradient", s.verdict == 7 or bool(np.max(np.abs(H7 @ s.x + f7 - np.array(A7).T @ s.y - s.z)) < 1e-12))
+    print("random programs with a certificate", *certified(side.minimize))
 
     # other numbers than double, read-only and non-contiguous ones, for the function that a front end calls
     T = np.array(H, float)
