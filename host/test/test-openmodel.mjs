@@ -516,6 +516,18 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(!leftover, "a conversation removed while its turn runs: its folder isn't made again (its session not kept)", leftover);
 }
 {
+  // (what comes during a turn's last step begins its next run: beside another agent's words, the person's say whose they are)
+  const was = H.chats.openModels.o.maxSteps, { id, L } = newChat("after the last step"), n0 = seen.length, other = H.chats.create("claude", "other").id;
+  let release; gate = new Promise((r) => (release = r)); H.chats.openModels.o.maxSteps = 1; script = () => ({ text: "done" });
+  H.chats.send(id, { id: "w1", text: "begin" });
+  await until(() => seen.length > n0);
+  H.chats.send(id, { id: "w2", text: "news of the build", from: "docs", fromConversation: other }); H.chats.send(id, { id: "w3", text: "stop after this", steer: true });
+  gate = null; release();
+  await until(() => finished(L).length === 1); H.chats.openModels.o.maxSteps = was;
+  const l = JSON.stringify(seen.at(-1)?.body?.messages ?? seen.at(-1)), at = l.indexOf("stop after this"), mark = JSON.stringify(STEER_PREFIX).slice(1, -1);
+  ok(l.includes("news of the build") && at > 0 && l.slice(0, at).endsWith(mark), "the person's words after a turn's last step, beside another agent's: said to be the person's", l.slice(-900));
+}
+{
   // (a free model's Retry-After of a millisecond: still at least a pause between tries, and only so many)
   const free2 = H.models.add({ provider: "openrouter", model: "x/flood:free", name: "Flood", key: KEY });
   const n0 = seen.length;
