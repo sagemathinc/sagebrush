@@ -47,7 +47,8 @@
   nav.side #side-files.open { flex: 1 1 auto; }
   nav.side #side-files .sec-b { flex: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
   nav.side #side-files .sec-b > * { flex: 1; min-height: 0; }
-  nav.side #side-files .sec-b.locked { border-color: transparent; background: none; }
+  nav.side #side-files .sec-b.locked { border-color: transparent; background: none; overflow-y: auto; }
+  nav.side #side-files .sec-b.locked > .files-locked { flex: none; }
   .files-locked { margin: 4px 8px; font-size: 13.5px; color: var(--muted); } .files-locked a { color: var(--accent2); } .files-locked p { margin: 0 0 8px; } .files-apart { margin: 2px 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
   nav.side #side-files .fh > b { display: none; } /* (the section is headed Files already) */
   .thread { border: 0; background: none; text-align: left; padding: 7px 9px; border-radius: 7px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
