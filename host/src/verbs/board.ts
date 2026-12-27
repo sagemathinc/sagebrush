@@ -36,7 +36,8 @@
 // A post of the person's: {id, n, at, by: {person: true}, text, to, until?, version, holds, device, unpaired?, ended?, doubt?}, and
 // one in doubt, or by a device no longer paired, has reads too: its text whole with what doesn't show written out, which is what
 // the page shows, as plain text, over the button that keeps it;
-// in board.thread, one that holds: seen: {n, of} (of the agents it's for, how many were given it as it is now).
+// in board.thread, one that holds: seen: {n, of, waking?} (of the agents it's for, how many were given it as it is now, and how
+//                 many of the others are being woken with it).
 // A proposal: {id, n, at, by, kind, text, keeps, long?, decided?}. keeps: the exact text that keeping it keeps, which is what
 // the page shows over the button, whole; long: only the person's own, shorter words can be kept. decided: {how, at, device,
 // note?, holds, noRoom?, now?, words?}: holds, whether what it was kept as is in force in memory; noRoom, it is, but the
@@ -96,6 +97,8 @@ export type BoardWith = {
   wake(chat: string, text: string, key: string): "sent" | "had" | false;
   /** whether that wake was sent before */
   woken(chat: string, key: string): boolean;
+  /** whether it is still on its way */
+  waking?(chat: string, key: string): boolean;
 };
 
 export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
@@ -119,8 +122,9 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
   /** A proposal: with the text that would be kept, or with what its note in memory is now. */
   const offered = (p: Post) => { const keeps = keepable(p.text), k = p.decided && keptNote(noted, p); return { ...p, keeps, ...(keeps.length > KEEP_MAX ? { long: true } : {}), ...(p.decided ? { decided: { ...p.decided, holds: !!k?.holds, ...(k?.holds && !w.memory.given(w.memory.get(k.now.id)!) ? { noRoom: true } : {}), ...(k ? { now: k.now.id, words: k.words } : {}) } } : {}) }; };
   const shown = (th: Thread, p: Post) => { if (p.kind === "proposal") return offered(p); if (!isPerson(p.by)) return p; const x = board.theirs(th, p); return x ? mine(x) : { ...p, doubt: true, holds: false }; };
-  /** of the conversations one of the person's posts is for, how many were given it, as it is now */
-  const seenBy = (id: string) => { const x = board.person!.get(id)!, gave = new Set(board.gaveTo(x)), of = w.reach(x).agents; return { n: of.filter((c) => gave.has(c)).length, of: of.length }; };
+  /** of the conversations one of the person's posts is for, how many were given it, as it is now, and how many of the others
+   *  are being woken with it */
+  const seenBy = (id: string) => { const x = board.person!.get(id)!, gave = new Set(board.gaveTo(x)), of = w.reach(x).agents; const waking = of.filter((c) => !gave.has(c) && w.waking?.(c, wakeKey(x, c))).length; return { n: of.filter((c) => gave.has(c)).length, of: of.length, ...(waking ? { waking } : {}) }; };
   const head = (x: Thread) => { const c = board.claimOf(x); return { id: x.id, title: x.title, scope: board.called(x.scope), created: x.created, updated: x.updated, state: board.stateOf(x), by: x.posts[0].by, replies: x.posts.length - 1, waiting: board.waiting(x), ...(c ? { claim: c } : {}), ...(x.done ? { done: x.done } : {}), ...(x.untrusted ? { untrusted: true } : {}) }; };
   t.register({
     name: "board.list",

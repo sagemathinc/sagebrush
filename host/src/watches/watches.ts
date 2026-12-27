@@ -897,6 +897,8 @@ export function openWatches(o: WatchesOptions) {
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },
     wake, wakeSaved, hasWake,
+    /** Whether that wake is on its way: not when the person paused them, or a provider refuses the conversation's messages. */
+    waking: (chat: string, key: string) => !st.paused && !!st.held[chat]?.some((h) => h.key === key) && o.waits?.(chat) !== "refused",
     isPaused: () => st.paused,
     /** The person's pause of every wake on this host: held (listed), sent on resume. Written before it applies. */
     setPaused(on: boolean) {

@@ -127,8 +127,8 @@
   @media (max-width: 700px) { #in-project { padding: 4px 0; } #in-project span:not(.ip-as) { display: none; } #in-project:not(:has(.ip-as)) { display: none; } }
   /* (its name for messages beside its title, where the two differ: in the same line, cut before the title is gone) */
   #threads .thread:has(.tas) .tname { flex-shrink: 1000; min-width: 40px; } #threads .tas { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
-  /* (when it goes on, beside it: the chat's name has at least half the line, its name for messages is in the tip) */
-  #threads .thread:has(.tagain) .tas { display: none; } #threads .thread:has(.tagain) .tname { flex: 0 0 auto; max-width: 55%; } #threads .tplace.tagain { flex: 0 1 auto; min-width: 0; max-width: none; }
+  /* (when it goes on, beside it, whole: the chat's name gives way, its name for messages is in the tip) */
+  #threads .thread:has(.tagain) .tas { display: none; } #threads .thread:has(.tagain) .tname { flex-shrink: 1000; min-width: 40px; } #threads .tplace.tagain { flex: 0 1 auto; min-width: 0; max-width: none; }
   /* (a dialog of one chat's: what it's for, small, over whose it is; a long title is cut, never the computer's name) */
   .dh { min-width: 0; } .dh .dh-what { display: block; font-size: 12.5px; font-weight: 500; color: var(--muted); } .dh .dh-who { display: flex; gap: .3em; min-width: 0; white-space: nowrap; } .dh .dh-title { min-width: 0; flex: 0 1000 auto; overflow: hidden; text-overflow: ellipsis; } .dh .dh-as { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--muted); } .dh .dh-place { flex: 0 0 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
   dialog.project-dlg.host-chat-dlg .hcs-row { grid-template-columns: 145px 1fr; } dialog.project-dlg .pj-also { display: grid; grid-template-columns: 145px 1fr; gap: 10px; margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-also[hidden] { display: none; } dialog.project-dlg .muted { color: var(--muted); font-size: 13px; } button.linkish { border: 0; padding: 0; background: none; font: inherit; color: var(--accent2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; border-radius: 3px; } @media (max-width: 480px) { dialog.project-dlg.host-chat-dlg :is(.hcs-row, .pj-also) { grid-template-columns: 1fr; gap: 4px; } } dialog.project-dlg .hcs-row[hidden] { display: none; } dialog.project-dlg p { margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-says { min-height: 2.9em; color: var(--muted); } dialog.project-dlg .pj-no { color: light-dark(#b3261e, #f08779); } dialog.project-dlg .pj-no:empty { display: none; }
@@ -203,7 +203,7 @@
   .hp-x, .hp-back { flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; } .hp-back { font-size: 24px; margin-left: -8px; } .hp-x { margin-right: -8px; } .hp-x:hover, .hp-back:hover { background: var(--side); color: inherit; }
   .hp-views { position: relative; } .hp-views > :not(.on) { visibility: hidden; } .hp-over { position: absolute; inset: 0; overflow-y: auto; }
   .hp-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 100px; align-items: center; gap: 8px; height: 36px; } .hp-row.hp-state { grid-template-columns: 9px minmax(0, 1fr) 100px; } .hp-row.hp-h { grid-template-columns: minmax(0, 1fr) 100px; margin-top: 6px; font-weight: 600; } .hp-h button { font-weight: 400; }
-  .hp-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hp-ver { margin: 6px 0 12px; border-top: 1px solid var(--line); height: 46px; }
+  .hp-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hp-ver { margin: 6px 0 12px; border-top: 1px solid var(--line); height: auto; min-height: 46px; } .hp-ver .hp-v { white-space: normal; overflow-wrap: anywhere; }
   .hp-row .conn { width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; border: 1px solid var(--muted); } .hp-row .conn.on { border: 0; background: var(--ok); } .hp-row .conn.wait { border: 0; background: #e5b567; }
   .hp-now { margin: 0 0 0 17px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
   .hp-reach { display: grid; margin: 6px 0 14px; color: var(--muted); line-height: 1.45; } .hp-reach > p { grid-area: 1 / 1; } .hp-reach > p:not(.on) { visibility: hidden; } .hp-reach span { display: block; } .hp-reach > .hp-no { color: var(--ink); }
@@ -240,7 +240,7 @@
   .lim-foot { display: flex; gap: 12px; overflow: hidden; } .lim-full:empty { display: none; } .lim-full { color: var(--ink); font-weight: 600; } .lim-heard { overflow: hidden; text-overflow: ellipsis; }
   @media (forced-colors: active) { .lim-bar { border: 1px solid CanvasText; } .lim-fill { background: CanvasText !important; } }
   .si-add { display: flex; gap: 6px; } .si-add input { flex: 1; min-width: 40px; } .si-add input, .si-add select { box-sizing: border-box; height: 28px; font: inherit; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
-  @media (max-width: 480px) { .hp-row:not(.hp-state, .hp-h) { grid-template-columns: minmax(0, 1fr) 100px; grid-template-rows: auto auto; gap: 0 8px; align-content: center; height: 48px; } .hp-k { color: var(--muted); font-size: 12px; } .hp-row:not(.hp-state, .hp-h) .hp-v { grid-area: 2 / 1; } .hp-row:not(.hp-state, .hp-h) .hp-act { grid-area: 1 / 2 / 3 / 3; } .si-row { grid-template-columns: minmax(0, 1fr) auto; } .si-agent { grid-column: 1 / -1; font-weight: 600; margin-bottom: -8px; } .si-agent:empty { display: none; } .si-row > .lim { grid-column: 1 / -1; } }
+  @media (max-width: 480px) { .hp-row:not(.hp-state, .hp-h) { grid-template-columns: minmax(0, 1fr) 100px; grid-template-rows: auto auto; gap: 0 8px; align-content: center; height: 48px; } .hp-row.hp-ver:not(.hp-state, .hp-h) { height: auto; min-height: 48px; } .hp-k { color: var(--muted); font-size: 12px; } .hp-row:not(.hp-state, .hp-h) .hp-v { grid-area: 2 / 1; } .hp-row:not(.hp-state, .hp-h) .hp-act { grid-area: 1 / 2 / 3 / 3; } .si-row { grid-template-columns: minmax(0, 1fr) auto; } .si-agent { grid-column: 1 / -1; font-weight: 600; margin-bottom: -8px; } .si-agent:empty { display: none; } .si-row > .lim { grid-column: 1 / -1; } }
   /* (a host's version and its updates, page/host-update.ts: on its page, and in "Your hosts") */
   .host-ver { font-size: 13px; outline: none; } .host-ver .host-ver-text { overflow-wrap: anywhere; }
   .host-ver-acts button { border: 0; background: transparent; color: var(--accent2, #4a6b49); font: inherit; padding: 0 0 0 10px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; } .host-ver-acts button.primary { font-weight: 600; }
@@ -783,10 +783,15 @@
   body.fullscreen .pane-body .doc { font-size: 16px; padding-top: 40px; }
   /* (a Markdown file's block being written: the space around it is the one it has as it's shown, so nothing moves as the
      caret comes or goes) */
-  .mb.doc > .mb-edit { margin: 1em 0; } .mb.doc > .mb-edit.mb-h1 { margin: .67em 0; } .mb.doc > .mb-edit.mb-h2 { margin: .83em 0; }
-  .mb.doc > .mb-edit.mb-h4 { margin: 1.33em 0; } .mb.doc > .mb-edit.mb-h5 { margin: 1.67em 0; } .mb.doc > .mb-edit.mb-h6 { margin: 2.33em 0; }
-  .mb.doc > .mb-item + .mb-edit.mb-item { margin-top: 0; } .mb.doc > .mb-edit.mb-item:has(+ .mb-item) { margin-bottom: 0; }
-  .mb.doc > .mb-edit.mb-quote { margin: 1em 40px; }
+  .mb.mb:where(.doc, #editor > *) > .mb-edit { margin: 1em 0; } .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-h1 { margin: .67em 0; } .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-h2 { margin: .83em 0; }
+  .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-h4 { margin: 1.33em 0; } .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-h5 { margin: 1.67em 0; } .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-h6 { margin: 2.33em 0; }
+  .mb.mb:where(.doc, #editor > *) > .mb-item + .mb-edit.mb-item { margin-top: 0; } .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-item:has(+ .mb-item) { margin-bottom: 0; }
+  .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-quote { margin: 1em 40px; }
+  #editor > .mb > .mb-edit.mb-fenced { font-size: 13px; line-height: 1.55; margin: -1.55em 0; } #editor .mb-edit.mb-fenced > textarea { clip-path: inset(0 0 .4em); } /* (a press on the line below is that line's) */
+  /* (the box's first and last block have no space beyond them, nor a line that would be out of sight) */
+  #editor > .mb > .mb-edit:first-child { margin-top: 0; } #editor > .mb > .mb-edit:last-child { margin-bottom: 0; }
+  /* (code between its ``` lines: where it's read, the lines themselves in its ground's space above and below) */
+  .mb.doc > .mb-edit.mb-fenced { font-size: 13px; line-height: 1.5; margin: calc(16px - 1.5em) 0; } .mb.doc > .mb-edit.mb-fenced > :is(pre, textarea) { padding: 0 18px; }
   .pane-body pre.code { margin: 0; padding: 16px 18px; white-space: pre; line-height: 1.5; }
   .pane-body .diff { padding: 8px 0; }
 
@@ -1390,8 +1395,11 @@
   /* ==== the next UI under a finger: what is pressed is as large as a finger needs, and nothing is only a pointer's or a
      keyboard's */
   @media (pointer: coarse) {
-    /* (an iPhone enlarges the page for a field whose words are smaller; not code, drawn twice at one size) */
-    body.ui-next :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea:not(.code-edit, .xterm-helper-textarea)) { font-size: 16px !important; }
+    /* (an iPhone enlarges the page for a field whose words are smaller; not code, drawn twice at one size, nor what is
+       written where it's read, which board/blocks.ts fitHeight sees to) */
+    body.ui-next :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea:not(.code-edit, .xterm-helper-textarea, .mb-edit > *, .board-editing *)) { font-size: 16px !important; }
+    /* (…and the page's first box, which the same words are then shown in: drawn at the page's 15) */
+    #first-box { width: calc(100% * 16 / 15); transform: scale(.9375); transform-origin: 0 0; }
   }
   /* (on its side: the search over the chats takes no more than it did, so that what it found has its room) */
   @media (pointer: coarse) and (max-height: 599.98px) {
