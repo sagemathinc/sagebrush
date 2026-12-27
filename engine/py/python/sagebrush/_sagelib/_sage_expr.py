@@ -1304,7 +1304,8 @@ def _interval_scalar(op, a, b, rev):
 
 
 def _finite_complex(c):
-    if c._s.startswith("z") or _finite_real(c):
+    """Whether c is a finite number for all finite real values of its variables."""
+    if c._s.startswith("z") or _finite_real(c, real_symbols=True):
         return True
     op = c._op()
     if op[0] in ("mul", "add"):
@@ -1316,7 +1317,8 @@ def _nonzero_scale(c):
     op = c._op()
     if op[0] == "mul":
         return all(_nonzero_scale(t) for t in c.operands())
-    if op[:2] == ["pow", "ce"]:
+    if op[0] == "pow" and (op[1] == "ce" or not Expression(op[1]).variables() and _nonzero_proved(Expression(op[1]))):
+        # (e^u, 2^u and pi^u are never 0)
         return _finite_complex(Expression(op[2]))
     return not c.variables() and _nonzero_proved(c)
 

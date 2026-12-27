@@ -34,3 +34,9 @@ try:
         show(lambda: (x!=3)+a)
 except Exception as err:
     print(type(err).__name__)
+# (e^u, 2^u and pi^u are never 0, so both sides of != may be multiplied by them)
+y = var('y')
+for c in [exp(y), exp(-y), exp(y^2 + 1), 2^y, (1/3)^y, pi^y, -exp(y), 2*exp(y), exp(I*y)]:
+    print((x != 3)*c, '|', c*(x != 3))
+for c in [exp(y), exp(-y), -exp(y), 2*exp(y), exp(I*y)]:
+    print((x != 3)/c)
