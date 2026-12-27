@@ -32,6 +32,12 @@ t("a\n\n|b", B, "a|b"); t("a\n\n|\n\nb", B, "a|\n\nb"); t("a\n\n|", B, "a|"); t(
 t("a **b|** c", B, "a | c"); t("**foo b|**", B, "**foo** |"); t("**foo b|**", (m) => { m.back(); m.insert("c"); }, "**foo c|**");
 t("**foo|**", type(" bar"), "**foo bar|**"); t("**foo|**", type(" "), "**foo** |");
 t("a ‹b **c› d**", B, "a | **d**".replace("| **d**", "|**d**").replace("a |**d**", "a | **d**"));
+// Selecting just the Markdown delimiters selects no styled text.
+for (const from of ["‹**›Check** the roster", "**Check‹**› the roster", "x ‹~~›old~~"]) {
+  const m = mk(from), checked = ["strong", "em", "u", "del", "code"].filter((tag) => m.has(tag));
+  n++;
+  if (checked.length) { bad++; console.log(from, "unexpected styles", checked); }
+}
 t("‹foo› bar", (m) => m.toggle("strong"), "**‹foo›** bar"); t("**‹foo›** bar", (m) => m.toggle("strong"), "‹foo› bar"); t("**a ‹foo› b**", (m) => m.toggle("strong"), "**a** ‹foo› **b**");
 t("a ‹b\n\nc› d", (m) => m.toggle("em"), "a *‹b*\n\n*c›* d");
 t("x |", (m) => { m.toggle("strong"); type("hi there")(m); }, "x **hi there|**");

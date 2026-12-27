@@ -713,8 +713,15 @@ export class Model {
   }
   has(tag) {
     if (this.a === this.f) { const on = this.marksAt(this.a).some((m) => m.tag === tag), w = this.pend?.at === this.a && (this.pend.wrap?.includes(TAGS[tag]) || this.pend.close?.includes(TAGS[tag])); return on || !!w; }
-    const sp = this.spans();
-    return sp.length > 0 && sp.every(([L, s, e]) => this.runs(L).filter((r) => r.k !== "nl" && r.e > s && r.s < e && !(r.k === "t" && !this.T.slice(Math.max(s, r.s), Math.min(e, r.e)).trim())).every((r) => r.marks.some((m) => m.tag === tag)));
+    // In source view a selection can cover just the delimiters of a mark.
+    let seen = false;
+    for (const [L, s, e] of this.spans()) for (const r of this.runs(L)) {
+      if (r.k === "nl" || r.e <= s || r.s >= e) continue;
+      if (r.k === "t" && !this.T.slice(Math.max(s, r.s), Math.min(e, r.e)).trim()) continue;
+      if (!r.marks.some((m) => m.tag === tag)) return false;
+      seen = true;
+    }
+    return seen;
   }
   toggle(tag) {
     this.fill();
