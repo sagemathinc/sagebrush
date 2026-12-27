@@ -85,8 +85,8 @@ export const LATEX_LAZY_CAPS = {
   DOC: kib("the LaTeX read-only document's chunk", 4, 2),
   // (the names a document prints, redefined or in babel's languages, engine/docnames.mjs: fetched when one is used)
   DOCNAMES: kib("the LaTeX document names chunk", 19, 8),
-  // (the preview's chunks in the page and which of a long document's are drawn, drawn.ts: fetched with the engine as a file
-  //  opens, never by latex_build)
+  // (the preview's chunks in the page, which of a long document's are drawn, drawn.ts, and its printing, print.ts: fetched
+  //  with the engine as a file opens, never by latex_build)
   DRAWN: kib("the LaTeX preview's drawing chunk", 12, 6),
   // (the exam class's questions, points and answer space: fetched when a document is of that class)
   EXAM: kib("the LaTeX exam chunk", 7, 3),
@@ -128,7 +128,7 @@ export const LATEX_LAZY_CAPS = {
   // (PythonTeX's results pass, engine/pythontex.mjs: fetched only when a document has a result to read back, never for
   //  one that only has PythonTeX items)
   PYTHONTEX: kib("the LaTeX PythonTeX results chunk", 6, 3),
-  // (the preview's links and its printing, reader.ts: fetched as a file opens, never by latex_build)
+  // (the preview's links, reader.ts: fetched as a file opens, never by latex_build)
   READER: kib("the LaTeX reader chunk", 6, 3),
   // (cleveref's and \nameref's texts, engine/refnames.mjs)
   REFNAMES: kib("the LaTeX reference names chunk", 6, 3),

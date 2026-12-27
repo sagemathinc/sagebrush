@@ -82,11 +82,10 @@ const hlUrl = new URL("sagebrush-latex-hl.js", import.meta.url).href;
 let hlMod: Promise<typeof import("./hl") | null> | null = null;
 // (where you were in the file: view.ts, its own chunk, /sagebrush-latex-view.js (design/view-state.md))
 const viewUrl = new URL("sagebrush-latex-view.js", import.meta.url).href;
-// (its links followed, and its printing: reader.ts, its own chunk, /sagebrush-latex-reader.js, asked for again after a failure)
+// (its links followed: reader.ts, its own chunk, /sagebrush-latex-reader.js, asked for again after a failure)
 const readerUrl = new URL("sagebrush-latex-reader.js", import.meta.url).href;
 let readerMod: Promise<typeof import("./reader")> | null = null, readerTries = 0;
 const reader = () => (readerMod ??= (import(readerTries++ ? `${readerUrl}?try=${readerTries}` : readerUrl) as Promise<typeof import("./reader")>).catch((e) => { readerMod = null; throw e; }));
-const printPreview = (say: (t: string) => void, E?: Editor | null) => reader().then((m) => m.printPreview(say, E), () => say("Couldn't load what printing needs. Check the network, then try again."));
 let interactMod: Promise<typeof import("./interact")> | null = null, interactTries = 0;
 const loadInteract = () => (interactMod ??= (import(interactTries++ ? `${interactUrl}?try=${interactTries}` : interactUrl) as Promise<typeof import("./interact")>).catch((e) => { interactMod = null; throw e; }));
 const loadRun = () => (runMod ??= (import(runTries++ ? `${runUrl}?try=${runTries}` : runUrl) as Promise<typeof import("./run-core.mjs")>).catch((e) => { runMod = null; throw e; }));
@@ -172,14 +171,21 @@ const LAST_VIEW = "last";
 const keptViewOf = (fid: string): View | null => { const v = viewsKept()[fid]; return VIEWS.some(([x]) => x === v) ? v : null; };
 const keepView = (fid: string, v: View) => {
   const m = viewsKept();
+  delete m[LAST_VIEW];
   delete m[fid]; m[fid] = v;
   const ks = Object.keys(m);
   for (const k of ks.slice(0, Math.max(0, ks.length - VIEWS_KEPT))) delete m[k];
+  m[LAST_VIEW] = v;
   keep(VIEW_KEY, JSON.stringify(m));
 };
 
 /** A document with nothing to show yet: no text, or nothing but comments between \begin{document} and \end{document}. */
-const nothingIn = (t: string) => t.length < 2 ** 14 && !t.replace(/^[^]*?\\begin\{document\}/, "").replace(/\\end\{document\}[^]*$/, "").replace(/(^|[^\\])%.*/g, "$1").trim();
+const nothingIn = (t: string) => {
+  // Consume escaped backslashes and percent signs in pairs. A delimiter
+  // inside a comment must not start or end the document.
+  const body = t.replace(/\\[\\%]|%[^\r\n]*/g, (x) => x.startsWith("%") ? "" : x);
+  return !body.replace(/^[^]*?\\begin\{document\}/, "").replace(/\\end\{document\}[^]*$/, "").trim();
+};
 
 // ---- a published document, opened read only (?tex-doc=, boot.ts: the articles' links): doc.ts, a chunk of its own
 // (/sagebrush-latex-doc.js), fetched only for such a link; it's given the editor's pieces from here, so they aren't
@@ -188,7 +194,7 @@ const docUrl = new URL("sagebrush-latex-doc.js", import.meta.url).href;
 export async function openDoc(root: HTMLElement, path: string, ws: Workspace | null, open: (e: Entry) => unknown): Promise<void> {
   let m: typeof import("./doc");
   try { m = await import(docUrl); } catch { root.textContent = "Couldn't load this document's page. Check the network, then reload to try again."; return; }
-  return m.openDoc({ createEditor, css: PAGE_CSS, printPreview, loadPresent, editMax: EDIT_MAX }, root, path, ws, open);
+  return m.openDoc({ createEditor, css: PAGE_CSS, loadPresent, editMax: EDIT_MAX }, root, path, ws, open);
 }
 
 /** New ▸ LaTeX document (boot.ts texNew, the pages' File ▸ New and file panel): <folder>/Untitled.tex, or
@@ -429,7 +435,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  unless the text is written (a file that can't be saved here, a failed write, the bar asking). Share… saves only
   //  once there is text, so the saver below exists then)
   let textNow: () => string | null = () => null;
-  const fileKey = host.fileMenu?.(fileMenu, { print: () => void printPreview(say, ed), close: () => showFile(false), text: () => textNow(), save: async () => { if (!saveable || !(await saver?.flush())) throw Error("not saved"); } });
+  const fileKey = host.fileMenu?.(fileMenu, { print: () => ed?.print(), close: () => showFile(false), text: () => textNow(), save: async () => { if (!saveable || !(await saver?.flush())) throw Error("not saved"); } });
   fileBtn.disabled = !host.fileMenu;
   fileBtn.onclick = (ev) => { ev.stopPropagation(); showFile(fileMenu.hidden); };
   document.addEventListener("click", (ev) => { if (!fileMenu.hidden && !fileMenu.contains(ev.target as Node)) showFile(false); }, on);
@@ -730,11 +736,26 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   ed = E;
   if (long) void Promise.race([files().then((f) => f.ahead(E.gate.token())).catch(() => {}), new Promise((f) => setTimeout(() => setTimeout(f, 300), 700))]).then(() => E.begin());
   // (a link in the document followed: an entry of its own, so that Back goes back to where it was, the contents)
-  void reader().then((m) => { if (live()) inDoc = m.links(E, (id) => {
-    history.replaceState({ ...(history.state ?? {}), sbTexPlace: inDoc?.place() ?? null }, "");
-    history.pushState({ sbTex: shownAt + 1, sbTexId: entryId() }, "", "#" + encodeURIComponent(id));
-    noteShown();
-  }, life.signal); }, () => {});
+  const connect = () => reader().then((m) => {
+    if (!live()) return;
+    return inDoc ??= m.links(E, (id) => {
+      history.replaceState({ ...(history.state ?? {}), sbTexPlace: inDoc?.place() ?? null }, "");
+      history.pushState({ sbTex: shownAt + 1, sbTexId: entryId() }, "", "#" + encodeURIComponent(id));
+      noteShown();
+    }, life.signal);
+  });
+  void connect().catch(() => {});
+  // Until the reader arrives, keep a click in this document. A failed import can be retried.
+  const follow = (ev: MouseEvent) => {
+    const a = (ev.target as Element).closest?.("a[href^='#']");
+    if (!a || ev.button > 1) return;
+    ev.preventDefault();
+    const id = a.getAttribute("href")!.slice(1);
+    if (inDoc) return inDoc.follow(id);
+    void connect().then((d) => d?.follow(id), () => { if (live()) say("Couldn't load links. Check the network, then try again."); });
+  };
+  preview.addEventListener("click", follow, on);
+  preview.addEventListener("auxclick", follow, on);
   const { src, gate, request } = E;
   // (TimeTravel: its versions here, as a notebook's, and its panel in the place of the source and the preview)
   const ttModule = new URL("sagebrush-latex-timetravel.js", import.meta.url).href, own = () => bundle(ttModule).then((m) => m.ownHistory(() => host.ws, () => host.fid));
@@ -750,12 +771,13 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   textNow = () => src.value;
   // (where you were, put back once view.ts is here; until then a scroll, key, click or touch, or a target in the URL,
   //  means the person has moved and it isn't put back, though their view is kept from then on. Not fetched: nothing kept)
+  let beforeView: (() => void) | undefined;
   {
     let moved = !!location.hash;
     const mv = () => { moved = true; }, evs = ["wheel", "keydown", "pointerdown", "touchstart"];
     for (const e of evs) root.addEventListener(e, mv, { capture: true, passive: true });
     const done = () => { for (const e of evs) root.removeEventListener(e, mv, true); };
-    import(viewUrl).then((m) => { done(); if (live()) m.attachView(E, right, host.fid, moved, life.signal); }, done);
+    import(viewUrl).then((m) => { done(); if (live()) beforeView = m.attachView(E, right, host.fid, moved, life.signal); }, done);
   }
   // ---- the name at the top (William's M0, Nov 3): it follows this file renamed or moved elsewhere (the file panel,
   // another tab), read again by its identity on any change; and a click on it renames the file there, as a notebook's
@@ -1001,7 +1023,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (embedded, the pane's own record for the file: William, Nov 18)
   const viewKey = host.embed ? "pane:" + host.fid : host.fid, last = keptViewOf(LAST_VIEW);
   setView(keptViewOf(viewKey) ?? (!nothingIn(opened.text) ? last ?? "pdf" : last === "source" || matchMedia(`(max-width: ${host.embed ? 520 : 700}px)`).matches ? "source" : "both"));
-  for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; setView(v); keepView(viewKey, v); keepView(LAST_VIEW, v); };
+  for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; beforeView?.(); setView(v); keepView(viewKey, v); };
   leaveWords = host.pane?.leave;
   host.pane?.listen(leaveOk, () => current?.hold(false), on);
   // (the browser's own prompt on leaving only when a write has failed: William, Nov 2, "never" otherwise)
@@ -1039,7 +1061,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // printMode(true) puts the page in its print layout for a browser an agent drives, whose own print-to-PDF (CDP
   // Page.printToPDF) then makes the file, and printMode(false) puts it back)
   const sb = ((globalThis as any).sagebrush ??= {});
-  const handle = { print: () => { if (inDoc) inDoc.print(); else void printPreview(say, ed); }, printMode: (on: boolean) => { if (inDoc) inDoc.printMode(!!on); else void reader().then((m) => m.printMode(!!on), () => {}); }, fid: host.fid };
+  const handle = { print: () => E.print(), printMode: (on: boolean) => E.printMode(!!on), fid: host.fid };
   sb.latex = handle;
   // (left in its print layout, by an agent's printMode(true) then the page left or another file opened: put back, as
   //  the layout hides all but this preview, and the slide page would stay the next page's paper)

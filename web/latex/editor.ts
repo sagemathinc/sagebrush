@@ -149,11 +149,13 @@ export function createEditor(o: EditorOpts) {
       const take = () => { if (w === worker && !destroyed) onReply(m.data); };
       if (held) void held.then(take);
       else if (V) take();
-      else { dog.stop(); drawnChunk().then((d) => { V ??= d.drawnList({ right, preview, drew, safe: safePreviewHtml }); take(); }, () => { if (w === worker) cannot(); }); }
+      else { dog.stop(); drawnChunk().then((d) => { if (!V) { V = d.drawnList({ right, preview, drew, safe: safePreviewHtml }); if (paper) V.printMode(true); } take(); }, () => { if (w === worker) cannot(); }); }
     };
     // (an error without words: its script couldn't be had)
     worker.onerror = (e) => { if (e.message) say("the preview's engine stopped"); else cannot(); };
   };
+  // (its print layout asked for before there is anything to print)
+  let paper = false;
   let begun = false, signal: ReturnType<typeof setTimeout> | undefined;
   const begin = () => { if (!begun) request(); };
   const request = () => {
@@ -345,6 +347,9 @@ export function createEditor(o: EditorOpts) {
     // (`more`: also each time more of a long document is drawn, with no change of its text)
     onRendered: (f: () => void, more = false) => { rendered.set(f, more); return () => { rendered.delete(f); }; },
     whole: async (now?: boolean) => (V ? V.whole(now) : () => {}), long: () => !!V?.long(),
+    /** the preview alone in the browser's print dialog; in its print layout, for a browser an agent drives (print.ts) */
+    print: () => { if (V) void V.print(say); else say("There's nothing to print yet: the preview is on its way."); },
+    printMode: (on: boolean) => { paper = on; V?.printMode(on); },
     destroy: () => { destroyed = true; V?.stop(); removeEventListener("online", again); dog.stop(); worker?.terminate(); worker = null; fitObs.disconnect(); rendered.clear(); },
   };
 }

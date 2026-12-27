@@ -37,9 +37,9 @@ try {
       const rect = right.getBoundingClientRect.bind(right);
       out.measures = 0;
       right.getBoundingClientRect = () => { out.measures++; return rect(); };
-      reader.printMode(true);
+      v.printMode(true);
       out.printed = preview.querySelectorAll("b").length;
-      reader.printMode(false);
+      v.printMode(false);
       document.querySelector("pre").textContent = JSON.stringify(out);
       v.stop();
     });

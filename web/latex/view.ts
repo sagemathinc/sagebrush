@@ -78,4 +78,7 @@ export function attachView(E: Ed, right: HTMLElement, fid: string, moved: boolea
   for (const [el, evs] of [[src, ["scroll", "keyup", "click"]], [right, ["scroll"]]] as const)
     for (const e of evs) el.addEventListener(e, changed, { passive: true, signal });
   signal.addEventListener("abort", () => kept.stop());
+  // Save the visible geometry before a side disappears, even if its scroll
+  // event or the delayed write has not run yet.
+  return () => { read(); kept.changed(); };
 }

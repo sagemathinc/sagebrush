@@ -5,6 +5,7 @@
 // browser's own find, drawn as it comes near, and made a box again when much else has been drawn since.
 import type { Fresh } from "./preview-result";
 import { applyChanges } from "./diff";
+import { printing } from "./print";
 
 declare const __SB_LATEX_TEST__: boolean | undefined;
 
@@ -261,6 +262,26 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
     Object.assign(preview.dataset, { patchMaxMs: String(Math.round(stepMax)), swapMaxMs: String(Math.round(swapMs)), stepBytesMax: String(bytesMax), stops: JSON.stringify(stops) });
   };
 
+  /** All of it drawn, and kept so until the function given back is called: for what reads or prints the whole document.
+   *  `now`: in one go; else a few milliseconds a frame. */
+  const whole = async (now = false): Promise<() => void> => {
+    held++;
+    for (let k = 0, t = performance.now(); k < shown.length;) {
+      const batch: Chunk[] = [];
+      let bytes = 0;
+      while (k < shown.length) {
+        const c = shown[k++];
+        if (c.drawn) continue;
+        batch.push(c); bytes += c.n;
+        if (!now && (batch.length >= PATCH_BUDGET.items || bytes >= PATCH_BUDGET.bytes)) break;
+      }
+      if (batch.length) still(() => draw(batch));
+      if (!now && performance.now() - t > 30) { await new Promise((r) => setTimeout(r)); t = performance.now(); if (over) break; }
+    }
+    let done = false;
+    return () => { if (!done) { done = true; held--; putAway(); } };
+  };
+
   return {
     change, patch,
     els: () => shown.map((c) => c.el),
@@ -275,25 +296,7 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
       for (const c of shown) if (c.ps.some((h) => h.includes(is))) { if (!c.drawn) { still(() => draw([c])); o.drew(); } const e = c.el.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`); if (e) return e; }
       return null;
     },
-    /** All of it drawn, and kept so until the function given back is called: for what reads or prints the whole document.
-     *  `now`: in one go; else a few milliseconds a frame. */
-    whole: async (now = false): Promise<() => void> => {
-      held++;
-      for (let k = 0, t = performance.now(); k < shown.length;) {
-        const batch: Chunk[] = [];
-        let bytes = 0;
-        while (k < shown.length) {
-          const c = shown[k++];
-          if (c.drawn) continue;
-          batch.push(c); bytes += c.n;
-          if (!now && (batch.length >= PATCH_BUDGET.items || bytes >= PATCH_BUDGET.bytes)) break;
-        }
-        if (batch.length) still(() => draw(batch));
-        if (!now && performance.now() - t > 30) { await new Promise((r) => setTimeout(r)); t = performance.now(); if (over) break; }
-      }
-      let done = false;
-      return () => { if (!done) { done = true; held--; putAway(); } };
-    },
+    whole, ...printing(whole, () => far),
     stop: () => { over = true; io.disconnect(); resized.disconnect(); off.abort(); },
   };
 }
