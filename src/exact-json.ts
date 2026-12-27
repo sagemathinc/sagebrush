@@ -142,7 +142,7 @@ function put(o: any, k: string, want: any): void {
 }
 /** `item` as it is written: its notes taken out, and each number they are of marked, for unmark.  A number whose value
  * has changed since, or whose place isn't there, is left as it is now.  `item` itself isn't changed. */
-export function putNumbers(item: any): any {
+export function putNumbers(item: any, most = NOTES_MAX + 1): any {
   if (item.metadata?.sagebrush?.numbers === undefined) return item;
   const out = structuredClone(item), sb = out.metadata.sagebrush, { numbers } = sb;
   delete sb.numbers;
@@ -153,7 +153,7 @@ export function putNumbers(item: any): any {
     if (was !== undefined && !(plain(was) && Object.keys(was).length)) out.metadata.sagebrush = was; else delete out.metadata.sagebrush;
   }
   // (no more than are ever made: another's could be any number of them)
-  for (const path of Object.keys(numbers ?? {}).slice(0, NOTES_MAX + 1)) try {
+  for (const path of Object.keys(numbers ?? {}).slice(0, most)) try {
     const ks = JSON.parse(path), last = ks.pop();
     let o = out;
     for (const k of ks) o = Object.hasOwn(o, k) && o[k];
@@ -162,29 +162,43 @@ export function putNumbers(item: any): any {
   return out;
 }
 
-/** A cell's notes of its attachments' numbers alone, or null: what goes with the attachments where its metadata doesn't
- * (the versions of a notebook's history, web/notebook/history.js). */
+/** A cell's metadata as its file has it, each number noted of it marked and no note left (null: empty, or none): to
+ * compare two, whatever attachments' notes are beside it. */
+export function exactMetadata(metadata: any): any {
+  const md = metadata == null ? null : putNumbers({ metadata }).metadata;
+  return plain(md) && !Object.keys(md).length ? null : md;
+}
+/** A cell's attachments with each number noted of them marked, not to be changed; null for none.  Attachments are
+ * compared, merged and put in a cell (withAttachments) so: a number's note is in its cell's metadata, apart from them. */
+export function markedAttachments(cell: any): any {
+  const a = cell?.attachments && putNumbers({ metadata: cell.metadata, attachments: cell.attachments }).attachments;
+  return a && Object.keys(a).length ? a : null;
+}
+/** ...and a copy of them, for another cell. */
+export const exactAttachments = (cell: any): any => structuredClone(markedAttachments(cell));
+/** A cell's notes of its attachments' numbers alone: what goes with the attachments where its metadata doesn't (the
+ * versions of a notebook's history, web/notebook/history.js).  {}: they have none, though a value could be a number's that
+ * JSON changed; null: none is needed (or, in a version from before these notes, nothing is known). */
 export function attachmentNotes(c: any): Record<string, string> | null {
   const all = c?.metadata?.sagebrush?.numbers;
   const own = plain(all) ? Object.entries(all).filter(([k]) => k.startsWith('["attachments"')) : [];
-  return own.length ? Object.fromEntries(own) as Record<string, string> : null;
+  if (own.length) return Object.fromEntries(own) as Record<string, string>;
+  for (const todo: any[] = [c?.attachments]; todo.length;) {
+    const o = todo.pop();
+    if (object(o)) for (const v of Object.values(o)) if (v === null || typeof v === "number" && Math.abs(v) >= 9e15) return {}; else if (object(v)) todo.push(v);
+  }
+  return null;
 }
-/** A cell from such a version, its `numbers` put in its metadata (`metadata`: the one it has now, if it names none). */
+/** The attachments of a cell from such a version, its `numbers` marked.  (Two versions merged can have the notes of both.) */
+export const versionAttachments = (c: any): any => putNumbers({ metadata: { sagebrush: { numbers: c.numbers } }, attachments: c.attachments }, 10 * NOTES_MAX).attachments;
+/** A cell from such a version, its `numbers` noted in its metadata (`metadata`: the one it has now, if it names none). */
 export function withAttachmentNotes(c: any, metadata: any = null): any {
   if (!c?.numbers) return c;
-  const { numbers, ...cell } = c, md = "metadata" in c ? c.metadata : metadata, sb = md?.sagebrush;
-  if (!(md === undefined || md === null || plain(md))) return cell;
-  const fits = plain(sb) && Object.keys(sb).length > 0, had = fits && plain(sb.numbers) ? sb.numbers : {};
-  const others = Object.fromEntries(Object.entries(had).filter(([k]) => !k.startsWith('["attachments"')));
-  return { ...cell, metadata: { ...md, sagebrush: { ...(fits ? sb : {}), numbers: { ...(sb === undefined || fits ? {} : { [SB]: stringifyExact(sb) }), ...others, ...numbers } } } };
+  const { numbers: _, ...cell } = c;
+  const r = withAttachments("metadata" in c ? c.metadata : metadata, versionAttachments(c));
+  return { ...cell, ...(r.metadata || "metadata" in c ? { metadata: r.metadata } : {}), attachments: r.attachments };
 }
 
-/** A copy of a cell's attachments with each number noted of them marked, for withAttachments to put in another cell (a
- * number's note is in its own cell's metadata, which doesn't go with them); null for none. */
-export function exactAttachments(cell: any): any {
-  const a = cell.attachments && putNumbers({ metadata: cell.metadata, attachments: cell.attachments }).attachments;
-  return a && Object.keys(a).length ? structuredClone(a) : null;
-}
 /** A cell's metadata and attachments with `attachments` (exactAttachments') in place of its own: their numbers noted, the
  * metadata's own notes kept.  Neither argument is changed. */
 export function withAttachments(metadata: any, attachments: any): { metadata: any; attachments: any } {

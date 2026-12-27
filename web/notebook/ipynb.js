@@ -4,7 +4,7 @@
 
 import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
-import { parseNotebook, putNumbers, unmark, withAttachmentNotes } from "../../src/exact-json.ts";
+import { parseNotebook, putNumbers, unmark, versionAttachments } from "../../src/exact-json.ts";
 import { joinText, cellId, modeOf, cellOf, sourceOf, isObject, checkVersion, versionOf, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
 export { LINK_MODES, linkMode } from "./nbformat.js";
@@ -51,9 +51,9 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
     language_info: same && md.language_info ? md.language_info : { name: spec.language },
   };
   const cell = (c) => {
-    c = withAttachmentNotes(c); // (one from a version of its history)
     // (its line ends as its file has them, if it wasn't changed)
-    const { source, metadata: own } = sourceOf(c), { metadata, attachments } = kept({ metadata: own, attachments: c.attachments });
+    const { source, metadata: own } = sourceOf(c), { metadata, attachments: now } = kept({ metadata: own, attachments: c.attachments });
+    const attachments = c.numbers ? versionAttachments(c) : now; // (one from a version of its history)
     const base = { id: c.id, metadata, source: toLines(source) };
     if (c.type === "markdown" || c.type === "raw") return { cell_type: c.type, ...base, ...(attachments ? { attachments } : {}) };
     // (its last run time, in Sagebrush's namespace of the cell's metadata)

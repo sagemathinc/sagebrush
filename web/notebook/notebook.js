@@ -17,7 +17,7 @@
 import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
-import { cocalcBlobUrl, loadRemotePicture, safeHtml, safeImage } from "../safe-html.ts";
+import { cocalcBlobUrl, loadRemotePicture, pictureOf, safeHtml, safeImage } from "../safe-html.ts";
 import { fetchEditor, mdWanted } from "../mdedit/option.ts";
 import { closePickerWithin, openColorPicker, openPicker, parseColor, toHex } from "../color-picker.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
@@ -27,7 +27,7 @@ import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
 import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./output-frames.js";
 import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
-import { exactAttachments, withAttachmentNotes, withAttachments, withMark } from "../../src/exact-json.ts";
+import { attachmentNotes, exactAttachments, exactMetadata, markedAttachments, withAttachmentNotes, withAttachments, withMark } from "../../src/exact-json.ts";
 export { safeSvg };
 import { fallbackOf } from "./fallback-kernel.js";
 import { cellId } from "./ipynb.js";
@@ -3297,20 +3297,20 @@ export function createNotebook(root, opts = {}) {
   const keepsAttachments = (type) => type === "markdown" || type === "raw";
   const copyOf = (cell) => ({ type: cell.type, code: cell.ta.value, attachments: keepsAttachments(cell.type) ? exactAttachments(cell) : null });
   function putAttachments(cell, attachments) { Object.assign(cell, withAttachments(cell.metadata, attachments)); }
-  // An attachment as a text to compare: the order of its types has no meaning, nor have the line ends of an image's
-  // base64 or a text's being a list of its lines; one kept as a workspace file is that file's image, once loaded.
+  // An attachment as a text to compare: the order of its types has no meaning but for which picture of several is shown
+  // (safe-html.ts pictureOf), nor have the line ends of an image's base64 or a text's being a list of its lines; one kept
+  // as a workspace file is that file's image (loaded by now: merge).
   function attachmentKey(a) {
     if (!isObject(a)) return sortedJSON(a);
     const path = filePathOf(a, fileFolder);
-    if (path) void imageUrls?.load(path);
     const bytes = path && imageUrls?.bytes(path);
     if (bytes) a = { [imageType(bytes).mime]: toBase64(bytes) };
     const text = (v) => (Array.isArray(v) && v.every((x) => typeof x === "string") ? v.join("") : v);
-    return sortedJSON(Object.fromEntries(Object.entries(a).map(([mime, v]) => {
+    return sortedJSON([pictureOf(a) ?? null, Object.fromEntries(Object.entries(a).map(([mime, v]) => {
       if (/^application\/(?:.*\+)?json$/.test(mime)) return [mime, v];
       v = text(v);
       return [mime, /^image\/(?!svg)/.test(mime) && typeof v === "string" ? v.replace(/\s+/g, "") : v];
-    })));
+    }))]);
   }
   // The lower cell's attachments added to the upper's (both exactAttachments'): a name both hold with the same content is
   // kept once; with other content, the lower's is renamed (image.png -> image-2.png, the first number free in both).
@@ -3375,6 +3375,15 @@ export function createNotebook(root, opts = {}) {
   function merge(cell) {
     const below = nextCell(cell);
     if (!below) return;
+    // (two attachments of one name kept as files: each file read first, to tell whether they are the same)
+    const files = keepsAttachments(cell.type) && keepsAttachments(below.type) && imageUrls ? Object.keys(cell.attachments ?? {}).filter((n) => Object.hasOwn(below.attachments ?? {}, n))
+      .flatMap((n) => [cell.attachments[n], below.attachments[n]]).map((a) => filePathOf(a, fileFolder)).filter((p) => p && !imageUrls.settled(p)) : [];
+    if (!files.length) return mergeNow(cell, below);
+    // (still these two cells then, one after the other, and still to be edited)
+    void Promise.all(files.map((p) => imageUrls.load(p))).then(() => { if (cell.el.isConnected && nextCell(cell) === below && !locked()) mergeNow(cell, below); });
+  }
+  function mergeNow(cell, below) {
+    const chosen = active === cell; // (the person may have gone on to another cell while a file was read)
     // (nothing changed, and why: shown too where the page has a place for it)
     const refuse = (why) => { announce(`Not merged: ${why}`); images?.say(`Not merged: ${why}`); };
     const both = keepsAttachments(cell.type) && keepsAttachments(below.type), own = both ? exactAttachments(cell) : null, theirs = both ? exactAttachments(below) : null;
@@ -3399,7 +3408,7 @@ export function createNotebook(root, opts = {}) {
     forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = "";
     autosize(cell.ta); paint(cell); relabel();
     if (cell.el.classList.contains("rendered")) renderMd(cell);
-    select(cell);
+    if (chosen) select(cell);
     announce("Cells merged");
   }
 
@@ -4246,11 +4255,13 @@ export function createNotebook(root, opts = {}) {
   };
   const outputKey = (outs = [], numbered = reactive()) => sortedJSON(numbered ? outs.map((o) =>
     o.output_type === "execute_result" ? { ...o, execution_count: null } : o) : outs);
-  const cellKey = (c) => ({ code: c.code ?? "", attachments: c.attachments ?? null, outputs: outputKey(c.outputs ?? []), type: cellType(c), metadata: JSON.stringify(c.metadata ?? null), ms: c.ms ?? null });
+  // (the numbers JSON doesn't keep marked in the attachments and the metadata (src/exact-json.ts), so that they are
+  //  compared and merged exactly, and an attachment's never as a change of the metadata, where its notes are)
+  const cellKey = (c) => ({ code: c.code ?? "", attachments: markedAttachments(c), outputs: outputKey(c.outputs ?? []), type: cellType(c), metadata: JSON.stringify(exactMetadata(c.metadata)), ms: c.ms ?? null });
   // (`doc`: the versioned part of that document, exactly: the base a version of what is typed here is merged from
   // (web/notebook/history.js record), so a change the history has and this page doesn't show yet is never recorded
   // back out)
-  const baseOf = (m, list) => ({ mode: m, cells: (list ?? []).map((c) => ({ id: c.id, code: c.code ?? "", ...(c.type === "markdown" || c.type === "raw" ? { type: c.type } : {}), ...((c.type === "markdown" || c.type === "raw") && c.attachments ? { attachments: c.attachments } : {}) })) });
+  const baseOf = (m, list) => ({ mode: m, cells: (list ?? []).map((c) => ({ id: c.id, code: c.code ?? "", ...(keepsAttachments(c.type) ? { type: c.type } : {}), ...(keepsAttachments(c.type) && c.attachments ? { attachments: c.attachments, ...((numbers) => (numbers ? { numbers } : {}))(attachmentNotes(c)) } : {}) })) });
   // A revision can have independent cell and result counts, or none. Remember just the
   // numbers beside the merge keys, without retaining another copy of the output bundles.
   const countsOf = (c) => ({ n: c.n ?? null, results: c.outputs?.map((o) => o.execution_count) });
@@ -5144,7 +5155,7 @@ export function createNotebook(root, opts = {}) {
       if (!c) {
         // deleted here and unchanged there: stays deleted (with the merge: unless its input or attachments changed there; new outputs
         // alone don't bring a cell back, as in dbMerge3)
-        if (b && b.code === (rc.code ?? "") && same(b.attachments, rc.attachments) && (merge || b.outputs === outputKey(rc.outputs ?? []))) { dirty = true; continue; }
+        if (b && b.code === (rc.code ?? "") && same(b.attachments, markedAttachments(rc)) && (merge || b.outputs === outputKey(rc.outputs ?? []))) { dirty = true; continue; }
         c = addCell(rc.code ?? "", prev ? { after: prev } : { first: true }, false, rc.type, rc.id);
         fill(c, rc);
         if (c.metadata !== (rc.metadata ?? null)) dirty = true; // (an older page's file text, as below)
@@ -5153,7 +5164,7 @@ export function createNotebook(root, opts = {}) {
         continue;
       }
       mine.delete(rc.id);
-      const localMeta = c.metadata, L = textOf(c); // (before its type changes: a raw cell's own line ends)
+      const attached = keepsAttachments(c.type) ? markedAttachments(c) : null, noted = attachmentNotes(c), L = textOf(c); // (before its type changes: a raw cell's own line ends)
       // type and metadata: a change here only is kept
       if (cellType(rc) !== c.type) {
         if (b && b.type === cellType(rc)) dirty = true;
@@ -5180,12 +5191,13 @@ export function createNotebook(root, opts = {}) {
       const keptMark = !!kept && sbOf(kept).hostOutputs === true;
       if (kept) c.metadata = keptMetadata(c);
       if (named && JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null)) {
-        const [lm, ln] = splitNote(c.metadata), [rm, rn] = splitNote(rc.metadata), [bm, bn] = b ? splitNote(JSON.parse(b.metadata)) : [];
+        const [lm, ln] = splitNote(exactMetadata(c.metadata)), [rm, rn] = splitNote(exactMetadata(rc.metadata)), [bm, bn] = b ? splitNote(JSON.parse(b.metadata)) : [];
         const theirs = JSON.stringify(rm);
         const changed = JSON.stringify(lm) !== theirs, mine = changed && b && JSON.stringify(bm) === theirs; // (changed here only: kept)
         const there = rc.code ?? "", note = b && (L === there ? bn === rn : b.code === there) ? ln : rn;
         if (mine || note !== rn) dirty = true;
-        c.metadata = joinNote(mine ? lm : rm, note); // (dropped below if the merged text is another)
+        // (the note dropped below if the merged text is another)
+        c.metadata = note === (mine ? ln : rn) ? (mine ? c : rc).metadata ?? null : withAttachments(joinNote(mine ? lm : rm, note), null).metadata;
         if (changed && !mine) showManual(c);
       }
       if (kept) {
@@ -5221,7 +5233,6 @@ export function createNotebook(root, opts = {}) {
       }
       const Rt = rc.code ?? "";
       let textChanged = false, conflictText = null, text = Rt, sel = null;
-      const attached = { attachments: keepsAttachments(c.type) ? c.attachments : null, metadata: localMeta };
       if (L !== Rt) {
         if (b && b.code === Rt) dirty = true; // changed here only: kept
         else if (b && b.code !== L) { // changed on both sides
@@ -5245,11 +5256,11 @@ export function createNotebook(root, opts = {}) {
         if (sel && document.activeElement === c.ta) c.ta.setSelectionRange(sel[0], sel[1], dir);
       }
       if (c.type === "markdown" || c.type === "raw") {
-        const attachments = rc.attachments ?? null;
-        const m = prior && b ? mergeAttachments3(b.attachments, c.attachments, attachments) : { attachments, clash: false };
+        const attachments = markedAttachments(rc);
+        const m = prior && b ? mergeAttachments3(b.attachments, attached, attachments) : { attachments, clash: false };
         if (m.attachments !== attachments) dirty = true;
         if (m.clash) { dirty = true; conflictText ??= L; }
-        c.attachments = m.attachments;
+        if (noted || attachmentNotes(rc)) putAttachments(c, m.attachments); else c.attachments = m.attachments;
         if (c.type === "markdown" && textChanged && c.el.classList.contains("rendered")) renderMd(c);
       } else if (c.type === "code" && !c.el.classList.contains("running") && !c.el.classList.contains("queued")) {
         const lo = outputKey(cellOutputs(c)), ro = outputKey(rc.outputs ?? []);
@@ -5295,7 +5306,7 @@ export function createNotebook(root, opts = {}) {
       if (conflictText !== null) {
         const k = addCell(conflictText, { after: c.el }, false, c.type);
         k.metadata = { ...(fitSource(c.metadata, conflictText) ?? {}), tags: [...(c.metadata?.tags ?? []), "conflict"] };
-        if (attached.attachments) putAttachments(k, exactAttachments(attached)); // (this side's, with its own numbers)
+        if (attached) putAttachments(k, attached); // (this side's, with its own numbers)
         emit("conflict", { id: c.id, copy: k.id });
         prev = k.el;
       }
@@ -5304,7 +5315,7 @@ export function createNotebook(root, opts = {}) {
     for (const c of mine.values()) {
       const b = base?.get(c.id);
       // inserted here, or edited here (its text, its attachments) and deleted there
-      const keep = base && (!b || b.code !== textOf(c) || (keepsAttachments(c.type) && !same(b.attachments, c.attachments)));
+      const keep = base && (!b || b.code !== textOf(c) || (keepsAttachments(c.type) && !same(b.attachments, markedAttachments(c))));
       if (keep) { dirty = true; continue; }
       if (active === c) activate(null);
       c.el.remove();

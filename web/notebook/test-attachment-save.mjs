@@ -28,6 +28,7 @@ try {
     `export { browserLocation } from ${J(join(web, "workspace/location-browser.ts"))};`,
     `export { fileTools } from ${J(join(web, "agents/om/file-tools.ts"))};`,
     `export { mountNotebook } from ${J(join(web, "agents/notebook-artifact.ts"))};`,
+    `export { wholeNotebook } from ${J(join(web, "agents/notebook-whole.ts"))};`,
     `export { docValue } from ${J(join(web, "workspace/notebook-form.ts"))};`,
     // (what the pane takes from the site's own bundles, below)
     `export * from ${J(join(web, "notebook/history.js"))};`,
@@ -116,6 +117,11 @@ try {
   check(J(mg?.both?.shown?.map((c) => [c[0], Object.keys(c[1] ?? {}).sort()])) === J([["a\nb", ["x", "y"]]]) && J(mg.both.saved.map((c) => [c[0], Object.keys(c[1] ?? {}).sort()])) === J([["a\nb", ["x", "y"]]]), "an attachment added elsewhere to the upper cell before that is saved: both attachments shown and saved", mg?.both);
   for (const [what, r] of Object.entries(mg?.names ?? {})) check(r.ok && (!r.saved || J(r.saved) === J(r.shown)), `a cell's attachments, ${what}: merged by name`, r);
   check(Object.keys(mg?.names ?? {}).length === 10, "ten merges by name", mg?.names);
+  for (const [what, r] of Object.entries(mg?.exact ?? {})) check(r.ok, `exact numbers of a cell's attachments, ${what}: merged, saved, and settled`, r);
+  check(Object.keys(mg?.exact ?? {}).length === 8, "eight merges of exact numbers", mg?.exact);
+  for (const [what, r] of Object.entries(mg?.back ?? {})) check(r.ok, `a version put back, ${what}: its own numbers, shown and after a reload`, r);
+  check(Object.keys(mg?.back ?? {}).length === 4, "four versions put back", mg?.back);
+  check(J(mg?.lag) === J({ got: ["x=9007199254740995"], other: "other" }), "an editor behind its history saves another cell: the newer number stays exact", mg?.lag);
   const bg = mg?.big;
   check(bg?.before === true && bg.version === true, "a large integer in a raw cell's JSON attachment: exact in the version its history keeps", bg);
   check(bg?.back === true && bg.reloaded === true, "the cell cut, then brought back from that version: the integer exact, shown and after a reload", bg);
@@ -179,6 +185,14 @@ try {
   check(ms?.rawTakesFile?.merged && J(ms.rawTakesFile.exported) === J({ a: B }) && !ms.rawTakesFile.missing.length, "a Markdown cell's image merged into a raw cell: exported with its bytes", ms?.rawTakesFile);
   check(ms?.rawSpace?.merged && ms.rawSpace.text === "x\n ", "Shift+M, a raw cell of one space below: the space kept", ms?.rawSpace);
   check(ms?.rawEmpty?.merged && ms.rawEmpty.text === "x", "Shift+M, an empty raw cell below: nothing added", ms?.rawEmpty);
+  check(J(ms?.otherShown) === J({ before: ["image/gif", "image/webp"], after: ["image/gif", "image/webp"], names: ["a", "a-2"], cells: 1 }), "Shift+M, the same two pictures in each attachment, another one shown: both kept, each shown", ms?.otherShown);
+  check(J(ms?.sameShown?.names) === J(["a"]) && ms.sameShown.after.length === 2 && J(ms.sameShown.before) === J(ms.sameShown.after), "Shift+M, the same two pictures and a text elsewhere among them: kept once", ms?.sameShown);
+  check(J(ms?.unreadFiles) === J({ said: [], cells: ["one\n\ntwo", "z"], names: ["a"], at: 0 }), "Shift+M, two files with the same image, not read before: kept once", ms?.unreadFiles);
+  check(J(ms?.unreadOther?.names) === J(["a", "a-2"]) && J(ms?.unreadGone?.names) === J(["a", "a-2"]), "Shift+M, two files with other images, or one that is gone: both kept", [ms?.unreadOther, ms?.unreadGone]);
+  check(J(ms?.unreadRaw?.cells) === J(["one\n\ntwo", "z"]) && J(ms.unreadRaw.names) === J(["a"]), "Shift+M, a raw cell with the image of a file not read before: merged, kept once", ms?.unreadRaw);
+  check(J(ms?.unreadMoved?.cells) === J(["one", "z"]) && !ms.unreadMoved.said.length, "Shift+M, the lower cell cut while the files are read: nothing merged", ms?.unreadMoved);
+  check(J(ms?.unreadLeft?.cells) === J(["one\n\ntwo", "z"]) && ms.unreadLeft.at === 1, "Shift+M, another cell chosen while the files are read: merged, that one still chosen", ms?.unreadLeft);
+  check(J(ms?.whole) === J({ atts: [A, B], png: "UE5H", but: "" }), "a notebook made whole with a figure drawn for it: a raw cell's file image in it, as a Markdown cell's", ms?.whole);
   // (opened in the artifact pane and closed unchanged, #21920)
   const cl = await ev("window.runClose()", 120000);
   for (const [k, what] of [["written", "a raw PNG written directly"], ["fresh", "a notebook made with a raw PNG, its first journal open"]]) {

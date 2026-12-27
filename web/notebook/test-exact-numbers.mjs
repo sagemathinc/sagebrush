@@ -4,7 +4,7 @@
 //   bun web/notebook/test-exact-numbers.mjs
 import { fromFile, toIpynb } from "./ipynb.js";
 import { fromNbformat } from "./nbformat.js";
-import { NOTES_MAX, exactAttachments, exactNotebook, parseExact, parseNotebook, stringifyExact, unmark, withAttachments, withMark } from "../../src/exact-json.ts";
+import { NOTES_MAX, attachmentNotes, exactAttachments, exactNotebook, parseExact, parseNotebook, stringifyExact, unmark, withAttachmentNotes, withAttachments, withMark } from "../../src/exact-json.ts";
 import { Counter, notebookBytes, notebookSlices, sizes } from "../workspace/export/stream";
 import { published } from "../share-client/versions";
 import { ipynbObject } from "../workspace/file-bytes";
@@ -279,6 +279,10 @@ for (const [n, md] of [["9007199254740993", '{"k":1e400}'], ["NaN", '{"sagebrush
   check(t.includes(`"metadata":${md}`) && t.includes(`"attachments":${plainMd ? att.replaceAll(n, "null") : att}`) && !J(got).includes("sagebrush-number-") && J([from, to]) === was, `attachments with ${count} of ${n} put beside ${md}`, t);
 }
 same(exactAttachments({ attachments: {} }), null, "no attachments: none");
+// a version's notes: none said to be none only where a number could have been changed; and put in place of the cell's own
+same([1, 2 ** 53, -9.1e15, null, "9007199254740993", 1.5].map((v) => attachmentNotes({ attachments: { a: { "application/json": [v] } } })), [null, {}, {}, {}, null, null], "a version's notes");
+same(withAttachmentNotes({ id: "a", attachments: { a: 2 ** 53 }, numbers: {} }, { t: 1, sagebrush: { numbers: { '["attachments","a"]': "9007199254740993" } } }), { id: "a", attachments: { a: 2 ** 53 }, metadata: { t: 1 } }, "a version without notes: the cell's go");
+same(withAttachmentNotes({ id: "a", attachments: { a: 2 ** 53 }, numbers: {} }), { id: "a", attachments: { a: 2 ** 53 } }, "...and no metadata made");
 // the Share dialog's "what changed", from a published file with such numbers
 {
   const t = file("NaN"), bytes = (s) => new TextEncoder().encode(s), was = globalThis.fetch;
