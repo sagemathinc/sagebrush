@@ -1085,7 +1085,7 @@ class Axes(GObj):
             # (a log axis shows the positive values only, as the page of xscale says; in 2-D such data is refused when
             # drawn, _log_span)
             k = axis.upper() + "Data"
-            lo = min((t for a in group for c in a.children if k in c.props for t in _vec(c.props[k]) if 0 < t < math.inf), default=lo)
+            lo = min((t for a in group for c in _drawn(a.children) if k in c.props for t in _vec(c.props[k]) if 0 < t < math.inf), default=lo)
         if lo == hi:
             lo, hi = (lo / 10, hi * 10) if log and lo > 0 else (lo - 1, hi + 1)
         elif any(_m._text(a.props[axis.upper() + "LimitMethod"]) == "padded" for a in group):
@@ -1114,7 +1114,7 @@ class Axes(GObj):
         if lo > hi:
             return np.array([[0.0], [1.0]])
         if lo == hi:
-            lo, hi = lo - (0 if any(getattr(c, "first_color", False) for c in self.children) else 1), hi + 1
+            lo, hi = lo - (0 if any(getattr(c, "first_color", False) for c in _drawn(self.children)) else 1), hi + 1
         return np.array([[lo], [hi]])
 
 
