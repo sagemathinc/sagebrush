@@ -114,7 +114,7 @@ export class AutoSaver {
     this.stop();
     for (;;) {
       if (this.writing) { await this.writing; continue; }
-      if (!this.ui.dirty()) { this.show({ k: "saved" }); return true; }
+      if (!this.ui.dirty()) { await this.clean(); return true; }
       if (this.ui.blocked()) { this.show({ k: "blocked" }); return false; }
       const g = this.gen;
       this.writing = this.writeOnce(g);
@@ -122,9 +122,20 @@ export class AutoSaver {
       this.writing = null;
       if (!ok) return false;
       // (typed during the write: the next one scheduled, as after any edit; nothing typed: written, Saved)
-      if (!this.ui.dirty()) this.show({ k: "saved" });
+      if (!this.ui.dirty()) await this.clean();
       else if (!this.disposed && this.timer === null) this.schedule();
       return true;
+    }
+  }
+
+  /** The text is the file's, nothing being written: what drafts of this writer are left are of texts given up (a later
+   * one's put may have failed), so they go before it says Saved, else the next page would put one over the file. Not
+   * while the bar asks, nor with another account in (shut): they stay. */
+  private async clean(): Promise<void> {
+    for (let g = -1; !this.ui.dirty() && !this.writing; ) {
+      if (this.ui.blocked()) { if (!this.failed) this.show({ k: "blocked" }); return; }
+      if (g === this.gen || this.io.shut?.()) { this.show({ k: "saved" }); return; }
+      await this.drafts.drop(this.id.fid, this.id.writerId, g = this.gen).catch(() => {});
     }
   }
 
@@ -134,10 +145,8 @@ export class AutoSaver {
     try { r = await this.io.write(this.ui.text()); }
     catch (e: any) {
       // (refused, and the text is the file's again meanwhile: nothing is unsaved)
-      if (this.ui.dirty()) { this.fail(errorText(e)); return false; }
-      // (another account is in: the draft stays, as in settled)
-      if (this.io.shut?.()) return true;
-      r = "saved"; g = this.gen;
+      if (!this.ui.dirty()) return true;
+      this.fail(errorText(e)); return false;
     }
     if (r !== "saved") { this.show({ k: r }); return false; }
     await this.drafts.drop(this.id.fid, this.id.writerId, g).catch(() => {});
@@ -154,8 +163,9 @@ export class AutoSaver {
    * followed): this writer's drafts up to it removed; what is still pending written next. */
   settled(upTo = this.gen): void {
     if (this.disposed || this.io.shut?.()) return;
-    void this.drafts.drop(this.id.fid, this.id.writerId, upTo).catch(() => {});
-    if (this.ui.dirty()) { this.show({ k: "edited" }); this.schedule(); } else this.show({ k: "saved" });
+    const dirty = this.ui.dirty();
+    void this.drafts.drop(this.id.fid, this.id.writerId, dirty ? upTo : this.gen).catch(() => {});
+    if (dirty) { this.show({ k: "edited" }); this.schedule(); } else this.show({ k: "saved" });
   }
 
   /** On open: the drafts of this file that edits never reached it (any writer: another tab, a closed one). One: put
@@ -206,7 +216,7 @@ export class AutoSaver {
     for (let tried = -1; ;) {
       const g = this.gen, on = this.under();
       if (on) { await on; continue; }
-      if (!this.ui.dirty()) return this.flush();
+      if (!this.ui.dirty()) { await this.flush(); if (this.gen === g) return true; continue; }
       if (!this.ui.blocked() && tried !== g) { tried = g; await this.flush(); continue; }
       const durable = await this.putting;
       if (this.gen === g && !this.under()) return durable;
