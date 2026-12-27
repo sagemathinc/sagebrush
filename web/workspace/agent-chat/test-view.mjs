@@ -627,6 +627,12 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(/data-retry="same">Retry</.test(html) && /data-retry="other">Retry with another model…</.test(html), "a failed turn: Retry, and Retry with another model for an open model", html);
   check(!/data-retry="other"/.test(next({ retryable: () => ({ other: false }) })) && !/data-retry/.test(next({ retryable: () => null })), "…only Retry where there's no other model to choose; none where it can't be retried");
   check(!/data-retry/.test(turnNode(th, t, hooks).innerHTML), "classic: no Retry");
+  {
+    const ways = (did, more) => { const g = newThread("g", "x"); let q = 0; for (const ev of [{ type: "turn_started" }, ...(did ? [{ type: "message_revised", message: "m", revision: 1 }, { type: "text_delta", message: "m", revision: 1, text: "Half" }] : []), { type: "turn_error", code: "claude", message: "x", ...(more.until ? { until: more.until } : {}) }, { type: "turn_finished", outcome: "error" }]) apply(g, { seq: ++q, turn_id: "t", ...ev }, 1); return [...turnNode(g, g.entries.find((e) => e.kind === "turn"), { ...hooks, next: true, retryable: () => ({ other: true }), ended: () => ({ goOn: () => {}, ...(more.again ? { again: Date.now() + 60_000 } : {}) }), dontGoOn: () => (more.again ? async () => {} : null) }).innerHTML.matchAll(/<button[^>]*class="retry"[^>]*>([^<]*)</g)].map((m) => m[1]).join(" | "); };
+    check(ways(true, { again: true }) === "Go on now | Don't go on" && ways(false, { again: true }) === "Go on now | Don't go on", "it goes on by itself: sooner, or not at all, and no Retry", [ways(true, { again: true }), ways(false, { again: true })]);
+    check(ways(true, {}) === "Go on | Retry with another model…" && ways(false, {}) === "Retry | Retry with another model…", "nothing goes on by itself: Go on where the turn had begun, Retry where it hadn't, never both", [ways(true, {}), ways(false, {})]);
+    check(ways(true, { again: true, until: Date.now() + 3_600_000 }) === "Go on now | Don't go on | Use another model…", "at a usage limit, another model too: that's a way on before the limit ends", ways(true, { again: true, until: Date.now() + 3_600_000 }));
+  }
   t.retried = true;
   check(/Retried below/.test(next()) && !/data-retry/.test(next()), "once retried: \"Retried below\", no buttons");
   delete t.retried;

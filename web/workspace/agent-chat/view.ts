@@ -233,8 +233,10 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (the provider refuses every message: another try is no way on)
   const end = failed ? h.ended?.(turn) ?? null : null;
   const rt = failed && !turn.retried && end?.afresh?.why !== "stuck" ? h.retryable?.(turn) ?? null : null;
+  // (it goes on by itself later: only sooner, or not at all)
+  const later = !!end?.again && !turn.retried;
   // (it had begun, or the person sent none of what it was for: asked to go on, not the same again)
-  const goOn = end?.goOn && (!rt || turn.parts.some((p) => p.kind !== "prep")) ? end.goOn : null;
+  const goOn = end?.goOn && (later || !rt || turn.parts.some((p) => p.kind !== "prep")) ? end.goOn : null;
   // (a program not on its host yet is no error: its card says it all)
   const install = installOf(turn), prep = turn.parts.find((p) => p.kind === "prep"), older = turn.error && OLD_INSTALL.exec(turn.error.message)?.[1];
   if (older) parts.push(`<div class="model-prep">${older} is being installed on this host. Send your message again in a minute.</div>`);
@@ -262,11 +264,17 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
           ? turnMeta(turn, !!h.next, h.place)
           : "";
   const goesOn = turn.outcome ? h.dontGoOn?.(turn) ?? null : null;
-  const goesOnLine = (end?.again && !turn.retried ? `<div class="status">It goes on by itself ${esc(againAt(end.again))}.</div>` : "") + (goesOn ? `<div class="retry-row"><button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button></div>` : "");
+  const goesOnLine = later ? `<div class="status">It goes on by itself ${esc(againAt(end!.again!))}.</div>` : "";
   const afresh = turn.retried ? null : end?.afresh;
   const stuckLine = afresh ? `<div class="turn-stuck"><p>${AFRESH_WHY[afresh.why]}</p><button type="button" class="retry" data-afresh>Clear context and go on</button> <label><input type="checkbox"${afresh.why === "full" ? " checked" : ""}> Give it the last message once more</label><small>What was said stays here for you, above a line that says "Context cleared". The agent starts again with its instructions and its notes.</small></div>` : "";
-  const goOnLine = goOn ? `<button type="button" class="retry" data-go-on title="Asks the agent to go on where it was cut short">Go on</button> ` : "";
-  const retryLine = goesOnLine + stuckLine + (goOn && !rt ? `<div class="retry-row">${goOnLine}</div>` : "") + (!failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row">${goOnLine}${turn.error?.signIn && h.signIn ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">${turn.error?.until ? "Use another model…" : "Retry with another model…"}</button>` : ""}</div>` : "");
+  const goOnLine = goOn ? `<button type="button" class="retry" data-go-on title="Asks the agent to go on where it was cut short">Go on${later ? " now" : ""}</button> ` : "";
+  const dontLine = goesOn ? `<button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button> ` : "";
+  // (Retry sends the same message again: never beside Go on, which is for a turn that had begun. Another model is a way on
+  //  of its own; a turn that goes on by itself needs it only at a usage limit)
+  const same = rt && !goOn && !later ? `<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button> ` : "";
+  const other = rt?.other && (!later || turn.error?.until) ? `<button type="button" class="retry" data-retry="other">${turn.error?.until ? "Use another model…" : "Retry with another model…"}</button>` : "";
+  const ways = `${goOnLine}${rt && turn.error?.signIn && h.signIn ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}${same}${dontLine}${other}`.trim();
+  const retryLine = goesOnLine + stuckLine + (ways ? `<div class="retry-row">${ways}</div>` : "") + (failed && turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : "");
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
   const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;
