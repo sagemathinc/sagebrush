@@ -1011,7 +1011,7 @@ export class HostChats {
         break;
       }
       // (its agent knows nothing of what's above)
-      case "chat.cleared": t.entries.push({ kind: "user", id: `cleared-${e.seq}`, text: `Context cleared${typeof p.by === "string" ? ` by @${p.by.slice(0, 80)}` : ""} · ${new Date(e.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, mode: "note", time: e.t, marker: "context-cleared" }); break;
+      case "chat.cleared": t.entries.push({ kind: "user", id: `cleared-${e.seq}`, text: `Context cleared${typeof p.by === "string" ? ` by @${p.by.slice(0, 80)}` : ""} · ${new Date(e.t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`, mode: "note", time: e.t, marker: "context-cleared" }); break;
       // (what the host tells the person here: a wake it gave up, its agent's messages stopped)
       case "chat.notice":
         if (typeof p.text === "string" && p.text.trim()) t.entries.push({ kind: "user", id: `notice-${e.seq}`, text: p.text, mode: "note", time: e.t, marker: "notice" });

@@ -71,7 +71,7 @@ export function parseDelimited(text: string, sep: string, maxRows: number): stri
 }
 
 const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 2 ** 20 ? `${(n / 1024).toFixed(1)} KB` : n < 2 ** 30 ? `${(n / 2 ** 20).toFixed(1)} MB` : `${(n / 2 ** 30).toFixed(2)} GB`);
-const fmtTime = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const fmtTime = (t: number) => new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 // (who wrote a version, in plain words: an in-page agent writes through window.sagebrush.workspace, as agent:page)
 const who = (by: string) => (by === "person" ? "you" : by === "agent:page" ? "an agent in this page" : by.startsWith("agent:") ? `an agent (${by.slice(6)})` : by);
 // (the next UI: a version kept around an agent's change says who made it and which side of the change it is (S6); an

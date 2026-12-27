@@ -153,7 +153,7 @@ export function waitOf(h: Host, kept: Kept, who: string, running?: boolean, now 
   const first = who.replace(/^the /, "The ");
   const x: Kept = kept.reason ? kept : { ...kept, ...oldWhy(kept.why) }, one = (x.lines ?? x.n) === 1, n = (k: number) => k.toLocaleString("en");
   const what = x.lines ? `${n(x.lines)} new ${one ? "line" : "lines"}` : `${n(x.n)} ${one ? "update" : "updates"}`, came = `${what} came. ${first} sees ${one ? "it" : "them"}`, wait = `${what} ${one ? "waits" : "wait"}`;
-  const at = (t: number) => new Date(t).toLocaleString([], { ...(now - t > 43_200_000 ? { month: "short", day: "numeric" } : {}), hour: "2-digit", minute: "2-digit" });
+  const at = (t: number) => new Date(t).toLocaleString("en-US", { ...(now - t > 43_200_000 ? { month: "short", day: "numeric" } : {}), hour: "numeric", minute: "2-digit" });
   const calm = (when: string): Wait => ({ words: `${came} ${when}.`, holds: false }), l = x.limit;
   switch (x.reason) {
     case "busy": case "soon": if (x.minute && running !== false) return { words: `${what} came. ${first} gets ${one ? "it" : "them"} within a minute.`, holds: false };

@@ -10,7 +10,7 @@ import { ago } from "./questions";
 import { hostAgents } from "./state";
 
 /** Use the turn's own time. A title edit or a new question can change updated. */
-const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 const date = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 export type Activity = {
   running: boolean; waiting: boolean; updated: number; activeSince?: number; lastReply?: string; wakes?: string[];
