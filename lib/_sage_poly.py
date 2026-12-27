@@ -96,47 +96,18 @@ def _integers(op, a, b):
     return [x + y for x, y in zip(a, b)] + (a[len(b):] or b[len(a):])
 
 
-def _by_parts(ring, op, a, *b):
+def _by_coefficients(ring, op, a, b):
     """The polynomial of ring that the engine's op, coefficient by coefficient, makes of the list a and of b (another
     list, or a number)."""
-    n = max(len(a), len(b[0])) if b and type(b[0]) is list else len(a)
-    if n > 4096:
-        r = _integers(op.__name__, a, b[0])
+    if max(len(a), len(b) if type(b) is list else 0) > 4096:
+        r = _integers(op.__name__, a, b)
         if r is not None:
             while r and not r[-1]:
                 r.pop()
             p = Polynomial.__new__(Polynomial)
             p._ring, p._c = ring, r
             return p
-    if n <= _PART:
-        try:
-            return _from_tokens(ring, op(a, *b, raw=True))
-        except ValueError:
-            # (past the engine's caps for one call)
-            if n <= 64:
-                raise
-    k = n // 2
-    p, q = (_by_parts(ring, op, a[s], *(x[s] if type(x) is list else x for x in b)) for s in (slice(k), slice(k, None)))
-    if q._c:
-        p._c += [0] * (k - len(p._c))
-        p._c += q._c
-    return p
-
-
-def _value(c, v):
-    """The value at the Fraction v of the polynomial with coefficients c, a list too long for one call of the engine."""
-    import math
-    p, q = v.numerator, v.denominator
-    L = math.lcm(*(int(a.denominator) for a in c if isinstance(a, _F)))
-
-    def scaled(c):
-        # (the sum of c[i] p^i q^(len(c) - 1 - i))
-        if len(c) == 1:
-            return c[0]
-        k = len(c) // 2
-        return scaled(c[:k]) * q ** (len(c) - k) + scaled(c[k:]) * p ** k
-
-    return _F(scaled([int(a * L) for a in c]), L * q ** (len(c) - 1))
+    return _from_tokens(ring, op(a, b, raw=True))
 
 
 def _product(op, a, b):
@@ -2268,10 +2239,10 @@ class Polynomial:
         if o is None:
             L, other = self._scalar_lift(other)
             return NotImplemented if L is None else L + other
-        # (in the engine: sagebrush.poly.qadd, refused past its caps)
+        # (in the engine: sagebrush.poly.qadd, of any size the memory allows)
         from _sagebrush_lib import poly
         ring = o._ring if o._ring._base is QQ else self._ring
-        return _by_parts(ring, poly.qadd, self._c, o._c)
+        return _by_coefficients(ring, poly.qadd, self._c, o._c)
 
     def __radd__(self, other):
         o = self._coerce(other)
@@ -2283,7 +2254,7 @@ class Polynomial:
     def __neg__(self):
         # (in the engine: sagebrush.poly.qscale by -1, its tokens' signs flipped)
         from _sagebrush_lib import poly
-        return _by_parts(self._ring, poly.qscale, self._c, -1)
+        return _by_coefficients(self._ring, poly.qscale, self._c, -1)
 
     def __pos__(self):
         return self
@@ -2296,7 +2267,7 @@ class Polynomial:
         # (in the engine: sagebrush.poly.qsub, one call)
         from _sagebrush_lib import poly
         ring = o._ring if o._ring._base is QQ else self._ring
-        return _by_parts(ring, poly.qsub, self._c, o._c)
+        return _by_coefficients(ring, poly.qsub, self._c, o._c)
 
     def __rsub__(self, other):
         o = self._coerce(other)
@@ -2305,7 +2276,7 @@ class Polynomial:
             return NotImplemented if L is None else other - L
         from _sagebrush_lib import poly
         ring = self._ring if self._ring._base is QQ else o._ring
-        return _by_parts(ring, poly.qsub, o._c, self._c)
+        return _by_coefficients(ring, poly.qsub, o._c, self._c)
 
     def __mul__(self, other):
         o = self._coerce(other)
@@ -2321,7 +2292,7 @@ class Polynomial:
             # with no common denominator to clear
             f, c = (self, o._c[0]) if len(o._c) == 1 else (o, self._c[0])
             ring = o._ring if o._ring._base is QQ else self._ring
-            return _by_parts(ring, poly.qscale, f._c, c)
+            return _by_coefficients(ring, poly.qscale, f._c, c)
         # every product in the engine, by the ring: ZZ[x] by poly_mul (one
         # integer product), QQ[x] by qpoly_mul (the common denominators, the
         # product and each coefficient's reduction, all in Rust)
@@ -2689,7 +2660,7 @@ class Polynomial:
             # QQ whatever the values ((2t + 4)/2 is t + 2 in QQ[t], as Sage)
             from _sagebrush_lib import poly
             c = _F(o._c[0])
-            return _by_parts(self._qq_ring(), poly.qscale, self._c, 1 / c)
+            return _by_coefficients(self._qq_ring(), poly.qscale, self._c, 1 / c)
         # a polynomial: an element of the fraction field, even when the
         # division is exact (x/x is 1 in Frac(ZZ[x]), as Sage)
         if not o._c:
@@ -2771,14 +2742,7 @@ class Polynomial:
             # an exact integer or rational point: in the engine (qpoly_eval,
             # one token in lowest terms), in QQ when the ring or the point
             # is, else in ZZ, as Sage
-            try:
-                n, _, d = poly.qeval(self._c, v, raw=True).partition("/")
-            except ValueError:
-                # (past the engine's caps for one call)
-                if len(self._c) <= 64:
-                    raise
-                w = _norm(_value(self._c, _F(int(v.numerator), int(v.denominator))))
-                return Q._from_coprime_ints(w.numerator, w.denominator) if self._ring._base is QQ or t is Q else w
+            n, _, d = poly.qeval(self._c, v, raw=True).partition("/")
             if self._ring._base is QQ or t is Q:
                 return Q._from_coprime_ints(int(n, 16), int(d, 16) if d else 1)
             return int(n, 16)
@@ -2850,22 +2814,12 @@ class Polynomial:
             sage: (x^3).derivative(2), (x^3).derivative(x, 0), (x^3).derivative(x, 2, x)
             (6*x, x^3, 6)
 
-        In the engine (sagebrush.poly.qderivative), a very large one here.
+        In the engine (sagebrush.poly.qderivative), of any size the memory allows.
         """
         k = _derivative_count(args, self._ring.gen(), self._ring._name)
-        # (in the engine: sagebrush.poly.qderivative)
+        # (in the engine: sagebrush.poly.qderivative, of any size the memory allows)
         from _sagebrush_lib import poly
-        k = int(k)
-        try:
-            return _from_tokens(self._ring, poly.qderivative(self._c, k, raw=True))
-        except ValueError:
-            # (past the engine's caps for one call)
-            if len(self._c) <= 64 or k < 0:
-                raise
-        c = self._c
-        for _ in range(min(k, len(c))):
-            c = [i * a for i, a in enumerate(c)][1:]
-        return Polynomial(self._ring, c)
+        return _from_tokens(self._ring, poly.qderivative(self._c, int(k), raw=True))
 
     diff = differentiate = derivative
 
@@ -2879,19 +2833,13 @@ class Polynomial:
             sage: (3*x^2 + 1).integral()
             x^3 + x
 
-        In the engine (sagebrush.poly.qintegral), a very large one here.
+        In the engine (sagebrush.poly.qintegral), of any size the memory allows.
         """
         from _sagebrush_lib import poly
         if var is not None:
             from _sage_polyops import _check_integral_variable
             _check_integral_variable(self, var)
-        try:
-            return _from_tokens(self._qq_ring(), poly.qintegral(self._c, 0, raw=True))
-        except ValueError:
-            # (past the engine's caps for one call)
-            if len(self._c) <= 64:
-                raise
-        return Polynomial(self._qq_ring(), [0] + [_F(a) / i for i, a in enumerate(self._c, 1)])
+        return _from_tokens(self._qq_ring(), poly.qintegral(self._c, 0, raw=True))
 
     def change_ring(self, R):
         """The polynomial with its coefficients converted to the ring R.
@@ -2962,7 +2910,7 @@ class Polynomial:
             sage: (2*x^2 + 3).monic()
             x^2 + 3/2
 
-        In the engine (sagebrush.poly.qscale), refused past its caps.
+        In the engine (sagebrush.poly.qscale), of any size the memory allows.
         """
         if not self._c:
             # (the zero polynomial has no leading coefficient to divide by,
@@ -2972,7 +2920,7 @@ class Polynomial:
         if lc == 1:
             return Polynomial(self._ring, self._c)
         from _sagebrush_lib import poly
-        return _by_parts(self._qq_ring(), poly.qscale, self._c, 1 / lc)
+        return _by_coefficients(self._qq_ring(), poly.qscale, self._c, 1 / lc)
 
     def inverse_mod(self, m):
         """self^-1 modulo m, which is converted into this ring.
@@ -4185,7 +4133,7 @@ def _packed_power(f, n):
     if L == 1:
         return Polynomial(f._ring, out)
     from _sagebrush_lib import poly
-    return _by_parts(f._ring, poly.qscale, out, _F(1, L ** n))
+    return _by_coefficients(f._ring, poly.qscale, out, _F(1, L ** n))
 
 
 def _joined(c, w):

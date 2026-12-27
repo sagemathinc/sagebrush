@@ -20,6 +20,8 @@ export interface HostDrives {
   admin_key: string;
   /** bytes each host's copy may take */
   bytes?: number;
+  /** how many volumes one account may make, in so many seconds (tests; 5 a minute unless set) */
+  makes?: [number, number];
   /** where the site has the store, if not at STORE_PATH */
   path?: string;
 }
