@@ -119,6 +119,23 @@ await part("the person's Stop, when its agent has it and hasn't shown that yet",
   h.stop();
 });
 
+for (const agent of ["claude", "codex"]) await part(`${agent}: an update ends the turn, when its agent has what went into it and hasn't shown that yet`, async () => {
+  const name = `update-had-${agent}`, words = `had at the update, ${agent}`, wake = `[watch] seen at the update`;
+  let h = open(name); const [id, a] = h.three(agent), took = jsonl(LOG).filter((x) => x.tookIn).length, times = (x) => given().filter((g) => g.includes(x)).length;
+  if (agent === "claude") process.env.STUB_THINK_MS = "1500";
+  h.C.send(id, { id: "m1", text: agent === "codex" ? "takes and thinks" : "go" }); await h.takes(id); if (agent === "claude") await until(() => given().at(-1)?.endsWith("go"), 5000);
+  // (Codex's stand-in takes in only the first)
+  h.M.send(a, "kay", words); if (agent === "claude") h.C.wakeInto(id, { id: "wake-1", text: wake });
+  await until(() => agent === "codex" ? jsonl(LOG).filter((x) => x.tookIn).length > took : times(`> ${words}`) && times(wake), 10_000, 5);
+  // (Claude Code's takes in the second once it had the first)
+  const m = h.of(id, words), before = h.states(id, agent === "codex" ? m : "wake-1"); h.C.paused = "restarting"; h.C.interruptAll(); await until(() => !h.C.isRunning(id), 10_000); delete process.env.STUB_THINK_MS;
+  const s = h.states(id, m), w = agent === "codex" || h.C.had(id, "wake-1") === true && h.states(id, "wake-1") === "dispatching,delivered,read"; h.stop();
+  h = open(name); await until(() => h.turns(id) === 2, 10_000); await h.idle(id);
+  ok(before === "dispatching,delivered" && s === "dispatching,delivered,read" && w, "its own record has it: read", [before, s, h.states(id, "wake-1")]);
+  ok(h.turns(id) === 2 && times(words) === 1 && (agent === "codex" || times(wake) === 1), "…the turn goes on after it, and isn't given it again", [h.turns(id), times(words), times(wake)]);
+  h.stop();
+});
+
 await part("those that wait, beside one still on its way", async () => {
   const hold = process.env.STUB_HOLD; writeFileSync(process.env.STUB_HOLD = join(home, "size-hold"), "> markA");
   const h = open("size"), [id, a] = h.three("claude"), texts = [20_000, 29_000, 14_000, 20_000].map((n, i) => `mark${"ABCD"[i]} ${"abcd"[i].repeat(n)}`);

@@ -63,16 +63,24 @@ const SESSION_FORMAT = 1;
 type Session = { v: number; model: string; messages: AgentMessage[] };
 /** A turn's steps as they come, a line each. The first: whose they are, and which kept session they follow (its sum; "": none,
  *  or another model's); then what the turn was given (`said`, as it was given, and `m`, as the model has it), that the model
- *  answers (`heard`: only then it had what came before), and its own messages. */
-type StepLine = { turn: string; model: string; on: string; follows: boolean } | { said: string[] } | { heard: true } | { m: AgentMessage };
+ *  answers (`heard`: only then it had what came before), and its own messages. A tool call it wrote as text is run for it
+ *  (`runs`), and its result is a message to it (`result`), which nobody gives it again. */
+type StepLine = { turn: string; model: string; on: string; follows: boolean } | { said: string[] } | { heard: true } | { runs: true } | { m: AgentMessage; result?: true };
+const TEXT_CALL_RESULT = `${TEXT_CALL_NUDGE}\nIts result`;
 const CUT_CALL = "Error: not known: the host stopped while this ran. It may have been done, in part or wholly: look before you do it again.";
 /** What steps add to the session, as far as the model had it: what it was given and hadn't begun to answer isn't in it (that
  *  is given again), and a call that the host's end cut off says so. */
 function stepsOf(l: StepLine[]): AgentMessage[] {
   const out: AgentMessage[] = [];
-  let had = 0;
-  for (const x of l) { if ("m" in x) out.push(x.m); if ("heard" in x || "m" in x && x.m.role !== "user") had = out.length; }
+  let had = 0, runs = false, results: AgentMessage[] = [];
+  for (const x of l) {
+    if ("runs" in x) runs = true;
+    if ("m" in x) { out.push(x.m); if (x.result) { runs = false; results.push(x.m); } }
+    if ("heard" in x || "m" in x && x.m.role !== "user") { had = out.length; results = []; }
+  }
   out.length = had;
+  out.push(...results);
+  if (runs) out.push({ role: "user", content: `${TEXT_CALL_RESULT} (an error):\n${CUT_CALL}`, timestamp: Date.now() });
   let k = out.length - 1; while (k >= 0 && out[k].role === "toolResult") k--;
   const last = out[k] as any;
   if (last?.role === "assistant" && Array.isArray(last.content)) {
@@ -301,11 +309,21 @@ export class OpenModelDriver {
     // (steers taken into the next request: the model has them once it answers that one. The person's words that begin it are as
     //  any message of theirs, but beside another agent's they say whose they are)
     let went: Steer[] = [];
-    t.stopped = () => { if (asked) step({ heard: true }); };
+    // (what was taken and isn't in the transcript yet, as it will be there)
+    const coming: { said: string; as: string }[] = [];
+    t.stopped = () => { if (asked && !coming.length) step({ heard: true }); };
     // (its steps, kept as they come. asked: the model was given something since it last answered)
     let write: (x: StepLine) => void = () => {}, asked = false;
     const step = (x: StepLine) => { asked = "said" in x || "m" in x && x.m.role === "user" || asked && "m" in x && x.m.role !== "assistant"; write(x); };
-    const take = (between = true) => { const l = steers.splice(0); went.push(...l); if (l.length) step({ said: l.map((x) => x.text) }); this.taken.get(chat)?.push(...l.map((x) => ({ said: x.text }))); const marked = between || l.some((x) => !x.person); return l.map((x) => (x.person === null ? "" : !x.person ? TOLD_PREFIX : marked ? STEER_PREFIX : "") + x.text); };
+    const take = (between = true) => { const l = steers.splice(0); went.push(...l); if (l.length) step({ said: l.map((x) => x.text) }); const marked = between || l.some((x) => !x.person), as = l.map((x) => (x.person === null ? "" : !x.person ? TOLD_PREFIX : marked ? STEER_PREFIX : "") + x.text); coming.push(...l.map((x, i) => ({ said: x.text, as: as[i] }))); return as; };
+    /** A message as it's in the transcript now: the session kept at the turn's end has it. */
+    const kept = (m: AgentMessage) => {
+      const x = m as { role?: string; stopReason?: string; content?: unknown };
+      if (x.role === "system" || x.stopReason === "error" || x.stopReason === "aborted") return;
+      const text = x.role === "user" ? textOfMsg(x) : "", its = coming.length;
+      while (text && coming.length && text.includes(coming[0].as.trim())) this.taken.get(chat)?.push({ said: coming.shift()!.said });
+      step({ m, ...(its === coming.length && text.startsWith(TEXT_CALL_RESULT) ? { result: true as const } : {}) });
+    };
     const heard = () => { if (asked) step({ heard: true }); if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
     const m = modelId ? this.o.models.get(modelId) : null;
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
@@ -378,9 +396,9 @@ export class OpenModelDriver {
           maxSteps, maxTokens: 2048, temperature, signal: t.ac.signal, system, specs,
           ...(session ? { session } : {}),
           steer: () => take(),
-          onMessage: (m) => { const x = m as { role?: string; stopReason?: string }; if (x.role !== "system" && x.stopReason !== "error" && x.stopReason !== "aborted") step({ m }); },
+          onMessage: kept,
           onText: (turn, delta) => { heard(); say(msgId(turn), delta); },
-          onRetract: (turn) => { const id = msgId(turn); if (streamed.has(id)) { raw.delete(id); if (open === id) open = null; emit({ type: "message_revised", message: id, revision: 2 }); } },
+          onRetract: (turn) => { step({ runs: true }); const id = msgId(turn); if (streamed.has(id)) { raw.delete(id); if (open === id) open = null; emit({ type: "message_revised", message: id, revision: 2 }); } },
           onUse: (u) => { sum.add({ model: m.model, from: m.provider === "openrouter" ? "openrouter" : "own", ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)); if (Date.now() - told > USED_MS) used(); },
           onSpeed: (s) => { inSp += s.input; outSp += s.output; prefillMs += s.prefillMs; decodeMs += s.decodeMs; },
           onCall: (s) => {

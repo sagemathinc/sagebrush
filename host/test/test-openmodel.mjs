@@ -1049,6 +1049,30 @@ await part("a file watch's reach", async () => {
     const kept6 = readFileSync(join(agentDir(D6), "openmodel-session.json"), "utf8"); W.stop(); W = startHost({ ...opts, dir: D6 });
     script = (b) => { next6 = b; return { text: "yes" }; }; next6 = null; W.chats.send(id6b, { id: "s3", text: "still there?" }); await until(() => next6 && !W.chats.isRunning(id6b), 10_000);
     ok(kept6.split("count the quokkas").length === 2 && JSON.stringify(next6.messages).split("count the quokkas").length === 2, "…and once only, also after another start");
+    // (an update ends its turn once it has what two agents wrote and what a watch saw, before it answers: the turn goes on after,
+    //  and that is there once)
+    const id7 = chat(), from = chat(), words7 = () => JSON.stringify(seen.at(-1).body.messages).match(/look around|two pears|three beans|a watch saw it/g)?.join(); let hold7, held7 = new Promise((r) => (hold7 = r)), n7 = 0;
+    script = () => (++n7 === 1 ? { call: { name: "ls", args: { path: "." } } } : { text: "ok", holds: { 0: held7 } });
+    const gate7 = W.chats.get(id7).append, l7 = W.chats.get(id7); let into7 = false;
+    l7.append = (m, p, ...r) => { const x = gate7.call(l7, m, p, ...r); if (p.event?.type === "tool_call_started" && !into7) { into7 = true; for (const [i, t] of ["two pears", "three beans"].entries()) W.chats.send(id7, { id: `u${i}`, text: t, from: "shed", fromConversation: from }); W.chats.wakeInto(id7, { id: "wake-u", text: "a watch saw it" }); } return x; };
+    W.chats.send(id7, { id: "u", text: "look around" }); await until(() => n7 === 2, 10_000); const had7 = words7();
+    W.chats.paused = "restarting"; W.chats.interruptAll(); await until(() => !W.chats.isRunning(id7), 10_000);
+    const st7 = ["u0", "u1", "wake-u"].map((x) => W.chats.get(id7).after(0, 1e9).filter((e) => e.method === "chat.receipt" && (e.params.ids ?? [e.params.id]).includes(x)).at(-1)?.params.state); await new Promise((r) => setTimeout(r, 100)); W.stop(); hold7();
+    script = () => ({ text: "went on" }); const k7 = seen.length; W = startHost({ ...opts, dir: D6 }); await until(() => seen.length > k7 && !W.chats.isRunning(id7), 10_000);
+    ok(had7 === "look around,two pears,three beans,a watch saw it" && words7() === had7 && st7.every((x) => x === "read"), "an update ends its turn, with messages and a watch's news in its last request: they're read, and there once as it goes on", [had7, words7(), st7]);
+
+    // (a call it wrote as text, its host killed: once its result was in a request; and while it ran)
+    for (const when of ["had its result", "ran"]) {
+      const id8 = chat(), D8 = join(H2, `.state8-${when.length}`), l8 = W.chats.get(id8), app8 = l8.append, dir8 = D6; let cut8 = false, n8 = 0;
+      const copy8 = () => { if (!cut8) { cut8 = true; cpSync(dir8, D8, { recursive: true }); } };
+      script = () => { if (++n8 === 1) return { text: '{"name": "write", "arguments": {"path": "t8.txt", "content": "from text"}}' }; if (when !== "ran") copy8(); return { text: "done" }; };
+      l8.append = (m, p, ...r) => { const x = app8.call(l8, m, p, ...r); if (when === "ran" && p.event?.type === "tool_call_started") copy8(); return x; };
+      W.chats.send(id8, { id: "t1", text: "make t8.txt" }); await until(() => !W.chats.isRunning(id8), 10_000);
+      const other = startHost({ ...opts, dir: D8 }); await new Promise((r) => setTimeout(r, 300)); script = () => ({ text: "yes" });
+      other.chats.send(id8, { id: "t2", text: "what now?" }); await until(() => /what now/.test(JSON.stringify(seen.at(-1).body.messages)) && !other.chats.isRunning(id8), 10_000); other.stop();
+      const all8 = seen.at(-1).body.messages.map((m) => textOf(m.content)), its8 = all8.filter((x) => /Its result/.test(x));
+      ok(cut8 && its8.length === 1 && (when === "ran" ? /Its result \(an error\):\nError: not known: the host stopped while this ran/ : /Its result:\nWrote /).test(its8[0]) && all8.filter((x) => x.includes("make t8.txt")).length === 1, `a call written as text, its host killed when it ${when}: ${when === "ran" ? "it's said that it isn't known what became of it" : "its result is there"}`, all8.slice(1).map((x) => x.slice(0, 260)));
+    }
   } finally { W.stop(); for (const k of ["HOME", "PATH"]) process.env[k] = was[k]; }
 });
 server.stop(true);
