@@ -144,6 +144,7 @@ _LOST = set()  # the top-level variables that had a value in the running stateme
 def _here(line, col):
     global _cat_credit
     _pos[0], _pos[1] = line, col
+    del _pos[2:]  # (the time statements that an error ended)
     # (each top-level statement starts outside any permutation group's context: one an interrupt (Ctrl-C, not an
     # Exception, so not _report's) left during the last statement doesn't make a later bare (1, 2) a cycle)
     del _CYCLE_CTX[:]
@@ -9318,6 +9319,13 @@ def _time_end():
     start = _pos.pop()
     if start is not None:
         _sys.stdout.write("Time: %.3f\n" % (time.time() - start))
+
+
+def _time_left(n, value):
+    """The value of a return inside n time or vtime statements of its function, which end with it."""
+    for _ in range(n):
+        _time_end()
+    return value
 
 
 def _verbose(word, flag, level=1):

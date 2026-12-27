@@ -315,6 +315,7 @@ interface Fn {
   refs: string[]; // reference (~) parameters, returned by a procedure
   procedure: boolean;
   depth: number; // the scope depth (capturing) of its body, outside the rules and func< >s in it
+  timers?: number; // the time and vtime statements in its body that the parser is in (timed)
 }
 
 /** The deepest bracket nesting of generated Python code, outside its string literals. */
@@ -566,7 +567,7 @@ class Parser {
   // (break, or continue).  `escapes`: the targets outside a loop that a jump
   // inside it is going to; `target`: whether a jump goes to this loop (it
   // then starts with _mlb = None); `goesOn`: whether a plain continue goes on with it.
-  loops: { v: string | null; id: number; mark: number; ind: string; escapes: Set<number>; target: boolean; goesOn: boolean }[] = [];
+  loops: { v: string | null; id: number; mark: number; ind: string; escapes: Set<number>; target: boolean; goesOn: boolean; timers: number }[] = [];
   loopIds = 0;
   // The variables of the for loops whose bodies are being parsed (enterBody), innermost last (a function's body
   // starts its own), each with its Python name: a loop's variable is the loop's own, so that a parameter, a reference
@@ -589,7 +590,7 @@ class Parser {
   }
   // (after: emitted once the loop is left, before a jump to a loop around it goes on)
   loop(v: string | null, emitHead: () => void, body: () => void, after?: () => void) {
-    const L = { v, id: ++this.loopIds, mark: this.out.length, ind: this.ind, escapes: new Set<number>(), target: false, goesOn: false };
+    const L = { v, id: ++this.loopIds, mark: this.out.length, ind: this.ind, escapes: new Set<number>(), target: false, goesOn: false, timers: 0 };
     emitHead();
     this.loops.push(L);
     try {
@@ -604,12 +605,12 @@ class Parser {
       for (const [k, word] of [[0, "break"], [1, "continue"]] as [number, string][]) {
         if (!L.escapes.has(P.id)) break;
         this.emit(`if _mlb == (${P.id}, ${k}):`);
-        this.block(() => { this.emit("_mlb = None"); this.emit(word); });
+        this.block(() => { this.emit("_mlb = None"); this.leaveTimers(P); this.emit(word); });
       }
       const further = [...L.escapes].filter((t) => t !== P.id);
       if (further.length) {
         this.emit("if _mlb is not None:");
-        this.block(() => this.emit("break"));
+        this.block(() => { this.leaveTimers(P); this.emit("break"); });
         for (const t of further) P.escapes.add(t);
       }
     }
@@ -624,6 +625,7 @@ class Parser {
       if (!this.loops.length) this.reject(w, `A '${word}' can only be used inside a loop`);
       else {
         if (word === "continue") this.loops[this.loops.length - 1].goesOn = true;
+        this.leaveTimers(this.loops[this.loops.length - 1]);
         this.emit(word);
       }
       return;
@@ -644,6 +646,7 @@ class Parser {
       return;
     }
     if (j === this.loops.length - 1) {
+      this.leaveTimers(this.loops[j]);
       this.emit(word);
       return;
     }
@@ -651,7 +654,25 @@ class Parser {
     T.target = true;
     this.loops[this.loops.length - 1].escapes.add(T.id);
     this.emit(`_mlb = (${T.id}, ${word === "break" ? 0 : 1})`);
+    this.leaveTimers(this.loops[this.loops.length - 1]);
     this.emit("break");
+  }
+
+  /** Before a jump out of the body of the loop L, or on to its next round: the time and vtime statements there that it
+   * leaves end, and print their times, as in Magma (so does a return: returnStmt; an error ends them without). */
+  leaveTimers(L: { timers: number }) {
+    for (let k = 0; k < L.timers; k++) this.emit("_m._time_end()");
+  }
+
+  /** The statement of a time or vtime, whose start is emitted. */
+  timed() {
+    const L = this.loops[this.loops.length - 1], fn = this.fns[this.fns.length - 1];
+    if (L) L.timers++;
+    if (fn) fn.timers = (fn.timers ?? 0) + 1;
+    this.deeper(() => this.stmt());
+    if (L) L.timers--;
+    if (fn) fn.timers!--;
+    this.emit("_m._time_end()");
   }
 
   // -------- output
@@ -1292,7 +1313,7 @@ class Parser {
         // (its ; required in a session and a file, as any statement's: quit then print 2; on the next line is
         // bad syntax at print in Magma 2.18)
         case "quit": case "exit": this.next(); if (this.recover === null) this.eat(";"); else this.expect(";"); this.emit("_m._quit()"); return;
-        case "time": { this.next(); this.emit("_m._time_start()"); this.deeper(() => this.stmt()); this.emit("_m._time_end()"); return; }
+        case "time": { this.next(); this.emit("_m._time_start()"); this.timed(); return; }
       }
     }
     // assignment, op-assignment, procedure call or expression
@@ -1839,9 +1860,8 @@ class Parser {
     this.returned = true;
     if (!fn) return;
     if (fn.procedure === vals.length > 0) this.reject(t, fn.procedure ? "procedures cannot return a value" : "functions must return a value");
-    if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
-    else if (vals.length === 1) this.emit(`return ${this.all(vals[0])}`);
-    else this.emit(`return _m.Multi([${vals.join(", ")}])`);
+    const value = fn.procedure ? this.procReturn(fn) : vals.length === 1 ? this.all(vals[0]) : `_m.Multi([${vals.join(", ")}])`;
+    this.emit(`return ${fn.timers ? `_m._time_left(${fn.timers}, ${value})` : value}`);
   }
 
   procReturn(fn: Fn) {
@@ -1889,8 +1909,7 @@ class Parser {
   /** vtime: the statement is run anyway, its time printed only when the flag is set. */
   vtimeStmt() {
     this.emit(`_m._time_start(${this.verboseTest()})`);
-    this.deeper(() => this.stmt());
-    this.emit("_m._time_end()");
+    this.timed();
   }
 
   printfStmt() {
