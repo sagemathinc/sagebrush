@@ -106,9 +106,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   frame.className = "tex-frame";
   frame.title = o.path.split("/").pop()!;
   frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
-  // (the source and the PDF side by side, beside a chat as in Home, as the prototype has it; the person's choice of view
-  //  in the frame's own buttons)
-  frame.src = `/?tex=${fid}&place=1&latex=1&embed=1&view=both`;
+  frame.src = `/?tex=${fid}&place=1&latex=1&embed=1`;
   host.append(frame);
   // (typed in the frame's page: said at once, before its own save)
   frame.addEventListener("load", () => { try { frame.contentDocument?.addEventListener("input", (e) => { if ((e.target as Element | null)?.closest?.(".tex-src, .tex-main")) o.edited?.(); }, true); } catch {} });
