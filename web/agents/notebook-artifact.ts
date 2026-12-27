@@ -853,6 +853,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         if (p === "transaction")
           return (names: string | string[], mode?: IDBTransactionMode, o?: IDBTransactionOptions) => {
             if (mode === "readwrite" && !(bound && alive)) throw new Error("this notebook was let go by the pane");
+            // (this store isn't behind the workspace's lock, which refuses the rest)
+            if (mode === "readwrite" && ws.others) throw new Error(ws.othersWhy!);
             return t.transaction(names, mode, o);
           };
         const v = Reflect.get(t, p, t);
