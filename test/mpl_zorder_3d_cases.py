@@ -127,6 +127,8 @@ for n in SOLID:
             row(n, way, other, computed=False)
         row(n, "", other, change=1)
         row(n, "set 10", other, change=12)
+        row(n, "", other, change=1.5, computed=False)
+        row(n, "set -1", other, change=-.5, computed=False)
 
 print("all of them, and drawn again")
 a = axes()

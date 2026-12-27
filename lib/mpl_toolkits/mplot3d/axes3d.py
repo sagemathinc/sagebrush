@@ -89,9 +89,10 @@ class _Scene(Primitive):
     """The 3-D Axes, drawn in its 2-D view: unclipped, as Matplotlib's 3-D labels reach past the box. order: its
     _ordered, if known; alone: its panes, grid and axes without its artists, primitives of their own then (_Solid)."""
     kind = "scene3d"
+    _z_line = -math.inf  # (under the titles and the legend, whatever their zorder)
 
     def __init__(self, ax, order=None, alone=False):
-        super().__init__(clip=False, **({"zorder": -math.inf} if alone else {}))
+        super().__init__(clip=False)
         self.ax, self._order, self._alone = ax, order, alone
 
     def svg(self, P):
