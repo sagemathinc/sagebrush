@@ -4,7 +4,7 @@
 // removed on one side are; an item whose page or group the other side
 // removed goes to the first page or the top level; pictures merge by name.
 //   bun web/board/test-merge.mjs
-import { fromRecords } from "./history.ts";
+import { fromRecords, toRecords } from "./history.ts";
 import { merge3, records } from "./cached.ts";
 import { canonical, formatError } from "./doc.ts";
 
@@ -50,6 +50,85 @@ const BASE = {
     }
   }
 }
+// Concurrent additions at the same place. Reverse the arguments so an insertion-order tie cannot pass.
+{
+  const page = id => ({ id, nodes: [] }), note = id => ({ id }), group = id => ({ id, kind: "group", children: [note("n" + id)] });
+  const arrow = (from, label) => ({ from, to: "c", label });
+  const added = (id, named) => named ? page(id) : { title: id, nodes: [note(id)] };
+  const side = (id, named) => ({ pages: [
+    { id: "p", nodes: [note("a"), group(id), note("b"), { id: "g", kind: "group", children: [note(id + "1"), note("c")] }],
+      edges: [arrow(id === "L" ? "a" : "b", id), arrow("a", "old")] },
+    added(id, named), page("q"),
+  ] });
+  const base = { pages: [{ id: "p", nodes: [note("a"), note("b"), { id: "g", kind: "group", children: [note("c")] }], edges: [arrow("a", "old")] }, page("q")] };
+  for (const [a, b] of [["R", "L"], ["L", "R"]]) {
+    for (const named of [true, false]) {
+      const { doc, conflicts } = merge3(base, side(a, named), side(b, named)), p = doc.pages[0];
+      check(!conflicts.length && doc.pages.map(r => r.id ?? r.title).join() === "p,L,R,q" &&
+        p.nodes.map(n => n.id).join() === "a,L,R,b,g" && node(p, "g").children.map(n => n.id).join() === "L1,R1,c" &&
+        p.edges.map(e => e.label).join() === "L,R,old", "same gap, " + a + " first, page ids " + named + ": " + JSON.stringify(doc));
+    }
+    for (const old of [[], [arrow("a", "old")]]) {
+      const board = edges => ({ nodes: [note("a"), note("c")], edges });
+      const more = label => board([arrow("a", label), ...old]);
+      const { doc, conflicts } = merge3(board(old), more(a), more(b));
+      check(!conflicts.length && doc.edges.map(e => e.label).join() === (old.length ? "L,R,old" : "L,R"),
+        "different arrows inserted between the same ends: " + JSON.stringify(doc.edges));
+    }
+  }
+}
+
+// Each group can move under any other group or to the root. Keep all 125 acyclic assignments.
+// Compare all ordered pairs, with Add page in neither, either or both tabs, against a parent map.
+{
+  const ids = ["D", "C", "B", "A"], choices = ["", ...ids], trees = [];
+  for (let i = 0; i < choices.length ** ids.length; i++) {
+    let n = i, count = 0;
+    const parents = Object.fromEntries(ids.map(id => {
+      const p = choices[n % choices.length];
+      n = Math.floor(n / choices.length);
+      return [id, p];
+    }));
+    const build = p => ids.filter(id => parents[id] === p).map(id => {
+      count++;
+      return { id, kind: "group", children: [{ id: "n" + id, text: id }, ...build(id)] };
+    });
+    const nodes = build("");
+    if (count === ids.length) trees.push({ parents, nodes });
+  }
+  // A new group in the first slot of each tab must precede the old groups in id order.
+  const tab = (tree, id, add) => {
+    const nodes = [{ id, kind: "group", children: [] }, ...tree.nodes];
+    return add ? { pages: [{ id: "page-1", title: "Page 1", nodes }, { id: "page-" + id, nodes: [] }] } : { nodes };
+  };
+  let pairs = 0;
+  for (const a of trees) for (const b of trees) {
+    // On a direct conflict ours wins. For each loop, the least id on the loop becomes a root.
+    const parent = Object.fromEntries(ids.map(id => [id, a.parents[id] || b.parents[id]])), cuts = new Set();
+    for (const start of ids) {
+      let least = start, p = parent[start];
+      for (let i = 0; p && i < ids.length; i++) {
+        if (p === start) { cuts.add(least); break; }
+        if (p < least) least = p;
+        p = parent[p];
+      }
+    }
+    for (const left of [false, true]) for (const right of [false, true]) {
+      const { doc, conflicts } = merge3({ nodes: trees[0].nodes }, tab(a, "R", left), tab(b, "L", right));
+      const rows = toRecords(doc).filter(r => r.type === "item");
+      if ((doc.pages?.length ?? 1) !== 1 + Number(left) + Number(right) || rows.length !== 10 ||
+          (doc.pages?.[0] ?? doc).nodes.slice(0, 2).map(n => n.id).join() !== "L,R" ||
+          conflicts.filter(c => c.cycle).map(c => c.id).sort().join() !== [...cuts].sort().join() ||
+          ids.some(id => rows.find(r => r.id === id)?.parent !== (cuts.has(id) ? "" : parent[id]) ||
+            rows.find(r => r.id === "n" + id && r.text === id)?.parent !== id)) {
+        throw Error(JSON.stringify({ a: a.parents, b: b.parents, left, right, doc, conflicts }));
+      }
+      pairs++;
+    }
+  }
+  check(pairs === 62500, "all pairs of four-group moves and Add page choices: " + pairs);
+}
+
 // Both tabs add a page after moving one group into the other. The smallest
 // key in the cycle becomes a root, whichever tab receives the change.
 {

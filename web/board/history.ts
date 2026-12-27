@@ -100,7 +100,8 @@ export interface RecordRepair { type: "item"; page: string; id: string; field: "
 
 /** Records as a board. A history may not have passed through either board merge. */
 export function fromRecords(rs: Records, report: (repair: RecordRepair) => void = r => console.warn("board: repaired item", r)): BoardDoc {
-  const byPos = (a: any, b: any) => (a.pos ?? 0) - (b.pos ?? 0);
+  // Two tabs can insert at the same position. Never let the order the records arrived in break that tie.
+  const byPos = (a: any, b: any) => (a.pos ?? 0) - (b.pos ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const { type: _t, page: _p, id: _i, paged, ...meta } = rs.getOne({ type: "doc" }) ?? {};
   const d: any = { format: FORMAT, version: VERSION, ...plain(meta) };
   const pages = new Map<string, any>();

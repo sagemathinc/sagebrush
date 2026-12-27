@@ -168,7 +168,12 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
     ours = matchCanvas(base, baseRecs, ours);
     theirs = matchCanvas(base, baseRecs, theirs);
   }
-  const oRecs = aligned(baseRecs, toRecords(ours), "o"), tRecs = aligned(baseRecs, toRecords(theirs), "t");
+  // New anonymous pages get temporary ids. Assign their prefixes in content order, so a tie between
+  // two insertions has the same outcome in both tabs even before the store gives the pages ids.
+  const anon = (d: BoardDoc) => d.pages?.some(p => p.id == null);
+  const reverse = anon(ours) && (!anon(theirs) || canon(ours.pages) > canon(theirs.pages));
+  const oRecs = aligned(baseRecs, toRecords(ours), reverse ? "t" : "o", theirs);
+  const tRecs = aligned(baseRecs, toRecords(theirs), reverse ? "o" : "t", ours);
   // (pages that cannot be told apart: ours, and said so, CORR-EB9-2)
   if (!oRecs || !tRecs) return { doc: cleanDoc(ours), conflicts: [{ type: "page", page: "", id: "", field: "pages" }] };
   // A cut to another page changes the item's page, not its identity.
@@ -187,10 +192,21 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
   const B = by(baseRecs), O = by(oRecs), T = by(tRecs), out: any[] = [], conflicts: Conflict[] = [];
   const moved = crossed(B, O, T);
   alignPageOrder(baseRecs, oRecs, tRecs);
+  alignArrowInsertions(B, O);
+  alignArrowInsertions(B, T);
   alignParallelEdges(B, O, T, canon);
   for (const k of new Set([...B.keys(), ...O.keys(), ...T.keys()])) {
     const b = B.get(k), o = O.get(k), t = T.get(k);
     let r: any;
+    // Two distinct arrows can have the same number between their ends. Keep both, in content order
+    // like the editing hub. The next toRecords numbers them anew in the resulting list.
+    if (!b && o?.type === "edge" && t) {
+      const left = canon(o), right = canon(t);
+      if (left === right) out.push(o);
+      else if (left < right) out.push(o, t);
+      else out.push(t, o);
+      continue;
+    }
     // A deletion wins over an untouched page or item, even if inserting
     // or removing a neighbour changed its index. An actual move survives.
     if ((b?.type === "page" || b?.type === "item") && (!o || !t)) {
@@ -271,6 +287,30 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
   bare(doc, ours);
   (doc.pages ?? []).forEach((p: any, i: number) => bare(p, ours.pages?.find((q) => q.id !== undefined && q.id === p.id) ?? (p.id === undefined ? ours.pages?.[i] : undefined)));
   return { doc: cleanDoc(doc), conflicts };
+}
+
+// Inserting before a parallel arrow changes its number. Where all the old arrows are still
+// present in order, keep their keys and give the new arrows the remaining keys. Preserve pos.
+function alignArrowInsertions(base: Map<string, any>, side: Map<string, any>) {
+  const lists = new Map<string, string[]>();
+  for (const [k, r] of side) if (r.type === "edge") {
+    const pair = JSON.stringify([r.page, r.from, r.to]);
+    if (!lists.has(pair)) lists.set(pair, []);
+    lists.get(pair)!.push(k);
+  }
+  const content = ({ id, pos, ...fields }: any) => canon(fields);
+  for (const keys of lists.values()) {
+    if (!base.has(keys[0]) || base.has(keys[keys.length - 1])) continue;
+    const old = keys.filter(k => base.has(k)).map(k => content(base.get(k)));
+    const kept = [], added = [];
+    for (const k of keys) {
+      const r = side.get(k);
+      if (content(r) === old[kept.length]) kept.push(r);
+      else added.push(r);
+    }
+    if (kept.length !== old.length) continue;
+    kept.concat(added).forEach((r, i) => side.set(keys[i], { ...r, id: side.get(keys[i]).id }));
+  }
 }
 
 // Older editors flattened the last page into the canvas. Recover its
@@ -366,7 +406,7 @@ function alignPageOrder(base: any[], ours: any[], theirs: any[]) {
 // prefers another, or a page matching none while a base page is left) which
 // page it is cannot be told: null (the caller keeps ours, and says so,
 // CORR-DB8-3).  Never a guess, by place or otherwise.
-function aligned(baseRecs: any[], recs: any[], side: string): any[] | null {
+function aligned(baseRecs: any[], recs: any[], side: string, other?: BoardDoc): any[] | null {
   const pagesOf = (rs: any[]) => rs.filter((r) => r.type === "page").sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0));
   const sp = pagesOf(recs).filter((r) => r.anon === true);
   if (!sp.length) return recs;
@@ -401,6 +441,7 @@ function aligned(baseRecs: any[], recs: any[], side: string): any[] | null {
   if (sp.some((_, j) => !to.has(j)) && bp.some((_, i) => !chosen.has(i))) return null;
   // (keys: the base page's; a new page's, none any page has)
   const used = new Set([...baseRecs, ...recs].filter((r) => r.type === "page").map((r) => r.page));
+  for (const p of other?.pages ?? []) if (p.id != null) used.add(p.id);
   const key = new Map<string, string>();
   sp.forEach((p, j) => {
     const i = to.get(j);
