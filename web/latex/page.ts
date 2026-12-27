@@ -1128,7 +1128,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // written and the bar asks (William, Nov 3: "a critical thing to get right"). One check at a time, each reading
   // the file's bytes, fid and revision together (readUpTo, under the workspace's lock); one asked for meanwhile, or
   // during a Save or a choice in the bar (Keep mine, Use theirs), runs after it.
-  let checking = false, again = false, acting = false, goneSaid = false, checkTimer: any = null, docPath = where.path;
+  // (acting: a choice in the bar below under way, until it ends, for who waits to close: autosave.ts settle)
+  let acting: Promise<void> | null = null, acted = () => {};
+  let checking = false, again = false, goneSaid = false, checkTimer: any = null, docPath = where.path;
   let conflict: { fid: string; rev: number; theirs: boolean; by: string; text?: string; said?: string } | null = null;
   // (who changed it, a label only: the one actor among this file's ops since the last check, "elsewhere" once there
   //  is a second (one string, however many ops wait); this tab's own Save's ops are its own)
@@ -1235,14 +1237,15 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       showBar({ fid: r.entry.fid!, rev, theirs: j.o.kind === "text", by, ...(j.o.kind === "text" ? { text: j.o.text } : {}) });
     } finally { checking = false; if (again && live()) void check(); }
   };
-  const barBusy = (b: boolean) => { acting = b; keepMine.disabled = useTheirs.disabled = b; };
+  const barBusy = (b = true) => { keepMine.disabled = useTheirs.disabled = b; if (b) acting = new Promise((r) => (acted = r)); };
+  const barDone = () => { acting = null; if (live()) { barBusy(false); if (again) void check(); } acted(); };
   // Keep mine: this text, written over exactly the revision the bar shows (its fid and rev, taken at the click);
   // a later change makes it a conflict again, nothing written, the bar shown for that one
   keepMine.onclick = async () => {
     const c = conflict;
     if (!c || acting || saving || !saveable) return;
     const t = src.value, g = saver?.gen, snap = cm?.snapshot(), bytes = encodeText(t, eol);
-    barBusy(true); say("saving…");
+    barBusy(); say("saving…");
     try {
       const at = await host.ws.pathOfFile(c.fid);
       if (!at.ok) { if (live()) say("Not saved: this file isn't here any more"); return; }
@@ -1259,14 +1262,14 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       if (!live()) return;
       if ((err as any)?.code === "conflict") { say("Not saved: it was changed again; choose again"); again = true; }
       else say("Not saved: " + errorText(err));
-    } finally { if (live()) { barBusy(false); if (again) void check(); } }
+    } finally { barDone(); }
   };
   // Use theirs: this text first kept as a new file beside it, "name (mine).tex" (else "(mine 2)", … "(mine 20)",
   // made, never written over); only then, and only if nothing was typed meanwhile, their text read and put here
   useTheirs.onclick = async () => {
     if (!conflict || acting || saving) return;
     const t = src.value, e0 = edits;
-    barBusy(true); say("keeping your text as a copy…");
+    barBusy(); say("keeping your text as a copy…");
     let made = "";
     try {
       const at = await host.ws.pathOfFile(host.fid);
@@ -1294,7 +1297,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       say(`Your text is in ${kept}`);
     } catch (err) {
       if (live()) say((made ? `Your text is in ${nameOf(made)}, but theirs couldn't be read: ` : "Not done: your text couldn't be kept as a copy (it is still here): ") + errorText(err));
-    } finally { if (live()) { barBusy(false); if (again) void check(); } }
+    } finally { barDone(); }
   };
 
   // ---- saving as you type (autosave.ts; plan U8 r6): each edit durable at once in this editor's own draft
@@ -1317,7 +1320,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       text: () => src.value,
       dirty: isDirty,
       rev: () => docRev,
-      blocked: () => !!conflict || acting,
+      blocked: () => !!(conflict || acting),
+      acting: () => acting,
       adopt: (t) => { E.setText(t); edits++; tt.typed(t); },
       stale: () => showBar({ fid: host.fid, rev: docRev, theirs: true, by: "elsewhere", said: host.drafts.said }),
       readOnly: (ro) => { roSaver = ro; src.readOnly = ro || held; },

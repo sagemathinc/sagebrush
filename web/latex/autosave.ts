@@ -56,6 +56,8 @@ export interface SaverUI {
   rev(): number;
   /** A change made elsewhere being asked about, or a choice in its bar under way */
   blocked(): boolean;
+  /** The bar's choice under way (it may write the file itself): done when it is over; null when none is */
+  acting(): Promise<unknown> | null;
   /** A recovered draft put in the editor, as an edit of the person's (not saved) */
   adopt(text: string): void;
   /** A recovered draft made on an older revision than the file's: the page's bar asks, as for a change elsewhere */
@@ -106,6 +108,8 @@ export class AutoSaver {
   }
   /** Leaving must also wait when an undo matches a baseline that is about to change. */
   get pending(): boolean { return !!this.writing || this.gen !== this.savedGen || this.ui.dirty(); }
+  /** What is being written now, by the saver or by the bar's choice */
+  private under() { return this.writing ?? this.ui.acting(); }
   get failed(): boolean { return this.state.k === "failed" || !!this.draftError; }
   private fail(why: string) { this.show({ k: "failed", why }); }
   /** A writer's drafts of this file up to gen `upTo` removed (its own) */
@@ -274,16 +278,19 @@ export class AutoSaver {
    * draft's IndexedDB write). A newer edit made meanwhile is settled too. False when neither: the write didn't happen
    * (blocked, read-only, refused) and the draft's put failed, so the edit lives only in the editor. */
   async settle(): Promise<boolean> {
-    for (;;) {
-      const g = this.gen;
-      if ((this.pending || this.failed) && !this.ui.blocked()) await this.flush();
+    // (whatever is being written ends first, by whoever began it: a write, its retry, the bar's choice; an edit's text is
+    //  tried once)
+    for (let tried = -1; ;) {
+      const g = this.gen, on = this.under();
+      if (on) { await on; continue; }
+      if ((this.pending || this.failed) && !this.ui.blocked() && tried !== g) { tried = g; await this.flush(); continue; }
       const safe = await (this.pending ? this.putting : this.turned);
-      if (this.gen === g) return safe;
+      if (this.gen === g && !this.under()) return safe;
     }
   }
 
   /** The editor is closing: settled first (written, or durable in its draft); no UI change after. */
   async dispose(): Promise<boolean> {
-    try { return await this.settle(); } finally { this.disposed = true; }
+    try { return await this.settle(); } finally { this.disposed = true; this.stop(); }
   }
 }

@@ -209,7 +209,10 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (189,208 / 69,252: Dec 27 2026, a draft's recovery and an open file's checks in the LaTeX page: + 253 / 52)
 // (189,354 / 69,626: Dec 27 2026, version 48.1 joined, with the preview's links in the contents and to unnumbered headings:
 //  189,290 / 69,562 measured on the shipped build + 64 each)
-const AGG_RAW = 189354, AGG_GZIP = 69626;
+// (189,223 / 69,783: Dec 27 2026, what is typed in a .tex kept by the keeper of typed text (kept.ts, a chunk of its own), others'
+//  changes in other lines put together with it, and closing waits for a save or Keep mine under way: 189,159 / 69,719
+//  measured on the shipped build + 64 each)
+const AGG_RAW = 189223, AGG_GZIP = 69783;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
