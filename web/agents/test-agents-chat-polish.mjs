@@ -448,6 +448,12 @@ try {
   await key("ContextMenu", 0, "ContextMenu", 93);
   ok("CM-key", await maybe(`!!document.querySelector('.tmenu')`, 2000), "the ContextMenu key on the chat opens the menu");
   await ESC();
+  for (const shift of [false, true]) {
+    await click("#threads .thread-more");
+    await until(`!!document.querySelector('.tmenu')`, 3000);
+    await key("Tab", shift ? 8 : 0, "Tab", 9);
+    ok(shift ? "CM-back-tab" : "CM-tab", await ev(`!document.querySelector('.tmenu') && !!document.activeElement?.closest('nav.side')`), "Tab in either direction closes the menu and continues in the sidebar");
+  }
   const src = (await chats()).threads[0];
   await click("#threads .thread-more");
   await until(`!!document.querySelector('.tmenu')`, 3000);

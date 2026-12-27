@@ -59,11 +59,14 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
     menu.addEventListener("keydown", (e) => {
       const bs = [...menu.querySelectorAll<HTMLButtonElement>("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
-      else if (e.key === "Escape") { e.preventDefault(); menu.remove(); focusRow(t.id); }
+      else if (e.key === "Escape" || e.key === "Tab") {
+        // Tab continues from the chat row, in either direction.
+        if (e.key === "Escape") e.preventDefault();
+        menu.remove();
+        focusRow(t.id);
+      }
     });
   }
-  const off = (e: Event) => { if (!menu.contains(e.target as Node)) { menu.remove(); removeEventListener("pointerdown", off, true); } };
-  addEventListener("pointerdown", off, true);
 }
 /** A long press (a touch held still for half a second) on `el`: `f` at the touch's place, its click then swallowed. */
 function longPress(el: HTMLElement, f: (x: number, y: number) => void) {
@@ -325,6 +328,9 @@ export function watchSidebarPress() {
   };
   addEventListener("pointerdown", (e) => {
     up();
+    // One outside-press handler for all menus, including those dismissed by key.
+    const menu = document.querySelector(".tmenu");
+    if (menu && !menu.contains(e.target as Node)) menu.remove();
     if (e.button === 0 && e.target instanceof Node && $("#threads").contains(e.target)) sidebarPressed = true;
   }, true);
   addEventListener("pointerup", up, true);
