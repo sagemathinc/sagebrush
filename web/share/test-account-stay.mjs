@@ -13,6 +13,7 @@
 //   - a shared notebook is left, by any way, only with what was typed saved, or once it was asked, also about what was
 //     typed while the next one was on its way.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && node web/share/test-account-stay.mjs [notebook] [space] [shared] [agents] [board] [asleep] [again] [late] [before] [leaving]
+import { createHash } from "node:crypto";
 import { startDev } from "./serve-dev.mjs";
 import { device } from "../workspace/cloud-devices.mjs";
 
@@ -72,9 +73,9 @@ const as = async (who) => {
   await post("/auth/logout");
   const got = who ? await post("/auth/dev", { token: "dev-token", account_id: who }) : 200;
   if (got !== 200) throw new Error(`the site didn't sign in: ${got}`);
-  const before = await signedIn();
-  // (read as a page loads, once: a page whose question to the site ran out of time on a busy machine is loaded again)
-  const read = who ? `(localStorage.getItem("sagebrush-signed-in") ?? "") !== "" && (${J(was === who)} || localStorage.getItem("sagebrush-signed-in") !== ${J(before)})` : `(localStorage.getItem("sagebrush-signed-in") ?? "") === ""`;
+  // (noted there is the account's hash. Read as a page loads, once: a page whose question to the site ran out of time on
+  //  a busy machine is loaded again)
+  const read = `(localStorage.getItem("sagebrush-signed-in") ?? "") === ${J(who ? createHash("sha256").update("sagebrush-account\n" + who).digest("hex") : "")}`;
   for (let i = 0; ; i++) {
     await go(S, "/", "document.querySelector('#acctslot')?.childElementCount");
     if (i === 4) await S.until(read, 20000);
