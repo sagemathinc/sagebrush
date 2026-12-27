@@ -420,8 +420,9 @@ try {
     { const x = await first(); ok("B-edit-whom-back", x.text === "For whom it is for." && x.to?.join() === "docs", "whom it's for chosen and taken back, then narrowed elsewhere: it stays narrowed", x); }
     await verb(c1, "board.edit", { post, to: [] }); await seen(`!/for @docs|@docs/.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000); }
   // (one agent is given it with a turn of its own: it isn't counted, or woken for it)
+  ok("B-received", await has(mine, /no agent has received it yet: each gets it as its next turn starts/, 5000), "a post no turn started with yet: nobody has received it, and when they will", await text(mine));
   await c1.call("chat.send", { conversation: builder.id, id: "m-builder-000002", text: "echo hello" });
-  await has(mine, /1 of 3 agents have it/, 30000);
+  await has(mine, /1 of 3 agents have received it; the others/, 30000);
   await press("Wake them now", mine);
   ok("B-wake-ask", await has(mine, /2 agents start a turn with it now\./, 5000) && H.watches.held().length === 0, "Wake them now: says how many first, and wakes none by that", await text(mine));
   await press("Wake 2 agents", mine);
