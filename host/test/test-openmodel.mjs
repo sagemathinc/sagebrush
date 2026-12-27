@@ -6,7 +6,7 @@
 // ci: checks.1 order=58 runner=bun
 import "../../web/own-home.mjs";
 import { execSync } from "node:child_process";
-import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING, MARKS_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
@@ -246,6 +246,9 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   // (strict mode's boundary, pinned: "..", an absolute path, "~", a link out)
   const bnd = ["../x.txt", join(home, "elsewhere.txt"), "~/x.txt", "link-out/x.txt"].map((pth) => { try { pathFor(pth, cwd, true); return "allowed"; } catch (e) { return /strict mode/.test(e.message) ? "refused" : e.message; } });
   ok(bnd.every((x) => x === "refused"), "strict mode refuses each way out: \"..\", an absolute path, \"~\", a link", bnd);
+  const txtOf = (p) => { try { pathFor(p, cwd, true); return ""; } catch (e) { return e.message; } };
+  const refA = txtOf("../x.txt"), refB = txtOf(join(home, "elsewhere.txt")), refC = txtOf("~/x.txt"), refD = txtOf("link-out/x.txt"), refE = txtOf(".bashrc");
+  ok([refA, refB, refC, refD, refE].every((t) => t.includes(realpathSync(cwd)) && t.includes('"Run commands"') && t.includes("Agent and model…")) && !refA.includes("../x.txt") && !refB.includes("elsewhere.txt") && !refD.includes("link-out") && refE.includes('"."'), "strict refusals say the folder's path, the switch and the menu, never the refused path", { refA: refA.slice(0, 90), refE: refE.slice(0, 90) });
   const H0 = join(home, "hostdir");
   mkdirSync(H0, { recursive: true }); writeFileSync(join(H0, "open-models.json"), "secret");
   const shared = openTools("c", { ...T(false), hostDir: H0 }), strictT = openTools("c", { ...T(true), hostDir: H0 });
@@ -253,8 +256,11 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const dot = await strictT.call("write", { path: ".bashrc", content: "evil" }, sig);
   const dot2 = await strictT.call("write", { path: "proj/.git/hooks/pre-commit", content: "evil" }, sig);
   ok(hr1.isError && /host's own folder/.test(hr1.text) && dot.isError && dot2.isError && !existsSync(join(cwd, ".bashrc")), "the host's own folder is never reached by the FILE tools; strict mode refuses dotfiles (.bashrc, .git/hooks)", { hr1: hr1.text, dot: dot.text });
+  ok(dot.text.includes(realpathSync(cwd)) && dot.text.includes('"Run commands"') && dot.text.includes("Agent and model…") && dot2.text.includes(realpathSync(cwd)), "strict refusals say the folder's path, the switch and the menu", { dot: dot.text.slice(0, 120) });
   const leak = await shared.call("run", { command: `base64 -w0 ${join(H0, "open-models.json")}` }, sig);
   ok(!leak.isError && Buffer.from(leak.text.split("\n")[0], "base64").toString() === "secret" && !(await strictT.call("run", { command: "true" }, sig)).text.includes("[exit"), "shared host: run CAN read the host's own folder (as the docs say: scrubbing isn't a boundary); strict mode has no run", leak.text.slice(0, 80));
+  const runRef = await strictT.call("run", { command: "true" }, sig);
+  ok(runRef.isError && runRef.text.includes('"Run commands"') && runRef.text.includes("Agent and model…") && /no commands/.test(runRef.text), "strict mode's run refusal says the switch and the menu", runRef.text.slice(0, 120));
 }
 });
 

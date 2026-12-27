@@ -67,8 +67,8 @@ export function pathFor(raw: unknown, cwd: string, strict: boolean, hostDir?: st
   if (hostDir && (inside(resolve(hostDir), abs) || (existsSync(hostDir) && inside(realpathSync(hostDir), real)))) throw new Error("that is the agent host's own folder: not for its agents' tools");
   if (!strict) return abs;
   const root = realpathSync(cwd);
-  if (!inside(root, real)) throw new Error("strict mode: only files in the working folder");
-  if (relative(root, real).split(sep).some((part) => part.startsWith("."))) throw new Error("strict mode: no file or folder whose name starts with \".\"");
+  if (!inside(root, real)) throw new Error(`strict mode: only files in the working folder (${root}) can be read here. The person can allow commands with the switch "Run commands" in this chat's settings ("Agent and model…").`);
+  if (relative(root, real).split(sep).some((part) => part.startsWith("."))) throw new Error(`strict mode: only files in the working folder (${root}) whose names don't start with "." can be read here. The person can allow commands with the switch "Run commands" in this chat's settings ("Agent and model…").`);
   return real;
 }
 
@@ -107,7 +107,7 @@ export function openTools(chat: string, o: OpenToolsOptions): Tools {
   const names = () => new Set(toolSpecs(o).map((t) => t.name));
   return {
     async call(name, args, signal): Promise<ToolOut> {
-      if (!names().has(name)) return { text: `There is no tool ${String(name).slice(0, 64)} here${name === "run" && o.strict() ? " (strict mode: no commands)" : ""}.`, isError: true };
+      if (!names().has(name)) return { text: `There is no tool ${String(name).slice(0, 64)} here${name === "run" && o.strict() ? " (strict mode: no commands). The person can allow commands with the switch \"Run commands\" in this chat's settings (\"Agent and model…\")" : ""}.`, isError: true };
       try {
         switch (name) {
           case "ls": return ls(pathFor(args.path ?? ".", o.cwd, o.strict(), o.hostDir));
