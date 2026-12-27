@@ -1531,6 +1531,12 @@ def _lit_of(x):
     return getattr(x, "_lit", None)
 
 
+def _sage_exact(x):
+    """Whether x is an integer or an element of QQ, which a comparison with a
+    real or complex number converts to its field."""
+    return isinstance(x, int) or isinstance(x, _F) and isinstance(x, _sa().Rational)
+
+
 def _from_mpf(R, raw):
     sign, mantissa, exponent, bits = raw
     if not mantissa:
@@ -2174,6 +2180,12 @@ class RealNumberMP:
     n = N = numerical_approx
 
     def __hash__(self):
+        # (its double's, as Sage's: RealField(100)(2^60 + 1) and the RR(2^60) it equals are one key of a dictionary)
+        return hash(float(self))
+
+    def _value_hash(self):
+        """The hash of the exact value, an element of QQ, as a float of that
+        value has it."""
         if self._special:
             return hash(self._special)
         if _huge(self._m, self._e):
@@ -2498,6 +2510,12 @@ class RealNumberMP:
             return None
         if self._special:
             return _cmp_special(self._special, None)
+        if _sage_exact(o):
+            # (an integer or an element of QQ rounds to self's field first, as Sage's: RR(1/3) == 1/3; the rounding
+            # itself, with no limit on their size. Any other object _F reads, a Fraction, a Decimal or a string, is
+            # compared by its exact value)
+            m, e = _round_q(b.numerator, b.denominator, self._R._prec, self._R._rnd)
+            return _cmp_dyadic(self._m, self._e, m, e, 1)
         return _cmp_dyadic(self._m, self._e, b.numerator, 0, b.denominator)
 
     def _cmp_coerced(self, o):
@@ -2546,7 +2564,7 @@ class RealNumberMP:
             return RealNumberMP._cmpq(self, _to_real(R, b if wide or getattr(b, "_lit_ambiguous", None) is None else _F(b)))
         if isinstance(o, int):
             return c if o.bit_length() <= R._prec else RealNumberMP._cmpq(self, _to_real(R, o))
-        if c and o and isinstance(o, _F) and type(o) is not _F:  # (Python's own fractions: by value)
+        if c and o and self._m and isinstance(o, _F) and type(o) is not _F:  # (Python's own fractions: by value)
             n, d = o.numerator, o.denominator
             if n.bit_length() > _EXACT_BITS or d.bit_length() > _EXACT_BITS:
                 if _cmp_dyadic(self._m - 1, self._e, n, 0, d) == _cmp_dyadic(self._m + 1, self._e, n, 0, d):
@@ -4875,7 +4893,10 @@ class ComplexNumberMP:
         # differ across parents; a known difference, B1320)
         if self._im == 0:
             return hash(self._re)
-        return _complex_hash(hash(self._re), hash(self._im))
+        return hash(complex(self))
+
+    def _value_hash(self):
+        return self._re._value_hash() if self._im == 0 else _complex_hash(self._re._value_hash(), self._im._value_hash())
 
     def _c(self, o):
         if isinstance(o, ComplexNumberMP):
@@ -5029,7 +5050,7 @@ class ComplexNumberMP:
             return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
-        if type(o).__name__ in ("Polynomial", "Polynomial_nf"):
+        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "MPolynomial"):
             return NotImplemented  # the polynomial compares its constant
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
@@ -6879,7 +6900,7 @@ class RealIntervalElement:
             return symbolic(self, o, _parents._op.eq)
         if type(o).__name__ in ("ndarray", "Series"):
             return NotImplemented  # (the array answers for each of its values, a series by its constant term)
-        if type(o).__name__ == "Polynomial":
+        if type(o).__name__ in ("Polynomial", "MPolynomial"):
             return NotImplemented  # (the polynomial compares)
         return self._compared(o)[0]
 
@@ -6897,7 +6918,7 @@ class RealIntervalElement:
             return symbolic(self, o, _parents._op.ne)
         if type(o).__name__ in ("ndarray", "Series"):
             return NotImplemented  # (the array answers for each of its values, a series by its constant term)
-        if type(o).__name__ == "Polynomial":
+        if type(o).__name__ in ("Polynomial", "MPolynomial"):
             return NotImplemented  # (the polynomial compares)
         return self._compared(o)[1]
 
