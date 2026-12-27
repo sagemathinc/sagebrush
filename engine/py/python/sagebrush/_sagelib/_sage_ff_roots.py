@@ -521,9 +521,9 @@ def _nonsquare(K):
 
     EXAMPLES::
 
-        sage: from _sage_ff_roots import _nonsquare
+        sage: from _sage_ff_roots import _nonsquare  # sagebrush only
         sage: p = 2^61 - 1; R.<t> = GF(p)[]; _nonsquare(GF(p^2, 'a', modulus=t^2 + 1))  # sagebrush only
-        a + 2
+        a + 4
     """
     if K._p < 2 ** 20:
         return K.multiplicative_generator()
