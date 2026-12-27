@@ -2302,8 +2302,8 @@ class Polynomial:
         EXAMPLES::
 
             sage: R.<t> = ZZ[]
-            sage: (t + 1)^3, t^QQ(2)
-            (t^3 + 3*t^2 + 3*t + 1, t^2)
+            sage: (t + 1)^3, t^QQ(2), (2*t)^-2
+            (t^3 + 3*t^2 + 3*t + 1, t^2, 1/(4*t^2))
             sage: try:
             ....:     t^1.5
             ....: except TypeError as e:
@@ -2354,7 +2354,8 @@ class Polynomial:
         if type(n) is tuple:
             return self._root_power(*n)
         if n < 0:
-            raise ValueError("negative exponent")
+            F = self._ring.fraction_field()
+            return F(1) / F(self ** -n)
         if n > 1 and self._c:
             if not any(self._c[:-1]):
                 return _monomial_power(self, n)
@@ -2992,7 +2993,10 @@ class Polynomial:
             sage: (x^2/2 - 1).lcm(x/3 + 1), (2*x^2 + 4).lcm(3*x - 3)
             (x^3 + 3*x^2 - 2*x - 6, x^3 - x^2 + 2*x - 2)
         """
-        m = (self * other).quo_rem(self.gcd(other))[0]
+        g = self.gcd(other)
+        if not g:
+            return g  # (lcm(0, 0) is 0)
+        m = (self * other).quo_rem(g)[0]
         # (over a field Sage's lcm is monic; over ZZ it is left as it was)
         if m._c and m._ring._base is not ZZ:
             m = m.monic()
@@ -3563,7 +3567,7 @@ class Polynomial:
             if self and self.base_ring() is ZZ and _sa().is_prime(abs(self[0])):
                 return QQ
             raise ValueError("polynomial must be irreducible")
-        if self.base_ring() is ZZ and self.content() != 1:
+        if self.base_ring() is ZZ and abs(self.content()) != 1:
             raise ValueError("polynomial must be irreducible")
         if self.degree() == 1:
             return QQ

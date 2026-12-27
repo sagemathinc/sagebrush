@@ -1540,6 +1540,40 @@ def _over_base(f, o):
     return f if T is R else _map_vars(f, T), T({(0,) * T._n: T._base(o)})
 
 
+def _regrouped(f, o):
+    """_operands for f over a ring with variables of its own and o in some of these beside f's: s*x of QQ[s, x, y] is
+    that of QQ[s][x, y].  None for others.
+
+    EXAMPLES::
+
+        sage: X = QQ['s']['x,y'].gen(); u, v, w = ZZ['s,x,y'].gens()
+        sage: X - v, u*X - u*v, (u*v + w).parent() == (w + X*u).parent(), (w + X*u).parent() is X.parent()
+        (0, 0, False, True)
+    """
+    R, S = f._ring, o._ring
+    p = _nested(R._base)
+    if not p or _nested(S._base) or _nested(p[0].base_ring()):
+        return None
+    D, own = p[0], _own_names(p[0])
+    if not any(n in own and n not in R._names for n in S._names) or not set(S._names) <= set(own) | set(R._names):
+        return None
+    C = _common_base(D.base_ring(), S._base)
+    if C is None:
+        return None
+    J = R._base
+    if C != D.base_ring():
+        J = D.change_ring(C)
+        J = J.fraction_field() if p[1] else J
+    T, gens, d = R if J is R._base else R.change_ring(J), dict(zip(own, J.gens())), {}
+    for e, c in o._d.items():
+        c, e = J(S._dom._out(c)), dict(zip(S._names, e))
+        t = tuple(e.pop(n, 0) for n in R._names)
+        for n, k in e.items():
+            c *= gens[n] ** k
+        d[t] = d[t] + c if t in d else c
+    return f if T is R else _map_vars(f, T), T(d)
+
+
 def _float_base(A, B, C, a=(), b=()):
     """C, the common ring of A and B, as Sage chooses between RDF and RR (or CDF and CC): for polynomials
     over A in the variables a and over B in the variables b (none: a number of B), it is RDF or CDF if
@@ -1712,6 +1746,12 @@ def _operands(f, o, strict=False):
             return f, o
         if S == R:
             return f, MPolynomial(R, o._d)
+        t = _regrouped(f, o)
+        if t is None:
+            t = _regrouped(o, f)
+            t = t and t[::-1]
+        if t is not None:
+            return t
     elif type(o) is int:
         return f, R(o)
     else:
@@ -2763,8 +2803,10 @@ class MPolynomial:
             if scalar and R._dom.p is not None:
                 raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % R._dom.p)
             raise ZeroDivisionError("rational division by zero") if scalar else ZeroDivisionError()
-        if not o.is_constant() or _nested(R._base) and not _nested(R._base)[1]:
+        if not o.is_constant():
             return R.fraction_field()(self, o)
+        if _nested(R._base) and not _nested(R._base)[1]:
+            return self * (1 / o.constant_coefficient())
         dom = R._dom
         c = o._d[(0,) * R._n]
         if R._base is _sa().ZZ:
@@ -3146,6 +3188,8 @@ class MPolynomial:
             Traceback (most recent call last):
             ...
             TypeError: provided variable is not in same ring as self
+            sage: X = QQ['s']['x,y'].gen(); s = X.base_ring().gen(); (s^2*X).derivative(s), (s*X).derivative(X, s)
+            (2*s*x, 1)
         """
         f = self
         R = self._ring
@@ -3184,6 +3228,10 @@ class MPolynomial:
             else:
                 return self
         for v in seq:
+            if _nested(R._base) and getattr(v, "parent", bool)() == R._base:
+                # (a generator of the base ring: s in QQ[s][x, y])
+                f = R({e: c.derivative(v) for e, c in f._d.items()})
+                continue
             if R._dom.generic and not R._dom._ext() and not _is_number_field(R._base):
                 # (over RR and the like, x of QQ[x, y] or QQ[x] too, as Sage)
                 v = _coerced(R, v)
@@ -3637,6 +3685,8 @@ class MPolynomial:
             sage: R.<x,y> = QQ[]; (2*x + 3*y).map_coefficients(lambda c: c^2)
             4*x + 9*y
         """
+        if new_base_ring is None and callable(getattr(f, "codomain", None)):
+            new_base_ring = f.codomain()  # (a homomorphism of the coefficients)
         R = self._ring
         S = R if new_base_ring is None else R.change_ring(new_base_ring)
         return S({e: f(R._base(R._dom._out(c))) for e, c in self._d.items()})
@@ -3671,8 +3721,6 @@ class MPolynomial:
             sage: P.<w,z> = QQ[]; G = Frac(P); L.<m,n> = G[]; (m/G(2*w) + n/G(4*w)).denominator()
             16*w
         """
-        if new_base_ring is None and callable(getattr(f, "codomain", None)):
-            new_base_ring = f.codomain()  # (a homomorphism of the coefficients)
         R = self._ring
         if not R._dom.generic and R._dom.p is None or _is_number_field(R._base):
             d = 1
@@ -3742,6 +3790,8 @@ class MPolynomial:
             variable = _into(R, variable)
         if variable is None and given or variable is not None and variable.parent() != R:
             raise TypeError("second parameter needs to be an element of self.parent() or None")
+        if not (f._d and g._d) and _ring_kind(R._base) == "mod":
+            return R.zero()
         if not R.is_integral_domain():
             raise NotImplementedError("Resultants require base fields or integer base ring.")
         if not (f._d and g._d) and _ring_kind(R._base) in ("real", "complex"):
@@ -6368,6 +6418,8 @@ class _FractionField:
 
             sage: R.<x,y> = QQ[]; R.fraction_field()(x, x*y)
             1/y
+            sage: R.fraction_field()(1/QQ['y,z'].gen()), R.fraction_field()(1/QQ['p,q'].gen())
+            (1/y, 1/x)
         """
         R = self._R
         if den is not None and (_is_fraction(num) or _is_fraction(den)):
