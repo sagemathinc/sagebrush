@@ -3766,6 +3766,10 @@ class Expression:
 
             sage: (3 + 4*I).real(), (3 + 4*I).real_part()
             (3, 3)
+            sage: (x + 2*I).real(), (I*x).real(), exp(x).real()
+            (real_part(x), -imag_part(x), cos(imag_part(x))*e^real_part(x))
+            sage: assume(x, 'real'); (x + 2*I).real(), ((x + I)^2).real(); forget()
+            (x, x^2 - 1)
         """
         return _real_imag(self, 0)
 
@@ -3794,6 +3798,16 @@ class Expression:
             # straddles a cut. Conjugate the result of each refinement.
             # (a constant that is real by its form is its own)
             return self if _is_real(self) else _one("fun", "conjugate", self._s)
+        if self._names():
+            if _is_real(self):
+                return self
+            if self._op()[0] in ("add", "mul"):
+                out = None
+                for t in self.operands():
+                    t = t.conjugate()
+                    out = t if out is None else out + t if self._op()[0] == "add" else out * t
+                return out
+            return _one("fun", "conjugate", self._s)
         r = self.real() - Expression(_call("const", "I")[0]) * self.imag()
         if getattr(self, "_gaussian", False) and r._s.startswith(("n", "z")):
             # (the conjugate of a Gaussian value is Gaussian: a sequence of
@@ -4045,7 +4059,10 @@ def _real_imag(e, k):
     """The real part (k = 0) or the imaginary part (k = 1) of the constant e: in closed form where that serves as well
     as a double (lib/_sage_parts.py), else a double."""
     if e._names():
-        raise NotImplementedError("real and imaginary parts of expressions with variables")
+        if e.is_relational():
+            raise TypeError("a relation has no real or imaginary part; take those of its sides")
+        from _sage_parts import symbolic_parts
+        return symbolic_parts(e)[k]
     if _is_directed(e._s):
         return _one("fun", ("real_part", "imag_part")[k], e._s)
     v = _atom(e._s)
