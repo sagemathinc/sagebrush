@@ -155,8 +155,9 @@ runningPrograms(${JSON.stringify(dir)}).endLeft(); setTimeout(() => { writeFileS
   const me = runningPrograms(dir, (l) => logs.push(l)), a = spawn("sh", ["-c", "sleep 60 & wait"], { stdio: "ignore", detached: true });
   me.onProcess(a.pid, true); await sleep(1500);
   const n = logs.length; rmSync(dir);
-  ok(n === 1 && await until(() => existsSync(dir) && readdirSync(dir).length === 1, 5000), "a list that couldn't be written is said once, and written as soon as it can be", logs);
-  ok(await until(() => JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), "utf8")).runs.length === 2, 5000), "…with the commands under the program");
+  // (its next look comes after 50 times what the last one took: many seconds on a busy Mac)
+  ok(n === 1 && await until(() => existsSync(dir) && readdirSync(dir).length === 1, 60_000), "a list that couldn't be written is said once, and written as soon as it can be", logs);
+  ok(await until(() => JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), "utf8")).runs.length === 2, 60_000), "…with the commands under the program");
   me.onProcess(a.pid, false); ok(!readdirSync(dir).length, "…and gone with the program"); try { process.kill(-a.pid, "SIGKILL"); } catch {}
 }
 {
