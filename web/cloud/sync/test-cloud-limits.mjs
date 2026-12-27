@@ -9,7 +9,7 @@ import { buildEntry, startCloud } from "./test-harness.mjs";
 
 const { CloudClient, CloudError } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-client.ts")));
 const { AccountUse, VolumeUse, fullFor, limitsOf } = await import("data:text/javascript," + encodeURIComponent(buildEntry("cloud-limits.ts")));
-const account = (n) => `c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q] = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26].map(account);
+const account = (n) => `c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q, R, S] = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].map(account);
 let count = 0, failures = 0;
 function ok(cond, what) {
   count++;
@@ -21,7 +21,7 @@ const refused = (p) => p.then(() => null, (e) => e);
 let made = 0;
 const object = (n) => { const b = Buffer.alloc(n, 7); b.write(`object ${++made} `); return new Uint8Array(b); };
 const STORED = 100_000, COMMITS = 20, DAY = 150_000, CONFIG = 12;
-const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
+const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q, R, S], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
 try {
   /** a browser of that account, signed in by itself */
   const browser = async (a) => {
@@ -198,6 +198,30 @@ try {
     ok(e?.status === 429 && e.full.what === "day" || e?.status === 507, "two clients that don't say how much: what one uploads isn't there for the other: " + JSON.stringify([e?.status, e?.full]));
   }
 
+  // ---- what was sent today stays sent, whatever becomes of the push; and one refused at its commit is no commit to come
+  {
+    const at = (push, base, x) => ({ push_id: push, base_generation: base, snapshot: sha(x), index: [], packs: [], locator: null, declared_bytes: 1, on_conflict: "reject" });
+    const a = await browser(R), b = await browser(R), v = await volume(a), w = await volume(a), o = object(55_000);
+    const lost = await a.push(v, 0, { bytes: 55_000 });
+    await a.putObject(v, lost.push_id, sha(o), o);
+    await send(b, v, 0, 100);
+    const late = await refused(a.commit(v, at(lost.push_id, 0, o))), next = await a.push(v, 1, { bytes: 55_000 });
+    await a.putObject(v, next.push_id, sha(o), o);
+    await vol(v).testEndLease({ push_id: lost.push_id });
+    await a.commit(v, at(next.push_id, 1, o));
+    const e = await refused(b.push(w, 0, { bytes: 42_000 }));
+    ok(late?.status === 409 && e?.full?.what === "day" && e.full.used === 110_100, "a push that came too late, its lease over before the next one is committed: its bytes were sent all the same: " + JSON.stringify([late?.status, e?.full]));
+    const c = await browser(S), x = await volume(c), y = await volume(c), big = object(60_000), small = object(45_000), n = COMMITS - 2;
+    for (let i = 0; i < n; i++) await send(c, x, i, 50);
+    const p = await c.push(x, n, { bytes: 60_000 });
+    await c.putObject(x, p.push_id, sha(big), big);
+    const q = await c.push(x, n, { bytes: 45_000 }).catch((e) => e);
+    if (q.push_id) await c.putObject(x, q.push_id, sha(small), small);
+    const no = await refused(c.commit(x, at(p.push_id, n, big))), day = await refused(c.push(y, 0, { bytes: 50_000 })), one = await c.push(y, 0, { bytes: 1_500 }).catch((e) => e);
+    ok(q.push_id && no?.full?.what === "stored" && day?.full?.what === "day" && day.full.used === 105_000 + 50 * n, "one refused at its commit: what it had sent stays sent: " + JSON.stringify([q.full ?? null, no?.full, day?.full]));
+    ok(one.push_id && (await c.commit(x, at(q.push_id, n, small))).generation === n + 1, "…and it is no commit to come: the day's last two are for the others: " + JSON.stringify(one.full ?? null));
+  }
+
   // ---- only a number that was counted refuses: where counting fails, or never answers, the push goes on, and that is logged
   await Promise.all([[L, "throws"], [M, "silent"]].map(async ([who, fault]) => {
     const a = await browser(who), vid = await volume(a), said = `the account's object ${fault === "throws" ? "throws" : "doesn't answer"}: `;
@@ -231,7 +255,7 @@ try {
   // ---- the settings, and the numbers, by themselves
   {
     ok(JSON.stringify(limitsOf({})) === JSON.stringify({ stored: 50e9, commits: 20_000, day: 20e9 }) && limitsOf({ CLOUD_STORED_BYTES: "7" }).stored === 7 && limitsOf({ CLOUD_STORED_BYTES: "lots" }).stored === 50e9, "the server's settings, and what holds without them");
-    ok(limitsOf({ CLOUD_COMMITS_A_DAY: "0" }).commits === 0 && fullFor({ stored: 0, commits: 0, sent: 0 }, limitsOf({ CLOUD_COMMITS_A_DAY: "0" }), 0, false, 0)?.what === "commits", "…0 is none");
+    ok(limitsOf({ CLOUD_COMMITS_A_DAY: "0" }).commits === 0 && fullFor({ stored: 0, commits: 0, sent: 0 }, limitsOf({ CLOUD_COMMITS_A_DAY: "0" }), { stored: 0, sent: 0, for: "begins" }, false, 0)?.what === "commits", "…0 is none");
     const { DatabaseSync } = await import("node:sqlite"), day = 24 * 3600_000, J = JSON.stringify;
     const sql = () => { const db = new DatabaseSync(":memory:"); return { exec: (q, ...x) => { const s = db.prepare(q), rows = /^SELECT/.test(q) ? s.all(...x) : (s.run(...x), []); return { toArray: () => rows }; } }; };
     const u = new AccountUse(sql()), told = (n, stored, commits, sent, on = 0, held = []) => ({ n, stored, commits, sent, day: on, held }), use = (now, held) => { const { pushes: _, ...x } = u.use(now, held); return x; };
