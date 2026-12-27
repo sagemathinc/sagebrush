@@ -382,7 +382,7 @@ def ring_into(R, x):
         y = _coerce(R, x)
         return _qelt(y) if R is _QQ else y
     except MagmaError as e:
-        if "not supported yet" in str(e):
+        if _m._refuses(e):
             raise
         return _NOCOERCE
     except (TypeError, ValueError):
@@ -403,7 +403,7 @@ def member_of(S, x):
         if not _in(x, S):
             return _NOCOERCE
     except MagmaError as e:
-        if "not supported yet" in str(e):
+        if _m._refuses(e):
             raise
         return _NOCOERCE
     if w is None or numbers:
@@ -992,7 +992,7 @@ def part_into(R, x, spent=None):
         try:
             return _m._matrix_coerce(R, x)
         except MagmaError as e:
-            if "not supported yet" in str(e):
+            if _m._refuses(e):
                 raise
             return _NOCOERCE
     if R is _ZZ and isinstance(x, _MResElt):
@@ -1022,7 +1022,7 @@ def element_like(c, x, spent):
         try:
             return Parent(c)._magma_coerce(x)  # (a subspace's vector: into the subspace)
         except MagmaError as e:
-            if "not supported yet" in str(e):
+            if _m._refuses(e):
                 raise
             return _NOCOERCE
     elif isinstance(c, _m._MPerm):

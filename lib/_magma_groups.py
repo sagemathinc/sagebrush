@@ -91,7 +91,7 @@ def _admit(n, gens, what=()):
     if need > allow:
         import _capacity
         e = _m._memory_error(_m._memguard.memory_guard("A permutation group of degree %d with %d generator%s (its stabilizer chain and working space)" % (n, k, "" if k == 1 else "s"), need, allow,
-                                                       "one computation", fixed=_m._COLLECT_MAX == 10 ** 6))
+                                                       "one computation"))
         e.capacity = _capacity.capacity()
         raise e
 

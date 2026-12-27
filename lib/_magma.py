@@ -90,6 +90,12 @@ def _memory_error(e):
     return m
 
 
+def _refuses(e):
+    """Whether e is a refusal of Sagebrush's (not supported yet, or the
+    memory guards'), never to be read as Magma's error for the value."""
+    return getattr(e, "_memory_refusal", False) or "not supported yet" in str(e)
+
+
 class MagmaError(Exception):
     """A Magma runtime error; `where` names what failed, as in Magma's
     "Runtime error in assert: ...".  Magma follows most runtime errors with
@@ -1907,7 +1913,7 @@ def _into_universe(items, universe, kind, pos=None):
             try:
                 out.append(x if x is _UNDEF else coerce(x))
             except MagmaError as e:
-                if "not supported yet" in str(e):
+                if _refuses(e):
                     raise
                 raise MagmaError("Coerce failed for sequence element" if kind == "seq" else "Cannot coerce argument %d into the universe" % (k + 1), _UNIVERSE_FAIL[kind])
         return out
@@ -2192,7 +2198,7 @@ def _usig_into(x, g, made, strict=False):
             R.admit_constants(made[0])
             return MSeq(_into_universe(x, R, "seq"), R)
         if made[0] > _COLLECT_MAX:
-            raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
+            raise _collect_refusal("A sequence of more than %d elements")
         # Keep the rationals inferred, as for a literal containing a fraction.
         target = MSeq([], None if R is _QQ else R)
         if R is _QQ:
@@ -2208,7 +2214,7 @@ def _usig_into(x, g, made, strict=False):
             return x  # (kept only when every row is over g already)
         made[0] += len(x)
         if made[0] > _COLLECT_MAX:
-            raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
+            raise _collect_refusal("A sequence of more than %d elements")
         memo = {}
         if not len(x):
             y = _stands_for(x)
@@ -2574,15 +2580,13 @@ def _still_range(v):
 
 # a comprehension ([ e : x in S ], { ... }, {@ ... @}, {* ... *}), a
 # selection S[I], a set of a range or a sequence made from one builds at
-# most _COLLECT_MAX elements (HARD-FCC-1, HARD-A57-1): 10^6, or fewer in a
-# small heap.  The heap a script has is the limit less what is already in
+# most _COLLECT_MAX elements (HARD-FCC-1, HARD-A57-1), as many as the heap
+# has room for.  The heap a script has is the limit less what is already in
 # use when Magma mode has loaded (its compiled modules: about 68 MB of a
 # 96 MiB heap on Node 24 in late October 2026, under the ceiling that
 # heap-budget.json sets and scripts/heap-budget.mjs checks in CI), so the
-# bound is the least of
-#   - 10^6;
-#   - limit // 2048, the earlier bound, which this one never exceeds;
-#   - free // _COLLECT_COST, free = limit - used.
+# bound is free // _COLLECT_COST, free = limit - used: no number of our own
+# is in it, and a larger heap raises it.
 # used is sys._sagebrush_heap_used() (V8's used heap, Node only), rounded
 # up to a whole MiB so that the bound moves in steps of 1024 (a heap that
 # lies near a MiB boundary can give either of two neighbouring steps from
@@ -2614,7 +2618,7 @@ def _collect_max():
             raw = None
     mib = 1 << 20
     used = _COLLECT_RESERVE if raw is None else -(-int(raw) // mib) * mib
-    return min(10 ** 6, limit // 2048, max(0, limit - used) // _COLLECT_COST), (None if raw is None else int(raw))
+    return max(0, limit - used) // _COLLECT_COST, (None if raw is None else int(raw))
 
 
 _HEAP_CHECK_BYTES = 1 << 20
@@ -2642,16 +2646,16 @@ def _heap_admit(need, what):
     return free
 
 
-def _collect_refusal():
+def _collect_refusal(what="A collection of more than %d elements", pos=None):
     """The bound's refusal (item D): the memory guards' message, the
-    allowance _COLLECT_COST bytes for each of _COLLECT_MAX elements.  At
-    the 10^6 ceiling the bound is fixed (a larger heap doesn't raise it),
-    and the message says so (astra's PR114-SEM-1).  With D0's record: the
-    memory observed free (capacity), which decided nothing."""
+    allowance _COLLECT_COST bytes for each of _COLLECT_MAX elements; what
+    names what is too large ("A matrix of more than %d entries"), pos where
+    it is made.  With D0's record: the memory observed free (capacity),
+    which decided nothing."""
     import _capacity
-    e = _memory_error(_memguard.memory_guard("A collection of more than %d elements" % _COLLECT_MAX,
-                                             (_COLLECT_MAX + 1) * _COLLECT_COST, _COLLECT_MAX * _COLLECT_COST,
-                                             "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+    e = _memory_error(_memguard.memory_guard(what % _COLLECT_MAX, (_COLLECT_MAX + 1) * _COLLECT_COST,
+                                             _COLLECT_MAX * _COLLECT_COST, "one collection"))
+    e.pos = pos
     e.capacity = _capacity.capacity()
     return e
 
@@ -2784,7 +2788,7 @@ def _range(a, b, c, open_, universe=None, pos=None):
             and MRange(a, b, c).size() > _COLLECT_MAX:
         # (a set of a range is made element by element: bounded first, as a
         # sequence's range, which stays lazy, needn't be; HARD-1CD-1)
-        raise MagmaError("a set of more than %d elements is not supported yet" % _COLLECT_MAX)
+        raise _collect_refusal("A set of more than %d elements")
     if open_ == "[":
         if isinstance(a, int) and isinstance(b, int) and isinstance(c, int):
             return MRange(a, b, c)
@@ -2831,7 +2835,7 @@ def _own_refusal():
     import _capacity
     e = _memory_error(_memguard.memory_guard(
         "A copy of a value of more than %d sequences, sets, tuples and records (a record counting as %d)" % (_OWN_CONTAINERS_MAX, _OWN_RECORD_WEIGHT),
-        (_OWN_CONTAINERS_MAX + 1) * _COLLECT_COST, _OWN_CONTAINERS_MAX * _COLLECT_COST, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+        (_OWN_CONTAINERS_MAX + 1) * _COLLECT_COST, _OWN_CONTAINERS_MAX * _COLLECT_COST, "one collection"))
     e.capacity = _capacity.capacity()
     return e
 
@@ -3312,7 +3316,7 @@ def _admit_selection(i, n, pos, outside):
         if bad is not None:
             raise outside(*bad)
         if i.size() > _COLLECT_MAX:
-            raise MagmaError("a selection of more than %d elements is not supported yet" % _COLLECT_MAX, "'[]'", True, pos)
+            raise _collect_refusal("A selection of more than %d elements", pos)
 
 
 _NOINF = object()  # (no recognized common numeric universe)
@@ -3422,7 +3426,7 @@ def _coerce_struct(x, u):
         try:
             return u._collection_element(x) if isinstance(u, _MOrder) else u._magma_coerce(x)
         except MagmaError as e:
-            if not isinstance(u, (_MResRing, _MFFPolyRing)) and "not supported yet" in str(e):
+            if not isinstance(u, (_MResRing, _MFFPolyRing)) and _refuses(e):
                 raise  # (a refusal of Sagebrush's, not Magma's error)
             return _NOCOERCE
     if (u is _ZZ or u is _QQ) and _is_ff(x):
@@ -3534,7 +3538,7 @@ def _like(c, val, refuse, depth=2, spent=None):
             raise refuse()  # (a multiset doesn't go into a set's universe)
         if isinstance(val, MRange) and val.size() > _COLLECT_MAX:
             # (a range becomes a sequence of its elements: bounded first)
-            raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
+            raise _collect_refusal("A sequence of more than %d elements")
         u = _fixed_universe(c)
         if isinstance(u, _MMRing) and isinstance(c, MSeq):
             return MSeq(_into_universe(val, u, "seq"), u)
@@ -4429,7 +4433,7 @@ def _map_argument(x, space, role, where):
         try:
             return _matrix_coerce(space, x)
         except MagmaError as e:
-            if "not supported yet" in str(e):
+            if _refuses(e):
                 raise
     elif _is_perm_group(space):
         # (what the group's ! takes, 1 or an element of another group of its degree, as its element: the rule sees
@@ -4437,7 +4441,7 @@ def _map_argument(x, space, role, where):
         try:
             return space._magma_coerce(x)
         except MagmaError as e:
-            if "not supported yet" in str(e):
+            if _refuses(e):
                 raise
         raise MagmaError("Element is not in the %s of the map" % role, where, True, _CALLPOS[-1][0] if _CALLPOS else None)
     else:
@@ -4547,7 +4551,7 @@ class MMap:
                 try:
                     x = _matrix_coerce(self.dom, x) if isinstance(self.dom, _MATRIX_SPACES) else _map_takes(x, self.dom)
                 except MagmaError as e:
-                    if "not supported yet" in str(e):
+                    if _refuses(e):
                         raise
                     x = _NOCOERCE
                 if x is _NOCOERCE:
@@ -4706,7 +4710,7 @@ def _validate_map_graph(graph, at, kind, domain, codomain, where):
         except (MemoryError, NotImplementedError):
             raise
         except Exception as e:
-            if hasattr(e, "need_bytes") or (isinstance(e, MagmaError) and "not supported yet" in str(e)):
+            if hasattr(e, "need_bytes") or (isinstance(e, MagmaError) and _refuses(e)):
                 raise
             raise _bad_map_pair(at[index], where)
         graph[index] = (source, target)
@@ -4821,7 +4825,7 @@ class _MCoercionMap(MMap):
         many = isinstance(x, (MSeq, MSet, MRange))
         if isinstance(x, MRange) and x.size() > _COLLECT_MAX:
             # (a range is a sequence of its elements, at either step: bounded first)
-            raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX, where)
+            raise _collect_refusal("A sequence of more than %d elements")
         # (a sequence or range: first one argument, as A!x takes it (a set only into a collection domain: a ring
         # takes none); else, or if B doesn't take A!x, element by element below)
         whole = not isinstance(x, MSet) or isinstance(A, (MSeq, MSet, MRange))
@@ -4847,7 +4851,7 @@ class _MCoercionMap(MMap):
             if isinstance(e, (MSeq, MSet, MRange)):
                 inner += e.size() if isinstance(e, MRange) else len(e)
                 if inner > _COLLECT_MAX:
-                    raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX, where)
+                    raise _collect_refusal("A sequence of more than %d elements")
         ys = []
         for e in x:
             try:
@@ -5862,7 +5866,7 @@ def _poly_admit(need, what):
     allow = _COLLECT_MAX * _COLLECT_COST
     if need > allow:
         import _capacity
-        err = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+        err = _memory_error(_memguard.memory_guard(what, need, allow, "one collection"))
         err.capacity = _capacity.capacity()
         raise err
     if need >= _HEAP_CHECK_BYTES:
@@ -5875,7 +5879,7 @@ def _zq_power(f, e, op, pos):
         return f
     d = f.degree() * e
     if d > _COLLECT_MAX:
-        raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, "'%s'" % op, True, pos)
+        raise _collect_refusal("A polynomial of degree more than %d", pos)
 
     # Bound the coefficients of L*f, L the lcm of the denominators, without
     # making them: n/d becomes n*(L/d), of at most bits(n) + bits(L) bits.
@@ -7509,7 +7513,7 @@ def _admit_field_cat(n, replacing=None, made=0):
     what = "A concatenation of %d finite field entries" % n
     if need > allow:
         import _capacity
-        e = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+        e = _memory_error(_memguard.memory_guard(what, need, allow, "one collection"))
         e.capacity = _capacity.capacity()
         raise e
     if need < _HEAP_CHECK_BYTES:
@@ -9651,8 +9655,6 @@ class _MResRing:
         return self.m
 
     def __iter__(self):
-        if self.m > _COLLECT_MAX:
-            raise MagmaError("iterating over more than %d residues is not supported yet" % _COLLECT_MAX)
         return (_MResElt(v, self) for v in range(self.m))
 
     def _magma_contains(self, x):
@@ -11711,7 +11713,7 @@ class _MFFPolyRing(_MPolyVariable):
                 try:
                     cs.append(self.F._magma_coerce(c, paid))
                 except MagmaError as e:
-                    if "not supported yet" in str(e):
+                    if _refuses(e):
                         raise
                     raise MagmaError("Cannot coerce sequence element %d into the coefficient ring" % (k + 1), "'!'", True)
             return _MFFPoly(self, self.P(cs))
@@ -12037,7 +12039,7 @@ def _ffp_power(f, e, pos):
         return _MFFPoly(R, R.P([R.F.K(1)] if e == 0 else []))
     d = (n - 1) * e
     if d > _COLLECT_MAX:
-        raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, "'^'", True, pos)
+        raise _collect_refusal("A polynomial of degree more than %d", pos)
     if not any(p._c[:-1]):
         # (c^(q-1) = 1 for the leading coefficient c)
         return _MFFPoly(R, R.P([R.F.K(0)] * d + [p._c[-1] ** (e % (R.F.q - 1))]))
@@ -12095,7 +12097,7 @@ def _ffp_eval(f, x, where):
             raise MagmaError("composition of polynomials of two polynomial rings is not supported yet", where, True)
         d = max(f.p.degree(), 0) * max(x.p.degree(), 0)
         if d > _COLLECT_MAX:
-            raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, where, True)
+            raise _collect_refusal("A polynomial of degree more than %d")
         # (two neighbouring parts at a time, u + v*x^(2^k): as many coefficients made at each k)
         _ffp_arith(R, 2 * d, "a composition")
         parts, g = [R.P([c]) for c in f.p._c], x.p
@@ -15584,7 +15586,7 @@ def _subsets(S, k):
     # counts as 4 elements, so many small subsets are bounded too, HARD-DFC-2)
     cells = (n * 2 ** (n - 1) if n else 0) if k is None else k * count
     if 4 * count + cells > _COLLECT_MAX:
-        raise MagmaError("a set of subsets holding more than %d elements in all is not supported yet" % _COLLECT_MAX, "'Subsets'")
+        raise _collect_refusal("A set of subsets holding more than %d elements in all")
     sizes = range(n + 1) if k is None else [k]
     return MSet(MSet(c) for r in sizes for c in _itertools.combinations(items, r))
 
@@ -17589,7 +17591,7 @@ def _vector_items(Q):
     expanded past the collection bound (HARD-DFC-1)."""
     n = Q.size() if isinstance(Q, MRange) else len(Q)
     if n > _COLLECT_MAX:
-        raise MagmaError("a vector of more than %d entries is not supported yet" % _COLLECT_MAX, "'Vector'")
+        raise _collect_refusal("A vector of more than %d entries")
     return list(Q)
 
 
@@ -17635,7 +17637,7 @@ def _vector_space(name, args, field):
     if n < 0:
         raise _arg_error(name, "Argument 2 (%d) should be >= 1" % n)
     if n > _COLLECT_MAX:
-        raise MagmaError("a vector space of degree more than %d is not supported yet" % _COLLECT_MAX, "'%s'" % name)
+        raise _collect_refusal("A vector space of degree more than %d")
     if isinstance(R, _MFinField):
         return _MFFVecSpace(R, n)
     return _MVectorSpace(_sa.QQ if R is _QQ else _sa.ZZ, n)
@@ -17656,7 +17658,7 @@ def RSpace(*args):
 def _unit_vectors(name, V):
     # (n vectors of n entries: admitted by n^2, the entries made)
     if V.n * V.n > _COLLECT_MAX:
-        raise MagmaError("%s of a vector space of degree more than %d is not supported yet" % (name, _math.isqrt(_COLLECT_MAX)), "'%s'" % name)
+        raise _collect_refusal("Vectors with more than %d entries in all")
     return [V._unit(k) for k in range(V.n)]
 
 
@@ -17666,7 +17668,7 @@ def _vspace_admit(V, count, where):
     vector is coerced, copied or keyed (daybreak2's limits review: m items
     and the degree n are each bounded, their product was not)."""
     if count * V.n > _COLLECT_MAX:
-        raise MagmaError("a collection of vectors with more than %d entries in all is not supported yet" % _COLLECT_MAX, where)
+        raise _collect_refusal("A collection of vectors with more than %d entries in all")
 
 
 def Generators(V):
@@ -17809,7 +17811,7 @@ def _matrix_vector_base(Q):
 def _matrix_shape(m, n, name):
     # A matrix with no columns still has one list per row (HARD-DE1-1).
     if m * n > _COLLECT_MAX or max(m, n) > _COLLECT_MAX:
-        raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'%s'" % name)
+        raise _collect_refusal("A matrix of more than %d entries, rows or columns")
 
 
 def _matrix_entries(m, n, ent, err, coerce=None):
@@ -17920,7 +17922,7 @@ def Matrix(*args):
     elif len(args) == 1 and isinstance(args[0], (MSeq, list)):
         Q = args[0]
         if len(Q) > _COLLECT_MAX:
-            raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'Matrix'")
+            raise _collect_refusal("A matrix of more than %d entries, rows or columns")
         if R is None:
             base = _matrix_vector_base(Q)
             if isinstance(base, _MFinField):
@@ -17934,7 +17936,7 @@ def Matrix(*args):
             if size(r) != w:
                 raise err("Element %d of sequence does not have length %d" % (k + 1, w))
         if len(Q) * w > _COLLECT_MAX:
-            raise MagmaError("a matrix of more than %d entries is not supported yet" % _COLLECT_MAX, "'Matrix'")
+            raise _collect_refusal("A matrix of more than %d entries")
         rows = [list(r) for r in Q]
     else:
         raise MagmaError("Matrix with these arguments is not supported yet", "'Matrix'")
@@ -18651,13 +18653,13 @@ def _ffm_matrix(F, args):
             raise _bad_types("Matrix", (F,) + tuple(args))
         size = lambda r: r.size() if isinstance(r, MRange) else len(r)
         if len(Q) > _COLLECT_MAX:
-            raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'Matrix'")
+            raise _collect_refusal("A matrix of more than %d entries, rows or columns")
         n = size(Q[0]) if len(Q) else 0
         for k, r in enumerate(Q):
             if size(r) != n:
                 raise err("Element %d of sequence does not have length %d" % (k + 1, n))
         if len(Q) * n > _COLLECT_MAX:
-            raise MagmaError("a matrix of more than %d entries is not supported yet" % _COLLECT_MAX, "'Matrix'")
+            raise _collect_refusal("A matrix of more than %d entries")
         rows = [list(r) for r in Q]
         m = len(rows)
     else:
@@ -19469,8 +19471,10 @@ class _MSymGroup:
         # Every permutation in Magma's order: h*u, with h over the stabilizer
         # of 1 (outer, in this same order) and u over the coset
         # representatives for the image of 1 (inner).
-        if _math.factorial(self.n) > _COLLECT_MAX:
-            raise MagmaError("iterating over a group of more than %d elements is not supported yet" % _COLLECT_MAX)
+        # (one at a time, however many: kept are only the representatives, n points each, at most n of them at each
+        # of n - 1 levels)
+        if self.n ** 3 // 2 > _COLLECT_MAX:
+            raise _collect_refusal("The coset representatives of a symmetric group, more than %d points in all")
         self._shown = True  # (Magma prints its generators from then on)
         for images in _sym_elements(self.n, 1):
             yield _MPerm(self, images)
