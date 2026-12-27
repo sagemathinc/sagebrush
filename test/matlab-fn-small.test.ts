@@ -70,7 +70,7 @@ test("sech, csch and coth: real and complex, at 0 and Inf, where cosh is past th
   ]), [
     "double [1 0.648054 0.648054 0 NaN]", "double [Inf 0.850918 -0.850918 0]", "double [Inf 1.31304 -1.31304 1 -1]", "char 'single'",
     "   1   1   1", "   1   1   1",
-    "double [Inf+0i 0-1.1884i]", "double Inf", "double 1", "   1", "double []",
+    "double [Inf 0-1.1884i]", "double Inf", "double 1", "   1", "double []",
     "Undefined function 'sech' for input arguments of type 'int8'.", "Undefined function 'coth' for input arguments of type 'char'."]);
 });
 
