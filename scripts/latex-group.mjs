@@ -122,7 +122,7 @@ export const LATEX_LAZY_CAPS = {
   // (Run's code, run-core.mjs: fetched on the first Run. The page imports it only lazily, never eagerly)
   RUN: kib("the LaTeX Run chunk", 22, 9),
   // (how code items' results are shown, engine/sageshow.mjs)
-  SAGESHOW: kib("the LaTeX code results chunk", 10, 5),
+  SAGESHOW: kib("the LaTeX code results chunk", 12, 5),
   // (a shared talk's view: loaded by the share page, for a .tex only)
   SHARE: kib("the LaTeX shared talk's chunk", 5, 3),
   // (tabular, tabular*, tabularx and longtable, engine/tables.mjs: fetched when a document has a table)
