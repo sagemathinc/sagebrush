@@ -1037,7 +1037,7 @@ def beside_scalar(op, a, b, pos):
             if not first and algebra:
                 raise _no_quotient("FldFin", pos)
             if first and c == 0:
-                raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
+                raise no_unit(op, algebra, pos)
         if not ff or _ffwrap(c.parent()) is M.F:
             return None
     else:
@@ -1064,6 +1064,16 @@ def beside_scalar(op, a, b, pos):
     apart = _m._incompatible("C", o, a, b, pos)
     if over_ff:
         K = _ffwrap(c.parent())
+        if op.endswith(":=") and algebra:
+            # (into the least common field, whatever the scalar's value is: A +:= GF(4)!1 is over GF(4))
+            if K.p != M.F.p or _m._ff_unrelated(M.F, K):
+                return _bad(op, a, b, pos)
+            if M.F.n % K.n:
+                if o == "/":
+                    o, c = "*", 1 / c
+                z = K.K(0)
+                c = _m._ffm_new(K, [[c if i == j else z for j in range(M.ncols())] for i in range(M.nrows())])
+                return _combine(o, M, c, first, pos)
         k = _ff_into(M.F, c) if K.p == M.F.p else None
         if K.p != M.F.p:
             raise apart
@@ -1094,7 +1104,7 @@ def beside_scalar(op, a, b, pos):
             return _m._scaled(M, _m._qelt(k), pos) if isinstance(c, (MReal, _m._NFElt)) else None
         if o == "/":
             if not k or R is _sa.ZZ and k not in (1, -1):
-                raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
+                raise no_unit(op, algebra, pos)
             return _m._scaled(M, _sa.QQ(1) / k if R is _sa.QQ else _m._qelt(k), pos) if k != 1 else M
         return _diagonal(R, M._rows, M, k, o, first)
     if ff and algebra:
@@ -1122,6 +1132,13 @@ def beside_scalar(op, a, b, pos):
 
 def _bad(op, a, b, pos):
     raise _m._bad_types(op, (a, b), pos)
+
+
+def no_unit(op, algebra, pos):
+    """Magma's error for a matrix divided by a scalar that has no inverse in its ring; an algebra's own for A /:= c."""
+    if algebra and op == "/:=":
+        return MagmaError("Argument 1 is not invertible", "'/:='", True, pos)
+    return MagmaError("Argument 2 is not a unit", "'/'", True, pos)
 
 
 def _no_quotient(ring, pos):

@@ -1409,3 +1409,23 @@ def same_slots(x, y):
         return x.prec == y.prec
     d, e = _m._desc(x), _m._desc(y)
     return d is None or e is None or d == e
+
+
+def number_apart(x, y, member=False):
+    """Whether x is in no collection with y's universe since a real or complex number of x has no place in it, as Magma
+    2.18-5 has it: 1.0 is in {1} and not in {1/1}, a complex 1 in neither.  y: an element, a ring or, with member, the
+    collection itself."""
+    if member:
+        w = _universe(y, fixed=True)
+        if w is None:
+            return False
+        y = w[1]
+    if isinstance(x, (MReal, _m._MComplex)):
+        return (y is _QQ or isinstance(y, (_Fraction, _MPolyRingZQ, _sp.Polynomial))
+                or not isinstance(x, MReal) and (y is _ZZ or type(y) is int))
+    if isinstance(x, MTuple):
+        return isinstance(y, MTuple) and len(x) == len(y) and any(map(number_apart, x, y))
+    if isinstance(x, (MSeq, MSet)) and isinstance(y, (MSeq, MSet)):
+        v = next((v for v in (x.items if isinstance(x, MSet) else x) if v is not _UNDEF), None)
+        return v is not None and number_apart(v, y, True)
+    return False

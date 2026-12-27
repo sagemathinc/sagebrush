@@ -6750,8 +6750,15 @@ def _in(x, s, pos=None, op="in"):
     if _MCoeffPoly and isinstance(x, _MCoeffPoly) and isinstance(x.R.base, _NFField) and isinstance(s, MRange):
         c = _rational(x.cs[0]) if len(x.cs) == 1 else None if x.cs else 0
         return _int(c) and _in_range(c, s)
+    if isinstance(x, (MReal, _MComplex, MTuple, MSeq, MSet)) and isinstance(s, (MSeq, MRange, MSet)) and _more().number_apart(x, s, True):
+        return False
     if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x) or isinstance(x, (_smat.Matrix, _MFFMat))):
         U = _fixed_universe(s)
+        y = _witness_elt(s) if type(x) is int and x == 0 else None
+        if isinstance(y, (_smat.Matrix, _MFFMat)) and not y.is_square():
+            # (0 is the zero matrix among matrices of any ring that aren't square)
+            return any(z is not _UNDEF and all(_cmpeq(v, 0) for r in (z.M._rows if isinstance(z, _MFFMat) else z._rows) for v in r)
+                       for z in (s.items if isinstance(s, MSet) else s))
         if U is None and not _is_ff(x):
             U = _matalg().space_of(x, s)  # (matrices that aren't square)
         if U is None:
@@ -18642,13 +18649,13 @@ def _ffmat_check(op, a, b, pos):
         if _is_ff(y) or isinstance(y, MReal):
             raise _incompatible("C", o, a, b, pos)
         if isinstance(y, _Fraction) or isinstance(y, (bool, str)):
-            raise _bad_types(op, (a, b), pos)
+            raise _incompatible("C" if o == "/" and left and x.is_algebra() and isinstance(y, _Fraction) else None, op, a, b, pos)
         raise unsupported("arithmetic of a matrix over a finite field and a %s" % _type_of(y))
     if o == "*":
         return
     if o == "/" and left:
         if not c:
-            raise MagmaError("Division by zero", "'/'", True, pos)
+            raise _matalg().no_unit(op, x.is_algebra(), pos)
         return
     if o in ("+", "-") and x.is_algebra():
         return  # (the scalar times the identity, as Magma's)
