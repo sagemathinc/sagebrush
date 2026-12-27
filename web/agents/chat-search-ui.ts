@@ -12,6 +12,7 @@
 //     listed says how many more it has on its own line, and another goes below. A result opens its chat at its place.
 // Snippets are plain text (textContent), never Markdown or HTML.
 import type { Thread } from "../workspace/agent-chat/events";
+import { isNamed } from "../workspace/agent-chat/title";
 import { untilLetGo } from "../workspace/agent-chat/held-key";
 import { fieldsOf, matcher, searchThread, snippet, type Field, type FieldRef, type Hit, type SearchField, type SearchOptions } from "../workspace/agent-chat/search";
 
@@ -528,11 +529,14 @@ export function mountFindBar(o: FindBarOptions): FindBar {
 
 // ======== search chats
 
+/** A title belongs to the chat itself, outside the messages searched by Find in this chat. */
+type ChatField = SearchField | { kind: "title"; field: "title"; text: string; entry: ""; time: 0; part?: never; key?: never };
+
 /** A result: a field of a chat with a match (its first match's snippet, how many: `more`, at least that many). `part`:
  *  where this browser has the chat; `piece`: which part of a message a steer split (0: the first); `seq`: its event's
  *  number in its host's log, where the host found it. */
-export type ChatHit = { chat: string; title: string; t: number; entry: string; kind: "user" | "turn"; part?: number; piece?: number; field: Field; key?: string; seq?: number; snippet: { text: string; start: number; end: number }; n: number; more?: true };
-export type OpenHit = { source: string; chat: string; entry: string; part?: number; piece?: number; field: Field; key?: string; seq?: number; query: string; matchCase: boolean; wholeWord: boolean };
+export type ChatHit = { chat: string; title: string; t: number; entry: string; kind: ChatField["kind"]; part?: number; piece?: number; field: ChatField["field"]; key?: string; seq?: number; snippet: { text: string; start: number; end: number }; n: number; more?: true };
+export type OpenHit = { source: string; chat: string; entry: string; part?: number; piece?: number; field: ChatField["field"]; key?: string; seq?: number; query: string; matchCase: boolean; wholeWord: boolean };
 /** What a search of one place found. `cut`: the chats with more results than these; `more`: there are more. */
 export type Found = { hits: ChatHit[]; cut: Set<string>; more: boolean };
 
@@ -573,7 +577,7 @@ export interface ChatsSearchOptions {
 const PER_CHAT = 50, PER_FIELD = 1000;
 /** Chats searched, each given by its texts: a result per field with a match (its first match's snippet, how many). `cut`:
  *  the chats with more results than their PER_CHAT here; `more`: there are results past these (a chat's, or past `max`). */
-export function searchFields(chats: Iterable<{ id: string; title: string; fields: Iterable<SearchField> }>, query: string, o: SearchOptions = {}, max = 300): Found {
+export function searchFields(chats: Iterable<{ id: string; title: string; fields: Iterable<ChatField> }>, query: string, o: SearchOptions = {}, max = 300): Found {
   const m = matcher(query, o), hits: ChatHit[] = [], cut = new Set<string>();
   if (!m) return { hits, cut, more: false };
   for (const t of chats) {
@@ -593,9 +597,15 @@ export function searchFields(chats: Iterable<{ id: string; title: string; fields
   }
   return { hits, cut, more: cut.size > 0 };
 }
+function* localFields(t: Thread): Generator<ChatField> {
+  yield* fieldsOf(t);
+  // A title the page made would repeat a message. Include the person's own, even before the first message.
+  if (isNamed(t)) yield { kind: "title", field: "title", text: t.title, entry: "", time: 0 };
+}
+
 /** This browser's own chats searched. */
 export const searchLocal = (threads: Thread[], query: string, o: SearchOptions = {}, max = 300): Found =>
-  searchFields((function* () { for (const t of threads) yield { id: t.id, title: t.title, fields: fieldsOf(t) }; })(), query, o, max);
+  searchFields((function* () { for (const t of threads) yield { id: t.id, title: t.title, fields: localFields(t) }; })(), query, o, max);
 
 /** Where a search looked (this browser, or a host) and what it found there. */
 type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; more: boolean; status: string; line: HTMLElement };
@@ -614,7 +624,7 @@ export interface ChatsSearch {
 
 const ago = (t: number) => { const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
 const NONE = { off: "offline", old: "older version without search", slow: "didn't answer", long: "too many words", failed: "couldn't search" } as const;
-const FIELD_WORD: Record<Field, string> = { text: "", summary: "tool", body: "tool output" };
+const FIELD_WORD: Record<ChatField["field"], string> = { title: "title", text: "", summary: "tool", body: "tool output" };
 
 export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   style();
@@ -661,7 +671,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     const s = h.snippet;
     const b = el("button", { type: "button", cls: "sb-cs-hit" },
       s.text.slice(0, s.start), el("mark", { textContent: s.text.slice(s.start, s.end) }), s.text.slice(s.end),
-      el("span", { cls: "sb-cs-meta", textContent: [h.kind === "user" ? "message" : FIELD_WORD[h.field] || "agent", h.n > 1 ? `${h.n}${h.more ? "+" : ""} matches` : "", ago(h.t)].filter(Boolean).join(" · ") }));
+      el("span", { cls: "sb-cs-meta", textContent: [h.kind === "user" ? "message" : FIELD_WORD[h.field] || "agent", h.n > 1 ? `${h.n}${h.more ? "+" : ""} matches` : "", h.field === "title" ? "" : ago(h.t)].filter(Boolean).join(" · ") }));
     b.dataset.entry = h.entry;
     b.onclick = async () => {
       // (its place may have to be read from its host first)

@@ -31,6 +31,7 @@ const turn = (turn_id, parts, extra = {}) => ({ kind: "turn", turn_id, state: "c
 const chat = (id, entries, extra = {}) => ({ id, title: id, entries, artifacts: [], applied_seq: 0, ...extra });
 const READ = { v: "turns", w: 5000 };
 const CHATS = [
+  chat("geometry", [], { title: "Geometry lab", named: true }),
   chat("turns", [
     user("u1", "a long answer please"), turn("t1", [said("m1", "long line here\n\n".repeat(100) + "the goalpost")]),
     user("u2", "fruit?"), turn("t2", [said("m2", "one kiwi")]),
@@ -397,6 +398,11 @@ try {
     await search("mango");
     const m = await ev(`({ status: document.querySelector('.sb-cs-status').textContent, head: document.querySelector('.sb-cs-group[data-chat="notes"] .sb-cs-ghead').textContent, n: document.querySelectorAll('.sb-cs-hit').length })`);
     ok("ST-search-capped", m.n === 50 && m.status === "This browser: 50+ results" && /the first 50$/.test(m.head), "51 notes: the first 50, and says so", m);
+    await search("geometry lab");
+    const row = '.sb-cs-group[data-chat="geometry"] .sb-cs-hit';
+    const title = await ev(`document.querySelector('${row} mark')?.textContent`);
+    const opened = await click(row) && await until(`new URL(location.href).searchParams.get('chat') === 'geometry'`);
+    ok("ST-search-title", title === "Geometry lab" && opened && !(await look()).open, "a chat named before its first message is found by title and opens without a find bar", { title, opened });
   }
 
   // ---- on a laptop's screen: room for the results, and the arrows and Enter go to one
