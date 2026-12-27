@@ -35,6 +35,7 @@
 //   the ledger succeeds; the next unit refuses the merge.
 
 import { lineMerge3 } from "../notebook/text-overlap";
+import { alignParallelEdges } from "./parallel-edges";
 
 /** A record: {type, page, id, ...fields}. */
 export type Rec = Record<string, unknown>;
@@ -131,6 +132,32 @@ function merge(base: Rec[], a: Rec[], b: Rec[], charge: (n: number) => void, lef
     if ("exhausted" in r) throw new Refused("work");
     return "text" in r ? r.text : false;
   };
+  // Pictures have independent names. The editor offers a whole images field as the
+  // alternative, so keep every uncontested change in both choices.
+  const mergePictures = (key: string, base: Rec, a: Rec, b: Rec) => {
+    const get = (m: Rec, name: string) => has(m, name) ? m[name] : NONE;
+    const kept = new Map<string, unknown>(), other = new Map<string, unknown>();
+    let conflict = false;
+    for (const name of new Set([...Object.keys(base), ...Object.keys(a), ...Object.keys(b)])) {
+      charge(1);
+      const before = get(base, name), x = get(a, name), y = get(b, name);
+      let first = x, second = x;
+      if (same(before, x)) first = second = y;
+      else if (!same(before, y) && !same(x, y)) {
+        conflict = true;
+        [first, second] = rank(x) <= rank(y) ? [x, y] : [y, x];
+      }
+      if (first !== NONE) kept.set(name, first);
+      if (second !== NONE) other.set(name, second);
+    }
+    const value = kept.size ? Object.fromEntries(kept) : NONE;
+    if (conflict) {
+      const alt = other.size ? Object.fromEntries(other) : ABSENT;
+      reports.push({ kind: "conflict", key, field: "images", kept: out(value), other: alt });
+      alternatives.push({ key, field: "images", value: alt });
+    }
+    return value;
+  };
   // a record changed (or created) on both sides: field by field
   const fields = (key: string, r0: Rec | undefined, r1: Rec, r2: Rec): Rec => {
     const names = [...new Set([...Object.keys(r0 ?? {}), ...Object.keys(r1), ...Object.keys(r2)])].sort();
@@ -143,6 +170,10 @@ function merge(base: Rec[], a: Rec[], b: Rec[], charge: (n: number) => void, lef
       if (same(v1, v2)) v = v1;
       else if (same(v0, v1)) v = v2;
       else if (same(v0, v2)) v = v1;
+      else if (r1.type === "doc" && f === "images" && [v0, v1, v2].every(x => x === NONE || (x && typeof x === "object" && !Array.isArray(x)))) {
+        const map = (x: unknown) => x === NONE ? {} : x as Rec;
+        v = mergePictures(key, map(v0), map(v1), map(v2));
+      }
       else if (TEXT_FIELDS.includes(f) && typeof v1 === "string" && typeof v2 === "string" && (v0 === NONE || typeof v0 === "string")) {
         const m = text(v0 === NONE ? "" : (v0 as string), v1, v2);
         if (m !== false) v = m;
@@ -165,6 +196,7 @@ function merge(base: Rec[], a: Rec[], b: Rec[], charge: (n: number) => void, lef
     return res;
   };
 
+  alignParallelEdges(B, A, C, canon, charge);
   const merged = new Map<string, Rec>();
   const keys = [...new Set([...B.keys(), ...A.keys(), ...C.keys()])].sort();
   const extraEdges: Rec[] = [];

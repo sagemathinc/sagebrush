@@ -29,15 +29,17 @@ function* logOf(chat: string): Generator<unknown> {
 export function make(j: Make): Made {
   let keys = j.keys ?? 0, others = 0, tools = 0, never = 0, lost = 0, bytes = 0;
   const mask = (s: string) => { const t = scrubCredentials(s, j.known); if (t !== s) keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
-  // ---- its events, as the person sees the chat; for someone else, of the two of them only
+  // ---- its events, as the person sees the chat; for someone else, of the two of them only (and the pictures it drew)
+  const drawn = new Set<string>(), step = (p: Record<string, any>) => `${p.turn_id}\n${p.event.call}`;
   const seen = asSeen((function* () { for (const x of logOf(j.chat)) { const e = eventOf(x); if (e) yield e; } })()), { unsent, fresh } = seen, kept = new Set<unknown>();
+  if (j.other) for (const e of seen.events) { const p = e.params as Record<string, any>; if (p.event?.picture) drawn.add(step(p)); }
   const log = !j.other ? seen.events : seen.events.filter((e) => {
     const p = e.params as Record<string, any>;
     // (of a sensor's own run also what it asked, and what was written into it)
     if (e.method === "chat.notice" || fresh.has(p.turn_id)) return void others++;
     if (e.method === "chat.message") { if (p.author !== "person") return void others++; if (unsent.has(p.id)) return void never++; kept.add(p.id); }
     if (e.method === "chat.receipt") return kept.has(p.id);
-    if (e.method === "turn.event" && NOT_OTHERS.has(p.event.type)) { if (p.event.type === "tool_call_started") tools++; return false; }
+    if (e.method === "turn.event" && NOT_OTHERS.has(p.event.type) && !(p.event.call && drawn.has(step(p)))) { if (p.event.type === "tool_call_started") tools++; return false; }
     return true;
   });
   if (!log.some((e) => e.method === "chat.message")) throw new Error("there's no message in this chat yet");
@@ -83,14 +85,16 @@ export function make(j: Make): Made {
       const p = maskAll(e.params, mask) as Record<string, any>;
       if (typeof p.text === "string") p.text = refs(p.text, p.author === "person");
       if (typeof p.event?.text === "string") p.event.text = refs(p.event.text, false);
+      if (j.other && p.event?.call) for (const k of ["summary", "input", "body", "body_cut"]) delete p.event[k];
+      if (p.event?.picture) { const n = p.event.picture.path.split("/").pop(), to = there.includes(n) ? place(n) : null; if (to) p.event.picture.path = refOf(to); else { delete p.event.picture; if (!there.includes(n)) lost++; } }
       return { ...e, params: p };
     });
     f.add("log.jsonl", events.map((e) => JSON.stringify(e)).join("\n") + "\n");
     // (for people: relative addresses, which a reader of Markdown opens beside it)
     f.add("transcript.md", `# ${title}\n${events.flatMap((e) => {
       const p = e.params as Record<string, any>, m = e.method, run = fresh.has(p.turn_id ?? p.id);
-      const says = m === "chat.message" ? (p.author === "person" ? `${p.theirs ? "Someone else" : "Person"}${unsent.has(p.id) ? " (it never reached the agent)" : ""}` : p.author === "agent" ? `@${p.from}` : run ? "What started a run of its own, for a sensor" : "What woke the agent") : m === "chat.ask" ? "The agent asks" : p.event?.type === "text_delta" ? (run ? "That run" : "Agent") : null;
-      const words = `${p.text ?? p.event?.text}${(p.options ?? []).map((o: any) => `\n- ${o.label}${o.description ? `: ${o.description}` : ""}`).join("")}`;
+      const says = m === "chat.message" ? (p.author === "person" ? `${p.theirs ? "Someone else" : "Person"}${unsent.has(p.id) ? " (it never reached the agent)" : ""}` : p.author === "agent" ? `@${p.from}` : run ? "What started a run of its own, for a sensor" : "What woke the agent") : m === "chat.ask" ? "The agent asks" : p.event?.type === "text_delta" || p.event?.picture ? (run ? "That run" : "Agent") : null;
+      const words = `${p.event?.picture ? `![A picture it drew](${p.event.picture.path})` : p.text ?? p.event?.text}${(p.options ?? []).map((o: any) => `\n- ${o.label}${o.description ? `: ${o.description}` : ""}`).join("")}`;
       return says ? [`\n**${says}**, ${new Date(e.t).toISOString().slice(0, 16).replace("T", " ")} UTC\n\n${words.replaceAll("agentfile:files/", "files/")}\n`] : [];
     }).join("")}`);
 

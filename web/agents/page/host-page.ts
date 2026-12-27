@@ -8,6 +8,7 @@
 //     it makes the window longer below everything else.
 import type { ChatSummary } from "../../workspace/hostlink/host-chats";
 import { openLink, type HostLink, whyAway } from "./host-live";
+import { needsUpdate } from "./host-state";
 import { signIns } from "./host-accounts";
 import { asYou, NOT_KNOWN } from "../../workspace/hostlink/deployment";
 import { pairedBrowsers } from "./host-browsers";
@@ -53,8 +54,9 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   function drawVersion() {
     const t = words || facts.version || (link.client ? "…" : "not known");
     version.textContent = t; version.title = words;
-    up.classList.toggle("new", !!updates.ready);
-    up.textContent = updates.ready ? "Update…" : "Updates…";
+    const old = needsUpdate(link);
+    up.classList.toggle("new", !!updates.ready || old);
+    up.textContent = old || updates.ready ? "Update…" : "Updates…";
     none.textContent = words ? "" : link.client ? "Asking…" : `Shown when ${r.name} is connected.`;
   }
 
@@ -96,10 +98,10 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   function draw() {
     if (!d.isConnected) return;
     const chats = h.chats(), n = chats.length, working = link.client ? chats.filter((c) => c.running).length : 0, why = h.state() === "off" && link.down && !link.no ? whyAway(r.name, link.down) : "";
-    const put = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; }, off = h.state() === "off";
+    const put = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; }, old = needsUpdate(link), off = h.state() === "off";
     // (a line that is always there: its chats, or, while it's offline, what to do about it)
-    put(state, off ? "offline" : h.words());
-    put(now, !why ? `${n} ${n === 1 ? "chat" : "chats"}${working ? `, ${working} working now` : ""}` : why === whyAway(r.name) && !/^this device/.test(why) ? `Turn ${r.name} on; this page connects by itself.` : `${why[0].toUpperCase()}${why.slice(1)}.`);
+    put(state, off && !old ? "offline" : h.words());
+    put(now, old ? "Its chats show here once it's updated." : !why ? `${n} ${n === 1 ? "chat" : "chats"}${working ? `, ${working} working now` : ""}` : why === whyAway(r.name) && !/^this device/.test(why) ? `Turn ${r.name} on; this page connects by itself.` : `${why[0].toUpperCase()}${why.slice(1)}.`);
     state.title = now.title = why;
     // (what is known of them is from then: never said as if it were now)
     put(signs, off ? "Sign-ins when last connected" : "Sign-ins");

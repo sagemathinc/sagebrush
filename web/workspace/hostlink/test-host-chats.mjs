@@ -6,6 +6,7 @@
 // order), a message sent again with its own id, and removing a conversation.
 //   bun web/workspace/hostlink/test-host-chats.mjs
 import "../../own-home.mjs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startHost, workIn } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
@@ -40,7 +41,7 @@ const { ok, done } = check("host-chats");
 }
 const home = tempHome();
 const STUBS = new URL("../../../host/test/stubs/", import.meta.url).pathname;
-process.env.STUB_LOG = join(home, "stub.log");
+process.env.STUB_LOG = join(home, "stub.log"); process.env.STUB_HOLD = join(home, "hold");
 const H = startHost({ dir: join(home, "state"), name: "test host", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
 const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
 const { client } = await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: H.pairingLink().code });
@@ -99,6 +100,36 @@ try {
   ok(["delivered", "queued"].includes(st.state) && await until(() => ["delivered", "queued"].includes(users(t).find((u) => u.text === "steer this")?.receipt ?? ""), 3000), "a steer: sent into the running turn, with the agent's receipt", st);
   ok(await until(() => text(t).includes("stub reply to: after that"), 15_000), "the queued message runs as the next turn");
   ok(users(t).find((u) => u.text === "after that")?.mode === "sent", "…and is no longer said to be waiting");
+
+  // ---- a command has a turn of its own: what waits behind it waits on as that turn begins, and can still be taken back
+  {
+    const c = (await C.create("claude", "behind")).id, u = await C.open(c), mode = (t, x) => users(t).find((e) => e.text === x)?.mode, both = (t) => [mode(t, "/compact hold two"), mode(t, "behind it")].join();
+    writeFileSync(process.env.STUB_HOLD, "hold two");
+    await C.send(c, "slow first"); await until(() => C.chats.find((x) => x.id === c)?.running, 5000);
+    await C.send(c, "/compact hold two"); const m = await C.send(c, "behind it");
+    ok(m.state === "queued" && await until(() => both(u) === "queued,queued", 3000), "a command and a message behind it wait for a turn", both(u));
+    ok(await until(() => turns(u).length === 2, 8000) && both(u) === "sent,queued" && H.chats.messageState(c, m.id)?.state === "queued", "the command's turn begins: it was sent, and the message behind it waits still", both(u));
+    const anew = new HostChats(client, {}), kept = new HostChats({ call: async () => ({ timeout: true }) }, {});
+    kept.seed(c, JSON.parse(JSON.stringify(C.kept(c))));
+    ok(both(await anew.open(c)) === "sent,queued" && both(kept.thread(c)) === "sent,queued", "…so too when the chat is read again, and in this browser's copy of it", [both(anew.thread(c)), both(kept.thread(c))]);
+    const r = await C.takeWaiting(c, m.id);
+    ok(r?.was === "back" && r.text === "behind it" && H.chats.list().find((x) => x.id === c).queued === 0, "…and is taken back", [r, H.chats.messageState(c, m.id)]);
+    rmSync(process.env.STUB_HOLD, { force: true });
+    await until(() => turns(u).at(-1)?.outcome === "completed", 5000);
+  }
+  {
+    // (a host that names a turn's messages, and one from before that; and one taken back as its own turn began)
+    const id = "a".repeat(15) + "b", log = [], w = (method, params) => log.push({ seq: log.length + 1, t: log.length + 1, method, params: { conversation: id, ...params } }), turn = (turn_id, type, more = {}) => w("turn.event", { turn_id, ...more, event: { type, ...(type === "turn_finished" ? { outcome: "completed" } : {}) } });
+    const F = () => new HostChats({ dated: true, call: async (m, p) => { if (m === "chat.cancel") { turn("t2", "turn_started", { messages: ["l1"] }); return { result: { state: "started" } }; } return m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: log.length } } : { result: { chats: [] } }; } }, {});
+    for (const [x, text] of [["c1", "/compact"], ["l1", "later"]]) { w("chat.message", { id: x, author: "person", text }); w("chat.receipt", { id: x, state: "queued" }); }
+    const modes = (t) => users(t).map((x) => x.mode).join(), at = log.length;
+    turn("t1", "turn_started");
+    ok(modes(await F().open(id)) === "sent,sent", "a log from before a turn's start named its messages: all that waited went with it", modes(await F().open(id)));
+    log.length = at; turn("t1", "turn_started", { messages: ["c1"] }); turn("t1", "turn_finished");
+    const G = F(); await G.open(id);
+    const r = await G.takeWaiting(id, "l1");
+    ok(r?.was === "begun", "one taken back just as its own turn began: it says that this one runs, not that the command's turn before it is over", r);
+  }
 
   // ---- a steer the agent takes: shown inside its turn, where it went in
   await C.send(id, "slow steered run");

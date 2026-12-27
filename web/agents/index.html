@@ -113,13 +113,15 @@
   .ic { width: 1.15em; height: 1.15em; vertical-align: -.2em; flex: none; } .artifact-card .ic { width: 20px; height: 20px; } .composer #mic .ic { width: 19px; height: 19px; }
   #threads .thost button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
   #threads .tnone { font-size: 13px; color: var(--muted); padding: 2px 9px 6px 22px; }
+  #threads .tnone button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  #threads .tnone .tnone-x { color: inherit; text-decoration: none; padding: 0 4px; }
   /* (projects: a closed one says what's inside, and a chat of one of several places where it is, quietly) */
   #threads .tmore-room { flex: none; width: 29px; }
   #threads .thost .thread-more { flex: none; box-sizing: border-box; width: 29px; opacity: 0; border: 0; background: none; cursor: pointer; padding: 3px 0; text-align: center; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 18px; }
   /* A closed project window can return focus to ⋯ even with the pointer away. */
   #threads .thost:hover .thread-more, #threads .thost:focus-within .thread-more { opacity: 1; }
   #threads .thost .tasks { flex: none; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; margin-left: 4px; }
-  #threads .thost > .dot { flex: none; margin: 0 6px; }
+  #threads .truns { flex: none; margin-right: -3px; display: flex; align-items: center; gap: 5px; margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--ink); } #threads .truns::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
   #threads .tplace { flex: none; margin-left: auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
   #in-project { border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 4px 8px; border-radius: 8px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #in-project:hover { background: light-dark(rgba(0, 0, 0, .06), rgba(255,255,255,.081)); color: var(--ink); } #in-project[hidden] { display: none; }
   @media (max-width: 700px) { #in-project { padding: 4px 0; } #in-project span:not(.ip-as) { display: none; } #in-project:not(:has(.ip-as)) { display: none; } }
@@ -946,6 +948,8 @@
   /* ==== end of the next UI's shell ==== */
   /* ==== the next UI's chat view (page landing S2): classes only the new parts use (a tool's code, a model getting ready
      on this browser's GPU, a turn's speeds and cost), so the classic page draws as it did ==== */
+  .drawn { display: block; box-sizing: border-box; padding: 0; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--side); color: var(--muted); cursor: pointer; width: min(100%, var(--w) * 1px, min(60vh, 520px) * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h); }
+  .drawn img { display: block; width: 100%; height: 100%; } .drawn span { display: grid; place-items: center; height: 100%; } .drawn:hover { border-color: light-dark(#c9c5b8, #4e514e); }
   details.tool pre.in { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--code); color: inherit; max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 13px; }
   details.tool pre.in:last-child { border-radius: 0 0 8px 8px; }
   /* (tool calls: one that's over is a quiet line of text, several one after the other a line of steps that opens to them;

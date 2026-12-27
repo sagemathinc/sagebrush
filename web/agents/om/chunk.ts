@@ -5,3 +5,4 @@ export { knownCatalogue, openModels, type OpenModels } from "./open-model";
 export { pickOpenModel } from "./picker";
 export { runCells, search } from "./py-tools";
 export { LinuxCloud } from "./linux-cloud";
+export * as whiteboards from "./whiteboard-tools";

@@ -4,6 +4,7 @@ import { $, toast } from "./dom";
 import { dropDraft } from "./drafts";
 import { blankAsks, blankHosts, blankRows } from "./first-paint";
 import { hooks } from "./hooks";
+import { ran } from "./left";
 import { lastOpen, mayEndThread, mayLeaveThread, renderArtifacts } from "./pane";
 import { fileMode, overPlace, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
@@ -20,6 +21,8 @@ import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
 import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
 import { listedIn, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
+import { onAccountHosts } from "./host-follow";
+import { hideUntold, howToUpdate, UNTOLD, untold } from "./missing";
 import { hasOpenModel, openModelSettings } from "./open-models";
 import { openProjectPage } from "./project-page";
 import { againAt, END_SHORT } from "../../workspace/agent-chat/turn-end";
@@ -263,6 +266,8 @@ function asksNow() {
   document.body.classList.toggle("asks-wait", l.some((x) => x.h.state === "on")); // (nothing can be answered on a host that is offline)
   return Date.now() < overUntil && document.querySelector("#threads .thread") ? l.filter((x) => had.includes(x.c.id)) : l;
 }
+// (once every module is here)
+queueMicrotask(() => { let was = false; onAccountHosts(() => { if (was !== (was = untold())) renderSidebar(); }); });
 /** The agents that wait, as the list last had them; and until when the pointer, over the list, keeps more of them out. */
 let asksDrawn = "", overUntil = 0, overTimer = 0;
 /** The chats as the list last had them, each with whether it's pinned: while the mouse is over it they keep that order. */
@@ -280,6 +285,9 @@ function overList(e: PointerEvent) {
   overTimer = window.setTimeout(renderSidebar, overUntil ? 1510 : 0);
 }
 export function renderSidebar() {
+  // (while the page still waits for its chats, the hosts' notes may be counted (page/memory.ts): what the list is drawn
+  //  with isn't there yet. page.ts draws it as it starts, with all that)
+  if (!ran) return;
   for (const f of hooks.sideRender) f();
   sayTitle();
   const list = $("#threads");
@@ -289,7 +297,7 @@ export function renderSidebar() {
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
   const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts), leads = new Map(groups.map((g) => { const c = coordinatorOf(g.id); return [g.id, c?.here && c.chat]; }));
   const own = [...chats].reverse().filter((t) => !listedHere(t)), shown = [own.filter((t) => t.pinned), own.filter((t) => !t.pinned), ...hosts.map((h) => h.chats.filter((c) => !listedIn(c.tags))), ...groups.map((g) => g.its.map((x) => x.t))].map((l) => calm<{ id: string; pinned?: boolean }>(l).map((t) => t.id));
-  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t), !isRunning(t) && stoppedHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
+  const sayUntold = !hosts.length && untold(), asks = asksNow(), key = JSON.stringify([sayUntold, asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t), !isRunning(t) && stoppedHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -309,15 +317,22 @@ export function renderSidebar() {
   const blank = hosts.length ? [] : blankHosts();
   inbox();
   if (blank.length) list.append(...blankAsks());
+  // (no host here, and there may be some: how they come)
+  if (sayUntold) {
+    const hide = Object.assign(document.createElement("button"), { type: "button", className: "tnone-x", textContent: "×", title: "Don't say this again", onclick: hideUntold });
+    hide.setAttribute("aria-label", hide.title);
+    list.append(Object.assign(document.createElement("div"), { className: "tnone tuntold", textContent: UNTOLD }));
+    list.lastElementChild!.append(" ", hide);
+  }
   if (!hosts.length && !blank.length && !groups.length) mine();
   else {
-    const none = (text = "No chats yet") => list.append(Object.assign(document.createElement("div"), { className: "tnone", textContent: text }));
+    const none = (text = "No chats yet", how?: () => void) => { const e = Object.assign(document.createElement("div"), { className: "tnone", textContent: text }); if (how) e.append(". ", Object.assign(document.createElement("button"), { type: "button", className: "tnone-how", textContent: "How to update", onclick: how })); list.append(e); };
     const shut = folded(), sections = [
       ...blank.map((h) => ({ key: h.key, blank: h.n, name: "", title: "", dot: "", update: undefined as string | undefined, count: h.n, name2: "", open() {}, add: (): unknown => null, body() {} })),
       ...groups.map((g) => ({ key: `project:${g.id}`, blank: -1, name: g.name, title: `${g.name}: a project. Click for its agents and what it gives them; drag to move it.`, dot: "", update: undefined, count: g.its.length, name2: g.name, open: () => openProjectPage(g.id), add: () => { const at = [...list.querySelectorAll<HTMLElement>(".thost")].find((x) => x.dataset.key === `project:${g.id}`)!; if (!newChatMenu(at, () => newHere(g.id), g.id)) newHere(g.id); },
         body: () => { calm(g.its.map((x) => ({ ...x, id: x.t.id, pinned: x.t.pinned }))).forEach((x) => row(x.t, x.on, x.t.id === leads.get(g.id) ? g.name : "", x.on ? (hosts.length > 1 || g.its.some((y) => !y.on) ? x.at : "") : hosts.length ? "this browser" : "")); if (!g.its.length) none(); } })),
       ...hosts.map((h) => ({ ...h, all: h.chats.length, chats: h.chats.filter((c) => !listedIn(c.tags)) })).map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
-        body: () => { calm(h.chats).forEach((c) => row(asThread(c), c)); if (!h.all) none(h.none); } })),
+        body: () => { calm(h.chats).forEach((c) => row(asThread(c), c)); if (!h.all) none(h.none, h.old ? howToUpdate(h.id) : undefined); } })),
       { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!state.threads.length) none(); } },
     ];
     // (one not dragged yet: a project above the others, anything else below)
@@ -347,15 +362,16 @@ export function renderSidebar() {
         b.setAttribute("aria-label", b.title);
         return [b];
       });
-      // (closed: whether any of its chats waits for the person, how many, and whether one works)
-      const inside = !closed ? [] : s.key === "browser" ? all.map(howHere) : pid ? groups.find((g) => g.id === pid)!.its.map((x) => x.on ?? howHere(x.t)) : hosts.find((h) => h.id === id)!.chats.filter((c) => !listedIn(c.tags));
+      // (how many of its chats work now, and how many there are: also open, where most may be out of sight; closed: whether one
+      //  waits for the person, and whether one stopped)
+      const inside = s.key === "browser" ? all.map(howHere) : pid ? groups.find((g) => g.id === pid)!.its.map((x) => x.on ?? howHere(x.t)) : hosts.find((h) => h.id === id)!.chats.filter((c) => !listedIn(c.tags));
       // (one whose host is offline can't be seen to now: grey, not a colour that asks for something)
       const away = (c: unknown) => hosts.some((h) => h.state !== "on" && (h.chats as unknown[]).includes(c));
-      const asks = inside.filter((c) => c.waiting).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks" + (inside.some((c) => c.waiting && !away(c)) ? "" : " off"), textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, halted = inside.filter((c) => c.stopped && !c.stopped.again && !c.waiting), cut = halted.length, cuts = cut ? stopMark(`${cut} ${cut === 1 ? "chat" : "chats"} stopped`, cut > 1 ? `!${cut}` : "!", halted.every(away)) : null, busy = inside.some((c) => c.running) ? Object.assign(document.createElement("span"), { className: "dot", title: "working" }) : null;
+      const asks = closed ? inside.filter((c) => c.waiting).length : 0, runs = inside.filter((c) => c.running).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks" + (inside.some((c) => c.waiting && !away(c)) ? "" : " off"), textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, halted = !closed ? [] : inside.filter((c) => c.stopped && !c.stopped.again && !c.waiting), cut = halted.length, cuts = cut ? stopMark(`${cut} ${cut === 1 ? "chat" : "chats"} stopped`, cut > 1 ? `!${cut}` : "!", halted.every(away)) : null, busy = runs ? Object.assign(document.createElement("span"), { className: "truns", textContent: `${runs} of`, title: `${runs} of ${s.count} ${s.count === 1 ? "agent is" : "agents are"} working` }) : null;
       const more = pid ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: "About, rename or remove this project" }) : null;
       // (a heading without one keeps its room, so that the counts are under one another)
       if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => projectMenu(pid, more); }
-      head.append(caret, name, ...(asked ? [asked] : []), ...(cuts ? [cuts] : []), ...(busy ? [busy] : []), ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), ...(more ? [more] : groups.length ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
+      head.append(caret, name, ...(asked ? [asked] : []), ...(cuts ? [cuts] : []), ...waits, ...(upd ? [upd] : []), ...(busy ? [busy] : []), ...(s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count), title: `${s.count} ${s.count === 1 ? "agent" : "agents"}` })] : []), ...(more ? [more] : groups.length ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section");

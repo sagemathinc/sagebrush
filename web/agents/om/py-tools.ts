@@ -275,7 +275,7 @@ export function runCells(cells: string[], signal?: AbortSignal, mode = "python",
         const r = await py.exec(code, Math.min(ms, left), signal, null, Math.min(START_MS, left));
         // (stopped by the limit: that, never the bare "KeyboardInterrupt" it ends in, which reads as the code's own error)
         if (/\[stopped: the [\d.]+ s limit\]/.test(r.text) && !signal?.aborted) { out.push({ ok: false, error: `stopped after ${Math.round(Math.min(ms, left) / 1000)} s, the check's limit: the cell may be slow, not wrong` }); continue; }
-        out.push(r.error ? { ok: false, error: r.text.trim().split("\n").filter(Boolean).at(-1)?.slice(0, 300) ?? "failed" } : { ok: true });
+        out.push(r.error ? { ok: false, error: r.text.trim().split("\n").filter(Boolean).at(-1)?.slice(0, 300) ?? "failed", text: clip(r.text) } : { ok: true, ...(r.text.trim() ? { text: clip(r.text) } : {}) });
       }
       return out;
     } finally { py.close(); }

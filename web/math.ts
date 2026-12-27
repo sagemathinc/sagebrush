@@ -11,13 +11,13 @@ let css: Promise<void> | null = null;
 export function ready(): Promise<void> {
   // (a page that carries the stylesheet itself, an exported board, or has asked for it already, agents/first-paint.js, has
   //  #sb-katex: a link's sheet is there once it has loaded)
-  css ??= new Promise<void>((done) => {
+  css ??= Promise.race([new Promise<void>((done) => {
     const has = document.getElementById("sb-katex");
     if (has && !(has instanceof HTMLLinkElement && !has.sheet)) return done();
     const link = has ?? Object.assign(document.createElement("link"), { rel: "stylesheet", href: new URL("katex/katex.min.css", import.meta.url).href });
     for (const e of ["load", "error"]) link.addEventListener(e, () => done());
     if (!has) document.head.appendChild(link);
-  }).then(() => Promise.race([Promise.all(FONTS.map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 3000))])).then(() => {}, () => {});
+  }).then(() => Promise.all(FONTS.map((f) => document.fonts.load(f)))), new Promise((r) => setTimeout(r, 3000))]).then(() => {}, () => {});
   return css;
 }
 const FONTS = ["1em KaTeX_Main", "italic 1em KaTeX_Math", "1em KaTeX_Size1", "1em KaTeX_Size2"];

@@ -18,6 +18,10 @@ export type ViewOptions = {
   /** show the sidebar (a narrow window) */
   side: () => void;
   leave: () => void;
+  /** what to say while the person's hosts may still have to come (page/missing.ts); "": nothing */
+  untold: () => string;
+  /** how a host is updated */
+  update: (host: string) => void;
   /** the thread shown changed ("<computer>/<thread>", "" for none) */
   at: (key: string) => void;
 };
@@ -190,7 +194,9 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     trouble.hidden = !trouble.children.length;
     const out: (Node | null)[] = [];
     // (a computer whose board can't be shown now, and why)
-    for (const b of all) if (b.on && b.failed) out.push(el("p", "off", {}, `${b.name}: its board couldn't be read (${b.failed}). It's asked again by itself.`)); else if (!b.on) out.push(el("p", "off", {}, `${b.name}: ${b.loaded && b.has ? "offline, so this may be out of date" : `offline${b.failed ? ` (${b.failed})` : ""}`}`)); else if (b.has === false) out.push(el("p", "off", {}, `${b.name} runs an older host program, with no message board.`)); else if (!b.loaded) out.push(el("p", "off", {}, `${b.name}: reading its board…`));
+    for (const b of all) if (b.on && b.failed) out.push(el("p", "off", {}, `${b.name}: its board couldn't be read (${b.failed}). It's asked again by itself.`)); else if (!b.on && b.id === EVERY) out.push(el("p", "off", {}, `${b.name}: not connected${b.failed ? ` (${b.failed})` : ""}`)); else if (!b.on) out.push(el("p", "off", {}, `${b.away}${b.loaded && b.has ? " This may be out of date." : ""}`, b.old && button("How to update", () => o.update(b.id), "off-how", { "data-key": `update ${b.id}` }))); else if (b.has === false) out.push(el("p", "off", {}, `${b.name} runs an older host program, with no message board.`)); else if (!b.loaded) out.push(el("p", "off", {}, `${b.name}: reading its board…`));
+    const untold = o.untold();
+    if (untold) out.push(el("p", "off", {}, untold));
     if (!all.length) out.push(none("No host is paired with this browser. Add one under Agents: its agents get a message board, and you can read it here."));
     if (query) {
       if (!found) out.push(none("Searching…"));
@@ -217,7 +223,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       if (left.length) out.push(group("Your replies that still hold", [el("p", "none", {}, "Agents still follow these. Open one to withdraw it."), ...left.map((x) => ownRow(x.b, x.p))]));
       out.push(group("From agents", rest.map(rowFor)));
       const empty = !mine.length && !doubt.length && !rest.length && !own.length, done = show === "All" ? ended() : [];
-      if (empty && all.some((b) => b.has)) out.push(none(show === "All" ? done.length ? "No thread is open now." : "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
+      if (empty && (show === "All" && !done.length ? !untold && all.every((b) => b.on && b.loaded) : all.some((b) => b.has))) out.push(none(show === "All" ? done.length ? "No thread is open now." : "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
       if (show === "All" && all.some((b) => b.more)) out.push(none("Only the latest threads are listed: search finds the others."));
       if (done.length) out.push(...fold(done, unfolded ?? empty));
     }
@@ -336,7 +342,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       words.textContent = wakes ? `Wake them now (${plural(wakes, "agent")})` : of ? "Wake them now (none was active this week)" : "Wake them now (no agent there yet)";
     }
     void draw();
-    return { el: l, /** as the host is asked: at once; not at all, the person says; or as it finds best */ asked: () => (c.checked ? { wake: true } : touched ? { wake: false } : {}), draw, off: () => { c.checked = touched = false; } };
+    return { el: l, on: () => c.checked, /** as the host is asked: at once; not at all, the person says; or as it finds best */ asked: () => (c.checked ? { wake: true } : touched ? { wake: false } : {}), draw, off: () => { c.checked = touched = false; } };
   }
   const send = (e: KeyboardEvent) => e.key === "Enter" && !e.isComposing && (e.shiftKey || e.ctrlKey || e.metaKey);
   const why = (a: Extract<Answer, { no: string }>) => (a.unsure ? `${a.no} It may have arrived all the same: look at the thread before you send it again. Your words are still here.` : a.no);
@@ -382,7 +388,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       if (host === at && (draft("new/scope") || "host") === scope) set(l);
     }
     function forScope() {
-      who = whom(host, () => scopePick.value, [], () => { draft("new/host", host); void wake.draw(); }, "new/to");
+      who = whom(host, () => scopePick.value, [], () => { draft("new/host", host); void wake.draw().then(sayMore); }, "new/to");
       wake = waker(host, () => ({ scope: scopePick.value || "host", ...(who.to().length ? { to: who.to() } : {}) }), there, () => who.to().length > 0);
       slot.replaceChildren(who.el); wslot.replaceChildren(wake.el);
     }
@@ -419,7 +425,9 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) post.click(); } };
     // (what is chosen under More is said on it: a wake never goes with a post unseen)
     const sum = el("summary", "", {}, "More"), more = el("details", "more", { open: !!until.value }, sum, el("div", "opts", {}, el("label", "", {}, "Until ", until), wslot));
-    more.ontoggle = () => { sum.textContent = more.open ? "More" : ["More", until.value && `until ${until.value}`, wake.on() && "wakes them now"].filter(Boolean).join(" · "); };
+    // (also as an agent is chosen: that may tick Wake, folded in here)
+    function sayMore() { sum.textContent = more.open ? "More" : ["More", until.value && `until ${until.value}`, wake.on() && "wakes them now"].filter(Boolean).join(" · "); }
+    more.ontoggle = sayMore;
     const body = el("div", "posts form", {}, title, text,
       el("div", "opts", {}, el("label", "", {}, "Host ", hostPick), el("label", "", {}, "For ", scopePick), slot),
       more, off, say, el("div", "acts", {}, el("span", "grow"), button("Cancel", () => go(null)), post), limit);

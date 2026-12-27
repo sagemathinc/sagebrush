@@ -15,7 +15,7 @@ import { letFilesGo } from "./pane";
 import { knowOwner } from "../../workspace/account";
 import type { AccountHosts } from "../../workspace/hostlink/account-hosts";
 import { ownerNow } from "../../workspace/hostlink/sign-out";
-import { follow } from "./host-follow";
+import { follow, noAccountHosts } from "./host-follow";
 import { hosts, workspace } from "./state";
 import { toast } from "./dom";
 import { uiNext } from "./ui-flag";
@@ -134,12 +134,12 @@ function maybeStart() {
     chunk = m;
     const r = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), leave: letFilesGo, ours: async () => (await knowOwner()) === "in" && ownerNow() === who });
     ({ mf, ui } = r);
-    if (r.hosts) follow(r.hosts);
+    if (r.hosts) follow(r.hosts); else noAccountHosts();
     mf.onCopied = copied;
     // (this browser is one of the account's from now on, or isn't any more)
     let keyed = "";
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
-    mf.onChange((v) => { view = v.state === "unavailable" ? null : v; tell(); if (keyed !== (keyed = JSON.stringify([v.state, v.need]))) accountChanged(); });
+    mf.onChange((v) => { view = v.state === "unavailable" ? null : v; if (!view) noAccountHosts(); tell(); if (keyed !== (keyed = JSON.stringify([v.state, v.need]))) accountChanged(); });
     ui.onChange(tell);
-  }).catch((e) => { failed = !mf; console.warn("my files:", e); }).finally(() => { starting = null; });
+  }).catch((e) => { failed = !mf; if (failed) noAccountHosts(); console.warn("my files:", e); }).finally(() => { starting = null; });
 }

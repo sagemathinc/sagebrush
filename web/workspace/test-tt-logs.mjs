@@ -556,6 +556,9 @@ async function merge(h, base, mine, theirs, c = codec, docs = []) {
   is(await board(doc(ab), doc([note("a", { text: "uno" }), ab[1]]), doc([note("a", { text: "eins" }), ab[1]])), null, "one note's text changed on both sides on one line: both files stay");
   const paged = { title: "B", pages: [{ id: "p", title: "", nodes: ab, edges: [] }] };
   is(await board(doc(ab), paged, doc([...ab, note("n")])), null, "one side gave the board pages: both files stay");
+  const A = { ...edge, label: "A" }, B = { ...edge, label: "B" }, thick = { ...B, line: "thick" };
+  const arrows = await board(doc(ab, { edges: [A, B] }), doc(ab, { edges: [A, thick] }), doc(ab, { edges: [B, A] }));
+  is(arrows?.d.edges, [thick, A], "history follows the edited arrow through a reversal");
   // two tabs' versions, before anyone makes them one: nothing is out of reach there either
   const shown = async (...docs) => { const a = await from([], "browserA", docs[0]), m = await from([a], "browserA", docs[1]), t = await from([a], "browserB", docs[2]), s = await H.openHistory(H.historyOf(linesOf([a, m, t]), boardCodec), boardCodec), d = fromRecords(s.getCommittedDocument()); s.close(); return d; };
   is((await shown(doc([group("g")]), doc([]), doc([group("g", [note("n")])]))).nodes.map((n) => n.id), ["n"], "two tabs' versions together: the note is there");

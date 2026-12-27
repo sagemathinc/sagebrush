@@ -1,9 +1,11 @@
 // The LaTeX editor's engine (a module Worker, dist/sagebrush-latex-worker.js; plan sbspace r5 §4): the source text
 // expanded and rendered off the page's thread, its chunks split into pieces (split.ts), bounded.
-// In:  {doc, rev, text, images, inputs?, cold?, reset?}   (doc and rev: the page's request token, echoed back;
+// In:  {doc, rev, text, images, inputs?, cold?, reset?, diff?}   (doc and rev: the page's request token, echoed back;
 //      inputs: {docPath, known, version}, the files \input reads, inputs.ts: kept until the next)
 // Out: {doc, rev, ok, items: [{g, h}], groups, pos, imageRefs, inputRefs, stats, check} or {doc, rev, ok: false, error}
 //   items: every piece in order; g: the index of the chunk it came from (a group is replaced as one unit).
+//   With `diff` asked for, in their place: base, the revision of the last reply (null: none yet, all of it is here), and
+//   diff: [{from, drop, add}], in order, in that reply's numbers (preview-result.ts).
 //   pos: per group, the source offset where it begins (-1: none known), for keeping source and preview in sync.
 // KaTeX's renderToString and layout tree come from the site's shared sagebrush-math.js, imported once (no copy of KaTeX here).
 import "./engine/shim.mjs";
@@ -25,6 +27,7 @@ import {
   declaresProgramming,
   declaresTables,
   declaresLengths,
+  declaresRedraw,
   declaresRefNames,
   declaresSage,
 } from "./engine/pipeline.mjs";
@@ -39,6 +42,7 @@ import {
   installJournals,
   installLists,
   installInternals,
+  installRedraw,
   installDocNames,
   installMathfix,
   installNatbib,
@@ -48,13 +52,15 @@ import {
   installSageShow,
   installAlgorithms,
 } from "./engine/render.mjs";
-import { previewResult } from "./preview-result";
+import { packed, previewResult, type Sent } from "./preview-result";
 import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
 import { engineInputs, inputsVersion, renderInputs, type Known } from "./inputs";
 import { needsNames, unclassified } from "./engine/packages.mjs";
 
 
 let eng: any = null;
+// (what the page has of the document: this worker's last reply)
+let sent: Sent | null = null;
 // (the page's included files, kept from the last message that had them: inputs.ts)
 let inputs: { docPath: string; known: Map<string, Known>; version: number } | null = null;
 // (it can't be had, with no network say: this worker can draw nothing)
@@ -86,6 +92,8 @@ const loadDocNames = once(() => import(/* @vite-ignore */ new URL("sagebrush-lat
 const loadNatbib = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-natbib.js", self.location.href).href).then(installNatbib));
 // (enumitem's and enumerate's lists and calc's expressions, engine/lists.mjs: the same)
 const loadLists = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-lists.js", self.location.href).href).then(installLists));
+// (a long document's edits drawn in part, engine/redraw.mjs: fetched when the text is long)
+const loadRedraw = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-redraw.js", self.location.href).href).then(installRedraw));
 const loadInternals = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-internals.js", self.location.href).href).then(installInternals));
 // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs: the same)
 const loadRefNames = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-refnames.js", self.location.href).href).then(installRefNames));
@@ -130,6 +138,7 @@ self.onmessage = async (e: MessageEvent) => {
       declaresProgramming(t0) && loadProgramming().catch(() => {}),
       declaresTables(t0) && loadTables().catch(() => {}),
       declaresLengths(t0) && loadLengths().catch(() => {}),
+      declaresRedraw(t0) && loadRedraw().catch(() => {}),
       declaresRefNames(t0) && loadRefNames().catch(() => {}),
       declaresSage(t0) && loadSageShow().catch(() => {}),
     ]);
@@ -148,9 +157,22 @@ self.onmessage = async (e: MessageEvent) => {
     //  its entry, as LaTeX's second run; their version with the .bbl's hash, inputsVersion)
     const optsOf = (x: ReturnType<typeof engineInputs> | null) => x ? { inputs: { files: x.files, resolve: x.resolve, jobname: x.jobname, version: inputsVersion(x, inputs!.version) } } : {};
     let opts = {} as ReturnType<typeof optsOf>;
+    // (the first render of a long document: its first pages go to the page as soon as they are drawn, the rest after; what the
+    //  page was given then is what the whole reply's changes start from)
+    const draw = (o: any): any => {
+      if (!m.first || sent) return eng!.update(text, o);
+      for (const run = eng!.start(text, o);;) {
+        const s: any = run.step(50);
+        if (s.done) return s.result;
+        if (!s.chunks?.length || sent) continue;
+        const first = previewResult({ chunks: s.chunks, stats: { outcome: "ok" } }, text, null, m.rev) as any;
+        sent = first.sent;
+        (self as any).postMessage({ ...echo, ok: true, first: 1, base: null, diff: first.diff }, packed(first.diff));
+      }
+    };
     const settle = (cold: boolean): any => {
-      if (!inputs) return eng!.update(text, { cold });
-      return renderInputs((cited) => engineInputs(inputs!.docPath, inputs!.known, false, text, makeBbl, cited), (x) => { const o = optsOf(x); const res = eng!.update(text, { cold, ...o }); opts = o; return res; }).r;
+      if (!inputs) return draw({ cold });
+      return renderInputs((cited) => engineInputs(inputs!.docPath, inputs!.known, false, text, makeBbl, cited), (x) => { const o = optsOf(x); const res = draw({ cold, ...o }); opts = o; return res; }).r;
     };
     let r = settle(!!m.cold);
     // (TeX programming the text didn't declare: the same, as it can choose what is read)
@@ -194,8 +216,9 @@ self.onmessage = async (e: MessageEvent) => {
       if (names) r.problems = names.classify(r.problems, names);
       else { later = r.problems; r.problems = unclassified(r.problems); }
     } else r.problems = unclassified(r.problems || []);   // (a harmless package's note, for the names only: never said)
-    const reply = previewResult(r, text);
-    (self as any).postMessage(Object.assign(echo, reply));
+    const { sent: now, ...reply } = previewResult(r, text, m.diff ? sent : undefined, m.rev) as any;
+    if (m.diff) sent = now ?? null;
+    (self as any).postMessage(Object.assign(echo, reply), m.diff ? packed(reply.diff) : []);
     // (the check-only reply: the classified problems, then previewResult's own (a too-large piece, the cut) after them)
     if (later) {
       const raw = later, own = reply.check.problems.slice(r.problems.length);
