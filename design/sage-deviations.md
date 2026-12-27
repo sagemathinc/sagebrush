@@ -1705,8 +1705,9 @@ arguments. Sagebrush does the same for every function; the arguments of several 
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
-| `erf(f)`, `sec(f)`, `sgn(f)`, `dilog(f)`, `bessel_J(1, f)` | `TypeError` | `x \|--> erf(a*x)`, … |
+| `erf(f)`, `sec(f)`, `sgn(f)`, `dilog(f)`, `erfc(f)` | `TypeError` | `x \|--> erf(a*x)`, … |
 | `arctan2(f, h)`, `max_symbolic(f, h)`, `beta(f, 2)` | `TypeError` | `(x, y) \|--> arctan2(a*x, a + y)`, … |
 | `floor(f)`, `ceil(f)`, `binomial(a, f)` | `floor(a*x)`, which has no arguments to call it with | `x \|--> floor(a*x)`, … |
+| `sin(f).simplify_full()`, `.expand_log()`, `factor(sin(f))` | `sin(a*x)`, which has no arguments to call it with | `x \|--> sin(a*x)` |
 | `binomial(f, h)` | `x \|--> binomial(a*x, a + y)` | `(x, y) \|--> binomial(a*x, a + y)` |
 | `f == QQ['x'].gen()` | `RuntimeError` | `x \|--> a*x == x` |

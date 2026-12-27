@@ -1294,7 +1294,10 @@ def jacobian(f, v):
         return _sa().matrix(rows) if all(type(g).__name__ in _POLYNOMIALS for g in fs) else _sr_matrix([[_norm(_sr(e)) for e in r] for r in rows], len(vs))
     if args is None:
         return _sr_matrix([[_norm(_sr(e)) for e in r] for r in rows], len(vs))
-    return _sr_matrix([r if type(g).__name__ in _POLYNOMIALS else [SymbolicFunction(e, args) for e in r] for g, r in zip(fs, rows)], len(vs))
+    M = _sr_matrix(rows, len(vs))
+    # (a polynomial's derivatives stay in its ring beside callable ones, as in Sage)
+    M._rows = [r if type(g).__name__ in _POLYNOMIALS else [SymbolicFunction(e, args) for e in r] for g, r in zip(fs, rows)]
+    return M
 
 
 def _derivative(g, x):

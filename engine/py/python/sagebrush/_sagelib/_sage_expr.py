@@ -1541,6 +1541,10 @@ class Expression:
 
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
+        if type(other).__name__ == "Expression" and _is_symbolic_function(other):
+            # (of a callable expression: with its arguments, the sides as typed)
+            from _sage_order import _relations
+            return other._binop(self, _relations[op], not left)
         if type(other) is _Fraction:
             from _sage_order import incompatible, _relations
             if self._s in ("c+", "c-"):
@@ -7474,7 +7478,8 @@ def _integer_if_constant(r, which):
     # Sage's floor/ceil of an exact constant is an Integer (floor(sqrt(1073)) is 32 in ZZ, so
     # range() takes it); a symbolic argument stays symbolic (floor(y))
     if _is_symbolic_function(r):
-        r._expr = _expr(_integer_if_constant(r._expr, which))
+        c = _integer_if_constant(r._expr, which)
+        return r._wrap(c)
     if not isinstance(r, Expression):
         return r
     if r.is_integer():
@@ -7691,6 +7696,9 @@ def _chebyshev_sum(k, x, second):
 
 def _chebyshev(n, x, second):
     name = "chebyshev_U" if second else "chebyshev_T"
+    r = _lifted(_chebyshev, (n, x, second))
+    if r is not None:
+        return r
     k = _small_int(n)
     exact = isinstance(x, (int, _Fraction)) and not isinstance(x, bool)
     if k is None or k < 0 or not (exact or isinstance(x, Expression) or _is_poly(x)):

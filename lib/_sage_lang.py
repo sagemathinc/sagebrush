@@ -1922,6 +1922,8 @@ def _arguments(calls):
     """
     own = None
     for f in calls:
+        if type(f).__name__ == "Matrix":
+            f = _matrix_calls(f)[0]
         if isinstance(f, SymbolicFunction):
             a, b = own or f._args, f._args
             if set(a) < set(b):
@@ -1940,8 +1942,14 @@ def _expression(v):
     return _expr(v)
 
 
+def _matrix_calls(M):
+    from _sage_matrix import Matrix, _call_of, _uncalled
+    return (_call_of(M), _uncalled(M)) if isinstance(M, Matrix) else (None, M)
+
+
 def _plain(v):
-    return v._expr if isinstance(v, SymbolicFunction) else v
+    """v, a callable expression, vector or matrix by its expressions."""
+    return v._expr if isinstance(v, SymbolicFunction) else _matrix_calls(v)[1] if type(v).__name__ == "Matrix" else v
 
 
 class SymbolicFunction:
@@ -1970,15 +1978,15 @@ class SymbolicFunction:
         (x |--> (2*a + x, 4*a + 3*x), x |--> 2*a + x, x |--> (a*x, 2*a*x), [3*a 6*a])
     """
 
+    _vec = False  # (a callable vector, _CallableVector: r(t) = (cos(t), sin(t)))
+
+    def __new__(cls, expr=0, args=()):
+        if cls is SymbolicFunction and isinstance(expr, (list, tuple)):
+            from _sage_matrix import _CallableVector as cls
+        return (list if issubclass(cls, list) else object).__new__(cls)
+
     def __init__(self, expr, args):
-        from _sage_expr import _expr
-        if isinstance(expr, (list, tuple)):
-            from _sage_matrix import Vector
-            self._expr = Vector(_expr(e) for e in expr)
-            self._vec = True
-        else:
-            self._expr, self._vec = _expr(expr), False
-        self._args = tuple(args)
+        self._expr, self._args = _expression(expr), tuple(args)
 
     def _argstr(self):
         return str(self._args[0]) if len(self._args) == 1 else "(" + ", ".join(map(str, self._args)) + ")"
@@ -1991,7 +1999,7 @@ class SymbolicFunction:
     def _latex_(self):
         a = self._args[0]._latex_() if len(self._args) == 1 else \
             "\\left(%s\\right)" % ", ".join(v._latex_() for v in self._args)
-        e = self._expr._latex_() if not self._vec else "\\left(%s\\right)" % ", ".join(x._latex_() for x in self._expr)
+        e = "\\left(%s\\right)" % ", ".join(x._latex_() for x in self._expr) if self._vec else self._expr._latex_()
         return "%s \\ {\\mapsto}\\ %s" % (a, e)
 
     def __call__(self, *vals, **kw):
@@ -2011,9 +2019,6 @@ class SymbolicFunction:
         # the last argument are not used, and a keyword substitutes the
         # variable of its name, over a value given for that argument)
         sub = {a: v for a, v in zip(self._args, vals) if str(a) not in kw}
-        if self._vec:
-            from _sage_matrix import Vector
-            return Vector(e.subs(sub, **kw) for e in self._expr)
         return self._expr.subs(sub, **kw)
 
     def variables(self):
@@ -2029,15 +2034,7 @@ class SymbolicFunction:
             sage: g.variables(), g.arguments()
             ((x,), (x, y))
         """
-        if not self._vec:
-            e = self._expr
-            return tuple(e.variables()) if hasattr(e, "variables") else ()
-        exprs = self._expr
-        seen = {}
-        for e in exprs:
-            for v in (e.variables() if hasattr(e, "variables") else ()):
-                seen[str(v)] = v
-        return tuple(seen[k] for k in sorted(seen))
+        return tuple(self._expr.variables())
 
     def arguments(self):
         """The arguments.
@@ -2083,31 +2080,28 @@ class SymbolicFunction:
             sage: x.function().parent()
             Callable function ring with no named arguments
         """
+        return self._ring_of_calls()
+
+    def _ring_of_calls(self):
         if not self._args:
-            ring = "Callable function ring with no named arguments"
-        else:
-            ring = "Callable function ring with argument%s %s" % ("" if len(self._args) == 1 else "s", self._argstr())
-        if self._vec:
-            return _Text("Vector space of dimension %d over %s" % (len(self._expr), ring))
-        return _Text(ring)
+            return _Text("Callable function ring with no named arguments")
+        return _Text("Callable function ring with argument%s %s" % ("" if len(self._args) == 1 else "s", self._argstr()))
 
     def _fast_callable(self, names=None):
         return self._expr._fast_callable(names if names is not None else [str(a) for a in self._args])
 
     def _wrap(self, r, args=None):
+        """r, computed from expressions, with the arguments."""
         from _sage_expr import Expression
         from _sage_matrix import Matrix, Vector
+        args = args or self._args
         if isinstance(r, Matrix) and getattr(r.base_ring(), "_symbolic_ring", False):
-            return r.apply_map(lambda e: SymbolicFunction(e, args or self._args))
-        if isinstance(r, Vector) and all(isinstance(e, (Expression, SymbolicFunction)) for e in r):
-            return SymbolicFunction(r, _arguments((SymbolicFunction(0, args or self._args), *r)))
-        if isinstance(r, Expression):
-            return SymbolicFunction(r, args or self._args)
+            M = Matrix(r.base_ring(), [[SymbolicFunction(e, args) for e in row] for row in r._rows], r.ncols())
+            M._subdiv = r._subdiv
+            return M
+        if isinstance(r, Expression) or isinstance(r, Vector) and all(isinstance(e, Expression) for e in r):
+            return SymbolicFunction(r, args)
         return r
-
-    def _each(self, f):
-        from _sage_matrix import Vector
-        return self._wrap(Vector(f(e) for e in self._expr) if self._vec else f(self._expr))
 
     def diff(self, *args):
         """The derivative, as a callable expression; without a variable, the
@@ -2135,12 +2129,6 @@ class SymbolicFunction:
             n, args = int(args[0]), ()
             if n == 0:
                 return self  # (differentiated zero times: the function itself, as in Sage)
-        if self._vec:
-            if args:
-                return self._each(lambda e: e.diff(*args))
-            from _sage_matrix import Matrix, _shape
-            _shape(len(self._expr), len(self._args))  # (the Jacobian's shape before its cells)
-            return Matrix(_sa.SR, [[SymbolicFunction(e.diff(v), self._args) for v in self._args] for e in self._expr])
         if args:
             return self._wrap(self._expr.diff(*args))
         if len(self._args) == 1:
@@ -2175,9 +2163,6 @@ class SymbolicFunction:
             variables = vars
         elif vars is not None:
             raise TypeError("gradient() got values for both 'vars' and 'variables'")
-        if self._vec:
-            # (a callable vector has no gradient in Sage)
-            raise AttributeError("'FreeModule_ambient_field_with_category.element_class' object has no attribute 'gradient'")
         # (only None means all the arguments: an empty list or iterator asks for no
         # derivatives, a plain vector of rank 0 over ZZ, as Expression.gradient gives;
         # else each variable differentiated as it is read, the vector's bounded read)
@@ -2254,7 +2239,12 @@ class SymbolicFunction:
     def __pos__(self): return self
     def __invert__(self): return 1 / self
     def __abs__(self): return self._wrap(abs(self._expr))
-    def __bool__(self): return any(map(bool, self._expr)) if self._vec else bool(self._expr)
+    def __bool__(self): return bool(self._expr)
+
+    def _sage_rel_from_left_(self, other, op):
+        # (1 == f with its sides as typed: Expression's)
+        r = self._expr._sage_rel_from_left_(other, op)
+        return r if r is NotImplemented else self._wrap(r)
 
     def __eq__(self, o):
         return self._binop(o, lambda a, b: a == b)
@@ -2275,34 +2265,20 @@ class SymbolicFunction:
         return self._binop(o, lambda a, b: a >= b)
 
     def __hash__(self):
-        return hash((repr(self),))
+        return hash(self._expr)  # (f == its expression)
 
-    def __iter__(self):
-        if self._vec:
-            return iter([SymbolicFunction(e, self._args) for e in self._expr])
-        raise TypeError("a callable symbolic expression is not iterable")
-
-    def __len__(self):
-        if self._vec:
-            return len(self._expr)
-        raise TypeError("a callable symbolic expression has no length")
-
-    def __getitem__(self, i):
-        if self._vec:
-            return SymbolicFunction(self._expr[i], self._args)
-        raise TypeError("a callable symbolic expression is not subscriptable")
+    # (the number that a constant function is, f(x) = 2)
+    def __float__(self): return float(self._expr)
+    def __int__(self): return int(self._expr)
+    def __complex__(self): return complex(self._expr)
+    def __round__(self, *n): return round(self._expr, *n)
+    def __trunc__(self): return self._expr.__trunc__()
+    def __floor__(self): return self._expr.__floor__()
+    def __ceil__(self): return self._expr.__ceil__()
 
     def __getattr__(self, name):
         if name.startswith("__"):
             raise AttributeError(name)
-        if self._vec:
-            m = getattr(self._expr, name)
-            if not callable(m):
-                return m
-
-            def fv(*args, **kw):
-                return self._wrap(m(*args, **kw))
-            return fv
         m = getattr(self._expr, name)
         if not callable(m):
             return m
@@ -2358,7 +2334,7 @@ def symbolic_expression(e):
     if isinstance(e, (list, tuple)):
         from _sage_matrix import Vector
         args = _arguments(e)
-        return Vector(_expr(x) for x in e) if args is None else SymbolicFunction([_plain(x) for x in e], args)
+        return Vector(_expr(x) for x in e) if args is None else SymbolicFunction(e, args)
     if isinstance(e, SymbolicFunction):
         return e
     return _expr(e)

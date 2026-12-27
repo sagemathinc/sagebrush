@@ -1352,7 +1352,7 @@ class Rational(_Fraction):
         # Fraction may otherwise dispatch to the reflected power with a
         # float base. Preserve the exact rational for modular exponents.
         # (to a symbolic power too: before Python 3.14 Fraction calls it with float(self))
-        if _real_kind(e) in ("rr", "rdf") or isinstance(e, (_Expr, _sage_ff_mod().IntegerMod)):
+        if _real_kind(e) in ("rr", "rdf") or isinstance(e, (_Expr, SymbolicFunction, _sage_ff_mod().IntegerMod)):
             return NotImplemented
         return Rational._pow(self, e)
 
@@ -3851,7 +3851,7 @@ def factor(n, proof=None, **kwds):
         return n.factor(**{k: v for k, v in kwds.items() if k not in ("algorithm", "int_", "verbose")})
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()
-        if proof and not isinstance(F, _Expr):
+        if proof and not isinstance(F, (_Expr, SymbolicFunction)):
             # the integer factors (a polynomial's content, ...) proven prime
             for p, _ in F:
                 if type(p) is _Polynomial and p.degree() == 0:

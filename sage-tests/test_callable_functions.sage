@@ -26,11 +26,11 @@ for name, F in (('sin', sin), ('cos', cos), ('tan', tan), ('exp', exp), ('log', 
     row(name + '(c)', lambda: F(c))
 
 for s in ('f + g', 'f + h', 'h + f', 'f*n', 'g - n', 'n/g', 'g + u', 'u + g', 'w - g', 'g*w', 'f^h', 'h^f', '2^f', 'e^f', 'x^f', '(1/2)^g', 'f^2', '~f', '-f', '+f', 'f == 1', 'f == h', 'f < g', 'f != f', 'x + f', 'f/x', 'sin(f) + h', 'sin(cos(f))', 'sin(f)*x', 'log(f, 2)', 'log(f, 10)', 'binomial(f, 2)', 'binomial(f, a)', 'sin(f).diff(x)', 'sin(f).integral(x)', 'diff(exp(f), x, 2)', 'vector([1, f])', 'vector([f, g])', 'vector([f, 1/2, x])', 'vector([1, f])*2', 'symbolic_expression(f)', 'symbolic_expression([f, 1])', 'symbolic_expression(sin(g))'):
-    e = sage_eval(s, globals())
-    row(s, lambda: e)
-    row('  parent', lambda: parent(e))
-    row('  (3)', lambda: e(3))
-    row('  (3, 5)', lambda: e(3, 5))
+    v = sage_eval(s, globals())
+    row(s, lambda: v)
+    row('  parent', lambda: parent(v))
+    row('  (3)', lambda: v(3))
+    row('  (3, 5)', lambda: v(3, 5))
 
 row('arguments', lambda: (sin(f).arguments(), sin(g).args(), sin(g).number_of_arguments()))
 row('bool', lambda: (bool(f == f), bool(f == g), bool(f == a*x), bool(f), bool(f - f), f in [g, f]))
