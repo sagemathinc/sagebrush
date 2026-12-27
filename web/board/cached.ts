@@ -216,7 +216,7 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
 // For insertions on both sides, compare positions within the same gap only.
 // Keep each side's order and use the page id to break a tie between new pages.
 // A deletion or a move of a shared page falls back to the ordinary record merge.
-function alignInsertions(base: any[], ours: any[], theirs: any[]) {
+export function alignInsertions(base: any[], ours: any[], theirs: any[]) {
   const ids = (rs: any[]): string[] => rs.filter(r => r.type === "page").map(r => r.page);
   const old = ids(base), a = ids(ours), b = ids(theirs);
   if (a.length <= old.length || b.length <= old.length) return;
