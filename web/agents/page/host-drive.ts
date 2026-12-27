@@ -127,7 +127,7 @@ export function followDrive(record: HostRecord): () => void {
 
 const WHY: Record<string, string> = {
   gone: "the folder isn't there", empty: "the folder is empty now", many: "too many files", "other-host": "another host saves there", password: "its key doesn't open the copy",
-  restore: "the rest of its copy isn't back in the folder yet", broken: "the copy can't be read", ended: "it was turned off on this site", full: "Cloud is full", error: "it didn't work; trying again",
+  restore: "the rest of its copy isn't back in the folder yet", broken: "the copy can't be read", ended: "it was turned off on this site", full: "Cloud is full", room: "the host's disk is full", error: "it didn't work; trying again",
 };
 const WHY_BACK: Record<string, string> = {
   gone: "that folder can't be used", many: "too many files", password: "its key doesn't open the copy", broken: "the copy can't be read", room: "there isn't enough room on the disk",

@@ -6,7 +6,7 @@
 // ci: checks.1 order=62 runner=bun
 import "../../web/own-home.mjs";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOST_MINUTE, openMessages } from "../src/messages/messages.ts";
 import { ERR } from "../src/protocol.ts";
@@ -96,6 +96,31 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
   ok(A.chats.notices(a).length === 1 && /The message from @a-0-0 to @a-1-0@big-server wasn't delivered: the person stopped @a-1-0 before it got to it\. It began: "build it"/.test(A.chats.notices(a)[0]), "…and that the first never got to it is said, once", A.chats.notices(a));
   W.t += 5000; const s4 = await W.send(0, a, to, "build it"); W.t += 20_000; await W.send(0, a, to, "and test it"); const s5 = await W.send(0, a, to, "build it");
   ok(/5 s ago already/.test(s4) && /^Delivered to .*waits there/.test(s5), "within 20 s of its turn it's a retry, after that a new one", [s4, s5]);
+  W.end();
+}
+// The recipient queued it on reconnect. The sender hasn't heard that yet when the same text is sent again.
+for (const stop of [true, false]) {
+  let wait, release, answer;
+  const W = await two(undefined, { wait: () => wait?.() }), a = W.agent(0, 0), b = W.agent(1, 0, ["t"], true), [A, B] = W.hosts;
+  const text = "check the build", send = () => W.send(0, a, "a-1-0@big-server", text);
+  await W.on(0, 1); W.off(0, 1);
+  const first = await send();
+  W.eat = (_, __, method) => {
+    if (method === "peer.message" && !release) wait = () => new Promise((r) => { release = r; wait = null; });
+  };
+  const reconnect = W.on(0, 1);
+  await until(() => !!release);
+  const queued = B.chats.waiting(b).join();
+  if (stop) B.chats.stop(b);
+  const retry = send().then((r) => { answer = r; });
+  // A new message waits behind the first until its answer comes.
+  const before = await until(() => !!answer || A.chats.notices(a).length > 0);
+  release(); await Promise.all([reconnect, retry]);
+  B.chats.finish(b); await W.on(0, 1);
+  const notices = A.chats.notices(a), ids = W.messages(0).map((m) => m.params.id);
+  const once = before && /^Held/.test(first) && queued === text && B.chats.texts(b).join() === text && !B.chats.waiting(b).length && !held(A);
+  if (stop) ok(once && /^Delivered/.test(answer) && ids.length === 2 && ids[0] !== ids[1] && notices.length === 1 && A.chats.all.get(a).about[0] === ids[0] && /the person stopped/.test(notices[0]), "Stop before the queue's answer arrives: the retry is a new message, and only the first is reported stopped", [answer, ids, notices, B.chats.texts(b)]);
+  else ok(once && /already waits in its queue/.test(answer) && ids.length === 1 && !notices.length, "no Stop before the queue's answer arrives: the retry finds the queued message, delivered once", [answer, ids, notices, B.chats.texts(b)]);
   W.end();
 }
 // ================= in their order, whatever holds one up
@@ -286,6 +311,64 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   ok(/^Held/.test(s) && f.heldAway.length === 1 && !f.paused, "one that was stopped writes nothing over what the next one has kept", [s, f.heldAway.length, f.paused]);
   W.end();
 }
+// A retry asks about a message whose turn was dropped. Its answer comes after the reconnect sent it again.
+{
+  let wait;
+  const W = await two(undefined, { wait: () => wait?.() }), a = W.agent(0, 0), b = W.agent(1, 0, ["t"], true), [A, B] = W.hosts;
+  const send = () => W.send(0, a, "a-1-0@big-server", "send it once");
+  await send(); B.chats.restart();
+  let release;
+  W.eat = (_, __, method) => {
+    if (method === "peer.became" && !release) wait = () => new Promise((r) => { release = r; wait = null; });
+    if (method === "peer.message") chmodSync(A.dir, 0o500);
+  };
+  const retry = send();
+  await until(() => !!release);
+  await W.on(0, 1);
+  chmodSync(A.dir, 0o700);
+  release(); await retry; W.part(0, 1);
+  ok(B.chats.texts(b).join() === "send it once" && !held(A) && A.chats.notices(a).length === 1 && /may not have been delivered/.test(A.chats.notices(a)[0]), "a late answer from before the resend can't say it wasn't delivered on unlink", [B.chats.texts(b), A.chats.notices(a)]);
+  W.end();
+}
+// A second send asks about the first while it's on the way. The hosts part as soon as it arrives.
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts;
+  const send = () => W.send(0, a, "a-1-0@big-server", "on the way");
+  let release;
+  W.slow = (_, __, method) => method === "peer.message" && new Promise((r) => { release = r; });
+  W.eat = (_, __, method) => { if (method === "peer.message") W.part(0, 1); };
+  const first = send();
+  await until(() => !!release);
+  const retry = await send();
+  release(); const result = await first;
+  ok(/already held/.test(retry) && /isn't known whether/.test(result) && B.chats.texts(b).join() === "on the way" && !held(A), "a retry while the first is on its way can't say it wasn't delivered on unlink", [retry, result, B.chats.texts(b)]);
+  W.end();
+}
+// A shorter file (the queue) can still be written while the delivery history can't.
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, to = "a-1-0@big-server", rates = join(A.dir, "rates.json");
+  for (const text of ["one", "two", "three"]) { await W.send(0, a, to, text); B.chats.finish(b); W.t += 1000; }
+  W.eat = (_, __, method) => { if (method === "peer.message") { renameSync(rates, rates + ".old"); mkdirSync(rates); } };
+  const sent = await W.send(0, a, to, "four"); B.chats.finish(b);
+  W.eat = null; W.halt(0); rmdirSync(rates); renameSync(rates + ".old", rates);
+  W.t += 1000; await W.start(0);
+  const retry = await W.send(0, a, to, "four");
+  ok(/^Delivered/.test(sent) && /already/.test(retry) && B.chats.texts(b).join() === "one,two,three,four" && !held(A) && !A.chats.notices(a).length, "only the history write failed: a retry after a restart knows it was delivered, and sends nothing", [sent, retry, B.chats.texts(b)]);
+  W.end();
+}
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, rates = join(A.dir, "rates.json");
+  const send = async (text) => { await W.send(0, a, "a-1-0@big-server", text); B.chats.finish(b); };
+  const saved = (file) => JSON.parse(readFileSync(join(A.dir, file), "utf8")).data;
+  mkdirSync(rates);
+  await send("first"); W.t += 20_000; await send("second");
+  const left = Object.values(saved("agents.json").sentAway ?? {}).map((x) => x.id);
+  ok(left.join() === W.messages(0)[1].params.id, "while the history can't be written only unexpired receipts stay with the queue", left);
+  rmdirSync(rates); await send("third");
+  const ids = Object.values(saved("rates.json").sends).map((x) => x.id);
+  ok(!saved("agents.json").sentAway && ids.length === 2 && left.every((id) => ids.includes(id)), "once the history is written it has both recent deliveries and the queue has no receipts", ids);
+  W.end();
+}
 // ================= given: held, or known as sent, at any moment
 {
   const W = await two(), a = W.agent(0, 0), [A] = W.hosts, to = "a-1-0@big-server", read = (f) => { try { return readFileSync(join(A.dir, f), "utf8"); } catch { return "{}"; } }; W.agent(1, 0);
@@ -303,6 +386,19 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   ok(/^Held/.test(s[2]) && B.chats.texts(b).at(-1) === "held" && !A.chats.notices(a).length, "…also one that was held meanwhile", [s[2], A.chats.notices(a)]);
   B.M.setAgent(b, { tags: ["x"] }); W.t += 1000; s.push(await W.send(0, a, to, "with none")); B.M.setAgent(b, { tags: ["t"] }); W.t += 1000; s.push(await W.send(0, a, to, "with one again"));
   ok(/^(Not delivered|There).* no agent [^]*shares a tag/.test(s[3]) && /^Delivered/.test(s[4]), "…with none it's refused, and a second after there's one again it's delivered", s.slice(3));
+  W.end();
+}
+for (const offline of [false, true]) {
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts;
+  await W.on(0, 1); W.off(0, 1);
+  const r = await W.send(0, a, "a-1-0@big-server", "discard this");
+  chmodSync(A.dir, 0o500); W.part(0, 1); chmodSync(A.dir, 0o700);
+  await W.join(0, 1); if (!offline) {
+    await W.on(0, 1);
+    ok(!held(A) && A.chats.notices(a).length === 1, "the reconnect alone recorded the discard and said it before shutdown", [held(A), A.chats.notices(a)]);
+  }
+  W.halt(0); await W.start(0); if (offline) await W.on(0, 1);
+  ok(/^Held/.test(r) && !held(A) && !B.chats.texts(b).length && A.chats.notices(a).length === 1 && /wasn't delivered: that host doesn't work with this one any more/.test(A.chats.notices(a)[0]), `relinked after a failed write, then the sender restarted ${offline ? "offline" : "online"} before its next retry: discarded once and said once`, [r, B.chats.texts(b), A.chats.notices(a)]);
   W.end();
 }
 // ================= killed, or its disk full, as something is over

@@ -74,8 +74,8 @@ test("residue: the page's examples, a triple pole, a conjugate pair of double po
   ["[r, p, k] = residue([-4 8], [1 6 8]); :: [r p]", "double [-12 -4;8 -2]"],
   ["[b, a] = residue([-12; 8], [-4; -2], []); :: {b, a}", "double [-4 8 1 6 8]"],
   ["[r, p, k] = residue([2 1 0 0], [1 0 1 1]); :: round([r p [k; 0; 0]], 4)",
-    "double [0.5354+1.039i 0.3412+1.1615i 2+0i;0.5354-1.039i 0.3412-1.1615i 0+0i;-0.0708+0i -0.6823+0i 0+0i]"],
-  ["[r, p, k] = residue([2 0 0 1 0], [1 0 1]); :: {r.', p.', k}", "double [0.5-1i 0.5+1i 0+1i 0-1i 2+0i 0+0i -2+0i]"],
+    "double [0.5354+1.039i 0.3412+1.1615i 2;0.5354-1.039i 0.3412-1.1615i 0;-0.0708 -0.6823 0]"],
+  ["[r, p, k] = residue([2 0 0 1 0], [1 0 1]); :: {r.', p.', k}", "double [0.5-1i 0.5+1i 0+1i 0-1i 2 0 -2]"],
   // (s^2 + 2s + 3 = (s + 1)^2 + 2)
   ["[r, p, k] = residue([1 2 3], [1 3 3 1]); :: round([r p], 6)", "double [1 -1;0 -1;2 -1]"],
   ["[r, p, k] = residue([1 0], [1 0 2 0 1]); [b, a] = residue(r, p, k); :: round([b a], 6) + 0", "double [0 0 1 0 1 0 2 0 1]"],
@@ -152,7 +152,7 @@ test("weighted std and var: missing flags, elements of weight 0, and values and 
   ["std([1e200+1e200i 0], [1 1])", "double 7.07107e+199"],
   // (weights 600 decades apart: M = 1e300 1e-600, V = 1e600 1e-600)
   ["[V, M] = var([0 1e300], [1e300 1e-300]); :: [V M]", "double [1 1e-300]"],
-  ["[S, M] = std([0 3e300i], [1e300 1e-300]); :: [S M]", "double [3+0i 0+3e-300i]"],
+  ["[S, M] = std([0 3e300i], [1e300 1e-300]); :: [S M]", "double [3 0+3e-300i]"],
   // (equal values, or a single one that counts, don't vary)
   ["[var([0.1 0.1 0.1], [1 2 3]), var([0.7 1], [0.3 0]), var([0.1i 0.1i 0.1i], [1 2 3])]", "double [0 0 0]"],
   // (the same without weights)
