@@ -1,6 +1,8 @@
 // The signed release's publisher: the only thing that runs beside the bucket's credential (.github/workflows/
 // host-release.yml's publish job; plain Node, nothing installed, never in the job with the signing key):
-//   node host/release/publish.mjs DIR CHANNEL VERSION
+//   node host/release/publish.mjs DIR dev VERSION COMMIT ITS_INSTALL_SH OVER
+//   node host/release/publish.mjs DIR stable VERSION
+// (COMMIT: the one it was built from; OVER: the version of the release dev had as that commit was checked, or "none".)
 // DIR is the signing job's folder. It goes to host/<channel>/ in R2's sagebrush-releases, served at
 // https://get.sagebrush.space/host/<channel>/.
 // - Checked before any request: DIR holds exactly a release's files; the manifest passes the host's own check
@@ -10,6 +12,9 @@
 //   object of this version's executables is there with other bytes; and the hosts installed from there accept this
 //   release's key (the published install.sh says which keys they have: a new active key needs a key statement, and a new
 //   recovery key is refused: there's no path for that yet).
+// - Dev still has the release that the commit was checked against (commit.mjs: not older than the one it was built from),
+//   or this very one. A run whose publishing is repeated after another release was published would else go back to an
+//   older commit with nobody having said so.
 // - Stable takes only what dev has (release/promote.mjs makes such a release): each executable of VERSION is in host/dev/,
 //   the same bytes, and one of two things holds. Either dev publishes exactly this release now, checked as dev's own hosts
 //   check it (devRelease). Or stable's folder has an executable of this release already: a run that passed that check
@@ -61,7 +66,8 @@ function checkSigned(files, { channel, accepted, now }) {
 }
 
 /** The release in `dir`, checked: its files' bytes by name. `accepted`: the active keys it may be signed by. For dev,
- *  `built`: the commit it was built from and that commit's install.sh, as {commit, script} (none: this checkout's). */
+ *  `built`: the commit it was built from and that commit's install.sh, as {commit, script, over} (none: this checkout's;
+ *  over: for publish). */
 export function readRelease(dir, { channel, version, accepted, built = null, keys = PRODUCTION, now = Date.now() }) {
   if (!CHANNELS.includes(channel)) throw new Error(`not a channel: ${channel}`);
   if (!VERSION_RE.test(version) || version.includes("-")) throw new Error(`not a release version: ${version}`);
@@ -195,6 +201,7 @@ export async function publish({ dir, channel, version, s3, built = null, stateme
     // (only this program writes there, after this check, and the executables first)
     if (!exes.some((n) => same(there.get(n), files.get(n)))) await checkInDev(dev, files, { version, now, keys });
   }
+  if (built && !there.get("manifest.json") && built.over !== "none") throw new Error(`the commit was checked when dev had ${built.over}, and now it has no release: start a new release`);
   if (there.get("manifest.json")) {
     let m = null;
     try { m = JSON.parse(there.get("manifest.json").toString("utf8")); } catch {}
@@ -202,6 +209,7 @@ export async function publish({ dir, channel, version, s3, built = null, stateme
     const c = compareVersions(version, m.version);
     if (c < 0) throw new Error(`${version} is older than ${m.version}, published in ${key("")}`);
     if (c === 0 && !same(there.get("manifest.json"), files.get("manifest.json"))) throw new Error(`${version} is published already, with another manifest`);
+    if (built && c !== 0 && m.version !== built.over) throw new Error(`the commit was checked when dev had ${built.over === "none" ? "no release" : built.over}, and now it has ${m.version}, which may be from a newer commit: start a new release`);
     if (!theirs) throw new Error(`${key("")} has a manifest.json but no install.sh, which says which keys its hosts have`);
     // (they accept the statement's keys, checked above, or with no statement the active key they have)
     if (!effective && theirs.active !== keys.active) throw new Error(`the hosts installed from ${key("")} wouldn't accept this release's key: a new active key needs a key statement, signed by the recovery key`);
@@ -236,10 +244,10 @@ export function s3FromEnv(env = process.env, fetchImpl = globalThis.fetch) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [dir, channel, version, commit, script, ...rest] = process.argv.slice(2);
+  const [dir, channel, version, commit, script, over, ...rest] = process.argv.slice(2);
   try {
-    if (!dir || !channel || !version || rest.length || (channel === "dev" ? !/^[0-9a-f]{40}$/.test(commit ?? "") || !script : commit !== undefined)) throw new Error("usage: node host/release/publish.mjs DIR dev VERSION COMMIT ITS_INSTALL_SH, or DIR stable VERSION");
-    await publish({ dir, channel, version, built: commit ? { commit, script: readFileSync(script, "utf8") } : null, statement: givenStatement(fileURLToPath(new URL("./keys", import.meta.url))), s3: s3FromEnv() });
+    if (!dir || !channel || !version || rest.length || (channel === "dev" ? !/^[0-9a-f]{40}$/.test(commit ?? "") || !script || !(over === "none" || VERSION_RE.test(over ?? "")) : commit !== undefined)) throw new Error("usage: node host/release/publish.mjs DIR dev VERSION COMMIT ITS_INSTALL_SH OVER, or DIR stable VERSION");
+    await publish({ dir, channel, version, built: commit ? { commit, script: readFileSync(script, "utf8"), over } : null, statement: givenStatement(fileURLToPath(new URL("./keys", import.meta.url))), s3: s3FromEnv() });
   } catch (err) {
     console.error(`FAILED: ${err.message}`);
     process.exit(1);

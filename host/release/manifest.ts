@@ -9,9 +9,10 @@
 // {format, channel, version, created, valid_until, channel_by_install, install_sh, commit, files: {platform: {name, sha256,
 // size}}}; each FILE is published under its own name. channel_by_install: these programs follow the channel their install
 // names (a release without it can't go to stable: its programs know dev alone). install_sh: the sha256 of the release's
-// install.sh, DIR/install.sh, so that which install.sh belongs to a release is signed too. commit: the
-// commit of master it was built from, so that a later release from an older one is noticed (commit.mjs). A manifest is valid for --valid-days (default 45, at most 400): releases are re-signed before
-// then (sign.sh --renew), so a host notices a replayed or frozen one when it expires.
+// install.sh, DIR/install.sh, so that which install.sh belongs to a release is signed too. commit: the commit of master
+// it was built from, so that a later release from an older one is noticed (commit.mjs). A manifest is valid for
+// --valid-days (default 45, at most 400): releases are re-signed before then (sign.sh --renew), so a host notices a
+// replayed or frozen one when it expires.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -60,6 +61,8 @@ if (import.meta.main) {
   const argv = process.argv.slice(2);
   const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
   const die = (s: string): never => { console.error(`release manifest: ${s}`); process.exit(1); };
+  const joined = argv.find((a) => /^--[\w-]+=/.test(a));
+  if (joined) die(`${joined}: the value goes after a space`);
   const out = arg("--out") ?? die("--out DIR");
   const published = arg("--published") ?? die("--published URL (the channel's release folder: this version must be newer than what's there)");
   const files = Object.fromEntries(argv.filter((a, i) => a.includes("=") && !a.startsWith("--") && !["--version", "--out", "--channel", "--valid-days", "--published", "--commit"].includes(argv[i - 1])).map((p) => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)]));
@@ -67,7 +70,7 @@ if (import.meta.main) {
   catch (e: any) { die(e.message); }
   if (!existsSync(join(out, "install.sh"))) die(`no ${join(out, "install.sh")} (release/install-sh.ts makes it)`);
   let m: Manifest;
-  try { m = unsignedManifest({ version: arg("--version") ?? die("--version 0.1.N"), channel: arg("--channel") ?? die("--channel dev|stable"), validDays: Number(arg("--valid-days") ?? 45), files, commit: arg("--commit"), script: readFileSync(join(out, "install.sh")) }); }
+  try { m = unsignedManifest({ version: arg("--version") ?? die("--version 0.1.N"), channel: arg("--channel") ?? die("--channel dev|stable"), validDays: Number(arg("--valid-days") ?? 45), files, commit: argv.includes("--commit") ? arg("--commit") ?? "" : undefined, script: readFileSync(join(out, "install.sh")) }); }
   catch (e: any) { die(e.message); throw e; }
   writeFileSync(join(out, "manifest.json.tmp"), JSON.stringify(m, null, 1) + "\n");
   renameSync(join(out, "manifest.json.tmp"), join(out, "manifest.json"));

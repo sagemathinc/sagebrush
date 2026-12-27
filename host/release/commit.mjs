@@ -9,7 +9,8 @@
 // - its release keys (host/src/release/key.ts) are master's, with which it's signed: its programs trust no other;
 // - it isn't older than the commit the release dev has was built from, which would bring back what was repaired since
 //   under a newer version. --older: the person says that this is meant.
-// Then prints the commit, and gives it to the jobs after it as the output `sha`.
+// Then prints the commit, and gives it to the jobs after it as the output `sha`, and as `over` the version of the release
+// dev has ("none": none yet), which this was checked against: publish.mjs refuses if dev has another one by then.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -58,8 +59,8 @@ export async function checkCommit({ commit, repo, line, keys, published, older =
   let last = null;
   if (there.ok) {
     const m = await there.json().catch(() => null);
-    if (m?.format !== "sagebrush-host-release" || m.channel !== "dev") throw new Error("couldn't read the release dev has: its manifest.json isn't one of dev's");
-    last = { version: String(m.version), commit: m.commit ?? null };
+    if (m?.format !== "sagebrush-host-release" || m.channel !== "dev" || !/^\d{1,6}\.\d{1,6}\.\d{1,15}$/.test(m.version)) throw new Error("couldn't read the release dev has: its manifest.json isn't one of dev's");
+    last = { version: m.version, commit: m.commit ?? null };
     const at = last.commit === null ? -1 : line.findIndex((l) => l.startsWith(`${last.commit} `));
     // (one from before manifests named their commit can't be compared)
     if (last.commit !== null && !older && (at < 0 || behind > at)) throw new Error(at < 0 ? `the release dev has, ${last.version}, was built from ${last.commit}, which isn't on master's first-parent line: say "older" if this one may be built all the same` : `${commit} is older than ${last.commit}, which the release dev has, ${last.version}, was built from: what was repaired since would come back. Say "older" if that's meant`);
@@ -76,6 +77,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const said = `builds ${c.sha} (${c.title}), ${c.behind ? `${c.behind} behind master's newest` : "master's newest"}; its ci run succeeded: ${c.run}. Dev has ${c.last ? `${c.last.version}, built from ${c.last.commit ?? "a commit its manifest doesn't name"}` : "no release yet"}${v.older ? "; an older commit was said to be meant" : ""}`;
     console.log(said);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${said}\n`);
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${c.sha}\n`);
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${c.sha}\nover=${c.last?.version ?? "none"}\n`);
   } catch (e) { console.error(`FAILED: ${e?.message ?? e}`); process.exit(1); }
 }

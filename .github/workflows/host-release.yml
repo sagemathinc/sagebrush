@@ -24,7 +24,9 @@
 #   3. publish (environment wasm-publish: the credential of the bucket sagebrush-releases, never the signing key):
 #      installs nothing and runs only host/release/publish.mjs on the signed artifact. The signature and every sha256 are
 #      checked again before the first write, and for stable, that dev's folder has these same files; the manifest goes
-#      last; an earlier version's executables, and a key statement published there, stay. A run that failed here is finished by re-running this job alone.
+#      last; an earlier version's executables, and a key statement published there, stay. A run that failed here is
+#      finished by re-running this job alone; for dev it's refused if another release was published since, for the commit
+#      was checked against the one before.
 # The recovery key never comes near CI: key statements (keys.json) are signed offline with sign.sh keys.
 # host/test/test-release-tools.mjs holds these properties.
 name: host-release
@@ -52,6 +54,7 @@ jobs:
       actions: read # (ci's runs, to see that the commit's is green)
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
+      over: ${{ steps.commit.outputs.over }} # (the version of the release dev has, which it was checked against)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -119,8 +122,9 @@ jobs:
           bun host/release/manifest.ts --version "$V" --channel dev --valid-days "$D" --published "${BASE%/}/dev" --commit "$SHA" --out release \
             linux-x64="release/sagebrush-host-$V-linux-x64" linux-arm64="release/sagebrush-host-$V-linux-arm64" \
             darwin-arm64="release/sagebrush-host-$V-darwin-arm64" darwin-x64="release/sagebrush-host-$V-darwin-x64"
-          # (manifest.ts is the commit's own: one from before it knew --commit leaves it out)
-          [ "$(jq -r .commit release/manifest.json)" = "$SHA" ] || { echo "the manifest doesn't name the commit"; exit 1; }
+          # (manifest.ts is the commit's own, and one from before it knew --commit leaves it out: it's put in here)
+          jq --indent 1 --arg c "$SHA" '.commit //= $c' release/manifest.json > manifest.new && mv manifest.new release/manifest.json
+          [ "$(jq -r .commit release/manifest.json)" = "$SHA" ] || { echo "the manifest names another commit"; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: host-release-unsigned, path: release/, retention-days: 3 }
   promote:
@@ -210,7 +214,8 @@ jobs:
           C: ${{ inputs.channel }}
           V: ${{ inputs.version }}
           SHA: ${{ needs.commit.outputs.sha }}
+          OVER: ${{ needs.commit.outputs.over }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: node host/release/publish.mjs "$RUNNER_TEMP/release" "$C" "$V" ${SHA:+"$SHA" built/host/install.sh}
+        run: node host/release/publish.mjs "$RUNNER_TEMP/release" "$C" "$V" ${SHA:+"$SHA" built/host/install.sh "$OVER"}

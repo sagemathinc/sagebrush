@@ -266,11 +266,23 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   {
     // (built from an older commit, whose install.sh isn't this checkout's)
     const commit = "c".repeat(40), src = readFileSync(new URL("../install.sh", import.meta.url), "utf8") + "# older\n", older = release("0.1.1", { tail: "# older\n", say: (m) => ({ ...m, commit }) }), o = bucket();
-    await go(older, o, "0.1.1", { built: { commit, script: src } });
+    await go(older, o, "0.1.1", { built: { commit, script: src, over: "none" } });
     ok(JSON.parse(o.objects[at("manifest.json")]).commit === commit && hostTakes(o.objects, "0.1.0") && o.objects[at("install.sh")].toString().endsWith("# older\n"), "a release from an older commit, with that commit's install.sh: published, its manifest names the commit, and a host takes it");
     const says = async (d, built) => { const s = bucket(), w = await why(() => go(d, s, "0.1.1", { built })); return s.puts.length ? "written" : w; };
-    ok(/install\.sh isn't this commit's/.test(await says(older, null)) && /install\.sh isn't this commit's/.test(await says(release("0.1.1", { say: (m) => ({ ...m, commit }) }), { commit, script: src })), "…an install.sh that isn't that commit's: refused, nothing written");
-    ok(/built from c+, not d+/.test(await says(older, { commit: "d".repeat(40), script: src })) && /built from undefined/.test(await says(release("0.1.1", { tail: "# older\n" }), { commit, script: src })), "…a manifest that names another commit, or none: refused, nothing written");
+    ok(/install\.sh isn't this commit's/.test(await says(older, null)) && /install\.sh isn't this commit's/.test(await says(release("0.1.1", { say: (m) => ({ ...m, commit }) }), { commit, script: src, over: "none" })), "…an install.sh that isn't that commit's: refused, nothing written");
+    ok(/built from c+, not d+/.test(await says(older, { commit: "d".repeat(40), script: src, over: "none" })) && /built from undefined/.test(await says(release("0.1.1", { tail: "# older\n" }), { commit, script: src, over: "none" })), "…a manifest that names another commit, or none: refused, nothing written");
+    // (checked when dev had 0.1.1; its publishing fails, another release is published, and then only the publishing is repeated)
+    const built = (c, over) => ({ commit: c.repeat(40), script: src, over }), from = (v, c) => release(v, { tail: "# older\n", say: (m) => ({ ...m, commit: c.repeat(40) }) }), three = from("0.1.3", "b"), failed = bucket({ ...o.objects }, { failOn: at(exeName("0.1.3", PLATFORMS[0])) });
+    ok(/PUT/.test(await why(() => go(three, failed, "0.1.3", { built: built("b", "0.1.1") }))), "publishing fails at its first write");
+    const again = bucket({ ...failed.objects }), after = bucket({ ...failed.objects });
+    await go(three, again, "0.1.3", { built: built("b", "0.1.1") });
+    ok(JSON.parse(again.objects[at("manifest.json")]).version === "0.1.3", "…and repeated, with dev as it was, it's finished");
+    const more = again.puts.length; await go(three, again, "0.1.3", { built: built("b", "0.1.1") });
+    ok(again.puts.length === more, "…and once more, with all of it there: nothing to do");
+    await go(from("0.1.2", "d"), after, "0.1.2", { built: built("d", "0.1.1") });
+    const n = after.puts.length, w = await why(() => go(three, after, "0.1.3", { built: built("b", "0.1.1") }));
+    ok(/checked when dev had 0\.1\.1, and now it has 0\.1\.2/.test(w) && after.puts.length === n && JSON.parse(after.objects[at("manifest.json")]).version === "0.1.2", "…repeated after another release was published: refused, nothing written", w);
+    ok(/when dev had no release, and now it has 0\.1\.1/.test(await why(() => go(three, bucket({ ...o.objects }), "0.1.3", { built: built("b", "none") }))) && /when dev had 0\.1\.1, and now it has no release/.test(await why(() => go(three, bucket(), "0.1.3", { built: built("b", "0.1.1") }))) && /when dev had undefined/.test(await why(() => go(three, bucket(), "0.1.3", { built: built("b") }))), "…the same where dev had none, has none any more, or it isn't said what it had");
   }
   await refused("a signed install.sh with other keys in it", release("0.1.1", { ks: { active: A.raw, recovery: K2.raw } }), /install\.sh isn't this commit's/);
   await refused("an install.sh.sig that isn't its signature", changed((d) => writeFileSync(join(d, "install.sh.sig"), readFileSync(join(d, "manifest.sig")))), /install\.sh's signature/);
@@ -418,7 +430,7 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
     await wont("a pre-release version", D2, "0.1.2-dev", /not a release version/);
     {
       // (the commit dev's was built from goes along, and stable's can't name another)
-      const commit = "c".repeat(40), src = readFileSync(new URL("../install.sh", import.meta.url), "utf8"), o = await devWith(release("0.1.2", { say: (m) => ({ ...m, commit }) }), "0.1.2", { built: { commit, script: src } }), { m: made } = await take(o, "0.1.2");
+      const commit = "c".repeat(40), src = readFileSync(new URL("../install.sh", import.meta.url), "utf8"), o = await devWith(release("0.1.2", { say: (m) => ({ ...m, commit }) }), "0.1.2", { built: { commit, script: src, over: "0.1.1" } }), { m: made } = await take(o, "0.1.2");
       ok(made.commit === commit && made.channel === "stable", "promote: stable's manifest names the commit dev's does", made);
       const s3 = bucket({ ...o }), before = Object.keys(o).length, w = await why(() => go(release("0.1.2", { channel: "stable", say: (m) => ({ ...m, commit: "d".repeat(40) }) }), s3, "0.1.2", { channel: "stable" }));
       ok(/doesn't name the commit dev's does/.test(w) && Object.keys(s3.objects).length === before, "a stable manifest that names another commit: refused, nothing written", w);
@@ -497,10 +509,10 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   const env = { R2_ACCOUNT_ID: "0".repeat(32), AWS_ACCESS_KEY_ID: "a", AWS_SECRET_ACCESS_KEY: "b" };
   ok(/refused object key/.test(await why(() => s3FromEnv(env, async () => new Response(null, { status: 404 })).get("engine/x/manifest.json"))) && Object.keys(env).every((k) => /isn't set/.test(throws(() => s3FromEnv({ ...env, [k]: "" })))), "…and refuses any other, or a missing credential");
   // (as the workflow runs it: plain Node, with nothing installed)
-  const node = Bun.spawnSync(["node", new URL("../release/publish.mjs", import.meta.url).pathname, one, "dev", "0.1.1", "a".repeat(40), new URL("../install.sh", import.meta.url).pathname], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" });
+  const node = Bun.spawnSync(["node", new URL("../release/publish.mjs", import.meta.url).pathname, one, "dev", "0.1.1", "a".repeat(40), new URL("../install.sh", import.meta.url).pathname, "none"], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" });
   ok(node.exitCode === 1 && /^FAILED: R2_ACCOUNT_ID isn't set/m.test(node.stderr.toString()), "plain Node runs the publisher, which refuses without the credential", node.stderr.toString());
   const cli = (...a) => Bun.spawnSync(["node", new URL("../release/publish.mjs", import.meta.url).pathname, ...a], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" }).stderr.toString(), sh = new URL("../install.sh", import.meta.url).pathname;
-  ok([[one, "dev", "0.1.1"], [one, "dev", "0.1.1", "a".repeat(40)], [one, "dev", "0.1.1", "master", sh], [one, "stable", "0.1.1", "a".repeat(40), sh]].every((a) => /FAILED: usage/.test(cli(...a))) && /R2_ACCOUNT_ID isn't set/.test(cli(one, "stable", "0.1.1")), "for dev it needs the commit and its install.sh, for stable neither");
+  ok([[one, "dev", "0.1.1"], [one, "dev", "0.1.1", "a".repeat(40)], [one, "dev", "0.1.1", "master", sh, "none"], [one, "dev", "0.1.1", "a".repeat(40), sh], [one, "dev", "0.1.1", "a".repeat(40), sh, ""], [one, "stable", "0.1.1", "a".repeat(40), sh, "none"]].every((a) => /FAILED: usage/.test(cli(...a))) && /R2_ACCOUNT_ID isn't set/.test(cli(one, "stable", "0.1.1")), "for dev it needs the commit, its install.sh and what dev had, for stable none of them");
 }
 
 // ---- the commit a dev release is built from
@@ -552,6 +564,15 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   // (as the workflow runs it: plain Node, with nothing installed)
   const out = join(home, "output"), node = Bun.spawnSync(["node", new URL("../release/commit.mjs", import.meta.url).pathname, "--commit", inner, "--repo", "o/r", "--published", "https://rel.invalid/dev"], { cwd: home, env: { PATH: process.env.PATH, GITHUB_OUTPUT: out }, stdout: "pipe", stderr: "pipe" });
   ok(node.exitCode === 1 && /^FAILED: \w+ isn't on master's first-parent line/m.test(node.stderr.toString()) && !existsSync(out), "plain Node runs it: refused, it fails and gives the build no commit", node.stderr.toString());
+  // (…and one that's taken, with an internet of its own)
+  const net = join(home, "net.mjs"), gives = (dev) => {
+    writeFileSync(net, `globalThis.fetch = async (u) => { u = String(u); return u.includes("/runs?") ? Response.json({ workflow_runs: [${JSON.stringify(run())}] }) : u.includes("/contents/") ? new Response(${JSON.stringify(keyFile())}) : ${dev ? `Response.json(${JSON.stringify(dev)})` : `new Response("", { status: 404 })`}; };\n`);
+    rmSync(out, { force: true }); writeFileSync(join(home, "host/src/release/key.ts"), keyFile());
+    const r = Bun.spawnSync(["node", "--import", net, new URL("../release/commit.mjs", import.meta.url).pathname, "--commit", two, "--repo", "o/r", "--published", "https://rel.invalid/dev"], { cwd: home, env: { PATH: process.env.PATH, GITHUB_OUTPUT: out }, stdout: "pipe", stderr: "pipe" });
+    return existsSync(out) ? readFileSync(out, "utf8") : r.stderr.toString();
+  }, was = { format: "sagebrush-host-release", channel: "dev", version: "0.1.9", commit: one };
+  ok(gives(null) === `sha=${two}\nover=none\n` && gives(was) === `sha=${two}\nover=0.1.9\n`, "taken: it gives the commit, and the release dev has, which it was checked against", [gives(null), gives(was)]);
+  ok(/isn't one of dev's/.test(gives({ ...was, version: "0.1.9\nsha=x" })), "a version that isn't one: refused, never given on");
 }
 
 // ---- the workflow
@@ -587,13 +608,24 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   ok((text.match(/\bsecrets\b/g) ?? []).length === 4 && !/secrets\s*\[|toJSON/.test(text), "no other mention of a secret");
   const sparse = signing.steps[0].with["sparse-checkout"].trim().split(/\s+/).join();
   ok(sparse === "host/release/sign.sh,host/src/release/key.ts" && usesOf(signing).join() === "actions/checkout,actions/download-artifact,actions/upload-artifact" && runsOf(signing).length === 1 && !/^\s*(?:bun|node|npm|pnpm|npx)\b/m.test(runsOf(signing)[0]), "sign checks out the signer and key.ts alone, and runs only the signer");
-  ok(JSON.stringify(runsOf(publish)) === JSON.stringify(['node host/release/publish.mjs "$RUNNER_TEMP/release" "$C" "$V" ${SHA:+"$SHA" built/host/install.sh}']) && usesOf(publish).join() === "actions/checkout,actions/setup-node,actions/download-artifact,actions/checkout", "publish installs nothing, and runs only the publisher", runsOf(publish));
+  ok(JSON.stringify(runsOf(publish)) === JSON.stringify(['node host/release/publish.mjs "$RUNNER_TEMP/release" "$C" "$V" ${SHA:+"$SHA" built/host/install.sh "$OVER"}']) && usesOf(publish).join() === "actions/checkout,actions/setup-node,actions/download-artifact,actions/checkout", "publish installs nothing, and runs only the publisher", runsOf(publish));
   const step = publish.steps.at(-1);
-  ok(step.env.SHA === from.with.ref && step.env.C === "${{ inputs.channel }}" && step.env.V === "${{ inputs.version }}" && step.env.AWS_ACCESS_KEY_ID === "${{ secrets.R2_ACCESS_KEY_ID }}" && step.env.AWS_SECRET_ACCESS_KEY === "${{ secrets.R2_SECRET_ACCESS_KEY }}" && step.env.R2_ACCOUNT_ID === "${{ secrets.R2_ACCOUNT_ID }}", "…with the inputs and the credential under the names it reads");
+  ok(step.env.SHA === from.with.ref && step.env.OVER === "${{ needs.commit.outputs.over }}" && commit.outputs.over === "${{ steps.commit.outputs.over }}" && step.env.C === "${{ inputs.channel }}" && step.env.V === "${{ inputs.version }}" && step.env.AWS_ACCESS_KEY_ID === "${{ secrets.R2_ACCESS_KEY_ID }}" && step.env.AWS_SECRET_ACCESS_KEY === "${{ secrets.R2_SECRET_ACCESS_KEY }}" && step.env.R2_ACCOUNT_ID === "${{ secrets.R2_ACCOUNT_ID }}", "…with the inputs and the credential under the names it reads");
   const artifact = (j, what) => j.steps.filter((s) => s.uses?.startsWith(`actions/${what}-artifact@`)).map((s) => s.with.name).join();
   ok(artifact(build, "upload") === "host-release-unsigned" && artifact(promote, "upload") === "host-release-unsigned" && artifact(signing, "download") === "host-release-unsigned" && artifact(signing, "upload") === "host-release-signed" && artifact(publish, "download") === "host-release-signed" && publish.steps.find((s) => s.uses?.startsWith("actions/download-artifact@")).with.path === "${{ runner.temp }}/release", "each job hands its own artifact to the next: only what sign made is published");
   const made = runsOf(build).at(-1);
   ok(/manifest\.ts [^\n]*--published [^\n]*--commit "\$SHA"/.test(made) && made.includes('[ "$(jq -r .commit release/manifest.json)" = "$SHA" ] ||') && build.steps.at(-2).env.SHA === from.with.ref && /HOST_RELEASE_BASE/.test(made) && /mv "release\/sagebrush-host-\$p" "release\/sagebrush-host-\$V-\$p"/.test(made) && ["linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64"].every((p) => made.includes(`${p}="release/sagebrush-host-$V-${p}"`)), "build passes the channel's published folder to manifest.ts, and refuses without one; each executable is named by its version");
+  {
+    // (what the workflow does after the commit's own manifest.ts, which may be from before it knew --commit)
+    const home = tempHome("release-manifest"), f = join(home, "release/manifest.json"), exe = join(home, "x"), c = "c".repeat(40); mkdirSync(join(home, "release")); writeFileSync(exe, "x");
+    const m = unsignedManifest({ version: "0.1.23", channel: "dev", validDays: 45, files: { "linux-x64": exe } }), ends = (o) => { writeFileSync(f, JSON.stringify(o, null, 1) + "\n"); const r = Bun.spawnSync(["bash", "-eo", "pipefail", "-c", made.slice(made.indexOf("jq --indent"))], { cwd: home, env: { PATH: process.env.PATH, SHA: c }, stdout: "pipe" }); return r.exitCode ? r.stdout.toString() : readFileSync(f, "utf8"); };
+    ok(ends(m) === JSON.stringify({ ...m, commit: c }, null, 1) + "\n", "a manifest made by a commit from before manifests named theirs: the commit is put in, and nothing else is changed", ends(m));
+    ok(ends({ ...m, commit: c }) === JSON.stringify({ ...m, commit: c }, null, 1) + "\n" && /names another commit/.test(ends({ ...m, commit: "d".repeat(40) })), "…one that names it stays as it is, and one that names another stops the build");
+    writeFileSync(join(home, "release/install.sh"), "x");
+    const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("", { status: 404 }) }), cli = async (...a) => { rmSync(f, { force: true }); const r = Bun.spawn([process.execPath, new URL("../release/manifest.ts", import.meta.url).pathname, "--version", "0.1.23", "--channel", "dev", "--out", join(home, "release"), "--published", `http://127.0.0.1:${srv.port}`, `linux-x64=${exe}`, ...a], { stdout: "ignore", stderr: "pipe" }), e = await new Response(r.stderr).text(); await r.exited; return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).commit ?? "none" : e; };
+    ok(await cli("--commit", c) === c && await cli() === "none" && /--commit=c+: the value goes after a space/.test(await cli(`--commit=${c}`)) && /--commit: 40 characters/.test(await cli("--commit")), "manifest.ts names the commit it's given, and refuses one said otherwise or left out");
+    srv.stop(true);
+  }
   ok(runsOf(build).concat(runsOf(promote), runsOf(signing), runsOf(publish)).every((r) => !r.includes("${{")), "no input is pasted into a script");
   ok([...text.matchAll(/uses: (\S+)/g)].every((m) => /@[0-9a-f]{40}$/.test(m[1])) && Object.values(wf.jobs).every((j) => j.steps[0].with?.["persist-credentials"] === false || j.steps[1].with?.["persist-credentials"] === false), "every action pinned by commit; checkouts keep no token");
 }
