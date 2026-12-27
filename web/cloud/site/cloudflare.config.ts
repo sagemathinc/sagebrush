@@ -115,9 +115,6 @@ export default defineConfig({
               CLOUD_BUCKET: bindings.r2({ name: "sagebrush-cloud-dev" }),
               SYNC_VOLUME: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncVolume" }),
               CLOUD_VOLUMES: bindings.text("1"),
-              // (deleting an account deletes its volumes: its deletion can't end without this.  The other switch for deletes,
-              // CLOUD_SWEEP (volumes nothing was ever saved to, a day old), is on nowhere: the owner's to decide)
-              CLOUD_DELETES: bindings.text("1"),
               R2_ACCOUNT_ID: bindings.secret(),
               R2_PARENT_ACCESS_KEY_ID: bindings.secret(),
               R2_PARENT_SECRET_ACCESS_KEY: bindings.secret(),
