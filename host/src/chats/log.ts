@@ -39,6 +39,8 @@ export type ChatMeta = {
   asking?: string;
   /** the key its maker gave it (chat.create key): the same one again is this conversation, never a second */
   key?: string;
+  /** taken in from an agent's file: which agent's, so that a second time isn't one unsaid (agentfile/take.ts) */
+  came?: string;
   /** where in its log its agent last started afresh (Chats.clear) */
   cleared?: number;
 };
