@@ -1,0 +1,172 @@
+ZZ2 z | ValueError | matrix equation has no solutions
+ZZ2 left z | ValueError | matrix equation has no solutions
+ZZ2 inferred z | ValueError | matrix equation has no solutions
+ZZ2 extended z | (1/2*t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZ2 2z | (z) | Univariate Polynomial Ring in z over Integer Ring
+ZZ2 left 2z | (z) | Univariate Polynomial Ring in z over Integer Ring
+ZZ2 inferred 2z | (z) | Univariate Polynomial Ring in z over Integer Ring
+ZZ2 extended 2z | (t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZ2 2z+4 | (z + 2) | Univariate Polynomial Ring in z over Integer Ring
+ZZ2 left 2z+4 | (z + 2) | Univariate Polynomial Ring in z over Integer Ring
+ZZ2 inferred 2z+4 | (z + 2) | Univariate Polynomial Ring in z over Integer Ring
+ZZ2 extended 2z+4 | (t + 2) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZ2 0 | (0) | Univariate Polynomial Ring in z over Integer Ring
+ZZ2 left 0 | (0) | Univariate Polynomial Ring in z over Integer Ring
+ZZ2 inferred 0 | (0) | Univariate Polynomial Ring in z over Integer Ring
+ZZ2 extended 0 | (0) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZ1 z | (z) | Univariate Polynomial Ring in z over Integer Ring
+ZZ1 left z | (z) | Univariate Polynomial Ring in z over Integer Ring
+ZZ1 inferred z | (z) | Univariate Polynomial Ring in z over Integer Ring
+ZZ1 extended z | (t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZ1 2z | (2*z) | Univariate Polynomial Ring in z over Integer Ring
+ZZ1 left 2z | (2*z) | Univariate Polynomial Ring in z over Integer Ring
+ZZ1 inferred 2z | (2*z) | Univariate Polynomial Ring in z over Integer Ring
+ZZ1 extended 2z | (2*t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZ1 2z+4 | (2*z + 4) | Univariate Polynomial Ring in z over Integer Ring
+ZZ1 left 2z+4 | (2*z + 4) | Univariate Polynomial Ring in z over Integer Ring
+ZZ1 inferred 2z+4 | (2*z + 4) | Univariate Polynomial Ring in z over Integer Ring
+ZZ1 extended 2z+4 | (2*t + 4) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZ1 0 | (0) | Univariate Polynomial Ring in z over Integer Ring
+ZZ1 left 0 | (0) | Univariate Polynomial Ring in z over Integer Ring
+ZZ1 inferred 0 | (0) | Univariate Polynomial Ring in z over Integer Ring
+ZZ1 extended 0 | (0) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZsq z,3 | ValueError | matrix equation has no solutions
+ZZsq left z,3 | ValueError | matrix equation has no solutions
+ZZsq inferred z,3 | ValueError | matrix equation has no solutions
+ZZsq extended z,3 | (1/2*t - 1/2, 1) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZsq 2z+1,3 | (z, 1) | Univariate Polynomial Ring in z over Integer Ring
+ZZsq left 2z+1,3 | (z, 1) | Univariate Polynomial Ring in z over Integer Ring
+ZZsq inferred 2z+1,3 | (z, 1) | Univariate Polynomial Ring in z over Integer Ring
+ZZsq extended 2z+1,3 | (t, 1) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZsq z,z | ValueError | matrix equation has no solutions
+ZZsq left z,z | ValueError | matrix equation has no solutions
+ZZsq inferred z,z | ValueError | matrix equation has no solutions
+ZZsq extended z,z | (1/3*t, 1/3*t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZtall z,3 | ValueError | matrix equation has no solutions
+ZZtall left z,3 | ValueError | matrix equation has no solutions
+ZZtall inferred z,3 | ValueError | matrix equation has no solutions
+ZZtall extended z,3 | ValueError | matrix equation has no solutions
+ZZtall 2z+1,3 | ValueError | matrix equation has no solutions
+ZZtall left 2z+1,3 | ValueError | matrix equation has no solutions
+ZZtall inferred 2z+1,3 | ValueError | matrix equation has no solutions
+ZZtall extended 2z+1,3 | ValueError | matrix equation has no solutions
+ZZtall z,z | (z) | Univariate Polynomial Ring in z over Integer Ring
+ZZtall left z,z | (z) | Univariate Polynomial Ring in z over Integer Ring
+ZZtall inferred z,z | (z) | Univariate Polynomial Ring in z over Integer Ring
+ZZtall extended z,z | (t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ2 z | (1/2*z) | Univariate Polynomial Ring in z over Rational Field
+QQ2 left z | (1/2*z) | Univariate Polynomial Ring in z over Rational Field
+QQ2 inferred z | (1/2*z) | Univariate Polynomial Ring in z over Rational Field
+QQ2 extended z | (1/2*t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ2 2z | (z) | Univariate Polynomial Ring in z over Rational Field
+QQ2 left 2z | (z) | Univariate Polynomial Ring in z over Rational Field
+QQ2 inferred 2z | (z) | Univariate Polynomial Ring in z over Rational Field
+QQ2 extended 2z | (t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ2 2z+4 | (z + 2) | Univariate Polynomial Ring in z over Rational Field
+QQ2 left 2z+4 | (z + 2) | Univariate Polynomial Ring in z over Rational Field
+QQ2 inferred 2z+4 | (z + 2) | Univariate Polynomial Ring in z over Rational Field
+QQ2 extended 2z+4 | (t + 2) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ2 0 | (0) | Univariate Polynomial Ring in z over Rational Field
+QQ2 left 0 | (0) | Univariate Polynomial Ring in z over Rational Field
+QQ2 inferred 0 | (0) | Univariate Polynomial Ring in z over Rational Field
+QQ2 extended 0 | (0) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQsq z,3 | (-2*z + 3, 3/2*z - 3/2) | Univariate Polynomial Ring in z over Rational Field
+QQsq left z,3 | (-2*z + 3, 3/2*z - 3/2) | Univariate Polynomial Ring in z over Rational Field
+QQsq inferred z,3 | (-2*z + 3, 3/2*z - 3/2) | Univariate Polynomial Ring in z over Rational Field
+QQsq extended z,3 | (-2*t + 3, 3/2*t - 3/2) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQsq 2z+1,3 | (-4*z + 1, 3*z) | Univariate Polynomial Ring in z over Rational Field
+QQsq left 2z+1,3 | (-4*z + 1, 3*z) | Univariate Polynomial Ring in z over Rational Field
+QQsq inferred 2z+1,3 | (-4*z + 1, 3*z) | Univariate Polynomial Ring in z over Rational Field
+QQsq extended 2z+1,3 | (-4*t + 1, 3*t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQsq z,z | (-z, z) | Univariate Polynomial Ring in z over Rational Field
+QQsq left z,z | (-z, z) | Univariate Polynomial Ring in z over Rational Field
+QQsq inferred z,z | (-z, z) | Univariate Polynomial Ring in z over Rational Field
+QQsq extended z,z | (-t, t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+K z | (1/2*a*z) | Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K left z | (1/2*a*z) | Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K inferred z | (1/2*a*z) | Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K extended z | (1/2*a*t) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K 2z | (a*z) | Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K left 2z | (a*z) | Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K inferred 2z | (a*z) | Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K extended 2z | (a*t) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K 2z+4 | (a*z + 2*a) | Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K left 2z+4 | (a*z + 2*a) | Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K inferred 2z+4 | (a*z + 2*a) | Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K extended 2z+4 | (a*t + 2*a) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K 0 | (0) | Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K left 0 | (0) | Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K inferred 0 | (0) | Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K extended 0 | (0) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+GF7 z | (4*z) | Univariate Polynomial Ring in z over Finite Field of size 7
+GF7 left z | (4*z) | Univariate Polynomial Ring in z over Finite Field of size 7
+GF7 inferred z | (4*z) | Univariate Polynomial Ring in z over Finite Field of size 7
+GF7 2z | (z) | Univariate Polynomial Ring in z over Finite Field of size 7
+GF7 left 2z | (z) | Univariate Polynomial Ring in z over Finite Field of size 7
+GF7 inferred 2z | (z) | Univariate Polynomial Ring in z over Finite Field of size 7
+GF7 2z+4 | (z + 2) | Univariate Polynomial Ring in z over Finite Field of size 7
+GF7 left 2z+4 | (z + 2) | Univariate Polynomial Ring in z over Finite Field of size 7
+GF7 inferred 2z+4 | (z + 2) | Univariate Polynomial Ring in z over Finite Field of size 7
+GF7 0 | (0) | Univariate Polynomial Ring in z over Finite Field of size 7
+GF7 left 0 | (0) | Univariate Polynomial Ring in z over Finite Field of size 7
+GF7 inferred 0 | (0) | Univariate Polynomial Ring in z over Finite Field of size 7
+SR z | (1/2*z) | Symbolic Ring
+SR left z | (1/2*z) | Symbolic Ring
+SR inferred z | (1/2*z) | Symbolic Ring
+SR extended z | (1/2*t) | Symbolic Ring
+SR 2z | (z) | Symbolic Ring
+SR left 2z | (z) | Symbolic Ring
+SR inferred 2z | (z) | Symbolic Ring
+SR extended 2z | (t) | Symbolic Ring
+SR 2z+4 | (z + 2) | Symbolic Ring
+SR left 2z+4 | (z + 2) | Symbolic Ring
+SR inferred 2z+4 | (z + 2) | Symbolic Ring
+SR extended 2z+4 | (t + 2) | Symbolic Ring
+SR 0 | (0) | Symbolic Ring
+SR left 0 | (0) | Symbolic Ring
+SR inferred 0 | (0) | Symbolic Ring
+SR extended 0 | (0) | Symbolic Ring
+AA z | (1/2*z) | Univariate Polynomial Ring in z over Algebraic Real Field
+AA left z | (1/2*z) | Univariate Polynomial Ring in z over Algebraic Real Field
+AA inferred z | (1/2*z) | Univariate Polynomial Ring in z over Algebraic Real Field
+AA extended z | (1/2*t) | Fraction Field of Univariate Polynomial Ring in t over Algebraic Real Field
+AA 2z | (z) | Univariate Polynomial Ring in z over Algebraic Real Field
+AA left 2z | (z) | Univariate Polynomial Ring in z over Algebraic Real Field
+AA inferred 2z | (z) | Univariate Polynomial Ring in z over Algebraic Real Field
+AA extended 2z | (t) | Fraction Field of Univariate Polynomial Ring in t over Algebraic Real Field
+AA 2z+4 | (z + 2) | Univariate Polynomial Ring in z over Algebraic Real Field
+AA left 2z+4 | (z + 2) | Univariate Polynomial Ring in z over Algebraic Real Field
+AA inferred 2z+4 | (z + 2) | Univariate Polynomial Ring in z over Algebraic Real Field
+AA extended 2z+4 | (t + 2) | Fraction Field of Univariate Polynomial Ring in t over Algebraic Real Field
+AA 0 | (0) | Univariate Polynomial Ring in z over Algebraic Real Field
+AA left 0 | (0) | Univariate Polynomial Ring in z over Algebraic Real Field
+AA inferred 0 | (0) | Univariate Polynomial Ring in z over Algebraic Real Field
+AA extended 0 | (0) | Fraction Field of Univariate Polynomial Ring in t over Algebraic Real Field
+ZZ2 t | (1/2*t) | Univariate Polynomial Ring in t over Rational Field
+ZZ2 1/t | (1/2/t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZ2 s | (1/2*a*s) | Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ2 2/t | (1/t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ2 t | (1/2*t) | Univariate Polynomial Ring in t over Rational Field
+QQ2 1/t | (1/2/t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ2 s | (1/2*a*s) | Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ2 2/t | (1/t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZsq t | (1/2*t - 1/6, 1/3) | Univariate Polynomial Ring in t over Rational Field
+ZZsq 1/t | ((-1/6*t + 1/2)/t, 1/3) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZsq s | (1/2*a*s - 1/6, 1/3) | Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZsq 2/t | ((-t + 1)/t, 2) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQsq t | (-2*t + 1, 3/2*t - 1/2) | Univariate Polynomial Ring in t over Rational Field
+QQsq 1/t | ((t - 2)/t, (-1/2*t + 3/2)/t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQsq s | (-2*a*s + 1, 3/2*a*s - 1/2) | Univariate Polynomial Ring in s over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQsq 2/t | ((6*t - 4)/t, (-3*t + 3)/t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+unchecked | (z) | Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+unchecked, not extended | ValueError | matrix equation has no solutions
+1/t, t | (1/t, t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+1/t, t not extended | (1/t, t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+t, 1/t | (t, 1/t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+t, 1/t not extended | (t, 1/t) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+1/t, 2 | (1/t, 2) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+1/t, 2 not extended | (1/t, 2) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+z, 1/2 | (z, 1/2) | Fraction Field of Univariate Polynomial Ring in z over Rational Field
+z, 1/2 not extended | (z, 1/2) | Univariate Polynomial Ring in z over Rational Field
+1/z, z | (1/z, z) | Fraction Field of Univariate Polynomial Ring in z over Integer Ring
+1/z, z not extended | (1/z, z) | Fraction Field of Univariate Polynomial Ring in z over Integer Ring

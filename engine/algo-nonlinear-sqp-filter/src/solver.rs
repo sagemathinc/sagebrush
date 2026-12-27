@@ -395,9 +395,9 @@ impl Run<'_> {
             }
             let cancel = self.calls.cancel;
             let frame = Frame::new(&self.p, self.b, self.radius);
-            let mut relief = frame.relieve(&w, None, &mut self.calls.counts, cancel)?;
+            let mut relief = frame.relieve(&w, None, self.calls.nlp, &mut self.calls.counts, cancel)?;
             if !relief.as_ref().is_some_and(|r| r.sure || r.predicted > 0.0) {
-                relief = frame.relieve(&tame(&w, n), None, &mut self.calls.counts, cancel)?;
+                relief = frame.relieve(&tame(&w, n), None, self.calls.nlp, &mut self.calls.counts, cancel)?;
             }
             let Some(r) = relief else {
                 if let Some(s) = self.shrink(0.0) {
@@ -434,7 +434,7 @@ impl Run<'_> {
                 done = self.relax(&r.d, predicted, false, &mut nu, &mut w, &mut fresh, &mut bent)?;
                 if let (false, true, Some(c)) = (done, self.opt.second_order_correction, bent) {
                     let bend: Vec<f64> = mul(&self.p.j, &r.d).iter().zip(c.iter().zip(&self.p.c)).map(|(a, (c1, c0))| c1 - c0 - a).collect();
-                    let again = Frame::new(&self.p, self.b, self.radius).relieve(&w, Some(&bend), &mut self.calls.counts, cancel)?;
+                    let again = Frame::new(&self.p, self.b, self.radius).relieve(&w, Some(&bend), self.calls.nlp, &mut self.calls.counts, cancel)?;
                     if let Some(q) = again {
                         self.calls.counts.corrections += 1;
                         done = self.relax(&q.d, predicted, true, &mut nu, &mut w, &mut fresh, &mut None)?;

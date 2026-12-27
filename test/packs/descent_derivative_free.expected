@@ -33,6 +33,7 @@ fmin_cobyla [-0.7071, 0.7071]
 cobyla maxiter False 3 10 Return from COBYLA because the objective function has been evaluated MAXFUN times.
 cobyqa maxfev False 5 10 The maximum number of function evaluations has been exceeded
 cobyqa target True 1 The target objective function value has been reached
+cobyqa callback True True [1.6667, -1.3333]
 cobyqa radius ValueError The initial trust-region radius must be positive.
 cobyla type ValueError Unknown constraint type 'zz'.
 an error in the function ZeroDivisionError division by zero

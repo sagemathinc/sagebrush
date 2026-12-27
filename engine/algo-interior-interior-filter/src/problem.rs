@@ -138,6 +138,10 @@ pub(crate) trait Inner<E> {
     fn last_test(&mut self, _w: &[f64], _lam: &[f64], _zl: &[f64], _zu: &[f64], _opts: &Options) -> Result<f64, Halt<E>> {
         Ok(0.0)
     }
+    /// The multipliers and derivatives of the user's problem at this point.
+    fn state(&mut self, _w: &[f64], _lam: &[f64], _zl: &[f64], _zu: &[f64], _opts: &Options) -> Result<Option<crate::State>, Halt<E>> {
+        Ok(None)
+    }
     /// Whether scale factors made at the present point would be at least ten times larger somewhere.
     fn scaled_too_small(&self, _opts: &Options) -> bool {
         false
@@ -899,6 +903,10 @@ impl<E> Inner<E> for Base<'_, '_, E> {
     fn last_test(&mut self, w: &[f64], lam: &[f64], zl: &[f64], zu: &[f64], opts: &Options) -> Result<f64, Halt<E>> {
         let r = crate::ipm::report(self, w, lam, zl, zu, opts).map_err(Halt::User)?;
         Ok(crate::ipm::over_tol(&r.3, opts))
+    }
+    fn state(&mut self, w: &[f64], lam: &[f64], zl: &[f64], zu: &[f64], opts: &Options) -> Result<Option<crate::State>, Halt<E>> {
+        let (_, y, z, _) = crate::ipm::report(self, w, lam, zl, zu, opts).map_err(Halt::User)?;
+        Ok(Some(crate::State { y, z, grad: self.gval.clone(), jac: self.jval.clone() }))
     }
     fn scaled_too_small(&self, opts: &Options) -> bool {
         let (df, dc) = self.scales_here(opts);

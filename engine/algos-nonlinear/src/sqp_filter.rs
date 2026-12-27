@@ -18,6 +18,10 @@ fn code(e: nu_nlp_sqp_filter::Error) -> i32 {
 
 /// The caller's functions.  A number that is not finite says that a function has no value there.
 struct Functions {
+    n: f64,
+    m: f64,
+    /// `other` of the call
+    other: f64,
     /// one of them raised, or the host asks to stop: there is no answer
     gone: bool,
 }
@@ -53,6 +57,34 @@ impl Nlp for Functions {
     fn hessian(&mut self, x: &[f64], sigma: f64, y: &[f64], w: &mut [f64]) -> Result<(), Fail> {
         self.ask(4, &[x, &[sigma], y].concat(), w)
     }
+
+    fn room(&mut self, variables: usize, rows: usize) -> bool {
+        let enough = room(&restoration(self.n, self.m, self.other, variables as f64, rows as f64));
+        self.gone |= !enough;
+        enough
+    }
+}
+
+// What a call needs, in numbers of 8 bytes.  A quadratic program of N variables and M rows (engine/algo-quadprog-active-set) holds its scaled
+// copy (N^2 + M N) and the factors Q, R, L (3 N^2, L at most half as large as its rows' room), and once more a copy of the
+// factors while the reduced Hessian is formed and factored (3 N^2): 8 N^2 + M N.  To prove its rows contradictory it has instead the
+// factors of k <= min(M, 2 N) of them, 2 k^2 + 4 k N + 2 N^2 beside the 4 N^2 + M N.
+// Beside it are here: at a step, N = n and M = m, two Hessians and the Jacobian; in the restoration phase, with a variable for each
+// constraint that a step can violate and M their sides, the program itself (N^2 + M N), three Hessians and the Jacobian.
+// Then vectors, fewer than 60 of each length; the products' scratch (engine/nd's scratch_len, 1.25 MB); the filter, whose
+// pairs grow with the iterations, but hardly beyond 2^20 (each new one improves on all others by 0.1 %).
+// Few searches enter the restoration phase, and where the constraints are many it needs far more than the steps: it asks for that when
+// it is there (`Functions::room`).
+
+/// What a call needs whose restoration phase has a program of N variables and M rows.
+fn restoration(n: f64, m: f64, other: f64, all: f64, rows: f64) -> Need {
+    let phase = 9.0 * all * all + 2.0 * all * rows + 3.0 * n * n + n * m;
+    Need { work: 8.0 * (phase + 60.0 * (all + rows + n + 3.0 * m)) + other, largest: 8.0 * all * all.max(rows), results: 0.0 }
+}
+
+/// The products' scratch and the filter, in bytes.
+fn other(iterations: f64) -> f64 {
+    1_300_000.0 + 48.0 * iterations.min(1_048_576.0)
 }
 
 /// Minimize f(x) subject to cl <= c(x) <= cu, xl <= x <= xu.  Arrays: cl, cu, xl, xu, the start.  Numbers: 1 if the last
@@ -65,24 +97,15 @@ impl Nlp for Functions {
 pub const MINIMIZE: Kernel = Kernel {
     name: "sqp-filter",
     what: "Constrained minimization",
-    // In numbers of 8 bytes.  A quadratic program of N variables and M rows (engine/algo-quadprog-active-set) holds its scaled copy
-    // (N^2 + M N) and the factors Q, R, L (3 N^2, L at most half as large as its rows' room), and once more a copy of the
-    // factors while the reduced Hessian is formed and factored (3 N^2): 8 N^2 + M N.  To prove its rows contradictory it has instead the
-    // factors of k <= min(M, 2 N) of them, 2 k^2 + 4 k N + 2 N^2 beside the 4 N^2 + M N.
-    // Beside it are here: at a step, N = n and M = m, two Hessians and the Jacobian; in the restoration phase, with a variable for each
-    // constraint, N = n + m and M = sides, the program itself (N^2 + M N), three Hessians and the Jacobian.
-    // Then vectors, fewer than 60 of each length; the products' scratch (engine/nd's scratch_len, 1.25 MB); the filter, whose
-    // pairs grow with the iterations, but hardly beyond 2^20 (each new one improves on all others by 0.1 %).
-    // The arrays the functions fill are in the module, and once more outside it, as the functions returned them.
+    // (see above; the arrays the functions fill are in the module, and once more outside it, as the functions returned them)
     need: |x, len| {
         let (&[exact, _, _, _, iterations, _, sides], &[m, _, n, ..]) = (x, len) else { return Need::default() };
         let (all, k) = (n + m, m.min(2.0 * n));
         let step = 10.0 * n * n + 2.0 * n * m;
         let proof = 8.0 * n * n + 2.0 * n * m + 4.0 * k * n + 2.0 * k * k;
-        let restoration = if m > 0.0 { 9.0 * all * all + 2.0 * all * sides + 3.0 * n * n + n * m } else { 0.0 };
         Need {
-            work: 8.0 * (step.max(proof).max(restoration) + 60.0 * (all + sides)) + 1_300_000.0 + 48.0 * iterations.min(1_048_576.0),
-            largest: 8.0 * (all * all).max(if m > 0.0 { all * sides } else { 0.0 }).max(n * m).max(160_000.0),
+            work: 8.0 * (step.max(proof) + 60.0 * (all + sides)) + other(iterations),
+            largest: 8.0 * (n * n).max(n * m).max(all).max(160_000.0),
             results: 8.0 * (2.0 * all + 8.0 + n + m + 1.0).max(n * m).max(if exact != 0.0 { n * n } else { 0.0 }),
         }
     },
@@ -99,7 +122,7 @@ pub const MINIMIZE: Kernel = Kernel {
             second_order_correction: true,
             history: false,
         };
-        let mut functions = Functions { gone: false };
+        let mut functions = Functions { n: xl.len() as f64, m: cl.len() as f64, other: other(max_iter), gone: false };
         let s = solve(&mut functions, &Bounds { cl: &cl, cu: &cu, xl: &xl, xu: &xu }, &x0, None, &options, &stop).map_err(code)?;
         if functions.gone {
             return Err(STOPPED);

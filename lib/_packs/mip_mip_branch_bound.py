@@ -174,6 +174,12 @@ _NO_BOUND = (4, "A semi-continuous or semi-integer variable needs a finite upper
 def _entries(A):
     """a matrix as (columns, rows, values) in the order of the columns, no place twice"""
     if isinstance(A, np.ndarray):
+        z = np.count_nonzero(A)
+        if z > 1 << 20:
+            # (a problem there is no room for is refused here: finding this many entries takes a long time)
+            m, n = A.shape
+            lengths = (n + 1, z, z, n, m, m, n, n, n, 0)
+            _algos.room("mip", "mip_branch_bound", lengths, (0, 0, 0, -1, *_room(lengths, _INF), 0))
         cols, rows = np.nonzero(A.T)
         return cols, rows, A[rows, cols].astype(np.float64)
     A = A.tocsc(copy=True)

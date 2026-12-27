@@ -22,5 +22,6 @@ def blocks(m):
     arrays = _symbols(m)
     if arrays is None:
         return None
-    got = _algos.call("text", "difflib", arrays, (bool(m.autojunk),))
+    # (whether popular elements were left out when b was read: m.autojunk may have been set since)
+    got = _algos.call("text", "difflib", arrays, (bool(m.bpopular),))
     return None if type(got) is int else got[0].tolist()

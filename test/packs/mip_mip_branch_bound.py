@@ -153,5 +153,30 @@ if side is not None:
             refused += 1
     _skltree._test_bound(None)
 print("refused after the start:", refused)
+# A dense program too large for the bound is refused before the long search for its entries.
+A, looked, search, said = np.ones((1100, 1000)), [], np.nonzero, True
+
+
+def nonzero(a):
+    looked.append(1)
+    return search(a)
+
+
+def solved():
+    return milp(np.ones(1000), constraints=LinearConstraint(A, 1, INF), integrality=np.ones(1000))
+
+
+if side is not None:
+    np.nonzero = nonzero
+    _skltree._test_bound(_algos._state()[0] + 8 * 2 ** 20)
+    try:
+        solved()
+        said = "not refused"
+    except MemoryError:
+        said = not looked
+    finally:
+        _skltree._test_bound(None)
+        np.nonzero = search
+print("too large, refused before its entries are looked for:", said, round(solved().fun, 9))
 # 0 or at least 2, without an upper bound, and more than 1e5 needed (SciPy calls this infeasible)
 print("far", side is None or milp([1], integrality=2, bounds=(2, INF), constraints=([[1]], 3e6, INF)).x[0] == 3e6)
