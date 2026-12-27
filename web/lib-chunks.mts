@@ -19,7 +19,7 @@
 //           uses stays in theirs (design/rill.md §6.1)
 //   sprig   Sprig's start, checked last (design/sprig-mvp.md §6.1)
 // that it is in; files no start uses are grouped by family (sage-more,
-// matlab-more, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
+// matlab-more (and a large file of its own, matlab-file-<name>: sizedGroup), magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
 // is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
 // "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse are mod-scipy-special,
@@ -104,7 +104,7 @@ export function partGroup(folder: string): string {
 }
 
 /** the group of a file of lib/_matlab_fn/, matlab-fn-<subject>, by the first word of its name.  The subjects are these
- * few, so that a new file adds nothing to the manifest every page loads but its own name. */
+ * few, so that a new small file adds nothing to the manifest every page loads but its own name (a large one: sizedGroup). */
 const MATLAB_SUBJECTS = ["arrays", "data", "files", "geometry", "graphics", "graphs", "interp", "language", "linalg", "numeric", "sparse", "system", "tables", "text", "time"];
 function matlabFnGroup(path: string): string {
   const file = path.slice("_matlab_fn/".length);
@@ -112,6 +112,16 @@ function matlabFnGroup(path: string): string {
   const subject = /^([a-z]+)_[a-z0-9_]+\.py$/.exec(file)?.[1];
   if (subject === undefined || !MATLAB_SUBJECTS.includes(subject)) throw new Error(`library chunks: lib/_matlab_fn/${file}: the name must be <subject>_<area>.py, the subject one of ${MATLAB_SUBJECTS.join(", ")}`);
   return "matlab-fn-" + subject;
+}
+
+/** the group of a file of the library, of `size` characters, that groupOf puts into `group`: a large file of MATLAB's
+ * is a group of its own, matlab-file-<name>, in place of matlab-more or its subject's, so that the first call of a
+ * function fetches its file and not a megabyte of others.  The small ones stay together: each group has an entry in the
+ * manifest every page loads. */
+export const MATLAB_OWN_SIZE = 12_000;
+export function sizedGroup(path: string, group: string, size: number): string {
+  if (size < MATLAB_OWN_SIZE || group !== "matlab-more" && !group.startsWith("matlab-fn-")) return group;
+  return "matlab-file-" + path.slice("_matlab_".length, -".py".length).toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
 
 export function groupOf(path: string, sets: Record<string, Set<string>>): string {
@@ -256,7 +266,8 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
   const pre = new Map<string, Recording["modules"]>();
   const tops = new Map<string, string>();
   for (const path of Object.keys(lib).sort()) {
-    const g = groupOf(path, sets);
+    const g = sizedGroup(path, groupOf(path, sets), lib[path].length);
+    if (g.startsWith("matlab-file-") && src.has(g)) throw new Error(`library chunks: ${path} and ${Object.keys(src.get(g)!)[0]} would both be ${g}`);
     // (a lazily embedded module is in no start: P3a's guard, the browser's half; web/test-cli-lazy-lib.mjs the CLI's)
     if ((PATHLIB_FAMILY.has(path.split("/")[0].replace(/\.py$/, "")) && g !== "mod-pathlib") || (XML_FAMILY.has(path.split("/")[0].replace(/\.py$/, "")) && g !== "mod-xml")) throw new Error(`library chunks: ${path} is lazily embedded but a mode's start imports it (${g})`);
     // (two top-level names that would share a group's name: never silently
