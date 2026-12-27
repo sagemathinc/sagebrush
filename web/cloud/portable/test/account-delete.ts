@@ -385,9 +385,10 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
 }
 // ---- the same for a file that somebody synced on an earlier release: it is listed in the account's own database only
 {
-  const F = "sixth@example.org", G = "seventh@example.org", H = "eighth@example.org", data = join(site, "bucket", "data"), left = "cd".repeat(16), key = `s/${"0".repeat(32)}/kept`;
+  const F = "sixth@example.org", G = "seventh@example.org", H = "eighth@example.org", data = join(site, "bucket", "data"), left = "cd".repeat(16), others = `s/${"0".repeat(32)}/kept`;
   const made = run("admin", "--data", site, "create", F), account = db((d) => (d.query("SELECT account_id FROM selfhost_accounts WHERE email_canon = ?").get(F) as Row).account_id);
   ok(made.status === 0 && account, `${F} is made (${made.stderr})`);
+  const key = `s/${sha("sagebrush-account\n" + account).slice(0, 32)}/kept`;
   const bucket = new PortableDiskBucket(join(site, "bucket"));
   await bucket.put(key, "a file somebody synced");
   bucket.close();
@@ -397,6 +398,7 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   acct.run("CREATE TABLE holdings (sha256 TEXT PRIMARY KEY, key TEXT NOT NULL, size INTEGER NOT NULL)");
   acct.query("INSERT INTO holdings VALUES (?, ?, 22)").run(sha("a file somebody synced"), key);
   acct.close();
+  const list = (k: string) => { const d = new Database(own, { readwrite: true }); try { d.query("INSERT INTO holdings VALUES (?, ?, 7)").run(sha(k), k); } finally { d.close(); } };
   const index = <T>(f: (d: Database) => T) => { const d = new Database(join(site, "bucket", "index.sqlite"), { readwrite: true }); try { return f(d); } finally { d.close(); } };
   const bytes = new TextEncoder().encode(key), row = index((d) => d.query("SELECT * FROM objects WHERE key = ?").get(bytes) as Row), columns = Object.keys(row);
   const has = () => [row.id, left].map((f) => existsSync(join(data, f))).join(), owed = () => db((d) => (d.query("SELECT count(*) AS n FROM selfhost_meta WHERE k = 'sweep_owed'").get() as Row).n);
@@ -428,7 +430,10 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   ok(/^1 of the files synced/.test(held ?? ""), `a file that the index names and that isn't there holds the cleanup back (${held})`);
   index((d) => d.query("DELETE FROM objects WHERE key = ?").run(bytes));
   const lost = checked();
-  ok(!/^FAIL/m.test(lost.said) && /^note 1 of the 1 files that people synced.*are gone/m.test(lost.said), `a synced file that is gone for good is a note (${lost.said})`);
+  ok(!/^FAIL/m.test(lost.said) && /^note 1 of the 1 files that people synced.*are gone.*: 1 of sixth@example\.org \(/m.test(lost.said), `a synced file that is gone for good is a note, which says whose it is (${lost.said})`);
+  list(others);
+  const two = checked();
+  ok(/^note 2 of the 2 .*: 1 of sixth@example\.org, 1 of an account that isn't here any more \(0{32}\)/m.test(two.said), `and so for each account (${two.said})`);
   const last = await remove(H);
   ok(last === 0 && owed() === 1, `and it holds the cleanup back, as nobody can say more (${last}; ${owed()})`);
 }

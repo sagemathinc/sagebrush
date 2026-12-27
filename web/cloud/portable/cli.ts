@@ -42,6 +42,7 @@ import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
+import { hashOf } from "./auth/deletion-begun.ts";
 import { ONLY_ITS_LOG, storeCounts, storeLost, SWEEP_OWED, sweepHeld, syncedCounts } from "./store-check.ts";
 import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, onlyItsLog, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
@@ -797,12 +798,14 @@ async function check(argv: string[]) {
       if (!lost || n.missing) say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
       if (!lost || n.damaged) say(n.damaged === 0, n.damaged ? `${n.damaged} of the ${n.indexed} files in ${store} are missing or have another size than they were stored with: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file in its store has its size (${n.indexed})`);
       // (it can fail by itself, on one account's database: the rest is said all the same)
-      let s = { listed: 0, missing: 0, gone: 0 };
+      let s = { listed: 0, missing: 0 }, of = "";
       try {
-        s = syncedCounts(dbFile, store);
+        const c = syncedCounts(dbFile, store);
+        s = c;
+        if (c.missing) of = `: ${whose(dbFile, c.of)}`;
         // (with nothing in the store that could be them they are gone for good, and must not hold up an upgrade)
-        if (s.missing && n.unnamed) say(false, `${s.missing} of the ${s.listed} files that people synced on an earlier release aren't in the index of ${store}, which has files that it doesn't name: they may be the same ones. See RUNBOOK.md, section 12`);
-        else if (s.missing) console.log(`note ${s.missing} of the ${s.listed} files that people synced on an earlier release are gone from ${store}: only a backup can have them (RUNBOOK.md, section 12)`);
+        if (s.missing && n.unnamed) say(false, `${s.missing} of the ${s.listed} files that people synced on an earlier release aren't in the index of ${store}, which has files that it doesn't name: they may be the same ones${of}. See RUNBOOK.md, section 12`);
+        else if (s.missing) console.log(`note ${s.missing} of the ${s.listed} files that people synced on an earlier release are gone from ${store}: only a backup can have them${of} (RUNBOOK.md, section 12)`);
         else if (s.listed) say(true, `every file that people synced on an earlier release is in its store (${s.listed})`);
       } catch (e) {
         say(false, `what people synced on an earlier release can't be compared with ${store}: ${(e as Error).message}`);
@@ -931,6 +934,18 @@ function setUp(dir: string, email?: string): boolean {
   } finally {
     db.close();
   }
+}
+/** How many files of which accounts: of the ten with the most, by email */
+function whose(shareDb: string, of: Map<string, number>): string {
+  const names = new Map<string, string>(), db = new Database(shareDb, { readonly: true });
+  try {
+    if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'selfhost_accounts'").get())
+      for (const r of db.query("SELECT account_id, email_canon FROM selfhost_accounts").all() as { account_id: string; email_canon: string }[]) names.set(hashOf(r.account_id).slice(0, 32), r.email_canon);
+  } finally {
+    db.close();
+  }
+  const all = [...of].sort((a, b) => b[1] - a[1]);
+  return all.slice(0, 10).map(([h, n]) => `${n} of ${names.get(h) ?? `an account that isn't here any more (${h})`}`).join(", ") + (all.length > 10 ? `, and of ${all.length - 10} more accounts` : "");
 }
 /** Since when a cleanup of the store waits (auth/delete.ts); null: none does */
 function sweepOwed(shareDb: string): string | null {

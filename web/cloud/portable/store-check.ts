@@ -124,8 +124,9 @@ export function sweepHeld(shareDb: string, bucket: string): string | null {
 }
 
 /** The files synced on an earlier release: how many the accounts' own databases list, how many of them the bucket's index
- * doesn't have, and how many aren't there (those, and what the index has without its file) */
-export function syncedCounts(shareDb: string, bucket: string): { listed: number; missing: number; gone: number } {
+ * doesn't have (and of whom: by the start of their hash, which is in the key), and how many aren't there (those, and what
+ * the index has without its file) */
+export function syncedCounts(shareDb: string, bucket: string): { listed: number; missing: number; gone: number; of: Map<string, number> } {
   const look = () => {
     const keys = [...synced(shareDb)], index = indexOf(bucket);
     try {
@@ -135,10 +136,12 @@ export function syncedCounts(shareDb: string, bucket: string): { listed: number;
     }
   };
   const a = look(), b = a.gone.length ? look() : a;
-  return { listed: b.listed, missing: twice(a.missing, b.missing), gone: twice(a.gone, b.gone) };
+  const missing = both(a.missing, b.missing), of = new Map<string, number>();
+  for (const k of missing) of.set(k.split("/")[1] ?? "", (of.get(k.split("/")[1] ?? "") ?? 0) + 1);
+  return { listed: b.listed, missing: missing.length, gone: both(a.gone, b.gone).length, of };
 }
 /** (of a running server, what was on its way in or out just then: only what is so in two looks counts) */
-const twice = (x: string[], y: string[]) => { const s = new Set(y); return x.filter((v) => s.has(v)).length; };
+const both = (x: string[], y: string[]) => { const s = new Set(y); return x.filter((v) => s.has(v)); };
 
 export interface StoreCounts {
   /** the files the site's database lists, and how many of them the bucket's index doesn't have */
@@ -169,5 +172,5 @@ export function storeCounts(shareDb: string, bucket: string): StoreCounts {
   };
   const a = look();
   const b = a.missing.length + a.damaged.length + a.unnamed.length ? look() : a;
-  return { listed: b.keys.length, missing: twice(a.missing, b.missing), indexed: b.rows.length, damaged: twice(a.damaged, b.damaged), unnamed: twice(a.unnamed, b.unnamed) };
+  return { listed: b.keys.length, missing: both(a.missing, b.missing).length, indexed: b.rows.length, damaged: both(a.damaged, b.damaged).length, unnamed: both(a.unnamed, b.unnamed).length };
 }
