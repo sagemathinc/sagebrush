@@ -9,6 +9,7 @@ import { clearDialog } from "../chat-clear";
 import { mountCopyCode } from "../copy-code";
 import { leftWords, tabsOfClone } from "../om/folder";
 import type { OMThread } from "../om/label";
+import { aboutChat } from "./chat-about";
 import { ranHere } from "./connection";
 import { toast } from "./dom";
 import { mountFoldCode } from "./fold-code";
@@ -99,7 +100,7 @@ export async function clearContext(t: Thread) {
     toast(session.marked(t) ? `${agentName()} on your computer keeps its own session: start a new chat for a fresh one.` : "This chat has no agent of its own yet: nothing to clear.", 5000);
     return;
   }
-  const got = await clearDialog({ agent: who, host: null, sensors: null, running: isRunning(t) });
+  const got = await clearDialog({ about: aboutChat(t.id), agent: who, host: null, sensors: null, running: isRunning(t) });
   if (!got) return;
   const clear = () => {
     // (an open model's context is cut at the line itself (om/open-model.ts historyOf), and a clone's summary not yet
@@ -129,6 +130,7 @@ const agentWords = (t: Thread): string =>
 /** A chat's ⋯ ▸ Clone…: the dialog, then the clone shown. */
 export async function cloneChat(t: Thread) {
   const id = await cloneDialog(t, {
+    about: aboutChat(t.id),
     hostOf: () => null,
     agentWords,
     settingsWords,

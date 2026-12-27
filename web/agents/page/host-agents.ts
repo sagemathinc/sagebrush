@@ -32,7 +32,7 @@ import { over, ran } from "./left";
 import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink, whyAway } from "./host-live";
 import { factsOf } from "./host-facts";
 import { addModel, type Call, type Done, type May, modelPart, readModels, saveMay, type OpenModels } from "./host-models";
-import { openHostPage, panels, type HostView } from "./host-page";
+import { openHostPage, panels, type HostAt } from "./host-page";
 import { updatesOf } from "./host-update";
 import { forget as forgetIt, openHostsDialog } from "./hosts";
 import { chatMade, closedOf, hostKey, lastOpen, mayEndThread, mayLeaveThread, moveHost } from "./pane";
@@ -55,6 +55,8 @@ import { codexDefault, defaultLevel, modelsFrom, rowOf, rows, runsOn } from "./r
 import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";
+import { headFor, whoWords } from "../dialog-head";
+import { aboutChat } from "./chat-about";
 import { mountNames } from "./host-names";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostPast } from "./host-past";
@@ -1126,7 +1128,7 @@ async function clear(chat: string) {
     if (!(await ensure(l))) return;
     const r = await callerOf(l.link).call("sensor.list", {}), items = ("result" in r ? (r.result as { items?: unknown } | undefined)?.items : undefined) as { id?: unknown; conversation?: unknown; state?: unknown }[] | undefined;
     const its = Array.isArray(items) ? items.filter((x) => x?.conversation === id && x.state !== "ended" && typeof x.id === "string") : null;
-    const got = await clearDialog({ agent: AGENT_NAMES[s.agent] ?? "Its agent", host: l.record.name, sensors: its && its.length, running: !!remote(id)?.running() });
+    const got = await clearDialog({ about: aboutChat(id), agent: AGENT_NAMES[s.agent] ?? "Its agent", host: l.record.name, sensors: its && its.length, running: !!remote(id)?.running() });
     if (!got || !(await ensure(l))) return;
     const no = await l.chats.clear(id, got.stop);
     if (no !== null) { toast(`Not cleared: ${no}`, 6000); return; }
@@ -1148,7 +1150,8 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
   const dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id);
   if (!l) return;
   const s = summaryOf(id), now: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort, mode: s?.mode };
-  const c = { ...(begun ?? now) }, d = dialog("host-chat-dlg", `This chat's agent on ${l.record.name}`), body = el("div", { className: "hcs" });
+  const c = { ...(begun ?? now) }, d = dialog("host-chat-dlg", "Agent and model"), body = el("div", { className: "hcs" });
+  headFor(d.querySelector("h3")!, "Agent and model", aboutChat(id));
   // (what it may do is its agent's: a chat kept from the default stays so, whatever agent it's given)
   const modeFor = (a: AgentKind) => {
     if (a === now.agent) { c.mode = now.mode; c.kept = now.kept; return; }
@@ -1252,7 +1255,7 @@ const stateOf = (l: Live): "on" | "wait" | "off" => (l.link.client ? (l.link.qui
 const words = (l: Live) => (l.link.client ? (l.link.quiet ? "not answering…" : "connected") : l.link.away ? `${l.link.away}…` : l.link.opening ? "connecting…" : "not connected");
 
 /** A host's own window (host-page.ts), at `view`. */
-function panel(id: string, view?: HostView) {
+function panel(id: string, view?: HostAt) {
   const l = live.get(id);
   if (!l) return;
   openHostPage(dialog("host-page-dlg", l.record.name), { link: l.link, chats: () => l.chats.chats, words: () => words(l), state: () => stateOf(l), create: () => void create(id), terminal: () => openHostShell(l.record), forget: (d) => void forget(l, d) }, view);
@@ -1448,6 +1451,10 @@ const hostAgents: import("./state").HostAgents = {
   open: (id) => show(id),
   answer: (id, question) => void show(id).then(() => showQuestions(id, question)),
   panel,
+  agentIn(chat) {
+    const id = nowId(chat), d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id), s = d ? undefined : summaryOf(id);
+    return l && (d || s) ? { title: d ? d.thread.title : titleOf(s!), host: l.record.name } : null;
+  },
   create: (host) => void create(host),
   ours: () => [...live.values()].map((l) => ({ id: l.record.id, name: l.record.name })).sort((a, b) => a.name.localeCompare(b.name)),
   rename(chat, title) {
@@ -1482,7 +1489,7 @@ const hostAgents: import("./state").HostAgents = {
     const works = () => { const on = !!remote(id)?.running(); if (on) toast("Stop this chat's agent before deleting the chat.", 5000); return on; };
     if (works()) return;
     const unsent = answersIn(id).length;
-    if (!confirm(`Delete the chat "${s ? titleOf(s) : "New chat"}" from ${l.record.name}? Files it made stay; the chat's own folder is kept aside there.${unsent ? ` ${unsent === 1 ? "An answer" : `${unsent} answers`} you wrote there and didn't send ${unsent === 1 ? "goes" : "go"} too.` : ""}`)) return;
+    if (!confirm(`Delete the chat ${whoWords(aboutChat(id))}? Files it made stay; the chat's own folder is kept aside there.${unsent ? ` ${unsent === 1 ? "An answer" : `${unsent} answers`} you wrote there and didn't send ${unsent === 1 ? "goes" : "go"} too.` : ""}`)) return;
     void (async () => {
       // (asked before anything of it is put away: Cancel leaves it as it was)
       // (only once it's connected is it known what runs there)
@@ -1617,7 +1624,7 @@ if (typeof window !== "undefined" && uiNext()) {
   setHostAgents(hostAgents);
   sayWhileReading((id) => loads.has(id));
   const of = (id: string) => { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; };
-  mountNames({ of, dialog });
+  mountNames({ of, dialog, panel });
   mountClones({
     of,
     runs: (host, agent, model, effort) => { const l = live.get(host); return l ? runsThere(l, { agent, model, effort }) : { model: "", effort: "" }; },
