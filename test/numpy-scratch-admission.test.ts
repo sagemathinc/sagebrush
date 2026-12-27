@@ -76,7 +76,7 @@ test("each widening operation is refused one byte under the typed buffers it all
       "for i, X in enumerate(QN.values()): X[1, 1] = (np.nan, np.inf)[i % 2]",
       "QB = {m: rng.standard_normal((m, 3)) for m in (12, 90, 100, 170, 300, 400, 2000)}",
       "QBN = {m: np.where(np.arange(3 * m).reshape(m, 3) == 4, np.nan, 1.0) for m in QB}",
-      // (its small singular value is looked for by scaledSVD too, whose buffers are admitted for every matrix: a review of #25829)
+      // (its small singular value is looked for by scaledSVD too, whose buffers are admitted for every small matrix: a review of #25829)
       "GR = np.eye(8); GR[0, 0], GR[0, 1] = 1e-20, 1; GT = np.vstack([GR, np.zeros((9, 8))])",
       // (np.interp's witness in the Codex review of #9994: eight values on eight knots, so the slopes are precomputed)
       "IX = np.arange(8.); IF = 2 * IX; IC = IF + 1j * IF",
@@ -101,10 +101,10 @@ test("each widening operation is refused one byte under the typed buffers it all
       add("raw", () => m * n + W(0) + 2 * (m * n + k), () => call("L", "qr_raw", [A()]));
       add("r", () => m * n + W(0) + 2 * k * n, () => call("L", "qr_raw", [A(), true]));
     }
-    // (svd takes a tall matrix's QR first, on the module, of a copy)
+    // (svd takes a tall matrix's QR first, on the module)
     if (m !== n) {
       const mx = Math.max(m, n);
-      EXACT.set(`svd ${m} x ${n}`, () => 15 * m * n + 14 * k * k + 12 * (m + n) + nd0.ndQrUnits(mx, k, k) + 2 * k);
+      EXACT.set(`svd ${m} x ${n}`, () => 10 * m * n + 10 * k * k + 4 * (m + n) + nd0.ndQrUnits(mx, k, k) + 2 * k);
       QR.push([`svd ${m} x ${n}`, () => call("L", "svd", [at("QM", m, n), false, true])]);
     }
     QR.push([`qr_qtb ${m} x ${n}, a NaN in B`, () => call("L", "qr_qtb", [at("QM", m, n), at("QBN", m), true])]);

@@ -188,5 +188,15 @@ show(a)
 p = np.linalg.pinv(a, rcond=0)
 print(p[0, 1], abs((a @ p)[0, 1]) < 1e-12, abs(p[2:, 2:] / [[2e7, -1], [-1e7, 1]] - 1).max() < 1e-7)
 print(np.linalg.pinv(np.diag([np.nan, 0]), hermitian=True).tolist())
-`, "['0'] 1 inf\n['7.071068e-31', '3.162278e-31'] 1 1.414214e+31\n['4.472136e-251'] 2 inf\n['1', '4.472136e-08', '1e-20'] 4 2.236068e+20\n-1.0 True True\n[[0.0, 0.0], [0.0, 0.0]]\n");
+t = 1e-14
+print(abs(np.linalg.pinv(np.array([[0, t, 0], [0, t, 1], [0, 0, 1], [1, 0, 1]]))[1, 3]) < 1e-9)
+# (50 columns at most are looked at for small values)
+for n in (50, 51):
+    a = np.eye(n) * 1e142
+    a[0, 2], a[1, 1], a[2, 1] = 1e142, 1, 5e141
+    e = np.eye(n)
+    e[0, 0], e[0, 1] = 1e-20, 1
+    # (of the last NumPy finds the small value at every size)
+    print(n, *(abs(np.linalg.svdvals(x)[-1] / s - 1) < 1e-9 for x, s in ((a, (2 / 3) ** .5), (np.vstack([a, a[:40] * 0]), (2 / 3) ** .5), (e, 5e-41 ** .5))))
+`, "['0'] 1 inf\n['7.071068e-31', '3.162278e-31'] 1 1.414214e+31\n['4.472136e-251'] 2 inf\n['1', '4.472136e-08', '1e-20'] 4 2.236068e+20\n-1.0 True True\n[[0.0, 0.0], [0.0, 0.0]]\nTrue\n50 True True True\n51 False False False\n");
 });

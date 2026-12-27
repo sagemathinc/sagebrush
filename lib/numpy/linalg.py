@@ -412,6 +412,8 @@ def _svd1(m, full, uv, hermitian=False, nan_kept=False):
 
 
 def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+    """The singular value decomposition, as NumPy's. Of a matrix with at most 50 rows or 50 columns, small singular values
+    that NumPy's method loses are looked for too, and given where they are proved; above that size the result is the usual one."""
     return _single_out(_svd(a, full_matrices, compute_uv, hermitian), a)
 
 

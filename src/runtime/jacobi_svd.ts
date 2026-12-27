@@ -80,9 +80,11 @@ function wellScaled(a: Float64Array[], m: number): boolean {
 // orthonormal and F is small, both factors about S are nearly orthogonal and change no singular value by more than a relative
 // ||F|| (Ostrowski; S. Eisenstat, I. Ipsen, Relative perturbation techniques for singular value problems, 1995).  F's column j is
 // (A v_j - s_j u_j) / s_j, computed with twice the digits and a bound of its rounding errors.  For a square A the same holds of
-// A^T U = (V + F) S.  One of the two proves the values; `both` are asked for the vectors, whose small entries count where they are
-// divided by a small s_j (a pseudoinverse).  Rows and columns of zeros are left out: as many values are exactly 0.
-export function certified(A: Float64Array, m: number, n: number, U: Float64Array[], S: Float64Array, V: Float64Array[], both: boolean): boolean {
+// A^T U = (V + F) S.  One of the two proves the values; `both` are asked for the vectors of
+// a square A, whose small entries count, and of any A for its pseudoinverse (`inverse`), where they are divided by a small s_j.
+// Rows and columns of zeros are left out: as many values are exactly 0.
+export function certified(A: Float64Array, m: number, n: number, U: Float64Array[], S: Float64Array, V: Float64Array[],
+  both: boolean, inverse: boolean): boolean {
   const all = (k: number) => Array.from({ length: k }, (_, i) => i);
   const rows = all(m).filter((i) => all(n).some((j) => A[i * n + j] !== 0)), cols = all(n).filter((j) => all(m).some((i) => A[i * n + j] !== 0));
   const k = cols.length, TAU = 2 ** -42;
@@ -121,8 +123,8 @@ export function certified(A: Float64Array, m: number, n: number, U: Float64Array
   };
   if (!orthonormal(V, cols) || !orthonormal(U, rows)) return false;
   const right = () => holds(V, cols, U, rows, (y, x) => A[y * n + x]);
-  const left = () => rows.length === k && holds(U, rows, V, cols, (y, x) => A[x * n + y]);
-  return both ? right() && (rows.length > k || left()) : right() || left();
+  const left = () => (rows.length === k || inverse) && holds(U, rows, V, cols, (y, x) => A[x * n + y]);
+  return both ? right() && ((rows.length > k && !inverse) || left()) : right() || left();
 }
 
 // The rows of W completed to n orthonormal ones of length n
