@@ -6,6 +6,7 @@
 // alternative); the work ledger at its exact bound and one unit less.
 //   bun web/board/test-board-merge3.mjs
 import { boardMerge3, keyOf, canon, ABSENT } from "./merge.ts";
+import { editRecords, recordsAre } from "./lossless.ts";
 import { toRecords } from "./history.ts";
 
 let checks = 0;
@@ -204,6 +205,15 @@ for (const remove of [false, true]) {
     check(r.reports.some(p => p.kind === "kept-after-delete") && edges.length === 2 && edges[0].label === "second" && !edges[0].line &&
       edges[1].label === "first" && edges[1].line === "dotted", "deleting the edited arrow keeps the edit with a conflict, not on its neighbour");
   }
+}
+{
+  // The only arrow kept after a deletion takes the first slot, even if it used to be last.
+  const base = { format: "sagebrush-board", version: 1, nodes: [{ id: "a" }, { id: "b" }], edges: ["one", "two"].map(label => ({ from: "a", to: "b", label })) };
+  const edited = structuredClone(base);
+  edited.edges[1].line = "thick";
+  const r = m3(editRecords(base), editRecords({ ...base, edges: [] }), editRecords(edited));
+  const back = recordsAre(r.records);
+  check(back.ok && back.doc.edges.length === 1 && back.doc.edges[0].label === "two" && back.doc.edges[0].line === "thick", "the arrow kept against deletion round-trips in its new slot");
 }
 {
   // paged on one side, any change on the other: refused

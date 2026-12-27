@@ -55,7 +55,7 @@ export function alignParallelEdges(base: Index, a: Index, b: Index, canon: (x: u
         }
       }
       // A missing arrow was deleted only if all survivors are unchanged.
-      if (to === undefined && subset && moved.has(changed)) to = vacant;
+      if (to === undefined && subset) to = vacant;
       if (to === undefined || to === changed) return;
       const slot = moved.get(to) ?? base.get(to)!;
       const edit = { ...edited.get(changed)!, id: slot.id, pos: slot.pos };
