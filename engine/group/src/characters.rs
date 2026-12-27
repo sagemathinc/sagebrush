@@ -879,10 +879,10 @@ pub struct Characters {
     pub rows: Vec<Vec<Vec<u64>>>,
 }
 
-// Dixon's method: J. D. Dixon, High speed computation of group characters
-// (1967), pp. 446-450, with class matrices chosen as in G. J. A. Schneider,
-// Dixon's character table algorithm revisited (1990), pp. 601-606; Holt,
-// Eick and O'Brien (2005), chapter 7. What goes beyond them is derived here.
+// The method is known as Dixon's (1967), with Schneider's (1990) choice of
+// class matrices: split the class functions modulo a prime p by class
+// matrices, then lift the values from their residues. The papers were not
+// at hand for this code. It follows from what is derived here and below.
 //
 // For a character x let v(c) = x(g_c)/x(1). The sum of a class i acts on
 // the class algebra, and averaging x over products gives
