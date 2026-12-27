@@ -18,7 +18,29 @@ const CSS = `#sb-printhead { display: none; }
   html.sb-printing #sb-printhead h1 { font-size: 20px; margin: 0; }
   html.sb-printing #sb-printhead p { margin: 2px 0 8px; color: var(--muted); font-size: 11px; }
   html.sb-printing .sb-printed a { color: inherit; }
+  /* (an output wider than the page: all of it, smaller (fit), its cells broken where even that isn't enough) */
+  html.sb-printing .sb-printed :is(.html-out, .md-out, .latex-out) { contain: none; overflow: visible; }
+  html.sb-printing .sb-printed .sb-printfit { zoom: var(--sb-printfit); }
+  html.sb-printing .sb-printed .sb-printfit :is(td, th) { white-space: normal !important; overflow-wrap: anywhere; }
 }`;
+
+/** What an output has on paper, in CSS pixels: a portrait A4 or Letter page less its margins and the cells' numbers. */
+const PAPER = 620;
+/** Outputs that are wider than that made to fit; returns how to undo it. */
+function fit(root: HTMLElement): () => void {
+  const undo: (() => void)[] = [];
+  for (const e of root.querySelectorAll<HTMLElement>(".html-out, .md-out, .latex-out")) {
+    const was = e.style.cssText;
+    e.style.cssText = `${was};width:${PAPER}px !important;max-width:none !important;overflow:auto !important`;
+    const wide = e.scrollWidth;
+    e.style.cssText = was;
+    if (wide <= PAPER + 1) continue;
+    e.classList.add("sb-printfit");
+    e.style.setProperty("--sb-printfit", String(Math.max(0.4, PAPER / wide)));
+    undo.push(() => { e.classList.remove("sb-printfit"); e.style.cssText = was; });
+  }
+  return () => undo.forEach((f) => f());
+}
 
 /** Prints what `shown` says alone, from now until `signal`. */
 export function printAlone(shown: () => Printed | null, signal: AbortSignal): void {
@@ -35,9 +57,11 @@ export function printAlone(shown: () => Printed | null, signal: AbortSignal): vo
     for (let e = p.root.parentElement; e && e !== document.body; e = e.parentElement) { e.classList.add("sb-printin"); on.push(e); }
     p.root.classList.add("sb-printed");
     p.root.before(head);
+    const unfit = fit(p.root);
     html.classList.add("sb-printing");
     document.title = p.name;
     undo = () => {
+      unfit();
       html.classList.remove("sb-printing");
       p.root.classList.remove("sb-printed");
       for (const e of on) e.classList.remove("sb-printin");

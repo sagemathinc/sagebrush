@@ -50,6 +50,7 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
       drawn = v.time; doc = null;
       const put = (d: any) => {
         doc = d;
+        viewEl.dataset.mode = d.mode; // (its language then: notebook-chrome.ts names it on paper)
         view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: d.mode, assetBase: o.assetBase, remotePictures: "click" });
         view.load(d);
       };

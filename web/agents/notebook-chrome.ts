@@ -524,6 +524,7 @@ export function notebookChrome(o: {
       if (!v) { info.textContent = !mine() ? OTHER_NOW : why || (h && !h.clearing ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
       info.textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}`;
       const doc = h.docAt(v.time);
+      viewEl.dataset.mode = doc.mode;
       view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: doc.mode, assetBase: SITE.href, remotePictures: "click" });
       view.load(doc);
     }
@@ -646,7 +647,7 @@ export function notebookChrome(o: {
       // (printed: the notebook if it's shown, or the version of it that TimeTravel shows)
       o.mod().printAlone?.(() => {
         const old = top.querySelector<HTMLElement>(".hnb-tt:not([hidden]) .nb-artifact"), root = old ?? o.art, at = old ? ` · ${top.querySelector(".hnb-ttinfo")?.textContent ?? ""}` : "";
-        return root.getClientRects().length ? { root, name: fileName(""), line: `${LANG_NAME[o.comp()?.mode ?? "python"] ?? "Python"} notebook · Sagebrush (sagebrush.space) · ${new Date().toLocaleString()}${at}` } : null;
+        return root.getClientRects().length ? { root, name: fileName(""), line: `${LANG_NAME[old?.dataset.mode ?? o.comp()?.mode ?? "python"] ?? "Python"} notebook · Sagebrush (sagebrush.space) · ${new Date().toLocaleString()}${at}` } : null;
       }, signal);
       if (filesItem) filesItem.hidden = runsIn() !== "this browser";
       const comp = o.comp();

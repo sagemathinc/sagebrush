@@ -73,6 +73,37 @@ try {
   const v = await paper();
   await end();
   ok("PR-version", seen && !v.other.length && / · Version 1 of 1 · /.test(v.line) && /A heading/.test(v.text), "TimeTravel open: the version it shows, which its heading says", { seen, v });
+  await P.ev(`([...document.querySelectorAll('[data-nb="timetravel"]')].at(-1).click(), true)`);
+
+  // ---- a table wider than the page, and one that isn't: whole on paper, up to the last column
+  const table = (cols) => `<table><tr>${Array.from({ length: cols }, (_, i) => `<th style="white-space:nowrap">column ${i + 1}</th>`).join("")}</tr><tr>${Array.from({ length: cols }, (_, i) => `<td>${1000.5 + i}</td>`).join("")}</tr></table>`;
+  const html = (cols, id) => ({ cell_type: "code", id, metadata: {}, execution_count: 1, outputs: [{ output_type: "display_data", metadata: {}, data: { "text/html": table(cols) } }], source: ["t"] });
+  const wideDoc = J({ cells: [html(3, "a"), html(18, "b"), html(60, "c")], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 });
+  await P.ev(`${REG}.createByPerson("/Wide.ipynb", new TextEncoder().encode(${J(wideDoc)})).then(() => true)`);
+  const wrow = `[...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.querySelector(".ft-name")?.textContent === "Wide.ipynb")`;
+  await P.until(`!!${wrow}`, 15000);
+  await P.ev(`(${wrow}.click(), true)`);
+  await P.until(`!!${PANE} && ${ART}?.querySelectorAll(".html-out table").length === 3`, 20000);
+  await sleep(400);
+  const styles = `JSON.stringify([...${ART}.querySelectorAll(".html-out")].map((e) => [e.className, e.style.cssText]))`, drawn = await P.ev(styles);
+  await begin();
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 703, height: 1000, deviceScaleFactor: 1, mobile: false }); // (A4 less the margins)
+  const cols = await P.ev(`[...document.querySelectorAll(".sb-printed .html-out")].map((e) => { const c = [...e.querySelectorAll("td")].at(-1), r = c.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { right: r.right, page: document.documentElement.clientWidth, seen: hit === c || c.contains(hit), px: parseFloat(getComputedStyle(c).fontSize) * (parseFloat(getComputedStyle(e).zoom) || 1) }; })`);
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await end();
+  ok("PR-wide", cols.length === 3 && cols.every((c) => c.right <= c.page + 1 && c.seen) && cols[0].px > cols[1].px, "a table wider than the page is there up to its last column, smaller; one that fits is as it was", cols);
+  ok("PR-wide-back", (await P.ev(styles)) === drawn, "…and on the page it is as it was after", await P.ev(styles));
+
+  // ---- a version from before its language was changed says its own
+  await P.ev(`(() => { window.confirm = () => true; const s = [...document.querySelectorAll('[data-nb="mode"]')].find((x) => x.offsetParent); s.value = "sage"; s.dispatchEvent(new Event("change")); return true; })()`);
+  await P.until(`${PANE}.querySelector(".hnb-saved")?.textContent === "Saved"`, 10000); await sleep(1200);
+  await P.ev(`([...document.querySelectorAll('[data-nb="timetravel"]')].at(-1).click(), true)`);
+  await P.until(`/^Version \\d+ of /.test(${PANE}.querySelector(".hnb-tt:not([hidden]) .hnb-ttinfo")?.textContent ?? "") && !!${PANE}.querySelector(".hnb-tt .cell")`, 15000).catch(() => {});
+  const range = `${PANE}.querySelector(".hnb-tt input[type=range]")`;
+  await P.until(`+${range}.max >= 1`, 10000).catch(() => {});
+  const at = async (v) => { await P.ev(`(() => { const s = ${range}; s.value = ${v}; s.dispatchEvent(new Event("input")); return true; })()`); await sleep(500); await begin(); const x = await P.ev(`document.querySelector("#sb-printhead p")?.textContent`); await end(); return x; };
+  const first = await at(0), latest = await at(`s.max`);
+  ok("PR-mode", /^Python notebook/.test(first ?? "") && /^Sage notebook/.test(latest ?? ""), "a version from before its language was changed says its own language", [first, latest]);
   ok("PR-errors", !P.errors?.length, "no error in the page", P.errors);
 } catch (e) {
   ok("PR-run", false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
