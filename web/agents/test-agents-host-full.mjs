@@ -23,7 +23,7 @@ await hostPage("agents-host-full", { ms: 5 }, async (K) => {
   const away = async () => { H.stop(); await until(OFF); await sleep(1500); };
   const fresh = async () => { await ev(`(document.querySelector('#threads .thost[data-key^="host:"] .tnew-host').click(), true)`); await until(`document.querySelector("#threads .thread.on")?.dataset.thread.startsWith("host-")`); };
   /** nothing more fits, but for a few characters */
-  const fill = () => ev(`(() => { const s = localStorage; s.removeItem("sb-first-paint-v1"); let l = 0, h = 6 * 1024 * 1024; while (h - l > 1) { const m = (l + h) >> 1; try { s.setItem("x-fill", ".".repeat(m)); l = m; } catch { h = m; } } s.setItem("x-fill", ".".repeat(l - 60)); return l; })()`);
+  const fill = (gap = 60) => ev(`(() => { const s = localStorage; s.removeItem("sb-first-paint-v1"); let l = 0, h = 6 * 1024 * 1024; while (h - l > 1) { const m = (l + h) >> 1; try { s.setItem("x-fill", ".".repeat(m)); l = m; } catch { h = m; } } s.setItem("x-fill", ".".repeat(l - ${gap})); return l; })()`);
   /** typed, and stored as the box's draft; then the storage is `full`; then it's sent */
   const say = async (text, full) => {
     if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
@@ -48,6 +48,11 @@ await hostPage("agents-host-full", { ms: 5 }, async (K) => {
     await K.send("Page.navigate", { url: `${K.origin}/favicon.ico` }); await sleep(400);
     await ev(`(localStorage.removeItem("x-fill"), ${sameTab ? "0" : `sessionStorage.clear()`}, true)`);
     await K.go(`${K.origin}/agents/?ui=next&home&speed=${500 + ++n}`); await until(ON, 30000);
+  };
+  /** The page is left in good order, and opened in another tab. */
+  const leave = async () => {
+    void K.send("Page.navigate", { url: `${K.origin}/favicon.ico` }); await sleep(500); await K.send("Page.handleJavaScriptDialog", { accept: true }); await sleep(500); letIn("lost");
+    await ev(`(localStorage.removeItem("x-fill"), sessionStorage.clear(), true)`); await K.go(`${K.origin}/agents/?ui=next&home&speed=${500 + ++n}`); await until(ON, 30000);
   };
   const settled = async (name, all, what) => {
     let w;
@@ -94,20 +99,29 @@ await hostPage("agents-host-full", { ms: 5 }, async (K) => {
   }
   // (…its chat made since, the one before it held at the host's door: the person's words are nowhere but there)
   const dont = (t) => ev(`([...document.querySelectorAll("#log .user")].find((u) => u.innerText.includes(${js(t.slice(0, 30))})).querySelectorAll(".att-actions button").forEach((b) => b.textContent === "Don't send" && b.click()), true)`);
-  for (const ms of [100, 2600]) {
-    const a = big(`fh-first-${ms}`), b = big(`fh-behind-${ms}`); await fresh(); await away(); await K.say(a); await users(1); await K.say(b); await users(2);
-    await fill(); hold("chat.send", "before"); H = K.host(NAME); await came(); await dont(b); await sleep(ms); await die(false);
-    await settled(`HF-dont-send-behind-${ms}`, [a], `full, two that waited, the browser dead ${ms} ms after the second was taken back: the first`); await sleep(1500);
-    const w = [said(b), await boxes(b)];
-    ok(`HF-dont-send-behind-${ms}-box`, w[0] === 0 && w[1] === 1, "…the second: in the box, and never sent", w);
+  for (const [ms, gap, how] of [[100, 60, "dead"], [2600, 60, "dead"], [100, 0, "dead"], [100, 8, "left"], [700, 0, "left"], [100, 32, "dead"], [100, 128, "left"]]) {
+    const at = `${ms}-${gap}-${how}`, a = `fh-first-${at} short`, b = `fh-behind-${at} short too`; await fresh(); await away(); await K.say(a); await users(1); await K.say(b); await users(2);
+    await fill(gap); hold("chat.send", "before"); H = K.host(NAME); await came(); await dont(b); await sleep(ms);
+    if (how === "left") await leave(); else await die(false);
+    await settled(`HF-dont-send-behind-${at}`, [a], `${gap} characters free, two that waited, the browser ${how} ${ms} ms after the second was taken back: the first`); await sleep(1200);
+    const w = [said(b), await boxes(b), new Set(ids(a).map((x) => x[1])).size];
+    ok(`HF-dont-send-behind-${at}-box`, js(w) === "[0,1,1]", "…the second: in the box, and never sent", w);
   }
-  {
+  for (const [kind, gap] of [["there", 0], ["new", 0], ["there", 60], ["new", 8]]) {
     // (the page is left as pages are, and nothing dies)
-    const a = big("fi-left"); await K.chat(H); await away(); await K.say(a); await users(1); await fill(); await dont(a); await sleep(500);
-    H = K.host(NAME); await K.send("Page.navigate", { url: `${K.origin}/favicon.ico` }); await sleep(500); await K.send("Page.handleJavaScriptDialog", { accept: true }); await sleep(500);
-    await ev(`(localStorage.removeItem("x-fill"), sessionStorage.clear(), true)`); await K.go(`${K.origin}/agents/?ui=next&home&speed=${500 + ++n}`); await until(ON, 30000); await sleep(2500);
+    const a = `fi-left-${kind}-${gap}`; if (kind === "new") await fresh(); else await K.chat(H); await away(); await K.say(a); await users(1); await fill(gap); await dont(a); await sleep(500);
+    H = K.host(NAME); await leave(); await sleep(2500);
     const w = [said(a), await boxes(a)];
-    ok("HF-dont-send-left", w[0] === 0 && w[1] === 1, "full, taken back, and the page left: in the box, and never sent", w);
+    ok(`HF-dont-send-left-${kind}-${gap}`, w[0] === 0 && w[1] === 1, `${gap} characters free, taken back, and the page left: in the box, and never sent`, w);
+  }
+  for (const kind of ["there", "new"]) {
+    // (the storage takes nothing at all: it's said, the message stays and isn't sent; with room again, it's in the box)
+    const a = `fk-refused-${kind}`, tag = `[...document.querySelectorAll("#log .user")].find((u) => u.innerText.includes(${js(a)}))?.querySelector(".tag")?.innerText ?? ""`;
+    if (kind === "new") await fresh(); else await K.chat(H); await away(); await K.say(a); await users(1);
+    await ev(`(window.__set = Storage.prototype.setItem, Storage.prototype.setItem = function () { throw new DOMException("full", "QuotaExceededError"); }, true)`); await dont(a); await sleep(500);
+    H = K.host(NAME); await until(ON, 30000); await sleep(2500);
+    const w = [await ev(tag), said(a)]; await ev(`(Storage.prototype.setItem = window.__set, true)`); await sleep(3000);
+    ok(`HF-refused-${kind}`, /storage is full: it couldn't be noted/.test(w[0]) && w[1] === 0 && said(a) === 0 && (await boxes(a)) === 1 && (await ev(tag)) === "", "not even the mark can be stored: said at the message, which stays and isn't sent; with room, it's in the box", [w, said(a), await boxes(a)]);
   }
   {
     // (typed while the chat is made: under its new id only where that fits; and it all goes on once there's room)
