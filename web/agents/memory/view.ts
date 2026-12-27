@@ -437,13 +437,16 @@ export function mountMemory(o: ViewOptions): View {
     if (place) { place.value = only; place.onchange = () => { only = place.value; draw(); }; }
     const box = el("input", "", { type: "checkbox", checked: old, "data-key": "old" });
     box.onchange = () => { old = box.checked; draw(); };
+    // (nothing kept anywhere: nothing to find, download or look back at. What stays is first, so it doesn't move as that is known)
+    const empty = !query && !kind && !only && !about && !box.checked && hosts.every((h) => (!h.on || h.has !== undefined) && !h.notes.size);
     const all = found(), asks = all.filter(({ h, n }) => waits(h, n)), rest = all.filter(({ h, n }) => !waits(h, n));
     return [
-      el("div", "mem-tools", {}, find, kinds, place, el("label", "", {}, box, "Also replaced and hidden")),
       el("div", "mem-acts", {}, !fresh(next) && button("Remember something…", "new", () => begin(next)),
         ...begun.map((h) => button(`Draft: ${firstLine(fresh(h.id)!)}${hosts.length > 1 ? ` (${h.name})` : ""}`, `go ${h.id}`, () => begin(h.id))),
-        button("Download all", "download all", () => download(false)), button("Download recent", "download recent", () => download(true), "btn", { title: "Notes made or changed in the last 7 days" }), button("Upload…", "upload", () => upload.choose(only), "btn", { title: "Notes from a file that Download made" }),
-        button("What changed", "log", () => { log = true; said = ""; more = SHOWN; logged.clear(); readLogs(); draw(); win.top(); })),
+        button("Upload…", "upload", () => upload.choose(only), "btn", { title: "Notes from a file that Download made" }),
+        !empty && button("Download all", "download all", () => download(false)), !empty && button("Download recent", "download recent", () => download(true), "btn", { title: "Notes made or changed in the last 7 days" }),
+        !empty && button("What changed", "log", () => { log = true; said = ""; more = SHOWN; logged.clear(); readLogs(); draw(); win.top(); })),
+      !empty && el("div", "mem-tools", {}, find, kinds, place, el("label", "", {}, box, "Also replaced and hidden")),
       about && el("div", "mem-acts", {}, el("span", "", { style: "align-self: center" }, `Only what is for ${calledScope(about) ?? "all"}`), button("Show all notes", "all of them", () => { about = ""; draw(); win.find('[data-key="find"]')?.focus(); })),
       ...say, ...memory.extra(),
       asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks.map(({ h, n }) => row(h, n))),

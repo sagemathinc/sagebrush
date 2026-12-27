@@ -27,6 +27,18 @@ await hostPage("agents-first-look", { ms: 5 }, async (K) => {
   const H = K.host("lab box");
   ok("FL-paired", await K.pair(H), "a host is there");
 
+  // ---- Memory with nothing in it yet
+  await until(`!!document.querySelector("#side-memory")`);
+  await ev(`(document.querySelector("#side-memory").click(), true)`);
+  const empty = `document.querySelector("dialog.win[open] .win-body")`;
+  await until(`!!${empty}?.querySelector("button")`);
+  const places = () => ev(`[...${empty}.querySelectorAll("button")].slice(0, 2).map((e) => { const r = e.getBoundingClientRect(); return [e.textContent, r.x, r.y].join(); }).join(" ")`), before = await places();
+  await seen(`/No notes yet/.test(${empty}.innerText) && !/Reading/.test(${empty}.innerText)`);
+  ok("FL-memory-still", (await places()) === before, "Memory being read, and then found empty: what can be pressed stays where it is", [before, await places()]);
+  ok("FL-memory-empty", await ev(`[...${empty}.querySelectorAll("button, input, select")].filter((e) => e.getClientRects().length).map((e) => e.textContent).join()`) === "Remember something…,Upload…", "Memory with no notes: only the ways to have one", await ev(`${empty}.innerText`));
+  await shot("memory-empty");
+  await ev(`(document.querySelector("dialog.win[open]").close(), true)`);
+
   // ---- a chat that works
   const a = await K.chat(H);
   H.chats.send(a, { id: "w1", text: "slower hello" });
