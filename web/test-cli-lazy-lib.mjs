@@ -84,10 +84,11 @@ try {
     ["--magma", ["--magma", "-c", "print 2^3;"], "8", "base magma sage", 1240],
     ["--matlab", ["--matlab", "-c", "disp(2^3)"], "8", "base matlab numpy special", 1000],
   ];
+  const inBudget = (what, r, most) => check(r.seen.bytes <= most * 1024, `${what}: unpacks ${r.seen.bytes} bytes of the library, gzipped (at most ${most} kB, ${most * 1024})`);
   for (const [what, args, want, families, most, input] of starts) {
     const r = run(args, input);
     check(familiesOf(r.seen) === families, `${what}: decodes ${families || "no family"} (${familiesOf(r.seen)}): a family more here makes every such start slower, scripts/lazy-lib.mjs`);
-    check(r.seen.bytes <= most * 1024, `${what}: unpacks ${(r.seen.bytes / 1024).toFixed(1)} kB of the library (at most ${most})`);
+    inBudget(what, r, most);
     check(want === null || r.stdout.trim().split("\n").pop() === want, `${what}: runs (${JSON.stringify(r.stdout.trim().slice(-40))})`);
     check(r.seen.coeffpoly === 0, `${what}: magma-more decoded 0 times at startup (${r.seen.coeffpoly})`);
     check(r.seen.lazy === 0, `${what}: the lazy library decoded 0 times at startup (${r.seen.lazy})`);
@@ -95,14 +96,16 @@ try {
     check(r.seen.datasets === 0, `${what}: Rill's dataset family decoded 0 times (${r.seen.datasets})`);
     check(r.seen.sprig === 0, `${what}: Sprig's family decoded 0 times (${r.seen.sprig})`);
   }
-  // (a later start, its modules compiled and kept: no source is read, so no blob is unpacked at all; a traceback
-  // through the library still shows its lines, which unpacks them then)
-  const cache = join(dir, "cache");
-  for (const [what, args, want] of starts.slice(4)) {
-    run(args, undefined, cache);
-    const r = run(args, undefined, cache);
-    check(r.stdout.trim() === want && r.seen.blobs.slice(1).length === 0, `${what} again: no blob unpacked (${JSON.stringify(r.stdout.trim())}, ${familiesOf(r.seen)})`);
+  // (the first start with a cache, an empty one of its own: no more than without. A later one, its modules compiled and
+  // kept: no source is read, so no blob is unpacked at all; a traceback through the library still shows its lines,
+  // which unpacks them then)
+  for (const [i, [what, args, want, families, most, input]] of starts.entries()) {
+    const own = join(dir, `cache-${i}`), first = run(args, input, own), again = run(args, input, own);
+    check(familiesOf(first.seen) === families, `${what}, an empty cache: decodes ${families || "no family"} (${familiesOf(first.seen)})`);
+    inBudget(`${what}, an empty cache`, first, most);
+    check(again.stdout === first.stdout && (want === null || again.stdout.trim().split("\n").pop() === want) && again.seen.blobs.slice(1).length === 0, `${what} again: no blob unpacked (${JSON.stringify(again.stdout.trim().slice(-40))}, ${familiesOf(again.seen)})`);
   }
+  const cache = join(dir, "cache");
   const trace = "import traceback, json\ntry: json.loads('{')\nexcept ValueError: print(traceback.format_exc())";
   const [first, again] = [run(["-c", trace], undefined, cache), run(["-c", trace], undefined, cache)];
   check(first.stdout === again.stdout && /return _default_decoder|raise JSONDecodeError/.test(again.stdout), `a traceback through a kept module shows its lines, as the first (${JSON.stringify(again.stdout.trim().slice(-160))})`);
