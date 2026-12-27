@@ -4,6 +4,21 @@
   "owner": "python",
   "reason": "CPython converts array.__reduce_ex__'s protocol to a C long before interpreting it."
  },
+ "src/runtime/array.ts :: outside :: if (outside(63n)) return \"Python int too large to convert to C long\"; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own OverflowError for an integer the array's type can't hold"
+ },
+ "src/runtime/array.ts :: outside :: return `${names[tc] ?? \"signed integer\"} is ${x < 0n ? \"less than minimum\" : \"greater than maximum\"}`; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own OverflowError for an integer the array's type can't hold"
+ },
+ "src/runtime/array.ts :: outside :: return x >= 1n << 64n ? \"Python int too large to convert to C unsigned long\" : \"unsigned int is greater than maximum\"; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own OverflowError for an integer the array's type can't hold"
+ },
  "src/runtime/array.ts :: wideUnavailable :: const wideUnavailable = (): never => raise(T.NotImplementedError, 'array typecode \"w\" is unavailable'); #0": {
   "class": "coverage",
   "owner": "python",

@@ -22,6 +22,21 @@ const RANGES: Record<string, [bigint, bigint]> = table({
 export const SIZES: Record<string, number> = table({ b: 1, B: 1, u: 4, h: 2, H: 2, i: 4, I: 4, l: 8, L: 8, q: 8, Q: 8, f: 4, d: 8 });
 const BIG = new Set(["l", "L", "q", "Q"]);
 
+// (CPython's message for an integer type tc can't hold: what each type's setter reads it as first, a C long, a short
+// for b, an int for H, an unsigned long for I and L, then the type's own range)
+function rangeError(tc: string, x: bigint): string {
+  const outside = (bits: bigint) => x < -(1n << bits) || x >= 1n << bits;
+  if (tc === "q" || (tc === "Q" && x > 0n)) return "int too big to convert";
+  if (tc === "Q") return "can't convert negative int to unsigned";
+  if (tc === "I" || tc === "L") {
+    if (x < 0n) return "can't convert negative value to unsigned int";
+    return x >= 1n << 64n ? "Python int too large to convert to C unsigned long" : "unsigned int is greater than maximum";
+  }
+  if (outside(63n)) return "Python int too large to convert to C long";
+  const names: Record<string, string> = { b: outside(15n) ? "signed short integer" : "signed char", B: "unsigned byte integer", h: "signed short integer", H: outside(31n) ? "signed integer" : "unsigned short" };
+  return `${names[tc] ?? "signed integer"} is ${x < 0n ? "less than minimum" : "greater than maximum"}`;
+}
+
 export class PyArray {
   a: TA;
   n = 0;
@@ -55,10 +70,7 @@ export class PyArray {
       x = BigInt(O.index(v));
     }
     const [lo, hi] = RANGES[this.tc];
-    if (x < lo || x > hi) {
-      if (lo === 0n && x < 0n) raise(T.OverflowError, "unsigned integer is less than minimum");
-      raise(T.OverflowError, `${lo === 0n ? "unsigned" : "signed"} integer is ${x < lo ? "less than minimum" : "greater than maximum"}`);
-    }
+    if (x < lo || x > hi) raise(T.OverflowError, rangeError(this.tc, x));
     return BIG.has(this.tc) ? x : Number(x);
   }
   get(i: number): any {

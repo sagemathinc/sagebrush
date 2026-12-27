@@ -722,7 +722,12 @@ function sourceOf(src: any, fn: string, filename = "<string>"): [string, string]
   // (bytes: in the codec a coding declaration names, PEP 263, else UTF-8)
   // (a buffer that is not contiguous, a memoryview with steps, is no source, as in CPython)
   const buf = src instanceof Obj.PyBytes ? src.a.subarray(0, src.n) : O.bufferViewOf(src);
-  if (buf !== undefined) return [readSource(buf, filename, "string"), filename];
+  if (buf !== undefined) {
+    // (eval() skips the spaces and tabs before an expression, in bytes too, before it decodes them)
+    let at = 0;
+    if (fn === "eval") while (buf[at] === 32 || buf[at] === 9) at++;
+    return [readSource(buf.subarray(at), filename, "string"), filename];
+  }
   if (src instanceof Obj.StrLayout) src = src.$v; // (a str subclass: its own characters)
   if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or ${fn === "compile" ? "AST" : "code"} object`);
   // (its UTF-8, as CPython's tokenizer reads it: a lone surrogate's UnicodeEncodeError, before a NUL's refusal)
@@ -815,7 +820,19 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, opt
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
   const text = withoutMark(sourceOf(src, "compile", filename)[0], src, filename);
-  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future });
+  try {
+    M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future, ...(filenameObj !== filename ? { warnName: filenameObj } : {}) });
+  } catch (e) {
+    // (the SyntaxError's filename is the object given, a str subclass's own)
+    const x: any = filenameObj === filename ? undefined : Obj.toPyExc(e);
+    if (x !== undefined && Obj.isinstance(x, T.SyntaxError) && x.filename === filename) {
+      const [msg, where] = x.args;
+      if (Array.isArray(where) && where[0] === filename) x.args = Obj.tuple([msg, Obj.tuple([filenameObj, ...where.slice(1)])]);
+      x.filename = filenameObj;
+      throw x;
+    }
+    throw e;
+  }
   const code = new CodeObject(text, filename, mode, sage);
   // (code compiled again, or run: what compile()'s optimize dropped stays dropped)
   code.optimize = src instanceof CodeObject && optimize < 0 ? src.optimize : optimize;

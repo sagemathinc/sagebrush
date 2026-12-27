@@ -4725,10 +4725,13 @@ const pin = (x: any): (() => void) => {
   const view = typeOf(x) === T.memoryview ? x : undefined, of = view === undefined ? x : view.obj;
   const o = of instanceof PyByteArray || (O.arrayHooks.cls !== null && of instanceof O.arrayHooks.cls) ? of : undefined;
   if (view === undefined && o === undefined) return NO_RELEASE;
-  if (view !== undefined) view.$exports++;
+  // (a view of a Python exporter holds the view its __buffer__ gave too)
+  const views: any[] = [];
+  for (let v = view; v !== undefined; v = v.mbuf?.view) views.push(v);
+  for (const v of views) v.$exports++;
   if (o !== undefined) o.$exports++;
   return () => {
-    if (view !== undefined) view.$exports--;
+    for (const v of views) v.$exports--;
     if (o !== undefined) o.$exports--;
   };
 };
@@ -5588,16 +5591,18 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       if (f === undefined) throw new Error(`internal: str.${name} missing`);
       const intArg = ["index", "rindex", "find", "rfind", "count"].includes(name);
       // (the ASCII method on the receiver's bytes, once every argument is converted; else, or with explicit chars
-      // or a separator, str's on the latin-1 view.  The receiver itself for bytes with nothing stripped)
+      // or a separator, str's on the latin-1 view.  The receiver itself for bytes with nothing stripped, a subclass's
+      // instance a bytes of the same value)
+      const same = (self: PyBytes) => Cls === PyBytes && typeOf(self) === bytesType;
       const run = (self: PyBytes, out: any[]) => {
         if (A !== undefined) {
           const view = self.a.subarray(0, self.n);
           const r = A(view, ...out);
-          if (r === view) return Cls === PyBytes ? self : back(view.slice(), Cls);
+          if (r === view) return same(self) ? self : back(view.slice(), Cls);
           if (r !== undefined) return back(r, Cls);
         }
         const r = f(latin(self), ...out);
-        if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
+        if (same(self) && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
         return back(r, Cls);
       };
       const m = function (self: PyBytes, ...args: any[]) {
@@ -5708,7 +5713,8 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
             if (Cls === PyBytes && kinds[0] === "i" && name !== "split" && name !== "rsplit" && out[0] !== undefined && BigInt(out[0]) > 2n ** 63n - 34n) raise(T.OverflowError, "byte string is too large");
             const r = run(self, out);
             // (a bytes' separator given back is the object itself, of whatever type)
-            if (Cls === PyBytes && (name === "partition" || name === "rpartition") && r[1].n > 0) return tuple([r[0], args[0], r[2]]);
+            // (and with none found the receiver itself, a subclass's instance too)
+            if (Cls === PyBytes && (name === "partition" || name === "rpartition")) return r[1].n > 0 ? tuple([r[0], args[0], r[2]]) : tuple(name === "partition" ? [self, r[1], r[2]] : [r[0], r[1], self]);
             return r;
           } finally {
             releaseAll(held.filter((r) => r !== undefined));

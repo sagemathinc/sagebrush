@@ -152,13 +152,7 @@ function packInto(L: Layout, dv: DataView, base: number, args: any[], name = "pa
             const payload = (bits >> 29n) & 0x3fffffn;
             const quiet = (bits >> 51n) & 1n || payload === 0n ? 0x400000n : 0n;
             dv.setUint32(o, Number(sign | 0x7f800000n | quiet | payload), L.little);
-          } else {
-            // (as its PyFloat_Pack2: the quiet bit and the top of the payload, a quiet NaN when
-            // none of them is left)
-            const sign = (bits >> 48n) & 0x8000n;
-            const payload = (bits >> 42n) & 0x3ffn;
-            dv.setUint16(o, Number(sign | 0x7c00n | (payload || 0x200n)), L.little);
-          }
+          } else dv.setUint16(o, halfNan(bits), L.little);
         } else if (code === "d") dv.setFloat64(o, x, L.little);
         else if (code === "f") {
           // (as PyFloat_Pack4: a finite double whose float32 rounding is infinite)
@@ -213,14 +207,7 @@ function unpackFrom(L: Layout, a: Uint8Array, base: number): any[] {
         }
         return O.mkfloat(dv.getFloat32(o, L.little));
       }
-      case "e": {
-        // (likewise as its PyFloat_Unpack2)
-        const u = dv.getUint16(o, L.little);
-        if ((u & 0x7c00) === 0x7c00 && u & 0x3ff) {
-          return O.floatFromBits((BigInt(u >>> 15) << 63n) | 0x7ff0000000000000n | (BigInt(u & 0x3ff) << 42n));
-        }
-        return O.mkfloat(fromHalf(u));
-      }
+      case "e": return halfFloat(dv.getUint16(o, L.little));
       default: {
         const sz = it.size;
         let n = 0n;
@@ -276,7 +263,16 @@ export function toHalf(x: number): number {
   }
   return sign | (e << 10) | bits;
 }
-export function fromHalf(h: number): number {
+// (a NaN's 16 bits, as PyFloat_Pack2: the quiet bit and the top of the payload, a quiet NaN when none of them is left)
+export function halfNan(bits: bigint): number {
+  return Number(((bits >> 48n) & 0x8000n) | 0x7c00n | ((bits >> 42n) & 0x3ffn || 0x200n));
+}
+// (the Python float of 16 bits, as PyFloat_Unpack2: a NaN's sign, signaling bit and payload kept)
+export function halfFloat(u: number): any {
+  if ((u & 0x7c00) === 0x7c00 && u & 0x3ff) return O.floatFromBits((BigInt(u >>> 15) << 63n) | 0x7ff0000000000000n | (BigInt(u & 0x3ff) << 42n));
+  return O.mkfloat(fromHalf(u));
+}
+function fromHalf(h: number): number {
   const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 0x1f, m = h & 0x3ff;
   if (e === 0) return s * m * 2 ** -24;
   if (e === 31) return m ? NaN : s * Infinity;

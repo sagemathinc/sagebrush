@@ -450,7 +450,7 @@ def parse(source, filename='<unknown>', mode='exec', *,
     if type(filename) is str:
         return _build(_tree(source, filename, mode, feature_version))
     try:
-        return _build(_tree(source, str.__str__(filename), mode, feature_version))
+        return _build(_tree(source, str.__str__(filename), mode, feature_version, filename))
     except SyntaxError as e:
         _name_file(e, filename)
         raise
