@@ -202,7 +202,7 @@ export function kwMerge(names: any[], values: any[], mapping: any, f?: any): voi
       for (const [mk, v] of [...mapping.$m]) {
         const key = Obj.dictKeyOf(mapping, mk);
         // (the hash the dict holds for it, never computed again, as CPython's DICT_MERGE copies a dict's entries)
-        const h = mk !== null && typeof mk === "object" && typeof mk.h === "number" ? mk.h : undefined;
+        const h = mk !== null && typeof mk === "object" && (typeof mk.h === "number" || typeof mk.h === "bigint") ? mk.h : undefined;
         if (Obj.dictGet(seen, key, h) !== undefined) kwTwice(f, key);
         Obj.dictSet(seen, key, null, h);
         names.push(key);
