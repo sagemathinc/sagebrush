@@ -452,6 +452,50 @@ await suite(async () => {
       event(tn, { type: "turn_finished", outcome: "completed" });
       await size(1280, 900);
     }
+    // (its notebooks are reactive: a cell's place is shown for its count, whatever is stored. That is nobody's change, so
+    //  an agent's edit is applied; a change of the person's the store refused still refuses it)
+    {
+      S.FEATURES = true;
+      await pair({ ui: "next" });
+      const cellsOf = async (path) => { const r = await call("workspace.read", { path }); return { r, cells: r.content.json.cells, was: Object.fromEntries(r.content.json.cells.map((c) => [c.id, cellHash(c)])) }; };
+      const edit = (path, x, tn, i, source) => call("notebook.edit", { conversation: S.conv, path, ref: x.r.ref, base: x.r.rev, was: x.was, turn_id: tn, set: [{ id: x.cells[i].id, source }] }).then(() => ({ ok: true }), (e) => ({ ok: false, msg: e.message }));
+      const turnOf = async (say) => { notes.length = 0; await ask(say); const tn = `t${++S.turnN}`; event(tn, { type: "turn_started" }); await sleep(300); return tn; };
+      const opened = async (path, tn) => {
+        await artifactTurn(path, { finish: false, turn: tn });
+        const { cells } = await cellsOf(path);
+        await until(`JSON.stringify([...document.querySelectorAll('${PANE} .nb-root .cell textarea')].map((t) => t.value)) === ${JSON.stringify(JSON.stringify(cells.map((c) => c.code)))}`, 30000);
+      };
+      // (each made before its turn: one made in it runs once by itself, which stores counts)
+      const C = "/notes/no-counts.ipynb";
+      await call("workspace.create", { path: C, content: docFor(C, [{ code: "print('A', 18)" }, { code: "print('B', 25)" }]), mode: "python" });
+      const tc = await turnOf("a notebook without counts");
+      await opened(C, tc);
+      const x0 = await cellsOf(C), e1 = await edit(C, x0, tc, 0, "print('EDITED', 7 * 7)");
+      const e2 = await edit(C, await cellsOf(C), tc, 1, "print('AGAIN', 5 * 5)"), rc = await runIn(C, tc);
+      event(tc, { type: "turn_finished", outcome: "completed" });
+      await sleep(800);
+      await pair({ ui: "next" });
+      const kept = (await cellsOf(C)).cells;
+      ok(x0.cells.every((c) => c.n == null) && e1.ok && e2.ok && rc?.ended === "done" && rc.saved === "saved" && /EDITED 49/.test(JSON.stringify(kept[0].outputs)) && /AGAIN 25/.test(JSON.stringify(kept[1].outputs)) && kept.every((c, i) => c.id === x0.cells[i].id),
+        "the next UI: a new notebook whose cells have no counts: the agent's edits are applied, run, and there after a reload", { n: x0.cells.map((c) => c.n ?? null), e1, e2, rc, kept });
+      const D = "/notes/other-counts.ipynb", doc = docFor(D, [{ code: "6 * 7" }, { code: "print(2)" }]);
+      Object.assign(doc.json.cells[0], { n: 7, outputs: [{ output_type: "execute_result", execution_count: 7, data: { "text/plain": "42" }, metadata: {} }] });
+      Object.assign(doc.json.cells[1], { n: 9, outputs: [{ output_type: "stream", name: "stdout", text: "2\n" }] });
+      await call("workspace.create", { path: D, content: doc, mode: "python" });
+      const td = await turnOf("a notebook run elsewhere");
+      await opened(D, td);
+      const y0 = await cellsOf(D), e3 = await edit(D, y0, td, 1, "print(3)"), y1 = await cellsOf(D);
+      ok(y0.cells[0].outputs[0]?.execution_count === 7 && e3.ok && y1.cells[1].code === "print(3)" && y1.cells[0].code === "6 * 7" && /"42"/.test(JSON.stringify(y1.cells[0].outputs)),
+        "the next UI: a notebook with the counts of a run elsewhere: the agent's edit is applied, the other cell's result kept", { e3, was: y0.cells, is: y1.cells });
+      await typeInto(0, " # mine");
+      await ev(`(window.__sbTestStoreSave = () => "not saved: (test)", true)`);
+      const e4 = await edit(D, y1, td, 1, "print(4)"), y2 = await cellsOf(D), seen = await shown();
+      await ev(`(delete window.__sbTestStoreSave, true)`);
+      ok(!e4.ok && /couldn't be saved first/.test(e4.msg) && y2.cells[1].code === "print(3)" && /# mine/.test(seen[0]) && seen[1] === "print(3)",
+        "…and the person's own text there, which the store refused, still refuses the edit: nothing changed, their text shown", { e4, seen });
+      event(td, { type: "turn_finished", outcome: "completed" });
+      S.FEATURES = false;
+    }
     await ev(`(localStorage.setItem("sb-ui", "classic"), true)`);
     await freshPage();
   }
