@@ -1,0 +1,60 @@
+-- the ring in which the entries meet
+q, 1/q | (True, True)
+2 over ZZ, q over QQ | (True, True)
+2 over ZZ | (False, False)
+q | (False, False)
+2, 1/w over ZZ | (False, False)
+-- nilpotent coefficients
+2*a + 1 | True
+a + 1 | False
+2*a^5 + 2*a + 3 | True
+a + 2 | False
+2*a | False
+2 | False
+3 | True
+6*b + 1 | True
+6*b*c + 5 | True
+4*b + 1 | False
+6*b | False
+1 + 2*s | True
+2 + s | False
+1 + s | True
+2 x 2 | True
+-- polynomials over power series
+y | False
+q | False
+1 + q | True
+q*y + 1 | False
+0 | False
+2 | True
+-- series over real numbers
+0 | False
+1.00000000000000*u | False
+1.00000000000000*u + O(u^2) | False
+1.00000000000000 + 1.00000000000000*u | True
+1.00000000000000 + O(u) | True
+1.00000000000000*v | True
+0 | False
+1.00000000000000*v^-1 + O(v) | True
+-- not known: sagebrush refuses
+[0, 1] | NotImplementedError
+[0, 1] | NotImplementedError
+[0, 1] | NotImplementedError
+[1, 2] | True
+[1, 2] | False
+[1, 2] | 1
+0 | False
+0 | True
+0 | 0
+O(5^3) | NotImplementedError
+O(5^3) | NotImplementedError
+O(5^3) | NotImplementedError
+5 | True
+5 | False
+5 | 1
+O(5^3) + u | True
+O(5^3) + u | False
+O(5^3) + u | 1
+1 + O(q^2)*y | NotImplementedError
+1 + O(q^2)*y | False
+1 + O(q^2)*y | 1
