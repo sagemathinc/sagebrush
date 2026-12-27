@@ -36,6 +36,9 @@ export const LATE_STOP = `${HEAD}the person has now pressed Stop for the turn be
 /** A message's text without the host's lines: the one before it, and a late Stop's. */
 export const withoutCutLine = (all: string) => { const text = all.includes(LATE_STOP) ? all.split(LATE_STOP).map((x) => x.trim()).filter(Boolean).join("\n\n") : all, at = text.startsWith(HEAD) ? text.indexOf("]\n\n") : -1; return at < 0 ? text : text.slice(at + 3); };
 
+/** whether a message of this kind has words of the person's */
+const WROTE = (kind?: string) => kind === "person" || kind === "on+";
+
 type Ev = { method: string; params: Record<string, unknown> };
 export class Endings {
   /** each agent's last turn, if it was cut off and the agent hasn't been told (a conversation can go from one to another) */
@@ -47,7 +50,8 @@ export class Endings {
   private now: { turn: string; agent: string; worked: boolean; waits: boolean; stopped: boolean } | null = null;
   /** the last one that ended; cut: who cut it off, if anyone did */
   private last: { turn: string; agent: string; cut: Pick<Cut, "by" | "why"> | null } | null = null;
-  /** what each message is: "command", "fresh" (a wake a fresh run answers), or whose */
+  /** what each message is: "command", "fresh" (a wake a fresh run answers), "on" (the host's, that has a turn go on; "on+": it
+   *  gives the agent the person's words again), or whose */
   private kinds = new Map<string, string>();
   /** the messages of each turn that hasn't ended */
   private given = new Map<string, Set<string>>();
@@ -60,7 +64,7 @@ export class Endings {
   apply(e: Ev) {
     const p = e.params, turn = p.turn_id as string, id = String(p.id);
     const gets = () => { if (turn && !this.first.has(turn)) this.first.set(turn, id); if (turn) this.given.set(turn, (this.given.get(turn) ?? new Set()).add(id)); };
-    if (e.method === "chat.message") { this.kinds.set(id, p.command === true ? "command" : p.author === "host" && isFresh(p.fresh) ? "fresh" : p.author === "host" && p.person === true ? "person" : String(p.author)); gets(); }
+    if (e.method === "chat.message") { this.kinds.set(id, p.command === true ? "command" : p.author === "host" && isFresh(p.fresh) ? "fresh" : p.author === "host" && id.startsWith("on-") ? p.person === true ? "on+" : "on" : String(p.author)); gets(); }
     else if (e.method === "chat.receipt") {
       if (p.state === "started" || p.state === "delivered") gets();
       // (it never ran, or was taken back: it's no turn's)
@@ -71,7 +75,7 @@ export class Endings {
       if (this.broke.get(String(p.agent)) === turn) this.broke.delete(String(p.agent));
       if (this.last?.turn === turn && this.last.cut) this.last.cut = { by: "person" };
       // (what the person wrote for the turn after it, they wrote before the Stop)
-      for (const m of this.given.values()) for (const x of [...m]) if (this.kinds.get(x) === "person") m.delete(x);
+      for (const m of this.given.values()) for (const x of [...m]) if (WROTE(this.kinds.get(x))) m.delete(x);
     } else if (e.method === "chat.cleared") {
       // (its agent starts afresh: it had no turn before)
       this.cuts.clear(); this.broke.clear(); this.last = null;
@@ -96,10 +100,12 @@ export class Endings {
       // (its agent had what it was given, so it knows of the one before)
       const c = this.cuts.get(t.agent), knows = (t.worked || completed) && this.kinds.get(this.first.get(t.turn) ?? "") !== "command";
       if (knows || cut?.by === "person") this.broke.delete(t.agent);
-      if (cut && cut.by !== "person") this.broke.set(t.agent, t.turn);
-      if (c && knows) { if (c.by === "person" && !this.has(t.turn, (k) => k === "person")) c.told = true; else this.cuts.delete(t.agent); }
+      // (one that only has another go on, and did nothing: that one is still what was cut off, and goes on again)
+      const its = [...(this.given.get(t.turn) ?? [])], onlyOn = !knows && cut?.by !== "person" && its.length > 0 && its.every((x) => /^on/.test(this.kinds.get(x) ?? ""));
+      if (cut && cut.by !== "person" && !onlyOn) this.broke.set(t.agent, t.turn);
+      if (c && knows) { if (c.by === "person" && !this.has(t.turn, WROTE)) c.told = true; else this.cuts.delete(t.agent); }
       // (nothing but another takes the place of the person's Stop, while that stands)
-      if (cut && (cut.by === "person" || this.cuts.get(t.agent)?.by !== "person")) this.cuts.set(t.agent, { ...cut, turn: t.turn });
+      if (cut && !onlyOn && (cut.by === "person" || this.cuts.get(t.agent)?.by !== "person")) this.cuts.set(t.agent, { ...cut, turn: t.turn });
       this.last = { turn: t.turn, agent: t.agent, cut };
     }
     this.given.delete(t.turn); this.first.delete(t.turn);
@@ -108,7 +114,7 @@ export class Endings {
    *  for its program, which goes on, and a wake its agent did nothing for, which goes again). */
   over() {
     const t = this.now;
-    if (t && !t.waits) this.end(false, t.worked || this.has(t.turn, (k) => k !== "host") ? { by: "nobody" } : null);
+    if (t && !t.waits) this.end(false, t.worked || this.has(t.turn, (k) => k !== "host" && !/^on/.test(k ?? "")) ? { by: "nobody" } : null);
   }
   /** Whether `turn` is the last one, and was cut off. */
   wasCut(turn: string) { return this.last?.turn === turn && !!this.last.cut; }

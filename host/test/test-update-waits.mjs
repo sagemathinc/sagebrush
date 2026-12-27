@@ -270,6 +270,39 @@ for (const agent of ["claude", "codex"]) await part(`what goes on has what it ha
   const all = given().slice(n).join("\n"), shown = ["a", "b"].map((x) => all.split(`(shown: ${doc(x).path})`).length - 1);
   ok(shown.join() === "1,1" && /said_again/.test(receipts(C, out, "d1")) === more && !/dropped/.test(receipts(C, out, "d2")), `the same words with two files, signed in ${said ? "before" : "as"} the host starts: both are given, each once${more ? "; the same with the same file is said again" : ""}`, [shown, ["d1", "d2", "d3"].map((x) => receipts(C, out, x))]);
   }
+  // ---- the host dies as the turn that goes on begins, before its agent is given anything
+  {
+    const twice = C.create(agent, "twice").id, words = "slower twice";
+    C.send(twice, { id: "t0", text: "slower before that" }); await until(() => turns(C, twice) === 1, 10_000); C.interrupt(twice); await until(() => !C.busy(), 10_000);
+    C.send(twice, { id: "t1", text: words, context: { path: `twice-${agent}.pdf` } }); await cutNow(twice, 2);
+    C.stopAll(); C = open(dir); let at = "";
+    const L = C.get(twice), append = L.append;
+    L.append = function (...a) { const r = append.apply(this, a); if (a[1].event?.type === "turn_started") at ||= killed(dir); return r; };
+    C.resume(); await until(() => at, 10_000); C.stopAll();
+    const n = given().length; C = await started(dir = at); const g = given().slice(n).join("\n---\n");
+    ok(turns(C, twice) === 4 && g.split(words).length === 2 && g.includes(`(shown: twice-${agent}.pdf)`) && !/hasn't written since\. Don't/.test(g), "the host dies as the turn that goes on begins, its agent given nothing yet: it goes on at the next start, once, with all of it", [turns(C, twice), g]);
+  }
+  // ---- an answer given again by a turn that fails, as its agent isn't signed in: its question is open again, and what the person
+  //  does about that counts
+  for (const then of ["another answer", "the same answer", "closed", "signed in"]) {
+    const q = C.create(agent, "again").id, A = `slower draft A, then ${then}`, B = `draft B, then ${then}`, doc = `draft-${agent}-${then.replaceAll(" ", "-")}.pdf`;
+    C.ask(q, [{ text: "Which draft?" }]); C.answer(q, "q1", { id: "a1", text: A, context: { path: doc } }); await cutNow(q, 1);
+    writeFileSync(process.env.STUB_OUT, ""); C.stopAll(); C = await started(dir);
+    const open1 = C.openQuestions(q).length, n = given().length;
+    C.stopAll(); C = await started(dir); rmSync(process.env.STUB_OUT);
+    if (then === "another answer") C.answer(q, "q1", { id: "a2", text: B }); else if (then === "the same answer") C.answer(q, "q1", { id: "a1", text: A, context: { path: doc } }); else { if (then === "closed") C.dismiss(q, "q1"); C.signedIn(agent); }
+    await nap(200); await until(() => !C.busy(), 15_000); await nap(100);
+    const all = given().slice(n).join("\n"), at = [A, B, `(shown: ${doc})`].map((x) => all.split(x).length - 1).join();
+    ok(open1 === 1 && at === { "another answer": "0,1,0", "the same answer": "1,0,1", closed: "0,0,0", "signed in": "1,0,1" }[then] && C.openQuestions(q).length === 0, `an answer whose turn went on and failed, and the host started again; then ${then}: ${{ "another answer": "only that one goes", "the same answer": "it goes once", closed: "nothing goes", "signed in": "it goes, with the file that was shown" }[then]}`, [open1, at, C.openQuestions(q)]);
+  }
+  // ---- the same answer, sent again with its id while the update still waits
+  for (const how of ["stopped", "killed", "given up"]) {
+    const q = C.create(agent, "resent").id, A = `slower sent twice, ${how}`;
+    C.ask(q, [{ text: "Which one now?" }]); C.answer(q, "q1", { id: "r1", text: A }); await cutNow(q, 1);
+    const n = given().length, r = C.answer(q, "q1", { id: "r1", text: A }); await again(how);
+    const got = given().slice(n).filter((t) => t.includes(A)).length;
+    ok(r === "queued" && got === 1 && turns(C, q) === 2 && C.openQuestions(q).length === 0, `the same answer sent again with its id while the update waits, ${how}: it goes once after that`, [r, got, turns(C, q)]);
+  }
   C.stopAll();
 });
 done();

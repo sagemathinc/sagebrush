@@ -124,7 +124,8 @@ export type ChatsOptions = {
 
 /** a message for an agent: `text`, what it's given; command: one of Claude Code's own, which goes alone, as it is;
  *  answers: the question it answers (never given, that opens again); host: a wake */
-type Msg = { id: string; text: string; /** when it was sent */ at: number; /** taken while an update waited: its receipt says so */ update?: true; context?: unknown; command?: boolean; answers?: string; host?: boolean; /** another host's agent's */ away?: boolean; /** another agent's, here or elsewhere; maybe: as it's given once a turn ended that may have had it; again: it is */ agent?: { maybe: string; again?: true }; /** the person's own */ person?: boolean; /** a wake a fresh run answers (agents/fresh.ts) */ fresh?: Fresh; /** as its agent is given it, where its line in the log doesn't say it all */ whole?: string };
+type Msg = { id: string; text: string; /** when it was sent */ at: number; /** taken while an update waited: its receipt says so */ update?: true; context?: unknown; command?: boolean; answers?: string; host?: boolean; /** another host's agent's */ away?: boolean; /** another agent's, here or elsewhere; maybe: as it's given once a turn ended that may have had it; again: it is */ agent?: { maybe: string; again?: true }; /** the person's own */ person?: boolean; /** a wake a fresh run answers (agents/fresh.ts) */ fresh?: Fresh;
+  /** the host's, that has a turn go on: what it gives again */ lost?: Msg[] };
 /** What of `q` runs as the next turn, and what waits for the one after: a command has a turn of its own, as a fresh run
  *  does, and a wake is never given with the person's words. */
 const nextTurn = (q: Msg[]): [Msg[], Msg[]] => { const i = q.findIndex((x) => x.command || !x.host !== !q[0].host), n = i < 0 ? q.length : i || 1; return [q.slice(0, n), q.slice(n)]; };
@@ -163,7 +164,7 @@ const msgOf = (id: string, at: number, p: Record<string, unknown>, q?: Question,
   return {
     id, at, text: p.author === "agent" ? framed(String(p.from), text) : q ? answerText(q, text) : text,
     ...(context !== undefined && p.author === "person" ? { context } : {}), ...(p.command ? { command: true } : {}),
-    ...(typeof p.answers === "string" ? { answers: p.answers } : {}), ...(p.author === "host" ? { host: true, ...(isFresh(p.fresh) ? { fresh: p.fresh } : {}) } : {}), ...(p.author === "agent" && id.startsWith(AWAY_ID) ? { away: true } : {}), ...(p.author === "person" ? { person: true } : {}), ...(p.author === "agent" ? { agent: { maybe: framed(String(p.from), text, true) } } : {}),
+    ...(typeof p.answers === "string" ? { answers: p.answers } : {}), ...(p.author === "host" ? { host: true, ...(isFresh(p.fresh) ? { fresh: p.fresh } : {}) } : {}), ...(p.author === "agent" && id.startsWith(AWAY_ID) ? { away: true } : {}), ...(p.author === "person" || p.author === "host" && p.person === true ? { person: true } : {}), ...(p.author === "agent" ? { agent: { maybe: framed(String(p.from), text, true) } } : {}),
   };
 };
 /** …once a turn that may have had it ended: the next says so. */
@@ -174,6 +175,7 @@ const INTO_MAX = 56_000;
 /** Said, as the host's, where a turn that an update cut off goes on; the page knows it by its first words (host-chats.ts). */
 const GO_ON = "[after the host's update] Go on with what you were doing.";
 const AGAIN = " You may not have got what that was, so here it is again:\n\n";
+const goOnText = (lost: Msg[], its: (x: Msg) => string) => `${GO_ON}${lost.length ? `${AGAIN}${lost.map(its).join("\n\n")}` : ""}`;
 const CUT_OFF = { type: "turn_error", code: "host_stopped", message: "The host stopped while this ran, so the reply was cut off." };
 /** A turn that goes on after an update; `its`: the messages it began with, till its log is read again; `lost`: those of them to
  *  give again, where its agent hadn't done anything yet and may not have them. */
@@ -466,7 +468,7 @@ export class Chats {
     // (what the turn that got nothing was for, and what's queued behind it; an answer that failed is one to try again only
     //  while its question is open)
     const asked = (id: string) => { const q = said.get(id)!.p.answers; return typeof q === "string" ? qs.answered(id) ?? qs.find(q) ?? (on === undefined ? undefined : qs.answered(onId(on), q)) : undefined; };
-    const msg = (id: string): Msg => { const r = state.get(id)!, m: Msg = { ...msgOf(id, said.get(id)!.at, said.get(id)!.p, asked(id), l.waits?.context[id]), ...(r.update ? { update: true as const } : {}) }; return r.maybe ? saidAgain(m) : m; };
+    const msg = (id: string): Msg => { const r = state.get(id)!, m: Msg = { ...msgOf(id, said.get(id)!.at, said.get(id)!.p, asked(id), l.waits?.context[id]), ...(r.update ? { update: true as const } : {}) }, its = said.get(id)!.p.its; if (m.host && Array.isArray(its)) m.lost = its.filter((x) => said.has(x)).map(msg); return r.maybe ? saidAgain(m) : m; };
     const waits = prep as { turn: string; program: string; failed: boolean; out?: true } | null, kept = new Set<string>(), now = Date.now();
     let gone = cut as { turn: string; agent: unknown; why?: boolean; stopped?: boolean } | null, behind = false;
     // (steered into a turn that never had it: one cut off, or one whose agent wasn't signed in and did nothing)
@@ -506,8 +508,9 @@ export class Chats {
     if (again.length) this.queued.set(l.meta.id, again.map(([id]) => msg(id)));
     // (a turn that an update cut off goes on, unless it has: the message that says so is in the log, and its agent may have it)
     const resumed = on === undefined ? undefined : state.get(onId(on));
-    // (another host's that its agent wasn't given isn't of it: that one waits itself. Nor an answer whose question was closed since)
-    const lost = onFor.filter((id) => (!state.get(id)?.away || state.get(id)!.given) && (!said.get(id)!.p.answers || !!asked(id))), nothing = !onWorked && !!onFor.length && !lost.length;
+    // (another host's that its agent wasn't given isn't of it: that one waits itself, as one sent again does. Nor an answer whose
+    //  question was closed since)
+    const lost = onFor.filter((id) => !kept.has(id) && (!state.get(id)?.away || state.get(id)!.given) && (!said.get(id)!.p.answers || !!asked(id))), nothing = !onWorked && !!onFor.length && !lost.length;
     if (on !== undefined && !nothing && (!resumed || resumed.s === "unsettled" || resumed.s === "dropped" && resumed.why === "restart")) this.on.set(l.meta.id, { turn: on, ...(onWorked || !lost.length ? {} : { lost: lost.map(msg) }) }); else this.on.delete(l.meta.id);
     this.tidyWaits(l); this.arriving.delete(l.meta.id);
     for (const [id, r] of state) if (r.s === "ran" || r.s === "dispatching") seen.add(id);
@@ -606,6 +609,22 @@ export class Chats {
     // (a wake: given up, or its watch would give it again)
     for (const x of gone) if (x.host) this.gaveUp.get(chat)!.add(x.id);
     if (over) this.owe(l, { event: { turn_id: u.turn, agent: l.meta.agent, event: { type: "model_prep", state: "failed", program: u.program, step: "back", text: `Not sent: ${u.program} wasn't signed in here within a day` } } });
+    this.o.onList?.();
+  }
+  /** What failed is looked at again, just before a turn is given it: what a turn was to give again and has no question to answer
+   *  now isn't. */
+  private recheck(chat: string) {
+    const l = this.logs.get(chat), u = this.ungiven.get(chat), qs = this.questions.get(chat);
+    if (!l || !u?.failed) return;
+    const over = u.msgs.filter((x) => x.lost?.length && !(x.lost = x.lost.filter((y) => !y.answers || !!qs?.find(y.answers))).length);
+    if (!over.length) return;
+    u.msgs = u.msgs.filter((x) => !over.includes(x));
+    this.drop(l, over, "said_again");
+    if (!this.toTry(chat).length && !this.queued.get(chat)?.length) {
+      this.ungiven.delete(chat);
+      this.owe(l, { event: { turn_id: u.turn, agent: l.meta.agent, event: { type: "model_prep", state: "failed", program: u.program, step: "back", text: "Nothing is left of what this was for" } } });
+      this.tidyWaits(l);
+    }
     this.o.onList?.();
   }
   /** What became of a message (started, when; or dropped): the latest few thousand, in memory (a restart reads the
@@ -862,7 +881,7 @@ export class Chats {
     const runs = this.running.get(chat);
     if (m.turn !== undefined && (runs?.id !== m.turn || runs.ended)) throw new TurnOver();
     const text = m.text.slice(0, MAX_MESSAGE);
-    if (!runs) this.late(l);
+    if (!runs) { this.late(l); this.recheck(chat); }
     // (what's owed goes first, so receipts keep their order: a log that won't take those won't take this message)
     const owing = this.payOwed(l);
     if (owing) throw new Error(`the message wasn't taken: the conversation's log can't be written (${owing.message}); send it again`);
@@ -963,12 +982,13 @@ export class Chats {
     if (!t && !this.why) {
       // (with no turn running, anything still waiting goes first, and this one with it, or after it: a command, and what
       //  comes after one, has another turn)
+      this.recheck(chat);
       const q = this.ahead(chat, m), [now, later] = nextTurn(q), own = now.includes(m);
-      if (!own) this.accept(l, { id: m.id, state: "queued" }, m.context);
+      if (!own || !how.turnId) this.accept(l, { id: m.id, state: "queued" }, m.context);
       // (said again, in its place: so it's said that the first didn't run, and it can still be sent)
       this.drop(l, (this.ungiven.get(chat)?.msgs ?? []).filter((x) => !x.answers && !q.includes(x)), "said_again");
       if (later.length) this.queued.set(chat, later); else this.queued.delete(chat);
-      try { this.start(l, now, own ? m.id : undefined, how.turnId); }
+      try { this.start(l, now, own && how.turnId ? m.id : undefined, how.turnId); }
       catch (e) {
         // (it didn't run: dropped, so the same message can be sent again, and the caller hears why)
         this.queued.delete(chat);
@@ -1159,7 +1179,7 @@ export class Chats {
   private keepWaits(l: ConversationLog) {
     const chat = l.meta.id, u = this.ungiven.get(chat), turn = u && !u.failed ? { id: u.turn, ...u.opts } : undefined;
     const goes = this.on.get(chat), on = goes?.turn;
-    const came = [...(goes?.lost ?? goes?.its ?? []), ...(this.steered.get(chat) ?? []), ...(u?.msgs ?? []), ...(this.queued.get(chat) ?? [])].filter((x) => x.context !== undefined);
+    const came = [...(goes?.lost ?? goes?.its ?? []), ...(this.steered.get(chat) ?? []), ...(u?.msgs ?? []), ...(this.queued.get(chat) ?? [])].flatMap((x) => x.lost ?? [x]).filter((x) => x.context !== undefined);
     const next = turn || came.length || u?.go || on ? { ...(turn ? { turn } : {}), ...(u?.go ? { go: u.turn } : {}), ...(on ? { on } : {}), context: Object.fromEntries(came.map((x) => [x.id, x.context])) } : null;
     if (JSON.stringify(next) !== JSON.stringify(l.waits)) l.saveWaits(next);
   }
@@ -1269,7 +1289,7 @@ export class Chats {
       // (first of all, if its last turn was cut off: who by. Not with a command, which goes as it is: with the turn after)
       const person = msgs.some((x) => x.person), cut = this.endings.get(chat)?.line(agent, person) ?? "";
       this.cutSaid.set(turnId, { line: cut, person });
-      const plain = msgs.map((x) => x.whole ?? this.withNote(l, x.text, x.context)).join("\n\n");
+      const plain = msgs.map((x) => x.lost?.length ? goOnText(x.lost, (y) => this.withNote(l, y.text, y.context)) : this.withNote(l, x.text, x.context)).join("\n\n");
       if (!this.o.augment) return cut + plain + tell;
       try { return cut + this.o.augment(l.meta, text, plain) + tell; } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); return cut + plain + tell; }
     };
@@ -1381,6 +1401,7 @@ export class Chats {
       // (a message that waits begins with that line itself: its turn goes on from there)
       if (!q?.length || q[0].command || on.lost) this.goAfter(l, on);
     }
+    for (const chat of [...this.ungiven.keys()]) if (!this.running.has(chat)) this.recheck(chat);
     for (const [chat, u] of [...this.ungiven]) {
       if (this.running.has(chat)) continue;
       const l = this.logs.get(chat)!;
@@ -1413,10 +1434,9 @@ export class Chats {
    *  endings.ts), before anything else that waits. If that can't be written now, at the next start. */
   private goAfter(l: ConversationLog, on: GoesOn) {
     const chat = l.meta.id, id = onId(on.turn), turnId = newTurnId(), lost = on.lost ?? [];
-    const text = (its: (x: Msg) => string) => `${GO_ON}${lost.length ? `${AGAIN}${lost.map(its).join("\n\n")}` : ""}`;
     // (what's given again is as it was then: with what was open beside the chat, the answer to its question, the person's)
     const answering = lost.flatMap((x) => x.answers ?? []), person = lost.some((x) => x.person);
-    const line = { id, author: "host", text: text((x) => x.text), ...(answering.length ? { answering } : {}), ...(person ? { person } : {}) };
+    const line = { id, author: "host", text: goOnText(lost, (x) => x.text), ...(lost.length ? { its: lost.map((x) => x.id) } : {}), ...(answering.length ? { answering } : {}), ...(person ? { person } : {}) };
     try {
       const owing = this.payOwed(l);
       if (owing) throw owing;
@@ -1424,7 +1444,7 @@ export class Chats {
     } catch (e) { this.o.log?.(`[chats] ${chat}: a turn an update cut off doesn't go on yet (${(e as Error).message})`); return; }
     this.seenIds(l).add(id);
     this.begun.set(chat, { id, turn: turnId });
-    try { this.start(l, [{ ...msgOf(id, Date.now(), line), whole: text((x) => this.withNote(l, x.text, x.context)), ...(person ? { person: true } : {}) }], id, turnId); }
+    try { this.start(l, [{ ...msgOf(id, Date.now(), line), ...(lost.length ? { lost } : {}) }], id, turnId); }
     catch (e) { this.begun.delete(chat); this.on.delete(chat); this.tidyWaits(l); this.notice(chat, `The turn that the host's update cut off couldn't go on: ${String((e as Error)?.message ?? e).slice(0, 300)}. Send a message to continue.`); }
   }
   /** What waited in these conversations as the host was about to stop goes on, for it didn't: as at a start, by what
@@ -1475,6 +1495,7 @@ export class Chats {
    *  or it was tried again already. */
   retry(chat: string, turn: string): boolean {
     if (this.paused) throw new Error(this.paused);
+    this.recheck(chat);
     const l = this.logs.get(chat), u = this.ungiven.get(chat);
     const q = this.queued.get(chat) ?? [], [now, later] = nextTurn([...this.toTry(chat), ...q]);
     if (!l || !u?.failed || u.turn !== turn || this.running.has(chat) || !now.length) return false;

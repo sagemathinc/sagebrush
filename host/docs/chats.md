@@ -113,7 +113,9 @@ so a long wait drops none. A turn that such an update cut off goes on at the nex
 host's (`on-` and the turn's id), unless the person stopped it or a message that waits starts the next one anyway. It's
 noted in `waiting.json` (`on`) before the turn is ended, so a host killed on the way does the same. If its agent had done
 nothing yet, that message has what the turn was for, as it was sent: with what was open beside the chat, and, where it
-was an answer, for its question (`answering`: closed again, unless the person closed it since). A Stop for the turn before
+was an answer, for its question (`answering`: closed again, unless the person closed it since). If that turn fails too, as
+its agent isn't signed in, it's the same with the next try: an answer goes only while its question is open, so not beside a
+newer one. A Stop for the turn before
 that one doesn't hold it back: the agent is told of it.
 
 **A turn whose agent's program isn't on the host yet** waits while it's installed (`model_prep` events say how far it
