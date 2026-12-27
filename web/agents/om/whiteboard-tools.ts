@@ -28,8 +28,9 @@ export type FileRules = {
   /** the agent's own last change: that version of the file is one it knows */
   seenFile(r: Resolved, sha256: string): void;
 };
-/** How often a step is made again in a board that others keep saving. */
-const TRIES = 6;
+// A local board can be saved at every keystroke. Make more attempts between those saves
+// in about the same total wait as for a file on another computer (1.25 seconds).
+const LOCAL_TRIES = 16, REMOTE_TRIES = 6;
 const enc = new TextEncoder(), dec = new TextDecoder();
 /** The runtimes that aren't run on a copy: they may differ there. */
 const NOT_RUN = new Set(["cpython", "gnur"]);
@@ -48,6 +49,7 @@ export async function whiteboardTool(name: string, a: Record<string, unknown>, f
   try {
     if (name === "whiteboard_read") return `${r.shown}\n${readBoard((await now()).board, a, f.seen, max)}`;
     if (name === "whiteboard_run") return await run(r, (await now()).board, a, f, signal);
+    const local = r.loc.kind === "browser";
     for (let i = 0; ; i++) {
       const { sha256, board } = await now();
       const done: Done = name === "whiteboard_add" ? addTo(board, a) : name === "whiteboard_change" ? changeIn(board, a, f.seen, max) : deleteFrom(board, a, f.seen);
@@ -55,8 +57,10 @@ export async function whiteboardTool(name: string, a: Record<string, unknown>, f
       const w = await r.loc.writeIfUnchanged(r.path, enc.encode(boardText(board)), sha256, by!);
       if ("missing" in w) throw new EditError(`${r.shown} was removed meanwhile. Nothing was written.`);
       if ("conflict" in w) {
-        if (i + 1 >= TRIES) throw new EditError(`${r.shown} is being changed all the time just now. Nothing was written: try again in a moment.`);
-        await new Promise((ok) => setTimeout(ok, 40 * 2 ** i));
+        if (i + 1 >= (local ? LOCAL_TRIES : REMOTE_TRIES)) throw new EditError(`${r.shown} is being changed all the time just now. Nothing was written: try again in a moment.`);
+        const wait = local ? Math.min(100, 10 * 2 ** i) : 40 * 2 ** i;
+        await new Promise((ok) => setTimeout(ok, wait));
+        f.live(signal, r);
         continue;
       }
       for (const k of done.wrote) f.seen.add(k);

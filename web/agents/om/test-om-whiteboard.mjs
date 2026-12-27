@@ -138,6 +138,21 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   const other = agent(); await other("change", { id: "n1", x: 1, y: 1 }); r = await other("change", { id: "n1", text: "unread" });
   ok(r.isError && node(get(), "n1").text === "again theirs", "an agent that only moved it, and never read it, doesn't change its text", r.text);
 }
+// A run of saves while someone types. Each retry sees a different revision.
+{
+  put(PLAN);
+  let saves = 0;
+  between = function type() {
+    const d = get();
+    node(d, "n1").text += "x";
+    put(d);
+    if (++saves < 6) between = type;
+  };
+  const r = await agent()("add", { kind: "note", text: "beside it" });
+  const d = get();
+  ok(!r.isError && node(d, "n1").text === node(PLAN, "n1").text + "xxxxxx" && d.nodes.filter((n) => n.text === "beside it").length === 1,
+    "an addition during a burst of typing appears once alongside every keystroke", r.text);
+}
 // ---- leave, stop, files that aren't boards
 {
   put(PLAN); const was = dec.decode(f.get(FILE));

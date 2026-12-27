@@ -283,7 +283,7 @@ try {
   }
   const said = await agent; await saved(); await sleep(500); await saved();
   const all = J(await file()), lost = [...mine, ...theirs].filter((w) => !all.includes(w));
-  ok("W-random", mine.length > 5 && !lost.length && said.slice(1).every((x) => /^(Added|Changed)/.test(x)), `at random, ${mine.length} of the person's words and ${theirs.length} of the agent's: none is lost`, { lost, bad: said.filter((x) => !/^(Added|Changed)/.test(x)).slice(0, 4) });
+  ok("W-random", mine.length > 5 && !lost.length && said.slice(1).every((x) => /^(Added|Changed)/.test(x)), `at random, ${mine.length} of the person's words and ${theirs.length} of the agent's: none is lost`, { lost, bad: said.slice(1).filter((x) => !/^(Added|Changed)/.test(x)).slice(0, 4) });
   const seenAll = J(await B.ev(`${S}.doc`)); ok("W-random-shown", [...mine, ...theirs].every((w) => seenAll.includes(w)), "…and the page shows them all");
   await shot(B, "whiteboard-random");
   ok("W-errors", !exceptions.length && !B.errors.length, "no errors in either page", [...exceptions, ...B.errors].slice(0, 3));
