@@ -71,7 +71,7 @@
   /* (the next UI, as the prototype: ⋯ on any chat with the focus in its row too; on a touch screen (no hover, and a
      right-click is hard) on every chat) */
   body.ui-next #threads .trow:focus-within .thread-more { visibility: inherit; }
-  @media (hover: none), (pointer: coarse) { body.ui-next #threads .trow .thread-more, body.ui-next #threads .thost .thread-more { visibility: inherit; } }
+  @media (hover: none), (pointer: coarse) { body.ui-next #threads .trow .thread-more { visibility: inherit; } body.ui-next #threads .thost .thread-more { opacity: 1; } }
   #threads .trow .thread-more:hover { background: light-dark(#e2ded2, #303431); color: var(--ink); }
   #threads .tpin { font-size: 11px; opacity: .6; }
   #threads .tgroup { font-size: 12px; color: var(--muted); padding: 8px 9px 2px; }
@@ -114,8 +114,9 @@
   #threads .thost button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
   #threads .tnone { font-size: 13px; color: var(--muted); padding: 2px 9px 6px 22px; }
   /* (projects: a closed one says what's inside, and a chat of one of several places where it is, quietly) */
-  #threads .thost .thread-more { flex: none; visibility: hidden; border: 0; background: none; cursor: pointer; padding: 3px 7px; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 18px; }
-  #threads .thost:hover .thread-more, #threads .thost:focus-within .thread-more { visibility: inherit; }
+  #threads .thost .thread-more { flex: none; opacity: 0; border: 0; background: none; cursor: pointer; padding: 3px 7px; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 18px; }
+  /* A closed project window can return focus to ⋯ even with the pointer away. */
+  #threads .thost:hover .thread-more, #threads .thost:focus-within .thread-more { opacity: 1; }
   #threads .thost .tasks { flex: none; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; margin-left: 4px; }
   #threads .thost > .dot { flex: none; margin: 0 6px; }
   #threads .tplace { flex: none; margin-left: auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }

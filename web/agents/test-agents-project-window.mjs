@@ -83,9 +83,13 @@ await rig("agents-project-window", async (K) => {
   await P.ev(`(document.querySelector('[aria-label="Close"]')?.click(), true)`);
 
   // ---- empty; folded by its arrow; opened from the ⋯ too
+  const key = async (key, windowsVirtualKeyCode, modifiers = 0) => {
+    for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode, modifiers });
+  };
   await K.press(`${K.sec(C)} .thread-more`); await K.item("About");
   ok(await seen(`/^No agents yet/.test(${D}?.querySelector(".muted").innerText ?? "")`), "PW-empty: one with nobody in it says how they come there, and its ⋯ opens the window too");
-  await P.ev(`(${D}.querySelector('[aria-label="Close"]').click(), true)`); await shut();
+  await key("Escape", 27); await shut();
+  ok(await seen(`document.activeElement.matches('${K.sec(C)} .thread-more')`, 1000), "PW-return: Escape from About returns to the project's menu button");
   // A chat arrives after the menu opened, before Remove is pressed.
   await K.press(`${K.sec(C)} .thread-more`);
   H2.messages.setAgent(up, { tags: [C] });

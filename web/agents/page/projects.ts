@@ -182,7 +182,14 @@ const emptyProject = (id: string) => !state.threads.some((t) => t.project === id
 /** A project's ⋯ in the chat list. */
 export function projectMenu(id: string, at: HTMLElement) {
   document.querySelector(".tmenu")?.remove();
-  const menu = el("div", { className: "tmenu" }), item = (label: string, f: () => void, danger = false) => { const b = el("button", { type: "button", textContent: label, className: danger ? "danger" : "", onclick: () => { menu.remove(); f(); } }); b.setAttribute("role", "menuitem"); menu.append(b); };
+  const back = () => document.querySelector<HTMLElement>(`#threads .thost[data-key="project:${id}"] .thread-more`)?.focus({ preventScroll: true });
+  const menu = el("div", { className: "tmenu" });
+  const item = (label: string, f: () => void, danger = false) => {
+    // Give the dialog a return point even if the sidebar has been redrawn.
+    const b = el("button", { type: "button", textContent: label, className: danger ? "danger" : "", onclick: () => { menu.remove(); back(); f(); } });
+    b.setAttribute("role", "menuitem");
+    menu.append(b);
+  };
   menu.setAttribute("role", "menu");
   item("About…", () => openProjectPage(id));
   item("Rename", () => rename(id));
@@ -203,7 +210,7 @@ export function projectMenu(id: string, at: HTMLElement) {
   menu.addEventListener("keydown", (e) => {
     const bs = [...menu.querySelectorAll("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus(); }
-    else if (e.key === "Escape") { e.preventDefault(); menu.remove(); document.querySelector<HTMLElement>(`#threads .thost[data-key="project:${id}"] .thread-more`)?.focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); menu.remove(); back(); }
   });
 }
 /** A chat of this browser's own listed in a project, or in none: in the list and in its header. */
