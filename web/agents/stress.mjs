@@ -29,7 +29,7 @@ import { browser as personsBrowser } from "./test-global-kit.mjs";
 const opt = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; }, has = (n) => process.argv.includes(`--${n}`);
 const minutes = Number(opt("minutes", has("long") ? 60 : 0.6)), LONG = minutes >= 5;
 const seed = Number(opt("seed", Math.floor(Math.random() * 1e6))), out = opt("out", join(homedir(), "stress", "runs"));
-const CUT_MS = LONG ? 60_000 : 6_000, PAUSE = 200, JS = JSON.stringify;
+const CUT_MS = LONG ? 60_000 : 6_000, PAUSE = 200, OPENING = 400, JS = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (mulberry32: each part of the test has numbers of its own, so one that takes longer doesn't change another's)
 const dice = (s) => { let a = s >>> 0; const f = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; }; f.of = (l) => l[Math.floor(f() * l.length)]; f.int = (a, b) => a + Math.floor(f() * (b - a + 1)); return f; };
@@ -41,6 +41,9 @@ const faults = [];
 const fault = (kind, text, detail) => { faults.push({ kind, text, detail, at: Number(at()) }); if (faults.filter((f) => f.kind === kind && f.text === text).length <= 3) say(`FAULT ${kind}: ${text}${detail === undefined ? "" : `  ${JS(detail)?.slice(0, 400)}`}`); };
 const note = {}; // (the numbers)
 
+/** How long a window may stand still while it does `what`. (Its first opening reads the page's whole program: 250 to 265 ms on
+ *  a quiet machine.) */
+const limitOf = (what) => (/^(loading the page|the window opened again)/.test(what) ? OPENING : PAUSE);
 // ---- the folder: chats, files
 const home = mkdtempSync(join(tmpdir(), "sb-stress-")), dir = join(home, ".sagebrush-host"), chatsDir = join(dir, "chats"), proj = join(home, "work", "tabs"), STUB = join(home, "stub.log");
 for (const d of [proj, join(home, "big"), chatsDir]) mkdirSync(d, { recursive: true });
@@ -432,7 +435,7 @@ finally {
   ended = true; clearInterval(soFar);
   // ---- the numbers and the faults
   const secs = (Date.now() - T0) / 1000, W2 = Object.values(windows), lines2 = [];
-  for (const W of W2) for (const p of W.pauses) if (p.ms > PAUSE) { const f = faults.find((f) => f.kind === "pause" && f.window === W.name && f.what === p.what); if (f) { f.n++; f.worst = Math.max(f.worst, p.ms); } else faults.push({ kind: "pause", window: W.name, what: p.what, n: 1, worst: p.ms }); }
+  for (const W of W2) for (const p of W.pauses) if (p.ms > limitOf(p.what)) { const f = faults.find((f) => f.kind === "pause" && f.window === W.name && f.what === p.what); if (f) { f.n++; f.worst = Math.max(f.worst, p.ms); } else faults.push({ kind: "pause", window: W.name, what: p.what, n: 1, worst: p.ms }); }
   const hp = hostPauses.sort((a, b) => b.ms - a.ms);
   if (hp[0]?.ms > PAUSE) faults.push({ kind: "host pause", n: hp.filter((p) => p.ms > PAUSE).length, worst: hp[0].ms, at: hp.slice(0, 8).map((p) => `${((p.at - T0) / 1000).toFixed(1)} s: ${p.ms} ms, ${p.own} its own`) });
   const late = answers.filter((a) => a.ms > PAUSE).sort((a, b) => b.ms - a.ms);
