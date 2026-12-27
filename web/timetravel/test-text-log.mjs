@@ -78,13 +78,15 @@ const AGENT = { kind: "agent", actor: "agent:claude", label: "Claude Code", plac
     { id: 1, t: 10, author: undefined, text: "mine" }, { id: 2, t: 20, author: AGENT, step: "before", text: "mine 2" }, { id: 3, t: 20, author: AGENT, step: "after", text: "its\r\nown" },
     { id: 4, t: 30, author: { ...AGENT, label: "x\u202e" }, step: "after", text: "forged" },
   ];
-  const ws = { pathOfFile: async (f) => (f === "f1" ? { ok: true, path: "/a.md" } : { ok: false, why: "none" }), history: async () => kept, versionById: async (_p, id) => enc.encode(kept.find((v) => v.id === id).text) };
+  const ws = { pathOfFile: async (f) => (f === "f1" ? { ok: true, path: "/a.md" } : { ok: false, why: "none" }), history: async () => kept.map((v) => ({ ...v, fid: "f1" })), versionById: async (_p, id) => enc.encode(kept.find((v) => v.id === id).text) };
   const h = ownHistory(() => ws, () => "f1");
   ok("TO-key", h.key() === fileHistoryKey("f1") && !/:s\d+$/.test(fileHistoryKey("s12")) && ownHistory(() => ws, () => undefined).key() === null, "kept by the file, not its name", h.key());
   const e = await h.earlier(0), late = await h.earlier(20);
   ok("TO-earlier", e.length === 2 && e[0].by.step === "before" && e[1].by.at === 20 && late.length === 0, "what agents here wrote before, with their names and when; nothing else, nor what is known already", e);
   ok("TO-who", (await h.who("its\nown"))?.author?.label === "Claude Code" && (await h.who("something else")) === null, "a change is an agent's only if it's the text that agent wrote");
   ok("TO-gone", (await ownHistory(() => ws, () => "f2").who("its\nown")) === null && (await ownHistory(() => null, () => "f1").earlier(0)).length === 0, "a file that's gone, or no files open: nobody's");
+  const replaced = ownHistory(() => ({ ...ws, history: async () => kept.map((v) => ({ ...v, fid: "other" })) }), () => "f1");
+  ok("TO-replaced", !(await replaced.earlier(0)).length && !(await replaced.who("its\nown")), "a replacement between path lookup and history lookup contributes no versions or author");
 }
 {
   // ("A one" = the browser A made "one"; "~B one": it came into B's; the same letters: the same document)
