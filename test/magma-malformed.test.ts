@@ -35,7 +35,8 @@ const CASES: [string, string, RegExp][] = [
   ["2000 minus signs", "x := " + "-".repeat(2000) + "1;", REFUSED],
   ["1000 nots", "x := " + "not ".repeat(1000) + "true;", REFUSED],
   ["5000 nested selects", "x := " + "true select ".repeat(5000) + "1" + " else 2".repeat(5000) + ";", REFUSED],
-  ["5000 time prefixes", "time ".repeat(5000) + "x := 1;", REFUSED],
+  // (Magma has no time within a time)
+  ["5000 time prefixes", "time ".repeat(5000) + "x := 1;", /User error: bad syntax/],
   ["5000 nested computed fields", "r := 1;\nx := " + "assigned r``".repeat(5000) + "\"a\";", REFUSED],
   ["3000 nested tuples", deep("<1, ", ">", 3000), REFUSED],
   ["a sum of 5000 terms", "x := " + terms(5000) + ";", /User error: this expression is too long for Sagebrush/],
@@ -257,9 +258,8 @@ const SHAPES: [string, (n: number) => string, number][] = [
   ["select, in its second branch", (n) => "x := " + "false select 1 else ".repeat(n) + "2;", 46],
   ["func< >", (n) => "f := " + "func<a | ".repeat(n) + "1" + ">".repeat(n) + ";", 47],
   ["computed fields, nested", (n) => "r := 1;\nx := " + "assigned r``".repeat(n) + "\"a\";", 47],
-  // (bounded by the parser's budget, MAX_NESTING: these emit no nesting)
+  // (bounded by the parser's budget, MAX_NESTING: this emits no nesting)
   ["plus signs", (n) => "x := " + "+".repeat(n) + "1;", 97],
-  ["time", (n) => "time ".repeat(n) + "x := 1;", 97],
   // (bounded by the Python's indentation, MAX_PY_BLOCKS, less the try: block)
   ["ifs", (n) => ifs(n), 89],
   ["fors", (n) => "for i in [1] do\n".repeat(n) + "x := 1;\n" + "end for;\n".repeat(n), 89],
@@ -296,15 +296,15 @@ test("the bounds add up: constructs mixed are bounded as their sum, by the budge
   // parentheses in ifs: the parser's budget, each if one step and each parenthesis two
   assert.equal(fate(ifs(60, deep("(", ")", 18))), "py");
   assert.equal(fate(ifs(60, deep("(", ")", 19))), "deep");
-  // the parser's budget, shared: time prefixes and plus signs together
-  const q = (a: number, b: number) => fate("time ".repeat(a) + "x := " + "+".repeat(b) + "1;");
+  // the parser's budget, shared: ifs and plus signs together
+  const q = (a: number, b: number) => fate(ifs(a, "x := " + "+".repeat(b) + "1;"));
   assert.equal(q(48, 49), "py");
   assert.equal(q(48, 50), "deep");
   assert.equal(q(49, 49), "deep");
-  // selects inside time inside ifs inside a function: refused as the whole, not as any one part
-  const mix = (k: number) => fate("f := function(a)\n" + ifs(k, "time ".repeat(k) + "x := " + "true select ".repeat(k) + "1" + " else 2".repeat(k) + ";") + "return 1;\nend function;");
-  assert.equal(mix(31), "py");
-  assert.equal(mix(32), "deep");
+  // selects inside a time inside ifs inside a function: refused as the whole, not as any one part
+  const mix = (k: number) => fate("f := function(a)\n" + ifs(k, "time x := " + "true select ".repeat(k) + "1" + " else 2".repeat(k) + ";") + "return 1;\nend function;");
+  assert.equal(mix(38), "py");
+  assert.equal(mix(39), "deep");
 });
 
 test("the generated Python's bound, at its edges: brackets + ceil(I/5) <= 50, and I <= 90", () => {
@@ -465,7 +465,7 @@ test("chains: up to 32 operators keep their nested Python exactly, 33 are one fl
   // the runs of steps before and after it flat, #5194)
   const w = py("S := [1, 2];\nx := " + terms(34) + " + (exists(t){t : t in S | t gt 1} select 1 else 0) + 1 + 1;");
   assert.ok(w.includes("x = _m._own(_m._first(_m._chain(_m._add(_m._chain(1, " + Array.from({ length: 33 }, (_, k) => `_m._add, lambda: 1, (2, ${8 + 4 * k})`).join(", ") + "), ((1 if"), w);
-  assert.match(w, /\(t := _mt\d+\[0\]\)/);
+  assert.match(w, /\(t := _m\._own\(_mt\d+\[0\]\)\)/);
   assert.doesNotMatch(w, /lambda: \(\(1 if/);
   assert.match(w, /, \(2, 140\)\), _m\._add, lambda: 1, \(2, 191\), _m\._add, lambda: 1, \(2, 195\)\)\), "x"\)/);
   // (a binding first operand is no lambda's: the chain all flat)

@@ -162,6 +162,18 @@ for (const [name, mk] of [["a new chat", () => chat()], ["a chat whose folder wa
   await c.idle();
   ok(c.requests.indexOf(c.asked(two)) < c.requests.indexOf(c.asked(one)) && ![two, three].some((w) => c.asked(w).body.includes(one)), "sent again while a turn runs, twice: the last goes first, with nothing of the one still waiting", [one, two, three].map((w) => c.asked(w)?.body.slice(-300)));
 }
+// ---- a message sent into a running turn: told what's shown beside the chat as it's sent, once
+{
+  const c = chat(), tab = (path) => ({ id: `loc:browser:${path}`, kind: "code", title: path.slice(1), path, body: "", turn_id: "" });
+  c.t.artifacts = [tab("/old.md")];
+  const one = c.send("wait"); await until(() => c.asked(one), "the first request");
+  c.t.artifacts = [tab("/revised.md"), tab("/old.md")];
+  const two = c.send("say", "steer"), three = c.send("say", "steer");
+  c.t.artifacts = [tab("/afterwards.md")];
+  await c.idle();
+  const users = JSON.parse(c.requests.at(-1).body).messages.filter((m) => m.role === "user").map((m) => textOf(m.content)).join("\n\n"), from = users.slice(users.indexOf(two));
+  ok(users.includes(`SAY: ${one}`) && from.includes(three) && /shown \(you're looking at this\): browser:\/revised\.md/.test(from.slice(0, from.indexOf(three))) && count(from, "[Sagebrush: ") === 1 && !from.includes("afterwards"), "a message sent into a running turn: the file shown as it was sent is named, once while it stays shown", from);
+}
 // ---- Stop while My files are looked at for the new folder's name: nothing sent
 {
   const L = browserLoc(), list = L.list;

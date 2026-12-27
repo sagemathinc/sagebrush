@@ -141,7 +141,7 @@ export async function page(codes, { scoping = false, keepBodies = true, waves = 
         waveLog.push(r);
         if (r.refused) return { refused: r.refused };
         res.forEach((x, i) => { if (x) results.set(plan.entries[i].cell, x); });
-        return { decisions: r.decisions, results: res.map((x, i) => (r.decisions[i]?.kind === "run" ? x : undefined)) };
+        return { decisions: r.decisions, results: res.map((x, i) => (r.decisions[i]?.kind === "run" ? x : undefined)), kept: !!r.kept };
       },
     } : {}),
     status: (id, s) => states.set(id, s),

@@ -130,7 +130,7 @@ export class BoardCode {
   }
   /** @param engine the engine's parts, or where its files are (siteEngine(base, opts.runner)); `gate` (the board
    * page's, capability.ts): an unconfined worker given code only while its digest may run */
-  constructor(engine: URL | EngineParts, private opts: { runner?: boolean; observeRunner?: (kernel: any, mod: any) => () => void; gate?: { mayRun(digest: string | null): boolean } } = { runner: true }) {
+  constructor(engine: URL | EngineParts, private opts: { runner?: boolean; observeRunner?: (kernel: any, mod: any) => () => void; /** each message of its worker, before the kernel has it */ onMessage?: (m: any) => void; gate?: { mayRun(digest: string | null): boolean } } = { runner: true }) {
     this.parts = engine instanceof URL ? siteEngine(engine, opts.runner ?? true) : engine;
     this.ready = this.start().then(() => true, (e) => {
       console.warn("board: code items cannot run here:", e);
@@ -147,7 +147,7 @@ export class BoardCode {
     const kernel = new mod.WorkerKernel({ createWorker: () => {
       const w = (this.worker = this.parts.worker(mod));
       return gate ? gateWorker(w, () => this.confined(), () => gate.mayRun(this.token)) : w;
-    } });
+    }, ...(this.opts.onMessage ? { onMessage: (m: any) => { this.opts.onMessage!(m); } } : {}) });
     this.kernel = kernel;
     // The router bypasses gateWorker. Check the digest again on every dispatch, including
     // reactive runs and Run after approval was forgotten, even with a confined inner worker.

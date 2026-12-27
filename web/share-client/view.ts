@@ -25,6 +25,7 @@ import { createNotebook, fromFile, MemoryStore, RunnerWorker, toIpynb, WorkerKer
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
 // (the workspace is web/share-client/copy.ts, a chunk fetched on the first need: types only here)
 import type { Entry, GhSource, Workspace } from "../workspace/api";
+import { seenAtLoad } from "../workspace/seen-at-load";
 import { loadLti } from "./lti";
 import { readmePath } from "./readme-path";
 import { GhError, ghPath, listGh, parseGh, type GhAddress, type GhListing } from "../gh/source";
@@ -269,7 +270,12 @@ async function main() {
   let store: CopyStore | null = null;
   // (the reader's own files, opened on the first need; null where this browser can't keep them)
   let wsP: Promise<Workspace | null> | null = null;
-  const workspace = () => (wsP ??= (import(new URL("/sagebrush-share-copy.js", location.href).href) as Promise<typeof import("./copy")>).then((m) => m.openWorkspace()).catch(() => { wsP = null; return null; }));
+  // (why nothing is saved from this page any more: another account, or nobody, is signed in here since)
+  let gone = "";
+  // (why the reader's files aren't open here now, while they may be again later: signed out)
+  let shut = "", locked = false;
+  const files = { seen: seenAtLoad, flush: async () => { nb?.flush(); await nb?.saved(); }, unsaved: () => (store?.unsaved ? 1 : 0), close: (why: string) => { gone = why; } };
+  const workspace = async () => { if (gone) throw new Error(gone); return (wsP ??= (import(new URL("/sagebrush-share-copy.js", location.href).href) as Promise<typeof import("./copy")>).then((m) => m.openWorkspace(files)).then((ws) => { shut = ""; return ws; }, (e) => { wsP = null; shut = String(e?.message ?? e); locked = e?.code === "locked"; return null; })); };
   const keyOf = (f: File) => `${c.id}:${f.path}`;
   const fetchChecked = async (f: File) => {
     const resp = await fetch(fileUrl(f));
@@ -300,9 +306,9 @@ async function main() {
   }
   // (the copy: the notebook at <folder>/<its path>, and every data file of the collection beside it, unless the reader
   // already has one there (theirs is kept); made once, on the first edit)
-  async function makeCopy(f: File, doc: any): Promise<{ ws: Workspace; at: string; rev: number } | null> {
+  async function makeCopy(f: File, doc: any): Promise<{ ws: Workspace; at: string; rev: number }> {
     const ws = await workspace();
-    if (!ws) return null;
+    if (!ws) throw Object.assign(new Error(shut), gone ? {} : { code: "shut" });
     const folder = gh ? `/GitHub/${gh.listing.owner}/${gh.listing.repo}` : folderOf(c.manifest.title), at = `${folder}/${f.path}`.replace(/\.(py|sage)$/i, ".ipynb");
     const mk = async (dir: string) => { if (!(await ws.stat(dir))) await ws.mkdir(dir); };
     const dirs = (q: string) => q.split("/").slice(1, -1).map((_, i, a) => "/" + a.slice(0, i + 1).join("/"));
@@ -363,28 +369,92 @@ async function main() {
   class CopyStore extends MemoryStore {
     copy: { ws: Workspace; at: string; rev: number } | null;
     making: Promise<unknown> | null = null;
+    /** the last change isn't in the reader's copy */
+    unsaved = false;
+    /** what the status said of it: gone with the next change that is saved */
+    warned = "";
+    /** the text the reader said may go: not asked about again as the page goes on to what they pressed */
+    dropped: string | null = null;
     // (the book's text of every cell: a copy is made by an edit to it, not by a run, which only changes outputs)
     private text: string;
     constructor(doc: any, private f: File, copy: { ws: Workspace; at: string; rev: number } | null, private keep: boolean) { super(doc); this.copy = copy; this.text = textOf(doc); }
+    /** the reader's copy, made once; tried again at the next change where their files weren't open */
+    make(doc: any): Promise<unknown> {
+      return (this.making ??= makeCopy(this.f, doc).then((c) => { this.copy = c; yours(this.f, c.at); }, (e) => { if (e?.code === "shut") this.making = null; throw e; }));
+    }
     async save(doc: any) {
       const out = await super.save(doc);
       if (!this.keep || (out as any).conflict) return out;
-      if (!this.copy && textOf(doc) === this.text) return out;
+      // (the book's own text again, also typed back by hand: nothing to save, unless a copy was being made of what it was)
+      if (!this.copy && textOf(doc) === this.text) await (this.last = this.last.then(() => (this.copy ? this.putNow(doc) : this.allSaved())));
+      else await this.put(doc);
+      return out;
+    }
+    /** `doc` into the reader's copy, one after another; if it can't be, said, and asked about before the page is left */
+    put(doc: any): Promise<void> { return (this.last = this.last.then(() => this.putNow(doc))); }
+    private last: Promise<void> = Promise.resolve();
+    private async putNow(doc: any): Promise<void> {
       try {
         if (!this.copy) {
-          this.making ??= makeCopy(this.f, doc).then((c) => { this.copy = c; if (c) yours(this.f, c.at); });
-          await this.making;
+          const was = copies()[keyOf(this.f)], making = !!this.making;
+          await this.make(doc);
+          // (made from an earlier text, by the button)
+          if (making) return await this.putNow(doc);
+          const c = this.copy as unknown as { ws: Workspace; at: string };
+          if (was && was !== c.at && (await c.ws.stat(was))) $("#status").textContent = this.apart = `What you typed is saved in a copy of its own, ${c.at}. Your copy from before is still at ${was}.`;
         } else {
           const { rev: _r, id: _i, ...rest } = doc;
           this.copy.rev = (await this.copy.ws.write(this.copy.at, rest, { base: this.copy.rev })).rev;
+          if (this.unsaved && store === this) yours(this.f, this.copy.at);
         }
+        this.allSaved();
       } catch (e: any) {
-        $("#status").textContent = e?.code === "theirs" ? `You already have a copy of this notebook: reload to open it (this change isn't saved).`
+        this.isUnsaved(true);
+        if (this.copy && store === this) $("#copyline").firstElementChild!.textContent = "This is your copy, but what you type now isn't saved in it.";
+        $("#status").textContent = this.warned = e?.code === "theirs" ? `You already have a copy of this notebook: reload to open it (this change isn't saved).`
           : e?.code === "conflict" ? `Your copy was changed in another tab: reload to see it (this tab's change isn't saved).` : `Your copy couldn't be saved: ${String(e?.message ?? e).slice(0, 200)}`;
       }
-      return out;
+    }
+    /** what was said of a copy made beside the one from before */
+    apart = "";
+    private allSaved() {
+      this.isUnsaved(false);
+      if (this.warned && $("#status").textContent === this.warned) $("#status").textContent = "";
+      this.warned = "";
+    }
+    isUnsaved(on: boolean) { this.unsaved = on; (on ? addEventListener : removeEventListener)("beforeunload", asksFirst); }
+  }
+  const asksFirst = (e: BeforeUnloadEvent) => { if (store?.unsaved) e.preventDefault(); };
+  /** Before the open notebook makes way for something else: what was typed is saved first, tried once more where it couldn't
+   *  be, and asked about where it still can't. Whether it may go: true of what is typed right then, so it goes at once, and
+   *  whoever waits for anything first (a download) asks again after. */
+  const mayLeave = () => (asking ??= look().finally(() => { asking = null; }));
+  let asking: Promise<boolean> | null = null;
+  async function look(): Promise<boolean> {
+    for (;;) {
+      const s = store, f = current;
+      if (!nb || !s || !f) return true;
+      nb.flush();
+      const text = textOf(nb.snapshot());
+      if (text === s.dropped) return true;
+      const saved = await Promise.race([nb.saved().then(() => true, () => true), new Promise<boolean>((r) => setTimeout(r, 8000, false))]);
+      if (saved && s.unsaved) await s.put(nb.snapshot());
+      const now = textOf(nb.snapshot());
+      // (typed in meanwhile: that too)
+      if (saved && !s.unsaved) { if (now === text) return true; continue; }
+      if (!confirm(`What you typed in ${f.path} isn't saved. Leaving it drops that: stay to copy it. Leave it anyway?`)) return false;
+      s.dropped = now;
+      return true;
     }
   }
+  /** The open notebook stays after all: nothing is being opened, and all that isn't saved is asked about the next time. */
+  function stayed() {
+    if (store) store.dropped = null;
+    const status = $("#status");
+    if (/^opening /.test(status.textContent ?? "")) status.textContent = store?.warned ?? "";
+  }
+  /** Why the reader has no copy to open here now. */
+  const noCopy = (f: File, what: string) => (!locked ? "This browser can't keep files, so it can't hold a copy." : copies()[keyOf(f)] ? `You have a copy of this ${what}, which can't be shown now: ${shut}.` : `Your copy can't be made now: ${shut}.`);
   // (what a reader writes: each cell's kind and text, in order; outputs and counts aren't theirs)
   const textOf = (doc: any) => JSON.stringify((doc?.cells ?? []).map((c: any) => [c.type ?? c.cell_type ?? "", c.code ?? c.source ?? ""]));
   // (the line over the notebook: whose version this is, and the way to the other)
@@ -440,26 +510,32 @@ async function main() {
 
   async function open(f: File, which: "auto" | "original" = "auto", reveal = false) {
     const me = ++view;
+    if (!(await mayLeave())) { if (me === view) stayed(); return; }
+    if (me !== view) return;
     leaveTalk();
     $("#status").textContent = `opening ${f.path}…`;
     let doc, copy: { ws: Workspace; at: string; rev: number } | null = null;
-    let at: string | null = copies()[keyOf(f)] ?? null;
+    let at: string | null = copies()[keyOf(f)] ?? null, hidden = "";
     try {
       // (a GitHub notebook's copy: the one its identity names, if it is still there, out of Trash, and still this file's)
-      if (gh && at) { const ws = await workspace(); at = ws ? await ghCopyAt(ws, f) : null; }
+      if (gh && at) { const ws = await workspace(); if (ws) at = await ghCopyAt(ws, f); }
       if (at && which === "auto") {
         const ws = await workspace();
         const r = ws && (await ws.read(at).catch(() => null));
         if (r && r.content && Array.isArray(r.content.cells)) { doc = r.content; copy = { ws: ws!, at, rev: r.rev }; }
-        else remember(keyOf(f), null); // (the copy is gone: deleted, or another browser)
+        else if (ws) remember(keyOf(f), null); // (the copy is gone: deleted, or another browser)
+        else hidden = shut; // (it's there, once the reader is signed in again)
       }
       doc ??= fromFile(f.path, new TextDecoder().decode(await fetchChecked(f)));
     } catch (e) {
-      if (me === view) $("#status").textContent = String((e as Error).message ?? e);
+      if (me === view) { stayed(); $("#status").textContent = String((e as Error).message ?? e); }
       return;
     }
     const done = await turn();
     try {
+      if (me !== view) return;
+      // (the notebook shown was there to type in all the while: looked at again, and nothing is waited for from here on)
+      if (!(await mayLeave())) { if (me === view) stayed(); return; }
       if (me !== view) return;
       if (!kernel.worker) kernel.start();
       if (gh) (kernel as any).worker?.postMessage({ startDir: startDirOf(f) });
@@ -487,8 +563,8 @@ async function main() {
     $("#nbbar").hidden = false;
     $("#nbname").textContent = f.path;
     if (copy) yours(f, copy.at); else original(f, which === "original" ? copies()[keyOf(f)] ?? null : null);
-    firstMakes = !copy && !(which === "original" && copies()[keyOf(f)]);
-    $("#status").textContent = copy ? "Your copy, as you left it. Run all runs it in your browser." : `Nothing has run yet: the outputs are ${W.asShared}. Run all runs this notebook in your browser.${firstMakes ? FIRST_MAKES : ""}`;
+    firstMakes = !copy && !hidden && !(which === "original" && copies()[keyOf(f)]);
+    $("#status").textContent = hidden ? `You have a copy of this notebook, which can't be shown now: ${hidden}.` : copy ? "Your copy, as you left it. Run all runs it in your browser." : `Nothing has run yet: the outputs are ${W.asShared}. Run all runs this notebook in your browser.${firstMakes ? FIRST_MAKES : ""}`;
     mark(f);
     if (reveal) bringIn("#nbbar", "#nbname");
   }
@@ -512,6 +588,8 @@ async function main() {
   let chunk: Promise<TalkChunk> | null = null;
   async function openTalk(f: File, reveal = false) {
     const me = ++view;
+    if (!(await mayLeave())) { if (me === view) stayed(); return; }
+    if (me !== view) return;
     leaveTalk();
     $("#nb").hidden = $("#nbbar").hidden = $("#copyline").hidden = true;
     current = null;
@@ -634,7 +712,7 @@ async function main() {
     talkMine.disabled = true;
     try {
       const ws = await workspace();
-      if (!ws) { $("#status").textContent = "This browser can't keep files, so it can't hold a copy."; return; }
+      if (!ws) { $("#status").textContent = noCopy(f, "talk"); return; }
       let at = copies()[keyOf(f)] ?? null;
       if (!at || !(await ws.stat(at))) at = await (copying ??= copyTalk(ws, f).finally(() => (copying = null)));
       const e = await ws.stat(at);
@@ -664,19 +742,25 @@ async function main() {
     mineBtn.disabled = true;
     try {
       const ws = await workspace();
-      if (!ws) { $("#status").textContent = "This browser can't keep files, so it can't hold a copy."; return; }
+      if (!ws) { $("#status").textContent = noCopy(f, "notebook"); return; }
+      // (what was typed in a copy of its own just now: shown here, and said, for the one from before is another)
+      const apart = s.apart;
+      if (!(await mayLeave()) || s.apart !== apart) return;
       let at = copies()[keyOf(f)] ?? null;
       if (!at || !(await ws.stat(at))) {
-        s.making ??= makeCopy(f, nb.snapshot()).then((c) => { s.copy = c; if (c) yours(f, c.at); });
-        await s.making;
+        await s.make(nb.snapshot());
         at = s.copy?.at ?? null;
       }
       const e = at ? await ws.stat(at) : null;
       if (!e?.ref) { $("#status").textContent = "Your copy couldn't be opened."; return; }
+      // (typed in as the copy was made, or looked for)
+      if (!(await mayLeave()) || s.apart !== apart) return;
+      store?.isUnsaved(false);
       location.href = `/?nb=${encodeURIComponent(e.ref)}`;
     } catch (e: any) {
       $("#status").textContent = e?.code === "conflict" ? "Your copy was changed in another tab: reload to see it." : `Your copy couldn't be made: ${String(e?.message ?? e).slice(0, 200)}`;
     } finally {
+      stayed();
       mineBtn.disabled = false;
     }
   };

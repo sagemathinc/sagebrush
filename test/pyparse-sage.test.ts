@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parse, PegenError } from "../pyparse/src/index";
+import * as AST from "../pyparse/src/ast.gen";
 import { parseSage, lowerSage } from "../pyparse/src/sage";
 import { _sage_plain_number } from "../pyparse/src/sage-actions";
 import * as choices from "../pyparse/src/sage-choices";
@@ -294,7 +295,21 @@ function review(): void {
   means("[1..3](y); [a..b, step=2](c)(d); [[1..3]](y); [f(1..3)](y)", "ellipsis_range(Integer(1),...,Integer(3))*y; ellipsis_range(a,...,b,step=Integer(2))*c*d; [ellipsis_range(Integer(1),...,Integer(3))](y); [f(ellipsis_iter(Integer(1),...,Integer(3)))](y)", { implicit: 10 });
   means("[1..3](y)", "ellipsis_range(Integer(1),...,Integer(3))(y)", three);
   for (const s of ["[1, 2] x", "[[1..3]] x", "[(1..3)] x", "[1..3][0] x", "x.print a", "x.exec a"]) same(s, !typed(s, three).error, false);
+  // the numbers of a file's powers stand at its top in the order typed
+  const made = (src: string, opts: Opts = {}) => lowerSage(parseSage(src, "exec", opts), { hoist: true }).body.filter((s: any) => s._type === "Assign").map((s: any) => /\((.*)\)/.exec(s.targets[0].id)?.[1]).join(" ");
+  same("2^3", made("2^3\n"), "2 3");
+  same("nested powers", made("(2^3)^(4^5)^6 + 7^-8 + 9**10^x\n"), "2 3 4 5 6 7 8 9 10");
+  same("powers and implicit products", made("2x^3 + 4(5^6) + 7^8y\n", im), "2 3 4 5 6 7 8");
   // 4: an expression has no top to make its numbers at
+  // the refusal of an implicit product: from the name before it to its end, for a name and a number, not for other
+  // errors in a statement with products
+  refused("return x y", choices.IMPLICIT_REFUSED, [1, 8, 1, 11], three);
+  refused("a = not xy  zw + 1", choices.IMPLICIT_REFUSED, [1, 9, 1, 15], three);
+  refused("return x 2", choices.IMPLICIT_REFUSED, [1, 8, 1, 11], three);
+  refused("a = 1\nif not xy 25: b", choices.IMPLICIT_REFUSED, [2, 8, 2, 13], three);
+  refused("return x 'y'", "invalid syntax", [1, 10, 1, 13], three);
+  refused("a b + 2c +", "invalid syntax", [1, 11, 1, 12], three);
+  means("return x (y); return x [y]", "return x(y); return x[y]", three);
   const e = lowerSage(parseSage("2^3 + x.0 + 1.5", "eval"), { hoist: true });
   same("eval, hoist", differ(e, parse("Integer(2)**Integer(3) + x.gen(0) + RealNumber('1.5')", "eval"), false), null);
   same("single, hoist", lowerSage(parseSage("2^3\n", "single"), { hoist: true }).body.map((s: any) => s._type), ["Assign", "Assign", "Expr"]);
@@ -325,8 +340,13 @@ function review(): void {
   means("R.<x> = S = QQ[]; R.<x> = a.b = c[0] = T; R.<x>, phi = u = S", "R = S = QQ['x']; (x,) = R._first_ngens(1); R = a.b = c[Integer(0)] = T; (x,) = R._first_ngens(1); R, phi = u = S; (x,) = R._first_ngens(1)");
   const many = parseSage("R.<x>, phi = u = S").body[0], low = lowerSage(parseSage("R.<x>, phi = S")).body[0].targets[0];
   same("several targets: nodes", [many.more.map((n: any) => n.id), many.also.map((n: any) => n.id), low.col_offset, low.end_col_offset], [["phi"], ["u"], 0, 10]);
-  for (const s of ["(R.<x>, phi) = S", "phi, R.<x> = S", "R.<x>, a.b = S", "R.<x>, *a = S", "R.<x>, phi += S", "R.<x> = S.<y> = QQ[]"]) same(s, typed(s).error?.[1] ?? "accepted", INV);
+  for (const s of ["(R.<x>, phi) = S", "phi, R.<x> = S", "R.<x>, a.b = S", "R.<x>, *a = S", "R.<x>, phi += S", "R.<x> = S.<y> = QQ[]", "R.<x>,, = S", "R.<x>,,phi = S", "R.<x>, phi,, = S"]) same(s, typed(s).error?.[1] ?? "accepted", INV);
   refused("R.<x>, phi = QQ[], 3", choices.EMPTY_BRACKETS, [1, 16, 1, 18]);
+  // empty brackets as a target inside the value
+  refused("R.<x> = f(i for i[] in y)", choices.EMPTY_BRACKETS, [1, 18, 1, 20]);
+  refused("R.<x> = f(i for (a, i[]) in y)", choices.EMPTY_BRACKETS, [1, 22, 1, 24]);
+  refused("R.<x> = f(i[] for i[] in R.<x>)", choices.EMPTY_BRACKETS, [1, 12, 1, 14]);
+  refused("R.<x> = QQ[]; R.<x> = f(i[] for i[] in y)", choices.EMPTY_BRACKETS, [1, 26, 1, 28]);
   // a comment between the arguments: gone, and the lines after it are right
   means("f(x, # c\ny) = 2\nf(x # c\n) = 2\nR.<x> = f(# c\n)", "var('x,y'); f = symbolic_expression(Integer(2)).function(x, y)\nvar('x'); f = symbolic_expression(Integer(2)).function(x)\nR = f(names=('x',)); (x,) = R._first_ngens(1)");
   const lines = lowerSage(parseSage("f(x, # c\ny) = y/0\ng = 1\n")).body;
@@ -350,7 +370,7 @@ function size(): void {
   const n = 8000;
   for (const [what, src] of Object.entries({
     names: `R.<x> = NumberField(${Array(n).fill("x").join("+")})`, attributes: "x" + ".a".repeat(n), calls: "R.<x> = f" + "(1)".repeat(n), indices: "x" + "[1]".repeat(n),
-    generators: "x" + ".0".repeat(n), mixed: "x" + ".a(1)[2].0".repeat(n / 4), powers: Array(n).fill("2").join("^"), targets: `R.<x>, ${Array(n).fill("b").join(", ")} = S`, blank: "R.<x> = QQ[" + "\n".repeat(n) + "]",
+    generators: "x" + ".0".repeat(n), mixed: "x" + ".a(1)[2].0".repeat(n / 4), powers: Array(n).fill("2").join("^"), "powers and signs": Array(n).fill("x").join("^-"), signs: "- + ~ ".repeat(n / 4) + "2", targets: `R.<x>, ${Array(n).fill("b").join(", ")} = S`, blank: "R.<x> = QQ[" + "\n".repeat(n) + "]",
   })) {
     for (const hoist of [false, true]) {
       try {
@@ -359,6 +379,17 @@ function size(): void {
         failures.push(`${what}, ${n} long, hoist ${hoist}: ${String((e as any).info?.msg ?? e).slice(0, 200)}`);
       }
     }
+  }
+  // (powers and signs: a loop in the parser that Python's part shares, however long; the places and errors are CPython's)
+  let e = parse(Array(50 * n).fill("x").join("**-"), "eval").body, depth = 0;
+  for (; e._type !== "Name"; e = e.right ?? e.operand) depth++;
+  same("a long chain", [depth, e.col_offset], [2 * (50 * n - 1), 4 * (50 * n - 1)]);
+  const spans = (m: any): any => [m.col_offset, m.end_col_offset, ...(m._type === "Name" ? [] : m._type === "UnaryOp" ? [m.op, spans(m.operand)] : [spans(m.left), spans(m.right)])];
+  same("places in a chain", spans(parse("-a**-~b**c", "eval").body), [0, 10, AST.USub, [1, 10, [1, 2], [4, 10, AST.USub, [5, 10, AST.Invert, [6, 10, [6, 7], [9, 10]]]]]]);
+  for (const [src, at] of [["a**", 0], ["a**-", 0], ["a**-*b", 5], ["- -", 0], ["a**b**)", 7]] as const) {
+    let col = null;
+    try { parse(src, "eval"); } catch (err) { col = (err as any).info?.offset; }
+    same(`no operand: ${src}`, col, at);
   }
   const t0 = performance.now();
   for (const [o, c] of [["[", "..5]"], ["(", "..5)"], ["f(", ", 1..2)"], ["[", "..5, step=2]"], ["[1..5, step=", "]"], ["(1.., step=", ")"], ["[", "]"]]) {

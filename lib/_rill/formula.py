@@ -25,8 +25,8 @@ came before, otherwise 2 (`y ~ a + a:b` codes a:b's a 2, its b 1).
 """
 
 from . import fmt, mem
-from .eval import NotSupported, RError
-from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, sym
+from .eval import NotSupported, RError, named_head
+from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, head_of, sym
 
 FORMULA_OPS = frozenset(("+", "-", ":", "*", "/", "%in%", "^", "("))
 # a variable's deparse while it is built: its pieces (each a string and a list slot, about three a part) and their
@@ -122,7 +122,7 @@ def class_of(v):
     if isinstance(v, (RVector, RList, Lang)) and v.attrs and "class" in v.attrs:
         return list(v.attrs["class"].data)
     if isinstance(v, Lang):
-        name = v.fn.name if isinstance(v.fn, Sym) else None
+        name = head_of(v)
         return [name if name in CALL_CLASSES else "call"]
     if isinstance(v, Sym):
         return ["name"]
@@ -309,7 +309,7 @@ def _all_vars(expr, functions, limit, unique):
         elif isinstance(e, Lang):
             stack.extend(v for _, v in reversed(e.args))
             if functions:
-                stack.append(e.fn)
+                stack.append(named_head(e).fn)
         elif e is MISSING or isinstance(e, RVector) or e is NULL or isinstance(e, Formals):
             # (a function literal's formals, defaults included, give no names: R 4.5.3,
             # all.vars(quote(function(x = a) b)) is "b")
@@ -346,7 +346,7 @@ def _from_text(sess, x, call, frames):
     e = exprs[0]
     if not isinstance(e, Lang):
         raise _method_error("invalid formula %s: not a call" % fmt.deparse(x), call, frames)
-    if not (isinstance(e.fn, Sym) and e.fn.name == "~"):
+    if head_of(e) != "~":
         raise NotSupported("formula() of a call other than ~")
     return tilde(e)
 
@@ -356,7 +356,7 @@ def _formula(sess, x, call, frames, method_call):
         if "terms" in _class_attr(x):
             return Lang(x.fn, x.args, {"class": _chr("formula"), ".Environment": x.attrs.get(".Environment", NULL)})
         return x
-    if isinstance(x, Lang) and x.attrs is None and isinstance(x.fn, Sym) and x.fn.name == "~":
+    if isinstance(x, Lang) and x.attrs is None and head_of(x) == "~":
         return tilde(x)
     if isinstance(x, RVector) and x.type == "character":
         return _from_text(sess, x, method_call("formula.character"), frames + ["formula.character"])
@@ -394,7 +394,7 @@ def _number(e):
 
 
 def _is_op(e, ops=FORMULA_OPS):
-    return isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ops and 1 <= len(e.args) <= 2
+    return head_of(e) in ops and 1 <= len(e.args) <= 2
 
 
 def _power(e, call, warn=None):
@@ -462,7 +462,7 @@ def _key(e):
             for name, v in reversed(x.args):
                 stack.append(v)
                 stack.append(_Arg(name))
-            stack.append(x.fn)
+            stack.append(named_head(x).fn)
         elif isinstance(x, RVector) and not x.attrs and len(x.data) == 1 and x.type in ("logical", "integer", "double"):
             v = x.data[0]
             # (a missing value by its type: f(NA) and f(NA_real_) are two variables, R 4.5.3)
@@ -511,12 +511,12 @@ def _variables(lhs, rhs, call, warn=None, data=False):
             if e.data[0] not in (0, 1):
                 raise RError("invalid model formula in ExtractVars", call)
         elif _is_op(e):
-            if e.fn.name == "^":
+            if head_of(e) == "^":
                 _power(e, call, warn)
                 stack.append(e.args[0][1])
             else:
                 stack.extend(v for _, v in reversed(e.args))
-        elif isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "~":
+        elif head_of(e) == "~":
             raise RError("invalid model formula", call)
         elif isinstance(e, Lang):
             add(e)
@@ -576,12 +576,12 @@ def _encode(rhs, at, charge, call):
     while stack:
         frame = stack[-1]
         e, parity, done = frame
-        if _is_op(e) and e.fn.name != "^" and len(done) < len(e.args):
+        if _is_op(e) and head_of(e) != "^" and len(done) < len(e.args):
             k = len(done)
-            flip = e.fn.name == "-" and (len(e.args) == 1 or k == 1)
+            flip = head_of(e) == "-" and (len(e.args) == 1 or k == 1)
             stack.append([e.args[k][1], parity != flip, []])
             continue
-        if _is_op(e) and e.fn.name == "^" and not done:
+        if _is_op(e) and head_of(e) == "^" and not done:
             stack.append([e.args[0][1], parity, []])
             continue
         stack.pop()
@@ -594,7 +594,7 @@ def _encode(rhs, at, charge, call):
             intercept[0] = parity if e.data[0] == 1 else not parity
             r = []
         else:
-            op = e.fn.name
+            op = head_of(e)
             if op == "(" or (len(done) == 1 and op in ("+", "*", "/", "%in%")):
                 # (a unary +, *, / or %in% is its operand; a unary : or - has no terms, R 4.5.3)
                 r = done[0]
@@ -686,11 +686,11 @@ def expand_dot(x, names, call):
             if len(done) < len(e.args):
                 k = len(done)
                 a = e.args[k][1]
-                lp = (e.fn.name == "+" and len(e.args) == 2 and k == 0) or e.fn.name == "("
-                if _is_op(a) and not (e.fn.name == "^" and k == 1):
+                lp = (head_of(e) == "+" and len(e.args) == 2 and k == 0) or head_of(e) == "("
+                if _is_op(a) and not (head_of(e) == "^" and k == 1):
                     stack.append([a, lp, []])
                 else:
-                    done.append(a if e.fn.name == "^" and k == 1 else leaf(a, lp))
+                    done.append(a if head_of(e) == "^" and k == 1 else leaf(a, lp))
                 continue
             stack.pop()
             r = Lang(e.fn, [(name, v) for (name, _), v in zip(e.args, done)])
@@ -732,7 +732,7 @@ def terms_formula(x, keep_order, call, warn=None, data_names=None):
         ts, intercept = _encode(rhs, at, charge, call)
         first = 1 if lhs is not None else 0
         offsets = [i for i in range(first, nv)
-                   if isinstance(vars_[i][0], Lang) and isinstance(vars_[i][0].fn, Sym) and vars_[i][0].fn.name == "offset"]
+                   if head_of(vars_[i][0]) == "offset"]
         if offsets:
             mask = _union(1 << i for i in offsets)
             charge(len(ts))
