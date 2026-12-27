@@ -322,7 +322,7 @@ export function deleteFrom(d: Json, a: Args, seen: Seen): Done {
     if (Array.isArray(p.steps)) p.steps = p.steps.map((t: Json) => (Array.isArray(t?.focus) && t.focus.some((x: unknown) => g.has(String(x))) ? (tour++, { ...t, focus: t.focus.filter((x: unknown) => !g.has(String(x))) }) : t)).filter((t: Json) => !(typeof t?.focus === "string" && g.has(t.focus) && ++tour));
     check(d, i);
   }
-  return { said: `Deleted ${said.join(", ")}${lines.length ? `; with ${lines.length === 1 ? "its arrow" : "their arrows"} ${some(lines)}` : ""}${tour ? `; ${s(tour, "step")} of the tour changed` : ""}. The person can bring it back: TimeTravel has the version before.`, wrote: [] };
+  return { said: `Deleted ${said.join(", ")}${lines.length ? `; with ${lines.length === 1 ? "its arrow" : "their arrows"} ${some(lines)}` : ""}${tour ? `; ${s(tour, "step")} of the tour changed` : ""}.`, wrote: [] };
 }
 
 /** The code that a run of item `id` needs, in the order the board runs it: the cells of its language up to it. */
@@ -332,4 +332,25 @@ export function runOf(d: Json, a: Args): { id: string; mode: BoardMode; cells: s
   const order = codeOrder(cleanDoc(d)), i = order.findIndex((c) => c.page === f.page && c.item === f.id);
   if (i < 0) no(`[${f.id}] can't be run`);
   return { id: f.id, mode: order[i].mode, cells: order.slice(0, i + 1).filter((c) => c.mode === order[i].mode).map((c) => c.code) };
+}
+
+/** What is wrong with the math an agent wrote (`problems`: of a Markdown text), said as notebook_check says it of a
+ *  notebook's; "" when nothing is. */
+export function mathSaid(d: Json, a: Args, done: Done, problems: (md: string) => string[]): string {
+  if (!done.id || typeof a.text !== "string" || !/[\\$]/.test(a.text)) return "";
+  const p = pagesOf(d)[done.page ?? 0], text = p && [...items(p, 0)].find((x) => x.n.id === done.id)?.n.text;
+  const bad = typeof text === "string" ? problems(text) : [];
+  return bad.length ? ` Its math has a problem, correct it with whiteboard_change: ${bad.slice(0, 3).join("; ")}.` : "";
+}
+
+/** What a person would miss of a board: each item with all it has but its place, its looks and the output kept of it; each
+ *  arrow; each title. A change after which one isn't there any more took something away. */
+export function contentsOf(d: Json): string[] {
+  const { nodes: _n, edges: _e, pages: _p, steps: _s, images: _i, ...own } = d, out = [JSON.stringify(["board", own])];
+  pagesOf(d).forEach((p, i) => {
+    if (has(p, "title")) out.push(JSON.stringify(["page", p.title]));
+    for (const { n } of items(p, i)) { const { x: _x, y: _y, w: _w, h: _h, color: _c, children: _k, preview: _v, ...its } = n; out.push(JSON.stringify(its)); }
+    for (const { e } of arrows(p)) out.push(JSON.stringify(["arrow", e]));
+  });
+  return out;
 }

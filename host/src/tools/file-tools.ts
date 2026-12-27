@@ -11,6 +11,7 @@ import { fsError, FsError, type Place } from "../files/place.ts";
 import { notebookEdited, notebookForm, notebookJson, notebookText, notebookWritten } from "../agents/openmodel/notebook-text.ts";
 import { createHash } from "node:crypto";
 import type { ToolResult, ToolTable } from "./table.ts";
+import { notByWrite } from "./whiteboard-tools.ts";
 
 const READ_LINES = 2000, LINE_MAX = 2000, EDIT_MAX = 16 << 20;
 /** A read's text, at most this many characters (under the tool table's result cap, with room for its notes). */
@@ -149,6 +150,8 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       catch (e) { if (!(e instanceof FsError && e.reason === "not_found")) throw e; }
       checkRevision(r.addr, cur ? revisionOf(cur.data) : null, a.expected_revision, { mayOverwrite: false });
       let whole = String(a.content);
+      const why = notByWrite(r.abs, r.addr, cur?.data ?? null, whole);
+      if (why) throw new EditError(why);
       if (isNotebook(r.abs)) {
         const w = notebookWritten(nameOf(r.abs), whole, cur ? Buffer.from(cur.data).toString("utf8") : null);
         if ("why" in w) throw new EditError(`${r.addr}: ${w.why}`);
@@ -176,6 +179,8 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(rd.data); } catch { throw new EditError(`${r.addr} isn't UTF-8 text: edit changes text files only (write replaces a whole file)`); }
       if (text.includes("\u0000")) throw new EditError(`${r.addr} is a binary file: edit changes text files only`);
       checkRevision(r.addr, revisionOf(rd.data), a.expected_revision, { mayOverwrite: true, required: true });
+      const not = notByWrite(r.abs, r.addr, text, null);
+      if (not) throw new EditError(not);
       const form = isNotebook(r.abs) ? notebookForm(nameOf(r.abs), text) : null;
       const { next, n, line } = applyEdit(r.addr, form ?? text, a);
       let whole = next;

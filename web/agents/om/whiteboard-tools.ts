@@ -5,7 +5,7 @@
 // A change is a small step ("this item, these fields"), made in the board as it is right then: if the person or another
 // agent saved it in between, the step is made again in what is there now, never a whole board written over theirs. Its
 // TimeTravel has the version before and the result, with the agent's name (workspace/api.ts authored).
-import { addTo, BoardToolError, changeIn, deleteFrom, parseBoard, readBoard, runOf, type Done, type Seen } from "../../board/agent-ops";
+import { addTo, BoardToolError, changeIn, deleteFrom, mathSaid, parseBoard, readBoard, runOf, type Done, type Seen } from "../../board/agent-ops";
 import { boardText, LANGUAGE_NAMES } from "../../board/doc";
 import { recordInto, SCHEMA } from "../../board/history";
 import type { Resolved } from "../../workspace/address";
@@ -61,22 +61,14 @@ export async function whiteboardTool(name: string, a: Record<string, unknown>, f
       f.seenFile(r, w.sha256);
       f.d.wrote?.(r.shown, "edited");
       if (w.late) f.d.missed?.(r.shown, w.late);
-      return `${done.said}${w.late ? ` Note: ${w.late}.` : ""}${await mathOf(a, board, done, f)}`;
+      const gone = name === "whiteboard_delete" ? " The person can bring it back: TimeTravel has the version before." : "";
+      const katex = typeof a.text === "string" && /[\\$]/.test(a.text) ? (await f.d.katex?.().catch(() => null)) ?? null : null;
+      return `${done.said}${w.late ? ` Note: ${w.late}.` : ""}${gone}${mathSaid(board, a, done, (md) => markdownProblems(md, katex))}`;
     }
   } catch (e) {
     if (e instanceof BoardToolError) throw new EditError(`${r.shown}: ${e.message}.${changes ? " Nothing was changed." : ""}`);
     throw e;
   }
-}
-/** What is wrong with the math it wrote, as notebook_check says it of a notebook's; "" when nothing is. */
-async function mathOf(a: Record<string, unknown>, board: any, done: Done, f: FileRules): Promise<string> {
-  if (!done.id || typeof a.text !== "string" || !/[\\$]/.test(a.text)) return "";
-  const page = Array.isArray(board.pages) && board.pages.length ? board.pages[done.page ?? 0] : board;
-  const at = (l: any[]): any => { for (const n of l ?? []) { if (n?.id === done.id) return n; const c = at(n?.children); if (c) return c; } return null; };
-  const text = at(page.nodes)?.text;
-  if (text === undefined) return "";
-  const bad = markdownProblems(text, (await f.d.katex?.().catch(() => null)) ?? null);
-  return bad.length ? ` Its math has a problem, correct it with whiteboard_change: ${bad.slice(0, 3).join("; ")}.` : "";
 }
 /** A code item run on a copy, as notebook_check's cells are: the same limits, the same stop, nothing kept. */
 async function run(r: Resolved, board: any, a: Record<string, unknown>, f: FileRules, signal?: AbortSignal): Promise<string> {
