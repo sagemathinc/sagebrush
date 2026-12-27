@@ -112,6 +112,14 @@ ok(fnf["_matlab_fn/__init__.py"] === "matlab" && fnf["_matlab_fn/_table.py"] ===
 let refusedName = "";
 try { libChunks({ "core.py": "", "_matlab_fn/realpow.py": "" }, { py: rec({ "py|core": mod("core.py") }) }, "b"); } catch (e) { refusedName = String(e.message); }
 ok(/_matlab_fn\/realpow\.py: the name must be <subject>_<area>\.py/.test(refusedName), "a file of _matlab_fn without a subject is refused: " + refusedName);
+// (a large file of matlab-more or of a subject: a group of its own; one of another group stays there, and so does one of a start)
+const big = "x = 1\n".repeat(2000), mfile = (files) => libChunks({ "core.py": "", "_matlab.py": big, "_matlab_plot.py": big, ...files },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b").manifest;
+const mfl = mfile({ "_matlab_numeric.py": big, "_matlab_small.py": big.slice(6), "_matlab_fn/files_fits.py": big, "_matlab_fn/_hdf5.py": big, "_matlab_fn/files_a.py": big.slice(6) });
+ok(JSON.stringify(mfl.files) === JSON.stringify({ "_matlab.py": "matlab", "_matlab_fn/_hdf5.py": "matlab-file-fn-hdf5", "_matlab_fn/files_a.py": "matlab-fn-files", "_matlab_fn/files_fits.py": "matlab-file-fn-files-fits", "_matlab_numeric.py": "matlab-file-numeric", "_matlab_plot.py": "matlab-plot", "_matlab_small.py": "matlab-more", "core.py": "core" }) && !mfl.modes.matlab.some((x) => x.startsWith("matlab-file")), "a large file of MATLAB's is a group of its own, fetched by no start: " + JSON.stringify(mfl.files));
+let twice = "";
+try { mfile({ "_matlab_fn/_text_a.py": big, "_matlab_fn/text_a.py": big }); } catch (e) { twice = String(e.message); }
+ok(/would both be matlab-file-fn-text-a/.test(twice), "two large files never share a group unnoticed: " + twice);
 // (and the text functions, _matlab_more and _matlab_text, matlab-text, the same way)
 const mtx = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_more.py": "M = 1\n", "_matlab_text.py": "", "_matlab_str2num.py": "", "_matlab_arrays.py": "", "_matlab_sets.py": "", "_matlab_files.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
