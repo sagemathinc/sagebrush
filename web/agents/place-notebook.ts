@@ -591,8 +591,9 @@ export function mountPlaceNotebook(o: {
       if (!mine.length) return;
       resumed = going;
       // (one whose text isn't what runs there: what it shows is the other text's, so it's stale once it ends)
-      const other = mine.filter((r) => r.text !== textMark(comp.mode, cells.get(r.cell).ta.value)).map((r) => r.cell);
-      void comp.runCells(mine.map((r) => r.cell), { goesOn: { readers: !other.length && mine.every((r) => r.book === now) } }).then(() => {
+      const changed = () => mine.filter((r) => r.text !== textMark(comp.mode, cells.get(r.cell).ta.value)).map((r) => r.cell);
+      void comp.runCells(mine.map((r) => r.cell), { goesOn: { readers: !changed().length && mine.every((r) => r.book === now) } }).then(() => {
+        const other = changed();
         for (const id of other) { ran.delete(id); k.ran?.delete(id); k.reactive?.staleFromElsewhere(id); }
         if (other.length) saveRan();
       }).finally(() => { if (resumed === going) resumed = null; w.only(new Set()); });
