@@ -180,3 +180,21 @@ if side is not None:
 print("too large, refused before its entries are looked for:", said, round(solved().fun, 9))
 # 0 or at least 2, without an upper bound, and more than 1e5 needed (SciPy calls this infeasible)
 print("far", side is None or milp([1], integrality=2, bounds=(2, INF), constraints=([[1]], 3e6, INF)).x[0] == 3e6)
+
+# Equations between integer variables that no integers solve: branching alone would never end on them
+def end(name, *args, **kw):
+    s = milp(*args, options={"time_limit": 20}, **kw)
+    print("no whole solution,", name, s.status, s.success, s.x is None)
+
+
+free = (-INF, INF)
+for name, a, b, bounds in (("halves", [.5, -.5], .25, None), ("free", [.5, -.5], .25, free), ("tenths", [.1, -.1], .05, None), ("tenths of two", [.3, -.6], .1, None),
+                           ("thirds", [1 / 3, -1 / 3], 1 / 6, None), ("sevenths", [1 / 7, -3 / 7], 1 / 14, None), ("whole", [6, -9], 5, None)):
+    end(name, [1, 1], integrality=1, bounds=bounds, constraints=([a], b, b))
+end("a range", [0, 0], integrality=1, constraints=([[.3, -.3]], .1, .2))
+end("two together", [0, 0, 0], integrality=1, bounds=free, constraints=([[1, 1, 1], [1, -2, 4]], [0, 1], [0, 1]))
+end("beside an unbounded variable", [-1, -1, 0], integrality=1, constraints=([[.5, -.5, 0], [0, 0, 1]], [.25, 0], [.25, 1]))
+end("0 or 1 .. 2", [0, -1], integrality=[2, 0], bounds=([1, 0], [2, INF]), constraints=([[1, 0]], .5, .5))
+for a, b in (([.5, -.5], .5), ([.3, -.6], .9), ([1 / 7, -3 / 7], 2 / 7)):
+    s = milp([1, 2], integrality=1, constraints=([a], b, b))
+    print("whole solution", s.status, num(s.fun), s.x.round(6).tolist())

@@ -132,3 +132,9 @@ for m in ("krylov", "Broyden1", "anderson"):
     print([(x.category.__name__, str(x.message)) for x in w])
 print(root(square, [1.0]).success, root(square, [1.0], method="lm").success)
 tried("unknown", lambda: root(square, [1.0], method="foo"))
+
+# a float32 start for a function in float64: x is the point that has the residual
+steep = lambda x: np.array([3e6 * float(x[0]) - 1e6])
+for m in ("broyden1", "anderson", "krylov"):
+    s = root(steep, np.array([.5], "f4"), method=m)
+    print("steep", m, s.x.dtype, s.success, bool(abs(steep(s.x)[0]) < 6e-6), bool(abs(s.fun - steep(s.x)).max() < 1e-8))

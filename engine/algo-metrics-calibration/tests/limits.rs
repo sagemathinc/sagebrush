@@ -282,3 +282,14 @@ fn curves_of_anything() {
     }
     assert_eq!(accepted, 4000);
 }
+
+#[test]
+fn small_products_beside_large_values() {
+    // y w = 2e-90 beside 1e250: the mean of 2 and 0 is 1 all the same
+    let y = [2.0, 0.0, 1e250];
+    assert_eq!(isotonic_regression(&y, Some(&[1e-90; 3]), true, &mut no()).unwrap(), [1.0, 1.0, 1e250]);
+    assert_eq!(isotonic(&OK, &y, Some(&[1e-90; 3]), &IsotonicParams::default()).predict(&[1.5], &mut no()).unwrap(), [1.0]);
+    // and the largest and smallest numbers there are
+    assert_eq!(isotonic_regression(&[f64::MAX, f64::MAX], Some(&[1e100, 1e-100]), true, &mut no()).unwrap(), [f64::MAX; 2]);
+    assert_eq!(isotonic_regression(&[3.0 * 5e-324, 5e-324], None, true, &mut no()).unwrap(), [1e-323; 2]);
+}

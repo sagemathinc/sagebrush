@@ -131,6 +131,38 @@ def digits(tag, make, value, how, places):
 
 digits("the manual's first example", lambda: manual(True), 1.0, "warned", 4)
 digits("without its third constraint", lambda: manual(False), 3.0, "warned", 5)
+
+
+def far_apart(rows, costs, right, equal, *others):
+    """maximize costs * p where the diagonal matrices with these rows are below, or equal to, the one of `right`"""
+    def make():
+        p = SemidefiniteProgram()
+        d = lambda v: matrix(RDF, np.diag(np.array(v, float)).tolist())
+        for rows_, right_, equal_ in ((rows, right, equal), *others):
+            left = p.sum(d(v) * p[i] for i, v in enumerate(rows_))
+            p.add_constraint(left == d(right_) if equal_ else left <= d(right_))
+        p.set_objective(p.sum(c * p[i] for i, c in enumerate(costs)))
+        return p
+    return make
+
+
+# Numbers of very different sizes.  Each equation, and each row of a constraint, must hold beside its own terms; and an objective that
+# grows for ever, but so slowly that rounding could have made it, is no optimum.
+none, shown = "the constraints have no solution", ", as far as the solver's tolerance shows"
+unsure = ("rounding hides whether the objective is bounded: along a direction that the constraints leave free it is 0 but for the last digits "
+          "of the numbers")
+for big in (1e10, 1e17):
+    program("x = %g, y = 1 and y = 2" % big, far_apart([[1, 0, 0], [0, 1, 1]], [0, 1], [big, 1, 2], True), none + ": the equations contradict each other")
+    program("x = %g, y = 2" % big, far_apart([[1, 0, 0], [0, 1, 1]], [0, 1], [big, 2, 2], True), 2.0, "confirmed")
+program("0 <= -1 beside x <= 1e10", far_apart([[1, 0]], [1], [1e10, -1], False), none + shown)
+program("0 <= -1 beside x = 1e10", far_apart([[1, 0]], [1], [1e10, 0], True, ([[1, 0]], [1e10, -1], False)), none)
+program("x <= 1e10, 2 <= y <= 1", far_apart([[1, 0, 0], [0, 1, -1]], [1, 0], [1e10, 1, -2], False), none + shown)
+program("x - y = 1, slowly growing", far_apart([[1, 2], [-1, -2]], [10 ** 9, -999999999], [1, 2], True), unsure)
+program("x - y <= 1, slowly growing", far_apart([[1, 2], [-1, -2]], [10 ** 9, -999999999], [1, 2], False), unsure)
+program("x - y = 1, constant", far_apart([[1, 2], [-1, -2]], [10 ** 9, -10 ** 9], [1, 2], True), 1e9, "confirmed")
+program("x - y <= 1, growing", far_apart([[1, 2], [-1, -2]], [3, -2], [1, 2], False), "the objective is unbounded, or the constraints have no solution")
+
+
 a, b = [[2, 1], [1, 3]], [[1, 0], [0, 2]]
 
 

@@ -96,3 +96,31 @@ for k in range(12):
     y = spsolve(A.tocsc(), b)
     worst = max(worst, (np.abs(A @ y - b) / (np.abs(b) + abs(A) @ np.abs(y))).max())
 print("each equation to 1e-15:", not HERE or bool(worst <= 1e-15))
+
+# Singular matrices, some of whose systems have solutions only because of rounding: NaN and a warning, for a vector and for a
+# block, by columns.  (By rows SciPy factors the transpose, and there rounding hides that some are singular: exact zeros don't.)
+def singular(name, S, rows=True):
+    for f in (sp.csc_matrix, sp.csr_matrix) if rows else (sp.csc_matrix,):
+        for b in (np.ones(len(S)), np.ones((len(S), 2))):
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                y = spsolve(f(S), b)
+            print(name, f.__name__, y.shape, int(np.isnan(y).sum()), [x.category.__name__ for x in w])
+
+
+S = np.eye(64)
+S[:3, :3] = [[2, 3, 2], [4, 4, 3], [6, 7, 5]]
+singular("rank 63", S, False)
+for n in (64, 500):
+    S = 2 * np.eye(n) - np.eye(n, k=1) - np.eye(n, k=-1)
+    S[0, 0] = S[-1, -1] = 1
+    singular("path %d" % n, S)
+# (and not singular, but near: still solved)
+S[0, 0] += 1e-6
+y = spsolve(sp.csc_matrix(S), S.sum(axis=1))
+print("near", bool(np.abs(S @ y - S.sum(axis=1)).max() < 1e-9), bool(np.abs(y - 1).max() < 1e-3))
+S = np.eye(64)
+S[:2, :2] = [[1, 1], [1, 1 + 2 ** -47]]
+for f in (sp.csc_matrix, sp.csr_matrix):
+    y = spsolve(f(S), S @ np.ones(64))
+    print("nearer", y[:3].round(9).tolist())

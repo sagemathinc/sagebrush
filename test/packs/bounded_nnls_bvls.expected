@@ -79,3 +79,6 @@ bounds crossed ValueError Each lower bound must be strictly less than each upper
 bounds' shape ValueError Bounds have wrong shape.
 method ValueError `method` must be 'trf' or 'bvls'
 refused after the start: 0
+int8 [1.0] 0.0 True
+beside 1e+08 [0.0, 1.0] 0.0 True
+beside 1e+15 [0.0, 1.0] 0.0 True

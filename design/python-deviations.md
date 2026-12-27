@@ -651,7 +651,7 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 | `lsq_linear([[1, 1, 0]] * 3 + [[1, 0, 1]] * 3, [0, 1, 4, 9, 16, 25])` | `success=True`, x near `2e15`, cost `69.875` | `x = (55, -40, 95)/9`, cost `206/3 = 68.67` |
 
 The first column is the sum of the others. SciPy divides by a singular value that is only rounding. Sagebrush leaves such
-singular values out, as `numpy.linalg.lstsq` does by default, and returns the shortest solution of least cost. The least cost
+singular values out, as `numpy.linalg.lstsq` does by default, and returns the shortest solution of least cost (for a sparse A, one of least cost). The least cost
 is that of the means $5/3$ and $50/3$ of the two halves of b.
 
 The reference is SciPy 1.18.1, whose digits here depend on the machine.

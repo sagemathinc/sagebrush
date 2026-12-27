@@ -92,3 +92,14 @@ fmincon, a disc [[-1.0], [-1.0]] 1 {'ineqnonlin': [0.5]}
 fmincon, a circle [[-1.0], [-1.0]] 1 {'eqnonlin': [0.5]}
 fmincon, no feasible point None -2 {}
 fmincon, unbounded None -3 {}
+fmincon, matrices of bounds [[1.0, 2.0], [3.0, 4.0]] 1 {'lower': [2.0, 7.0, 4.0, 8.0]}
+fmincon, and from above [[1.0, 0.0], [1.0, 4.0]] 1 {'upper': [0.0, 2.0, 6.0, 0.0]}
+kept, one variable True True
+kept, a disc True True
+kept, one of two True True
+kept, linear True True
+all fixed [0.0, 0.0] True 1 0.0 [-2.0, -2.0]
+all fixed [0.0, 0.0] True 1 0.0 [-2.0, -2.0]
+all fixed [0.0, 0.0] True 1 0.0 [0.0, 0.0]
+one fixed [3.0, 0.2] True
+int8 [1.0] True

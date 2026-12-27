@@ -76,6 +76,14 @@ quadprog: lb has 2 elements, but the problem has 1 variable.
 quadprog: H must be real.
 quadprog: H must be numeric.
 quadprog: x0 has 2 elements, but the problem has 1 variable.
+short bounds, full 0 0 -1 | optimlib:checkbounds:PadLbWithMinusInf
+short bounds, full 1 2 5 | optimlib:checkbounds:PadUbWithInf
+short bounds, full 1 2 5 | optimlib:checkbounds:PadUbWithInf
+short bounds, full -2 3 5 | optimlib:checkbounds:PadUbWithInf
+short bounds, sparse 0 0 -1 | optimlib:checkbounds:PadLbWithMinusInf
+short bounds, sparse 1 2 5 | optimlib:checkbounds:PadUbWithInf
+short bounds, sparse 1 2 5 | optimlib:checkbounds:PadUbWithInf
+short bounds, sparse -2 3 5 | optimlib:checkbounds:PadUbWithInf
 not symmetric 1 | 0.66666667 1.3333333 | -8.2222222 | 3.1111111 0.44444444 0 |  | 0 0 | 0 0
 ["Your Hessian is not symmetric. Resetting H=(H+H')/2.", 'optim:quadprog:HessianNotSym']
 shapes solved at the least bound: 10 refused after the start: 0

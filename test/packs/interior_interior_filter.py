@@ -258,6 +258,8 @@ def here():
     fmincon("a circle", total, [[-1.0], [0.5]], *[None] * 6, lambda x: (none, ring(x)))
     fmincon("no feasible point", far, [[0, 0]], [[1, 0], [-1, 0]], [[-1], [-1]])
     fmincon("unbounded", total, [[0, 0]])
+    fmincon("matrices of bounds", lambda x: float(at(x) @ at(x) + at(x)[1]), [[0, 0], [0, 0]], *[None] * 4, [[1, 2], [3, 4]])
+    fmincon("and from above", lambda x: float(np.sum((at(x) - [1, 2, 3, 4]) ** 2)), [[0, 0], [0, 0]], *[None] * 5, [[9, 0], [1, 9]])
 
 
 def known(*row):
@@ -276,3 +278,29 @@ else:
     known("a circle", [[-1.0], [-1.0]], 1, {"eqnonlin": [0.5]})
     known("no feasible point", None, -2, {})
     known("unbounded", None, -3, {})
+    known("matrices of bounds", [[1.0, 2.0], [3.0, 4.0]], 1, {"lower": [2.0, 7.0, 4.0, 8.0]})
+    known("and from above", [[1.0, 0.0], [1.0, 4.0]], 1, {"upper": [0.0, 2.0, 6.0, 0.0]})
+
+# keep_feasible holds at every point where the caller is asked or told, and the answer is still found, also from the boundary
+def kept(name, f, x0, g, solution, **kw):
+    seen = []
+    s = minimize(f, x0, method="trust-constr", callback=lambda x, state: seen.append(g(x)) and False, **kw)
+    print("kept,", name, bool(max(seen + [g(s.x)]) <= 0), bool(np.abs(s.x - solution).max() < 1e-3))
+
+
+disc = lambda x: x[0] ** 2 + x[1] ** 2
+aim = lambda x: (x[0] - 3) ** 2 + (x[1] - 1) ** 2
+kept("one variable", lambda x: (x[0] - 3) ** 2, [.1], lambda x: x[0] ** 2 - 1, [1], constraints=NonlinearConstraint(lambda x: x[0] ** 2, -np.inf, 1, keep_feasible=True))
+kept("a disc", aim, [.1, .1], lambda x: disc(x) - 1, np.array([3, 1]) / 10 ** .5, constraints=NonlinearConstraint(disc, -np.inf, 1, keep_feasible=True))
+kept("one of two", aim, [.1, .1], lambda x: disc(x) - 1, [.8, .6], constraints=NonlinearConstraint(lambda x: [disc(x), x[0] - x[1]], -np.inf, [1, .2], keep_feasible=[True, False]))
+kept("linear", lambda x: (x[0] - 3) ** 2 + (x[1] - 2) ** 2, [0, 0], lambda x: max(x[0] + x[1] - 1, x[0] - x[1] - .5), [.75, .25],
+     constraints=LinearConstraint([[1, 1], [1, -1]], -np.inf, [1, .5], keep_feasible=True))
+# nothing to vary
+for b in (Bounds(0, 0), Bounds([0, 0], [0, 0]), Bounds([0, 0], [0, 0], keep_feasible=True)):
+    s = minimize(lambda x: np.sum((x - 1) ** 2), [0., 0.], method="trust-constr", bounds=b)
+    print("all fixed", (np.round(s.x, 6) + 0.0).tolist(), s.success, s.status, float(s.optimality), (np.round(s.grad, 6) + 0.0).tolist())
+s = minimize(aim, [.1, .2], method="trust-constr", bounds=Bounds([-5, .2], [5, .2], keep_feasible=True))
+print("one fixed", s.x.round(3).tolist(), s.success)
+# 100 + 100 at one place of an int8 matrix
+s = minimize(lambda x: (x[0] - 3) ** 2, [0.], method="trust-constr", constraints=LinearConstraint(csr_array((np.array([100, 100], np.int8), [0, 0], [0, 2]), shape=(1, 1)), -np.inf, 200))
+print("int8", s.x.round(2).tolist(), s.success)

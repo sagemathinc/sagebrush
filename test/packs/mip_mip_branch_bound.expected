@@ -63,3 +63,17 @@ sizes True
 refused after the start: 0
 too large, refused before its entries are looked for: True 1.0
 far True
+no whole solution, halves 2 False True
+no whole solution, free 2 False True
+no whole solution, tenths 2 False True
+no whole solution, tenths of two 2 False True
+no whole solution, thirds 2 False True
+no whole solution, sevenths 2 False True
+no whole solution, whole 2 False True
+no whole solution, a range 2 False True
+no whole solution, two together 2 False True
+no whole solution, beside an unbounded variable 2 False True
+no whole solution, 0 or 1 .. 2 2 False True
+whole solution 0 1.0 [1.0, 0.0]
+whole solution 0 3.0 [3.0, 0.0]
+whole solution 0 2.0 [2.0, 0.0]

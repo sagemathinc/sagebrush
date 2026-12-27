@@ -199,6 +199,7 @@
     "differs": [
       "Every value of Algorithm runs the same method, Sagebrush's own: the minimum agrees within the tolerances, the iterates and counts do not, and a problem with several local minima can end at another one.",
       "StepTolerance is accepted without effect. The options HessianFcn, ObjectiveLimit, HonorBounds and FiniteDifferenceStepSize, output and plot functions, and Display 'iter' (shown as 'final') are not supported.",
+      "Fewer bounds than variables are filled up with infinite ones, with a warning. More are an error; MathWorks' documentation doesn't say what MATLAB does with them.",
       "hessian is taken by differences at x, for which fun is called again, not the method's own approximation. output has no field wallclocktime.",
       "Not compared with a MATLAB run: exit flags, output fields and exit messages follow the documentation, and the wording of some messages may differ."
     ],
@@ -344,6 +345,7 @@
       "x and fval are empty where exitflag is negative (x is x0 where a lower bound exceeds its upper bound).",
       "The active-set method's answer is right up to rounding errors, so the tolerances in options change nothing there. Without MaxIterations set, its limit is larger than MATLAB's 200, which counts other iterations.",
       "Where H is singular up to rounding errors, as C'*C often is, output.message says so; x is then one of many minimizers and may differ from MATLAB's.",
+      "Fewer bounds than variables are filled up with infinite ones, with a warning. More are an error; MathWorks' documentation doesn't say what MATLAB does with them.",
       "Warm start objects, Display 'iter' and output.wallclocktime are not supported; the texts displayed for exit flags other than 1 are Sagebrush's own."
     ],
     "status": "partial",
