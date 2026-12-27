@@ -205,6 +205,8 @@ let due: { chat: string; file: string; entry: boolean; until: number } | null = 
 let backing = false; // (a file closed by its own ✕: its entry being left)
 /** The chat's file isn't shown: the chat is in front of it (its card and "☰ Artifacts" open it). */
 export const fileBehind = () => uiNext() && !fileMode && NARROW.matches && front !== state.current;
+/** The file the person sees: none while the chat is in front of it (openArtifact is then the one a wide window has). */
+export const shownFile = () => (fileBehind() ? null : openArtifact);
 /** The person opened a file of this chat, or has to see one: in front. */
 export function toFront(chat: string, file?: string) {
   if (!uiNext() || chat === FILES.id) return;

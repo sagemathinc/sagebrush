@@ -18,8 +18,8 @@ import { hooks } from "./hooks";
 import { renderHeader } from "./header";
 import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, session, state } from "./session";
-import { fileMode } from "./home";
-import { hostAgents, openArtifact, setPageAgent } from "./state";
+import { fileMode, shownFile } from "./home";
+import { hostAgents, setPageAgent } from "./state";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
@@ -72,10 +72,10 @@ export function openFiles(chat: string): OpenItem[] {
   const locs = locations(), shownHere = current().id === chat, closed = new Set(Array.isArray(t.closed) ? t.closed : []);
   const out: OpenItem[] = [];
   for (const a of t.artifacts ?? []) {
-    if (!a.path || (closed.has(a.id) && !(shownHere && openArtifact === a.id))) continue;
+    if (!a.path || (closed.has(a.id) && !(shownHere && shownFile() === a.id))) continue;
     const loc = locs.find((l) => l.id === (a.location ?? "browser"));
     const address = loc ? addressOf(loc, a.path) : null;
-    const shown = shownHere && !fileMode && openArtifact === a.id;
+    const shown = shownHere && !fileMode && shownFile() === a.id;
     if (loc && address && !leftOut(t, address) && mayUse(chat, loc, a.path) !== "off") out.push({ address, ...(shown ? { shown: true } : {}) });
     else if (shown) out.push({ address: null, shown: true, why: loc && mayUse(chat, loc, a.path) === "off" ? `its place is off for this chat. ${ask()}` : address && leftOut(t, address) ? "it is from before the context was cleared" : "it can't be reached by an address" });
   }

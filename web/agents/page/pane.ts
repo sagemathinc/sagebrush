@@ -14,7 +14,7 @@ import { fileMark } from "./bookmark-files";
 import { hooks } from "./hooks";
 import { closedHere, mountHost } from "./pane-hosts";
 import { textWaits } from "./location-file";
-import { FILES, fileBehind, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, takeFront, toFront, toHomeable } from "./home";
+import { FILES, fileBehind, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, shownFile, takeFront, toFront, toHomeable } from "./home";
 import { fileOpened } from "./hooks";
 import { HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { atHost, oldForm } from "./location-file";
@@ -318,7 +318,7 @@ export function renderBar(h: Host | undefined) {
       b.actions![Number(btn.dataset.act)].run();
     };
 }
-export const shownHost = () => hosts.get(hostKey(paneOf().id, openArtifact ?? ""));
+export const shownHost = () => hosts.get(hostKey(paneOf().id, shownFile() ?? ""));
 
 /** Leave the thread shown (another thread, New chat): a running cell is stopped only if the person says so. Resolves
  * to whether it may be left, still the same thread then (ART-C6). */
