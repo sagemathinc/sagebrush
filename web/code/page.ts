@@ -24,7 +24,7 @@ import { langOf, type Lang } from "./langs";
 import { EDIT_BYTES, editableOf } from "./edit";
 import { codeUrl } from "./url";
 import { keepView, viewToRestore } from "../workspace/view-state";
-import { fileUnkept, isKept, keepFile, mayBeLeft, onUnkept, settling, takeLeft } from "../agents/page/kept-files";
+import { fileUnkept, inTab, isKept, keepFile, mayBeLeft, onUnkept, settling, takeLeft, takeTab } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
 
@@ -451,12 +451,12 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // ---- what was typed here, or beside a chat, and isn't in the file: back
   if (editable) await putBack();
   async function putBack() {
-    await settling();
-    if (!mayBeLeft(keptAt)) return;
     // (looked for up to 1.5 s, as the page it was typed in may still be ending: no typing meanwhile, for it goes over the text)
+    //  (from the Agents page in this tab, too: it keeps a copy in the tab)
+    if (!mayBeLeft(keptAt) && !inTab(keptAt)) return;
     const at = keptAt, was = text;
     ta.readOnly = true;
-    const left = await takeLeft(at, "text").finally(() => { if (!exiting) ta.readOnly = false; });
+    const left = await (async () => { await settling(); return life.signal.aborted || dirty() ? null : takeTab(at) ?? takeLeft(at, "text"); })().finally(() => { if (!exiting) ta.readOnly = false; });
     if (!left || life.signal.aborted) return;
     // (the file has it: written as that page ended)
     if (left.text === saved) { keepFile(at, null); return; }

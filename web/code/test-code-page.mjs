@@ -195,7 +195,8 @@ try {
   // a reload at once after typing, inside the save delay
   check(await openCode("/notes.txt"), "(a .txt file's page, for a reload at once after typing)");
   await ev(`(() => { if (!document.querySelector(".code-page .code-edit textarea")) document.querySelector(".code-page .code-toggle").click(); return 1; })()`);
-  await until(`!!document.querySelector(".code-page .code-edit textarea")`, 10000);
+  // (what the page before left, "kept " above, is put back first: no typing till then)
+  await until(`document.querySelector(".code-page .code-edit textarea")?.readOnly === false && document.querySelector(".code-page .code-edit textarea").value.startsWith("kept ")`, 10000);
   await ev(`(document.querySelector(".code-page .code-edit textarea").focus(), document.querySelector(".code-page .code-edit textarea").setSelectionRange(0, 0), 1)`);
   await send("Input.insertText", { text: "reload " });
   const asked3 = dialogs.length;

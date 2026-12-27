@@ -180,6 +180,17 @@ export async function takeLeft(k: string, view: "text" | "notebook"): Promise<Ke
   const r = its().filter(gone).sort((a, b) => b.row.at - a.row.at)[0];
   return r ? take(r) : null;
 }
+/** Whether an earlier page of this tab left a copy of file `k`'s text in the tab, for a view that keeps none there itself… */
+export const inTab = (k: string): boolean => tabCopy(k) !== null;
+/** …and that text, taken from there: this page's from here on (once `settling` is over, it's the last one). */
+export function takeTab(k: string): Kept | null {
+  const v = tabCopy(k);
+  if (v) sessionStorage.removeItem(k);
+  return v && asked(v);
+}
+function tabCopy(k: string): (Kept & Whose) | null {
+  try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return typeof v?.text === "string" && (v.as ?? "text") === "text" && theirs(fileOf(k)[0], v) ? v : null; } catch { return null; }
+}
 /** The newest text of file `k` that a page closed since left and a view of this kind can't show, and how to let go of it. */
 export async function leftFor(k: string, view: "text" | "notebook" | null): Promise<LeftText | null> {
   const [place, path] = fileOf(k), its = () => usable().filter((r) => r.place === place && r.path === path && r.page !== page && (r.row.as ?? "text") !== view);

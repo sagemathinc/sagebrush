@@ -129,6 +129,19 @@ try {
     }
   }
 
+  // ---- typed beside a chat, then the file opened on its own page in the same tab, at once
+  if (!process.env.ONLY) {
+    const f = `/t${++n}.py`;
+    await write(f, "first");
+    await A.until(`!!${row(f)}`, 15_000);
+    const P = await B.tab();
+    await typeIn(P, f, false);
+    await open(P, f, true);
+    const shown = await seen(P, `/zqzq/.test(${TEXT(true)})`), there = await until(async () => /zqzq/.test(await read(f))), left = await until(async () => !(await kept(f)).length);
+    const tab = await P.ev(`Object.keys(sessionStorage).filter((k) => k.includes(${J(f)})).length`);
+    ok(shown && there && left && !tab, "a .py beside a chat, then opened on its own page in the same tab at once: the text is there, and in the file, and nothing is left to put back", { shown, there, left, tab });
+    await P.send("Page.close").catch(() => {});
+  }
   // ---- a notebook, beside a chat and on its own page: its cells (web/page/cells-kept.ts)
   const NB = { nb: [false, "a notebook beside a chat"], nbpage: [true, "a notebook on its own page"] };
   const CELLS = (page) => `[...(${page ? `document.querySelector("#cells")` : PANE})?.querySelectorAll(".cell textarea") ?? []].map((t) => t.value)`;
