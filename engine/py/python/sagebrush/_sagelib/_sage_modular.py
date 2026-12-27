@@ -99,37 +99,46 @@ def _qfrac(t):
 
 
 def _coordinate(c):
-    """A coordinate over QQ: a real number is the rational number QQ(c) (0.1
-    is 1/10, not its binary fraction).  What QQ refuses comes back as it is,
-    for the space to judge."""
-    if c is None or isinstance(c, (int, str, tuple, list, _Fr)):
-        return c  # (QQ((1, 2)) is 1/2, but a pair is no coordinate)
-    from sage_all import RR, _literal_digits
-    lit = getattr(c, "_lit", None) or getattr(c, "_lit_ambiguous", None)
-    if isinstance(c, float) and lit is not None and float(c) in (0.0, float("inf"), float("-inf")):
-        return c  # (1e400 and 1e-400 are in RR, but not in a double: read from their digits)
-    if isinstance(c, float) and (lit is None or _literal_digits(str(lit)) <= 15):
-        c = RR(float(c))  # (Sage reads the coordinates as elements of RR, not as literals)
-    elif lit is not None:
-        return c  # (a literal longer than RR's: QQ reads its digits, Sage an element of a RealField)
+    """A coordinate over QQ: a real number is the rational number Sage makes
+    of it as an element of its field, not as a literal (0.1 is 1/10, not its
+    binary fraction).  Text, pairs and cusps are no coordinates.  What QQ
+    refuses comes back as it is, for the space to judge."""
+    if isinstance(c, (int, _Fr)):
+        return c
+    if c is None or isinstance(c, (str, tuple, list)) or type(c).__name__ == "_Cusp":
+        raise TypeError("unable to convert %r to a rational" % (c,))
+    if getattr(c, "_lit", None) is not None:
+        c = _plain_real(c)
     try:
         return _to_qq(c)
-    except (TypeError, ValueError):
+    except TypeError:
         return c
 
 
+def _plain_real(x):
+    """The real number x without its decimal digits, in its own field: what
+    x + 0 is in Sage."""
+    if hasattr(x, "_same"):
+        return x._same()  # (more than 53 bits)
+    if hasattr(x, "_mp"):
+        from _sage_lang import _rr_from_mp
+        return _rr_from_mp(x._mp)  # (in RR, past the doubles)
+    from sage_all import RR
+    return RR(float(x))
+
+
 def _to_qq(x):
-    """QQ(x), also for a decimal after x + 0 or x * 1, which QQ refuses,
-    when the two ways Sage may read it agree (0.25 * 1 is 1/4), and for a
-    symbolic constant, SR(0.1)."""
+    """QQ(x), also for a symbolic constant, SR(0.1), and for a decimal after
+    x + 0 or x * 1.  QQ refuses that one: Sage keeps the literal if the 0 or
+    1 is a Python int, and has a plain real number if it is an Integer, which
+    are one type here.  A 0 or 1 that a person typed is an Integer, so the
+    plain number is taken (1.23456789 * 1 is 123456789/100000000)."""
     from sage_all import QQ
     if hasattr(x, "pyobject"):
         x = x.pyobject()
-    try:
-        return QQ(x)
-    except NotImplementedError:
-        from _sage_nf import _real_to_q
-        return QQ(_real_to_q(x))
+    if getattr(x, "_lit_ambiguous", None) is not None:
+        x = _plain_real(x)
+    return QQ(x)
 
 
 def _exact_int(x, what):
@@ -845,7 +854,7 @@ class Gamma0:
 # them onto the classes.
 _MORE_GAMMA0 = frozenset([
     "index", "projective_index", "nu2", "nu3", "ncusps", "genus", "cusps", "cusp_width",
-    "is_even", "is_odd", "is_congruence", "sturm_bound",
+    "is_even", "is_odd", "is_congruence", "sturm_bound", "reduce_cusp", "are_equivalent", "is_regular_cusp",
 ])
 _MORE_MODSYM = frozenset([
     "_exact", "hecke_matrix", "basis", "manin_symbols_basis", "sturm_bound", "_split", "_cuspidal_basis",
@@ -875,6 +884,31 @@ def _load_modsym():
     return True
 
 
+class _CuspsSet:
+    """The set P^1(Q) of all cusps, the parent of every cusp."""
+
+    def __call__(self, a, b=None):
+        return Cusp(a, b)
+
+    def __contains__(self, x):
+        try:
+            return bool(self(x) == x)
+        except (TypeError, ValueError, NotImplementedError, ArithmeticError):
+            return False
+
+    def __eq__(self, other):
+        return isinstance(other, _CuspsSet)
+
+    def __hash__(self):
+        return hash("P^1(QQ)")
+
+    def __repr__(self):
+        return "Set P^1(QQ) of all cusps"
+
+
+Cusps = _CuspsSet()
+
+
 def Cusp(a, b=None):
     """A cusp a/b of P^1(Q) (Infinity for b = 0).
 
@@ -884,6 +918,8 @@ def Cusp(a, b=None):
         (1/2, Infinity, 1/2, Infinity)
         sage: Cusp(1/2, 2), Cusp(0.1, 2), Cusp((1, 2))
         (1/4, 1/20, 1/2)
+        sage: sorted([Cusp(oo), Cusp(1), Cusp(-1/2)]), Cusps(1/2), 1/2 in Cusps
+        ([-1/2, 1, Infinity], 1/2, True)
         sage: Gamma0(12).cusps()
         [0, 1/6, 1/4, 1/3, 1/2, Infinity]
         sage: Gamma0(12).cusps()[0].parent()
@@ -941,6 +977,9 @@ def _group_and_char(group, kind="forms"):
         return group.level(), None
     dirichlet = _sys.modules.get("_sage_dirichlet")  # (not loaded: there is no character yet)
     if dirichlet is not None and isinstance(group, dirichlet.DirichletCharacter):
+        if kind == "forms" and group.parent()._finite and group.order() == 1:
+            # (its forms are those mod p, and the level alone would give the ones over QQ)
+            raise NotImplementedError("modular forms with a character over a finite field")
         return group.modulus(), group if group.order() > 1 else None
     if isinstance(group, _Gamma1):
         raise NotImplementedError("modular forms for Gamma1")
@@ -1341,6 +1380,38 @@ class HeckeOperator:
         return self._M.hecke_polynomial(self._n, var)
 
     characteristic_polynomial = charpoly
+
+    def fcp(self, var="x"):
+        """The factored characteristic polynomial.
+
+        EXAMPLES::
+
+            sage: ModularSymbols(23, sign=1).T(5).fcp('t')
+            (t - 6) * (t^2 + 2*t - 4)
+        """
+        return self.charpoly(var).factor()
+
+    def trace(self):
+        """The trace of T_n.
+
+        EXAMPLES::
+
+            sage: ModularSymbols(11).T(2).trace(), CuspForms(23).T(5).trace(), CuspForms(1).T(2).trace()
+            (-1, -2, 0)
+        """
+        c, d = self.charpoly(), self._M.dimension()
+        return -c[d - 1] if d else self._M.base_ring()(0)
+
+    def det(self):
+        """The determinant of T_n.
+
+        EXAMPLES::
+
+            sage: ModularSymbols(11).T(2).det(), CuspForms(23).T(5).det()
+            (12, -4)
+        """
+        c = self.charpoly()[0]
+        return -c if self._M.dimension() % 2 else c
 
     def __eq__(self, other):
         """Whether two operators on one space act alike; a number stands for
@@ -4952,6 +5023,12 @@ class EllipticCurveModularSymbol:
             (0, 1/5, 1/5)
             sage: f(Cusp(1, 3)), f(Cusp(Infinity)), f(oo)
             (-3/10, 0, 0)
+
+        The value at 1/q depends on q modulo the conductor only (Sage 10.10
+        has 7/10 for the second)::
+
+            sage: q = 10^18 + 9; f(1/(q % 11)), f(1/q)  # sagebrush only
+            (1/5, 1/5)
         """
         from sage_all import QQ
         return QQ(self._plus(r) * self._components())
@@ -4972,7 +5049,8 @@ class EllipticCurveModularSymbol:
         if c.is_infinity():
             return Fraction(0)
         scale, zero = self._normalization()
-        _, vals = self._raw([(c._a, c._b)])
+        # (x -> x + 1 is in Gamma0(N), so the value depends on c mod 1 only; the engine's cusps are 64-bit)
+        _, vals = self._raw([(c._a % c._b, c._b)])
         return scale * (vals[0] - zero)
 
 

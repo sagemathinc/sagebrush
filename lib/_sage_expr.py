@@ -413,6 +413,8 @@ def _to_s(v):
     if sr is not None:
         return _to_s(sr())
     if hasattr(v, "numerator") and hasattr(v, "denominator"):
+        if type(v).__name__ == "_Cusp":
+            return None  # (a point of P^1(QQ), no number: oo == Cusp(1/2) is False)
         try:
             p, q = v.numerator, v.denominator
             p, q = (p() if callable(p) else p), (q() if callable(q) else q)
