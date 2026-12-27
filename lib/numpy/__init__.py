@@ -1740,6 +1740,8 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
         # dtype: its str, as NumPy's object-to-string cast; a sequence such as
         # a range is its items, as NumPy discovers it)
         fill_value = str(fill_value)
+    if given and dtype.kind in "biufc" and _builtins.any([n <= 0 for n in dims]) and (fill_value is None or isinstance(fill_value, (str, bytes))):
+        fill_value = 0  # (an empty array reads no value, nor does one refused for its shape)
     # (an object array given as the fill: cast as NumPy's copyto casts it,
     # its astype from object, each item checked: np.full(1, np.array([2**63],
     # dtype=object), dtype=np.int64) is NumPy's OverflowError, nan its

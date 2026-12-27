@@ -108,3 +108,7 @@ run("a matrix is no dtype",
     "np.zeros(1, dtype=m, like=m)", *["np.%s, dtype=m)" % f for f in ("zeros(1", "ones(1", "empty(1", "full(1, 1", "array([1]", "asarray([1]", "arange(3", "eye(2", "identity(2")],
     "np.dtype(m)", "np.dtype(S([1]))", "np.array([1]).astype(m)", "np.fromiter([1], m)", "np.frombuffer(b'12345678', m)", "np.promote_types(m, int)", "np.issubdtype(m, int)",
     "np.can_cast(m, int)", "np.can_cast(m, np.int8)", "np.result_type(m, 1.5)", "np.dtype(np.matrix)", "np.dtype(np.float64(1))", message=True)
+
+run("np.full of an array without elements reads no value",
+    "np.full(0, None, int, like=m)", *["np.full(%s)" % a for a in ("0, None, int", "0, None, float", "(2, 0), None, int", "0, None, np.uint8", "0, None, complex", "0, None, bool",
+    "0, None, 'U3'", "0, 'x', int", "0, 'x', float", "0, b'x', int", "0, 'x', bool", "0, {}, int", "(0, -1), None, int", "-1, None, int", "1, None, int", "1, 'x', int", "1, '7', int", "1, None, float")])
