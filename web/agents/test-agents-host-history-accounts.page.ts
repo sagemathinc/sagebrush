@@ -1,8 +1,12 @@
 // The page of test-agents-host-history-accounts.mjs: the TimeTravel of a host's notebooks as it is (notebook-chrome.ts, this
 // browser's IndexedDB, who is signed in here, the notes of moved files), over a notebook with nothing but its cells.
-import { historyOf, movedHistories, notebookChrome } from "./notebook-chrome";
+import { historiesMoved, historyLeft, historyNamed, historyOf, movedHistories, notebookChrome } from "./notebook-chrome";
 import { noted } from "./moves";
-import { IdbPatchStore, openHistoryDb } from "../notebook/stores.js";
+import * as history from "../notebook/history.js";
+import { IdbPatchStore, openBoardHistoryDb, openHistoryDb } from "../notebook/stores.js";
+import { BOARD } from "../timetravel/board-form";
+import { TextLog } from "../timetravel/log";
+import { textHistory, type TextHistory } from "../timetravel/text-history";
 import { setSignedInHere } from "../workspace/signed-in";
 import { askOwner, forgetHosts, ownerNow } from "../workspace/hostlink/sign-out";
 export { accountHash } from "../sync-protocol/protocol";
@@ -81,6 +85,32 @@ export function rename(from: string, to: string) {
   noted(a, z, () => ({ histories: movedHistories(a, z) }));
 }
 
+// ---- a text, or a whiteboard: its history as the page keeps it (page/text-history.ts), and what is in it
+const board = (path: string) => path.endsWith(".board.json"), files = new Map<string, { h: TextHistory; path: string }>();
+/** Its text with `t` in it. */
+const textOf = (path: string, t: string) => (board(path) ? JSON.stringify({ format: "sagebrush-board", version: 1, title: "Plan", nodes: [{ id: "a", kind: "note", text: t, x: 0, y: 0 }], edges: [] }, null, 1) + "\n" : `# Notes\n\n${t}\n`);
+// (the file as each account left it: what another one wrote is seen in a version, or not at all)
+const left = new Map<string, string>();
+export function openText(k: string, path: string) {
+  const at = `${ownerNow()} ${path}`;
+  let now = left.get(at) ?? textOf(path, "as it was"), whose = ownerNow();
+  const h = textHistory({
+    module: "/agents/timetravel.js", name: path, key: () => historyNamed(historyOf(PLACE, path), (whose ??= ownerNow())), ready: () => historiesMoved(),
+    text: () => now, may: () => true, revert() {}, place() {}, shown() {}, say() {}, ...(board(path) ? { board: () => ({}) as any } : {}),
+  });
+  h.opened(now);
+  files.set(k, { path, h: Object.assign(h, { write: (t: string) => { now = textOf(path, t); h.typed(now); h.flush(); left.set(at, now); } }) });
+}
+export const write = (k: string, t: string) => (files.get(k)!.h as any).write(t);
+export function closeText(k: string) { const p = files.get(k)!.h.close(); historyLeft(p); files.delete(k); return p; }
+/** What is in the history of whoever is in: each version's own words, the oldest first. */
+export async function lookText(path: string): Promise<string[][]> {
+  await historiesMoved();
+  const name = await historyNamed(historyOf(PLACE, path), ownerNow()), db = (await (board(path) ? openBoardHistoryDb() : openHistoryDb()))!;
+  const log = await new TextLog(history as any, new IdbPatchStore(db, name), board(path) ? BOARD : undefined).init();
+  try { return log.versions().map((v) => { const t = log.textAt(v.time); return [board(path) ? JSON.parse(t).nodes[0].text : t.replace("# Notes", "").trim()]; }); } finally { await log.close(); db.close(); }
+}
+
 /** `id` signs in here (null: signs out), as the site says it. */
 export async function account(id: string | null) {
   await sleep(4);
@@ -103,17 +133,23 @@ export async function settled() {
 }
 /** Every row kept, [name, time, wall, what]. */
 export async function rows(): Promise<[string, string, number, string][]> {
-  const db: IDBDatabase = (await openHistoryDb())!;
-  try { return await new Promise((ok) => { const r = db.transaction("history").objectStore("history").getAll(); r.onsuccess = () => ok(r.result.filter((x: any) => x.env).map((x: any) => [x.nb, x.time, x.env.wall, JSON.stringify(x.env.patch).slice(0, 200)])); }); } finally { db.close(); }
+  const l: any[] = [];
+  for (const open of [openHistoryDb, openBoardHistoryDb]) {
+    const db: IDBDatabase = (await open())!;
+    try { l.push(...await new Promise<any[]>((ok) => { const r = db.transaction("history").objectStore("history").getAll(); r.onsuccess = () => ok(r.result); })); } finally { db.close(); }
+  }
+  return l.filter((x) => x.env).map((x) => [x.nb, x.time, x.env.wall, JSON.stringify(x.env.patch).slice(0, 200)]);
 }
-/** What is kept, as it was before each account had its own: all under the notebook's name alone. */
+/** What is kept, as it was before each account had its own: all under the file's name alone. */
 export async function asBefore() {
-  const db: IDBDatabase = (await openHistoryDb())!;
-  try {
-    await new Promise<void>((ok) => {
-      const tx = db.transaction("history", "readwrite"), st = tx.objectStore("history"), r = st.getAll();
-      r.onsuccess = () => { for (const x of r.result) if (x.nb.startsWith("of:")) { st.delete([x.nb, x.time]); st.put({ ...x, nb: x.nb.replace(/^of:[^:]*:/, "") }); } };
-      tx.oncomplete = () => ok();
-    });
-  } finally { db.close(); }
+  for (const open of [openHistoryDb, openBoardHistoryDb]) {
+    const db: IDBDatabase = (await open())!;
+    try {
+      await new Promise<void>((ok) => {
+        const tx = db.transaction("history", "readwrite"), st = tx.objectStore("history"), r = st.getAll();
+        r.onsuccess = () => { for (const x of r.result) if (x.nb.startsWith("of:")) { st.delete([x.nb, x.time]); st.put({ ...x, nb: x.nb.replace(/^of:[^:]*:/, "") }); } };
+        tx.oncomplete = () => ok();
+      });
+    } finally { db.close(); }
+  }
 }

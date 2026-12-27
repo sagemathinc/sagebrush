@@ -1,5 +1,5 @@
 // ci: web-artifacts.1 order=59 runner=bun chrome
-// The TimeTravel of a host's notebooks in a browser that several accounts use, one after the other, in two tabs: nobody sees a
+// The TimeTravel of a host's files (notebooks, and at the end texts and whiteboards) in a browser that several accounts use, one after the other, in two tabs: nobody sees a
 // version another account made, and nobody's version is lost, whatever still waited to be written, cleared or renamed as the
 // account changed. First each case by itself, then many in any order (SEEDS=1,2,3: those).
 //   CHROME=google-chrome bun web/agents/test-agents-host-history-accounts.mjs
@@ -14,13 +14,13 @@ const here = new URL(".", import.meta.url).pathname, sleep = (ms) => new Promise
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 700) : ""}`); };
 const out = mkdtempSync(join(tmpdir(), "sb-host-history-"));
-for (const [entry, name] of [[join(here, "test-agents-host-history-accounts.page.ts"), "page.js"], [join(here, "../notebook/history.js"), "history.js"]]) {
+for (const [entry, name] of [[join(here, "test-agents-host-history-accounts.page.ts"), "page.js"], [join(here, "../notebook/history.js"), "history.js"], [join(here, "../timetravel/view.ts"), "tt.js"], [join(here, "../timetravel/main.ts"), "timetravel.js"]]) {
   const r = await Bun.build({ entrypoints: [entry], outdir: out, naming: name, target: "browser", format: "esm", define: { __SB_TEST_HOOKS__: "true", __dirname: "undefined" } });
   if (!r.success) { console.error(r.logs.join("\n")); process.exit(1); }
 }
 // (each site is a browser of its own: nothing is kept from one to the next)
 const PAGE = `<!doctype html><meta charset="utf-8"><title>host history</title><body><script type="module">import * as T from "/agents/page.js"; window.T = T;</script>`;
-const FILES = { "/": [PAGE, "text/html"], "/agents/page.js": [readFileSync(join(out, "page.js")), "text/javascript"], "/sagebrush-history.js": [readFileSync(join(out, "history.js")), "text/javascript"] };
+const FILES = { "/": [PAGE, "text/html"], "/agents/page.js": [readFileSync(join(out, "page.js")), "text/javascript"], "/sagebrush-history.js": [readFileSync(join(out, "history.js")), "text/javascript"], "/sagebrush-tt.js": [readFileSync(join(out, "tt.js")), "text/javascript"], "/agents/timetravel.js": [readFileSync(join(out, "timetravel.js")), "text/javascript"] };
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => { const f = FILES[new URL(req.url).pathname]; return f ? new Response(f[0], { headers: { "content-type": f[1] } }) : new Response("", { status: 404 }); } });
 const profile = mkdtempSync(join(tmpdir(), "sb-host-history-chrome-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
@@ -121,6 +121,14 @@ async function cases(A, B) {
     ok("HA-rename-next-page", has(ry, "a1") && !has(ry, "a at y") && !has(ry, "b1") && has(rb, "b1") && !has(rb, "a1") && !(await A.ev(`localStorage.getItem("sb-files-moved-v1")`)), "one renamed, and signed out before its history was: the next page finishes it, for the account that did", { ry, rb });
     ok("HA-rename-others", has(rb, "b1"), "a notebook's other accounts find their versions of it under its new name too", rb);
   }
+  { // (twice, the second before the first is done: also back to where it was, and over what had to be told apart first)
+    for (const [id, last] of [["", "/w.ipynb"], ["-back", X]]) {
+      await fresh(); await made(null, Y, "n at y"); await A.T.account("a"); await A.T.opened("m", X); await A.T.type("m", "first"); await A.T.settled(); await A.T.hold();
+      await A.T.rename(X, Y); await A.T.rename(Y, last); await A.T.free(); await A.T.settled(); await sleep(100); await A.T.settled(); await A.T.type("m", "last"); await A.T.settled(); await sleep(50); await A.go(url);
+      const l = await A.T.look(last), y = await A.T.look(Y);
+      ok(`HA-rename-twice${id}`, has(l, "first") && has(l, "last") && !has(y, "first") && !has(y, "last"), "renamed twice, the second time before the first is done: all of it is under its last name", { l, y });
+    }
+  }
   { // ---- nobody signed in
     await fresh(); await made(null, X, "n1"); await A.T.account("a"); await A.T.account(null); const none = await A.T.look(X); const b = await looks("b", X), a = await looks("a", X);
     ok("HA-nobody-next", !has(none, "n1") && !has(b, "n1") && has(a, "n1"), "what was made with nobody signed in is the account's that signs in next, not that one's which opens it next", { none, b, a });
@@ -173,6 +181,10 @@ async function cases(A, B) {
       const s = [await A.T.look(X), await looks("b", X), await looks("c", X)], still = (await A.T.rows()).filter(([nb]) => nb === `place:machine:a:${X}`).length;
       ok(`HA-before-${id}`, has(s[0], "a2") && !s.some((x) => has(x, "a1")) && still > 0, "a version of a time in which two accounts may have been in is set aside, and the rest goes on", { s, still });
     }
+    // (so many turns since that some were put together: what is noted then still says from when nobody was in)
+    await fresh(); await A.T.account("a"); await A.T.account(null); await made(null, X, "n1"); await A.T.account("b"); for (let i = 0; i < 30; i++) { await A.T.account("c"); await A.T.account(null); }
+    const many = await A.ev(`JSON.parse(localStorage.getItem("sagebrush-signed-in-turns")).length`), ja = await looks("a", X), jb = await looks("b", X);
+    ok("HA-nobody-long-ago", many <= 50 && !has(ja, "n1") && has(jb, "n1"), "what was made with nobody signed in is the next account's, however many came since", { many, ja, jb });
     // (renamed before it was ever opened again: what goes to whom is seen to first)
     await kept(["a", "a at x"], ["b", "b at x"]);
     await A.T.account("a"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
@@ -181,6 +193,26 @@ async function cases(A, B) {
     await fresh(); await made("a", Y, "a at y"); await A.T.asBefore(); await made("a", X, "a at x"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
     const over = await A.T.look(Y);
     ok("HA-before-renamed-over", has(over, "a at x") && !has(over, "a at y"), "…and it goes over what an earlier one of that name left, also from before", over);
+  }
+  for (const [id, P, Q] of [["text", "/n.md", "/o.md"], ["board", "/p.board.json", "/q.board.json"]]) { // ---- a text, a whiteboard
+    const wrote = async (who, path, ...texts) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); await A.T.openText("t", path); for (const t of texts) await A.T.write("t", t); await A.T.closeText("t"); };
+    const reads = async (who, path) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); return A.T.lookText(path); };
+    await fresh(); await wrote("a", P, "a1"); await A.T.openText("m", P); await A.T.write("m", "a2"); await A.T.settled(); await A.T.hold(); await A.T.write("m", "a3"); await A.T.account("b"); await A.T.write("m", "late"); await A.T.openText("n", P); await A.T.write("n", "b1"); await A.T.free(); await A.T.settled(); await A.T.closeText("m"); await A.T.closeText("n");
+    const b = await reads("b", P), a = await reads("a", P), everywhere = (await A.T.rows()).filter((r) => r[3].includes("late")).length;
+    ok(`HA-${id}-write`, has(b, "b1") && !["a1", "a2", "a3"].some((t) => has(b, t)) && ["a1", "a2", "a3"].every((t) => has(a, t)) && !has(a, "b1"), "each account has its own versions, also what waited to be written as the account changed", { b, a });
+    ok(`HA-${id}-late`, !everywhere && !has(a, "late") && !has(b, "late"), "…and what is typed in a page left open after that is in nobody's", { everywhere, a, b });
+    // (typed first of all as another one is in already, in a page that hasn't heard it)
+    await fresh(); await A.T.account("a"); await A.T.openText("m", P); await A.T.account("b"); await A.T.write("m", "late"); await A.T.closeText("m");
+    const first = [await reads("b", P), await reads("a", P)];
+    ok(`HA-${id}-late-first`, !first.some((l) => has(l, "late")), "…also the first thing typed there", first);
+    await fresh(); await wrote(null, P, "n1"); await A.T.account("a"); await A.T.account(null); const nobody = await reads(null, P), nb = await reads("b", P), na = await reads("a", P);
+    ok(`HA-${id}-nobody`, !has(nobody, "n1") && !has(nb, "n1") && has(na, "n1"), "what was made with nobody signed in is the next account's", { nobody, nb, na });
+    await fresh(); await wrote("a", P, "a1", "a2"); await wrote("b", P, "b1"); await wrote("a", P, "a3"); await A.T.asBefore();
+    const mb = await reads("b", P), ma = await reads("a", P), mc = await reads("c", P);
+    ok(`HA-${id}-before-mixed`, has(mb, "b1") && !["a1", "a2", "a3"].some((t) => has(mb, t)) && ["a1", "a2", "a3"].every((t) => has(ma, t)) && !has(ma, "b1") && !mc.length, "versions of two accounts in one history from before: each has those of its own time, whole", { mb, ma, mc });
+    await fresh(); await wrote("b", P, "b at p"); await wrote("a", P, "a at p"); await wrote("a", Q, "a at q"); await A.T.hold(); await A.T.rename(P, Q); await A.T.account("b"); await A.T.free(); await A.T.settled(); await sleep(80);
+    const rq = await reads("b", Q), ra = await reads("a", Q);
+    ok(`HA-${id}-rename`, has(rq, "b at p") && !has(rq, "a at p") && has(ra, "a at p") && !has(ra, "a at q") && !has(ra, "b at p"), "renamed: each account's own goes along", { rq, ra });
   }
   await again();
 }
