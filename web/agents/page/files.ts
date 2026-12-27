@@ -25,7 +25,7 @@ import { isQuiet, onQuiet } from "./host-live";
 import { openShellIn } from "./host-term";
 import { driveHas, driveHere, driveKept, driveLine, driveOn, onDrive, openDriveDialog } from "./host-drive";
 import { hooks } from "./hooks";
-import { type OpenInto, openInto, stillThere, type TabHow } from "./tabs";
+import { type OpenInto, openInto, stillThere, type TabHow, threadOfKey } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
 import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace, sizeText } from "../../workspace/files-tree";
 import { placeIOOf } from "../../workspace/place-io";
@@ -563,14 +563,15 @@ const letGo = async (h: Host, a: Artifact, place: string, path: string) => {
   await h.dispose?.();
 };
 /** What has a file or folder open that was moved, in a chat (or Home): its tabs go with it. True: one did. `shut`: a copy
- *  of the chat that nothing is open of. */
-export function following(from: TreeAddr, to: TreeAddr): (t: Thread, shut?: true) => boolean {
+ *  of the chat that nothing is open of. `only`: the tab of this view alone. */
+export function following(from: TreeAddr, to: TreeAddr, only?: Host): (t: Thread, shut?: true) => boolean {
   const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
   return (t: Thread, shut?: true) => {
     let changed = false;
     for (const art of [...t.artifacts]) {
       if (!t.artifacts.includes(art) || !art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
       const now = to.path + art.path.slice(from.path.length), was = art.id;
+      if (only && hosts.get(hostKey(t.id, was)) !== only) continue;
       // (in another place, or named as another kind of file (.txt to .md): the tab that file has there)
       const next = placeArtifact(to.place, now);
       const there = from.place !== to.place || next.kind !== art.kind || !next.location !== !art.location ? next : null;
@@ -605,6 +606,20 @@ export function following(from: TreeAddr, to: TreeAddr): (t: Thread, shut?: true
     }
     return changed;
   };
+}
+/** The file in `h` (its editor has it by its id) was renamed or moved elsewhere: another tab, the sync, an agent. Its tab goes
+ *  with it, the editor as it is, so another file put at the name it had is opened in a tab of its own. (Moved in Files here:
+ *  that sees to its tabs itself.) */
+export function renamedElsewhere(h: Host, from: string, to: string) {
+  const go = () => {
+    const t = threadOfKey(h.key);
+    if (!t || h.el.inert || hosts.get(h.key) !== h || !following({ place: "browser", path: from }, { place: "browser", path: to }, h)(t)) return;
+    if (t === FILES) saveHome(); else save();
+    setHeadKey("");
+    renderArtifacts();
+  };
+  // (another kind of file by its name now, so in another editor: what's typed written first)
+  if (/\.tex$/i.test(to)) go(); else void h.settle!().then(go, () => h.stay?.());
 }
 
 /** The Files tree in `container`, over this browser's workspace and the other registered locations. */

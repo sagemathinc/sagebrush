@@ -105,7 +105,7 @@ function placeFileMenu(menu: HTMLElement, o: { print(): void; close(): void; tex
     o.close();
     if (k === "texprint") o.print();
     else if (k === "texsrc") {
-      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([o.text() ?? ""], { type: "text/x-tex;charset=utf-8" })), download: info.path.split("/").pop() || "document.tex" });
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([o.text() ?? ""], { type: "text/x-tex;charset=utf-8" })), download: (frameElement as HTMLElement | null)?.title || info.path.split("/").pop() || "document.tex" });
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     } else if (k === "copyaddr") bridge.act("copy");
     else if (k.startsWith("act:")) bridge.act(k.slice(4));
