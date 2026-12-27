@@ -32,6 +32,14 @@ try {
   H.watches.setPaused(true);
   ok(kinds(b) === "", "an agent without a name receives no messages");
   H.messages.setAgent(b, { handle: "review" });
+  { // (each change sent the whole list to every window: with many chats, the host did nothing else)
+    await new Promise((r) => setTimeout(r, 400));
+    const n = () => client.notes.filter((m) => m.method === "chat.list").length, before = n();
+    for (let i = 0; i < 60; i++) H.messages.setAgent(b, { handle: `review-${i}` });
+    const right = await until(() => last()?.find((x) => x.id === b)?.handle === "review-59", 1200), sent = n() - before;
+    H.messages.setAgent(b, { handle: "review" });
+    ok(right && sent >= 1 && sent <= 4, "sixty changes at once: the list is sent a few times, and the last one is right", sent);
+  }
   ok(kinds(a) === "messages" && kinds(b) === "messages", "pausing watches and schedules leaves messages on");
   H.messages.setPaused(true);
   ok(await until(() => last() && kinds(a, last()) === "" && kinds(b, last()) === "", 1200), "pausing messages too leaves nothing that can wake either agent", last());

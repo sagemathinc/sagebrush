@@ -334,6 +334,8 @@ export function startHost(o: HostOptions) {
   let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, terms: Terms | null = null, kernels: Kernels | null = null, checks: CheckTools | null = null, drive: Drive | null = null;
   try {
     const verbs = new VerbTable(log);
+    // (the whole list goes to every window: at once, and what changes right after that together)
+    const tellList = spaced(() => transport?.notify("chat.list", { chats: chats!.list() }), LIST_MS);
     // Index the wake sources once when they change. A poll or a sensor run that
     // leaves the same kinds armed needn't send the whole chat list again.
     let wakeKinds = new Map<string, string[]>();
@@ -349,7 +351,7 @@ export function startHost(o: HostOptions) {
       }
       if (next.size === wakeKinds.size && [...next].every(([id, l]) => l.join() === wakeKinds.get(id)?.join())) return;
       wakeKinds = next;
-      transport?.notify("chat.list", { chats: chats!.list() });
+      tellList();
     };
     chats = new Chats({
       dir: chatsDir, folders,
@@ -393,7 +395,7 @@ export function startHost(o: HostOptions) {
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta),
       onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
-      onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
+      onList: tellList,
       augment, standing: (meta) => (meta.agent === "codex" ? standingNotes(notesFor(meta.id)) : ""),
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); standing.started(meta.id, ok); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); coordination.started(meta.id, ok); },
@@ -431,7 +433,7 @@ export function startHost(o: HostOptions) {
     // (notebooks run here (P5), for the person's browsers: none starts while an upgrade is about to restart the host)
     const ks = (kernels = openKernels({ dir: o.dir, home, place, log, paused: () => ch.paused, ...o.kernels }));
     registerKernelVerbs(verbs, ks);
-    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call }, log, known: knownSecrets, changed: () => transport?.notify("chat.list", { chats: ch.list() }), alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call }, log, known: knownSecrets, changed: tellList, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
     const msgs = messages, named = inProjects(tools, naming);
     registerMemoryTools(named, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
     const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
@@ -597,6 +599,18 @@ function gathered(say: (ids: string[]) => void, ms: number) {
   const go = (ids: string[]) => { next = []; say(ids); setTimeout(() => { const l = next!; next = null; if (l.length) go(l); }, ms).unref?.(); };
   return (ids: string[]) => { if (!next) go(ids); else if (next.length <= 200) next.push(...ids); };
 }
+/** Do it now, and once more for all the times it's asked within `ms` after that: or within ten times what it took, so that
+ *  something slow (a long list, many windows) never takes more than a tenth of the time. */
+function spaced(run: () => void, ms: number) {
+  let waits = false, again = false;
+  const go = () => {
+    waits = true; again = false;
+    const t = performance.now();
+    try { run(); } finally { setTimeout(() => { waits = false; if (again) go(); }, Math.max(ms, 10 * (performance.now() - t))).unref?.(); }
+  };
+  return () => { if (waits) again = true; else go(); };
+}
+const LIST_MS = 100;
 const RETRY_MS = 3000, SAY_MS = 3_600_000;
 /** How long a pairing link waits for the relay to take this host, or refuse it, so that what's said with it is so. */
 const RELAY_SAYS_MS = 5000;
