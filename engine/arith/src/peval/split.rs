@@ -30,8 +30,16 @@ const BLOCK_BITS: u64 = 1 << 10;
 #[cfg(test)]
 thread_local! {
     /// (tests) the plain blocks' log instead of the measured choice:
-    /// Some(None) for the plain rule alone
+    /// Some(None) for the plain rules alone
     pub(crate) static FORCE: std::cell::Cell<Option<Option<u32>>> = const { std::cell::Cell::new(None) };
+}
+
+/// (tests) whether only the plain rules are to run.
+pub(super) fn plain_only() -> bool {
+    #[cfg(test)]
+    return FORCE.with(|f| f.get()) == Some(None);
+    #[cfg(not(test))]
+    false
 }
 
 /// l, the log of a plain block's terms, or None: the plain rule for all n.
@@ -49,8 +57,10 @@ pub(super) fn block_log(n: u64, p: &Coef, q: &Coef) -> Option<u32> {
 }
 
 /// x y into s.p, its normalized length: the schoolbook for a short factor,
-/// else the transform, the longer factor in pieces that fill it (its bytes
-/// held by the ledger and its work charged before it runs).
+/// else transforms, the longer factor in pieces that fill them (their bytes
+/// held by the ledger and their work charged before they run).  Where the
+/// memory for them is refused, the shorter factor is halved until it is lent
+/// (twice the time for half the memory), at last the schoolbook.
 pub(super) fn product(s: &mut Ints, x: &[u64], y: &[u64], led: &Words, m: &mut Meter) -> Result<usize, DivFault> {
     let (long, short) = if x.len() >= y.len() { (x, y) } else { (y, x) };
     let w = short.len();
@@ -58,19 +68,30 @@ pub(super) fn product(s: &mut Ints, x: &[u64], y: &[u64], led: &Words, m: &mut M
         return s.mul(x, y, m);
     }
     let n = long.len().checked_add(w).ok_or(DivFault::Memory)?;
-    let points = w.checked_mul(4).and_then(usize::checked_next_power_of_two).ok_or(DivFault::Memory)?;
-    let piece = if n - 1 <= points { long.len() } else { points + 1 - w };
     s.p.grow(n, 0, m)?;
+    let mut cut = w;
+    let (piece, _held) = loop {
+        let points = cut.checked_mul(4).and_then(usize::checked_next_power_of_two).ok_or(DivFault::Memory)?;
+        let piece = long.len().min(points + 1 - cut);
+        match hold(mul_words_local_peak64(piece as u64, cut as u64).ok_or(DivFault::Memory)?.div_ceil(8), led) {
+            Ok(held) => break (piece, held),
+            Err(DivFault::Memory) => cut = cut.div_ceil(2),
+            Err(e) => return Err(e),
+        }
+        if cut as u64 <= SCHOOLBOOK_WORDS {
+            return s.mul(x, y, m);
+        }
+    };
     m.add(n)?;
     let out = &mut s.p.v[..n];
     out.fill(0);
-    for (i, part) in long.chunks(piece).enumerate() {
-        let (a, b) = (part.len() as u64, w as u64);
-        let _held = hold(mul_words_local_peak64(a, b).ok_or(DivFault::Memory)?.div_ceil(8), led)?;
-        m.add_u64(mul_words_local_work64(a, b).ok_or(DivFault::Work)?)?;
-        let z = mul_words_local(part, short);
-        m.add(z.len())?;
-        add_at(&mut out[i * piece..], &z)?;
+    for (j, y) in short.chunks(cut).enumerate() {
+        for (i, x) in long.chunks(piece).enumerate() {
+            m.add_u64(mul_words_local_work64(x.len() as u64, y.len() as u64).ok_or(DivFault::Work)?)?;
+            let z = mul_words_local(x, y);
+            m.add(z.len())?;
+            add_at(&mut out[j * cut + i * piece..], &z)?;
+        }
     }
     Ok(norm(out, n))
 }

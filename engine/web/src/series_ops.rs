@@ -110,7 +110,8 @@ const fn unlimited(name: &'static str, run: fn(&str, &SeriesOp) -> Result<String
 pub(crate) fn run(op: &SeriesOp, req: &str) -> String {
     match (op.run)(req, op) {
         Ok(s) => s,
-        Err(e) => match super::REFUSED.with(|c| c.borrow_mut().take()) {
+        // (a call may have gone on after a refusal, to a failed invariant)
+        Err(e) => match super::REFUSED.with(|c| c.borrow_mut().take()).filter(|_| !e.contains(zseries::INTERNAL_PREFIX)) {
             Some(r) => json!({ "memory": super::memory_error_value(&r) }).to_string(),
             None if e.contains(zseries::INTERNAL_PREFIX) => json!({ "error": e, "internal": true }).to_string(),
             None => json!({ "error": e }).to_string(),
@@ -410,9 +411,18 @@ impl Lender for Loan {
         // few times only)
         let more = need.saturating_add(need / 4);
         let ask = |all: u64| sagebrush_ledger::reserve_beside(self.what, all.saturating_sub(live), live);
-        let (all, r) = match ask(more) {
-            Ok(r) => (more, r),
-            Err(_) => (need, ask(need).map_err(|e| super::op_error(self.what, e)).ok()?),
+        let got = match ask(more) {
+            Ok(r) => Ok((more, r)),
+            Err(_) => ask(need).map(|r| (need, r)),
+        };
+        let (all, r) = match got {
+            Ok(x) => x,
+            Err(e) => {
+                super::op_error(self.what, e);
+                // (what was lent stays counted: the call may go on with it)
+                *self.held.borrow_mut() = ask(self.lent.get()).ok();
+                return None;
+            }
         };
         self.lent.set(all);
         *self.held.borrow_mut() = Some(r);

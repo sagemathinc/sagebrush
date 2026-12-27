@@ -180,22 +180,23 @@ fn eval_peaks_caps_and_baselines() {
     let rat = (0..300).map(|i| format!("{:x}{}/{:x}", (i * 7919) % 1000 + 1, "9".repeat(60), (i % 13) * 977 + 1)).collect::<Vec<_>>().join(",");
     let zeros = format!("1/3,-2/5{}", ",0".repeat(5000));
     let big_v = format!("-{}/{}", "e7".repeat(40), "9".repeat(70));
-    // (a, v, the ledger's requirement: the same on both targets)
+    // (a, v, the ledger's requirement with room and the least limit that is
+    // enough, for a long value less: the same on both targets)
     let ones = vec!["1"; 40].join(",");
     let long_v = format!("-{}/{}", "e7".repeat(3000), "9".repeat(6001));
-    let cases: [(&str, &str, &str, u64); 7] = [
-        ("a_i = 1/(i+1) at -7/3", &harmonic, "-7/3", 267),
-        ("a_i = 1/(i+1) at a multi-limb point", &harmonic, &big_v, 29_752),
-        ("wide integers at an integer (q = 1)", &wide, "-123456789abcdef0123", 1_158),
-        ("rational coefficients at 3/4", &rat, "3/4", 178),
-        ("trailing zeros stepped over", &zeros, "b/2", 20),
-        ("a cancellation to zero: 2 - 6x at 1/3", "2,-6", "1/3", 13),
-        ("1 + x + ... at a long point, by transforms", &ones, &long_v, 253_725),
+    let cases: [(&str, &str, &str, (u64, u64)); 7] = [
+        ("a_i = 1/(i+1) at -7/3", &harmonic, "-7/3", (267, 267)),
+        ("a_i = 1/(i+1) at a multi-limb point", &harmonic, &big_v, (29_752, 17_325)),
+        ("wide integers at an integer (q = 1)", &wide, "-123456789abcdef0123", (1_158, 1_158)),
+        ("rational coefficients at 3/4", &rat, "3/4", (178, 178)),
+        ("trailing zeros stepped over", &zeros, "b/2", (20, 20)),
+        ("a cancellation to zero: 2 - 6x at 1/3", "2,-6", "1/3", (13, 13)),
+        ("1 + x + ... at a long point, by transforms", &ones, &long_v, (253_725, 122_651)),
     ];
     // (a warm-up call: the interrupt hooks' phase names are a one-time global
     // allocation)
     let _ = call(&rat, "1/3", None, None);
-    for (what, a, v, pinned) in cases {
+    for (what, a, v, (pinned, least)) in cases {
         let (peak, after) = measure(|| call(a, v, None, None), |x| assert!(x.0.is_ok(), "{}: {:?}", what, x.0));
         let (_, need, fixed, high, used) = call(a, v, None, None);
         eprintln!("{}: measured {} bytes, predicted {} (fixed {} + high-water {} words; required {}; {} units)", what, peak, 8 * (fixed + high), fixed, high, need, used);
@@ -203,8 +204,19 @@ fn eval_peaks_caps_and_baselines() {
         assert_eq!(after, 0, "{}: after the call", what);
         assert_eq!(need, pinned, "{}: the requirement is target-independent", what);
         assert!(call(a, v, Some(need), None).0.is_ok(), "{}", what);
-        let (_, after) = measure(|| call(a, v, Some(need - 1), None), |x| assert_eq!(x.0.as_ref().unwrap_err(), &DivFault::Memory, "{}", what));
-        assert_eq!(after, 0, "{}: after the ledger's refusal", what);
+        for limit in [least - 1, least, (least + need) / 2, need - 1] {
+            let mut fits = 0;
+            let (peak, after) = measure(
+                || call(a, v, Some(limit), None),
+                |x| match &x.0 {
+                    Ok(_) => fits = x.2 + x.3,
+                    Err(e) => assert_eq!(e, &DivFault::Memory, "{}", what),
+                },
+            );
+            assert_eq!(after, 0, "{}: after a call within {} words", what, limit);
+            assert_eq!(fits > 0, limit >= least, "{}: {} of {} words", what, limit, need);
+            assert!(fits == 0 || peak as u64 <= 8 * fits, "{}: {} > {}", what, peak, 8 * fits);
+        }
         assert!(call(a, v, None, Some(used)).0.is_ok(), "{}", what);
         let (_, after) = measure(|| call(a, v, None, Some(used - 1)), |x| assert_eq!(x.0.as_ref().unwrap_err(), &DivFault::Work, "{}", what));
         assert_eq!(after, 0, "{}: after the meter's refusal", what);

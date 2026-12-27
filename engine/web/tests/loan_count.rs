@@ -71,6 +71,7 @@ fn a_loans_bytes_are_counted_while_it_lives() {
         assert_eq!(l.lend(SHARE, GB), Some(SHARE), "{available:?}");
         assert_eq!(counts(), (GB, GB), "{available:?}");
         assert_eq!(l.lend(SHARE + 1, GB), None, "refused where one call of that size is: {available:?}");
+        assert_eq!(counts(), (GB, GB), "what it has is still counted: {available:?}");
         drop(l);
         assert_eq!(counts(), (0, 0), "{available:?}");
 

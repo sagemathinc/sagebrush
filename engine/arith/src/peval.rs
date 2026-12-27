@@ -222,7 +222,22 @@ fn step<'l>(tok: &str, sum: &mut Coef<'l>, q_pow: &mut Coef<'l>, h: &mut Horner<
 
 /// The reduced value S_0 / (D q^n), as (numerator, its sign, denominator)
 /// (the `eval horner` phase, the reduction included).
+///
+/// A long value whose fast rules are refused their memory is made again by
+/// the plain ones, which hold fewer numbers at once.
 fn horner<'l>(a: &Factor, b: &Factor, d: &[u64], plan: &Plan, led: &'l Words, m: &mut Meter) -> Result<(Coef<'l>, Coef<'l>), DivFault> {
+    let mut long = false;
+    match horner_by(!split::plain_only(), &mut long, a, b, d, plan, led, m) {
+        Err(DivFault::Memory) if long => horner_by(false, &mut long, a, b, d, plan, led, m),
+        r => r,
+    }
+}
+
+/// [`horner`] once: with `fast`, a long value by halves, products by
+/// transforms and the repeated gcd; `long` is set where that may hold more
+/// than the plain rules.
+#[allow(clippy::too_many_arguments)]
+fn horner_by<'l>(fast: bool, long: &mut bool, a: &Factor, b: &Factor, d: &[u64], plan: &Plan, led: &'l Words, m: &mut Meter) -> Result<(Coef<'l>, Coef<'l>), DivFault> {
     let _p = sagebrush_interrupt::enter("eval horner");
     sagebrush_interrupt::check_coarse();
     let mut s = Ints::new(led, m)?;
@@ -239,7 +254,8 @@ fn horner<'l>(a: &Factor, b: &Factor, d: &[u64], plan: &Plan, led: &'l Words, m:
     cleared(&h.an, &h.ad, d, &mut h.a_n, &mut s, m)?;
     sum.set(h.a_n.mag(), h.a_n.neg, m)?;
     let n = plan.na - 1;
-    if let Some(l) = split::block_log(n, &h.p, &h.q) {
+    if let Some(l) = split::block_log(n, &h.p, &h.q).filter(|_| fast) {
+        *long = true;
         split::Split { toks, h: &mut h, d, unit_q, s: &mut s, led }.run(n, l, &mut sum, &mut q_pow, m)?;
     } else {
         for tok in toks {
@@ -252,7 +268,7 @@ fn horner<'l>(a: &Factor, b: &Factor, d: &[u64], plan: &Plan, led: &'l Words, m:
     }
     // the denominator D q^n; g = gcd(S, D) when gcd(A_n, q) = 1, else
     // gcd(S, D q^n)
-    let n = split::product(&mut s, d, q_pow.mag(), led, m)?;
+    let n = if fast { split::product(&mut s, d, q_pow.mag(), led, m)? } else { s.mul(d, q_pow.mag(), m)? };
     drop(q_pow);
     h.den.set(&s.p.v[..n], false, m)?;
     let c_is_one = if unit_q {
@@ -266,7 +282,8 @@ fn horner<'l>(a: &Factor, b: &Factor, d: &[u64], plan: &Plan, led: &'l Words, m:
         h.g.set(&[1], false, m)?;
     } else if c_is_one {
         s.gcd(sum.mag(), d, &mut h.g, m)?;
-    } else if sum.len.min(h.den.len) > LONG_WORDS {
+    } else if fast && sum.len.min(h.den.len) > LONG_WORDS {
+        *long = true;
         h.g = split::smooth_gcd(&sum, &h.den, &h.g, d, &mut s, led, m)?;
     } else {
         s.gcd(sum.mag(), h.den.mag(), &mut h.g, m)?;
