@@ -65,7 +65,7 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
     if (!(await die(how, async () => { if (!before) return () => K.say(note); await K.say(note); }))) break;
     deaths.push(how); sent.push(note);
     // (cut before it left this browser, it's back in the box, and the person is told: they send it again)
-    const answered = `${log}.includes("stub reply to: ${note}")`, boxed = `document.querySelector("#editor").innerText.trim() === "${note}"`, told = `window.told.some((x) => /^(Not sent|Not connected): |^Your message never reached /.test(x))`;
+    const answered = `${log}.includes("stub reply to: ${note}")`, boxed = `document.querySelector("#editor").innerText.trim() === "${note}"`, told = `window.told.some((x) => /^(Not sent: |lab box is offline)|^Your message never reached /.test(x))`;
     await K.seen(`${answered} || (${boxed} && ${told})`, 30000);
     if (!(await ev(answered)) && (await ev(`${boxed} && ${told}`))) { back.push({ note, how, atHost: notes().includes(note), told: await ev(`window.told`) }); await K.say(""); }
     if (!(await K.seen(answered, 30000))) break;

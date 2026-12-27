@@ -101,7 +101,7 @@ function drawList() {
   if (!list) return;
   const l = here(), w = l && wakes(l.host, state.current);
   if (!l || !w || mine.hidden || list.chat !== state.current || (!w.rows.length && !w.wait && !l.jobs.length)) { list.shut(); return; }
-  const top: Wait[] = [...(l.host.on ? [] : [{ words: `${l.host.name} isn't connected: this is what it last said.`, holds: false }]), ...(w.wait ? [l.host.on ? w.wait : { ...w.wait, act: undefined }] : [])], said = JSON.stringify([top, w.rows, l.host.on, l.jobs.map((j) => [j.id, jobWords(j), ending.has(j.id)])]);
+  const top: Wait[] = [...(l.host.on ? [] : [{ words: `${l.host.name} is offline: this is what it last said.`, holds: false }]), ...(w.wait ? [l.host.on ? w.wait : { ...w.wait, act: undefined }] : [])], said = JSON.stringify([top, w.rows, l.host.on, l.jobs.map((j) => [j.id, jobWords(j), ending.has(j.id)])]);
   if (said === list.said) return;
   list.said = said;
   const el = (tag: string, cls: string, text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });

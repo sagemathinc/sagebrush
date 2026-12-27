@@ -86,8 +86,8 @@ export function openBoards(o: BoardsOptions) {
   async function call<T = any>(host: string, method: string, params: unknown = {}, ms?: number): Promise<Answer<T>> {
     const r = o.hosts()?.find((x) => x.id === host), l = r && o.link(r);
     if (!r || !l) return { no: "That host isn't paired with this browser any more." };
-    if (!l.client && !(await o.open(r))) return { no: `${r.name} isn't connected${l.down ? ` (${l.down})` : ""}.` };
-    if (!l.client) return { no: `${r.name} isn't connected.` };
+    if (!l.client && !(await o.open(r))) return { no: `${r.name} is offline${l.down ? ` (${l.down})` : ""}.` };
+    if (!l.client) return { no: `${r.name} is offline.` };
     const a = await l.client.call(method, params, ms);
     if (a.error) return { no: a.error.code === NO_METHOD ? `${r.name} runs an older host program, which can't do this yet.` : a.error.message };
     if (a.closed || a.timeout) return { no: `No answer from ${r.name}.`, unsure: true };

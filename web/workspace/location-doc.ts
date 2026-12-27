@@ -322,7 +322,7 @@ export class LocationDoc {
   private async fetch(): ReturnType<FileLocation["read"]> {
     // (a place out of reach that gives a saved copy of its files: the person's unsaved text is never weighed against
     //  that, maybe an older one; it waits for the place itself. Nor when it was typed, or put back, as the copy was read)
-    const waits = () => { if (this.unsaved() && this.loc.copied?.()) throw Object.assign(new Error(`${this.loc.label} isn't connected`), { code: "offline" }); };
+    const waits = () => { if (this.unsaved() && this.loc.copied?.()) throw Object.assign(new Error(`${this.loc.label} is offline`), { code: "offline" }); };
     waits();
     const t = Date.now();
     const r = await within(this.loc.read(this.path), this.base ? Math.max(READ_MS, 4 * this.readMs) : OPEN_MS, this.path);

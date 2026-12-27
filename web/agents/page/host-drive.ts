@@ -150,7 +150,7 @@ async function post(what: string, host: string, more: { grant?: string } = {}): 
 // ---- the hosts' part
 /** A call's result. An error with `unsure`: no answer came, so it may have been done, or may still be. */
 async function call<T>(L: HostLink, method: string, params: unknown = {}, ms?: number): Promise<T> {
-  if (!L.client) throw new Error(`${L.record.name} isn't connected.`);
+  if (!L.client) throw new Error(`${L.record.name} is offline.`);
   const r = await L.client.call(method, params, ms);
   if (r.result === undefined) throw Object.assign(new Error(r.error?.message ?? `${L.record.name} didn't answer.`), { code: r.error?.code, unsure: !r.error && !r.unsent });
   return r.result as T;

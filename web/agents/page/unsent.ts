@@ -10,7 +10,7 @@ import { filesUnsaved } from "./kept-files";
 import { answersKept } from "./questions";
 
 const inTab = (k: string): [string, unknown][] => { try { const v = JSON.parse(sessionStorage.getItem(k) ?? "{}"); return v && typeof v === "object" ? Object.entries(v) : []; } catch { return []; } };
-const newWaiting = () => { try { const v = JSON.parse(localStorage.getItem(HOST_NEW) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x?.waits === "number").length : 0; } catch { return 0; } };
+const newWaiting = () => { try { const v = JSON.parse(localStorage.getItem(HOST_NEW) ?? "[]"); return Array.isArray(v) ? v.reduce((n, x) => n + (Array.isArray(x?.queue) ? x.queue.length : 0), 0) : 0; } catch { return 0; } };
 const said = (v: unknown) => typeof v === "string" && !!v.trim();
 /** `<chat>` or `<chat>/<question>`, and the person's words for it, to be copied; "": there's nothing of theirs in it. */
 export const wordsFor = (key: string): string => (key.includes("/") ? answersKept().get(key) : unsentOnHosts().get(key)) ?? "";

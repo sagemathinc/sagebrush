@@ -92,7 +92,7 @@ export function openUpload(o: { memory: Memory; draw: () => void; say: (words: s
         el("div", "mem-acts", {}, button("Done", "upload done", close, "btn primary"), r.entry && !u.undone ? button("Undo", "upload undo", () => undo(u), "btn", { disabled: !!u.undoing }) : ""),
       ];
     }
-    const busy = u.at !== undefined, to = places(), pick = el("select", "", { "data-key": "upload to", disabled: busy }, ...to.map((x) => el("option", "", { value: x.id, disabled: !x.on }, `${forWhom(x)}${x.on ? "" : " (not connected)"}`)));
+    const busy = u.at !== undefined, to = places(), pick = el("select", "", { "data-key": "upload to", disabled: busy }, ...to.map((x) => el("option", "", { value: x.id, disabled: !x.on }, `${forWhom(x)}${x.on ? "" : " (offline)"}`)));
     pick.value = u.to; pick.onchange = () => { u.to = pick.value; draw(); };
     const marks = marked(l), keep = el("input", "", { type: "checkbox", checked: u.keep, disabled: busy, "data-key": "upload keep" });
     keep.onchange = () => { u.keep = keep.checked; draw(); };

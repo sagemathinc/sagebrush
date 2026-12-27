@@ -338,7 +338,7 @@ try {
   // ---- opened before the host is connected, which says its open models late
   await ev(`(sessionStorage.setItem("lag0", "800"), true)`); before["models.list"] = async () => { await sleep(5000); };
   await go(`${origin}/agents/?speed=20&n=late`); await until(`!!document.querySelector('#threads [data-thread="${helper.id}"]')`, 15000); await at0(helper.id); await settings();
-  const off = await has(S, /lab box isn't connected/, 1000), none = (await row("Agent")).all.join();
+  const off = await has(S, /lab box is offline/, 1000), none = (await row("Agent")).all.join();
   ok("O-late", off && none === "Claude Code,Codex" && await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`, 20000), "settings opened before the host is connected: its open models are offered once it says them", [off, none, await row("Agent")]);
   delete before["models.list"]; await ev(`(sessionStorage.removeItem("lag0"), true)`); await button("Cancel");
 

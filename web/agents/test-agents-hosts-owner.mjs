@@ -72,7 +72,7 @@ try {
     ok(await seen(P, `!!${DLG}?.querySelector(".sb-yes")`), `${ui}: a pairing link: asked first`, await P.ev(`${DLG}?.textContent`));
     await P.ev(`(${DLG}.querySelector(".sb-yes").click(), true)`);
     await new Promise((r) => setTimeout(r, 500));
-    ok((await P.ev(`${DLG}?.querySelector(".sb-yes")?.textContent`)) === "Pairing…", `${ui}: …Pair waits until the site has said who is signed in`);
+    ok((await P.ev(`${DLG}?.querySelector(".sb-yes")?.textContent`)) === "Adding…", `${ui}: …Pair waits until the site has said who is signed in`);
     answer();
     ok(await seen(P, `${DLG}?.querySelector(".sb-yes")?.textContent === "Try again" && localStorage.getItem("sb-hosts-owner") === "acct-2"`, 20_000) && (await kept()).hosts === 0, `${ui}: …then goes on (no host answers here), the first person's host forgotten`, await kept());
     // (a new link of that same host, opened by the second person: its name is what the first one's browser knew)
@@ -86,7 +86,7 @@ try {
     const theirs = await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`);
     await new Promise((r) => setTimeout(r, 200));
     const late = await P.ev(`${DLG}?.textContent ?? ""`);
-    ok(theirs && /with a host\?/.test(early) && /with a host\?/.test(late) && !/lab box/.test(early + late), `${ui}: a link of the first person's host, opened by the second: asked about without its name, before the answer and after`, { early: early.slice(0, 80), late: late.slice(0, 80) });
+    ok(theirs && /^Add this host\?/.test(early.trim()) && /^Add this host\?/.test(late.trim()) && !/lab box/.test(early + late), `${ui}: a link of the first person's host, opened by the second: asked about without its name, before the answer and after`, { early: early.slice(0, 80), late: late.slice(0, 80) });
     ok(P.errors.length === 0, `${ui}: no exceptions on the page`, P.errors);
     await P.ev(`(localStorage.clear(), true)`);
     // (this tab knows who it is: left open, it would show and dial the hosts seeded for the next cases)

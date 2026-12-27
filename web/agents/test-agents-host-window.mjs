@@ -112,7 +112,7 @@ try {
 
   // ---- what its agents can reach
   const reach = () => P.ev(`[...${D}.querySelectorAll(".hp-reach p")].filter((e) => getComputedStyle(e).visibility !== "hidden").map((e) => e.innerText).join(" + ")`);
-  const YOU = "Agents run as you on this host: they can read and change your files.\nThey don't ask first, unless you choose another mode in a chat.";
+  const YOU = "Agents on this host can read and change all your files there, without asking.\nTo have them ask, choose another mode in a chat.";
   for (const [w, h, where] of [[1280, 900, "wide"], [390, 844, "phone"]]) {
     await size(w, h, where === "phone");
     for (const [name, what, says] of [["account", undefined, YOU], ["older", null, YOU], ["newer", "own-machine", "This host runs agents in a way this page doesn't know.\nReload the page to update it."], ["odd", { a: 1 }, "This host runs agents in a way this page doesn't know.\nReload the page to update it."]]) {

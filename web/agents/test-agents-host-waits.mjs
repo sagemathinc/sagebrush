@@ -30,7 +30,7 @@ await hostPage("agents-host-waits", { ms: 5 }, async (K) => {
   await away();
   await K.say("first words");
   ok("HW-waits", await seen(`/Not sent yet: it goes when lab box is back\\./.test(document.querySelector("#log").innerText)`, 5000) && js(await mine()) === js([["first words", WAITS, "Don't send"]]) && (await box()) === "", "a message to a host that is offline is in the chat, says so, and the box is empty", [await mine(), await box()]);
-  ok("HW-no-notice", await ev(`document.querySelector("#toast")?.hidden !== false || !/Not connected/.test(document.querySelector("#toast").innerText)`), "…and nothing passing says that it isn't connected", await ev(`document.querySelector("#toast")?.innerText`));
+  ok("HW-no-notice", await ev(`document.querySelector("#toast")?.hidden !== false || !/Not connected|offline/.test(document.querySelector("#toast").innerText)`), "…and nothing passing says that it isn't connected", await ev(`document.querySelector("#toast")?.innerText`));
   await K.say("second words");
   await until(`document.querySelectorAll("#log .user").length === 2`);
   await shot("waits");
@@ -68,6 +68,54 @@ await hostPage("agents-host-waits", { ms: 5 }, async (K) => {
   await back(); await until(ON, 30000);
   ok("HW-new-goes", await seen(`/stub reply to: begin with this/.test(document.querySelector("#log").innerText)`, 15000) && H.chats.list().length === chats + 1, "…the host back: the chat is made there, once, and answered", [await mine(), H.chats.list().map((c) => c.title)]);
   const b = await ev(`document.querySelector("#threads .thread.on").dataset.thread`);
+
+  // ---- several to a new chat: each is kept, and goes in its order
+  const newChat = async () => { await ev(`(document.querySelector('#threads .thost[data-key^="host:"] .tnew-host').click(), true)`); await until(`document.querySelector("#threads .thread.on")?.dataset.thread.startsWith("host-")`); };
+  /** all of the box, whichever of its paragraphs is being written in */
+  const boxed = () => ev(`(() => { const e = document.querySelector("#editor"), t = e.querySelector("textarea"); return (e.innerText + (t ? "\\n" + t.value : "")).split("\\n").map((x) => x.trim()).filter((x, i, l) => x && l.indexOf(x) === i).sort().join(); })()`);
+  const texts = async () => (await mine()).map((x) => x[0]).join(), wait3 = (want) => seen(`[...document.querySelectorAll("#log .user .bubble")].map((x) => x.innerText.trim()).join() === ${js(want)}`, 8000);
+  await away(); await newChat();
+  for (const [i, t] of ["one", "two", "three", "four"].entries()) { await K.say(t); await until(`document.querySelectorAll("#log .user").length === ${i + 1}`); }
+  ok("HW-new-all", js(await mine()) === js(["one", "two", "three", "four"].map((t) => [t, WAITS, "Don't send"])) && (await box()) === "", "more written to a new chat whose first message waits: each waits too, in order", await mine());
+  await again();
+  ok("HW-new-all-reload", await wait3("one,two,three,four"), "…all of them after a reload", await mine());
+  const dont = (t) => ev(`([...document.querySelectorAll("#log .user")].find((u) => u.querySelector(".bubble").innerText.trim() === ${js(t)}).querySelector(".att-actions button").click(), true)`);
+  await dont("one"); await wait3("two,three,four"); await dont("three");
+  ok("HW-new-all-dont", await wait3("two,four") && (await boxed()) === "one,three", "Don't send on the first and on one between: those are in the box, the others wait", [await mine(), await boxed()]);
+  await again(); await wait3("two,four"); await sleep(500);
+  ok("HW-new-all-box", (await boxed()) === "one,three", "…also after a reload", [await boxed(), await ev(`JSON.stringify(Object.entries(localStorage).filter(([k, v]) => /three/.test(v)))`)]);
+  const had = new Set(H.chats.list().map((c) => c.id));
+  await back(); await until(ON, 30000);
+  await seen(`/stub reply to: four/.test(document.querySelector("#log").innerText)`, 20000);
+  const made = H.chats.list().filter((c) => !had.has(c.id));
+  ok("HW-new-all-go", made.length === 1 && K.said(H, made[0].id).join() === "two,four" && (await texts()) === "two,four" && (await boxed()) === "one,three", "…the host back: one chat is made, and each goes once, in order", [made.length, made[0] && K.said(H, made[0].id), await mine(), await boxed()]);
+
+  // ---- a new chat that waited for longer than new chats are kept
+  await away(); await newChat();
+  await K.say("very old"); await until(`document.querySelectorAll("#log .user").length === 1`);
+  await K.say("old too"); await until(`document.querySelectorAll("#log .user").length === 2`);
+  const old = 30 * 86400000;
+  await K.send("Page.navigate", { url: `${K.origin}/favicon.ico` }); await sleep(500);
+  // (this tab's own copy gone too, as in a browser opened again)
+  await ev(`(sessionStorage.clear(), localStorage.setItem("sb-host-new-v1", JSON.stringify(JSON.parse(localStorage.getItem("sb-host-new-v1")).map((x) => ({ ...x, at: x.at - ${old}, typed: (x.typed ?? x.at) - ${old}, queue: x.queue?.map((y) => ({ ...y, at: y.at - ${old} })) })))), true)`);
+  await K.go(`${K.origin}/agents/?ui=next&home&speed=${300 + ++n}`);
+  const list = `[...document.querySelectorAll('#threads .thread[data-thread^="host-"]')].find((x) => /very old/.test(x.innerText))`;
+  const kept = await seen(`!!${list}`, 15000);
+  if (kept) await ev(`(${list}.click(), true)`);
+  ok("HW-new-old", kept && await wait3("very old,old too"), "a new chat whose messages have waited for 30 days is still there, with them", await ev(`[document.querySelector("#threads").innerText, localStorage.getItem("sb-host-new-v1")]`));
+  const before = new Set(H.chats.list().map((c) => c.id));
+  await back(); await until(ON, 30000); await sleep(1500);
+  const send = (t) => ev(`([...[...document.querySelectorAll("#log .user")].find((u) => u.querySelector(".bubble").innerText.trim() === ${js(t)}).querySelectorAll(".att-actions button")].find((b) => b.textContent === "Send").click(), true)`);
+  const asked2 = await seen(`document.querySelectorAll("#log .user").length === 2 && [...document.querySelectorAll("#log .user")].every((u) => /more than a day ago/.test(u.innerText) && [...u.querySelectorAll(".att-actions button")].some((b) => b.textContent === "Send"))`, 8000);
+  ok("HW-new-old-asks", asked2 && H.chats.list().every((c) => before.has(c.id)), "…each asks before it goes", await mine());
+  if (asked2) await send("very old");
+  await seen(`/stub reply to: very old/.test(document.querySelector("#log").innerText)`, 15000);
+  const m2 = H.chats.list().find((c) => !before.has(c.id));
+  ok("HW-new-old-one", !!m2 && K.said(H, m2.id).join() === "very old" && /more than a day ago/.test((await mine()).find((x) => x[0] === "old too")?.[1] ?? ""), "…Send on one sends that one, and the other asks still", [m2 && K.said(H, m2.id), await mine()]);
+  if (m2) await send("old too");
+  await sleep(2500);
+  ok("HW-new-old-two", !!m2 && K.said(H, m2.id).join() === "very old,old too", "…until it's sent too, once", m2 && K.said(H, m2.id));
+  await ev(`(document.querySelector('#threads .thread[data-thread="${b}"]').click(), true)`); await sleep(500);
 
   // ---- one that waited for more than a day
   await away();

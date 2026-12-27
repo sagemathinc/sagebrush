@@ -157,13 +157,13 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   /** whether what's asked for now is the copy's to give */
   const copyNow = async () => { if (o.copy && !conn.online() && !standIn()) await look(); return !!standIn(); };
   const absIn = (p: string) => { const h = o.copy!.home() ?? "/"; return p === "/" ? h : h === "/" ? p : h + p; };
-  const notSaved = (p: string) => new HostFileError(`${o.label} isn't connected, and ${p} isn't in its saved copy`, "offline");
+  const notSaved = (p: string) => new HostFileError(`${o.label} is offline, and ${p} isn't in its saved copy`, "offline");
   /** (one of many that are) */
   const notInCopy = (p: string) => new HostFileError(`${p} isn't in ${o.label}'s saved copy`, "not_saved");
 
   async function call<T>(method: string, params: unknown, ms?: number, signal?: AbortSignal): Promise<T> {
     if (closed) throw new HostFileError(`${o.label} isn't paired with this browser now`, "refused");
-    if (!conn.online() && !(await conn.ensure())) { tryAgain(); throw new HostFileError(`${o.label} isn't connected`, "offline"); }
+    if (!conn.online() && !(await conn.ensure())) { tryAgain(); throw new HostFileError(`${o.label} is offline`, "offline"); }
     // (stopped while it waited to be connected: not asked at all)
     if (signal?.aborted) throw new HostFileError("stopped", "stopped");
     const r = await conn.call(method, params, ms);
@@ -474,7 +474,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
         for (const p of paths) {
           const q = pathOf(p), old = q !== null && (fromCopy.has(q) || (fromKept.get(q) ?? Infinity) < s.time);
           const v = old ? await o.copy!.version(absIn(q)) : null;
-          if (!v) throw new HostFileError(`${o.label} isn't connected`, "offline");
+          if (!v) throw new HostFileError(`${o.label} is offline`, "offline");
           out.push({ path: p, version: v });
         }
         return out;

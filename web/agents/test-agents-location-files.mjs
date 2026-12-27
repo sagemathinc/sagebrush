@@ -246,7 +246,7 @@ try {
   await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat` });
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
-  await until(`/isn't connected here now/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 10000);
+  await until(`/that place is offline/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 10000);
   ok("LF-away-tab", true, "after the reload, before the place is back: the tab says so (never the workspace file)");
   await register("# Notes\n\nthere now");
   await until(`document.querySelector('#artifacts textarea.lf-edit')?.value === ${JSON.stringify(typed)}`, 10000);
@@ -318,7 +318,7 @@ try {
   await settle(`/changed elsewhere/.test(${bar})`);
   const mineWaiting = await ev(`${TA}?.value ?? ""`);
   await unregister();
-  await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent)`);
+  await settle(`/that place is offline/.test(document.querySelector('#artifacts').textContent)`);
   ok("LF-gone-place", await ev(`/aren't saved/.test(${bar}) && (() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`), "the place gone while text waits: said, and leaving the page asks first", await ev(bar));
   await tap(closeX); await sleep(300);
   ok("LF-gone-place-close", await ev(`!!${closeX} && !!${barBtn("/Download a copy/")}`), "…Close doesn't drop it: the tab stays, the text offered as a download", await ev(bar));
@@ -331,7 +331,7 @@ try {
   // (it's kept only in this browser tab: closing the tab from the other chat still asks first)
   ok("LF-gone-place-leave-guard", await ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`), "…and leaving the page from the other chat still asks first");
   await ev(`(document.querySelector('[data-thread="${chat}"], [data-id="${chat}"]')?.click(), true)`);
-  await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent) || !!${closeX}`);
+  await settle(`/that place is offline/.test(document.querySelector('#artifacts').textContent) || !!${closeX}`);
   // (…the place back, its file slow to read: the text put back is still only here, so leaving the page asks meanwhile too)
   await ev(`(window.__holdRead = new Promise((r) => { window.__goRead = r; }), true)`);
   await register("# Notes\n\nchanged there");
@@ -403,7 +403,7 @@ try {
   await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat` });
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
-  await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent)`, 10000);
+  await settle(`/that place is offline/.test(document.querySelector('#artifacts').textContent)`, 10000);
   const listening = await ev(watchers);
   await tap(closeX);
   await settle(`!${closeX}`);
@@ -430,7 +430,7 @@ try {
   await settle(`/changed elsewhere/.test(${bar})`);
   const homeText = await ev(`${TA}?.value ?? ""`), wasHome = await ev(inHome);
   await unregister();
-  await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent)`);
+  await settle(`/that place is offline/.test(document.querySelector('#artifacts').textContent)`);
   await tap(`document.querySelector("#threads [data-thread]")`);
   await settle(`!${inHome}`);
   ok("LF-home-gone-place-leave", wasHome && homeText === "home unsaved" && !(await ev(inHome)) && (await asksToLeave()), "Home's file with unsaved text, its place gone: a chat's click leaves Home, and leaving the page still asks", { wasHome, homeText, bar: await ev(bar) });

@@ -119,7 +119,7 @@ export function resolve(input: unknown, locs: FileLocation[] = locations()): Res
   let path = best.dir ? a.path.slice(best.dir.length) || "/" : a.path;
   if (best.loc.homes) {
     const homes = best.loc.homes(), home = homeOf(a.path, homes);
-    if (!homes.length) throw new HomeUnknown(`"${format(a)}": ${best.loc.label} ${best.loc.status() === "online" ? "hasn't said" : "isn't connected, and hasn't said"} where its home folder is, which is all that Files shows of it`, best.loc);
+    if (!homes.length) throw new HomeUnknown(`"${format(a)}": ${best.loc.label} ${best.loc.status() === "online" ? "hasn't said" : "is offline, and hasn't said"} where its home folder is, which is all that Files shows of it`, best.loc);
     if (home === null) throw new OutsideHome(`${format(a)} is outside the home folder of ${best.loc.label}, which is all that Files shows of it`);
     path = home === "/" ? a.path : a.path.slice(home.length) || "/";
     a = { ...a, path: path === "/" ? "~" : "~" + path };

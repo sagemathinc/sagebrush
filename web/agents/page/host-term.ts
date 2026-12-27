@@ -287,7 +287,7 @@ class Session {
     }
     if (r.error && this.quiet && !this.run) { this.quiet(); return; }
     if (r.error) {
-      if (r.error.code === -32601) this.end(`${this.record.name} runs an older version, without a terminal. On that computer run: sagebrush-host upgrade`, "Try again");
+      if (r.error.code === -32601) this.end(`${this.record.name} runs an older version, without a terminal. On that host run: sagebrush-host upgrade`, "Try again");
       else if ((this.run || this.ending) && reasonOf(r) === "gone") this.end(this.signIn ? "The sign-in ended while this page was away." : "The shell ended while this page was away.", this.signIn ? null : "New shell");
       else this.end(r.error.message, "Try again");
       return;
@@ -452,7 +452,7 @@ class Session {
   async stop() {
     const c = this.client;
     if (this.over || this.ending) return;
-    if (!c) { toast(`${this.record.name} isn't connected: the shell goes on there.`, 4000); return; }
+    if (!c) { toast(`${this.record.name} is offline: the shell goes on there.`, 4000); return; }
     // (the host hasn't been asked for it yet, and won't be)
     if (!this.run && !this.sentOpen && !this.back) { this.end("Ended.", "New shell"); return; }
     // (what never left is let go; what's on its way may be answered yet)
@@ -641,7 +641,7 @@ function makeDock() {
     const out = (e: Event) => { if (!m.contains(e.target as Node) && e.target !== more) close(); };
     const close = () => { m.remove(); removeEventListener("pointerdown", out, true); };
     m.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); more.focus(); } };
-    if (s && !s.over) m.append(s.signIn ? item("Stop the sign-in", () => { if (!s.reached) toast(`${s.record.name} isn't connected: the sign-in goes on there, 10 minutes at most.`, 5000); remove(s, true, true); }) : item("End this shell", () => { if (confirm(`End this shell on ${s.record.name}? What runs in it stops.`)) void s.stop(); }));
+    if (s && !s.over) m.append(s.signIn ? item("Stop the sign-in", () => { if (!s.reached) toast(`${s.record.name} is offline: the sign-in goes on there, 10 minutes at most.`, 5000); remove(s, true, true); }) : item("End this shell", () => { if (confirm(`End this shell on ${s.record.name}? What runs in it stops.`)) void s.stop(); }));
     if (s?.over) m.append(item("Close this one", () => remove(s, false, true)));
     root.append(m);
     addEventListener("pointerdown", out, true);

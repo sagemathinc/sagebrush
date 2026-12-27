@@ -556,7 +556,7 @@ try {
 
   // ---- a computer that stops
   await H2.stop();
-  ok("A-off", await has(`${D}[data-host="${ID2}"]`, /workshop isn't connected\. This is how it last was[^]*faraway/, 15000) && !(await ev(`!!document.querySelector('dialog.win [data-key="menu ${ID2}"]')`)), "one that stopped is shown as it last was", await body());
+  ok("A-off", await has(`${D}[data-host="${ID2}"]`, /workshop is offline\. This is how it last was[^]*faraway/, 15000) && !(await ev(`!!document.querySelector('dialog.win [data-key="menu ${ID2}"]')`)), "one that stopped is shown as it last was", await body());
   await press(`chat ${ID2}/${far.id}`); await press(`row ${ID2}/${p2}`);
   ok("A-off-acts", await ev(`[...document.querySelectorAll("dialog.win .act-more button")].length > 0 && [...document.querySelectorAll("dialog.win .act-more button")].every((b) => b.disabled)`), "with nothing of it to press");
   await shut();

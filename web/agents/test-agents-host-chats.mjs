@@ -246,11 +246,11 @@ try {
   await box(); await wideBox("240px"); await sleep(300);
   const cut = [await ev(clipped)];
   // (what the header's tooltip and the box say of the host, each moment it's looked at)
-  await ev(`(() => { const said = window.__said = new Set(); window.__saying = setInterval(() => { const who = document.querySelector("#who"), w = who.querySelector(".conn.wait") ? "connecting" : /not connected/.test(who.textContent) ? "not connected" : "on", h = ${hint}; if (!h) return; said.add([w, /: connecting…$/.test(who.title) ? "connecting" : /: not connected$/.test(who.title) ? "not connected" : "on", h.includes("(connecting)") ? "connecting" : h.includes("(not connected)") ? "not connected" : "on"].join("|")); }, 10); return true; })()`);
+  await ev(`(() => { const said = window.__said = new Set(); window.__saying = setInterval(() => { const who = document.querySelector("#who"), w = who.querySelector(".conn.wait") ? "connecting" : /offline/.test(who.textContent) ? "offline" : "on", h = ${hint}; if (!h) return; said.add([w, /: connecting…$/.test(who.title) ? "connecting" : /: offline$/.test(who.title) ? "offline" : "on", h.includes("(connecting)") ? "connecting" : h.includes("(offline)") ? "offline" : "on"].join("|")); }, 10); return true; })()`);
   H.stop();
-  ok("HC-off", await seen(`!document.querySelector("#threads .thost .conn.on") && /Renamed there/.test(${side}) && /hello host/.test(${log}) && /not connected/.test(${who})`, 15000), "the host stopped: its section and this chat stay, said as not connected", { side: await ev(side), who: await ev(who) });
-  ok("HC-told-off", await seen(`${told}.endsWith("lab box: not connected.")`, 3000), "…and a screen reader is told so", await ev(told));
-  ok("HC-box-off", await seen(`${hint} === "Message Claude Code on lab box (not connected)…"`, 5000), "…and that it isn't connected", await ev(hint));
+  ok("HC-off", await seen(`!document.querySelector("#threads .thost .conn.on") && /Renamed there/.test(${side}) && /hello host/.test(${log}) && /offline/.test(${who})`, 15000), "the host stopped: its section and this chat stay, said as not connected", { side: await ev(side), who: await ev(who) });
+  ok("HC-told-off", await seen(`${told}.endsWith("lab box: offline.")`, 3000), "…and a screen reader is told so", await ev(told));
+  ok("HC-box-off", await seen(`${hint} === "Message Claude Code on lab box (offline)…"`, 5000), "…and that it isn't connected", await ev(hint));
   await sleep(100); cut.push(await ev(clipped));
   await wideBox("150px"); await sleep(300); cut.push(await ev(clipped));
   await wideBox("");
@@ -261,7 +261,7 @@ try {
   await new Promise((r, no) => mute.once("error", no).listen(hostPort, "127.0.0.1", r));
   await say("while away");
   ok("HC-kept", await seen(`/while away[^]*Not sent yet: it goes when [^]* is back\\./.test(${log}) && !/while away/.test(${text("#editor")})`, 15000), "a message then: it waits in the chat, and is said not to be sent yet", { box: await ev(text("#editor")), log: await ev(log) });
-  ok("HC-tried", await seen(`/not connected/.test(${who}) && !/connecting/.test(${who})`), "…the try over: not connected again, never left at connecting", await ev(who));
+  ok("HC-tried", await seen(`/offline/.test(${who}) && !/connecting/.test(${who})`), "…the try over: not connected again, never left at connecting", await ev(who));
   const said = await ev(`(clearInterval(window.__saying), [...window.__said])`);
   ok("HC-box-says", said.some((x) => x.startsWith("connecting|")) && said.every((x) => new Set(x.split("|")).size === 1), "the header, its tooltip and the box say the same of the host, also while it's being reached", said);
   await new Promise((r) => mute.close(r));
@@ -306,7 +306,7 @@ try {
   H.stop();
   await until(`!document.querySelector("#threads .thost .conn.on")`, 15000);
   await click(`#threads .thread[data-thread="${id}"]`);
-  await until(`/not connected/.test(${who})`, 10000); await sleep(500);
+  await until(`/offline/.test(${who})`, 10000); await sleep(500);
   const silent = await heard();
   H = startHost({ ...hostOpts, port: hostPort });
   ok("HC-told-opened", silent === "[]" && (await seen(`${told} === "lab box: connected again."`, 40000)), "its host went while another chat was shown: opening it says nothing; that it's back is said", { silent, now: await heard(), who: await ev(who) });
@@ -456,11 +456,11 @@ try {
   await sleep(1000);
   const before = dials.filter((u) => u.startsWith(own)).length;
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
-  ok("HC-link-away", await seen(`/may be on a host that isn't connected now: by relay/.test(${toasted})`, 14000), "…and with its host not connected: which one that is", await ev(toasted));
+  ok("HC-link-away", await seen(`/may be on a host that is offline: by relay/.test(${toasted})`, 14000), "…and with its host not connected: which one that is", await ev(toasted));
   // (…also when this browser's own files are slow to open, so the page is up only later)
   const lock = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const L = navigator.locks, was = L.request.bind(L), until = Date.now() + 12000; L.request = async (...a) => { const left = until - Date.now(); if (left > 0) await new Promise((r) => setTimeout(r, left)); return was(...a); }; })()` })).identifier;
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
-  ok("HC-link-late", await seen(`/may be on a host that isn't connected now: by relay/.test(${toasted})`, 25000), "…said too when the page took longer to come up", await ev(toasted));
+  ok("HC-link-late", await seen(`/may be on a host that is offline: by relay/.test(${toasted})`, 25000), "…said too when the page took longer to come up", await ev(toasted));
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: lock });
   answerMe = { relay: "self" };
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });

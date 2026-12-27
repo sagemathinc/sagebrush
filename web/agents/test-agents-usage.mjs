@@ -245,7 +245,7 @@ try {
   await H.stop();
   await seen(`![...document.querySelectorAll("#threads .thost")].some((x) => /lab box/i.test(x.innerText) && x.querySelector(".conn.on"))`, 15000);
   await ev(`(document.querySelector("#usage-btn").click(), true)`);
-  ok("US-away", await seen(`/lab box isn't connected/.test(document.querySelector("${D} .use-not")?.innerText ?? "")`, 30000), "one that's away: said, beside what is known", await text(`${D} .use-not`));
+  ok("US-away", await seen(`/lab box is offline/.test(document.querySelector("${D} .use-not")?.innerText ?? "")`, 30000), "one that's away: said, beside what is known", await text(`${D} .use-not`));
   await shot("usage-away");
   ok("US-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 

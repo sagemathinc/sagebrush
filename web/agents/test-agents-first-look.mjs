@@ -27,6 +27,18 @@ await hostPage("agents-first-look", { ms: 5 }, async (K) => {
   const H = K.host("lab box");
   ok("FL-paired", await K.pair(H), "a host is there");
 
+  // ---- Memory with nothing in it yet
+  await until(`!!document.querySelector("#side-memory")`);
+  await ev(`(document.querySelector("#side-memory").click(), true)`);
+  const empty = `document.querySelector("dialog.win[open] .win-body")`;
+  await until(`!!${empty}?.querySelector("button")`);
+  const places = () => ev(`[...${empty}.querySelectorAll("button")].slice(0, 2).map((e) => { const r = e.getBoundingClientRect(); return [e.textContent, r.x, r.y].join(); }).join(" ")`), before = await places();
+  await seen(`/No notes yet/.test(${empty}.innerText) && !/Reading/.test(${empty}.innerText)`);
+  ok("FL-memory-still", (await places()) === before, "Memory being read, and then found empty: what can be pressed stays where it is", [before, await places()]);
+  ok("FL-memory-empty", await ev(`[...${empty}.querySelectorAll("button, input, select")].filter((e) => e.getClientRects().length).map((e) => e.textContent).join()`) === "Remember something…,Upload…", "Memory with no notes: only the ways to have one", await ev(`${empty}.innerText`));
+  await shot("memory-empty");
+  await ev(`(document.querySelector("dialog.win[open]").close(), true)`);
+
   // ---- a chat that works
   const a = await K.chat(H);
   H.chats.send(a, { id: "w1", text: "slower hello" });
@@ -62,7 +74,8 @@ await hostPage("agents-first-look", { ms: 5 }, async (K) => {
   await shot("limit");
   // (the buttons are there once the host's list says how the turn ended)
   await seen(`!!document.querySelector('#log [data-retry="other"]')`);
-  // (a real press: the page takes no other)
+  // (a real press: the page takes no other. In sight first, and still)
+  await ev(`(document.querySelector('#log [data-retry="other"]')?.scrollIntoView({ block: "center" }), true)`); await sleep(400);
   const [x, y] = await ev(`(() => { const b = document.querySelector('#log [data-retry="other"]'); b?.scrollIntoView({ block: "center" }); const r = b?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : [0, 0]; })()`);
   for (const type of ["mousePressed", "mouseReleased"]) await K.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   ok("FL-limit-models", await seen(`!!document.querySelector(".om-menu [role=menuitemradio]")`, 3000), "…and its other models to choose from", await ev(`document.querySelector("#log .retry-row").innerText`));
@@ -85,7 +98,17 @@ await hostPage("agents-first-look", { ms: 5 }, async (K) => {
   ok("FL-asks-says", /You can answer when lab box is back\./.test(await ev(`document.querySelector("#threads .asks-row").title`)), "…and says when it can be answered", await ev(`document.querySelector("#threads .asks-row").title`));
   ok("FL-asks-still", (await top()) === was, "…with nothing in the list moved", [was, await top()]);
   await shot("asked-offline");
+  // (one word for it, wherever it's said: the list, the chat's head, the message box, their titles)
+  const words = () => ev(`(document.body.innerText + " " + [...document.querySelectorAll("[title], [placeholder]")].map((e) => (e.title || "") + " " + (e.placeholder || "")).join(" ")).match(/[^.\\n]*(not connected|isn't connected|\\bcomputers?\\b)[^.\\n]*/gi) ?? []`);
+  ok("FL-words", (await words()).length === 0 && await ev(`/lab box: offline/.test(document.querySelector("#who").innerText)`), "a host is a host and is offline, never a computer that isn't connected", await words());
+  await ev(`(document.querySelector("#who").click(), true)`);
+  ok("FL-ways", await ev(`(() => { const d = document.querySelector("#who-info .who-connect details"); return !!d && !d.open && d.querySelector("summary").textContent === "More ways" && /^Connect sagebrush-agent/.test(d.querySelector("button").textContent); })()`), "a chat's ways to an agent: the terminal's under More ways", await ev(`document.querySelector("#who-info").innerText`));
+  await ev(`(document.querySelector("#who").click(), true)`);
   await ev(`(document.querySelector("#threads .thost .thost-name").click(), true)`);
   await seen(`!!document.querySelector("dialog.host-page-dlg[open] .hp-now")`); await sleep(500);
   await shot("window-offline");
+  await ev(`([...document.querySelectorAll("dialog.host-page-dlg[open] button")].find((b) => b.textContent === "Memory…").click(), true)`);
+  const mem = `(document.querySelector("dialog.win[open] .win-body")?.innerText ?? "")`;
+  ok("FL-memory-offline", await seen(`/lab box is offline\\./.test(${mem})`, 5000) && !(await ev(`/No note/.test(${mem})`)), "Memory, its only host offline: says that, and not that there are no notes", await ev(mem));
+  await shot("memory-offline");
 });

@@ -214,7 +214,7 @@ try {
   const port0 = H.transport.loopbackPort;
   H.stop();
   await until(`!document.querySelector("#threads .thost .conn.on")`, 15000);
-  ok("HQ-away-list", await ev(`/What should the new page be called[^]*lab box \\((not connected|connecting…)\\)/.test(${row()}?.innerText ?? "")`), "the host away: the list still says who waits, and that it isn't connected", await ev(side));
+  ok("HQ-away-list", await ev(`/What should the new page be called[^]*lab box \\((offline|connecting…)\\)/.test(${row()}?.innerText ?? "")`), "the host away: the list still says who waits, and that it isn't connected", await ev(side));
   await click(ask("q2") + " .ask-send");
   ok("HQ-unsent", await seen(`/Not sent/.test(${text(ask("q2") + " .ask-note")}) && !document.querySelector(${JSON.stringify(ask("q2") + " .ask-send")}).disabled`, 40000), "an answer that can't go says so, and stays", await ev(text(ask("q2"))));
   const tried = await ev(`JSON.parse(localStorage.getItem("sb-host-answers-v1"))[${JSON.stringify(`${A}/q2`)}]?.sent?.id`);

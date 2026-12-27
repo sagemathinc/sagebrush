@@ -83,7 +83,7 @@ export function openThings(o: { call: Call; changed: () => void }) {
       ...hostRecords().flatMap((r) => (kernels.get(r.id) ?? []).filter((k) => !known.has(k.id) && !endedHere.has(k.id)).map((k) => thing(`${r.id}/${k.id}`, last(k.path), k.running, r.name, {
         async show() {
           const loc = locations().find((l) => l.id === `machine:${r.id}`), path = loc ? inHome(await homeOf(r.id), k.path) : null;
-          if (!loc || !path) return toast("That notebook can't be opened now: its host isn't connected.", 5000);
+          if (!loc || !path) return toast("That notebook can't be opened now: its host is offline.", 5000);
           await goHome();
           openLocationFile(loc, { path } as Parameters<typeof openLocationFile>[1]);
         },
@@ -102,7 +102,7 @@ export function openThings(o: { call: Call; changed: () => void }) {
         // (another browser's own is its alone: it can only be ended)
         ...(shell ? { open: true, show: () => openHostShell(r) } : folder ? { open: true, async show() {
           const at = inHome(await homeOf(r.id), folder);
-          if (at) openHostTerminal(r, t.id, at); else toast(`That terminal can't be opened now: ${r.name} isn't connected.`, 5000);
+          if (at) openHostTerminal(r, t.id, at); else toast(`That terminal can't be opened now: ${r.name} is offline.`, 5000);
         } } : {}),
         async end() { const a = await o.call<{ ended: boolean }>(r.id, "term.end", { id: t.id, device: t.device, ...(t.run ? { run: t.run } : {}) }); return "no" in a ? a.no : a.ok.ended ? null : "It had ended already."; },
       };

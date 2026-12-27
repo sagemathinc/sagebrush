@@ -48,8 +48,9 @@ try {
   ok(/Nobody answers in this chat yet/.test(pop) && /Add a host…/.test(pop) && /Use an open model/.test(pop) && !/Use your own Claude/.test(pop), "a new chat's popover has the ways to an agent", pop);
   await P.ev(`(document.querySelector("#who-info .who-host")?.click(), true)`);
   ok(await seen(`/Add a host/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`, 3000), "…and its button opens Add a host");
+  await P.ev(`(${DLG}.querySelector(".sb-hosts-already").open = true)`);
   const how = await P.ev(text(DLG));
-  ok(/Already a host\?/.test(how) && /current pair/.test(how), "a second browser: it says how to get a link from a host there is", how);
+  ok(/Already added it elsewhere\?/.test(how) && /current pair/.test(how), "a second browser: it says how to get a link from a host there is", how);
   const names = await P.ev(`[...document.querySelectorAll("#sb-hosts-btn, #sb-hosts-home")].map((b) => b.textContent + " " + b.title).join(" ")`);
   ok(!/computer/i.test(how + names) && /\+ Host/.test(names), "a host is called a host, everywhere", { how, names });
   await P.ev(`(${DLG}?.querySelector(".sb-close").click(), true)`);
@@ -61,10 +62,10 @@ try {
   await P.ev(`(${CONNECT}.click(), true)`);
   await P.until(`!!document.querySelector(".sbag-dlg input[type=text]")`);
   await P.ev(`(() => { const d = document.querySelector(".sbag-dlg"); d.querySelector("input[type=text]").value = ${JSON.stringify(link())}; [...d.querySelectorAll("button")].find((b) => b.textContent === "Connect").click(); return true; })()`);
-  ok(await seen(`/^Pair this browser with a host\\?/.test(${text(DLG)}) && !document.querySelector(".sbag-dlg")`, 3000), "a host's link pasted in Connect: asked about as if it had been opened", await P.ev(`${text(DLG)} + (document.querySelector(".sbag-dlg .err")?.textContent ?? "")`));
+  ok(await seen(`/^Add this host\\?/.test(${text(DLG)}) && !document.querySelector(".sbag-dlg")`, 3000), "a host's link pasted in Connect: asked about as if it had been opened", await P.ev(`${text(DLG)} + (document.querySelector(".sbag-dlg .err")?.textContent ?? "")`));
   const ask = await P.ev(text(DLG));
-  ok(/one that someone sent you would give them your browser/i.test(ask) && H.transport.sessions.list().devices.length === 0, "…with the same warning, and nothing paired until Pair is pressed", ask);
-  ok(!/\brelay\b|wss?:/.test(ask) && /on this device, port \d+/.test(ask), "…and says where it is without a relay's address", ask);
+  ok(/A link from someone else would give them your browser/.test(ask) && H.transport.sessions.list().devices.length === 0, "…with the same warning, and nothing paired until Add is pressed", ask);
+  ok(!/\brelay\b|wss?:/.test(ask) && !/reached/.test(ask) && /^It's reached on this device, port \d+\.$/.test(await P.ev(`${DLG}.querySelector(".sb-hosts-which").title`)), "…where it is on pointing at it, without a relay's address", ask);
   if (!(await P.ev(`!!${DLG}?.querySelector(".sb-yes")`))) await P.navigate(link());
   await P.until(`!!${DLG}?.querySelector(".sb-yes")`);
   await P.ev(`(window.__said = [], new MutationObserver(() => __said.push(document.getElementById("toast").textContent)).observe(document.getElementById("toast"), { childList: true, characterData: true, subtree: true }), ${DLG}.querySelector(".sb-yes").click(), true)`);
@@ -77,21 +78,29 @@ try {
   ok(await seen(`/Add a host…/.test(${text(`document.querySelector(".new-menu")`)}) && !/computer/i.test(${text(`document.querySelector(".new-menu")`)})`, 5000), "+ New chat: Add a host, too", await P.ev(text(`document.querySelector(".new-menu")`)));
   await P.key("Escape");
   await P.ev(`(location.hash = ${JSON.stringify(H.transport.pairing().query)}, true)`);
-  ok(await seen(`/^Pair this browser with lab box\\?/.test(${text(DLG)})`, 5000), "a link of a host this browser knows: asked about by its name", await P.ev(text(DLG)));
+  ok(await seen(`/^Add lab box again\\?/.test(${text(DLG)})`, 5000), "a link of a host this browser knows: asked about by its name", await P.ev(text(DLG)));
   await P.ev(`(${DLG}?.querySelector(".sb-no").click(), true)`);
   {
     const T = await B.tab();
     await T.navigate(link());
     let named = true;
-    try { await T.until(`/^Pair this browser with lab box\\?/.test(${text(DLG)}) && /paired already/.test(${text(DLG)})`, 5000); } catch { named = false; }
+    try { await T.until(`/^Add lab box again\\?/.test(${text(DLG)}) && /here already/.test(${text(DLG)})`, 5000); } catch { named = false; }
     ok(named, "…also where the link opens a new tab", await T.ev(text(DLG)));
     await B.send("Target.closeTarget", { targetId: T.targetId });
   }
+  // (a link that has its name, with another key: nothing of the name, and the warning)
+  const FAR = "&relay=" + encodeURIComponent("wss://relay.sagebrush.example/relay"), asked = async (hash) => { await P.ev(`(location.hash = ${JSON.stringify(hash)}, true)`); await P.until(`!!${DLG}?.querySelector(".sb-yes")`); return P.ev(`(() => { const d = ${DLG}, w = d.querySelector(".sb-hosts-warn b"); return { h: d.querySelector("h3").textContent, all: d.innerText, warn: w.getClientRects().length > 0 && +getComputedStyle(w).fontWeight >= 600 }; })()`); };
+  const real = H.transport.pairing().query, drop = () => P.ev(`(${DLG}?.querySelector(".sb-no").click(), true)`);
+  const other = await asked(real.replace(/key=[^&]*/, `key=${"A".repeat(43)}`) + "&name=lab%20box"); await drop();
+  ok(other.h === "Add this host?" && !/lab box|already/.test(other.all) && other.warn, "a link of a known host's id and name with another key: asked about in full, with the warning in bold", other);
+  // (a known host by a relay that isn't this site's)
+  const odd = await asked(real.replace(/&(relay|port)=[^&]*/g, "") + FAR); await drop();
+  ok(odd.h === "Add lab box again?" && /reached through relay\.sagebrush\.example, encrypted end to end/.test(odd.all) && !odd.warn, "a known host through another site's relay: that relay is in sight all the same", odd);
   // (a host nobody here knows, reached through a relay that isn't this site's)
   await P.ev(`(location.hash = "host=${"b".repeat(26)}&key=${"A".repeat(43)}&pair=${"C".repeat(26)}&relay=" + encodeURIComponent("wss://relay.sagebrush.example/relay"), true)`);
   await P.until(`!!${DLG}?.querySelector(".sb-yes")`);
   const far = await P.ev(text(DLG));
-  ok(/^Pair this browser with a host\?/.test(far) && /reached through another site, encrypted end to end/.test(far) && !/sagebrush\.example|wss?:/.test(far), "one behind another site's relay: said so, without its address", far);
+  ok(/^Add this host\?/.test(far) && /reached through relay\.sagebrush\.example, encrypted end to end/.test(far) && !/wss?:/.test(far), "one behind another site's relay: said so, with its name", far);
   await P.ev(`(${DLG}?.querySelector(".sb-no").click(), true)`);
 
   // ---- it's stopped: why, in words

@@ -190,8 +190,8 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     trouble.hidden = !trouble.children.length;
     const out: (Node | null)[] = [];
     // (a computer whose board can't be shown now, and why)
-    for (const b of all) if (b.on && b.failed) out.push(el("p", "off", {}, `${b.name}: its board couldn't be read (${b.failed}). It's asked again by itself.`)); else if (!b.on) out.push(el("p", "off", {}, `${b.name}: ${b.loaded && b.has ? "not connected, so this may be out of date" : `not connected${b.failed ? ` (${b.failed})` : ""}`}`)); else if (b.has === false) out.push(el("p", "off", {}, `${b.name} runs an older host program, with no message board.`)); else if (!b.loaded) out.push(el("p", "off", {}, `${b.name}: reading its board…`));
-    if (!all.length) out.push(none("No computer is paired with this browser. Add one under Agents: its agents get a message board, and you can read it here."));
+    for (const b of all) if (b.on && b.failed) out.push(el("p", "off", {}, `${b.name}: its board couldn't be read (${b.failed}). It's asked again by itself.`)); else if (!b.on) out.push(el("p", "off", {}, `${b.name}: ${b.loaded && b.has ? "offline, so this may be out of date" : `offline${b.failed ? ` (${b.failed})` : ""}`}`)); else if (b.has === false) out.push(el("p", "off", {}, `${b.name} runs an older host program, with no message board.`)); else if (!b.loaded) out.push(el("p", "off", {}, `${b.name}: reading its board…`));
+    if (!all.length) out.push(none("No host is paired with this browser. Add one under Agents: its agents get a message board, and you can read it here."));
     if (query) {
       if (!found) out.push(none("Searching…"));
       else {
@@ -308,7 +308,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   /** Who a post is for: everyone there, or the agents ticked, which stay with the draft (`key`): a post meant for one never
    *  goes to all because its form was drawn again, or is for another computer or group now. */
   function whom(host: string, scope: () => string, to: string[], changed: () => void, key: string, nobody?: () => string) {
-    const name = boards.get(host)?.name ?? "that computer", chosen = new Set(host === EVERY ? [] : chosenIn(key) ?? to), sum = el("summary", "", {}), box = el("div", "whom-l", {}), d = el("details", "whom", {}, sum, box);
+    const name = boards.get(host)?.name ?? "that host", chosen = new Set(host === EVERY ? [] : chosenIn(key) ?? to), sum = el("summary", "", {}), box = el("div", "whom-l", {}), d = el("details", "whom", {}, sum, box);
     const say = () => { sum.textContent = (!chosen.size && nobody?.()) || `${forWhom(name, scope(), [...chosen]).replace(/^for/, "For")}`; };
     async function draw() {
       const g = groupOf(scope()), l = (await agentsOf(host)).filter((a) => a.handle && (!g || a.tags?.includes(g)));
@@ -362,7 +362,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (form?.busy) { main.replaceChildren(...form.parts); return; }
     const can = () => boards.all().filter((b) => b.on && b.has), last = draft("last/host");
     let host = draft("new/host") || (can().find((b) => b.id === last) ?? can()[0])?.id || "", there = false, options = "";
-    const hostPick = el("select", "", { "aria-label": "Computer" }), scopePick = el("select", "", { "aria-label": "For" });
+    const hostPick = el("select", "", { "aria-label": "Host" }), scopePick = el("select", "", { "aria-label": "For" });
     const title = el("input", "", { type: "text", maxLength: 200, placeholder: "Title", "aria-label": "Title", value: draft("new/title") }), text = area("new/text", "What should they do, or know?", 6), until = el("input", "", { type: "date", min: dateOf(Date.now()), "aria-label": "Holds until (optional)", value: draft("new/until") });
     const keep = (k: string, v: string) => { draft(`new/${k}`, v); draft("new/host", host); };
     title.oninput = () => keep("title", title.value);
@@ -391,11 +391,11 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       const all = can(), was = there, had = host;
       if (!host && all.length) host = all[0].id;
       there = all.some((b) => b.id === host);
-      const l = all.map((b) => [b.id, b.name]), name = host ? boards.get(host)?.name ?? "A computer that's no longer paired" : "";
-      if (!there) l.push([host, host ? `${name} (not connected)` : "none is connected"]);
+      const l = all.map((b) => [b.id, b.name]), name = host ? boards.get(host)?.name ?? "A host that's no longer paired" : "";
+      if (!there) l.push([host, host ? `${name} (offline)` : "all are offline"]);
       if (options !== (options = JSON.stringify(l))) hostPick.replaceChildren(...l.map(([id, n]) => el("option", "", { value: id }, n)));
       hostPick.value = host;
-      off.hidden = there; off.textContent = host ? `${name} isn't connected now, and this is for its agents. Your words stay here until it is, or choose another computer.` : "No computer with a message board is connected now. Your words stay here.";
+      off.hidden = there; off.textContent = host ? `${name} is offline, and this is for its agents. Your words stay here until it's back, or choose another host.` : "No host with a message board is connected now. Your words stay here.";
       post.disabled = !there;
       if (there !== was || host !== had) void forHost();
     }
@@ -417,10 +417,13 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       if (here) go({ kind: "thread", host: at, id: r.ok.thread.id });
     }, "btn primary");
     text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) post.click(); } };
+    // (what is chosen under More is said on it: a wake never goes with a post unseen)
+    const sum = el("summary", "", {}, "More"), more = el("details", "more", { open: !!until.value }, sum, el("div", "opts", {}, el("label", "", {}, "Until ", until), wslot));
+    more.ontoggle = () => { sum.textContent = more.open ? "More" : ["More", until.value && `until ${until.value}`, wake.on() && "wakes them now"].filter(Boolean).join(" · "); };
     const body = el("div", "posts form", {}, title, text,
-      el("div", "opts", {}, el("label", "", {}, "Computer ", hostPick), el("label", "", {}, "For ", scopePick), slot, el("label", "", {}, "Until ", until)),
-      off, say, el("div", "acts", {}, wslot, el("span", "grow"), button("Cancel", () => go(null)), post), limit);
-    const me: Form = (form = { busy: false, hosts, parts: [el("div", "head", {}, back(), heading("Post an instruction"), el("p", "sub", {}, "Each agent it's for gets it whole as its next turn starts, and follows it as if you had sent it there. It holds until its end date, until you withdraw it, or until you mark its thread done.")), body] });
+      el("div", "opts", {}, el("label", "", {}, "Host ", hostPick), el("label", "", {}, "For ", scopePick), slot),
+      more, off, say, el("div", "acts", {}, el("span", "grow"), button("Cancel", () => go(null)), post), limit);
+    const me: Form = (form = { busy: false, hosts, parts: [el("div", "head", {}, back(), heading("Post an instruction"), el("p", "sub", {}, "Every agent it's for follows it until you mark it done.")), body] });
     main.replaceChildren(...me.parts);
     hosts();
     if (!there) void forHost();
@@ -430,7 +433,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   function drawNote(host: string, n: Note) {
     const b = boards.get(host), by = n.author?.by === "person" ? "Yours" : "Written by an agent", conf = n.kind === "decision" || n.kind === "profile" ? (n.provenance === "confirmed" ? ", in force" : ", not confirmed by you, so it holds for no one") : "";
     const body = el("div", "text", {}, n.body || n.description);
-    main.replaceChildren(el("div", "head", {}, back(), heading(n.description), el("p", "sub", {}, `Memory on ${b?.name ?? "that computer"} · ${n.kind} · ${b ? place(b.name, n.scope) : n.scope} · ${by}${conf} · changed ${when(n.updated)}`)), el("div", "posts", {}, el("article", "rule note", {}, body)));
+    main.replaceChildren(el("div", "head", {}, back(), heading(n.description), el("p", "sub", {}, `Memory on ${b?.name ?? "that host"} · ${n.kind} · ${b ? place(b.name, n.scope) : n.scope} · ${by}${conf} · changed ${when(n.updated)}`)), el("div", "posts", {}, el("article", "rule note", {}, body)));
   }
 
   // ---- a thread
@@ -490,7 +493,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const t = [sent.length ? `Sent to ${list(sent)} as a message` : "", held.length ? `Waits to be sent to ${list(held)}` : "", ...l.filter((y) => y.is === "no").map((y) => `Not sent to @${y.name}${y.why ? `. The agent was told why: “${y.why.replace(/\.$/, "")}”` : ""}`)].filter(Boolean).join(". ");
     return t ? el("p", "seen", {}, `${t}.`) : null;
   }
-  const nameHere = (p: Pane) => p.host === EVERY ? "This browser" : boards.get(p.host)?.name ?? "that computer";
+  const nameHere = (p: Pane) => p.host === EVERY ? "This browser" : boards.get(p.host)?.name ?? "that host";
   function drawHead(p: Pane) {
     const t = p.t!, done = t.state === "done", at = document.activeElement, focus = p.head.contains(at) && (at!.tagName === "BUTTON" ? at!.textContent! : ""), n = boards.get(p.host)?.mine.filter((x) => x.thread === p.id && holdsNow(x) && x.as !== "answer").length ?? 0;
     if (done || !n) p.ending = false;
@@ -604,7 +607,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
         el("div", "acts", {}, button(x.ended ? "It's mine, and it stays ended" : "It's mine: keep it", () => act(p, c, "board.keep", { ...one(p, x), seen: x.text }), "btn primary"), x.ended ? button("It's mine, and it holds again", () => act(p, c, "board.keep", { ...one(p, x), again: true, seen: x.text })) : null, x.ended ? null : button("Withdraw it", () => act(p, c, "board.withdraw", { ...one(p, x) }))));
       return c;
     }
-    if (x.unpaired && x.holds) c.append(el("p", "ask", {}, "Posted from a device that's no longer paired with this computer. It still holds."), el("div", "acts", {}, button("It's still right: keep it", () => act(p, c, "board.keep", { ...one(p, x), seen: x.text }), "btn")));
+    if (x.unpaired && x.holds) c.append(el("p", "ask", {}, "Posted from a device that's no longer paired with this host. It still holds."), el("div", "acts", {}, button("It's still right: keep it", () => act(p, c, "board.keep", { ...one(p, x), seen: x.text }), "btn")));
     const seen = x.seen && (x.seen.of === 0 ? "no agent there yet" : x.seen.n === 0 ? "no agent has received it yet: each gets it as its next turn starts" : x.seen.n === x.seen.of ? (x.seen.of === 1 ? "the agent it's for has received it" : `all ${x.seen.of} agents have received it`) : `${x.seen.n} of ${x.seen.of} agents have received it; the others get it as their next turn starts`);
     const foot = el("div", "seen", {}, el("span", "", { title: exactly(x.at) }, `Posted ${when(x.at)}${x.changed && x.changed.at !== x.at ? `, changed ${when(x.changed.at)}` : ""}${seen ? ` · ${seen}` : ""}`));
     c.append(foot);

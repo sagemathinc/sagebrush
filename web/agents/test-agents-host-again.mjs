@@ -105,10 +105,10 @@ await withHostLine(async (T) => {
   T.H.chats.send(A, { id: "m-slow", text: "slow tale" });
   const ran = await T.seen(`/Working/.test(${turn}) && !document.querySelector("#stop").hidden`);
   T.cut(true);
-  ok(ran && await T.seen(`/isn't connected\\. The rest shows here when it's back\\./.test(${turn}) && !/Working/.test(${turn}) && document.querySelector("#stop").hidden`), "its connection lost in the middle of a reply: said there, not that it works", await T.P.ev(turn));
+  ok(ran && await T.seen(`/is offline\\. The rest shows here when it's back\\./.test(${turn}) && !/Working/.test(${turn}) && document.querySelector("#stop").hidden`), "its connection lost in the middle of a reply: said there, not that it works", await T.P.ev(turn));
   T.cut(false);
   await T.online();
-  ok(await T.seen(`/slow tale/.test(${turn}) && !/isn't connected/.test(${turn})`), "…back: the reply goes on", await T.P.ev(turn));
+  ok(await T.seen(`/slow tale/.test(${turn}) && !/is offline/.test(${turn})`), "…back: the reply goes on", await T.P.ev(turn));
 
   // ---- a message written while it's away, a turn running there: it goes into that turn, which isn't stopped for it; nor
   //      is the chat deleted under it

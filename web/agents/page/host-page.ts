@@ -99,7 +99,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
     const put = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; }, off = h.state() === "off";
     // (a line that is always there: its chats, or, while it's offline, what to do about it)
     put(state, off ? "offline" : h.words());
-    put(now, !why ? `${n} ${n === 1 ? "chat" : "chats"}${working ? `, ${working} working now` : ""}` : why === whyAway(r.name) ? `Turn ${r.name} on; this page connects by itself.` : `${why[0].toUpperCase()}${why.slice(1)}.`);
+    put(now, !why ? `${n} ${n === 1 ? "chat" : "chats"}${working ? `, ${working} working now` : ""}` : why === whyAway(r.name) && !/^this device/.test(why) ? `Turn ${r.name} on; this page connects by itself.` : `${why[0].toUpperCase()}${why.slice(1)}.`);
     state.title = now.title = why;
     // (what is known of them is from then: never said as if it were now)
     put(signs, off ? "Sign-ins when last connected" : "Sign-ins");

@@ -154,7 +154,7 @@ try {
   // ---- the host restarted while the window is open: Send connects again
   const port = H.transport.loopbackPort;
   H.stop();
-  ok(await seen(P, `/Not connected/.test(document.querySelector(".hc-state").textContent)`, 10_000), "(the host stops: the window says so)");
+  ok(await seen(P, `/is offline/.test(document.querySelector(".hc-state").textContent)`, 10_000), "(the host stops: the window says so)");
   H = startHost({ ...hostOpts, port });
   await type(P, "after restart");
   // (Enter again, while the first is still connecting: the one message)

@@ -84,7 +84,7 @@ try {
     ["words.txt", `/first words/.test(${shown}?.textContent ?? "")`],
     ["other.txt", `/other words/.test(${shown}?.textContent ?? "")`],
     ["pic.png", `${shown}?.querySelector('img.host-img')?.naturalWidth === 8`],
-    ["plan.board.json", `/Shown live|Saved|Read only|Not connected/.test(${saved})`],
+    ["plan.board.json", `/Shown live|Saved|Read only|Offline/.test(${saved})`],
     ["sums.ipynb", `[...${shown}?.querySelectorAll('.nb-root .cell textarea') ?? []].some((t) => t.value === "x = 1")`],
     ["paper.tex", `/Hello from the host/.test(${shown}?.querySelector('iframe.tex-frame')?.contentDocument?.querySelector('.tex-page .tex-src')?.value ?? "")`],
   ];
@@ -158,7 +158,7 @@ try {
   const toggle = `[...${shown}.querySelectorAll('.mode-toggle')].find((b) => !b.hidden && b.offsetParent !== null && /Edit/.test(b.textContent))`;
   await press(row("words.txt"));
   await until(`${named("words.txt")} && /first words/.test(${shown}?.textContent ?? "")`);
-  ok("KF-away-read-only", await seen(`/Read only|Not connected/.test(${saved})`, 5000) && !(await ev(`!!${toggle} || !!${shown}.querySelector("textarea.lf-edit")`)), "a kept text is read only while its host is away, and says so", await ev(saved));
+  ok("KF-away-read-only", await seen(`/Read only|Offline/.test(${saved})`, 5000) && !(await ev(`!!${toggle} || !!${shown}.querySelector("textarea.lf-edit")`)), "a kept text is read only while its host is away, and says so", await ev(saved));
   writeFileSync(at("words.txt"), "theirs");
   H = startHost({ ...hostOpts, port: hostPort });
   ok("KF-back-newer", await seen(`${named("words.txt")} && /theirs/.test(${shown}?.textContent ?? "") && !/first words/.test(${shown}?.textContent ?? "")`, 40000), "the host back, the file changed there meanwhile: what it has now is shown, by itself", await ev(`${shown}?.textContent.slice(0, 200)`));

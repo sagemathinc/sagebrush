@@ -149,7 +149,7 @@ export async function coordinatorAfter(chat: string, now: { handle?: string; tag
     if (name === c.name) continue;
     const no = await coordinate(p.id, name ? { ...c, name } : null).catch(() => LOST);
     if (!name) said.push(`${p.name} has no coordinator now.`);
-    else if (no) said.push(`${p.name}'s agents on other computers can't be told its coordinator's new name: ${no}`);
+    else if (no) said.push(`${p.name}'s agents on other hosts can't be told its coordinator's new name: ${no}`);
     if (!no) undo.push(() => coordinate(p.id, c));
   }
   return { said: said.join(" "), undo: async () => { for (const f of undo) await f(); } };

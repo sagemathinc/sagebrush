@@ -37,7 +37,7 @@ await rig("agents-new-where", async (K) => {
 
   // ---- chosen all the same
   await K.item("On big-server");
-  ok(await seen(`/on big-server: (not connected|connecting…)/.test(document.querySelector("#who")?.innerText ?? "")`), "NW-chosen: one that's off can be chosen: the new chat is there, and says it isn't connected", await P.ev(`document.querySelector("#who")?.innerText`));
+  ok(await seen(`/on big-server: (offline|connecting…)/.test(document.querySelector("#who")?.innerText ?? "")`), "NW-chosen: one that's off can be chosen: the new chat is there, and says it isn't connected", await P.ev(`document.querySelector("#who")?.innerText`));
   await K.press("#new");
   await P.until(`document.querySelector(".new-menu .host-state")`);
   const H3 = K.start("big-server", port);
