@@ -219,6 +219,19 @@ try {
   const went = await a.until(`${W}.read("/calc (conflict, elsewhere).ipynb").then((r) => r.content.cells[0].code === "a = 10")`, 10000).then(() => true, () => false);
   ok(/is now calc/.test(bar) && went, "an open notebook the sync put under another name says so, and is opened there with one press", { bar, went });
 
+  // (a notebook given another name on the other browser: the one with its cells that came is offered, no more than that)
+  await a.ev(`${W}.create("/sheet.ipynb", { content: { mode: "python", cells: [{ code: "s = 1" }, { code: "t = 2" }] } }).then(() => true)`);
+  await b.until(`${W}.stat("/sheet.ipynb").then((e) => !!e)`, 30000);
+  await a.ev(`(${row("sheet.ipynb")}.click(), true)`);
+  await a.until(`${CELLS}.map((t) => t.value).join() === "s = 1,t = 2"`, 20000);
+  await new Promise((r) => setTimeout(r, 1500));
+  await b.ev(`${W}.rename("/sheet.ipynb", "/ledger.ipynb").then(() => true)`);
+  await a.until(`/ledger\\.ipynb has the same cells/.test(${BAR}?.textContent ?? "")`, 30000).catch(() => {});
+  const offers = await a.ev(`[${BAR}?.textContent ?? "", ...[...(${BAR})?.querySelectorAll("button") ?? []].map((x) => x.textContent)]`);
+  await a.ev(`([...(${BAR})?.querySelectorAll("button") ?? []].find((x) => x.textContent === "Open it")?.click(), true)`);
+  const there9 = await a.until(`[...document.querySelectorAll("#artifacts .place-head")].filter(${VIS}).some((x) => x.textContent.startsWith("ledger.ipynb")) && ${CELLS}.map((t) => t.value).join() === "s = 1,t = 2"`, 20000).then(() => true, () => false);
+  ok(/ledger\.ipynb has the same cells/.test(offers[0]) && offers.includes("Open it") && offers.includes("Save as a copy…") && there9, "an open notebook renamed on the other browser: the one that came with its cells is offered, beside a copy, and opens with one press", { offers, there9 });
+
   const reload = async (P, go) => { const n = P.loads; await go(); for (let i = 0; i < 200 && P.loads === n; i++) await sleep(100); await P.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000); };
   // ---- 6c. a LaTeX file: typed in while the other browser changes it, it asks; the page reloaded before an answer: the
   //          text is there again, and it asks again. The other's isn't written over

@@ -7,6 +7,7 @@
 // (web/page/handover.ts), and an agent's edit asks for it; remote pictures wait for a click whatever the document says.
 import { writerHandover } from "../page/handover";
 import type { Workspace } from "../workspace/api";
+import { TRASH } from "../workspace/paths";
 import { imageFolder, saveImage } from "../workspace/image-store";
 import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/notebook-edit";
 import { docValue, ENVELOPE } from "../workspace/notebook-form";
@@ -241,6 +242,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     return !!why;
   };
 
+  const opened = Date.now();
   let alive = true; // (false once disposed: every continuation of the mount stops at its next check)
   let bound = false; // (true while the pane may save this document: set at attach, false at let-go and dispose)
   let attached = false;
@@ -895,10 +897,10 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     });
 
     // The file moved, went to Trash, was replaced, or the workspace was reset: stop saving here, keep what's shown.
-    // (`to`: where it is now, for the person to go on there)
-    const gone = (why: string, to?: string) => {
+    // (`to`: where it is now, for the person to go on there; `sure` false: a notebook with the same cells, which may be it)
+    const gone = (why: string, to?: string, sure = true) => {
       if (!owned()) return;
-      const all = !touched;
+      const all = !touched && sure;
       bound = false; // (first: the pending save detach flushes is refused)
       endRuns(); // (an agent's run in it ends now, not when its cell does)
       comp.detach();
@@ -921,6 +923,15 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         if (alive) ui.bar({ kind: "refused", text: `Couldn't save a copy: ${(e as Error).message}`, actions: [{ label: "Save as a copy…", run: () => void saveCopy() }] });
       }
     };
+    /** The one notebook that came since this was opened with the cells this one's file had when it was put in the Trash. */
+    const like = async (): Promise<string | null> => {
+      const cells = (d: any) => { const l = (d?.cells ?? []).map((c: any) => [c.type ?? "code", c.code ?? ""]); return l.some(([, code]: string[]) => code.trim()) ? JSON.stringify(l) : null; };
+      const was = (await ws.list(TRASH, { recursive: true })).find((x: any) => x.kind === "notebook" && x.ref === ref), had = was ? cells(await ws.contents(was)) : null;
+      if (had === null) return null;
+      const out: string[] = [];
+      for (const x of (await ws.list("/", { recursive: true })) as any[]) if (x.kind === "notebook" && !x.trashed && !x.remote && x.created >= opened && cells(await ws.contents(x).catch(() => null)) === had) out.push(x.path);
+      return out.length === 1 ? out[0] : null;
+    };
     check = async () => {
       if (!owned() || moving) return;
       const at = path;
@@ -932,6 +943,13 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         const now = await ws.list("/", { recursive: true }).then((l: any[]) => l.find((x) => x.kind === "notebook" && x.ref === ref && !x.trashed), () => undefined);
         if (!owned() || moving || at !== path) return;
         if (now) return gone(`This notebook is now ${now.path.split("/").pop()}.`, now.path);
+      }
+      // (moved on another device: the one that came with it is another file here, and only its cells say it may be this one:
+      //  offered, never gone on with)
+      if (!e || (e as any).trashed) {
+        const why = e ? "This notebook went to Trash." : "This notebook was moved or removed.", other = await like().catch(() => null);
+        if (!owned() || moving || at !== path) return;
+        if (other) return gone(`${why} ${other.split("/").pop()} has the same cells.`, other, false);
       }
       if (!e) return gone("This notebook was moved or removed.");
       if ((e as any).trashed) return gone("This notebook went to Trash.");

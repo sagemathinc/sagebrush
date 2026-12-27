@@ -33,7 +33,7 @@ import { DriveHistory, type Deleted, type Version } from "./cloud-history";
 import { mergeBoth } from "./merge-both";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
-import { myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
+import { docText, myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
 import { isElsewhere } from "./row-meta";
 import { readMyFiles, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
 import { accountStill, awayFrom, forgetAway, setFilesBound, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
@@ -279,6 +279,8 @@ type Msg =
   /** another tab deletes this browser's copies: this one stops, and starts again once that is done */
   | { t: "clear" };
 
+/** (the workspace's own limits, api.ts LIMITS: of a folder, or in all) */
+const NO_ROOM = "its folder here, or this browser, has as many files as it can hold";
 /** Whether Cloud refused for this browser isn't, or is no longer, one of the account's. */
 const noAccess = (e: unknown) => e instanceof CloudError && (e.code === "device" || e.code === "removed");
 
@@ -1129,8 +1131,8 @@ export class MyFiles {
    *  first, so it stays one of the file's versions: a file with changes Cloud doesn't have is left as it is. Null when it is
    *  that already; else what undoes it, as long as nobody changed the file since. */
   async bringBack(path: string, v: Pick<Version, "snapshot" | "path">): Promise<(() => Promise<void>) | null> {
-    const h = await this.history(), bytes = await h.read(v), { sync } = this, rel = path.slice(1).normalize("NFC");
-    if (!sync) throw new Error("My files isn't open here");
+    const h = await this.history(), bytes = await h.read(v), { sync, copy } = this, rel = path.slice(1).normalize("NFC");
+    if (!sync || !copy) throw new Error("My files isn't open here");
     // (written as a change of the person's: in Cloud for certain only once it is read back)
     const { files } = sync, write = (files.put ?? files.write) as typeof files.write, to = await sha256(bytes);
     if (!(await files.owned(rel))) throw new Error("this file isn't in My files yet");
@@ -1144,13 +1146,17 @@ export class MyFiles {
       if (this.away()) throw new Error("My files isn't open here any more");
       const done = await write(rel, bytes, now);
       if (done === "unread") throw new Error("this browser can't open that version");
+      if (done === "full") throw new Error(NO_ROOM);
       // (changed meanwhile, by the person or a sync: looked at again)
       if (!done) continue;
-      // (read once: a document is known by its text here from now on, the same before and after it is sent)
-      await files.read(rel);
-      const after = await files.sha(rel);
+      // (what this wrote, as it is here: `to` is what it is known by until it's read, so what somebody wrote over it since
+      //  isn't taken for it. Then read once: a document is known by its text here from now on, the same before and after
+      //  it is sent)
+      const mine = await copy.peek(rel), after = mine?.sha === to ? await sha256(mine.bytes) : null;
+      if (after !== null) await files.read(rel);
       return async () => {
         const changed = () => new Error("it was changed since; what it was is in its earlier versions");
+        if (after === null) throw changed();
         if (now === null) { if (!(await files.remove(rel, after))) throw changed(); return; }
         const before = await h.read({ snapshot: was!, path: rel });
         if ((await sha256(before)) !== now || (await write(rel, before, after)) !== true) throw changed();
@@ -1164,19 +1170,24 @@ export class MyFiles {
   async *deletedElsewhere(): AsyncGenerator<(Deleted & { size: number }) | null> {
     const h = await this.history(), { ws } = this.h;
     // (this browser's Trash, by where each file was: a folder put there has its files with it)
-    const here = new Map<string, Entry[]>(), all = await ws.list(TRASH, { recursive: true }), tops = all.filter((e) => e.trashed), when = new Map<Entry, number>();
+    const here = new Map<string, Entry[]>(), all = await ws.list(TRASH, { recursive: true }), tops = all.filter((e) => e.trashed);
     for (const e of all) {
       const top = e.kind === "folder" ? undefined : tops.find((t) => within(e.path, t.path));
       if (!top) continue;
       const from = (top.trashed!.from + e.path.slice(top.path.length)).slice(1).normalize("NFC");
       here.set(from, [...(here.get(from) ?? []), e]);
-      when.set(e, top.trashed!.at);
     }
-    // (a file is the same by its bytes. A document's text here is not always, letter for letter, what Cloud has: one put
-    //  in the Trash when it was deleted, or later, is that one)
+    // (a file is the same by its bytes; a document by what is in it: its text here is not always, letter for letter, what
+    //  Cloud has. One that can't be compared is told, twice at worst)
     const isHere = async (d: Deleted, size: number) => {
       for (const e of here.get(d.path.normalize("NFC")) ?? []) {
-        if (e.kind !== "file") { if (when.get(e)! > d.time - 120_000) return true; continue; }
+        if (e.kind === "notebook" || e.kind === "board") {
+          const c = e.remote ? undefined : await ws.contents(e).catch(() => undefined), kind = e.kind;
+          if (c === undefined) continue;
+          const [a, b] = [c, await h.read(d)].map((x) => { try { return docText(kind, x); } catch { return null; } });
+          if (a !== null && a === b) return true;
+          continue;
+        }
         if (!e.missing && !e.remote && e.size === size && (e.sha256 ?? "") === (await sha256(await h.read(d)))) return true;
       }
       return false;
@@ -1200,6 +1211,7 @@ export class MyFiles {
       if (this.away()) throw new Error("My files isn't open here any more");
       const done = await ((sync.files.put ?? sync.files.write) as typeof sync.files.write)(to.slice(1), bytes, null);
       if (done === "unread") throw new Error(`this browser can't open it as a ${kindOf(to)}`);
+      if (done === "full") throw new Error(NO_ROOM);
       if (done) return to;
     }
     throw new Error(`there is no place for it in ${folder}`);

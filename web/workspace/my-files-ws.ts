@@ -38,6 +38,15 @@ const relOf = (p: string) => (p.startsWith("/") && p.length > 1 ? p.slice(1).nor
 /** The identity a held file is kept by: its own (a data file's fid, a document's ref), else its path when it has none. */
 export const identOf = (e: Pick<Entry, "ident" | "fid" | "ref" | "path">) => e.ident ?? e.fid ?? e.ref ?? "path:" + e.path;
 
+/** What is in a document (`c`: as the workspace has it, or its file's bytes), for comparing two: its file's text as it is
+ *  written here, but for a notebook's cell ids, which a file without any is given anew each time it is read. */
+export function docText(kind: "notebook" | "board", c: unknown): string {
+  const text = c instanceof Uint8Array ? dec.decode(c) : kind === "notebook" ? toIpynb(c as Parameters<typeof toIpynb>[0]) : canonical(((c as { doc?: BoardDoc }).doc ?? c) as BoardDoc);
+  if (kind === "board") return canonical(boardJson(text) as BoardDoc);
+  const { cells, ...rest } = JSON.parse(toIpynb(fromFile("n.ipynb", text))) as { cells: { id?: string }[] };
+  return JSON.stringify([rest, cells.map(({ id: _id, ...x }) => x)]);
+}
+
 /** How many files `wipe` puts in Trash before it empties it of them: a page closed in between leaves no more there. */
 const WIPE_AT_ONCE = 32;
 

@@ -4,7 +4,8 @@
 //   - every version, newest first, with its size and its bytes, also those under the name the file had before; read with
 //     nothing asked of the site but the volume's own objects;
 //   - one brought back is a new version, on every device, and every other version stays; undone, as long as nobody changed
-//     the file since;
+//     the file since, the moment after it was brought back too;
+//   - a folder of many files renamed: the versions of each go on;
 //   - never over a change Cloud doesn't have, nor over one made meanwhile; a notebook too;
 //   - nothing more is read once another account, or nobody, is signed in;
 //   - the Agents page: Earlier versions… in a file's menu, Look, Bring back, Undo.
@@ -50,6 +51,11 @@ try {
     await sent(b, "/f/b.txt", "five");
     ok(/changed since/.test(await b.ev(`undo().then(() => "undone", (e) => e.message)`)) && (await b.ev(`get("/f/b.txt")`)) === "five", "changed since: not undone, and the change is there");
 
+    // (…or in the moment after it was written, before anything here looked at it again)
+    const wrote = (path, i, then) => `(async () => { const f = mf.sync.files, w = f.put; f.put = async (...x) => { const r = await w.call(f, ...x); f.put = w; ${then}; return r; }; try { return await back(${J(path)}, ${i}); } finally { f.put = w; } })()`;
+    ok((await b.ev(wrote("/f/b.txt", 1, `await put("/f/b.txt", "typed in another tab")`))) === "done" && /changed since/.test(await b.ev(`undo().then(() => "undone", (e) => e.message)`)) && (await b.ev(`get("/f/b.txt")`)) === "typed in another tab", "changed the moment after it was brought back: not undone, and the change is there", await b.ev(`get("/f/b.txt")`));
+    await sent(b, "/f/b.txt", "five");
+
     // ---- never over what Cloud doesn't have
     r.origins[1].rewrite((url) => (/\/pushes$/.test(url) ? 503 : null));
     await b.ev(`put("/f/b.txt", "only here")`);
@@ -78,6 +84,12 @@ try {
     await a.until(`settled()`);
     ok((await a.ev(`undo().then(() => "undone", (e) => e.message)`)) === "undone" && J(await cells(a)) === J(["x = 2"]), "…undone after it was sent");
     await a.ev(`mf.flush()`);
+    await a.until(`settled()`);
+    ok((await a.ev(wrote("/n.ipynb", (await a.ev(`look("n.ipynb", false)`)).length - 1, `const s = await f.sha("n.ipynb"); await w.call(f, "n.ipynb", new TextEncoder().encode(${J(nb("x = 3"))}), s)`))) === "done" && /changed since/.test(await a.ev(`undo().then(() => "undone", (e) => e.message)`)) && J(await cells(a)) === J(["x = 3"]), "…one changed the moment after it was brought back: not undone", await cells(a));
+    await a.ev(`mf.flush()`);
+    await a.until(`settled()`);
+    await a.ev(`mf.sync.files.sha("n.ipynb").then((s) => mf.sync.files.write("n.ipynb", new TextEncoder().encode(${J(nb("x = 2"))}), s)).then(() => mf.flush())`);
+    await a.until(`settled()`);
 
     // ---- deleted, and another made under its name: one list; a file that never was: none
     await a.ev(`ws.remove("/other.txt").then(() => mf.flush())`);
@@ -90,6 +102,15 @@ try {
     await a.ev(`ws.remove("/m1.txt").then(() => sent("/m2.txt", "bbbb"))`);
     l = await a.ev(`look("m2.txt")`);
     ok(J(l.map((v) => v.text)) === J(["bbbb"]) && (await a.ev(`look("m1.txt")`))[0]?.snapshot !== l[0].snapshot, "another file made in the change that deleted one of its size: not taken for it", l);
+
+    // ---- a folder of many files given another name in one change: each has its versions, none is among the deleted
+    const many = Array.from({ length: 45 }, (_, i) => `f${String(i).padStart(2, "0")}.txt`);
+    for (const v of ["v1", "v2"]) await b.ev(`(async () => { for (const n of ${J(many)}) await put("/many/" + n, n + " ${v}"); await mf.flush(); })()`);
+    await b.until(`settled()`);
+    await b.ev(`ws.rename("/many", "/more").then(() => mf.flush())`);
+    await b.until(`settled()`);
+    const of = await b.ev(`(async () => { const h = await mf.history(), out = {}; for (const n of ${J(many)}) out[n] = (await look("more/" + n)).map((v) => v.text); const gone = []; for await (const d of h.deleted()) if (d) gone.push(d.path); return { out, gone }; })()`);
+    ok(many.every((n) => J(of.out[n]) === J([`${n} v2`, `${n} v1`])) && !of.gone.some((p) => p.startsWith("many/")), "a folder of 45 files renamed: every one of them has its versions, and none is taken for deleted", { less: many.filter((n) => of.out[n].length !== 2), gone: of.gone });
 
     // ---- both devices wrote on while both looked back: a third has it all, with a file of its own from before
     const c = await r.tab(2);

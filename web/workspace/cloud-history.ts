@@ -5,7 +5,8 @@
 // Newest first, one commit at a time, each given as it is found: a volume can have thousands, and what is looked for is
 // mostly near the end. What was read of a commit is kept, so a second look (another file, the deleted ones) starts at once.
 // - A file moved or renamed in one commit is one file: its versions go on under the name it had. It is taken for moved only
-//   when its bytes were read and are the same, never by its name or size alone.
+//   when its bytes were read and are the same, never by its name or size alone (of the two, one is read: Repo.holds). A
+//   file looked back at is compared whatever else its commit moved; the list of the deleted ones compares COMPARE_* at most.
 // - The repository is one of its own, never a sync's: which index it has loaded matters to a push.
 import type { CloudClient } from "./cloud-client";
 import { CoreError, type Bytes, type DiffEntry, type Fetch, type Repo, type Snapshot } from "./cloud-core";
@@ -21,17 +22,18 @@ export type Version = {
 /** A file that isn't there any more: its last version (`snapshot` has it still), and when it was deleted. */
 export type Deleted = { snapshot: string; path: string; time: number };
 
-type Step = { snap: Snapshot; changes?: DiffEntry[]; moves?: Map<string, string> };
+type Step = { snap: Snapshot; changes?: DiffEntry[]; gone?: Promise<Gone | null>; from?: Map<string, string | undefined>; moved?: Set<string> };
+/** The files gone in a commit, with the size each had in the snapshot it was made on. */
+type Gone = { on: Snapshot; sizes: Map<string, number> };
 
 /** Bytes read to tell moved files from others, in one commit, at most; what isn't compared isn't taken for moved. */
-const COMPARE_BYTES = 32 << 20, COMPARE_FILES = 40;
+const COMPARE_BYTES = 64 << 20, COMPARE_FILES = 2000, COMPARE_AT_ONCE = 8;
 /** Objects kept in memory: those of up to KEEP_ONE bytes (folders' lists mostly), KEEP_ALL in all. */
 const KEEP_ONE = 1 << 20, KEEP_ALL = 24 << 20;
 
 const folderOf = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf("/")));
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const missing = (e: unknown) => e instanceof CoreError && e.kind === "MissingBlob";
-const alike = (a: Bytes, b: Bytes) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 export class DriveHistory {
   private readonly fetch: Fetch;
@@ -93,33 +95,45 @@ export class DriveHistory {
       id = s.snap.parent;
     }
   }
-  /** The files the commit of `s` moved, new name to old: gone from one, made at the other, with the same bytes. */
-  private async moves(s: Step): Promise<Map<string, string>> {
-    if (s.moves) return s.moves;
-    const out = new Map<string, string>(), changes = await this.changes(s);
-    const gone = changes.filter((c) => c.kind === "removed").map((c) => c.path), made = changes.filter((c) => c.kind === "added");
-    const on = gone.length && made.length && s.snap.parent ? (await this.step(s.snap.parent)).snap : null;
-    if (on) {
-      const sizes = new Map<string, number>();
-      for (const dir of new Set(gone.map(folderOf))) for (const n of await this.repo.list(on, dir, this.fetch)) if (n.type === "file") sizes.set(dir ? `${dir}/${n.name}` : n.name, n.size);
-      const left = new Set(gone);
-      let bytes = 0, files = 0;
-      for (const { path, node } of made) {
-        // (the likeliest first: the same name elsewhere, then another name in the same folder)
-        const near = (p: string) => (nameOf(p) === nameOf(path) ? 0 : folderOf(p) === folderOf(path) ? 1 : 2);
-        const same = [...left].filter((p) => sizes.get(p) === node!.size).sort((a, b) => near(a) - near(b));
-        let its: Bytes | null = null;
-        for (const p of same) {
-          if ((bytes += node!.size * (its ? 1 : 2)) > COMPARE_BYTES || ++files > COMPARE_FILES) break;
-          its ??= await this.repo.read(s.snap, path, this.fetch);
-          if (!alike(its, await this.repo.read(on, p, this.fetch))) continue;
-          out.set(path, p);
-          left.delete(p);
-          break;
-        }
+  private gone(s: Step): Promise<Gone | null> {
+    return (s.gone ??= (async () => {
+      const gone = (await this.changes(s)).filter((c) => c.kind === "removed").map((c) => c.path);
+      if (!gone.length || !s.snap.parent) return null;
+      const on = (await this.step(s.snap.parent)).snap, was = new Set(gone), sizes = new Map<string, number>();
+      for (const dir of new Set(gone.map(folderOf))) for (const n of await this.repo.list(on, dir, this.fetch)) {
+        const p = dir ? `${dir}/${n.name}` : n.name;
+        if (n.type === "file" && was.has(p)) sizes.set(p, n.size);
       }
-    }
-    return (s.moves = out);
+      return { on, sizes };
+    })().catch((e) => { s.gone = undefined; throw e; }));
+  }
+  /** The file the commit of `s` moved to `made`: gone from its name, and made at that one, with the same bytes.
+   *  `taken`: those that were found to be another's already, and this one's from now on. */
+  private async movedFrom(s: Step, made: DiffEntry, taken?: Set<string>): Promise<string | undefined> {
+    const path = made.path, size = made.node!.size, g = await this.gone(s);
+    if (!g) return undefined;
+    // (the likeliest first: the same name elsewhere, then another name in the same folder)
+    const near = (p: string) => (nameOf(p) === nameOf(path) ? 0 : folderOf(p) === folderOf(path) ? 1 : 2);
+    const same = [...g.sizes].filter(([p, n]) => n === size && !taken?.has(p)).map(([p]) => p).sort((a, b) => near(a) - near(b));
+    if (!same.length) return undefined;
+    const its = await this.repo.read(s.snap, path, this.fetch);
+    for (const p of same) if (!taken?.has(p) && (await this.repo.holds(g.on, p, its, this.fetch)) && !taken?.has(p)) { taken?.add(p); return p; }
+    return undefined;
+  }
+  /** The files gone in the commit of `s` that were only moved by it. */
+  private async moved(s: Step): Promise<Set<string>> {
+    if (s.moved) return s.moved;
+    const taken = new Set<string>(), g = await this.gone(s), sizes = new Set(g?.sizes.values()), made = g ? (await this.changes(s)).filter((c) => c.kind === "added" && sizes.has(c.node!.size)) : [];
+    let next = 0, bytes = 0;
+    await Promise.all(Array.from({ length: COMPARE_AT_ONCE }, async () => {
+      while (next < Math.min(made.length, COMPARE_FILES)) {
+        const c = made[next++];
+        if (bytes + c.node!.size > COMPARE_BYTES) continue;
+        bytes += c.node!.size;
+        await this.movedFrom(s, c, taken);
+      }
+    }));
+    return (s.moved = taken);
   }
 
   /** The versions of the file at `path` ("a/b.txt"), newest first; null after each commit looked at. */
@@ -127,7 +141,9 @@ export class DriveHistory {
     for await (const s of this.back()) {
       const c = (await this.changes(s)).find((x) => x.path === path && x.kind !== "removed");
       // (moved: no version of its own, the same bytes under another name)
-      const old = c?.kind === "added" ? (await this.moves(s)).get(path) : undefined;
+      const from = (s.from ??= new Map());
+      if (c?.kind === "added" && !from.has(path)) from.set(path, await this.movedFrom(s, c));
+      const old = c && from.get(path);
       if (c && old === undefined) yield { snapshot: s.snap.id, path, time: s.snap.time_ms, size: c.node!.size };
       path = old ?? path;
       yield null;
@@ -141,7 +157,7 @@ export class DriveHistory {
     for await (const s of this.back()) {
       const changes = await this.changes(s), gone = changes.filter((c) => c.kind === "removed" && !told.has(c.path));
       for (const c of changes) told.add(c.path);
-      const moved = gone.length ? new Set((await this.moves(s)).values()) : null;
+      const moved = gone.length ? await this.moved(s) : null;
       for (const c of gone) if (!moved!.has(c.path)) yield { snapshot: s.snap.parent!, path: c.path, time: s.snap.time_ms };
       yield null;
     }

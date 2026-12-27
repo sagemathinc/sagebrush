@@ -45,7 +45,7 @@ try {
     const s = (await b.ev(`gone()`)).find((d) => d.path === "s.txt");
     ok(s?.text === "bbbb" && (await b.ev(`ws.list(m.TRASH).then((l) => l.length)`)) === 1, "its Trash has another file of that name and size: told of the one it doesn't have", s);
 
-    // ---- a notebook: known by when it was deleted
+    // ---- a notebook: known by what is in it
     const nb = J({ cells: [{ cell_type: "code", execution_count: null, metadata: {}, outputs: [], source: ["x = 1"] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3" }, language_info: { name: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1) + "\n";
     await step(b, `await mf.sync.files.write("n.ipynb", new TextEncoder().encode(${J(nb)}), null)`);
     await a.until(`mf.flush().then(() => get("/n.ipynb")).then((c) => c?.[0] === "x = 1")`);
@@ -53,7 +53,16 @@ try {
     await a.until(`mf.flush().then(() => get("/n.ipynb")).then((c) => c === null)`);
     ok(!names(await b.ev(`gone(false)`)).includes("n.ipynb") && !names(await a.ev(`gone(false)`)).includes("n.ipynb"), "a notebook deleted: in both browsers' Trash, told in neither");
 
+    // (another notebook of that name, made and deleted within the same two minutes, that this browser's Trash hasn't)
+    const nb2 = nb.replace("x = 1", "y = 2");
+    await step(a, `await mf.sync.files.write("n.ipynb", new TextEncoder().encode(${J(nb2)}), null)`);
+    await step(a, `await ws.remove("/n.ipynb"); for (const e of await ws.list(m.TRASH)) if ((await get(e.path))?.[0] === "y = 2") await ws.emptyTrash([e.path])`);
+    const n2 = (await a.ev(`gone()`)).filter((d) => d.path === "n.ipynb");
+    ok(n2.length === 1 && /y = 2/.test(n2[0].text), "another notebook of that name, deleted at nearly the same time: told of, as this browser's Trash has only the first", n2);
+
     // ---- put back
+    const room = await b.ev(`(async () => { const was = ws.limits, d = (await gone(false)).find((x) => x.path === "dir/one.txt"); await ws.mkdir("/dir"); Object.assign(ws, { limits: { ...was, maxFolderEntries: 0 } }); try { return [await mf.putBack(d).then(() => "put back", (e) => e.message), await get("/dir/one.txt")]; } finally { Object.assign(ws, { limits: was }); } })()`);
+    ok(/as many files as it can hold/.test(room[0]) && room[1] === null && names(await b.ev(`gone(false)`)).includes("dir/one.txt"), "no room for it in its folder: not put back, said, and still told of", room);
     ok((await b.ev(`back("dir/one.txt")`)) === "/dir/one.txt" && (await b.ev(`get("/dir/one.txt")`)) === "in a folder", "put back where it was, its folder made again");
     await b.ev(`mf.flush()`);
     await a.until(`mf.flush().then(() => get("/dir/one.txt")).then((t) => t === "in a folder")`);
@@ -90,7 +99,12 @@ try {
     await a.ev(`[...document.querySelectorAll(".ft-trash .ft-trash-list")][1].querySelectorAll(".ft-trash-acts button")[1].click()`);
     await a.until(`document.querySelector(".ft-trash .ft-trash-view-body")?.textContent === "an old file\\n"`, 8000);
     ok(true, "…Open: its text, read only");
-    await a.ev(`[...document.querySelectorAll(".ft-trash .ft-trash-list")][1].querySelectorAll(".ft-trash-acts button")[0].click()`);
+    const RESTORE = `[...document.querySelectorAll(".ft-trash .ft-trash-list")][1].querySelectorAll(".ft-trash-acts button")[0].click()`;
+    await a.ev(`(window.__limits = ${W}.limits, Object.assign(${W}, { limits: { ...window.__limits, maxFolderEntries: 0 } }), ${RESTORE})`);
+    await a.until(`/^Not put back: /.test(document.querySelector("#toast").textContent)`, 5000).catch(() => {});
+    ok(/^Not put back: .*as many files as it can hold/.test(await a.ev(`document.querySelector("#toast").textContent`)) && (await a.ev(LISTS))[1].length === 1, "…Restore with no room for it: says so, and it stays listed", await a.ev(`document.querySelector("#toast").textContent`));
+    await a.ev(`(Object.assign(${W}, { limits: window.__limits }), true)`);
+    await a.ev(RESTORE);
     await a.until(`${W}.read("/old.txt").then((r) => new TextDecoder().decode(r.content) === "an old file\\n", () => false)`, 10000);
     await a.until(`(${LISTS})[1].length === 0`, 5000);
     ok(/^Put back old\.txt/.test(await a.ev(`document.querySelector("#toast").textContent`)), "…Restore: where it was, and it says so");
