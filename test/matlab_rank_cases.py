@@ -294,4 +294,43 @@ for trial in range(240):
     wide += not rr._substitute(T, C, np.result_type(T, C))[1].all()
 ok(wide == 0, wide)      # ordinary data stay on the ordinary path
 
+
+# 8. _matlab._qr_solve: the columns' lengths it keeps from step to step are right (then |R(k,k)| never grows, as each
+# pivot is the longest column left), also where rows are only swapped; and it doesn't find those of finished columns
+# again, which made eye(600,500)\\b thirteen times slower.
+import _matlab as mm
+
+seen, cells = [], 0
+plain_solve, plain_norms = rr.solve, mm._col_norms
+
+
+def watched_solve(R, perm, C, r):
+    seen.append(np.array(R))
+    return plain_solve(R, perm, C, r)
+
+
+def counted_norms(M):
+    global cells
+    cells += M.size
+    return plain_norms(M)
+
+
+rr.solve, mm._col_norms, mm.warning_ = watched_solve, counted_norms, lambda *a: None
+for trial in range(300):
+    m = 2 + trial % 11
+    n = 1 + trial * 7 % 12
+    A = np.round(rng.standard_normal((m, n)) * 3) * (rng.random((m, n)) < (.2, .4, 1)[trial % 3])
+    if trial % 5 == 0:
+        A = A + 1j * np.round(rng.standard_normal((m, n))) * (A != 0)
+    mm._qr_solve(A, np.ones((m, 2)))
+    d = np.abs(np.diagonal(seen.pop()))
+    ok(np.all(d[1:] <= d[:-1] * (1 + 1e-11) + 1e-13), "pivots", trial, d)
+for A in (np.eye(120, 100), np.eye(120, 100)[::-1], np.diag(np.arange(1., 121))[:, :100]):
+    cells = 0
+    b = rng.random((120, 3))
+    x = mm._qr_solve(A, b)
+    # (one count for all columns at the start, and one column a step)
+    ok(cells <= 3 * A.size, "cells", cells)
+    ok(np.allclose(A @ x, np.where(np.any(A != 0, axis=1)[:, None], b, 0), rtol=1e-15, atol=0))
+rr.solve, mm._col_norms = plain_solve, plain_norms
 print(count, "checks passed")

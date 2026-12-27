@@ -84,6 +84,18 @@
   "owner": "Sage kernel",
   "reason": "bool() of algebraic constants: the exact conversion's degree cap (32, from the tree's bound, before anything is built) bounds the automatic proof's work; past it the relation stays undecided (bool False), as it was before the exact path existed; nothing raises (or a docstring/except line of it)"
  },
+ "lib/_sage_expr_more.py :: _excluded :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_expr_more.py :: _explicit_solutions :: if len(keep) < len(sols) and not mu and isinstance(f, Expression) and kw.get(\"algorithm\") != \"maxima\": #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_expr_more.py :: _explicit_solutions :: more = [s for s in solve(f, *args, **dict(kw, algorithm=\"maxima\")) if explicit(s)] #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_expr_more.py :: _irrational.algebraic :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage kernel",
