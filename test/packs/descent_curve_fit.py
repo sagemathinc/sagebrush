@@ -154,6 +154,11 @@ print("from a saddle point", round(float(np.sum((bump(np.arange(-1.0, 3), popt[0
 for box in (0, 3), (-1, 3), (0, 1):
     show(f"flat {box}", lambda x, a: a * a * x, [1, 2, 3], [2, 4, 6.5], [0.0], method="dogbox", bounds=box)
 
+# a maximum again, a = 0, where a step that changes the residuals by a hundredth is longer than the way to the minimum, 1
+hill = lambda x, a: a * (x + a)
+for h in 0.01, 0.001:
+    for options in {}, {"method": "trf"}, {"method": "dogbox"}, {"bounds": (-2, 3)}:
+        show(f"past the minimum {h} {options.get('method', '')}", hill, [-h, 0, h], [1, 1, 1], [0.0], **options)
 
 # every call of the model counts, and there are no more than maxfev
 def counted(f, *args, **options):
@@ -230,6 +235,11 @@ print("b is 0", np.diag(curve_fit(line, np.arange(6.0), [0, 0, 1, 0, 1, 1])[1]).
 brief("derivative, one sigma", decay, x, y, jac=gradient, sigma=0.3, digits=5)
 # from a maximum with the exact derivative, where the gradient is exactly 0 (0, and 0.866 for its error); by hand: a^2 = 2999/3e6
 brief("from a maximum, derivative", bump, np.array([-1.0, 0, 1]), [1, 1, 1], [0.0], jac=lambda x, a: (x + 2000 * a)[:, None], digits=5)
+# the same with a longer step (0 and success for all three): a^2 = 1 - h^2/3; and with too few calls to end the search from the lower point
+slope = lambda x, a: (x + 2 * a)[:, None]
+brief("past the minimum, derivative", hill, np.array([-0.01, 0, 0.01]), [1, 1, 1], [0.0], jac=slope, digits=6)
+brief("past the minimum, derivative, dogbox", hill, np.array([-0.01, 0, 0.01]), [1, 1, 1], [0.0], jac=slope, method="dogbox", digits=6)
+brief("past the minimum, maxfev=30", hill, np.array([-0.01, 0, 0.01]), [1, 1, 1], [0.0], jac=slope, maxfev=30, digits=6)
 # flat at the edge of the box (1e-10, 8e7; 0 0): a^2 = 29.5/14, its error 0.0564692/(2 a); and the line 1.5^2 x + 1
 brief("flat, trf", lambda x, a: a * a * x, [1, 2, 3], [2, 4, 6.5], [0.0], bounds=(0, 3), digits=5)
 print("flat, two parameters", curve_fit(lambda x, a, b: a * a * x + b, [0, 1, 2, 3], [1, 3.25, 5.5, 7.75], [0.0, 0.0], bounds=(0, 3))[0].round(5))

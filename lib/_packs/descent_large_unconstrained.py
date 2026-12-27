@@ -311,7 +311,12 @@ def tnc(fun, x0, args=(), jac=None, bounds=None, eps=1e-8, scale=None, offset=No
             # (1e-8 is no short step for a variable of the size 1e-8)
             on = further(*new[:2], 0.0)
             lower = below(on[1], new[1])
-            new = (*(on if lower else new)[:3], new[3] + on[3], on[4] if lower and on[4] != 5 else 2)
+            nit = new[3] + on[3]
+            if lower:
+                new = on
+            # (a search that ran out of calls has confirmed nothing: then the gradient decides)
+            sure = on[4] != 3 or np.max(inward(*new[:3:2], near)) <= least and np.max(inward(*new[:3:2], whole)) <= gtol
+            new = (*new[:3], nit, 3 if not sure else on[4] if lower and on[4] not in (3, 5) else 2)
         return new
 
     def inward(x, g, unit):
@@ -351,6 +356,9 @@ def tnc(fun, x0, args=(), jac=None, bounds=None, eps=1e-8, scale=None, offset=No
             if lower or new[1] <= f and new[4] < 3:
                 x, f, g, _, status = new
             if not lower:
+                if new[4] == 3:
+                    # (the gradient is large in these units, and there are no calls left to see whether f gets lower)
+                    status = 3
                 break
         if status in (4, 5) and np.max(inward(x, g, near)) <= gtol:
             status = 0

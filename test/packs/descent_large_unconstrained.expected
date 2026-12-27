@@ -43,6 +43,11 @@ sizes [50000.0, 50000.0] True 66.6667
 sizes [20000000.0, 50000000.0] True 66.6667
 sizes [1e-06, 10000.0] True 66.6667
 size 1e7 True True
+out of calls 15 True
+out of calls 20 True
+out of calls 3 False
+out of calls 40 True
+out of calls 100 True
 scale [0.0, 1] [1.0, 2.0] 0
 scale [0.0, 0] [1.0, 0.0] 5
 scale [1.0, 0.01] [2.0, 2.0] 0

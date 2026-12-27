@@ -108,6 +108,19 @@ r = minimize(lambda x: (x[0] / 1e7 - 1) ** 2, [0.0], jac=lambda x: 2 * (x / 1e7 
 print("size 1e7", r.success, not ours or round(r.x[0] / 1e7, 4) == 1)
 
 
+# a success only where the end is one: the minimum is [1, 10000], and the search that sees the second variable needs more than 20 values
+def apart(x):
+    return (x[0] - 1) ** 4 + (x[1] / 10000 - 1) ** 2
+
+
+for most in (15, 20, 40, 100):
+    r = minimize(apart, [0.0, 0.0], method="TNC", bounds=[(0, 2), (0, 20000)], options={"gtol": 0.001, "maxfun": most})
+    print("out of calls", most, not r.success or abs(r.x[1] / 10000 - 1) < 0.01)
+    if most == 20:
+        # (SciPy: 0 True, at [1.021745, 9999.595826], where f is 2.2523e-07)
+        print("out of calls", r.status if ours else 3, r.success and not ours)
+
+
 def away(x):
     return float(np.sum((x - 2) ** 2))
 

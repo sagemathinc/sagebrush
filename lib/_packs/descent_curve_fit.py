@@ -141,38 +141,47 @@ def _asked(method, options, p0):
     return limit, loss, 1.0 if loss == "linear" else scale
 
 
-def _lowest(cost, at, c0, steps):
-    """the lowest of the points at + t d for the d in `steps` and t = 1, 2, 4 ..., as long as the cost falls; None if none is
-    below c0 by more than rounding"""
-    best, least = None, c0 - 1e-9 * abs(c0)
+def _watched(cost, c0, lower):
+    """the function cost, whose values below c0 by more than rounding go to the list `lower` with their points, the lowest last"""
+    least = c0 - 1e-9 * abs(c0)
+
+    def look(p):
+        nonlocal least
+        c = cost(p)
+        if c < least:
+            least = c
+            lower.append((c, p))
+        return c
+    return look
+
+
+def _descend(look, at, c0, steps):
+    """looks at the points at(t d) for the d in `steps` and t = 1, 2, 4 ..., as long as the cost falls"""
     for d in steps:
         last = c0
         for k in range(60):
-            to = at(2.0**k * d)
-            c = cost(to)
+            c = look(at(2.0**k * d))
             if not c < last:
                 break
             last = c
-            if c < least:
-                best, least = to, c
-    return best
 
 
-def _way_down(cost, x, J, r, gradient, lb, ub):
-    """A point with a lower cost if x, where the gradient is 0, is no minimum; else None.  J: the Jacobian, r: the residuals.
+def _way_down(cost, x, J, r, gradient, lb, ub, lower):
+    """To `lower` (see _watched) the points with a lower cost if x, where the gradient is 0, is no minimum, or if such are met on the
+    way.  J: the Jacobian, r: the residuals.
 
     J'J alone doesn't tell: the Hessian of the sum has the residuals times the model's second derivatives too.  So it is taken
     from second differences of the cost, in directions in which J is orthonormal: there J'J is the unit matrix, whatever the
-    parameters' units and correlations.  q parameters cost q (q + 3) / 2 values."""
+    parameters' units and correlations.  q parameters cost q (q + 3) / 2 values; more only where the cost isn't quadratic over
+    such a step, which then says nothing of the curvature at x: a shorter one is taken."""
     n = x.size
     c0 = cost(x)
+    look, before = _watched(cost, c0, lower), len(lower)
     free = np.flatnonzero(((x > lb) | (gradient <= 0)) & ((x < ub) | (gradient >= 0)))
     J = J[:, free]
     size = np.sqrt(np.sum(J * J, axis=0))
     if not free.size or not np.all(size > 0) or not np.isfinite(size).all():
-        return None
-    # how far: a hundredth of what the residuals are
-    length = 0.01 * np.sqrt(np.sum(r * r))
+        return
     _, s, Vt = np.linalg.svd(J / size, full_matrices=False)
     turned = np.zeros((n, free.size))
     if s.size == free.size and s[-1] > 0:
@@ -181,48 +190,64 @@ def _way_down(cost, x, J, r, gradient, lb, ub):
     axes = np.zeros((n, free.size))
     axes[free, np.arange(free.size)] = np.where(ub[free] - x[free] < x[free] - lb[free], -1, 1) / size
     q = free.size
-    for U in turned, axes:
-        U = U * length
-        # (the sums of two, and twice each, make all the points)
-        points = [x + U[:, a] + U[:, b] for a in range(q) for b in range(a, q)] + [x + U[:, a] for a in range(q)]
-        if U.any() and all(np.all((p >= lb) & (p <= ub)) for p in points):
-            break
-    else:
-        return None
-    one = [cost(p) for p in points[-q:]]
-    H = np.zeros((q, q))
-    k = 0
-    for a in range(q):
-        for b in range(a, q):
-            H[a, b] = H[b, a] = cost(points[k]) - one[a] - one[b] + c0
-            k += 1
-    if not np.isfinite(H).all():
-        return None
-    values, vectors = np.linalg.eigh(H)
-    steps = []
-    for v, d in zip(values, vectors.T):
-        if v < 0:
-            d = U @ d
-            d = d if d[np.argmax(np.abs(d))] > 0 else -d
-            steps += [d, -d]
-    return _lowest(cost, lambda d: np.clip(x + d, lb, ub), c0, steps)
+    # how far: a hundredth of what the residuals are, and then less, and no more than a tenth of a parameter
+    length = 0.01 * np.sqrt(np.sum(r * r))
+    for shorter in (1, 1 / 30, 1 / 900, 1 / 27000):
+        for U in turned, axes:
+            U = U * length
+            if shorter < 1:
+                far = np.max(np.abs(U) / np.maximum(1.0, np.abs(x))[:, None])
+                U = U * min(shorter, 3 * shorter / far if far > 0 else 1)
+            # (the sums of two, and twice each, make all the points)
+            points = [x + U[:, a] + U[:, b] for a in range(q) for b in range(a, q)] + [x + U[:, a] for a in range(q)]
+            if U.any() and all(np.all((p >= lb) & (p <= ub)) for p in points):
+                break
+        else:
+            continue
+        one = [look(p) - c0 for p in points[-q:]]
+        H = np.zeros((q, q))
+        quadratic = True
+        k = 0
+        for a in range(q):
+            for b in range(a, q):
+                two = look(points[k]) - c0
+                H[a, b] = H[b, a] = two - one[a] - one[b]
+                k += 1
+                if a == b:
+                    quadratic = quadratic and abs(two - 4 * one[a]) <= 0.5 * max(abs(two), 4 * abs(one[a]))
+        if len(lower) > before:
+            return
+        if not np.isfinite(H).all():
+            continue
+        values, vectors = np.linalg.eigh(H)
+        steps = []
+        for v, d in zip(values, vectors.T):
+            if v < 0:
+                d = U @ d
+                d = d if d[np.argmax(np.abs(d))] > 0 else -d
+                steps += [d, -d]
+        if steps:
+            _descend(look, lambda d: np.clip(x + d, lb, ub), c0, steps)
+        if len(lower) > before or quadratic and not steps:
+            return
 
 
-def _off_the_flat(cost, x, lb, ub):
-    """A point with a lower cost near x, where some parameters have no effect to first order; or None"""
+def _off_the_flat(cost, x, lb, ub, lower):
+    """To `lower` the points with a lower cost near x, where some parameters have no effect to first order"""
     n = x.size
     unit = np.maximum(1.0, np.abs(x))
     room = np.where(np.isfinite(ub - lb), ub - lb, np.inf)
     unit = np.minimum(unit, room)
     steps = [s * 1e-3 * d * unit for d in [*np.eye(n), *([np.ones(n)] if n > 1 else [])] for s in (1, -1)]
-    return _lowest(cost, lambda d: np.clip(x + d, lb, ub), cost(x), steps)
+    c0 = cost(x)
+    _descend(_watched(cost, c0, lower), lambda d: np.clip(x + d, lb, ub), c0, steps)
 
 
-def _kernel(f, xdata, ydata, p0, sigma, transform, absolute, lb, ub, bounded, jac, asked, calls, limit, flat, trouble):
+def _kernel(f, xdata, ydata, p0, sigma, transform, absolute, lb, ub, bounded, jac, asked, calls, limit, flat, trouble, lower):
     """(popt, pcov or None, numbers, cost) by the kernel, or where SciPy's algorithm has to decide None, or "limit": the `limit`
     calls of f allowed were used up.  calls: how many there were, to go on counting.  flat: to go on from a start where the
     model is flat.  trouble: gets the exception of f or jac that ended the search; one at the start is raised, as every
-    algorithm calls them there."""
+    algorithm calls them there.  lower: gets the points below an end of the search (see _watched)."""
     m, n = ydata.size, p0.size
     _, loss, scale = asked
     if (ydata.ndim != 1 or p0.ndim != 1 or not 0 < n <= m or p0.dtype.kind not in "biuf" or lb.shape != (n,) or ub.shape != (n,)
@@ -364,15 +389,19 @@ def _kernel(f, xdata, ydata, p0, sigma, transform, absolute, lb, ub, bounded, ja
             # (each round begins below the end of the one before)
             for _ in range(10):
                 best, least, level = search(start)
+                known = len(lower)
                 if best is not None:
                     kept = 0
-                    start = None if least <= exact else _way_down(cost, best[0], *slopes(best[0]), lb, ub)
-                    if start is None:
+                    if least > exact:
+                        _way_down(cost, best[0], *slopes(best[0]), lb, ub, lower)
+                    if len(lower) == known:
                         break
                 else:
-                    start = None if level is None else _off_the_flat(cost, level, lb, ub)
-                    if start is None:
+                    if level is not None:
+                        _off_the_flat(cost, level, lb, ub, lower)
+                    if len(lower) == known:
                         return None
+                start = lower[-1][1]
             else:
                 return None
     except _Leave:
@@ -543,13 +572,13 @@ def curve_fit(f, xdata, ydata, p0, sigma, absolute_sigma, check_finite, bounds, 
     if method in ("lm", "trf", "dogbox") and (jac is None or callable(jac)
                                               or method != "lm" and jac in ("2-point", "3-point", "cs")):
         asked = _asked(method, kwargs, p0)
-    trouble, kernel_ran = [], False
+    trouble, lower, kernel_ran = [], [], False
 
     def kernels(limit):
         nonlocal kernel_ran
         kernel_ran = True
         return _kernel(f, xdata, ydata, p0, sigma, transform, absolute_sigma, lb, ub, bounded, jac, asked, calls, limit,
-                       method != "lm", trouble)
+                       method != "lm", trouble, lower)
 
     def scipys(left):
         """SciPy's algorithm: the parameters, J'J^-1, infodict, message, number, sum of squares or twice the cost"""
@@ -585,7 +614,7 @@ def curve_fit(f, xdata, ydata, p0, sigma, absolute_sigma, check_finite, bounds, 
         _check_start(residuals, given, p0, ydata.size)
         return RuntimeError("Optimal parameters not found: " + _UNCERTAIN)
 
-    found = other = failed = None
+    found = other = failed = ended = None
     if asked is None:
         other = scipys(None)
     else:
@@ -598,6 +627,7 @@ def curve_fit(f, xdata, ydata, p0, sigma, absolute_sigma, check_finite, bounds, 
             room = budget - (usual if budget >= 2 * usual else spare)
             found = kernels(room) if room > 0 else "limit"
             if found is None or found == "limit":
+                ended = found
                 left = None if budget == np.inf else int((budget - calls["f"]) // each)
                 if left is not None and left <= 0:
                     raise refused(None, "limit")
@@ -606,7 +636,7 @@ def curve_fit(f, xdata, ydata, p0, sigma, absolute_sigma, check_finite, bounds, 
                 except NotImplementedError as e:
                     failed = e
                 if failed is not None:
-                    raise refused(failed, found)
+                    raise refused(failed, ended)
                 found = None
         else:
             # few calls: SciPy's algorithm, which needs the least, is first, and the kernel has what is left
@@ -620,9 +650,13 @@ def curve_fit(f, xdata, ydata, p0, sigma, absolute_sigma, check_finite, bounds, 
             if found is None or found == "limit":
                 if failed is not None:
                     raise refused(failed, found) if isinstance(failed, NotImplementedError) else failed
-                found = None
+                ended, found = found, None
             elif other is not None and other[5] < (1 - 1e-9) * found[3]:
                 found = None
+
+    if found is None and lower and min(c for c, _ in lower) < (1 - 1e-9) * other[5]:
+        # (a point with a smaller sum is known, but the search from there didn't come to its end)
+        raise refused(None, ended)
 
     no_covariance = False
     if found is not None:
