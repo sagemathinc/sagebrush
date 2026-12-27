@@ -1,7 +1,7 @@
 // ci: web-sync.11 order=48
 // d1-inspect.mjs (cloud-dev-d1-inspect.yml): the read-only SQL is fixed; a migrations table name reaches SQL only as a
 // plain identifier; mark-applied records only a prefix of the fleet's files in order, with cf's own statements, each
-// pending before and the pending list after exactly the rest.
+// pending before and the pending list after exactly the rest; count-deletions is one row of numbers, and passes on none open.
 //   node --test web/cloud/deploy/test-d1-inspect.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,8 +9,9 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { SCHEMA_SQL, migrationTables, rowsSql, fleetFiles, markNames, markSql, markRefusal, CF_CREATE, parseRows, tableState, recordedNames, EXISTS_SQL, RECORDED_SQL } from "./d1-inspect.mjs";
+import { SCHEMA_SQL, migrationTables, rowsSql, fleetFiles, markNames, markSql, markRefusal, CF_CREATE, parseRows, tableState, recordedNames, EXISTS_SQL, RECORDED_SQL, DELETIONS_SQL, deletionCounts } from "./d1-inspect.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const cli = (...a) => spawnSync(process.execPath, ["web/cloud/deploy/d1-inspect.mjs", ...a], { cwd: ROOT, encoding: "utf8" });
@@ -146,4 +147,43 @@ test("the workflow: its own lock (never cloud-dev's, so it can't replace a queue
   assert.match(mark, /\n\s+no_deploy\n\s+run fleet-write d1 query/);
   assert.match(wf, /\n {6}actions: read\n/);
   assert.doesNotMatch(wf, /actions: write|contents: write/);
+});
+
+test("count-deletions: one SELECT, one row of six numbers whatever is there; it passes only if no account's deletion is open", () => {
+  assert.match(DELETIONS_SQL, /^SELECT COUNT/);
+  assert.doesNotMatch(DELETIONS_SQL, /;|\*(?!\))|account_|request_id|collection\b/);
+  // (on the table as its migration makes it)
+  const db = new DatabaseSync(":memory:"), sql = readFileSync(ROOT + "web/share/migrations/0001_init.sql", "utf8"), at = sql.indexOf("CREATE TABLE purges");
+  db.exec(sql.slice(at, sql.indexOf(";", at) + 1));
+  const ask = () => db.prepare(DELETIONS_SQL).all().map((x) => ({ ...x })), dir = mkdtempSync(join(tmpdir(), "d1-count-")), f = join(dir, "out");
+  const check = (rows) => { writeFileSync(f, cfOut(rows)); return cli("deletions-check", f); };
+  let k = 0;
+  const add = (kind, status) => db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?, 'hash-of-it', 'acct-of-it', ?, ?, 1)").run("r" + k++, kind, status);
+  assert.deepEqual(ask(), [{ rows_in_all: 0, admin_all: 0, admin_open: 0, pending: 0, running: 0, files: 0 }]);
+  // (others' kinds, and what is done, aren't open)
+  for (const [kind, status] of [["self", "pending"], ["collection", "done"], ["admin", "done"]]) add(kind, status);
+  const none = check(ask());
+  assert.equal(none.status, 0);
+  assert.match(none.stdout, /^accounts' deletions open: 0 \(pending 0, running 0, files 0\); of accounts in all 1, records in all 3\n$/);
+  for (const [i, status] of ["pending", "running", "files", "another"].entries()) {
+    add("admin", status);
+    const r = check(ask());
+    assert.equal(r.status, 1, status);
+    assert.match(r.stderr, new RegExp(`^FAILED: accounts' deletions open: ${i + 1} `));
+    assert.doesNotMatch(r.stderr, /of-it/);
+  }
+  assert.deepEqual(ask(), [{ rows_in_all: 7, admin_all: 5, admin_open: 4, pending: 1, running: 1, files: 1 }]);
+  // (anything else: refused, never read as none)
+  const ok = { rows_in_all: 3, admin_all: 1, admin_open: 0, pending: 0, running: 0, files: 0 }, { files: _, ...short } = ok;
+  for (const rows of [[], [ok, ok], [short], [{ ...ok, more: 1 }], [{ ...ok, admin_open: null }], [{ ...ok, admin_open: "0" }], [{ ...ok, admin_open: -1 }], [{ ...ok, files: 1 }], [{ ...ok, admin_all: 4 }], [{ ...ok, admin_open: 2 }]]) assert.equal(check(rows).status, 1, JSON.stringify(rows));
+  for (const text of ["", "not json", "{}"]) assert.throws(() => deletionCounts(text), /fail closed/);
+});
+
+test("the workflow's count-deletions: DEV's share database, that SELECT alone, and its check last", () => {
+  const wf = readFileSync(ROOT + ".github/workflows/cloud-dev-d1-inspect.yml", "utf8"), from = wf.indexOf('elif [ "$MODE" = count-deletions ]');
+  assert.ok(from > 0);
+  const part = wf.slice(from, wf.indexOf('elif [ "$MODE" = mark-applied ]'));
+  assert.deepEqual(part.match(/\bd1 .*/g), ['d1 query "$share" --sql "$(node web/cloud/deploy/d1-inspect.mjs deletions-sql)"']);
+  assert.match(part, /share=\$\(awk '\$1 == "share" \{ print \$2 \}' "\$T\/ids"\)/);
+  assert.match(part, /deletions-check "\$T\/share-deletions"\n\s*$/);
 });
