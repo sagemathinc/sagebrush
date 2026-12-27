@@ -1305,7 +1305,7 @@ export class Machine extends CoreMachine {
     //  doesn't)
     for (const nm in NAT_SET) P.prim("sb@" + nm, function () {
       if (this.natSetting) return this.natSetting(nm, NAT_SET[nm], natLab, ungroup);   // (engine/natbib.mjs; until it is here, read past)
-      if (nm === "bibpunct") this.readOptRaw();
+      this.mark({ k: "natset" }); if (nm === "bibpunct") this.readOptRaw();
       for (let k = NAT_SET[nm]; k--;) this.readArgShortRaw();
     });
     // (\bibpunct's arguments but its letter, their macros as they are at the citation, as LaTeX prints them there)

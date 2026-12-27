@@ -721,8 +721,8 @@ class Renderer {
     return s;
   }
   tikzRef(n) { if (n.cmd === "nocite") this.cited(null, n.key); else if (n.t === "L") this.label(n.key); else this.cited(n); }
-  // (the references of a picture that isn't drawn: until the figures' code is here, all those written in it, in order)
-  tikzCount(src) { for (const m of src.matchAll(/\ue001(\d+):/g)) this.tikzRef(this.tikzNodes[m[1] - 1]); }
+  // (the references of a picture that isn't drawn: until the figures' code is here, all those written in it, then in the styles)
+  tikzCount(src) { for (const m of (src + (this.tikzStyles || "")).matchAll(/\ue001(\d+):/g)) this.tikzRef(this.tikzNodes[m[1] - 1]); }
   inline(nodes, ctx) { const f = new Flow(true); this.group(nodes, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), f); return f.inlineHtml(); }
 
   // ---- math source from nodes (expanded tokens back to TeX for KaTeX)
@@ -2103,6 +2103,7 @@ class Renderer {
     this.sageShown = new Set(); this.mathFails = []; this.mathStale = false; Z?.on();
     const nodes = this.nodes = buildTree(events, this.sageItems);
     if (events.some((e) => e.k === "internals")) this.needInternals = true;
+    if (events.some((e) => e.k === "natset")) this.needNatset = this.needNatbib = true;
     if (events.some((e) => e.k === "cls" && e.cls === "exam")) {
       if (exam) this.exam = exam(this, nodes);
       else this.needExam = true;
@@ -2632,7 +2633,7 @@ export function render(events, intern, opts) {
     needJournals: !journals && !!R.needJournals,
     needLists: !lists && !!R.needLists, needInternals: !!R.needInternals,
     needMath: !mathfix && !!R.needMath,
-    needNatbib: !!R.needNatbib,
+    needNatbib: !!R.needNatbib, needNatset: !!R.needNatset,
     needRefNames: !!R.needRefNames,
     autoKinds: R.autoKinds,
     needSageShow: !sageShow && R.sageItems.length > 0,
