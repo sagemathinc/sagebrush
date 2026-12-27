@@ -151,6 +151,7 @@ export const f64FastOk = (): boolean => f64Cls !== null && f64Cls.$ver === f64Ve
 export const fpWatching = { on: false };
 export const f64Bools = (): [any, any] => [f64True, f64False];
 export const f64Class = (): any => f64Ctor;
+export const f64Type = (): any => f64Cls;
 export function f64Make(r: number): any {
   const o = new f64Ctor();
   o.$v = mkfloat(r);

@@ -1,0 +1,237 @@
+11 2 0 Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field 3
+(1,0) True True 3 -1 True [True, True, True, True, True, True, True] True True True
+(1,0) + (1,8) - (1,9) True True 3 -1 True [True, True, True, True, True, True, True] True True True
+(1,0) - (1,9) True True 3 -1 True [True, True, True, True, True, True, True] True True True
+0 True True 3 -1 True [True, True, True, True, True, True, True] True True True
+11 2 0 Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field 3
+-(1,8) + (1,9) True True 2 -4 True [True, True, True, True, True, True, True] True True True
+-(1,8) True True 2 -4 True [True, True, True, True, True, True, True] True True True
+(1,9) True True 2 -4 True [True, True, True, True, True, True, True] True True True
+0 True True 2 -4 True [True, True, True, True, True, True, True] True True True
+11 2 0 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field 0
+0 True True 1 3 True [True, True, True, True, True, True, True] True True True
+11 2 0 Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field 3
+-(1,8) + (1,9) True True 2 -4 True [True, True, True, True, True, True, True] True True True
+-(1,8) True True 2 -4 True [True, True, True, True, True, True, True] True True True
+(1,9) True True 2 -4 True [True, True, True, True, True, True, True] True True True
+0 True True 2 -4 True [True, True, True, True, True, True, True] True True True
+11 2 0 Modular Symbols subspace of dimension 0 of Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field 0
+0 True True 0 0 True [True, True, True, True, True, True, True] True True True
+11 2 0 Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field 3
+-(1,8) + (1,9) True True 2 -4 True [True, True, True, True, True, True, True] True True True
+-(1,8) True True 2 -4 True [True, True, True, True, True, True, True] True True True
+(1,9) True True 2 -4 True [True, True, True, True, True, True, True] True True True
+0 True True 2 -4 True [True, True, True, True, True, True, True] True True True
+11 2 1 Modular Symbols space of dimension 2 for Gamma_0(11) of weight 2 with sign 1 over Rational Field 3
+(1,0) True True 2 1 True [True, True, True, True, True, True, True] True True True
+(1,0) - (1,8) True True 2 1 True [True, True, True, True, True, True, True] True True True
+(1,8) True True 2 1 True [True, True, True, True, True, True, True] True True True
+0 True True 2 1 True [True, True, True, True, True, True, True] True True True
+11 2 1 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 2 for Gamma_0(11) of weight 2 with sign 1 over Rational Field 3
+(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+-(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+0 True True 1 -2 True [True, True, True, True, True, True, True] True True True
+11 2 1 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 2 for Gamma_0(11) of weight 2 with sign 1 over Rational Field 0
+0 True True 1 3 True [True, True, True, True, True, True, True] True True True
+11 2 1 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 2 for Gamma_0(11) of weight 2 with sign 1 over Rational Field 3
+(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+-(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+0 True True 1 -2 True [True, True, True, True, True, True, True] True True True
+11 2 1 Modular Symbols subspace of dimension 0 of Modular Symbols space of dimension 2 for Gamma_0(11) of weight 2 with sign 1 over Rational Field 0
+0 True True 0 0 True [True, True, True, True, True, True, True] True True True
+11 2 1 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 2 for Gamma_0(11) of weight 2 with sign 1 over Rational Field 3
+(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+-(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+0 True True 1 -2 True [True, True, True, True, True, True, True] True True True
+11 2 -1 Modular Symbols space of dimension 1 for Gamma_0(11) of weight 2 with sign -1 over Rational Field 3
+-(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+-(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+0 True True 1 -2 True [True, True, True, True, True, True, True] True True True
+11 2 -1 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 1 for Gamma_0(11) of weight 2 with sign -1 over Rational Field 3
+-(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+-(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+0 True True 1 -2 True [True, True, True, True, True, True, True] True True True
+11 2 -1 Modular Symbols subspace of dimension 0 of Modular Symbols space of dimension 1 for Gamma_0(11) of weight 2 with sign -1 over Rational Field 0
+0 True True 0 0 True [True, True, True, True, True, True, True] True True True
+11 2 -1 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 1 for Gamma_0(11) of weight 2 with sign -1 over Rational Field 3
+-(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+-(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+0 True True 1 -2 True [True, True, True, True, True, True, True] True True True
+11 2 -1 Modular Symbols subspace of dimension 0 of Modular Symbols space of dimension 1 for Gamma_0(11) of weight 2 with sign -1 over Rational Field 0
+0 True True 0 0 True [True, True, True, True, True, True, True] True True True
+11 2 -1 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 1 for Gamma_0(11) of weight 2 with sign -1 over Rational Field 3
+-(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+-(1,8) True True 1 -2 True [True, True, True, True, True, True, True] True True True
+0 True True 1 -2 True [True, True, True, True, True, True, True] True True True
+37 2 0 Modular Symbols space of dimension 5 for Gamma_0(37) of weight 2 with sign 0 over Rational Field 3
+(1,0) True True 5 -1 True [True, True, True, True, True, True, True] True True True
+(1,0) + (1,32) - (1,34) True True 5 -1 True [True, True, True, True, True, True, True] True True True
+(1,0) + (1,23) + (1,34) - (1,35) True True 5 -1 True [True, True, True, True, True, True, True] True True True
+0 True True 5 -1 True [True, True, True, True, True, True, True] True True True
+37 2 0 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 5 for Gamma_0(37) of weight 2 with sign 0 over Rational Field 3
+-(1,32) + (1,34) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+(1,23) - (1,32) + 2*(1,34) - (1,35) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+-(1,32) + 2*(1,34) - (1,35) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+0 True True 4 -4 True [True, True, True, True, True, True, True] True True True
+37 2 0 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 5 for Gamma_0(37) of weight 2 with sign 0 over Rational Field 0
+0 True True 1 3 True [True, True, True, True, True, True, True] True True True
+37 2 0 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 5 for Gamma_0(37) of weight 2 with sign 0 over Rational Field 3
+-(1,32) + (1,34) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+(1,23) - (1,32) + 2*(1,34) - (1,35) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+-(1,32) + 2*(1,34) - (1,35) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+0 True True 4 -4 True [True, True, True, True, True, True, True] True True True
+37 2 0 Modular Symbols subspace of dimension 0 of Modular Symbols space of dimension 5 for Gamma_0(37) of weight 2 with sign 0 over Rational Field 0
+0 True True 0 0 True [True, True, True, True, True, True, True] True True True
+37 2 0 Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 5 for Gamma_0(37) of weight 2 with sign 0 over Rational Field 3
+-(1,23) + (1,32) - (1,34) True True 2 -4 True [True, True, True, True, True, True, True] True True True
+-(1,23) + (1,32) - 3*(1,34) + (1,35) True True 2 -4 True [True, True, True, True, True, True, True] True True True
+(1,23) - (1,32) + 3*(1,34) - (1,35) True True 2 -4 True [True, True, True, True, True, True, True] True True True
+0 True True 2 -4 True [True, True, True, True, True, True, True] True True True
+37 2 0 Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 5 for Gamma_0(37) of weight 2 with sign 0 over Rational Field 3
+(1,35) True True 2 0 True [True, True, True, True, True, True, True] True True True
+(1,23) + (1,32) + (1,34) - 3*(1,35) True True 2 0 True [True, True, True, True, True, True, True] True True True
+(1,23) + (1,32) + (1,34) - 2*(1,35) True True 2 0 True [True, True, True, True, True, True, True] True True True
+0 True True 2 0 True [True, True, True, True, True, True, True] True True True
+22 2 0 Modular Symbols space of dimension 7 for Gamma_0(22) of weight 2 with sign 0 over Rational Field 3
+(1,0) True True 7 0 True [True, True, True, True, True, True, True] True True True
+(1,0) - (2,17) + (2,19) - (11,1) + (11,2) True True 7 0 True [True, True, True, True, True, True, True] True True True
+(1,0) - (2,7) + (2,19) - (2,21) True True 7 0 True [True, True, True, True, True, True, True] True True True
+0 True True 7 0 True [True, True, True, True, True, True, True] True True True
+22 2 0 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 7 for Gamma_0(22) of weight 2 with sign 0 over Rational Field 3
+-(2,7) + (2,17) - (2,21) + (11,1) - (11,2) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+(2,17) - (2,21) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+(2,17) - (2,19) - (2,21) + (11,1) - (11,2) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+0 True True 4 -4 True [True, True, True, True, True, True, True] True True True
+22 2 0 Modular Symbols subspace of dimension 3 of Modular Symbols space of dimension 7 for Gamma_0(22) of weight 2 with sign 0 over Rational Field 0
+0 True True 3 4 True [True, True, True, True, True, True, True] True True True
+22 2 0 Modular Symbols subspace of dimension 0 of Modular Symbols space of dimension 7 for Gamma_0(22) of weight 2 with sign 0 over Rational Field 0
+0 True True 0 0 True [True, True, True, True, True, True, True] True True True
+22 2 0 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 7 for Gamma_0(22) of weight 2 with sign 0 over Rational Field 3
+-(2,7) + (2,17) - (2,21) + (11,1) - (11,2) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+(2,17) - (2,21) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+(2,17) - (2,19) - (2,21) + (11,1) - (11,2) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+0 True True 4 -4 True [True, True, True, True, True, True, True] True True True
+22 2 0 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 7 for Gamma_0(22) of weight 2 with sign 0 over Rational Field 3
+-(2,7) + (2,17) - (2,21) + (11,1) - (11,2) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+(2,17) - (2,21) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+(2,17) - (2,19) - (2,21) + (11,1) - (11,2) True True 4 -4 True [True, True, True, True, True, True, True] True True True
+0 True True 4 -4 True [True, True, True, True, True, True, True] True True True
+23 2 0 Modular Symbols space of dimension 5 for Gamma_0(23) of weight 2 with sign 0 over Rational Field 3
+(1,0) True True 5 1 True [True, True, True, True, True, True, True] True True True
+(1,0) + (1,19) True True 5 1 True [True, True, True, True, True, True, True] True True True
+(1,0) + (1,17) True True 5 1 True [True, True, True, True, True, True, True] True True True
+0 True True 5 1 True [True, True, True, True, True, True, True] True True True
+23 2 0 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 5 for Gamma_0(23) of weight 2 with sign 0 over Rational Field 3
+-(1,19) True True 4 -2 True [True, True, True, True, True, True, True] True True True
+(1,17) - (1,19) True True 4 -2 True [True, True, True, True, True, True, True] True True True
+(1,17) - 2*(1,19) + (1,20) - (1,21) True True 4 -2 True [True, True, True, True, True, True, True] True True True
+0 True True 4 -2 True [True, True, True, True, True, True, True] True True True
+23 2 0 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 5 for Gamma_0(23) of weight 2 with sign 0 over Rational Field 0
+0 True True 1 3 True [True, True, True, True, True, True, True] True True True
+23 2 0 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 5 for Gamma_0(23) of weight 2 with sign 0 over Rational Field 3
+-(1,19) True True 4 -2 True [True, True, True, True, True, True, True] True True True
+(1,17) - (1,19) True True 4 -2 True [True, True, True, True, True, True, True] True True True
+(1,17) - 2*(1,19) + (1,20) - (1,21) True True 4 -2 True [True, True, True, True, True, True, True] True True True
+0 True True 4 -2 True [True, True, True, True, True, True, True] True True True
+23 2 0 Modular Symbols subspace of dimension 0 of Modular Symbols space of dimension 5 for Gamma_0(23) of weight 2 with sign 0 over Rational Field 0
+0 True True 0 0 True [True, True, True, True, True, True, True] True True True
+23 2 0 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 5 for Gamma_0(23) of weight 2 with sign 0 over Rational Field 3
+-(1,19) True True 4 -2 True [True, True, True, True, True, True, True] True True True
+(1,17) - (1,19) True True 4 -2 True [True, True, True, True, True, True, True] True True True
+(1,17) - 2*(1,19) + (1,20) - (1,21) True True 4 -2 True [True, True, True, True, True, True, True] True True True
+0 True True 4 -2 True [True, True, True, True, True, True, True] True True True
+11 4 0 Modular Symbols space of dimension 6 for Gamma_0(11) of weight 4 with sign 0 over Rational Field 3
+[X^2,(0,1)] True True 6 22 True [True, True, True, True, True, True, True] True True True
+[X^2,(0,1)] - 2*[X^2,(1,6)] + [X^2,(1,7)] - [X^2,(1,8)] + 2*[X^2,(1,9)] - [X^2,(1,10)] True True 6 22 True [True, True, True, True, True, True, True] True True True
+[X^2,(0,1)] - 11/7*[X^2,(1,6)] + 6/7*[X^2,(1,7)] - 13/7*[X^2,(1,8)] + 3*[X^2,(1,9)] - 10/7*[X^2,(1,10)] True True 6 22 True [True, True, True, True, True, True, True] True True True
+0 True True 6 22 True [True, True, True, True, True, True, True] True True True
+11 4 0 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 6 for Gamma_0(11) of weight 4 with sign 0 over Rational Field 3
+3/7*[X^2,(1,6)] - 1/7*[X^2,(1,7)] - 6/7*[X^2,(1,8)] + [X^2,(1,9)] - 3/7*[X^2,(1,10)] True True 4 4 True [True, True, True, True, True, True, True] True True True
+6/7*[X^2,(1,6)] - 9/7*[X^2,(1,7)] + 2/7*[X^2,(1,8)] + [X^2,(1,9)] - 6/7*[X^2,(1,10)] True True 4 4 True [True, True, True, True, True, True, True] True True True
+2/7*[X^2,(1,6)] - 3/7*[X^2,(1,7)] + 3/7*[X^2,(1,8)] + [X^2,(1,9)] - 9/7*[X^2,(1,10)] True True 4 4 True [True, True, True, True, True, True, True] True True True
+0 True True 4 4 True [True, True, True, True, True, True, True] True True True
+11 4 0 Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 6 for Gamma_0(11) of weight 4 with sign 0 over Rational Field 0
+0 True True 2 18 True [True, True, True, True, True, True, True] True True True
+11 4 0 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 6 for Gamma_0(11) of weight 4 with sign 0 over Rational Field 3
+3/7*[X^2,(1,6)] - 1/7*[X^2,(1,7)] - 6/7*[X^2,(1,8)] + [X^2,(1,9)] - 3/7*[X^2,(1,10)] True True 4 4 True [True, True, True, True, True, True, True] True True True
+6/7*[X^2,(1,6)] - 9/7*[X^2,(1,7)] + 2/7*[X^2,(1,8)] + [X^2,(1,9)] - 6/7*[X^2,(1,10)] True True 4 4 True [True, True, True, True, True, True, True] True True True
+2/7*[X^2,(1,6)] - 3/7*[X^2,(1,7)] + 3/7*[X^2,(1,8)] + [X^2,(1,9)] - 9/7*[X^2,(1,10)] True True 4 4 True [True, True, True, True, True, True, True] True True True
+0 True True 4 4 True [True, True, True, True, True, True, True] True True True
+11 4 0 Modular Symbols subspace of dimension 0 of Modular Symbols space of dimension 6 for Gamma_0(11) of weight 4 with sign 0 over Rational Field 0
+0 True True 0 0 True [True, True, True, True, True, True, True] True True True
+11 4 0 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 6 for Gamma_0(11) of weight 4 with sign 0 over Rational Field 3
+3/7*[X^2,(1,6)] - 1/7*[X^2,(1,7)] - 6/7*[X^2,(1,8)] + [X^2,(1,9)] - 3/7*[X^2,(1,10)] True True 4 4 True [True, True, True, True, True, True, True] True True True
+6/7*[X^2,(1,6)] - 9/7*[X^2,(1,7)] + 2/7*[X^2,(1,8)] + [X^2,(1,9)] - 6/7*[X^2,(1,10)] True True 4 4 True [True, True, True, True, True, True, True] True True True
+2/7*[X^2,(1,6)] - 3/7*[X^2,(1,7)] + 3/7*[X^2,(1,8)] + [X^2,(1,9)] - 9/7*[X^2,(1,10)] True True 4 4 True [True, True, True, True, True, True, True] True True True
+0 True True 4 4 True [True, True, True, True, True, True, True] True True True
+14 4 1 Modular Symbols space of dimension 8 for Gamma_0(14) of weight 4 with sign 1 over Rational Field 3
+[X^2,(0,1)] True True 8 17 True [True, True, True, True, True, True, True] True True True
+[X^2,(0,1)] - [X^2,(1,7)] True True 8 17 True [True, True, True, True, True, True, True] True True True
+[X^2,(0,1)] - [X^2,(1,10)] True True 8 17 True [True, True, True, True, True, True, True] True True True
+0 True True 8 17 True [True, True, True, True, True, True, True] True True True
+14 4 1 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 8 for Gamma_0(14) of weight 4 with sign 1 over Rational Field 3
+[X^2,(1,7)] - [X^2,(1,10)] True True 4 -1 True [True, True, True, True, True, True, True] True True True
+-[X^2,(1,7)] + [X^2,(1,10)] True True 4 -1 True [True, True, True, True, True, True, True] True True True
+[X^2,(2,1)] - [X^2,(2,7)] True True 4 -1 True [True, True, True, True, True, True, True] True True True
+0 True True 4 -1 True [True, True, True, True, True, True, True] True True True
+14 4 1 Modular Symbols subspace of dimension 4 of Modular Symbols space of dimension 8 for Gamma_0(14) of weight 4 with sign 1 over Rational Field 0
+0 True True 4 18 True [True, True, True, True, True, True, True] True True True
+14 4 1 Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 8 for Gamma_0(14) of weight 4 with sign 1 over Rational Field 0
+0 True True 2 0 True [True, True, True, True, True, True, True] True True True
+14 4 1 Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 8 for Gamma_0(14) of weight 4 with sign 1 over Rational Field 0
+0 True True 2 -1 True [True, True, True, True, True, True, True] True True True
+14 4 1 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 8 for Gamma_0(14) of weight 4 with sign 1 over Rational Field 0
+0 True True 1 2 True [True, True, True, True, True, True, True] True True True
+14 4 1 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 8 for Gamma_0(14) of weight 4 with sign 1 over Rational Field 0
+0 True True 1 -2 True [True, True, True, True, True, True, True] True True True
+14 4 1 Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 8 for Gamma_0(14) of weight 4 with sign 1 over Rational Field 0
+0 True True 2 -1 True [True, True, True, True, True, True, True] True True True
+1 12 0 Modular Symbols space of dimension 3 for Gamma_0(1) of weight 12 with sign 0 over Rational Field 3
+[X^8*Y^2,(0,0)] True True 3 2001 True [True, True, True, True, True, True, True] True True True
+[X^8*Y^2,(0,0)] + [X^9*Y,(0,0)] True True 3 2001 True [True, True, True, True, True, True, True] True True True
+[X^8*Y^2,(0,0)] - [X^10,(0,0)] True True 3 2001 True [True, True, True, True, True, True, True] True True True
+0 True True 3 2001 True [True, True, True, True, True, True, True] True True True
+1 12 0 Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 3 for Gamma_0(1) of weight 12 with sign 0 over Rational Field 3
+[X^8*Y^2,(0,0)] True True 2 -48 True [True, True, True, True, True, True, True] True True True
+[X^8*Y^2,(0,0)] + [X^9*Y,(0,0)] True True 2 -48 True [True, True, True, True, True, True, True] True True True
+-[X^9*Y,(0,0)] True True 2 -48 True [True, True, True, True, True, True, True] True True True
+0 True True 2 -48 True [True, True, True, True, True, True, True] True True True
+1 12 0 Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 3 for Gamma_0(1) of weight 12 with sign 0 over Rational Field 0
+0 True True 1 2049 True [True, True, True, True, True, True, True] True True True
+1 12 0 Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 3 for Gamma_0(1) of weight 12 with sign 0 over Rational Field 3
+[X^8*Y^2,(0,0)] True True 2 -48 True [True, True, True, True, True, True, True] True True True
+[X^8*Y^2,(0,0)] + [X^9*Y,(0,0)] True True 2 -48 True [True, True, True, True, True, True, True] True True True
+-[X^9*Y,(0,0)] True True 2 -48 True [True, True, True, True, True, True, True] True True True
+0 True True 2 -48 True [True, True, True, True, True, True, True] True True True
+1 12 0 Modular Symbols subspace of dimension 0 of Modular Symbols space of dimension 3 for Gamma_0(1) of weight 12 with sign 0 over Rational Field 0
+0 True True 0 0 True [True, True, True, True, True, True, True] True True True
+1 12 0 Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 3 for Gamma_0(1) of weight 12 with sign 0 over Rational Field 3
+[X^8*Y^2,(0,0)] True True 2 -48 True [True, True, True, True, True, True, True] True True True
+[X^8*Y^2,(0,0)] + [X^9*Y,(0,0)] True True 2 -48 True [True, True, True, True, True, True, True] True True True
+-[X^9*Y,(0,0)] True True 2 -48 True [True, True, True, True, True, True, True] True True True
+0 True True 2 -48 True [True, True, True, True, True, True, True] True True True
+9 2 0 Modular Symbols space of dimension 3 for Gamma_0(9) of weight 2 with sign 0 over Rational Field 3
+(1,0) True True 3 3 True [True, True, True, True, True, True, True] True True True
+(1,0) - (3,2) True True 3 3 True [True, True, True, True, True, True, True] True True True
+(1,0) - (3,1) True True 3 3 True [True, True, True, True, True, True, True] True True True
+0 True True 3 3 True [True, True, True, True, True, True, True] True True True
+9 2 0 Modular Symbols subspace of dimension 0 of Modular Symbols space of dimension 3 for Gamma_0(9) of weight 2 with sign 0 over Rational Field 0
+0 True True 0 0 True [True, True, True, True, True, True, True] True True True
+9 2 0 Modular Symbols space of dimension 3 for Gamma_0(9) of weight 2 with sign 0 over Rational Field 3
+(1,0) True True 3 3 True [True, True, True, True, True, True, True] True True True
+(1,0) - (3,2) True True 3 3 True [True, True, True, True, True, True, True] True True True
+(1,0) - (3,1) True True 3 3 True [True, True, True, True, True, True, True] True True True
+0 True True 3 3 True [True, True, True, True, True, True, True] True True True
+9 2 0 Modular Symbols subspace of dimension 0 of Modular Symbols space of dimension 3 for Gamma_0(9) of weight 2 with sign 0 over Rational Field 0
+0 True True 0 0 True [True, True, True, True, True, True, True] True True True
+9 2 0 Modular Symbols subspace of dimension 0 of Modular Symbols space of dimension 3 for Gamma_0(9) of weight 2 with sign 0 over Rational Field 0
+0 True True 0 0 True [True, True, True, True, True, True, True] True True True
+[True, True, True] False
+[(True, 2), (True, 2)]
