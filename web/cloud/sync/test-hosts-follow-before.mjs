@@ -54,12 +54,12 @@ await follow("hosts-follow-before", 3, async ({ h, load, tab, pair, shot, text, 
   ok(!(await b.ev(SECTIONS)).some((x) => /^On /.test(x)) && (await devices()).every((l) => l.length === 1), "before: b is approved, and has none of a's hosts", [await now(b), await devices()]);
 
   // ---- the second alone has this page: the first hasn't said which hosts there are
-  const UNTOLD = "Open Sagebrush once in the browser where you added your hosts: they come from there.", side = `document.querySelector("#threads").innerText`, marks = `document.querySelector("#marks-page").innerText`;
+  const UNTOLD = "If you added hosts in another browser, open Sagebrush there once: they come from there.", side = `document.querySelector("#threads").innerText`, marks = `document.querySelector("#marks-page").innerText`;
   earlier(false, [origins[1]]);
   // (as where the site offers the hosts' installer)
   await b.ev(`(localStorage.setItem("sb-hosts-preview", "1"), true)`);
   await load(b, 1);
-  ok(await seen(b, `${side}.includes(${J(UNTOLD)})`, 30000), "b: its first list is empty, and it says where the hosts come from", await b.ev(side));
+  ok(await seen(b, `${side}.includes(${J(UNTOLD)})`, 30000), "b: its first list is empty, and it says where hosts would come from, if there are any", await b.ev(side));
   await shot(b, "untold", [1280, 800]); await shot(b, "untold-narrow", [390, 760]); await shot(b, "x", [1280, 800]);
   await b.ev(`(document.querySelector("#side-marks").click(), true)`);
   ok(await seen(b, `${marks}.includes(${J(UNTOLD)})`, 10000) && !/Nothing yet/.test(await b.ev(marks)), "…and so do the bookmarks, not that there are none", await b.ev(marks));
@@ -67,6 +67,14 @@ await follow("hosts-follow-before", 3, async ({ h, load, tab, pair, shot, text, 
   ok(await seen(b, `document.querySelector("dialog.sb-hosts-dlg")?.innerText.includes(${J(UNTOLD)})`, 10000), "…and the window of the hosts", await b.ev(`document.querySelector("dialog.sb-hosts-dlg")?.innerText`));
   await b.ev(`(document.querySelector("dialog.sb-hosts-dlg").close(), document.querySelector("#threads .tnone-x").click(), true)`);
   ok(await seen(b, `!${side}.includes(${J(UNTOLD)})`, 5000), "…one with none puts the line away", await b.ev(side));
+  ok(await seen(b, `/Nothing yet/.test(${marks}) && !${marks}.includes(${J(UNTOLD)})`, 5000), "…and it's gone from the bookmarks too, then and there", await b.ev(marks));
+  await b.ev(`(document.querySelector("#sb-hosts-btn").click(), true)`); await b.until(`!!document.querySelector("dialog.sb-hosts-dlg .sb-hosts-add")?.innerText`, 10000);
+  ok(!(await b.ev(`document.querySelector("dialog.sb-hosts-dlg").innerText`)).includes(UNTOLD), "…and from the window of the hosts", await b.ev(`document.querySelector("dialog.sb-hosts-dlg").innerText`));
+  await b.ev(`(document.querySelector("dialog.sb-hosts-dlg").close(), document.querySelector("#side-memory").click(), true)`); await b.until(`!!document.querySelector("dialog.win[open]")?.innerText`, 10000); await sleep(500);
+  ok(!(await b.ev(`document.querySelector("dialog.win[open]").innerText`)).includes(UNTOLD), "…and from the notes", await b.ev(`document.querySelector("dialog.win[open]").innerText`));
+  await b.ev(`(document.querySelector("dialog.win[open]").close(), true)`);
+  await load(b, 1); await sleep(6000);
+  ok(!(await b.ev(side)).includes(UNTOLD), "…also after a reload", await b.ev(side));
 
   // ---- the page is this one in both, the hosts aren't yet
   earlier(false);
@@ -101,6 +109,19 @@ await follow("hosts-follow-before", 3, async ({ h, load, tab, pair, shot, text, 
   await shot(b, "old-host", [1280, 800]); await shot(b, "old-host-dark", [1280, 800, "dark"]); await shot(b, "old-host-narrow", [390, 760]); await shot(b, "x", [1280, 800]);
   await b.ev(`(${panel}.close(), true)`);
   ok((await devices()).every((l) => l.length === 1), "…and none let it in", await devices());
+
+  // ---- b reloaded on a slow line: what it says of them from its first moment on, as the account's list comes long after they said no
+  await b.ev(`(document.querySelector("#side-marks").click(), true)`); await b.until(`!!document.querySelector("#marks-page")?.checkVisibility()`);
+  const WATCH = `(() => { const S = window.__said = []; setInterval(() => { const list = [...document.querySelectorAll("#threads .thost")].filter((x) => /^On /.test(x.querySelector(".thost-name")?.textContent ?? "")).map((x) => x.querySelector(".thost-name").title.split(". ")[0] + " | " + (x.nextElementSibling?.matches(".tnone") ? x.nextElementSibling.textContent : "")); const files = [...document.querySelectorAll("#side-files-body .ft-row")].filter((r) => /^(my lab|big box)$/.test(r.querySelector(".ft-name")?.textContent)).map((r) => "files: " + (r.querySelector(".ft-status")?.textContent || r.querySelector(".ft-dot")?.title)); const marks = document.querySelector("#marks-page"), l = [...list, ...files, marks?.checkVisibility() ? "marks: " + marks.innerText.replace(/\\s+/g, " ").slice(0, 300) : ""]; if (JSON.stringify(l) !== JSON.stringify(S.at(-1))) S.push(l); }, 20); })()`;
+  const { identifier } = await b.send("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener("DOMContentLoaded", () => ${WATCH})` });
+  const line = (latency, rate) => b.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: rate, uploadThroughput: rate });
+  await line(300, 200e3);
+  await b.send("Page.reload");
+  const HOW = `(window.__said?.at(-1) ?? []).filter((x) => /needs an update/i.test(x)).length === 5`;
+  ok(await seen(b, HOW, 30000), "b, loaded again on a slow line: it says what they need in the chat list, the files and the bookmarks", await b.ev(`window.__said?.at(-1)`));
+  const said1 = (await b.ev(`window.__said`)) ?? [];
+  ok(said1.some((l) => /connecting/i.test(l.join())) && !said1.some((l) => /offline|not connected|nothing yet/i.test(l.join())), "…and till it knows, that it's connecting: never that they're offline", said1.filter((l) => /offline|not connected|nothing yet/i.test(l.join())).slice(0, 2));
+  await line(0, -1); await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
 
   // ---- the hosts are updated
   const port = two.port;

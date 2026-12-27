@@ -6,9 +6,10 @@
 //   One that is too old for that is asked again now and then, while the page is looked at: it may have been updated.
 import type { AccountHosts, Told } from "../../workspace/hostlink/account-hosts";
 import type { ListedHost } from "../../workspace/account-list";
-import { allLinks, linkOf, onRefused, openings, openLink, sayRefused, tryAgain, type HostLink } from "./host-live";
+import { allLinks, linkOf, nowSure, onRefused, openings, openLink, sayRefused, tryAgain, type HostLink } from "./host-live";
 import { hostKey } from "../../workspace/hostlink/device-key";
 import { hostRecords, metAs, saysWho } from "../../workspace/hostlink/hosts";
+import { ownerNow } from "../../workspace/hostlink/sign-out";
 
 let F: AccountHosts | null = null;
 /** The account's hosts; null while this browser follows none. */
@@ -24,6 +25,19 @@ const opens = new Map<string, Open>();
 const shown = new Map<string, string>();
 /** Refusals that something new to show may end: this browser isn't known there (yet), or its voucher isn't good. */
 const MAY_CHANGE = new Set(["unknown", "voucher", "voucher-old", "removed"]);
+
+/** The list comes with the Cloud chunk, a while after the page's first try of its hosts: a host's no isn't spoken of till
+ *  then, or till it's known that none comes (`noAccountHosts`), or for so long after the first no. */
+const LIST_MS = 20_000;
+let none = false, firstNo = 0;
+const listSoon = () => {
+  if (F?.follows || none || ownerNow() === null) return false;
+  if (!firstNo) { firstNo = Date.now(); setTimeout(allSure, LIST_MS); }
+  return Date.now() - firstNo < LIST_MS;
+};
+const allSure = () => { for (const L of allLinks()) nowSure(L); };
+/** This account has no such list here. */
+export function noAccountHosts() { none = true; allSure(); }
 
 const openOf = (L: HostLink) => { const o = opens.get(L.record.id); return o && o.client === L.client ? o : null; };
 /** Say to the host what it doesn't know yet: who this browser is, who was removed; and hear whom it knows. */
@@ -60,10 +74,15 @@ const again = () => {
     if (L.client) { const o = openOf(L); if (o && F.ready && o.takes && (!o.said || o.told !== F.removedKeys().join())) void say(L).catch((e) => console.warn("hosts:", e)); continue; }
     // (what it would be shown now: another than what it refused)
     const now = `${F.ready} ${F.follows} ${F.voucherFor(L.record.id)}`;
-    if (L.refused && F.ready && MAY_CHANGE.has(L.why ?? "") && shown.get(L.record.id) !== now) { shown.set(L.record.id, now); tryAgain(L); }
+    const anew = L.refused && F.ready && MAY_CHANGE.has(L.why ?? "") && shown.get(L.record.id) !== now;
+    // (one that may let this browser in now is still being connected)
+    if (F.follows && !(anew && L.takes)) nowSure(L);
+    if (anew) { shown.set(L.record.id, now); tryAgain(L); }
   }
-  for (const f of [...subs]) try { f(); } catch {}
+  tellHosts();
 };
+/** …told now: what's said of them changed here. */
+export const tellHosts = () => { for (const f of [...subs]) try { f(); } catch {} };
 
 // (once every module is here: host-live.ts and this one need each other)
 queueMicrotask(() => {
@@ -80,6 +99,7 @@ queueMicrotask(() => {
     if (F) { if (takes) F.older.delete(L.record.id); else F.older.add(L.record.id); }
     F?.accepted(L.record.id, false); again();
   });
+  sayRefused.soon = (L) => MAY_CHANGE.has(L.why ?? "") && listSoon();
   sayRefused.of = (L) => {
     const f = accountHosts();
     if (!f || !MAY_CHANGE.has(L.why ?? "") || !f.list?.hosts.some((h) => h.id === L.record.id && h.key === L.record.key) || f.alone().includes(L.record.id)) return undefined;
@@ -118,6 +138,7 @@ export function follow(f: AccountHosts) {
     },
   });
   for (const [id, o] of opens) if (!o.takes) f.older.add(id);
+  for (const L of allLinks()) if (L.refused && L.takes === false) f.older.add(L.record.id);
   f.onChange(again);
   again();
 }

@@ -838,7 +838,7 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   //  box: they go together, in order)
   // (nor to one that updates: it takes none till it's done)
   // (nor to one known to be offline: it waits in the chat)
-  if (stateOf(l) === "off" && l.link.down && !updatesOf(l.link).holds() && waitFor(l, id, text)) return true;
+  if ((l.link.unsure !== undefined || (stateOf(l) === "off" && l.link.down)) && !updatesOf(l.link).holds() && waitFor(l, id, text)) return true;
   if (!l.link.client || updatesOf(l.link).holds() || (!d && (l.chats.telling(id) || l.chats.comingBack(id) || (l.chats.waitsForAnswer(id) && (l.catching || l.gen !== l.link.gen || loads.has(id)))))) { void once(l, id, text, mode); return false; }
   if (d) { void first(d, text); return true; }
   // (looked at only far back till now: it's begun to be loaded, with this in it)
@@ -1393,8 +1393,8 @@ if (uiNext()) hooks.headerRender.push((t) => drawLineOf(t.id));
 
 /** It was tried and isn't connected; not while an update restarts it, which waits for what runs. */
 const away = (l: Live) => !l.link.client && l.link.down !== undefined && !l.link.away;
-const stateOf = (l: Live): "on" | "wait" | "off" => (needsUpdate(l.link) ? "off" : l.link.client ? (l.link.quiet ? "wait" : "on") : l.link.away || l.link.opening ? "wait" : "off");
-const words = (l: Live) => (needsUpdate(l.link) ? "needs an update" : l.link.client ? (l.link.quiet ? "not answering…" : "connected") : l.link.away ? `${l.link.away}…` : l.link.opening ? "connecting…" : "not connected");
+const stateOf = (l: Live): "on" | "wait" | "off" => (needsUpdate(l.link) ? "off" : l.link.client ? (l.link.quiet ? "wait" : "on") : l.link.away || l.link.opening || l.link.unsure !== undefined ? "wait" : "off");
+const words = (l: Live) => (needsUpdate(l.link) ? "needs an update" : l.link.client ? (l.link.quiet ? "not answering…" : "connected") : l.link.away ? `${l.link.away}…` : l.link.opening || l.link.unsure !== undefined ? "connecting…" : "not connected");
 /** What to say where it lists no chat: that there is none only once it has said so. */
 const noneOf = (l: Live) => l.link.no?.short ?? (l.link.client && l.listed ? undefined : l.link.away ? `${l.link.away[0].toUpperCase()}${l.link.away.slice(1)}…` : l.link.client || l.link.down === undefined ? "Connecting…" : "Offline: its chats show when it's back");
 

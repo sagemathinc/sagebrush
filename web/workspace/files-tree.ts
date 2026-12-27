@@ -452,8 +452,8 @@ export function createFiles(hooks: TreeHooks) {
   }
   const placeNames = () => hooks.places().map((p) => p.place);
   const labelOf = (place: string) => placeOf(place)?.pl.label ?? place;
-  /** "X is offline", or what it needs. */
-  const awayOf = (place: string) => `${labelOf(place)} ${placeOf(place)?.pl.old ? "needs an update" : "is offline"}`;
+  /** "X is offline", or what it needs, or that nothing is known of it yet. */
+  const awayOf = (place: string) => `${labelOf(place)} ${placeOf(place)?.pl.old ? "needs an update" : placeOf(place)?.pl.state === "connecting" ? "is still connecting" : "is offline"}`;
   // (every place's files start at its top)
   const rootOf = (place: string) => (placeOf(place) ? "/" : null);
   // ---- listings: in memory, and the open folders' kept for when a host is offline. A host's folder is listed by pages
@@ -1745,7 +1745,7 @@ export function createFiles(hooks: TreeHooks) {
   }
   /** A folder listed again. */
   async function refreshFolder(r: Row) {
-    if (!(await askAgain(r.place, r.path)) && r.off) hooks.toast(placeOf(r.place)?.pl.old ? awayOf(r.place) : `${labelOf(r.place)} is still offline`, { ms: 3000 });
+    if (!(await askAgain(r.place, r.path)) && r.off) hooks.toast(placeOf(r.place)?.pl.old || placeOf(r.place)?.pl.state === "connecting" ? awayOf(r.place) : `${labelOf(r.place)} is still offline`, { ms: 3000 });
   }
   /** A file changed by this page (a restore, its Undo, an agent's edit through the page): its folder listed again, if
    *  it's shown, and the editors showing it told, as for a place's own change */

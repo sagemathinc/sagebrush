@@ -21,7 +21,7 @@ import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
 import { listedIn, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
 import { onAccountHosts } from "./host-follow";
-import { howToUpdate, UNTOLD, untold } from "./missing";
+import { hideUntold, howToUpdate, UNTOLD, untold } from "./missing";
 import { hasOpenModel, openModelSettings } from "./open-models";
 import { openProjectPage } from "./project-page";
 import { againAt, END_SHORT } from "../../workspace/agent-chat/turn-end";
@@ -262,12 +262,8 @@ function asksNow() {
   document.body.classList.toggle("asks-wait", l.some((x) => x.h.state === "on")); // (nothing can be answered on a host that is offline)
   return Date.now() < overUntil && document.querySelector("#threads .thread") ? l.filter((x) => had.includes(x.c.id)) : l;
 }
-/** The person needn't be told how their hosts come here: they have none, say. */
-const UNTOLD_HID = "sb-untold-hid";
-let untoldHid = false;
 // (once every module is here)
 queueMicrotask(() => { let was = false; onAccountHosts(() => { if (was !== (was = untold())) renderSidebar(); }); });
-const hidUntold = () => { try { return untoldHid || localStorage.getItem(UNTOLD_HID) === "1"; } catch { return untoldHid; } };
 /** The agents that wait, as the list last had them; and until when the pointer, over the list, keeps more of them out. */
 let asksDrawn = "", overUntil = 0, overTimer = 0;
 /** The chats as the list last had them, each with whether it's pinned: while the mouse is over it they keep that order. */
@@ -294,7 +290,7 @@ export function renderSidebar() {
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
   const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts), leads = new Map(groups.map((g) => { const c = coordinatorOf(g.id); return [g.id, c?.here && c.chat]; }));
   const own = [...chats].reverse().filter((t) => !listedHere(t)), shown = [own.filter((t) => t.pinned), own.filter((t) => !t.pinned), ...hosts.map((h) => h.chats.filter((c) => !listedIn(c.tags))), ...groups.map((g) => g.its.map((x) => x.t))].map((l) => calm<{ id: string; pinned?: boolean }>(l).map((t) => t.id));
-  const sayUntold = !hosts.length && untold() && !hidUntold(), asks = asksNow(), key = JSON.stringify([sayUntold, asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t), !isRunning(t) && stoppedHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
+  const sayUntold = !hosts.length && untold(), asks = asksNow(), key = JSON.stringify([sayUntold, asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t), !isRunning(t) && stoppedHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -316,7 +312,7 @@ export function renderSidebar() {
   if (blank.length) list.append(...blankAsks());
   // (no host here, and there may be some: how they come)
   if (sayUntold) {
-    const hide = Object.assign(document.createElement("button"), { type: "button", className: "tnone-x", textContent: "×", title: "Don't say this again", onclick: () => { try { localStorage.setItem(UNTOLD_HID, "1"); } catch {} untoldHid = true; renderSidebar(); } });
+    const hide = Object.assign(document.createElement("button"), { type: "button", className: "tnone-x", textContent: "×", title: "Don't say this again", onclick: hideUntold });
     hide.setAttribute("aria-label", hide.title);
     list.append(Object.assign(document.createElement("div"), { className: "tnone tuntold", textContent: UNTOLD }));
     list.lastElementChild!.append(" ", hide);
