@@ -74,7 +74,7 @@ export function openUsage(o: UsageOptions) {
   const call = asker(o);
   let range: Range = "7", gen = 0, places = new Map<string, Place>(), mine: Answer | null = null, again: ReturnType<typeof setTimeout> | undefined;
   const query = () => ({ ...stretch(range), tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" });
-  let days = query();
+  let days = query(), stopped = false;
   async function ask(id: string, dial: boolean) {
     const p = places.get(id), g = gen, r = o.hosts()?.find((x) => x.id === id);
     if (!p || !r || p.asking) return;
@@ -91,6 +91,8 @@ export function openUsage(o: UsageOptions) {
   }
   /** The places there are now, each asked again. */
   function refresh(dial = false) {
+    if (stopped && !dial) return;
+    stopped = false;
     const l = o.hosts() ?? [], next = query();
     // After midnight or a change of zone, cached and in-flight answers cover different days.
     if (days.from !== next.from || days.to !== next.to || days.tz !== next.tz) { gen++; places.clear(); }
@@ -100,12 +102,17 @@ export function openUsage(o: UsageOptions) {
     for (const r of l) { const p = places.get(r.id); if (p) p.name = r.name; else places.set(r.id, { id: r.id, name: r.name, asking: false }); void ask(r.id, dial); }
     o.changed();
   }
+  // Ignore late replies and price updates while closed. The next open can ask again immediately.
+  function stop() {
+    stopped = true; gen++; clearTimeout(again);
+    for (const p of places.values()) p.asking = false;
+  }
   return {
     get range() { return range; },
     set(r: Range) { range = r; gen++; places = new Map(); refresh(true); },
-    refresh, stop: () => clearTimeout(again),
+    refresh, stop,
     /** nothing of it stays */
-    forget() { gen++; clearTimeout(again); places = new Map(); mine = null; },
+    forget() { stop(); places.clear(); mine = null; },
     places: (): Place[] => [...places.values(), { id: HERE, name: "This browser", asking: false, ...(mine ? { answer: mine } : {}) }],
     /** Every row of the places given, for a file; and those it couldn't have. */
     async rows(ids: string[]): Promise<{ rows: (Row & { place: string })[]; not: string[] }> {

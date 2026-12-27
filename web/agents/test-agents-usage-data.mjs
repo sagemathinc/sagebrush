@@ -108,6 +108,16 @@ ok(csv(["a", "b"], [["=1+1", 2], [' "x", y', -3], ["@SUM", 0], ["\t=2", 1], ["pl
     ok(!of("one").answer && of("one").no, "an offline computer's yesterday is never counted in Today", of("one"));
   } finally { Date.now = now; }
 
+  let calls = 0, finish;
+  l[0].link.client = { call: async () => {
+    if (++calls === 1) await new Promise((resolve) => { finish = resolve; });
+    return { result: { ...say(1), reading: { done: 1, total: 2 } } };
+  } };
+  U.refresh(true); await settle(); U.stop(); finish();
+  await new Promise((r) => setTimeout(r, 1650));
+  ok(calls === 1, "a slow reply after closing Usage cannot restart background requests", calls);
+  U.refresh(true); await settle();
+  ok(calls === 2 && !of("one").asking, "reopening Usage asks the computer again", calls);
   U.forget();
   ok(U.places().length === 1 && !U.places()[0].answer, "forgotten: nothing of it stays");
   U.stop();
