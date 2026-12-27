@@ -137,6 +137,18 @@ async function page() {
     out.dropped = [await snaps("file:g3:text"), (await rows("file:g3:text", (st, all) => st.getAllKeys(all))).length];
     return out;
   };
+  // (…gone further back while a step is read)
+  W.further = async () => {
+    for (const M of [A, B]) Object.assign(M.SNAPSHOTS, { every: 6, least: 3 });
+    const key = "file:f1:text", l = await new A.TextLog(A, new A.IdbPatchStore(db, key)).init();
+    for (let i = 0; i < 40; i++) { l.came(`text ${i} of this`, {}); await l.h.snapping; }
+    await l.h.store.appending; await l.h.snapping; await l.close();
+    const h = await open(key, true), had = h.earlier(), near = h.back(had - 1), far = h.back(0);
+    await far; const at = h.earlier(); await near;
+    const out = [had, at, h.versions().length, textOf(h.valueAt(h.versions()[0].time))];
+    h.close(); await new A.IdbPatchStore(db, key).drop();
+    return out;
+  };
   window.W = W;
   return true;
 }
@@ -167,6 +179,8 @@ try {
   ok(g.had > 2 && g.cleared === 0 && JSON.stringify([g.a, g.b]) === '[[0,["now"]],[0,["now"]]]', "all versions forgotten: no snapshot stays, in this tab or another", g);
   ok(g.renamed[0] > 2 && g.renamed[1] === 0 && g.renamed[2] === g.renamed[0] && g.renamed[3] && g.renamed[4] === 40 && g.renamed[5] === "text 39 of this", "under another name they go along", g.renamed);
   ok(JSON.stringify(g.dropped) === "[0,0]", "…and with the history dropped they are gone", g.dropped);
+  const f = await ev("W.further()");
+  ok(f[0] > 10 && f[1] === 0 && f[2] === 40 && f[3] === "text 0 of this", "gone back to the first while a step is read: read as far as that", f);
   const N = 100_000, l = await ev(`W.long(${N})`);
   console.log(JSON.stringify(l));
   ok(l.head && l.first.rows >= N && l.snaps.length === 1 && l.snaps[0] === N, "100,000 versions from before there were snapshots: read once, and a snapshot is kept", l);

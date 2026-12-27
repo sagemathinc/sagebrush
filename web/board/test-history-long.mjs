@@ -67,6 +67,10 @@ try {
   ok(await until(`/^Version 12 of 761/.test(${says})`), "…and the next from there", await bar());
   await moved(760);
   ok(await until(`/^Version 761 of 761/.test(${says})`), "…and back at the newest", await bar());
+  // (dragged on while the first step is read)
+  await go(search); await travel();
+  await ev(`(${at("ttslider")}.value = "690", ${at("ttslider")}.dispatchEvent(new Event("input")), ${at("ttslider")}.value = "3", ${at("ttslider")}.dispatchEvent(new Event("input")), true)`);
+  ok(await until(`/^Version 4 of 761/.test(${says})`), "dragged on to the fourth while a step is read: it's shown", await bar());
   ok(same(await ev(`(async () => { const b = window.sagebrush.board, l = await b.versions(); return [l.length, (await b.version(20)).title]; })()`), [761, "mark 20."]), "an agent that asks for the versions is told of all", null);
 } catch (e) { ok(false, "the suite ran to its end: " + (e?.stack ?? e)); } finally { chrome.kill("SIGKILL"); await sleep(200); rmSync(profile, { recursive: true, force: true }); }
 console.log(failed ? `${failed} of ${count} FAILED` : `${count}/${count} checks passed`);

@@ -186,6 +186,27 @@ async function run(seed) {
   news(null);
   ok(none.files === 0 && (await until(() => v.versions().length === had + 1)) && v.versions().at(-1).time === id(N) && v.earlier + v.versions().length === N + 1, "news of nothing new: nothing is read; a new version: it's there, and those before stay", [none, had, v.versions().length, v.earlier]);
   v.close(); off.off();
+
+  // (this browser's own: gone further back while a step is read, that is read too; and one that can't be read is said so)
+  {
+    let first = 40, reads = null, broken = false;
+    const local = { earlier: () => first, versions: () => Array.from({ length: 50 - first }, (_, i) => ({ time: id(first + i), ms: first + i, index: i })), docAt: (t) => `at ${t}`,
+      // (who asks while a step is read is given that one)
+      back(n) { if (!reads) { const p = Promise.withResolvers(); reads = { promise: p.promise.then(() => { reads = null; if (broken) throw new Error("the database is closed"); first = n; }), end: p.resolve }; } return reads.promise; } };
+    const w = new Everywhere({ key: () => null, kind: "text", local: () => local, doc: (x) => x, changed() {} });
+    await until(() => w.looked);
+    w.goTo(30); w.goTo(0);
+    const before = [first, w.arrived()];
+    reads.end();
+    await until(() => first === 30);
+    ok(same(before, [40, null]) && (await until(() => reads, 500)) && (reads.end(), await until(() => first === 0, 500)) && w.arrived()?.time === id(0), "gone further back while a step is read: that one comes too, without another touch", [before, first]);
+    first = 40; broken = true;
+    w.goTo(3);
+    const waits = w.arrived();
+    reads.end();
+    ok(waits === null && (await until(() => w.words !== "", 500)) && /couldn't be read/.test(w.words) && w.arrived() === undefined, "…and where a step can't be read, that is said, and what is shown stays", [waits, w.words]);
+    w.close();
+  }
 }
 console.log(`${count} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -41,6 +41,7 @@ export const isAt = (v: { time: string; same?: string[] }, time: string | null |
 
 export const EVERYWHERE = { againMs: 30_000, kept: 30, signMs: 400, hereMs: 40 };
 const AWAY = "Versions made in other browsers aren't shown now.", PART = "Some versions made in other browsers couldn't be read.";
+const NOT_NOW = "Earlier versions couldn't be read now.";
 
 export class Everywhere<D> {
   /** what to say of the others' versions; "": nothing */
@@ -167,6 +168,7 @@ export class Everywhere<D> {
       this.words = m.whole ? "" : PART;
       this.before = m.earlier; this.more = m.more;
       this.rev++;
+      if (!m.again) this.onward();
       // (those before the ones there were: what is shown stays)
       if (m.again) return this.o.changed();
       this.docs.clear();
@@ -175,6 +177,7 @@ export class Everywhere<D> {
       this.asking = null;
       if (m.changed) this.again = true;
       this.done?.no(new Error(m.error));
+      if (!m.changed) this.stay();
       // (as a step back was read, or a document: opened again as it is now)
       if (m.changed && !this.looking) { this.again = false; void this.look(); }
     }
@@ -196,7 +199,16 @@ export class Everywhere<D> {
     if (n < 0) return;
     if (this.before > n) this.worker?.postMessage({ back: n } satisfies ToWorker);
     const own = this.o.local();
-    if ((own?.earlier?.() ?? 0) > n) void own!.back?.(n).then(() => { this.rev++; if (!this.closed) this.o.changed(); }).catch((e) => console.warn("history:", e));
+    if ((own?.earlier?.() ?? 0) > n) void own!.back?.(n).then(() => { this.rev++; if (this.words === NOT_NOW) this.words = ""; this.onward(); if (!this.closed) this.o.changed(); }).catch((e) => { console.warn("history:", e); this.stay(); });
+  }
+  /** (opened anew meanwhile, say: the version gone to is read for once more) */
+  private onward() { if (!this.closed && this.wanted !== null && this.earlier > this.wanted) this.backTo(this.wanted); }
+  /** (it can't be read now: the version shown stays, and it's said) */
+  private stay() {
+    if (this.wanted === null || this.closed) return;
+    this.wanted = null;
+    this.words = NOT_NOW;
+    this.o.changed();
   }
   /** The version gone to, once it is here; null: not yet; undefined: none was. */
   arrived(): Shown | null | undefined {

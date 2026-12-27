@@ -2308,7 +2308,8 @@ function ttShow(open) {
 }
 // (every browser's versions with this one's, where the notebook's place keeps them: web/timetravel/everywhere.ts, fetched as
 //  this is first shown; `ttAt`, the version the slider is on, whatever comes before it)
-let ttAll = null, ttAt = null, ttShown = "";
+// `ttShows`: the version on the screen, which Revert makes the notebook
+let ttAll = null, ttAt = null, ttShown = "", ttShows = null;
 const ttVersions = () => ttAll?.versions() ?? nbHistory?.versions() ?? [], ttBefore = () => ttAll?.earlier ?? 0;
 async function ttEverywhere() {
   try {
@@ -2331,16 +2332,15 @@ function ttRefresh(toEnd) {
   ttShowMarks();
 }
 function ttMayRevert(vs = ttVersions(), v = vs[+ttSlider.value - ttBefore()]) {
-  $("#ttrevert").disabled = !v || v.index === vs.length - 1 || !pageMay().history || nb.runOnly || nb.readOnly;
+  $("#ttrevert").disabled = !v || ttShows?.time !== v.time || v.index === vs.length - 1 || !pageMay().history || nb.runOnly || nb.readOnly;
 }
 function ttShowVersion() {
   const n = +ttSlider.value, vs = ttVersions(), v = ttAll ? ttAll.goTo(n) : vs[n];
   if (!v && vs.length) { $("#ttinfo").textContent = "Loading earlier versions…"; $("#ttrevert").disabled = true; return; }
   ttAt = v ? { time: v.time, end: v.index === vs.length - 1 } : null;
-  ttMayRevert(vs, v);
   $("#ttprev").disabled = !v || ttBefore() + v.index === 0;
   $("#ttnext").disabled = !v || v.index === vs.length - 1;
-  if (!v) { $("#ttinfo").textContent = ttUnavailable || (nbHistory && (!ttAll || ttAll.looked) ? ttAll?.words || "No versions yet." : "Loading the history…"); ttView?.load({ mode: nb.mode, cells: [] }); ttShown = ""; return; }
+  if (!v) { $("#ttinfo").textContent = ttUnavailable || (nbHistory && (!ttAll || ttAll.looked) ? ttAll?.words || "No versions yet." : "Loading the history…"); ttView?.load({ mode: nb.mode, cells: [] }); ttShown = ""; ttShows = null; ttMayRevert(vs, v); return; }
   // (the next UI: a version an agent's change kept says who made it, and whether it is the state before the change or
   // its result (S6); an author that isn't one (a synced patch's, say) shows the version without it)
   const by = uiNextOn() && nbHistory.metaOf ? versionLine(vs.map((x) => (ttAll ? x.meta : nbHistory.metaOf(x.time))), v.index) : null;
@@ -2348,6 +2348,8 @@ function ttShowVersion() {
   const doc = (ttAll ?? nbHistory).docAt(v.time);
   // (another browser's: on its way, or not to be read)
   if (!doc) { $("#ttrevert").disabled = true; if (doc === null) $("#ttinfo").textContent += " · This version can't be read."; return; }
+  ttShows = { time: v.time, doc, n: ttBefore() + v.index + 1, of: ttBefore() + vs.length };
+  ttMayRevert(vs, v);
   // (it is shown: only the list around it changed)
   if (ttView && ttShown === v.time) return;
   const firstView = !ttView;
@@ -2443,20 +2445,20 @@ $("#ttprev").onclick = () => { ttSlider.value = +ttSlider.value - 1; ttShowVersi
 $("#ttnext").onclick = () => { ttSlider.value = +ttSlider.value + 1; ttShowVersion(); };
 $("#ttrevert").onclick = async () => {
   if (!pageMay().history) { statusEl.textContent = "not reverted: this notebook is open for editing in another tab of this browser"; return; }
-  const before = ttBefore(), vs = ttVersions(), v = vs[+ttSlider.value - before], old = v && (ttAll ?? nbHistory).docAt(v.time);
-  if (!old) return;
+  if (!ttShows || ttShows.time !== ttAt?.time) return;
+  const { time, doc: old, n, of } = ttShows;
   let plan = null;
-  try { plan = nbHistory.replayPlan(v.time); } catch {}
+  try { plan = nbHistory.replayPlan(time); } catch {}
   // a cell whose code is unchanged keeps its output (until it is computed again)
   const now = new Map(nb.snapshot().cells.map((c) => [c.id, c]));
   const cells = old.cells.map((c) => { const k = now.get(c.id); return k && c.type !== "markdown" && !k.type && k.code === c.code ? { ...c, outputs: k.outputs, n: k.n } : c; });
   ttShow(false);
   nb.replace({ mode: old.mode, cells });
   showMode(nb.mode);
-  announce(`Reverted to version ${before + v.index + 1}`);
-  statusEl.textContent = `reverted to version ${before + v.index + 1} of ${before + vs.length}`;
+  announce(`Reverted to version ${n}`);
+  statusEl.textContent = `reverted to version ${n} of ${of}`;
   // the reactive notebook: the session at that version is computed again
-  if (nb.reactiveOn) await recompute(plan, `version ${before + v.index + 1}`);
+  if (nb.reactiveOn) await recompute(plan, `version ${n}`);
 };
 // The session of the notebook as it is now, computed from scratch: a fresh
 // interpreter, the files as they were then (a TimeTravel plan's file events),

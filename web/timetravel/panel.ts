@@ -58,7 +58,7 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
   // (a board or a space is shown by the frame it is shown in, the same one from version to version)
   const looks = o.board ?? o.space, its = o.board ? "whiteboard" : o.space ? "space" : "file";
   let look: ReturnType<NonNullable<typeof looks>> | null = null;
-  let sec: HTMLElement | null = null, shown: { time: string; end: boolean } | null = null, view: View = o.looks ? "looks" : "source", drawn = "";
+  let sec: HTMLElement | null = null, shown: { time: string; end: boolean } | null = null, /** what is on the screen, which Revert makes the file's */ seen: { time: string; text: string; n: number; of: number } | null = null, view: View = o.looks ? "looks" : "source", drawn = "";
   const prev = btn("◀", "Older version"), next = btn("▶", "Newer version"), slider = Object.assign(el("input"), { type: "range", min: "0", max: "0", value: "0", step: "1" });
   slider.setAttribute("aria-label", "Version");
   const info = el("span", "tt-info"), revert = btn("Revert to this version", looks ? `Make the ${its} this version again (as a new version: nothing is lost)` : "Make this version the file's text (as a new version: nothing is lost)"), clear = btn("Clear history…", `Forget every past version of this ${its}`), close = btn("✕", `Back to the ${its}`, "Close TimeTravel");
@@ -92,9 +92,9 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
     prev.disabled = !v || before + v.index === 0;
     next.disabled = !v || v.index === vs.length - 1;
     for (const b of views.children) b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.view === view));
-    if (!v) { info.textContent = at.why() || (all.looked ? all.words || "No versions yet." : "Loading the history…"); revert.disabled = true; body.replaceChildren(); drawn = ""; return; }
+    if (!v) { info.textContent = at.why() || (all.looked ? all.words || "No versions yet." : "Loading the history…"); revert.disabled = true; body.replaceChildren(); drawn = ""; seen = null; return; }
     // (what is before the first in the list is read for it: what's there stays till then)
-    if (view === "changes" && v.base === null && v.index === 0 && before) return all.backTo();
+    if (view === "changes" && v.base === null && v.index === 0 && before) { info.textContent = "Loading earlier versions…"; revert.disabled = true; return all.backTo(); }
     // (what it was made on, if that is here: another browser's may lie between)
     const gap = view === "changes" && v.gap, prior = view !== "changes" || gap ? null : vs.find((x) => isAt(x, v.base))?.time ?? (v.far ? v.base! : vs[v.index - 1]?.time), was = prior ? all.docAt(prior) : "", text = was === undefined ? undefined : all.docAt(v.time), a = authorOf(v.by.author);
     // (in a few words; in full as it's pointed at)
@@ -106,6 +106,7 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
     if (text === undefined) return;
     // (only another version's, or another look, is drawn again: what's read stays where it is)
     const id = `${view} ${v.time}`;
+    seen = text === null ? null : { time: v.time, text, n: before + v.index + 1, of };
     if (id === drawn) return;
     const y = drawn.startsWith(`${view} `) ? body.scrollTop : 0;
     drawn = id;
@@ -128,12 +129,12 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
   prev.onclick = () => go(+slider.value - 1);
   next.onclick = () => go(+slider.value + 1);
   revert.onclick = () => {
-    const vs = all?.versions() ?? [], before = all?.earlier ?? 0, v = vs[+slider.value - before], text = v && all!.docAt(v.time);
-    if (typeof text !== "string") return;
+    const its = seen;
+    if (!its || its.time !== shown?.time) return;
     const may = o.may();
     if (may !== true) return o.say(may || "This file can't be changed here right now.");
     at.close();
-    const said = o.revert(text), done = `Reverted to version ${before + v.index + 1} of ${before + vs.length}`;
+    const said = o.revert(its.text), done = `Reverted to version ${its.n} of ${its.of}`;
     if (said) void said.then((why) => o.say(why || done), (e) => o.say(`Not reverted: ${String(e?.message ?? e)}`)); else o.say(done);
   };
   clear.onclick = async () => {
@@ -156,7 +157,7 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
       sec!.hidden = !on;
       o.shown(on);
       if (on) void Promise.resolve().then(() => o.saved?.()).catch(() => null).then((s) => { saved.hidden = !s; saved.textContent = s ?? ""; });
-      drawn = "";
+      drawn = ""; seen = null;
       look?.end(); look = null;
       all?.close();
       all = on ? everywhere<string>({ key: () => at.key, kind: o.board ? "board" : "text", doc: (l) => (o.board ? boardText(l) : l.find((r) => r.type === "text")?.text ?? ""), changed: () => draw(), ...(o.board ? { sign: (t: string) => JSON.parse(t) } : {}),

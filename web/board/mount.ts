@@ -2837,12 +2837,18 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (now) redraw().catch(fail);
   }
   let ttFrame = 0;
+  /** This browser's own read back to where the slider was moved (it may have been moved again since, or the history opened anew). */
+  function ttBack() {
+    const h = boardHistory, n = ttTo;
+    if (n === null || n >= (h?.earlier?.() ?? 0)) return;
+    void h!.back!(n).then(() => { if ($("tt").hidden || h !== boardHistory || all) return; ttBack(); ttUpdate(); }).catch((e) => { ttTo = null; ttUpdate(); fail(e); });
+  }
   slider.oninput = () => {
     const n = Number(slider.value), h = boardHistory, v = all?.goTo(n);
     if (v) ttAt = { time: v.time, end: slider.value === slider.max };
     else if (!all) {
       ttTo = n;
-      if (n < (h?.earlier?.() ?? 0)) void h!.back!(n).then(() => { if (!$("tt").hidden && h === boardHistory && !all) ttUpdate(); }).catch((e) => { ttTo = null; ttUpdate(); fail(e); });
+      ttBack();
     }
     if (!ttFrame) ttFrame = requestAnimationFrame(() => { ttFrame = 0; ttUpdate(); });
   };

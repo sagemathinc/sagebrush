@@ -480,7 +480,8 @@ export function notebookChrome(o: {
       draw();
     }
     const go = (i: number) => { const v = all ? all.goTo(Math.max(0, i)) : versions()[Math.max(0, Math.min(versions().length - 1, i))], l = versions(); if (v) at = { time: v.time, end: v.index === l.length - 1 }; draw(); };
-    let drawn = "";
+    // (`shows`: what is on the screen, which Revert makes the notebook)
+    let drawn = "", shows: { doc: any; n: number; of: number } | null = null;
     function draw(toEnd = false) {
       const vs = versions();
       if (toEnd) at = null;
@@ -495,11 +496,12 @@ export function notebookChrome(o: {
       revert.disabled = !v || v.index === vs.length - 1;
       prev.disabled = !v || before + v.index === 0;
       next.disabled = !v || v.index === vs.length - 1;
-      if (!v) { info.textContent = why || (h && (!all || all.looked) ? all?.words || "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); drawn = ""; return; }
+      if (!v) { info.textContent = why || (h && (!all || all.looked) ? all?.words || "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); drawn = ""; shows = null; return; }
       info.textContent = [`Version ${(before + v.index + 1).toLocaleString()} of ${(before + vs.length).toLocaleString()}`, new Date(v.ms).toLocaleString(), v.where, (v.meta as any)?.elsewhere ? "changed elsewhere" : null, all?.words].filter(Boolean).join(" · ");
       const doc = (all ?? h).docAt(v.time);
       // (another browser's: on its way, or not to be read)
       if (!doc) { revert.disabled = true; if (doc === null) info.textContent += " · This version can't be read."; return; }
+      shows = { doc, n: before + v.index + 1, of: before + vs.length };
       // (it is shown: only the list around it changed)
       if (view && drawn === v.time) return;
       drawn = v.time;
@@ -510,18 +512,17 @@ export function notebookChrome(o: {
     prev.onclick = () => go(+slider.value - 1);
     next.onclick = () => go(+slider.value + 1);
     revert.onclick = async () => {
+      const its = shows;
       // (written by another tab of this browser: this one takes it over, or it stays as it is)
       if (theirs && !(await theirs())) return say("Not reverted: this notebook is open for editing in another tab of this browser", 5000);
-      const vs = versions(), before = all?.earlier ?? 0, v = vs[+slider.value - before], comp = o.comp();
-      if (!v || !comp) return;
-      const old = (all ?? h).docAt(v.time);
-      if (!old) return;
+      const comp = o.comp(), old = its?.doc;
+      if (!old || !comp) return;
       // (a cell whose code is unchanged keeps its output, until it is computed again)
       const now = new Map<string, any>(comp.snapshot().cells.map((c: any) => [c.id, c]));
       const cells = old.cells.map((c: any) => { const k = now.get(c.id); return k && c.type !== "markdown" && !k.type && k.code === c.code ? { ...c, outputs: k.outputs, n: k.n } : c; });
       show(false);
       comp.replace({ mode: old.mode, cells });
-      say(`Reverted to version ${before + v.index + 1} of ${before + vs.length}`, 3000);
+      say(`Reverted to version ${its!.n} of ${its!.of}`, 3000);
     };
     clear.onclick = async () => {
       const comp = o.comp();

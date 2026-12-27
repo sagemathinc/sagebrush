@@ -60,7 +60,7 @@ export class PatchHistory {
     this.recent = !!opts.recent && typeof store.loadFrom === "function";
     // (the snapshot the session begins with ({n, at}, null: with the first version), the last one there is, the stretches
     // before the session's, oldest first ({from, to, session}), and what is under way)
-    this.from = null; this.lastSnap = null; this.olds = []; this.backing = null; this.snapping = null;
+    this.from = null; this.lastSnap = null; this.olds = []; this.backing = null; this.backTo = 0; this.snapping = null;
     this.store = store; this.codec = codec; this.session = null; this.listeners = new Set(); this.edits = null;
     this.paused = false; this.pausedForDebt = null; this.refusedTime = null; this.tail = null; this.rebuilding = null; this.again = false; this.gen = 0;
     this.clientId = makeClientId(); this.lastMs = 0; this.version = 1;
@@ -110,18 +110,21 @@ export class PatchHistory {
   earlier() { const f = this.olds[0] ? this.olds[0].from : this.from; return f ? f.n - 1 : 0; }
   /** Those before too, back to number `n` at least, a stretch between two snapshots at a time. */
   back(n) {
+    if (this.earlier() <= n) return Promise.resolve();
+    // (asked for further back meanwhile: the one that reads goes on to there)
+    this.backTo = this.backing ? Math.min(this.backTo, n) : n;
     return (this.backing ??= (async () => {
       const gen = this.gen;
-      for (let all = false; this.gen === gen && this.earlier() > n; ) {
-        const to = this.olds[0] ? this.olds[0].from : this.from, { patches, from } = await this.store.loadFrom({ to, most: all ? 0 : n + 1 });
+      try { for (let all = false; this.gen === gen && this.earlier() > this.backTo; ) {
+        const to = this.olds[0] ? this.olds[0].from : this.from, { patches, from } = await this.store.loadFrom({ to, most: all ? 0 : this.backTo + 1 });
         const session = new Session({ ...this.sessionOptions(), patchStore: { loadInitial: async () => ({ patches, hasMore: false }), append: () => false, subscribe: () => () => {} } });
         await session.init();
         if (this.gen !== gen || (this.olds[0] ? this.olds[0].from : this.from) !== to) { session.close(); continue; }
         if (from && !usable(session, from, patches)) { session.close(); all = true; continue; }
         this.olds.unshift({ from, to, session, times: null });
         this.edits = null;
-      }
-    })().finally(() => { this.backing = null; }));
+      } } finally { this.backing = null; }
+    })());
   }
   /** (the session that has a version) */
   holds(time) {
