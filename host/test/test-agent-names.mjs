@@ -71,6 +71,9 @@ const SB = "crew-a", CC = "crew-c";
     farther.set("a", "checks", SB); farther.set("c", "tests", CC); clock += 120_000; near.M.setPaused(false);
     for (let i = 0; i < 200 && near.M.held().length; i++) await new Promise((r) => setTimeout(r, 10));
     ok(/^Held/.test(said) && !farther.sent.length && !near.M.held().length, "a message held for another host's agent never goes to another one there that has its name by then: it's refused", [said, farther.sent, near.M.held()]);
+    farther.set("d", "relay", SB); await near.M.reachableAway(id("b")); farther.set("d", "relay-2", SB); farther.set("f", "relay", CC); clock += 120_000;
+    const one = await near.send("b", "relay@far", "who is it now"), two = await near.send("b", "relay@far", "who is it now");
+    ok(/^Not sent: @relay on far is another agent now/.test(one) && /^Delivered/.test(two) && farther.sent.length === 1, "…and one sent to a name that another one has since: not sent, and that is said", [one, two]);
     near.M.stop(); farther.M.stop(); }
   // (a file from before)
   mkdirSync(join(home, "v1")); writeFileSync(join(home, "v1/agents.json"), JSON.stringify({ v: 1, data: { agents: { [id("a")]: { handle: "tests", tags: ["old"] } }, paused: false, held: [], retired: ["gone-one"] } }));

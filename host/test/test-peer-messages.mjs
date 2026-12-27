@@ -73,7 +73,8 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   const list = await tool(A, docs, "list_agents");
   ok(/@tests@big-server \(tags: landing\) on another host/.test(list) && !/secret|hidden|qa|plain|title/.test(list.replace("their titles are the person's", "")), "list_agents: who shares a tag there, by handle@host, with only the tags they share and no title", list);
   const raw = (await A.peers.call(B.transport.keys.id, "peer.agents", { tags: ["landing", "hidden2"].map((t) => tagOf(A, B, t)) })).result;
-  ok(JSON.stringify(raw) === JSON.stringify({ agents: [{ handle: "tests", tags: [tagOf(B, A, "landing")] }], all: true }), "…which is all the other host says of them", raw);
+  const is = raw.agents[0]?.is;
+  ok(/^[0-9a-f]{16}$/.test(is) && !is.includes(tests.slice(0, 8)) && JSON.stringify(raw) === JSON.stringify({ agents: [{ handle: "tests", tags: [tagOf(B, A, "landing")], is }], all: true }), "…which is all the other host says of them, but for a mark to know that one by", raw);
   const sent = await tool(A, docs, "send_message", { to: "@tests@big-server", text: "Please run the landing tests\nand tell me." });
   ok(sent === "Delivered to @tests@big-server." && came(B, tests).length === 1 && came(B, tests)[0].from === "docs@studio", "a message to the agent on the other host: it's there, from docs@studio", [sent, came(B, tests)]);
   const reply = () => JSON.stringify(log(B, tests));
@@ -156,6 +157,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   A.messages.setPaused(false);
   ok(await until(() => came(B, tests).some((m) => m.text === "Sent in a pause here.")), "…till they aren't");
   // (an agent there waits for the person's yes)
+  await until(() => !B.chats.busy());
   B.chats.set(tests, { mode: "default" });
   const open = () => B.chats.openApprovals(tests);
   B.chats.send(tests, { id: "from-the-person", text: "ask touch approved.txt" });

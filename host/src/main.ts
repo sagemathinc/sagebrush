@@ -427,7 +427,9 @@ export function startHost(o: HostOptions) {
       // (woken: each agent the person named; else those it's for that did anything in the last week. Never a conversation
       //  nobody has written in yet)
       reach: (x) => {
-        const it = ch.list().filter((m) => m.last > 0 && board.isFor(x, { scopes: boardScopes(m.id), handle: msgs.handleOf(m.id), conversation: m.id }));
+        // (one that's still to be posted: to whoever has those names now)
+        const its = "id" in x || !x.to.length ? x : { ...x, for: x.to.flatMap((h) => [...msgs.agentsNamed(h, x.scope)]) };
+        const it = ch.list().filter((m) => m.last > 0 && board.isFor(its, { scopes: boardScopes(m.id), handle: msgs.handleOf(m.id), conversation: m.id }));
         return { agents: it.map((m) => m.id), wakes: it.filter((m) => x.to.length || m.updated > Date.now() - 7 * 86_400_000).map((m) => m.id) };
       },
       woken: (chat, key) => !!watches?.hasWake(chat, key),
