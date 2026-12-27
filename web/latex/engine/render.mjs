@@ -20,7 +20,7 @@ setExtKnown((name) => {
   if (k === undefined) { k = /^(?:left|right|middle)$/.test(name) || ["", "{a}", "{a}{b}", "("].some((args) => { try { renderToString("\\" + name + args, { throwOnError: true, strict: "ignore" }); return true; } catch { return false; } }); KATEX_KNOWN.set(name, k); }
   return k;
 });
-import { boxPackage, needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
+import { boxPackage, mayLoadAms, needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { pageOf } from "./page.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS, JOURNAL_NAMES } from "./symbols.mjs";
 import { symbolCommands } from "./mathsymbols.mjs";
@@ -109,7 +109,7 @@ export function installGeometry(m) { geometry = m.install(); }
 // enumitem's and the enumerate package's lists and calc's expressions (engine/lists.mjs) are a chunk too (installLists):
 // until then a list has LaTeX's own labels and the render says it needs them (needLists)
 let lists = false;
-export function installLists(m) { m.install(Renderer.prototype, Machine.prototype, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG_MARK, SEC_LEVEL, CAPS, ARABIC_PART }); lists = true; }
+export function installLists(m) { m.install(Renderer.prototype, Machine.prototype, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, meaning, TAG_MARK, SEC_LEVEL, CAPS, ARABIC_PART }); lists = true; }
 // (LaTeX's own programming commands, engine/internals.mjs: the machine's, asked for by one that is run)
 export { installInternals } from "./demo-machine.mjs";
 // the journal abbreviations' text (\apj: "ApJ") is engine/journals.mjs, installed by the host (installJournals) as the
@@ -222,7 +222,7 @@ export function buildTree(events, items = []) {
       case "ref":
         top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), ...(e.ns ? { ns: e.ns } : {}), star: !!e.star, ...(e.all ? { all: true } : {}), ...(e.cap ? { cap: true } : {}), ...(e.as !== undefined ? { as: e.as, al: e.al } : {}), ...(e.end !== undefined ? { end: e.end } : {}) }); break;
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
-      case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
+      case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt, left: e.left }); break;
       case "algEnv": if (at.env === e.env && !before) { at.user = false; at.algorithm = true; } break;
       case "algCmd": top().kids.push({ t: "x", v: e.v, algCmd: e.cmd, own: e.own }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt, more: e.more }); break;
@@ -234,7 +234,7 @@ export function buildTree(events, items = []) {
       case "amsthm": case "glob": top().kids.push({ t: e.k }); break;
       case "nm": { const n = { t: "nm", name: e.name, lang: e.lang, kids: [] }; if (e.cap) at.hold = { ...at.hold, [e.name]: n.kids }; else at.kids.push(n); if (e.lang === undefined) st.push(n); continue; }
       case "geom": top().kids.push({ t: "geom", opt: e.opt }); break;
-      case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {}, opt: e.opt }); break;
+      case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {}, opt: e.opt, left: e.left }); break;
       case "lists": top().kids.push({ t: "lists" }); break;
       // (a Magma name the document defines itself: ours is off for it, said once by check and the editor)
       case "own": top().kids.push({ t: "own", name: e.name, kind: e.kind }); break;
@@ -324,7 +324,9 @@ class Flow {
     if (!h.trim()) { if (pg) this.pageBreak(); return; }
     if (this.inline) { const it = this.cur().items; if (it.length) it.push(" "); it.push(h); return; }
     const cls = [this.pni ? "ni" : "", this.pal ? "al-" + this.pal : ""].filter(Boolean).join(" ");
-    this.cur().items.push('<div class="p' + (cls ? " " + cls : "") + '">' + h + "</div>");
+    // (a hanging paragraph's shape, engine/lengths.mjs)
+    const hang = this.hang?.(this) ?? ""; this.hang = null;
+    this.cur().items.push('<div class="p' + (cls ? " " + cls : "") + '"' + hang + ">" + h + "</div>");
     this.atRoot(this.parPos);
     if (pg) this.pageBreak();
   }
@@ -359,7 +361,9 @@ class Flow {
 }
 
 // ------------------------------------------------------------------ KaTeX
-const KCACHE = new Map();
+// (formulas drawn: the KGEN last ones or more; past that the older half goes, a formula still used moved to the newer. KGEN
+//  grows with the document, so a book's own formulas all stay)
+let KCACHE = new Map(), KOLD = new Map(), KGEN = 20000;
 // (an accent before a font command with its own argument, unbraced, \bar\mathbb F: KaTeX refuses it ("Unexpected end
 //  of input in a macro argument"). It comes most often from a macro, \bar\F with \newcommand{\F}{\mathbb F}, which TeX
 //  takes as \bar{\mathbb F} (the macro is the accent's one-token argument) and the preview has expanded before KaTeX;
@@ -417,13 +421,16 @@ export const UNDEF_MAX = 8;
 //  reads, their macros under the document's own)
 const mathSrc = (src, macros) => (mathfix ? mathfix.fix(braceAccentFonts(src), macros) : braceAccentFonts(src));
 const mathMacros = (macros) => Object.assign({}, mathfix?.MACROS, macros);
+const kput = (key, hit) => { if (KCACHE.size >= KGEN) { KOLD = KCACHE; KCACHE = new Map(); } KCACHE.set(key, hit); };
 function texMath(src, display, macros, macroSig, stats) {
   src = mathSrc(src, macros);
   // (with the math fix-ups the key is marked, so a formula cached before they came is drawn again; the macros are
   //  merged where KaTeX's copy of them is made, on a miss only, so a definition made in the body after the signature
   //  is still seen)
   const key = (mathfix ? "M" : "") + (display ? "D" : "I") + macroSig + "\u0000" + src;
+  stats.formulas++;
   let hit = KCACHE.get(key);
+  if (hit === undefined && (hit = KOLD.get(key)) !== undefined) kput(key, hit);
   if (hit === undefined) {
     let warnings = 0, html, undef = [];
     const opts = (throwOnError) => ({ displayMode: display, throwOnError, trust: false, maxSize: 20, maxExpand: 1000,
@@ -442,8 +449,7 @@ function texMath(src, display, macros, macroSig, stats) {
     }
     stats.katexWarnings += warnings;
     hit = { html, undef };
-    if (KCACHE.size > 20000) KCACHE.clear();
-    KCACHE.set(key, hit);
+    kput(key, hit);
   }
   if (hit.html.includes(KATEX_ERROR)) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
   return hit;
@@ -517,7 +523,7 @@ const GOBBLE = { index: [0, 1], glossary: [0, 1], markboth: [0, 2], markright: [
   sisetup: [0, 1], captionsetup: [1, 1], setlist: [1, 1], newgeometry: [0, 1], titleformat: [1, 5], titlespacing: [0, 4], fancyhead: [1, 1], fancyfoot: [1, 1],
   fancyhf: [0, 1], linespread: [0, 1], setstretch: [0, 1], enlargethispage: [0, 1], includeonly: [0, 1], newsavebox: [0, 1], allowdisplaybreaks: [1, 0], restylefloat: [0, 1],
   floatstyle: [0, 1], newfloat: [1, 3], floatname: [0, 2], DeclareUnicodeCharacter: [0, 2], colorlet: [0, 2], pdfbookmark: [1, 2],
-  bookmark: [1, 1], urlstyle: [0, 1], newtheoremstyle: [0, 9], crefname: [0, 3], Crefname: [0, 3], includepdf: [1, 1], printbibliography: [1, 0], addbibresource: [1, 1],
+  bookmark: [1, 1], bookmarksetup: [0, 1], phantomsection: [0, 0], urlstyle: [0, 1], newtheoremstyle: [0, 9], crefname: [0, 3], Crefname: [0, 3], includepdf: [1, 1], printbibliography: [1, 0], addbibresource: [1, 1],
   usetheme: [1, 1], usecolortheme: [1, 1], usefonttheme: [1, 1], useinnertheme: [1, 1], useoutertheme: [1, 1], setbeamertemplate: [0, 2],
   setbeamercolor: [0, 2], setbeamerfont: [0, 2], setbeamersize: [0, 1], setbeamercovered: [0, 1], titlegraphic: [0, 1], logo: [0, 1],
   AtBeginSection: [1, 1], AtBeginSubsection: [1, 1], beamertemplatenavigationsymbolsempty: [0, 0] };
@@ -565,7 +571,7 @@ class Renderer {
     this.macros = { "\\varheartsuit": "\\heartsuit", "\\vardiamondsuit": "\\diamondsuit" }; this.macroSig = ""; this.colors = {}; this.colorSpecs = {};
     this.boxes = new Map(); this.boxUsed = 0;   // (saved boxes: \sbox, \savebox, lrbox; shown by \usebox, BOX_MAX for the copies)
     this.pkgSaid = new Set(); this.pre = [];
-    this.unknown = new Map(); this.stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0, unknownCommands: 0 };
+    this.unknown = new Map(); this.stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0, unknownCommands: 0, formulas: 0 };
     this.idn = 0; this.lists = []; this.unitlength = 1; // pt
     this.secnumdepth = 3;
     this.cites = { seq: new Map(), seen: new Map(), over: false, toc: [], figure: [], table: [], tf: {}, last: new Map() };
@@ -642,6 +648,7 @@ class Renderer {
     // (in the preamble, a command the preview doesn't know draws nothing and isn't said, unless check finds it misspelt:
     //  packages.ts classify, "Undefined control sequence")
     if (this.inPreamble) { this.prePush({ kind: "precommand", name, ...this.where() }); return; }
+    if (name === "addvspace" || name === "hangindent") this.needLengths = true;
     this.stats.unknownCommands++; this.unknown.set(name, (this.unknown.get(name) || 0) + 1);
     this.problem("command", name);
     flow.html('<span class="unk" title="not supported in this prototype">\\' + esc(name) + "</span>", st);
@@ -801,8 +808,13 @@ class Renderer {
             const cs = (this.mCs ??= new Map()), c = this.mCur;
             if (!cs.has(nm)) cs.set(nm, c ? (c.file ? { at: c.at, file: c.file.file, fline: c.file.line } : { at: c.at }) : null);
             if (nm.startsWith("\u0001")) { s += nm.slice(1); break; }
-            if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = true; break; }
-            if (nm === "tag" && row) row.tag = true;
+            // (without amsmath \nonumber leaves equation its number; with it, equation's step is undone at once: row.own)
+            const no = nm === "notag" || nm === "nonumber";
+            if (row && (nm === "tag" || (no && !(row.own && nm === "nonumber" && !this.amsEq)))) { if (row.own && !row.nonum && !row.tag) this.ctr.equation--; row[no ? "nonum" : "tag"] = true; }
+            // (a \tag{..}'s text is read once the row has been: rowStr)
+            if (row && nm === "tag" && !row.text) { const [st, j0] = this.star(nodes, i), [a, j] = this.arg(nodes, j0); if (nodes[j]?.t === "g") { row.text = a; s += "\\tag " + (st ? "*" : "") + "{\ue020}"; i = j; break; } }
+            if (no) break;
+            if (/^(arabic|[aA]lph|[rR]oman)$/.test(nm)) { const [a, j] = this.arg(nodes, i), v = this.mathCtr(nm, this.str(a)); if (v !== null) { s += v; i = j; break; } }
             if (nm === "par") break;
             if (nm === "nocite") { const [a, j] = this.arg(nodes, i); this.cited(null, this.str(a)); i = j; break; }
             if (/^(?:advance|multiply|divide)$/.test(nm)) { while (this.isSp(nodes[i + 1])) i++; if (this.csName(nodes[i + 1])) i++; break; }   // (a length changed in a formula: no part of it)
@@ -870,7 +882,7 @@ class Renderer {
         case "v": s += "\\texttt{" + n.text.replace(/[\\{}$&#^_%~]/g, (c) => "\\" + (c === "\\" ? "backslash " : c === "~" ? "textasciitilde " : c === "^" ? "textasciicircum " : c)) + "}"; break;
         case "K": this.counterTarget(n); break;
         // (\numberthis's \addtocounter{equation}{1}\tag{\theequation}, stepped before the tag is filled in)
-        case "L": this.label(n.key); break;
+        case "L": if (row?.live) this.setTarget(this.eqText(), row.live, "equation"); this.label(n.key); break;
         // (a reference's text as text; a \tag's own TeX, which mathRef marks, kept as written (\tag{$H_0$}: H with its subscript))
         case "nm": docNames.mark(this, n); break;
         case "R": { this.cited(n); if (n.as) i = this.aliases(nodes, i, { st: {} }); n.names = this.nm; s += "\\text{" + this.refTex(n) + "}"; break; }
@@ -970,7 +982,7 @@ class Renderer {
     try { this.walk1(nodes, ctx, flow); } finally { this.groupTarget(t0); }
   }
   // (a walk that is a TeX group, braces or a command's argument: the \tikzset in it ends with it, as with an environment)
-  group(nodes, ctx, flow) { const ts = this.tikzStyles, tb = this.tikzBytes; this.walk(nodes, ctx, flow); this.tikzStyles = ts; this.tikzBytes = tb; }
+  group(nodes, ctx, flow) { const ts = this.tikzStyles, tb = this.tikzBytes, fk = this.floatKind; this.walk(nodes, ctx, flow); this.tikzStyles = ts; this.tikzBytes = tb; this.floatKind = fk; }
   // (a name as it prints with the node n, HTML, `en` in English; with what follows it, unless it is empty)
   name(n, k, en, after = "") { const x = n.nms?.[k + "name"], h = x ? this.inline(x, { st: {} }) : en; return h && h + after; }
   autoText(L, num, r) {
@@ -1076,7 +1088,7 @@ class Renderer {
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
         //  (one beside the .tex, or not yet looked for by the host: "quietpackage" too: the document's own, or maybe)
         case "lists": this.needLists = true; break;
-        case "pkg": if (n.names.includes("amsthm")) this.amsthm = true;
+        case "pkg": this.amsEq ||= mayLoadAms("pkg", n.names); this.leqno = n.left; if (n.names.includes("amsthm")) this.amsthm = true;
           if (n.names.includes("enumitem") || n.names.includes("enumerate")) this.needLists = true;
           if (/(^|,)\s*shortlabels\s*(,|$)/.test(n.opt ?? "")) this.loads.add("opt:shortlabels");
           for (const name of n.names) { this.loads.add("pkg:" + name); for (const p of impliedBy("pkg", name)) this.loads.add("pkg:" + p); }
@@ -1095,7 +1107,7 @@ class Renderer {
         // (a class other than the standard ones (a conference's, KOMA's): it may define commands near LaTeX's, packages.mjs)
         case "cls": if (!STANDARD_CLASSES.has(n.cls)) this.prePush({ kind: "quietpackage", name: n.cls + ".cls", own: true, ...this.where() });
           if (FM_CLASS.test(n.cls)) { if (frontmatter) this.fm = this.fmKind(n.cls); else this.needFrontmatter = true; }
-          this.loads.add("cls:" + n.cls); for (const p of impliedBy("cls", n.cls, typeof n.opt === "string" ? n.opt : "")) this.loads.add("pkg:" + p); this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.komaPrefix(this.clsOpt); this.book = hasChapters(n.cls); this.koma = KOMA.test(n.cls); if (this.book) this.subs.chapter = [...(n.cls === "amsbook" ? [] : ["equation"]), "figure", "table", "footnote", "lstlisting", "listing"]; this.secnumdepth = depthOf(n.cls);
+          if (mayLoadAms("cls", n.cls, n.opt)) this.amsEq = true; this.leqno = n.left; this.loads.add("cls:" + n.cls); for (const p of impliedBy("cls", n.cls, typeof n.opt === "string" ? n.opt : "")) this.loads.add("pkg:" + p); this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.komaPrefix(this.clsOpt); this.book = hasChapters(n.cls); this.koma = KOMA.test(n.cls); if (this.book) this.subs.chapter = [...(n.cls === "amsbook" ? [] : ["equation"]), "figure", "table", "footnote", "lstlisting", "listing"]; this.secnumdepth = depthOf(n.cls);
           // (classes that load amsthm themselves, as pdflatex's theorem heads show ("Claim 1."): the AMS classes, acmart,
           //  elsarticle, and beamer unless [noamsthm]; revtex4-2 and llncs don't ("Claim 1"))
           if (/^(ams(art|book|proc)|acmart|elsarticle)$/.test(n.cls) || (n.cls === "beamer" && !/(^|,)\s*noamsthm\s*(,|$)/.test(this.clsOpt))) this.amsthm = true;
@@ -1135,7 +1147,7 @@ class Renderer {
     // (n.own: the document's own words of a pseudocode row, for its layout alone)
     if (!this.draws(name)) { this.unk(name, flow, st); return i + (n.own || 0); }
     if (name.startsWith("\u0001")) { flow.text(name === "\u0001~" ? " " : name.slice(1), st); return i; }
-    if (name === "par") { if (!flow.runs && flow.afterDisplay) flow.noindent = false; flow.afterDisplay = false; flow.par(); return i; }
+    if (name === "par") { if (!flow.runs && flow.afterDisplay) flow.noindent = false; flow.afterDisplay = false; flow.par(); flow.hang = null; return i; }
     if (name === "[") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === "]"); if (!r.closed) this.unclosedMath("\\[", r.m, true, flow, ctx); else this.displayMath(r.m, flow, true); return r.j; }
     if (name === "(") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === ")"); if (!r.closed) this.unclosedMath("\\(", r.m, false, flow, ctx); else flow.html(this.math(this.mathStr(r.m), false), st); return r.j; }
     if (Object.hasOwn(CMDS, name)) return CMDS[name].call(this, nodes, i, ctx, flow);
@@ -1195,13 +1207,15 @@ class Renderer {
   displayMath(m, flow, tags) {
     const row = {}, before = this.target, had = this.labelKeys.length;
     if (tags) this.carried = null;
-    let src = this.mathStr(m, row); const id = tags && row.tag ? this.nid("eq") : "";
-    if (id) { src = this.tagSrc(src); this.tagLabels(src, had, id, before); }
+    let src = this.rowStr(m, row); const id = tags && row.tag ? this.nid("eq") : "";
+    if (id) { this.tagLabels(src, had, id, before); }
     flow.par();
     flow.block('<div class="dmath"' + (id && ' id="' + id + '"') + ">" + this.math(src, true) + "</div>");
     flow.noindent = true; flow.afterDisplay = true;
   }
   eqNumber() { this.stepCtr("equation"); return this.eqText(); }
+  // (what it would be)
+  eqNext() { const n = this.ctr.equation; this.ctr.equation = step(n || 0); const t = this.eqText(); this.ctr.equation = n; return t; }
   eqText() { return this.ctrText("equation"); }
   // (an equation's, a float's or a footnote's number now, not stepped: the document's own format's (evalFmt), or
   //  LaTeX's; it may hold TeX, numHtml)
@@ -1605,13 +1619,25 @@ class Renderer {
     } else { for (const key of own) this.labels.delete(key); this.labelKeys.length = had; this.carried = own[own.length - 1] ?? k; }
     this.target = before;
   }
-  // (a tagged row's source with the numbers in its tag filled in: the equation's, the one before this row's, and any other
-  //  counter's, \theparentequation's)
-  tagSrc(src, num) {
-    return src.replace(/\\(arabic|alph|Alph|roman|Roman)\s*(?:\{\s*([A-Za-z@]+)\s*\}|equation(?![A-Za-z]))/g, (m, f, c = "equation") => {
-      const n = c === "equation" ? (this.ctr.equation ?? 0) - (num ? 1 : 0) : this.ctrVal(c);
-      return n === undefined ? m : n <= 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", n);
-    });
+  // (a row of a display, or a display: its \tag's text read last, a \theequation in it with the number n where one is given)
+  rowStr(nodes, row, n) {
+    const s = this.mathStr(nodes, row), at = this.ctr.equation; if (!row.text) return s;
+    if (n !== undefined) this.ctr.equation = n;
+    const t = this.mathStr(row.text, {}); if (n !== undefined) this.ctr.equation = at;
+    return s.replace("\ue020", () => t);
+  }
+  // (amsmath steps the counter at a row's end, so \setcounter{equation}{7} in it changes its number and its labels')
+  rowEnd(num, had, id) {
+    const now = this.eqNumber();
+    if (now !== num) { this.setTarget(now, id, "equation"); for (const k of this.labelKeys.slice(had)) this.labels.set(k, Object.assign({}, this.labels.get(k), this.target)); }
+    return now;
+  }
+  // (a counter's number in a formula, \theequation in a \tag too, as it is there; \theenumi, told by its space: the item's
+  //  label, where that is plain text; null: not known)
+  mathCtr(f, a) {
+    const c = a.trim(), n = this.ctrVal(c), L = c !== a && this.enumOf(c), t = L?.ref && this.theOf(L);
+    if (t) return /</.test(t) ? null : "\\text{" + htmlPlain(t).replace(/[\\{}$&#^_%~]/g, (x) => (x === "\\" ? "\\textbackslash " : x === "~" ? "\\textasciitilde " : x === "^" ? "\\textasciicircum " : "\\" + x)) + "}";
+    return n === undefined ? null : n <= 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", n);
   }
   // (a tag's text as the reference shows it: typeset as the tag is (text mode, KaTeX); plain: its words)
   tagRef(L, plain) {
@@ -1624,18 +1650,21 @@ class Renderer {
     const env = n.env, base = env.replace(/\*$/, ""), numbered = !env.endsWith("*") && env !== "displaymath" && env !== "math";
     if (env === "math") { flow.html(this.math(this.mathStr(n.kids), false), ctx.st); return; }
     if (base === "equation" || base === "displaymath" || base === "multline") {
-      const row = {};
       const id = this.nid("eq");
       let num = null;
       const before = this.target, had = this.labelKeys.length;
-      if (numbered) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
-      let src = this.mathStr(n.kids, row);
+      // (when the counter is stepped: equation's before the formula, its number read after it; multline's after it, or, with
+      //  the numbers on the left, before it, unless it has a \tag or \notag)
+      const first = this.ctr.equation, multi = base === "multline", left = multi && this.leqno, row = { own: numbered && !multi };
+      const has = (l) => l.some((x) => /^(tag|notag|nonumber)$/.test(this.csName(x) ?? "") || (x.kids && has(x.kids)));
+      if (numbered) { num = multi && (!left || has(n.kids)) ? this.eqNext() : this.eqNumber(); this.setTarget(num, id, "equation"); }
+      let src = this.rowStr(n.kids, row, multi && this.leqno ? first : undefined);
+      if (row.nonum || row.tag) num = null; else if (num !== null && !left) num = multi ? this.rowEnd(num, had, id) : this.eqText();
       this.rowLabels(base, row, num, had, before, before, id);
       // (a \tag{..}'s text is its labels', as amsmath's \eqref prints it; read from the source made, after it, so the
       //  display's own citations keep their order; and the label target after the display is the one before it)
-      if (row.tag) { src = this.tagSrc(src, num); this.tagLabels(src, had, id, before, base === "multline"); }
-      if (base === "multline") src = "\\begin{gathered}" + src + "\\end{gathered}";
-      if (row.nonum || row.tag) { if (num !== null) this.ctr.equation--; num = null; }
+      if (row.tag) this.tagLabels(src, had, id, before, multi);
+      if (multi) src = "\\begin{gathered}" + src + "\\end{gathered}";
       flow.par();
       flow.block('<div class="dmath" id="' + id + '">' + this.math(src + (num ? "\\tag{" + num + "}" : ""), true) + "</div>");
       flow.noindent = true; flow.afterDisplay = true;
@@ -1645,23 +1674,28 @@ class Renderer {
     const rows = [[]];
     for (const k of n.kids) { if (this.csName(k) === "\\") rows.push([]); else rows[rows.length - 1].push(k); }
     const id = this.nid("eq");
-    const parts = [], start = this.target;
+    // (eqnarray steps its counter first and after each row, a row without a number's step undone, and back at its end;
+    //  eqnarray* only first)
+    const parts = [], start = this.target, er = base === "eqnarray"; if (er) this.stepCtr("equation");
     for (const r of rows) {
-      const row = {};
       let num = null;
       // (a row with nothing in it, after a \\ before \end{align}, is numbered too)
-      const empty = rows.length < 2 && r.every((x) => this.isSp(x));
+      const empty = rows.length < 2 && r.every((x) => this.isSp(x)), row = { live: er && !empty && id };
       const before = this.target, had = this.labelKeys.length;
-      const c0 = { ...this.ctr };
-      if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
-      this.rowHad = had; let src = this.mathStr(r, row); this.rowHad = undefined;
+      if ((numbered || er) && !empty) { num = er ? this.eqText() : this.eqNext(); this.setTarget(num, id, "equation"); }
+      this.rowHad = had; let src = this.rowStr(r, row); this.rowHad = undefined;
+      if (num !== null) {
+        const no = row.nonum || row.tag || !numbered;
+        num = no ? null : er ? this.eqText() : this.rowEnd(num, had, id);
+        if (er && numbered) { if (no) this.ctr.equation--; this.stepCtr("equation"); }
+      }
       if (!empty) this.rowLabels(base, row, num, had, before, start, id);
-      if (row.tag) { src = this.tagSrc(src, num); this.tagLabels(src, had, id, before, true); }
-      if (base === "eqnarray") src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
-      // (a row without a number resets nothing; an eqnarray's has stepped its counter all the same)
-      if (row.nonum || row.tag) { if (num !== null) { this.ctr.equation--; if (base !== "eqnarray") for (const c in c0) this.ctr[c] ||= c0[c]; } num = null; }
+      if (row.tag) this.tagLabels(src, had, id, before, true);
+      if (er) src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
       parts.push(src + (num ? "\\tag{" + num + "}" : ""));
     }
+    // (no link target of eqnarray*'s: \autoref to a \label after it is what it was before)
+    if (er) { this.ctr.equation--; if (!numbered) this.target = start; }
     const envName = base === "gather" ? "gather*" : base === "alignat" ? "align*" : base === "flalign" ? "align*" : "align*";
     let body = parts.join("\\\\");
     if (base === "alignat") body = body.replace(/^\s*\{[^}]*\}/, "");
@@ -2008,7 +2042,8 @@ class Renderer {
       if (this.prior) {
         const now = [this.labels, this.bib];
         [this.labels, this.bib] = [this.prior.labels, this.prior.bib];
-        try { return this.resolveRef(n, "tex"); } finally { [this.labels, this.bib] = now; }
+        let s; try { s = this.resolveRef(n, "tex"); } finally { [this.labels, this.bib] = now; }
+        this.fromPrior?.push([n, this.nat, s]); return s;
       }
       (this.mathAhead ??= []).push(n);
     }
@@ -2318,10 +2353,10 @@ const CMDS = {
   ...Object.fromEntries(["captionof", "ContinuedFloat", "addcontentsline"].map((k) => [k, function (nodes, i) { this.needLists = true; return i; }])),
   // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, \tikzset's, beamer's colours and
   //  templates) is restored at its end)
-  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, target: this.target, ts: this.tikzStyles, tb: this.tikzBytes }); return i; },
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, target: this.target, ts: this.tikzStyles, tb: this.tikzBytes, fk: this.floatKind }); return i; },
   endgroup: function (nodes, i, ctx) {
     const g = this.semi?.pop();
-    if (g) { this.groupTarget(g.target); this.tikzStyles = g.ts; this.tikzBytes = g.tb; }
+    if (g) { this.groupTarget(g.target); this.tikzStyles = g.ts; this.tikzBytes = g.tb; this.floatKind = g.fk; }
     if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; ctx.lens = g.lens; }
     return i;
   },
@@ -2577,7 +2612,7 @@ Renderer.prototype.makebox = function (nodes, i, ctx, flow, framed) {
 //  document's own lengths, sums and expressions of them, \kern's and \hskip's amounts and the assignments. Until then such
 //  a length is none, an assignment not read, and the render says it needs it (needLengths). A number and a unit, or a share
 //  of the line, is read here)
-export function installLengths(m) { m.install(Renderer.prototype, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }); }
+export function installLengths(m) { m.install(Renderer.prototype, { CMDS, LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }); }
 Object.assign(Renderer.prototype, {
   setLen() {}, boxw() {}, gapRunin(s, ctx, was) { if ((s.match(/\\[A-Za-z@]+/g) ?? []).some((n) => this.lenNames.has(n))) this.needLengths = true; return was; }, dimText(s) { this.needLengths = true; return cssDim(s); }, theLen() { this.needLengths = true; return ""; },
   lengthAssign(nodes, i) { this.needLengths = true; return i; }, dimen(nodes, i) { this.needLengths = true; return ["", i]; },
@@ -2647,8 +2682,16 @@ Renderer.prototype.parseColor = function (model, spec) {
 
 // ------------------------------------------------------------------ entry
 export function render(events, intern, opts) {
-  let R = new Renderer(opts);
-  let chunks = R.run(events, intern);
+  let R = new Renderer(opts), chunks;
+  // (after an edit, the last render's labels and bibliography for a reference ahead of its label: one run instead of two,
+  //  kept when each such reference is what this run's own give. Otherwise as from the start)
+  if (opts.refs) {
+    R.prior = opts.refs; R.fromPrior = [];
+    chunks = R.run(events, intern); R.prior = null;
+    const same = R.fromPrior.every(([n, nat, s]) => { const was = R.nat; R.nat = nat; try { return R.resolveRef(n, "tex") === s; } finally { R.nat = was; } });
+    if (!same) { R = new Renderer(opts); chunks = null; }
+  }
+  chunks ??= R.run(events, intern);
   // (a \cite or \ref in math ahead of its entry or label: a second run, as LaTeX's, with the first's labels and
   //  bibliography for those (mathRef): only when one of their keys is known by the end; once, so a document costs at most two
   //  runs, three with a \tag that holds one)
@@ -2661,6 +2704,7 @@ export function render(events, intern, opts) {
   // (hyperref's targets: the first of each name in the page kept, later ones dropped, as a link goes to one place)
   const seen = new Set();
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
+  KGEN = Math.max(20000, 2 * R.stats.formulas);
   const cites = R.citeKeys();
   cites.bst = R.bst ?? "";
   // (natbib's part in a .bbl made from a .bib: undefined until its chunk is there)
@@ -2681,7 +2725,7 @@ export function render(events, intern, opts) {
     needMath: !mathfix && !!R.needMath,
     needNatbib: !!R.needNatbib,
     needRefNames: !!R.needRefNames,
-    autoKinds: R.autoKinds,
+    autoKinds: R.autoKinds, refs: { labels: R.labels, bib: R.bib },
     needSageShow: !sageShow && R.sageItems.length > 0,
     stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }

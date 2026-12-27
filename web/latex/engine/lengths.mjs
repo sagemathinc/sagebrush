@@ -8,7 +8,7 @@
 //  and the outermost line's and the page height's shares; bad: one the preview can't measure, with the command to say)
 const addLen = (x, y, k) => { if (x.bad || y.bad) return x.bad ? x : y; const o = { ...x }; for (const u of Object.keys(y)) o[u] = (o[u] || 0) + k * y[u]; return o; };
 // (LaTeX's own lengths a width is often reckoned with, as the standard classes set them)
-const LENS = Object.assign(Object.create(null), { "\\tabcolsep": { pt: 6 }, "\\fboxsep": { pt: 3 }, "\\fboxrule": { pt: 0.4 }, "\\arrayrulewidth": { pt: 0.4 }, "\\columnsep": { pt: 10 } });
+const LENS = Object.assign(Object.create(null), { "\\tabcolsep": { pt: 6 }, "\\fboxsep": { pt: 3 }, "\\fboxrule": { pt: 0.4 }, "\\arrayrulewidth": { pt: 0.4 }, "\\columnsep": { pt: 10 }, "\\baselineskip": { em: 1.2 } });
 // (a \dimexpr or \glueexpr's nesting in an assignment, its parentheses and the expressions inside it together: past
 //  this, the assignment isn't read (the text after the register shows) and that is said)
 export const EXPR_DEPTH = 32;
@@ -25,7 +25,18 @@ const LINE = /^\\(?:textwidth|linewidth|columnwidth|hsize)$/;
 const inSp = (v, r) => Math.trunc(v * 65536 + Math.sign(v) * r) / 65536;
 
 /** The renderer's methods; the second argument is what they use of render.mjs. */
-export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }) {
+export function install(proto, { CMDS, LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }) {
+  // (\addvspace: the larger of it and the space before it)
+  CMDS.addvspace = function (nodes, i, ctx, flow) {
+    const k = CMDS.vspace.call(this, nodes, i, ctx, flow), it = flow.cur().items, [b, a] = [1, 2].map((n) => /^<div class="vsp" style="height:([^"]*)"><\/div>$/.exec(it[it.length - n])?.[1]);
+    if (a && b) it.splice(-2, 2, '<div class="vsp" style="height:max(' + a + "," + b + ')"></div>');
+    return k;
+  };
+  // (\hangindent: every line of its paragraph but the first further in, or, \hangafter 0, all; another number of lines, or a
+  //  length from the right: not drawn)
+  const hang = (flow, w, n) => { flow.hang = Object.assign((f) => (!w || n === "no" ? "" : ' style="padding-left:' + w + (n ? "" : ";text-indent:" + (f.pni ? "calc(0em - " : "calc(1.5em - ") + w + ")") + '"'), { w, n }); };
+  CMDS.hangindent = function (nodes, i, ctx, flow) { const tok = this.toks(nodes); let k = i + 1; while (tok(k) === " ") k++; const [d, j] = this.dimen(nodes, tok(k) === "=" ? k : i, ctx, false, true); hang(flow, /-/.test(d) ? "" : d, flow.hang?.n); return j; };
+  for (const n of ["all", "no"]) CMDS["sb@hang" + n] = (nodes, i, ctx, flow) => { hang(flow, flow.hang?.w, n); return i; };
   // (TeX's <dimen>, <glue> and number, read as TeX reads them, for every length: an argument's text, an assignment, \kern's
   //  amount. tok(k): the k-th token, a character, "\\name" or " ". A sign or several, then digits with a point or comma and
   //  one unit in either case (true allowed), or a register or an expression with or without a number before it; one space
