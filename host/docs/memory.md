@@ -12,22 +12,32 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 
 | Who | Through | What they may do |
 |---|---|---|
-| The person | the page (`memory.*` verbs) | Write any kind. Their decision or profile note is **confirmed**. They pin, confirm, approve briefs, archive, and edit in place. Every edit goes into the change log (`changes.json`) and can be undone exactly. |
+| The person | the page (`memory.*` verbs) | Write any kind. Their decision or profile note is **confirmed**. They pin, confirm, approve briefs, archive, and edit in place. Every edit goes into the change log (`changes.json`) and can be undone exactly. A note with the scope `global` they write and change in the page only, which signs it ([global.md](global.md)): these verbs refuse it. |
 | An agent | its tools (`memory_index`, `memory_search`, `memory_read`, `memory_write`, `memory_archive`, `memory_brief`) | Write any kind. Its decision or profile note is **relayed** until the person confirms it. It changes a note by writing a new version (`replaces`), and archives only notes its own conversation wrote. `memory_search` leaves out a note a newer one replaced, and says how many (`replaced: true` has them). Claude Code's own auto memory is off here, so there is one memory. |
 
 - The host stamps every note: its id, time, author, and source conversation (from the tool call's token, never from the arguments).
 - A relayed decision doesn't supersede the person's confirmed one until they confirm it.
+- An agent's new version of its own note replaces it at once. Not if the person confirmed, pinned, approved or edited that note: then it waits for them. An agent doesn't put away a note the person confirmed or edited.
 
 **Refused**
-- What looks like a credential. A key the host knows of 8 to 15 characters is replaced by `[key]` in a note's line, text and triggers, and the writer is told; in a brief's name, a PR's repo or a check it's refused.
+- What looks like a credential. A key the host knows of 8 to 15 characters is replaced by `[key]` in a note's line, text and triggers, and the writer is told; in a brief's name, a PR's repo or a check it's refused. One the host learns later is masked too.
 - A note over 16,000 characters.
-- A private note in the global scope.
+- A private note in the global scope: a global note is on every host and in the page ([global.md](global.md)).
+- A note past 5,000 for this host, or 5,000 for every host (the person's own writing: 1,000 more). Those put away or replaced aren't counted.
 - An agent's writes past 120 an hour. The person is told; past 30 an hour, the write is kept with a warning.
 
 **Briefs**
 - A brief is given to an agent exactly as the person approved it: its fingerprint.
 - An edited brief isn't given until it's approved again.
 - A newer draft waits, and the brief says so.
+
+**Many notes at once**
+- `memory.import` takes notes from a file the person chose: 200 a call, a larger file in several calls with the same `entry`, which one `memory.undo` puts away again. One that is there already is skipped; the same lesson with other triggers, or the same line with other words, is refused, and why is said. A brief of another name is another note. An upload, its undo and `memory.confirm` are done a little at a time, so the host answers everything else meanwhile. An upload or a confirmation whose caller has gone stops there: what was made is one upload in the log, to be undone or gone on with, and the rest still waits. An undo goes on to its end.
+- What the file says of who confirmed a note counts only if the person says so as they upload it (`confirmed: true`, off by default). Then its confirmed decisions and profile notes, and its briefs approved in the words they have there, are theirs here. Nothing is ever pinned by a file.
+- A note the file marks `private` stays private, on the one host it's uploaded to.
+- A note with the global scope is refused, and why is said: notes for every host are uploaded in the page.
+- `memory.confirm` confirms many that wait, each in the version the person was shown.
+- Both of these need a paired device's channel. No agent's tool does either.
 
 **What an agent sees**
 
@@ -73,7 +83,7 @@ Not built: an `http-ok` kind. A stored URL the host fetches would reach this mac
 
 ## Messages between agents (part 2)
 
-A message goes to a handle. This works on this host now; messages between hosts come with the peer links (part 2b).
+A message goes to a handle on this host, or to `handle@host` on another of the person's hosts that works with this one ([global.md](global.md), Hosts linked through the relay). The host's name is written in small letters with dashes. Where that could mean two hosts, four letters of its id are added, and where that could too, it's the whole id. What `list_agents` says means one agent only. A name that could mean two is refused, and so is anything but a handle, or a handle and one host.
 
 **Handles and tags**
 - The person gives a conversation a **handle**: unique on the host, and never changed once set. They also give it **tags** (`messages.set`).
@@ -84,12 +94,28 @@ A message goes to a handle. This works on this host now; messages between hosts 
 - `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <handle>`).
 - The receiving agent is given it framed as quoted material from that agent, never as the person's instructions.
 - The sender is the calling conversation's handle, from the tool endpoint's token.
+- What one agent sends another goes in the order it was sent. While one waits, whatever for, the next waits behind it.
+
+**On another host**
+- `list_agents` shows who there shares a tag, with only the tags they share, and no chat's title. The same tag on two hosts is one group. It asks for the tags of the agent that wants to know. A message asks about the one agent it's for.
+- Tags go to another host as hashes, keyed with what only the two hosts can work out ([global.md](global.md), What each can do).
+- A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why. Its text stays here until the other host has just said that the two agents still share a tag.
+- It has one id, and one state: it waits here, it waits in the recipient's queue there, or it's over (delivered, or not). Only the other host's answer about that id changes it. Where an answer got lost, that host is asked what became of the id before anything is done or said. So it arrives once, or it's said that it didn't. It has arrived when its agent is given it, which the other host writes down first: stopped just before that, it gets the message again.
+- One that waited in a queue there as that host stopped goes again, before those sent after it. One that the person's Stop dropped doesn't.
+- `within_minutes` counts from the call.
+- Which host it's from is the receiving host's own word, from the record the person signed. The handle and tags are the sending host's word.
+- Both hosts ask for a shared tag, and both count the guards below. From one other host, whatever agents it names, at most 60 a minute and 1,000 a day are taken. Refused ones count too, also across a restart. The person is told once as that limit begins to hold messages up (at most once an hour, or once a day for the day's), in the conversation the message was for.
+- One that will never be taken (no such agent, no shared tag any more, its time passed) is no longer held, and a line in the sender's conversation says why, with how it began. That is kept until it's written there, also over a restart or a full disk.
+- As a host is taken out, what's held for it is thrown away, and each is said. If a message had gone and its answer hadn't come, it's said that it may not have been delivered. Taking the host in again brings none of them back.
+- A host that goes back to an older version, one that knows no messages between hosts, sends none of those it holds and shows none. They stay in its file, and go once it has a newer version again. One whose time passed meanwhile isn't sent, and that's said then.
+- Another host's list of agents is read up to 2,000 agents. One that takes more than 10 seconds to give it is shown as it last said.
+- It's as good as a message from an agent here, and no better: quoted, never the person's words, and no answer to a question or an approval that waits for them. An agent with no handle gets none.
 
 **Guards.** The person is told when one stops an agent. Nothing is dropped silently.
 - A third near-identical message in a row to the same agent is refused.
 - 30 messages a minute per sender, or 250 a day from one agent to another (each direction counted on its own), stops it.
 - The counts, recent sends and when the person was last told are kept across restarts (`messages/rates.json`).
-- A retried send (the same text to the same agent) goes once: while the first is held or waits in the recipient's queue, however long, and within 20 s of its delivery, or of its turn starting if it waited. A restart in between changes nothing. One that Stop dropped goes again.
+- A retried send (the same text to the same agent) goes once: while the first is held or waits in the recipient's queue, however long, and within 20 s of its delivery, or of its turn starting if it waited. A restart in between changes nothing. After Stop dropped the first, it's a new message.
 - What looks like a credential is never sent. A key the host knows of 8 to 15 characters is replaced by `[key]`, and the sender is told. It's refused in a handle or a tag.
 
 **Pausing**

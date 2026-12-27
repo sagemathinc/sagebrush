@@ -39,7 +39,7 @@ test("a RealField precision past 2^20 bits is refused before the field is made (
     "2^20 ok RealNumberMP\n");
 });
 
-test("a rational past 2^20 bits is refused by RR, RealField(p) and RDF (HARD-RRQ-2)", () => {
+test("a rational past 2^20 bits beside RR, RealField(p) and RDF is rounded once (HARD-RRQ-2; the values: sage-tests/test_huge_rationals_reals.sage)", () => {
   const ops = ["*", "+", "/", "^"];
   const cases: string[] = ["big = (2^(2^21) + 1)/3", "tiny = 1/2^(2^21)", "ok = (2^(2^20 - 64) + 1)/3"];
   for (const [n, x] of [["RR", "RR(2)"], ["R100", "RealField(100)(2)"], ["RDF", "RDF(2)"]]) {
@@ -56,7 +56,7 @@ test("a rational past 2^20 bits is refused by RR, RealField(p) and RDF (HARD-RRQ
   const lines = r.stdout.trim().split("\n");
   assert.equal(lines.length, 3 * 4 * 3 + 6);
   for (const line of lines.slice(0, -3))
-    assert.match(line, / refused a rational with more than 1048576 bits/, line);
+    assert.match(line, / ok (RealNumber|RealNumberMP|RealDoubleElement)$/, line);
   assert.deepEqual(lines.slice(-3), ["RR ok ok RealNumber", "RDF ok ok RealDoubleElement", "R100 ok ok RealNumberMP"]);
 });
 

@@ -2921,13 +2921,13 @@ class Function:
 def jit(fun, tree, names, look):
     """The function fun was marked %#jit: its calls go through the compiler (src/jit/matlab-dispatch.ts), which runs
     fun.f where it has no code for them. tree: its syntax tree, names: the Python names of its file's functions, both
-    JSON; look(name): the function a name in it is."""
+    JSON (None: the mark before gave them, or the tree says why there is no code); look(name): the function a name in it is."""
     import _mjit
 
     def builtin(name):
         return look(name) is _B.get(name, _MISS)
 
-    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names, builtin, _jit_admit)
+    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names or "", builtin, _jit_admit)
 
 
 def _jit_admit(need):
@@ -3372,6 +3372,9 @@ def paren(obj, args, nargout=1):
             if type(a) is Undef:
                 # (the arguments are evaluated before any call: isempty(x), like f(x), of an x with no value is an error)
                 raise _undefined(a.name)
+            if a is COLON:
+                # (a function gets a bare colon as the character ':')
+                args = [Char(":") if b is COLON else b for b in args]
         r = obj.call(nargout, args)
         if nargout == 1 and r is NOVAL:
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
@@ -3672,9 +3675,8 @@ def _ivec(arg, n, pos, grow, big=None, dele=False):
         if k > n and not grow:
             raise oob(pos, n)
         return np.array([k - 1], dtype=np.int64), (1, 1), False
-    if t is bool or (t is np.ndarray and arg.dtype.kind == "b"):
-        m = _arr(arg).reshape(-1)
-        idx = np.nonzero(m)[0].astype(np.int64)
+    if t is bool or (t is np.ndarray and arg.dtype.kind == "b") or (t is Sparse and arg.pr.dtype.kind == "b"):
+        idx = _sp._keys(arg) if t is Sparse else np.nonzero(_arr(arg).reshape(-1))[0].astype(np.int64)
         if idx.size and idx[-1] >= n and not grow:
             if dele:
                 raise oob(pos, n)
@@ -4136,24 +4138,25 @@ def cs_list(*vals):
 
 
 def cs_one(vals, kind):
-    """the one value of c{...} or s.f where only one is allowed (an operand of && or ||);
-    a list of several values is MATLAB's error, as its comma-separated-lists page words
-    it for a brace list, not the list's first value"""
-    if len(vals) == 1:
-        return vals[0]
-    if not vals:
-        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
-    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
-               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
+    """the one value of c{...} or s.f where only one is allowed"""
+    return vals[0] if len(vals) == 1 else _cd().not_one(vals, kind)
+
+
+def brace_one(obj, args):
+    """c{args} where only one value is allowed: an operand, a condition, what for, switch and case take"""
+    if type(obj) is Cell and len(args) == 1 and type(args[0]) is float:
+        a0 = args[0]
+        k = int(a0) if 1 <= a0 <= len(obj.a) else _NOIX
+        if k == a0:
+            return obj.a[k - 1]
+    return cs_one(brace_cs(obj, args), "brace")
 
 
 def field_one(obj, name, ctx=None):
-    """obj.name where only one value is allowed (an operand of && or ||): a property of an
-    object or struct array is a comma-separated list, one value an element (cs_one), but a
-    method of an object array is called once, with the whole array, as obj.name is anywhere"""
-    if type(obj) is ObjArr and name not in obj.cls.props and name not in obj.cls.consts:
-        return _cd().get_array(obj, name, ctx, True)
-    return cs_one(field_cs(obj, name, ctx), "dot")
+    """obj.name where only one value is allowed"""
+    if type(obj) is Struct and len(obj.a) == 1 and name in obj.a[0]:
+        return obj.a[0][name]
+    return _cd().field_one(obj, name, ctx)
 
 # ------------------------------------------------------------------ assignment
 
@@ -6650,9 +6653,9 @@ def sagebrush_figures_(mode=None):
     default: an SVG, unless it would be over 1 MiB, then a PNG drawn at twice the size, said under it), 'svg', 'png'
     (drawn at twice the size, sharp on a high-density screen) or 'both'; 'reset', the default again.  Without an
     argument, the current one."""
-    import _graphics
+    import _figures
     # (a char vector 'png' or a string "png")
-    m = _graphics.figures(None if mode is None else mode.text() if isinstance(mode, Char) else mode.s if isinstance(mode, Str) else str(mode))
+    m = _figures.figures(None if mode is None else mode.text() if isinstance(mode, Char) else mode.s if isinstance(mode, Str) else str(mode))
     return Char(m)
 
 
@@ -8084,6 +8087,7 @@ def _collapse(A, dims):
     return B, shape
 
 
+@np.errstate(invalid="ignore", over="ignore")
 def _reduce(x, args, f, name, empty_value=0.0, out_cls=None):
     """f(A, axis) along MATLAB dimension dim of x (that dimension becomes 1)"""
     d = _dims(x)
@@ -9340,7 +9344,8 @@ def dot_(a, b, *dim):
             raise _err("A and B must be same size.", "MATLAB:dot:InputSizeMismatch")
         A = _farr(a).reshape(-1)
         B = _farr(b).reshape(-1)
-        return _box(np.array([[np.sum(np.conj(A) * B)]]))
+        with np.errstate(invalid="ignore", over="ignore"):
+            return _box(np.array([[np.sum(np.conj(A) * B)]]))
     if _dims(a) != _dims(b):
         raise _err("A and B must be same size.", "MATLAB:dot:InputSizeMismatch")
     return sum_(times(conj_(a), b), *dim)
@@ -12246,6 +12251,9 @@ def _isequal2(a, b, nan_equal):
         return False
     if _dims(a) != _dims(b):
         return False
+    if ta is Sparse and tb is Sparse:
+        import _matlab_sparse_large
+        return _matlab_sparse_large.same(a, b, nan_equal)
     # (a single is compared as the double it exactly is)
     A = _farr(a)
     B = _farr(b)
@@ -12871,6 +12879,8 @@ def ws_call(name, ns, args, nargout, decl=None, pv=None, prompt=False):
     name, which may give one)"""
     for a in args:
         given(a)
+    # (a bare colon is the character ':' here too, as in paren)
+    args = [Char(":") if a is COLON else a for a in args]
     if prompt and name == "clear" and [_text(a) for a in args] in (["all"], ["-all"]) and "all" not in _ws_vars(ns) and ws_own(name, pv) is None:
         # (at the prompt, a cell's own code, clear all clears the import list too)
         _base_imports.clear()

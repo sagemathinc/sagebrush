@@ -47,13 +47,16 @@ A notebook is saved with `fs.write` and its etag, like any file.
 
 ## How long it lives
 
-- When its page goes (a closed laptop, a lost connection), a kernel waits 12 hours for the same device, and keeps the
+- When its page goes (a closed laptop, a lost connection), a kernel waits 12 hours for the same device, also
+  one that signed out, so what runs can still write its files (any of the person's browsers can stop it). It keeps the
   latest 8 MiB of its messages. Past that the oldest output goes first, and where each run began and ended is kept.
 - At most 4 run from one page and 12 on a host. At 12, the oldest one with no page open that runs nothing ends to make room, and its
   device is told so when it comes back.
 - It ends at once, with what it started, when the notebook is closed and when the host stops, and also when its server
   doesn't take a message, so no run is lost without a word. A host that was killed ends what it left at its next start,
   and never another running host's.
+- Its notebook renamed or moved on this host with `fs.rename`, alone or with its folder, it goes on, and `kernel.list` has
+  the new path. Its code still runs in the folder it started in, till the kernel is started again.
 - An upgrade "when idle" waits up to a day for notebooks that were given something to run, and messages are still taken
   meanwhile. One given something to run while the last turns end is waited for too. `host.status` says how many there are (`notebooks`), so the person can choose to restart now and lose their
   variables.

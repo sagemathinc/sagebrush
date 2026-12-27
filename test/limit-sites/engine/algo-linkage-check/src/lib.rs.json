@@ -1,0 +1,17 @@
+{
+ "engine/algo-linkage-check/src/lib.rs :: verify_heights_by_pairs :: How::Complete => pairs().map(v).fold(0.0, f64::max), #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage-check/src/lib.rs :: verify_order :: let over = sum == f64::INFINITY && real * (1.0 + error) > f64::MAX * f; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-linkage-check/src/lib.rs :: verify_stats :: let range = h.iter().copied().fold(0.0, f64::max) - low; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

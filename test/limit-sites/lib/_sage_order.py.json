@@ -1,0 +1,34 @@
+{
+ "lib/_sage_order.py :: _algebraic_roots :: raise NotImplementedError(\"Cannot factor polynomials whose coefficients use different algebraic generators. Express the coefficients in one number field first.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_order.py :: embedded_sign :: raise NotImplementedError(\"Cannot separate these real constants. Give an exact algebraic value instead.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_order.py :: field_order :: return unsupported(a, b, op) #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_order.py :: field_pair :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_order.py :: incompatible :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_order.py :: polynomial_pair :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_order.py :: polynomial_pair :: raise NotImplementedError(\"Cannot compare polynomials over %s and %s. Convert both to one coefficient ring first.\" % (A, B)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_order.py :: unsupported :: def unsupported(a, b, op): #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ }
+}

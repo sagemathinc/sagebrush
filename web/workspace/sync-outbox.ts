@@ -27,8 +27,8 @@ import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
 import { markerKey } from "./sync-replay";
 import { jsonTextSize } from "../notebook/stores.js";
-import { genKey, genPrefix, idbStore, cursorKey } from "./sync-confirmed";
-import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin, noteSince, SINCE } from "./sync-pins";
+import { genKey, genPrefix, idbStore, cursorKey, trashTop } from "./sync-confirmed";
+import { Fenced, RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin, noteSince, SINCE } from "./sync-pins";
 import { LedgerTx, isWire, queueObsolete, cleanObsoleteStep, hubOf } from "./sync-ledger";
 import { PROTO, PROTO_KEY, OLD_SYNC_HOOK, OldSyncError, detectOldSync } from "./sync-old";
 import type { Sealed } from "./sync-seal";
@@ -54,13 +54,11 @@ export const OUTBOX = {
  * generation, so nothing taken under an older one, mid-flight across the switch, is ever sent or changes
  * anything (the coordinator's (4)). */
 export type Lease = { ns: string; gen: number };
-export class Fenced extends Error {
-  constructor(lease: Lease) { super(`sync: the lease for ${lease.ns} (generation ${lease.gen}) is no longer current`); }
-}
+export { Fenced };
 const CURRENT = "sync:current";
 
 /** An op as the server takes it (design/sync-server.md §5.2's `ops` item). */
-export type WireOp = { dseq: number; t: number; by: string; op: string; path: string; to?: string; kind: Kind; ref?: string; fid?: string; parent?: string; sha256?: string; size?: number; base?: string ; releases?: { address: string; add: number }[]; document?: string; cekId?: string; keyEpoch?: number; wrappedCek?: string };
+export type WireOp = { dseq: number; t: number; by: string; op: string; path: string; to?: string; kind: Kind; ref?: string; fid?: string; parent?: string; sha256?: string; size?: number; base?: string; view?: number; releases?: { address: string; add: number }[]; document?: string; cekId?: string; keyEpoch?: number; wrappedCek?: string };
 /** An outbox record: its op, fixed when made, and its decision so far.  `lseq`: the local op it was made from;
  * `id`: the identity it is for (the index byIdent's key); `accepted`: the server's seq, once acked; `heldSeq`: a
  * successor's, the held write it carries (its ledger row is that one's, task #14); `resent`: it goes once more, the
@@ -137,7 +135,7 @@ const JOURNAL_PAGE = 100;
  * `made` first (`mine`: by this drain, at a name of its own), and what is in it follows; `placed`: it is where it was, for
  * what was in it and went to Trash before it.  `used`: something in it was sent, which may have brought it back.  `held`:
  * something in it waits for what had its name before.  `under`: the folder in Trash this one is in. */
-type JRec = { ns: string; id: string; parent: string; name: string; kind: Kind; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[]; made?: true; q?: string; mine?: true; placed?: true; held?: true; under?: string; used?: true; echo?: number };
+type JRec = { ns: string; id: string; parent: string; name: string; kind: Kind; sha256?: string; size?: number; trashed: boolean; gone?: true; view?: number; sent?: true; from?: string; bases?: string[]; made?: true; q?: string; mine?: true; placed?: true; held?: true; under?: string; used?: true; echo?: number };
 /** Beside the journal's records, while it drains: the queue ("t:q:<q>"), and what in it had a place ("t:at:<path>", in
  * order: each one's `q`, and its identity if it is a folder that was there). */
 type JQueued = { ns: string; id: string; of: string };
@@ -457,6 +455,8 @@ export class Outbox {
         // (nor on its way already)
         return !((await req(out.index("byIdent").getAll([this.ns, id]))) as OutboxRecord[]).some((r) => r.op.op === "mkdir");
       };
+      // (its removal by the person here, still to go up)
+      const removalWaits = async (id: string) => ((await pendingOf(tx, id)).latest?.seq ?? -1) > scanned || ((await req(out.index("byIdent").getAll([this.ns, id]))) as OutboxRecord[]).some((r) => r.op.op === "remove");
       const makeAgain = async (id: string, holds = false): Promise<boolean> => {
         const p = await pendingOf(tx, id), { again: noted, ...st } = stateOf(p, this.ns);
         // (`holds`: a folder with something to be made again in it.  If it was deleted for good too, as one another device
@@ -464,13 +464,27 @@ export class Outbox {
         if (!noted && !(holds && (await goneThere(id)))) return true;
         const ev = await entriesOf(tx), e = await ev.byIdent(id);
         if (!e || p.latest?.after === null || (e.kind === "file" && !e.sha256)) { putPending(tx, p, this.ns, st, at); return true; }
-        if (within(e.path, TRASH)) return false;
-        const up = e.path.slice(0, e.path.lastIndexOf("/")), folder = up ? await ev.get(up) : undefined;
+        // (its bytes still to be downloaded: once they are.  Not to be had: it stays listed here, which says so)
+        if (e.kind === "file" && e.remote) {
+          if (e.fetch) return false;
+          putPending(tx, p, this.ns, st, at);
+          return true;
+        }
+        // (in Trash with a folder another device put there, not having read of it: made again where it was, which brings that
+        // folder back, as anything new in it does.  One the person here put there waits: sync-confirmed.ts trashedSince)
+        let path = e.path, up = parentOf(path);
+        if (within(path, TRASH)) {
+          const top = await trashTop(ev, path);
+          if (!top?.trashed || (await removalWaits(top.ident!))) return false;
+          path = top.trashed.from + path.slice(top.path.length);
+          if (top.ident === id) up = parentOf(path);
+        }
+        const folder = up !== "/" ? await ev.get(up) : undefined;
         if (folder?.ident && !(await makeAgain(folder.ident, true))) return false;
         // (a folder made, moved or brought back here since: its own op first, below)
         if (folder?.ident && ((await pendingOf(tx, folder.ident)).latest?.seq ?? -1) > scanned) { folderFirst = true; return false; }
         const file = e.kind === "file", ident = file || e.kind === "folder" ? { fid: e.fid! } : { ref: id };
-        const op: WireOp = { dseq, t: Date.now(), by: p.latest?.by ?? "person", op: e.kind === "folder" ? "mkdir" : "adopt", path: e.path, kind: e.kind, ...ident, ...(file ? { sha256: e.sha256!, size: e.size ?? 0 } : {}), ...(folder?.fid ? { parent: folder.fid } : {}) };
+        const op: WireOp = { dseq, t: Date.now(), by: p.latest?.by ?? "person", op: e.kind === "folder" ? "mkdir" : "adopt", path, kind: e.kind, ...ident, ...(file ? { sha256: e.sha256!, size: e.size ?? 0 } : {}), ...(folder?.fid ? { parent: folder.fid } : {}) };
         const lseq = p.latest?.seq ?? 0, r: OutboxRecord = { ns: this.ns, dseq, lseq, id, op, heldSeq: 0 };
         if (!file) {
           if (!fits(r)) { full = true; return false; }
@@ -502,6 +516,9 @@ export class Outbox {
         const op = wireOf(o, dseq);
         if (op) {
           const id = (o.after?.id ?? o.fid ?? o.ref)!;
+          // (a deletion for good says what this device had read of the log by then, so that nothing newer goes with it on any
+          // device: sealed only, for the server of the readable sync knows no such field)
+          if (this.sealing && op.op === "forget" && o.view !== undefined && o.viewNs === this.ns) op.view = o.view;
           const r: OutboxRecord = { ns: this.ns, dseq, lseq: o.seq!, id, op };
           // (the same bytes again: nothing for the server to do, unless they never went up)
           // (sealed: a move, a removal and what brings one back say nothing of the file's contents, which the log has already,
@@ -912,7 +929,7 @@ export class Outbox {
         const mk = (op: string, path: string, more: Partial<WireOp> = {}): WireOp => ({ dseq: 0, t: now, by: "person", op, path, kind: jr.kind, ...ident, ...more });
         let under: string | undefined;
         if (jr.gone) {
-          if (live) ops.push(mk("forget", live.path!));
+          if (live) ops.push(mk("forget", live.path!, this.sealing && jr.view !== undefined ? { view: jr.view } : {}));
         } else if (top && stage === 1) {
           // (there already at that name: from a drain a rebuild cut short)
           const own = ownName(jr);

@@ -5,7 +5,7 @@ import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PairServer, PAIR_LIMITS, PAIR_PATH, PAGE_ORIGIN, runNotebookPair } from "../src/notebook-pair";
+import { PairServer, PAIR_LIMITS, PAIR_PATH, PAGE_ORIGIN } from "../src/notebook-pair";
 import type { Conn } from "../src/notebook-pair";
 import { GATEWAY_LIMITS } from "../src/local-gateway";
 
@@ -556,25 +556,23 @@ test("K21 (phase 3a) a request after the hello goes to the local gateway: a toke
   } finally { await s.close(); }
 });
 
-test("K22 secrets: the code only in the link and on stderr; the token and the session nowhere", async () => {
-  let out = "", err = "";
-  const clk = clock();
-  const s = await runNotebookPair(["--pair"], { timers: clk, devOrigin: null, out: (x) => (out += x), err: (x) => (err += x) });
+test("K22 secrets: the code only in the link; the token and the session nowhere", async () => {
+  let err = "";
+  const s = new PairServer({ timers: clock(), devOrigin: null, err: (x) => (err += x) });
+  await s.listen(0);
   try {
-    const u = new URL(out.trim());
+    const u = new URL(s.link());
     assert.equal(u.origin + u.pathname, PAGE_ORIGIN + "/");
     assert.deepEqual([...u.searchParams.keys()].sort(), ["kpair", "kport"]);
     assert.equal(u.searchParams.get("kpair"), s.code);
     assert.equal(u.searchParams.get("kport"), String(s.port));
-    assert.equal(out, `${u.href}\n`, "stdout is the link alone");
-    assert.ok(err.includes(s.code), "the code on stderr");
     const h = await hello(s, codeHello(s, { remember: true }));
     const { token, session } = h.result;
     h.c.send({ id: "t1", rpc: "g.run", ref: { b: "b1" } });
     await h.c.next();
     h.c.end();
     await settle();
-    for (const secret of [token, session]) assert.ok(!out.includes(secret) && !err.includes(secret), "never written");
+    for (const secret of [token, session]) assert.ok(!err.includes(secret), "never written");
   } finally { await s.close(); }
 });
 
