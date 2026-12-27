@@ -467,7 +467,16 @@ then enumerations, events and dynamic properties).
   - The class's methods, the local functions of its file and the files of
     its @-folder index the built-in way (the context `Name` or `Name>`), and
     so does `builtin('subsref', ...)` or `builtin('subsasgn', ...)`, for the
-    object it is given.
+    object it is given. A handle to `builtin`, or its name given to `feval`,
+    has the access of the class whose code made the handle or named it.
+  - A call of `builtin` passes on what the built-in functions read of the code
+    that calls them (`nargin`, `mfilename`, `exist`, `who`, a function's name
+    as text; `Emitter.builtinCall`). Through a handle that code isn't known,
+    so those that need it are refused.
+  - `end` in any index, of an array too, counts the values of each
+    comma-separated list among the subscripts (`Emitter.argList`): in
+    `x(a{:}, end)` with two values in `a` it is the third of three. Lists after
+    the first `end` are evaluated before it.
   - `end` calls the class's method `end`, else takes the size. After part of
     a chain, `obj.a(end)`, the class's `subsref` is called for `obj.a` first.
   - Where the program doesn't say how many values it takes, `nargout` is the

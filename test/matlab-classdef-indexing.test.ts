@@ -178,3 +178,83 @@ test("indexes nested in indexes: each called once, and the code made for them gr
     "global calls", "calls = 0; o = Id();", `x = ${nest(15)}; disp([x calls])`),
   lines("     1    15"));
 });
+
+// (GetAccess and SetAccess: MathWorks' page "Property Attributes"; the output limit is Sagebrush's own, _m._cs_admit)
+const Watch = { "Watch.m": lines("classdef Watch", "  properties", "    c = {1, 2, 3}", "  end", "  methods", "    function r = subsref(o, S), r = 1; end",
+  "    function o = subsasgn(o, S, v), disp(numel(S)); end", "  end", "end"),
+  "Secret.m": lines("classdef Secret", "  properties (GetAccess = private, SetAccess = public)", "    x = 1", "  end", "  methods", "    function show(o), disp(o.x); end", "  end", "end") };
+
+test("once a class with subsref is loaded, [obj.x, y] = ... of another class still doesn't read the property it sets", () => {
+  assert.equal(run(Watch, "s = Secret(); w = Watch(); [s.x, y] = deal(9, 10); show(s), disp(y)",
+    "t = [Secret() Secret()]; [t(2).x, y] = deal(7, 8); show(t(2)), disp(y)", "q.s = {Secret()}; [y, q.s{1}.x] = deal(5, 6); show(q.s{1}), disp(y)"),
+  lines("     9", "    10", "     7", "     8", "     6", "     5"));
+});
+
+test("a selection of too many elements is refused by their count, before it is made", () => {
+  // (1e10 positions each: made, they would not fit)
+  const many = "[C{...}] = ... with 10000000000 comma-separated outputs is beyond Sagebrush's limit of 100000.";
+  const no = (m: string) => `Watch: overloaded indexing (the method ${m} is not supported in Sagebrush yet.`;
+  assert.equal(run(Watch, "w = Watch(); C = {1}; I = ones(1, 1e5); s = struct('a', 1); t.c = {1}; u = [w w]; r = [Secret() Secret()];",
+    ...["[C{I, I}] = deal(1);", "[s(I, I).a] = deal(1);", "[t.c{I, I}] = deal(1);", "[w.c{I, I}] = deal(1);", "w.c{I, I} = 1;", "[u(I, I).c] = deal(1);", "x = u(I, I).c;", "[r(I, I).x] = deal(1);"]
+      .map((x) => `try, ${x} disp('done'), catch e, disp(e.message), end`),
+    "[C{1:3}] = deal(4, 5, 6); disp([C{:}]), [s(1:2).a] = deal(5, 6); disp([s.a])"),
+  lines(many, many.replace("C{...}", "S(...).f"), many, ...[0, 1, 2].map(() => no("subsasgn) where several values are selected")), no("subsref) for several values where one is expected"),
+    "Assigning to 10000000000 elements using a simple assignment statement is not supported. Consider using comma-separated list assignment.", "     4     5     6", "     5     6"));
+});
+
+// (the pages "Overload end for Classes": k is end's place among the n subscripts; and "Comma-Separated Lists": c{:} is its
+// values written out, separated by commas)
+test("end after or before a comma-separated list of subscripts: its place and the number of subscripts are those of the expanded index", () => {
+  assert.equal(run({ "Ex.m": lines("classdef Ex", "  methods", "    function r = end(o, k, n), r = 10 * k + n; end", "    function r = subsref(o, S), r = [S(1).subs{:}]; end",
+    "    function o = subsasgn(o, S, v), disp([S(1).subs{:}]); end", "  end", "end") },
+    "o = Ex(); a = {1, 2}; e = {}; t = struct('v', {1, 2, 3});", "x = o(a{:}, end); disp(x)", "x = o(1, 2, end); disp(x)", "x = o(end, a{:}); disp(x)", "x = o(a{:}, end, a{:}); disp(x)",
+    "x = o(a{1:end}, end + 1); disp(x)", "x = o(a{:}, min(end, 100)); disp(x)", "x = o(t.v, end); disp(x)", "x = o(e{:}, end); disp(x)", "o(a{:}, end) = 1;", "o(end, a{:}) = 1;"),
+  lines("     1     2    33", "     1     2    33", "    13     1     2", "     1     2    35     1     2", "     1     2    34", "     1     2    33", "     1     2     3    44", "    11",
+    "     1     2    33", "    13     1     2"));
+});
+
+test("end beside a comma-separated list in the index of an ordinary array: read, assigned, deleted, in fields, cells and anonymous functions", () => {
+  assert.equal(run({}, "A = reshape(1:24, 2, 3, 4); a = {1, 2}; e = {}; z.i = 2; s = struct('q', {1, 2});",
+    "disp([A(a{:}, end) A(end, a{:}) A(a{1}, end, a{2}) A(e{:}, end) A(1, e{:}, end, a{2}) A(z.i, end, z.i) A(s(end).q, 1, end)])",
+    "c = {A}; q.w = A; f = @(m) A(a{:}, m(end)); disp([c{1}(a{:}, end) q.w(a{:}, end) f([1 2])])",
+    "D = cell(2, 3, 4); D{1, 2, 4} = 'yes'; disp(D{a{:}, end}), [D{a{:}, end}, k] = deal('no', 1); disp(D{1, 2, 4})",
+    "q.w(a{:}, end) = 55; disp(q.w(1, 2, 4)), B = A; B(a{:}, end + 1) = 5; disp(size(B))", "k = {':', ':'}; B = A; B(k{:}, end) = []; disp(size(B))",
+    "[a{2}, A(a{:}, end)] = deal(3, 99); disp([A(1, 2, 4) A(1, 3, 4)])"),
+  lines("    21     8    11    24    11    12    20", "    21    21     9", "yes", "no", "    55", "     2     3     5", "     2     3     3", "    99    23"));
+});
+
+// (the page "Methods in Separate Files")
+test("the method end declared by its signature and defined in its own file of the @-folder", () => {
+  const cd = (n: string, ...sig: string[]) => lines(`classdef ${n}`, "  methods", ...sig, "    function r = subsref(o, S), r = S(1).subs{1}; end", "  end", "end");
+  const f = (r: string) => lines("function ind = end(obj, k, n)", `  ind = ${r};`, "end");
+  assert.equal(run({ "@Fo/Fo.m": cd("Fo", "    ind = end(obj,k,n)"), "@Fo/end.m": f("42"), "@Fp/Fp.m": cd("Fp", "    [ind] = end(obj, k, n);", "    r = other(o)"), "@Fp/end.m": f("10 * k + n"),
+    "@Fp/other.m": lines("function r = other(o)", "  r = 3;", "end"), "@Fq/Fq.m": cd("Fq", "    end(obj, k, n)"), "@Fq/end.m": f("5") },
+    "o = Fo(); x = o(end); disp(x), x = o(end - 1); disp(x)", "o = Fp(); x = o(end); disp(x), disp(other(o))", "o = Fq(); x = o(end); disp(x)"),
+  lines("    42", "    41", "    11", "     3", "     5"));
+});
+
+// (the page builtin: "[y1,...,yn] = builtin(func,x1,...,xn)" runs the built-in function with those inputs; private access: "Method Attributes")
+test("builtin through a handle or feval in a class's method: with the class's access", () => {
+  const S = "'subsref', o, substruct('.', 'x')";
+  assert.equal(run({ "Pr.m": lines("classdef Pr", "  properties (Access = private)", "    x = 99", "  end", "  methods",
+    `    function r = a(o), f = @builtin; r = f(${S}); end`, `    function r = b(o), r = feval('builtin', ${S}); end`, `    function r = c(o), n = 'builtin'; r = [feval(n, ${S}) feval(@builtin, ${S})]; end`,
+    "    function r = d(o), r = cellfun(@builtin, {'subsref'}, {o}, {substruct('.', 'x')}); end", `    function r = e(o), g = str2func('builtin'); r = g(${S}); end`,
+    `    function r = g(o), r = builtin('feval', 'builtin', ${S}); end`, `    function r = h(o), r = arrayfun(@(k) builtin(${S}), 1:2); end`,
+    "    function o = set(o), h = @builtin; o = h('subsasgn', o, substruct('.', 'x'), 5); end", "  end", "end") },
+    "o = Pr(); disp([a(o) b(o) c(o) d(o) e(o) g(o) h(o)]), o = set(o); disp(a(o))", "f = @builtin; disp([f('max', [1 5]) feval('builtin', 'max', [2 3])]), disp(isequal(f, @builtin))",
+    `try, f(${S}), catch q, disp(q.message), end`, `try, feval('builtin', ${S}), catch q, disp(q.message), end`),
+  lines("    99    99    99    99    99    99    99    99    99", "     5", "     5     3", "   1", "No public property 'x' for class 'Pr'.", "No public property 'x' for class 'Pr'."));
+});
+
+// (the pages nargin, nargout, mfilename and exist, whose example is exist('plot'), 5)
+test("builtin of a function that reads its caller: the counts, the file, the variables and the functions of the code that calls builtin", () => {
+  const handle = (n: string) => `builtin('${n}', ...) through a function handle, or with builtin given as text, is not supported in Sagebrush: call builtin itself.`;
+  assert.equal(run({ "info.m": lines("function [a, b, c] = info(x, y)", "  n = 'nargin'; a = [builtin('nargin') builtin('nargout') builtin(n)]; b = builtin('mfilename');",
+      "  c = [builtin('exist', 'plot') builtin('exist', 'x') builtin('exist', 'y') builtin('feval', 'loc', 3) inner(1)];",
+      "  try, builtin('narginchk', 3, 4), catch e, disp(e.message), end", "  function r = inner(varargin), r = 10 * builtin('nargin') + builtin('nargout'); end", "end", "function r = loc(x), r = x + 1; end"),
+    "exist.m": lines("function r = exist(varargin), r = -1; end") },
+    "[p, q] = info(1, 2); disp(p), disp(q)", "[p, q, r] = info(1); disp(p), disp(r)", "v = 3; disp([builtin('exist', 'plot') builtin('exist', 'v') builtin('nargin', 'info') exist('plot')]), disp(builtin('mfilename'))",
+    "try, builtin('nargin'), catch e, disp(e.message), end", "f = @builtin; try, f('nargin'), catch e, disp(e.message), end, try, feval('builtin', 'mfilename'), catch e, disp(e.message), end"),
+  lines("Not enough input arguments.", "     2     2     2", "info", "Not enough input arguments.", "     1     3     1", "     5     1     0     4    11",
+    "     5     1     2    -1", "main", "nargin must be called from within a function.", handle("nargin"), handle("mfilename")));
+});

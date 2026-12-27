@@ -57,6 +57,8 @@ def field_one(obj, name, ctx):
     """obj.name where only one value is allowed: a field of a struct array, or a property of an object array, is a
     comma-separated list, one value an element; a method of an object array is called once, with the array (ctx: the class
     whose method asks, with that class's access)"""
+    if type(obj) is Obj:
+        return get(obj, name, ctx, True)
     if type(obj) is _m.Struct or type(obj) is _m.HandleArr:
         return _m.cs_one(_m.field_cs(obj, name), "dot")
     p = _m._pend(obj, "f", name, ctx)
@@ -241,6 +243,19 @@ def _single(args):
                and not (_m._istext(a) and _m._text(a) == ":") for a in args)
 
 
+def _how_many(cur, args):
+    """how many elements of cur its subscripts select, from each subscript's own number, before any list of positions; None
+    past its end"""
+    dims = _m._dims(cur)
+    try:
+        d, vecs = _m._cs_indices(list(_m._quoted_colons(args)), dims)
+    except _m.MatlabError:
+        return None
+    if any(v.size and int(v.max()) >= x for x, v in zip(d, vecs)):
+        return None
+    return _m._prod([int(v.size) for v in vecs])
+
+
 def count(obj, path):
     """how many values the chain path of the object obj stands for, the nargout of its class's subsref where the program
     doesn't say how many it takes: as MathWorks' numel and numArgumentsFromSubscript pages have it, one, or as many as the
@@ -254,8 +269,16 @@ def count(obj, path):
     if kind == "b" and _single(last):
         return 1
     cur = obj  # (None: not known)
-    for k, arg in path[:-1]:
+    for i, (k, arg) in enumerate(path[:-1]):
         t = type(cur)
+        if k == "p" and path[i + 1][0] == "f" and (t is ObjArr or t is _m.Struct):
+            # (x(args).name: counted, not made, when it is not of one element)
+            n, name = _how_many(cur, arg), path[i + 1][1]
+            if n is not None and n != 1:
+                if t is not ObjArr or name not in cur.cls.methods or name in cur.cls.props:
+                    return n or None if i == len(path) - 2 else None
+                cur = None
+                continue
         if k == "f":
             if t is Obj:
                 cur = cur.props.get(arg)
@@ -273,10 +296,9 @@ def count(obj, path):
                 cur = _m.index(cur, arg, True)
                 continue
             if t is Cell:
-                vals = _m.brace_cs(cur, arg)
-                if len(vals) != 1:
+                if _how_many(cur, arg) != 1:
                     return None
-                cur = vals[0]
+                cur = _m.brace_cs(cur, arg)[0]
                 continue
         except _m.MatlabError:
             pass
@@ -289,10 +311,7 @@ def count(obj, path):
             return 1
         return (len(cur.a) or None) if t is ObjArr or t is _m.Struct or t is _m.HandleArr else 1
     if t is Cell:
-        try:
-            return len(_m.brace_cs(cur, last)) or None
-        except _m.MatlabError:
-            return None
+        return _how_many(cur, last) or None
     if t is Obj and len(path) == 1 and not any(a is _m.COLON or type(a) is bool or _m.class_(a) == "logical" or
                                                _m._istext(a) and _m._text(a) == ":" for a in last):
         # (obj{6:8} is 3 values, obj{'name'} 4: MATLAB Answers 101955, by MathWorks)
@@ -352,6 +371,11 @@ def end(obj, k, n):
     return _m._end(_m._dims(obj), k, n)
 
 
+def end_unclear():
+    raise _err("'end' among several comma-separated lists of subscripts, in one of them, is not supported in Sagebrush: "
+               "assign that list's values to variables first.")
+
+
 def peek_own(base, path, ctx, how):
     """_m.peek once a class with its own indexing is loaded"""
     cur = base
@@ -400,13 +424,18 @@ def assigned_new(cur, args, v, at):
 
 
 def one_target(base, path, ctx):
-    """whether [base(path)] = ... goes through a class's own subsasgn, which then takes one value"""
+    """whether [base(path)] = ... goes through a class's own subsasgn, which then takes one value. The last level, which is
+    assigned, is not read, and a selection of other than one element is not made (_m.cs_select counts and refuses it)"""
     cur = base
     for i, level in enumerate(path):
         if (type(cur) is Obj or type(cur) is ObjArr) and own(cur.cls, "subsasgn", ctx):
             if _counted(cur, list(path[i:]), "subsasgn") != 1:
                 _refuse(cur.cls.name, "overloaded indexing (the method subsasgn) where several values are selected")
             return True
+        kind, arg = level
+        if i == len(path) - 1 or kind == "b" and type(cur) is Cell and _how_many(cur, arg) != 1 or kind == "p" and \
+                path[i + 1][0] == "f" and type(cur) in (Obj, ObjArr, _m.Struct) and _how_many(cur, arg) != 1:
+            return False
         cur = _m.peek(cur, [level], ctx, "own")
         if cur is None:
             return False
@@ -482,9 +511,46 @@ def asgn(A, path, B, ctx=None, built=False):
 _PLAIN_BUILTINS = ("size", "numel", "length", "ndims", "isempty", "class", "isa", "isobject")
 
 
-def builtin(nargout, ctx, f, args):
+# (what reads the function, the file or the variables of the code that calls it)
+_OF_CALLER = ("nargin", "nargout", "narginchk", "nargoutchk", "mfilename", "clear", "clearvars", "exist", "load", "save", "which",
+              "who", "whos")
+# (src/matlab.ts TAKES_NAME)
+_TAKES_NAME = frozenset(("feval str2func nargin nargout arrayfun structfun spfun bsxfun fzero fminbnd fminsearch integral "
+                         "integral2 integral3 quad quadl quadgk quadv quad2d dblquad triplequad ode45 ode23 ode113 ode15s "
+                         "ode23s ode23t ode23tb eigs").split())
+_BUILTIN_IN = {}
+
+
+def builtin_in(ctx, *counts, **caller):
+    """the function builtin for code in the methods of class ctx (None: in no class). A call that names it gives counts, the
+    inputs and nargout of the function it is in (None: in none), and in caller what the function it names may need: mfile,
+    its file's mfilename; ns and decl, its variables; names and own, how it resolves names (_m.paren_n). Without
+    counts, for a handle to builtin or its name as text"""
+    if counts:
+        return Builtin(lambda nargout, f, *a: builtin(nargout, ctx, f, a, (counts[0], caller)), "builtin", (1, None))
+    b = _BUILTIN_IN.get(ctx)
+    if b is None:
+        b = _BUILTIN_IN[ctx] = Builtin(lambda nargout, f, *a: builtin(nargout, ctx, f, a), "builtin", (1, None))
+    return b
+
+
+def _of_caller(nargout, name, args, of):
+    if of is None:
+        # (who calls a handle isn't known here)
+        raise _err("builtin('%s', ...) through a function handle, or with builtin given as text, is not supported in Sagebrush: "
+                   "call builtin itself." % name)
+    counts, caller = of
+    if name == "mfilename":
+        return caller["mfile"].call(nargout, list(args))
+    if name.startswith("narg"):
+        b = _m._B[name]
+        return (b if counts is None else _m.counted(b, *counts)).call(nargout, list(args))
+    return _m.ws_call(name, caller["ns"], list(args), nargout, caller.get("decl"), False)
+
+
+def builtin(nargout, ctx, f, args, of=None):
     """builtin(f, args...): the built-in function f, whatever methods the arguments' classes have (ctx: the class whose
-    method calls it)"""
+    method calls it; of: the code that calls it, builtin_in's counts and caller)"""
     if not _m._istext(f):
         raise _err("builtin: the first argument must be the name of a built-in function, as text.")
     name = _m._text(f)
@@ -494,6 +560,8 @@ def builtin(nargout, ctx, f, args):
         return asgn(args[0], subs_path(args[1], name), args[2], ctx, True)
     if name == "end" and len(args) == 3:
         return _m._end(_m._dims(args[0]), int(_m._scalar(args[1])) - 1, int(_m._scalar(args[2])))
+    if name in _OF_CALLER and not (name in ("nargin", "nargout") and args):
+        return _of_caller(nargout, name, args, of)
     b = _m._B.get(name)
     if b is None or name == "builtin":
         raise _err("builtin: '%s' is not a built-in function of Sagebrush that it can call." % name)
@@ -501,6 +569,10 @@ def builtin(nargout, ctx, f, args):
         for a in args:
             if (type(a) is Obj or type(a) is ObjArr) and name in a.cls.methods:
                 raise _err("builtin('%s', ...) of an object whose class has a method %s is not supported in Sagebrush yet." % (name, name))
+    names = of and of[1].get("names")
+    if names and args and _m._istext(args[0]) and name in _TAKES_NAME:
+        # (a function's name as text is the function it is where builtin is called)
+        return _m.paren_n(list(args), b, nargout, names, of[1]["own"])
     return b.call(nargout, list(args))
 
 

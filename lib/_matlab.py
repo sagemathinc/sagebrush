@@ -250,6 +250,9 @@ def _mfilename_or_own(nargout, path, args, cls, top=True, pv=None):
     """mfilename, or a program's own mfilename.m on the search path, which comes before the built-in (the translator
     names this built-in directly, so the file is looked for here, Codex round 1 on #9949); a script mfilename.m named
     in a function is refused there, as any script is, never run in the base workspace (Codex train review on #12160)"""
+    if pv is False:
+        # (for builtin('mfilename'))
+        return _mfilename(path, args, cls)
     own = _own_private(pv, "mfilename")
     if own is not None:
         return own.call(nargout, list(args))
@@ -3081,7 +3084,7 @@ def handle(name, cls=None, pv=None, imports=None, top=False, file=False, own=Non
             h.own = True
             return h
     try:
-        h.target = _handle_target(name, file)
+        h.target = builtin_in(_handle_target(name, file), cls)
     except Exception:
         pass
     return h
@@ -3464,26 +3467,26 @@ def _not_local(name):
         return None
 
 
-def paren_n(args, obj, nargout, scope):
+def paren_n(args, obj, nargout, scope, own=None):
     """paren_r for a built-in that takes a function's name as text (feval, str2func, cellfun, ...): the name is the
     function it is where the call is written, as the handle @name there (scope: handle's arguments, then the names of
-    the file's local functions), not where the built-in would find it"""
+    the file's local functions; own: their namespace, else the caller's), not where the built-in would find it"""
     if args and type(args[0]) in (Char, Str) and type(obj) is Builtin and (_B.get(obj.name) is obj or obj.name in ("nargin", "nargout")):
         t = _text(args[0]).strip()
-        ns = _sys._getframe(1).f_globals if t in scope[5] else None
+        ns = (own or _sys._getframe(1).f_globals) if t in scope[5] else None
         if obj.name == "feval":
             # (feval's page: a local function is evaluated by its handle, so text names another function if there is one)
             im = _base_imports if scope[2] is None and scope[3] else scope[2]
             f = _imported_or_private(t, False, im, scope[1]) or _not_local(t)
             if f is not None:
-                return paren(obj, [f] + list(args[1:]), nargout)
+                return paren(obj, [builtin_in(f, scope[0])] + list(args[1:]), nargout)
         if obj.name == "str2func":
             if len(args) == 1 and not t.startswith("@"):
                 return handle(t, *scope[:5], ns)
         else:
             h = handle(t, *scope[:5], ns)
             # (any other name is found the same way by the built-in, which has rules of its own for some)
-            if h.own or obj.name in ("nargin", "nargout") or type(_workspace().get(t)) is Function:
+            if h.own or t == "builtin" or obj.name in ("nargin", "nargout") or type(_workspace().get(t)) is Function:
                 args = [h] + list(args[1:])
     return paren(obj, args, nargout)
 
@@ -4561,7 +4564,7 @@ def _asg(cur, path, i, v):
             return cur
         # (a colon as text, s(':'), is the colon)
         arg = [COLON if type(a) is Char and a.a.size == 1 and _text(a) == ":" else a for a in arg]
-        if path[i + 1][0] == "f" and (cur is None or type(cur) is Struct or _isempty_double(cur)):
+        if path[i + 1][0] == "f" and (cur is None or type(cur) in (Struct, Obj, ObjArr) or _isempty_double(cur)):
             n = _selected(cur, arg)
             if n != 1:
                 raise _err("Assigning to %d elements using a simple assignment statement is not supported. Consider using "
@@ -12275,9 +12278,12 @@ def builtin_(nargout, f, *args):
     return _cd().builtin(nargout, None, f, args)
 
 
-def builtin_in(f, ctx):
-    """the function builtin named in a class's methods: with the class's access"""
-    return Builtin(lambda nargout, g, *a: _cd().builtin(nargout, ctx, g, a), "builtin", (1, None)) if f is _B["builtin"] else f
+def builtin_in(f, ctx, *counts, **caller):
+    """f, a function called in the methods of class ctx (or None): the function builtin with the class's access; counts and
+    caller, where a call names it: what it knows of the code calling it (src/matlab.ts builtinCall)"""
+    if f is not _B["builtin"] or ctx is None and not counts:
+        return f
+    return _cd().builtin_in(ctx, *counts, **caller)
 
 
 @_bi("deal")
@@ -13030,7 +13036,9 @@ def ws_call(name, ns, args, nargout, decl=None, pv=None, prompt=False):
 
 def ws_own(name, pv=None):
     """a program's own file of a workspace function's name (clear.m, save.m, ...) in the private folder of the code
-    calling it (pv) or on the search path, else None"""
+    calling it (pv) or on the search path, else None; pv False: for builtin, never one"""
+    if pv is False:
+        return None
     f = _own_private(pv, name)
     if f is not None:
         return f
