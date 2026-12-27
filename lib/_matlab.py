@@ -4475,9 +4475,11 @@ def _asg(cur, path, i, v):
         if last:
             cur.mset(arg, v)
         else:
-            inner = cur.mget(arg)
+            # (sets_parts: a changed part goes through the object's own set, which may refuse it: made in a copy)
+            parts = getattr(cur, "sets_parts", False)
+            inner = cp(cur.mget(arg)) if parts else cur.mget(arg)
             nv = _asg(inner, path, i + 1, v)
-            if nv is not inner:
+            if nv is not inner or parts:
                 cur.mset(arg, nv)
         return cur
     if kind == "f" and type(cur) is HandleArr:

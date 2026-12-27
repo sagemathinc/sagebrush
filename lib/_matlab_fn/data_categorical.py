@@ -852,6 +852,7 @@ def _chart_class():
         class CategoryHistogram(p.Bar):
             _mclass = "matlab.graphics.chart.primitive.Histogram"
             TYPE = "histogram"
+            sets_parts = True
 
             def defaults(self):
                 d = p.Bar.defaults(self)
@@ -876,6 +877,8 @@ def _chart_class():
                     C = value.copy()
                     names = names if chosen else C.cats
                 elif k == "Categories":
+                    if type(value) not in (StrArr, Cell, Categorical) and not _istext(value):
+                        raise _err("histogram: Categories must be a categorical array, a cell array of character vectors, or a string array.")
                     names, chosen = value, True
                 elif not _istext(value):
                     raise _err("histogram: Normalization must be a character vector or a string scalar.")
