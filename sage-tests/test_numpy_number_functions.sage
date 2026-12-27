@@ -68,3 +68,11 @@ for r in ("np.add([one], GF(2)(1))", "np.add([1, 2], g)", "np.add(np.array([1, 2
     E["GF"] = GF
     show(r, lambda: eval(r, E))
 
+print("# the neighbour and the spacing of a fraction's double, and whole Rationals as sizes")
+show("spacing(1/2)", lambda: np.spacing(1/2))
+show("spacing([1/2, QQ(3)])", lambda: np.spacing([1/2, QQ(3)]))
+show("nextafter(1/2, 1)", lambda: np.nextafter(1/2, 1))
+show("nextafter([1/2, 1], 0)", lambda: np.nextafter([1/2, 1], 0))
+show("nextafter(0, 1/3)", lambda: np.nextafter(0, 1/3))
+show("nextafter(np.float32(1), 1/2)", lambda: np.nextafter(np.float32(1), 1/2))
+show("spacing(b)", lambda: np.spacing(b))

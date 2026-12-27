@@ -95,3 +95,11 @@ np.isfinite(g) -> TypeError
 np.where([True, False], g, 1) -> [4, 1] | object
 np.where([False], one, d) -> [Decimal('9007199254740993')] | object
 np.where([True, False], [1, 2], [g, 3]) -> [1, 3] | object
+# the neighbour and the spacing of a fraction's double, and whole Rationals as sizes
+spacing(1/2) -> 1.1102230246251565e-16 | float64
+spacing([1/2, QQ(3)]) -> [1.1102230246251565e-16, 4.440892098500626e-16] | float64
+nextafter(1/2, 1) -> 0.5000000000000001 | float64
+nextafter([1/2, 1], 0) -> [0.49999999999999994, 0.9999999999999999] | float64
+nextafter(0, 1/3) -> 5e-324 | float64
+nextafter(np.float32(1), 1/2) -> 0.9999999999999999 | float64
+spacing(b) -> TypeError

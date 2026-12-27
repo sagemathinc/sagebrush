@@ -10264,6 +10264,8 @@ def _float_operand(x, unsupported, alone):
         return x, True, None
     if t is float or t is complex:
         return x, True, None
+    if _np.is_rational(x):
+        x = asarray(x)  # (its array of no dimensions)
     if isinstance(x, generic):
         for c in t.__mro__:
             if c.__module__ == __name__ and c.__name__ in _SCALAR_NAMES:
@@ -10300,7 +10302,7 @@ def _float_object(x):
                 seen.add(id(v))
                 stack.extend(v)
         elif (isinstance(v, numbers.Number) and not isinstance(v, (int, float, complex, generic))
-              and not hasattr(type(v), "__array__")):
+              and not hasattr(type(v), "__array__") and not _np.is_rational(v)):
             return True
     return False
 
