@@ -173,8 +173,48 @@ show(lambda: less(2,2^31-1), lambda: less(2,2^31+11), lambda: less(2,2^16), lamb
 show(lambda: SL(2,81).is_solvable(), lambda: SL(2,23).exponent(), lambda: SL(2,59).exponent(), lambda: MatrixGroup(SL(2,4).gens()).is_simple(),
      lambda: SL(2,17).is_isomorphic(MatrixGroup(SL(2,17).gens())), lambda: SL(2,17).is_isomorphic(MatrixGroup([SL(2,17).gen(1), SL(2,17).gen(0)])),
      lambda: SL(2,3).is_isomorphic(AbelianGroup([24])), lambda: SL(2,3).is_isomorphic(None))
-`), ["True True True False", "True", "NotImplementedError", "True", "NotImplementedError",
+`), ["True True True False", "True", "NotImplementedError", "True", "True",
     "False", "NotImplementedError", "False", "NotImplementedError", "NotImplementedError", "False", "NotImplementedError",
     "False", "NotImplementedError", "False", "NotImplementedError",
     "NotImplementedError", "6072", "NotImplementedError", "NotImplementedError", "True", "True", "TypeError", "TypeError"]);
+});
+
+test("conjugacy classes of matrix groups are sets: equality across groups, and what is in them", () => {
+  assert.deepEqual(rows(`
+G = GL(2,3); H = G.subgroup([G.gen(0)]); K = G.subgroup([G.gen(1)])
+def equal(p, q): return [(i, j) for i, c in enumerate(p) for j, d in enumerate(q) if c == d]
+print([equal(P.conjugacy_classes(), Q.conjugacy_classes()) for P, Q in ((G, H), (H, K), (G, SL(2,3)))])
+groups = [G] + [G.subgroup(v) for v in (
+    [[[0,1],[2,0]], [[1,1],[1,2]]],  # quaternion
+    [[[0,1],[1,0]], [[2,0],[0,1]]],  # monomial
+    [[[1,1],[0,1]], [[2,0],[0,1]], [[1,0],[0,2]]],  # upper triangular
+    [[[1,1],[0,1]], [[2,0],[0,1]]], [[[1,1],[0,1]], [[2,0],[0,2]]], [[[1,0],[1,1]], [[2,0],[0,1]]])]  # the last one shares a single reflection with others
+found = []
+for P in groups:
+    p = P.conjugacy_classes(); found.append((p, [{x.matrix() for x in P if x in c} for c in p]))
+print([P.order() for P in groups], all(equal(p, q) == equal(s, t) for p, s in found for q, t in found))
+print([len([1 for i, j in equal(p, q) if p[i].cardinality() > 1]) for a, (p, _) in enumerate(found) for q, _ in found[:a]])
+print(sum(c != d and len(s & t) > 0 and len(s) == len(t) for p, S in found for q, T in found for c, s in zip(p, S) for d, t in zip(q, T)) > 0)
+c = G.conjugacy_classes()
+print([sum(M in d for d in c) for M in (matrix(GF(5),[[1,1],[0,1]]), matrix(RR,[[1,1],[0,1]]), matrix(ZZ,[[1,1],[1,1]]),
+    matrix(QQ,[[1,1/3],[0,1]]), matrix(Integers(4),[[1,1],[0,1]]), 0, 1/3, 'a', None, [1], [[1,1],[1]], identity_matrix(3))])
+`), ["[[(0, 0)], [(0, 0)], []]", "[48, 8, 8, 12, 6, 6, 6] True", "[0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]", "True", "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]"]);
+});
+
+test("matrix groups and matrices over other fields: what Sage 10.10 does differently, or not at all", () => {
+  assert.deepEqual(rows(`
+def show(*rows):
+    for f in rows:
+        try:
+            print(f())
+        except Exception as e:
+            print(type(e).__name__)
+S = SL(2,3); g, h = S.gens(); H, K = S.subgroup([g]), S.subgroup([h]); B = MatrixGroup(S.gens())
+print(H.one() == K.one(), H.gen(0) == B.gen(0), H.gen(0) == MatrixGroup(g.matrix()).gen(0))
+show(lambda: H.gen(0)*B.gen(0), lambda: vector(ZZ,[1,1])*g, lambda: matrix(ZZ,[[1,1],[0,1]])*g, lambda: Zmod(3)(1)*g)
+G = GL(2,GF(9,'b',modulus=[1,0,1])); z = G.gen(0).matrix()[0,0]
+print(z, z.multiplicative_order(), G.order() == MatrixGroup(G.gens()).order())
+U = GL(2,GF(4)); c = GF(8).gen()
+show(lambda: c*U.one(), lambda: GL(2,9).one() + identity_matrix(GF(3),2), lambda: GL(2,9).one() == identity_matrix(GF(3),2))
+`), ["True True True", "TypeError", "TypeError", "TypeError", "TypeError", "b + 1 8 True", "TypeError", "TypeError", "False"]);
 });

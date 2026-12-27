@@ -128,8 +128,6 @@ const ndSha256 = new Bun.CryptoHasher("sha256").update(readFileSync(join(here, "
 const mpSha256 = new Bun.CryptoHasher("sha256").update(readFileSync(join(here, "..", "wasm", "sagebrush-mp.wasm"))).digest("hex");
 // and the decision-tree kernel's (src/runtime/skltree.ts), fetched at the first sagebrush.skltree.dataset
 const skltreeSha256 = new Bun.CryptoHasher("sha256").update(readFileSync(join(here, "..", "wasm", "sagebrush-skltree.wasm"))).digest("hex");
-// and the clustering and minimization kernels' (src/runtime/algos.ts), fetched at the first call of one
-const algosSha256 = new Bun.CryptoHasher("sha256").update(readFileSync(join(here, "..", "wasm", "sagebrush-algos.wasm"))).digest("hex");
 // and the browser cloud core's (web/workspace/cloud-core-wasm.ts: the drive's volume format), fetched by the cloud
 // bundle, beside it at the site's root, the first time a page syncs; it checks these bytes before compiling them
 const cloudCoreSha256 = new Bun.CryptoHasher("sha256").update(readFileSync(join(here, "..", "wasm", "sagebrush-cloud-core.wasm"))).digest("hex");
@@ -189,7 +187,9 @@ const { readPackages } = await import("../scripts/packages.mjs");
 // (the pinned zone data, for the browser's time: web/tzdata-chunks.mts)
 const { tzdataChunks } = await import("./tzdata-chunks.mts");
 const tz = tzdataChunks(join(here, ".."));
-let library: ReturnType<typeof libChunks>, mat: any;
+// (the packs: their code, modules and Python files, each fetched at its first use, web/algos-chunk.mts)
+const { algosFiles, isPack } = await import("./algos-chunk.mts");
+let library: ReturnType<typeof libChunks>, mat: any, packs: Awaited<ReturnType<typeof algosFiles>>;
 // What the runner's broker may fetch for its interpreter, exactly (G-10, web/runner-fetch.mts): every bundle is
 // built with it as __SB_RUNNER_FETCH__ (the one that uses it is web/notebook/runner-worker.js), and a bundle
 // containing runner-worker.js without it fails the build; the list is also dist/runner-fetch.json
@@ -222,14 +222,16 @@ let outputShellScriptHashes: string[] = [];
 ${await mat.outputs[0].text()}
 return exports.deflate;
 })({})`;
-  library = libChunks(lib, recordings, buildId, readPackages(join(here, "..")));
+  packs = await algosFiles(readFileSync(join(here, "..", "wasm", "sagebrush-algos.wasm")), lib);
+  library = libChunks(Object.fromEntries(Object.entries(lib).filter(([p]) => !isPack(p))), recordings, buildId, readPackages(join(here, "..")));
+  library.manifest.algos = packs.ref;
   // Include the JIT in the broker allowlist, engine, app and offline lists
   // through the same file map as library chunks, outside all mode starts.
   const { jitChunk } = await import("./jit-chunk.mts");
   const jit = await jitChunk();
   library.manifest.jit = jit.ref;
   library.chunks.set(jit.ref.file, jit.bytes);
-  const list = runnerFetchList(engineSha256, rasterSha256, ndSha256, mpSha256, skltreeSha256, algosSha256, library.chunks.keys(), tz.ref);
+  const list = runnerFetchList(engineSha256, rasterSha256, ndSha256, mpSha256, skltreeSha256, library.chunks.keys(), tz.ref, packs.ref);
   writeFileSync(join(DIST, "runner-fetch.json"), JSON.stringify(list) + "\n");
   // (the isolated output renderer, OUT-ISO phase 1: its packaged form is every bundle's __SB_OUTPUT_SHELL__, and its
   // hosted form one directory per environment's own site, web/dist-output-shell/<env>, never this site's dist; the
@@ -276,6 +278,9 @@ libManifest.tzdata = tz.ref;
 mkdirSync(join(DIST, "lib", "tzdata"), { recursive: true });
 for (const [f, bytes] of tz.files) writeFileSync(join(DIST, f), bytes);
 console.log(`zone data: tzdata ${tz.ref.version}, ${tz.files.size - 1} packs of zones (${([...tz.files.values()].reduce((n, b) => n + b.length, 0) / 1e3).toFixed(0)} kB), index ${(tz.ref.size / 1e3).toFixed(0)} kB`);
+mkdirSync(join(DIST, "lib", "algos"), { recursive: true });
+for (const [f, bytes] of packs.files) writeFileSync(join(DIST, f), bytes);
+console.log(`packs: index ${(packs.ref.size / 1e3).toFixed(0)} kB; ` + [...packs.files].filter(([f]) => f !== packs.ref.file).map(([f, b]) => `${packs.names[f.slice("lib/algos/".length).split(".")[0]]} ${(b.length / 1e3).toFixed(0)} kB`).join(", "));
 const LIB_CHUNKS = [...libChunkFiles.keys(), ...tz.files.keys()];
 // (background loading's table, web/preload.ts: each library group's chunk files and bytes, each mode's groups, and the
 // group of each top-level module's entry file (`a/__init__.py` or `a.py`), from this manifest, so the page fetches
@@ -304,12 +309,11 @@ console.log(`background loading's table: ${Object.keys(PRELOAD.groups).length} g
 console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifest.chunks).map(([g, c]) => `${g} ${(c.src.size / 1e3).toFixed(0)}+${((c.pre?.size ?? 0) / 1e3).toFixed(0)} kB`).join(", "));
 // (online only, neither kept nor in the offline catalog, one group a line, sorted: networkx 3.6.1's chunks, which take
 // LAZY over its 64 MiB stored cap, plan-b8-offline §3; #15402. Fetched from the network as any file outside SHELL and
-// LAZY.  The Python side of the clustering and minimization kernels too: their module, sagebrush-algos.wasm, isn't kept.
+// LAZY.  The packs (lib/algos/) aren't kept either, and so not scipy.cluster, which is of no use without its kernels.
 // A part of Rill's (rill-<part>) may be one: its functions then say offline that they need a connection.  Sprig, which
 // no page can run yet (src/modes.ts has no such mode): out of this list when a page does)
 const ONLINE_ONLY = new Set([
   "mod-scipy-cluster",
-  "mod-scipy-diffevol",
   "pkg-pypi-networkx",
   "sprig",
 ]);
@@ -333,7 +337,7 @@ const result = await Bun.build(<any>{
   // engine worker, and so its hash, the engine id and sw.js, depend on where the checkout is.  The worker's
   // only use is a Node-only fallback that looks for wasm/ beside the source (src/runtime/engine.ts, raster.ts),
   // unreachable in a browser; undefined sends it to process.cwd(), as when __dirname doesn't exist)
-  define: { __SB_ENGINE_HASH__: JSON.stringify(engineSha256), __SB_RASTER_HASH__: JSON.stringify(rasterSha256), __SB_ND_HASH__: JSON.stringify(ndSha256), __SB_MP_HASH__: JSON.stringify(mpSha256), __SB_SKLTREE_HASH__: JSON.stringify(skltreeSha256), __SB_ALGOS_HASH__: JSON.stringify(algosSha256), __SB_LIB__: JSON.stringify(libManifest), __dirname: "undefined" },
+  define: { __SB_ENGINE_HASH__: JSON.stringify(engineSha256), __SB_RASTER_HASH__: JSON.stringify(rasterSha256), __SB_ND_HASH__: JSON.stringify(ndSha256), __SB_MP_HASH__: JSON.stringify(mpSha256), __SB_SKLTREE_HASH__: JSON.stringify(skltreeSha256), __SB_LIB__: JSON.stringify(libManifest), __dirname: "undefined" },
   entrypoints: [join(here, "worker.ts")],
   outdir: DIST,
   naming: "sagebrush-worker.js",
@@ -348,6 +352,7 @@ const result = await Bun.build(<any>{
         build.onResolve({ filter: /^\.\/load$/ }, (args) => {
           if (args.importer.endsWith("/jit/dispatch.ts")) return { path: join(here, "jit-load.ts") };
         });
+        build.onResolve({ filter: /^\.\/algos-load$/ }, () => ({ path: join(here, "algos-load.ts") }));
         build.onResolve({ filter: /^pako\/lib\/deflate$/ }, () => ({ path: join(here, "shims", "deflate.ts") }));
         build.onResolve({ filter: /unames\.gen$/ }, () => ({ path: join(here, "shims", "unames.ts") }));
       },
@@ -626,8 +631,6 @@ copyFileSync(join(here, "..", "wasm", "sagebrush-nd.wasm"), join(DIST, "sagebrus
 copyFileSync(join(here, "..", "wasm", "sagebrush-mp.wasm"), join(DIST, "sagebrush-mp.wasm"));
 // the decision-tree kernel (sagebrush.skltree), fetched by the worker on first use; likewise not in the shell
 copyFileSync(join(here, "..", "wasm", "sagebrush-skltree.wasm"), join(DIST, "sagebrush-skltree.wasm"));
-// the clustering and minimization kernels, fetched by the worker on first use; likewise not in the shell
-copyFileSync(join(here, "..", "wasm", "sagebrush-algos.wasm"), join(DIST, "sagebrush-algos.wasm"));
 // the browser cloud core (the drive's volume format), fetched by the cloud bundle on first use; likewise not in the shell
 copyFileSync(join(here, "..", "wasm", "sagebrush-cloud-core.wasm"), join(DIST, "sagebrush-cloud-core.wasm"));
 // The documentation indexes for the page's search box, one per language that
@@ -756,7 +759,7 @@ const MIME: Record<string, string> = { tzif: "application/octet-stream", bin: "a
 // (3: the Python library in chunks, lib/..., web/lib-chunks.mts)
 const ENGINE_API = 3;
 let ENGINE: { id: string; api: number; files: Record<string, string> } = { id: "", api: ENGINE_API, files: {} };
-const ENGINE_FILES = ["sagebrush-worker.js", "sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-algos.wasm", "sagebrush-notebook.js", "sagebrush-analyze.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-myst.js", "sagebrush-plotly.js", "runner/index.html", ...LIB_CHUNKS];
+const ENGINE_FILES = ["sagebrush-worker.js", "sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-notebook.js", "sagebrush-analyze.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-myst.js", "sagebrush-plotly.js", "runner/index.html", ...LIB_CHUNKS, ...packs.files.keys()];
 // (each one's name as the site's Worker serves engine files: web/engines.ts)
 for (const f of ENGINE_FILES) if (!/^[a-z0-9][a-z0-9./-]*$/.test(f)) throw new Error(`engine file ${f}: not a name web/engines.ts serves`);
 {
@@ -780,7 +783,9 @@ for (const f of ENGINE_FILES) if (!/^[a-z0-9][a-z0-9./-]*$/.test(f)) throw new E
   writeFileSync(join(DIST, "engine", "latest.json"), JSON.stringify({ id, api: ENGINE_API }) + "\n");
   if (hasSite) mkdirSync(join(siteDir, "public", "engine"), { recursive: true });
   if (hasSite) copyFileSync(join(DIST, "engine", "latest.json"), join(siteDir, "public", "engine", "latest.json"));
-  ENGINE = { id, api: ENGINE_API, files: Object.fromEntries(Object.entries(files).map(([f, d]) => [f, d.sha256])) };
+  // (compiled into the board's script: without the packs' files, which a downloaded board doesn't carry, so that a pack adds
+  // nothing to it; the id is that of the whole manifest)
+  ENGINE = { id, api: ENGINE_API, files: Object.fromEntries(Object.entries(files).filter(([f]) => !packs.files.has(f)).map(([f, d]) => [f, d.sha256])) };
   console.log(`engine ${id} (api ${ENGINE_API}): ${relative(join(here, ".."), join(DIST, "engine", id))}/`);
 }
 // A board page takes only the 4 KiB MyST rule (web/notebook/myst-head.ts), never the MyST reader
@@ -954,6 +959,11 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
 }
 // The Cloudflare site (web/site, when it is here: web/site-dir.mts) serves the same files.
 // (every write into web/site below is guarded by hasSite)
+// (what an earlier build left in the same folders, web/site-shell.mjs)
+{
+  const { removeOldBundles } = await import("./site-shell.mjs");
+  for (const d of [DIST, ...(hasSite ? [join(siteDir, "public")] : [])]) removeOldBundles(d, (f: string) => rmSync(f, { force: true }));
+}
 // (the atlas isn't served by the site: none of it goes into its public files; an old copy is removed)
 if (hasSite) rmSync(join(siteDir, "public", "atlas"), { recursive: true, force: true });
 // the site Worker's build id
@@ -1326,7 +1336,7 @@ if (hasSite) mkdirSync(join(siteDir, "public", "s"), { recursive: true });
 // the GitHub push were, until Nov 2).
 // (the 3D view's workspace module, in a build with it only; kept out of the list literal below, which tests read)
 const SPACE_FILES = SPACE ? ["sagebrush-space3d.js"] : [];
-const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", ...SPACE_FILES, "sagebrush-viewer3d-xr.js", "sagebrush-mdeditor.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-cloud.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", ...fallbackFiles, "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-algos.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
+const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", ...SPACE_FILES, "sagebrush-viewer3d-xr.js", "sagebrush-mdeditor.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-cloud.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", ...fallbackFiles, "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
 /** web/dist's top-level bundles the site doesn't serve: the desktop app's self-test (app/build-frontend.mjs). */
 const NOT_ON_SITE = ["sagebrush-selftest.js", "sagebrush-desktop.js", "sagebrush-ipc-probe.js", "sagebrush-terminal-probe.js"]; // (and the LaTeX editor's, sagebrush-latex*, copied below in a LaTeX build)
 {

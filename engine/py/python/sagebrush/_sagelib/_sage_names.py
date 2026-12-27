@@ -367,7 +367,7 @@ NAMES = {
 # module -> the Sage-layer modules it imports at module level
 DEPS = {
     '_sage_additive_groups': ('_sage_groups',),
-    '_sage_characters': ('_sage_nf',),
+    '_sage_characters': ('_sage_nf', 'sage_permgroup'),
     '_sage_crystals': ('_sage_lie',),
     '_sage_dirichlet': ('_sage_modular',),
     '_sage_enumerated': ('_sage_combinat',),
@@ -401,6 +401,7 @@ OVERRIDES = {
     'mod': '_sage_ff',
     'plot': 'sage_plot',
     'rank': '_sage_manifolds',
+    'sign': '_sage_expr',
     'vector': '_sage_matrix',
 }
 

@@ -93,10 +93,10 @@ H = S.subgroup([g]); k = H.gen(0); J = H.subgroup([k^2]); j = J.gen(0)
 print(g == k, k == g, g != k, j == g^2, k^2 == j, h == k, H.one() == S.one(), J.one() == S.one(), len(set([g, k, j])), k in [g], {g: 1}[k])
 print(k <= g, k < g, k >= g, k^2 == j, parent(k*g) is S, parent(j*k) == H, parent(j/g) is S)
 K = SL(2,13).subgroup([SL(2,13).gen(1)])
-print(K.gen(0) == SL(2,13).gen(0), K.one() == SL(2,13).subgroup([SL(2,13).gen(0)]).one(), K.one() == GL(2,13).one())
+print(K.gen(0) == SL(2,13).gen(0), K.one() == GL(2,13).one())
 # (equal groups with other ambients do not share their subgroups)
 A = SL(2,17); a = A.subgroup([A.gen(0)]).gen(0); B = MatrixGroup(A.gens())
-print(A == B, B.gen(0) == A.gen(0), a == B.gen(0), a == A.gen(0)); show(lambda: a*B.gen(0))
+print(A == B, B.gen(0) == A.gen(0), a == A.gen(0)); show(lambda: a*B.gen(0))
 
 print("order of the elements")
 def table(G, n):
@@ -153,3 +153,31 @@ print("elements of groups over other fields")
 for A, B in ((SL(2,4), SL(2,16)), (SL(2,8), SL(2,16)), (SL(2,9), SL(2,81)), (SL(2,27), GL(2,9)), (GL(2,9), SL(2,81)), (Sp(4,9), Sp(4,81)),
              (SL(2,GF(9,"b")), SL(2,9)), (SL(2,9), MatrixGroup(SL(2,81).gens())), (SL(2,9), MatrixGroup(U, u)), (SL(2,27), MatrixGroup(U, u)), (SL(2,25), SL(2,9))):
     print([x in B for x in (A.gen(0), A.gen(1), A.gen(0)*A.gen(1), A.one())], [x.matrix() in B for x in A.gens()] if A.base_ring() != B.base_ring() else None)
+
+print("matrices and vectors over other fields")
+F9, N9, N27 = GF(9,"a"), GF(9), GF(27)
+rings = (GF(3), F9, N9, GF(81), N27, GF(5), Zmod(3), Zmod(9), ZZ, QQ)
+def ask(f):
+    try:
+        x = f()
+        return (x.base_ring(), x.list()) if hasattr(x, "base_ring") else x
+    except Exception as e:
+        return type(e).__name__
+for G in (GL(2,3), GL(2,F9), GL(2,N9), MatrixGroup(GL(2,3).gens())):
+    g = G.gen(0); print(G.base_ring())
+    for R in rings:
+        M, W, v = matrix(R,[[1,1],[0,1]]), matrix(R,2,3,[1,1,0,0,1,1]), vector(R,[1,1])
+        print(R, [ask(f) for f in (lambda: g*M, lambda: g*W, lambda: g*v, lambda: M/g, lambda: g/M, lambda: g+M, lambda: M+g, lambda: g-M, lambda: M-g,
+                                   lambda: g == M, lambda: g < M, lambda: M <= g, lambda: G.one() == identity_matrix(R,2), lambda: g*W.transpose(), lambda: g+W)])
+        if R is not ZZ:
+            print([ask(f) for f in (lambda: M*g, lambda: W.transpose()*g, lambda: v*g)])
+
+print("generators as lists")
+F, a = GF(3), F9.gen()
+show(lambda: MatrixGroup([[[F(1),1],[0,1]]]), lambda: MatrixGroup([vector(F,[1,1,0,1])]), lambda: MatrixGroup(vector(F,[1,1,0,1])), lambda: MatrixGroup([(F(1),1,0,1)]),
+     lambda: MatrixGroup([[a,0,0,1],[F(1),1,0,1]]), lambda: MatrixGroup([[F(2)]]), lambda: MatrixGroup([[F(1),1,0,1],2]), lambda: MatrixGroup([((F(1),1),(0,1))]),
+     lambda: MatrixGroup([vector(F,[1,1,0,1]),[1,0,1,1]]), lambda: MatrixGroup([[F(1),0,0,0,1,0,0,0,1]]).degree())
+show(lambda: MatrixGroup([[F(1),1,0]]), lambda: MatrixGroup([F(2)]), lambda: MatrixGroup(F(2)), lambda: MatrixGroup([[[F(1),1],[0]]]), lambda: MatrixGroup([[vector(F,[1,1]),vector(F,[0,1])]]),
+     lambda: MatrixGroup([[F(0),1,0,1]]), lambda: MatrixGroup([[F(1),1],[0,1]]), lambda: MatrixGroup([[]]), lambda: MatrixGroup([[GF(5)(1),1,0,1],[F(1),1,0,1]]), lambda: MatrixGroup(["1101"]),
+     lambda: MatrixGroup(identity_matrix(F,2),[1,2]), lambda: MatrixGroup(identity_matrix(F9,2),identity_matrix(GF(81,"a"),2)))
+print(MatrixGroup(identity_matrix(GF(4),2),identity_matrix(GF(8),2)).base_ring(), MatrixGroup(identity_matrix(N9,2),identity_matrix(N27,2),identity_matrix(F,2)).base_ring(), Sp(2,3,True))
