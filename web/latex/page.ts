@@ -1230,7 +1230,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       if (!conflict && j.ok && j.o.kind === "text" && j.o.eol === eol) {
         const both = host.drafts.join(savedText, src.value, j.o.text, [src.selectionStart, src.selectionEnd]);
         if (both === undefined) { keepActor(by); clearTimeout(checkTimer); checkTimer = setTimeout(() => void check(), 300); return; }
-        if (both) { install(j.o.text, rev, eol, true, "", undefined, both); say(by === "elsewhere" ? "Updated elsewhere" : "Updated by " + by); return; }
+        if (both) { const was = src.value; install(j.o.text, rev, eol, true, "", undefined, both); if (both.text !== was) say(by === "elsewhere" ? "Updated elsewhere" : "Updated by " + by); return; }
       }
       showBar({ fid: r.entry.fid!, rev, theirs: j.o.kind === "text", by, ...(j.o.kind === "text" ? { text: j.o.text } : {}) });
     } finally { checking = false; if (again && live()) void check(); }

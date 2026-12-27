@@ -37,6 +37,8 @@ type File = {
 };
 type Row = { file: string; id: string; at: number; place: string; of?: string; seen?: any; text: string; base: string | null; sent?: Sent | null; old?: 0 | 1 | 2 | true; /** put back, and undone by the person: only asked about */ down?: 1 };
 
+/** how long a write of a page gone since may still land */
+const LATE_MS = 60_000;
 const DAYS = 30, LEFT = "left", SMALL = 64 * 1024;
 const lf = (t: string) => t.replace(/\r\n/g, "\n"), textOf = (b: Uint8Array) => lf(new TextDecoder("utf-8", { ignoreBOM: true }).decode(b));
 const paired = (place: string) => !place.startsWith("machine:") || hostRecords().some((r) => `machine:${r.id}` === place);
@@ -117,6 +119,7 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
 
   const before = browserDrafts(), mine = file.place === "browser", rowFile = JSON.stringify([file.place, file.fid ?? file.path]);
   const keyAt = (path: string) => UNSAVED_PREFIX + JSON.stringify([file.place, path]);
+  let late: string | null = null, lateTill = 0;
   let k = keyAt(file.path), typed: string | null = null, last: Draft | null = null, since: string | null = null, said = "";
   // (one write to the database at a time, the newest text next)
   let next: { db: string; row: Row } | null = null, storing: Promise<void> | null = null;
@@ -204,6 +207,7 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
       const same = !v.old && ((v.fid ?? undefined) === file.fid && v.base === now.sha || (!!v.sent && v.sent.text === now.text && v.sent.on !== now.sha));
       asked = same ? null : { rev: now.rev, base: v.old ? null : v.base };
       typed = v.text;
+      if (v.sent) { late = v.sent.text; lateTill = Date.now() + LATE_MS; }
       since = v.old && !turned ? (v.old === 2 ? "\0" : v.text) : null;
       said = turned ? "You typed this here before and took it back, so it isn't in the file." : !v.old ? "" : v.old === 2 ? "You typed on from an earlier text of yours, and it isn't saved here: what you had typed after that one couldn't be kept." : "This is an earlier text of yours, not saved here: what you typed after it couldn't be kept.";
       return [...old, { fid, writerId: LEFT, gen: 1, path: file.path, baseRev: same ? now.rev : -1, text: v.text, t: Date.now(), ...(turned ? { down: 1 as const } : {}) }];
@@ -216,7 +220,9 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
     },
     join(base, a, b, sel) {
       if (composing) return undefined;
-      const text = mergeLines(base, a, b);
+      // (theirs is this text, or a write of this page's, or of the one before it, that landed with no answer: the person's text
+      //  since is over that)
+      const text = b === a || b === base || b === sent?.text || (b === late && Date.now() < lateTill) ? a : mergeLines(base, a, b);
       return text === null ? null : { text, sel: placesIn(a, text).range(...sel) };
     },
   } };

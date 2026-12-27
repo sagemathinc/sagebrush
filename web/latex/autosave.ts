@@ -276,7 +276,7 @@ export class AutoSaver {
   async settle(): Promise<boolean> {
     for (;;) {
       const g = this.gen;
-      if (this.pending && !this.ui.blocked()) await this.flush();
+      if ((this.pending || this.failed) && !this.ui.blocked()) await this.flush();
       const safe = await (this.pending ? this.putting : this.turned);
       if (this.gen === g) return safe;
     }

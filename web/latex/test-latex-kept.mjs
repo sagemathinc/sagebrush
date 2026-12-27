@@ -63,13 +63,14 @@ const kept = (P) => P.ev(`(async () => {
   return out;
 })()`);
 
-const open = async (P, p, f, word = "first") => {
+const open = async (P, p, f, word = "first", first = () => {}) => {
   await P.send("Page.bringToFront");
   if (p === PLACES.page) await go(P, `/?latex=1&tex=${await A.ev(`${W}.stat(${J("/" + f)}).then((e) => e.fid)`)}`, `!!${src(p)}`);
   else {
     await go(P, "/agents/?speed=20", `!!window.__pageFiles?.w`);
     if (p.place === LOC) { await P.until(`!!${row(LOC, "proj")}`, 20_000); for (let i = 0; i < 5 && !(await seen(P, `!!${row(LOC, f)}`, 3000)); i++) await P.ev(`(${row(LOC, "proj")}.click(), 1)`); }
     await P.until(`!!${row(p.place, f)}`, 20_000);
+    await first();
     await P.ev(`(${row(p.place, f)}.click(), 1)`);
   }
   await P.until(`new RegExp(${J(word)}).test(${text(p)}) && !${src(p)}.readOnly && !!${p.win}.document.querySelector(".tex-page[data-view]")`, 30_000);
@@ -182,13 +183,25 @@ try {
       await P.send("Page.close");
     });
     await step(p.name, async () => {
+      // (that write lands only after the next page has read the file and put the text back)
+      const f = await fresh(p);
+      let P = await B.tab();
+      await open(P, p, f, "first", () => stop(P, p, "refuses")); await P.send("Page.bringToFront"); await caret(P, p, "first"); await keys(P, "abcd"); await sleep(1200); await keys(P, "ef");
+      P = await close(P);
+      await open(P, p, f, "firstabcdef", () => stop(P, p, "refuses"));
+      await write(p, f, tex("The firstabcd.")); await sleep(1500);
+      const asks = await P.ev(bar(p)), t = await P.ev(text(p));
+      ok(!asks && /firstabcdef/.test(t), `${p.name}: its last write lands only after ${T} was put back: it's no other's change, nothing is asked`, { asks, t });
+      await P.send("Page.close");
+    });
+    await step(p.name, async () => {
       const f = await fresh(p), was = tex("The first.");
       let P = await B.tab();
       await open(P, p, f); await stop(P, p, "refuses");
       await P.send("Page.bringToFront"); await caret(P, p, "first"); await keys(P, "back");
       P = await close(P);
       // (put back, and taken out again before it's written)
-      await open(P, p, f, "firstback"); await stop(P, p, "refuses");
+      await open(P, p, f, "firstback", () => stop(P, p, "refuses"));
       await caret(P, p, "firstback"); await P.ev(`(() => { const t = ${src(p)}, i = t.value.indexOf("back"); t.setSelectionRange(i, i + 4); ${p.win}.document.execCommand("delete"); return true; })()`);
       const beside = f.replace(".tex", " (unsaved).tex"), there = await until(async () => /firstback/.test(await Promise.resolve().then(() => read(p, beside)).catch(() => "")));
       P = await close(P);

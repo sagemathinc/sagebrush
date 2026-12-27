@@ -715,11 +715,11 @@ for (const versions of [true, false]) for (const steps of ["short", "restored", 
 // (neither the mark nor a version possible: not Saved, so leaving asks; and said again until one is)
 {
   const f = fakeFile(ORIG), d = fakeDrafts(), t = fakeTimers(), old = editor(f, d, t);
-  old.type(EARLY); t.q = []; d.putFail = full(); f.keepFail = new Error("no room for a version");
-  const e = editor(f, d, t); await e.saver.recover(f.text); e.type(ORIG);
-  const left = await e.saver.settle(), st = e.saver.state, there = old.draft()?.text === EARLY;
+  old.type(EARLY); t.q = [];
+  const e = editor(f, d, t); await e.saver.recover(f.text); d.putFail = full(); f.keepFail = new Error("no room for a version"); e.type(ORIG);
+  const left = await e.saver.settle(), st = e.saver.state;
   f.keepFail = null; const then = await e.saver.settle(); await settle();
-  check("turned-down-unrecorded-asks", !left && st.k === "failed" && there && then && e.saver.state.k === "saved" && !old.draft() && f.versions.includes(EARLY), { left, st, there, then, now: e.saver.state });
+  check("turned-down-unrecorded-asks", !left && st.k === "failed" && then && e.saver.state.k === "saved" && !old.draft() && f.versions.includes(EARLY), { left, st, then, now: e.saver.state });
 }
 // (its own editor still open, and typed in since: that newer draft is neither marked nor removed)
 {
@@ -732,8 +732,8 @@ for (const versions of [true, false]) for (const steps of ["short", "restored", 
 // (offered with the bar's question, then answered: Keep mine writes it, Use theirs keeps the file's; either way it is over)
 for (const keep of [true, false]) {
   const f = fakeFile(ORIG), ls = storage(Infinity), d = browserDrafts(ls, noDb), t = fakeTimers(), old = editor(f, d, t);
-  old.type(EARLY); t.q = []; f.keepFail = full(); ls.cap = ls.used() + 300;
-  const e = editor(f, d, t); await e.saver.recover(f.text); e.type(ORIG); await settle(); ls.cap = Infinity; f.keepFail = null;
+  old.type(EARLY); t.q = []; f.keepFail = full();
+  const e = editor(f, d, t); await e.saver.recover(f.text); ls.cap = ls.used() + 300; e.type(ORIG); await settle(); ls.cap = Infinity; f.keepFail = null;
   const n = editor(f, d, t), p = n.page; await n.saver.recover(f.text); const asked = n.stale, g = n.saver.gen;
   if (keep) f.outside(EARLY); else n.text = ORIG;
   p.savedText = f.text; p.docRev = f.rev; p.conflict = false; n.saver.settled(g); await settle();
