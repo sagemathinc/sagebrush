@@ -1,4 +1,34 @@
 {
+ "engine/ledger/src/tests.rs :: a_process_limits_use_is_its_room :: fn a_process_limits_use_is_its_room() { #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "test code: made-up limits for the memory ledger's rows; refuses nothing itself"
+ },
+ "engine/ledger/src/tests.rs :: a_sessions_own_memory_is_in_the_room_not_in_the_engines_share :: assert!(calls(limit, 356).is_ok(), \"a fresh session of 356 MB under {limit} MB\"); #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "test code: made-up limits for the memory ledger's rows; refuses nothing itself"
+ },
+ "engine/ledger/src/tests.rs :: a_sessions_own_memory_is_in_the_room_not_in_the_engines_share :: assert!(calls(limit, limit / 2).is_ok(), \"a session holding half of {limit} MB\"); #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "test code: made-up limits for the memory ledger's rows; refuses nothing itself"
+ },
+ "engine/ledger/src/tests.rs :: a_sessions_own_memory_is_in_the_room_not_in_the_engines_share :: for limit in [1000, 2000, 3000, 4000, 8000, 16000] { #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "test code: made-up limits for the memory ledger's rows; refuses nothing itself"
+ },
+ "engine/ledger/src/tests.rs :: a_sessions_own_memory_is_in_the_room_not_in_the_engines_share :: hooks::set_fake_rows(Some(vec![(limit * MB, own * MB, Some((limit - own) * MB))])); #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "test code: made-up limits for the memory ledger's rows; refuses nothing itself"
+ },
+ "engine/ledger/src/tests.rs :: a_sessions_own_memory_is_in_the_room_not_in_the_engines_share :: let calls = |limit: u64, own: u64| { #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "test code: made-up limits for the memory ledger's rows; refuses nothing itself"
+ },
  "engine/ledger/src/tests.rs :: growth_refusals_name_the_binding_row_with_its_own_figures :: match reserve_growth(\"block\", u64::MAX) { #0": {
   "class": "none",
   "owner": "engine memory ledger, no-cliffs C-2b"

@@ -192,6 +192,22 @@ def _double_s(v):
     return "h%s,%s;" % (_bits(z.real), _bits(z.imag))
 
 
+def _value_hash(v):
+    """hash(v), but for an exact rational number, of whatever parent, the
+    hash of the float of its value: 1/2, SR(1/2), AA(1/2) and 0.5 alike; for
+    a + b*I with rational a and b, that of the complex number."""
+    h = v._value_hash() if type(v).__name__ in ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP") else hash(v)
+    if isinstance(v, Expression):
+        v = v._h[2]
+    if _algebraic(v):
+        if v._gen is None:
+            v = v._q()
+        elif (ab := v._gaussian_coords()) is not None:
+            from _sage_real import _complex_hash
+            return _complex_hash(hash(_Fraction(ab[0])), hash(_Fraction(ab[1])))
+    return hash(_Fraction(v)) if isinstance(v, _Fraction) else h
+
+
 def _hash_form(s):
     """The serialization s with each float as its value only, for hashing: the
     parent (f RR, d RDF, g CC, h CDF) is not part of the value, so sin(x + RR(1.5))
@@ -1530,8 +1546,12 @@ class Expression:
                 if other._lo or other._hi:
                     raise TypeError("Use a real constant when comparing with a real interval.")
                 other = 0
-            elif other._lo != other._hi and not (self._s.startswith("z") or getattr(self, "_gaussian", False)):
+            elif other._lo != other._hi and not (self._s.startswith("z") or getattr(self, "_gaussian", False)
+                                                 or self._s in ("c+", "c-") and not getattr(self, "_sr_infinity", False)):
                 return _atoms()._IntervalRelation(self, other, op, left)
+            elif type(other._lo) is float and (self._s == ("c-" if other._lo > 0 else "c+")
+                                               and getattr(self, "_sr_infinity", False) or not self.variables() and _finite_real(self)):
+                return _atoms()._IntervalRelation(self, other, op, left)  # (RIF(oo) > pi, RIF(oo) > SR(-oo))
         if (self._s[:1] in ("z", "R", "g", "h", "w") or getattr(self, "_gaussian", False)
                 or self._s in ("c+", "c-") or isinstance(other, Expression)
                 and (other._s.startswith(("z", "g", "h", "w")) or getattr(other, "_gaussian", False))):
@@ -1713,7 +1733,7 @@ class Expression:
 
         left, right = getattr(self, "_sides", (a, b))
         try:
-            same = key(left) == key(right)
+            same = _value_hash(left) == _value_hash(right)
         except TypeError:
             return None
         if all(not isinstance(v, Expression) or v._h[1] for v in (left, right)):
@@ -3557,6 +3577,7 @@ class Expression:
     def _algebraic_terms(self, x):
         if not isinstance(self._s, _AlgebraicWire) or "P{" not in self._s:
             return None
+        from _sage_poly import hash_key
         name = _sym_s(_var_name(x))
         terms = {}
         held = False
@@ -3575,6 +3596,8 @@ class Expression:
                 else:
                     c *= f
             k = n.pyobject()
+            if _algebraic(k) and k._gen is None:
+                k = hash_key(k._q())  # (QQbar(2) and 2 are one exponent, with two hashes)
             if k in terms:
                 c += terms[k][0]
             terms[k] = [c, n]

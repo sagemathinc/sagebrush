@@ -1455,6 +1455,58 @@ digits can differ for powers such as `2^k`, `gamma`, `factorial`, and from 10,00
 A sum of a few fractions is left as they are added: `sum(1/k, k, n, n + 2)` is `1/(n + 2) + 1/(n + 1) + 1/n`, where Sage
 puts them over one denominator. The values are equal. Pinned in `test/sage-sum-range.test.ts`.
 
+## The order of the rows of a polyhedron
+
+A polyhedron has two lists, `P.Vrepresentation()` and `P.Hrepresentation()`. The one that was typed keeps the order Sage 10.10
+prints. The one that is computed is sorted, equations and lines first: Sage's order there depends on the steps of its library,
+ours only on the polyhedron. So over `ZZ` and `QQ` the same polyhedron typed in different ways has the same computed list. The
+rows are the same as Sage's, up to multiples of the equations or lines; `==` and `hash` don't depend on the order.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `P.Hrepresentation(2)`, with `P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]])` | `An inequality (-1, -1) x + 1 >= 0` | `An inequality (1, 0) x + 0 >= 0` |
+| `Polyhedron(ieqs=[(0, 2, 0), (0, 0, 4), (6, -2, -2)]).vertices_list()` | `[[3, 0], [0, 3], [0, 0]]` | `[[0, 0], [0, 3], [3, 0]]` |
+| `Polyhedron(eqns=[(1, 3, 1, 1, 1), (2, 1, 5, 1, 2)]).lines()` | directions `(3, 5, 0, -14)`, `(1, 0, -5, 2)` | `(0, 1, 3, -4)`, `(1, 0, -5, 2)`: the reduced echelon form |
+| `polytopes.cube().vertices_list()` | begins `[1, -1, -1], [1, 1, -1]` | begins `[-1, -1, -1], [-1, -1, 1]`: sorted, as every `hypercube(n)` |
+| `[f.ambient_V_indices() for f in polytopes.hypercube(3).faces(2)]` | begins `(0, 3, 4, 5), (0, 1, 5, 6)` | begins `(0, 1, 2, 3), (0, 1, 4, 5)`: the same six squares, other numbers |
+| `V.is_incident(W)` for two vertices, rays or lines | the facet with the number of `W` contains `V`, or an `IndexError` | some facet contains both |
+
+A program should pick a row by what it is, not by its number. In a few cases with several redundant rows (8 of 1,254 tried) the
+typed side has another order than Sage's too.
+
+Over `RDF` the coordinates are rounded, so the computed list of the same polyhedron typed in another way can differ in the last
+digits, and with it the order. What lies on what is decided once, when the polyhedron is made, and doesn't depend on the size of
+the body or on the unit of a coordinate. Points that miss a common facet by rounding to about ten digits still share it; a gap or
+an overlap larger than the rounding of the numbers typed is real. If no tolerance gives the faces of a polyhedron, the numbers
+typed count as exact.
+
+The intersection of two bodies allows more, because coordinates are often computed in a few steps: bodies with a gap or an
+overlap of up to about 1e-10 of the width of the thinner one touch, and meet in the common face. From 5e-10 of the width on, a
+gap or an overlap is real, however small the bodies are. A flat body, such as a triangle in space, has no width across itself:
+there the size of the other body counts, up to a few 1e-10 may touch, and from 1e-8 on a gap is real.
+
+| Input, all with `base_ring=RDF` | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `Polyhedron(vertices=[(0, 0), (1e-8, 0), (0, 1e-8)]).f_vector()` | `(1, 1)` | `(1, 3, 3, 1)` |
+| `Polyhedron(vertices=[(0, 0), (1e8, 0), (0, 1e8)]).f_vector()` | `ValueError` | `(1, 3, 3, 1)` |
+| `Polyhedron(vertices=[(0, 0), (1, 0), (1, 1e-5)]).dim()` | `1` | `2` |
+| `Polyhedron(ieqs=[(-1, 1), (0.9999999, -1)])` | a point | the empty polyhedron |
+| `Polyhedron(vertices=[(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)][:-1] + [(1, 1, 1.00000002)]).n_inequalities()` | `6` | `7`: the corner is moved by more than rounding |
+| `Polyhedron(vertices=[(0, 0), (1e-10, 0), (0, 1e-10)]).volume()` | `0.0` | `5.0000000000000005e-21` |
+| `Polyhedron(ieqs=[(-1, 0, 0)]).Hrepresentation()` | `()` | `(An equation -1.0 == 0,)` |
+
+A polyhedron made again from its own rounded inequalities is equal to the first, but can have more vertices that lie close
+together.
+
+Two limits of the tolerance. A small body with one vertex or bound a million times as far away can lose a facet that lies close
+to another. `contains` allows a point about 1e-8 of the body's width: -0.0001 counts as in the interval from 0 to 10000, while
+the intersection of the two is empty.
+
+A float beside an exact polyhedron is allowed its rounding too: `Polyhedron(vertices=[(0, 0), (1/10, 0), (0, 3/10), (1/10,
+3/10)]).contains((0.1, 0.1 + 0.2))` is True here and False in Sage 10.10, where only the double itself counts.
+
+Pinned by `test/sage-polyhedra-order.test.ts`.
+
 ## Complex numbers: each part is rounded once
 
 In `ComplexField(p)`, CC and CDF's powers, each part of a result is the exact value rounded once to the field's precision
@@ -1585,6 +1637,29 @@ domain=['b','c','a'])`, and the same for the automorphism groups of the paths `a
 
 Pinned by "a permutation of labelled points is in a group only if the group has that permutation" in
 `test/groups.test.ts`.
+
+## Real intervals
+
+The relative diameter of an interval is $(hi - lo)/|(lo + hi)/2|$ rounded up once, so it is the smallest number of the real field
+that is not below the exact value. Sage's answer is an upper bound too, but it can be some units in the last place larger.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `RIF(1/3).diameter()` | `1.66533453693774e-16` | `1.66533453693773e-16` |
+| `RIF('[2 .. 1]')` | keeps the ends in this order; its diameter is -1 | `ValueError` |
+| `x + RIF(1)` | `x + 1` | `NotImplementedError` |
+| `RIF(1, oo) + 1`, `RIF(1, oo).sqrt()` | `[2.0000000000000000 .. +infinity]`, `[1.0000000000000000 .. +infinity]` | `NotImplementedError` |
+| `RIF(0).sqrt().endpoints()` | `(0.000000000000000, -0.000000000000000)` | `(-1.05879118406788e-22, 1.05879118406788e-22)` |
+| `CC(1) + RIF(1)` | `TypeError` | `2.00000000000000` |
+| `RIF(None)`, `RIF(GF(7)(3))`, `RIF('1.5?')` | `0`, `3`, `2.?` | `TypeError` |
+| `RIF(int(0), int(0)).upper()` | `-0.000000000000000` | `0.000000000000000` |
+| `bool(RIF(1, 2) == SR(1))` | `TypeError` | `False`, as for `RIF(1, 2) == 1` |
+| `bool(RIF(3, 4) != log(8)/log(2))`, `bool(RIF(1, 2) != SR(1))` | `True` | `False`: 3 and 1 are in the intervals |
+| `RIF(log(8)/log(2)).endpoints()` | `(3.00000000000000, 3.00000000000000)` | `(2.99999999999999, 3.00000000000001)` |
+
+An interval that is no point neither equals a symbolic constant it contains nor differs from it: `bool(RIF(3, 4) == pi)` and
+`bool(RIF(3, 4) != pi)` are `False`, a `TypeError` in Sage.
+`bool(RIF(1) == cos(1)^2 + sin(1)^2)` is `True` here if the equality is proved, and a `TypeError` in Sage.
 
 ## Intervals, relations and algebraic coefficients in the symbolic ring
 

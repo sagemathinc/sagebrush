@@ -1150,7 +1150,13 @@ class ComplexDoubleElement:
             return m.equals_inexact(o, self)  # (by the exact values: CDF(1/3) == AA(1/3) is False, as RR's)
         if type(o).__name__ in ("ComplexNumberMP", "RealNumberMP") and o.prec() < 53:
             return o == self._z  # (in the coarser field)
-        v = self._c(o)
+        try:
+            v = self._c(o)
+        except OverflowError:
+            # (a rational or an integer past the doubles is an infinity in CDF)
+            v = complex(float("inf") if o > 0 else float("-inf"))
+        if v is None and type(o).__name__ in ("Polynomial", "MPolynomial", "PolynomialInexact"):
+            return NotImplemented  # (a constant polynomial: it compares, CDF(1) == R(1))
         return v is not None and v == self._z
 
     def __ne__(self, o):
