@@ -79,6 +79,16 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
  },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: replacements_go_on :: (m.o.tol, m.o.max_no_improvement) = (0.0, None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/properties.rs :: replacements_go_on :: let o = MiniBatchOptions { reassignment_ratio: 0.1, max_no_improvement: None, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "engine/algo-partition-kmeans-variants/tests/properties.rs :: runs_can_be_continued :: (m.o.tol, m.o.max_no_improvement, m.o.reassignment_ratio, m.picks) = (0.0, None, 0.0, vec![]); #0": {
   "class": "none",
   "owner": "the packs' kernels",
