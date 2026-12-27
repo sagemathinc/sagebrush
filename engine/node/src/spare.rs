@@ -6,15 +6,22 @@
 //! session, and a large one while a call runs that uses more than a little
 //! memory.  When an allocation fails, the large block is given back, or else
 //! the small one, and the allocation asked for again.  If a new spare, or a
-//! smaller one, can be had after that, nothing happened; if not, the call is
+//! smaller one, can be had after that, or the small one is still held and is
+//! as large as any block the call asked for, the call goes on; if not, it is
 //! asked to stop, as Ctrl-C asks it: at its next check it unwinds, its memory is
 //! freed, and the host is told "no_memory" (engine.rs), a MemoryError.  The next
 //! call works.
 //!
+//! JavaScript makes the reply once the call is over, and ends the process when it
+//! has no room for that: a call that couldn't be given the largest spare gives
+//! the small one back as well, and the next call takes one again.
+//!
 //! What it does not cover: an allocation larger than what is left with the
 //! spare given back (the spare grows with the largest block asked for, so that
 //! a table that doubles fits), a call that takes the whole spare before its
-//! next check, and a system that ends processes instead of refusing memory.
+//! next check, a call of small allocations only that starts with less than the
+//! least of SMALLER left, and a system that ends processes instead of refusing
+//! memory.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::ptr::null_mut;
@@ -30,6 +37,8 @@ const SIZES: [usize; 5] = [BLOCK, 32 << 20, 16 << 20, 8 << 20, 4 << 20];
 /// allocation, and for one that still allocates on its way to a check.  Only
 /// this one is held between calls, when JavaScript allocates.
 const SMALL: usize = 4 << 20;
+/// What the session holds while the computer doesn't give SMALL, the largest it does give.
+const SMALLER: [usize; 4] = [2 << 20, 1 << 20, 512 << 10, 256 << 10];
 /// The first allocation of a call at least this large makes the spare: small
 /// calls, the most frequent, never pay for one.
 pub const LARGE: usize = 64 << 10;
@@ -54,15 +63,21 @@ static ALLOCATOR: Spared = Spared;
 
 /// The call's spare's size (0: none), for the decision that needs no exact answer.
 static HELD: AtomicUsize = AtomicUsize::new(0);
+/// The session's spare's size (0: none), likewise.
+static KEPT: AtomicUsize = AtomicUsize::new(0);
 
 /// One running call: its shortage and its spare end with it, however it ends.
 pub struct Call(());
 
 impl Call {
     pub fn enter() -> Call {
-        // (made once, and again after a shortage took it)
-        if SESSION.load(SeqCst).is_null() {
-            hold(&SESSION, SMALL);
+        // (made once, and again after a shortage took it; one smaller than SMALL is replaced as soon as a larger one
+        // can be had)
+        let kept = KEPT.load(SeqCst);
+        if kept < SMALL {
+            if let Some(&s) = [SMALL].iter().chain(&SMALLER).find(|&&s| s > kept && hold(&SESSION, s)) {
+                KEPT.store(s, SeqCst);
+            }
         }
         RUNNING.store(true, SeqCst);
         Call(())
@@ -81,7 +96,12 @@ impl Drop for Call {
         if SHORT.swap(false, SeqCst) {
             sagebrush_interrupt::clear();
         }
-        ASKED.store(false, SeqCst);
+        // (a call that couldn't be given the largest spare leaves little: the session's goes back too, since JavaScript
+        // makes the reply next and ends the process when it has no room for it.  The next call takes one again)
+        if ASKED.swap(false, SeqCst) && HELD.load(SeqCst) < BLOCK {
+            KEPT.store(0, SeqCst);
+            free(SESSION.swap(null_mut(), SeqCst));
+        }
         give_back();
     }
 }
@@ -145,9 +165,10 @@ fn large(size: usize) {
         return;
     }
     // (once per call, and once per size below: a spare that can't be had isn't asked for again and again.  With none
-    // the call goes on: what it needs may still fit, and the session's small spare is there)
-    if !ASKED.swap(true, SeqCst) {
-        let _ = SIZES.iter().any(|&s| hold_call(s));
+    // the call goes on: what it needs may still fit, and the session's small spare is there.  With neither, the next
+    // allocation that fails would end the process, so the call is asked to stop)
+    if !ASKED.swap(true, SeqCst) && !SIZES.iter().any(|&s| hold_call(s)) && KEPT.load(SeqCst) == 0 {
+        stop();
     }
     if LARGEST.fetch_max(size, SeqCst) < size && size > BLOCK / 2 {
         let _ = hold_call(size.saturating_mul(2));
@@ -177,8 +198,9 @@ pub fn room(bytes: usize) -> bool {
 }
 
 /// After a failed allocation of `size`: the call's spare given back and the allocation
-/// tried again, then the session's; when no new spare can be had after it, the
-/// call asked to stop.
+/// tried again, then the session's; when no new spare can be had after it and
+/// the session's isn't there, or is smaller than a block the call may ask for
+/// again, the call asked to stop.
 fn failed(size: usize, again: impl Fn() -> *mut u8) -> *mut u8 {
     // (asked for more than once: glibc sorts at most 10,000 freed pieces per request, oldest first, so after a
     // computation that freed many the block just given back is reached only by a later request)
@@ -187,11 +209,14 @@ fn failed(size: usize, again: impl Fn() -> *mut u8) -> *mut u8 {
     if give_back() {
         p = retry();
     }
-    if p.is_null() && free(SESSION.swap(null_mut(), SeqCst)) {
-        p = retry();
+    if p.is_null() {
+        KEPT.store(0, SeqCst);
+        if free(SESSION.swap(null_mut(), SeqCst)) {
+            p = retry();
+        }
     }
     let least = LARGEST.fetch_max(size, SeqCst).max(size).min(BLOCK);
-    if !SIZES.iter().any(|&s| s >= least && hold_call(s)) {
+    if !SIZES.iter().any(|&s| s >= least && hold_call(s)) && KEPT.load(SeqCst) < least {
         stop();
     }
     p
