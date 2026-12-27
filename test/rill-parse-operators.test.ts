@@ -58,12 +58,13 @@ test("the pipe refuses an operator, an index or a keyword on its right side, and
 
 test("a syntax error whose quoted text would be cut inside a character leaves the prompt running", { timeout: 300000 }, () => {
   // (the error quotes the last 256 bytes of the statement, 192 of a line: 96 and 130 two-byte letters put a cut inside one)
-  for (const [n, more] of [[95, " == 1 == 2"], [96, " == 1 == 2"], [130, " == 1 == 2"], [130, " 5"], [96, " )"]] as [number, string][]) {
-    const r = spawnSync(process.execPath, [CLI, "--r", "-i", "-q"],
-      { input: `"${"é".repeat(n)}"${more}\nprint(42)\nq(status = 3)\n`, encoding: "utf8", timeout: 240000 });
-    assert.match(r.stdout, /\[1\] 42/, n + more + ": " + r.stderr);
-    assert.match(r.stdout + r.stderr, /Error: /, n + more);
-    assert.equal(r.status, 3, n + more + ": " + r.stderr);
+  const e = (n: number) => `"${"é".repeat(n)}"`;
+  for (const line of [e(95) + " == 1 == 2", e(96) + " == 1 == 2", e(130) + " == 1 == 2", e(130) + " 5", e(96) + " )",
+    `f(${e(130)}, ${e(130)} ${e(130)})`, `"${"漢".repeat(100)}" == 1 == 2`, `"${"\u{1F600}".repeat(101)}" < 1 < 2`]) {
+    const r = spawnSync(process.execPath, [CLI, "--r", "-i", "-q"], { input: line + "\nprint(42)\nq(status = 3)\n", encoding: "utf8", timeout: 240000 });
+    assert.match(r.stdout, /\[1\] 42/, line + ": " + r.stderr);
+    assert.match(r.stdout + r.stderr, /Error: /, line);
+    assert.equal(r.status, 3, line + ": " + r.stderr);
   }
   const text = JSON.stringify(`"${"é".repeat(130)}" == 1 == 2`);
   const r = spawnSync(process.execPath, [CLI, "-"], { input: `import _rill\nprint(_rill.is_incomplete(${text}), _rill.quit_status(${text}))\n`, encoding: "utf8" });
