@@ -504,6 +504,8 @@ try {
   await focusRow(row("/many/f000.txt"));
   await key("Delete", { vk: 46 });
   await until(`!!document.querySelector('#toast:not([hidden]) .toast-act')`, 8000);
+  // (the location chosen: + uploads into the folder of what is chosen, here /many otherwise)
+  await focusRow(placeRow());
   // (two uploads of one name at once: both kept, the second as a copy)
   await ev(`(() => {
     const i = document.querySelector('#side-files-body input[type=file]');
