@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -124,4 +124,25 @@ test("a namespace of built-in functions: by its full name, and imported whole or
   assert.equal(use("import matlab.io.*\n", "fits."), "1 3");
   assert.equal(use("import matlab.io.fits.*\n", ""), "1 3");
   assert.equal(run([fails("matlab.io.fits.nothing(1)"), fails("matlab.io.other.f(1)")]), "Unrecognized function or variable 'matlab.io.fits.nothing'.\nUnrecognized function or variable 'matlab.io.other'.");
+}));
+
+test("fits: a file opened twice is one file, and what one pointer writes stays", () => inFolder((run, dir) => {
+  const op = (v: string, mode = ", 'readwrite'") => `${v} = matlab.io.fits.openFile('t.fits'${mode});`;
+  const F = "matlab.io.fits.";
+  symlinkSync("t.fits", join(dir, "l.fits"));
+  assert.equal(run([
+    `fitswrite([1 2], 't.fits'); ${op("a")} ${op("b")} ${op("r", "")} ${F}writeImg(a, [7 8]); disp(${F}readImg(b)); disp(${F}readImg(r))`,
+    fails(`${F}setBscale(b, 2, 0)`) + "; " + fails(`${F}deleteFile(b)`),
+    `${F}closeFile(a); ${F}writeKey(b, 'K', int32(5)); ${F}closeFile(b); disp(fitsread('t.fits')); disp(${F}readKey(r, 'K'))`,
+    // (a reader's file isn't opened for changes: CFITSIO's error 104)
+    fails(op("a")) + `; ${F}closeFile(r)`,
+    // (each pointer keeps its HDU's number, by a link too; the last one deleted under a pointer is no HDU)
+    "fitswrite([3 4], 't.fits', 'WriteMode', 'append'); fitswrite([5 6], 't.fits', 'WriteMode', 'append')",
+    `${op("a")} b = ${F}openFile('l.fits', 'readwrite'); ${F}movAbsHDU(b, 3); ${F}movAbsHDU(a, 2); ${F}deleteHDU(a); disp(${F}readImg(a)); ${fails(`${F}readImg(b)`)}`,
+    `${F}movAbsHDU(b, 1); ${F}closeFile(a); ${F}writeImg(b, [9 9]); ${F}closeFile(b); disp(fitsread('t.fits')); disp(fitsread('t.fits', 'image'))`,
+  ]),
+  "7 8\n7 8\nsetBscale for a file that another file pointer has open: close that one first (not supported in Sagebrush).\n" +
+  "deleteFile for a file that another file pointer has open: close that one first (not supported in Sagebrush).\n7 8\n5\n" +
+  "The file 't.fits' is open for reading only: close it before opening it for writing.\n5 6\n" +
+  "The current HDU, number 3, was deleted through another file pointer: move to another one.\n9 9\n5 6");
 }));
