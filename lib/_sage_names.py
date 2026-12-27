@@ -398,6 +398,7 @@ OVERRIDES = {
     'mod': '_sage_ff',
     'plot': 'sage_plot',
     'rank': '_sage_manifolds',
+    'sign': '_sage_expr',
     'vector': '_sage_matrix',
 }
 
