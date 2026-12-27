@@ -190,7 +190,7 @@ def mfraction_hash(self):
 
 
 def mfraction_reduce(num, den):
-    from _sage_mpoly import _exact_div, _flat_element, _flat_ring, _gcd, _is_poly_ring, _ring_kind, _unflat_element
+    from _sage_mpoly import _exact_div, _flat_element, _flat_ring, _gcd_shown, _is_poly_ring, _ring_kind, _unflat_element
     ring = num._ring
     # rewritten from public sources: Sage 10.10 printed answers
     if ring._base is _sa().SR:
@@ -204,20 +204,19 @@ def mfraction_reduce(num, den):
         flat = _flat_ring(ring)
         return tuple(_unflat_element(f, ring) for f in mfraction_reduce(_flat_element(num, flat), _flat_element(den, flat)))
     # (a real or complex field: rounded remainders have no gcd, x*y/(2.0*x) stays)
-    common = ring.one() if _ring_kind(ring._base) in ("real", "complex") else _gcd(num, den)
+    common = ring.one() if _ring_kind(ring._base) in ("real", "complex") else _gcd_shown(num, den)
     exact = ring._base is _sa().ZZ
     if not exact and common.is_constant():
         common = ring.one()
     if common != 1:
-        if not exact:
-            common = _times_constant(common, ring._dom._inv(common._leading()[1]))
         num, den = _exact_div(num, common), _exact_div(den, common)
         if num is None or den is None:
             raise ArithmeticError("polynomial gcd did not divide both terms")
     # rewritten from public sources: Sage 10.10 printed answers. Signs and,
-    # over a field, constants stay as written: u/(-v), 2*u/(4*v). There a
-    # common factor is taken out monic, and only a constant denominator is
-    # made 1.
+    # over a field, constants stay as written: u/(-v), 2*u/(4*v). A common
+    # factor is taken out as gcd() prints it, over QQ with whole
+    # coefficients without a common divisor: ((3*v+1)*u)/((3*v+1)*v) is
+    # u/v, not 3*u/(3*v). Only a constant denominator is made 1.
     if not exact and den.is_constant():
         return _times_constant(num, ring._dom._inv(den._leading()[1])), ring.one()
     if exact and den == -1:

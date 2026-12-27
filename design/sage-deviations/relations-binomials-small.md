@@ -2,7 +2,9 @@
 
 **Arithmetic on inequalities**
 - A negative factor or divisor turns an inequality round, and so does `c - (a < b)`: `(x<3)*(-2)` is `-2*x > -6` (Sage: `-2*x < -6`).
-- Where the direction isn't known, a ValueError says so: a factor `y` of unknown sign, a zero factor, a power, `oo` or `I`, the product of two inequalities. Sage prints a relation that can be false.
+- Where the direction isn't known, a ValueError says so: a factor or divisor whose sign isn't proven (`y`, `sqrt(y)`, `log(y)`, `tan(y)`, and `exp(y)` unless `y` is assumed real), a zero factor, a power, the product of two inequalities. Sage prints a relation that can be false.
+- Adding or subtracting needs no sign, and answers as in Sage: `(x<3)+sqrt(y)`, `(x<3)+1/x`. Only a term that is an infinity or NaN, or is shown never to be real, is a ValueError: `I`, `sqrt(-2)`, `e^I`, `y + I`. A relation with a side that isn't real for some values says nothing about them: `x + sqrt(y) < sqrt(y) + 3` is to be read for y >= 0, and there it is true exactly when `x < 3` is.
+- A floating-point number in an inequality stays one and is rounded as in Sage, so an endpoint can move by a rounding: `(x<1)+RR(2)^60` has the same number on both sides. The direction is decided by the float's exact value. Where a product leaves the range of doubles there is an error: `(x>RDF(1e-200))*RDF(1e-200)` (Sage: `(1e-200)*x > 0.0`).
 - `!=` is kept by addition of a number, by a nonzero factor and by a positive odd power. The sum of two `!=`, an even power, a factor `y` or 0 are ValueErrors: `(x!=3)+(x!=1)` would say `2*x != 4`, false at x = 2, and `(x!=3)^2` would say `x^2 != 9`, false at x = -3.
 
 **Binomials**
@@ -34,4 +36,5 @@
 - `t.options(frame=True, header_row=1)`, a call that ends in a `TypeError`, changes no option. Sage has set `frame` by then.
 
 **Expressions**
+- `is_positive()` of a constant is True when its sign is proven: `zeta(3)`, `erf(1)`, `Ei(1)`, `beta(1/2,1/3)`, `sin(1)`, `sqrt(2)-1` (Sage: False for these). A constant whose sign can't be proven is a ValueError, `gamma(-pi)`, `e^I + e^(-I)` or `f(1)` for a formal function `f` (Sage: False). With a variable, False means "not known to be positive for every value", as in Sage; `abs(p^2)` and `log(p + 1)` for a positive `p` aren't known here (Sage: True).
 - `SR(4/2).pyobject()` is an Integer (Sage: a Rational); `pi.pyobject()` is a TypeError (Sage: the constant).

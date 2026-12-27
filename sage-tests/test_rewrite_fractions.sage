@@ -24,5 +24,11 @@ try:
     for K in (ZZ, QQ, GF(7)):
         r, s = K['r,s'].gens()
         print((r^3-r*s^2)/(r+s))
+    # Lowest terms: no number stays in both parts.
+    x, y, z = QQ['x,y,z'].gens()
+    for q in (x/(3*y+1)+y/(3*y+1), (x/(2*y+1))*((2*y+1)/(3*x*y+1)), ((x+1)*(2*y+3))/((y+x)*(2*y+3)),
+              (x*(2*y+1))/(z*(2*y+1)), (4*x^2-y^2)/((2*x+y)*z), x/(2*x+1)-y/(2*x+1),
+              (2*x+y)^2/((2*x+y)*(x-y)), (x/2+y/3)*x/((x/2+y/3)*z), 2*x/(4*y), (1-3*x)*y/((1-3*x)*z)):
+        print(q, numerator(q), denominator(q), sep=' | ')
 except Exception as err:
     print(type(err).__name__, str(err))

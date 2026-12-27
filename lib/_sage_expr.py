@@ -566,7 +566,8 @@ def _finite_real(c, real_symbols=False):
                 sg = _exact_sign(c)
         except (ValueError, ArithmeticError, TypeError, NotImplementedError):
             return False
-        return sg is not None and sg != "c"
+        # (gamma(1/3), e^1000 and zeta(3): the enclosures know them)
+        return sg not in (None, "c") or real_symbols and _sign_const(c) is not None
     if k == "symbol":
         n = c._names()
         return len(n) == 1 and (real_symbols or _assumed_real(n[0]))
@@ -578,7 +579,8 @@ def _finite_real(c, real_symbols=False):
             return False
         if _re.match(r"^n[0-9]+/1;$", op[2]):
             return True
-        return real_symbols and _is_positive(base) and _finite_real(exponent)
+        # (exp(y) is real for every real y)
+        return real_symbols and _is_positive(base) and _finite_real(exponent, real_symbols)
     if real_symbols and k == "fun:log":
         arg = Expression(op[1])
         return _finite_real(arg) and _is_positive(arg)
@@ -900,6 +902,26 @@ def _const_sign(e):
     return int(sg)
 
 
+def _not_real(e):
+    """Whether the constant e is certified not to be a real number."""
+    if _call("const_sign", e._s)[0] == "c" or any(_ball_signs(e, bits)[1] in (1, -1) for bits in (128, 512)):
+        return True
+    args, op = e.operands(), e._op()[0]
+    if op in ("add", "mul"):
+        # (one term not real and the others real: zeta(3)*I, zeta(3) + I)
+        rest = [a for a in args if _const_sign(a) not in ((1, -1) if op == "mul" else (1, 0, -1))]
+        return len(rest) == 1 and _not_real(rest[0])
+    if not op.startswith("fun:") or not args or not all(_call("number", a._s)[0] in ("q", "z") for a in args):
+        return False
+    # (a function without an enclosure at exact numbers, gamma(I): its value in doubles is good to a few units in
+    # the last place)
+    try:
+        z = complex(e)
+    except (ValueError, TypeError, ArithmeticError, NotImplementedError):
+        return False
+    return abs(z.imag) > 1e-9 * abs(z)
+
+
 def _difference(a, b):
     """a - b for constants; a double (or a real of RealField(p)) against an expression counts as the exact number it
     is: sqrt(5)/4 - 1/4 - v rounded -1/4 - v, so that a value beside a double wasn't told from it."""
@@ -1187,12 +1209,36 @@ _DIRECTION = "The direction of the inequality is not determined."
 
 
 def _rel_exact(c):
-    # Rounding a translated endpoint can invalidate a strict inequality.
+    """c with its floating-point numbers as the exact numbers they are, for deciding a direction (the result keeps
+    the floats)."""
     if _FLOAT_TOKEN.search(c._s):
         c = _exact_values(c)
         if c is None:
             raise ValueError(_DIRECTION)
     return c
+
+
+_DOUBLE_TOKEN = _re.compile(r"(?:^|[{;])[fd]([0-9a-f]{16})")
+
+
+def _rel_rounded(op, result, *sides):
+    """result, unless a double in it left the range of doubles (Sage's have larger exponents: 1e-200*x times 1e-200
+    would be 0): the relation would no longer say the same."""
+    def outside(e):
+        # (a double that is 0, a subnormal number, an infinity or NaN)
+        return any(int(t, 16) >> 52 & 0x7ff in (0, 0x7ff) for t in _DOUBLE_TOKEN.findall(e._s))
+
+    if op in ("mul", "div", "pow") and any(_FLOAT_TOKEN.search(c._s) for c in sides) and not any(map(outside, sides)):
+        (_, l, r), (a, b, c, d) = _rel_sides(result), sides
+        for new, old, by in ((l, a, c), (r, b, d)):
+            lost = _is_zero_expr(new) and not (_is_zero_expr(old) or _is_zero_expr(by))
+            if lost or outside(new) or len(_terms_of(new)) < len(_terms_of(_side(op, _rel_exact(old), _rel_exact(by)))):
+                raise ValueError("A floating-point number in the relation leaves the range of doubles.")
+    return result
+
+
+def _terms_of(e):
+    return e.operands() if e._op()[0] == "add" else [e]
 
 
 def _kept_power(a, b):
@@ -1215,7 +1261,12 @@ def _kept_power(a, b):
         # Outward rounding at p bits can cross a strict bound.
         from _sage_real import RealIntervalField
         number = RealIntervalField(k * number.parent().precision())(number)
-    return type(a)(_rel_exact(expr) ** k, number ** k, a._symbol, a._reverse)
+    side = expr ** k
+    _rel_exact(side)  # (finite)
+    result = type(a)(side, number ** k, a._symbol, a._reverse)
+    if a._symbol != "==" and _FLOAT_TOKEN.search(side._s) and bool(a) and not bool(result):
+        raise ValueError(_DIRECTION)  # (a float rounded across a strict bound)
+    return result
 
 
 def _interval_scalar(op, a, b, rev):
@@ -1240,7 +1291,12 @@ def _interval_scalar(op, a, b, rev):
         return f(scalar, v) if rev else f(v, scalar)
 
     image = apply(box)
-    result = type(a)(apply(_rel_exact(expr)), image, symbol, a._reverse)
+    # (the expression's side keeps a float: 2.5*x)
+    side = _side(op, b, expr) if rev else _side(op, expr, b)
+    _rel_exact(side)  # (finite)
+    result = type(a)(side, image, symbol, a._reverse)
+    if symbol != "==" and _FLOAT_TOKEN.search(side._s) and not expr.variables() and bool(a) and not bool(result):
+        raise ValueError(_DIRECTION)  # (a float rounded across a strict bound)
     if symbol != "==" and sorted((apply(box._lo), apply(box._hi))) != [image._lo, image._hi]:
         if expr.variables() or not result:
             raise ValueError(_DIRECTION)
@@ -1263,6 +1319,23 @@ def _nonzero_scale(c):
     if op[:2] == ["pow", "ce"]:
         return _finite_complex(Expression(op[2]))
     return not c.variables() and _nonzero_proved(c)
+
+
+def _never_added(c):
+    """Whether c can't be added to the sides of an inequality: an infinity or NaN, or shown never to be real (I, y + I).
+
+    Anything else can, as in Sage: adding needs no sign.  Where the added term is real the new relation is true
+    exactly when the old one is (sqrt(x), log(x), 1/x, exp(y)); elsewhere neither of its sides is a real number."""
+    if any(t in c._s for t in ("c+", "c-", "cu", "c~", "c?")):
+        return True
+    if not c.variables():
+        return not _finite_real(c, real_symbols=True) and _not_real(c)
+    if c._op()[0] != "add":
+        return False
+    terms = c.operands()
+    fixed = [t for t in terms if not t.variables()]
+    return (bool(fixed) and all(_finite_real(t, real_symbols=True) for t in terms if t.variables())
+            and _never_added(sum(fixed[1:], fixed[0])))
 
 
 def _rel_scale(c):
@@ -1299,12 +1372,9 @@ def _rel_arith(op, a, b, rev):
             k = _py_number(_whole_floats(b)._s)
             if _algebraic(k) and k._is_rational() and k._q().denominator == 1:
                 k = int(k._q())
-            u, v = _rel_exact(u), _rel_exact(v)
             if not (isinstance(k, int) and k > 0 and k % 2 and
-                    all(_finite_real(c, real_symbols=True) for c in (u, v))):
+                    all(_finite_real(_rel_exact(c), real_symbols=True) for c in (u, v))):
                 raise ValueError(_DIRECTION)
-            if _atom(b._s) is None:
-                s = t = _expr(k)
         elif tag != "Eq":
             raise ValueError(_DIRECTION)
         if b._s in ("c+", "c-", "cu") or _is_directed(b._s):
@@ -1314,13 +1384,13 @@ def _rel_arith(op, a, b, rev):
                 raise ValueError("Infinity to power zero is undefined.")
             s = t = _expr(0)
     elif tag != "Eq":
-        u, v, s, t = map(_rel_exact, (u, v, s, t))
+        # (the floats stay in the result; the direction is that of the exact numbers they are)
         reverse = not left or left[0] == "Eq"
-        common = (u, v) if reverse else (s, t)
+        common = () if two_orders else tuple(map(_rel_exact, (u, v) if reverse else (s, t)))
         flip = op == "sub" and reverse
         if op == "div" and reverse:
             raise ValueError(_DIRECTION)
-        if tag == "Ne" and _finite_complex(common[0]) and (
+        if tag == "Ne" and not two_orders and _finite_complex(common[0]) and (
                 op in ("add", "sub") or _nonzero_scale(common[0])):
             pass
         elif op in ("mul", "div"):
@@ -1331,11 +1401,13 @@ def _rel_arith(op, a, b, rev):
                 raise ValueError(_DIRECTION)
             flip = sign < 0
         elif not two_orders:
-            if not any(_finite_real(c, real_symbols=True) for c in common):
+            if any(map(_never_added, common)):
                 raise ValueError(_DIRECTION)
         if flip and tag in _REL_FLIP:
             tag = _REL_FLIP[tag]
     result = _one("rel", _relop(tag), _side(op, u, s)._s, _side(op, v, t)._s)
+    if tag != "Eq":
+        _rel_rounded(op, result, u, v, s, t)
     if op == "pow" and _atom(s._s) is not None and isinstance(result._s, _AlgebraicWire):
         # Display the original algebraic exponent on both sides.
         result._repr = _atoms()._placed(_engine("str", result._s)[0], result._s, "str")
@@ -1590,7 +1662,7 @@ class Expression:
             if base._s.startswith("z") and exponent._s == "n1/2;":
                 return abs(base).sqrt()
         if self._s.startswith(("P", "M", "F")) and self.is_constant():
-            if self._op()[0] in ("pow", "mul", "fun:cosh", "fun:sinh", "fun:tanh", "fun:log") and self.is_positive():
+            if self._op()[0] in ("pow", "mul", "fun:cosh", "fun:sinh", "fun:tanh", "fun:log") and self.is_real() and _is_positive(self, sage=True):
                 return self
         r = _one("fun", "abs", self._s)
         if _ASSUMPTIONS and r._op()[0] == "fun:abs":
@@ -2353,13 +2425,37 @@ class Expression:
         return op[0] in ("add", "mul", "fun:abs", "fun:factorial") and all(Expression(t).is_integer() for t in op[1:])
 
     def is_positive(self):
-        """Whether this expression is known to be real and positive."""
+        """Whether this expression is known to be real and positive.  With a variable, False means "not known to be
+        positive for every value"; a constant whose sign can't be proven is a ValueError.
+
+        EXAMPLES::
+
+            sage: gamma(1/3).is_positive(), (e^-1000).is_positive(), (-pi).is_positive(), sqrt(SR(-2)).is_positive()
+            (True, True, False, False)
+            sage: x.is_positive(), (x^2).is_positive(), exp(x).is_positive()
+            (False, False, False)
+            sage: zeta(3).is_positive()  # sagebrush only (Sage: False)
+            True
+        """
         if self._s.startswith(("f", "d", "m")):
             return bool(_py_number(self._s) > 0)
         if self._s.startswith(("g", "h", "w")):
             z = _any_number(self._s)
             return bool(z.imag() == 0 and z.real() > 0)
-        return self.is_real() and _is_positive(self, sage=True)
+        if self._names() or self._s[:1] == "R":
+            return _is_positive(self, sage="signs")
+        if self._s == "c+":
+            return True
+        if self._s in ("c-", "cu", "c?") or _is_directed(self._s):
+            return False
+        sg = _const_sign(self)
+        if sg is None and not _not_real(self):
+            if _is_positive(self, sage="signs"):
+                return True
+            if _log_form(self) or _zero_over_logs(self):
+                return False
+            raise ValueError("The sign of %s is not determined." % self)
+        return sg == 1
 
     def is_real(self):
         """Whether the expression is known to be real: real constants,
@@ -6425,17 +6521,24 @@ def _memo_real(f):
 def _is_positive(e, sage=False):
     """Whether e is certainly real and > 0: a positive constant, a symbol
     assumed positive, and sums of nonnegatives with a positive term, products
-    of positives, real powers of positives (p^u, e^u, u^2 + 1, cosh(u))."""
+    of positives, real powers of positives (p^u, e^u, u^2 + 1, cosh(u)).
+    With sage="signs", symbols are as in Sage's is_real() and constants by
+    their certified sign."""
     t = e._op()[0]
     if not e._names():
         if e._s == "c+":
             return True
-        # (as Sage answers is_real(), its weaker sign: the engine's alone, not
-        # the exact check that _const_sign falls back to, #16801)
         if not sage:
             return _const_sign(e) == 1
-        # (the engine's has no arcsin, arccos, arccosh and arctanh: log(pi + arcsin(1/3)) is real)
-        return _call("const_sign", e._s)[0] == "1" or any(f in e._s for f in _REAL_IN_DOMAIN) and _ball_signs(e, 128) == (1, 0)
+        if sage is True:
+            # (as Sage answers is_real(), its weaker sign: the engine's alone, not
+            # the exact check that _const_sign falls back to, #16801)
+            # (the engine's has no arcsin, arccos, arccosh and arctanh: log(pi + arcsin(1/3)) is real)
+            return _call("const_sign", e._s)[0] == "1" or any(f in e._s for f in _REAL_IN_DOMAIN) and _ball_signs(e, 128) == (1, 0)
+        sg = _const_sign(e)
+        if sg is not None:
+            return sg == 1
+        # (by its form, for a value past every enclosure: e^(10^320))
     if t == "symbol":
         return "positive" in _features(str(e)) or _sym_bound(str(e), sage) == 1
     if t == "add":

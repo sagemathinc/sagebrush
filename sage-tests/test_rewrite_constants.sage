@@ -22,6 +22,11 @@ try:
             print(z.is_positive(), z.is_integer(), conjugate(z), abs(z), sign(z))
         except Exception as err:
             print(type(err).__name__, str(err))
+    x, r = var('x'), var('r', domain='real')
+    for z in (gamma(1/3), gamma(2/3), gamma(1/5), e^1000, e^(-1000), 10^(-400)*pi, -gamma(1/3), -e^1000, SR(0),
+              pi-pi, 1-sqrt(2), sqrt(5+2*sqrt(6))-sqrt(2)-sqrt(3), pi-4, -erf(1), I*sqrt(2)*pi, gamma(I), zeta(1+I),
+              x, x^2, exp(x), x<3, p, p+1, -p, p*gamma(1/3), p*e^1000, r, r^2, r^2+1, exp(r)):
+        print(z, z.is_positive())
     for z in (p^I, 3^I, 7^(-I), exp(5*I)):
         try:
             print(real(z), imag(z), conjugate(z))
