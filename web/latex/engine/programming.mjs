@@ -305,9 +305,7 @@ export function install(M) {
     for (const x of "tolerance200 pretolerance100 hyphenpenalty50 exhyphenpenalty50 clubpenalty150 widowpenalty150 displaywidowpenalty50 brokenpenalty100 interlinepenalty0 binoppenalty700 relpenalty500 predisplaypenalty10000 postdisplaypenalty0 linepenalty10 hbadness1000 vbadness1000 looseness0".split(" ")) {
       const n = x.replace(/\d+/, ""); P.A = P.A.set("m:" + n, meaning("count", { n })); const k = "r:" + n, c = P.isCounterKey(k) ? "C" : "A"; P[c] = P[c].set(k, +x.slice(n.length));
     }
-    // (a hanging paragraph, the renderer's: \hangindent's length after its =; \hangafter 0, every line, or another number of
-    //  lines than TeX's 1, not drawn)
-    P.prim("hangindent", function () { this.skipEquals(); this.emit(this.csTok("hangindent")); });
+    // (\hangafter 0, every line of the paragraph, or another number of lines than TeX's 1, for \hangindent: engine/lengths.mjs)
     P.prim("hangafter", function () { this.skipEquals(); const n = this.scanInt(); this.emit(this.csTok(n === 1 ? "relax" : n ? "sb@hangno" : "sb@hangall")); });
     // (pdfTeX's comparison of two texts, expanded: -1, 0 or 1)
     P.xprim("pdfstrcmp", function () { const [a, b] = [0, 0].map(() => this.toks2str(this.expanded(this.readArgRaw()))); this.pushList(this.str2toks(a < b ? "-1" : a > b ? "1" : "0")); });
