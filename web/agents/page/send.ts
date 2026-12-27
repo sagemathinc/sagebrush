@@ -11,6 +11,7 @@ import { hostAgents, dictation, draftOf, editor, linuxFor, linuxOf, pageAgent, s
 import { clearContext } from "./chat-polish";
 import { filesOnWay } from "./md-composer";
 import { fitComposer } from "./composer-size";
+import { sendWaits } from "./first-paint";
 import { uiNext } from "./ui-flag";
 
 // ---------------------------------------------------------------------------
@@ -32,6 +33,8 @@ export function submit(mode: UserEntry["mode"]) {
     void chooseLinuxAgent(true);
     return;
   }
+  // (as the page starts: which agent it has isn't known yet)
+  if (mode !== "note" && sendWaits(editor.value)) return;
   // (nobody answers here yet: the words stay in the box, and the ways to an agent are shown)
   if (mode !== "note" && editor.value.trim() && noAgent(current())) return showWays();
   // (not connected, in a chat the demo may not answer: Send is inert and the draft stays, A14 C1; a note still posts)

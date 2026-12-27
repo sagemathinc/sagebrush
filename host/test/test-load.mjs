@@ -1,20 +1,23 @@
 // The host under load: its share of the machine and its programs' (host/src/share.ts), and slow taken for slow, never for
-// failed (agents/claude.ts, codex.ts, models.ts). The last part runs the host in a
+// failed or gone (agents/programs.ts, claude.ts, codex.ts, models.ts). The last part runs the host in a
 // small box of its own (a systemd user unit, as release/service.ts writes one), where one of its agents' commands takes
 // all the memory; without a systemd user manager it's skipped. How fast a host answers under load, before and after a
 // change, is measure-load.mjs's: a time depends on the machine, so none is asserted here.
 //   bun host/test/test-load.mjs
 // ci: checks.1 order=90 runner=bun
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver } from "../src/agents/claude.ts";
 import { CodexDriver } from "../src/agents/codex.ts";
 import { openTools } from "../src/agents/openmodel/tools.ts";
 import { modelChoices } from "../src/agents/models.ts";
+import { installs, preparedTurn } from "../src/agents/prepare.ts";
+import { agentPrograms } from "../src/agents/programs.ts";
 import { callRow, toolOutcome, wasKilled } from "../src/agents/tools.ts";
 import { adminCall } from "../src/release/ask.ts";
 import { systemdUnit } from "../src/release/service.ts";
+import { placeStarter } from "../src/release/starter.ts";
 import { DELEGATED_ENV, divide, isBusy, noMemory, placeFor } from "../src/share.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, freePort, tempHome, until } from "./kit.mjs";
@@ -103,12 +106,19 @@ const read = (f) => { try { return readFileSync(f, "utf8").trim(); } catch { ret
     ok((await F.turn("c1", "t4", "hello", emit).done) === "error" && events.some((e) => /isn't here/.test(e.message ?? "")), "…any other failure is said at once");
   }
   // (no room once it's there: it stops before it says anything, as for want of threads, or as its file is being written)
-  const late = (name) => { const n = join(home, `tries-${name}`); writeFileSync(n, ""); return script(`late-${name}`, `echo x >> ${n}; [ $(wc -l < ${n}) -gt 2 ] || { echo "thread 'main' panicked: Resource temporarily unavailable (os error 11)" >&2; exit 1; }; exec ${process.execPath} ${join(STUBS, name)} "$@"`); };
+  const late = (name, first = "") => { const n = join(home, `tries-${name}`); writeFileSync(n, ""); return script(`late-${name}`, `echo x >> ${n}; [ $(wc -l < ${n}) -gt 2 ] || { ${first} echo "thread 'main' panicked: Resource temporarily unavailable (os error 11)" >&2; exit 1; }; exec ${process.execPath} ${join(STUBS, name)} "$@"`); };
   for (const [name, make] of [["claude", claude], ["codex", codex]]) {
     events.length = 0;
     const bin = late(name), D = make(() => bin), t = D.turn("c5", "t5", "hello", emit, { id: "default", configDir: join(home, `${name}-late`) });
     ok(await t.done === "completed" && !events.some((e) => e.type === "turn_error") && events.filter((e) => e.type === "text_delta").length > 0, `${name}: no room for its threads at first: started again, and completes`, events.filter((e) => e.type === "turn_error"));
     D.stopAll();
+    if (name === "claude") {
+      // (it said what it runs on, as the host asks it at once, and nothing of the turn)
+      events.length = 0;
+      const told = late(name, `read -r l; echo '{"type":"control_response","response":{"subtype":"success","request_id":"host-1","response":{"applied":{"model":"m","effort":"low"}}}}';`), G = make(() => told), w = G.turn("c8", "t8", "hello", emit, { id: "default", configDir: join(home, "claude-told") });
+      ok(await w.done === "completed" && !events.some((e) => e.type === "turn_error"), "…also when all it had said was what it runs on", events.filter((e) => e.type === "turn_error"));
+      G.stopAll();
+    }
     events.length = 0;
     const text = script(`text-${name}`, `exec ${process.execPath} ${join(STUBS, name)} "$@"`), fd = openSync(text, "r+");
     setTimeout(() => closeSync(fd), 400);
@@ -122,8 +132,22 @@ const read = (f) => { try { return readFileSync(f, "utf8").trim(); } catch { ret
   ok(isBusy(new Error("EMFILE: too many open files")) && !isBusy(Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" })), "what counts as no room");
 }
 
-// ================= Codex slow to say its models
+// ================= a program that's slow to say its version is there all the same
 {
+  const count = join(home, "asked"), slow = script("slow-claude", `echo x >> ${count}; [ "$(wc -l < ${count})" -gt 1 ] || sleep 5; echo "2.1.354 (Claude Code)"`);
+  const installed = [], P = agentPrograms({ dir: join(home, "slow"), log: () => {}, which: (n) => (n === "claude" ? slow : null), pins: {}, versionMs: [300, 10_000] });
+  P.install = async (k) => { installed.push(k); };
+  ok(P.known("claude") === null && existsSync(slow), "one on the PATH isn't known until it has said its version");
+  const ready = installs(P, "claude"), events = [];
+  let began = 0, t0 = performance.now();
+  const t = preparedTurn("t1", "Claude Code", (e) => events.push(e), ready, (emit) => { began++; emit({ type: "turn_started" }); emit({ type: "turn_finished", outcome: "completed" }); return { ended: true, limited: false, done: Promise.resolve("completed"), canSteer: () => false, steer: () => false, interrupt() {} }; });
+  let ticks = 0; const tick = setInterval(() => ticks++, 10);
+  await t.done; clearInterval(tick);
+  ok(began === 1 && !installed.length && events.map((e) => e.type).join() === "turn_started,turn_finished", "its first answer too late, it's asked again: the turn waits for it, says nothing of an install, and runs", [events, installed]);
+  ok(P.find("claude")?.bin === slow && ticks > (performance.now() - t0) / 40, "…and the host went on meanwhile", ticks);
+  const never = agentPrograms({ dir: join(home, "never"), log: () => {}, which: () => null, pins: {} });
+  let asked = 0; never.install = async () => { asked++; };
+  await installs(never, "claude")(() => {}); ok(asked === 1, "one that isn't there is installed");
   // (a menu doesn't wait for Codex for ever, and has its models the next time)
   const m = modelChoices({ codexBin: async () => { await sleep(200); return join(STUBS, "codex"); } });
   ok((await m.get()).codex.models.length > 0, "Codex's models, once it's known where it is");
@@ -134,18 +158,47 @@ const read = (f) => { try { return readFileSync(f, "utf8").trim(); } catch { ret
 
 // ================= Claude Code slow to take up a message steered into its turn
 {
-  const work = join(home, "work-s"), account = { id: "default", configDir: join(home, "claude-s") };
-  const make = (id, bin, more = {}) => new ClaudeDriver({ cwd: work, bin: () => bin, privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x", session: () => ({ id, started: false }), started() {}, ...more });
+  const account = { id: "default", configDir: join(home, "claude-s") };
   // (Claude Code answers the first message, and is slow to take up the one steered in behind it)
   const said = (id, text) => `echo '${JSON.stringify({ type: "assistant", message: { id, content: [{ type: "text", text }] } })}'; echo '${JSON.stringify({ type: "result", subtype: "success", is_error: false, result: text })}'`;
   const slow = script("late-claude", `read a; read b; ${said("m1", "first")}; sleep 1.5; ${said("m2", "second")}; cat > /dev/null`);
-  const D = make("00000000-0000-4000-8000-000000000101", slow, { steerIdleMs: 100, steerUnreadMs: 20_000 }), events = [], t = D.turn("late", "t1", "one", (e) => events.push(e), account);
+  const D = new ClaudeDriver({ cwd: join(home, "work-s"), bin: () => slow, privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x", session: () => ({ id: "00000000-0000-4000-8000-000000000101", started: false }), started() {}, steerIdleMs: 100, steerUnreadMs: 20_000 });
+  const events = [], t = D.turn("late", "t1", "one", (e) => events.push(e), account);
   ok(await until(() => t.steer("two", () => {}), 5000) && await t.done === "completed" && events.some((e) => e.text === "second") && events.at(-1).type === "turn_finished", "a message steered in that Claude Code takes up late: its turn waits for the answer", events.map((e) => e.text ?? e.type));
   D.stopAll();
 }
 
-// ================= the host in its own service: one of its agents' commands takes all the memory
 const manager = linux && spawnSync("systemctl", ["--user", "show", "-p", "Version"], { encoding: "utf8" });
+// ================= a new version's first start, in a real unit: what looks after it is in the same cgroup, and goes with it
+if (manager && manager.status === 0 && existsSync("/sys/fs/cgroup/cgroup.controllers")) {
+  const share = new URL("../src/share.ts", import.meta.url).pathname, prog = join(home, "divides.ts");
+  writeFileSync(prog, `import { readFileSync, readdirSync } from "node:fs";
+const cg = "/sys/fs/cgroup" + /^0::(.*)$/m.exec(readFileSync("/proc/self/cgroup", "utf8"))![1], n = (d: string) => { try { return readFileSync(d + "/cgroup.procs", "utf8").split("\\n").filter(Boolean).length; } catch { return -1; } };
+const before = n(cg), { protectHost } = await import(${JSON.stringify(share)});
+let said = ""; protectHost((s: string) => (said += s));
+console.log("RESULT " + JSON.stringify({ before, divided: /own part/.test(said), left: n(cg), host: n(cg + "/host"), programs: n(cg + "/programs") }));
+if (process.env.HANGS) await new Promise((r) => setTimeout(r, 20_000));
+`);
+  const go = (what, trial, first = "") => {
+    const D = join(home, `start-${what}`), exe = (v) => join(D, "versions", v, "sagebrush-host");
+    for (const v of ["0.1.1", "0.1.2"]) { mkdirSync(join(exe(v), ".."), { recursive: true }); writeFileSync(exe(v), `#!/bin/sh\n${first}\nsleep 0.3\nexec ${process.execPath} ${prog}\n`, { mode: 0o755 }); }
+    mkdirSync(join(D, "bin")); symlinkSync("../versions/0.1.2/sagebrush-host", join(D, "bin", "current")); placeStarter(D, true);
+    if (trial) writeFileSync(join(D, "upgrade-pending.json"), '{\n "from": "0.1.1",\n "to": "0.1.2",\n "attempts": 0,\n "waits": 0,\n "at": 1\n}\n');
+    const r = spawnSync("systemd-run", ["--user", "--wait", "--pipe", "-q", "-p", "Delegate=yes", "-p", "Type=exec", "-E", `${DELEGATED_ENV}=1`, "-E", `PATH=${process.env.PATH}`, "-E", "SB_TRIAL_SECONDS=3", ...(what === "hangs" ? ["-E", "HANGS=1"] : []), join(D, "bin", "start")], { encoding: "utf8", timeout: 40_000 });
+    let got = null; try { got = JSON.parse(/RESULT (.*)/.exec(r.stdout)[1]); } catch {}
+    return { got, ended: /isn't up after 3 seconds: ended/.test(r.stderr), out: (r.stdout + r.stderr).slice(-600) };
+  };
+  let r = go("plain", false);
+  ok(r.got?.divided && r.got.before === 1 && r.got.left === 0, "started by bin/start with no upgrade: its cgroup is divided", r);
+  r = go("trial", true);
+  ok(r.got?.divided && r.got.before > 1 && r.got.left === 0 && r.got.host > 1 && r.got.programs === 0, "a new version's first start: divided too, what looks after it beside the host, not among its programs", r);
+  r = go("hangs", true);
+  ok(r.got?.divided && r.ended, "…which still ends it if it hangs", r);
+  r = go("stranger", true, "sleep 30 &");
+  ok(r.got && !r.got.divided && r.got.left === r.got.before && r.got.programs === -1, "another program in it as well: nothing is moved", r);
+}
+
+// ================= the host in its own service: one of its agents' commands takes all the memory
 if (!manager || manager.status !== 0 || !existsSync("/sys/fs/cgroup/cgroup.controllers")) ok(true, "the host in a service of its own: skipped (needs a systemd user manager)");
 else {
   const unit = `sb-test-load-${process.pid}`, dir = join(home, "state"), port = await freePort();
@@ -154,15 +207,15 @@ else {
   process.on("exit", () => { ctl("stop", unit); ctl("reset-failed", unit); });
   const run = spawnSync("systemd-run", ["--user", "-q", `--unit=${unit}`, ...["Delegate=yes", "OOMPolicy=continue", "Restart=always", "RestartSec=1", "MemoryMax=1G", "MemorySwapMax=0", "RuntimeMaxSec=120"].flatMap((p) => ["-p", p]), ...Object.entries(env).map(([k, v]) => `--setenv=${k}=${v}`),
     process.execPath, new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "w"), "--port", String(port), "--name", "load"], { encoding: "utf8" });
-  const pid = () => Number(ctl("show", unit, "-p", "MainPID", "--value"));
-  const first = await until(() => adminCall(dir, "status").catch(() => null), 30_000);
+  const pid = () => Number(ctl("show", unit, "-p", "MainPID", "--value")), up = (not) => until(() => adminCall(dir, "status").then((s) => s && s.pid !== not && s, () => null), 30_000);
+  const first = await up();
   const cg = `/sys/fs/cgroup${ctl("show", unit, "-p", "ControlGroup", "--value")}`;
   if (!first || !(read(join(cg, "cgroup.controllers")) ?? "").split(" ").includes("memory")) ok(!!first, "the host in a service of its own: runs, its memory not to be divided here: the rest skipped", [run.stderr, ctl("status", unit).slice(-800)]);
   else {
     ok(read(join(cg, "host", "cgroup.procs")).split("\n").includes(String(first.pid)) && Number(read(join(cg, "programs", "memory.max"))) < 2 ** 30, "the host in a service of its own: its cgroup is divided");
     const link = await adminCall(dir, "pair"), q = new URLSearchParams(link.link.split("#")[1]);
     const at = { url: `ws://127.0.0.1:${port}/sagebrush`, hostId: q.get("host"), hostKey: new Uint8Array(Buffer.from(q.get("key"), "base64url")), device: newDevice() };
-    const { client: c } = await pairedClient(at, { code: q.get("pair") });
+    let { client: c } = await pairedClient(at, { code: q.get("pair") });
     const chat = (await c.call("chat.create", { agent: "claude" })).result.conversation.id;
     const events = () => c.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === chat).map((n) => n.params.event.params.event).filter(Boolean);
     const ends = (n) => until(() => events().filter((e) => e.type === "turn_finished").length >= n, 30_000);
@@ -170,7 +223,7 @@ else {
     await c.call("chat.send", { conversation: chat, id: "m1", text: `sh ${eat}` });
     await ends(1);
     const row = events().find((e) => e.type === "tool_call_finished");
-    ok(!c.closeInfo && pid() === first.pid && (await c.call("chat.list", {})).result, "one of its agents' commands takes all the memory: the host stays, and answers");
+    ok(!c.closeInfo && pid() === first.pid && (await c.call("ping")).result, "one of its agents' commands takes all the memory: the host stays, and answers");
     ok(/ran out of memory/.test(row?.summary ?? "") && events().find((e) => e.type === "turn_finished").outcome === "completed", "…the command's row says that it was ended for memory, and its turn goes on", row);
     // (the agent itself, not a command of its: the stand-in told to)
     await c.call("chat.send", { conversation: chat, id: "m2", text: "eat everything" });
@@ -187,6 +240,16 @@ else {
       const why = its().findLast((e) => e.type === "turn_error");
       ok(/This host ran out of memory, so Codex was stopped\./.test(why?.message ?? "") && pid() === first.pid, `Codex ended for memory at ${at}: its turn says so`, [why, its().map((e) => e.type), pid() === first.pid]);
     }
+    // (killed outright, its agent running: systemd starts it again, in a cgroup divided again, with nothing left in it)
+    await c.call("chat.send", { conversation: chat, id: "m3", text: "sh sleep 100" });
+    await until(() => events().filter((e) => e.type === "tool_call_started").length >= 2);
+    process.kill(first.pid, "SIGKILL");
+    const second = await up(first.pid);
+    const members = second && readdirSync(join(cg, "programs")).filter((n) => /^p\d+$/.test(n)).map((n) => read(join(cg, "programs", n, "cgroup.procs"))).filter(Boolean);
+    ok(second && read(join(cg, "host", "cgroup.procs"))?.split("\n").includes(String(second.pid)) && !members.length, "killed outright: the service starts it again, its cgroup divided as before, and nothing it had left still runs", { second, members, status: second ? "" : ctl("status", unit).slice(-600) });
+    ({ client: c } = await pairedClient(at));
+    const last = (await c.call("chat.events", { conversation: chat, after: 0, max: 1000 })).result.events.map((e) => e.params.event).filter(Boolean).slice(-2);
+    ok(last[0]?.code === "host_stopped" && last[1]?.outcome === "error", "…and the turn it cut off says so", last);
     c.close();
   }
   ctl("stop", unit);
