@@ -1,0 +1,246 @@
+1
+-1/2
+0
+-174611/330
+0
+
+>> BernoulliNumber(1/2);
+                  ^
+Runtime error in 'BernoulliNumber': Bad argument types
+Argument types given: FldRatElt
+
+
+>> BernoulliNumber("a");
+                  ^
+Runtime error in 'BernoulliNumber': Bad argument types
+Argument types given: MonStgElt
+
+2
+1
+123
+-1
+7
+-3
+1
+16796
+
+>> Catalan(-1);
+          ^
+Runtime error in 'Catalan': Argument 1 (-1) should be >= 0
+
+1
+115975
+
+>> Bell(-1);
+       ^
+Runtime error in 'Bell': Argument 1 (-1) should be >= 0
+
+1
+-225
+0
+0
+
+>> StirlingFirst(-1,2);
+                ^
+Runtime error in 'StirlingFirst': Argument 1 (-1) should be >= 0
+
+
+>> StirlingFirst(3,-1);
+                ^
+Runtime error in 'StirlingFirst': Argument 2 (-1) should be >= 0
+
+1
+90
+0
+0
+
+>> StirlingSecond(-1,2);
+                 ^
+Runtime error in 'StirlingSecond': Argument 1 (-1) should be >= 0
+
+
+>> StirlingSecond(3,-1);
+                 ^
+Runtime error in 'StirlingSecond': Argument 2 (-1) should be >= 0
+
+
+>> StirlingFirst(1/2,2);
+                ^
+Runtime error in 'StirlingFirst': Bad argument types
+Argument types given: FldRatElt, RngIntElt
+
+
+>> Facint([<2,3>,<3,1>]);
+         ^
+Runtime error in 'Facint': Bad argument types
+Argument types given: SeqEnum[Tup]
+
+
+>> Facint([]);
+         ^
+Runtime error in 'Facint': Bad argument types
+Argument types given: SeqEnum[Any]
+
+
+>> Facint([<2,-1>]);
+         ^
+Runtime error in 'Facint': Bad argument types
+Argument types given: SeqEnum[Tup]
+
+
+>> Facint([<2,3>,<2,1>]);
+         ^
+Runtime error in 'Facint': Bad argument types
+Argument types given: SeqEnum[Tup]
+
+
+>> Facint([<-1,1>,<2,1>]);
+         ^
+Runtime error in 'Facint': Bad argument types
+Argument types given: SeqEnum[Tup]
+
+
+>> Facint(5);
+         ^
+Runtime error in 'Facint': Bad argument types
+Argument types given: RngIntElt
+
+1
+194
+12
+true
+
+>> IsSquarefree(1); IsSquarefree(0);
+                                ^
+Runtime error in 'IsSquarefree': Argument 1 is not non-zero
+
+
+>> IsSquarefree(0);
+               ^
+Runtime error in 'IsSquarefree': Argument 1 is not non-zero
+
+false
+true
+
+>> IsSquarefree(4/9);
+               ^
+Runtime error in 'IsSquarefree': Bad argument types
+Argument types given: FldRatElt
+
+
+>> IsSquarefree(x^2-1);
+                ^
+User error: Identifier 'x' has not been declared or assigned
+
+>> IsSquarefree((x-1)^2);
+                 ^
+User error: Identifier 'x' has not been declared or assigned
+
+>> IsSquarefree(P!4);
+                ^
+User error: Identifier 'P' has not been declared or assigned
+
+>> IsSquarefree(P!0);
+                ^
+User error: Identifier 'P' has not been declared or assigned
+false
+false
+
+>> IsSquarefree("a");
+               ^
+Runtime error in 'IsSquarefree': Bad argument types
+Argument types given: MonStgElt
+
+35
+{
+    {* *}
+}
+
+>> Multisets({1,2},-1);
+            ^
+Runtime error in 'Multisets': Argument 2 (-1) should be >= 0
+
+{}
+
+>> MultisetToSet({1,2});
+                ^
+Runtime error in 'MultisetToSet': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+{* 1, 2 *}
+{* 1^^2, 2 *}
+SetEnum
+7381/2520
+1
+
+>> HarmonicNumber(0);
+                 ^
+Runtime error in 'HarmonicNumber': Argument 1 (0) should be >= 1
+
+[ 0, 1, 26, 66, 26, 1, 0 ]
+1
+
+>> EulerianNumber(-1, 0);
+                 ^
+Runtime error in 'EulerianNumber': Argument 1 (-1) should be non-negative
+
+7
+2/3
+2.50000000000000000000000000000
+
+>> AbsoluteValue("a");
+                ^
+Runtime error in 'AbsoluteValue': Bad argument types
+Argument types given: MonStgElt
+
+0
+true
+
+>> RandomBits(-1);
+             ^
+Runtime error in 'RandomBits': Argument 0 (-1) should be >= 0
+
+5 7
+2 3
+-1
+
+>> Solution(4, 1, 0);
+           ^
+Runtime error in 'Solution': Argument 3 (0) should be >= 1
+
+3
+-1
+
+>> Solution([2, 3], [1], [5, 7]);
+           ^
+Runtime error in 'Solution': Lengths of sequence arguments should be the same
+
+
+>> Solution([1], [1], [0]);
+           ^
+Runtime error in 'Solution': Element of third argument (moduli M) is zero
+
+{* 1, 2^^2, 3^^3 *}
+{* 1, 2 *}
+{* 4, 5 *}
+{* 1^^2 *}
+
+>> Multiset(5);
+           ^
+Runtime error in 'Multiset': Bad argument types
+Argument types given: RngIntElt
+
+[ 1, 2 ]
+
+>> Multiplicities([1, 1]);
+                 ^
+Runtime error in 'Multiplicities': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+{* 1, 2 *}
+
+>> SequenceToMultiset({1, 2});
+                     ^
+Runtime error in 'SequenceToMultiset': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+

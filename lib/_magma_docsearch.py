@@ -75,7 +75,7 @@ TABLE = {
     "Ngens": (["structures"], "The number of generators of a permutation group or an abelian group."),
     "ConjugacyClasses": (["structures"], "The conjugacy classes of a symmetric group: tuples <order, length, representative>, printed as a table."),
     "IsIsomorphic": (["structures"], "Whether two quadratic fields, or the symmetric and dihedral groups, are isomorphic (the isomorphism itself is not given)."),
-    "Identity": (["structures"], "The identity element of a group."),
+    "Identity": (["structures"], "The identity of a group, or the 1 of a ring."),
     # structures and types
     "Integers": (["structures"], "The ring of integers; Integers(m), the integers modulo m; Integers(K), a number field's maximal order."),
     "IntegerRing": (["structures"], "The ring of integers (the same as Integers())."),
@@ -159,7 +159,7 @@ TABLE = {
     "Append": (["sequences and sets"], "A sequence with one more element at the end."),
     "Include": (["sequences and sets"], "A set or sequence with an element added (if not already there)."),
     "Multiplicity": (["sequences and sets"], "How many times an element occurs in a multiset."),
-    "Explode": (["sequences and sets"], "A sequence's elements as separate values, one per assigned name."),
+    "Explode": (["sequences and sets"], "The elements of a sequence, list or tuple as separate values, one per assigned name."),
     "Exclude": (["sequences and sets"], "A set or sequence with an element removed."),
     "Remove": (["sequences and sets"], "A sequence without its i-th element."),
     "Insert": (["sequences and sets"], "A sequence with an element inserted at position i."),
@@ -327,6 +327,45 @@ TABLE = {
     "StringToCode": (["strings and printing"], "The code of the first character of S."),
     "Subsequences": (["sequences and sets"], "The sequences of length k with terms from the set S."),
     "Substring": (["strings and printing"], "The k characters of S from the n-th on."),
+    "AbsoluteValue": (["integers"], "The absolute value of the integer, rational or real number n; the same as Abs."),
+    "Bell": (["integers"], "The number of partitions of a set of n elements."),
+    "BernoulliNumber": (["integers"], "The n-th Bernoulli number; that of 1 is -1/2."),
+    "Booleans": (["structures"], "The structure of the values true and false."),
+    "Catalan": (["integers"], "The n-th Catalan number."),
+    "Category": (["structures"], "The type of a value, as Type."),
+    "ChangeUniverse": (["sets"], "A sequence or set with its elements coerced into U; also ChangeUniverse(~S, U)."),
+    "ElementToSequence": (["matrices"], "The entries of a matrix or vector, the coefficients of a polynomial or field element, as Eltseq."),
+    "EulerianNumber": (["integers"], "The number of permutations of n elements with exactly r ascents."),
+    "Facint": (["integers"], "The integer with the factorization F, made by Factorization."),
+    "FactorisationToInteger": (["integers"], "The integer with the factorization F, as Facint."),
+    "FactorizationToInteger": (["integers"], "The integer with the factorization F, as Facint."),
+    "HarmonicNumber": (["integers"], "The n-th harmonic number 1 + 1/2 + ... + 1/n."),
+    "Id": (["structures"], "The identity of a group, or the 1 of a ring."),
+    "IndexedSetToSequence": (["sets"], "The sequence of the elements of an indexed set."),
+    "IndexedSetToSet": (["sets"], "The set of the elements of an indexed set."),
+    "IsComplete": (["sets"], "Whether each entry of a sequence is defined."),
+    "IsSquarefree": (["integers"], "Whether no square of a prime divides an integer, or of an irreducible one a polynomial."),
+    "Isetseq": (["sets"], "The sequence of the elements of an indexed set, as IndexedSetToSequence."),
+    "Isetset": (["sets"], "The set of the elements of an indexed set, as IndexedSetToSet."),
+    "Join": (["strings"], "The strings of a sequence with t between them."),
+    "Lucas": (["integers"], "The n-th Lucas number, 2, 1, 3, 4, 7, ...; also for a negative n."),
+    "Multiplicities": (["sets"], "How often each element of the multiset S is in it, in the order in which S lists its elements."),
+    "Multiset": (["sets"], "The multiset of the elements of a sequence or set, each as often as it is there."),
+    "MultisetToSet": (["sequences and sets"], "The set of the elements of a multiset."),
+    "Multisets": (["sequences and sets"], "The multisets of k elements of the set S."),
+    "One": (["structures"], "The 1 of a ring."),
+    "RandomBits": (["integers"], "A random non-negative integer of at most n bits."),
+    "Regexp": (["strings"], "Whether the regular expression R matches a part of S; that part, and what the brackets matched."),
+    "Seqlist": (["sequences and sets"], "The list of the elements of the sequence S; the same as SequenceToList."),
+    "SequenceToList": (["sequences and sets"], "The list of the elements of the sequence S."),
+    "SequenceToMultiset": (["sequences and sets"], "The multiset of the elements of a sequence."),
+    "SetToIndexedSet": (["sets"], "The indexed set of the elements of a set."),
+    "SetToMultiset": (["sequences and sets"], "The multiset with each element of S once."),
+    "StirlingFirst": (["integers"], "The Stirling number of the first kind, with its sign."),
+    "StirlingSecond": (["integers"], "The number of partitions of a set of n elements into k parts."),
+    "StringToIntegerSequence": (["strings"], "The integers written in the string s, separated by spaces."),
+    "TupleToList": (["sequences and sets"], "The list of the components of the tuple t."),
+    "Tuplist": (["sequences and sets"], "The list of the components of the tuple t; the same as TupleToList."),
     "Keys": (["sequences and sets"], "The set of the indexes at which A has a value."),
     "Strings": (["strings and printing"], "The structure of the strings."),
 }
@@ -1551,6 +1590,129 @@ true""",
     "Substring": """\
 > Substring("hello", 2, 3);
 ell""",
+    "AbsoluteValue": """\
+> AbsoluteValue(-7); AbsoluteValue(-2/3);
+7
+2/3""",
+    "Bell": """\
+> Bell(10);
+115975""",
+    "BernoulliNumber": """\
+> BernoulliNumber(12);
+-691/2730""",
+    "Booleans": """\
+> Booleans(); #Booleans(); [b : b in Booleans()];
+Boolean Structure
+2
+[ false, true ]""",
+    "Catalan": """\
+> Catalan(10);
+16796""",
+    "Category": """\
+> Category(1/2);
+FldRatElt""",
+    "ChangeUniverse": """\
+> ChangeUniverse([1, 7], GF(3));
+[ 1, 1 ]""",
+    "ElementToSequence": """\
+> ElementToSequence(Matrix(2, 2, [1, 2, 3, 4]));
+[ 1, 2, 3, 4 ]""",
+    "EulerianNumber": """\
+> EulerianNumber(4, 1);
+11""",
+    "Facint": """\
+> Facint(Factorization(360));
+360""",
+    "FactorisationToInteger": """\
+> FactorisationToInteger(Factorization(360));
+360""",
+    "FactorizationToInteger": """\
+> FactorizationToInteger(Factorization(360));
+360""",
+    "HarmonicNumber": """\
+> HarmonicNumber(4);
+25/12""",
+    "Id": """\
+> Id(AbelianGroup([2, 3])); Id(Integers());
+0
+1""",
+    "IndexedSetToSequence": """\
+> IndexedSetToSequence({@ 3, 1 @});
+[ 3, 1 ]""",
+    "IndexedSetToSet": """\
+> IndexedSetToSet({@ 3, 1 @});
+{ 1, 3 }""",
+    "IsComplete": """\
+> S := [1, 2]; S[4] := 1; IsComplete(S);
+false""",
+    "IsSquarefree": """\
+> IsSquarefree(30); IsSquarefree(12);
+true
+false""",
+    "Isetseq": """\
+> Isetseq({@ 3, 1 @});
+[ 3, 1 ]""",
+    "Isetset": """\
+> Isetset({@ 3, 1 @});
+{ 1, 3 }""",
+    "Join": """\
+> Join(["a", "b", "c"], ", ");
+a, b, c""",
+    "Lucas": """\
+> Lucas(10);
+123""",
+    "Multiplicities": """\
+> Multiplicities({* 5, 7, 7 *});
+[ 1, 2 ]""",
+    "Multiset": """\
+> Multiset([1, 2, 2, 3, 3, 3]);
+{* 1, 2^^2, 3^^3 *}""",
+    "MultisetToSet": """\
+> MultisetToSet({* 1^^3, 2 *});
+{ 1, 2 }""",
+    "Multisets": """\
+> #Multisets({1..5}, 3);
+35""",
+    "One": """\
+> One(GF(5));
+1""",
+    "RandomBits": """\
+> RandomBits(0); RandomBits(20) lt 2^20;
+0
+true""",
+    "Regexp": """\
+> Regexp("([a-z]+)=([0-9]+)", "abc=12");
+true abc=12 [ abc, 12 ]""",
+    "Seqlist": """\
+> Seqlist([1, 2, 3]);
+[* 1, 2, 3 *]""",
+    "SequenceToList": """\
+> SequenceToList([1, 2, 3]);
+[* 1, 2, 3 *]""",
+    "SequenceToMultiset": """\
+> SequenceToMultiset([1, 1, 2]);
+{* 1^^2, 2 *}""",
+    "SetToIndexedSet": """\
+> SetToIndexedSet({1, 2});
+{@ 1, 2 @}""",
+    "SetToMultiset": """\
+> SetToMultiset({1, 2});
+{* 1, 2 *}""",
+    "StirlingFirst": """\
+> StirlingFirst(6, 3);
+-225""",
+    "StirlingSecond": """\
+> StirlingSecond(6, 3);
+90""",
+    "StringToIntegerSequence": """\
+> StringToIntegerSequence("12 -7 5");
+[ 12, -7, 5 ]""",
+    "TupleToList": """\
+> TupleToList(<1, "a", 2/3>);
+[* 1, a, 2/3 *]""",
+    "Tuplist": """\
+> Tuplist(<1, "a", 2/3>);
+[* 1, a, 2/3 *]""",
     "Keys": """\
 > A := AssociativeArray(); A[1] := 5; A[4] := 6; Keys(A);
 { 1, 4 }""",
@@ -1580,6 +1742,10 @@ SIGNATURES = {
     "Solution": {
         "MtrxS, ModTupRngElt": ("The unique vector v with v * A = w, over A's ring; an error when there is none.",
                                 "> Solution(Matrix(Integers(), 2, 2, [2, 0, 0, 2]), Vector(Integers(), [2, 4]));\n(1 2)"),
+        "RngIntElt, RngIntElt, RngIntElt": ("The solution x of a * x = b modulo m and the modulus it is unique for, or -1 when there is none.",
+                                            "> Solution(4, 2, 6);\n2 3"),
+        "SeqEnum, SeqEnum, SeqEnum": ("The integer x with A[i] * x = B[i] modulo M[i] for every i, or -1 when there is none.",
+                                      "> Solution([2, 3], [1, 2], [5, 7]);\n3"),
     },
     "Submatrix": {
         "Mtrx, RngIntElt, RngIntElt, RngIntElt, RngIntElt": ("The p by q block of a matrix whose top left entry is in row i, column j.",
@@ -1659,9 +1825,6 @@ SIGNATURES = {
         "GrpPerm": ("A symmetric group's conjugacy classes, one for each cycle type, by the order of their elements, then their length.",
                     "> #ConjugacyClasses(Sym(5));\n7"),
     },
-    "Identity": {
-        "GrpPerm": ("The identity permutation of a symmetric group.", "> Order(Identity(Sym(5)));\n1"),
-    },
     "Polynomial": {
         "SeqEnum": ("The polynomial over the universe of Q with coefficients Q, constant term first.",
                     "> Polynomial([GF(7)|1,2]);\n2*$.1 + 1"),
@@ -1715,26 +1878,35 @@ LANGUAGE = [
 ]
 
 
-# The parameters of the intrinsics whose Python functions take any (lib/_magma_everyday.py checks them itself).
+# The parameters of the intrinsics whose Python functions take any (lib/_magma_everyday.py and _magma_more.py check them themselves).
 FORMS = {n: form for form, names in {
+    "()": "Booleans",
+    "(G)": "Id Identity One",
+    "(R, S)": "Regexp",
+    "(S, t)": "Join",
+    "(T)": "TupleToList Tuplist",
+    "(S, R)": "ChangeUniverse",
+    "(f)": "Facint FactorizationToInteger FactorisationToInteger",
+    "(x)": "AbsoluteValue Category ElementToSequence",
+    "(n, k)": "EulerianNumber StirlingFirst StirlingSecond",
     "(n, s)": "Multinomial",
     "(m)": "PrimitiveRoot",
     "(a, n)": "Iroot",
     "(b, n)": "Ilog",
-    "(n)": "Ilog2 RandomPrime NumberOfPartitions CodeToString",
+    "(n)": "BernoulliNumber Lucas Catalan Bell HarmonicNumber IsSquarefree RandomBits Ilog2 RandomPrime NumberOfPartitions CodeToString",
     "(n, m)": "KroneckerSymbol JacobiSymbol LegendreSymbol",
     "(a, m)": "Modorder",
     "(n [, k])": "IsPower Partitions",
     "(a, b)": "ExactQuotient",
     "(n [, k], S)": "RestrictedPartitions",
     "(r)": "ContinuedFraction",
-    "(s)": "Convergents",
+    "(s)": "StringToIntegerSequence Convergents",
     "(S, n)": "Rotate Partition",
-    "(S, k)": "Subsequences",
+    "(S, k)": "Multisets Subsequences",
     "(S [, k])": "Permutations",
     "(S [, D])": "Split",
     "(S, n, k)": "Substring",
-    "(S)": "StringToCode",
+    "(S)": "Multiset SetToMultiset SequenceToMultiset MultisetToSet Multiplicities IndexedSetToSequence Isetseq IndexedSetToSet Isetset SetToIndexedSet Explode IsComplete SequenceToList Seqlist StringToCode",
     "([t])": "Realtime Cputime",
 }.items() for n in names.split()}
 

@@ -1,0 +1,198 @@
+false
+true
+true
+
+>> IsComplete({1, 2});
+             ^
+Runtime error in 'IsComplete': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+[ 3, 1 ]
+{ 1, 3 }
+{@ 1 @}
+[ 3, 1 ]
+{ 1, 3 }
+
+>> Isetseq({1, 2});
+          ^
+Runtime error in 'Isetseq': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+
+>> SetToIndexedSet([1]);
+                  ^
+Runtime error in 'SetToIndexedSet': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+1 x
+5
+1 2 3
+15
+
+>> Explode(<>);
+          ^
+Runtime error in 'Explode': Tuple has length 0
+
+
+>> Explode([]);
+          ^
+Runtime error in 'Explode': Sequence argument 1 must be non-empty
+
+
+>> Explode(5); Explode("ab");
+          ^
+Runtime error in 'Explode': Bad argument types
+
+
+>> Explode(5); Explode("ab");
+                      ^
+Runtime error in 'Explode': Bad argument types
+
+Finite field of size 3
+[ 1, 2 ]
+Rational Field
+{ 1 }
+[ 2, 3 ]
+
+>> ChangeUniverse([1/2], Integers());
+                 ^
+Runtime error in 'ChangeUniverse': Cannot coerce element into the universe
+
+[* 1, a, 2/3 *]
+[* 1, 2, 3 *]
+[* 1 *]
+[* *]
+
+>> SequenceToList(<1>);
+                 ^
+Runtime error in 'SequenceToList': Bad argument types
+Argument types given: Tup
+
+true false true true
+true
+true
+
+>> [1] subset ["a"];
+       ^
+Runtime error in 'subset': Bad argument types
+
+a, b, c
+a
+[ a, b, c ]
+[ a, b ]
+
+>> Join([], ",");
+       ^
+Runtime error in 'Join': Illegal null sequence
+
+
+>> Join([1, 2], ",");
+       ^
+Runtime error in 'Join': Bad argument types
+Argument types given: SeqEnum[RngIntElt], MonStgElt
+
+true abc=12 [ abc, 12 ]
+false
+true xz []
+true abc []
+true ll 0
+
+>> Regexp("a**", "a");
+         ^
+Runtime error in 'Regexp': Illegal regular expression: nested *?+
+
+
+>> Regexp("(a", "a");
+         ^
+Runtime error in 'Regexp': Illegal regular expression: unmatched ()
+
+[ 12, -7, 5 ]
+[]
+
+>> StringToIntegerSequence("1 a");
+                          ^
+Runtime error in 'StringToIntegerSequence': String "1 a" does not consist of a 
+sequence of integers
+
+
+>> StringToIntegerSequence(5);
+                          ^
+Runtime error in 'StringToIntegerSequence': Bad argument types
+Argument types given: RngIntElt
+
+abc
+x
+Id($)
+1 1
+1
+SeqEnum
+GrpPerm
+
+>> Id(5);
+     ^
+Runtime error in 'Id': Bad argument types
+Argument types given: RngIntElt
+
+[ 1, 2 ]
+[ 2, 0 ]
+Boolean Structure
+2
+[ false, true ]
+Boolean Structure
+true
+false
+Boolean Structure
+
+>> Booleans()!2;
+             ^
+Runtime error in '!': Illegal coercion
+LHS: Bool
+RHS: RngIntElt
+
+>> Booleans(1);
+           ^
+Runtime error in 'Booleans': Bad argument types
+Argument types given: RngIntElt
+
+
+>> 1 in Booleans();
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> Regexp("(a*)*", "aa");
+         ^
+Runtime error in 'Regexp': Illegal regular expression: *+ operand could be empty
+
+
+>> Regexp("(a|b*)+", "aa");
+         ^
+Runtime error in 'Regexp': Illegal regular expression: *+ operand could be empty
+
+
+>> Regexp("(a|)*", "aa");
+         ^
+Runtime error in 'Regexp': Illegal regular expression: *+ operand could be empty
+
+true aa [ aa ]
+true aa [ a ]
+true aab [ aab, aa ]
+true aab [ a, b ]
+true ababc [ b ]
+true  []
+
+>> T := [1]; T[3] := 2; Explode(T);
+                               ^
+Runtime error in 'Explode': Sequence argument(s) must be complete
+
+{ false, true }
+{ false, true }
+{@ true, false @}
+[ false, true ]
+BoolElt
+
+>> Multisets({@ 1, 2 @}, 2);
+            ^
+Runtime error in 'Multisets': Bad argument types
+Argument types given: SetIndx[RngIntElt], RngIntElt
+

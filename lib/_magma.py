@@ -1738,9 +1738,11 @@ def _fun_constant(x):
 
 
 def _sortkey(x):
-    # sets of numbers print sorted; others in the order they were built
+    # sets of numbers or booleans print sorted; others in the order they were built
     if isinstance(x, (int, _Fraction)) and not isinstance(x, bool):
         return (0, x._numerator if type(x) is _sa.Rational and x._denominator == 1 else x)
+    if isinstance(x, bool):
+        return (1, x)  # (false first)
     raise TypeError
 
 
@@ -7452,6 +7454,10 @@ def _subset(a, b, pos=None, op="subset"):
         return r if op == "subset" else not r
     if isinstance(a, MSet) and isinstance(b, MSet) and a.kind == "set" and b.kind == "multi":
         b = MSet(b.items)  # (a set is in a multiset that has its elements)
+    if isinstance(a, (MSeq, MRange)) or isinstance(b, (MSeq, MRange)):
+        import _magma_more
+        r = _magma_more.subset(a, b, op, pos)
+        return r if op == "subset" else not r
     larger = isinstance(a, MSet) and isinstance(b, MSet) and len(a) > len(b) and (
         _matrix_algebra(a) is not None or _matrix_algebra(b) is not None)
     _, _, a, b, _ = _set_operands(op, a, b, pos, "Arguments 1 and 2 have incompatible universal sets")
@@ -7919,6 +7925,8 @@ def _reduce(op, s, pos=None):
     items = _matalg().unordered(s, op) if op in ("+", "*") and isinstance(s, MSet) and _ff_lin_in(s) else list(_iter(s))
     if op in ("and", "or") and not all(isinstance(x, bool) for x in items):
         raise _bad_types("&" + op, (s,), pos)
+    if op == "*" and (items and all(type(x) is str for x in items) or not items and type(getattr(s, "universe", None)).__name__ == "_MStrings"):
+        return "".join(items)
     if not items:
         if op in ("+", "*"):
             return _empty_identity(op, s, pos)
@@ -9807,7 +9815,7 @@ def Parent(x):
     if _is_ff(x):
         return _ffwrap(x.parent())
     if isinstance(x, bool):
-        raise MagmaError("Parent of a boolean")
+        return Booleans()
     if isinstance(x, int):
         return _ZZ
     if isinstance(x, _Fraction):
@@ -13095,6 +13103,10 @@ def Sqrt(x):
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
     "SetVerbose GetVerbose IsVerbose AssociativeArray Keys IsDefined IsEmpty Universe Remove Exclude "
+    "AbsoluteValue Bell BernoulliNumber Booleans Catalan Category ChangeUniverse ElementToSequence EulerianNumber Explode Facint FactorisationToInteger "
+    "FactorizationToInteger HarmonicNumber Id IndexedSetToSequence IndexedSetToSet IsComplete IsSquarefree Isetseq Isetset Join Lucas Multiplicities "
+    "Multiset MultisetToSet Multisets One RandomBits Regexp Seqlist SequenceToList SequenceToMultiset SetToIndexedSet SetToMultiset StirlingFirst "
+    "StirlingSecond StringToIntegerSequence TupleToList Tuplist Eltseq "
     "CodeToString ContinuedFraction Convergents Cputime ExactQuotient Ilog Ilog2 IsPower Iroot JacobiSymbol KroneckerSymbol LegendreSymbol Modorder Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RestrictedPartitions Rotate Split StringToCode Subsequences Substring "
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
@@ -15462,19 +15474,9 @@ def _declared(s):
         u, (_MFinField, _MResRing, _MFFPolyRing, _MMRing, _MVectorSpace, _MOrder, MSet, MSeq, MRange)) or _is_perm_group(u)) else None
 
 
-def Explode(s):
-    """The entries of a dense sequence as separate return values."""
-    if not isinstance(s, (MSeq, MRange)):
-        raise MagmaError("Explode of this object is not supported yet", "'Explode'")
-    n = s.size() if isinstance(s, MRange) else len(s)
-    if n > _COLLECT_MAX:
-        raise _collect_refusal()
-    if not n or isinstance(s, MSeq) and any(x is _UNDEF for x in s):
-        raise MagmaError("Explode of an empty or incomplete sequence is not supported yet", "'Explode'")
-    return _multi(s)
-
-
 def Eltseq(x):
+    if isinstance(x, str):
+        return MSeq(list(x), Strings())
     if isinstance(x, _sfrac.QuotientElement):
         return MSeq([_qelt(_Fraction(c)) for c in x.lift().list()], _QQ)
     if isinstance(x, _AbElt):
@@ -15551,6 +15553,8 @@ def Universe(s):
     items = list(_iter(s))
     if items and all(isinstance(x, str) and not isinstance(x, _Cat) for x in items):
         return Strings()
+    if items and all(isinstance(x, bool) for x in items):
+        return Booleans()
     if not items:
         if isinstance(s, MRange):
             return _ZZ
@@ -17554,6 +17558,18 @@ def _solution(A, w):
     return _MVector((x if base is _sa.QQ else int(x) for x in v), base)
 
 
+@_signature("Solution", "RngIntElt", "RngIntElt", "RngIntElt", ret="RngIntElt, RngIntElt")
+def _solution(a, b, m):
+    import _magma_more
+    return _magma_more.solution(a, b, m)
+
+
+@_signature("Solution", "SeqEnum", "SeqEnum", "SeqEnum", ret="RngIntElt")
+def _solution(A, B, M):
+    import _magma_more
+    return _magma_more.solution_system(A, B, M)
+
+
 @_signature("Submatrix", "Mtrx", "RngIntElt", "RngIntElt", "RngIntElt", "RngIntElt", ret="Mtrx")
 def _submatrix(A, i, j, p, q):
     """The p by q submatrix of A whose top left entry is A[i][j]."""
@@ -17938,11 +17954,14 @@ def IsDefined(*args):
     return _magma_assoc.IsDefined(*args)
 
 
-def _everyday(name):
-    """The intrinsic `name` of lib/_magma_everyday.py, which is loaded at the first call of one of them."""
+def _everyday(name, more=False):
+    """The intrinsic `name` of lib/_magma_everyday.py, or of lib/_magma_more.py, loaded at the first call of one of them."""
     def intrinsic(*args):
-        import _magma_everyday
-        return getattr(_magma_everyday, name)(*args)
+        if more:
+            import _magma_more as lib
+        else:
+            import _magma_everyday as lib
+        return getattr(lib, name)(*args)
     intrinsic.__name__ = intrinsic.__qualname__ = name
     return intrinsic
 
@@ -17951,6 +17970,12 @@ for _name in """CodeToString ContinuedFraction Convergents Cputime ExactQuotient
 Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RestrictedPartitions
 Rotate Split StringToCode Subsequences Substring""".split():
     globals()[_name] = _everyday(_name)
+for _name in """AbsoluteValue Bell BernoulliNumber Booleans Catalan Category ChangeUniverse ElementToSequence EulerianNumber
+Explode Facint FactorisationToInteger FactorizationToInteger HarmonicNumber Id Identity IndexedSetToSequence IndexedSetToSet
+IsComplete IsSquarefree Isetseq Isetset Join Lucas Multiplicities Multiset MultisetToSet
+Multisets One RandomBits Regexp Seqlist SequenceToList SequenceToMultiset SetToIndexedSet SetToMultiset
+StirlingFirst StirlingSecond StringToIntegerSequence TupleToList Tuplist""".split():
+    globals()[_name] = _everyday(_name, True)
 del _name
 def BlockMatrix(m, n, Q):
     import _magma_matrix
@@ -18942,6 +18967,9 @@ for _n in ("Parent", "Type", "ISA", "Sprint", "Sprintf", "Polynomial"):
 for _n in ("Signature", "IntegralBasis", "ClassNumber", "ClassGroup", "UnitGroup", "Regulator", "UnitRank", "Decomposition"):
     _FF_SIGS[_n] = lambda a: False
 _FF_SIGS["AssociativeArray"] = lambda a: len(a) == 1 and isinstance(a[0], _MFinField)
+for _n in """Category ChangeUniverse ElementToSequence Explode Id Identity IndexedSetToSequence IndexedSetToSet IsComplete Isetseq Isetset IsSquarefree
+Multiplicities Multiset Multisets MultisetToSet One Seqlist SequenceToList SequenceToMultiset SetToIndexedSet SetToMultiset TupleToList Tuplist""".split():
+    _FF_SIGS[_n] = _FF_SIGS.get(_n) or (lambda a: True)  # (lib/_magma_more.py says what it doesn't take)
 for _n in ("ExactQuotient", "IsPower"):
     _FF_SIGS[_n] = lambda a: any(isinstance(x, _MFFPoly) or _is_ff(x) for x in a)
 _FF_SIGS["MaximalOrder"] = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
@@ -19967,19 +19995,16 @@ def IsIsomorphic(A, B):
     raise MagmaError("IsIsomorphic of a %s and a %s is not supported yet" % (_type_of(A), _type_of(B)), "'IsIsomorphic'")
 
 
-@_signature("Identity", "GrpPerm", ret="GrpPermElt")
-def _identity(G):
-    """The identity element of the group G."""
-    return G._identity()
-
-
 # ------------------------------------------------------------------ argument guard
 
 # Python and Sage read the string "7" as 7 and true as 1, where Magma's
 # intrinsics have no signature for them: every intrinsic refuses a string
 # or a boolean argument with Magma's error, except in the positions listed
 # here (None: any position).  Checked against Magma.
-_STR_ARGS = {"Split": None, "Substring": {0}, "StringToCode": {0}, "IsDefined": {1}, "Remove": {1}, "Error": None, "SetVerbose": None, "GetVerbose": None, "IsVerbose": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
+_STR_ARGS = {"Multiset": {0}, "Multiplicities": {0}, "SequenceToList": {0}, "Seqlist": {0}, "TupleToList": {0}, "Tuplist": {0}, "Eltseq": {0},
+             "StringToIntegerSequence": {0}, "ElementToSequence": {0}, "Regexp": {0, 1}, "Join": None, "ChangeUniverse": {0}, "Explode": {0},
+             "IsComplete": {0}, "Category": None, "IndexedSetToSequence": {0}, "IndexedSetToSet": {0}, "Isetseq": {0}, "Isetset": {0}, "SetToIndexedSet": {0},
+             "Split": None, "Substring": {0}, "StringToCode": {0}, "IsDefined": {1}, "Remove": {1}, "Error": None, "SetVerbose": None, "GetVerbose": None, "IsVerbose": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
@@ -19990,7 +20015,7 @@ _STR_ARGS = {"Split": None, "Substring": {0}, "StringToCode": {0}, "IsDefined": 
 _INT_ARGS = {"Factorial": {0}, "Binomial": {0, 1}, "IsEven": {0}, "IsOdd": {0}, "Factorization": {0}, "Factorisation": {0},
              "Divisors": {0}, "PrimeDivisors": {0}, "NumberOfDivisors": {0}, "NextPrime": {0},
              "PreviousPrime": {0}, "IsProbablePrime": {0}, "Isqrt": {0}, "Fibonacci": {0}, "PrimesUpTo": {0}}
-_BOOL_ARGS = {"IsDefined": {1}, "Remove": {1}, "SetVerbose": {1}, "Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None,
+_BOOL_ARGS = {"Category": None, "IsDefined": {1}, "Remove": {1}, "SetVerbose": {1}, "Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None,
               "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2}, "Index": {1}, "Position": {1}}
 
 
@@ -20159,7 +20184,7 @@ def _guarded(name, f):
             if name in _BY_REF_TYPES and args and _dispatch_type(args[0]) not in _BY_REF_TYPES[name]:
                 raise _bad_types(name, args, _call_pos(name))
         elif tuple(map(type, args)) not in taken:
-            if not _takes(name, args):
+            if name != "Explode" and not _takes(name, args):  # (Explode's own error lists no types, as Magma's)
                 raise _bad_types(name, _common_kind(name, args), _call_pos(name))
             if all(type(a) in _ONE_TYPE for a in args):
                 taken.add(tuple(map(type, args)))
