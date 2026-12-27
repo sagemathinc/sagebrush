@@ -1,7 +1,7 @@
 """matlab.io.xml.dom and matlab.io.xml.xpath: documents and their nodes, Parser, DOMWriter, FileWriter and Evaluator.
 
 The classes' documentation pages say what each method gives; where a page leaves it open, W3C's Document Object Model
-(DOM) Level 3 Core does.  The markup is read by pyexpat, imported at the first parse; XPath 1.0 is _xml_xpath.py.
+(DOM) Level 3 Core (Recommendation of 7 April 2004) does.  The markup is read by pyexpat, imported at the first parse; XPath 1.0 is _xml_xpath.py.
 
 A node is one handle object: every variable that holds it shares it (copy gives the object itself)."""
 
@@ -471,7 +471,7 @@ class _Node(_Handle):
 
     def do_isDefaultNamespace(self, uri):
         uri, e = _arg(uri, "namespace URI"), self.element()
-        return ((_namespace(e, "") if e is not None else None) or "") == uri
+        return _is_default(e, uri)
 
     def do_DOCUMENT_POSITION_DISCONNECTED(self):
         return 1
@@ -587,13 +587,25 @@ def _namespace(e, prefix):
         return _XMLNS
     decl = "xmlns:" + prefix if prefix else "xmlns"
     while e is not None and e.type == 1:
+        if e.ns and e.prefix() == prefix:
+            return e.ns
         for a in e.attrs:
             if a.name == decl:
                 return a.data or None
-        if e.ns and e.prefix() == prefix:
-            return e.ns
         e = e.parent
     return None
+
+
+def _is_default(e, uri):
+    """whether a namespace is the default one at an element (appendix B.3, which passes over what createElement made)"""
+    while e is not None and e.type == 1:
+        if not e.level1 and not e.prefix():
+            return (e.ns or "") == uri
+        for a in e.attrs:
+            if a.name == "xmlns":
+                return a.data == uri
+        e = e.parent
+    return False
 
 
 def _prefix(e, uri):
@@ -1660,9 +1672,10 @@ def _start_tag(e, scope):
     for k, v in attrs:
         if k == "xmlns" or k.startswith("xmlns:"):
             new[k[6:]] = v
-    add = {}
+    add, used = {}, {}
     if not e.level1:
         p, have = e.prefix(), dict(scope, **new)
+        used[p] = e.ns or ""
         if have.get(p, "") != (e.ns or "") and p != "xml":
             if p in new:
                 raise _err("The attribute that declares the prefix of <%s> does not agree with the element's namespace." % e.name)
@@ -1672,9 +1685,9 @@ def _start_tag(e, scope):
         if a.ns and p not in ("", "xml", "xmlns"):
             have = dict(scope, **new)
             have.update(add)
+            if used.setdefault(p, a.ns) != a.ns or have.get(p, "") != a.ns and (p in new or p in add):
+                raise _err("Two namespaces have the prefix '%s' in <%s>." % (p, e.name))
             if have.get(p, "") != a.ns:
-                if p in new or p in add:
-                    raise _err("Two namespaces have the prefix '%s' in <%s>." % (p, e.name))
                 add[p] = a.ns
         elif a.ns and p == "" and a.name != "xmlns":
             raise _err("The attribute '%s' of <%s> is in a namespace and has no prefix." % (a.name, e.name))
