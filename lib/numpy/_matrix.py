@@ -81,6 +81,8 @@ class matrix:
         r = getattr(uf, method)(*[_unmatrix(x) for x in inputs], **kw)
         if out is None and not _builtins.any(isinstance(x, matrix) for x in inputs):
             return r  # (where= alone is a matrix)
+        if out is None and method == "__call__" and not kw.get("subok", True):
+            return r
         if out is None:
             return _as_matrix(asarray(r) if method == "reduce" else r)
         if len(out) == 1:
