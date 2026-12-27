@@ -30,7 +30,7 @@ globalThis.indexedDB = { open(name) {
 } };
 const { AccountHosts } = await import("./account-hosts.ts");
 const { hostRecords, keepHost, forgetHostRecord } = await import("./hosts.ts");
-const { accountSigners, setAlone } = await import("./account-local.ts");
+const { accountSigners, adopt, setAlone } = await import("./account-local.ts");
 const { DEVICE_DB, forgetHosts, forgetKept, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOSTS_ACCOUNT, HOSTS_KEY, OWNER_KEY, SIDE_ORDER_KEY } = await import("./sign-out.ts");
 const { SIGNED_IN_KEY } = await import("../signed-in.ts");
 
@@ -324,6 +324,16 @@ for (const [dies, when] of [["took", "once the hosts were in place, before they 
   before(C); console.warn = () => {}; c.dies = "took"; await c.sync(); const two2 = names(c); before(C, two); await c.sync(); c.dies = null; console.warn = warn; c.open();
   C.row = had; await c.sync(); ok(two2 === "h,two" && names(c) === "h" && !c.on(() => c.hosts.found().length) && C.list().gone.hosts.some((g) => g.id === x.id), "what this browser itself noted as gone in that version counts, and goes into the list; what such a browser takes out now is gone too", [two2, names(c), C.list().gone]);
   await c.sync(); await c.sync(); ok(!c.on(() => localStorage.getItem(HOSTS_ACCOUNT)).includes('"over"'), "…and isn't kept here once the list says it");
+  // (the list this browser took last says nothing of what is gone, and an earlier one turns up: there may be others)
+  const E = account(), e = E.browser("e"), z = machine({ name: "z" }); await e.sync(); pair(e, h); await e.sync(); const first = E.row; before(E); e.kept = e.seen = E.row; e.past.add(E.row); e.past.delete(first); E.row = first; await e.sync();
+  ok(E.list().gone.hostsTo > 0 && names(e) === "h", "the last list by such a browser, and an earlier one turns up: that there may be others gone is said", E.list().gone);
+  // (a host by nobody known, of a time for which the list doesn't know all that is gone)
+  const g = E.browser("g", { by: e }); await e.on(() => e.hosts.approved(g.id)); e.hosts.stop(); await g.sync(); await e.sync();
+  E.row = { ...first, data: writeList({ ...readList(first.data), hosts: [...readList(first.data).hosts, { id: z.id, key: z.key, name: "z", relay: z.relay, place: 9, at: 1_800_000_000_001, by: id26() }] }) }; await e.sync();
+  const q = e.on(() => e.hosts.found());
+  ok(names(e) === "h" && q.length === 1 && q[0].name === "z" && q[0].by === null && q[0].long === true, "a host only an earlier list has, by nobody known, from before the list knows all: asked about, as one that may have been removed", q);
+  ok(e.on(() => adopt(E.id, E.list().found[0], e.id) && !e.hosts.found().length && names(e) === "h,z"), "said to be theirs: used, and not asked about any more, before the list is written");
+  await e.sync(); await g.sync(); ok(names(g) === "h,z" && E.list().hosts.find((y) => y.id === z.id).by === e.id && !E.list().found.length, "…and in the other browser too, by the word of the one they said it in", [names(g), E.list().hosts.map((y) => y.by === e.id)]);
 }
 // ---- the forty-first, another key, one that can't be kept here, paired while signed out
 {
