@@ -579,14 +579,18 @@ pub fn mul_words(a: &[u64], b: &[u64]) -> Vec<u64> {
 ///
 /// On wasm32 the product runs on 32-bit digits instead (`ntt32`: three
 /// primes below 2^30, whose products wasm32 has natively, where the 64-bit
-/// primes' need u128): chosen at compile time, after the same admission;
-/// native builds run the 64-bit path unchanged.
+/// primes' need u128), up to its longest transform (2^22 words) and on the
+/// 64-bit path past it; native builds run the 64-bit path always.
 pub fn mul_words_local(a: &[u64], b: &[u64]) -> Vec<u64> {
     if a.is_empty() || b.is_empty() {
         return vec![0u64; a.len() + b.len()];
     }
     #[cfg(target_arch = "wasm32")]
     {
+        // (past the 32-bit transform's length, 2^22 words, the 64-bit path: slower there, within the same bytes)
+        if a.len() + b.len() - 1 > 1 << (LOCAL32_MAX_LOG - 1) {
+            return mul_words_local64(a, b);
+        }
         crate::ntt32::mul_words_local(a, b)
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -596,7 +600,6 @@ pub fn mul_words_local(a: &[u64], b: &[u64]) -> Vec<u64> {
 }
 
 /// The 64-bit path of [`mul_words_local`].
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn mul_words_local64(a: &[u64], b: &[u64]) -> Vec<u64> {
     let log = log2_len(a.len() + b.len() - 1);
     let conv = |i: usize| {
@@ -628,8 +631,9 @@ pub(crate) fn mul_words_local64(a: &[u64], b: &[u64]) -> Vec<u64> {
 ///   its result, 1 each per word (two counted per word, at half weight).
 ///
 /// So per prime table_work + conv_work + ceil(3N / 2), three times, plus 18 m.
-/// None on overflow.
-pub const fn mul_words_local_work(la: usize, lb: usize) -> Option<u64> {
+/// None on overflow.  In u64, so that a wasm32 build can size a product it
+/// can't hold, to refuse it by its bytes.
+pub const fn mul_words_local_work64(la: u64, lb: u64) -> Option<u64> {
     if la == 0 || lb == 0 {
         return Some(0);
     }
@@ -655,9 +659,18 @@ pub const fn mul_words_local_work(la: usize, lb: usize) -> Option<u64> {
         },
         _ => return None,
     };
-    match (per_prime.checked_mul(3), (m as u64).checked_mul(18)) {
+    match (per_prime.checked_mul(3), m.checked_mul(18)) {
         (Some(x), Some(y)) => x.checked_add(y),
         _ => None,
+    }
+}
+
+/// [`mul_words_local_work64`] for lengths in memory.
+pub const fn mul_words_local_work(la: usize, lb: usize) -> Option<u64> {
+    // (no sum of two lengths past usize: nothing in memory has them)
+    match la.checked_add(lb) {
+        Some(_) => mul_words_local_work64(la as u64, lb as u64),
+        None => None,
     }
 }
 
@@ -670,21 +683,29 @@ pub const fn mul_words_local_work(la: usize, lb: usize) -> Option<u64> {
 /// 4 bytes, plus its digit copies of the inputs, 8m, live through the third
 /// convolution (then dropped: its Garner pass holds the residues and m words
 /// of digits, its repacking 16m).  None on overflow.
-pub const fn mul_words_local_peak(la: usize, lb: usize) -> Option<u64> {
+pub const fn mul_words_local_peak64(la: u64, lb: u64) -> Option<u64> {
     let m = match la.checked_add(lb) {
         Some(x) => x,
         None => return None,
     };
     if la == 0 || lb == 0 {
-        return (m as u64).checked_mul(8);
+        return m.checked_mul(8);
     }
     let n = match (m - 1).checked_next_power_of_two() {
-        Some(n) => n as u64,
+        Some(n) => n,
         None => return None,
     };
-    match (n.checked_mul(64), (m as u64).checked_mul(8)) {
+    match (n.checked_mul(64), m.checked_mul(8)) {
         (Some(x), Some(y)) => x.checked_add(y),
         _ => None,
+    }
+}
+
+/// [`mul_words_local_peak64`] for lengths in memory.
+pub const fn mul_words_local_peak(la: usize, lb: usize) -> Option<u64> {
+    match la.checked_add(lb) {
+        Some(_) => mul_words_local_peak64(la as u64, lb as u64),
+        None => None,
     }
 }
 
