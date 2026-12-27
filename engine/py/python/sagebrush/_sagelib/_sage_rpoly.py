@@ -1454,8 +1454,6 @@ class PolynomialInexact:
                 items.append((P([B(0) - z, 1]), e))  # (0 - z: a zero without a sign, as Sage's)
         else:
             roots = self._coordinates(B, quadratics=True)
-            if B is _sa().RDF and len(roots) == 2 and not any(y for x, y, e in roots) and self.degree() == 2:
-                roots = self._double_quadratic(roots)
             for x, norm, e in roots:
                 items.append((P([norm, B(0) - 2*x, 1] if norm else [B(0) - x, 1]), e))
 
@@ -1464,29 +1462,6 @@ class PolynomialInexact:
             return (f.degree(), [(c.real(), c.imag()) for c in reversed(f._c)])
 
         return PolyFactorization(items, self._c[-1], field=True, sort_key=key)
-
-    def _double_quadratic(self, roots):
-        """Recover the smaller RDF root by Vieta in the balanced
-        companion matrix. Scale the off-diagonal entries by reciprocal
-        powers of two until their ratio is between 1/2 and 2. Divide the
-        larger one first. Each operation rounds from exact dyadics.
-        """
-        from _sage_lang import _rr_mp
-        R = _rr_mp()
-        small, large = sorted(roots, key=lambda t: abs(t[0]))
-        if not small[0] or abs(small[0]) == abs(large[0]):
-            # (r and -r are one number, rounded once: t^2 - 7)
-            return roots
-        exact = _sa()._real_qq
-        product = R(exact(self[0]) / exact(self[2]))
-        # If the magnitude is in [2,4) after removing a power of four,
-        # the larger balanced entry comes from 1, otherwise from product.
-        # The powers of two cancel exactly.
-        if (product._e + product._m.bit_length() - 1) % 2:
-            other = R(1 / large[0]._q()) * product
-        else:
-            other = R(product._q() / large[0]._q())
-        return [large, (other, small[1], small[2])]
 
     def change_ring(self, R):
         """The polynomial over R, coefficient by coefficient.

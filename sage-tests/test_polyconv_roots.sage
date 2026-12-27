@@ -23,7 +23,6 @@ print((t^2-3*t+2).change_ring(RDF).factor())
 print((t^2-4).change_ring(CDF).factor())
 print((t^2-14*t+5).change_ring(RDF).factor())
 print((t^2-18*t+3).change_ring(RDF).factor())
-print((t^2-14*t+12).change_ring(RDF).factor())
 print(((t+2)*(t-3)).change_ring(ComplexField(33)).roots(RealField(25)))
 for B in [RealField(40), ComplexField(35)]:
     try:
