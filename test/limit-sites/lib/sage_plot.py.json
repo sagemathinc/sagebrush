@@ -29,11 +29,6 @@
   "owner": "Sage graphics",
   "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
  },
- "lib/sage_plot.py :: Graphics._svg :: xmin=0.0, xmax=1.0, ymin=lo, ymax=hi, margins=0, xticks=[], yaxis_side=\"right\", frame=True) #0": {
-  "class": "none",
-  "owner": "Sage graphics",
-  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
- },
  "lib/sage_plot.py :: Graphics.get_minmax_data :: bb = tuple(f(v for v in (b[i] for b in boxes) if v is not None) for i, f in enumerate((min, max, min, max))) #0": {
   "class": "none",
   "owner": "plotting (graphics extent and range keywords)",
@@ -89,6 +84,16 @@
   "owner": "Sage graphics",
   "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
  },
+ "lib/sage_plot.py :: GraphicsArray.append :: NotImplementedError: Appending to a graphics array is not yet implemented #0": {
+  "class": "coverage",
+  "owner": "Sage plotting",
+  "reason": "A form that isn't written yet, or a colorbar that can't be drawn right: it refuses a kind of input, no size."
+ },
+ "lib/sage_plot.py :: GraphicsArray.append :: raise NotImplementedError(\"Appending to a graphics array is not yet implemented\") #0": {
+  "class": "coverage",
+  "owner": "Sage plotting",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
  "lib/sage_plot.py :: _Arc :: bbox = _minmax #0": {
   "class": "none",
   "owner": "Sage graphics",
@@ -143,6 +148,89 @@
   },
   "owner": "plotting (plot samples)",
   "reason": "a plot's samples admitted against heap_figure()//4 as refinement adds them"
+ },
+ "lib/sage_plot.py :: _array_space :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage plotting",
+  "reason": "The memory guard asks for a quarter of the heap before a grid's lists are made."
+ },
+ "lib/sage_plot.py :: _array_space :: need, limit = rows * max(cols, 1) * 256, _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage plotting",
+  "reason": "The memory guard asks for a quarter of the heap before a grid's lists are made."
+ },
+ "lib/sage_plot.py :: _array_space :: raise _memguard.memory_guard(\"graphics array\", need, limit, \"one list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage plotting",
+  "reason": "The memory guard asks for a quarter of the heap before a grid's lists are made."
+ },
+ "lib/sage_plot.py :: _asymptote :: at = _limit(parts[k], c, left, right) #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot.py :: _limit :: def _limit(f, c, left, right): #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot.py :: _peak_pole :: return None # (a smooth maximum is flat by now, a pole still grows) #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot.py :: _plane_curve :: elif fill in (\"min\", \"max\"): #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot.py :: _plane_curve :: fill = (min if fill == \"min\" else max)(radius(t) for t, _, _ in good) #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot.py :: _sample :: if _chord_error(u, v, q, s) > threshold: #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot.py :: _sample :: split = _chord_error(u, v, w, 0.5) > threshold #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot.py :: _sample :: threshold = float(tolerance) * delta #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot.py :: _sampled :: good[first:end] = _balance(f, good[first:end], limit) #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot.py :: _sampled :: limit = tolerance * (b - a) / (count - 1) #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
  "lib/sage_plot.py :: animate :: Options (xmin, ymax, figsize, ...) apply to every frame. #0": {
   "class": "none",
@@ -204,7 +292,7 @@
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
  },
- "lib/sage_plot.py :: plot :: base = 0.0 if fill in (True, \"axis\") else min(ys) if fill == \"min\" else max(ys) if fill == \"max\" else float(fill) #0": {
+ "lib/sage_plot.py :: plot :: base = 0.0 if fill is True or fill == \"axis\" else min(ys) if fill == \"min\" else max(ys) if fill == \"max\" else float(fill) #0": {
   "class": "none",
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
@@ -218,15 +306,5 @@
   "class": "none",
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
- },
- "lib/sage_plot.py :: polar_plot :: fill = (min if fill == \"min\" else max)(r for _, _, r in samples) #0": {
-  "class": "none",
-  "owner": "Sage graphics",
-  "reason": "The min and max fill options select the smallest or largest sampled radius."
- },
- "lib/sage_plot.py :: polar_plot :: if isinstance(fill, str) and fill in (\"min\", \"max\"): #0": {
-  "class": "none",
-  "owner": "Sage graphics",
-  "reason": "The min and max fill options select the smallest or largest sampled radius."
  }
 }

@@ -34,5 +34,10 @@
  "lib/_sage_expr_atoms.py :: _with_atoms :: raise NotImplementedError(\"Cannot preserve this algebraic constant. Simplify the expression first.\") #0": {
   "class": "coverage",
   "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr_atoms.py :: _without_zeros :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a sum that QQbar doesn't read is looked into further; refuses nothing"
  }
 }

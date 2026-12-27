@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#AE472A">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%23AE472A%22/%3E%3Cpath fill=%22%23FADEB6%22 d=%22M4.4 30.8 L7.4 30.8 L10.6 30.6 L13.7 30.2 L16.7 29.6 L19.3 28.8 L21.6 27.7 L23.3 25.9 L23.9 23.4 L22.9 21.3 L21.2 20.1 L19.5 19.4 L17.7 18.9 L16.1 18.4 L14.9 18.0 L14.4 17.6 L14.2 17.1 L14.3 16.8 L14.5 16.4 L14.8 16.1 L15.4 15.6 L16.0 15.2 L16.7 14.8 L17.4 14.3 L18.0 13.7 L18.3 13.3 L18.4 12.8 L18.3 12.4 L18.1 12.0 L17.7 11.7 L17.2 11.6 L16.8 11.7 L16.4 11.9 L15.9 12.3 L15.4 12.6 L14.7 13.0 L13.9 13.5 L13.1 14.0 L12.3 14.8 L11.7 15.8 L11.4 17.3 L11.9 19.2 L13.3 20.5 L14.9 21.4 L16.6 22.0 L18.3 22.6 L19.5 23.2 L20.1 23.7 L20.1 23.8 L20.1 23.9 L19.5 24.3 L18.0 24.9 L15.8 25.4 L13.2 25.7 L10.3 25.8 L7.4 25.8 L4.6 25.6 L3.6 25.8 L2.7 26.3 L2.1 27.1 L1.9 28.1 L2.1 29.1 L2.6 30.0 L3.4 30.6 Z%22/%3E%3Cpath fill=%22%23BAC49E%22 d=%22M16.4 13.8C13.6 8.6 17.6 4.2 28.4 3C28.2 10.4 24 15 16.4 13.8Z%22/%3E%3C/svg%3E">
-<script>try { const t = localStorage.getItem("sagebrush-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>
+<script>try { const q = new URLSearchParams(location.search), t = q.has("tex") && q.get("embed") === "1" && parent !== window ? "light" : localStorage.getItem("sagebrush-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>
 <script>/* (the cross-document view transition only between the pages that ask for it, this one and the board's (/ and
   /board/): to any other page (one without the rule, /agents/, a share) it is skipped here, before the page goes, or the
   page that comes rejects it unhandled; and a transition skipped (another navigation, a hidden page) rejects its
@@ -915,9 +915,9 @@ import { docsHref } from "./docs-link.ts";
 import { createDownloadDialog } from "./share-client/download.ts";
 import { missedNotice, pairedAuthor, versionLine } from "./workspace/author.ts";
 import { uiNextOn } from "./workspace/ui-next-read.ts";
-import { installAgentHistory, takeMissed, Workspace, D11, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
+import { installAgentHistory, takeMissed, Workspace, D11, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, askAboutNewBrowsers, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
 import { mountBrowser } from "./workspace/browser.ts";
-import { mountAccount } from "./workspace/account.ts";
+import { followFiles, mountAccount } from "./workspace/account.ts";
 import { filesBound, filesLocked, OTHERS_WHY } from "./workspace/signed-in.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
 import { latexBoot, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";
@@ -6124,6 +6124,9 @@ const wsReady = (async () => {
     } catch (e) { console.warn("grants.json:", e); }
     if (lockedAtLoad && !filesLocked()) { location.reload(); return null; }
     ws = w;
+    // (another account, or nobody, is signed in here since: nothing more is saved from this page, nor read of its files; a
+    //  LaTeX or code file saves itself within a second of the last key)
+    if (!LOCAL) followFiles({ others: () => w.others, flush: async () => { saveNow(); await nb.saved(); if (/[?&](tex|code)=/.test(location.search)) await new Promise((r) => setTimeout(r, 1000)); }, close: (why) => { docGen++; pageRunGone?.(); setSaveGate(() => why); w.letGo(why); db?.close(); } });
     if (!LOCAL) watchFiles(w);
     // DEV cloud drive wiring, to be replaced by the Files panel's Cloud location (C1).
     if (new URLSearchParams(location.search).has("cloud")) import(new URL("sagebrush-cloud.js", location.href).href)
@@ -6164,8 +6167,9 @@ const wsReady = (async () => {
 // client only while sync is on in this browser and the session's account is the lease's, so a page loaded after sync
 // was turned on goes on syncing files wherever the site is served from; the switch adds notebooks' contents on its own
 // origins)
+// (and another browser of the account that waits to be approved is asked about here too: workspace/new-browser-ask.ts)
 // (not under `sagebrush notebook`: its server has no sync API, and its notebooks are the computer's own files)
-void wsReady.then(async (w) => { if (!w || LOCAL) return; await bootDone; SyncOwner.of(w).start(); });
+void wsReady.then(async (w) => { if (!w || LOCAL) return; await bootDone; SyncOwner.of(w).start(); askAboutNewBrowsers(); });
 // (sync 2c-3, the switch for notebooks' contents (web/workspace/doc-sync-switch.ts): this page's sync owner started;
 // then, only on DEV's or PROD's origin or a self-hosted site whose own server states this origin, and only if the
 // server lets this account sync and its client runs, evaluated afresh on every load: enableDocSync turns the journal on (lasting for

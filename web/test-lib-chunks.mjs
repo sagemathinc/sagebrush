@@ -124,6 +124,15 @@ const mod_ = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_ode.py": "O =
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 ok(mod_.manifest.files["_matlab_ode.py"] === "matlab-ode" && mod_.manifest.files["_matlab_ode_stiff.py"] === "matlab-more", "_matlab_ode: matlab-ode; _matlab_ode_stiff stays in matlab-more");
 ok(mod_.manifest.chunks["matlab-ode"]?.src && !mod_.manifest.chunks["matlab-ode"].pre && !mod_.manifest.modes.matlab.includes("matlab-ode"), "matlab-ode: sources only, and no mode's start fetches it");
+// (the small modules beside the families that call them: a range, 0:0.1:1, fetches matlab-arrays only, not matlab-more)
+const beside = { _matlab_colon: "matlab-arrays", _matlab_pow2: "matlab-arrays", _matlab_interp: "matlab-numeric", _matlab_null_rational: "matlab-numeric", _matlab_rank: "matlab-numeric", _matlab_rescale: "matlab-data", _matlab_spy: "matlab-plot", _matlab_subplot: "matlab-plot", _matlab_mat2str: "matlab-text" };
+const mbs = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_colon_extra.py": "", ...Object.fromEntries(Object.keys(beside).map((f) => [f + ".py", ""])) },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+for (const [f, g] of Object.entries(beside)) {
+  ok(mbs.manifest.files[f + ".py"] === g, f + ": " + g + ", not " + mbs.manifest.files[f + ".py"]);
+  ok(!mbs.manifest.modes.matlab.includes(g), g + ": no mode's start fetches it");
+}
+ok(mbs.manifest.files["_matlab_colon_extra.py"] === "matlab-more", "a name that only starts alike stays in matlab-more");
 // (MATLAB's matrix functions, _matlab_matfun, are their own group too, matlab-matfun: sources only, fetched by no
 // start; a name that only starts alike stays in matlab-more)
 const mf = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_matfun.py": "M = 1\n", "_matlab_matfun_extra.py": "", "_matlab_plot.py": "" },
@@ -296,6 +305,8 @@ ok(["sprig", "sprig-more", "sprig-plot"].every((g) => itemOfGroup(g) === "sprig"
 // own group, neither numpy's other lazy files' (mod-numpy) nor, while sci's start doesn't import it, sci's)
 ok(groupOf("numpy/_ufunc_loops.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-ufunc-loops" && groupOf("numpy/_linalg_complex.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy",
   "numpy._ufunc_loops is mod-numpy-ufunc-loops, numpy's other lazy files mod-numpy");
+// (numpy._object_loops, the ufuncs' loops of Python objects, imported by the first call that needs one: its own too)
+ok(groupOf("numpy/_object_loops.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-object-loops", "numpy._object_loops is mod-numpy-object-loops");
 // (numpy._random_more, numpy.random's seldom-used parts, imported by their first use: its own group too)
 ok(groupOf("numpy/_random_more.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py", "numpy/random.py"]) }) === "mod-numpy-random-more", "numpy._random_more is mod-numpy-random-more");
 // (matplotlib._colorbar, which a figure's first colorbar imports: apart from matplotlib's other lazy files)

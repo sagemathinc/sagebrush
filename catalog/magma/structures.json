@@ -509,12 +509,60 @@
     ],
     "differs": [
       "The order and representatives are checked against Magma for n up to 30; a larger n runs the same rule, as far as memory allows.",
-      "Only the symmetric groups (and DihedralGroup(3), which is Sym(3)): another dihedral group's classes are refused, since Magma's representatives there come from its own algorithm.",
+      "Only the symmetric groups (and DihedralGroup(3), which is Sym(3)) and abelian groups. Of an abelian group that is not cyclic, or a cyclic one of order above 5000, of degree above 100 with several generators, or from Stabilizer, DerivedSubgroup and the like, only the number of classes is known: # gives it, and an entry is refused, since Magma's order there isn't known.",
       "The table inside another value ([C], <C>) or in a string (Sprint) is refused: Magma lays it out in ways of its own."
     ],
     "status": "partial",
     "see_also": [
       "Sym"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "NumberOfClasses",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The number of conjugacy classes of a symmetric or an abelian permutation group.",
+    "examples": [
+      {
+        "code": "NumberOfClasses(Sym(5)); NumberOfClasses(CyclicGroup(12));",
+        "expected": "7\n12\n"
+      }
+    ],
+    "differs": [
+      "Another group's number of classes is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ConjugacyClasses",
+      "Nclasses"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Nclasses",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The number of conjugacy classes of a symmetric or an abelian permutation group.",
+    "examples": [
+      {
+        "code": "Nclasses(Sym(5)); Nclasses(CyclicGroup(12));",
+        "expected": "7\n12\n"
+      }
+    ],
+    "differs": [
+      "Another group's number of classes is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ConjugacyClasses",
+      "NumberOfClasses"
     ],
     "upstream_version": "Magma 2.18",
     "tags": [
@@ -594,6 +642,62 @@
       "The Traceback of an error caught inside a function lists the calls from that function on; Magma's lists the calls around it too."
     ],
     "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "SetVerbose",
+    "kind": "function",
+    "signature": "(<MonStgElt> flag, <RngIntElt> n)",
+    "summary": "Sets the verbose flag to level n; vprint, vprintf and vtime with this flag, and a level up to n, then print. User1 to User5 are for programs.",
+    "examples": [
+      {
+        "code": "SetVerbose(\"User1\", 1); vprint User1: \"working\"; SetVerbose(\"User1\", 0); vprint User1: \"silent\";",
+        "expected": "working\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own functions print no workings, at any level of their flags."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "GetVerbose",
+    "kind": "function",
+    "signature": "(<MonStgElt> flag) -> RngIntElt",
+    "summary": "The level that the verbose flag is set to; 0 to begin with.",
+    "examples": [
+      {
+        "code": "GetVerbose(\"User1\"); SetVerbose(\"User1\", 1); GetVerbose(\"User1\");",
+        "expected": "0\n1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsVerbose",
+    "kind": "function",
+    "signature": "(<MonStgElt> flag, <RngIntElt> n) -> BoolElt",
+    "summary": "Whether the verbose flag is set to level n or higher; without n, whether it is set to 1 or higher.",
+    "examples": [
+      {
+        "code": "SetVerbose(\"LLL\", 2); IsVerbose(\"LLL\"); IsVerbose(\"LLL\", 3);",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "structures"
