@@ -4,7 +4,7 @@
 // ci: checks.1 order=97 runner=bun
 import "../../web/own-home.mjs";
 import { createHmac } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { openMessages, REPEATS } from "../src/messages/messages.ts";
@@ -58,10 +58,45 @@ const SB = "crew-a", CC = "crew-c";
   const r = open("away", { others }); r.set("a", "tests", SB); r.set("b", "tests", CC);
   const get = (tags, n = 1) => r.M.receive(FAR, { id: `am-${n}`, from: "far", tags: tags.map(tagAs), to: "tests", text: "hi" });
   ok(get([SB, CC]).no === "several" && !r.sent.length && get([CC]).state === "started" && r.sent[0].c === id("b") && get([], 2).no === "agent", "a message from another host to a name two have for its sender: refused, never a guess", r.sent);
+  // (a third agent's tags, which would bring another one of a name it knows into its reach)
+  const k = open("bridge"); k.set("a", "tests", SB); k.set("b", "writer", SB); k.set("c", "tests", CC); k.send("b", "tests"); k.set("a", "checks", SB);
+  ok(/knows another agent as @tests/.test(k.set("b", undefined, SB, CC)) && k.set("b", undefined) === "ok" && /knows another agent as @tests/.test(k.set("b", undefined, CC)), "an agent that knew one as @tests isn't put with another @tests, nor once it has left that group", k.M.tagsOf(id("b")));
+  const k2 = open("bridge2"); k2.set("a", "tests", SB); k2.set("b", "writer", SB); k2.set("a", "checks", SB); k2.set("b", undefined, CC);
+  ok(/has another name now/.test(k2.set("c", "tests", CC)) && k2.set("b", undefined) === "ok" && k2.set("c", "tests", CC) === "ok", "…and none there is called that while it's there", k2.M.handleOf(id("c")));
+  // (one held for another host's agent, whose name another one there has by the time it goes)
+  { const farther = open("far-there", { others }), HOME = "b".repeat(26); let clock = Date.now();
+    const near = open("far-here", { now: () => clock, others: { ...others, call: async (_to, verb, p) => (verb === "peer.agents" ? { result: farther.M.sharing(HOME, p) } : verb === "peer.message" ? { result: farther.M.receive(HOME, p) } : { closed: {} }) } });
+    near.set("b", "writer", SB, CC); farther.set("a", "tests", SB); await near.M.reachableAway(id("b"));
+    near.M.setPaused(true); const said = await near.send("b", "tests@far", "for the first one only");
+    farther.set("a", "checks", SB); farther.set("c", "tests", CC); clock += 120_000; near.M.setPaused(false);
+    for (let i = 0; i < 200 && near.M.held().length; i++) await new Promise((r) => setTimeout(r, 10));
+    ok(/^Held/.test(said) && !farther.sent.length && !near.M.held().length, "a message held for another host's agent never goes to another one there that has its name by then: it's refused", [said, farther.sent, near.M.held()]);
+    near.M.stop(); farther.M.stop(); }
   // (a file from before)
   mkdirSync(join(home, "v1")); writeFileSync(join(home, "v1/agents.json"), JSON.stringify({ v: 1, data: { agents: { [id("a")]: { handle: "tests", tags: ["old"] } }, paused: false, held: [], retired: ["gone-one"] } }));
   const o = open("v1");
   ok(o.M.handleOf(id("a")) === "tests" && /gone-one was another/.test(o.set("b", "gone-one", SB)), "a host's file from before: its agents as they were, its given-up names taken everywhere");
+}
+
+// ================= a host from before names could change: its handoffs and the person's posts stay with whom they were for
+{
+  const dir = join(home, "older"), opts = { dir, name: "lite", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: null }, log: () => {} };
+  let H = startHost(opts), hand, post;
+  const mk = (t) => H.chats.create("claude", t).id, set = (c, handle, ...tags) => H.messages.setAgent(c, { handle, tags }).ok, a = mk("one"), b = mk("two"), c = mk("three");
+  set(a, "tests", SB); set(b, "docs", SB);
+  hand = /[a-z0-9]{6,12}-[0-9a-f]{8}/.exec((await H.tools.call(b, "memory_write", { kind: "handoff", to: "tests", description: "Rerun osprey" })).text)[0];
+  await H.stop();
+  // (as its files were: nothing in them says whose a name is)
+  const names = join(dir, "messages/agents.json"), f = JSON.parse(readFileSync(names, "utf8")); delete f.data.was; for (const e of Object.values(f.data.agents)) delete e.auto; writeFileSync(names, JSON.stringify({ ...f, v: 1, data: { ...f.data, retired: [] } }));
+  const note = (function find(d) { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name), r = e.isDirectory() ? find(p) : e.name.startsWith(hand) ? p : null; if (r) return r; } return null; })(join(dir, "memory"));
+  const was = readFileSync(note, "utf8"); writeFileSync(note, was.replace(/^ "for": .*\n/m, ""));
+  const older = { scope: "host", to: ["tests"] }, reads = async (x) => (await H.tools.call(x, "memory_read", { id: hand })).text.includes("Rerun osprey"), its = (x) => H.board.isFor(older, { scopes: new Set(["host"]), handle: H.messages.handleOf(x), conversation: x });
+  for (const again of [false, true]) {
+    H = startHost(opts);
+    if (!again) { set(a, "checks", SB); set(c, "tests", CC); }
+    ok(was !== readFileSync(note, "utf8") && H.memory.get(hand).for === undefined && (await reads(a)) && !(await reads(c)) && its(a) && !its(c), `${again ? "…also after another start" : "a handoff and a post for @tests, which has another name now, with another @tests beside it: the first one's"}`, [H.messages.handleOf(a), H.messages.handleOf(c), await reads(a), await reads(c), its(a), its(c)]);
+    await H.stop();
+  }
 }
 
 // ================= the whole host: a handoff, and an instruction of the person's, are kept for the agent they were for

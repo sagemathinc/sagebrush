@@ -59,15 +59,15 @@ export type Named = { handle: string; tags: string[] };
  *  may have it again */
 type Retired = { handle: string; tags?: string[]; by?: string };
 /** `sent`: the hash of the message as sent (sendKey), where its text here may be masked */
-export type Held = { id: string; from: string; to: string; text: string; at: number; expires?: number; fromConversation: string; toConversation: string; sent?: string; /** the addresses of the person's messages it names */ word?: string[]; /** on another host: its id (toConversation is ""), and its name then */ host?: string; place?: string; /** it was sent there, though it may not have come */ went?: true; /** …and is there: it waits, or its agent is about to be given it */ there?: true; /** it's over, and the person is still to be told this */ over?: string };
+export type Held = { id: string; from: string; to: string; text: string; at: number; expires?: number; fromConversation: string; toConversation: string; sent?: string; /** the addresses of the person's messages it names */ word?: string[]; /** on another host: its id (toConversation is ""), and its name then */ host?: string; place?: string; /** it was sent there, though it may not have come */ went?: true; /** …and is there: it waits, or its agent is about to be given it */ there?: true; /** it's over, and the person is still to be told this */ over?: string; /** …the tags its sender shared with the agent it's for, as it was sent: that one is known by its name where it has these */ tags?: string[] };
 /** retired: so that nothing meant for the old agent reaches a new one */
-type State = { agents: Record<string, AgentEntry>; paused: boolean; held: Held[]; retired: Retired[]; /** recent deliveries kept here when rates.json could not be written */ sentAway?: Record<string, Send>; /** the agents on other hosts that share a tag with one here, as each host last said */ away?: Record<string, Named[]>; /** messages of other hosts' that a removed conversation's agent had: the latest */ had?: string[] };
+type State = { agents: Record<string, AgentEntry>; paused: boolean; held: Held[]; retired: Retired[]; /** recent deliveries kept here when rates.json could not be written */ sentAway?: Record<string, Send>; /** the agents on other hosts that share a tag with one here, as each host last said */ away?: Record<string, Named[]>; /** messages of other hosts' that a removed conversation's agent had: the latest */ had?: string[]; /** whose each name was as this host first ran with names that can change (by conversation): whom a handoff, or a post of the person's, from before is for */ was?: Record<string, string> };
 /** agents kept of each other host */
 export const AWAY_MAX = 2000;
 const HOST_ID = /^[a-z2-7]{26}$/, HAD_MAX = 5000;
 const isHandle = (h: unknown): h is string => typeof h === "string" && HANDLE_RE.test(h), areTags = (l: unknown) => Array.isArray(l) && l.every((t) => typeof t === "string" && TAG_RE.test(t));
 const isEntry = (e: any) => !!e && typeof e === "object" && (e.handle === undefined || isHandle(e.handle)) && areTags(e.tags) && e.tags.length <= MAX_TAGS && (e.auto === undefined || e.auto === "title" || e.auto === "plain"), isNamed = (e: any): e is Named => isEntry(e) && !!e.handle;
-const isHeld = (h: any) => !!h && typeof h.id === "string" && typeof h.from === "string" && typeof h.to === "string" && typeof h.text === "string" && Number.isFinite(h.at) && (h.expires === undefined || Number.isFinite(h.expires)) && typeof h.fromConversation === "string" && typeof h.toConversation === "string" && (h.sent === undefined || typeof h.sent === "string") && (h.word === undefined || Array.isArray(h.word) && h.word.every((x: unknown) => typeof x === "string")) && (h.host === undefined || HOST_ID.test(h.host)) && (h.place === undefined || typeof h.place === "string") && (h.over === undefined || typeof h.over === "string");
+const isHeld = (h: any) => !!h && typeof h.id === "string" && typeof h.from === "string" && typeof h.to === "string" && typeof h.text === "string" && Number.isFinite(h.at) && (h.expires === undefined || Number.isFinite(h.expires)) && typeof h.fromConversation === "string" && typeof h.toConversation === "string" && (h.sent === undefined || typeof h.sent === "string") && (h.word === undefined || Array.isArray(h.word) && h.word.every((x: unknown) => typeof x === "string")) && (h.host === undefined || HOST_ID.test(h.host)) && (h.place === undefined || typeof h.place === "string") && (h.over === undefined || typeof h.over === "string") && (h.tags === undefined || areTags(h.tags));
 export const MESSAGES_STATE: StateFormat<State> = {
   name: "agent messages", version: 2, initial: () => ({ agents: {}, paused: false, held: [], retired: [] }),
   migrations: { 1: (d: any) => ({ ...d, retired: Array.isArray(d?.retired) ? d.retired.map((handle: unknown) => ({ handle })) : undefined }) },
@@ -79,6 +79,7 @@ export const MESSAGES_STATE: StateFormat<State> = {
     if (!d.held.every(isHeld)) throw new Error("a bad held message");
     if (d.away !== undefined && !(d.away && typeof d.away === "object" && Object.entries(d.away).every(([h, l]) => HOST_ID.test(h) && Array.isArray(l) && l.length <= AWAY_MAX && l.every(isNamed)))) throw new Error("bad agents of another host");
     if (d.had !== undefined && !(Array.isArray(d.had) && d.had.every((x: unknown) => typeof x === "string"))) throw new Error("bad ids of messages that came");
+    if (d.was !== undefined && !(d.was && typeof d.was === "object" && Object.values(d.was).every((x) => typeof x === "string"))) throw new Error("bad names from before");
     // (on disk, what waits for other hosts is apart: an older version of the host throws away what it knows no recipient of,
     //  and keeps what it doesn't know)
     const { heldAway = [], ...s } = d;
@@ -154,6 +155,14 @@ export function openMessages(o: MessagesOptions) {
   /** Write the state, then keep it: nothing changes in memory unless it's on disk. */
   let stopped = false;
   const commit = (s: State) => { if (stopped) throw new Error("this host is stopping"); const kn = o.known?.() ?? [], next = { ...s, held: s.held.map((m) => mask(m, kn)) }; writeState(path, MESSAGES_STATE, onDisk(next)); st = next; };
+  // (once, before a name can change: whose each is. One that more than one had, or one that's gone, is nobody's)
+  if (!st.was && (Object.keys(st.agents).length || st.retired.length)) {
+    const by = new Map<string, Set<string>>(), add = (h: string, c: string) => by.set(h, (by.get(h) ?? new Set()).add(c));
+    for (const [c, e] of Object.entries(st.agents)) if (e.handle) add(e.handle, c);
+    for (const r of st.retired) add(r.handle, r.by ?? "");
+    const was = Object.fromEntries([...by].flatMap(([h, l]) => (l.size === 1 && !l.has("") ? [[h, [...l][0]]] : [])));
+    try { commit({ ...st, was }); } catch (e) { st = { ...st, was }; log(`[messages] whose the names are couldn't be written: ${(e as Error).message}`); }
+  }
   // (a conversation removed while the host was down, or before its handle was retired: retired now, what's held to or
   //  from it discarded)
   {
@@ -214,6 +223,9 @@ export function openMessages(o: MessagesOptions) {
   /** …but where two that had no name before, or were put together by hand, got into its reach all the same: then neither is meant. */
   const twoOf = (conversation: string, handle: string) => named(handle, entry(conversation)?.tags ?? []).filter((c) => c !== conversation).length > 1;
 
+  /** The tags a conversation has, and those it had: who it wrote to there, it knows by their names of then. */
+  const ever = (c: string): string[] => [...(entry(c)?.tags ?? []), ...st.retired.flatMap((r) => (r.by === c ? r.tags ?? [] : []))];
+
   /** Why a conversation can't have this handle with these tags (see the top), or null. `own`: which conversation it is. */
   function taken(handle: string, tags: readonly string[], own?: string): string | null {
     const near = Object.entries(st.agents).filter(([c, e]) => c !== own && !!e.handle && share(e.tags, tags));
@@ -222,9 +234,12 @@ export function openMessages(o: MessagesOptions) {
     // (whoever may write to this one, and whom else they may write to)
     for (const [x, tagsX] of [[own, tags] as const, ...near.map(([c, e]) => [c, e.tags] as const)]) {
       if (near.some(([c, e]) => c === x && e.handle === handle) || Object.entries(st.agents).some(([c, e]) => c !== own && c !== x && e.handle === handle && share(e.tags, tagsX))) return `another agent is @${handle} already ${x === own ? "there" : "for one of those it could write to"}: give one of them another name`;
-      if ((x === own || share(tagsX, joins)) && st.retired.some((r) => r.handle === handle && (!r.by || r.by !== own) && (!r.tags || share(r.tags, x === own ? joins : tagsX)))) return `@${handle} was another agent's there, which has another name now or is gone: use a new one`;
+      if ((x === own || share(tagsX, joins)) && st.retired.some((r) => r.handle === handle && (!r.by || r.by !== own) && (!r.tags || share(r.tags, x === own ? joins : ever(x!))))) return `@${handle} was another agent's there, which has another name now or is gone: use a new one`;
     }
-    // (joining brings those it may write to into its reach: two of them mustn't have one name)
+    // (joining brings others into its reach: none by a name that another agent had where this one was)
+    const known = own === undefined ? [] : ever(own), other = near.find(([c, e]) => !share(e.tags, cur?.tags ?? []) && st.retired.some((r) => r.handle === e.handle && r.by !== c && share(r.tags ?? known, known)));
+    if (other) return `it knows another agent as @${other[1].handle}, which has another name now or is gone: give the one there another name first`;
+    // (…and two of them mustn't have one name)
     const names = near.map(([, e]) => e.handle!), twice = names.find((h, i) => names.indexOf(h) !== i);
     return twice ? `it could write to two agents called @${twice}: give one of them another name first` : null;
   }
@@ -458,8 +473,10 @@ export function openMessages(o: MessagesOptions) {
     /** the conversations with that handle that a scope reaches: host, or group:<tag> */
     agentsNamed: (handle: string, scope: string) => (scope === "host" ? named(handle) : scope.startsWith("group:") ? named(handle, [scope.slice(6)]) : []),
     /** whether a new conversation could have it with these tags */
-    handleFree: (h: string, tags: readonly string[]) => !taken(h, tags),
+    handleFree: (h: string, tags: readonly string[] = []) => !taken(h, tags),
     /** the conversation an agent hands off to by a handle, if it may (memory's handoffs: the same rule as a message) */
+    /** Whose a name was before names could change. */
+    whoseWas: (handle: string): string | undefined => (st.was && Object.hasOwn(st.was, handle) ? st.was[handle] : undefined),
     handOffTo: (conversation: string, to: string) => { const c = meant(conversation, to); return c && mayWrite(conversation, c) ? c : undefined; },
     /** A conversation is about to be removed: which of other hosts' messages its agents had, kept from before it goes. If
      *  that can't be written it isn't removed (this throws): nothing else says that they came. */

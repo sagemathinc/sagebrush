@@ -59,8 +59,9 @@ export type LogEntry = { id: string; at: number; action: "edit" | "undo" | "gard
   /** a known key was in it: masked in its texts, or in a name of a note before the change too (which can't be put back) */
   masked?: "text" | "name" };
 
-/** Whether a note is a handoff to this agent. (One without its conversation, from before: to whoever has its name.) */
-export const isFor = (n: Note, v: { conversation: string; handle?: string }) => n.kind === "handoff" && (n.for ? n.for === v.conversation : !!v.handle && n.to === v.handle);
+/** Whether a note is a handoff to this agent. One without its conversation is from before
+ *  names could change: to whose its name was then (`was`; without that, to whoever has it). */
+export const isFor = (n: Note, v: { conversation: string; handle?: string }, was?: (handle: string) => string | undefined) => n.kind === "handoff" && (n.for ? n.for === v.conversation : was ? was(n.to ?? "") === v.conversation : !!v.handle && n.to === v.handle);
 export const ID_RE = /^[a-z0-9]{6,12}-[0-9a-f]{8}$/;
 export const SCOPE_RE = /^(global|host|group:[a-z0-9][a-z0-9_-]{0,39})$/;
 export const BRIEF_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -150,6 +151,7 @@ export type TurnOpts = { budget?: number; handle?: string; /** start with the in
 export type Viewer = { conversation: string; handle?: string; open?: boolean } | undefined;
 
 export type ReaderOptions = {
+  whoseWas?: (handle: string) => string | undefined;
   all: () => Note[];
   now: () => number;
   /** a brief's fingerprint (its description and text, hashed) */
@@ -168,7 +170,7 @@ export function openReader(o: ReaderOptions) {
 
   /** Whether a viewer may see a note: a handoff only its writer's conversation and the agent it's for (and the person);
    *  a private one never an open model. */
-  const mayView = (n: Note, v: Viewer) => !(n.private && v?.open) && (n.kind !== "handoff" || !v || n.source?.conversation === v.conversation || isFor(n, v));
+  const mayView = (n: Note, v: Viewer) => !(n.private && v?.open) && (n.kind !== "handoff" || !v || n.source?.conversation === v.conversation || isFor(n, v, o.whoseWas));
   /** A note a newer one replaced, so not to be read as current. Of a brief's approved versions the newest is the current
    *  one (memory_brief gives it), also while a newer draft waits. */
   const replaced = (n: Note): boolean => {
@@ -311,8 +313,8 @@ export function openReader(o: ReaderOptions) {
   function forTurn(conversation: string, query: string, scopes: Set<string>, opts: TurnOpts = {}): string {
     const had = { ...(shownIn.get(conversation) ?? {}) }, viewer: Viewer = { conversation, handle: opts.handle, open: opts.open };
     // (handoffs for this agent first, each version once; then the notes that match)
-    const handoffs = o.all().filter((n) => isFor(n, viewer) && visible(n, scopes) && mayView(n, viewer) && !n.superseded_by && had[n.id] !== n.version);
-    const got = [...handoffs, ...pick(query, scopes, had, opts.budget ?? 3000, viewer).filter((n) => n.kind !== "handoff" || isFor(n, viewer))];
+    const handoffs = o.all().filter((n) => isFor(n, viewer, o.whoseWas) && visible(n, scopes) && mayView(n, viewer) && !n.superseded_by && had[n.id] !== n.version);
+    const got = [...handoffs, ...pick(query, scopes, had, opts.budget ?? 3000, viewer).filter((n) => n.kind !== "handoff" || isFor(n, viewer, o.whoseWas))];
     // (the index once, with the conversation's first message, and again once its agent has lost it: compacted)
     const ix = opts.index && !had[INDEX_SHOWN] ? index(scopes, viewer) : "";
     if (!got.length && !ix) return "";

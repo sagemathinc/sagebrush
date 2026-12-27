@@ -190,6 +190,8 @@ export type MemoryOptions = {
   place?: Places;
   /** the conversations with a handle that a scope reaches (a handoff's `to`; messages.ts) */
   agentsNamed?: (handle: string, scope: string) => readonly string[];
+  /** whose a handle was before handles could change */
+  whoseWas?: (handle: string) => string | undefined;
   /** the conversation an agent means by a handle, if it may hand off to it (it has a handle and they share a tag) */
   handOffTo?: (conversation: string, to: string) => string | undefined;
   /** a conversation's tags: a handoff in a group both must be in */
@@ -634,7 +636,7 @@ export function openMemory(o: MemoryOptions) {
     if (!n) return { ok: false, why: `no note ${String(id).slice(0, 40)}` };
     if (who.by === "agent") {
       if (what.pinned !== undefined || what.confirm !== undefined || what.approve !== undefined) return { ok: false, why: "only the person pins notes, confirms decisions or approves briefs" };
-      const forMe = isFor(n, who) && what.archived === true;
+      const forMe = isFor(n, who, o.whoseWas) && what.archived === true;
       if (n.provenance === "confirmed" && !forMe) return { ok: false, why: "a note the person confirmed is theirs to change" };
       // (a handoff is the recipient's to archive once it's done: never its writer's, so it can't vanish before delivery)
       if (n.scope === "global" && (n.pinned || n.approved)) return { ok: false, why: "a note the person pinned or approved for every host is theirs to change" };
@@ -676,7 +678,7 @@ export function openMemory(o: MemoryOptions) {
   }
 
   const reader = openReader({
-    all: () => [...notes.values()], now, fingerprint, place: o.place,
+    all: () => [...notes.values()], now, fingerprint, place: o.place, whoseWas: o.whoseWas,
     checks: { line: (c, results) => scrubCredentials(renderCheck(c, results?.get(checkKey(c)) ?? o.checker?.last(c), "  ", o.showPath), low), refresh: (cs) => o.checker?.refresh(cs) },
     shown,
   });

@@ -200,8 +200,9 @@ export function openAway(c: Core, others: Others | undefined) {
   const late = (m: Held) => !!m.expires && m.expires < now();
   /** Give one to its host. again: that said it has no such agent for the tags it was told of. */
   async function give(id: string, m0: Held, again = false): Promise<End> {
-    const place = placeNow(id) ?? m0.place ?? "it", tags = () => c.entry(m0.fromConversation)?.tags ?? [], away = { later: `${place} isn't connected now`, all: true as const };
-    // (the text stays here till that host has said, not long ago, that the two share a tag)
+    const place = placeNow(id) ?? m0.place ?? "it", tags = () => (c.entry(m0.fromConversation)?.tags ?? []).filter((t) => !m0.tags || m0.tags.includes(t)), away = { later: `${place} isn't connected now`, all: true as const };
+    // (the text stays here till that host has said, not long ago, that the two share a tag: one they shared as it was sent, as
+    //  another agent may have that name elsewhere there)
     if (!(await agreed(id, m0.to, tags))) return connected(id) ? { later: `${place} couldn't say now who's there` } : away;
     let m = still(m0);
     if (!m || cut.has(m.id)) return { no: "it isn't held any more." };
@@ -328,7 +329,7 @@ export function openAway(c: Core, others: Others | undefined) {
       const st = c.state();
       if (st.held.some((x) => x.host === id && cut.has(x.id))) return "Not sent: it couldn't be held (this host's disk can't be written now).";
       if (st.held.length >= MAX_HELD) return `Not sent: ${MAX_HELD} messages wait already; wait for the person.`;
-      const m = c.mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
+      const m = c.mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, tags: shared(id, handle, me.tags), ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
       // (on disk before it goes: whatever stops this host now, it goes on from there)
       back.add(m.id);
       end = new Promise<End>((done) => {

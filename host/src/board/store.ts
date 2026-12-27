@@ -89,6 +89,8 @@ export type BoardOptions = {
   kept?: (p: Post) => { now: { id: string }; replaced: boolean; holds: boolean; /** in the person's own words, not the proposal's */ other: boolean } | undefined;
   /** the conversations with a handle that a post in this scope reaches */
   agentsNamed?: (handle: string, scope: string) => readonly string[];
+  /** whose a handle was before handles could change: whom a post from then is for */
+  whoseWas?: (handle: string) => string | undefined;
   /** the host's own secrets: a post carrying one is refused; one shorter than 16 characters is masked in it */
   known?: () => readonly string[];
   /** a conversation stopped for posting too much: the person is told, in it */
@@ -458,7 +460,7 @@ export function openBoard(o: BoardOptions) {
   const until = (x: PersonPost) => (x.until === undefined ? "" : `, until ${new Date(x.until).toISOString().slice(0, 16)}Z`);
   const whom = (x: PersonPost) => (x.to.length ? `for ${x.to.map((h) => `@${called(h)}`).join(", ")}` : x.scope === "global" ? "for every agent on every host" : x.scope === "host" ? "for every agent on this computer" : `for the agents of ${called(x.scope)}`);
   /** Whether a post of the person's is one for this conversation. */
-  const isFor = (x: Pick<PersonPost, "scope" | "to" | "for">, r: Reader) => r.scopes.has(x.scope) && (!x.to.length || (x.for && r.conversation ? x.for.includes(r.conversation) : !!r.handle && x.to.includes(r.handle)));
+  const isFor = (x: Pick<PersonPost, "scope" | "to" | "for">, r: Reader) => r.scopes.has(x.scope) && (!x.to.length || (r.conversation && (x.for || o.whoseWas) ? (x.for ?? x.to.map((h) => o.whoseWas!(h))).includes(r.conversation) : !!r.handle && x.to.includes(r.handle)));
   /** One of the person's in its thread: what the host says of it, then its words quoted. */
   function personOne(t: Thread, p: Post, r?: Reader): string {
     const x = theirs(t, p);
