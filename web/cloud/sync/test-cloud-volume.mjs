@@ -260,7 +260,7 @@ const FOLDERS = {
  *  a moment after it's there (write's `between`). Each file has an identity (`id`), kept when it is edited or renamed; one
  *  that isn't the account's and has the bytes of one that is, is in `twins`, by it. */
 FOLDERS.mine = (later) => {
-  const f = memFiles(), held = new Set(), theirs = new Map(), under = new Map(), ids = new Map(), twins = new Set(), let_go = new Set();
+  const f = memFiles(), held = new Set(), theirs = new Map(), under = new Map(), ids = new Map(), twins = new Set(), let_go = new Set(), went = new Set(), brought = new Set();
   let made = 0, yes = 0;
   const id = (p) => ids.get(p), fresh = () => "file-" + ++made;
   const sync = { ...f,
@@ -279,7 +279,8 @@ FOLDERS.mine = (later) => {
     // (as the real one: known by its identity, but one let go before stays so)
     async adopt(p, idents) { if (!f.files.has(p) || !idents.includes(id(p))) return null; if (!let_go.has(id(p))) held.delete(p); return id(p); },
     async which(p, idents) { return f.files.has(p) && idents.includes(id(p)) ? id(p) : null; },
-    foreign: async (p) => theirs.has(p),
+    // (nor is it known who took one away that isn't in Trash either, as one renamed isn't, once another account was in)
+    foreign: async (p) => theirs.has(p) || (theirs.size > 0 && went.has(p) && !f.files.has(p) && !!brought.add(p)),
     async disown(p, sha) { const is = f.files.get(p), same = !!is && (await sha256(is)) === sha && f.files.get(p) === is; if (same) { held.add(p); let_go.add(id(p)); } return same; },
     // (as the workspace's: asked in the read itself)
     async read(p) { if (held.has(p)) throw new Error(p + " isn't the account's"); return f.read(p); },
@@ -310,13 +311,13 @@ FOLDERS.mine = (later) => {
       if (out === "done") { if (held.delete(a)) held.add(b); theirs.delete(a); theirs.delete(b); ids.set(b, id(a)); ids.delete(a); }
       return out;
     } };
-  return { ...f, sync, held, theirs, under, twins, id, before: f.before, set onList(g) { f.afterList = g; },
+  return { ...f, sync, held, theirs, under, twins, went, brought, id, before: f.before, set onList(g) { f.afterList = g; },
     // (another file there; `edit`: the one that is, changed, and whose it is stays as it was)
     put(p, text, as = fresh()) { f.put(p, text); ids.set(p, as); held.delete(p); theirs.delete(p); },
     edit(p, text) { f.put(p, text); theirs.delete(p); },
     // (one that isn't the account's)
     keep(p, text, as) { this.put(p, text, as); held.add(p); },
-    del(p) { f.del(p); ids.delete(p); held.delete(p); theirs.delete(p); } };
+    del(p) { f.del(p); ids.delete(p); held.delete(p); theirs.delete(p); went.delete(p); } };
 };
 const memStore = () => {
   const m = new Map();
@@ -496,6 +497,7 @@ async function races(seed, count, mine = false) {
       count.renames++;
       log.push(`${d.name} renames ${from} to ${p} (${going})`);
       renamed.add(going);
+      if (mine) d.f.went.add(from);
       if (!here.includes(p)) d.came.set(p, ++clock);
       d.f.put(p, going, id);
       // (it stays whose it was. In place of the account's own, that one's back: whoever put it there, as far as can be told)
@@ -717,8 +719,10 @@ async function races(seed, count, mine = false) {
   for (const t of written.keys()) if (!dropped.has(t) && !live.has(t)) return fail(`"${t}" (${written.get(t)}) is gone, and nobody replaced or deleted it`);
   for (const d of devices) for (const t of [...d.tabs, d.closed]) for (const c of t.made) if (d.f.text(c) !== undefined) return fail(`${d.name}'s conflict copy ${c} was never reported`);
   // (a file whose name a notebook took wasn't deleted, whatever the person meant)
+  // (nor was one deleted that was renamed while another account's change was there: Cloud's is back beside it)
+  const beside = (t) => mine && devices.some((d) => d.f.brought.has(written.get(t)));
   const covered = (t) => [...notebooks].some((q) => q === written.get(t) || inWay(q, written.get(t), true) !== null);
-  for (const t of live) if (dropped.has(t) && !unsure.has(t) && !renamed.has(t) && !covered(t) && !kept.has(await sha256(enc.encode(t)))) return fail(`"${t}" is back, though it was replaced or deleted`);
+  for (const t of live) if (dropped.has(t) && !unsure.has(t) && !renamed.has(t) && !covered(t) && !beside(t) && !kept.has(await sha256(enc.encode(t)))) return fail(`"${t}" is back, though it was replaced or deleted`);
   count.back += [...live].filter((t) => dropped.has(t)).length;
   return null;
 }
@@ -3659,6 +3663,33 @@ try {
     await sb.sync();
     ok(!save && s.state === "idle" && t.state === "idle" && t.conflicts.length === 0 && other.text("n.ipynb").includes("2 + 2") && (p.count === 1 || s.generation === 2),
       "My files: a notebook saved in another tab just after a sync made it: the edit is counted, and sent: " + JSON.stringify({ s, p, t, there: other.text("n.ipynb").slice(0, 200) }));
+  }
+
+  // ---- a file renamed, and renamed back, and then edited by another account in this browser (my-files-ws.ts, asked whose
+  // doing it was, with when each account was in): what Cloud has of it stays there, under the other name
+  for (const lost of [false, true]) {
+    const ws = memWorkspace(), store = memStore(), client = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(client, mockCore, pass), other = memFiles(), not = new Set();
+    let clock = 1000, turn = null, late = null, lose = false;
+    ws.list = async (root) => [...ws.entries.values()].filter((e) => root === "/" || e.path.startsWith(root + "/"));
+    const commit = async (...a) => { if (!lose) return client.commit(...a); lose = false; late = () => client.commit(...a); throw new CloudError(503, "unavailable", "timed out"); };
+    const files = myFilesFiles(ws, { scope: vid, store, owned: async () => (e) => !not.has(e.fid), disown: async (e) => void not.add(e.fid), away: async (at) => !!turn && (at === null || (at >= turn[0] && at <= turn[1])) });
+    const open = async (f, c, device, s) => new VolumeSync(f, { vid, client: c, repo: await VolumeSync.open(client, mockCore, vid, pass), device, store: s, now: () => ++clock });
+    const a = await open(files, { ...client, commit }, "dev-a", store), touch = (p) => { ws.entries.get(p).updated = clock; };
+    await ws.create("/notes", { content: enc.encode("mine") }); touch("/notes");
+    await a.sync();
+    await ws.rename("/notes", "/deep");
+    lose = lost;
+    const sent = await a.sync();
+    await ws.rename("/deep", "/notes");
+    await late?.();
+    turn = [clock + 5, clock + 50]; clock += 20;
+    await ws.write("/notes", enc.encode("theirs")); touch("/notes");
+    clock += 100;
+    const s = await a.sync();
+    await a.sync();
+    await (await open(other, client, "dev-c", memStore())).sync();
+    ok(sent.state === (lost ? "error" : "idle") && s.state === "idle" && other.paths().map((p) => p + "=" + other.text(p)).join() === "deep=mine" && dec.decode(ws.entries.get("/notes").bytes) === "theirs",
+      `My files: renamed and back, then edited by another account${lost ? ", the rename's reply lost" : ""}: Cloud keeps what it had, and the other's isn't sent: ` + JSON.stringify([s.state, other.paths()]));
   }
 
   // ---- what agents of one page were given (given.ts): one number, one file
