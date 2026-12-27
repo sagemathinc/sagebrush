@@ -90,6 +90,53 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   ok(bytes.includes(a) && !/Secret|title|words/.test(bytes), "its file has ids and numbers: no title, no word of what was said");
 }
 
+// ================= the book reached disk before the log, and its last event numbers are used again
+{
+  const w = world(), a = w.chat(1);
+  w.turn(a, "kept", rec([use(10, 1)]));
+  await w.start();
+  w.say(a, "lost", rec([use(50, 5)]));
+  w.say(a, "lost", { type: "turn_finished", outcome: "completed" });
+  await w.again(() => writeFileSync(join(w.chats, a, "live.jsonl"), ""));
+  const after = w.all().chats[0]?.input;
+  w.say(a, "next", rec([use(7, 1)]));
+  const live = w.all().chats[0]?.input;
+  await w.again();
+  ok(after === 10 && live === 17 && w.all().chats[0]?.input === 17, "a shorter log: count what survived and the next turn, even at a reused event number", { after, live, again: w.all() });
+  // Another, newer chat is read first. The turn arrives before the shortened log's slice.
+  w.B.stop();
+  writeFileSync(join(w.chats, a, "live.jsonl"), "");
+  w.read();
+  const first = w.chat(2);
+  w.logs.get(first).meta.updated = clock + 1000;
+  const opening = w.start();
+  w.say(a, "during", rec([use(4, 1)]));
+  await opening;
+  ok(w.all().chats[0]?.input === 14, "a shortened log that grows again before its turn to be read still gets recounted", w.all());
+  w.B.stop();
+}
+
+// ================= a temporary failure at start, while new turns keep coming
+{
+  const w = world(), a = w.chat(1), block = join(w.dir, "usage");
+  w.turn(a, "first", rec([use(8, 2)]));
+  writeFileSync(block, "not a folder");
+  await w.start();
+  rmSync(block);
+  w.turn(a, "second", rec([use(3, 2)]));
+  const v = world(), b = v.chat(2), l = v.logs.get(b), having = l.having;
+  v.turn(b, "first", rec([use(8, 2)]));
+  l.having = () => { throw new Error("temporary read error"); };
+  await v.start();
+  l.having = having;
+  v.turn(b, "second", rec([use(3, 2)]));
+  const recovered = (x) => { try { return !x.all().unread && x.all().chats[0]?.input === 11; } catch { return false; } };
+  await until(() => recovered(w) && recovered(v), 8000);
+  ok(recovered(w), "a book unavailable at startup opens again and catches up without a restart", w.said);
+  ok(recovered(v), "a transient log read error clears and the missed turns are counted", v.said);
+  w.B.stop(); v.B.stop();
+}
+
 // ================= days where the person is
 {
   const w = world(), a = w.chat(3);
@@ -169,7 +216,8 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   w.remove(b);
   const right = w.all();
   // (as a host with an older table left it: no price then)
-  await w.again(() => { const db = new Database(join(w.dir, "usage", "usage.db")); db.run("UPDATE used SET usd = 0, none = 1000000 WHERE chat = (SELECT n FROM chats WHERE id = ?)", [a]); db.run("UPDATE chats SET prices = '2020-01-01'"); db.close(); });
+  await w.again(() => { const db = new Database(join(w.dir, "usage", "usage.db")); db.run("UPDATE used SET usd = 0, none = 1000000 WHERE chat = (SELECT n FROM chats WHERE id = ?)", [a]); db.run("UPDATE chats SET prices = '2020-01-01', gone = 1"); db.close(); });
+  ok(!w.all().chats.find((c) => c.chat === a)?.gone, "a live conversation counted anew loses an old removed mark", w.all().chats);
   ok(same(w.all(), right) && right.days[0].usd === 13, "a newer table of prices: a conversation that had a model without one is counted again, the others stay", [w.all(), right]);
   w.B.stop();
   const db = new Database(join(w.dir, "usage", "usage.db"));

@@ -26,7 +26,7 @@ export const BOOK_VERSION = 2;
 export const QUARTER_HOUR = 900_000;
 /** the conversations given with an answer, the most used first; and the rows in a page of usage.rows */
 export const MAX_CHATS = 200, PAGE_ROWS = 2000;
-const REST_MS = 2, KEEP_MS = 30_000;
+const REST_MS = 2, KEEP_MS = 30_000, RETRY_MS = 5000;
 
 export type DayUse = { day: string } & Kind & Partial<Sums>;
 export type ChatUse = { chat: string; gone?: true } & Partial<Sums>;
@@ -68,11 +68,13 @@ export class UsageBook {
   /** the conversations whose events are counted as they come; the others' logs are still to be read */
   private caught = new Set<string>();
   private waiting = new Set<string>();
-  /** those whose log couldn't be read: left as they are till the host starts again, and said */
+  /** Logs that could not be read, reported until the next attempt. */
   private unread = new Set<string>();
   private progress: { done: number; total: number } | null = { done: 0, total: 0 };
   private q = new Map<string, Statement>();
   private stopped = false;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private delay = RETRY_MS;
   private lost = "";
   private page: { key: string; at: number; rows: (DayUse & { chat: string })[] } | null = null;
 
@@ -103,7 +105,7 @@ export class UsageBook {
       }
       const rows = db.query("SELECT n, id, upto, turn, last FROM chats").all() as { n: number; id: string; upto: number; turn: string; last: string }[];
       this.chats = new Map(rows.map((r) => [r.id, { ...r, last: JSON.parse(r.last) as Chat["last"], model: "" }]));
-      this.db = db;
+      this.db = db; this.lost = "";
     } catch (e) {
       try { db?.close(); } catch {}
       if (again || !damaged(e) && !(e instanceof SyntaxError)) throw e;
@@ -116,6 +118,20 @@ export class UsageBook {
     this.lost = (e as Error).message;
     this.o.log?.(`[usage] not added up: ${this.lost}`);
     this.close();
+    this.retryLater();
+  }
+  /** The logs keep growing while the book or a log is unavailable. Catch up from disk
+   *  after a short delay, backing off if the problem persists. */
+  private retryLater() {
+    if (this.stopped || this.retry) return;
+    this.retry = setTimeout(() => {
+      this.retry = null;
+      this.delay = Math.min(300_000, this.delay * 2);
+      if (!this.db) try { this.open(); } catch (e) { return this.trouble(e); }
+      this.unread.clear();
+      void this.work();
+    }, this.delay);
+    this.retry.unref?.();
   }
   /** (its statements ended too: an open one would keep the file locked) */
   private close() {
@@ -160,7 +176,6 @@ export class UsageBook {
   /** What's newer in its log than in the sums, a slice at a time. */
   private *catching(id: string, l: ConversationLog, gone = false): Generator<void> {
     const upto = this.chats.get(id)?.upto ?? 0;
-    // (a log shorter than what was counted isn't the one that was: never counted twice)
     for (const s of l.having(upto, WORDS)) { this.count(id, s.events, s.upto, gone); yield; }
     if (gone && !this.chats.has(id)) this.count(id, [], l.last, true);
   }
@@ -179,6 +194,7 @@ export class UsageBook {
   private skip(id: string, e: unknown) {
     this.caught.delete(id); this.waiting.delete(id); this.unread.add(id);
     this.o.log?.(`[usage] a conversation isn't counted: ${(e as Error).message}`);
+    this.retryLater();
   }
   /** A conversation was removed: what it used stays. */
   removed(id: string) {
@@ -195,7 +211,7 @@ export class UsageBook {
     this.o.log?.(`[usage] not counted yet: ${(e as Error).message}`);
     this.caught.clear();
     if (damaged(e)) { try { this.close(); this.open(); } catch (x) { return this.trouble(x); } }
-    setTimeout(() => void this.work(), 5000).unref?.();
+    this.retryLater();
   }
 
   private working: Promise<void> | null = null;
@@ -209,13 +225,19 @@ export class UsageBook {
     const rest = () => new Promise<void>((r) => setTimeout(r, REST_MS)), off = () => this.stopped || !this.db;
     if (off()) return;
     const ids = this.o.ids().filter((id) => !this.caught.has(id) && !this.unread.has(id)).sort((a, b) => (this.o.get(b)?.meta.updated ?? 0) - (this.o.get(a)?.meta.updated ?? 0));
-    for (const id of ids) this.waiting.add(id);
     // (a newer table of prices: those with a model it had none for are counted again)
     const stale = new Set((this.stmt("SELECT id FROM chats WHERE prices < ? AND n IN (SELECT chat FROM used WHERE none > 0)").all(PRICES_VERSION) as { id: string }[]).map((r) => r.id));
-    const anew = (id: string) => {
+    // The book can reach disk ahead of the log. Mark short logs before yielding:
+    // a new turn can reuse their lost event numbers while another log is read.
+    for (const id of ids) {
+      this.waiting.add(id);
+      const l = this.o.get(id);
+      if (l && l.last < (this.chats.get(id)?.upto ?? 0)) stale.add(id);
+    }
+    const anew = (id: string, l: ConversationLog) => {
       const c = this.chats.get(id);
-      if (!c || !stale.delete(id)) return;
-      this.db!.transaction(() => { this.stmt("DELETE FROM used WHERE chat = ?").run(c.n); this.stmt("UPDATE chats SET upto = 0, turn = '', last = '[]', prices = ? WHERE n = ?").run(PRICES_VERSION, c.n); })();
+      if (!c || (!stale.delete(id) && l.last >= c.upto)) return;
+      this.db!.transaction(() => { this.stmt("DELETE FROM used WHERE chat = ?").run(c.n); this.stmt("UPDATE chats SET upto = 0, turn = '', last = '[]', gone = 0, prices = ? WHERE n = ?").run(PRICES_VERSION, c.n); })();
       this.chats.set(id, { ...c, upto: 0, turn: "", last: [], model: "" });
     };
     // (a conversation the host couldn't open is in none of its lists: only its folder says that there is one)
@@ -231,7 +253,7 @@ export class UsageBook {
       const l = this.o.get(id);
       // (one that can't be read doesn't keep the others from being counted)
       if (l) try {
-        anew(id);
+        anew(id, l);
         for (const _ of this.catching(id, l)) { await breathe(); if (off()) return; if (!this.o.get(id)) break; }
         // (nothing between this and its last event: it's counted as it comes from here on)
         if (this.o.get(id) === l) this.catchUp(id, l);
@@ -244,7 +266,7 @@ export class UsageBook {
     for (const { id, dir } of old) {
       try {
         const l = new ConversationLog(dir);
-        anew(id);
+        anew(id, l);
         for (const _ of this.catching(id, l, true)) { await breathe(); if (off()) return; }
         this.stmt("UPDATE chats SET gone = 1 WHERE id = ?").run(id);
       } catch (e) { if (own(e)) throw e; this.skip(id, e); }
@@ -254,6 +276,7 @@ export class UsageBook {
     }
     this.stmt("UPDATE chats SET prices = ? WHERE prices < ? AND n NOT IN (SELECT chat FROM used WHERE none > 0)").run(PRICES_VERSION, PRICES_VERSION);
     this.progress = null;
+    if (!this.retry) this.delay = RETRY_MS;
   }
   /** All that's in the logs now is counted (tests). */
   async done() { while (this.working) await this.working; }
@@ -297,5 +320,5 @@ export class UsageBook {
     if (next === null) this.page = null;
     return { rows, next };
   }
-  stop() { this.stopped = true; this.close(); }
+  stop() { this.stopped = true; if (this.retry) clearTimeout(this.retry); this.close(); }
 }
