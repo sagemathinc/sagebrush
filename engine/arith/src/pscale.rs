@@ -740,7 +740,8 @@ pub fn emit(mp: &Mapped, out: &mut String, m: &mut Meter) -> Result<(), DivFault
     Ok(())
 }
 
-/// The reserved reply's guard: its words held by the ledger until dropped.
+/// A guard (the reserved reply's, a transform's): its words held by the
+/// ledger until dropped.
 pub(crate) struct Reserved<'l>(u64, &'l Words);
 
 impl Drop for Reserved<'_> {
@@ -749,13 +750,19 @@ impl Drop for Reserved<'_> {
     }
 }
 
+/// `words` of the ledger for memory it doesn't allocate itself, held by the
+/// returned guard.
+pub(crate) fn hold(words: u64, led: &Words) -> Result<Reserved<'_>, DivFault> {
+    led.reserve(words)?;
+    Ok(Reserved(words, led))
+}
+
 /// An empty String with room for exactly `bytes`, its words reserved on the
 /// ledger first (and held by the returned guard).
 pub(crate) fn reserve_reply(bytes: u64, led: &Words) -> Result<(String, Reserved<'_>), DivFault> {
     let words = bytes.div_ceil(8);
     led.note("reply", words);
-    led.reserve(words)?;
-    let held = Reserved(words, led);
+    let held = hold(words, led)?;
     let mut out = String::new();
     out.try_reserve_exact(usize::try_from(bytes).map_err(|_| DivFault::Memory)?).map_err(|_| DivFault::Memory)?;
     Ok((out, held))

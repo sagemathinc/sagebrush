@@ -8,11 +8,13 @@
 //!   read (a_n (D / a_d), one exact division).
 //! - **eval horner:** homogeneous Horner on integers, top down: S_n = A_n,
 //!   Q_n = 1; Q_k = Q_(k+1) q, S_k = S_(k+1) p + A_k Q_k.  Then a(v) = S_0 /
-//!   (D q^n), Q_0 = q^n.  With q = 1 there is no Q.
+//!   (D q^n), Q_0 = q^n.  With q = 1 there is no Q.  A long value's S_0 and Q_0
+//!   are made by halves ([`split`]), in the same phase.
 //! - **one reduction at the end:** since gcd(p, q) = 1, S_0 = A_n p^n (mod q),
 //!   so a prime of q divides S_0 only if it divides A_n.  With c = gcd(A_n,
 //!   q) = 1 (the common case), gcd(S_0, D q^n) = gcd(S_0, D): an unbalanced
-//!   gcd against D; only c > 1 takes the general gcd(S_0, D q^n).
+//!   gcd against D; only c > 1 takes the general gcd(S_0, D q^n), whose
+//!   primes all divide c D ([`split::smooth_gcd`] for long operands).
 //!
 //! p = 0 answers a_0's token; the zero polynomial answers 0.  The (M)
 //! pattern, as pscale's: closed forms admitted before anything is allocated
@@ -28,7 +30,11 @@ use crate::qpoly::{self, bits, parts, Factor};
 use crate::zmul::hex;
 use crate::zseries::INTERNAL_PREFIX;
 
+mod split;
+
 const HOW: &str = "a smaller polynomial or point per call";
+/// The words of S_0 and of D q^n past which their gcd is [`split::smooth_gcd`].
+const LONG_WORDS: usize = 64;
 
 /// The bit length of v (0 for 0).
 const fn bit_length(v: u64) -> u64 {
@@ -153,8 +159,6 @@ fn branch(_by_d: bool) {
 
 /// The scratch of the Horner phase, ledger-owned.
 struct Horner<'l> {
-    s: Coef<'l>,
-    q_pow: Coef<'l>,
     a_n: Coef<'l>,
     an: Coef<'l>,
     ad: Coef<'l>,
@@ -185,60 +189,87 @@ fn cleared(h_an: &Coef, h_ad: &Coef, d: &[u64], dst: &mut Coef, s: &mut Ints, m:
     dst.set(&s.p.v[..np], h_an.neg, m)
 }
 
+/// One token of the homogeneous rule: Q = Q q; S = S p + A Q (a one-word p or
+/// q in place).
+#[allow(clippy::too_many_arguments)]
+fn step<'l>(tok: &str, sum: &mut Coef<'l>, q_pow: &mut Coef<'l>, h: &mut Horner<'l>, d: &[u64], unit_q: bool, s: &mut Ints, m: &mut Meter) -> Result<(), DivFault> {
+    if h.q.len == 1 && !unit_q {
+        mul_word(q_pow, h.q.mag()[0], m)?;
+    } else if !unit_q {
+        let n = s.mul(q_pow.mag(), h.q.mag(), m)?;
+        q_pow.set(&s.p.v[..n], false, m)?;
+    }
+    if sum.len > 0 && h.p.len == 1 {
+        sum.neg = sum.neg != h.p.neg;
+        mul_word(sum, h.p.mag()[0], m)?;
+    } else if sum.len > 0 {
+        let n = s.mul(sum.mag(), h.p.mag(), m)?;
+        let neg = sum.neg != h.p.neg;
+        sum.set(&s.p.v[..n], neg, m)?;
+    }
+    load(tok, &mut h.an, &mut h.ad, m)?;
+    if h.an.len == 0 {
+        return Ok(());
+    }
+    cleared(&h.an, &h.ad, d, &mut h.term, s, m)?;
+    if !unit_q {
+        let n = s.mul(h.term.mag(), q_pow.mag(), m)?;
+        let neg = h.term.neg;
+        h.term.set(&s.p.v[..n], neg, m)?;
+    }
+    sum.sub_signed(h.term.mag(), !h.term.neg, m)
+}
+
 /// The reduced value S_0 / (D q^n), as (numerator, its sign, denominator)
-/// in `h.s` and `h.den` (the `eval horner` phase, the reduction included).
+/// (the `eval horner` phase, the reduction included).
+///
+/// A long value whose fast rules are refused their memory is made again by
+/// the plain ones, which hold fewer numbers at once.
 fn horner<'l>(a: &Factor, b: &Factor, d: &[u64], plan: &Plan, led: &'l Words, m: &mut Meter) -> Result<(Coef<'l>, Coef<'l>), DivFault> {
+    let mut long = false;
+    match horner_by(!split::plain_only(), &mut long, a, b, d, plan, led, m) {
+        Err(DivFault::Memory) if long => horner_by(false, &mut long, a, b, d, plan, led, m),
+        r => r,
+    }
+}
+
+/// [`horner`] once: with `fast`, a long value by halves, products by
+/// transforms and the repeated gcd; `long` is set where that may hold more
+/// than the plain rules.
+#[allow(clippy::too_many_arguments)]
+fn horner_by<'l>(fast: bool, long: &mut bool, a: &Factor, b: &Factor, d: &[u64], plan: &Plan, led: &'l Words, m: &mut Meter) -> Result<(Coef<'l>, Coef<'l>), DivFault> {
     let _p = sagebrush_interrupt::enter("eval horner");
     sagebrush_interrupt::check_coarse();
     let mut s = Ints::new(led, m)?;
     let t = |m: &mut Meter| Coef::tagged(led, 0, "scratch", m);
-    let mut h = Horner { s: t(m)?, q_pow: t(m)?, a_n: t(m)?, an: t(m)?, ad: t(m)?, term: t(m)?, p: t(m)?, q: t(m)?, g: t(m)?, den: t(m)? };
+    let (mut sum, mut q_pow) = (t(m)?, t(m)?);
+    let mut h = Horner { a_n: t(m)?, an: t(m)?, ad: t(m)?, term: t(m)?, p: t(m)?, q: t(m)?, g: t(m)?, den: t(m)? };
     load(b.text, &mut h.p, &mut h.q, m)?;
     let unit_q = h.q.is_one();
-    h.q_pow.set(&[1], false, m)?;
+    q_pow.set(&[1], false, m)?;
     // (the tokens from the top degree down, a's trailing zeros stepped over)
     let mut toks = skip_polled(a.text.rsplit(','), (a.tokens - plan.na) as usize);
     let top = toks.next().ok_or(DivFault::Invariant)?;
     load(top, &mut h.an, &mut h.ad, m)?;
     cleared(&h.an, &h.ad, d, &mut h.a_n, &mut s, m)?;
-    let (mag, neg) = (h.a_n.mag(), h.a_n.neg);
-    h.s.set(mag, neg, m)?;
-    for tok in toks {
-        // Q = Q q; S = S p + A_k Q (a one-word p or q in place)
-        if h.q.len == 1 && !unit_q {
-            mul_word(&mut h.q_pow, h.q.mag()[0], m)?;
-        } else if !unit_q {
-            let n = s.mul(h.q_pow.mag(), h.q.mag(), m)?;
-            h.q_pow.set(&s.p.v[..n], false, m)?;
+    sum.set(h.a_n.mag(), h.a_n.neg, m)?;
+    let n = plan.na - 1;
+    if let Some(l) = split::block_log(n, &h.p, &h.q).filter(|_| fast) {
+        *long = true;
+        split::Split { toks, h: &mut h, d, unit_q, s: &mut s, led }.run(n, l, &mut sum, &mut q_pow, m)?;
+    } else {
+        for tok in toks {
+            step(tok, &mut sum, &mut q_pow, &mut h, d, unit_q, &mut s, m)?;
         }
-        if h.s.len > 0 && h.p.len == 1 {
-            h.s.neg = h.s.neg != h.p.neg;
-            mul_word(&mut h.s, h.p.mag()[0], m)?;
-        } else if h.s.len > 0 {
-            let n = s.mul(h.s.mag(), h.p.mag(), m)?;
-            let neg = h.s.neg != h.p.neg;
-            h.s.set(&s.p.v[..n], neg, m)?;
-        }
-        load(tok, &mut h.an, &mut h.ad, m)?;
-        if h.an.len == 0 {
-            continue;
-        }
-        cleared(&h.an, &h.ad, d, &mut h.term, &mut s, m)?;
-        if !unit_q {
-            let n = s.mul(h.term.mag(), h.q_pow.mag(), m)?;
-            let neg = h.term.neg;
-            h.term.set(&s.p.v[..n], neg, m)?;
-        }
-        let (tm, tn) = (h.term.mag(), h.term.neg);
-        h.s.sub_signed(tm, !tn, m)?;
     }
-    if h.s.len == 0 {
+    if sum.len == 0 {
         h.den.set(&[1], false, m)?;
-        return Ok((h.s, h.den));
+        return Ok((sum, h.den));
     }
     // the denominator D q^n; g = gcd(S, D) when gcd(A_n, q) = 1, else
     // gcd(S, D q^n)
-    let n = s.mul(d, h.q_pow.mag(), m)?;
+    let n = if fast { split::product(&mut s, d, q_pow.mag(), led, m)? } else { s.mul(d, q_pow.mag(), m)? };
+    drop(q_pow);
     h.den.set(&s.p.v[..n], false, m)?;
     let c_is_one = if unit_q {
         true
@@ -247,14 +278,19 @@ fn horner<'l>(a: &Factor, b: &Factor, d: &[u64], plan: &Plan, led: &'l Words, m:
         h.g.is_one()
     };
     branch(c_is_one);
-    if c_is_one {
-        s.gcd(h.s.mag(), d, &mut h.g, m)?;
+    if c_is_one && d == [1] {
+        h.g.set(&[1], false, m)?;
+    } else if c_is_one {
+        s.gcd(sum.mag(), d, &mut h.g, m)?;
+    } else if fast && sum.len.min(h.den.len) > LONG_WORDS {
+        *long = true;
+        h.g = split::smooth_gcd(&sum, &h.den, &h.g, d, &mut s, led, m)?;
     } else {
-        s.gcd(h.s.mag(), h.den.mag(), &mut h.g, m)?;
+        s.gcd(sum.mag(), h.den.mag(), &mut h.g, m)?;
     }
     if !h.g.is_one() {
-        let neg = h.s.neg;
-        quotient(h.s.mag(), &h.g, &mut h.term, &mut s, m)?;
+        let neg = sum.neg;
+        quotient(sum.mag(), &h.g, &mut h.term, &mut s, m)?;
         let tm = h.term.mag();
         h.an.set(tm, neg, m)?;
         quotient(h.den.mag(), &h.g, &mut h.term, &mut s, m)?;
@@ -262,7 +298,7 @@ fn horner<'l>(a: &Factor, b: &Factor, d: &[u64], plan: &Plan, led: &'l Words, m:
         h.ad.set(tm, false, m)?;
         return Ok((h.an, h.ad));
     }
-    Ok((h.s, h.den))
+    Ok((sum, h.den))
 }
 
 /// The refusal or internal error for a fault after the lcm.

@@ -180,19 +180,23 @@ fn eval_peaks_caps_and_baselines() {
     let rat = (0..300).map(|i| format!("{:x}{}/{:x}", (i * 7919) % 1000 + 1, "9".repeat(60), (i % 13) * 977 + 1)).collect::<Vec<_>>().join(",");
     let zeros = format!("1/3,-2/5{}", ",0".repeat(5000));
     let big_v = format!("-{}/{}", "e7".repeat(40), "9".repeat(70));
-    // (a, v, the ledger's requirement: the same on both targets)
-    let cases: [(&str, &str, &str, u64); 6] = [
-        ("a_i = 1/(i+1) at -7/3", &harmonic, "-7/3", 280),
-        ("a_i = 1/(i+1) at a multi-limb point", &harmonic, &big_v, 23_106),
-        ("wide integers at an integer (q = 1)", &wide, "-123456789abcdef0123", 1_553),
-        ("rational coefficients at 3/4", &rat, "3/4", 191),
-        ("trailing zeros stepped over", &zeros, "b/2", 22),
-        ("a cancellation to zero: 2 - 6x at 1/3", "2,-6", "1/3", 13),
+    // (a, v, the ledger's requirement with room and the least limit that is
+    // enough, for a long value less: the same on both targets)
+    let ones = vec!["1"; 40].join(",");
+    let long_v = format!("-{}/{}", "e7".repeat(3000), "9".repeat(6001));
+    let cases: [(&str, &str, &str, (u64, u64)); 7] = [
+        ("a_i = 1/(i+1) at -7/3", &harmonic, "-7/3", (267, 267)),
+        ("a_i = 1/(i+1) at a multi-limb point", &harmonic, &big_v, (29_752, 17_325)),
+        ("wide integers at an integer (q = 1)", &wide, "-123456789abcdef0123", (1_158, 1_158)),
+        ("rational coefficients at 3/4", &rat, "3/4", (178, 178)),
+        ("trailing zeros stepped over", &zeros, "b/2", (20, 20)),
+        ("a cancellation to zero: 2 - 6x at 1/3", "2,-6", "1/3", (13, 13)),
+        ("1 + x + ... at a long point, by transforms", &ones, &long_v, (253_725, 94_732)),
     ];
     // (a warm-up call: the interrupt hooks' phase names are a one-time global
     // allocation)
     let _ = call(&rat, "1/3", None, None);
-    for (what, a, v, pinned) in cases {
+    for (what, a, v, (pinned, least)) in cases {
         let (peak, after) = measure(|| call(a, v, None, None), |x| assert!(x.0.is_ok(), "{}: {:?}", what, x.0));
         let (_, need, fixed, high, used) = call(a, v, None, None);
         eprintln!("{}: measured {} bytes, predicted {} (fixed {} + high-water {} words; required {}; {} units)", what, peak, 8 * (fixed + high), fixed, high, need, used);
@@ -200,8 +204,19 @@ fn eval_peaks_caps_and_baselines() {
         assert_eq!(after, 0, "{}: after the call", what);
         assert_eq!(need, pinned, "{}: the requirement is target-independent", what);
         assert!(call(a, v, Some(need), None).0.is_ok(), "{}", what);
-        let (_, after) = measure(|| call(a, v, Some(need - 1), None), |x| assert_eq!(x.0.as_ref().unwrap_err(), &DivFault::Memory, "{}", what));
-        assert_eq!(after, 0, "{}: after the ledger's refusal", what);
+        for limit in [least - 1, least, (least + need) / 2, need - 1] {
+            let mut fits = 0;
+            let (peak, after) = measure(
+                || call(a, v, Some(limit), Some(u64::MAX)),
+                |x| match &x.0 {
+                    Ok(_) => fits = x.2 + x.3,
+                    Err(e) => assert_eq!(e, &DivFault::Memory, "{}", what),
+                },
+            );
+            assert_eq!(after, 0, "{}: after a call within {} words", what, limit);
+            assert_eq!(fits > 0, limit >= least, "{}: {} of {} words", what, limit, need);
+            assert!(fits == 0 || peak as u64 <= 8 * fits, "{}: {} > {}", what, peak, 8 * fits);
+        }
         assert!(call(a, v, None, Some(used)).0.is_ok(), "{}", what);
         let (_, after) = measure(|| call(a, v, None, Some(used - 1)), |x| assert_eq!(x.0.as_ref().unwrap_err(), &DivFault::Work, "{}", what));
         assert_eq!(after, 0, "{}: after the meter's refusal", what);
@@ -232,6 +247,39 @@ fn eval_peaks_caps_and_baselines() {
             assert_eq!(after, 0, "{}: after failing allocation {} of {}", a, k, k_total);
         }
         eprintln!("{} at {}: each of {} allocations failed in turn: the memory refusal, at the baseline", a, v, k_total);
+    }
+
+    // a long point: a refused allocation, whichever it is, is answered by
+    // smaller transforms or by the plain rule, the reply's own apart
+    let square = "f".repeat(10_000);
+    for (a, v) in [("1,0,1", square.as_str()), (ones.as_str(), long_v.as_str()), ("1,2,6", &format!("{}/2", "b".repeat(9_000)))] {
+        let (want, k_total) = call_failing(a, v, 0);
+        let want = want.unwrap();
+        let mut refused = 0;
+        // (each of the first and last ones, 40 between)
+        let ks = (1..=k_total).filter(|&k| k <= 30 || k + 10 > k_total || k % (k_total / 40).max(1) == 0);
+        for k in ks {
+            let (_, after) = measure(
+                || call_failing(a, v, k).0,
+                |x| match x {
+                    Ok(x) => assert!(x == &want, "allocation {} of {}", k, k_total),
+                    Err(e) => {
+                        assert_eq!(e, &DivFault::Memory, "allocation {} of {}", k, k_total);
+                        refused += 1;
+                    }
+                },
+            );
+            assert_eq!(after, 0, "after failing allocation {} of {}", k, k_total);
+        }
+        eprintln!("a long point: {} of {} allocations refused end the call", refused, k_total);
+        // (the point and the top coefficient read, and the reply)
+        assert!(refused <= 10 && k_total > 25, "{} of {}", refused, k_total);
+        for size in [1 << 13, 1 << 14, 1 << 15] {
+            fail_from(size);
+            let (got, _) = call_failing(a, v, 0);
+            fail_from(0);
+            assert!(got.unwrap() == want, "the first allocation of {} bytes or more refused", size);
+        }
     }
 
     // a Stop at the first and the last poll of each phase: back at the

@@ -17,7 +17,10 @@ fn eval_stops_at_the_first_and_last_poll_of_each_phase() {
     let zeros = format!("1/3,-2/5{}", ",0".repeat(300_000));
     // (and v = 0: a_0 reduced, a large unreduced token, in eval emit)
     let a0 = format!("{}/{},1", "6".repeat(50_000), "4".repeat(40_000));
-    for (a, v) in [(harmonic.as_str(), "-7/3"), (zeros.as_str(), "b/2"), (a0.as_str(), "0")] {
+    // (and a long point: by halves, with transforms)
+    let ones = vec!["1"; 70].join(",");
+    let long = format!("{}/3", "5".repeat(8_000));
+    for (a, v) in [(harmonic.as_str(), "-7/3"), (zeros.as_str(), "b/2"), (a0.as_str(), "0"), (ones.as_str(), long.as_str())] {
         let fa = qpoly::scan(a).unwrap();
         let fv = qpoly::scan(v).unwrap();
         let r = (a.len() + v.len() + 20) as u64;

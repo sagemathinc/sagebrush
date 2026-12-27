@@ -200,11 +200,13 @@ fn now() -> u64 {
 /// BLOCK steps; its counted 32-bit operations are within twice
 /// `ntt::mul_words_local_work`'s terms, its live bytes beyond the inputs
 /// within `ntt::mul_words_local_peak` (64N + 8m).
-pub(crate) fn mul_words_local(a: &[u64], b: &[u64]) -> Vec<u64> {
+/// With TRY, None where there is no memory for it.
+pub(crate) fn mul_words_local_in<const TRY: bool>(a: &[u64], b: &[u64]) -> Option<Vec<u64>> {
     let mut mark = now();
     let (x, y) = {
         let _phase = sagebrush_interrupt::enter("ntt32.split");
-        (split(a), (!std::ptr::eq(a, b)).then(|| split(b)))
+        let x = split::<TRY>(a)?;
+        (x, if std::ptr::eq(a, b) { None } else { Some(split::<TRY>(b)?) })
     };
     let rhs = y.as_deref().unwrap_or(&x);
     tally(SPLIT, &mut mark);
@@ -220,30 +222,30 @@ pub(crate) fn mul_words_local(a: &[u64], b: &[u64]) -> Vec<u64> {
         let (p, g, order) = PRIMES[i];
         let t = {
             let _phase = sagebrush_interrupt::enter("ntt");
-            Table::new(p, g, order, log)
+            Table::build::<TRY>(p, g, order, log)?
         };
         tally(TABLES, &mut mark);
-        *slot = conv_table_cyclic(&x, rhs, &t);
+        *slot = conv_table_cyclic::<u32, TRY>(&x, rhs, &t)?;
         tally(CONVS, &mut mark);
     }
     drop((x, y));
     let digits = {
         let _phase = sagebrush_interrupt::enter("ntt32.garner");
-        garner(&r, 2 * m, if wraps { Some(top) } else { None })
+        garner::<TRY>(&r, 2 * m, if wraps { Some(top) } else { None })?
     };
     tally(GARNER, &mut mark);
     drop(r);
     let out = {
         let _phase = sagebrush_interrupt::enter("ntt32.repack");
-        join(&digits)
+        join::<TRY>(&digits)?
     };
     tally(REPACK, &mut mark);
-    out
+    Some(out)
 }
 
 /// x's words as u32 digits, low first: two counted per word.
-fn split(x: &[u64]) -> Vec<u32> {
-    let mut d = Vec::with_capacity(2 * x.len());
+fn split<const TRY: bool>(x: &[u64]) -> Option<Vec<u32>> {
+    let mut d = ntt_core::room::<u32, TRY>(2 * x.len())?;
     for chunk in x.chunks(BLOCK) {
         sagebrush_interrupt::check_coarse();
         for &w in chunk {
@@ -252,12 +254,12 @@ fn split(x: &[u64]) -> Vec<u32> {
         }
         count(2 * chunk.len() as u64);
     }
-    d
+    Some(d)
 }
 
 /// u32 digits (an even count) joined into words: two counted per word.
-fn join(d: &[u32]) -> Vec<u64> {
-    let mut out = Vec::with_capacity(d.len() / 2);
+fn join<const TRY: bool>(d: &[u32]) -> Option<Vec<u64>> {
+    let mut out = ntt_core::room::<u64, TRY>(d.len() / 2)?;
     for chunk in d.chunks(2 * BLOCK) {
         sagebrush_interrupt::check_coarse();
         for pair in chunk.chunks_exact(2) {
@@ -265,20 +267,20 @@ fn join(d: &[u32]) -> Vec<u64> {
         }
         count(chunk.len() as u64);
     }
-    out
+    Some(out)
 }
 
 /// The residues modulo the three primes combined into `digits` u32 digits
 /// with the carry (Garner), then `top`, the exact coefficient past the
 /// residues when the product wrapped: 16 counted per digit (its zero fill
 /// and 15 in the loop), polled every BLOCK.
-fn garner(r: &[Vec<u32>; 3], digits: usize, top: Option<u64>) -> Vec<u32> {
+fn garner<const TRY: bool>(r: &[Vec<u32>; 3], digits: usize, top: Option<u64>) -> Option<Vec<u32>> {
     let (r0, r1, r2) = (&r[0], &r[1], &r[2]);
     let (p0, p1, p2) = (PRIMES[0].0, PRIMES[1].0, PRIMES[2].0);
     let c01 = pow_mod(p0 % p1, p1 as u64 - 2, p1);
     let p01 = p0 as u64 * p1 as u64;
     let c012 = pow_mod((p01 % p2 as u64) as u32, p2 as u64 - 2, p2);
-    let mut out = vec![0u32; digits];
+    let mut out = ntt_core::zeros::<u32, TRY>(digits)?;
     count(digits as u64);
     let mut carry = 0u128;
     for i in 0..r0.len() {
@@ -311,7 +313,12 @@ fn garner(r: &[Vec<u32>; 3], digits: usize, top: Option<u64>) -> Vec<u32> {
         carry >>= 32;
         i += 1;
     }
-    out
+    Some(out)
+}
+
+#[cfg(test)]
+pub(crate) fn mul_words_local(a: &[u64], b: &[u64]) -> Vec<u64> {
+    ntt_core::made(mul_words_local_in::<false>(a, b))
 }
 
 #[cfg(test)]
