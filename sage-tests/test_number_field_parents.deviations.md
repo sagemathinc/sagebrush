@@ -17,7 +17,7 @@
 | `pow(y, -1, y^2 + 1)`, `pow(y, -1, y)` over a number field | `1/y`: the modulus is ignored | `-y`, the inverse modulo `y^2 + 1`; `ZeroDivisionError` |
 | `pow(y, 0, 0)` | 1 | `ZeroDivisionError` |
 | `pow(y, 0, R(3))`, not in this file | 1, but 0 modulo `R(1)` | 0 modulo every nonzero constant |
-| `a^K(3)`, `c^N(2)`, `2^K(3)`: an integer of a number field as exponent | `NotImplementedError` | the power |
+| `a^K(3)`, `c^N(2)`, `2^K(3)`, `A4(4)^C8(2)`: an integer of a number field as exponent | `NotImplementedError` | the power, in the field of the base |
 
 Beside this file:
 

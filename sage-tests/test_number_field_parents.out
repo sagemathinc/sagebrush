@@ -168,3 +168,4 @@ half exponents | i ; -i ; 2*i ; -8*i ; 2 ; 8 ; sqrt(2) ; 2*sqrt(2) ; 0 ; 0
 half exponents | zeta8^2 ; zeta8^2 ; True ; I
 absolute_field of three levels | e - f + g ; [True, True, True] ; True ; (-2*f + 2*g)*e - 2*g*f + 11 ; 3
 defining polynomials | t^2 - 5 ; True ; Number Field in w with defining polynomial t^2 - 5 over its base field ; x^2 - 5 ; x^2 - 2 ; True ; 5
+half exponents of another field | (2*zeta8^2, True, 16, x^4 + 8*x^2 + 16) ; True ; (-zeta8^2, zeta12^3) ; Cyclotomic Field of order 12 and degree 4 ; True ; TypeError ; True ; 0

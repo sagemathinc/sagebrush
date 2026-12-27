@@ -2586,6 +2586,9 @@ class NumberFieldElement(_RationalValue):
         if isinstance(e, NumberFieldElement):
             if e._is_rational():
                 t = _F(e._c[0])
+                if t.denominator != 1 and e._K is not self._K:
+                    # (in the field where the two meet, as a sum; a TypeError where there is none)
+                    self = self + e._K(0)
                 if (t.denominator == 2 and self._is_rational() and self._c[0] < 0 and not _nf_embedded(self._K)
                         and _more()._rational_root(-_F(self._c[0])) is not None):
                     # (I times a rational number has no place in a field without an embedding, as Sage)
