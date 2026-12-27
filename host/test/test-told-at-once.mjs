@@ -119,6 +119,19 @@ await part("the person's Stop, when its agent has it and hasn't shown that yet",
   h.stop();
 });
 
+await part("those that wait, beside one still on its way", async () => {
+  const hold = process.env.STUB_HOLD; writeFileSync(process.env.STUB_HOLD = join(home, "size-hold"), "> markA");
+  const h = open("size"), [id, a] = h.three("claude"), texts = [20_000, 29_000, 14_000, 20_000].map((n, i) => `mark${"ABCD"[i]} ${"abcd"[i].repeat(n)}`);
+  h.C.send(id, { id: "m1", text: "slow work" }); await h.takes(id); await nap(170);
+  for (const x of texts) h.M.send(a, "kay", x);
+  await until(() => h.states(id, h.of(id, texts[0])).endsWith("read"), 10_000); await nap(200);
+  const way = h.C.onWay(id).map((m) => m.text.length);
+  ok(way.length > 0 && way.reduce((x, y) => x + y, 0) <= 56_000, "more go in only up to 56,000 characters with what's on its way already", way);
+  rmSync(process.env.STUB_HOLD); await h.idle(id);
+  ok(given().join(" ").match(/mark[A-D]/g)?.join() === "markA,markB,markC,markD", "…all of them once, in their order");
+  if (hold === undefined) delete process.env.STUB_HOLD; else process.env.STUB_HOLD = hold; h.stop();
+});
+
 await part("the person's permission", async () => {
   const h = open("asks"), [id, a] = h.three("claude");
   h.C.set(id, { mode: "default" });

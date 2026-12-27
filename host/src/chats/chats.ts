@@ -1394,7 +1394,7 @@ export class Chats {
     // (one that may have been read already has a turn of its own to say so in, and what came after it stays after it)
     if (!l || !t || !all.length || all.some((m) => m.agent!.again) || !this.takesTold(chat, all[0].text.length) || this.payOwed(l)) return;
     let n = 1;
-    for (let size = all[0].text.length; n < all.length && (size += all[n].text.length + 2) <= INTO_MAX; n++);
+    for (let size = this.onWay(chat).reduce((s, m) => s + m.text.length, 0) + all[0].text.length; n < all.length && (size += all[n].text.length + 2) <= INTO_MAX; n++);
     const msgs = all.slice(0, n), its = this.toldAs(chat, msgs), note = this.marking.get(chat)?.(its) ?? {};
     // (in one line: all of them, or none)
     try { l.append("chat.receipt", { id: msgs[0].id, ...(n > 1 ? { ids: msgs.map((m) => m.id) } : {}), state: "dispatching", turn_id: t.id, ...note }, true); }
