@@ -629,7 +629,8 @@ WHOLE_WORK = 2e8                # order^4 bits: about 0.2 seconds of elimination
 def _exactly_singular(cols):
     """Whether the determinant is 0: not if it isn't modulo one of several primes (S6d); up to the order HERE a
     0 modulo each of them is settled by the elimination in whole numbers, or by ten more primes where that takes
-    long (S6i)."""
+    long (S6i).  Proven: False, and True from the elimination.  True from the primes alone (fifteen, or five above
+    HERE) isn't proven, only overwhelmingly likely: they would all have to divide a determinant that isn't 0."""
     least = min((_exponent(e)[1] for c in cols for e in c if e), default=0)
     parts = [[_exponent(e) for e in c] for c in cols]
     n = len(cols)

@@ -64,11 +64,11 @@ def _part(generic, value):
 
 
 def _by_operator(sess, call, args):
-    value = next(v for _, v in args if has_class(v, "Date"))
+    value = next((v for _, v in args if has_class(v, "Date")), None) or next(v for _, v in args if has_class(v, "difftime"))
     return _part(call.fn.name, value)(sess, call, args)
 
 
-arithmetic = comparison = _by_operator
+arithmetic = comparison = with_time_difference = _by_operator
 
 
 def _by_first(generic, own, sess, call, args, controls):
