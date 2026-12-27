@@ -905,6 +905,8 @@ class MPolynomialRing_(_ParentMethods):
         if type(getattr(x, "_num", x)).__name__ == "_SeriesPolynomial" and getattr(x, "_den", 1) == 1:
             return getattr(x, "_num", x)._flatten(self)
         if type(x).__name__ == "_TowerPolynomial":
+            if x._ring == self._base:
+                return MPolynomial(self, {(0,) * self._n: x} if x else {})
             return x._flatten(self)
         if isinstance(x, MPolynomial):
             if x._ring is self:
@@ -1004,6 +1006,8 @@ class MPolynomialRing_(_ParentMethods):
             raise TypeError("cannot convert %r into %r" % (x, self))
         if type(x).__name__ == "Series":
             # (an exact series is a polynomial in its variable, or a constant)
+            if x.parent() == self._base:
+                return MPolynomial(self, {(0,) * self._n: x} if x else {})
             if x._prec is not None or x._v < 0 and any(x._c):
                 raise TypeError("unable to convert %r to an element of %r" % (x, self))
             if not any(x._c):
