@@ -6,6 +6,7 @@
 // alternative); the work ledger at its exact bound and one unit less.
 //   bun web/board/test-board-merge3.mjs
 import { boardMerge3, keyOf, canon, ABSENT } from "./merge.ts";
+import { editRecords, recordsAre } from "./lossless.ts";
 import { toRecords } from "./history.ts";
 
 let checks = 0;
@@ -183,6 +184,36 @@ for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
   const r = m3(base, x, y);
   check(r.records.filter((e) => e.type === "edge").length === 2, "two edges added between the same ends: both kept");
   check(canon(m3(base, y, x).records) === canon(r.records), "...symmetrically");
+}
+// An arrow's number between its ends changes on a reorder or when the preceding arrow goes away.
+for (const remove of [false, true]) {
+  const base = { nodes: [{ id: "a" }, { id: "b" }], edges: ["first", "second"].map(label => ({ from: "a", to: "b", label })) };
+  const moved = structuredClone(base), edited = structuredClone(base);
+  if (remove) moved.edges.shift(); else moved.edges.reverse();
+  edited.edges[1].line = "thick";
+  for (const [a, b] of [[moved, edited], [edited, moved]]) {
+    const r = m3(recs(base), recs(a), recs(b));
+    const edges = r.records.filter(x => x.type === "edge").sort((a, b) => a.pos - b.pos);
+    check(!r.reports.length && edges[0].line === "thick" && edges[0].label === "second" && edges[0].id === JSON.stringify(["a", "b", 1]) &&
+      (remove ? edges.length === 1 : edges.length === 2 && !edges[1].line), "the second arrow keeps its edit after " + (remove ? "deletion" : "reordering") + ": " + JSON.stringify(edges));
+  }
+  if (remove) {
+    delete edited.edges[1].line;
+    edited.edges[0].line = "dotted";
+    const r = m3(recs(base), recs(edited), recs(moved));
+    const edges = r.records.filter(x => x.type === "edge").sort((a, b) => a.pos - b.pos);
+    check(r.reports.some(p => p.kind === "kept-after-delete") && edges.length === 2 && edges[0].label === "second" && !edges[0].line &&
+      edges[1].label === "first" && edges[1].line === "dotted", "deleting the edited arrow keeps the edit with a conflict, not on its neighbour");
+  }
+}
+{
+  // The only arrow kept after a deletion takes the first slot, even if it used to be last.
+  const base = { format: "sagebrush-board", version: 1, nodes: [{ id: "a" }, { id: "b" }], edges: ["one", "two"].map(label => ({ from: "a", to: "b", label })) };
+  const edited = structuredClone(base);
+  edited.edges[1].line = "thick";
+  const r = m3(editRecords(base), editRecords({ ...base, edges: [] }), editRecords(edited));
+  const back = recordsAre(r.records);
+  check(back.ok && back.doc.edges.length === 1 && back.doc.edges[0].label === "two" && back.doc.edges[0].line === "thick", "the arrow kept against deletion round-trips in its new slot");
 }
 {
   // paged on one side, any change on the other: refused

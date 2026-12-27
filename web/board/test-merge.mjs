@@ -97,6 +97,25 @@ const BASE = {
   const { doc, conflicts } = merge3(BASE, o, t);
   check(doc.images?.a && doc.images?.o && doc.images?.t && !conflicts.length, "pictures added on both sides: all kept: " + JSON.stringify(doc.images));
 }
+// An arrow's number between its ends changes on a reorder or when the preceding arrow goes away.
+for (const remove of [false, true]) {
+  const base = { nodes: [{ id: "a" }, { id: "b" }], edges: ["first", "second"].map(label => ({ from: "a", to: "b", label })) };
+  const moved = structuredClone(base), edited = structuredClone(base);
+  if (remove) moved.edges.shift(); else moved.edges.reverse();
+  edited.edges[1].line = "thick";
+  for (const [a, b] of [[moved, edited], [edited, moved]]) {
+    const { doc, conflicts } = merge3(base, a, b);
+    check(!conflicts.length && doc.edges[0].line === "thick" && doc.edges[0].label === "second" &&
+      (remove ? doc.edges.length === 1 : doc.edges.length === 2 && !doc.edges[1].line), "the second arrow keeps its edit after " + (remove ? "deletion" : "reordering") + ": " + JSON.stringify(doc.edges));
+  }
+  if (remove) {
+    delete edited.edges[1].line;
+    edited.edges[0].line = "dotted";
+    const { doc, conflicts } = merge3(base, edited, moved);
+    check(conflicts.length && doc.edges.length === 2 && doc.edges[0].label === "second" && !doc.edges[0].line &&
+      doc.edges[1].label === "first" && doc.edges[1].line === "dotted", "deleting the edited arrow keeps the edit with a conflict, not on its neighbour");
+  }
+}
 // edges: added on both sides
 {
   const o = copy(BASE), t = copy(BASE);

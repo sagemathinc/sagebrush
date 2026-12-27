@@ -35,6 +35,7 @@
 //   the ledger succeeds; the next unit refuses the merge.
 
 import { lineMerge3 } from "../notebook/text-overlap";
+import { alignParallelEdges } from "./parallel-edges";
 
 /** A record: {type, page, id, ...fields}. */
 export type Rec = Record<string, unknown>;
@@ -165,6 +166,7 @@ function merge(base: Rec[], a: Rec[], b: Rec[], charge: (n: number) => void, lef
     return res;
   };
 
+  alignParallelEdges(B, A, C, canon, charge);
   const merged = new Map<string, Rec>();
   const keys = [...new Set([...B.keys(), ...A.keys(), ...C.keys()])].sort();
   const extraEdges: Rec[] = [];
