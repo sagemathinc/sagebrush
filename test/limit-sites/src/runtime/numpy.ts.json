@@ -644,11 +644,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
  },
- "src/runtime/numpy.ts :: notIndex :: if (typeof x === \"bigint\" && x > I64MAX) w!.dt = D.uint64; #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "I64MAX, the largest int64: which Python ints are uint64 or objects to NumPy; it refuses nothing"
- },
  "src/runtime/numpy.ts :: objAccumulate :: const ax = axis === null ? 0 : normAxis(intNum(axis), a.ndim), n = a.shape[ax], perm = likePerm(NO(a), \"K\"); #0": {
   "class": "none",
   "owner": "python",
@@ -788,11 +783,6 @@
   "class": "none",
   "owner": "Python runtime",
   "reason": "interp1d's lookup kernels stay off a view of more knots than a double counts exactly (2**53), whose bisection midpoint can't advance: the general Python path then answers, as master's. A fast-path condition, no limit; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
- },
- "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944); keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
  },
  "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), true, O.truth(stable)); #0": {
   "class": "none",
@@ -1103,5 +1093,10 @@
   "class": "3",
   "owner": "NumPy shim",
   "row": "src-11"
+ },
+ "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944); keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
  }
 }

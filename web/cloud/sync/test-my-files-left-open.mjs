@@ -236,6 +236,26 @@ try {
     ok(mine.length === 1, "typed while nobody was signed in: a notebook of its own once the files' account is in", { mine, kept: await kept(P, "OWNSIGNEDOUT") });
     await P.send("Page.close").catch(() => {});
   }
+  // ---- the page that sends this browser's changes, asleep while another account was in: awake, it leaves that to another
+  {
+    const LOCK = `navigator.locks.query().then((q) => q.held.find((l) => l.name === "sagebrush-myfiles:sagebrush-workspace")?.clientId ?? "")`;
+    const P = await tab(0, AGENTS, OPEN);
+    const me = await P.ev(`navigator.locks.request("me", () => navigator.locks.query()).then((q) => q.held.find((l) => l.name === "me").clientId)`);
+    await a.send("Page.navigate", { url: "about:blank" });
+    await quiet(P.until(`${LOCK}.then((x) => x === ${J(me)})`, 30000));
+    const first = await P.ev(LOCK);
+    await a.send("Page.bringToFront");
+    await other(P);
+    await P.ev(`(localStorage.setItem(${J(COUNT)}, (Date.now() + 5000) + " ${hashOf(A)} 2"), true)`);
+    await go(a, 0, AGENTS, OPEN);
+    await P.send("Page.bringToFront");
+    await quiet(a.until(`${LOCK}.then((x) => x !== "" && x !== ${J(me)})`, 20000));
+    const then = await a.ev(LOCK), says = await P.ev(`document.querySelector("#sagebrush-reload-notice")?.textContent ?? ""`);
+    ok(first === me && then !== "" && then !== me && /^Another account was signed in here/.test(says), "the page that sent this browser's changes, asleep while another account was in: awake again it says why it can't, and another tab sends them", { first, me, then, says });
+    await put(a, "/after.txt", "sent by the other tab");
+    ok(await b.until(`${W}.read("/after.txt").then(() => true, () => false)`, 40000).then(() => true, () => false), "…and they reach the account's other browser");
+    await P.send("Page.close").catch(() => {});
+  }
 } catch (e) {
   console.error(e);
   ok(false, "the run threw: " + String(e?.message ?? e).slice(0, 300));

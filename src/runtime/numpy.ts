@@ -7820,7 +7820,8 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
   // (the whole of a C-ordered bool or narrow integer array summed in its default int64 or uint64 (np.sum(s == "b"),
   // a resampling loop's count): one loop over the stored values, exact in doubles where every partial sum stays below
   // 2**53, as the fold below adds them; any order of exact integer additions gives the same total)
-  if (axs === null && mask === null && !part && !cast && !keepdims && a.ndim > 0 && rt === sumType(a.dt) && rt !== a.dt
+  // (a byte-swapped float32 is as narrow, and its sum's dtype is another one too, but its sums round)
+  if (axs === null && mask === null && !part && !cast && !keepdims && a.ndim > 0 && (a.dt.kind === "b" || a.dt.isInt) && rt === sumType(a.dt) && rt !== a.dt
       && a.size > 0 && a.size * 2 ** (8 * a.dt.itemsize) <= 2 ** 53 && a.isC()) {
     // (a bool element counts 1 whatever nonzero byte it holds (one from frombuffer of raw bytes, say), as NumPy's cast
     // to int64 reads it)
@@ -10235,6 +10236,22 @@ function uniqueFloatSort(a: NDArray): NDArray | null {
   return out;
 }
 
+// A row sorted with -0 before 0 given its zeros in the order the unsorted row (data, from o) has them: a stable sort's.
+function stableZeros(data: any, o: number, n: number): (row: any, base: number) => void {
+  return (row, base) => {
+    // (the sorted row's first element that isn't below 0, a NaN counting as above it)
+    let lo = 0, hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (row[mid] < 0) lo = mid + 1;
+      else hi = mid;
+    }
+    // (no -0, or nothing but that: any order is the stable one)
+    if (lo === n || !Object.is(row[lo], -0)) return;
+    for (let i = 0, k = lo; i < n; i++) if (data[o + base + i] === 0) row[k++] = data[o + base + i];
+  };
+}
+
 function sortAxis(a: NDArray, axis: number, arg: boolean, stable = false): NDArray {
   // (every path's outputs and scratch, at most: two copies of a (contiguous,
   // and the result moved back), the output (int64 for argsort), and per
@@ -10262,9 +10279,12 @@ function sortAxis(a: NDArray, axis: number, arg: boolean, stable = false): NDArr
     const out = copy(t);
     const n = t.shape[t.ndim - 1];
     const f64 = out.data instanceof Float64Array;
+    // (these sorts put -0 before 0; a stable one keeps the two, which are equal, as they come)
+    const zeros = stable && a.dt.kind === "f" ? stableZeros(t.data, t.offset, n) : null;
     if (n > 1) for (let base = 0; base < out.size; base += n) {
       const row = out.data.subarray(base, base + n);
       if (!(f64 && wasmSort(row as Float64Array))) row.sort();
+      zeros?.(row, base);
     }
     const order = a.shape.map((_, i) => i).filter((i) => i !== axis);
     const inv = new Array(a.ndim);
@@ -14202,11 +14222,14 @@ newBuiltinModule("_numpy", (m) => {
     // exactly; floored for an integer dtype before the cast
     // (each value computed and stored in one pass: no scratch array)
     const last = O.truth(endpoint) && n > 1 ? n - 1 : -1;
+    // (and cast as astype casts, with its warning)
     const floor = dt.kind === "i" || dt.kind === "u";
+    castInvalid = false;
     for (let i = 0; i < n; i++) {
       const y = i === last ? b : (div > 0 ? (step === 0 ? (i / div) * delta : i * step) : i * delta) + a;
-      out.data[(dt.cplx ? 2 : 1) * i] = castNum(dt, floor ? Math.floor(y) : y);
+      out.data[(dt.cplx ? 2 : 1) * i] = floor ? floatToInt(dt, Math.floor(y)) : castNum(dt, y);
     }
+    if (floor) warnInvalidCast();
     // (with retstep, also the step as NumPy's for float64 endpoints: delta / div, the float64 computed above, or
     // None for div <= 0, whose step is NumPy's Python nan; and div, so lib/numpy computes another endpoints' type's
     // step without reading endpoint again: it is read twice, for div and for the end point, never again, #B1349)
@@ -14262,8 +14285,12 @@ newBuiltinModule("_numpy", (m) => {
     }
     if (UN_BIG[op] !== undefined) {
       const w = pyScalar(x, true);
-      // (a Python int past int64 that is no object: uint64's)
-      if (typeof x === "bigint" && x > I64MAX) w!.dt = D.uint64;
+      // (a Python int past 2**53 is an int64 or uint64 scalar, exactly)
+      if (w && w.dt === null && w.kind === "i" && w.big !== undefined) {
+        // (past those, an object: its own operator's Python int)
+        if (w.big < -(2n ** 63n) || w.big >= 2n ** 64n) return UN_BIG[op](w.big);
+        w.dt = w.big < 2n ** 63n ? D.int64 : D.uint64;
+      }
       if (w?.dt && isWide(w.dt)) {
         const r = UN_BIG[op](scalarBig(w)), wrapped = wrap64(w.dt, r);
         if (operator && (op === "negative" || op === "absolute") && wrapped !== r) scalarStatus("over", `scalar ${op}`);
@@ -14905,7 +14932,9 @@ newBuiltinModule("_numpy", (m) => {
     if (Array.isArray(x)) x = fromPy(x, null, undefined, true);
     if (Array.isArray(y)) y = fromPy(y, null, undefined, true);
     if (strArg(x) || strArg(y)) return strWhere(asarray(c), x, y, [rawX, rawY]);
-    if (isO(x) || isO(y) || x === null || y === null || pastInt64(x) || pastInt64(y) || ((objectInt(x) || objectInt(y)) && sageInts())) return objWhere(asarray(c), x, y);
+    // (a Decimal or Fraction is an object, as np.asarray has it, never its nearest double)
+    const std = (v: any) => !isRational(v) && stdNumber(v);
+    if (isO(x) || isO(y) || x === null || y === null || pastInt64(x) || pastInt64(y) || std(x) || std(y) || ((objectInt(x) || objectInt(y)) && sageInts())) return objWhere(asarray(c), x, y);
     const C = loopArray(asarray(c)), X = operand(x), Y = operand(y);
     const rt = resultType(X, Y);
     const shape = broadcastShapes(C.shape, X.arr.shape, Y.arr.shape);
@@ -14939,10 +14968,10 @@ newBuiltinModule("_numpy", (m) => {
     if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable));
     if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false) : strSort(a, normAxis(intNum(axis), a.ndim), false);
     const x = wideArray(asarray(a));
-    if (axis === null) return sortAxis(ravel(x), 0, false);
+    if (axis === null) return sortAxis(ravel(x), 0, false, O.truth(stable));
     // (the axis read as an index: a list or tuple is NumPy's TypeError, #1944; a float in sort's own words)
     if (typeName(axis) === "float") raise(T.TypeError, "integer argument expected, got float");
-    return sortAxis(x, normAxis(intNum(axis), x.ndim), false);
+    return sortAxis(x, normAxis(intNum(axis), x.ndim), false, O.truth(stable));
   });
   fn("argsort", (a: any, axis: any = -1, stable: any = false) => {
     a = unflat(a);

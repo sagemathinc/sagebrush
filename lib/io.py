@@ -484,6 +484,8 @@ class StringIO(TextIOBase):
     def readline(self, size=-1):
         self._check()
         v = self._value()
+        if self._pos >= len(v):
+            return ""
         nl = self._readnl
         if nl == "":
             # (looked for a stretch at a time: a text with only one of the two would be read to its end for each line)
