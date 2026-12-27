@@ -20,6 +20,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { freePort } from "./free-port.ts";
 
 const CLI = join(import.meta.dir, "..", "cli.ts");
 if (process.argv[2] === "--earlier") {
@@ -48,12 +49,6 @@ const ok = (c: unknown, what: string) => {
 };
 type Row = Record<string, any>;
 const run = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", timeout: 120_000, killSignal: "SIGKILL" });
-const freePort = () => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const n = l.port;
-  l.stop(true);
-  return n;
-};
 const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? "";
 

@@ -1211,6 +1211,9 @@ def _wide_cubic(kind, X, y, qs, slopes=None):
         a, b = (v[1] - v[0]) / h[0], (v[2] - v[1]) / h[1]
         c = (b - a) / (h[0] + h[1]) if abs(b - a) > 2.0 ** -49 * abs(a) else _Wide(0.0)
         rows = [(v[k], v[k + 1] - v[k] - c * h[k] * h[k], c * h[k] * h[k], _Wide(0.0)) for k in (0, 1)]
+    elif kind == "spline" and n == 2 and slopes is None:
+        # (spline's page: with two points, the line through them)
+        rows = [(v[0], v[1] - v[0], _Wide(0.0), _Wide(0.0))]
     else:
         if slopes is not None:
             d = _wide_clamped(h, v, *slopes)
