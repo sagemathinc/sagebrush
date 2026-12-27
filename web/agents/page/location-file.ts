@@ -40,7 +40,7 @@ import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { drawTooLarge, mountPlaceBoard, mountPlaceTexFrame, mountShownFile, placeAddress, placeHead, tooLargeOver } from "./place-views";
 import { saveBlob } from "../../workspace/place-download";
-import { cameFrom, fileUnkept, flush, forgetTyped, keepFile, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, stamp, takeLeft, typedOn } from "./kept-files";
+import { cameFrom, fileUnkept, flush, forgetTyped, keepFile, keepNow, leave, leftFor, leftUnder, markEarlier, mayBeLeft, moveLeft, onUnkept, ownNow, settling, stamp, takeLeft, typedOn } from "./kept-files";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -306,7 +306,7 @@ export function movedKept(from: { place: string; path: string }, to: { place: st
 export const textWaits = (a: Artifact) => !!a.location && !!a.path && handed.has(keptKey(a.location, a.path));
 function readKept(k: string): Kept | null {
   if (!keptIsOurs(k)) return null;
-  try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return v && typeof v.text === "string" ? v : null; } catch { return null; } }
+  try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return v && typeof v.text === "string" ? (v.old ? { ...v, base: null, sent: null } : v) : null; } catch { return null; } }
 /** Whether this tab has unsaved text of a file elsewhere: kept, or only in the file's tab (sessionStorage may be full). */
 export const hasUnsaved = (locId: string, path: string) => { const k = keptKey(locId, path); return readKept(k) !== null || [...unsavedDocs].some(([f, of]) => of === k && f()); };
 function writeKept(k: string, v: Kept | null) {
@@ -320,7 +320,9 @@ function writeKeptNow(k: string, v: Kept | null) {
   // (no room for the write on its way beside the text: the text alone)
   // (`from`: the host it was typed on, for a file in this browser now: a sign-out takes it, sign-out.ts)
   const from = typedOn(k);
-  for (const x of [v, { text: v.text, base: v.base, ...(v.as ? { as: v.as } : {}), ...(v.place ? { place: v.place } : {}) }]) try { sessionStorage.setItem(k, JSON.stringify({ ...x, ...(from ? { from } : {}), ...stamp() })); return; } catch {}
+  const { sent, ...withoutSent } = v;
+  for (const x of [v, withoutSent]) try { sessionStorage.setItem(k, JSON.stringify({ ...x, ...(from ? { from } : {}), ...stamp() })); return; } catch {}
+  try { markEarlier(sessionStorage, k); } catch {}
 }
 // (while any location file has text that isn't written (unsaved, refused, failed): leaving the page asks first. The
 //  listener is there only while such text is: a page with a beforeunload listener at all is treated differently by the
