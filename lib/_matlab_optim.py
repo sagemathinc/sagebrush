@@ -244,10 +244,10 @@ class _Counter:
         self.n = 0
 
 
-def _fd_jacobian(F, x, f0, count, lo=None, hi=None, base=None):
+def _fd_jacobian(F, x, f0, count, lo=None, hi=None, base=None, fine=False):
     """forward differences: column j from x + h_j e_j, h_j = sqrt(eps) max(|x_j|, 1) with x_j's sign, or the other one
     where that point is outside the bounds lo and hi and the other is not. Where the rounding of the values (of F + base
-    and base, for an F that subtracts base) is over 1e-4 of the column, as for the constant term of a line through data
+    and base, for an F that subtracts base) is over 0.1 (fine: 1e-4) of the column, as for the constant term of a line through data
     near 1e8, once more with a step that brings it to 1e-7, at most 2^20 h_j"""
     J = np.zeros((f0.size, x.size))
     size = np.abs(f0) if base is None else np.maximum(np.abs(f0 + base), np.abs(base))
@@ -270,7 +270,8 @@ def _fd_jacobian(F, x, f0, count, lo=None, hi=None, base=None):
         J[:, j], h = column(j, h)
         most = float(np.max(np.abs(J[:, j]))) if f0.size else 0.0
         noise = _EPS * size / abs(h)
-        if 1e-4 * most < noise < _math.inf:
+        # (a column of zeros is left alone unless fine: a decay long over is one too)
+        if (fine or most > 0) and (1e-4 if fine else 0.1) * most < noise < _math.inf:
             h *= min(1e7 * noise / most, 2.0 ** 20) if most > 0 else 2.0 ** 20
             if not inside(j, h):
                 h = -h
@@ -672,6 +673,10 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
         left = r - Js @ np.linalg.lstsq(Js, r, rcond=None)[0]
         return rn - float(left @ left) <= 1e-6 * rn
 
+    def finer(x, r, J):
+        """J with the longer difference steps that settled's answer may need"""
+        return J if jac else _fd_jacobian(R, x, r, count, lo, hi, yv, True)
+
     def fit(x, r, J, mu, maxit, maxfev, later=False):
         """(x, residuals, Jacobian, sum of squares, iterations, exitflag, last step's length) from x with the
         damping mu. A later fit, which the user did not ask for, ends at the last step it took when fun fails"""
@@ -689,6 +694,8 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
                 if close or settled(J, r, rn):
                     return x, r, J, rn, it, 1, step
                 close, mu = True, 1e-20
+                J = finer(x, r, J)
+                g = J.T @ r
             if it >= maxit or count.n >= maxfev:
                 return x, r, J, rn, it, 0, step
             # (the variables at a bound that the gradient pushes outward stay there; the step is over the others)
@@ -721,7 +728,7 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
                     return x, r, J, rn, it, 2 if count.n < maxfev else 0, step
                 if Jn is None:
                     # (the differences only where the step is taken: a refused one costs one evaluation)
-                    Jn = _fd_jacobian(R, xn, rnew, count, lo, hi, yv)
+                    Jn = _fd_jacobian(R, xn, rnew, count, lo, hi, yv, close)
             except (_m.MatlabError, np.linalg.LinAlgError):
                 if not later:
                     raise
@@ -745,12 +752,14 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
                     slow += close
                     if slow < 3 and not settled(J[:, ~held], r, rn):
                         close, mu = True, min(mu, 1e-20)
+                        J = finer(x, r, J)
                         continue
                     return x, r, J, rn, it, 1 if float(np.max(np.abs(g))) <= otol * fo0 * _SQRT_EPS else 3, step
             if step <= xtol * (xtol + float(np.linalg.norm(x))):
                 slow += close
                 if slow < 3 and not settled(J[:, free], r, rn):
                     close, mu = True, min(mu, 1e-20)
+                    J = finer(x, r, J)
                     continue
                 return x, r, J, rn, it, 1 if float(np.max(np.abs(g))) <= otol * fo0 else 2, step
 

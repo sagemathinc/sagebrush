@@ -1231,13 +1231,15 @@ The rest:
   all the fits. A default limit is for each fit, so funcCount can be up to
   about three times 100*numberOfVariables; a limit the user sets is for all
   of them together, and the first fit gets it first;
-- where the rounding of the function's values is over 1e-4 of a difference
-  column, lsqcurvefit's and fsolve's Jacobian takes that column again with a
-  longer step (one more evaluation): a constant beside data near 1e8 has no
-  effect at the usual step of 1.5e-8. And lsqcurvefit stops with success
-  only where a full step would lower the sum of squares by at most 1e-6 of
-  it, to first order; else it goes on with steps from the scaled Jacobian
-  itself instead of J'*J. A line through six days near 738000 needs that;
+- where the rounding of the function's values is over a tenth of a
+  difference column, lsqcurvefit's and fsolve's Jacobian takes that column
+  again with a longer step (one more evaluation): a constant beside data
+  near 1e8 has no effect at the usual step of 1.5e-8. And lsqcurvefit stops
+  with success only where a full step would lower the sum of squares by at
+  most 1e-6 of it, to first order; else it goes on with longer difference
+  steps wherever rounding is over 1e-4 of a column, and with steps from the
+  scaled Jacobian itself instead of J'*J. A line through six days near
+  738000 needs that;
 - quad's own choices: a subinterval with an Inf or NaN value is not
   subdivided (with a warning), the trace's number format, and a single
   result for single limits or values;
