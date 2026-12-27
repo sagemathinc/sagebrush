@@ -100,6 +100,8 @@ class ScriptReturn(BaseException):
 
 
 Catchable = Exception
+# (Python's own, for translated programs, whose variables may have their names: src/matlab.ts pyName)
+_AnyError, _is_a, _n_values = BaseException, isinstance, len
 
 
 def _err(msg, ident=""):

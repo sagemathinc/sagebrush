@@ -1300,7 +1300,9 @@ const desc = (t: Tok) => (t.t === "eof" ? "end of input" : t.t === "nl" ? "end o
 const PYKW = new Set(("False None True and as assert async await break class continue def del elif else except finally for from global " +
   "if import in is lambda nonlocal not or pass raise return try while with yield match case type globals locals print exec").split(" "));
 
-/** a MATLAB name as a Python one (MATLAB names never start with _) */
+/** a MATLAB name as a Python one (MATLAB names never start with _). The code emitted here names nothing of Python's own but
+ * these keywords, globals and locals: any other built-in, len or isinstance, may be a variable of the program, so the
+ * runtime's name for it is used (_m._n_values, _m._is_a; test/matlab-python-names.test.ts) */
 export const pyName = (s: string) => (PYKW.has(s) ? "_k_" + s : s);
 // (at the top level, a name in globals() is a workspace variable unless it is another language's: one engine
 // session runs Sage, Python and MATLAB in one namespace, so Python's norm or a module isn't MATLAB's (lib/_matlab.py foreign))
@@ -1600,7 +1602,7 @@ class Emitter {
     });
     this.emit("except _m.ScriptReturn:");
     this.indent(() => this.emit("pass"));
-    this.emit("except BaseException as _e:");
+    this.emit("except _m._AnyError as _e:");
     this.indent(() => this.emit(`raise _m.trace(_e, ${JSON.stringify(name)}, _L)`));
     return this.out.join("\n") + "\n";
   }
@@ -1622,7 +1624,7 @@ class Emitter {
       // (the figures the program drew)
       this.emit("_m.end_program()");
     });
-    this.emit("except BaseException as _e:");
+    this.emit("except _m._AnyError as _e:");
     // (a notebook cell's error is reported without ending the session: lib/_matlab.py's report_cell)
     this.indent(() => this.emit(this.cell ? "_m.report_cell(_e, _L)" : "_m.report(_e, _L)"));
     return this.out.join("\n") + "\n";
@@ -1702,7 +1704,7 @@ class Emitter {
         // (inside the try: an output's validation error is traced to its line)
         if (f.outArgs) this.emit(`return ${this.retExpr(f)}`);
       });
-      this.emit("except BaseException as _e:");
+      this.emit("except _m._AnyError as _e:");
       // (a private file's function: its frame quotes that file's lines, not those of a path function of the name)
       const fr = this.privFile ? `_m.pframe(${JSON.stringify(f.name)}, ${this.privFile})` : JSON.stringify(f.name);
       this.indent(() => this.emit(`raise _m.trace(_e, ${fr}, _L)`));
@@ -1738,9 +1740,9 @@ class Emitter {
       pos = f.params.indexOf(a.name) + 1;
       const v = pyName(a.name);
       this.emit(`_L = ${a.line}`);
-      if (a.dflt) this.emit(`if isinstance(${v}, _m.Undef): ${v} = ${this.valueExpr(a.dflt, scope)}`);
+      if (a.dflt) this.emit(`if _m._is_a(${v}, _m.Undef): ${v} = ${this.valueExpr(a.dflt, scope)}`);
       // (an argument without a default is required, whether the body uses it or not)
-      else if (pos && a.name !== "varargin") this.emit(`if isinstance(${v}, _m.Undef): raise _m.missing_arg()`);
+      else if (pos && a.name !== "varargin") this.emit(`if _m._is_a(${v}, _m.Undef): raise _m.missing_arg()`);
       this.emitArgCheck(v, a, `${pos}`, scope);
     }
     for (const [name, entries] of nv) {
@@ -1788,7 +1790,7 @@ class Emitter {
   emitArgCheck(v: string, a: ArgEntry, pos: string, scope: Scope) {
     if (a.dims || a.cls) {
       const dims = a.dims ? `[${a.dims.map((d) => (d === null ? "None" : `${d}`)).join(", ")}]` : "None";
-      this.emit(`if not isinstance(${v}, _m.Undef): ${v} = _m.arg_check(${v}, ${dims}, ${a.cls ? JSON.stringify(a.cls) : "None"}, ${pos})`);
+      this.emit(`if not _m._is_a(${v}, _m.Undef): ${v} = _m.arg_check(${v}, ${dims}, ${a.cls ? JSON.stringify(a.cls) : "None"}, ${pos})`);
     }
     for (const val of a.validators) {
       // a validator named alone gets the value; a call names its arguments
@@ -1798,7 +1800,7 @@ class Emitter {
         const ve = { ...val } as any;
         call = this.indexExpr(ve, scope, "0");
       } else call = this.expr(val, scope);
-      this.emit(`if not isinstance(${v}, _m.Undef): _m.validate(lambda: ${call}, ${pos})`);
+      this.emit(`if not _m._is_a(${v}, _m.Undef): _m.validate(lambda: ${call}, ${pos})`);
     }
   }
 
@@ -2609,7 +2611,7 @@ class Emitter {
                 const w = kw[0];
                 const asKeyword = CLEAR_VARIABLE_ITEMTYPES.has(w) && everything.length ? `(${undef(everything)}, ${forget})[-1]` : forget!;
                 if (!own([w]).length) return asKeyword;
-                return `(${undef([w])} and _m.NOVAL if not isinstance(${pyName(w)}, _m.Undef) else ${asKeyword})`;
+                return `(${undef([w])} and _m.NOVAL if not _m._is_a(${pyName(w)}, _m.Undef) else ${asKeyword})`;
               }
               const named = own(words);
               if (forget) return named.length ? `(${undef(named)}, ${forget})[-1]` : forget;
@@ -2622,7 +2624,7 @@ class Emitter {
             const cands = own([...scope.vars]);
             const cs = this.fresh("_cs");
             const pairs = cands.map((n) => `(${JSON.stringify(n)}, ${pyName(n)})`).join(", ");
-            const defd = cands.length ? `[_n for _n, _v in (${pairs}${cands.length === 1 ? "," : ""}) if not isinstance(_v, _m.Undef)]` : "[]";
+            const defd = cands.length ? `[_n for _n, _v in (${pairs}${cands.length === 1 ? "," : ""}) if not _m._is_a(_v, _m.Undef)]` : "[]";
             const sel = `_m.clear_select(${JSON.stringify(f.name)}, ${this.argList(e.args, scope)}, ${defd}, ${JSON.stringify(prot)}, fns=True${this.pvArg()})`;
             e.frame.code = "_m.UNDEF";
             const each = cands.map((n) => `((${pyName(n)} := _m.Undef(${JSON.stringify(n)})) if ${JSON.stringify(n)} in ${cs} else None)`);
@@ -2697,7 +2699,7 @@ class Emitter {
     if (f.asked !== undefined && f.at! > f.asked && f.lists[f.at!] && (f.lists[f.asked] || f.lists.some((t, k) => t && k > f.at!))) return `_m._cd().end_unclear(), ${f.n}`;
     f.asked ??= f.at!;
     const count = (ls: (string | null)[]) => {
-      const lens = ls.flatMap((t, k) => (t && k !== f.at ? [`len(${t})`] : []));
+      const lens = ls.flatMap((t, k) => (t && k !== f.at ? [`_m._n_values(${t})`] : []));
       return [...(lens.length < ls.length || !ls.length ? [`${ls.length - lens.length}`] : []), ...lens].join(" + ");
     };
     return `${count(f.lists.slice(0, pos))}, ${count(f.lists)}`;
@@ -2781,7 +2783,7 @@ class Emitter {
     // (varargin: the arguments left, in a cell array)
     const sig = ["_n", ...params, ...(rest ? ["*varargin", ...captured] : captured.length ? ["*", ...captured] : [])].join(", ");
     const fn = rest ? `lambda ${sig}: (lambda varargin: ${body})(_m.varargin_(varargin, 0))` : `lambda ${sig}: ${body}`;
-    return `_m.Anon(${fn}, ${JSON.stringify(unparse(e))}, ${rest ? "float('inf')" : e.params.length})`;
+    return `_m.Anon(${fn}, ${JSON.stringify(unparse(e))}, ${rest ? "_m._math.inf" : e.params.length})`;
   }
 }
 
