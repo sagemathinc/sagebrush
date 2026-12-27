@@ -480,9 +480,14 @@ export function openSensors(o: SensorsOptions) {
       if (st.sensors.filter((s) => s.chat === chat && s.proposal && s.state !== "ended").length >= LIMITS.proposals) return { ok: false, why: `this conversation has ${LIMITS.proposals} proposals waiting; the person hasn't looked yet` };
       // (proposals per conversation in the last day, turned-down and ended ones too, kept with the sensors: proposing
       //  and deleting can't go on without end, a restart included)
-      const recent = (st.proposed[chat] ?? []).filter((t) => now() - t < 86_400_000);
-      if (recent.length >= LIMITS.proposalsPerDay) return { ok: false, why: `this conversation proposed ${LIMITS.proposalsPerDay} sensors in the last day; wait for the person` };
-      apply((t) => { t.proposed = { ...t.proposed, [chat]: [...recent, now()] }; });
+      const at = now(), prior = st.proposed[chat] ?? [];
+      const recent = prior.filter((t) => at - t < 86_400_000).map((t) => Math.min(t, at));
+      if (recent.length >= LIMITS.proposalsPerDay) {
+        // Even a refusal must save a clock correction or the cap can last for years.
+        if (prior.some((t) => t > at)) apply((s) => { s.proposed[chat] = recent; });
+        return { ok: false, why: `this conversation proposed ${LIMITS.proposalsPerDay} sensors in the last day; wait for the person` };
+      }
+      apply((s) => { s.proposed = { ...s.proposed, [chat]: [...recent, at] }; });
       const sha = shaOf(v.spec);
       const hidden = invisibleIn(v.spec.kind === "script" ? v.spec.script : v.spec.prompt);
       const note = hidden.n ? ` It has ${hidden.n} invisible character${hidden.n === 1 ? "" : "s"} (bidi controls, zero-width characters and the like), marked for the person: they may turn it down for that.` : "";

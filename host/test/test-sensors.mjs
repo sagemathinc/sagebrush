@@ -357,6 +357,14 @@ const approved = (ss, chat, spec) => { const p = ss.propose(chat, spec); if (!p.
       ss.stop(); ws.stop();
       const again = harness("grow");
       ok(/in the last day/.test(again.ss.propose("c1", spec).why ?? "") && again.ss.propose("c2", spec).ok, "…after a restart too (the count is kept with the sensors); another conversation's not affected");
+      const before = t;
+      t -= 365 * 86_400_000;
+      const waiting = again.ss.propose("c1", spec);
+      t += 86_400_000;
+      const fresh = again.ss.propose("c1", spec);
+      ok(!waiting.ok && fresh.ok, "a clock correction keeps the proposal cap for at most one more day", fresh.why);
+      if (fresh.ok) again.ss.reject(fresh.sensor.id);
+      t = before;
       again.ss.stop(); again.ws.stop();
       ({ ws, ss } = harness("grow"));
     }
