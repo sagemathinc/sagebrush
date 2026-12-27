@@ -923,7 +923,8 @@ export class Workspace {
   get others(): boolean { const of = this.boundTo(); return of !== null && othersSince(this.seen, of); }
   /** Why nothing is written from this page any more, or null. */
   get othersWhy(): string | null { return this.others ? OTHERS_WHY : null; }
-  private own() { if (this.others) throw new WorkspaceError("locked", OTHERS_WHY); }
+  /** (contents.ts asks it too, in each of its transactions.) */
+  own() { if (this.others) throw new WorkspaceError("locked", OTHERS_WHY); }
   /** The store of the notebook `ref`, which asks this in each write's own transaction. */
   private nbStore(ref: string, journal = false) {
     return Object.assign(journal ? new IdbStore(this.main!, ref, null, { journal: true }) : new IdbStore(this.main!, ref), { gate: () => this.othersWhy });

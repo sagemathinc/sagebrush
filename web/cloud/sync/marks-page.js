@@ -125,6 +125,46 @@ export async function rules() {
     ok(dec.decode(y.content) === "abc" && y.entry.sha256 === hash && y.entry.cloud.sha === hash, "a buffer used again as its contents are put in: what is there has the SHA-256 that is said of it");
   }
 
+  // another account comes in just after the lock was had: nothing is written, the contents neither, and the same goes through
+  // once these files are this page's again
+  {
+    const COUNT = "sagebrush-signed-in-count", was = localStorage.getItem(COUNT), { real: w, C } = await make("", 0), ME = "1".repeat(64), OTHER = "2".repeat(64);
+    const mine = () => { localStorage.setItem(COUNT, `5 ${ME} 4`); w.filesOf = ME; w.seen = { n: 5, who: ME }; };
+    const record = (id) => new Promise((yes, no) => { const r = w.main.transaction("notebooks").objectStore("notebooks").get(id); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
+    const row = (id) => new Promise((yes, no) => { const r = w.ws.transaction("boards").objectStore("boards").get(id); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
+    const at = (p) => ({ path: "/" + p, mark: mark(p), now: null }), is = (p) => w.stat("/" + p), gone = "9".repeat(64);
+    mine();
+    await C.place(w, VID, ["a.txt", "n.ipynb", "b.board.json", "u.txt"].map(at)), await w.create("/l.txt", { content: enc.encode("l") });
+    const put = async (p, doc) => { const e = await is(p); return C.install(w, e.ident, e.cloud, enc.encode("new"), doc && { content: doc, text: () => enc.encode("new") }); };
+    const refs = { n: (await is("n.ipynb")).ref, b: (await is("b.board.json")).ref }, all = async () => JSON.stringify([await w.list("/", { recursive: true }), !!(await record(refs.n)), !!(await row(refs.b))]);
+    const { own, deleteNotebook } = w;
+    let undone = 0;
+    w.deleteNotebook = function (...a) { undone++; return deleteNotebook.apply(this, a); };
+    for (const [what, f, done] of [
+      ["listed", () => C.place(w, VID, [at("p.txt")]), async () => !!(await is("p.txt"))],
+      ["a mark changed", async () => C.mark(w, [{ was: { id: (await is("a.txt")).ident, path: "a.txt", trashed: false, mark: (await is("a.txt")).cloud }, mark: { ...(await is("a.txt")).cloud, v: gone } }]), async () => (await is("a.txt")).cloud.v === gone],
+      ["off the list", async () => C.unlist(w, VID, [{ path: "/u.txt", now: M.tokenOf((await is("u.txt")).cloud) }]), async () => !(await is("u.txt"))],
+      ["let go of", async () => C.letGo(w, VID, [{ path: "/l.txt", sha: (await is("l.txt")).sha256, mark: mark("l.txt") }]), async () => !!(await is("l.txt")).remote],
+      ["a file's contents put in", () => put("a.txt"), async () => !(await is("a.txt")).remote],
+      ["a notebook's contents put in", () => put("n.ipynb", { mode: "python", cells: [] }), async () => !(await is("n.ipynb")).remote && !!(await record(refs.n))],
+      ["a board's contents put in", () => put("b.board.json", { title: "b", nodes: [] }), async () => !(await is("b.board.json")).remote && !!(await row(refs.b))],
+      ["a notebook made", () => w.create("/new.ipynb", { content: { cells: [] } }), async () => !!(await is("new.ipynb"))],
+    ]) {
+      const before = await all();
+      let n = 0;
+      undone = 0;
+      w.own = function () { own.call(this); if (++n === 2) localStorage.setItem(COUNT, `6 ${OTHER} 5`); };
+      const no = await code(f());
+      delete w.own;
+      // (its contents aren't written and taken back either)
+      const as = (await all()) === before, back = undone;
+      mine();
+      const then = await code(f());
+      ok(n >= 2 && no === "locked" && as && back === 0 && then === "done" && (await done()), `${what} as another account comes in: refused, nothing of it written (${no}, ${as}, ${back}); then ${then}`);
+    }
+    if (was === null) localStorage.removeItem(COUNT); else localStorage.setItem(COUNT, was);
+  }
+
   // off the list
   ok(String(await C.unlist(ws, VID, [{ path: "/f/e/x.txt", now: "@no" }, { path: "/mine.txt", now: M.tokenOf(g.cloud) }])) === "false,false", "only one that isn't here goes off the list, with the mark the caller saw");
   ok(String(await C.unlist(ws, VID, [{ path: "/f/e/x.txt", now: M.tokenOf(g.cloud) }])) === "true" && !(await ws.stat("/f/e/x.txt")), "…and it does");

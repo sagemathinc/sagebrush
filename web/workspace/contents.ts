@@ -3,7 +3,8 @@
 // made holding the workspace's lock, and only if the entry is still as the caller saw it. (Workspace.cloudFiles() gives
 // this module, loaded once a sync asks for it: no other page needs it.) What reads contents goes through
 // Workspace.contents(), what saves them through write(); so contents kept encrypted later are this module's and theirs to
-// know of, nobody else's.
+// know of, nobody else's. Each transaction asks whether these are still this page's to write (Workspace.own): another account
+// may have come in since the lock was had.
 import type { Entry, Op, Workspace } from "./api";
 import type { Placed } from "./cloud-volume";
 import { tokenOf, type Mark, type Marked } from "./cloud-marks";
@@ -52,6 +53,7 @@ async function placeSome(ws: Workspace, vid: string, files: { path: string; mark
     const told: Op[] = [];
     const done = await inTx(ws.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
       const ev = await fenceCheck(tx, files.map((f) => f.path)), st = tx.objectStore("entries"), t = Date.now();
+      ws.own();
       const maxEntries = listMost(ws.limits.maxEntries), maxFolderEntries = listMost(ws.limits.maxFolderEntries);
       const folders = new Set<string>(["/"]), full = new Map<string, number>(), counted = new Set<string>();
       let total: number | null = null;
@@ -132,6 +134,7 @@ export async function mark(ws: Workspace, changes: { was: Marked; mark: Mark | n
       done.push(is);
     }
     await fenceCheck(tx, found.map(([e]) => e.path));
+    ws.own();
     for (const [e, mark] of found) {
       const { cloud: _, ...rest } = e;
       st.put(mark ? { ...rest, cloud: mark } : rest);
@@ -150,6 +153,7 @@ export async function unlist(ws: Workspace, vid: string, files: { path: string; 
     await ws.locked(async () => {
       out.push(...(await inTx(ws.ws, ["entries", "meta"], "readwrite", async (tx) => {
         await fenceCheck(tx, some.map((f) => f.path));
+        ws.own();
         const st = tx.objectStore("entries"), done: boolean[] = [];
         for (const { path, now } of some) {
           const e: Entry | undefined = await req(st.get(path)), is = !!e?.remote && !!e.cloud && !within(path, TRASH) && e.cloud.vid === vid && tokenOf(e.cloud) === now;
@@ -173,6 +177,7 @@ export async function letGo(ws: Workspace, vid: string, files: { path: string; s
     await ws.locked(async () => {
       out.push(...(await inTx(ws.ws, ["entries", "fileBytes", "meta", "pins"], "readwrite", async (tx) => {
         await fenceCheck(tx, some.map((f) => f.path));
+        ws.own();
         const st = tx.objectStore("entries"), done: boolean[] = [];
         for (const { path, sha, mark } of some) {
           const e: Entry | undefined = await req(st.get(path));
@@ -209,6 +214,7 @@ export async function install(ws: Workspace, id: string, was: Mark, given: Uint8
       const e = await (await entriesOf(tx)).byIdent(id);
       if (!e?.remote || !e.cloud || e.cloud.vid !== was.vid || tokenOf(e.cloud) !== tokenOf(was) || (e.kind === "file" ? !e.fid || doc : !e.ref || !doc)) return null;
       await fenceCheck(tx, [e.path]);
+      ws.own();
       return e;
     };
     const { remote: _r, cloud: _c, size: _s, ...found } = (await inTx(ws.ws, ["entries", "meta"], "readonly", find)) ?? {} as Entry;
