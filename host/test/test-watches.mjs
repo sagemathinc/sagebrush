@@ -252,6 +252,26 @@ await part("validation, PRs, repos, files", async () => {
     t = start;
     ws.stop();
   }
+  {
+    const start = t, min = 60_000, a = harness("reminder-clock");
+    a.ws.add("soon", { kind: "time", in_minutes: 1 });
+    a.ws.add("repeat", { kind: "time", in_minutes: 2, every_minutes: 10 });
+    a.ws.add("wall", { kind: "time", at: new Date(t + min).toISOString(), every_minutes: 10 });
+    a.ws.add("long", { kind: "time", in_minutes: 120 });
+    t += min / 2; a.ws.stop();
+    t -= 60 * min;
+    const b = harness("reminder-clock"), next = (chat) => b.ws.list(chat)[0].seen.next;
+    b.ws.tick();
+    ok(next("soon") === t + min && next("repeat") === t + 2 * min && next("wall") === start + min, "after restart with the clock set back, relative reminders wait at most their original delay and an absolute first time stays fixed");
+    t += min; b.ws.tick(); await settle(); b.ws.tick();
+    t += min; b.ws.tick(); await settle();
+    ok(b.delivered.map((d) => d.chat).join() === "soon,repeat", "each corrected first reminder goes once, and the absolute one still waits", b.delivered);
+    t += 3 * min; b.ws.tick(); t -= 2 * min; b.ws.tick();
+    ok(next("repeat") === t + 9 * min, "a smaller rollback leaves a repeat that's already within its period alone", next("repeat"));
+    t -= 30 * min; b.ws.tick();
+    ok(next("repeat") === t + 10 * min && next("long") === t + 120 * min, "the repeat uses its period after the first wake and another correction bounds a long wait again");
+    b.ws.stop(); t = start;
+  }
   // ---- reminders, files
   {
     const { ws, delivered } = harness("time");

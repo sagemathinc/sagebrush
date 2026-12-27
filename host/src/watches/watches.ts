@@ -63,7 +63,7 @@ type From = { watch: string; kind: WatchKind; path?: string };
 type Held = { line: string; key: string; at: number; from?: From; once?: true; /** it went into a turn whose agent isn't known to have had it */ again?: true; /** what became of a job of its agent's (jobs/jobs.ts) */ job?: true; /** it starts a fresh run (agents/fresh.ts) */ fresh?: Fresh };
 /** sending: per conversation, how many of its held wakes are on their way as one message (saved before it goes, so
  *  after a crash the same wakes go again as the same message, which the conversation takes once) */
-type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number>; sending: Record<string, number>;
+type State = { seenAt?: number; watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number>; sending: Record<string, number>;
   /** the senders' own keys of wakes delivered in the last two days */
   taken?: { key: string; at: number }[];
   /** per conversation, the last message delivered, until its agent is known to have had it (Chats.had) */
@@ -94,7 +94,7 @@ export const WATCHES_STATE: StateFormat<State> = {
     if (!isObj(sent) || !Object.values(sent).every((x) => isObj(x) && typeof x.id === "string" && Array.isArray(x.lines) && x.lines.length > 0 && x.lines.every(isHeld) && (x.lost === undefined || Number.isSafeInteger(x.lost)))) throw new Error("sent isn't messages");
     const goes = d.goes ?? {};
     if (!isObj(goes) || !Object.values(goes).every((g) => isObj(g) && Number.isSafeInteger(g.n) && g.n > 0 && Number.isFinite(g.at))) throw new Error("goes isn't counts");
-    return { watches: d.watches, paused: d.paused, held: d.held, lost: d.lost, sending, taken, sent, goes };
+    return { seenAt: Number.isFinite(d.seenAt) ? d.seenAt : undefined, watches: d.watches, paused: d.paused, held: d.held, lost: d.lost, sending, taken, sent, goes };
   },
 };
 
@@ -199,12 +199,13 @@ export function validateSpec(spec: unknown, now: number): { ok: true; kind: Watc
     const note = typeof spec.note === "string" ? spec.note.slice(0, 500) : "";
     const every = spec.every_minutes === undefined ? null : Number.isSafeInteger(spec.every_minutes) && spec.every_minutes >= 1 ? Math.min(spec.every_minutes, 7 * 24 * 60) : NaN;
     if (Number.isNaN(every)) return { ok: false, why: "every_minutes is a whole number, at least 1" };
-    const at = typeof spec.at === "string" ? Date.parse(spec.at) : typeof spec.in_minutes === "number" && Number.isFinite(spec.in_minutes) && spec.in_minutes >= 0 ? now + spec.in_minutes * MIN : every ? now + every * MIN : NaN;
+    const delay = typeof spec.at === "string" ? null : typeof spec.in_minutes === "number" && Number.isFinite(spec.in_minutes) && spec.in_minutes >= 0 ? spec.in_minutes : every;
+    const at = typeof spec.at === "string" ? Date.parse(spec.at) : delay === null ? NaN : now + delay * MIN;
     if (Number.isNaN(at)) return { ok: false, why: "a time watch needs at (an ISO time), in_minutes, or every_minutes" };
     if (at > now + MAX_DAYS * DAY) return { ok: false, why: `at most ${MAX_DAYS} days ahead` };
     // (until_hours counts from now, as for every watch; without it, a repeating reminder lives a week from its first
     //  time, and a single one until it has fired, however late (a pause, a host that was down))
-    return { ok: true, kind, until: life !== null ? now + life : every ? Math.max(at, now) + 7 * DAY : null, spec: { note, ...(every ? { every_minutes: every } : {}) }, seen: { next: Math.max(at, now) } };
+    return { ok: true, kind, until: life !== null ? now + life : every ? Math.max(at, now) + 7 * DAY : null, spec: { note, ...(delay !== null ? { in_minutes: delay } : {}), ...(every ? { every_minutes: every } : {}) }, seen: { next: Math.max(at, now) } };
   }
   if (typeof spec.path !== "string" || !spec.path || spec.path.length > 1024 || /[\p{Cc}\p{Zl}\p{Zp}`]/u.test(spec.path)) return { ok: false, why: "path is a file in this host's folders" };
   const fr = regexOf(spec.regex);
@@ -228,9 +229,24 @@ export function openWatches(o: WatchesOptions) {
   //  for the one save stop makes)
   let stopped = false, finalSave = false;
 
+  // A relative first reminder waits at most its original delay after a rollback. An absolute
+  // first time (also older records with no delay) stays put. After the first, use the repeat.
+  function observe(s: State, t: number) {
+    const was = s.seenAt;
+    s.seenAt = t;
+    if (was === undefined || t >= was) return false;
+    for (const w of s.watches) {
+      if (w.kind !== "time" || w.state !== "armed" || w.seen?.next === undefined) continue;
+      const minutes = w.last ? w.spec.every_minutes : w.spec.in_minutes;
+      if (Number.isFinite(minutes)) w.seen.next = Math.min(w.seen.next, t + minutes * MIN);
+    }
+    return true;
+  }
+
   // ---- saving: adding and ending on disk first; what a watch saw, shortly after (logged if it can't be written)
   // (ended watches kept a week for the person's view, at most MAX_ENDED of them: the file never grows without end)
   const keep = (s: State): State => {
+    observe(s, now());
     const ended = s.watches.filter((w) => w.state === "ended" && now() - (w.last?.at ?? w.created) < 7 * DAY).slice(-MAX_ENDED);
     const keepIds = new Set(ended.map((w) => w.id));
     return { ...s, watches: s.watches.filter((w) => w.state === "armed" || keepIds.has(w.id)) };
@@ -715,6 +731,7 @@ export function openWatches(o: WatchesOptions) {
   function tick() {
     if (stopped) return;
     const t = now();
+    if (observe(st, t)) { saveSoon(); changed(); }
     if (!st.paused) {
       checkReach();
       for (const w of armed()) {
