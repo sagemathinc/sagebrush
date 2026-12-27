@@ -90,6 +90,11 @@ await rig("agents-project-window", async (K) => {
   ok(await seen(`/^No agents yet/.test(${D}?.querySelector(".muted").innerText ?? "")`), "PW-empty: one with nobody in it says how they come there, and its ⋯ opens the window too");
   await key("Escape", 27); await shut();
   ok(await seen(`document.activeElement.matches('${K.sec(C)} .thread-more')`, 1000), "PW-return: Escape from About returns to the project's menu button");
+  for (const button of [`${K.sec(C)} .thread-more`, `${K.row(relay)} ~ .thread-more`]) {
+    await K.press(button);
+    await key("Tab", 9, 8);
+    ok(await P.ev(`!document.querySelector(".tmenu")`), "PW-tab: Shift+Tab leaves the menu and closes it", button);
+  }
   // A chat arrives after the menu opened, before Remove is pressed.
   await K.press(`${K.sec(C)} .thread-more`);
   H2.messages.setAgent(up, { tags: [C] });

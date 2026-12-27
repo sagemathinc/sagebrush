@@ -11,7 +11,7 @@ import { hooks } from "./hooks";
 import { current, save, session, state } from "./session";
 import { openProjectPage } from "./project-page";
 import { nowIn } from "./project-who";
-import { listPlace, renderSidebar, sidebarKey } from "./sidebar";
+import { listPlace, menuKeys, renderSidebar, sidebarKey } from "./sidebar";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -204,14 +204,7 @@ export function projectMenu(id: string, at: HTMLElement) {
   document.body.append(menu);
   const r = at.getBoundingClientRect();
   Object.assign(menu.style, { left: `${Math.round(Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 6)))}px`, top: `${Math.round(Math.max(4, Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 6)))}px` });
-  menu.querySelector("button")?.focus({ preventScroll: true });
-  const off = (e: Event) => { if (!menu.contains(e.target as Node)) { menu.remove(); removeEventListener("pointerdown", off, true); } };
-  addEventListener("pointerdown", off, true);
-  menu.addEventListener("keydown", (e) => {
-    const bs = [...menu.querySelectorAll("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus(); }
-    else if (e.key === "Escape") { e.preventDefault(); menu.remove(); back(); }
-  });
+  menuKeys(menu, back);
 }
 /** A chat of this browser's own listed in a project, or in none: in the list and in its header. */
 function listIn(chat: string, project?: string) {
