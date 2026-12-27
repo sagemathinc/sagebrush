@@ -255,6 +255,14 @@ export function startHost(o: HostOptions) {
   const chatsDir = join(o.dir, "chats");
   // (the program's own record of a conversation, kept in the conversation's folder: written whole, then renamed in)
   const keptDir = (chat: string) => join(chatsDir, chat, "agent");
+  /** The host's copies of what its program had of a chat. */
+  const CLAUDE_KEPT = ["claude-transcript.jsonl"], CODEX_KEPT = ["codex-rollout.jsonl", "codex-rollout.rel"];
+  const putAside = (chat: string, why: string, its: string[], more: object = {}) => {
+    const m = chats!.get(chat)!.meta, aside = join(keptDir(chat), `${why}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+    mkdirSync(aside, { recursive: true, mode: 0o700 });
+    writeFileSync(join(aside, "session.json"), JSON.stringify({ agent: m.agent, session: m.session, ...(m.thread ? { thread: m.thread } : {}), ...more }), { mode: 0o600 });
+    for (const f of its) if (existsSync(join(keptDir(chat), f))) renameSync(join(keptDir(chat), f), join(aside, f));
+  };
   const keep = (chat: string, from: string, name: string) => {
     const d = keptDir(chat);
     mkdirSync(d, { recursive: true, mode: 0o700 });
@@ -415,6 +423,7 @@ export function startHost(o: HostOptions) {
         if (handle && tags.length && !messages?.isPaused()) wakes.push("messages");
         return { ...(handle ? { handle } : {}), ...(tags.length ? { tags } : {}), wakes };
       },
+      endOf: (id, but) => xchat?.digest(id, 12, but) ?? "",
       introOf: (id) => {
         const name = messages?.handleOf(id), its = (messages?.tagsOf(id) ?? []).filter((x) => PROJECT_ID.test(x)).map((x) => naming.called(x) ?? x);
         return name || its.length ? `You're ${name ? `@${name}` : "an agent"}${its.length ? `, in project ${its.join(" and ")}` : ""}.` : "";
@@ -427,15 +436,16 @@ export function startHost(o: HostOptions) {
       augment, standing: (meta) => (meta.agent === "codex" ? standingNotes(notesFor(meta.id)) : ""),
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); standing.started(meta.id, ok); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); coordination.started(meta.id, ok); },
+      // (a copy its program can't go on with isn't put back any more; it's put aside, for the chat may have no other)
+      onLost: (chat, agent) => {
+        compacted(chat);
+        const its = agent === "claude" ? CLAUDE_KEPT : CODEX_KEPT;
+        if (its.some((f) => existsSync(join(keptDir(chat), f)))) putAside(chat, "lost", its);
+      },
       onClear: (chat, by) => {
-        const its = ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel"];
+        const its = [...CLAUDE_KEPT, ...CODEX_KEPT];
         // (another agent had it cleared: put aside, in the chat's own folder, so the person can have it back)
-        if (by) {
-          const m = chats!.get(chat)!.meta, aside = join(keptDir(chat), `cleared-${new Date().toISOString().replace(/[:.]/g, "-")}`);
-          mkdirSync(aside, { recursive: true, mode: 0o700 });
-          writeFileSync(join(aside, "session.json"), JSON.stringify({ agent: m.agent, session: m.session, ...(m.thread ? { thread: m.thread } : {}), ...by }), { mode: 0o600 });
-          for (const f of its) if (existsSync(join(keptDir(chat), f))) renameSync(join(keptDir(chat), f), join(aside, f));
-        }
+        if (by) putAside(chat, "cleared", its, by);
         for (const f of its) rmSync(join(keptDir(chat), f), { force: true });
         clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
       onEnded: (chat) => ends?.ended(chat),

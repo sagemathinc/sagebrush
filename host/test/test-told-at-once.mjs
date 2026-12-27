@@ -208,22 +208,24 @@ await part("the host killed around it", async () => {
   ];
   // (Claude Code's reply to this one goes on till the end of this part, so what waits goes into its turn)
   writeFileSync(process.env.STUB_HOLD = join(home, "reply-goes-on"), "> wait here");
-  await Promise.all(["claude", "codex"].flatMap((agent) => points.map(async ([when, at, then], k) => {
-    const name = `kill-${agent}-${k}`; let cut = false;
+  await Promise.all(["claude", "codex"].flatMap((agent) => points.map(async function kill([when, at, then], k, _, n = 0) {
+    const name = `kill-${agent}-${k}-${n}`; let cut = false;
     const h = open(name, (root, e) => { if (!cut && at(e)) { cut = true; cpSync(root, join(home, `${name}-after`), { recursive: true }); } }), [id, a] = h.three(agent);
     h.C.send(id, { id: "m1", text: then === "two" && agent === "codex" ? "steps on" : then === "never" || then === "two" ? "hold the build" : "slower work" });
     await h.takes(id); await nap(300);
     h.M.send(a, "kay", then === "two" ? "wait here" : "news"); if (then === "waits") h.M.send(a, "kay", "more news"); if (then === "two") for (const x of ["2nd", "3rd"]) h.M.send(a, "kay", x);
-    await until(() => cut, 10_000); h.stop();
+    await until(() => cut || h.theirs(id).length && !h.C.isRunning(id), 10_000); const was = h.evs(id).map((e) => e.params.state ?? e.params.event?.type ?? e.method).join(); h.stop();
+    // (on a busy machine the stand-in's turn may be over before the message is sent: once more)
+    if (!cut) return n < 4 ? kill([when, at, then], k, _, n + 1) : ok(false, `${agent}, killed ${when}: that moment came`, was);
     const b = open(`${name}-after`); await b.idle(id);
     const its = (x) => b.evs(id).filter((e) => e.params.event?.type === "turn_started" && e.params.messages?.includes(b.of(id, x))).length;
     const r = b.reply(id), again = r.split("> news").length - 1, warned = b.evs(id).filter((e) => e.method === "chat.notice" && /may not have been read/.test(e.params.text)).length;
     const good = { two: its("2nd") === 1 && its("3rd") === 1 && r.indexOf("> 2nd") < r.indexOf("> 3rd") && !MAYBE.test(r) && !warned, again: its("news") === 1 && again === 1 && !MAYBE.test(r) && !warned, never: !its("news") && !warned,
       waits: its("news") === 1 && its("more news") === 1 && r.indexOf("> news") < r.indexOf("> more news") && r.split("> more news").length === 2 && !MAYBE.test(r) }[then];
     ok(cut && good, `${agent}, killed ${when}: ${{ two: "neither came to be in its record: both given, once, in their order", again: "it never came to be in its record: the next turn has it, once", never: "nothing more", waits: "both, once, in their order" }[then]}`, { its: its("news"), warned, s: b.states(id, b.of(id, "news")), r });
-    const n = b.turns(id); b.stop();
+    const had = b.turns(id); b.stop();
     const c = open(`${name}-after`); await c.idle(id);
-    ok(c.turns(id) === n, "…and the start after that gives nothing more", [n, c.turns(id)]);
+    ok(c.turns(id) === had, "…and the start after that gives nothing more", [had, c.turns(id)]);
     c.stop();
   })));
 });

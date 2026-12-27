@@ -46,6 +46,9 @@ export type ChatMeta = {
   came?: string;
   /** where in its log its agent last started afresh (Chats.clear) */
   cleared?: number;
+  /** its program no longer had its session, and it goes on in a new one that hasn't been given the end of the chat yet: where
+   *  in its log that was, and which agent's (Chats.lost) */
+  lost?: { at: number; agent: ChatAgent };
 };
 
 export const LOG_FORMAT = 1;
@@ -79,6 +82,7 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.folder === undefined || (typeof m.folder === "string" && m.folder.length > 0 && m.folder.length <= 1024))
   && (m.held === undefined || m.held === true)
   && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
+  && (m.lost === undefined || (!!m.lost && Number.isSafeInteger(m.lost.at) && m.lost.at > 0 && CHAT_AGENTS.includes(m.lost.agent)))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {
