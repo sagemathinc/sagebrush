@@ -140,6 +140,18 @@ const run = async (files, limit) => {
   ok(used instanceof AttemptError && used.kind === "used" && used.share?.id === "c7" && used.share.url === "https://sagebrush.test/s/c7" && gone instanceof AttemptError && gone.kind === "retired", "U4 409 attempt_used and 410 attempt_retired: typed errors (the earlier share named), never a result");
 }
 {
+  // the connection broke in the middle of the last answer: its 200 came, its text didn't
+  const cut = [];
+  for (const text of ["", '{"collection":"c7","ver', "{}", '{"collection":"c7","version":"v7","url":"/s/c7"}']) {
+    answer = () => new Response(text, { status: 200, headers: { "content-type": "application/json" } });
+    let sending = false;
+    const e = await uploadCollection({ id: null, attempt: ATT, title: "t", files: [lazy("a", 4)] }, () => {}, { sending: () => { sending = true; } }).then(() => null, (x) => x);
+    cut.push(sending && e instanceof Error && !(e instanceof AttemptError) && e.status === undefined && /broke off/.test(e.message));
+  }
+  answer = null;
+  ok(cut.every(Boolean), `U4 a 200 whose text is cut, or without an address: an error, never a result (${JSON.stringify(cut)})`);
+}
+{
   // U5 (the hardening review's S2): this page against a server from before this change (a Worker rolled back), which has
   // no first-upload route (404) and whose /api/share/collections would make an empty collection: the upload
   // fails, and nothing is ever sent to that older path

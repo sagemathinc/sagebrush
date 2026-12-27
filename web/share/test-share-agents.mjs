@@ -114,12 +114,29 @@ try {
   await close(P);
   await load(P);
   await show(P, "Second.ipynb");
+  // (what it says from its opening on: its record is read slowly here)
+  await P.ev(`(() => { const p = IDBTransaction.prototype, d = Object.getOwnPropertyDescriptor(p, "oncomplete"); Object.defineProperty(p, "oncomplete", { ...d, set(f) { d.set.call(this, this.db.name === "sagebrush-share-sent" && f ? function (e) { setTimeout(() => f.call(this, e), 300); } : f); } }); window.__quick = () => Object.defineProperty(p, "oncomplete", d); window.__said = []; const t = setInterval(() => { const s = document.querySelector("#sharestate"); if (s && s.offsetParent && __said.at(-1) !== s.textContent) __said.push(s.textContent); }, 5); setTimeout(() => clearInterval(t), 8000); return true; })()`);
   await share(P);
   await P.until(`/^It may have been published/.test(${text("#sharestate")})`, 5000).catch(() => {});
+  await sleep(50);
+  const said = await P.ev(`(window.__quick(), window.__said)`);
+  ok("SA-checking", said.at(0) === "Checking…" && said.length === 2 && /^It may have been/.test(said[1]), "until its record is read it says Checking…, never that it isn't published", said);
   ok("SA-lost-again", /^It may have been published/.test(await P.ev(text("#sharestate"))) && (await P.ev(text("#shareupload"))) === "Try again", "…and says so when it's opened again, after a reload too", await P.ev(text("#sharestate")));
   const found = await publish(P);
   ok("SA-found", /^Published/.test(found.state) && (await collections()) === 2 && found.url.endsWith("/s/" + (await stored(P, "/Second.ipynb")).share_id), "tried again after a reload: that share is found, no second one made", [found, await collections()]);
   await close(P);
+
+  // ---- the answer broke off after its status: the same
+  await make("/Cut.ipynb", doc("c = 6"));
+  await show(P, "Cut.ipynb");
+  await share(P);
+  await P.ev(`(() => { const f = window.fetch; window.fetch = async (u, i) => { const r = await f(u, i); if (/first-upload/.test(String(u))) { window.fetch = f; return new Response((await r.text()).slice(0, 12), { status: r.status }); } return r; }; return true; })()`);
+  const cut = await publish(P), s6 = await stored(P, "/Cut.ipynb"), kept6 = await records(P);
+  ok("SA-cut", /^It may have been published/.test(cut.state) && cut.button === "Try again" && s6.share_id === null && !!s6.share_attempt && kept6.length === 1 && (await collections()) === 3, "a 200 whose text is cut is no answer: it may have been published, and what was asked is kept", [cut, s6, kept6]);
+  const again6 = await publish(P);
+  ok("SA-cut-found", /^Published/.test(again6.state) && (await collections()) === 3 && again6.url.endsWith("/s/" + (await stored(P, "/Cut.ipynb")).share_id), "tried again: that share is found, no second one made", [again6, await collections()]);
+  await close(P);
+  for (let i = 0; i < 40 && (await records(P)).length; i++) await sleep(100);
 
   // ---- failed before its last step, and refused by the server at it: nothing was published, now and on opening it again
   await make("/Fifth.ipynb", doc("v = 5"));
@@ -132,7 +149,7 @@ try {
     await share(P);
     await sleep(500);
     const now = await P.ev(text("#sharestate"));
-    ok(`SA-no-${what}`, /^Publishing failed/.test(no.result) && !/may have been/.test(no.state) && now === "Not published yet" && (await collections()) === 2 && !(await records(P)).length, "it failed for certain: nothing was published, it says, also when it's opened again", [no, now, await records(P)]);
+    ok(`SA-no-${what}`, /^Publishing failed/.test(no.result) && !/may have been/.test(no.state) && now === "Not published yet" && (await collections()) === 3 && !(await records(P)).length, "it failed for certain: nothing was published, it says, also when it's opened again", [no, now, await records(P)]);
     await close(P);
   }
 
@@ -143,14 +160,14 @@ try {
   await show(P, "Third.ipynb");
   await share(P);
   const other = await publish(P);
-  ok("SA-recorded-attempt", /^Published/.test(other.state) && (await collections()) === 3, "an attempt recorded here is the one that is used", other);
+  ok("SA-recorded-attempt", /^Published/.test(other.state) && (await collections()) === 4, "an attempt recorded here is the one that is used", other);
   await close(P);
   await make("/Fourth.ipynb", doc("w = 4"));
   await records(P, Array.from({ length: 100 }, (_, i) => ({ key: `${A}|doc:${i}`, account: A, notebook: `doc:${i}`, attempt: "a".repeat(32), at: 1 })));
   await show(P, "Fourth.ipynb");
   await share(P);
   const full = await publish(P);
-  ok("SA-full", /this browser has 100 first uploads whose outcome it hasn't confirmed yet, so nothing was shared/.test(full.result) && (await collections()) === 3, "no room for its record: refused in words, and nothing made", full);
+  ok("SA-full", /this browser has 100 first uploads whose outcome it hasn't confirmed yet, so nothing was shared/.test(full.result) && (await collections()) === 4, "no room for its record: refused in words, and nothing made", full);
   await close(P);
 
   // ---- its link deleted

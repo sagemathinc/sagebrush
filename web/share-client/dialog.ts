@@ -76,6 +76,7 @@ export function createShareDialog(h: ShareDialogHost) {
   let pubOpen = 0, count = 0, upToDate = false, optsTouched = false, frozenNow: string | null = null;
   // (its first upload may have been published, no answer came: said until it's known, never "Not published yet")
   let unsure = false;
+  const CHECKING = "Checking…";
   const sayUnsure = () => { unsure = true; state.textContent = "It may have been published: the site's answer didn't arrive. Try again to get its link."; showButton(); };
   const label = () => (unsure && !link() ? "Try again" : link() ? (count ? `Publish version ${count + 1}` : "Publish new version") : "Publish link");
   // (the button shows unless the share is up to date and nothing in Options was changed)
@@ -205,10 +206,12 @@ export function createShareDialog(h: ShareDialogHost) {
       pickerBox.hidden = true; addFiles.setAttribute("aria-expanded", "false"); search.value = ""; query = "";
       if (h.allFiles?.()) { (d.querySelector("#shareopts") as HTMLDetailsElement).open = true; pickerBox.hidden = false; }
       if (now) void showPublished(now);
-      else { setCard(null); state.textContent = "Not published yet"; }
+      else { setCard(null); state.textContent = h.unsure ? CHECKING : "Not published yet"; }
       showButton();
       const me = ++authorOpen;
-      if (!now) void h.unsure?.().then((is) => { if (is && me === authorOpen && !busy && !link()) sayUnsure(); }, () => {});
+      // (said only once what is kept here of an earlier try has been read)
+      const known = (say: () => void) => { if (me === authorOpen && !link() && state.textContent === CHECKING) say(); };
+      if (!now) void h.unsure?.().then((is) => known(() => { if (is) sayUnsure(); else state.textContent = "Not published yet"; }), () => known(() => { state.textContent = "This browser couldn't check whether it was published. Publish link finds its link, if it was."; }));
       authorIn.value = "";
       delete authorIn.dataset.typed;
       // (and its title: a notebook published before keeps its published title, unless the person types another.
