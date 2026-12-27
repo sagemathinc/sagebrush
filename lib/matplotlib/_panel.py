@@ -37,7 +37,9 @@ class Panel(_Panel):
         labels = [a for a in "xy" if shown and o.get(a + "label")]
         # (a frame wider than usual shows what is drawn over its inner half; ticks or their labels inside the plot area)
         wide = o.get("frame_width", 0.8) > 1.2
-        inside = any(g[2] != "out" or g[3] < 0 for g in (o.get("tick_geo") or {}).values())
+        # (an x tick label's place, (ha, va, rotation_mode): beyond the axis's edge unless va or the mode moves it)
+        inside = any(g[2] != "out" or g[3] < 0 for g in (o.get("tick_geo") or {}).values()) \
+            or any(q[1] is not None or q[2] != "default" for q in (o.get("xtick_place"), o.get("xminor_place")) if q)
         if not given:
             def turn(k):
                 q = prims[k].options

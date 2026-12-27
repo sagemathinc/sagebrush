@@ -243,3 +243,45 @@ for n, f in SOLID.items():
     if n in ("plot", "scatter"):
         tried += [lambda: f(solid(), zorder=None).get_zorder(), lambda: f(solid(), zorder=7).get_zorder()]
     print(n, "|", *map(value, tried))
+print("x tick labels placed inside the plot area (va=, rotation_mode=, a pad below 0; major, minor, on the far side) and an artist")
+INSIDE = {
+    "va=bottom": lambda a, **k: a.set_xticks([3, 6], ["HH", "HH"], va="bottom", **k),
+    "va=center": lambda a, **k: a.set_xticks([3, 6], ["HH", "HH"], va="center", **k),
+    "va=baseline": lambda a, **k: a.set_xticks([3, 6], ["HH", "HH"], va="baseline", **k),
+    "minor, va=bottom": lambda a, **k: a.set_xticks([3.5, 6.5], ["HH", "HH"], minor=True, va="bottom", **k),
+    "anchor, turned 90": lambda a, **k: a.set_xticks([3, 6], ["HHH", "HHH"], rotation=90, rotation_mode="anchor", ha="left", **k),
+    "set_xticklabels, va=bottom": lambda a, **k: (a.set_xticks([3, 6]), a.set_xticklabels(["HH", "HH"], va="bottom", **k)),
+    "labeltop, pad=-40": lambda a, fontsize, fontweight, color: (a.set_xticks([3, 6]), a.tick_params(
+        axis="x", labeltop=True, labelbottom=False, pad=-40, labelsize=fontsize, labelcolor=color)),
+    "labelright, pad=-40": lambda a, fontsize, fontweight, color: (a.set_yticks([3, 6]), a.tick_params(
+        axis="y", labelright=True, labelleft=False, pad=-40, labelsize=fontsize, labelcolor=color)),
+    "va=top": lambda a, **k: a.set_xticks([3, 6], ["HH", "HH"], va="top", **k),
+}
+UNDER = {
+    "nothing": lambda a: None,
+    "imshow": lambda a: a.imshow([[0, 0]], cmap=ListedColormap(["blue", "blue"]), extent=(1, 9, 1, 9), aspect="auto"),
+    "fill": lambda a: a.fill([1, 9, 9, 1], [1, 1, 9, 9], color="blue"),
+    "bar": lambda a: a.bar([5], [20], width=30, color="blue"),
+    "contourf": lambda a: a.contourf([1, 9], [1, 9], [[0, 0], [0, 0]], levels=[-1, 1], colors=["blue"]),
+    "scatter": lambda a: a.scatter([5], [5], s=200000, color="blue"),
+    "plot": lambda a: a.plot([1, 9], [5, 5], color="blue", lw=400),
+    "fill, zorder 1.5": lambda a: a.fill([1, 9, 9, 1], [1, 1, 9, 9], color="blue", zorder=1.5),
+    "fill, zorder 1.6": lambda a: a.fill([1, 9, 9, 1], [1, 1, 9, 9], color="blue", zorder=1.6),
+}
+for n, labels in INSIDE.items():
+    said = {}
+    for m, art in UNDER.items():
+        for below in ("line", True, False):
+            f = plt.figure(figsize=(4, 4), dpi=80)
+            a = f.add_axes([.15, .15, .7, .7])
+            a.set_axisbelow(below)
+            labels(a, fontsize=22, fontweight="bold", color="red")
+            art(a)
+            a.set(xlim=(1, 9), ylim=(1, 9))
+            o = io.BytesIO()
+            f.savefig(o, format="png")
+            o.seek(0)
+            p = plt.imread(o)[52:268, 52:268, :3]  # (the plot area, without its edges)
+            said.setdefault("seen" if (np.abs(p - np.array(COLORS["red"])).sum(axis=2) < .1).sum() > 60 else "not", []).append("%s %s" % (m, below))
+            plt.close("all")
+    print(n, *("| %s: %s" % (k, ", ".join(v)) for k, v in sorted(said.items())))
