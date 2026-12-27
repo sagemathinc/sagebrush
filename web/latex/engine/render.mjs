@@ -359,7 +359,9 @@ class Flow {
 }
 
 // ------------------------------------------------------------------ KaTeX
-const KCACHE = new Map();
+// (formulas drawn: the KGEN last ones or more; past that the older half goes, a formula still used moved to the newer. KGEN
+//  grows with the document, so a book's own formulas all stay)
+let KCACHE = new Map(), KOLD = new Map(), KGEN = 20000;
 // (an accent before a font command with its own argument, unbraced, \bar\mathbb F: KaTeX refuses it ("Unexpected end
 //  of input in a macro argument"). It comes most often from a macro, \bar\F with \newcommand{\F}{\mathbb F}, which TeX
 //  takes as \bar{\mathbb F} (the macro is the accent's one-token argument) and the preview has expanded before KaTeX;
@@ -417,13 +419,16 @@ export const UNDEF_MAX = 8;
 //  reads, their macros under the document's own)
 const mathSrc = (src, macros) => (mathfix ? mathfix.fix(braceAccentFonts(src), macros) : braceAccentFonts(src));
 const mathMacros = (macros) => Object.assign({}, mathfix?.MACROS, macros);
+const kput = (key, hit) => { if (KCACHE.size >= KGEN) { KOLD = KCACHE; KCACHE = new Map(); } KCACHE.set(key, hit); };
 function texMath(src, display, macros, macroSig, stats) {
   src = mathSrc(src, macros);
   // (with the math fix-ups the key is marked, so a formula cached before they came is drawn again; the macros are
   //  merged where KaTeX's copy of them is made, on a miss only, so a definition made in the body after the signature
   //  is still seen)
   const key = (mathfix ? "M" : "") + (display ? "D" : "I") + macroSig + "\u0000" + src;
+  stats.formulas++;
   let hit = KCACHE.get(key);
+  if (hit === undefined && (hit = KOLD.get(key)) !== undefined) kput(key, hit);
   if (hit === undefined) {
     let warnings = 0, html, undef = [];
     const opts = (throwOnError) => ({ displayMode: display, throwOnError, trust: false, maxSize: 20, maxExpand: 1000,
@@ -442,8 +447,7 @@ function texMath(src, display, macros, macroSig, stats) {
     }
     stats.katexWarnings += warnings;
     hit = { html, undef };
-    if (KCACHE.size > 20000) KCACHE.clear();
-    KCACHE.set(key, hit);
+    kput(key, hit);
   }
   if (hit.html.includes(KATEX_ERROR)) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
   return hit;
@@ -565,7 +569,7 @@ class Renderer {
     this.macros = { "\\varheartsuit": "\\heartsuit", "\\vardiamondsuit": "\\diamondsuit" }; this.macroSig = ""; this.colors = {}; this.colorSpecs = {};
     this.boxes = new Map(); this.boxUsed = 0;   // (saved boxes: \sbox, \savebox, lrbox; shown by \usebox, BOX_MAX for the copies)
     this.pkgSaid = new Set(); this.pre = [];
-    this.unknown = new Map(); this.stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0, unknownCommands: 0 };
+    this.unknown = new Map(); this.stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0, unknownCommands: 0, formulas: 0 };
     this.idn = 0; this.lists = []; this.unitlength = 1; // pt
     this.secnumdepth = 3;
     this.cites = { seq: new Map(), seen: new Map(), over: false, toc: [], figure: [], table: [], tf: {}, last: new Map() };
@@ -2027,7 +2031,8 @@ class Renderer {
       if (this.prior) {
         const now = [this.labels, this.bib];
         [this.labels, this.bib] = [this.prior.labels, this.prior.bib];
-        try { return this.resolveRef(n, "tex"); } finally { [this.labels, this.bib] = now; }
+        let s; try { s = this.resolveRef(n, "tex"); } finally { [this.labels, this.bib] = now; }
+        this.fromPrior?.push([n, this.nat, s]); return s;
       }
       (this.mathAhead ??= []).push(n);
     }
@@ -2649,8 +2654,16 @@ Renderer.prototype.parseColor = function (model, spec) {
 
 // ------------------------------------------------------------------ entry
 export function render(events, intern, opts) {
-  let R = new Renderer(opts);
-  let chunks = R.run(events, intern);
+  let R = new Renderer(opts), chunks;
+  // (after an edit, the last render's labels and bibliography for a reference ahead of its label: one run instead of two,
+  //  kept when each such reference is what this run's own give. Otherwise as from the start)
+  if (opts.refs) {
+    R.prior = opts.refs; R.fromPrior = [];
+    chunks = R.run(events, intern); R.prior = null;
+    const same = R.fromPrior.every(([n, nat, s]) => { const was = R.nat; R.nat = nat; try { return R.resolveRef(n, "tex") === s; } finally { R.nat = was; } });
+    if (!same) { R = new Renderer(opts); chunks = null; }
+  }
+  chunks ??= R.run(events, intern);
   // (a \cite or \ref in math ahead of its entry or label: a second run, as LaTeX's, with the first's labels and
   //  bibliography for those (mathRef): only when one of their keys is known by the end; once, so a document costs at most two
   //  runs, three with a \tag that holds one)
@@ -2663,6 +2676,7 @@ export function render(events, intern, opts) {
   // (hyperref's targets: the first of each name in the page kept, later ones dropped, as a link goes to one place)
   const seen = new Set();
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
+  KGEN = Math.max(20000, 2 * R.stats.formulas);
   const cites = R.citeKeys();
   cites.bst = R.bst ?? "";
   // (natbib's part in a .bbl made from a .bib: undefined until its chunk is there)
@@ -2683,7 +2697,7 @@ export function render(events, intern, opts) {
     needMath: !mathfix && !!R.needMath,
     needNatbib: !!R.needNatbib,
     needRefNames: !!R.needRefNames,
-    autoKinds: R.autoKinds,
+    autoKinds: R.autoKinds, refs: { labels: R.labels, bib: R.bib },
     needSageShow: !sageShow && R.sageItems.length > 0,
     stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }

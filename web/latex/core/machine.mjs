@@ -42,6 +42,8 @@ export class Intern {
 export class BoundError extends Error { constructor(code, detail) { super(code + (detail ? ": " + detail : "")); this.code = code; this.detail = detail; } }
 export class StopError extends Error { constructor() { super("STOPPED"); this.code = "STOPPED"; } }
 
+const NO_CKPT_ENV = /^(?:tabular|tabularx|tabulary|longtable|array|supertabular|xtabular|tikzpicture|picture|pspicture|math|displaymath|equation|align|alignat|flalign|gather|multline|eqnarray|split|cases|[a-zA-Z]*matrix|verbatim|lstlisting|columns)\*?$/;
+export const MAX_CKPT = 65536;
 export const DEFAULT_LIMITS = {
   // §8.1: document budget max(B0, k * T) and unit budget max(B1, k * T_u), where T and T_u
   // are the source tokens read so far (each token of the file text counted once per read).
@@ -666,7 +668,7 @@ export class Machine {
   run() {
     setCurrentIntern(this.intern);
     for (;;) {
-      if (this.inBody && this.groups.length === this.docLevel) this.maybeCheckpoint();
+      if (this.inBody && this.groups.length >= this.docLevel) this.maybeCheckpoint();
       const t = this.nextX();
       if (t === null) break;
       this.step(t);
@@ -719,21 +721,25 @@ export class Machine {
     if (f === null || !this.atLineStart(f)) return;
     if (f.ckptChecked === f.pos) return;
     f.ckptChecked = f.pos;
-    if (!this.quiescent()) return;
+    if (!this.openAtCkpt() || !this.quiescent()) return;
     let e = f.text.indexOf("\n", f.pos); if (e < 0) e = f.text.length;
     const next = f.text.slice(f.pos, e);
     const isSection = this.ckptRegex.test(next);
     const isBlank = /^[ \t]*\r?$/.test(next) && this.tokensSinceCkpt >= this.Tmin;
     if (!isSection && !isBlank) return;
-    if ((this.ckptBase || 0) + this.checkpoints.length >= 4096) return;   // unit cap (§8.1), whole document: later candidates coalesce
+    if ((this.ckptBase || 0) + this.checkpoints.length >= MAX_CKPT) return;   // unit cap (§8.1), whole document: later candidates coalesce
     this.makeCheckpoint();
   }
+  // (inside an environment or a \begingroup too, a document's chapters each in one: a group whose whole state is what
+  //  ckGroup keeps. A table's, a formula's, an argument's isn't)
+  openAtCkpt() { for (let i = this.docLevel; i < this.groups.length; i++) { const g = this.groups[i]; if (g.kind !== "semi" && (g.kind !== "env" || NO_CKPT_ENV.test(g.env))) return false; } return true; }
+  ckGroup(g) { return { kind: g.kind, env: g.env, raw: g.raw, bm: g.bm, saved: new Map(g.saved), after: g.after.slice(), ...(g.ctrBack ? { ctrBack: new Map(g.ctrBack) } : {}) }; }
   mainPos() { const f = this.stack.find((x) => x.kind === "file" && x.path === this.mainPath); return f ? f.pos : -1; }
   makeCheckpoint() {
     this.finishUnit(this.checkpoints.length);
     const ck = {
       A: this.A, C: this.C,
-      groups: this.groups.map((g) => ({ kind: g.kind, env: g.env, raw: g.raw, bm: g.bm, saved: new Map(g.saved), after: g.after.slice() })),
+      groups: this.groups.map((g) => this.ckGroup(g)),
       // complete reader state (§7.2): an outer file may be mid-line (e.g. after "\input{x}"); keep its line state
       readers: this.stack.filter((f) => f.kind === "file").map((f) => ({ path: f.path, pos: f.pos, lineStart: f.lineStart ?? f.pos, li: f.li, st: f.st, partial: !this.atLineStart(f), endinput: !!f.endinput })),
       mainPos: this.mainPos(), docLevel: this.docLevel, inBody: this.inBody,
@@ -755,7 +761,7 @@ export class Machine {
   restore(ck, files, delta = 0) {
     this.files = files;
     this.A = ck.A; this.C = ck.C;
-    this.groups = ck.groups.map((g) => ({ kind: g.kind, env: g.env, raw: g.raw, bm: g.bm, saved: new Map(g.saved), after: g.after.slice() }));
+    this.groups = ck.groups.map((g) => this.ckGroup(g));
     this.stack = [];
     for (const r of ck.readers) {
       const text = files.get(r.path);
@@ -773,7 +779,7 @@ export class Machine {
     setCurrentIntern(this.intern);
     this.out = { n: 0, h1: 0x811c9dc5, h2: 0x01000193 }; this.unitOut = { n: 0, h1: 0x811c9dc5, h2: 0x01000193 };   // only unit digests carry meaning
     this.readSet = new Set(); this.writeSet = new Set(); this.tokensSinceCkpt = 0;
-    this.checkpoints = []; this.units = [];
+    this.checkpoints = []; this.units = []; this.backs = this.groups.some((g) => g.ctrBack);
     this.endDocument = false; this.lastNoexpand = false; this.noexpandNext = false; this.unlessNext = false;
     this.logN = ck.logN || 0; this.memBytes = ck.memBytes || 0; this.ckptBase = ck.nCheckpoints || 0;
   }

@@ -5,7 +5,7 @@ import { render, installStale, algorithms, docNames, frontmatter } from "./rende
 import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead, newClock, setClock, clockMoved, INTERNALS, hasInternals } from "./demo-machine.mjs";
 import { itemOf, itemKey, isPy, isCodeEnv, STALE_TITLE } from "./sagetex.mjs";
 
-const LIMITS = { B0: 1e8, B1: 5e7, k: 1e6, ku: 1e6, safetyWork: 3e8 };   // bounded: a runaway document stops with a bound error
+const LIMITS = { B0: 1e8, B1: 5e7, k: 1e6, ku: 1e6, safetyWork: Infinity };   // bounded: a runaway document stops with a bound error
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 export function diffEdit(a, b) {   // the single edit turning a into b (common prefix and suffix), or null if equal
@@ -329,8 +329,9 @@ export class Engine {
     // (only the package exclusion flags reach the renderer, for unsupported options/customizations; it retains no
     //  source text and neither this option nor the renderer's opts participates in an expansion or chunk-cache key)
     // (src: the text and its files, read during the render only, for a heading's afterskip given by a length: lengths.mjs)
-    const renderOpts = { ...this.opts, algorithmExcluded: algorithms?.exclusions(events), src: () => [...files.values()].join("\n") };
+    const renderOpts = { ...this.opts, refs: mode === "cold" ? null : this.refs, algorithmExcluded: algorithms?.exclusions(events), src: () => [...files.values()].join("\n") };
     let out = render(events, res.intern, renderOpts), outcome = res.outcome;
+    this.refs = out.refs;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)
     const tk = this.inputsKey + "\u0000" + text;
@@ -360,7 +361,7 @@ export class Engine {
       out.chunks.unshift('<div class="bounderr inputmiss">Not read: ' + out.inputMisses.map((m) => "\\input{" + escHtml(m.name) + "}: " + escHtml(m.why)).join("; ") + ".</div>");
     }
     if (outcome !== "ok") {
-      const why = { "E-BOUND-TIME": "it ran over the 2.5 s time limit (a macro that never stops expanding?)", "E-BOUND-OUTPUT": "it produced too much output (a macro that never stops expanding?)", "E-BOUND-WORK": "it exceeded the work budget (a macro that never stops expanding?)" }[outcome] || "a bound was exceeded";
+      const why = { "E-BOUND-TIME": "it ran for 2.5 s without getting any further in the source (a macro that never stops expanding?)", "E-BOUND-OUTPUT": "it produced 3 million characters without getting any further in the source (a macro that never stops expanding?)", "E-BOUND-WORK": "it exceeded the work budget (a macro that never stops expanding?)" }[outcome] || "a bound was exceeded";
       out.chunkPos.unshift(-1);
       out.chunks.unshift('<div class="bounderr">Expansion stopped (' + String(outcome).replace(/[^A-Z0-9-]/g, "") + "): " + why + ". The preview shows the output up to that point.</div>");
     }
