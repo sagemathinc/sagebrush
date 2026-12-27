@@ -6,7 +6,7 @@
     "summary": "Creates a variable in a netCDF file, with the file, groups and dimensions it needs.",
     "examples": [
       {
-        "code": "if isfile('n1.nc'), delete('n1.nc'), end\nnccreate('n1.nc', 'h', 'Dimensions', {'x', 2, 't', Inf}, 'Datatype', 'single')\nncwrite('n1.nc', 'h', [1.5 2.5; 3 4])\nncread('n1.nc', 'h')",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nnccreate('n1.nc', 'h', 'Dimensions', {'x', 2, 't', Inf}, 'Datatype', 'single')\nncwrite('n1.nc', 'h', [1.5 2.5; 3 4])\nncread('n1.nc', 'h')\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n  2×2 single matrix\n\n    1.5000    2.5000\n    3.0000    4.0000\n\n"
       }
     ],
@@ -32,7 +32,7 @@
     "summary": "Writes data to a variable of a netCDF file, from the start or from a given place on.",
     "examples": [
       {
-        "code": "if isfile('n2.nc'), delete('n2.nc'), end\nnccreate('n2.nc', 'v', 'Dimensions', {'x', 5}, 'FillValue', 0)\nncwrite('n2.nc', 'v', [7 8], 2, 2)\nncread('n2.nc', 'v')'",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nnccreate('n2.nc', 'v', 'Dimensions', {'x', 5}, 'FillValue', 0)\nncwrite('n2.nc', 'v', [7 8], 2, 2)\nncread('n2.nc', 'v')'\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n   NaN     7   NaN     8   NaN\n\n"
       }
     ],
@@ -58,7 +58,7 @@
     "summary": "Reads a variable of a netCDF file, or a part of it.",
     "examples": [
       {
-        "code": "if isfile('n3.nc'), delete('n3.nc'), end\nnccreate('n3.nc', 'v', 'Dimensions', {'x', 2, 'y', 3}, 'Datatype', 'int32')\nncwrite('n3.nc', 'v', [1 2 3; 4 5 6])\nncread('n3.nc', 'v', [2 1], [1 Inf], [1 2])",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nnccreate('n3.nc', 'v', 'Dimensions', {'x', 2, 'y', 3}, 'Datatype', 'int32')\nncwrite('n3.nc', 'v', [1 2 3; 4 5 6])\nncread('n3.nc', 'v', [2 1], [1 Inf], [1 2])\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n  1×2 int32 row vector\n\n   4   6\n\n"
       }
     ],
@@ -85,13 +85,14 @@
     "summary": "Creates or changes an attribute of a variable, a group or a whole netCDF file ('/').",
     "examples": [
       {
-        "code": "if isfile('n4.nc'), delete('n4.nc'), end\nnccreate('n4.nc', 'v')\nncwriteatt('n4.nc', 'v', 'units', 'mm')\nncreadatt('n4.nc', 'v', 'units')",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nnccreate('n4.nc', 'v')\nncwriteatt('n4.nc', 'v', 'units', 'mm')\nncreadatt('n4.nc', 'v', 'units')\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'mm'\n\n"
       }
     ],
     "differs": [
       "Text with characters that aren't ASCII needs the type `\"string\"` in a netcdf4 file; as `\"char\"` it is refused.",
-      "Attributes of more than 64 KB in netCDF-4 files are refused."
+      "Attributes of more than 64 KB in netCDF-4 files are refused.",
+      "A classic file whose definitions need more room is written anew in its folder, so that has to be writable too."
     ],
     "status": "partial",
     "tags": [
@@ -108,7 +109,7 @@
     "summary": "Reads an attribute of a variable, a group or a whole netCDF file ('/').",
     "examples": [
       {
-        "code": "if isfile('n5.nc'), delete('n5.nc'), end\nnccreate('n5.nc', 'v')\nncwriteatt('n5.nc', '/', 'levels', int16([3; 5]))\nncreadatt('n5.nc', '/', 'levels')",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nnccreate('n5.nc', 'v')\nncwriteatt('n5.nc', '/', 'levels', int16([3; 5]))\nncreadatt('n5.nc', '/', 'levels')\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n  1×2 int16 row vector\n\n   3   5\n\n"
       }
     ],
@@ -156,13 +157,14 @@
     "summary": "Creates a netCDF file and gives its identifier; the file is then in define mode.",
     "examples": [
       {
-        "code": "n = netcdf.create('c.nc', 'NETCDF4');\nnetcdf.inqFormat(n)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nn = netcdf.create('c.nc', 'NETCDF4');\nnetcdf.inqFormat(n)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'FORMAT_NETCDF4'\n\n"
       }
     ],
     "differs": [
       "The forms with an initial size and a chunk size are refused.",
-      "The messages of errors are Sagebrush's own, with the netCDF library's text where it has one, and have no identifiers."
+      "The messages of errors are Sagebrush's own, with the netCDF library's text where it has one, and have no identifiers.",
+      "A file that is open is refused."
     ],
     "status": "partial",
     "tags": [
@@ -180,13 +182,15 @@
     "summary": "Opens a netCDF file for reading, or with 'WRITE' for reading and writing.",
     "examples": [
       {
-        "code": "if isfile('m.nc'), delete('m.nc'), end\nnccreate('m.nc', 'h');\nn = netcdf.open('m.nc');\nnetcdf.inqVar(n, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nnccreate('m.nc', 'h');\nn = netcdf.open('m.nc');\nnetcdf.inqVar(n, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'h'\n\n"
       }
     ],
     "differs": [
       "Only files are read: a URL (OPeNDAP or `#mode=bytes`) is refused.",
-      "The form with a chunk size is refused."
+      "The form with a chunk size is refused.",
+      "A file that is open for writing is refused another opening for writing, `ncwrite` and the like included, until `netcdf.close`: the library lets two write, which can undo each other's changes.",
+      "A netCDF-4 file that is open for writing and for reading at once shows the reader definitions too as soon as they are ended."
     ],
     "status": "partial",
     "tags": [
@@ -204,7 +208,7 @@
     "summary": "Writes what is left to write and closes a netCDF file.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": ""
       }
     ],
@@ -224,7 +228,7 @@
     "summary": "Closes a netCDF file without the definitions made since it entered define mode; a file just created is removed.",
     "examples": [
       {
-        "code": "n = netcdf.create('ab.nc', 'CLOBBER');\nnetcdf.abort(n)\nexist('ab.nc')",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nn = netcdf.create('ab.nc', 'CLOBBER');\nnetcdf.abort(n)\nexist('ab.nc')\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n     0\n\n"
       }
     ],
@@ -244,7 +248,7 @@
     "summary": "Ends define mode, so that data can be written.",
     "examples": [
       {
-        "code": "n = netcdf.create('c.nc', 'CLOBBER');\nv = netcdf.defVar(n, 'v', 'NC_INT', []);\nnetcdf.endDef(n)\nnetcdf.putVar(n, v, 6)\nnetcdf.getVar(n, v)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nn = netcdf.create('c.nc', 'CLOBBER');\nv = netcdf.defVar(n, 'v', 'NC_INT', []);\nnetcdf.endDef(n)\nnetcdf.putVar(n, v, 6)\nnetcdf.getVar(n, v)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n  int32\n\n   6\n\n"
       }
     ],
@@ -266,7 +270,7 @@
     "summary": "Puts an open netCDF file into define mode.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.reDef(n)\nnetcdf.renameVar(n, 0, 'height')\nnetcdf.inqVar(n, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.reDef(n)\nnetcdf.renameVar(n, 0, 'height')\nnetcdf.inqVar(n, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'height'\n\n"
       }
     ],
@@ -286,7 +290,7 @@
     "summary": "Writes the state of an open netCDF file to the disk.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putVar(n, 0, 1:4)\nnetcdf.sync(n)\nncread(f, 'h')'\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putVar(n, 0, 1:4)\nnetcdf.sync(n)\nncread(f, 'h')'\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n  1×4 int16 row vector\n\n   1   2   3   4\n\n"
       }
     ],
@@ -297,7 +301,8 @@
     ],
     "see_also": [
       "netcdf.close"
-    ]
+    ],
+    "doc": "For a file of a classic format that is open for reading, it also reads what was written to the file since: the new length of the unlimited dimension and new definitions."
   },
   {
     "name": "netcdf.setFill",
@@ -306,7 +311,7 @@
     "summary": "Turns the filling of new data with fill values on ('FILL') or off ('NOFILL').",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.setFill(n, 'NOFILL')\nnetcdf.setFill(n, 'FILL')\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.setFill(n, 'NOFILL')\nnetcdf.setFill(n, 'FILL')\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n     0\n\n\nans =\n\n   256\n\n"
       }
     ],
@@ -348,7 +353,7 @@
     "summary": "Counts the dimensions, variables and global attributes of a netCDF file, and gives its unlimited dimension (-1 if there is none).",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[d, v, a, u] = netcdf.inq(n)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[d, v, a, u] = netcdf.inq(n)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nd =\n\n     1\n\n\nv =\n\n     1\n\n\na =\n\n     0\n\n\nu =\n\n    -1\n\n"
       }
     ],
@@ -365,7 +370,7 @@
     "summary": "Gives the format of an open netCDF file.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqFormat(n)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqFormat(n)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'FORMAT_NETCDF4'\n\n"
       }
     ],
@@ -464,7 +469,7 @@
     "summary": "Creates a group in a netcdf4 file.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nnetcdf.inqGrpNameFull(g)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nnetcdf.inqGrpNameFull(g)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    '/day1'\n\n"
       }
     ],
@@ -484,7 +489,7 @@
     "summary": "Gives the identifiers of the groups in a file or group.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nisequal(netcdf.inqGrps(n), g)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nisequal(netcdf.inqGrps(n), g)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n  logical\n\n   1\n\n"
       }
     ],
@@ -501,7 +506,7 @@
     "summary": "Gives the identifier of a group, from its name.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nnetcdf.inqNcid(n, 'day1') == g\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nnetcdf.inqNcid(n, 'day1') == g\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n  logical\n\n   1\n\n"
       }
     ],
@@ -518,7 +523,7 @@
     "summary": "Gives the name of a group.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqGrpName(n)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqGrpName(n)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    '/'\n\n"
       }
     ],
@@ -535,7 +540,7 @@
     "summary": "Gives the name of a group with those of the groups it is in.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqGrpNameFull(netcdf.defGrp(netcdf.defGrp(n, 'a'), 'b'))\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqGrpNameFull(netcdf.defGrp(netcdf.defGrp(n, 'a'), 'b'))\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    '/a/b'\n\n"
       }
     ],
@@ -552,7 +557,7 @@
     "summary": "Gives the identifier of the group that a group is in.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nnetcdf.inqGrpParent(g) == n\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nnetcdf.inqGrpParent(g) == n\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n  logical\n\n   1\n\n"
       }
     ],
@@ -569,7 +574,7 @@
     "summary": "Gives the name and length of a dimension.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[d, k] = netcdf.inqDim(n, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[d, k] = netcdf.inqDim(n, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nd =\n\n    'x'\n\n\nk =\n\n     4\n\n"
       }
     ],
@@ -586,7 +591,7 @@
     "summary": "Gives the identifier of a dimension, from its name.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqDimID(n, 'x')\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqDimID(n, 'x')\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n     0\n\n"
       }
     ],
@@ -603,7 +608,7 @@
     "summary": "Gives the identifiers of the dimensions of a group, and with true of the groups it is in.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nnetcdf.inqDimIDs(g, true)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nnetcdf.inqDimIDs(g, true)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n     0\n\n"
       }
     ],
@@ -620,7 +625,7 @@
     "summary": "Gives the identifiers of the unlimited dimensions that a file or group sees.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqUnlimDims(n)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqUnlimDims(n)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n     []\n\n"
       }
     ],
@@ -637,7 +642,7 @@
     "summary": "Changes the name of a dimension.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.renameDim(n, 0, 'row')\nnetcdf.inqDim(n, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.renameDim(n, 0, 'row')\nnetcdf.inqDim(n, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'row'\n\n"
       }
     ],
@@ -654,12 +659,13 @@
     "summary": "Creates a variable and gives its identifier.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_DOUBLE', 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_DOUBLE', 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nv =\n\n     1\n\n"
       }
     ],
     "differs": [
-      "Variable-length types (NC_VLEN) are refused."
+      "Variable-length types (NC_VLEN) are refused.",
+      "A name that begins with `_nc4_non_coord_` is refused in netCDF-4 files, which use it for themselves."
     ],
     "status": "partial",
     "tags": [
@@ -676,7 +682,7 @@
     "summary": "Writes a variable, or the part that start (from 0), count and stride select.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putVar(n, 0, 1:4)\nnetcdf.putVar(n, 0, 2, 9)\nnetcdf.getVar(n, 0)'\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putVar(n, 0, 1:4)\nnetcdf.putVar(n, 0, 2, 9)\nnetcdf.getVar(n, 0)'\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n  1×4 int16 row vector\n\n   1   2   9   4\n\n"
       }
     ],
@@ -699,7 +705,7 @@
     "summary": "Reads a variable, or the part that start (from 0), count and stride select.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putVar(n, 0, [5 6 7 8])\nnetcdf.getVar(n, 0, 1, 2, 'double')\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putVar(n, 0, [5 6 7 8])\nnetcdf.getVar(n, 0, 1, 2, 'double')\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n     6\n     7\n\n"
       }
     ],
@@ -722,7 +728,7 @@
     "summary": "Gives a variable's name, type, dimensions and number of attributes.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[v, t, d, a] = netcdf.inqVar(n, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[v, t, d, a] = netcdf.inqVar(n, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nv =\n\n    'h'\n\n\nt =\n\n     3\n\n\nd =\n\n     0\n\n\na =\n\n     0\n\n"
       }
     ],
@@ -739,7 +745,7 @@
     "summary": "Gives the identifier of a variable, from its name.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqVarID(n, 'h')\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqVarID(n, 'h')\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n     0\n\n"
       }
     ],
@@ -756,7 +762,7 @@
     "summary": "Gives the identifiers of the variables of a file or group.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqVarIDs(n)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqVarIDs(n)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n     0\n\n"
       }
     ],
@@ -773,7 +779,7 @@
     "summary": "Changes the name of a variable.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.renameVar(n, 0, 'hh')\nnetcdf.inqVar(n, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.renameVar(n, 0, 'hh')\nnetcdf.inqVar(n, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'hh'\n\n"
       }
     ],
@@ -790,7 +796,7 @@
     "summary": "Sets how a variable of a netCDF-4 file is stored: 'CHUNKED' or 'CONTIGUOUS'.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_INT', 0);\nnetcdf.defVarChunking(n, v, 'CHUNKED', 3)\n[s, c] = netcdf.inqVarChunking(n, v)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_INT', 0);\nnetcdf.defVarChunking(n, v, 'CHUNKED', 3)\n[s, c] = netcdf.inqVarChunking(n, v)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\ns =\n\n    'chunked'\n\n\nc =\n\n     3\n\n"
       }
     ],
@@ -807,7 +813,7 @@
     "summary": "Gives how a variable is stored.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqVarChunking(n, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqVarChunking(n, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'contiguous'\n\n"
       }
     ],
@@ -826,7 +832,7 @@
     "summary": "Sets the compression of a variable of a netCDF-4 file.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_INT', 0);\nnetcdf.defVarDeflate(n, v, true, true, 7)\n[s, d, k] = netcdf.inqVarDeflate(n, v)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_INT', 0);\nnetcdf.defVarDeflate(n, v, true, true, 7)\n[s, d, k] = netcdf.inqVarDeflate(n, v)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\ns =\n\n  logical\n\n   1\n\n\nd =\n\n  logical\n\n   1\n\n\nk =\n\n     7\n\n"
       }
     ],
@@ -843,7 +849,7 @@
     "summary": "Gives the compression settings of a variable.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[s, d, k] = netcdf.inqVarDeflate(n, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[s, d, k] = netcdf.inqVarDeflate(n, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\ns =\n\n  logical\n\n   0\n\n\nd =\n\n  logical\n\n   0\n\n\nk =\n\n     0\n\n"
       }
     ],
@@ -860,7 +866,7 @@
     "summary": "Turns the checksums of a variable of a netCDF-4 file on ('FLETCHER32') or off ('NOCHECKSUM').",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_INT', 0);\nnetcdf.defVarFletcher32(n, v, 'FLETCHER32')\nnetcdf.inqVarFletcher32(n, v)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_INT', 0);\nnetcdf.defVarFletcher32(n, v, 'FLETCHER32')\nnetcdf.inqVarFletcher32(n, v)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'FLETCHER32'\n\n"
       }
     ],
@@ -877,7 +883,7 @@
     "summary": "Gives whether a variable has checksums.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqVarFletcher32(n, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqVarFletcher32(n, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'NOCHECKSUM'\n\n"
       }
     ],
@@ -894,7 +900,7 @@
     "summary": "Sets what stands where nothing was written to a variable, or turns filling off.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_DOUBLE', 0);\nnetcdf.defVarFill(n, v, false, -1)\nnetcdf.getVar(n, v)'\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_DOUBLE', 0);\nnetcdf.defVarFill(n, v, false, -1)\nnetcdf.getVar(n, v)'\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    -1    -1    -1    -1\n\n"
       }
     ],
@@ -911,7 +917,7 @@
     "summary": "Gives a variable's fill value, and whether filling is off.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[m, v] = netcdf.inqVarFill(n, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[m, v] = netcdf.inqVarFill(n, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nm =\n\n  logical\n\n   0\n\n\nv =\n\n  int16\n\n   -32767\n\n"
       }
     ],
@@ -930,7 +936,7 @@
     "summary": "Writes an attribute of a variable, or with NC_GLOBAL of the file or group.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.getAtt(n, 0, 'units')\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.getAtt(n, 0, 'units')\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'cm'\n\n"
       }
     ],
@@ -952,7 +958,7 @@
     "summary": "Reads an attribute.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, -1, 'range', [0.5 9])\nnetcdf.getAtt(n, netcdf.getConstant('NC_GLOBAL'), 'range')\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, -1, 'range', [0.5 9])\nnetcdf.getAtt(n, netcdf.getConstant('NC_GLOBAL'), 'range')\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    0.5000    9.0000\n\n"
       }
     ],
@@ -975,7 +981,7 @@
     "summary": "Gives the type and length of an attribute.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\n[t, k] = netcdf.inqAtt(n, 0, 'units')\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\n[t, k] = netcdf.inqAtt(n, 0, 'units')\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nt =\n\n     2\n\n\nk =\n\n     2\n\n"
       }
     ],
@@ -992,7 +998,7 @@
     "summary": "Gives the number of an attribute, from its name.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.inqAttID(n, 0, 'units')\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.inqAttID(n, 0, 'units')\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n     0\n\n"
       }
     ],
@@ -1009,7 +1015,7 @@
     "summary": "Gives the name of an attribute, from its number.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.inqAttName(n, 0, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.inqAttName(n, 0, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'units'\n\n"
       }
     ],
@@ -1026,7 +1032,7 @@
     "summary": "Changes the name of an attribute.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.renameAtt(n, 0, 'units', 'unit')\nnetcdf.inqAttName(n, 0, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.renameAtt(n, 0, 'units', 'unit')\nnetcdf.inqAttName(n, 0, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'unit'\n\n"
       }
     ],
@@ -1045,7 +1051,7 @@
     "summary": "Removes an attribute.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.delAtt(n, 0, 'units')\n[~, ~, ~, k] = netcdf.inqVar(n, 0)\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.delAtt(n, 0, 'units')\n[~, ~, ~, k] = netcdf.inqVar(n, 0)\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nk =\n\n     0\n\n"
       }
     ],
@@ -1062,7 +1068,7 @@
     "summary": "Copies an attribute to another variable or file.",
     "examples": [
       {
-        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.copyAtt(n, 0, 'units', n, -1)\nnetcdf.getAtt(n, -1, 'units')\nnetcdf.close(n)",
+        "code": "folder = tempname; mkdir(folder); old = cd(folder);\nf = 'm.nc';\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.copyAtt(n, 0, 'units', n, -1)\nnetcdf.getAtt(n, -1, 'units')\nnetcdf.close(n)\ncd(old); rmdir(folder, 's')",
         "expected": "\nans =\n\n    'cm'\n\n"
       }
     ],
