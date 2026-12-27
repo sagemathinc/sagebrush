@@ -535,15 +535,19 @@ export function notebookChrome(o: {
           store = its;
           await hh.init();
           // (each with the time it was typed: by that it's known whose it is, where nobody was signed in)
-          for (const q of queue.splice(0)) {
-            if (q.who !== who) { queue.push(q); continue; }
-            its.append = (env: any, from: any) => append({ ...env, wall: q.at }, from);
-            hh.record(q.doc, q.base === "head" ? hh.docOfHead() : q.base);
-          }
-          its.append = append;
+          const waited = () => {
+            for (const q of queue.splice(0)) {
+              if (q.who !== who) { queue.push(q); continue; }
+              its.append = (env: any, from: any) => append({ ...env, wall: q.at }, from);
+              hh.record(q.doc, q.base === "head" ? hh.docOfHead() : q.base);
+            }
+            its.append = append;
+          };
+          waited();
           if (!alive || whose !== who) return hh.close();
           h = hh;
-          h.on(() => { if (!sec.hidden) draw(false); });
+          // (it was being read anew as something was typed: another tab had cleared it, or it moved)
+          h.on(() => { if (hh.session && queue.length) waited(); if (!sec.hidden) draw(false); });
           if (!sec.hidden) draw(true);
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
       },
@@ -559,7 +563,7 @@ export function notebookChrome(o: {
       },
       record(doc: any, base: any) {
         if (!base || !mine()) return;
-        if (h) h.record(doc, base); else queue.push({ doc, base, who: whose, at: Date.now() });
+        if (h?.session) h.record(doc, base); else queue.push({ doc, base, who: whose, at: Date.now() });
       },
       close() { written(); try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
     };

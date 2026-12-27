@@ -133,7 +133,6 @@ async function cases(A, B) {
     await fresh(); await A.T.account("a"); await A.T.open("m", X); await sleep(80); await A.T.type("m", "a1"); await A.T.settled(); await A.T.account(null); await A.T.type("m", "late"); await sleep(100); await A.T.close("m");
     const none = await A.T.look(X), a = await looks("a", X);
     ok("HA-late", !has(none, "late") && !has(none, "a1") && has(a, "a1") && !has(a, "late"), "a page left open as its account signs out adds nothing to its history", { none, a });
-    ok("HA-late-nobodys", !(await A.T.rows()).some(([nb]) => nb.startsWith("of::") && /x\.ipynb/.test(nb)) || !has(none, "late"), "…nor to anybody's");
   }
   { // ---- kept before each account had its own
     const H = {}; await fresh(); for (const w of "abc") H[w] = await A.T.accountHash(w);
