@@ -219,7 +219,8 @@
   let ta = null, at = F.chat;
   // (the draft a chat had as its words were begun here: another tab may save a newer one meanwhile, page/drafts.ts)
   const begin = () => { if (!F.from.has(at)) F.from.set(at, draftOf(at)); return F.words.get(at) ?? F.from.get(at); };
-  const fit = () => { if (ta) { ta.style.height = "0"; ta.style.height = `${ta.scrollHeight}px`; } };
+  // (under a finger its letters are laid out at 16 pixels and drawn at the page's size, index.html: its room is what's seen)
+  const fit = () => { if (ta) { ta.style.height = "0"; const h = ta.scrollHeight, by = ta.offsetWidth ? ta.getBoundingClientRect().width / ta.offsetWidth : 1; ta.style.height = `${h}px`; ta.style.marginBottom = by < .99 ? `${h * (by - 1)}px` : ""; } };
   function box() {
     const ed = $("#editor");
     if (!ed) return;

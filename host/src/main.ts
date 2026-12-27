@@ -506,6 +506,7 @@ export function startHost(o: HostOptions) {
         return { agents: it.map((m) => m.id), wakes: it.filter((m) => x.to.length || m.updated > Date.now() - 7 * 86_400_000).map((m) => m.id) };
       },
       woken: (chat, key) => !!watches?.hasWake(chat, key),
+      waking: (chat, key) => !!watches?.waking(chat, key),
       wake: (chat, text, key) => { const had = !!watches?.hasWake(chat, key); return !!watches?.wakeSaved(chat, text, key) && (had ? "had" : "sent"); },
     });
     board.onChange((thread) => transport?.notify("board.changed", { thread }));

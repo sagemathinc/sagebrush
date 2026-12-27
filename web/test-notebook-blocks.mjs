@@ -75,11 +75,15 @@ try {
   // double-click the code block (the last): the blocks before it exactly where they were
   const before = await tops(".mdout");
   const pre = await ev(`(() => { const r = ${C(1)}.el.querySelector('.mdout pre.code').getBoundingClientRect(); return { x: r.left + 30, y: r.top + r.height / 2 }; })()`);
+  // (code's first letter, under its ``` line when that is shown)
+  const letter = (sel) => ev(`(() => { const e = ${C(1)}.el.querySelector(${JSON.stringify(sel)}), at = document.createTreeWalker(e, 4); let past = !e.textContent.startsWith("\`\`\`"); for (let t; (t = at.nextNode()); ) for (let i = 0; i < t.data.length; i++) { if (!past) { past = t.data[i] === "\\n"; continue; } if (!/\\S/.test(t.data[i])) continue; const g = document.createRange(); g.setStart(t, i); g.setEnd(t, i + 1); const r = g.getBoundingClientRect(); return [t.data[i], (r.top + r.bottom) / 2, r.left]; } return null; })()`);
+  const read = await letter(".mdout pre.code");
   await dblclick(pre.x, pre.y);
   check(await until(`${C(1)}.el.classList.contains('blocks') && !${C(1)}.el.classList.contains('rendered')`, 3000), "a double-click writes in the cell as blocks");
   const after = await tops(".mb");
   check(after.length === before.length && after.slice(0, -1).every(([t, y], i) => t === before[i][0] && Math.abs(y - before[i][1]) <= 1), "the blocks before the one written are where the rendered text was: " + JSON.stringify({ before, after }));
-  check(after.at(-1)[0] === "edit" && Math.abs(after.at(-1)[1] - before.at(-1)[1]) <= 3, "the block written is where it was shown: " + JSON.stringify([before.at(-1), after.at(-1)]));
+  const written = await letter(".mb-edit pre");
+  check(after.at(-1)[0] === "edit" && !!read && read[0] === written?.[0] && Math.abs(written[1] - read[1]) <= .6 && Math.abs(written[2] - read[2]) <= .6, "the code written is where it was shown: " + JSON.stringify([read, written]));
   check(JSON.stringify(await active()) === JSON.stringify(["```python\nprint(1)\n```", (await active())?.[1]]), "...its Markdown, the caret in it: " + JSON.stringify(await active()));
   // the paragraph: written in where it was clicked; typing changes the cell's text
   await key("Escape");
