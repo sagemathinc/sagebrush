@@ -42,7 +42,7 @@ import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { drawTooLarge, mountPlaceBoard, mountPlaceTexFrame, mountShownFile, placeAddress, placeHead, tooLargeOver } from "./place-views";
 import { saveBlob } from "../../workspace/place-download";
-import { cameFrom, fileUnkept, flush, forgetTyped, keepFile, keepInTab, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, tabText, takeLeft, typedOn } from "./kept-files";
+import { cameFrom, fileUnkept, flush, forgetTyped, keepFile, keepInTab, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, signedOutOf, tabText, takeLeft, typedOn } from "./kept-files";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -227,6 +227,7 @@ type Carry = { kept: Kept | null; edit: boolean; sel: [number, number] | null; f
 const keptKey = (locId: string, path: string) => KEPT + JSON.stringify([locId, path]);
 // (what this document kept, as written, by key, and what was there as it began: once it's over, a later page of this tab
 //  may have kept its own text of the same file there, which isn't this one's to replace, remove or take)
+const fileOfKept = (k: string): [string, string] => JSON.parse(k.slice(KEPT.length));
 const keptHere = new Map<string, string>();
 try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i)!; if (k.startsWith(KEPT)) keptHere.set(k, sessionStorage.getItem(k)!); } } catch {}
 /** Whether what is kept at `k` now is this document's: always, until it's over. */
@@ -239,6 +240,7 @@ function handTo(k: string, v: Kept) {
   waitWith(k, v);
 }
 function waitWith(k: string, v: Kept) {
+  if (signedOutOf(k)) return;
   handed.set(k, v);
   writeKept(k, v);
   flush(); // (what was kept under its name before is gone)
@@ -340,6 +342,8 @@ if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () =
     letWait(k);
     for (const h of hosts.values()) { const d = drops.get(h); if (d?.key === k) shown.push(() => d.drop()); }
   });
+  // (what waits for a view of a host's file: none comes)
+  for (const k of new Set([...handed.keys(), ...leftBehind.keys()])) if (fileOfKept(k)[0].startsWith("machine:")) letWait(k);
   for (const f of shown) f();
   guardLeave();
   // (once their records are gone too)
@@ -574,12 +578,14 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const nbKept = (): Kept | null => { const v = nb.comesAgain() ? null : nbNow(); return v && { ...v, as: "notebook" }; };
     const keepNb = () => { if (!nb.unsaved()) put(null); else if (takes || !handed.has(key)) keepFile(key, nbKept); };
     let old = before ? earlier(before, before.text) : 0;
-    const nbNow = (): Kept | null => (nb.unsaved() ? { text: nb.text(), base: nb.baseSha(), sent: nb.doc.unanswered(), place: loc.label, old } : null);
+    // (one put back and only looked at is as it was, however the notebook would write it)
+    let asPut = !!before;
+    const nbNow = (): Kept | null => (nb.unsaved() ? { text: asPut && nb.doc.text() === before!.text ? before!.text : nb.text(), base: nb.baseSha(), sent: nb.doc.unanswered(), place: loc.label, old } : null);
     const nb = mountPlaceNotebook({
       box, loc, path, host: hostPlace(loc), address: placeAddress(loc, path), toast, copied: (as, text) => sayKept(loc, as, text), workspace: async () => workspace, kept: before,
       state: () => { if (letGo) return; const st = nb.doc.state(); tooLargeOver(box, following(loc), path, st.kind === "gone" && st.large ? st.why : null); bar(); keepNb(); guardLeave(); },
-      touched: () => { if (!letGo && (takes || !handed.has(key))) keepFile(key, nbKept); },
-      edited: (changed) => { if (letGo) return; if (changed && old === 1) { old = 2; bar(); } keepNb(); guardLeave(); if (changed) { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } },
+      touched: () => { asPut = false; if (!letGo && (takes || !handed.has(key))) keepFile(key, nbKept); },
+      edited: (changed) => { if (letGo) return; if (changed) asPut = false; if (changed && old === 1) { old = 2; bar(); } keepNb(); guardLeave(); if (changed) { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } },
       running: (on) => ranOrStopped(h, on), kernelChanged,
     });
     // (put back: stored all the while its file is read. The tab's own copy goes once it's kept for after the page is closed)
