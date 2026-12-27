@@ -6,7 +6,7 @@
 // or narrow meanwhile loses no file and gets no step.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-phone-steps.mjs
 //   SHOTS=<a folder that is there>: pictures
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { rig, sleep } from "./projects-kit.mjs";
 
@@ -95,6 +95,21 @@ await rig("agents-phone-steps", async (K) => {
   await back(); await is(relay, "");
   await say(relay, "tool relay-three.md");
   ok(await seen(`/\\(3\\)/.test(document.querySelector("#arts-top").innerText)`) && await is(relay, ""), `ST-agent: the agent writes a file while the chat is read: the chat stays, Artifacts counts it  ${await said()}`);
+
+  // ---- what its agent is told is shown: a file that is, never one behind the chat (codex-2's reading)
+  const told = () => readFileSync(`${process.env.STUB_LOG}.told`, "utf8").trim().split("\n").map((l) => JSON.parse(l).text);
+  const shownTo = async (msg) => {
+    const was = told().length;
+    await P.draft(msg); await sleep(150); await click("#send");
+    for (let i = 0; i < 100 && (told().length === was || H1.chats.isRunning(relay)); i++) await sleep(80);
+    const t = told().at(-1);
+    return t.includes(msg) ? /shown beside this chat:([^;]*)/.exec(t)?.[1].trim() ?? "none" : "not sent";
+  };
+  const t1 = await shownTo("What came of it?");
+  await arts(0); await is(relay, "relay-one.md"); await back(); await is(relay, "");
+  const t2 = await shownTo("And this file?");
+  await wide(); await is(relay, "relay-one.md"); const t3 = await shownTo("And here?"); await narrow(); await is(relay, "");
+  ok(t1 === "none" && t2 === "none" && t3.includes("relay-one.md"), `ST-told: the agent is told of no file as shown while the chat is in front, also after one was opened and closed; in a wide window, of the one beside it  ${js([t1, t2, t3])}`);
 
   // ---- from the file list
   const F = `#side-files-body .ft-row[data-path$="/results.txt"]`;
