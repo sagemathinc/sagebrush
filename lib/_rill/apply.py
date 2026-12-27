@@ -17,6 +17,16 @@ FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vap
           "mapply": ("mapply",), "do.call": ("do.call",)}
 
 
+def called(sess, f, e, args):
+    """sess._apply()'s value for a builtin that calls f itself (outer(), aggregate()), a part's generator run to its
+    end."""
+    v = sess._apply(f, e, args)
+    if isinstance(v, Callback):
+        from .adapt import settled
+        return settled(sess, v, e, True)
+    return v
+
+
 def _data(value, caller):
     if value is NULL:
         return RList([])
@@ -491,7 +501,7 @@ def ifelse(sess, call):
     from .base import coerce_elt
     sig = Closure("test", "yes", "no")
     args = sess._expand_dots(call.args)
-    plan = match(Lang(call.fn, args), sig, "ifelse")
+    plan = match(Lang(call.fn, args), sig, "ifelse", sess.options)
     vals = {formal: value for (_, value), formal in zip(args, plan)}
     if vals.get("test", MISSING) is MISSING:
         raise RError('argument "test" is missing, with no default', call)

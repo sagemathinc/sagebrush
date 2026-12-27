@@ -25,8 +25,8 @@ start(process.execPath, ["-e", "0"]);
 ok(existsSync(ran), "(they're settings that the runtime reads by itself)");
 rmSync(ran, { force: true });
 
-for (const args of [["version"], ["tools-server"], ["help"]]) {
-  const r = start(exe, args);
+for (const args of [["version"], ["tools-server"], ["direct-link"], ["help"]]) {
+  const r = start(exe, args, args[0] === "direct-link" ? 1500 : 5000);
   ok(!existsSync(ran), `${args[0]}, started in that folder: nothing of it runs`, [r.status, r.stderr?.slice(0, 200)]);
   rmSync(ran, { force: true });
 }

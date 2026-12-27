@@ -172,3 +172,14 @@ show(172, lambda: srange(0, RDF('+infinity')))
 show(173, lambda: srange(0, 1, float("inf"), include_endpoint=True))
 show(174, lambda: srange(0, 1, RR('+infinity'), include_endpoint=True))
 show(175, lambda: ellipsis_range(1, Ellipsis, 3, float("inf")))
+# complex numbers written as decimals: end - start and the step have one direction but for rounding
+for k, (a, b, c) in enumerate([(0, CC(0.3, 6), CC(0.1, 2)), (CC(0, 1), CC(0.6, 2.5), CC(0.2, 0.5)), (0, 0.6 + 1.5*I, 0.2 + 0.5*I), (CC(1, 1), CC(2.4, 3), CC(0.7, 1)),
+        (CC(0), CC(3*2^1100, 1), CC(2^1100, 1/3))]):
+    print(180 + k, srange(a, b, c), srange(a, b, c, include_endpoint=True)[-1], len([a, a + c, .., b]))
+# another direction: more than rounding makes of these numbers
+print([kind(lambda: srange(a, b, c)) for a, b, c in [(CC(0), CC(3, 1e-10), CC(1)), (CC(0), CC(3), CC(1, 2^-53)), (CC(0), CC(0.3, 6 + 2^-40), CC(0.1, 2)),
+    (CC(0), CC(0.3, 6), CC(0.1, -2)), (CC(10^16), CC(10^16 + 8), CC(1, 0.3)), (CC(0), CC(oo, oo), CC(1, 1)),
+    (ComplexField(3)(0), ComplexField(3)(2, 3), ComplexField(3)(1, 1))]])
+# Sagebrush's own: the count is real but for rounding, and Sage refuses these
+for k, (a, b, c) in enumerate([(CC(0), CC(0.5, 2.5), CC(0.1, 0.5)), (CC(1), CC(1.3, 0.3), CC(0.1, 0.1))]):
+    show(190 + k, lambda: map(CC, srange(a, b, c)))

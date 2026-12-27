@@ -75,7 +75,7 @@ Nothing in Sagebrush's design may make it hard to install later through the chan
 
 ## 3. What still needs a terminal
 
-**The goal is nothing:** install, Connect, sign in, work and update all in the app and the browser. It isn't verified until the open items below are settled. The CLI path (the reviewed tarball through `npx -y`, and `sagebrush remote`) stays for people who want it, and for remote machines without a screen.
+**The goal is nothing:** install, Connect, sign in, work and update all in the app and the browser. It isn't verified until the open items below are settled. The CLI path (the reviewed tarball through `npx -y`; `sagebrush remote` is gone since Dec 24 2026) stays for people who want it, and for remote machines without a screen.
 
 Open items that could still need one, to settle while building:
 - starting Claude Code's and Codex's logins with no TTY (§1);

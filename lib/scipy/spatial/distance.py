@@ -652,6 +652,10 @@ def _pairwise(a, b, metric, out, kw):
         for key in kw:
             if key not in allowed:
                 raise NotImplementedError(f"scipy.spatial.distance {name} with {key}=")
+        if name in ("euclidean", "sqeuclidean") and kw.get("w") is None:
+            import _algos
+            out[...] = _algos.distances(np.ascontiguousarray(a), None if b is None else np.ascontiguousarray(b), name == "euclidean")
+            return out
         evaluate = _kernel(name, n, **kw)
         if name == "correlation":
             a = a - a.mean(axis=1, keepdims=True)

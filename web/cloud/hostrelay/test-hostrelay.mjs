@@ -868,7 +868,13 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       h.L.close();
     })(),
     (async () => {
-      const { h, c, a } = await open({ stalledMs: 600, slowestBytesPerS: 10 * MiB }, {}, READS), r = reader(a, 1);
+      const { h, c, a } = await open({ stalledMs: 600, slowestBytesPerS: 10 * MiB }, {}, READS);
+      // (the pipe is through before so much is sent: what comes before the host's side is in is held only within heldBytes)
+      // (a byte, for no text of the other end's goes to one that takes part; the accept has 10 seconds)
+      c.send(new Uint8Array([7]));
+      let through; do through = await a.next(15_000); while (typeof through === "string");
+      ok(through?.length === 1 && through[0] === 7, "(the pipe is through)", [through, a.closed, c.closed]);
+      const r = reader(a, 1);
       // (this one answers the first mark, and no other)
       fill(c, 1.5 * MiB);
       ok((await c.closedWith(8000)) === 4413 && (await a.closedWith()) === 4413, "…and so does a host's side that answers once and then no more", [a.closed, c.closed, r.bytes]);
@@ -1017,7 +1023,7 @@ const gone = (cookie) => db.prepare("DELETE FROM sessions WHERE token_hash = ?1"
 /** a host of an account, and pipes to it: {c, a}, both sides, one message through */
 async function hostOf(cookie, headers = {}) {
   const t = (await newToken(cookie, "ends")).body, s = newSigner(), h = await register(s, t.token, { headers });
-  const pipe = async (o) => { const c = await connect(h.id, o); const a = await accept(s, h.id, (await h.L.json())?.pipe); c.leg.send("x"); return { c: c.leg, a: a.leg, open: await a.leg.next() === "x" }; };
+  const pipe = async (o) => { const c = await connect(h.id, o), said = await h.L.json(15_000); if (!said?.pipe) throw new Error(`the host heard of no pipe within 15 s (it heard ${JSON.stringify(said)}; the client's end: ${c.leg ? c.leg.closed ?? "open" : `refused, ${c.status}`}, the host's: ${h.L.closed ?? "open"})`); const a = await accept(s, h.id, said.pipe); c.leg.send("x"); return { c: c.leg, a: a.leg, open: await a.leg.next() === "x" }; };
   return { t, s, id: h.id, L: h.L, pipe };
 }
 const through = async (p) => { if (p.c.closed !== null || p.a.closed !== null) return false; p.c.send("still"); p.a.send("back"); return await p.a.next() === "still" && await p.c.next() === "back"; };

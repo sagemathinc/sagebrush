@@ -21,15 +21,15 @@ async function session(stdin?: (req: any) => any) {
   };
 }
 
-test("input() with no way to ask: the prompt, then EOFError, as CPython with no stdin (no longer a TypeError)", async () => {
+test("input() with no way to ask: the prompt, then EOFError, as CPython with no stdin, and what to do instead (no longer a TypeError)", async () => {
   const s = await session();
   const r = await s.run("name = input('Your name? ')");
   assert.equal(r.out, "Your name? ");
-  assert.match(r.err, /EOFError: EOF when reading a line\n$/);
+  assert.match(r.err, /EOFError: EOF when reading a line\ninput\(\) can't ask for a line here: give the value in the cell instead\.\n$/);
   assert.doesNotMatch(r.err, /TypeError/);
   const r2 = await s.run("input()");
   assert.equal(r2.out, "");
-  assert.match(r2.err, /EOFError: EOF when reading a line\n$/);
+  assert.match(r2.err, /EOFError: EOF when reading a line\ninput\(\) can't ask for a line here: give the value in the cell instead\.\n$/);
   // CPython's arity and its error
   assert.match((await s.run("input('a', 'b')")).err, /TypeError: input expected at most 1 argument, got 2\n$/);
 });

@@ -62,6 +62,8 @@ class EngineUnavailable extends Error {}
 function engineBytes(): Uint8Array {
   const g = globalThis as any;
   if (typeof g.__SAGEBRUSH_ENGINE__ === "string") {
+    // (Node, Bun and Deno: the CLI's 13.5 MB in 5 ms, where atob and the loop below took 60 of each Sage start)
+    if (g.process?.versions?.node && typeof g.Buffer === "function") return g.Buffer.from(g.__SAGEBRUSH_ENGINE__, "base64");
     const bin = atob(g.__SAGEBRUSH_ENGINE__);
     const b = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
@@ -577,14 +579,14 @@ function allowanceOf([bytes, status]: [number, number]): bigint {
   return b / SHARE_DEN;
 }
 
-/** E for another of the runtime's own WebAssembly modules to admit its memory against (the decision-tree kernel,
- * src/runtime/skltree.ts; the decision-tree design note r3 §6): the least E of the rows that apply, read as
- * creationCheck reads them (the instance row, and the shared row in force: the nominal total when there is neither).
- * A per-instance allowance, not a measure of the session's free memory. */
-export function moduleAllowance(): bigint {
-  const t = admissionTotals();
-  const rows = [t.instance, sharedOf(t)].filter((r): r is [number, number] => r !== null);
-  return rows.map(allowanceOf).reduce((a, b) => (b < a ? b : a));
+/** What another of the runtime's own WebAssembly modules may use (src/runtime/skltree.ts; the decision-tree design note
+ * r3 §6), from the rows creationCheck reads.  space: the address space of one of its instances, whole, since such a
+ * module runs one call at a time in an instance and states all that call needs.  memory: a quarter of what the machine
+ * has for the session (the nominal total when nothing says), or null when no row says so beside an instance's. */
+export function moduleAllowance(): { space: bigint; memory: bigint | null } {
+  const t = admissionTotals(), shared = sharedOf(t);
+  const [bytes, status] = t.instance ?? [-1, -1];
+  return { space: status >= 0 && status <= 2 && bytes >= 0 ? BigInt(bytes) : 2n ** 32n, memory: shared === null ? null : allowanceOf(shared) };
 }
 
 /** The creation admission (C r15 section 3.2 with C r16b's scopes): on the

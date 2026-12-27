@@ -42,7 +42,7 @@ __all__ = ["minimize", "minimize_scalar", "OptimizeResult", "OptimizeWarning", "
            "brent", "golden", "bracket", "fminbound", "fmin", "fmin_bfgs", "fmin_cg", "fmin_l_bfgs_b", "rosen",
            "rosen_der", "rosen_hess", "rosen_hess_prod", "BracketError", "LineSearchWarning", "LbfgsInvHessProduct",
            "root", "least_squares", "Bounds", "brentq", "brenth", "bisect", "ridder", "RootResults",
-           "linear_sum_assignment"]
+           "linear_sum_assignment", "differential_evolution"]
 
 
 def _unsupported(what):
@@ -5671,6 +5671,46 @@ def linear_sum_assignment(*args, **kwargs):
         rows = [j for j, i in enumerate(row_for_col) if i != -1]
         return np.array(rows, dtype=np.int64), np.array([row_for_col[j] for j in rows], dtype=np.int64)
     return np.arange(nr, dtype=np.int64), np.array(col_for_row, dtype=np.int64)
+
+
+_NOT_GIVEN = object()
+
+
+def _rng_or_seed(position):
+    """rng= and seed= as SciPy reads them: a positional generator is what seed= means, and one may be given"""
+    def decorate(f):
+        @functools.wraps(f)
+        def wrapper(*args, **kwargs):
+            given = len(args) > position
+            if given + ("rng" in kwargs) + ("seed" in kwargs) > 1:
+                raise TypeError(f"{f.__name__}() got multiple values for argument now known as `rng`. "
+                                "Specify one of `rng` or `seed`.")
+            if given:
+                kwargs["seed"] = args[position]
+                args = args[:position] + (_NOT_GIVEN,) + args[position + 1:]
+            return f(*args, **kwargs)
+        return wrapper
+    return decorate
+
+
+@_rng_or_seed(9)
+def differential_evolution(func, bounds, args=(), strategy='best1bin', maxiter=1000, popsize=15, tol=0.01,
+                           mutation=(0.5, 1), recombination=0.7, rng=_NOT_GIVEN, callback=None, disp=False,
+                           polish=True, init='latinhypercube', atol=0, updating='immediate', workers=1,
+                           constraints=(), x0=None, *, integrality=None, vectorized=False, seed=_NOT_GIVEN):
+    """Find a small value of func(x, *args) over the box `bounds` by differential evolution.
+
+    A population of points is changed by differences of its members, the
+    better ones kept; it needs no derivatives and can leave a local minimum,
+    but nothing guarantees the global one.  rng (a seed or a NumPy
+    Generator) makes a run repeatable, with SciPy's numbers; polish improves
+    the best point with minimize(method="L-BFGS-B") at the end.  Returns an
+    OptimizeResult with x, fun, nit, nfev, success, message, population and
+    population_energies."""
+    from scipy import _differentialevolution as _de
+    return _de.solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombination,
+                     _de._DEFAULT if rng is _NOT_GIVEN else rng, _de._DEFAULT if seed is _NOT_GIVEN else seed,
+                     callback, disp, polish, init, atol, updating, workers, constraints, x0, integrality, vectorized)
 
 
 try:

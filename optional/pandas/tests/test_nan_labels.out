@@ -1,0 +1,178 @@
+== is np.nan: index
+[False, True, True]
+== is np.nan: series
+[False, True, True]
+== one label in a set
+2
+== str: frame + series
+
+    b  NaN
+0  21   12
+== str: frame + frame
+
+    b  NaN
+0  21   12
+== str: frame == frame
+
+       b    NaN
+0  False  False
+== str: frame.lt(series)
+
+       b    NaN
+0  False  False
+== str: astype {np.nan}
+
+   b  NaN
+0  1  2.0
+== str: DataFrame({np.nan}, columns=)
+
+   b  NaN
+0  2    1
+== str: astype {another NaN}
+
+   b  NaN
+0  1  2.0
+== str: DataFrame({another NaN}, columns=)
+
+   b  NaN
+0  2    1
+== str-other: frame + series
+
+    b  NaN
+0  21   12
+== str-other: frame + frame
+
+    b  NaN
+0  21   12
+== str-other: frame == frame
+
+       b    NaN
+0  False  False
+== str-other: frame.lt(series)
+
+       b    NaN
+0  False  False
+== str-other: astype {np.nan}
+
+   b  NaN
+0  1  2.0
+== str-other: DataFrame({np.nan}, columns=)
+
+   b  NaN
+0  2    1
+== str-other: astype {another NaN}
+
+   b  NaN
+0  1  2.0
+== str-other: DataFrame({another NaN}, columns=)
+
+   b  NaN
+0  2    1
+== str-none: frame + series
+
+    b  NaN
+0  21   12
+== str-none: frame + frame
+
+    b  NaN
+0  21   12
+== str-none: frame == frame
+
+       b    NaN
+0  False  False
+== str-none: frame.lt(series)
+
+       b    NaN
+0  False  False
+== str-none: astype {np.nan}
+
+   b  NaN
+0  1  2.0
+== str-none: DataFrame({np.nan}, columns=)
+
+   b  NaN
+0  2    1
+== str-none: astype {another NaN}
+
+   b  NaN
+0  1  2.0
+== str-none: DataFrame({another NaN}, columns=)
+
+   b  NaN
+0  2    1
+== float: frame + series
+
+   1.5  NaN
+0   21   12
+== float: frame + frame
+
+   1.5  NaN
+0   21   12
+== float: frame == frame
+
+     1.5    NaN
+0  False  False
+== float: frame.lt(series)
+
+     1.5    NaN
+0  False  False
+== float: astype {np.nan}
+
+   1.5  NaN
+0    1  2.0
+== float: DataFrame({np.nan}, columns=)
+
+   1.5  NaN
+0  NaN    1
+== float: astype {another NaN}
+
+   1.5  NaN
+0    1  2.0
+== float: DataFrame({another NaN}, columns=)
+
+   1.5  NaN
+0  NaN    1
+== mixed: frame + series
+
+    1   b  NaN
+0  13  31   22
+== mixed: frame + frame
+
+    1   b  NaN
+0  13  31   22
+== mixed: frame == frame
+
+       1      b    NaN
+0  False  False  False
+== mixed: frame.lt(series)
+
+       1     b    NaN
+0  False  True  False
+== mixed: astype {np.nan}
+
+   b  NaN  1
+0  1  2.0  3
+== mixed: DataFrame({np.nan}, columns=)
+
+   b  NaN    1
+0  2    1  NaN
+== mixed: astype {another NaN}
+
+   b  NaN  1
+0  1  2.0  3
+== mixed: DataFrame({another NaN}, columns=)
+
+   b  NaN    1
+0  2    1  NaN
+== str: rename np.nan
+['b', 'z']
+== str: rename another NaN
+['b', nan]
+== str-other: rename np.nan
+['b', 'z']
+== str-other: rename another NaN
+['b', nan]
+== str-none: rename np.nan
+['b', 'z']
+== str-none: rename another NaN
+['b', nan]

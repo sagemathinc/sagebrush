@@ -131,6 +131,8 @@ const latexBudgetPaths = [
   /^web\/safe-(?:preview|markup)\.ts$/, /^web\/safe-svg-values\.js$/,
   /^web\/workspace\/(?:agent-ui|agent-pair|agent-made-tex|pair-link|notebook-edit|notebook-form|agent-grant|agent-schema|verbs|verbs-page|branch-rules|git-branch|view-state|entry-url|image-store)\.ts$/, /^src\/modes\.ts$/,
   /^web\/code\/(?:langs|url)\.ts$/,
+  // (and what the pages keep for work without a connection)
+  /^web\/keep-offline\.ts$/,
   // (and the highlighting chunk's highlighter, the notebook's)
   /^web\/notebook\/highlight\.js$/,
   // (and what makes those bundles from them, which no metafile lists: the build and its helpers and the dependencies;
@@ -184,7 +186,7 @@ const fullTierPaths = [
 // neither): its `// ci:` header names its job, read as scripts/web-tests.mjs reads it, from the checkout (or
 // CI_PATHS_ROOT, for the tests).  A suite of a job only the full tier runs selects the full tier; a web-browser
 // suite selects its group, and a web-runner, export or lookalike suite its job.  (a deleted suite runs nowhere)
-const fullOnlyJobs = ["web-sync", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts"];
+const fullOnlyJobs = ["web-sync", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "web-artifacts-hosts"];
 const suitePaths = [/^web\/(?:.*\/)?test-[^/]*\.mjs$/, /^scripts\/test-[^/]*\.mjs$/];
 const suiteRoot = process.env.CI_PATHS_ROOT ?? ".";
 // Some wheel tests also run through the CLI in checks. Derive those inputs
@@ -289,10 +291,10 @@ const modePaths = [
 const numericCorpusPaths = [/^numpy-tests\//, /^scipy-tests\//];
 const enginePaths = [
   /^engine\//, /^wasm\//, /^Cargo(?:\.lock|\.toml)$/,
-  /^scripts\/build-engine\.mjs$/, /^scripts\/build-nd\.mjs$/, /^scripts\/build-raster\.mjs$/, /^scripts\/build-mp\.mjs$/, /^scripts\/build-skltree\.mjs$/,
+  /^scripts\/build-engine\.mjs$/, /^scripts\/build-nd\.mjs$/, /^scripts\/build-raster\.mjs$/, /^scripts\/build-mp\.mjs$/, /^scripts\/build-skltree\.mjs$/, /^scripts\/build-algos\.mjs$/,
 ];
 // What the modules' bytes, their pins and their handling depend on (design/wasm-artifacts.md section 4): a change
-// here builds the six modules once (the wasm-modules job), and every job that reads wasm/ installs that run's
+// here builds the seven modules once (the wasm-modules job), and every job that reads wasm/ installs that run's
 // artifact instead of fetching the published modules, whose pins this change may not have published yet.
 const wasmBuildPaths = [
   ...enginePaths,
@@ -315,9 +317,9 @@ const cpythonPaths = [
   /^engine\//, /^lib\//, /^sage-tests\//, /^Cargo(?:\.lock|\.toml)$/,
   /^scripts\/sync-python-package\.sh$/, /^scripts\/docs-index-lines\.mjs$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
   /^web\/workspace\/schema\.json$/, /^web\/workspace\/paths\.ts$/,
-  // (the page's own modules that test_pairing.py's remote tests run under bun: the page tunnel's end-to-end case
-  // (web/notebook/test-pair-runner.mjs), and what it imports)
-  /^web\/notebook\/(?:pair-tunnel|remote-client|remote-kernel)\.js$/, /^web\/notebook\/test-pair-runner\.mjs$/,
+  // (the page's own modules that test_pairing.py's remote tests run under bun: the page's proofs,
+  // engine/py/remote_test_signer.mjs)
+  /^web\/notebook\/remote-client\.js$/,
   /^src\/wave-policy\.ts$/,
   // (bench/core: its tests run in engine-cpython, test_expected_inputs.py against the engine wheel)
   /^bench\/core\//,
@@ -356,6 +358,9 @@ const optionalPaths = [/^optional\//, /^\.github\/workflows\/optional\.yml$/];
 const workflowOrBuild = matches(workflowOrBuildPaths);
 const runtime = matches(runtimePaths);
 const webChange = matches(webPaths);
+// (the released agent's recorded package, which web/workspace/test-agent-release.mjs compares the page's verbs and
+// permission digest with, in web-runner: that job, and none of the page's browser groups)
+const releasedAgent = matches([/^engine\/py\/fixtures\/sagebrush-agent[^/]*$/]);
 const modeChange = matches(modePaths);
 // (the CPython package's own Python, its sources under engine/py/python/ and its tests engine/py/test_*.py, is
 // built and run by engine-cpython (cpythonPaths), plus checks when named there:
@@ -380,7 +385,7 @@ const fallback = files.some((file) => !knownPaths.some((pattern) => pattern.test
 // is the unknown-path fallback, which selects checks already)
 const benchLockInputPaths = [/^engine\/(?:.*\/)?Cargo\.toml$/, /^bench\/(?:.*\/)?Cargo\.(?:toml|lock)$/];
 const node = full || workflowOrBuild || runtime || webChange || matches(numericCorpusPaths) || checksPythonTest || matches(benchLockInputPaths) || fallback;
-const web = full || workflowOrBuild || runtime || webChange || fallback;
+const web = full || workflowOrBuild || runtime || webChange || releasedAgent || fallback;
 const modes = full || workflowOrBuild || runtime || modeChange || fallback;
 const engineSmoke = full || workflowOrBuild || engineChange || fallback;
 // (every run that isn't a pull request builds: a master push publishes its own build, a track/** push uses its
@@ -508,7 +513,7 @@ const webMatrix = WEB_BUCKETS
   .map(([name, groups]) => ({ name, groups: groups.filter((g) => webGroups.includes(g)).join(" ") }))
   .filter((job) => job.groups);
 // (web-runner: the runner, the workspace, the board frame and the notebook's merges)
-const webRunner = web && (webRuntime || inArea("board") || inArea("workspace") || suiteJobs.has("web-runner"));
+const webRunner = web && (webRuntime || inArea("board") || inArea("workspace") || releasedAgent || suiteJobs.has("web-runner"));
 const webWorkspace = web && (allWeb || inArea("workspace"));
 const webExport = webWorkspace || (web && suiteJobs.has("web-export"));
 const webLookalike = webWorkspace || (web && suiteJobs.has("web-lookalike"));
@@ -758,7 +763,7 @@ export const SHADOW_MAP = [
   { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
 ];
 export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-totals", "size-base", "size-gate", "web-sync", "web-export",
-  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
+  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "web-artifacts-hosts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
   "mpmath-suite", "engine-rust", "engine-nd-neon", "cloud-core", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
   "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census", "magma-gates"];
 export function shadowPlan(ev, list) {
