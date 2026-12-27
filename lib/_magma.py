@@ -12285,6 +12285,8 @@ def _ffp_roots(f, R=None):
     if R is not None and R is not f.R.F:
         if not isinstance(R, _MFinField) or R.p != f.R.F.p or R.n % f.R.F.n:
             raise MagmaError("Roots outside the coefficient field or its extensions is not supported yet", "'Roots'")
+        if f.p._c and _ff_unrelated(f.R.F, R):
+            raise _arg_error("Roots", "Argument 1 cannot be coerced to be over argument 2")
         # Factor over the requested field: an irreducible factor can split there.
         f = _cr_poly(f, R)
     if not f.p._c:
@@ -13566,8 +13568,8 @@ def _cr_poly(f, R):
     refuse = lambda: _fferr("ChangeRing of a polynomial of degree %d to this field is not supported yet (work)" % (k - 1), "ChangeRing")
     if isinstance(f, _MFFPoly):
         W = f.R.F
-        if R is _QQ or (isinstance(R, _MFinField) and R.p != W.p):
-            # (a word each, the test for nonzero)
+        if R is _QQ or (isinstance(R, _MFinField) and (R.p != W.p or _ff_unrelated(W, R))):
+            # (a word each, the test for nonzero; between fields without an embedding Magma refuses 1 too)
             _ffsub.charge(budget, k, refuse)
             for x in xs:
                 if x:
@@ -13674,6 +13676,9 @@ def RootsInSplittingField(*args):
     _ffsub.charge(budget, _ffsub.factor_cost(n, K), refuse)
     factors = [(g, int(e)) for g, e in f.p.factor()]
     nl = _ffsub.split_degree([g.degree() for g, _ in factors], K, refuse)
+    if nl > f.R.F.n and f.R.F.tower_base is not None:
+        # (Magma's L is an extension of K itself, not the standard field of that order)
+        raise _fferr("RootsInSplittingField in an extension of a field made with ext<> is not supported yet", name)
     count = sum(g.degree() for g, _ in factors)
     # (in a prime field Magma orders the roots by value; else by logs)
     by_log = count > 1 and nl > 1
@@ -13742,8 +13747,7 @@ def Generator(F, sub=None):
     if not isinstance(F, _MFinField) or (sub is not None and not isinstance(sub, _MFinField)):
         raise _fferr("Generator of this argument is not supported yet", "Generator")
     if sub is not None:
-        _check_ff_presentation(sub, F, "Generator")
-        if not _ffsub.is_subfield(sub.K, F.K):
+        if not _ff_is_subfield(sub, F, "Generator"):
             raise _fferr("Argument 2 is not a subfield of argument 1", "Generator")
     F._require_basis("'Generator'")
     return F.K(1) if F.n == 1 else F._magma_gen(1)
@@ -13767,7 +13771,7 @@ def DefiningPolynomial(F, sub=None):
     if not isinstance(F, _MFinField) or (sub is not None and not isinstance(sub, _MFinField)):
         raise _fferr("DefiningPolynomial of this argument is not supported yet", "DefiningPolynomial")
     P = _sff.GF(F.p)
-    if sub is not None and not _ffsub.is_subfield(sub.K, F.K):
+    if sub is not None and (not _ffsub.is_subfield(sub.K, F.K) or _ff_unrelated(sub, F)):
         raise _fferr("Argument 2 is not a subfield of argument 1", "DefiningPolynomial")
     if F.n == 1:
         return _ff_poly(P if sub is None else sub.K, [F.p - 1, 1])
@@ -13807,8 +13811,9 @@ def IsSubfield(F, K):
 
 
 def Embed(F, K, x=None):
-    """Embed(F, K[, x]), a procedure: every subfield of a finite field is
-    already embedded (Conway-compatibly), so Magma's checks only."""
+    """Embed(F, K[, x]), a procedure: every subfield of a standard finite field
+    is already embedded (Conway-compatibly), so Magma's checks only; a field
+    made with ext<> into a field it isn't part of is refused in words."""
     if not (isinstance(F, _MFinField) and isinstance(K, _MFinField)):
         raise _fferr("Embed of these arguments is not supported yet", "Embed")
     _check_ff_presentation(F, K, "Embed")
@@ -13816,6 +13821,8 @@ def Embed(F, K, x=None):
         raise _fferr("Arguments 1 and 2 have different characteristics", "Embed")
     if K.n % F.n:
         raise _fferr("Degree of argument 1 does not divide degree of argument 2", "Embed")
+    if _ff_unrelated(F, K):
+        raise _ff_refuse("Embed", F, K, "'Embed'", _call_pos("Embed"))()
     if x is not None:
         raise _fferr("Argument 1 is already a subfield of argument 2", "Embed")
     return None
