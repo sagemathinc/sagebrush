@@ -133,3 +133,4 @@ nan = [[1.0, 1.0], [np.nan, 1.0]]
 print([refused(lambda: t.insert(x)) for x in (nan, sparse.csr_matrix(nan), [[1.0, -np.inf]], [1.0, 2.0], [[1.0]], [[[1.0, 2.0]]], np.array([[1j, 0.0]]), np.zeros((2, 0)))],
       refused(lambda: t.nearest([[1.0]])), refused(lambda: t.nearest(nan)), t.centers.tolist() == before, len(t))
 print([refused(lambda: Tree(*a).insert([[1.0]])) for a in ((0.0,), (-1.0,), (float("nan"),), (0.5, 1), (float("inf"), 2))])
+print("complex, sparse", refused(lambda: t.insert(sparse.csr_matrix([[1j, 0.0]]))), refused(lambda: t.nearest(sparse.csr_matrix([[1j, 0.0]]))), len(t))

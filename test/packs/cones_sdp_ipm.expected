@@ -24,6 +24,17 @@ largest singular value 8.957947 confirmed
 Lovasz theta of the 7-gon 3.317667 confirmed
 the manual's first example 1.000000 warned
 without its third constraint 3.000000 warned
+x = 1e+10, y = 1 and y = 2 the constraints have no solution: the equations contradict each other
+x = 1e+10, y = 2 2.000000 confirmed
+x = 1e+17, y = 1 and y = 2 the constraints have no solution: the equations contradict each other
+x = 1e+17, y = 2 2.000000 confirmed
+0 <= -1 beside x <= 1e10 the constraints have no solution, as far as the solver's tolerance shows
+0 <= -1 beside x = 1e10 the constraints have no solution
+x <= 1e10, 2 <= y <= 1 the constraints have no solution, as far as the solver's tolerance shows
+x - y = 1, slowly growing rounding hides whether the objective is bounded: along a direction that the constraints leave free it is 0 but for the last digits of the numbers
+x - y <= 1, slowly growing rounding hides whether the objective is bounded: along a direction that the constraints leave free it is 0 but for the last digits of the numbers
+x - y = 1, constant 1000000000.000000 confirmed
+x - y <= 1, growing the objective is unbounded, or the constraints have no solution
 an equation of matrices 8.000000 confirmed
 an equation and a matrix 0.329180 confirmed
 dependent matrices 1.658359 confirmed

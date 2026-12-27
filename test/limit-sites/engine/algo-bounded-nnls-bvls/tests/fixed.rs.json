@@ -14,7 +14,7 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "engine/algo-bounded-nnls-bvls/tests/fixed.rs :: idle_changes_end :: let go = |max_changes| nnls(&dense(3, 5, &a), &[235.32258458446913, 5243364.254133169, -1.7801674949007969e-12], &Options { max_changes, ..Default::default() }).unwrap(); #0": {
+ "engine/algo-bounded-nnls-bvls/tests/fixed.rs :: idle_changes_end :: let go = |max_changes| nnls(&dense(3, 5, &a), &[-81.60069396132782, 6.793222844424731e-9, -8785896.500452248], &Options { max_changes, ..Default::default() }).unwrap(); #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"

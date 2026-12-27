@@ -34,6 +34,40 @@ groups, limit 0 float64 (10,) nan 1 nan nan nan 4 nan 2.5 nan nan
 groups, limit -1 float64 (10,) 4 1 4 nan 2.5 4 nan 2.5 nan nan
 groups, limit -2 float64 (10,) nan 1 nan nan nan 4 nan 2.5 nan nan
 groups of integers float64 (10,) 0 1 2 nan 4 5 6 7 8 9
+objects (6,) {} None None 1 1 1 1
+objects (6,) {'limit': 1} None None 1 1 nan None
+objects (6,) {'limit_area': 'inside'} None nan 1 None nan None
+objects (6,) {'limit_area': 'outside', 'limit': 1} None None 1 1 nan None
+objects (5,) {} nan 1 1 1 1
+objects (5,) {'limit': 1} nan 1 1 nan None
+objects (5,) {'limit_area': 'inside'} nan 1 None nan None
+objects (5,) {'limit_area': 'outside', 'limit': 1} nan 1 1 nan None
+objects (2,) {} None None
+objects (2,) {'limit': 1} None None
+objects (2,) {'limit_area': 'inside'} None nan
+objects (2,) {'limit_area': 'outside', 'limit': 1} None None
+objects (3, 2) {} None nan 1 nan 1 nan
+objects (3, 2) {'limit': 1} None nan 1 nan 1 None
+objects (3, 2) {'limit_area': 'inside'} None nan 1 None nan None
+objects (3, 2) {'limit_area': 'outside', 'limit': 1} None nan 1 nan 1 None
+objects, groups nan nan 1 nan nan 1
+objects (6,) {} 1 1 1 None None None
+objects (6,) {'limit': 1} None 1 1 None None None
+objects (6,) {'limit_area': 'inside'} None nan 1 None nan None
+objects (6,) {'limit_area': 'outside', 'limit': 1} None 1 1 None None None
+objects (5,) {} 1 1 None None None
+objects (5,) {'limit': 1} 1 1 None None None
+objects (5,) {'limit_area': 'inside'} nan 1 None nan None
+objects (5,) {'limit_area': 'outside', 'limit': 1} 1 1 None None None
+objects (2,) {} nan nan
+objects (2,) {'limit': 1} nan nan
+objects (2,) {'limit_area': 'inside'} None nan
+objects (2,) {'limit_area': 'outside', 'limit': 1} nan nan
+objects (3, 2) {} 1 None 1 None nan None
+objects (3, 2) {'limit': 1} 1 nan 1 None nan None
+objects (3, 2) {'limit_area': 'inside'} None nan 1 None nan None
+objects (3, 2) {'limit_area': 'outside', 'limit': 1} 1 nan 1 None nan None
+objects, groups 1 1 1 nan nan nan
 linear even {} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 2.5 2.5
 linear even {'limit': 1, 'limit_direction': 'both'} float64 (10,) 1 1 1.75 nan 3.25 4 3.25 2.5 2.5 nan
 linear even {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
@@ -212,6 +246,30 @@ nearest 20 -0x1.7ee16d43e5dabp-3 0x1.367a59849b493p-1 -0x1.9a54f4923d6e7p-4 -0x1
 nearest 21 -0x1.7fb629d140b2ap-1 -0x1.7fb629d140b2ap-1 10
 nearest 22 0x1.4d09d7a9ed3f2p-2 0x1.4d09d7a9ed3f2p-2 -0x1.6bf6afcbec191p-7 -0x1.811860b4d5988p-3 -0x1.811860b4d5988p-3 -0x1.811860b4d5988p-3 0x1.6b7c0977bfb1ap-1 0x1.6b7c0977bfb1ap-1 0x1.6b7c0977bfb1ap-1 010011101
 nearest 23 0x1.44d3eb2739f73p-1 -0x1.0bb21b874e014p-1 0x1.5f96a9df283dap-1 0x1.5f96a9df283dap-1 -0x1.5ea8de883d95ap-2 0x1.d4f0fb9870b27p-1 0x1.d4f0fb9870b27p-1 nan nan 000101000
+linear, MaxGap 0 0x1.c000000000000p+2 0x1.c000000000000p+2 11
+linear, MaxGap 1 0x1.6bf1ac655ca13p-4 0x1.0c96928b4a3e4p-2 -0x1.039ad1beb9adcp-2 -0x1.aeeefb42283a7p-1 -0x1.a278e54292034p-2 0x1.c1a01c41898d4p+0 000010
+linear, MaxGap 2 0x1.f46a5f64805f1p-1 0x1.c000000000000p+2 01
+linear, MaxGap 3 -0x1.619207ce65fb6p-1 -0x1.5de3c06a687bep-1 -0x1.52d8ea3e6ffd7p-1 -0x1.8feb70585b7d3p-2 -0x1.e89430cf5bfe0p-4 nan -0x1.5d83b541c24f9p-1 -0x1.48113e605d3c6p-1 0x1.060e997c4394ep+0 nan nan nan 100100000000
+linear, MaxGap 4 nan -0x1.46ee42b4c0480p+0 -0x1.8809a29db027fp-4 nan nan nan 000000
+linear, MaxGap 5 -0x1.752d5ac22194fp-1 nan 0x1.49141f30fa28bp-2 0x1.74a62c0bccb35p+0 nan -0x1.f5f4492650498p-1 000000
+linear, MaxGap 6 0x1.893d3aefa33cep-1 nan -0x1.1d484a0504e93p-2 -0x1.4d72a04119a80p-1 -0x1.dd7b2cd09d202p+0 nan 000000
+linear, MaxGap 7 0x1.5accb205d9b16p+1 nan 0x1.6b71f7b1f9808p-1 0x1.9663d72387244p-3 -0x1.a6190e094da5dp-1 0x1.078acba59e519p-3 0x1.b252904845589p-2 -0x1.5f9b0fbe454aap-1 0x1.fee10a5f843ddp+0 0x1.e57957c272e6bp+0 -0x1.1ac2b3cc7302fp-3 -0x1.0d3eecbc643bap+2 000100000001
+linear, MaxGap 8 0x1.c000000000000p+2 -0x1.3e4f03d3726a8p+0 nan 0x1.c342eb60a67e5p-4 -0x1.10fb79bf65d4dp+0 0x1.32d6d0b1d5936p+0 100000
+linear, MaxGap 9 0x1.86263f77b1128p-4 0x1.86263f77b1128p-4 0x1.86263f77b1128p-4 0x1.86263f77b1128p-4 nan nan nan nan nan 0x1.8b15eda29b76ep-1 nan 0x1.66fce6016af70p+0 111000000000
+linear, MaxGap 10 -0x1.edad2715adb11p-2 0x1.c000000000000p+2 01
+linear, MaxGap 11 -0x1.9fa078a59d3c6p-2 -0x1.f36153005f197p-1 -0x1.d38ee8d6b259ap-1 -0x1.b3bc7ead0599dp-1 -0x1.818bde4d02a8fp-1 -0x1.68738e1d01309p-1 -0x1.04124d5cfb4edp-1 -0x1.cd475ce6c851bp-1 -0x1.3c86e6c37f17bp+1 -0x1.380ec9745be52p-4 -0x1.a9265e063fc24p-3 0x1.b6ae6084bb628p-3 001011010000
+linear, MaxGap 12 nan nan 0x1.47158882e8149p+0 0x1.bec1492bb6e57p-1 -0x1.52af331fd2576p-2 -0x1.3995ec600a367p+0 000000
+linear, MaxGap 13 nan 0x1.ea13ae873867ap-2 00
+linear, MaxGap 14 -0x1.a2d5e393ccd75p-1 -0x1.80f9e33ce06e3p-1 nan nan nan nan nan nan -0x1.8c012af14e975p-1 -0x1.82f773b1045a9p-2 0x1.2136e8094797fp-6 0x1.998fbdd1bdf1fp+0 000000000101
+linear, MaxGap 15 0x1.cd28808b57ac6p-2 0x1.c000000000000p+2 01
+linear, MaxGap 16 0x1.78eac2ecd6b4cp-3 0x1.78eac2ecd6b4cp-3 nan nan nan 0x1.354bb6412eff8p+0 0x1.a083d076c58a8p-6 nan -0x1.9bfc8ed818112p-3 nan -0x1.4da090271eee3p-3 -0x1.4da090271eee3p-3 100000000001
+linear, MaxGap 17 nan nan 00
+linear, MaxGap 18 0x1.5044b9821baa4p-6 0x1.80e45aa1ec9b5p-2 0x1.df804c76eb73fp-7 -0x1.63827ed30cd23p+0 0x1.7cfcd831b345dp-1 nan nan 0x1.ae1cacb2da524p-1 0x1.3bb426ce4109ap-3 nan nan nan 000000000000
+linear, MaxGap 19 nan nan 00
+linear, MaxGap 20 -0x1.23dbd48b0d5aep-1 nan 0x1.cad36e1f96602p-1 -0x1.0d8f8c2505805p+0 nan nan 000000
+linear, MaxGap 21 0x1.37195cef8efbcp+0 nan nan nan -0x1.ece6c6ec91e97p-2 -0x1.ece6c6ec91e97p-2 000001
+linear, MaxGap 22 -0x1.15770772fc791p+1 -0x1.07472a52c8dfdp-1 nan 0x1.c6ee504c7f92ep-3 nan nan 000000
+linear, MaxGap 23 nan nan nan nan nan 0x1.402950d699cebp-1 -0x1.4c758fd2dbbd1p-1 -0x1.771e0e6e7f224p-3 0x1.21cd11373856bp-2 nan -0x1.def3f776864ddp+0 -0x1.1be06f3693120p+3 000000010001
 far apart -0x1.e42d130773b76p+1023 0x0.0p+0 0x1.e42d130773b76p+1023 010
 near zero 0x1.999999999999ap-4 -0x1.0000000000000p-55 -0x1.999999999999ep-4 -0x1.999999999999dp-3 0110
 tie 0x1.0000000000000p+0 0x1.8000000000000p+1 0x1.8000000000000p+1 010

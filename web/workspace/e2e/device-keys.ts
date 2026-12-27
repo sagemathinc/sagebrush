@@ -96,6 +96,10 @@ export type ChainDevice = {
   readonly id: string; readonly name: string; readonly kind: string; readonly sign: Uint8Array; readonly signKey: string; readonly kem: Uint8Array;
   readonly added: number; readonly removed: number | null;
   readonly provisioned: { reservation: string; instance: string | null; retireOn: string | null; approved: "start" | "card" } | null;
+  /** the device that let it in; null: the account's first one, or one that came in with the recovery code */
+  readonly by: string | null;
+  /** whether it came in with the recovery code, or was let in, at any remove, by one that did */
+  readonly code: boolean;
 };
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -206,6 +210,8 @@ async function fetchChain(t: Transport, expect: string | null): Promise<{ accoun
  */
 export class DeviceKeys implements OpKeys {
   readonly device: { readonly id: string; sign(bytes: Uint8Array): Promise<Uint8Array> };
+  /** the site this key chain is for, as its entries name it */
+  get site(): string { return this.ctx.aud; }
   /** whether this device's recovery code may never have been saved (see DeviceRecord.recoveryShown) */
   get recoveryUnconfirmed(): boolean { return this.#unconfirmed && (this.rec.newCode ?? this.state.recovery.signKey) === this.state.recovery.signKey; }
   #unconfirmed: boolean;
@@ -816,14 +822,17 @@ export class DeviceKeys implements OpKeys {
   /** Whether the server's chain was longer than this copy when `waitingEnrollments` last asked: the account's devices
    *  changed, and this one may be gone. (Its word alone: what changed is only ever read from the chain.) */
   behind = false;
-  /** The new browsers that wait for one of the account's to answer: their sessions, for approveEnrollment. */
+  /** The new browsers that wait for one of the account's to answer: their sessions, for approveEnrollment. Without the
+   *  tries this browser began itself, which can still wait there once it is one of the account's. */
   async waitingEnrollments(): Promise<string[]> {
     await this.live();
     const r = await this.t("GET", `${API}/enroll`);
     if (r.status !== 200) throw new DeviceKeysError("server", "which browsers wait couldn't be read", r.status);
     const { waiting: w, seq } = r.json as { waiting?: unknown; seq?: unknown };
     this.behind = typeof seq === "number" && seq > e2eCore().pinOf(this.state).seq;
-    return Array.isArray(w) ? w.map((x) => (x as { session?: unknown })?.session).filter((x): x is string => typeof x === "string" && SESSION.test(x)) : [];
+    // (read after the list: a try is noted here before it is sent)
+    const own = new Set((await get<OwnTry[]>("pending", oKey(this.account)))?.map((x) => x.session));
+    return Array.isArray(w) ? w.map((x) => (x as { session?: unknown })?.session).filter((x): x is string => typeof x === "string" && SESSION.test(x) && !own.has(x)) : [];
   }
 
   /** Epoch n's keys: from the device's wrapper (the current epoch) or the keyrings back from it; null if this device
@@ -944,7 +953,7 @@ function viewOf(state: State): ChainView {
       return p !== null && d && d.added <= p && (d.removed === null || d.removed > p) ? new Uint8Array(d.sign) : null;
     },
     epochAt: (h: string) => { const p = position(h); return p === null ? null : (E.epochAt(state, p)?.n ?? null); },
-    device: (id: string) => { const d = state.devices.get(id); return d ? { added: d.added, removed: d.removed } : null; },
+    device: (id: string) => { const d = state.devices.get(id); return d ? { added: d.added, removed: d.removed, kind: d.kind } : null; },
   });
 }
 
@@ -1079,6 +1088,17 @@ type Appended = "done" | "stale" | "pending" | "refused" | "sign_in";
 const SESSION_MS = 10 * 60_000;
 const nKey = (account: string) => `N:${account}`;
 const eKey = (account: string, session: string) => `E:${account}:${session}`;
+/** The setups this browser began (key "O:" + account), kept from before their first message is sent, whatever becomes of
+ * them, until well after the server has dropped them. */
+type OwnTry = { session: string; created: number };
+const oKey = (account: string) => `O:${account}`;
+const OWN_MS = 24 * 60 * 60_000;
+async function keepOwn(account: string, session: string): Promise<void> {
+  const tx = await strictly("pending"), st = tx.objectStore("pending"), now = Date.now();
+  const had = ((await req(st.get(oKey(account)))) as OwnTry[] | undefined) ?? [];
+  st.put([...had.filter((x) => now - x.created < OWN_MS), { session, created: now }], oKey(account));
+  await done(tx);
+}
 
 /** Move a pending record from phase `from` to `to` (compare-and-set, one transaction), or create it (from 0); a record
  * at another phase refuses, so a duplicate tab, a reload or a replayed message never advances a session twice. */
@@ -1170,6 +1190,7 @@ export class NewDeviceEnrollment {
     const session = newId();
     const release = await acquire(session);
     try {
+      await keepOwn(c.account, session);
       await pendingStep<PendingN>(nKey(c.account), 0, { role: "N", session, phase: 1, created: Date.now() });
       await mailPost(t, session, 1, { v: 1, account: c.account, device, commit: await commitOf(device, nN) });
     } catch (e) {

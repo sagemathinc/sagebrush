@@ -17,7 +17,7 @@ class MatrixRankWarning(UserWarning):
 
 _umfpack = None
 # spsolve asks its kernel from this order on: there it saves more than it costs to load.  What the kernel leaves (other
-# types, singular matrices) and smaller systems go through _factor.
+# types, matrices that are singular or that rounding can't tell from such) and smaller systems go through _factor.
 _KERNEL_ROWS = 64
 
 
@@ -524,16 +524,25 @@ def spsolve(A, b, permc_spec=None, use_umfpack=True):
         raise ValueError("object too deep for desired array")
     opts = _options(False, permc_spec, None, None, None, None)
     csr = A.format == "csr"
-    if dtype == np.float64 and A.shape[0] >= _KERNEL_ROWS and b.size:
+
+    def kernel(any_pivot):
+        if dtype != np.float64 or A.shape[0] < _KERNEL_ROWS or not b.size:
+            return None
         try:
             from _packs import linprog_basis_lu as _side
-            x = _side.solve(A.indptr, A.indices, A.data, b, csr)
+            return _side.solve(A.indptr, A.indices, A.data, b, csr, any_pivot)
         except (ImportError, RuntimeError):  # (its files aren't here)
-            x = None
-        if x is not None:
-            return x.ravel() if vector else x
+            return None
+    x = kernel(False)
+    if x is not None:
+        return x.ravel() if vector else x
     try:
         lu = _factor(A.T if csr else A, opts)
+    except NotImplementedError:
+        # (not singular, but which factors SuperLU has is decided by rounding: any will do here)
+        x = kernel(True)
+        if x is None:
+            raise
     except RuntimeError as e:
         if str(e) != "Factor is exactly singular":
             raise

@@ -341,6 +341,7 @@ def _in_range(a):
     return _times_power2(a, -k[..., None, None]), k[..., None]
 
 
+@np._quiet
 def _times_power2(x, k):
     """x * 2**k, k an integer or an array of them (2**k itself may be out of
     range); x if k is None"""
@@ -1071,7 +1072,8 @@ def solve_triangular(a, b, trans=0, lower=False, unit_diagonal=False, overwrite_
         t = t.T.conj() if trans in (2, "C") else t.T
         lower = not lower
     x = b.astype(np.result_type(t.dtype, b.dtype))
-    return _reuse(b, _back(_tri_solve(t, x, lower), _single_pair(a, b)), overwrite_b)
+    single = _single(a) and _single(b) or _single_pair(a, b)
+    return _reuse(b, _back(_tri_solve(t, x, lower), single), overwrite_b)
 
 
 def _banded(ab, b, bands, lower, check_finite, overwrite_b=False):
@@ -2945,11 +2947,28 @@ def _matrix_function(a, evaluate):
 
 def sqrtm(A):
     """Principal square root by a triangular recurrence in a Schur basis."""
-    a = _validated(A)
+    a = _validated(A, False)
     if a.ndim < 2:
         raise LinAlgError("The input array must be at least two-dimensional")
     if a.shape[-1] != a.shape[-2]:
         raise LinAlgError("Last 2 dimensions of the array must be square")
+    if a.dtype.kind in "fc" and not np.isfinite(a).all():
+        if a.ndim > 2:
+            return _batch(sqrtm, (a, 2), wrapped="sqrtm")
+        d = np.diagonal(a)
+        if np.count_nonzero(a) != np.count_nonzero(d):
+            raise ValueError("array must not contain infs or NaNs")
+        # A diagonal matrix has the roots of its diagonal, infinite ones too.
+        # As in SciPy, a NaN there spreads over the entries whose recurrence
+        # passes it: (i, j) with a NaN among the diagonal's i to j.
+        if (d.real < 0).any():
+            d = d.astype(complex)
+        d = np.sqrt(_work(d))
+        r = np.diag(d)
+        lost = np.isnan(d)
+        seen = np.cumsum(lost)
+        r[np.triu(seen + lost[:, None] > seen[:, None], 1)] = complex(np.nan, np.nan) if d.dtype.kind == "c" else np.nan
+        return _back(r, _single(a))
     return _matrix_function(a, _triangular_root)
 
 

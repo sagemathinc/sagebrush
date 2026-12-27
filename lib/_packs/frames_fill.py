@@ -56,15 +56,34 @@ def _whole(t):
     return bool(np.all((np.abs(t) <= 2.0 ** 52) & (t == np.floor(t))))
 
 
+def _wide(Fm, t, maxgap):
+    """The missing entries whose gap is wider than maxgap, as _fill_vector of lib/_matlab_data.py measures it: from known value
+    to known value, or to the first or last sample point, where a single missing entry is never too wide."""
+    n, known = len(t), ~Fm.T
+    # (the known values' places in all columns one after the other, and how many there are up to each entry)
+    at, start = np.append(np.flatnonzero(known), [known.size, -1]), np.arange(len(known))[:, None] * n
+    upto = np.cumsum(known.reshape(-1)).reshape(known.shape)
+    before = np.maximum(at[upto - 1] - start, -1).T
+    after = np.minimum(at[upto - known] - start, n).T
+    size = t[np.minimum(after, n - 1)] - t[np.maximum(before, 0)]
+    single = (before < 0) & (after == 1) | (after == n) & (before == n - 2)
+    return Fm & ((before >= 0) | (after < n)) & ~single & ~(size <= maxgap)
+
+
 def fillmissing(F, Fm, t, method, endv, maxgap):
     """The columns of F filled where Fm is true, at the sample points t (None: 1, 2, 3, ...), as fillmissing's 'previous',
     'next', 'nearest' and 'linear' do, with its EndValues and MaxGap: the result, the entries filled, and the columns that
     aren't done here.  None if none is.
 
-    Left to the caller: MaxGap or 'nearest' at sample points that aren't whole numbers, whose distances it rounds (0.1, 0.5
-    and 0.9 are evenly spaced for a person, not for the kernel); and, for 'linear', columns with a known value that isn't
-    finite."""
+    Left to the caller: 'nearest' at sample points that aren't whole numbers, and with these MaxGap but for 'linear', whose
+    distances it rounds (0.1, 0.5 and 0.9 are evenly spaced for a person, not for the kernel); and, for 'linear', columns with a
+    known value that isn't finite."""
     if t is not None:
+        if maxgap is not None and method == "linear" and np.all(np.isfinite(t)) and not _whole(t):
+            # (which gaps are too wide by the rounded distances, the values between by the exact ones)
+            wide = _wide(Fm, t, maxgap)
+            out, filled, left = fillmissing(F, Fm, t, method, endv, None)
+            return np.where(wide, F, out), filled & ~wide, left
         if not (_whole(t) if method == "nearest" or maxgap is not None else method != "linear" or np.all(np.isfinite(t))):
             return None
         t = np.ascontiguousarray(t, dtype=np.float64)
@@ -182,12 +201,25 @@ def _carry(values, limit, limit_area, by, back):
         elif out.dtype.kind not in "fcO":
             out = out.astype(object)
         out[~found] = np.nan
+        if by is None and out.dtype.kind == "O":
+            out = np.where(found, out, _left_missing(A, m, limit, limit_area, back))
     return out.reshape(a.shape)
+
+
+def _left_missing(A, m, limit, limit_area, back):
+    """What pandas has in an object array where no value reached: the entry itself, None or NaN, but the ones before the first
+    value (bfill: after the last) are copies of the first (last) of them, as far as limit and limit_area let it go."""
+    if limit_area == "inside" or not len(A):
+        return A
+    run, i = np.logical_and.accumulate(m[::-1] if back else m, axis=0), np.arange(len(A))[:, None]
+    copied = run & (i <= (len(A) if limit is None else limit))
+    return np.where(copied[::-1] if back else copied, A[-1] if back else A[0], A)
 
 
 def ffill(values, limit=None, limit_area=None, by=None):
     """Each missing entry (NaN, or None in an object array) as the last known one before it in its column, at most limit
-    in a row; by: group codes, one a row, negative for no group."""
+    in a row; by: group codes, one a row, negative for no group.  In an object array an entry that no value reaches is as in
+    pandas: None stays None."""
     return _carry(values, limit, limit_area, by, False)
 
 

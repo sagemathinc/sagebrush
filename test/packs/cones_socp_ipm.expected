@@ -31,8 +31,8 @@ output ['iterations', 'primalfeasibility', 'dualfeasibility', 'dualitygap', 'alg
 within True True True
 signs 1.0 [1.000 2.000 1.000] True True [3, 3, 2, 1, 0]
 limit 0.0 1.0 3
-says The number of columns in A must be the same as the number of elements of f.
-says The number of rows in A must be the same as the number of elements of b.
+says coneprog: A must have a column for each element of f (2), not 3.
+says coneprog: b must have an element for each row of A (1), not 2.
 says coneprog: f must not contain NaN.
 says coneprog: A and d of a second-order cone constraint must have as many columns and elements as f has elements (3); constraint 1 does not.
 says secondordercone: the number of elements of b must be the number of rows of A (1).

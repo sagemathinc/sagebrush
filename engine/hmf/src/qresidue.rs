@@ -185,43 +185,63 @@ impl QLocalRing {
         Some((x1, x2))
     }
 
-    /// A square root in the residue field of odd order q (Tonelli-Shanks in
-    /// the cyclic group of order q - 1), if one exists.
+    /// A square root of d in the residue field O_F/P, if one exists (the root 0
+    /// of 0 included). This ring must have e = 1 and odd residue field size q
+    /// (both asserted); d out of range is reduced first.
+    ///
+    /// Rewritten from public sources: Shoup, "A Computational Introduction
+    /// to Number Theory and Algebra" (v2), section 12.5.1, stated there for
+    /// Z/p but using only that the unit group of the finite field is cyclic
+    /// of even order q - 1 (Shoup, Theorem 7.29: a finite subgroup of the
+    /// units of a field is cyclic), so it holds in O_F/P with q = p or p^2.
+    /// d is a square iff d = 0 or d^((q-1)/2) = 1 (cyclic group of even
+    /// order). With q - 1 = 2^h m, m odd, and c a non-square, c' = c^m has
+    /// order 2^h and d^m = c'^x with x even; x is found bit by bit (Shoup,
+    /// section 11.2.3), and r = c'^(x/2) d^-((m-1)/2) has r^2 = d. The
+    /// non-square is the first element(i), i = 1, 2, ..., with c^((q-1)/2)
+    /// = -1, so the root is deterministic. Checked at the end.
     pub fn sqrt(&self, d: Res) -> Option<Res> {
-        assert_eq!(self.e, 1);
+        assert_eq!(self.e, 1, "sqrt needs a residue field (e = 1)");
+        assert!(self.q % 2 == 1, "sqrt needs odd q");
         let d = self.canon(d);
-        let q = self.q;
-        assert!(q % 2 == 1);
         if d == self.zero() {
-            return Some(d);
+            return Some(self.zero());
         }
         let one = self.one();
-        if self.pow(d, (q - 1) / 2) != one {
+        let minus_one = self.neg(one);
+        let half = (self.q - 1) / 2;
+        if self.pow(d, half) != one {
             return None;
         }
-        let minus_one = self.neg(one);
-        let (mut t, mut s) = (q - 1, 0u32);
-        while t % 2 == 0 {
-            t /= 2;
-            s += 1;
+        let (mut h, mut m) = (0u32, self.q - 1);
+        while m % 2 == 0 {
+            m /= 2;
+            h += 1;
         }
-        let z = (2..self.card).map(|i| self.element(i)).find(|&z| self.pow(z, (q - 1) / 2) == minus_one)?;
-        let (mut m, mut c, mut tt, mut r) = (s, self.pow(z, t), self.pow(d, t), self.pow(d, (t + 1) / 2));
-        while tt != one {
-            let (mut i, mut x) = (0u32, tt);
-            while x != one {
-                x = self.mul(x, x);
-                i += 1;
+        // a non-square: half of the q - 1 units are, so the search ends
+        let mut i = 1;
+        let c = loop {
+            let c = self.element(i);
+            if c != self.zero() && self.pow(c, half) == minus_one {
+                break c;
             }
-            let mut b = c;
-            for _ in 0..(m - i - 1) {
-                b = self.mul(b, b);
+            i += 1;
+        };
+        let c1 = self.pow(c, m);
+        let c1inv = self.inv(c1).expect("a unit");
+        let mut cur = self.pow(d, m); // d^m c'^-x
+        let mut x: u64 = 0;
+        let mut cinv_2i = c1inv; // c'^-(2^i)
+        for k in 0..h {
+            if self.pow(cur, 1u64 << (h - 1 - k)) != one {
+                x |= 1u64 << k;
+                cur = self.mul(cur, cinv_2i);
             }
-            m = i;
-            c = self.mul(b, b);
-            tt = self.mul(tt, c);
-            r = self.mul(r, b);
+            cinv_2i = self.mul(cinv_2i, cinv_2i);
         }
+        let dinv = self.inv(d).expect("a nonzero element of a field");
+        let r = self.mul(self.pow(c1, x / 2), self.pow(dinv, (m - 1) / 2));
+        assert!(cur == one && self.mul(r, r) == d, "internal error: a square root failed its check");
         Some(r)
     }
 
@@ -280,6 +300,29 @@ mod tests {
                     let s = k.mul(x, x);
                     let r = k.sqrt(s).unwrap();
                     assert_eq!(k.mul(r, r), s);
+                }
+            }
+        }
+    }
+
+    /// sqrt is Some exactly at the squares, listed by squaring everything.
+    #[test]
+    fn non_squares_have_no_root() {
+        let f = QuadField::new(13).unwrap();
+        for p in [3i64, 5, 7, 11, 13, 17, 41, 97, 257] {
+            for pr in f.primes_above(p).unwrap() {
+                let k = QLocalRing::new(&f, pr, 1).unwrap();
+                if k.card > 10000 {
+                    continue;
+                }
+                let squares: std::collections::HashSet<Res> = (0..k.card).map(|i| k.mul(k.element(i), k.element(i))).collect();
+                assert_eq!(squares.len() as u64, (k.card + 1) / 2);
+                for i in 0..k.card {
+                    let x = k.element(i);
+                    match k.sqrt(x) {
+                        Some(r) => assert_eq!(k.mul(r, r), x),
+                        None => assert!(!squares.contains(&x)),
+                    }
                 }
             }
         }

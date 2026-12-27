@@ -185,6 +185,8 @@ pub(crate) struct Solver<'s, E> {
     level: f64,
     /// The last step length.
     alpha: f64,
+    /// The last trial point's residuals in kept constraints, before their slacks were moved (empty without such).
+    bent: Vec<f64>,
 }
 
 fn slack(w: f64, b: f64) -> f64 {
@@ -282,8 +284,10 @@ impl<'s, E> Solver<'s, E> {
             u: U_0,
             level,
             alpha: 0.0,
+            bent: vec![],
         };
         s.refresh()?;
+        s.p.settle(&mut s.cur.w, &mut s.cur.g);
         Ok(s)
     }
 
@@ -623,7 +627,16 @@ impl<'s, E> Solver<'s, E> {
         if f.inertia().zero == 0 && all_finite(l) && norm_inf(l) <= LAM_MAX {
             self.lam.copy_from_slice(l);
         }
+        self.tie();
         Ok(())
+    }
+
+    /// The slack of a kept constraint isn't a variable of its own: its row of the first equation of (4) holds always, so that the
+    /// constraint's multiplier is that of its sides (of the right sign, however far the solution is).
+    fn tie(&mut self) {
+        for &(i, q) in self.p.kept() {
+            self.lam[i] = self.cur.grad[q] + self.zu[q] - self.zl[q];
+        }
     }
 
     // ---------------------------------------------------------------- the line search's parts
@@ -655,6 +668,30 @@ impl<'s, E> Solver<'s, E> {
 
     fn at(&self, d: &[f64], a: f64) -> Vec<f64> {
         self.cur.w.iter().zip(d).map(|(w, d)| w + a * d).collect()
+    }
+
+    /// Evaluate a trial point. A kept constraint has no residual: its slack becomes the value that was found, and f is NaN if that
+    /// is nearer to a side than a step may go.
+    fn try_at(&mut self, w: &mut [f64], g: &mut [f64], tau: f64) -> Res<f64, E> {
+        let f = self.p.eval(w, self.mu, g)?;
+        if self.p.kept().is_empty() {
+            return Ok(f);
+        }
+        self.bent = g.to_vec();
+        self.p.settle(w, g);
+        for (b, g) in self.bent.iter_mut().zip(g.iter()) {
+            *b -= g;
+        }
+        if f.is_nan() {
+            return Ok(f);
+        }
+        for &(_, q) in self.p.kept() {
+            let near = |b: f64| b.is_finite() && !((w[q] - b).abs() >= 0.9 * (1.0 - tau) * (self.cur.w[q] - b).abs());
+            if near(self.lo[q]) || near(self.hi[q]) || !(self.lo[q] < w[q] && w[q] < self.hi[q]) {
+                return Ok(f64::NAN);
+            }
+        }
+        Ok(f)
     }
 
     /// Make a trial point the current one, if its derivatives are finite. A slack of zero (rounding) is
@@ -744,6 +781,7 @@ impl<'s, E> Solver<'s, E> {
 
     pub fn run(&mut self, outer: Option<&Outer>) -> Res<End, E> {
         let resto = outer.is_some();
+        let mut still: (Vec<f64>, usize) = (vec![], 0);
         let th0 = self.theta().max(1.0);
         self.filter = Filter { theta_max: 1e4 * th0, pts: vec![] };
         self.theta_min = 1e-4 * th0;
@@ -760,6 +798,9 @@ impl<'s, E> Solver<'s, E> {
             if self.p.mu_dependent() {
                 // (the objective changes with mu)
                 self.refresh()?;
+            }
+            if self.cur.f.is_nan() {
+                return Ok(End::Stalled); // (rounding has moved the start out of a kept constraint)
             }
             let e0 = self.error(0.0);
             {
@@ -798,6 +839,18 @@ impl<'s, E> Solver<'s, E> {
             }
             if !resto && self.p.note_point(&self.cur.w, self.opts) {
                 return Ok(End::ObjectiveLimit);
+            }
+            if let (Some(o), false) = (outer, self.p.kept().is_empty()) {
+                // (at the edge of a kept constraint, with nothing nearer to the others: steps that lead nowhere)
+                let x = &self.cur.w[..o.n];
+                if still.0.len() == x.len() && still.0.iter().zip(x).all(|(a, b)| (a - b).abs() <= 1e-3 * a.abs()) {
+                    still.1 += 1;
+                    if still.1 > 2 * PATIENCE {
+                        return Ok(End::Stalled);
+                    }
+                } else {
+                    still = (x.to_vec(), 0);
+                }
             }
             if self.p.counts().iterations >= self.opts.max_iter {
                 return Ok(End::IterationLimit);
@@ -914,9 +967,9 @@ impl<'s, E> Solver<'s, E> {
                 if rel < 10.0 * f64::EPSILON {
                     // Section 3.9: as good as solved
                     tiny += 1;
-                    let w = self.at(&d.w, amax);
+                    let mut w = self.at(&d.w, amax);
                     let mut g = vec![0.0; self.m];
-                    let ft = self.p.eval(&w, self.mu, &mut g)?;
+                    let ft = self.try_at(&mut w, &mut g, tau)?;
                     if ft.is_finite() && all_finite(&g) {
                         next = self.accept(w, ft, g)?.map(|p| (p, amax, az));
                     }
@@ -959,9 +1012,9 @@ impl<'s, E> Solver<'s, E> {
                         let mut al = amax;
                         let mut l = 0;
                         while next.is_none() {
-                            let w = self.at(&d.w, al);
+                            let mut w = self.at(&d.w, al);
                             let mut g = vec![0.0; self.m];
-                            let ft = self.p.eval(&w, self.mu, &mut g)?;
+                            let ft = self.try_at(&mut w, &mut g, tau)?;
                             let tt = norm1(&g);
                             let tp = self.phi(&w, ft);
                             let (ok, _) = test(self, tt, tp, al);
@@ -982,9 +1035,9 @@ impl<'s, E> Solver<'s, E> {
                                         break;
                                     }
                                     let asoc = self.to_boundary(&self.cur.w, &ds.w, tau);
-                                    let ws = self.at(&ds.w, asoc);
+                                    let mut ws = self.at(&ds.w, asoc);
                                     let mut gs = vec![0.0; self.m];
-                                    let fs = self.p.eval(&ws, self.mu, &mut gs)?;
+                                    let fs = self.try_at(&mut ws, &mut gs, tau)?;
                                     let (ts, ps) = (norm1(&gs), self.phi(&ws, fs));
                                     let (ok, blocked) = test(self, ts, ps, al);
                                     if ok {
@@ -1003,6 +1056,17 @@ impl<'s, E> Solver<'s, E> {
                                 }
                                 if next.is_some() {
                                     break;
+                                }
+                            }
+                            if let Some((ws, fs, gs, a)) = self.bend(&f, (dw, dc), &d, &r, al, tau)? {
+                                // (the step along a kept constraint that curves away from its tangent)
+                                let ps = self.phi(&ws, fs);
+                                if test(self, norm1(&gs), ps, al).0 {
+                                    augment = !(sw(al) && ps - phi - round * phi.abs() <= ETA * al * slope);
+                                    next = self.accept(ws, fs, gs)?.map(|p| (p, a, az));
+                                    if next.is_some() {
+                                        break;
+                                    }
                                 }
                             }
                             l += 1;
@@ -1034,6 +1098,7 @@ impl<'s, E> Solver<'s, E> {
                     *l += al * dl;
                 }
                 self.update_z(&d, az);
+                self.tie();
                 self.learn(&old);
                 if augment {
                     self.filter.add(theta, phi);
@@ -1106,6 +1171,29 @@ impl<'s, E> Solver<'s, E> {
         }
     }
 
+    /// Where a trial point at al d missed the values that kept constraints have on their tangents: al d with the correction that takes
+    /// them there, evaluated, with the length of that step. None if they were met, or if it can't be made.
+    #[allow(clippy::type_complexity)]
+    fn bend(&mut self, f: &Factor, (dw, dc): (f64, f64), d: &Dir, r: &Rows, al: f64, tau: f64) -> Res<Option<(Vec<f64>, f64, Vec<f64>, f64)>, E> {
+        let bent = std::mem::take(&mut self.bent);
+        let round = 1e3 * f64::EPSILON * (1.0 + norm_inf(&self.cur.w));
+        if bent.is_empty() || !all_finite(&bent) || norm_inf(&bent) <= round {
+            return Ok(None);
+        }
+        // (the solution is linear in the right side: this one less d is the correction alone)
+        let rs = Rows { b: r.b.iter().zip(&bent).map(|(b, t)| b - t).collect(), ..r.clone() };
+        let (ds, omega) = self.solve(f, dw, dc, &rs);
+        if !omega.is_finite() || !all_finite(&ds.w) {
+            return Ok(None);
+        }
+        let step: Vec<f64> = ds.w.iter().zip(&d.w).map(|(s, d)| al * d + (s - d)).collect();
+        let a = self.to_boundary(&self.cur.w, &step, tau);
+        let mut w = self.at(&step, a);
+        let mut g = vec![0.0; self.m];
+        let f = self.try_at(&mut w, &mut g, tau)?;
+        Ok((f.is_finite() && all_finite(&g)).then_some((w, f, g, a * al)))
+    }
+
     fn outer_phi(&mut self, o: &Outer, w: Vec<f64>) -> Res<f64, E> {
         // (the inner problem's values at w are cached: this costs no call)
         let mut g = vec![0.0; self.m];
@@ -1132,9 +1220,9 @@ impl<'s, E> Solver<'s, E> {
     /// Steps R-2 and R-3 of the KKT error reduction.
     fn soft_step(&mut self, d: &Dir, tau: f64) -> Res<Option<(Pt, f64)>, E> {
         let b = self.to_boundary(&self.cur.w, &d.w, tau).min(self.dual_step(d, tau));
-        let w = self.at(&d.w, b);
+        let mut w = self.at(&d.w, b);
         let mut g = vec![0.0; self.m];
-        let f = self.p.eval(&w, self.mu, &mut g)?;
+        let f = self.try_at(&mut w, &mut g, tau)?;
         if !f.is_finite() || !all_finite(&g) {
             return Ok(None);
         }
@@ -1173,6 +1261,7 @@ impl<'s, E> Solver<'s, E> {
         };
         self.cur.w = x;
         let ok = self.refresh()?;
+        self.p.settle(&mut self.cur.w, &mut self.cur.g);
         self.nudge();
         match end {
             End::Found => {
@@ -1376,7 +1465,7 @@ pub(crate) fn report<E>(b: &mut Base<'_, '_, E>, w: &[f64], lam: &[f64], zl: &[f
         }
     };
     for i in 0..b.m {
-        one(b.cval[i], b.prob.cl[i], b.prob.cu[i], y[i], b.dc[i], opts.relax_c);
+        one(b.cval[i], b.prob.cl[i], b.prob.cu[i], y[i], b.dc[i], b.relax(i, opts));
     }
     for &j in &b.free {
         one(x[j], b.prob.xl[j], b.prob.xu[j], z[j], 1.0, opts.relax_x);

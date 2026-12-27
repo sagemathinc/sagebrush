@@ -79,12 +79,12 @@ empty 0
 MatlabError quadprog: the input must be a problem structure or at least H and f.
 MatlabError quadprog: f must not contain NaN.
 MatlabError quadprog: H must not contain Inf.
-MatlabError H must be a square matrix.
-MatlabError The number of rows in H must be the same as the number of elements of f.
-MatlabError The number of columns in A must be the same as the number of elements of f.
-MatlabError The number of rows in A must be the same as the number of elements of b.
-MatlabError QUADPROG requires the following inputs to be of data type double: 'H'.
-MatlabError QUADPROG requires the following inputs to be of data type double: 'H'.
+MatlabError quadprog: H must be a square matrix.
+MatlabError quadprog: f must have an element for each row of H (2), not 1.
+MatlabError quadprog: A must have a column for each variable (2), not 1.
+MatlabError quadprog: b must have an element for each row of A (1), not 2.
+MatlabError quadprog: H must be numeric, of class double.
+MatlabError quadprog: H must be numeric, of class double.
 MatlabError quadprog: a number of the problem is below 1e-150 or above 1e150 in magnitude: rescale the problem.
 sparse 1 [0.0, 1.0, 99.0] sparse
 sparse 1 [-0.1, 0.9, 98.9] sparse

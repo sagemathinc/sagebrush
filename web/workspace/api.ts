@@ -42,8 +42,8 @@ import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
-import { noteMade, readMyFiles } from "./my-files-bind";
-import { filesBound, filesLocked, lockedFor, makerHere, setFilesBound, LOCKED_WHY } from "./signed-in";
+import { myFilesIn, noteMade, readMyFiles } from "./my-files-bind";
+import { accountsSeen, filesBound, filesLocked, lockedFor, makerHere, othersSince, setFilesBound, LOCKED_WHY, OTHERS_WHY } from "./signed-in";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
 import type { NoRooms } from "./sync-fetch";
 import { Given, type GivenFile } from "./given";
@@ -894,18 +894,35 @@ export class Workspace {
     this.closed = true;
     for (const f of this.closedSubs) try { f(); } catch (e) { console.warn("workspace onClosed:", e); }
   }
-  // (closed by another page's upgrade: said, not an IndexedDB error)
+  /** This page lets go of the files, for good: a change asked for from now on is refused, saying `why`. */
+  letGo(why: string) { this.left = why; this.closed = true; this.close(); }
+  private left = "";
+  // (closed by another page's upgrade, or let go of: said, not an IndexedDB error)
   private open() {
+    if (this.left) throw new WorkspaceError("locked", this.left);
     if (this.closed) throw new WorkspaceError("storage", "your files were upgraded by a newer Sagebrush page: reload this page to use them");
   }
 
   /** The account whose My files these are (its hash), as known here (my-files-bind.ts); null: nobody's. */
   filesOf: string | null = null;
+  /** The accounts that had been in here as this page opened the workspace (signed-in.ts). */
+  seen = accountsSeen();
+  /** The account whose files these are now (bound by another tab since this page opened: the browser's own workspace says so). */
+  private boundTo(): string | null { return this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null); }
+  /** Whether another account was signed in here while this page had these files open, or it let go of them (letGo): then
+   *  nothing is written from it. */
+  get others(): boolean { if (this.left) return true; const of = this.boundTo(); return of !== null && othersSince(this.seen, of); }
+  /** Why nothing is written from this page any more, or null. */
+  get othersWhy(): string | null { return this.others ? this.left || OTHERS_WHY : null; }
+  private own() { if (this.others) throw new WorkspaceError("locked", OTHERS_WHY); }
+  /** The store of the notebook `ref`, which asks this in each write's own transaction. */
+  private nbStore(ref: string, journal = false) {
+    return Object.assign(journal ? new IdbStore(this.main!, ref, null, { journal: true }) : new IdbStore(this.main!, ref), { gate: () => this.othersWhy });
+  }
   /** In the transaction that makes `e`: whose it is written with it, where these files are an account's My files and it is
    *  the one signed in here, so a page closed right after the save leaves no file nobody owns. */
   private noteMaker(tx: IDBTransaction, e: Entry) {
-    // (bound by another tab since this page opened: the browser's own workspace says so)
-    const who = makerHere(this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null)), id = identOf(e);
+    const who = makerHere(this.boundTo()), id = identOf(e);
     if (who && id) noteMade(tx.objectStore("meta"), id, who);
   }
 
@@ -913,7 +930,7 @@ export class Workspace {
    * account's copy of its My files and that account isn't the one signed in here (signed-in.ts). */
   static async open(opts: { name?: string; mainName?: string; limits?: Limits; now?: () => number } = {}): Promise<Workspace> {
     let ws: IDBDatabase, made: Workspace | undefined, early = false;
-    const info: OpenInfo = { fresh: false };
+    const info: OpenInfo = { fresh: false }, seen = accountsSeen();
     try { ws = await openWorkspaceDb(opts.name, () => (made ? made.closedElsewhere() : (early = true)), undefined, info); } catch (e) { throw new WorkspaceError("storage", `this browser's storage can't be opened: ${(e as Error)?.message ?? e}`); }
     const bound = await readMyFiles({ ws }), owner = bound && bound !== "unreadable" ? bound.account : null;
     if (opts.name === undefined && bound !== "unreadable") setFilesBound(owner);
@@ -932,16 +949,17 @@ export class Workspace {
     made = new Workspace(ws, main, device, opts.limits ?? LIMITS, opts.now);
     made.place = placeOf(opts.name ?? WS_DB);
     made.filesOf = owner;
+    made.seen = seen;
     if (early) made.closedElsewhere();
     await made.arrive(info);
     return made;
   }
   /** meta's identity, quarantine and an unfinished purge, read together. */
-  private async metaState(): Promise<{ identity?: Identity; kept?: State; purge: boolean; purgeLocal: boolean; resetting?: Resetting }> {
+  private async metaState(): Promise<{ identity?: Identity; kept?: State; purge: boolean; purgeLocal: boolean; resetting?: Resetting; of: string | null }> {
     return inTx(this.ws, "meta", "readonly", async (tx) => {
       const st = tx.objectStore("meta"), id = await req(st.get("identity")), q = (await req(st.get("quarantine"))) as State | undefined;
-      const r = (await req(st.get("resetting"))) as Resetting | undefined;
-      return { identity: isIdentity(id) ? id : undefined, kept: q && (q.state === "confirmed" || q.state === "suspected") ? q : undefined, purge: !!(await req(st.get("purgeMain"))), purgeLocal: !!(await req(st.get("purgeLocal"))), resetting: r && isIdentity(r.to) ? r : undefined };
+      const r = (await req(st.get("resetting"))) as Resetting | undefined, b = await myFilesIn(st), of = b && b !== "unreadable" ? b.account : null;
+      return { identity: isIdentity(id) ? id : undefined, kept: q && (q.state === "confirmed" || q.state === "suspected") ? q : undefined, purge: !!(await req(st.get("purgeMain"))), purgeLocal: !!(await req(st.get("purgeLocal"))), resetting: r && isIdentity(r.to) ? r : undefined, of };
     });
   }
 
@@ -1441,8 +1459,10 @@ export class Workspace {
    * nothing, and any other error is list's. */
   /** (P0 #1) The documents whose content is in this browser: a notebook's record, or its synced history started here
    * (arrived by sync: its record is made from that history at its first open); a board's record.  The Files list says
-   * "on another device" for another device's documents not among them. */
-  async contentIds(): Promise<{ notebook: Set<string>; board: Set<string> }> {
+   * "on another device" for another device's documents not among them.  `unread`: the synced histories couldn't be read,
+   * so a notebook not among them may be here all the same. */
+  async contentIds(): Promise<{ notebook: Set<string>; board: Set<string>; unread?: boolean }> {
+    let unread = false;
     const notebook = new Set<string>(this.main ? ((await this.mainTx("notebooks", "readonly", (st) => st.getAllKeys())) as string[]).filter((k) => k !== FENCE) : []);
     const board = new Set<string>((await inTx(this.ws, "boards", "readonly", (tx) => req(tx.objectStore("boards").getAllKeys()))) as string[]);
     try {
@@ -1469,8 +1489,9 @@ export class Workspace {
     } catch (e) {
       // (the history database unreadable here: notebooks known only by their records; said, sync-docs' N-AD-3)
       console.warn("workspace: the notebooks' synced histories couldn't be read for the Files list:", e);
+      unread = true;
     }
-    return { notebook, board };
+    return { notebook, board, ...(unread ? { unread } : {}) };
   }
   async list(folder: string = "/", opts: { recursive?: boolean } & Admitted = {}): Promise<Entry[]> {
     const f = path(folder), admit = admitOf(opts.admit);
@@ -1867,12 +1888,12 @@ export class Workspace {
         const next: Entry = { ...cur, updated: t };
         delete next.missing;
         st.put(next);
-        await this.log(tx, ops, { op: "write", path: e.path, kind: e.kind }, next);
+        await this.logged(tx, ops, { op: "write", path: e.path, kind: e.kind }, next);
         return next;
       });
       this.tell({ ops });
       return { entry, rev: rec.rev as number };
-    }, undefined, collect);
+    }, undefined, collect, true);
     // (no holder: the writer lock taken if free (never waited for) for the write, under the workspace's lock; null if a
     // tab holds it)
     const direct = () => this.lockedFor(p, async () => {
@@ -1880,14 +1901,15 @@ export class Workspace {
       return locks.request(lock, { ifAvailable: true }, async (l: unknown) => {
         if (!l) return null;
         const mode = want.mode ?? (await this.mainTx("notebooks", "readonly", (st) => st.get(ref)))?.mode ?? e.mode;
-        const out = await new IdbStore(this.main!, ref, null, { journal: true }).save({ ...want, ...(mode !== undefined ? { mode } : {}), name: splitExt(nameOf(e.path))[0], ...(base !== undefined ? { baseRev: base } : {}) }, { lockHeld: true, journal: { keep: true, hash: "", unjournaled: true } });
-        if (typeof out === "string") throw new WorkspaceError("storage", out);
+        const out = await this.nbStore(ref, true).save({ ...want, ...(mode !== undefined ? { mode } : {}), name: splitExt(nameOf(e.path))[0], ...(base !== undefined ? { baseRev: base } : {}) }, { lockHeld: true, journal: { keep: true, hash: "", unjournaled: true } });
+        if (typeof out === "string") { this.own(); throw new WorkspaceError("storage", out); }
         if (out.conflict) throw new WorkspaceError("conflict", `${e.path} was changed elsewhere`, out.conflict);
         return out.rev as number;
       });
     }, undefined, collect);
     // (a holder: asked on the notebook's channel; its answers only steer, never decide an ok)
     const id = hex(16);
+    let sent = false; // (the commit asked for: only then can what the record holds be this write)
     const ask = async (): Promise<any> => {
       const ch = new BroadcastChannel(lock);
       try {
@@ -1901,7 +1923,7 @@ export class Workspace {
         if (m.t !== "ready") return m;
         a = answer(["wrote", "conflict", "lost", "failed"]);
         // (the path and the grant checked again, and the commit sent in the same hold of the workspace's lock)
-        await this.lockedFor(p, async () => { await target(); ch.postMessage({ t: "commit", req: id, ref }); }, undefined, collect);
+        await this.lockedFor(p, async () => { await target(); sent = true; ch.postMessage({ t: "commit", req: id, ref }); }, undefined, collect);
         return await a;
       } finally {
         ch.close();
@@ -1926,6 +1948,8 @@ export class Workspace {
       if (!make || !this.main) throw new WorkspaceError("busy", `${path(p)}: no tab of this browser has it open, and this page can't write it itself: open it, then ask again. Nothing was written`);
       await testStage("acquire");
       const store = await make(this.main, ref);
+      store.gate = () => this.othersWhy;
+      if (store.patches) store.patches.gate = store.gate;
       let late: string | undefined;
       try {
         if (!(await store.acquire())) return null;
@@ -1959,9 +1983,10 @@ export class Workspace {
           const mode = want.mode ?? rec.mode ?? e.mode;
           const doc = { ...want, ...(mode !== undefined ? { mode } : {}), name: splitExt(nameOf(e.path))[0], baseRev: rec.rev };
           if (store.history?.fitsCommit && !store.history.fitsCommit(doc, rec, meta)) throw new WorkspaceError("limit", `${path(p)}: this change with its author is too large for TimeTravel to keep and sync as one version. Nothing was written`);
+          await testStage("save");
           return heldFor([store, store.patches], () => store.saveHeadless(doc, rec, meta));
         }, undefined, collect);
-        if (typeof out === "string") throw new WorkspaceError("storage", `not saved: ${out.slice(0, 300)}`);
+        if (typeof out === "string") { this.own(); throw new WorkspaceError("storage", `not saved: ${out.slice(0, 300)}`); }
         if (out?.conflict) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, out.conflict);
         if (!out.time && !out.same) late = "TimeTravel didn't keep this change as a version of its own: it is kept with the notebook's next version";
       } finally {
@@ -1988,6 +2013,13 @@ export class Workspace {
       if (m.t === "failed") throw new WorkspaceError("storage", `not saved: ${typeof m.why === "string" ? m.why.slice(0, 300) : "the tab that has it open couldn't save it"}`);
       // (written, or not answered, or the holder let go first: what the record holds decides; a write already made (an
       // answer that came late, or none) is answered ok, once; with what the holder said its TimeTravel missed)
+      // (never asked for, and the record past the base: another's write, also when it holds this same document)
+      if (!sent && base !== undefined) {
+        const now = await this.mainTx("notebooks", "readonly", (st) => st.get(ref));
+        if (now && now.rev !== base) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, now);
+        // (nor is one from here on this one: tried again from the start, against the base)
+        continue;
+      }
       const ok = await verified();
       if (ok) return opts.author && m.t === "wrote" && typeof m.late === "string" ? { ...ok, late: m.late.slice(0, 300) } : ok;
     }
@@ -2024,8 +2056,8 @@ export class Workspace {
         // (one that names no mode, as nbformat's doesn't, keeps the notebook's: the save replaces the whole record
         // (the hardening review, #928))
         const mode = rest.mode ?? (await this.mainTx("notebooks", "readonly", (st) => st.get(e.ref!)))?.mode ?? e.mode;
-        const out = await new IdbStore(this.main, e.ref!).save({ ...rest, ...(mode !== undefined ? { mode } : {}), name: splitExt(nameOf(e.path))[0], ...(opts.base !== undefined ? { baseRev: opts.base } : {}) }, { lockHeld: true });
-        if (typeof out === "string") throw new WorkspaceError("storage", out);
+        const out = await this.nbStore(e.ref!).save({ ...rest, ...(mode !== undefined ? { mode } : {}), name: splitExt(nameOf(e.path))[0], ...(opts.base !== undefined ? { baseRev: opts.base } : {}) }, { lockHeld: true });
+        if (typeof out === "string") { this.own(); throw new WorkspaceError("storage", out); }
         if (out.conflict) throw new WorkspaceError("conflict", `${e.path} was changed elsewhere`, out.conflict);
         rev = out.rev;
       } else if (e.kind === "board") {
@@ -2037,6 +2069,7 @@ export class Workspace {
           // (not the journal's write: the row left without its envelope, which spoke of the value before; the next
           // journaled load stamps it)
           const { tag: _t, ...rest } = plainRow(cur);
+          this.own();
           await boardRowWrite(tx, e.ref!, { ...rest, doc: content, rev: cur.rev + 1, updated: t, ...(opts.tag ? { tag: opts.tag } : {}) } satisfies PlainBoardRecord, cur.rev + 1);
           return cur.rev + 1;
         });
@@ -2049,7 +2082,7 @@ export class Workspace {
         const next: Entry = { ...cur, updated: t };
         delete next.missing;
         st.put(next);
-        await this.log(tx, ops, { op: "write", path: e.path, kind: e.kind }, next);
+        await this.logged(tx, ops, { op: "write", path: e.path, kind: e.kind }, next);
         return next;
       });
       this.tell({ ops });
@@ -2094,6 +2127,7 @@ export class Workspace {
           if (state?.active !== true) return { refused: BOARD_NOT_JOURNAL_PHASE };
           const st = tx.objectStore("boards"), cur: BoardRecord | undefined = await req(st.get(ref));
           if (!cur) return { refused: `not saved: the contents of ${e.path} are not in this browser` };
+          this.own();
           if (jw.markOnly) {
             if (!hasEnvelope(cur) || cur.unjournaled) return { marked: true as const };
             if (cur.hash !== jw.hash) return { refused: BOARD_MARK_CHANGED };
@@ -2127,7 +2161,7 @@ export class Workspace {
             const next: Entry = { ...cur, updated: t };
             delete next.missing;
             st.put(next);
-            await this.log(tx, ops, { op: "write", path: e.path, kind: e.kind }, next);
+            await this.logged(tx, ops, { op: "write", path: e.path, kind: e.kind }, next);
           });
           this.tell({ ops });
         } catch (err) { late = String((err as Error)?.message ?? err); }
@@ -3069,15 +3103,15 @@ export class Workspace {
       if (e.kind !== "file" || !e.unmoved) throw new WorkspaceError("invalid", `${q} goes to Trash; only a file too large to move is deleted for good`);
       if (e.fid !== expect.fid || e.created !== expect.created) throw new WorkspaceError("conflict", `${q} is another file now`);
       if (e.ref !== null) {
-        if (e.trashed || within(e.path, TRASH)) await inTx(this.ws, "trash", "readwrite", async (tx) => { tx.objectStore("trash").delete(e.ref!); });
-        else if (this.main) await this.mainTx("files", "readwrite", (st) => st.delete(e.ref!));
+        if (e.trashed || within(e.path, TRASH)) await inTx(this.ws, "trash", "readwrite", async (tx) => { this.own(); tx.objectStore("trash").delete(e.ref!); });
+        else if (this.main) await this.mainTx("files", "readwrite", (st) => { this.own(); return st.delete(e.ref!); });
       }
       const ops: Op[] = [];
       await inTx(this.ws, withSync(...VIEW_READ, "entries", "ops"), "readwrite", async (tx) => {
         await fenceCheck(tx, [q]);
         const st = tx.objectStore("entries"), cur: Entry | undefined = await req(st.get(q));
         if (cur && cur.fid === e.fid && cur.created === e.created) st.delete(q);
-        await this.log(tx, ops, { op: "discard", path: q, kind: "file" }, null, e);
+        await this.logged(tx, ops, { op: "discard", path: q, kind: "file" }, null, e);
       });
       this.tell({ ops });
     });
@@ -3533,7 +3567,7 @@ export class Workspace {
     const v = await this.versionOf(e, bytes);
     if (!v) return;
     try {
-      await inTx(this.ws, VERSION_STORES, "readwrite", (tx) => this.putVersion(tx, v, bytes));
+      await inTx(this.ws, VERSION_STORES, "readwrite", async (tx) => { this.own(); await this.putVersion(tx, v, bytes); });
       this.versionsLeft();
     } catch (err) {
       if (err instanceof WorkspaceError) throw err;
@@ -3756,7 +3790,7 @@ export class Workspace {
     return { t: own, mine: true };
   }
 
-  private async lockedFor<T>(p: string, f: () => Promise<T>, signal?: AbortSignal, collect?: number[]): Promise<T> {
+  private async lockedFor<T>(p: string, f: () => Promise<T>, signal?: AbortSignal, collect?: number[], made = false): Promise<T> {
     let release: Release | null = null, held = 0;
     try {
       for (;;) {
@@ -3771,7 +3805,7 @@ export class Workspace {
           } finally {
             this.lockToken = null;
           }
-        }, signal, { collect });
+        }, signal, { collect, made });
         if (need <= held) return out;
         release?.();
         release = await reserve(need);
@@ -3815,17 +3849,19 @@ export class Workspace {
    * bytes, so none are made (CORR-4A0-5): a WorkspaceError("storage").
    * With `signal`: aborted before the lock is held, `f` never runs, now or
    * later, and this rejects (an AbortError); once held, it runs to its end
-   * (the hardening review's LIMIT-59D-1). */
-  async locked<T>(f: () => Promise<T>, signal?: AbortSignal, how: { internal?: boolean; publish?: boolean; ifAvailable?: boolean; quiet?: boolean; collect?: number[] } = {}): Promise<T> {
+   * (the hardening review's LIMIT-59D-1).
+   * `made`: `f` only notes what is written already, so it isn't asked whether another account came in since. */
+  async locked<T>(f: () => Promise<T>, signal?: AbortSignal, how: { internal?: boolean; publish?: boolean; ifAvailable?: boolean; quiet?: boolean; collect?: number[]; made?: boolean } = {}): Promise<T> {
     const locks = (globalThis.navigator as any)?.locks;
     if (!locks || typeof locks.request !== "function") throw new WorkspaceError("storage", "this browser has no Web Locks, which changes to the workspace need: nothing was changed");
     this.open();
-    if (!how.internal) this.unquarantined();
+    if (!how.internal) { this.unquarantined(); if (!how.made) this.own(); }
     const g = async () => {
       this.open();
       if (!how.internal) {
         this.unquarantined();
         await this.sameIdentity(true);
+        if (!how.made) this.own();
       }
       // (a call's collector (task #14), installed only once the lock is held and cleared before it is released: the
       // lock is exclusive across tabs, and every op-logging transaction runs under it, so what tell() is given
@@ -3853,7 +3889,8 @@ export class Workspace {
   }
   // (a tab opened before a reset elsewhere: its workspace is no longer this one, by id or generation, A.1)
   private async sameIdentity(quarantineToo = false) {
-    const { identity: id, kept, resetting } = await this.metaState();
+    const { identity: id, kept, resetting, of } = await this.metaState();
+    this.filesOf ??= of;
     if (id && (id.workspace !== this.identity.workspace || id.generation !== this.identity.generation)) {
       this.closedElsewhere();
       throw new WorkspaceError("storage", "this workspace was reset in another tab: reload this page to use it");
@@ -4278,8 +4315,8 @@ export class Workspace {
       ref = ident ?? newIdent(kind);
       const first = await this.firstRecord(q, content, mode, ref);
       mode = first.doc.mode;
-      const out = await new IdbStore(this.main, ref, null, { journal: !!first.journal }).save(first.doc, { lockHeld: true, ...(first.journal ? { journal: first.journal } : {}) });
-      if (typeof out === "string") throw new WorkspaceError("storage", out);
+      const out = await this.nbStore(ref, !!first.journal).save(first.doc, { lockHeld: true, ...(first.journal ? { journal: first.journal } : {}) });
+      if (typeof out === "string") { this.own(); throw new WorkspaceError("storage", out); }
       undo = () => this.deleteNotebook(ref);
     } else if (kind === "board") {
       const doc = content ?? { title: splitExt(nameOf(q))[0], ...(mode && mode !== "python" ? { mode } : {}), nodes: [] };
@@ -4495,6 +4532,13 @@ export class Workspace {
    * (null: the op removed `gone`; undefined: it changed no entry), and, on a data file's write, `base`, the
    * SHA-256 it replaced.  Its parent folder read in `tx`: one lookup.  `taken`: what goes for good with `gone`, itself too. */
   private async log(tx: IDBTransaction, ops: Op[], op: Omit<Op, "t" | "device" | "by">, now?: Entry | null, gone?: Entry, base?: string, pin = false, parentHint?: string | null, taken?: Entry[]) {
+    // (asked here too, in the change's own transaction: another account may have come in since the lock was had)
+    this.own();
+    await this.logged(tx, ops, op, now, gone, base, pin, parentHint, taken);
+  }
+  /** The same of a change that has been made already, in a transaction of its own that asked (a notebook's or a board's
+   * contents): it is noted whoever came in since, for a refusal now would say of what is written that it isn't. */
+  private async logged(tx: IDBTransaction, ops: Op[], op: Omit<Op, "t" | "device" | "by">, now?: Entry | null, gone?: Entry, base?: string, pin = false, parentHint?: string | null, taken?: Entry[]) {
     // (Trash's own folder is the workspace's, not something synced: no identity, as the root has none)
     const e = (now ?? gone)?.path === TRASH ? undefined : now ?? gone, id: Partial<Op> = {};
     // (a first visit's notebook kept off sync, and now something is done to it: from here it syncs, its create first)
@@ -4544,7 +4588,7 @@ export class Workspace {
     if (!e.ref || !kept.includes(e.ref) || within(e.path, TRASH)) return;
     putKept(meta, kept.filter((r) => r !== e.ref));
     const { trashed: _t, ...was } = e;
-    await this.log(tx, ops, { op: "create", path: e.path, kind: e.kind }, was);
+    await this.logged(tx, ops, { op: "create", path: e.path, kind: e.kind }, was);
   }
   /** (sync-kept.ts) The same, for one whose contents changed. */
   async releaseKept(ref: string): Promise<void> {
@@ -4936,7 +4980,7 @@ export class Workspace {
       for (let i = 0; i < 5; i++) {
         const rec = await this.contents(e);
         if (!rec || (rec.name ?? "") !== oldName) return;
-        const out = await new IdbStore(this.main, e.ref!).save({ ...rec, name: newName, baseRev: rec.rev }, { lockHeld: true });
+        const out = await this.nbStore(e.ref!).save({ ...rec, name: newName, baseRev: rec.rev }, { lockHeld: true });
         if (typeof out === "string" || !out.conflict) return;
       }
     } else if (e.kind === "board") {

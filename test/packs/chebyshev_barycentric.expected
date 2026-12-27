@@ -71,6 +71,7 @@ weights ndarray float64 (4,) -0.0375 0.1875 -0.3375 0.1875
 wi ndarray float64 (2,) 3.317024 1.5
 wi derivative ndarray float64 (2,) -12.0853333 -2.16533333
 other wi ndarray float64 (1,) 0.182952401
+wi, numbers changed tuple float64 (2, 2) 0.182952401 1.5 -297.558957 -106.728637
 both TypeError __init__() got multiple values for argument now known as `rng`. Specify one of `rng` or `random_state`.
 seed ValueError 'a' cannot be used to seed a numpy.random.RandomState instance
 stream float float64 () 0.0539307024

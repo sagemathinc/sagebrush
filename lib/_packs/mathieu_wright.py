@@ -40,26 +40,19 @@ def _call(f, args, kw, nin, complex_ok, compute):
     scalar = out is not Ellipsis
     out = np._ufunc_out(out) if scalar else None
     np._out_writeable(out)
-    given = args
-    if nin > 1:
-        # (beside other arguments a Python int of any size is a weak number)
-        args = [float(x) if type(x) is int and not -2**63 <= x < 2**63 else x for x in args]
     char, arrays = _loop(name, args, complex_ok)
-    if (char in "fd" and any(type(x) is int for x in args)
-            and all(a.dtype.kind == "b" for x, a in zip(args, arrays) if type(x) not in (int, float, complex))):
-        char = "d"  # (a Python int makes bools int64)
     dt = np.dtype(char)
     np._out_cast(name, dt, out, "same_kind")
     mask = None if where is True else np._where_mask(None, where, None)
     shape = np._float_out_shape([a.shape for a in arrays], out, mask)
     if mask is not None:
         # (an element left out is not computed: NaN goes straight through)
-        arrays = [np.where(mask, a.astype(char), dt.type(np.nan)) for a in arrays]
+        arrays = [np.where(mask, a, dt.type(np.nan)) for a in arrays]
     n = 1
     for d in shape:
         n *= d
     # (the kernels take a column of one number for one that repeats it; where all are, one value is all there is to compute)
-    columns = [(a if a.size == 1 else np.broadcast_to(a, shape)).astype(char).ravel() for a in arrays]
+    columns = [(a if a.size == 1 else np.broadcast_to(a, shape)).ravel() for a in arrays]
     if n == 0:
         result = np.empty(shape, char)
     else:
@@ -67,7 +60,7 @@ def _call(f, args, kw, nin, complex_ok, compute):
         # (one value for an out= or where= of more)
         result = (result if result.size == n else np.full(n, result[0], dt)).reshape(shape)
     if out is None:
-        return np._ufunc_result(f, given, result, subok, scalar)
+        return np._ufunc_result(f, args, result, subok, scalar)
     np._store(out, result if mask is None else np.where(mask, result, out), name)
     return out
 

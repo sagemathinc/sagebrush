@@ -190,8 +190,8 @@ else:
     _, x, _, _ = reference([-2, -3, 1], (), [[1, 1, 1], [-1, 2, 0]], [4, 5], [[0, 1, -1]], [1], [1, -inf, 0], [1, 9, inf])
     print("signs 1.0", show(x), True, True, [3, 3, 2, 1, 0])
     print("limit 0.0 1.0 3")
-    for text in ("The number of columns in A must be the same as the number of elements of f.",
-                 "The number of rows in A must be the same as the number of elements of b.",
+    for text in ("coneprog: A must have a column for each element of f (2), not 3.",
+                 "coneprog: b must have an element for each row of A (1), not 2.",
                  "coneprog: f must not contain NaN.",
                  "coneprog: A and d of a second-order cone constraint must have as many columns and elements as f has elements (3); constraint 1 does not.",
                  "secondordercone: the number of elements of b must be the number of rows of A (1).",

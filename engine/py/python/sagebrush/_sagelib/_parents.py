@@ -328,6 +328,21 @@ def _rules():
 _member_rules = None
 
 
+def in_no_ring(x):
+    """Whether x is an element of no ring, though it may convert into one
+    when that is asked for, QQ(x): a cusp, a Hecke operator, an element of
+    an additive group.  It never coerces: it is in no ring, and no
+    coefficient or entry.
+
+    EXAMPLES::
+
+        sage: import _parents
+        sage: _parents.in_no_ring(Cusp(1/2)), _parents.in_no_ring(1/2), Cusp(1/2) in QQ['x'], QQ(Cusp(1/2))
+        (True, False, False, 1/2)
+    """
+    return getattr(type(x), "_no_scalar", False)
+
+
 def member(R, x):
     return _rules().member(R, x)
 
@@ -341,15 +356,15 @@ def value_member(R, x):
 
 
 def polynomial_member(R, x, B=None):
-    return _rules().polynomial_member(R, x, B)
+    return not in_no_ring(x) and _rules().polynomial_member(R, x, B)
 
 
 def fraction_member(F, x):
-    return _rules().fraction_member(F, x)
+    return not in_no_ring(x) and _rules().fraction_member(F, x)
 
 
 def series_member(R, x):
-    return _rules().series_member(R, x)
+    return not in_no_ring(x) and _rules().series_member(R, x)
 
 
 def matrix_member(M, x):
@@ -838,6 +853,7 @@ class Map:
     """
 
     _kind = "Coercion map"
+    _only = False  # (whether there is no other ring morphism from this domain to this codomain)
 
     def __init__(self, domain, codomain, fn=None, kind=None, injective=None, surjective=None):
         self._domain = SetPythonType(domain) if isinstance(domain, type) else domain
@@ -886,16 +902,13 @@ class Map:
         return s if d is None else s + "\n  Defn:   " + d
 
     def _key(self):
-        return (type(self), self._kind, id(self._domain), id(self._codomain))
+        return (self._only or (type(self), self._kind), id(self._domain), id(self._codomain))
 
     def __eq__(self, other):
-        return isinstance(other, Map) and self._key() == other._key()
-
-    def __ne__(self, other):
-        return not self.__eq__(other)
+        return self._key() == other._key() if isinstance(other, Map) else NotImplemented
 
     def __hash__(self):
-        return hash(self._key())
+        return hash((id(self._domain), id(self._codomain)))  # (that of an equal finite field morphism)
 
     def is_injective(self):
         if self._injective is None:
@@ -960,6 +973,7 @@ class CompositeMap(Map):
     def __init__(self, first, second):
         Map.__init__(self, first._domain, second._codomain)
         self._first, self._second = first, second
+        self._only = first._only and second._only
 
     def _call_(self, x):
         return self._second._call_(self._first._call_(x))
@@ -970,7 +984,7 @@ class CompositeMap(Map):
                          + ["          " + b[0]] + ["        " + t for t in b[1:]])
 
     def _key(self):
-        return (CompositeMap, self._first._key(), self._second._key())
+        return Map._key(self) if self._only else (CompositeMap, self._first._key(), self._second._key())
 
     def first(self):
         return self._first

@@ -203,6 +203,8 @@ NumPy returns a real array when every imaginary part is 0: `Roots::all_real`.
    (edges turned by the golden angle, needed for (x+1)^n): with round 1's points the cluster steps happened to separate
    the groups; no start of the present ones does. The radii are true. Two smaller examples, exact and not resolved: ((x-1)(x-2))^10,
    one component of 20 with radius 0.5 |r|, and (x-1)^13 (x-3), one of 14 with radius 7.9 |r|.
+   (`lib/_packs/roots_poly_roots.py` finds the multiple roots that are whole numbers in such answers by exact division, so numpy.roots and MATLAB's roots
+   give all of these exactly; for other multiple roots the limit stands.)
    Multiple roots that are **not binary64 numbers** can't be proved by §2's test at all. Each comes back as one component with its
    multiplicity, and a radius that grows with it: for (x^2-2)^m it is 1.0e-14 |r| for m = 2, 2.1e-9 for 3, 3.0e-7 for 4, 1.9e-5 for 5
    and 9.6e-4 for 6. Over (x^k-a)^m, a = 2 and 3, k = 2 to 7, m = 2 to 6, the largest is 4.5e-3 |r|, for (x^5-3)^6.

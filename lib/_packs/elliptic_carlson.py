@@ -15,7 +15,7 @@ import numpy as np
 import _algos
 
 from _numpy import _admit_work
-from scipy.special import _loop, _weak
+from scipy.special import _loop
 
 _NUMBER = {"elliprc": 0, "elliprd": 1, "elliprf": 2, "elliprg": 3, "elliprj": 4}
 _FIRST, _SECOND = 5, 6
@@ -47,12 +47,12 @@ def evaluate(ufunc, nin, args, kw):
         raise TypeError("%s() got an unexpected keyword argument '%s'" % (name, key))
 
     kind, arrays = _loop(name, args, True)
-    if kind == "f" and any(type(x) is int for x in args) and all(a.dtype.kind == "b" for x, a in zip(args, arrays) if not _weak(x)):
-        kind = "d"  # (a Python integer makes booleans alone the default integer)
     if dtype is not None:
         asked = np.dtype(dtype).char
         if asked not in "fdFD":
             raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % name)
+        # (the arguments as they are, not in the type of the loop that they would have chosen)
+        arrays = [np.asarray(float(a) if type(a) is int and not -2 ** 63 <= a < 2 ** 63 else a) for a in args]
         for i, a in enumerate(arrays):
             if not np.can_cast(a.dtype, asked, "same_kind"):
                 raise np._UFuncTypeError("Cannot cast ufunc '%s' input %d from %r to %r with casting rule 'same_kind'" % (name, i, a.dtype, np.dtype(asked)))
@@ -76,7 +76,7 @@ def evaluate(ufunc, nin, args, kw):
             a = np.broadcast_to(a, shape)
             if masked:
                 a = a[chosen]
-        # (through the loop's own type: a double in a float32 loop is rounded first)
+        # (through the loop's own type, which `dtype` can make smaller than the argument's)
         columns.append(a.astype(kind).astype("D" if wide == 2 else "d").ravel())
     if count and wide == 2:
         parts = [np.ascontiguousarray(c.real) for c in columns] + [np.ascontiguousarray(c.imag) for c in columns]

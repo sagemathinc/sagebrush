@@ -40,6 +40,10 @@ pub struct Isotonic {
     outside: Outside,
 }
 
+/// The largest |y| is brought to about 2^this. A weight is at most 1e100 < 2^333 and there are fewer than 2^40 rows, so no sum overflows; and
+/// what is far smaller than the largest y still keeps its digits beside a weight of 1e-100.
+const HEAD: i32 = 640;
+
 /// Neighbours with one fitted value.
 #[derive(Clone, Copy)]
 struct Block {
@@ -84,7 +88,7 @@ pub fn isotonic_regression(y: &[f64], weights: Option<&[f64]>, increasing: bool,
         clock.tick(piece.len())?;
         top = piece.iter().fold(top, |a: f64, y| a.max(y.abs()));
     }
-    let shift = exponent(top);
+    let shift = exponent(top) - HEAD;
     let sign = if increasing { 1.0 } else { -1.0 };
     let mut blocks = with_room(y.len())?;
     for from in (0..y.len()).step_by(PIECE) {
@@ -197,8 +201,7 @@ impl Isotonic {
             clock.tick(piece.len())?;
             top = piece.iter().fold(top, |a: f64, p| a.max(p[1].abs()));
         }
-        // 2^-shift brings the largest |y| into [1, 2).
-        let shift = exponent(top);
+        let shift = exponent(top) - HEAD;
         let sign = if increasing { 1.0 } else { -1.0 };
         let mut blocks: Vec<Block> = with_room(points.len())?;
         // The block of the rows at one x, before it goes to the others.

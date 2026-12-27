@@ -39,7 +39,7 @@ fn list(v: &[f64]) -> String {
 }
 
 /// Makes the call that a line describes; doubles are given by their bits in hex, also in the answer.
-/// kind function p q a b w1 w2 mode epsabs epsrel limit limlst      (kinds: o, f, F, c, s, m, g)
+/// kind function p q a b w1 w2 mode epsabs epsrel limit limlst      (kinds: o, c, s, m, g)
 pub fn run(line: &str) -> String {
     let t: Vec<&str> = line.split_whitespace().collect();
     let x = |i: usize| f64::from_bits(u64::from_str_radix(t[i], 16).unwrap());
@@ -53,18 +53,7 @@ pub fn run(line: &str) -> String {
         "c" => qawc(f, a, b, w1, &o, &|| false),
         "s" => qaws(f, a, b, w1, w2, [Log::None, Log::Lower, Log::Upper, Log::Both][mode], &o, &|| false),
         "m" => { return trig_moments(a).map_or("none".into(), |m| list(&m)) }
-        "g" => { return algebraic_moments(a).map_or("none".into(), |(r, g)| list(&r) + " " + &list(&g)) }
-        _ => {
-            let range = if t[0] == "f" { Ray::Above(a) } else { Ray::Below(b) };
-            let o = FourierOptions { epsabs: o.epsabs, limit: o.limit, limlst: n(12) };
-            return match qawf(f, range, w1, trig, &o, &|| false) {
-                Ok(r) => {
-                    let s: Vec<String> = r.ierlst.iter().map(|s| s.code().to_string()).collect();
-                    format!("{} {} {} {} {} {} {} {} {}", list(&[r.value, r.abserr]), r.neval, r.status.code(), r.extrapolated as u8, r.nonfinite, list(&[r.cycle]), list(&r.rslst), list(&r.erlst), s.join(","))
-                }
-                Err(e) => format!("error {e:?}"),
-            };
-        }
+        _ => { return algebraic_moments(a).map_or("none".into(), |(r, g)| list(&r) + " " + &list(&g)) }
     };
     match r {
         Ok(r) => {

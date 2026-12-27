@@ -83,6 +83,11 @@ try {
     await type(P, end);
     await press(P, "Go on");
   };
+  /** P's localStorage filled (whether anything still fits), and emptied of that again */
+  const fill = (P) => P.ev(`(() => { let n = 0; for (let k = 1 << 22; k >= 1; k >>= 1) for (;;) { try { localStorage.setItem("full-" + n, "x".repeat(k)); n++; } catch { break; } } try { localStorage.setItem("sagebrush-more", "1"); return true; } catch { return false; } })()`);
+  const empty = (P) => P.ev(`(Object.keys(localStorage).filter((k) => k.startsWith("full-")).forEach((k) => localStorage.removeItem(k)), true)`);
+  /** the sessions that wait to be answered */
+  const sessionsOf = (P) => P.ev(`fetch("/api/sync/v1/e2e/enroll").then((r) => r.json()).then((x) => x.waiting.map((w) => w.session))`);
   const line = (P) => P.ev(`(${PLACE})?.text ?? null`);
   const saved = (P, ms = 40000) => P.until(`/saved/.test((${PLACE})?.text ?? "") && (${PLACE}).label === "My files"`, ms).catch(async (e) => { throw new Error(`not saved: ${J([await line(P), await text(P), await P.ev(NOTE)])}: ${e.message}`); });
   const note = (P, r, ms = 30000) => P.until(`${r}.test(${NOTE})`, ms);
@@ -102,10 +107,12 @@ try {
     await P.until(`(${shown})?.matches(".code-edit")`, 10000);
     return P.ev(`(async () => { const ta = ${shown}, type = (t) => { ta.value = t; ta.dispatchEvent(new Event("input", { bubbles: true })); }; ${js} return true; })()`);
   };
-  /** …typed in, and the file changed elsewhere before that is saved: refused, the text only on the screen. */
+  /** …typed in, which can't be saved, and the file changed elsewhere: the text is only on the screen. */
   const refused = async (P, path, typed, there) => {
-    await edit(P, path, `type(${J(typed)}); await ${W}.putFile(${J(path)}, new TextEncoder().encode(${J(there)}));`);
-    await P.until(`/Not saved: changed or replaced elsewhere/.test(document.querySelector("#artifacts").innerText)`, 15000);
+    await edit(P, path, `const w = ${W}, write = w.write; w.write = (p, ...a) => (p === ${J(path)} ? Promise.reject(new Error("no room for it")) : write.call(w, p, ...a)); type(${J(typed)});`);
+    await P.until(`/Not saved: no room for it/.test(document.querySelector("#artifacts").innerText)`, 15000);
+    await P.ev(`(delete ${W}.write, true)`);
+    await put(P, path, there);
   };
   const menu = (P, label) => P.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); const b = [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === ${J(label)} && !x.hidden); if (!b) return false; b.click(); return true; })()`);
   const gone = (P) => P.until(`!${DLG}`, 30000).catch(async (e) => { throw new Error(`still open: ${J(await text(P))}: ${e.message}`); });
@@ -515,7 +522,7 @@ try {
   await gone(a);
   ok(true, "a: it asks about c no longer, by itself, once c goes on with the recovery code");
   // (a browser whose localStorage is full, until it is said)
-  const room = await c.ev(`(() => { let n = 0; for (let k = 1 << 22; k >= 1; k >>= 1) for (;;) { try { localStorage.setItem("full-" + n, "x".repeat(k)); n++; } catch { break; } } try { localStorage.setItem("sagebrush-more", "1"); return true; } catch { return false; } })()`);
+  const room = await fill(c);
   ok(!room, "(c's localStorage is full)");
   await type(c, "not a code");
   await press(c, "Go on");
@@ -601,7 +608,7 @@ try {
   await has(c, "Remove the ones you lost", 40000);
   const back = [await waits(c), await unsaid(c)];
   ok(back[0].cloud && back[0].first === null && /not syncing yet/.test(back[0].place?.text) && back[1] === 1, "c: the page reloaded before it was said, its localStorage full: asked again, nothing opened or sent", back);
-  await c.ev(`(Object.keys(localStorage).filter((k) => k.startsWith("full-")).forEach((k) => localStorage.removeItem(k)), true)`);
+  await empty(c);
   const dated = await c.ev(`[...${DLG}.querySelectorAll(".mfk-tick")].map((x) => x.innerText.replace(/\\s+/g, " "))`);
   ok(dated.length > 0 && dated.every((x) => /added .*20\d\d.*\d:\d\d/.test(x)) && /This browser stays/.test(await text(c)), "c: each of the others with when it was added, to the minute; and that this browser isn't one of them", dated);
   await c.ev(`(${DLG}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`);
@@ -952,8 +959,11 @@ try {
       await press(n, "Remove");
     };
     await title(g, "This browser was removed", 60000);
+    // (its localStorage is full as it begins)
+    ok(!(await fill(g)), "(g's localStorage is full)");
     await press(g, "Approve it again");
     await has(g, "It asks there about this one");
+    await empty(g);
     await title(n, "Is this you?", 40000);
     // (what it says as it gives up is lost: its first try still waits)
     origins[5].refuse((method, url) => method === "POST" && /\/enroll\/\w+\/2$/.test(url));
@@ -966,8 +976,22 @@ try {
     const anew = await text(g);
     ok(/It asks there about this one/.test(anew ?? ""), "g: a button pressed just as a dialog is closed: done once that is over, not lost", anew);
     if (!anew) { await act(g, "Approve this browser"); await has(g, "It asks there about this one"); }
+    const firstTry = (await sessionsOf(g)).at(0);
     await approveFrom(n, g);
     origins[5].refuse(null);
+    // (it looks at once when the page is seen again, and else every 10 s)
+    const still = await sessionsOf(g);
+    const looked = async () => {
+      await g.until(`performance.getEntriesByType("resource").some((x) => new URL(x.name).pathname === "/api/sync/v1/e2e/enroll")`, 30000);
+      await sleep(1000);
+      return text(g);
+    };
+    await g.ev(`(performance.clearResourceTimings(), document.dispatchEvent(new Event("visibilitychange")), true)`);
+    const says = await looked();
+    ok(!!firstTry && still.includes(firstTry) && says === null, "g: its own first try, which still waits, isn't asked about there once it's approved", { firstTry, still, says });
+    await load(g, 5);
+    const says2 = await looked();
+    ok((await sessionsOf(g)).includes(firstTry) && says2 === null, "g: nor by a page loaded anew", says2);
     ok(true, "g: given up and begun again while n asks about it: Show code there shows the digits of the last try");
     await removeFirst(2);
     await has(n, "Removed “", 60000);
@@ -1014,6 +1038,8 @@ try {
     const at = q.loads;
     await q.ev(`(window.asks = [], window.confirm = (t) => { asks.push(t); return false; }, true)`);
     await menu(q, "Sign out");
+    // (whether to sign out at all is asked before it)
+    await q.until(`(() => { const b = [...document.querySelectorAll("dialog.sbacct-ask[open] button")].find((x) => x.textContent === "Sign out"); b?.click(); return !!b; })()`, 30000);
     await q.until(`asks.length > 0`, 30000);
     const asks = await q.ev(`asks`), hook = `window.__sbAccountHooks.begun()`;
     ok((await q.ev(hook)) === true && (await a.ev(hook)) === false, "the page itself knows that something begun in q may still finish, and nothing in a");

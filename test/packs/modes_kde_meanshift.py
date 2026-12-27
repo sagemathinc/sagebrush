@@ -142,4 +142,12 @@ for tag, n, m in ("large", 2000, 40), ("small", 12, 5):
 first = gaussian_kde(r.normal(size=2000), weights=np.arange(2000))
 show("gaussian_kde, first weight 0", lambda: (first([0.5] * 3), first.logpdf([0.5] * 3)))
 print("asked the kernel", (len(asked), all(a is not None for a in asked)) if pack else (18, False))
+# (columns of 1e100 and 1e-100: their product is 1, but not on the way there)
+for d in 1, 3:
+    size = np.repeat([1e100, 1e-100], d)
+    signs = np.array([(np.arange(2048) // 2**i % 2 * 2.0 - 1) * s for i, s in enumerate(size)])
+    for columns in slice(None), slice(None, None, -1):
+        k = gaussian_kde(signs[columns], bw_method=1.0)
+        q = np.stack([size * 0.5, np.where(np.arange(2 * d) == 0, 13 * size, 0)], 1)[columns]
+        show(f"gaussian_kde {2 * d}, 1e100 and 1e-100", lambda: (k(q), k.logpdf(q)))
 show("gaussian_kde far", lambda: gaussian_kde(blobs.T).logpdf([[900.0], [-70]]))

@@ -98,6 +98,16 @@ for m in kinds:
     show("griddata in space " + m, lambda: griddata(P3, v, Q3, m))
     show("griddata on a line " + m, lambda: griddata(x, y, [-.1, .2, .5, .7, 1.2], m, 7.))
     show("griddata on a line, columns " + m, lambda: griddata(x[:, None], np.c_[y, 1j * y], np.array([[.3], [.6]]), m))
+for m in kinds:
+    # in single: the cubic is computed, and given, in double
+    for tag, a in {"large": [0, 3.2e38, 3.2e38, 0], "near 1e8": [1e8, 1e8 + 8, 1e8 + 8, 1e8], "complex": [1, 2 + 1j, 3, 1j]}.items():
+        if tag == "large" and m == "linear":
+            continue  # (SciPy warns of an overflow on the way)
+        a = np.array(a, "F" if tag == "complex" else "f")
+        show(f"griddata on a line, float32 {tag} {m}", lambda: griddata(np.arange(4, dtype="f"), a, np.array([1.5, 9], "f"), m))
+        show(f"griddata on a line, float32 {tag} {m}, filled", lambda: griddata(np.arange(4, dtype="f"), a, np.array([1.25, 9], "f"), m, 2.))
+    show("griddata on a line, integers " + m, lambda: griddata(np.arange(5), np.array([3, 1, 4, 1, 5]), np.array([1, 3]), m))
+    show("griddata on a line, NaN " + m, lambda: griddata(np.arange(5.), np.array([3, 1, nan, 1, 5]), [.5, 3.5], m))
 show("griddata natural", lambda: griddata(P, v, Q, "natural"))
 show("griddata tolerance", lambda: griddata(P, v, Q, simplex_tolerance=-1))
 

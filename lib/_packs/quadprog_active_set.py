@@ -317,9 +317,9 @@ _STATIONARY = ("\nLocal minimum possible. Constraints satisfied.\n\nThe problem 
 _NOT_CONVEX_TEXT = ("\nThe problem is non-convex.\n\nquadprog stopped because H is not positive semidefinite on the null space of "
                     "Aeq.\nThe 'trust-region-reflective' algorithm finds a local minimum.\n\n")
 _UNBOUNDED_TEXT = "\nThe problem is unbounded.\n\nquadprog stopped because the objective decreases forever along a feasible direction.\n\n"
-_INFEASIBLE_TEXT = "\nNo feasible solution found.\n\nquadprog stopped because no point satisfies the constraints.\n\n"
-_CROSSED = ("\nNo feasible solution found.\n\nquadprog stopped because a lower bound exceeds the corresponding upper bound.\n\n")
-_LIMIT = "\nSolver stopped prematurely.\n\nquadprog stopped because it exceeded the iteration limit,\noptions.MaxIterations = %.15g.\n\n"
+_INFEASIBLE_TEXT = "\nNo feasible solution found.\n\nThe constraints contradict each other: no point satisfies them all.\n\n"
+_CROSSED = ("\nNo feasible solution found.\n\nA lower bound exceeds its upper bound.\n\n")
+_LIMIT = "\nNot finished.\n\nquadprog has taken all %.15g iterations it was allowed (options.MaxIterations).\n\n"
 _UNRESOLVED_TEXT = ("\nNo solution found.\n\nquadprog stopped because rounding errors hide the answer: no point it reached passes the "
                     "final checks.\nRows that are nearly parallel, or numbers of very different size, are the usual reasons.\n\n")
 _ROUNDED = ("H is positive semidefinite only up to rounding errors, and was taken for semidefinite: other points can have the same "
@@ -399,7 +399,7 @@ def quadprog(nargout, *args):
     if len(args) == 1 and type(args[0]) is _m.Struct and _m._numel(args[0]) == 1:
         args = _unpack(args[0])
     if len(args) > 10:
-        raise _m._err("Too many input arguments.", "MATLAB:TooManyInputs")
+        raise _m._err("Too many input arguments.")
     H, f, A, b, Aeq, beq, lb, ub, x0, options = list(args) + [None] * (10 - len(args))
     d = _o._options(options, "quadprog")
     display = _o._display(d)
@@ -413,7 +413,7 @@ def quadprog(nargout, *args):
         if H.shape[1] != n:
             raise _m._err("quadprog: H must be a square matrix.")
         if np.max(np.sum(np.abs(H - H.T), axis=1)) > _EPS:
-            _m.warning_("Your Hessian is not symmetric. Resetting H=(H+H')/2.", "optim:quadprog:HessianNotSym")
+            _m.warning_("Your Hessian is not symmetric. Resetting H=(H+H')/2.", "Sagebrush:quadprog:notSymmetric")
         H = H / 2 + H.T / 2 if np.any(H != H.T) else H
     elif _given(f):
         n = _m._numel(f)
@@ -424,8 +424,8 @@ def quadprog(nargout, *args):
     Ai, bi = _rows(A, b, n, ("A", "b"), True)
     Ae, be = _rows(Aeq, beq, n, ("Aeq", "beq"), False)
     needs = _variables(n)
-    lo = _vector(lb, n, "lb", needs, True, -np.inf)
-    hi = _vector(ub, n, "ub", needs, True, np.inf)
+    lo, hi = (_o._fill_bound(_real(v, what, True).T.reshape(-1), n, end, what) if _given(v) else np.full(n, end)
+              for v, what, end in ((lb, "lb", -np.inf), (ub, "ub", np.inf)))
     start = _vector(x0, n, "x0", needs) if _given(x0) else None
     # (as its page says: the default algorithm takes no start)
     used = None if algorithm == "interior-point-convex" else start
@@ -434,7 +434,7 @@ def quadprog(nargout, *args):
     if _o._user_set(options, "MaxIterations"):
         limit = _o._num(d, "MaxIterations")
         if not limit >= 0:
-            raise _m._err("Invalid value for OPTIONS parameter MaxIterations.")
+            raise _m._err("quadprog: MaxIterations must be a nonnegative number.")
     else:
         # (an active-set method takes more and cheaper steps than MATLAB's 200 are meant for; a problem that isn't convex can have
         # about n^2/4 saddle points on its way)

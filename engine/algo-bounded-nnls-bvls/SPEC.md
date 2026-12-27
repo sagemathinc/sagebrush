@@ -132,7 +132,7 @@ free the variable with the best gradient, solve the least squares problem on the
 ### Differences from the papers, none of which affects what is an optimum
 1. Start: the point of the box nearest 0 (Stark-Parker: the lower bounds). For NNLS it is the same point. A variable whose box has 0 inside starts there, non-free, and may be freed in either direction. This avoids
    starting at bounds such as -1e20, which would swamp b.
-2. The best gradient is the largest abs(g_j)/norm(a_j), smallest index on ties (the entry and the papers: largest abs(g_j)). It makes the path independent of column scaling.
+2. The best gradient is the largest abs(g_j) in the caller's units, smallest index on ties, as in the entry and the papers. (Until 2026-12-27 it was the largest abs(g_j)/norm(a_j). Where there are several minimisers that found another one than Lawson and Hanson's rule: for A = (1 2 3), b = 4 it was (4, 0, 0), not (0, 0, 4/3).)
 3. Columns and b are scaled by powers of 2 internally (exact but for underflow).
 4. Without `max_changes` there is no limit on freed variables while the objective falls (the entry: 3 n); the first part, in working precision, hands over to the second after 2/3 of 10 n. Consistent problems with rows of very different size need more than 3 n: 1540 for n = 500 in one case. With `max_changes: Some(3 * n)` the entry's limit applies.
 
