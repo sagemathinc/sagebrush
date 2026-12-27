@@ -598,7 +598,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     const o = this.own(a.owner);
     if ("error" in o) throw new Error("not this account's");
     await this.faulty();
-    await this.pushesOver(o.ok, null);
+    await this.pushesOver(o.ok);
     return this.use.tell(Date.now(), VOLUME.leaseCapMs);
   }
   private accountObject(owner: string) { const ns = this.env.SYNC_VOLUME!; return ns.get(ns.idFromName("own:" + owner)); }
@@ -622,9 +622,9 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     console.log(JSON.stringify({ code: "cloud_use_unknown", what, error: e instanceof Error ? e.name : "" }));
     return null;
   }
-  /** What pushes that ended without a commit have uploaded, and `device`'s own from before, is counted; those that ended are forgotten. */
-  private async pushesOver(vid: string, device: string | null): Promise<void> {
-    for (const { push_id, ended } of this.use.over(Date.now(), VOLUME.leaseCapMs, device)) {
+  /** What pushes have uploaded of which nothing more can come is counted, and they are forgotten. */
+  private async pushesOver(vid: string): Promise<void> {
+    for (const push_id of this.use.over(Date.now(), VOLUME.leaseCapMs)) {
       const prefix = keys.staging(vid, push_id);
       for (let cursor: string | undefined; ; ) {
         const page = await this.bucket().list({ prefix, cursor, limit: 1000 });
@@ -632,7 +632,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
         if (!page.truncated) break;
         cursor = page.cursor;
       }
-      if (ended) { this.use.forget(push_id); this.endPush(push_id); }
+      this.use.forget(push_id);
+      this.endPush(push_id);
     }
   }
   private arrived(push: string, prefix: string, objects: Iterable<R2Obj>): void {
@@ -646,6 +647,27 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     return run;
   }
   private askTail: Promise<void> = Promise.resolve();
+  /** A push that another of its browser's was begun after asks for room again, before it adds anything: what refuses it, or null. */
+  private async awake(owner: string, vid: string, push: string, device: string): Promise<VolErr | null> {
+    if (!this.livePush(push, device)) return null;
+    return this.asking(async () => {
+      const m = this.noted("awake", () => this.use.wake(push));
+      const answer = m && (await this.known("awake", async () => this.accountObject(owner).volumeAsks({ owner, vid, told: this.use.tell(Date.now(), VOLUME.leaseCapMs), device, bytes: m.bytes, deletes: m.deletes })));
+      if (!answer?.full) return null;
+      this.noted("awake", m!.undo);
+      return this.refused(answer.full);
+    });
+  }
+  /** What a push stores, one at a time in this volume: it has room for all of it, and keeps that while this runs. */
+  private async stores<T>(a: { owner: string; device: string; push_id: string }, f: () => Promise<VolResult<T>>): Promise<VolResult<T>> {
+    const o = this.ownToWrite(a.owner), n = (d: number) => { const l = (this.busy.get(a.push_id) ?? 0) + d; if (l) this.busy.set(a.push_id, l); else this.busy.delete(a.push_id); };
+    if ("error" in o) return o;
+    n(1);
+    try {
+      return (await this.awake(a.owner, o.ok, a.push_id, a.device)) ?? (await this.inTurn(f));
+    } finally { n(-1); }
+  }
+  private busy = new Map<string, number>();
   private refused(full: Full): VolErr {
     return { error: { status: full.what === "stored" ? 507 : 429, code: "full", message: full.what === "stored" ? "this account's room in Cloud is used up" : "this account has sent as much as it may in one day", full } };
   }
@@ -672,7 +694,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
             cursor = page.cursor;
           }
         }));
-      await this.known("pushes", () => this.pushesOver(o.ok, device));
+      await this.known("pushes", () => this.pushesOver(o.ok));
       const still = this.ownToWrite(a.owner);
       if ("error" in still) return still;
       // (it is there before it is asked for, so that all that is told of this volume meanwhile holds it)
@@ -681,6 +703,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       this.sql.exec("DELETE FROM push_sets WHERE push_id NOT IN (SELECT push_id FROM pushes)");
       this.sql.exec("INSERT INTO pushes (push_id, device, base_generation, started, expires) VALUES (?, ?, ?, ?, ?)", id, device, a.base_generation, now, now + VOLUME.leaseMs);
       const answer = await this.known("push", async () => {
+        // (its pushes from before are mostly given up, and ask again if not)
+        this.use.sleep(device, this.busy);
         this.use.begin(id, device, said, deletes);
         return this.accountObject(a.owner).volumeAsks({ owner: a.owner, vid: o.ok, told: this.use.tell(now, VOLUME.leaseCapMs), device, bytes: said ?? 0, deletes });
       });
@@ -708,6 +732,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if ("error" in o) return o;
     const p = this.livePush(a.push_id, a.device);
     if (!p) return err(410, "gone", "this push's lease has ended");
+    const full = a.objects && (await this.awake(a.owner, o.ok, a.push_id, a.device));
+    if (full) return full;
     const more = a.objects && this.noted("sends", () => this.use.sends(a.push_id, a.objects!));
     if (more === "said") return err(413, "limit", "this is more than the push said it would upload");
     // (a client that doesn't say how much it will send: what it is about to is asked for each time)
@@ -741,7 +767,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   async commit(a: CommitArgs): Promise<VolResult<{ generation: number }>> {
     // (one commit at a time per volume: the object's R2 awaits don't hold its input gate, so two would otherwise
     // interleave, each copying packs of up to 64 MiB; one at a time also bounds the R2 calls in flight)
-    return this.inTurn(() => this.commitNow(a));
+    return this.stores(a, () => this.commitNow(a));
   }
   /** Commits and deletes, one at a time: a delete never runs beside a commit. */
   private inTurn<T>(f: () => Promise<T>): Promise<T> {
@@ -844,8 +870,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       const again = await this.readHead(vid);
       return err(409, "conflict", "HEAD has moved", again ? now(again.head) : undefined);
     }
-    this.endPush(a.push_id);
-    this.noted("committed", () => { this.use.forget(a.push_id); this.use.committed(Date.now()); });
+    this.pushEnds(a.push_id, a.device);
+    this.noted("committed", () => this.use.committed(Date.now()));
     const told = this.tellUse(a.owner, vid);
     this.set("declared_bytes", String(a.declared_bytes));
     this.feedTell(next);
@@ -862,6 +888,12 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     return { ok: { generation: next.generation } };
   }
 
+  /** …of one that lives: what it was given leave to upload can come until its lease would have ended. */
+  private pushEnds(id: string, device: string) {
+    const until = this.livePush(id, device)?.until ?? 0;
+    this.noted("ended", () => this.use.end(id, until));
+    this.endPush(id);
+  }
   private endPush(id: string) {
     this.sql.exec("DELETE FROM pushes WHERE push_id = ?", id);
     this.sql.exec("DELETE FROM push_sets WHERE push_id = ?", id);
@@ -879,7 +911,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   /** Store `shards`, staged by this push, as locator object `object`'s; `kept`: the names another shard had already.
    *  Safe to send again if the answer was lost. */
   async locatorShards(a: { owner: string; device: string; push_id: string; object: unknown; shards: unknown }): Promise<VolResult<{ stored: number; kept: string[] }>> {
-    return this.inTurn(() => this.locatorShardsNow(a));
+    return this.stores(a, () => this.locatorShardsNow(a));
   }
   private async locatorShardsNow(a: { owner: string; device: string; push_id: string; object: unknown; shards: unknown }): Promise<VolResult<{ stored: number; kept: string[] }>> {
     const o = this.ownToWrite(a.owner);
@@ -984,7 +1016,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       this.closeSet(a.push_id);
       const put = await this.bucket().put(keys.head(o.ok), JSON.stringify({ ...cur.head, locator: { ...l, covers } } satisfies Head), { onlyIf: { etagMatches: cur.etag } });
       if (!put) return err(503, "unavailable", "HEAD moved during the compaction: send it again");
-      this.endPush(a.push_id);
+      this.pushEnds(a.push_id, a.device);
       return { ok: { generation: cur.head.generation } };
     });
   }

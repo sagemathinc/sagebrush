@@ -9,7 +9,7 @@ import { buildEntry, startCloud } from "./test-harness.mjs";
 
 const { CloudClient, CloudError } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-client.ts")));
 const { AccountUse, VolumeUse, fullFor, limitsOf } = await import("data:text/javascript," + encodeURIComponent(buildEntry("cloud-limits.ts")));
-const account = (n) => `c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H, I, K, L, M, N, O] = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].map(account);
+const account = (n) => `c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P] = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25].map(account);
 let count = 0, failures = 0;
 function ok(cond, what) {
   count++;
@@ -21,7 +21,7 @@ const refused = (p) => p.then(() => null, (e) => e);
 let made = 0;
 const object = (n) => { const b = Buffer.alloc(n, 7); b.write(`object ${++made} `); return new Uint8Array(b); };
 const STORED = 100_000, COMMITS = 20, DAY = 150_000, CONFIG = 12;
-const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K, L, M, N, O], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
+const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
 try {
   /** a browser of that account, signed in by itself */
   const browser = async (a) => {
@@ -143,6 +143,27 @@ try {
     // (one that begins again leaves nothing behind)
     await a.push(vid, 0, { bytes: 40_000 }); await a.push(vid, 0, { bytes: 40_000 });
     ok((await b.push(vid, 0, { bytes: 30_000 })).push_id, "a browser that begins again: what it said first isn't kept for it");
+    // (each of its pushes is asked for as if it were alone)
+    {
+      const c = await browser(P), v = await volume(c), l = []; for (let i = 0; i < 4; i++) l.push((await c.push(v, 0, { bytes: 40_000 })).push_id);
+      const last = object(40_000), early = object(40_000);
+      await c.putObject(v, l[3], sha(last), last);
+      await c.putObject(v, l[0], sha(early), early); // (there is room for two)
+      const third = await refused(c.putObject(v, l[1], sha(object(9)), object(9)));
+      ok(third?.full?.what === "stored" && third.full.used === CONFIG + 80_000, "…and one from before asks again before it uploads: " + JSON.stringify(third?.full ?? third?.message));
+      const at = (push, base, o) => ({ push_id: push, base_generation: base, snapshot: sha(o), index: [], packs: [], locator: null, declared_bytes: 1, on_conflict: "reject" });
+      await c.push(v, 0, { bytes: 40_000 }); // (…both of those wait again)
+      const p6 = await (await browser(P)).push(v, 0, { bytes: 30_000 });
+      const none = await refused(c.commit(v, at(l[3], 0, last)));
+      ok(p6.push_id && none?.full?.what === "stored" && (await c.head(v)).generation === 0, "…and before it commits: " + JSON.stringify(none?.full ?? none?.message));
+      await vol(v).testEndLease({ push_id: p6.push_id }); await vol(v).testHold({ name: "swap" });
+      const commit = c.commit(v, at(l[3], 0, last)).catch((e) => e);
+      while (!(await vol(v).testWaiting({ name: "swap" }))) await new Promise((r) => setTimeout(r, 20));
+      const again = await refused(c.push(v, 0, { bytes: 70_000 }));
+      await vol(v).testOpen({ name: "swap" });
+      const done = await commit;
+      ok(done.generation === 1 && again?.full?.what === "stored", "…one whose commit is under way is counted all the same: " + JSON.stringify([done.message ?? done.generation, again?.full]));
+    }
     await send(b, vid, 0, 100);
     const lost = await a.push(vid, 0, { bytes: 40_000 }), o = object(40_000);
     await a.putObject(vid, lost.push_id, sha(o), o);
@@ -215,9 +236,14 @@ try {
     ok(J([eve.commits, eve.sent, eve.held[0].sent, new_.commits, new_.sent, new_.day]) === "[1,1000,0,0,0,1]", "a commit just before midnight is that day's: " + J([eve, new_]));
     // (given leave to upload, and nothing came: held while the lease lives, then nothing)
     push("w", day + 2000, null); v.sends("w", [{ name: "y", size: 700 }]);
-    const live = v.tell(day + 2500, day), over = v.over(day + 9000, day, null); v.arrived("w", [], day + 9000); v.forget("w");
+    const live = v.tell(day + 2500, day), over = v.over(day + 9000, day); v.arrived("w", [], day + 9000); v.forget("w");
     const after = v.tell(day + 9000, day);
-    ok(live.held[0]?.sent === 700 && live.sent === 0 && over[0]?.ended && after.sent === 0 && after.held.length === 0, "leave to upload that wasn't used counts for nothing once the lease has ended: " + J([live, after]));
+    ok(live.held[0]?.sent === 700 && live.sent === 0 && over.join() === "w" && after.sent === 0 && after.held.length === 0, "leave to upload that wasn't used counts for nothing once the lease has ended: " + J([live, after]));
+    // (a push that ended before its lease: nothing is stored of it any more, and what it may still upload counts as sent till then)
+    push("u", day + 10_000, 900); v.sends("u", [{ name: "a", size: 300 }, { name: "b", size: 400 }]); v.arrived("u", [{ name: "a", size: 300, at: day + 10_000 }], day + 10_000);
+    v.end("u", day + 11_000); q.exec("DELETE FROM pushes");
+    const ended = v.tell(day + 10_500, day), none = v.over(day + 10_500, day), gone = v.over(day + 11_000, day); v.forget("u"); v.arrived("u", [{ name: "a", size: 300, at: day }], day + 11_000);
+    ok(J([ended.sent, ended.held, none, gone, v.tell(day + 11_000, day).sent]) === J([300, [{ device: "dev", stored: 0, sent: 400, pushes: 0, until: day + 11_000 }], [], ["u"], 300]), "a push that ended early: what it may still upload counts as sent until its lease would have ended: " + J([ended, none, gone]));
   }
 } finally {
   await h.stop();

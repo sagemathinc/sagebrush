@@ -24,8 +24,9 @@ export const limitsOf = (env: LimitsEnv): Limits => ({
 export type Use = { stored: number; commits: number; sent: number };
 export type Full = { what: "stored" | "commits" | "day"; used: number; max: number; again_ms?: number };
 
-/** A push under way, of one browser (its last): what it may still add, and till when. */
-export type Held = { device: string; stored: number; sent: number; until: number };
+/** Of one browser: what its push under way may still add (`pushes`: how many commits are to come), with what may still arrive of its
+ *  other ones, and till when. */
+export type Held = { device: string; stored: number; sent: number; pushes: number; until: number };
 /** All of one volume's numbers, those of `day`; `n` grows with each telling. */
 export type Told = Use & { n: number; day: number; held: Held[] };
 export const dayOf = (ms: number) => Math.floor(ms / DAY);
@@ -46,7 +47,7 @@ export class AccountUse {
   constructor(private readonly sql: SqlStorage) {
     // (gone: a volume deleted; what was sent to it today was sent)
     sql.exec("CREATE TABLE IF NOT EXISTS volume_use (vid TEXT PRIMARY KEY, n INTEGER NOT NULL, stored INTEGER NOT NULL, day INTEGER NOT NULL, commits INTEGER NOT NULL, sent INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0)");
-    sql.exec("CREATE TABLE IF NOT EXISTS volume_held (vid TEXT NOT NULL, device TEXT NOT NULL, stored INTEGER NOT NULL, sent INTEGER NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (vid, device))");
+    sql.exec("CREATE TABLE IF NOT EXISTS volume_held (vid TEXT NOT NULL, device TEXT NOT NULL, stored INTEGER NOT NULL, sent INTEGER NOT NULL, pushes INTEGER NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (vid, device))");
   }
   told(vid: string, t: Told): void {
     const had = this.sql.exec("SELECT n, gone FROM volume_use WHERE vid = ?", vid).toArray()[0] as { n: number; gone: number } | undefined;
@@ -54,7 +55,7 @@ export class AccountUse {
     if (had && (Number(had.gone) || Number(had.n) >= t.n)) return;
     this.sql.exec("INSERT INTO volume_use (vid, n, stored, day, commits, sent) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(vid) DO UPDATE SET n = excluded.n, stored = excluded.stored, day = excluded.day, commits = excluded.commits, sent = excluded.sent", vid, t.n, t.stored, t.day, t.commits, t.sent);
     this.sql.exec("DELETE FROM volume_held WHERE vid = ?", vid);
-    for (const h of t.held) this.sql.exec("INSERT INTO volume_held (vid, device, stored, sent, until) VALUES (?, ?, ?, ?, ?)", vid, h.device, h.stored, h.sent, h.until);
+    for (const h of t.held) this.sql.exec("INSERT INTO volume_held (vid, device, stored, sent, pushes, until) VALUES (?, ?, ?, ?, ?, ?)", vid, h.device, h.stored, h.sent, h.pushes, h.until);
   }
   /** The volumes, but for `vid`, with a push that has run out since they told of it: what it sent isn't known here. */
   unheard(vid: string, now: number): string[] {
@@ -66,15 +67,15 @@ export class AccountUse {
   use(now: number, held = false): Use & { pushes: number } {
     const row = (q: string, ...x: unknown[]) => this.sql.exec(q, ...x).toArray()[0] as Record<string, number | null>;
     const all = row("SELECT SUM(stored) AS stored FROM volume_use"), today = row("SELECT SUM(commits) AS commits, SUM(sent) AS sent FROM volume_use WHERE day = ?", dayOf(now));
-    const more = held ? row("SELECT SUM(stored) AS stored, SUM(sent) AS sent, COUNT(*) AS pushes FROM volume_held WHERE until > ?", now) : {};
+    const more = held ? row("SELECT SUM(stored) AS stored, SUM(sent) AS sent, SUM(pushes) AS pushes FROM volume_held WHERE until > ?", now) : {};
     return { stored: Number(all.stored ?? 0) + Number(more.stored ?? 0), commits: Number(today.commits ?? 0), sent: Number(today.sent ?? 0) + Number(more.sent ?? 0), pushes: Number(more.pushes ?? 0) };
   }
   /** Whether `bytes` more of `device`'s push, which `t` holds already, have room: if not, they aren't held. */
   ask(vid: string, t: Told, device: string, bytes: number, deletes: boolean, max: Limits, now: number): { stored: number; full: Full | null } {
     this.told(vid, t);
     const all = this.use(now, true), full = fullFor({ stored: all.stored - bytes, commits: all.commits, sent: all.sent - bytes }, max, bytes, deletes, now, all.pushes - 1);
-    if (full) this.sql.exec("UPDATE volume_held SET stored = stored - ?, sent = sent - ? WHERE vid = ? AND device = ?", bytes, bytes, vid, device);
-    if (full) this.sql.exec("DELETE FROM volume_held WHERE vid = ? AND device = ? AND stored <= 0 AND sent <= 0", vid, device);
+    if (full) this.sql.exec("UPDATE volume_held SET stored = MAX(0, stored - ?), sent = MAX(0, sent - ?) WHERE vid = ? AND device = ?", bytes, bytes, vid, device);
+    if (full) this.sql.exec("UPDATE volume_held SET pushes = 0 WHERE vid = ? AND device = ? AND stored <= 0", vid, device);
     return { stored: this.use(now).stored, full };
   }
   /** a volume deleted: what it kept is no longer there */
@@ -85,11 +86,13 @@ export class AccountUse {
 }
 
 /** A volume's side: its numbers, and of each push what it said it would send (null: a client that doesn't say), what it was
- *  given leave to upload (push_sent; `counted`: it is among what was sent), and how much of it is stored already. */
+ *  given leave to upload (push_sent; `counted`: it is among what was sent), and how much of it is stored already.  A browser's
+ *  push is `asleep` once it has begun another, for mostly it is given up: no room is held for it, and it asks again before it uploads
+ *  or commits.  Of one that ended before its lease, what it was given leave to upload may still come until `over`. */
 export class VolumeUse {
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS uses (k TEXT PRIMARY KEY, n INTEGER NOT NULL)");
-    sql.exec("CREATE TABLE IF NOT EXISTS push_may (push_id TEXT PRIMARY KEY, device TEXT NOT NULL, said INTEGER, deletes INTEGER NOT NULL, copied INTEGER NOT NULL DEFAULT 0)");
+    sql.exec("CREATE TABLE IF NOT EXISTS push_may (push_id TEXT PRIMARY KEY, device TEXT NOT NULL, said INTEGER, deletes INTEGER NOT NULL, copied INTEGER NOT NULL DEFAULT 0, asleep INTEGER NOT NULL DEFAULT 0, over INTEGER)");
     sql.exec("CREATE TABLE IF NOT EXISTS push_sent (push_id TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, counted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (push_id, name))");
   }
   private n(k: string): number | null {
@@ -113,31 +116,52 @@ export class VolumeUse {
     this.sql.exec("UPDATE push_may SET copied = copied + ? WHERE push_id = ?", bytes, push);
   }
   committed(now: number): void { this.today("commits", 1, now); }
-  /** All of it, for the account's object: of each browser its last push, if its lease lives. */
+  /** All of it, for the account's object. */
   tell(now: number, capMs: number): Told {
     this.today("sent", 0, now);
     const n = (this.n("told") ?? 0) + 1;
     this.put("told", n);
-    const live = this.sql.exec("SELECT m.push_id, m.device, m.said, m.copied, MIN(p.expires, p.started + ?) AS until, COALESCE((SELECT SUM(size) FROM push_sent s WHERE s.push_id = m.push_id), 0) AS sent, COALESCE((SELECT SUM(size) FROM push_sent s WHERE s.push_id = m.push_id AND s.counted = 1), 0) AS counted FROM push_may m JOIN pushes p ON p.push_id = m.push_id WHERE m.rowid = (SELECT MAX(rowid) FROM push_may x WHERE x.device = m.device)", capMs).toArray() as Record<string, number | string | null>[];
-    const held = live.filter((x) => Number(x.until) > now).map((x) => {
-      const all = Math.max(Number(x.said ?? 0), Number(x.sent));
-      return { device: String(x.device), stored: Math.max(0, all - Number(x.copied)), sent: Math.max(0, all - Number(x.counted)), until: Number(x.until) };
-    });
-    return { n, day: dayOf(now), stored: this.n("stored") ?? 0, commits: this.n("commits") ?? 0, sent: this.n("sent") ?? 0, held };
+    const held = new Map<string, Held>();
+    for (const x of this.sql.exec("SELECT m.device, m.said, m.copied, m.asleep, m.over, COALESCE(m.over, MIN(p.expires, p.started + ?)) AS until, COALESCE((SELECT SUM(size) FROM push_sent s WHERE s.push_id = m.push_id), 0) AS sent, COALESCE((SELECT SUM(size) FROM push_sent s WHERE s.push_id = m.push_id AND s.counted = 1), 0) AS counted FROM push_may m LEFT JOIN pushes p ON p.push_id = m.push_id", capMs).toArray() as Record<string, number | string | null>[]) {
+      const until = Number(x.until ?? 0), live = x.over === null && !Number(x.asleep), device = String(x.device), all = Math.max(live ? Number(x.said ?? 0) : 0, Number(x.sent));
+      if (until <= now) continue;
+      const h = held.get(device) ?? { device, stored: 0, sent: 0, pushes: 0, until };
+      held.set(device, { device, stored: h.stored + (live ? Math.max(0, all - Number(x.copied)) : 0), sent: h.sent + Math.max(0, all - Number(x.counted)), pushes: h.pushes + (live ? 1 : 0), until: Math.min(h.until, until) });
+    }
+    return { n, day: dayOf(now), stored: this.n("stored") ?? 0, commits: this.n("commits") ?? 0, sent: this.n("sent") ?? 0, held: [...held.values()] };
   }
   begin(push: string, device: string, said: number | null, deletes: boolean): void {
     this.sql.exec("INSERT INTO push_may (push_id, device, said, deletes) VALUES (?, ?, ?, ?)", push, device, said, deletes ? 1 : 0);
   }
-  /** The pushes whose lease has ended, and `device`'s own. */
-  over(now: number, capMs: number, device: string | null): { push_id: string; ended: boolean }[] {
-    return this.sql.exec("SELECT m.push_id, m.device, MIN(p.expires, p.started + ?) AS until FROM push_may m LEFT JOIN pushes p ON p.push_id = m.push_id", capMs).toArray()
-      .map((r) => r as { push_id: string; device: string; until: number | null }).map((r) => ({ push_id: r.push_id, device: r.device, ended: r.until === null || Number(r.until) <= now })).filter((r) => r.ended || r.device === device);
+  /** The pushes of which nothing more can come. */
+  over(now: number, capMs: number): string[] {
+    return this.sql.exec("SELECT m.push_id, COALESCE(m.over, MIN(p.expires, p.started + ?)) AS until FROM push_may m LEFT JOIN pushes p ON p.push_id = m.push_id", capMs).toArray()
+      .map((r) => r as { push_id: string; until: number | null }).filter((r) => Number(r.until ?? 0) <= now).map((r) => r.push_id);
+  }
+  /** `device`'s pushes, but for those `busy` (a commit of theirs is under way), wait until they ask again. */
+  sleep(device: string, busy: { has(push: string): boolean }): void {
+    for (const { push_id } of this.sql.exec("SELECT push_id FROM push_may WHERE device = ? AND over IS NULL", device).toArray() as { push_id: string }[]) if (!busy.has(push_id)) this.sql.exec("UPDATE push_may SET asleep = 1 WHERE push_id = ?", push_id);
+  }
+  /** One asleep is held again, to be asked for: how much it may still store, and `undo`, if it may not. */
+  wake(push: string): { bytes: number; deletes: boolean; undo: () => void } | null {
+    const m = this.sql.exec("SELECT said, deletes, copied, COALESCE((SELECT SUM(size) FROM push_sent s WHERE s.push_id = push_may.push_id), 0) AS sent FROM push_may WHERE push_id = ? AND asleep = 1 AND over IS NULL", push).toArray()[0] as Record<string, number | null> | undefined;
+    if (!m) return null;
+    const set = (asleep: number) => void this.sql.exec("UPDATE push_may SET asleep = ? WHERE push_id = ?", asleep, push);
+    set(0);
+    return { bytes: Math.max(0, Math.max(Number(m.said ?? 0), Number(m.sent)) - Number(m.copied)), deletes: Number(m.deletes) === 1, undo: () => set(1) };
+  }
+  /** It can't commit any more; what it was given leave to upload may still come, till then. */
+  end(push: string, until: number): void {
+    if (this.sql.exec("SELECT 1 FROM push_sent WHERE push_id = ? AND counted = 0 LIMIT 1", push).toArray().length) this.sql.exec("UPDATE push_may SET over = ? WHERE push_id = ?", until, push);
+    else this.forget(push);
   }
   forget(push: string): void {
     for (const t of ["push_may", "push_sent"]) this.sql.exec(`DELETE FROM ${t} WHERE push_id = ?`, push);
   }
   /** These of a push's are in its staging: counted, each once, if they came today. */
   arrived(push: string, objects: { name: string; size: number; at: number }[], now: number): void {
+    // (forgotten: counted before that)
+    if (!this.sql.exec("SELECT 1 FROM push_may WHERE push_id = ?", push).toArray().length) return;
     for (const { name, size, at } of objects) {
       const had = this.sql.exec("SELECT counted FROM push_sent WHERE push_id = ? AND name = ?", push, name).toArray()[0] as { counted: number } | undefined;
       if (Number(had?.counted ?? 0)) continue;
