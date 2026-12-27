@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { join } from "node:path";
 import { openJobs } from "../src/jobs/jobs.ts";
 import { startHost } from "../src/main.ts";
+import { ownEntries } from "../src/release/own.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, spawnTracked, tempHome, until } from "./kit.mjs";
 
@@ -120,7 +121,7 @@ await part("on the assembled host", async () => {
     const p = H.pairingLink(), { client } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code }), id = H.chats.create("claude", "k").id, call = (n, a = {}, c = id) => H.tools.call(c, n, a);
     H.chats.send(id, { id: "m1", text: "slower work" }); await until(() => H.chats.isRunning(id));
     const r = await call("job", { command: `echo ready; echo $$ > ${join(home, "ap")}; sleep 60`, title: "server" }), jid = /j[0-9a-f]{8}/.exec(r.text)?.[0], pid = await pidIn(join(home, "ap"));
-    ok(!r.isError && jid && client.notes.some((n) => n.method === "job.changed"), "the job tool: started, and the person's lists hear of it", r.text);
+    ok(!r.isError && jid && (await until(() => client.notes.some((n) => n.method === "job.changed"), 5000)), "the job tool: started, and the person's lists hear of it", r.text);
     H.chats.interrupt(id); await until(() => !H.chats.isRunning(id)); await nap(300);
     const l = (await client.call("job.list", { conversation: id })).result.jobs;
     ok(alive(pid) && l.length === 1 && l[0].title === "server" && l[0].last === "ready" && l[0].started > 0, "the person's Stop ends the turn, not the job: listed, with its last line", l);
@@ -139,6 +140,10 @@ await part("on the assembled host", async () => {
     ok(no.isError && /holds back/.test(no.text) && !readdirSync(join(home, "state", "jobs")).some((x) => x.endsWith(".log") && !x.startsWith(jid)), "an agent the person holds back starts none", no.text);
     const om = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "D", key: "sk-or-v1-0123456789abcdef0123456789abcdef" }), O = H.chats.create("open", "x").id; H.chats.set(O, { model: om.id });
     ok((await call("job", { command: "true" }, O)).isError, "an open model that may not run commands: none");
+    const jobs = join(home, "state", "jobs"), of = () => { const e = ownEntries(join(home, "state")); return { own: e.own.includes(jobs), other: e.other }; };
+    ok(readdirSync(jobs).includes(`${jid}.log`) && of().own && !of().other.length, "uninstall knows the jobs' folder for the host's own", of());
+    writeFileSync(join(jobs, "notes.txt"), "mine");
+    ok(!of().own && of().other.join() === join(jobs, "notes.txt"), "…but not what else somebody put there", of());
     void seen;
   } finally { H.stop(); server.stop(true); }
 });
