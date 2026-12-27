@@ -1541,37 +1541,82 @@ def _over_base(f, o):
 
 
 def _regrouped(f, o):
-    """_operands for f over a ring with variables of its own and o in some of these beside f's: s*x of QQ[s, x, y] is
-    that of QQ[s][x, y].  None for others.
+    """_operands for f and o, one over a ring with variables of its own and the other in some of these beside the
+    first one's: s*x of QQ[s, x, y] is that of QQ[s][x, y].  None for others, False where they have no common ring
+    (s must come before x and y).
+
+    As in Sage the ring is that of the left one if it holds all the variables, else the nested one, over one base;
+    over a larger base, or with more variables, it is the flat one.
 
     EXAMPLES::
 
-        sage: X = QQ['s']['x,y'].gen(); u, v, w = ZZ['s,x,y'].gens()
-        sage: X - v, u*X - u*v, (u*v + w).parent() == (w + X*u).parent(), (w + X*u).parent() is X.parent()
-        (0, 0, False, True)
+        sage: X = QQ['s']['x,y'].gen(); s, x, y = QQ['s,x,y'].gens(); u = ZZ['s,x,y'].gen()
+        sage: X - x, s*X - x*s, X.parent()(X.base_ring().gen()) - s
+        (0, 0, 0)
+        sage: (s^2 + X).degree(), (s^2 + X)(2, 3, 4), (X + s^2).parent() is X.parent(), (u + X).parent() is X.parent()
+        (2, 7, True, True)
+        sage: (ZZ['s']['x,y'].gen() + s).parent() is s.parent(), X == QQ['x,s'].gen()
+        (True, False)
     """
-    R, S = f._ring, o._ring
+    T = _regrouped_ring(f._ring, o._ring)
+    return (_regroup(T, f), _regroup(T, o)) if T else T
+
+
+def _regrouped_ring(L, S):
+    """The ring of _regrouped for the rings L on the left and S on the right."""
+    R, flat = (L, S) if _nested(L._base) else (S, L)
     p = _nested(R._base)
-    if not p or _nested(S._base) or _nested(p[0].base_ring()):
+    if not p or _nested(flat._base) or _nested(p[0].base_ring()):
         return None
-    D, own = p[0], _own_names(p[0])
-    if not any(n in own and n not in R._names for n in S._names) or not set(S._names) <= set(own) | set(R._names):
+    D, own, names = p[0], [n for n in _own_names(p[0]) if n not in R._names], flat._names
+    places = [names.index(n) for n in own if n in names]
+    more = set(names) - set(own) - set(R._names)
+    if not places or more and not set(R._names) <= set(names):
         return None
-    C = _common_base(D.base_ring(), S._base)
+    C = _common_base(D.base_ring(), flat._base)
     if C is None:
         return None
-    J = R._base
-    if C != D.base_ring():
-        J = D.change_ring(C)
-        J = J.fraction_field() if p[1] else J
-    T, gens, d = R if J is R._base else R.change_ring(J), dict(zip(own, J.gens())), {}
-    for e, c in o._d.items():
-        c, e = J(S._dom._out(c)), dict(zip(S._names, e))
-        t = tuple(e.pop(n, 0) for n in R._names)
-        for n, k in e.items():
-            c *= gens[n] ** k
-        d[t] = d[t] + c if t in d else c
-    return f if T is R else _map_vars(f, T), T(d)
+    if places != sorted(places) or any(n in names and names.index(n) < places[-1] for n in R._names):
+        return False
+    whole = set(own) | set(R._names) <= set(names)
+    if not p[1] and len(own) == len(_own_names(D)) and (C != D.base_ring() or more or whole and C == flat._base and L is flat):
+        if whole:
+            return flat if C == flat._base else flat.change_ring(C)
+        return _sa().PolynomialRing(C, own + list(R._names) + [n for n in names if n in more])
+    if more:
+        return None
+    J = D if C == D.base_ring() else D.change_ring(C)
+    return R if J is D else R.change_ring(J.fraction_field() if p[1] else J)
+
+
+def _regroup(T, f):
+    """f in the ring T of _regrouped, by the names of the variables."""
+    p, q = _nested(f._ring._base), _nested(T._base)
+    if f._ring is T or bool(p) == bool(q):
+        return f if f._ring is T else _map_vars(f, T)
+    d = {}
+    if q:
+        J, S = T._base, f._ring
+        gens = dict(zip(_own_names(q[0]), J.gens()))
+        for e, c in f._d.items():
+            c, e = J(S._dom._out(c)), dict(zip(S._names, e))
+            t = tuple(e.pop(n, 0) for n in T._names)
+            for n, k in e.items():
+                if k:
+                    c *= gens[n] ** k
+            d[t] = d[t] + c if t in d else c
+        return T(d)
+    own, at = _own_names(p[0]), [T._names.index(n) for n in f._ring._names]
+    for e, c in f._d.items():
+        for k, a in c.dict().items():
+            t = [0] * T._n
+            for i, v in zip(at, e):
+                t[i] = v
+            for n, v in zip(own, k if hasattr(k, "__len__") else (k,)):
+                t[T._names.index(n)] += v
+            t = tuple(t)
+            d[t] = d[t] + a if t in d else a
+    return T(d)
 
 
 def _float_base(A, B, C, a=(), b=()):
@@ -1746,10 +1791,10 @@ def _operands(f, o, strict=False):
             return f, o
         if S == R:
             return f, MPolynomial(R, o._d)
-        t = _regrouped(f, o)
-        if t is None:
-            t = _regrouped(o, f)
-            t = t and t[::-1]
+        try:
+            t = _regrouped(f, o)
+        except NotImplementedError:
+            t = None
         if t is not None:
             return t
     elif type(o) is int:
@@ -1811,6 +1856,13 @@ def _fraction_operands(F, o, strict=False):
         return False
     else:
         S, n, d = o._ring if isinstance(o, MPolynomial) else _univariate_ring(o), o, None
+    if S is not None and isinstance(S, MPolynomialRing_) and bool(_nested(R._base)) != bool(_nested(S._base)):
+        T = _regrouped_ring(*((R, S) if _nested(R._base) else (S, R)))
+        if T is False:
+            return False
+        if T is not None:
+            return (F if T is R else MFraction(_regroup(T, F._num), _regroup(T, F._den))), MFraction(
+                _regroup(T, n), T.one() if d is None else _regroup(T, d), d is not None)
     if S is None:
         P = _number_parent(o)
         if P is None:
