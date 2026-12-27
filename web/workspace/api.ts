@@ -42,8 +42,8 @@ import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
-import { noteMade, readMyFiles } from "./my-files-bind";
-import { filesBound, filesLocked, lockedFor, makerHere, setFilesBound, LOCKED_WHY } from "./signed-in";
+import { myFilesIn, noteMade, readMyFiles } from "./my-files-bind";
+import { accountsSeen, filesBound, filesLocked, lockedFor, makerHere, othersSince, setFilesBound, LOCKED_WHY, OTHERS_WHY } from "./signed-in";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
 import type { NoRooms } from "./sync-fetch";
 import { Given, type GivenFile } from "./given";
@@ -901,11 +901,17 @@ export class Workspace {
 
   /** The account whose My files these are (its hash), as known here (my-files-bind.ts); null: nobody's. */
   filesOf: string | null = null;
+  /** The accounts that had been in here as this page opened the workspace (signed-in.ts). */
+  seen = accountsSeen();
+  /** The account whose files these are now (bound by another tab since this page opened: the browser's own workspace says so). */
+  private boundTo(): string | null { return this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null); }
+  /** Whether another account was signed in here while this page had these files open: then nothing is written from it. */
+  get others(): boolean { const of = this.boundTo(); return of !== null && othersSince(this.seen, of); }
+  private own() { if (this.others) throw new WorkspaceError("locked", OTHERS_WHY); }
   /** In the transaction that makes `e`: whose it is written with it, where these files are an account's My files and it is
    *  the one signed in here, so a page closed right after the save leaves no file nobody owns. */
   private noteMaker(tx: IDBTransaction, e: Entry) {
-    // (bound by another tab since this page opened: the browser's own workspace says so)
-    const who = makerHere(this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null)), id = identOf(e);
+    const who = makerHere(this.boundTo()), id = identOf(e);
     if (who && id) noteMade(tx.objectStore("meta"), id, who);
   }
 
@@ -913,7 +919,7 @@ export class Workspace {
    * account's copy of its My files and that account isn't the one signed in here (signed-in.ts). */
   static async open(opts: { name?: string; mainName?: string; limits?: Limits; now?: () => number } = {}): Promise<Workspace> {
     let ws: IDBDatabase, made: Workspace | undefined, early = false;
-    const info: OpenInfo = { fresh: false };
+    const info: OpenInfo = { fresh: false }, seen = accountsSeen();
     try { ws = await openWorkspaceDb(opts.name, () => (made ? made.closedElsewhere() : (early = true)), undefined, info); } catch (e) { throw new WorkspaceError("storage", `this browser's storage can't be opened: ${(e as Error)?.message ?? e}`); }
     const bound = await readMyFiles({ ws }), owner = bound && bound !== "unreadable" ? bound.account : null;
     if (opts.name === undefined && bound !== "unreadable") setFilesBound(owner);
@@ -932,16 +938,17 @@ export class Workspace {
     made = new Workspace(ws, main, device, opts.limits ?? LIMITS, opts.now);
     made.place = placeOf(opts.name ?? WS_DB);
     made.filesOf = owner;
+    made.seen = seen;
     if (early) made.closedElsewhere();
     await made.arrive(info);
     return made;
   }
   /** meta's identity, quarantine and an unfinished purge, read together. */
-  private async metaState(): Promise<{ identity?: Identity; kept?: State; purge: boolean; purgeLocal: boolean; resetting?: Resetting }> {
+  private async metaState(): Promise<{ identity?: Identity; kept?: State; purge: boolean; purgeLocal: boolean; resetting?: Resetting; of: string | null }> {
     return inTx(this.ws, "meta", "readonly", async (tx) => {
       const st = tx.objectStore("meta"), id = await req(st.get("identity")), q = (await req(st.get("quarantine"))) as State | undefined;
-      const r = (await req(st.get("resetting"))) as Resetting | undefined;
-      return { identity: isIdentity(id) ? id : undefined, kept: q && (q.state === "confirmed" || q.state === "suspected") ? q : undefined, purge: !!(await req(st.get("purgeMain"))), purgeLocal: !!(await req(st.get("purgeLocal"))), resetting: r && isIdentity(r.to) ? r : undefined };
+      const r = (await req(st.get("resetting"))) as Resetting | undefined, b = await myFilesIn(st), of = b && b !== "unreadable" ? b.account : null;
+      return { identity: isIdentity(id) ? id : undefined, kept: q && (q.state === "confirmed" || q.state === "suspected") ? q : undefined, purge: !!(await req(st.get("purgeMain"))), purgeLocal: !!(await req(st.get("purgeLocal"))), resetting: r && isIdentity(r.to) ? r : undefined, of };
     });
   }
 
@@ -3792,12 +3799,13 @@ export class Workspace {
     const locks = (globalThis.navigator as any)?.locks;
     if (!locks || typeof locks.request !== "function") throw new WorkspaceError("storage", "this browser has no Web Locks, which changes to the workspace need: nothing was changed");
     this.open();
-    if (!how.internal) this.unquarantined();
+    if (!how.internal) { this.unquarantined(); this.own(); }
     const g = async () => {
       this.open();
       if (!how.internal) {
         this.unquarantined();
         await this.sameIdentity(true);
+        this.own();
       }
       // (a call's collector (task #14), installed only once the lock is held and cleared before it is released: the
       // lock is exclusive across tabs, and every op-logging transaction runs under it, so what tell() is given
@@ -3825,7 +3833,8 @@ export class Workspace {
   }
   // (a tab opened before a reset elsewhere: its workspace is no longer this one, by id or generation, A.1)
   private async sameIdentity(quarantineToo = false) {
-    const { identity: id, kept, resetting } = await this.metaState();
+    const { identity: id, kept, resetting, of } = await this.metaState();
+    this.filesOf ??= of;
     if (id && (id.workspace !== this.identity.workspace || id.generation !== this.identity.generation)) {
       this.closedElsewhere();
       throw new WorkspaceError("storage", "this workspace was reset in another tab: reload this page to use it");
@@ -4467,6 +4476,8 @@ export class Workspace {
    * (null: the op removed `gone`; undefined: it changed no entry), and, on a data file's write, `base`, the
    * SHA-256 it replaced.  Its parent folder read in `tx`: one lookup.  `taken`: what goes for good with `gone`, itself too. */
   private async log(tx: IDBTransaction, ops: Op[], op: Omit<Op, "t" | "device" | "by">, now?: Entry | null, gone?: Entry, base?: string, pin = false, parentHint?: string | null, taken?: Entry[]) {
+    // (asked here too, in the change's own transaction: another account may have come in since the lock was had)
+    this.own();
     // (Trash's own folder is the workspace's, not something synced: no identity, as the root has none)
     const e = (now ?? gone)?.path === TRASH ? undefined : now ?? gone, id: Partial<Op> = {};
     // (a first visit's notebook kept off sync, and now something is done to it: from here it syncs, its create first)
