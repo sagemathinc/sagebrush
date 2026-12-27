@@ -94,6 +94,15 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   refused(enter(s3, C, vouch(A, C)), "full", "at the cap: refused, saying so");
   ok(enter(s3, A).ok, "…and a browser it knows still comes back with a new key: it takes no second place");
 }
+// ---- names of characters that count as two, as the list of devices keeps them
+{
+  const s = S(), A = browser(), face = "\u{1f600}";
+  pair(s, A);
+  const names = [face.repeat(40), face.repeat(41), face.repeat(80), `x${face.repeat(79)}`, "x".repeat(80)].map((name) => { const b = browser(name); if (!enter(s, b, vouch(A, b)).ok) throw new Error("not let in"); return s.list().devices.find((d) => d.identity === b.id).name; });
+  ok(names.join() === [face.repeat(40), face.repeat(40), face.repeat(40), `x${face.repeat(39)}`, "x".repeat(80)].join(), "a voucher with a long name of emoji: let in, the name cut between two of them", names);
+  let again = null, e = null; try { again = new Sessions({ path: s.o.path, now, host: H }); } catch (x) { e = x; }
+  ok(again?.list().devices.length === 6 && again.list().devices.slice(1).every((d, i) => d.name === names[i]), "…and the list has them so when it's read again", e?.message);
+}
 // ---- signed out (device.leave), and in again
 {
   const s = S(), A = browser("A"), B = browser("B"), C = browser("C"), D = browser("D"), chA = pair(s, A), chB = pair(s, B);
@@ -123,6 +132,17 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   ok(s2.list().left.length === 1 && s2.allowed(chX) === null, "(one let go as unused)");
   refused(enter(s2, x), "unknown", "…doesn't come back by itself");
   ok(enter(s2, x, vouch(y, x)).ok && s2.list().left.length === 0 && s2.list().devices.length === 2, "…but by a voucher, and is listed once");
+  // (nor is one that signed out as long ago as that)
+  const s3 = S(), z = browser("Z"), w = browser("W"), v = browser("V"), chZ = pair(s3, z), chW = pair(s3, w);
+  s3.leave(chZ);
+  t += 60 * DAY; s3.allowed(chW); t += 30 * DAY;
+  const at90 = enter(s3, v, vouch(z, v)), z90 = enter(s3, z); s3.leave(z90.ch);
+  ok(at90.ok && z90.ok && z90.paired === "known", "signed out 90 days ago: it still comes back by itself, and what it signs still counts", [at90, z90]);
+  t += 60 * DAY; s3.allowed(chW); t += 30 * DAY + 1;
+  refused(enter(s3, z), "unknown", "a moment longer: it doesn't come back by itself");
+  const u = browser("U");
+  refused(enter(s3, u, vouch(z, u)), "voucher", "…and lets in nobody");
+  ok(enter(s3, z, vouch(w, z)).ok && s3.list().left.every((d) => d.identity !== z.id), "…but by a voucher it's let in, and is listed once");
 }
 // ---- no older copy of the list comes back over a removal
 {
@@ -235,6 +255,14 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   s.hello(ch2, { kind: "browser", code: s.newCode().code });
   events.length = 0;
   ok(s.hello(ch2, { kind: "browser", identity: says(A, ch2) }).ok && s.list().devices.length === 1 && s.list().devices[0].key === ch2 && events[0]?.type === "rekeyed", "the same browser known by two keys: it's one from then on, and the older key ends");
+  // (saying who it is for the first time is a use as any other)
+  const s2 = S(), old = key(), day0 = t, day = () => (t - day0) / DAY;
+  s2.hello(old, { kind: "browser", code: s2.newCode().code });
+  t = day0 + 89 * DAY;
+  const r = s2.hello(old, { kind: "browser", identity: says(browser(), old) });
+  t = day0 + 91 * DAY;
+  const l = new Sessions({ path: s2.o.path, now, host: H }).list();
+  ok(r.ok && day() === 91 && l.left.length === 0 && l.devices.length === 1 && l.devices[0].lastUsed === day0 + 89 * DAY, "unused for 89 days, it says who it is: that is its last use, also in the file, and it isn't let go two days later", l);
 }
 // ---- removed from the account, or from this host
 {
@@ -276,6 +304,34 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   refused(s3.hello(old, { kind: "browser", identity: says(B, old) }), "browser-removed", "a paired device that says it's a refused browser: refused");
   ok(s3.allowed(old) === null, "…and gone");
 }
+// ---- removed by a key it had before: whoever asks may have seen the list before it came back with a new one
+{
+  const s = S(), A = browser(), B = browser(), C = browser(), chA = pair(s, A), b1 = pair(s, B), b2 = enter(s, B).ch, b3 = enter(s, B).ch;
+  events.length = 0;
+  ok(s.remove(chA, b1) === true && s.allowed(b3) === null && s.list().devices.length === 1 && events.length === 1 && events[0].type === "removed" && events[0].key === b3, "device.remove with an earlier key: the browser that had it is gone, and its connections end", events);
+  ok([b1, b2, b3].every((k) => s.hello(k, { kind: "browser" }).reason === "removed") && enter(s, B, vouch(A, B)).reason === "browser-removed", "…with every key it had, and its identity");
+  const c1 = pair(s, C), c2 = enter(s, C).ch; s.leave(c2);
+  ok(s.remove(chA, c1) === true && s.list().left.length === 0 && enter(s, C).reason === "browser-removed", "…also one that is signed out");
+  ok(s.remove(chA, key()) === false, "a key no browser had: nothing was removed, and it says so");
+}
+// ---- what is refused stays so, however often the others come back with a new key
+{
+  const s = S(), A = browser(), B = browser(), chA = pair(s, A), plain = key();
+  s.hello(plain, { kind: "browser", code: s.newCode().code });
+  s.remove(chA, plain); s.refuse(chA, [B.id]);
+  let last; for (let i = 0; i < 1100; i++) last = enter(s, A).ch;
+  refused(enter(s, B, vouch(A, B)), "browser-removed", "a refused browser, after another came back 1100 times: refused still, with a good voucher");
+  refused(s.hello(plain, { kind: "browser" }), "removed", "…and so is a removed channel key");
+  const again = () => new Sessions({ path: s.o.path, now, host: H }), f = JSON.parse(readFileSync(s.o.path, "utf8"));
+  refused(enter(again(), B, vouch(A, B)), "browser-removed", "…by a host started again");
+  ok(f.data.removed.length === 2 && s.list().devices[0].key === last, "the keys a browser had are kept with it alone", f.data.removed.length);
+  // (a file whose writer didn't say which are identities: none of them is forgotten)
+  delete f.data.refused; writeFileSync(s.o.path, JSON.stringify(f));
+  const o = again(), many = Array.from({ length: 6 }, () => Array.from({ length: 200 }, key));
+  for (const l of many) o.refuse(last, l);
+  const kept = JSON.parse(readFileSync(s.o.path, "utf8")).data;
+  ok([plain, B.id, ...many.flat()].every((k) => kept.refused.includes(k) && kept.removed.includes(k)) && kept.removed.length === 1202 && enter(again(), B, vouch(A, B)).reason === "browser-removed", "more than a thousand refused: all of them stay, and those from an older file");
+}
 // ---- what one browser let in is said, so that a person who removes it can look
 {
   const s = S(), A = browser(), B = browser(), chA = pair(s, A), k = key(), k2 = key();
@@ -304,7 +360,7 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   const f = JSON.parse(readFileSync(s.o.path, "utf8")), KEY = /^[A-Za-z0-9_-]{43}$/;
   // (its check of the file, word for word)
   const isDevice = (d) => !!d && KEY.test(d.key) && ["browser", "cli", "app"].includes(d.kind) && typeof d.name === "string" && d.name.length <= 80 && (d.via === "pair" || d.via === "device") && Number.isSafeInteger(d.added) && Number.isSafeInteger(d.lastUsed) && (d.addedBy === undefined || typeof d.addedBy === "string");
-  ok(f.v === 1 && f.data.devices.every(isDevice) && f.data.removed.every((k) => KEY.test(k)) && Object.keys(f.data).sort().join() === "devices,left,removed,signed", "an older host reads the file: the same version and lists, every device and refused key in its form");
+  ok(f.v === 1 && f.data.devices.every(isDevice) && f.data.removed.every((k) => KEY.test(k)) && Object.keys(f.data).sort().join() === "devices,left,refused,removed,signed" && f.data.refused.join() === C.id && f.data.removed.at(-1) === C.id, "an older host reads the file: the same version and lists, every device and refused key in its form");
   writeFileSync(s.o.path, JSON.stringify({ v: 1, data: { devices: f.data.devices.map((d) => ({ ...d })), removed: [...f.data.removed] } }));
   const back = new Sessions({ path: s.o.path, now, host: H });
   ok(back.allowed(rB.ch) && enter(back, B).ok && enter(back, C, vouch(A, C)).reason === "browser-removed" && back.knows(chA), "written by it and read again here: the same identities known and refused");
