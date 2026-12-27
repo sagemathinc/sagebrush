@@ -9,9 +9,9 @@ export const VERSION = 1;
 const WINDOW = 1 << 17;
 /** r3 §7.4 and r4.1 §8: one admission and output contract. */
 export const LIMITS = {
-  // (sourceUnits: comments on a .tex of at most 2 Mi UTF-16 units, its length as a JS string; the editor opens files up
-  // to 4 MiB, and above this limit shows that comments aren't available for it: the coordinator, PR 316)
-  sidecarBytes: 2 << 20, newThreadBytes: 1.75 * (1 << 20), threadBytes: 256 << 10, sourceUnits: 2 << 20,
+  // (sourceUnits: comments on a .tex of at most 4 Mi UTF-16 units, its length as a JS string: every file the editor opens.
+  // A longer one, from the command line or a tool, is refused)
+  sidecarBytes: 2 << 20, newThreadBytes: 1.75 * (1 << 20), threadBytes: 256 << 10, sourceUnits: 4 << 20,
   liveThreads: 2000, threads: 4000, messages: 200, text: 8000, author: 100, id: 64,
   quoteFull: 600, quoteHead: 300, context: 32, shown: 300, candidates: 64, workBudget: 64 << 20,
   passKey: 32, passQuota: 1 << 14, listThreads: 200, listBytes: 1 << 20, summaryUnits: 500, contextLines: 3, contextLineUnits: 200, changedWindow: 2000,
@@ -142,9 +142,9 @@ export function serialize(doc) {
 }
 
 // ---- anchors (r3 §7.3): a span of the text, with what is needed to find it again
-/** Comments are for a .tex of at most 2 Mi UTF-16 units (LIMITS.sourceUnits): a longer one is refused, "limit". */
+/** Comments are for a .tex of at most 4 Mi UTF-16 units (LIMITS.sourceUnits): a longer one is refused, "limit". */
 export function sourceFits(text) {
-  if (text.length > LIMITS.sourceUnits) fail("limit", "comments are available for documents up to 2 MiB (this one is " + (text.length / (1 << 20)).toFixed(1) + " MiB)", { limit: "sourceUnits", max: LIMITS.sourceUnits, size: text.length });
+  if (text.length > LIMITS.sourceUnits) fail("limit", "comments are available for documents up to 4 MiB (this one is " + (text.length / (1 << 20)).toFixed(1) + " MiB)", { limit: "sourceUnits", max: LIMITS.sourceUnits, size: text.length });
 }
 /** An anchor for [start, end) of `text`: the whole span (up to 600 units), or its head, tail, length and sha
  * (`textSha`: the text's, when the caller has it already). */
