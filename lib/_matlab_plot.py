@@ -5946,8 +5946,8 @@ def _cindex(v, lo, hi, m):
 
 def _grid_colors(c, m, n, cmap, clim, z):
     """(values, color) of a surface of m-by-n points: its color data, a list for each row, and the function from a list of
-    them to their mean's color, '#rrggbb' or None where one is missing.  The data are values for the colormap, between
-    the color limits or (CDataMapping 'direct') the colors' numbers, or RGB triplets; the heights z when there are none;
+    them to their mean's color, '#rrggbb' or None where one is missing.  The data are values for the colormap, placed
+    by CLim or (CDataMapping 'direct') the colors' numbers, or RGB triplets; the heights z when there are none;
     None when their size isn't the surface's, which isn't drawn then"""
     C = c.props.get("CData")
     d = _m._dims(C) if C is not None and _m._numel(C) else None
