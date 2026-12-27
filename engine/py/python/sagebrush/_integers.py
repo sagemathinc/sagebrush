@@ -208,7 +208,7 @@ for _name in ("eigenvectors_left", "eigenvectors_right", "left_eigenvectors", "r
 # numbers there
 FUNCTIONS = ("add:+ ceil ceiling conjugate:! derivative diff dim:@dimension divisors:* euler_phi factor:*0 falling_factorial fibonacci floor"
              " gcd imag:! imag_part:! isqrt lcm ln log moebius:# mul:+ norm:@ number_of_divisors prime_pi:! prod:+"
-             " rank:@ real:! real_part:! rising_factorial sigma sqrt squarefree_part sum:+ valuation:@ xgcd:*")
+             " rank:@ real:! real_part:! rising_factorial sigma sqrt:,* squarefree_part sum:+ valuation:@ xgcd:*")
 
 _ITERATORS = (type(iter([])), type(iter(())))
 Integer = None  # sage_all's, once that module is loaded
@@ -361,7 +361,7 @@ def method(f, places="", where=None):
                     return _SMALL[r] if r in _SMALL else _new(Integer, r)
                 return r
     w = _functools.wraps(f)(w)
-    w._sagebrush_integers = places
+    w._sagebrush_integers, w._sagebrush_where = places, where
     return w
 
 
@@ -436,7 +436,10 @@ def _exported(f, name, places):
         @_functools.wraps(f)
         def w(*args, **kwds):
             r = f(*args, **kwds)
-            return _integer(r) if type(r) is int and args and _marked(args[0], own) == "" else r
+            if type(r) is int and args and _marked(args[0], own) == "":
+                where = getattr(type(args[0]), own)._sagebrush_where
+                return _integer(r) if where is None or where(args[0]) else r
+            return r
     elif name == "factor":
         rational, integer = _converter(places), _converter("*0,*1")
 
@@ -444,6 +447,13 @@ def _exported(f, name, places):
         def w(*args, **kwds):
             r = f(*args, **kwds)
             return (integer if args and isinstance(args[0], int) else rational)(r)
+    elif places == ",*":  # (sqrt: one root, or the list of all)
+        @_functools.wraps(f)
+        def w(*args, **kwds):
+            r = f(*args, **kwds)
+            if type(r) is int:
+                return _SMALL[r] if r in _SMALL else _new(Integer, r)
+            return _numbers(r) if type(r) is list else r
     elif places:
         convert = _converter(places)
 

@@ -116,6 +116,8 @@ check("a user's function called by the library", seen == [Integer, Integer])
 check("a user's function given to the library", matrix(ZZ, 1, 1, lambda i, j: seen.append(type(gcd(4, 6))) or 1) == 1 and seen[-1] is Integer)
 check("big and negative numbers", all(map(is_Z, [gcd(10**40, 10**30), matrix(ZZ, [[-10**30]]).det(), *vector(ZZ, [10**30, -5, 7])])) and list(vector(ZZ, [10**30, -5])) == [10**30, -5])
 check("other types are left alone", type(M.nrows()) is int and type(prod(range(1, 4))) is int and type(sage_all.gcd(4, 6)) is int and M.is_square() is True)
+check("rank(C) is as C.rank()", [type(S.rank(S.CartanType(c))) for c in (["F", 4], ["A", 3])] == [int, Integer])
+check("all square roots", all(map(is_Z, S.sqrt(4, all=True))) and is_Z(S.sqrt(4)))
 
 # ---------------------------------------------------------------- no name is forgotten
 OBJECTS = """12; 3/4; 5/2; RR(2.5); RDF(2.5); RealField(100)(3); CC(2,1); QQbar(2); factor(360); factor(3/4); factor(x^2 - 1)
@@ -150,7 +152,7 @@ IntegerFactorization.radical IntegerModRing_.factored_order IntegerModRing_.fact
 MPolynomial.dict MPolynomial.exponents MPolynomial.factor MPolynomial.squarefree_decomposition Matrix.dict Matrix.dimensions
 Matrix.eigenvectors_left Matrix.eigenvectors_right Matrix.left_eigenvectors Matrix.left_nullity Matrix.ncols Matrix.nrows Matrix.nullity
 Matrix.pivots Matrix.rank Matrix.right_eigenvectors Matrix.right_nullity MatrixSpace_.dims MatrixSpace_.ncols MatrixSpace_.nrows
-ModularSymbols.dimension ModularSymbols.rank ModularSymbols.sign ModularSymbols.weight NumberFieldIdeal.factor NumberField_absolute.ngens
+ModularSymbols.dimension ModularSymbols.rank ModularSymbols.sign ModularSymbols.weight NumberFieldElement.factor NumberFieldIdeal.factor NumberField_absolute.ngens
 NumberField_absolute.number_of_roots_of_unity PermutationGroupElement.cycle_tuples PermutationGroupElement.dict PermutationGroupElement.domain
 PermutationGroupElement.sign PermutationGroupElement.tuple PolyhedronFace.n_vertices Polynomial.dict Polynomial.exponents Polynomial.factor
 Polynomial.roots Polynomial.squarefree_decomposition PolynomialInexact.dict PolynomialInexact.exponents PolynomialInexact.factor

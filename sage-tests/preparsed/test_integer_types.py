@@ -252,3 +252,5 @@ are("{i: [i]}", [(graphs.CompleteGraph(_sage_const_4 )).minor(graphs.CompleteGra
 are("(i, i)", [KleinFourGroup().orbit(_sage_const_1 ), (QuadraticField(_sage_const_5 ,'a').galois_group()).orbit(_sage_const_1 )])
 are("(i, i, i)", [(PermutationGroup([(_sage_const_1 ,_sage_const_2 ,_sage_const_3 ),(_sage_const_4 ,_sage_const_5 )])).orbit(_sage_const_1 )])
 are("[(Z, i, -)]", [(digraphs.Circuit(_sage_const_4 )).edges_incident(_sage_const_0 ), (graphs.CycleGraph(_sage_const_5 )).edges_incident(_sage_const_0 )])
+are("[Z]", [sqrt(_sage_const_4 , all=True), divisors(_sage_const_12 )])
+are("i", [rank(CartanType(['F',_sage_const_4 ])), rank(CartanMatrix([[_sage_const_2 ]]))])
