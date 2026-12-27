@@ -463,7 +463,10 @@ sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server forget-files --dat
 It changes nothing yet: it says how many files are gone. Run it again with that number, for example `--count 3`, and it takes those files out of the site's lists. Then start the server again.
 
 - No file is removed, and everything that is still there stays. The links to what is gone stop working. People can share it again.
-- It first copies the database beside itself, as `data/share.sqlite.before-…` (and `bucket/index.sqlite.before-…`, if that changes too). Delete these copies when all is well: people you delete later are still in them.
+- Only what the disk says isn't there counts as gone. If the folder can't be read (another owner after a disk was mounted again, for example), the command stops: give it back to the `sagebrush` user.
+- It also stops when the store has files that its index doesn't name. The index is then probably older than the files: copied without `index.sqlite-wal`, or an old one put back. Put the right index back. Until then don't start the server: the site removes files its index doesn't name. If there is no other index, move the files the command names to a folder outside the site's directory, and keep them.
+- A file that is there with another size is left as it is. To go on without it, move it away, and run the command again.
+- It first copies the database beside itself, as `data/share.sqlite.before-…` (and `bucket/index.sqlite.before-…`, if that changes too). Delete these copies when all is well: people you delete later are still in them, and in every backup made while they are there.
 - If the store has files but its index is gone, nobody can say which file is which. The command then asks you to move the `bucket` folder out of the site's directory. Keep it.
 - It needs a disk-state record that says "clean", as `backup` does.
 

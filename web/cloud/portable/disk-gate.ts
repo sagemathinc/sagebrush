@@ -563,9 +563,13 @@ function readDatabase<T>(f: string, read: (d: Database) => T): T {
   }
 }
 
-/** The files of a disk bucket's own in its data folder (r2-disk.ts names them so) */
+/** Whether something is at a path.  existsSync says no to any error too (a folder this user can't read, a disk's), and
+ * what can't be looked at isn't gone: here that error is thrown */
+export const isThere = (path: string) => statSync(path, { throwIfNoEntry: false }) !== undefined;
+
+/** The files of a disk bucket's own in its data folder (r2-disk.ts names them so), links to files too */
 export function bucketFiles(data: string): string[] {
-  return existsSync(data) ? readdirSync(data, { withFileTypes: true }).filter((e) => e.isFile() && /^[0-9a-f]{32}$/.test(e.name)).map((e) => e.name) : [];
+  return isThere(data) ? readdirSync(data, { withFileTypes: true }).filter((e) => (e.isFile() || e.isSymbolicLink()) && /^[0-9a-f]{32}$/.test(e.name)).map((e) => e.name) : [];
 }
 
 /** What is wrong with a disk bucket before it is opened; null: nothing.  Its table of files is made before the first file,
@@ -573,7 +577,7 @@ export function bucketFiles(data: string): string[] {
  * with not one of its files there isn't this folder's.  Nothing is written.  `read` false: no database is read */
 export function indexLost(bucket: string, read = true): string | null {
   const data = join(bucket, "data"), index = join(bucket, "index.sqlite");
-  const there = existsSync(index), rows = there && read ? rowsThere(index, data) : null;
+  const there = isThere(index), rows = there && read ? rowsThere(index, data) : null;
   if (rows === "no file") return `${data}: none of the files its index lists is there`;
   if (rows || (there && !read)) return null;
   const n = bucketFiles(data).length;
@@ -589,7 +593,7 @@ function rowsThere(index: string, data: string): "good" | "no file" | null {
     if (!d.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'objects'").get()) return null;
     let any = false;
     for (const r of d.query("SELECT id FROM objects").iterate() as Iterable<{ id: string }>) {
-      if (existsSync(join(data, r.id))) return "good";
+      if (isThere(join(data, r.id))) return "good";
       any = true;
     }
     return any ? "no file" : "good";
@@ -625,7 +629,7 @@ export function integrityCheck(dirs: string[], buckets: string[], say: (line: st
   for (const b of buckets) {
     const idx = join(b, "index.sqlite");
     try {
-      if (!existsSync(idx)) {
+      if (!isThere(idx)) {
         const lost = indexLost(b);
         if (lost) problems.push(lost);
         continue;

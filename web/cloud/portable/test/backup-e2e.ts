@@ -16,7 +16,7 @@
 import { Database } from "bun:sqlite";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { decrypt, encrypt, newKey, readKey, sealRecord, type BackupRecord } from "../backup/archive.ts";
 import type { BackupManifest } from "../backup/backup.ts";
@@ -612,6 +612,54 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     rmSync(bucket, { recursive: true });
     cpSync(aside, bucket, { recursive: true });
     list(2);
+    // (files that are there, and only look gone: nothing is taken, with the number or without)
+    const index = join(bucket, "index.sqlite"), afresh = () => { chmodSync(bucket, 0o700); rmSync(bucket, { recursive: true }); cpSync(aside, bucket, { recursive: true }); };
+    const inIndex = (sql: string, ...a: unknown[]) => { const i = new Database(index); i.query(sql).run(...(a as string[])); i.close(); };
+    const key = (k: string) => new TextEncoder().encode(k);
+    const all2 = rows(), stopped = (re: RegExp) => [forget(), forget("--count", "1"), forget("--count", "2")].every((r) => r.status !== 0 && re.test(r.stderr)) && rows() === all2;
+    const cannot = /can't be looked at.*(ELOOP|EACCES).*Nothing was changed/;
+    renameSync(bucket, `${bucket}-x`);
+    symlinkSync(bucket, bucket);
+    const loop = stopped(cannot), loopCheck = checked() + run(["check", "--data", site]).stdout.split("\n").filter((l) => /ELOOP/.test(l)).join();
+    unlinkSync(bucket);
+    renameSync(`${bucket}-x`, bucket);
+    chmodSync(bucket, 0);
+    // (root reads it all the same)
+    const shut = process.getuid!() === 0 || stopped(cannot);
+    chmodSync(bucket, 0o700);
+    ok(loop && shut && /FAIL .*ELOOP/.test(loopCheck), `a store that can't be looked at isn't gone: forget-files stops, check fails (${loop} ${shut} ${loopCheck})`);
+    const file2 = at("a/x/2")!, older = (f: string) => new RegExp(`doesn't name: they may be the same ones[^]*${f}`);
+    inIndex("DELETE FROM objects WHERE key = ?", key("a/x/2"));
+    const one = stopped(older(file2)), warned = checked();
+    inIndex("DELETE FROM objects");
+    const every = stopped(older(file2)) && /^FAIL.*data folder has \d+ files: they may be the same ones/.test(checked());
+    afresh();
+    inIndex("UPDATE objects SET id = ? WHERE key = ?", "f".repeat(32), key("a/x/2"));
+    const replaced = stopped(older(file2));
+    renameSync(file2, join(root, "kept-file"));
+    const moved = forget();
+    afresh();
+    ok(one && every && replaced && /older than they are/.test(warned) && /\b1 file\(s\) of this site are gone[^]*--count 1$/.test(moved.stderr.trim()), `an index older than its files (one row missing, all of them, another file's name in it): forget-files stops and names the files; with them moved away it goes on (${one} ${every} ${replaced}; ${warned}; ${moved.stderr.trim()})`);
+    writeFileSync(file2, "");
+    const short = forget();
+    afresh();
+    ok(short.status === 0 && /No file is missing[^]*1 more file\(s\) are there with another size[^]*\/data\/[0-9a-f]{32}$/.test(short.stdout.trim()) && rows() === all2, `a file of another size is named, and left (${short.stdout.trim()})`);
+    // (no room for both copies: none is left, and nothing is changed)
+    const { forgetFiles, lostFiles } = await import("../store-forget.ts"), { storeLost } = await import("../store-check.ts");
+    const shareDb = join(site, "data", "share.sqlite");
+    for (const x of copyNames()) unlinkSync(x);
+    unlinkSync(file2);
+    writeFileSync(`${shareDb}.before-S`, "mine");
+    const lost2 = lostFiles(shareDb, bucket);
+    let failed = "";
+    try { if (typeof lost2 !== "string") forgetFiles(shareDb, bucket, lost2, "S"); } catch (e) { failed = (e as Error).message; }
+    ok(/before-S exists/.test(failed) && copyNames().join() === `${shareDb}.before-S` && !!at("a/x/2") && rows() === all2, `when a copy can't be made, those begun are removed and nothing is changed (${failed}; ${copyNames()})`);
+    afresh();
+    const bare = join(root, "bare.sqlite"), said2: string[] = [];
+    writeFileSync(bare, "");
+    writeFileSync(`${bare}-wal`, "log");
+    for (const f of [storeLost, lostFiles]) try { f(bare, bucket); said2.push("read"); } catch (e) { said2.push((e as Error).message); }
+    ok(said2.every((x) => /empty, with its log still beside it/.test(x)) && existsSync(`${bare}-wal`), `a database that is empty with its log beside it isn't opened, and keeps the log (${said2.join("; ")})`);
     for (const x of copyNames()) unlinkSync(x);
   }
   const back = await serve(site);

@@ -2,13 +2,17 @@
 // The database's rows (holdings, versions) are written after their files and removed before them, so a row whose file the
 // bucket doesn't have is never a deletion or an upload on its way; a file that nothing names may be.
 import { Database } from "bun:sqlite";
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join } from "node:path";
-import { bucketFiles, indexLost, onlyItsLog } from "./disk-gate.ts";
+import { bucketFiles, indexLost, isThere, onlyItsLog } from "./disk-gate.ts";
+
+/** (SQLite, asked anything of such a database, would remove the log, which has all there is of it) */
+export const ONLY_ITS_LOG = (f: string) => `${f} is empty, with its log still beside it: it isn't opened. Restore the site from a backup`;
 
 /** Every key the site's database lists, once each */
 function* listed(shareDb: string): Generator<string> {
-  if (!existsSync(shareDb)) return;
+  if (!isThere(shareDb)) return;
+  if (onlyItsLog(shareDb)) throw new Error(ONLY_ITS_LOG(shareDb));
   const db = new Database(shareDb, { readonly: true });
   try {
     // (an init cut short can leave any of the tables out)
@@ -23,7 +27,7 @@ function* listed(shareDb: string): Generator<string> {
 /** Whether the bucket's index has a key; every key is missing from a bucket without an index, or without its table */
 function indexOf(bucket: string): { has(key: string): boolean; rows(): { id: string; size: number }[]; close(): void } {
   const f = join(bucket, "index.sqlite");
-  const db = existsSync(f) && !onlyItsLog(f) ? new Database(f, { readonly: true }) : null;
+  const db = isThere(f) && !onlyItsLog(f) ? new Database(f, { readonly: true }) : null;
   const none = { has: () => false, rows: () => [], close: () => db?.close() };
   if (!db?.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'objects'").get()) return none;
   const one = db.query("SELECT 1 FROM objects WHERE key = ?");
@@ -48,7 +52,10 @@ export function storeLost(shareDb: string, bucket: string): string | null {
   } finally {
     index.close();
   }
-  return n ? `${bucket}: none of the ${n} files the site's database lists is there (if the folder is on a disk of its own: is that mounted?)` : null;
+  if (!n) return null;
+  // (its index names none of them, and may be older than they are, or made anew over them)
+  const files = bucketFiles(join(bucket, "data")).length;
+  return `${bucket}: none of the ${n} files the site's database lists is ${files ? `in its index, and its data folder has ${files} files: they may be the same ones, with an index that isn't theirs` : "there (if the folder is on a disk of its own: is that mounted?)"}`;
 }
 
 export interface StoreCounts {

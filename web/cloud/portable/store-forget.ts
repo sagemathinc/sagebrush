@@ -4,10 +4,14 @@
 //   has none of its files left; of the store's index, those whose file isn't there.  No file is removed.
 // - A version whose list is gone but that still has files keeps its row: without it nothing would use those files, and
 //   the daily job would delete them.
+// - Gone is only what the disk says isn't there; what can't be looked at stops this.
+// - Nothing goes while the store has files that its index doesn't name: the index may be older than they are (a copy
+//   without its log, an older one put back), and the "gone" ones among them.  Without their rows the site would delete them.
 import { Database } from "bun:sqlite";
-import { chmodSync, existsSync, statSync } from "node:fs";
+import { rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { bucketFiles, fsyncPath, onlyItsLog, openDatabase } from "./disk-gate.ts";
+import { bucketFiles, fsyncPath, isThere, onlyItsLog, openDatabase } from "./disk-gate.ts";
+import { ONLY_ITS_LOG } from "./store-check.ts";
 
 export interface Lost {
   /** the keys of shared files, and the hashes of share versions, whose rows would go */
@@ -17,32 +21,40 @@ export interface Lost {
   kept: number;
   /** the keys the store's index lists without their file */
   indexed: Uint8Array[];
+  /** files that are there with another size than they were stored with: left as they are */
+  cut: string[];
   /** how many files that is, each counted once */
   count: number;
 }
 
 const has = (db: Database, table: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
 
-/** What is lost, or why nobody can say (a store with files and no index of them).  Only read */
+/** What is lost, or why nobody can say (a store with files that no index names).  Only read; throws when something can't be */
 export function lostFiles(shareDb: string, bucket: string): Lost | string {
   const index = join(bucket, "index.sqlite"), data = join(bucket, "data");
-  const there = new Set<string>(), gone: Uint8Array[] = [];
+  const there = new Set<string>(), ids = new Set<string>(), gone: Uint8Array[] = [], cut: string[] = [];
+  if (onlyItsLog(shareDb)) throw new Error(ONLY_ITS_LOG(shareDb));
   let table = false;
-  if (existsSync(index) && !onlyItsLog(index)) {
+  if (isThere(index) && !onlyItsLog(index)) {
     const db = new Database(index, { readonly: true });
     try {
       table = has(db, "objects");
-      if (table) for (const r of db.query("SELECT key, id FROM objects").iterate() as Iterable<{ key: Uint8Array; id: string }>) {
-        if (statSync(join(data, r.id), { throwIfNoEntry: false })?.isFile()) there.add(new TextDecoder().decode(r.key));
-        else gone.push(r.key);
+      if (table) for (const r of db.query("SELECT key, id, size FROM objects").iterate() as Iterable<{ key: Uint8Array; id: string; size: number }>) {
+        const st = statSync(join(data, r.id), { throwIfNoEntry: false });
+        ids.add(r.id);
+        if (!st) gone.push(r.key);
+        else {
+          there.add(new TextDecoder().decode(r.key));
+          if (st.size !== r.size) cut.push(join(data, r.id));
+        }
       }
     } finally {
       db.close();
     }
   }
-  const unnamed = table ? 0 : bucketFiles(data).length;
-  if (unnamed) return `${bucket} has ${unnamed} files, and no index that says what they are. Move that folder out of the site's directory and keep it, then run this again`;
-  const lost: Lost = { files: [], versions: [], kept: 0, indexed: gone, count: 0 };
+  const unnamed = bucketFiles(data).filter((f) => !ids.has(f));
+  if (unnamed.length && !table) return `${bucket} has ${unnamed.length} files, and no index that says what they are. Move that folder out of the site's directory and keep it, then run this again`;
+  const lost: Lost = { files: [], versions: [], kept: 0, indexed: gone, cut, count: 0 };
   const keys = new Set(gone.map((k) => new TextDecoder().decode(k)));
   const db = new Database(shareDb, { readonly: true });
   try {
@@ -63,6 +75,9 @@ export function lostFiles(shareDb: string, bucket: string): Lost | string {
   }
   for (const k of lost.files) keys.add(k);
   lost.count = keys.size;
+  if (lost.count && unnamed.length) return `${lost.count} file(s) of this site aren't where its index says, or not in it, and ${data} has ${unnamed.length} file(s) that the index doesn't name: they may be the same ones, with an index that is older than they are. Nothing was changed.
+Put the right index.sqlite back (with its index.sqlite-wal, if there was one), or restore a backup. If there is none, move these files to a folder outside the site's directory, keep them, and run this again:
+${unnamed.slice(0, 20).map((f) => `  ${join(data, f)}`).join("\n")}${unnamed.length > 20 ? `\n  … and ${unnamed.length - 20} more` : ""}`;
   return lost;
 }
 
@@ -74,9 +89,12 @@ export function forgetFiles(shareDb: string, bucket: string, lost: Lost, stamp: 
     ...(lost.indexed.length ? [index] : []),
     ...(lost.files.length + lost.versions.length ? [shareDb] : []),
   ];
-  // (both copies before the first change: a full disk then changes nothing)
-  const copies = todo.map((f) => {
+  // (both copies before the first change: a full disk then changes nothing, and leaves no copy)
+  const copies: string[] = [];
+  const copy = (f: string) => {
     const to = `${f}.before-${stamp}`;
+    if (isThere(to)) throw new Error(`${to} exists`);
+    copies.push(to);
     const db = new Database(f, { readonly: true });
     // (never readable by others, not while it is written either)
     const mask = process.umask(0o077);
@@ -86,11 +104,15 @@ export function forgetFiles(shareDb: string, bucket: string, lost: Lost, stamp: 
       process.umask(mask);
       db.close();
     }
-    chmodSync(to, 0o600);
     fsyncPath(to);
     fsyncPath(dirname(to));
-    return to;
-  });
+  };
+  try {
+    todo.forEach(copy);
+  } catch (e) {
+    for (const to of copies) for (const x of ["", "-journal"]) rmSync(to + x, { force: true });
+    throw e;
+  }
   const change = (f: string, work: (db: Database) => void) => {
     const db = openDatabase(f);
     db.run("PRAGMA synchronous=FULL");

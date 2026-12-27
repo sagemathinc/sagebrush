@@ -42,8 +42,8 @@ import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
-import { storeCounts, storeLost } from "./store-check.ts";
-import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
+import { ONLY_ITS_LOG, storeCounts, storeLost } from "./store-check.ts";
+import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, onlyItsLog, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -690,12 +690,18 @@ async function forget(argv: string[]) {
   const rec = readRecord(p.state);
   if (rec?.state !== "clean") die(`this site's disk-state record isn't "clean" (${rec?.state ?? "none"}): start the server first, which checks it (RUNBOOK.md, "After a disk error")`);
   if (!setUp(dir)) die(UNFINISHED);
-  const lost = lostFiles(shareDb, p.bucket);
+  let lost: ReturnType<typeof lostFiles>;
+  try {
+    lost = lostFiles(shareDb, p.bucket);
+  } catch (e) {
+    return die(`the site's files can't be looked at, so nobody can say what is gone: ${(e as Error).message}. Nothing was changed`);
+  }
   if (typeof lost === "string") return die(lost);
   const kept = lost.kept ? `  ${lost.kept} more version(s) of shares have lost their list of files, but not the files: they are left as they are, and their links don't work.` : "";
-  if (!lost.count) return console.log(`No file is missing: nothing to do.${kept}`);
+  const cut = lost.cut.length ? `\n${lost.cut.length} more file(s) are there with another size than they were stored with, and are left as they are. To go on without them for good, move them to a folder outside the site's directory and run this again:\n${lost.cut.map((f) => `  ${f}`).join("\n")}` : "";
+  if (!lost.count) return console.log(`No file is missing: nothing to do.${kept}${cut}`);
   const what = `${lost.count} file(s) of this site are gone (looked for in ${p.bucket})`;
-  if (given === undefined) return die(`${what}.${kept}\nIf they are on a disk that isn't mounted, or in a backup, stop here: mount it, or restore the backup.\nTo go on without them for good, run the same command with --count ${lost.count}`);
+  if (given === undefined) return die(`${what}.${kept}${cut}\nIf they are on a disk that isn't mounted, or in a backup, stop here: mount it, or restore the backup.\nTo go on without them for good, run the same command with --count ${lost.count}`);
   if (given !== String(lost.count)) die(`${what}, not ${given}: nothing was changed`);
   const g = new DiskGate(p.state);
   setGate(g);
@@ -710,7 +716,7 @@ async function forget(argv: string[]) {
   g.closeAll();
   setGate(null);
   for (const l of locks) l.close();
-  console.log(`The site no longer lists ${lost.count} file(s) that are gone. No file was removed.${kept}\nAs it was before: ${copies.join(", ")}. Delete ${copies.length > 1 ? "these copies" : "this copy"} when all is well: people deleted later are still in it.`);
+  console.log(`The site no longer lists ${lost.count} file(s) that are gone. No file was removed.${kept}${cut}\nAs it was before: ${copies.join(", ")}. Delete ${copies.length > 1 ? "these copies" : "this copy"} when all is well: people deleted later are still in it.`);
 }
 
 /**
@@ -787,7 +793,7 @@ async function check(argv: string[]) {
       const n = storeCounts(dbFile, store);
       say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
       say(n.damaged === 0, n.damaged ? `${n.damaged} of the ${n.indexed} files in ${store} are missing or have another size than they were stored with: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file in its store has its size (${n.indexed})`);
-      if (n.unnamed) console.log(`note ${n.unnamed} file(s) in ${join(store, "data")} that its index doesn't name (an upload or a deletion that was cut short leaves such files; the next deletion of an account removes them)`);
+      if (n.unnamed) console.log(`note ${n.unnamed} file(s) in ${join(store, "data")} that its index doesn't name (${n.missing + n.damaged ? "its index may be older than they are: RUNBOOK.md, section 12, before anything else" : "an upload or a deletion that was cut short leaves such files; the next deletion of an account removes them"})`);
     }
   } catch (e) {
     say(false, `${store}: ${(e as Error).message}`);
@@ -895,6 +901,7 @@ function siteThere(dir: string): void {
 function setUp(dir: string, email?: string): boolean {
   const f = join(paths(dir).data, "share.sqlite");
   if (!existsSync(f)) return false;
+  if (onlyItsLog(f)) die(ONLY_ITS_LOG(f));
   const db = new Database(f, { readonly: true });
   try {
     const has = (t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
