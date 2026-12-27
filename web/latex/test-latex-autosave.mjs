@@ -235,6 +235,14 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("file-write-despite-draft-quota", f.text === "mine" && e.saver.state.k === "saved", { text: f.text, state: e.saver.state });
 }
 
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let abort; d.putAsync = new Promise((_, reject) => { abort = reject; });
+  e.type("large"); d.putAsync = null; e.type("small");
+  await e.saver.flush(); abort(new Error("aborted")); await settle();
+  check("old-draft-abort-after-save", f.text === "small" && e.saver.state.k === "saved", e.saver.state);
+}
+
 // ---- 10. two editors of one file (two tabs): each its own draft, never replacing the other's
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t), b = editor(f, d, t);

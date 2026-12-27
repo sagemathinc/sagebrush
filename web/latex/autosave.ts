@@ -86,7 +86,10 @@ export class AutoSaver {
     // or conflict choice in progress may change that baseline, so keep drafting through it.
     if (!this.writing && !this.ui.blocked() && !this.ui.dirty()) { this.settled(g); return; }
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
-    const kept = (e: unknown) => this.fail("this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")");
+    const kept = (e: unknown) => {
+      if (g !== this.gen || !this.ui.dirty()) return;
+      this.fail("this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")");
+    };
     try {
       const r = this.drafts.put(d);
       this.putting = r === true ? Promise.resolve(true) : r.then(() => true, (e) => (kept(e), false));
