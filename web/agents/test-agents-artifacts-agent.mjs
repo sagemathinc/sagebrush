@@ -487,7 +487,10 @@ await suite(async () => {
       const y0 = await cellsOf(D), e3 = await edit(D, y0, td, 1, "print(3)"), y1 = await cellsOf(D);
       ok(y0.cells[0].outputs[0]?.execution_count === 7 && e3.ok && y1.cells[1].code === "print(3)" && y1.cells[0].code === "6 * 7" && /"42"/.test(JSON.stringify(y1.cells[0].outputs)),
         "the next UI: a notebook with the counts of a run elsewhere: the agent's edit is applied, the other cell's result kept", { e3, was: y0.cells, is: y1.cells });
-      await typeInto(0, " # mine");
+      // (the cell seen to have the keyboard first: the page may give it to the message box as the turn goes on)
+      await until(`(() => { const t = ${cellJs(0)}.querySelector("textarea"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return document.activeElement === t; })()`, 3000);
+      await send("Input.insertText", { text: " # mine" });
+      await until(`${cellJs(0)}.querySelector("textarea").value.endsWith(" # mine")`, 500);
       await ev(`(window.__sbTestStoreSave = () => "not saved: (test)", true)`);
       const e4 = await edit(D, y1, td, 1, "print(4)"), y2 = await cellsOf(D), seen = await shown();
       await ev(`(delete window.__sbTestStoreSave, true)`);
