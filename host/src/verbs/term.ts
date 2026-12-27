@@ -25,7 +25,8 @@
 // and as it changes term.pages {id, run, yours, attached}: is this page the one in use (the only one that may answer what a
 // program asks of its terminal), and how many show it.
 // And term.hidden {id, run, hidden} as it begins, or ceases, to ask for something it doesn't show (a password).
-// A refusal is NOT_ALLOWED with data.reason: gone, limit, busy, refused or unsupported.
+// A refusal is NOT_ALLOWED with data.reason: gone, limit, busy, refused or unsupported. An answer that joins, and
+// term.attach's "gone", have `life`, another at each start of the host: did the shell end with the host, or by itself?
 import { ERR } from "../protocol.ts";
 import { absOf, fsError } from "../files/place.ts";
 import { TermError, type SignIn, type Terms, type Viewer } from "../term/terms.ts";
@@ -57,7 +58,7 @@ export function registerTermVerbs(verbs: VerbTable, terms: Terms) {
         try { return (await run(p, viewer(ctx))) ?? {}; }
         catch (e) {
           if (e instanceof VerbError) throw e;
-          if (e instanceof TermError) throw new VerbError(ERR.NOT_ALLOWED, e.message, { reason: e.reason });
+          if (e instanceof TermError) throw new VerbError(ERR.NOT_ALLOWED, e.message, { reason: e.reason, ...(e.life ? { life: e.life } : {}) });
           // (never the error's own words: they may name a folder or a program)
           throw new VerbError(ERR.INTERNAL, `${name} failed`);
         }

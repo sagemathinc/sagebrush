@@ -3,7 +3,7 @@
 // (host/src/main.ts) with real shells, over a link that can be cut and is slow: the shell from a host's page and a host
 // chat's header; hidden and shown, and across a reload, as it was left; typing while the link is down, in once and in
 // order; what a program asked of the terminal isn't answered again, and text entered while that is drawn again goes; a shell in a folder from Files; its end, and a new
-// one; a host without a terminal says to update it; a forgotten host's screen goes from the page.
+// one; the host started again: a new shell each by itself; a host without a terminal says to update it; a forgotten host's screen goes from the page.
 //   bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-term.mjs
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -36,7 +36,7 @@ Object.assign(process.env, { SHELL: "/bin/sh", PS1: "$ " });
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const opts = (name, dir) => ({ dir: join(home, dir), name, home, work: join(home, "work"), origins: [origin], site: origin, port: 0, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
-const H = startHost(opts("lab box", ".host-a"));
+let H = startHost(opts("lab box", ".host-a"));
 // (a host from before it had terminals)
 const register = VerbTable.prototype.register;
 VerbTable.prototype.register = function (v) { if (!v.name.startsWith("term.")) register.call(this, v); };
@@ -691,6 +691,55 @@ try {
   await sleep(300);
   await press(`document.querySelector('.ht-open')`);
   ok("HT-hidden-end", await seen(`!${D}.hidden && ${D}.querySelectorAll('.ht-tab').length === 1`, 5000) && await has(/^\$/m) && await ev(`document.activeElement === ${D}.querySelector('.ht-body:not([hidden]) textarea')`), "the shell ended while hidden: one press shows a new one, with the keyboard", await ev(`${D}.innerText`));
+
+  // ---- the host is started again (an update): its shells end with it, and each is there anew by itself, in its folder
+  {
+    const anew = "The host restarted: this is a new shell.", kinds = () => H.terms.list({ key: "" }).map((t) => t.kind).sort().join();
+    const again = () => { H = startHost(opts("lab box", ".host-a")); };
+    const tab = (i) => press(`${D}.querySelectorAll('.ht-tab')[${i}]`);
+    await until(`!!${row}`, 15000);
+    await ev(`(${row}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 300 })), true)`);
+    await until(`!!${here1}`, 5000);
+    await press(`(${here1}.closest('button') ?? ${here1})`);
+    await seen(`${D}.querySelectorAll('.ht-tab').length === 2`);
+    await has(/\$\s*$/);
+    await line("cd sub; echo be''fore");
+    await has(/^before$/m);
+    H.stop();
+    ok("HT-restarting", await seen(`${said} === "restarting…" && !${btn("New shell", D)}`, 5000), "the host stops for an update: it says it's restarting, and asks for nothing", await ev(said));
+    await sleep(1200);
+    again();
+    ok("HT-anew", await seen(`${said} === ${JSON.stringify(anew)}`, 25000) && await has(/^\$\s*$/) && kinds() === "folder,shell", "the host is back: a new shell each by itself, and it says so", [await ev(said), await ev(text), kinds()]);
+    await line("pwd");
+    ok("HT-anew-folder", await has(/^\/.*\/proj$/m) && await seen(`${said} === ""`, 3000), "…in the folder it was opened for; the words go as the person types", [await ev(text), await ev(said)]);
+    await tab(0);
+    await line("echo ma''in");
+    ok("HT-anew-shell", await has(/^main$/m) && !/before/.test(await ev(text)), "…and the host's shell too", await ev(text));
+    // (this page hears nothing of it: a laptop that slept)
+    cut();
+    await seen(`/reconnecting/.test(${said})`);
+    await line("rm -rf important");
+    H.stop();
+    again();
+    link.down = false;
+    ok("HT-anew-away", await seen(`${said}.includes("this is another shell than it was for")`, 25000) && await has(/^\$\s*$/), "started again while this page was away: a new shell by itself, and what was typed for the old one isn't typed into it", [await ev(said), await ev(text)]);
+    await press(btn("Type again", D));
+    await line("echo on''wards");
+    ok("HT-anew-on", await has(/^onwards$/m) && !/important/.test(await ev(text)) && kinds() === "folder,shell", "…typing goes on", [await ev(text), kinds()]);
+    // (one that ended by itself, the host running: it's said, as before)
+    cut();
+    await seen(`/reconnecting/.test(${said})`);
+    H.terms.endOne({ key: "" }, "main");
+    link.down = false;
+    ok("HT-ended-stays", await seen(`/ended while this page was away/.test(${said}) && !!${btn("New shell", D)}`, 25000), "…and a shell that ended by itself, the host running on, still says so and waits", await ev(said));
+    await press(btn("New shell", D));
+    await has(/^\$/m);
+    await tab(1);
+    await more("End this shell");
+    await seen(`/^(Ended|The shell ended)/.test(${said})`);
+    await more("Close this one");
+    await until(`${D}.querySelectorAll('.ht-tab').length === 1`);
+  }
 
   // ---- a host without a terminal
   ok("HT-old-paired", await pairWith(OLD), "a second host is paired: an older one");
