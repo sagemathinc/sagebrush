@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=27 runner=bun chrome
+// ci: web-artifacts-files.1 order=27 runner=bun chrome
 // What the person does before the Agents page's script is there (the next UI: first-paint.js, page/first-paint.ts), held
 // back here as on a slow line: words typed, a chat or New chat clicked, Send. Nothing typed is lost, nor put over what
 // another tab has saved since, and it's in the chat it was typed for, the caret where it was; Send sends once. And as the
@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 import { plainBox } from "./plain-box.mjs";
 
@@ -34,10 +35,10 @@ try {
   let t;
   for (let i = 0; i < 100 && !t; i++) t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(t.webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0, hold = false, mathWait = 0, who = null, whoHeld = null;
   const waiting = new Map(), held = [], exceptions = [], asked = [];
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   cdp.onmessage = async (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
@@ -52,7 +53,7 @@ try {
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(25); } return false; };
+  const until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(25); } return false; };
   const release = async () => { hold = false; for (const requestId of held.splice(0)) await send("Fetch.continueRequest", { requestId }); };
   const type = (text) => send("Input.insertText", { text });
   const key = async (k, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: vk, modifiers }); };
@@ -82,9 +83,9 @@ try {
   ]).flat() });
   const seed = async (threads, local = {}) => {
     await go(BLANK, "true");
+    await clearDatabases(send, origin);
     await ev(`(async () => {
       localStorage.clear(); sessionStorage.clear();
-      await new Promise((r) => { const q = indexedDB.deleteDatabase("${DB}"); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       if (!${threads.length}) return;
       const db = await new Promise((r) => { const q = indexedDB.open("${DB}", 1); q.onupgradeneeded = () => { q.result.createObjectStore("threads", { keyPath: "id" }); q.result.createObjectStore("meta", { keyPath: "key" }); }; q.onsuccess = () => r(q.result); });
       await new Promise((r) => { const tx = db.transaction("threads", "readwrite"); let i = 0; for (const t of ${JSON.stringify(threads)}) tx.objectStore("threads").put({ id: t.id, rev: 1, at: ++i, json: JSON.stringify(t) }); tx.oncomplete = r; });
@@ -198,7 +199,7 @@ try {
       const r = await rows(), n = await users(text), now = await ids();
       ok(`FT-where${id}`, r.join() === asked.join() && n === 0 && now === was, `New chat, words, ${more ? "a section folded" : "Send"}, whose the computers are not known: it asks where; no chat made, nothing sent`, { r, n, was, now });
       const here = await ev(`[...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).querySelector("span").textContent`);
-      ok(`FT-where-here${id}`, here === "An open model in this tab, while it's open", "…in this browser, only an open model: Claude and Codex there aren't offered to this account", here);
+      ok(`FT-where-here${id}`, here === "An open model, while this tab is open", "…in this browser, only an open model: Claude and Codex there aren't offered to this account", here);
       answer(); ok(`FT-where-named${id}`, await until(`document.querySelector(".new-menu b")?.textContent === "On lab box"`, 5000) && (await rows()).join() === named.join() && (await users(text)) === 0, "…each by its name once it is", await rows());
       await ev(pick);
       if (more) ok(`FT-where-picked${id}`, await until(`document.querySelector("#editor").innerText.includes(${JSON.stringify(text)})`, 5000) && (await shown()) !== "gamma" && (await users(text)) === 0, "…then the words are in the new chat's box", { b: await box(), at: await shown() });
@@ -314,11 +315,11 @@ try {
     ok("FT-deleted", had && (await until(`!/Gamma/.test(localStorage.getItem("${KEY}") ?? "")`, 300)), "a chat deleted as soon as the page is there: at once in no record", had);
   }
   // ---- words there's room for are kept, those there isn't are said to be lost, and nothing is asked for a deleted chat's
-  const said = () => ev(`(() => { const n = document.querySelector("#draft-unkept"); return n && !n.hidden ? n.textContent : ""; })()`), LINE = "some words of a long text\n";
+  const said = () => ev(`(() => { const n = document.querySelector("#draft-unkept"); return n && !n.hidden ? n.textContent : ""; })()`), LINE = `${"some words of a long text ".repeat(40).trim()}\n`; // (long lines: Chrome puts in a text of thousands of lines a line at a time, for half a minute)
   {
     await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await sleep(1300);
     await other("alpha", "a".repeat(450_000)); await other("snow", "s".repeat(450_000));
-    const words = LINE.repeat(3850).trim();
+    const words = LINE.repeat(96).trim();
     await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type(words); }, wait: 1200 });
     await type(" extra"); await sleep(800);
     const now = await shown(), note = await said();

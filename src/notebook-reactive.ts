@@ -87,8 +87,14 @@ export interface ReactiveHost {
    * run loaded (web/worker.ts's import rule).
    */
   execute(id: string, code: string, forget: string[], scoped?: Record<string, string>, run?: { explicit: true; evict?: string[] }): Promise<ExecResult>;
-  /** delete global names now (a cell deleted or broken); `cells`: the cells that defined them */
-  forget(names: string[], cells?: string[]): Promise<void>;
+  /**
+   * Delete global names now (a cell edited, deleted or broken); `cells`: the cells that defined them. `stopped`: a Stop
+   * came while it was under way, for the whole action: the cells still to run in it are not started. `kept`: it wasn't
+   * done (not sent, say). Either way the names may still be there: they are deleted before the next action's cells.
+   */
+  forget(names: string[], cells?: string[]): Promise<{ stopped?: boolean; kept?: boolean } | void>;
+  /** The interpreter the cells run in now, if the host has several (a notebook's language changed): names are deleted in their own. */
+  runtime?(): string;
   /** a cell's state changed */
   status(id: string, s: CellState): void;
   /**
@@ -96,6 +102,8 @@ export interface ReactiveHost {
    * a host's files): one that came after a Run was pressed isn't run by it (Seen).
    */
   elsewhere?(version: object): boolean;
+  /** …and whether another program took this cell away: one that needed it, whose Run was pressed before, isn't run */
+  deleted?(id: string): boolean;
   /** true where nothing can run in the notebook's language here: an action registers its cells, and what it would run is stale */
   refused?(): boolean;
   /**
@@ -156,7 +164,8 @@ export interface WaveEntry extends WaveEntryPolicy {
   /** its names, deleted after the wave if it is cancelled */
   defs: string[];
 }
-export type WaveResult = { refused: string } | { decisions: WaveDecision[]; results: (ExecResult | undefined)[] };
+/** (`kept`: stopped, or not all of it done: the names it was to delete may still be there, as forget's) */
+export type WaveResult = { refused: string } | { decisions: WaveDecision[]; results: (ExecResult | undefined)[]; kept?: boolean };
 
 /** One cell's run output: what execute passes the host, frozen (runOutput). */
 export type RunOutput = Readonly<{ code: string; forget: readonly string[]; scoped: Readonly<Record<string, string>> }>;
@@ -317,6 +326,11 @@ export class Reactive {
   session = 0;
   private actionSession = 0;
   private inFlight = 0;
+  // (a Stop reached the running action while names were being forgotten, between its cells: none of them starts any more)
+  private halted = false;
+  // (names to delete that may still be there, their deletion stopped or never run in `action`: deleted before the cells
+  // of the next one there, unless a cell has defined them since; gone with the interpreter. By the host's runtime)
+  private owed = new Map<string, { names: Set<string>; cells: Set<string>; session: number; action: number }>();
   /** the running action's consent (remote approval), while it still holds */
   private consent: unknown = undefined;
   // each cell's run output, with the epoch it was derived in (its registration, the graph's version,
@@ -509,17 +523,21 @@ export class Reactive {
    * budget.  `budget` overrides the notebook's for this action (an agent
    * wanting everything up to date: Infinity).
    */
-  run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[]; seen?: Seen; stale?: boolean; goesOn?: GoesOn } = {}): Promise<RunReport> {
+  run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[]; seen?: Seen; stale?: boolean; goesOn?: GoesOn; first?: (ids: string[]) => void } = {}): Promise<RunReport> {
     const seen = opts.seen ?? this.seenNow();
     return this.serial(async () => {
       this.goesOn = opts.goesOn ? { ids: new Set(ids), ...opts.goesOn } : null;
+      this.first = opts.first ? { asked: ids, tell: opts.first } : null;
       try {
         return await this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? [], { seen, refresh: !!opts.stale });
       } finally {
-        this.goesOn = null;
+        this.goesOn = this.first = null;
       }
     });
   }
+  // (`run`'s `first`: told, as the action starts, the cells it runs before the first one asked for, because that one
+  // needs them)
+  private first: { asked: string[]; tell: (ids: string[]) => void } | null = null;
 
   // (the action in progress only shows runs that were begun by an earlier page: run's `goesOn`)
   private goesOn: ({ ids: Set<string> } & GoesOn) | null = null;
@@ -534,9 +552,11 @@ export class Reactive {
   // what it would run before them: the stale or `pending` cells they need, by the texts as they were at the press or as
   // they are now, and the cells changing an object one of these changes.  (One that ran and is up to date isn't covered:
   // its value is what the person saw, and is used as it is.)  The rest of what an action would run: leaveTheirs.
-  private async unseen(ids: string[], pending: string[], theirs: string[], cells: CellInfo[], seen: Seen): Promise<{ changed: Set<string>; blocked: Set<string> }> {
-    const edited = [...ids, ...pending];
-    const then = await this.graphNow(edited, cells.map((c) => ({ ...c, code: seen.get(c.id)?.code ?? c.code })));
+  // (`gone`: the cells another program took away since. All that needed one, by the notebook as it was: `orphans`)
+  private async unseen(ids: string[], pending: string[], theirs: string[], gone: string[], cells: CellInfo[], seen: Seen): Promise<{ changed: Set<string>; blocked: Set<string>; orphans: Set<string> }> {
+    const edited = [...ids, ...pending], now = new Map(cells.map((c) => [c.id, c]));
+    const was = !gone.length ? cells : [...[...seen.keys()].filter((id) => now.has(id) || gone.includes(id)).map((id) => now.get(id) ?? { id, code: "" }), ...cells.filter((c) => !seen.has(c.id))];
+    const then = await this.graphNow([...edited, ...gone], was.map((c) => ({ ...c, code: seen.get(c.id)?.code ?? c.code })));
     const graphs = [then, await this.graphNow(edited, cells)];
     const covered = new Set(ids);
     for (let size = -1; size !== covered.size;) {
@@ -553,10 +573,14 @@ export class Reactive {
       const needs = new Set([...changed, ...graphs.flatMap((g) => [...g.closure(changed)])]);
       for (const id of covered) if (needs.has(id)) blocked.add(id);
     }
-    return { changed, blocked };
+    const orphans = new Set([...then.closure(gone)].filter((id) => now.has(id)));
+    for (const id of covered) if (orphans.has(id)) blocked.add(id);
+    return { changed, blocked, orphans };
   }
   // (each cell whose text another program wrote since the Run in progress was pressed: none of them runs in it)
   private theirs = new Set<string>();
+  // (…and each that needed one another program has taken away since)
+  private orphans = new Set<string>();
   // A cell the action leaves alone (`written`: its own text is another; else that of one it needs), and why, said of it.
   private leaveAlone(id: string, written: boolean, now: string | undefined): string {
     const note = written ? "not run: changed in the file after you pressed Run" : "not run: a cell it needs changed in the file after you pressed Run";
@@ -570,7 +594,7 @@ export class Reactive {
   // rerun, an edit not run yet, what was typed since): those written elsewhere, all that needs one, and the cells
   // changing one object with one of these.
   private leaveTheirs(running: string[]) {
-    const all = new Set(running), out = new Set(running.filter((id) => this.theirs.has(id) && !this.leave.has(id)));
+    const all = new Set(running), out = new Set(running.filter((id) => (this.theirs.has(id) || this.orphans.has(id)) && !this.leave.has(id)));
     if (!out.size) return;
     const texts = new Map(this.host.cells().map((c) => [c.id, c.code]));
     for (let size = -1; size !== out.size;) {
@@ -1026,8 +1050,10 @@ export class Reactive {
       this.actionSession = session;
       this.counts.rederives = this.counts.outputsKept = 0;
       this.action++;
+      this.halted = false;
       this.leave = new Map();
       this.theirs = new Set();
+      this.orphans = new Set();
       this.host.beginAction?.();
       try {
         return await f();
@@ -1204,9 +1230,11 @@ export class Reactive {
     // "changed" one, whatever way they need it: a name it defines or changes in place, a file, an output)
     let waiting = [...this.byHand(cells)].filter(([, why]) => why === "changed").map(([id]) => id);
     const theirs = seen && ids.length ? cells.filter((c) => c.version && this.host.elsewhere!(c.version) && seen.get(c.id)?.version !== c.version).map((c) => c.id) : [];
-    if (theirs.length) {
-      const { changed: written, blocked } = await this.unseen(ids, pending.filter((id) => present.has(id)), theirs, cells, seen!);
+    const gone = seen && ids.length ? [...seen.keys()].filter((id) => !present.has(id) && this.host.deleted?.(id)) : [];
+    if (theirs.length || gone.length) {
+      const { changed: written, blocked, orphans } = await this.unseen(ids, pending.filter((id) => present.has(id)), theirs, gone, cells, seen!);
       this.theirs = new Set(theirs);
+      this.orphans = orphans;
       // (only said: nothing ran, so one that was up to date still is, and its value can be used)
       for (const id of blocked) this.host.status(id, { state: "stale", why: "changed", note: this.leaveAlone(id, written.has(id), cells.find((c) => c.id === id)!.code) });
       ids = ids.filter((id) => !blocked.has(id));
@@ -1331,8 +1359,8 @@ export class Reactive {
     // names another valid cell still defines, as it last ran (#1477's write-only names), stay
     for (const n of [...forgetNow]) if ((this.graph.definers.get(n) ?? []).some((d) => !changed.has(d) && !errors.has(d))) forgetNow.delete(n);
     // (with a host that sends waves, they go in the wave, before its first entry: execute)
-    const initialForget = forgetNow.size ? { names: [...forgetNow], cells: [...forgetCells] } : null;
-    if (initialForget && !this.host.executeWave && this.actionSession === this.session) await this.host.forget(initialForget.names, initialForget.cells);
+    const initialForget = this.withOwed(forgetNow.size ? { names: [...forgetNow], cells: [...forgetCells] } : null);
+    if (initialForget && !this.host.executeWave && this.actionSession === this.session) await this.forgetNames(initialForget.names, initialForget.cells);
 
     for (const [n, us] of this.graph.updatersOf) if ((updatersBefore.get(n) ?? us.join()) !== us.join()) oldMutations.add(n);
     const noLongerErrors = [...errorsBefore].filter((id) => !errors.has(id) && inGraph.has(id));
@@ -1408,7 +1436,7 @@ export class Reactive {
     const downstreamAll = this.graph.closure([...required, ...auto]);
     const optional = [...downstreamAll].filter((id) => !required.has(id) && !errors.has(id));
     if (hold) {
-      if (initialForget && this.host.executeWave && this.actionSession === this.session) await this.host.forget(initialForget.names, initialForget.cells);
+      if (initialForget && this.host.executeWave && this.actionSession === this.session) await this.forgetNames(initialForget.names, initialForget.cells);
       for (const id of optional) this.markStale(id, "changed");
       return this.withLeft(this.report([], optional, [], []));
     }
@@ -1417,6 +1445,31 @@ export class Reactive {
     } finally {
       this.refreshOnly = null;
     }
+  }
+
+  private async forgetNames(names: string[], cells: string[]): Promise<void> {
+    const where = this.host.runtime?.() ?? "";
+    const r = await this.host.forget(names, cells);
+    if (r?.stopped) this.halted = true;
+    if (r?.stopped || r?.kept) this.owe({ names, cells }, where);
+  }
+  private owe(f: { names: string[]; cells: string[] }, where = this.host.runtime?.() ?? ""): void {
+    if (this.actionSession !== this.session || !f.names.length) return;
+    const had = this.owed.get(where), o = had?.session === this.session ? had : null;
+    this.owed.set(where, { names: new Set([...(o?.names ?? []), ...f.names]), cells: new Set([...(o?.cells ?? []), ...f.cells]), session: this.session, action: this.action });
+  }
+  // (`f`, with what an earlier action left)
+  private withOwed(f: { names: string[]; cells: string[] } | null): { names: string[]; cells: string[] } | null {
+    const where = this.host.runtime?.() ?? "", o = this.owed.get(where);
+    if (!o || o.action === this.action) return f;
+    this.owed.delete(where);
+    if (o.session !== this.session || !o.names.size) return f;
+    return { names: [...new Set([...o.names, ...(f?.names ?? [])])], cells: [...new Set([...o.cells, ...(f?.cells ?? [])])] };
+  }
+  // (a cell that ran: the names it defines are its own now)
+  private redefined(id: string, r: ExecResult): void {
+    const o = this.owed.get(this.host.runtime?.() ?? "");
+    if (o && !(r.stopped && !r.interrupted)) for (const n of this.defsOf(id)) o.names.delete(n);
   }
 
   // (the cells this action leaves alone (unseen), with what is said of each: no round of it runs one)
@@ -1434,13 +1487,15 @@ export class Reactive {
     if (this.host.refused?.()) {
       const waits = [...required, ...optional];
       for (const id of waits) this.markStale(id, "loaded");
+      if (initialForget) this.owe(initialForget);
       return this.report([], waits, [], []);
     }
+    initialForget = this.withOwed(initialForget);
     const forgetFirst = async () => {
       if (!initialForget) return;
       const f = initialForget;
       initialForget = null;
-      await this.host.forget(f.names, f.cells);
+      await this.forgetNames(f.names, f.cells);
     };
     if (!followAgain) this.actionRan = new Set();
     // (the cells the action asked for: those withFamilies adds to them are brought in, and wait as automatic ones do)
@@ -1518,9 +1573,14 @@ export class Reactive {
       this.markStale(id, byHand.get(id) === "changed" ? "changed" : this.moduleStale.has(id) ? "module" : byHand.get(id) ?? "ancestor", this.leave.get(id));
     }
     for (const id of order) this.host.status(id, { state: "queued" });
+    if (this.first) {
+      const { asked, tell } = this.first, at = order.findIndex((id) => asked.includes(id));
+      this.first = null;
+      tell(order.slice(0, Math.max(0, at)).filter((id) => required.has(id)));
+    }
     // remote approval: the action's plan, before anything runs (the precount; the person's consent)
     let notSent = new Map<string, string>();
-    if (this.host.prepare && order.length) {
+    if (this.host.prepare && order.length && !this.halted) {
       const p = await this.host.prepare({ order, consent: this.consent, followUp: followAgain });
       if (this.actionSession !== this.session) return this.report([], [], [], []);
       this.consent = undefined; // (used once)
@@ -1536,7 +1596,7 @@ export class Reactive {
     }
     // one wave: the whole action in one request (a remote kernel); the decisions the loop below makes as it goes
     // are the gateway's (src/wave-policy.ts), applied here in the same order and at the same points
-    if (this.host.executeWave && (order.length || initialForget)) {
+    if (this.host.executeWave && !this.halted && (order.length || initialForget)) {
       const w = await this.wave(order, required, stale, notSent, budget, all, initialForget);
       if (this.actionSession !== this.session) return this.report([], [], [], []);
       if (w && "refused" in w) {
@@ -1548,6 +1608,9 @@ export class Reactive {
         }
         return this.report([], [...stale], [], []);
       }
+      // (stopped, or not sent, before any cell ran: so may the names' deletion have been)
+      if (w && initialForget && !w.results.some((r) => r && !(r.stopped && !r.interrupted)) &&
+        (w.kept || order.some((_, k) => w.results[k]?.stopped || (w.decisions[k]?.kind ?? "stale") === "stale" && ((w.decisions[k] as { why?: string })?.why ?? "interrupted") === "interrupted"))) this.owe(initialForget);
       if (w) return this.afterWave(w, order, required, stale, budget, all, followAgain);
       // (not formed: nothing was built, sent or charged for it; cell by cell, below)
     }
@@ -1566,7 +1629,7 @@ export class Reactive {
     // still fits in what is left (a cell never run counts as 0); one that does
     // not waits, stale, with the cells below it (budget 0, lazy: none run)
     let autoMs = 0;
-    let stopped = false;
+    let stopped = this.halted;
     let reload = all && !followAgain;
     const forgetLater: string[] = [];
     const forgetLaterCells: string[] = [];
@@ -1653,6 +1716,7 @@ export class Reactive {
       }
       ran.push(id);
       this.stale.delete(id);
+      this.redefined(id, r);
       // (what it ran against first: rememberFiles's own checks see it)
       this.noteModules(id, r.files);
       this.rememberFiles(id, r.files, order, ran, followUp);
@@ -1683,7 +1747,7 @@ export class Reactive {
         this.cancelDescendants(id, { by: id, why: "exception" }, blockedBy, order);
       }
     }
-    if (forgetLater.length && this.actionSession === this.session) await this.host.forget(forgetLater, forgetLaterCells);
+    if (forgetLater.length && this.actionSession === this.session) await this.forgetNames(forgetLater, forgetLaterCells);
     // readers of files written in this run (once: a writer they lead back to is not rerun)
     const more = this.refreshFollowUps(this.followUps(followUp, outFollow, followAgain, stale), stale);
     if (more.length && !stopped) {
@@ -1758,7 +1822,7 @@ export class Reactive {
 
   // A wave's decisions and results, applied as the loop in execute applies its own, entry by entry; then, as there,
   // the readers of files it wrote (a second action: a follow-up wave, or cell by cell).
-  private async afterWave(w: { decisions: WaveDecision[]; results: (ExecResult | undefined)[] }, order: string[], required: Set<string>, stale: Set<string>,
+  private async afterWave(w: { decisions: WaveDecision[]; results: (ExecResult | undefined)[]; kept?: boolean }, order: string[], required: Set<string>, stale: Set<string>,
     budget: number, all: boolean, followAgain: boolean): Promise<RunReport> {
     const ran: string[] = [], failed: string[] = [], cancelled: string[] = [];
     const followUp = new Set<string>();
@@ -1786,6 +1850,7 @@ export class Reactive {
       const r = w.results[k] ?? { ok: false, ms: 0, stopped: true };
       ran.push(id);
       this.stale.delete(id);
+      this.redefined(id, r);
       // (what it ran against first: rememberFiles's own checks see it)
       this.noteModules(id, r.files);
       this.rememberFiles(id, r.files, order, ran, followUp);
@@ -1809,7 +1874,9 @@ export class Reactive {
       this.recheckModules(stale, new Set(order.slice(order.indexOf(id) + 1)));
       if (!r.ok) failed.push(id);
     }
-    // (the names of the entries it cancelled were deleted by the gateway at the wave's end: nothing to send)
+    // (the names of the entries it cancelled were deleted by the gateway at the wave's end: nothing to send, unless it
+    // didn't get there)
+    if (w.kept) this.owe({ names: cancelled.flatMap((id) => this.defsOf(id)), cells: cancelled });
     const more = this.refreshFollowUps(this.followUps(followUp, outFollow, followAgain, stale), stale);
     if (more.length && !stopped) {
       this.laterRound = followAgain;

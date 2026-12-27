@@ -84,6 +84,14 @@ export function badOverride(env: Record<string, string | undefined> = process.en
   return env.SB_SAGEBRUSH?.trim().startsWith("[") && !sagebrushCommand("", env, () => null) ? `This host was started with SB_SAGEBRUSH=${env.SB_SAGEBRUSH.trim().slice(0, 80)}, which isn't a command or a JSON list of its words. Correct it or take it away, and restart the host.` : null;
 }
 
+/** Where the person set the command that runs notebooks here, and what to do when it can't; null: they didn't. It's used
+ *  before the copy this host installs, so installing wouldn't help, and it's theirs: never written over or passed by. */
+export function setCommand(dir: string, env: Record<string, string | undefined> = process.env): string | null {
+  const v = env.SB_SAGEBRUSH?.trim(), mine = join(dir, "bin", "sagebrush");
+  if (v) return `This host was started with SB_SAGEBRUSH=${v.slice(0, 80)}, so notebooks run with that command and no other. Correct it or take it away, and restart the host.`;
+  return existsSync(mine) ? `Notebooks on this host run with ${mine}, and no other, while it's there. Put the right program there or move it away, then run the cell again.` : null;
+}
+
 /** The command that runs a kernel: SB_SAGEBRUSH (a command, or a JSON list of its words), else <host folder>/bin/sagebrush, else the copy this host installed (program.ts),
  *  else sagebrush on the PATH, else where its installer puts it (~/.local/bin: a service's PATH may not have it); null
  *  when there's none. Looked for at each start, so one installed meanwhile is found without a restart. */
@@ -143,6 +151,7 @@ export type KernelsOptions = {
 
 export function openKernels(o: KernelsOptions) {
   const L = { ...LIMITS, ...o.limits }, command = o.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, o.home));
+  const setHere = () => (o.command ? null : badOverride() ?? setCommand(o.dir));
   const program = notebookProgram({ ...o.program, dir: o.dir, log: o.log });
   const kernels = new Map<string, Kernel>(), file = join(o.dir, "kernels.json");
   const servers = new Map<number, string>();
@@ -195,6 +204,9 @@ export function openKernels(o: KernelsOptions) {
     tell(k, "kernel.msg", said(k, kept));
   }
 
+  /** It ended before it served: why, and where the person set the command it was. */
+  const notStarted = (k: Kernel, why: string) => { const set = setHere(); end(k, `it didn't start: ${why}${set ? `${/\.$/.test(why) ? "" : "."} ${set}` : ""}`); };
+
   /** The server's address and token, from the line it prints once it listens. */
   function serve(k: Kernel, cmd: string[], folder: string) {
     return new Promise<void>((resolve, reject) => {
@@ -227,7 +239,8 @@ export function openKernels(o: KernelsOptions) {
         const full = (signal === "SIGKILL" || code !== 0) && place.outOfMemory();
         place.over();
         if (full) { end(k, noMemory("the kernel")); reject(new Error("ended")); return; }
-        end(k, serving ? `the kernel's process ended ${how}${s ? `: ${s}` : ""}` : `it didn't start: ${cmd.join(" ")} ended ${how}${s ? `: ${s}` : ", and it printed nothing"}`);
+        if (serving) end(k, `the kernel's process ended ${how}${s ? `: ${s}` : ""}`);
+        else notStarted(k, `${cmd.join(" ")} ended ${how}${s ? `: ${s}` : ", and it printed nothing"}`);
         reject(new Error("ended"));
       }, 100));
     });
@@ -294,8 +307,9 @@ export function openKernels(o: KernelsOptions) {
 
   /** Not running (or another device's, which is said the same way); why it ended, to the device it was of. */
   const gone = (page: Page, id: string): never => {
-    const e = over.get(id);
-    throw new KernelError(`this kernel isn't running on the host any more${e && e.device === page.device ? `: ${e.why}` : ""}`, "not_running");
+    const e = over.get(id), why = e?.device === page.device ? e.why : null;
+    // (`why` whole as well: an error's message is cut short)
+    throw new KernelError(`this kernel isn't running on the host any more${why ? `: ${why}` : ""}`, "not_running", why ? { why } : undefined);
   };
   /** The kernel, for a connection that is with it. */
   const mine = (page: Page, id: string): Kernel => { const k = kernels.get(id); return k?.pages.has(page.id) ? k : gone(page, id); };
@@ -327,7 +341,7 @@ export function openKernels(o: KernelsOptions) {
       kernels.set(id, k);
       o.log(`[notebooks] ${abs}: kernel ${id} starting`);
       k.ready = (async () => { await serve(k, cmd, folder); if (!k.ended) await listen(k); })();
-      k.ready.catch((e) => end(k, `it didn't start: ${(e as Error).message}`));
+      k.ready.catch((e) => notStarted(k, (e as Error).message));
       return { id, path: abs };
     },
     /** A message for the interpreter. `seq`: the page's own number for it, 1 up: one the host had already is taken once
@@ -361,6 +375,8 @@ export function openKernels(o: KernelsOptions) {
     /** The person's running notebooks, whichever of their browsers started them: what's listed, and stopped from any of
      *  them (`any`, said by the person). What they ran and wrote stays with the browser that has them. */
     list(page: Page) { return { kernels: [...kernels.values()].map((k) => ({ id: k.id, path: k.path, running: k.busy.size > 0, started: k.at, mine: k.device === page.device, open: k.pages.size > 0 })) }; },
+    /** A file or folder was renamed or moved by one of the person's browsers: a notebook's kernel is that notebook's still. */
+    moved(from: string, to: string) { for (const k of kernels.values()) if (k.path === from || k.path.startsWith(`${from}/`)) k.path = to + k.path.slice(from.length); },
     /** By any connection of its device: one whose own had dropped is on another by now. */
     stop(page: Page, id: string, any = false) {
       const k = kernels.get(id);
@@ -381,6 +397,8 @@ export function openKernels(o: KernelsOptions) {
     count: () => kernels.size,
     /** the sagebrush program installed for the person (program.ts): how it goes, begun with `start` */
     install(start: boolean) {
+      const set = setHere();
+      if (set) throw new KernelError(set, "no_program");
       const r = program.install(start);
       if (!r) throw new KernelError("there's no sagebrush program for this kind of host to install", "no_program");
       return r;

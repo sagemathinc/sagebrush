@@ -115,9 +115,11 @@ try {
   const at = (q) => ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); if (!e || e.disabled) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   //  (a list drawn anew between the look and the click can put something else there: such a click is caught before it does
   //   anything, and made again)
+  /** …once it stays there: a list that's still filling moves its rows */
+  const settled = async (q) => { let p = await at(q); for (let i = 0, was; p && i < 50 && String(was) !== String(p); i++) { was = p; await sleep(40); p = await at(q); } return p; };
   const mouse = async (q) => {
     for (let i = 0; i < 20; i++) {
-      const p = await at(q);
+      const p = await settled(q);
       if (!p) return false;
       await ev(`(window.aim?.abort(), window.aim = new AbortController(), window.hit = null, window.addEventListener("click", (e) => { window.aim.abort(); window.hit = !!document.querySelector(${JSON.stringify(q)})?.contains(e.target); if (!window.hit) { e.stopImmediatePropagation(); e.preventDefault(); } }, { capture: true, signal: window.aim.signal }), true)`);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 });
@@ -150,6 +152,7 @@ try {
   // ---- what agents wrote
   await shot("nothing"); await wide();
   const write = async (a, x) => /[a-z0-9]{6,12}-[0-9a-f]{8}/.exec(await a.call("memory_write", x))[0];
+  const soon = async (f, ms = 8000) => { const t = Date.now(); for (;;) { if (await f()) return true; if (Date.now() - t > ms) return false; await sleep(100); } };
   const notes = async (c = c1) => (await verb(c, "memory.list", { archived: true })).notes, note = async (id, c) => (await notes(c)).find((n) => n.id === id);
   const fact = await write(helper, { kind: "fact", description: "<b>Builds</b> take nine minutes", body: "<img src=x onerror=window.pwned=1>\nMeasured on Monday." });
   const says = await write(helper, { kind: "decision", description: "Never push on Fridays", body: "They said so.\u202e\nIn the morning." });
@@ -168,7 +171,7 @@ try {
   const openPanel = async () => { await ev(`document.querySelector('#threads [title^="lab box:"]').click()`); await until(`!!document.querySelector("dialog.host-page-dlg")`, 5000); };
   // (what waits is said on the way there: 1 decision, 1 brief)
   const waits = `document.querySelector("#threads .twaits")`;
-  ok("M-count", await seen(`${waits}?.textContent === "2" && document.querySelectorAll("#threads .twaits").length === 1`) && /^Memory… 2 wait for you on lab box$/.test(await ev(`${waits}.title`)), "beside the computer's name: how many notes of agents wait for the person", await text("#threads"));
+  ok("M-count", await seen(`${waits}?.textContent === "2" && document.querySelectorAll("#threads .twaits").length === 1`) && /^Memory… 2 wait for you on lab box$/.test(await ev(`${waits}.title`)) && await ev(`document.querySelector("#side-memory .bcount").textContent`) === "2", "on the sidebar's row, and beside the computer's name: how many notes of agents wait for the person", await text("#threads"));
   await shot("memory-count"); await wide();
   await openPanel();
   ok("M-count-page", await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].some((b) => b.textContent === "Memory… 2 wait for you")`), "and on its page's button", await text("dialog.host-page-dlg"));
@@ -328,7 +331,7 @@ try {
   // ---- one of their messages
   await seen(`!!document.querySelector("#log .user .remember-msg")`);
   // (whether its buttons show, and lie over anything else of it, each other, or the answer's Copy)
-  const places = (first = 'document.querySelector("#log .user")') => ev(`(() => { const u = ${first}, b = [...u.querySelectorAll(":scope > .copy-msg")], r = (e) => e.getBoundingClientRect(), over = (x, y) => r(x).left < r(y).right && r(y).left < r(x).right && r(x).top < r(y).bottom && r(y).top < r(x).bottom, rest = [...u.children].filter((x) => !b.includes(x)); return { n: b.length, rest: rest.length, shown: b.map((x) => Number(getComputedStyle(x).opacity)), over: b.some((x) => rest.concat(...document.querySelectorAll("#log .turn > .copy-msg")).some((y) => over(x, y))) || over(b[0], b[1]) }; })()`);
+  const places = (first = 'document.querySelector("#log .user")') => ev(`(() => { const u = ${first}, b = [...u.querySelectorAll(":scope > .copy-msg")], r = (e) => e.getBoundingClientRect(), over = (x, y) => r(x).left < r(y).right && r(y).left < r(x).right && r(x).top < r(y).bottom && r(y).top < r(x).bottom, rest = [...u.children].filter((x) => !b.includes(x)); return { n: b.length, rest: rest.length, shown: b.map((x) => Number(getComputedStyle(x).opacity)), over: b.some((x) => rest.concat(...document.querySelectorAll("#log .turn > .copy-msg")).some((y) => over(x, y))) || b.some((x, i) => b.slice(i + 1).some((y) => over(x, y))) }; })()`);
   const point = async (q) => { const p = await at(q); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p[0], y: p[1] }); };
   // (headless Chromium is a touch screen to CSS, (hover: none): those rules are off while the mouse's are checked)
   const noTouch = (on) => ev(`(() => { let n = 0; for (const x of document.styleSheets) for (const r of x.cssRules) if (r instanceof CSSMediaRule && /copy-msg/.test(r.cssText) && (${on} ? /hover: none/.test(r.media.mediaText) : r.media.mediaText === "not all")) { r.media.mediaText = ${on} ? "not all" : "(hover: none)"; n++; } return n; })()`);
@@ -338,15 +341,15 @@ try {
   const away = await places(); await point("#log .user .bubble"); await sleep(100);
   const beside = await places(); await point("#log .user .remember-msg"); await sleep(100);
   const there = await places();
-  ok("M-place", off > 0 && away.shown.join() === "0,0" && beside.shown.join() === "1,1" && !beside.over && there.shown.join() === "1,1", "the pointer on a short message: Remember and Copy show, cover none of its words, and stay as it goes to them", [off, away, beside, there]);
+  ok("M-place", off > 0 && away.shown.join() === "0,0,0" && beside.shown.join() === "1,1,1" && !beside.over && there.shown.join() === "1,1,1", "the pointer on a short message: Copy link, Remember and Copy show, cover none of its words, and stay as it goes to them", [off, away, beside, there]);
   await shot("remember-place");
   await fonts(24); const big = await places(); await fonts(0);
-  ok("M-place-fonts", big.n === 2 && !big.over, "nor with larger letters", big);
+  ok("M-place-fonts", big.n === 3 && !big.over, "nor with larger letters", big);
   await noTouch(false);
   const phone = async (on) => { await send("Emulation.setTouchEmulationEnabled", on ? { enabled: true, maxTouchPoints: 1 } : { enabled: false }); if (on) await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); else await wide(); await sleep(300); };
   await phone(true);
   const touch = await places(); await fonts(20); const touch20 = await places(); await fonts(24); const touch24 = await places(); await fonts(0);
-  ok("M-place-phone", await ev(`matchMedia("(hover: none)").matches`) && [touch, touch20, touch24].every((x) => x.n === 2 && x.shown.every((o) => o > 0.7) && !x.over), "on a phone, where they always show, neither, with larger letters too", [touch, touch20, touch24]);
+  ok("M-place-phone", await ev(`matchMedia("(hover: none)").matches`) && [touch, touch20, touch24].every((x) => x.n === 3 && x.shown.every((o) => o > 0.7) && !x.over), "on a phone, where they always show, neither, with larger letters too", [touch, touch20, touch24]);
   await shot("remember-phone", 390, 780, true);
   await phone(false);
   await mouse("#log .user .remember-msg");
@@ -356,7 +359,7 @@ try {
   ok("M-choices", await ev(`document.querySelector(${JSON.stringify(key("line new"))}).value === "Say hello first"`), "another choice keeps the words");
   await shot("remember");
   await press("keep new");
-  ok("M-remembered", await said(/^Kept on lab box/) && (await notes()).some((n) => n.description === "Say hello first" && n.kind === "profile" && n.provenance === "confirmed" && n.author.by === "person"), "kept as the person's own", await text(D));
+  ok("M-remembered", await said(/^Kept for every agent/) && await soon(async () => (await notes()).some((n) => n.description === "Say hello first" && n.kind === "profile" && n.provenance === "confirmed" && n.author.by === "person" && n.scope === "global")), "kept as the person's own, on every host", await text(D));
   await press("close"); await until(`!document.querySelector("dialog.win")`);
   await ev(`(() => { const t = document.querySelector("#log .user .bubble"), w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT).nextNode(), r = document.createRange(); r.setStart(w, 5); r.setEnd(w, 10); getSelection().removeAllRanges(); getSelection().addRange(r); })()`);
   await mouse("#log .user .remember-msg");
@@ -532,7 +535,7 @@ try {
     await press("new"); await type("line new", "A draft");
     await until(`[...document.querySelector(${JSON.stringify(key("scope new"))}).options].some((o) => o.value === "group:alpha")`, 5000); await choose("scope new", "group:alpha");
     await openMem("workshop"); await press("new"); await type("line new", "B message");
-    ok("M-own-draft", await seen(`[...document.querySelector(${JSON.stringify(key("scope new"))}).options].map((o) => o.value).join() === "host,group:beta"`) && await value("scope new") === "host", "words begun for one computer aren't put with another's", await body());
+    ok("M-own-draft", await seen(`[...document.querySelector(${JSON.stringify(key("scope new"))}).options].map((o) => o.value).join() === "to global,host,group:beta"`) && await value("scope new") === "host", "words begun for one computer aren't put with another's", await body());
     await choose("host new", ID);
     ok("M-two-drafts", await value("line new") === "A draft" && await value("scope new") === "group:alpha" && await said(/The other is still there, for workshop/), "the other computer chosen: what was begun for it, and neither is lost", [await value("line new"), await value("scope new"), await text(D + ".win-said")]);
     let go; const wait = new Promise((r) => (go = r));
@@ -678,7 +681,7 @@ try {
     ok("M-steer", await seen(`!!${mine("never on a Sunday")}?.closest(".inline-steer")`), "one said while a turn runs has Remember too", await text("#log"));
     // (what became of it is said under it, and its buttons are under that)
     await phone(true); const said1 = await places(`${mine("never on a Sunday")}.closest(".user")`); await fonts(24); const said2 = await places(`${mine("never on a Sunday")}.closest(".user")`); await shot("remember-steer", 390, 780, true); await fonts(0); await phone(false);
-    ok("M-place-steer", [said1, said2].every((x) => x.n === 2 && x.rest === 2 && !x.over), "its buttons leave what became of it readable, with larger letters too", [said1, said2]);
+    ok("M-place-steer", [said1, said2].every((x) => x.n === 3 && x.rest === 2 && !x.over), "its buttons leave what became of it readable, with larger letters too", [said1, said2]);
     await ev(`(() => { const t = ${mine("just these")}.closest(".user").querySelector(".bubble"), w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT).nextNode(), r = document.createRange(), i = w.data.indexOf("just"); r.setStart(w, i); r.setEnd(w, i + 4); getSelection().removeAllRanges(); getSelection().addRange(r); ${mine("just these")}.focus(); })()`);
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
     ok("M-key", await seen(`document.querySelector(${JSON.stringify(key("line new"))})?.value === "just"`), "Remember pressed from the keyboard: the part selected", await value("line new"));
@@ -770,6 +773,51 @@ try {
     await ev(`(document.querySelector('#threads [data-thread="${helper.id}"]').click(), window.dispatchEvent(new Event("online")), true)`);
     ok("M-away-old", await seen(`(${waits}?.textContent ?? "0") === "${n1 - 1}"`, 20000) && all1.length >= 2 && all1.at(-1) === 0, "an older computer: all its notes are asked for", [n1, all1, await ev(`${waits}?.textContent`)]);
     delete before["memory.list"]; await openMem();
+  }
+
+  // ---- a file of notes uploaded
+  {
+    const up = async (x) => {
+      const path = join(home, "notes.json"); writeFileSync(path, typeof x === "string" ? x : JSON.stringify(x));
+      await send("Page.setInterceptFileChooserDialog", { enabled: true });
+      const asked = new Promise((r) => { sees = (m) => { if (m.method === "Page.fileChooserOpened") { sees = null; r(m.params.backendNodeId); } }; });
+      await press("upload"); await send("DOM.setFileInputFiles", { files: [path], backendNodeId: await asked });
+    };
+    const file = (...notes) => ({ format: "sagebrush-memory", version: 1, notes }), found = (d) => H.memory.all().filter((n) => n.description === d).at(-1);
+    await openMem();
+    const top = () => ev(`document.querySelector("dialog.win").getBoundingClientRect().top`), top0 = await top();
+    await up("{}"); ok("M-up-none", await said(/^notes\.json wasn't uploaded: it isn't a file of notes/), "a file of something else: said, and nothing is done", await body());
+    const notes = [
+      { on: "old box", id: "m-1", kind: "decision", scope: "host", description: "Ship on Mondays", body: "Always.", provenance: "confirmed" }, { kind: "decision", scope: "host", description: "An agent said so", body: "", provenance: "relayed" },
+      { kind: "lesson", scope: "group:beta", description: "For beta only", body: "b" }, { kind: "handoff", scope: "host", description: "Go on <b>here</b>", body: "x" },
+      { kind: "fact", scope: "host", description: "An old fact", body: "x", archived: true }, { kind: "fact", scope: "host", description: "A private fact", body: "x", private: true }];
+    await up(file(...notes));
+    const first = await has(D + ".win-body", /5 notes to upload[^]*1 replaced or hidden one is left out[^]*Keep the confirmed marks \(1\)/);
+    ok("M-up-asks", first && await value("upload to") === ID && !(await ev(`document.querySelector(${JSON.stringify(key("upload keep"))}).checked`)), "a file chosen: how many notes, which stay out, for whom; the confirmed marks aren't taken unless the person says so", await body());
+    ok("M-up-top", await top() === top0, "the window's top stays where it was, though there's less in it", [top0, await top()]);
+    await shot("memory-upload"); await wide();
+    await ev(`(document.querySelector(${JSON.stringify(key("upload go"))}).click(), true)`); await sleep(300);
+    ok("M-up-own", !found("Ship on Mondays"), "a script's press uploads nothing");
+    await press("upload go");
+    ok("M-up", await has(D + ".win-body", /Added 4 notes on lab box\.[^]*1 note wasn't added:[^]*Go on <b>here<\/b>: a handoff/) && found("Ship on Mondays").provenance === "relayed" && found("For beta only").scope === "group:beta" && !found("An old fact") && found("A private fact").private === true, "uploaded: what was added and what wasn't, and why; it waits to be confirmed", [await body(), found("Ship on Mondays")]);
+    await shot("memory-uploaded"); await wide();
+    await press("upload undo");
+    ok("M-up-undo", await has(D + ".win-body", /Taken back: the 4 notes/) && ["Ship on Mondays", "An agent said so", "For beta only"].every((d) => found(d).archived), "Undo takes it all back", await body());
+    await press("upload done");
+    // (with the marks kept; the same file twice)
+    await up(file({ ...notes[0], description: "Ship on Tuesdays" }, notes[1])); await until(`!!document.querySelector(${JSON.stringify(key("upload keep"))})`); await mouse(key("upload keep"));
+    ok("M-up-keep", await seen(`document.querySelector(${JSON.stringify(key("upload keep"))}).checked`) && await press("upload go") && await has(D + ".win-body", /Added 2 notes on lab box, 1 confirmed\./) && found("Ship on Tuesdays").provenance === "confirmed" && found("An agent said so").provenance === "relayed", "the marks kept: those marked are the person's word at once, no other", await body());
+    await press("upload done"); await up(file({ ...notes[0], description: "Ship on Tuesdays" }, notes[1])); await press("upload go");
+    ok("M-up-again", await has(D + ".win-body", /Added 0 notes on lab box\. 2 were there already\./), "the same file again: nothing twice", await body());
+    await press("upload done");
+    // (for every agent on every host, many)
+    await up(file(...Array.from({ length: 450 }, (_, i) => ({ kind: "lesson", scope: "group:beta", description: `Lesson ${i}`, body: "x", ...(i ? {} : { private: true }) }))));
+    await until(`!!document.querySelector(${JSON.stringify(key("upload to"))})`); await choose("upload to", "global");
+    ok("M-up-group", await has(D + ".win-body", /449 notes to upload[^]*1 marked to stay on its host is left out[^]*449 of them were for one group of agents only: here every agent gets them/), "a group's notes for every agent: said before", await body());
+    await press("upload go");
+    ok("M-up-global", await has(D + ".win-body", /Added 449 notes for every agent on every host\./, 20000), "all of a long file, for every agent on every host", await body());
+    await press("upload undo"); await has(D + ".win-body", /Taken back/); await press("upload done");
+    ok("M-up-back", await seen(`!!document.querySelector("dialog.win .mem-tools")`), "and back at the list", await body());
   }
 
   // ---- a computer that stops

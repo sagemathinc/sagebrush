@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=22 runner=bun chrome
+// ci: web-artifacts-files.1 order=22 runner=bun chrome
 // The Agents page's next UI (?ui=next), page landing N3: the Files tree (web/workspace/files-tree.ts) on This browser's
 // location (web/workspace/location-browser.ts, through place-io.ts). The New menu's nine items, each with what it makes;
 // New notebook typed in place, made as a notebook in this browser and opened beside the chat, its row marked as the file
@@ -103,6 +103,30 @@ try {
   ok("FT-place", await ev(`${placeRow()}.getAttribute('aria-expanded') === 'true' && /This browser/.test(${placeRow()}.textContent)`), "This browser is a place of the tree, open the first time it's seen");
   ok("FT-no-classic", await ev(`!document.querySelector('#side-files-body .sbfiles')`), "the next UI's Files is the tree, not the classic file browser");
 
+  // ---- a place's heading: its dot beside its name, its buttons on the same line, and nothing below moves as they show
+  {
+    const AT = () => `(() => { const r = ${placeRow()}, t = (q) => { const b = r.querySelector(q).getBoundingClientRect(); return { y: b.top + b.height / 2, w: b.width, right: b.right }; }, n = r.querySelector(".ft-name"); return { h: r.getBoundingClientRect().height, right: r.getBoundingClientRect().right, name: t(".ft-name"), dot: t(".ft-dot"), acts: t(".ft-acts"), said: r.querySelector(".ft-dot").getAttribute("aria-label"), cut: n.scrollWidth > n.clientWidth }; })()`, at = () => ev(AT());
+    const inLine = (a, h) => a.h === h && a.acts.w > 40 && Math.abs(a.dot.y - a.name.y) < 4 && Math.abs(a.acts.y - a.name.y) < 4 && a.acts.right <= a.right;
+    await ev(`(document.activeElement?.blur(), true)`);
+    const still = await at();
+    // (all of them, as for a pointer over it: a browser with no pointer shows one, till the row is chosen)
+    const shown = await ev(`(() => { ${placeRow()}.classList.add("sel"); return ${AT()}; })()`);
+    ok("FT-heading", still.acts.w < shown.acts.w && inLine(shown, still.h) && !shown.cut && shown.said === "on this device", "This browser's buttons show beside its name and its dot, its row as high as before", { still, shown });
+    // (chosen and named in one go with the look at it: the tree may be drawn again in between)
+    const long = await ev(`(() => { ${placeRow()}.classList.add("sel"); ${placeRow()}.querySelector(".ft-name").textContent = "Development workstation in the lab"; return ${AT()}; })()`);
+    ok("FT-heading-long", inLine(long, still.h) && long.cut, "a long name is cut short: neither its dot nor its buttons go to another line", long);
+    await ev(`(${placeRow()}.querySelector(".ft-name").textContent = "This browser", ${placeRow()}.classList.remove("sel"), true)`);
+  }
+  // (a model named by a long id, on a phone: its words break rather than run out of the chat)
+  {
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+    const r = await ev(`(() => { const d = document.createElement("div"); d.className = "turn"; d.innerHTML = '<div class="who"><span class="avatar">*</span>Claude <span class="who-info">custom_instruction_model_v2_with_an_even_longer_name_than_that_which_no_phone_shows_on_one_line · thinking: low</span></div>'; document.getElementById("log").append(d); const b = d.querySelector(".who-info").getBoundingClientRect(); d.remove(); return { right: b.right, w: b.width }; })()`);
+    ok("FT-phone-model", r.w > 100 && r.right <= 390, "a model's long id breaks within the phone's width", r);
+    await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+    // (beside a mouse and a touch screen both: by its rule, as a page can't be given both here)
+    ok("FT-touch-plus", await ev(`[...document.styleSheets].flatMap((s) => [...s.cssRules]).some((x) => x.conditionText === "(any-pointer: coarse)" && [...x.cssRules].some((y) => /tnew-host/.test(y.selectorText) && y.style.opacity === "1"))`), "a section's + always shows where there's a touch screen, also beside a mouse");
+  }
+
   // ---- the New menu: its nine items, each with the extension it makes
   await ev(`(${placeRow()}.querySelector('.ft-plus').click(), true)`);
   await until(`!!document.querySelector('.ft-menu')`, 5000);
@@ -147,8 +171,10 @@ try {
 
   // ---- Delete: to the Trash, with Undo
   await focusRow(row("/notes.md"));
+  const beside = await ev(`(() => { const l = [...${row("/notes.md")}.parentElement.querySelectorAll('.ft-row')], i = l.indexOf(${row("/notes.md")}), n = l[i].dataset.path, up = (r) => r.dataset.path?.split("/").length === n.split("/").length && !r.classList.contains("place") && r.dataset.place === l[i].dataset.place; return (l.slice(i + 1).find(up) ?? l[i - 1])?.dataset.path; })()`);
   await key("Delete", { vk: 46 });
   await until(`!${row("/notes.md")}`, 5000);
+  ok("FT-trash-focus", (await ev(`document.activeElement?.dataset?.path`)) === beside && !!beside, "Delete: the row beside it has the focus, not the top of the list", [await ev(`document.activeElement?.dataset?.path ?? document.activeElement?.className`), beside]);
   ok("FT-trash", /notes\.md moved to This browser's Trash/.test(await toastText()) && (await settled([null], "/notes.md")), "Delete: gone from its folder at once, to This browser's Trash, said with Undo", [await toastText(), await state("/notes.md")]);
   await undo();
   await until(`!!${row("/notes.md")}`, 10000);
@@ -345,6 +371,14 @@ try {
   await moveHere("/slow3", 1500);
   const t3 = await cancelled("slow3");
   ok("FT-cancel-small", /stays where it was$/.test(t3.replace(/\s*[×✕]?\s*$/, "")) && (await thereStill("/slow3")) === 2 && (await inTree("/slow3")).length === 0, "a small folder's move cancelled as its files are read: it stays where it was, nothing is left there", { t3, n: await thereStill("/slow3"), there: await inTree("/slow3") });
+  // (the place it was moved to doesn't answer as it stops: what's there is said to be there still, not to be others')
+  await onMachine("/slow4", 8);
+  await moveHere("/slow4", 1200);
+  await made("/slow4/f0.txt");
+  await ev(`(() => { const L = ${REG}; window.__versions = L.versions; L.versions = async () => { throw new Error("the place is away"); }; return true; })()`);
+  const t4 = await cancelled("slow4");
+  await ev(`(() => { ${REG}.versions = window.__versions; return true; })()`);
+  ok("FT-cancel-away", /what was copied of it is still in This browser, as slow4/.test(t4) && (await thereStill("/slow4")) === 8 && (await inTree("/slow4")).includes("/slow4/f0.txt"), "a move stopped while the place it goes to doesn't answer: nothing is gone, and what was copied is said to be there still", { t4, there: await inTree("/slow4") });
 
   const d1 = await drag(row("/drag.txt"), row("/docs"), false);
   await until(`${REG}.versions(['/docs/drag.txt']).then((v) => !('missing' in v[0]))`, 10000);
@@ -500,6 +534,21 @@ try {
   await key("F2", { vk: 113 });
   await typeName("readme.md", true);
   ok("FT-rename-kind", await until(`!!document.querySelector('#artifacts [data-tab="/readme.md"]') && [...document.querySelectorAll('#artifacts h1')].some((h) => h.textContent.trim() === "Big title")`, 10000).catch(() => false), "readme.txt, open, renamed to readme.md: shown as Markdown, its heading a heading", await ev(`[[...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab), document.querySelector('#artifacts').textContent.slice(0, 200)]`));
+  // (open in Home, renamed while a chat is shown: Home has it open still)
+  await make("/homely.md", "# Homely\n");
+  await ev(`(document.querySelector("#brand").click(), true)`);
+  await until(`document.querySelector("#side-files-body") && document.body.classList.contains("file-main")`, 10000);
+  await until(`!!${row("/homely.md")}`, 10000);
+  await click(row("/homely.md"));
+  await until(`!!document.querySelector('#artifacts [data-tab="/homely.md"]')`, 10000);
+  await ev(`([...document.querySelectorAll("#threads .thread")].find((b) => b.dataset.thread).click(), true)`);
+  await until(`!document.body.classList.contains("file-main")`, 10000);
+  await focusRow(row("/homely.md"));
+  await key("F2", { vk: 113 });
+  await typeName("homelier.md", true);
+  await until(`!!${row("/homelier.md")}`, 10000);
+  await ev(`(document.querySelector("#brand").click(), true)`);
+  ok("FT-rename-home", await until(`!!document.querySelector('#artifacts .tab-wrap.on [data-tab="/homelier.md"]') && [...document.querySelectorAll('#artifacts h1')].some((h) => h.textContent.trim() === "Homely")`, 10000).catch(() => false), "open in Home and renamed while a chat is shown: Home shows it still", await ev(`[location.href, [...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab)]`));
   ok("FT-back-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // ---- the classic UI: its file browser, as before; no tree

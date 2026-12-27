@@ -58,7 +58,8 @@ window.opened = async (t) => { const o = await new VolumeKeys(await load(t), t).
 // (every request goes through \`f\`: what it returns is the answer, and what it throws is a request that got lost)
 window.via = (f) => async (m, p, b) => (await f(m, p, b)) ?? K.sameOrigin(m, p, b);
 window.names = async () => (await (await load()).devices()).map((d) => d.device.name).sort();
-window.stores = () => new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onerror = () => no(r.error); r.onsuccess = async () => { const out = {}; for (const s of r.result.objectStoreNames) out[s] = await new Promise((k) => { const q = r.result.transaction(s).objectStore(s).getAllKeys(); q.onsuccess = () => k(q.result); }); r.result.close(); ok(out); }; });
+// (without its list of the setups it began, which stays a day: "O:" + account)
+window.stores = () => new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onerror = () => no(r.error); r.onsuccess = async () => { const out = {}; for (const s of r.result.objectStoreNames) out[s] = await new Promise((k) => { const q = r.result.transaction(s).objectStore(s).getAllKeys(); q.onsuccess = () => k(q.result.filter((x) => !String(x).startsWith("O:"))); }); r.result.close(); ok(out); }; });
 window.ready = true;</script>`;
 
 const servers = [];
@@ -635,10 +636,35 @@ try {
     await begin(one);
     r = await one.run(`return (await load()).waitingEnrollments()`);
     ok(J(r.ok) === J([]), "no browser waits", r);
-    const s = (await two.run(`window.en = await K.DeviceKeys.enroll("two", acct); return en.session`)).ok;
-    ok(J((await one.run(`return (await load()).waitingEnrollments()`)).ok) === J([s]), "one that asks is seen by the account's others");
+    const start = async () => (await two.run(`window.en = await K.DeviceKeys.enroll("two", acct); return en.session`)).ok;
+    const waits = async (want) => { let r; for (let i = 0; i < 40; i++) { r = await one.run(`return (await load()).waitingEnrollments()`); if (J(r.ok) === J(want)) return true; await new Promise((ok) => setTimeout(ok, 100)); } return r; };
+    const first = await start();
+    ok(!!first && (await waits([first])) === true, "one that asks is seen by the account's others");
+    await two.run(`await en.cancel(); return 1`);
+    r = await waits([]);
+    ok(r === true, "and not once it gave up", r);
+    r = await two.run(`let sent = 0; try { await K.DeviceKeys.enroll("two", acct, async (m, p, x) => { const r = await K.sameOrigin(m, p, x); if (m === "POST" && p.endsWith("/1")) { sent = r.status; throw new Error("no answer"); } return r; }); } catch { return sent; }`);
+    ok(r.ok === 201 && (await waits([])) === true, "nor one whose request got no answer", r);
+    const lost = await start();
+    r = await waits([lost]);
+    // (as after a reload: nobody there gave the earlier one up)
+    const s = await start(), only = await waits([s]);
+    ok(r === true && s !== lost && only === true, "one that begins again waits once, with its last try", [r, only]);
     await one.run(`window.ap = await (await load()).approveEnrollment(${J(s)}, { pollMs: 50 }); return 1`);
     ok(J((await one.run(`return (await load()).waitingEnrollments()`)).ok) === J([]), "and not once one of them has answered");
+    {
+      // (what it says as it gives up is lost too: the first try still waits when the browser is one of the account's)
+      const three = await open(await site(A), vid), was = (await one.run(`return (await load()).waitingEnrollments()`)).ok;
+      r = await three.run(`try { await K.DeviceKeys.enroll("three", acct, async (m, p, x) => { if (m === "POST" && p.endsWith("/2")) throw new Error("no request"); const r = await K.sameOrigin(m, p, x); if (m === "POST") throw new Error("no answer"); return r; }); } catch (e) { return String(e.message); }`);
+      const its = ((await one.run(`return (await load()).waitingEnrollments()`)).ok ?? []).filter((x) => !was.includes(x));
+      await enroll(one, three, "three");
+      const theirs = (await two.run(`window.en = await K.DeviceKeys.enroll("two", acct); return en.session`)).ok;
+      const list = async () => [(await one.run(`return (await load()).waitingEnrollments()`)).ok, (await three.run(`return (await load()).waitingEnrollments()`)).ok];
+      const now = await list();
+      await three.reload();
+      const later = await list();
+      ok(r.ok === "no answer" && its.length === 1 && [now, later].every(([a, b]) => a?.includes(its[0]) && a.includes(theirs) && b && !b.includes(its[0]) && b.includes(theirs)), "a browser's own first try, its answer lost, still waits once it is approved: the others are told, it isn't, after a reload either; and it is told of another's", { r, its, theirs, now, later });
+    }
     r = await one.run(`const k = await load(), out = []; for (const seq of [1000, 0]) { const real = k.t; k.t = async (m, p, ...a) => { const r = await real(m, p, ...a); return { ...r, json: { ...r.json, seq } }; }; await k.waitingEnrollments(); out.push(k.behind); k.t = real; } await k.waitingEnrollments(); return [...out, k.behind];`);
     ok(J(r.ok) === J([true, false, false]), "asking also tells whether the account's devices changed since this one read them", r);
   }

@@ -1,0 +1,62 @@
+{
+ "engine/algo-frames-fill/src/lib.rs :: carry :: fn carry(missing: &[bool], groups: Option<Groups>, limit: Option<u64>, back: bool, poll: &mut Poll) -> Result<Vec<i64>, FillError> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/lib.rs :: carry :: let limit = limit.unwrap_or(u64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/lib.rs :: carry :: out[r] = if last.1 <= limit { last.0 } else { -1 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/lib.rs :: fill_source :: (Copying::Next, Direction::Backward, End::Hold, _) => return carry(missing, groups, rules.limit, true, &mut poll), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/lib.rs :: fill_source :: (Copying::Previous, Direction::Forward, _, End::Hold) => return carry(missing, groups, rules.limit, false, &mut poll), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/lib.rs :: fill_source :: if matches!(index, Index::Position) && rules.area.is_none() && rules.max_gap.is_none() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/lib.rs :: float :: pub enum MaxGap { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/lib.rs :: float :: pub limit: Option<u64>, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/lib.rs :: float :: pub max_gap: Option<MaxGap>, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/lib.rs :: fmt :: FillError::MaxGap => write!(f, \"the largest gap must be a nonnegative number of the index's type\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/lib.rs :: interpolate :: MaxGap, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/lib.rs :: interpolate :: Rules { limit: None, direction: Direction::Forward, area: None, max_gap: None, below: End::Hold, above: End::Hold, duplicates: Duplicates::Last } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

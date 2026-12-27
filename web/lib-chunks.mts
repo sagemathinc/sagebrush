@@ -24,9 +24,10 @@
 // top-level module or package, its name in lowercase letters, digits and
 // "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse are mod-scipy-special,
 // mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, apart from scipy's other submodules (scipy.interpolate with
-// _bsplines and _fitpack is mod-scipy-interpolate, scipy._minpack and _lsq mod-scipy-minpack, and scipy.sparse.csgraph is mod-scipy-csgraph); numpy._ufunc_loops is mod-numpy-ufunc-loops; numpy._random_more is mod-numpy-random-more; numpy._geev_wasm is mod-numpy-geev-wasm;
+// _bsplines and _fitpack is mod-scipy-interpolate, scipy._minpack and _lsq mod-scipy-minpack, scipy.cluster mod-scipy-cluster, and scipy.sparse.csgraph is mod-scipy-csgraph); numpy._ufunc_loops is mod-numpy-ufunc-loops; numpy._object_loops is mod-numpy-object-loops; numpy._random_more is mod-numpy-random-more; numpy._geev_wasm is mod-numpy-geev-wasm;
 // matplotlib._colorbar is mod-matplotlib-colorbar;
-// fredapi, yfinance and _sbdata_live together are mod-live-data).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
+// fredapi, yfinance and _sbdata_live together are mod-live-data; each of Rill's parts, _rill/parts/<part>/, is
+// rill-<part>, and what they share, _rill/adapt.py, rill-adapt).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
 // mode's start imports it (recorded as "pkg:<name>/<path>"), and in that
 // mode's start then; the manifest carries the packages' registry
@@ -53,10 +54,16 @@ export type LibManifest = {
   packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
+  /** the groups that are online only (web/build.ts, ONLINE_ONLY): never kept for offline use */
+  onlineOnly?: string[];
+  /** the groups the browser keeps once used, outside the offline download (web/build.ts, KEPT_ONCE) */
+  keptOnce?: string[];
   /** compiler code, only on a decorated call */
   jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
   tzdata?: ChunkRef & { version: string };
+  /** the packs' index (web/algos-chunk.mts) */
+  algos?: ChunkRef;
 };
 export type Packages = { registry: { packages: Record<string, { dir: string; files?: Record<string, string> }> }; files: Record<string, string> };
 
@@ -91,6 +98,15 @@ const PATHLIB_FAMILY = new Set(["pathlib", "glob", "fnmatch", "stat", "ntpath", 
 // it; xml.etree needs the parser always, so two groups would only add a fetch. Lazily embedded in the CLI too)
 const XML_FAMILY = new Set(["xml", "pyexpat"]);
 
+// (Rill's groups that aren't a part's: a part of one of these names would be merged into it)
+const RILL_GROUPS = new Set(["more", "dplyr", "data", "stats", "ggplot2", "adapt"]);
+
+/** the group of Rill's part in the folder `folder` (lib/_rill/parts/<folder>/) */
+export function partGroup(folder: string): string {
+  if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)*$/.test(folder) || RILL_GROUPS.has(folder)) throw new Error(`library chunks: lib/_rill/parts/${folder}/ can't be a part's folder: its group's name, rill-${folder}, is taken or has other characters than a-z, 0-9 and "_"`);
+  return "rill-" + folder.replace(/_/g, "-");
+}
+
 export function groupOf(path: string, sets: Record<string, Set<string>>): string {
   if (sets.py?.has(path) || (sets.sci?.has(path) && sets.sage?.has(path))) return "core";
   const top = path.split("/")[0].replace(/\.py$/, "");
@@ -103,9 +119,15 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/ggplot2\//.test(path)) return "rill-ggplot2";
     if (/^_rill\/(dplyr\/|tibble\.py$)/.test(path)) return "rill-dplyr";
     if (/^_rill\/data\//.test(path)) return "rill-data";
+    // (a part of Rill's, _rill/parts/<part>/: a group of its own, rill-<part> with "-" for "_", fetched when one of its
+    // functions is first used.  The names every part gives R's start, parts/names/, are the start's own)
+    const part = /^_rill\/parts\/([^/]+)\//.exec(path)?.[1];
+    if (part !== undefined && part !== "names") return partGroup(part);
     // (var, sd, cov, cor and median, each imported at its first call: a group of their own, so rill-more's other users
     // don't fetch them)
     if (/^_rill\/(spread|median)\.py$/.test(path)) return "rill-stats";
+    // (what the parts share, imported at the first use of any part's name: a group of its own, for the same reason)
+    if (path === "_rill/adapt.py") return "rill-adapt";
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;
@@ -128,17 +150,17 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (/^_matlab_(lu|colamd)$/.test(top)) return "matlab-lu";
   // (MATLAB's data analysis and signal functions, imported only by those built-ins' first call: their own group;
   // one lazy group per MATLAB family, design/matlab.md)
-  if (top === "_matlab_data") return "matlab-data";
+  if (/^_matlab_(data|rescale)$/.test(top)) return "matlab-data";
   // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
   if (top === "_matlab_funfun") return "matlab-funfun";
   // (and the figures and plots, the same way: matlab-plot)
-  if (top === "_matlab_plot") return "matlab-plot";
+  if (/^_matlab_(plot|spy|subplot)$/.test(top)) return "matlab-plot";
   // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
-  if (/^_matlab_(more|text|str2num)$/.test(top)) return "matlab-text";
+  if (/^_matlab_(more|text|str2num|mat2str)$/.test(top)) return "matlab-text";
   // (and the sparse matrices, the same way: matlab-sparse)
-  if (top === "_matlab_sparse") return "matlab-sparse";
+  if (/^_matlab_sparse(_large)?$/.test(top)) return "matlab-sparse";
   // (and the matrix factorizations with the polynomial, interpolation and counting functions: matlab-numeric)
-  if (/^_matlab_(linalg|poly)$/.test(top)) return "matlab-numeric";
+  if (/^_matlab_(linalg|poly|interp|null_rational|rank)$/.test(top)) return "matlab-numeric";
   // (and eigs, the same way: matlab-eigs)
   if (top === "_matlab_eigs") return "matlab-eigs";
   // (and the nonstiff ODE solvers, the same way: matlab-ode)
@@ -147,8 +169,9 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // their own group, so that matlab-more's other users don't fetch them; one lazy group per MATLAB family,
   // design/matlab.md)
   if (top === "_matlab_matfun") return "matlab-matfun";
-  // (the set functions, with the array functions: setxor is one of these; and the random numbers)
-  if (/^_matlab_(sets|random)$/.test(top)) return "matlab-arrays";
+  // (the set functions, with the array functions: setxor is one of these; and the random numbers; and the colon's
+  // elements and the scaling by powers of two, which rank, null and rescale import)
+  if (/^_matlab_(sets|random|colon|pow2)$/.test(top)) return "matlab-arrays";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
@@ -164,10 +187,14 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // those calls only: a group each, so that neither mod-scipy's nor mod-scipy-optimize's other users fetch them)
   if (/^scipy\/(interpolate|_bsplines|_fitpack)\.py$/.test(path)) return "mod-scipy-interpolate";
   if (/^scipy\/(_minpack|_lsq)\.py$/.test(path)) return "mod-scipy-minpack";
+  // (scipy.cluster: likewise)
+  if (path.startsWith("scipy/cluster/")) return "mod-scipy-cluster";
   // (numpy._ufunc_loops, the ufunc loop selection, imported by a ufunc call's first dtype=, signature= or casting='no'
   // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that
   // neither's users fetch the other)
   if (path === "numpy/_ufunc_loops.py") return "mod-numpy-ufunc-loops";
+  // (numpy._object_loops, the ufuncs' loops of Python objects, imported by the first call that needs one: likewise)
+  if (path === "numpy/_object_loops.py") return "mod-numpy-object-loops";
   // (numpy._random_more, numpy.random's seldom-used parts, imported by their first use: a group of its own too)
   if (path === "numpy/_random_more.py") return "mod-numpy-random-more";
   // (matplotlib._colorbar, imported by a figure's first colorbar: a group of its own, mod-matplotlib-colorbar, so that a
@@ -179,8 +206,10 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
 }
 // Sage-layer modules whose group is their own though they import another at module level: Graph imports sage_plot,
 // and in its group plot()'s users, more than Graph's, would fetch Graph's 66 kB too (16 kB compressed), to save
-// Graph's users one fetch; _sage_nf imports its ideals inside functions, so a number field alone doesn't fetch them
-const SAGE_OWN_GROUP = new Set(["_sage_graph", "_sage_graph_more", "_sage_graph_plot", "_sage_nf_ideal"]);
+// Graph's users one fetch; _sage_nf imports its ideals inside functions, so a number field alone doesn't fetch them;
+// _sage_additive_groups takes helpers from _sage_groups, whose users (GL, AbelianGroup) seldom need it; sage_plot takes
+// the matrix and field pictures' helpers inside functions, so a plain plot() doesn't fetch them
+const SAGE_OWN_GROUP = new Set(["_sage_additive_groups", "_sage_graph", "_sage_graph_more", "_sage_graph_plot", "_sage_nf_ideal", "sage_plot_fields"]);
 // The group of Sage-layer module `top` no start uses: its DEPS parent's, while that isn't a start's, else its own
 function sageDomainGroup(top: string, sets: Record<string, Set<string>>): string {
   return "mod-sage-" + sageDomainRoot(top, sets).replace(/^_?sage_/, "").replace(/_/g, "-");
@@ -235,6 +264,9 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
     tops.set(g, top);
     const bad = familyViolation(path, g);
     if (bad) throw new Error(bad);
+    // (a part of Rill's that R's start imports: every R session would fetch it, and its functions' group wouldn't have it)
+    const part = /^_rill\/parts\/([^/]+)\//.exec(path)?.[1];
+    if (part !== undefined && part !== "names" && g !== partGroup(part)) throw new Error(`library chunks: a mode's start imports ${path} (${g}): a part's modules are imported when one of its functions is first used, lib/_rill/parts/__init__.py`);
     files[path] = g;
     (src.get(g) ?? src.set(g, {}).get(g)!)[path] = lib[path];
   }

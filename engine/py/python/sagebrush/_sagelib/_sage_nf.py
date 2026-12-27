@@ -19,6 +19,7 @@ _QUADRATIC_FORMS_CHECK_LIMIT = 10**5
 from fractions import Fraction as _F
 import functools as _ft
 from _erh import unproven as _unproven
+from _sage_poly import hash_key
 import sys as _sys
 
 
@@ -68,6 +69,52 @@ def _is_nf_polynomial(x):
     """Whether x is a polynomial over a number field (_sage_nfpoly, loaded on demand)."""
     m = _sys.modules.get("_sage_nfpoly")
     return m is not None and isinstance(x, m.Polynomial_nf)
+
+
+def _is_residue(x):
+    """Whether x is an element of a finite field or of a ring Zmod(n) (_sage_ff, loaded on demand)."""
+    m = _sys.modules.get("_sage_ff")
+    return m is not None and isinstance(x, (m.IntegerMod, m.FiniteFieldElement))
+
+
+def _over_residues(x):
+    """Whether x is a residue, or a polynomial, a fraction or a series over a ring of residues: K(x) converts a
+    constant one, but no operation mixes them."""
+    if isinstance(x, (int, NumberFieldElement)) or _sys.modules.get("_sage_ff") is None or _is_nf_polynomial(x):
+        return False
+    if _is_residue(x):
+        return True
+    try:
+        return _residue_ring(x.parent().base_ring())
+    except (AttributeError, TypeError, NotImplementedError):
+        return False
+
+
+def _residue_ring(R):
+    """Whether R is a ring of residues, or a ring of polynomials, a quotient, ... over one."""
+    ff = _sys.modules.get("_sage_ff")
+    if ff is None:
+        return False
+    try:
+        while not isinstance(R, (ff.IntegerModRing_, ff.FiniteField_ext)):
+            R, S = R.base_ring(), R
+            if R is S:
+                return False
+        return True
+    except (AttributeError, TypeError, NotImplementedError):
+        return False
+
+
+def _alien_residue(x, B):
+    """Whether x is over residues and the coefficient ring B isn't, so that no operation mixes the two."""
+    return _over_residues(x) and not _residue_ring(B)
+
+
+def _residue_lift(x):
+    """The integer representative of a residue modulo n."""
+    if not isinstance(x, _sys.modules["_sage_ff"].IntegerMod):
+        raise TypeError("unable to convert %s, in %s, to a rational number" % (x, x.parent()))
+    return int(x)
 
 
 def _is_expression(x):
@@ -194,6 +241,8 @@ def _int_coeffs(f):
         name = "x"
     else:
         # a symbolic expression: as a polynomial in its variable
+        if _is_nf_polynomial(f) or _coefficient_ring(f) is not None:
+            raise TypeError("polynomial must be defined over rational field")
         try:
             p = f.polynomial(_sa().QQ) if hasattr(f, "polynomial") else _sa().QQ["x"](f)
             c = [_F(a) for a in p.list()]
@@ -203,6 +252,28 @@ def _int_coeffs(f):
     while c and c[-1] == 0:
         c.pop()
     return c, name
+
+
+def _coefficient_ring(f):
+    """The ring of a polynomial's coefficients; None for what is no polynomial (an expression, a string)
+    and for a polynomial over the integers or the rational numbers.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ, 'x')
+        sage: NumberField(GF(5)['t']([-2, 0, 1]), 'b')
+        Traceback (most recent call last):
+        ...
+        TypeError: polynomial must be defined over rational field
+    """
+    from _sage_poly import Polynomial
+    if isinstance(f, (Polynomial, str, int, list, tuple)) or _is_expression(f) or not hasattr(f, "parent"):
+        return None
+    ring = getattr(f.parent(), "base_ring", None)
+    if ring is None or not hasattr(f, "list"):
+        return None
+    ring = ring()
+    return None if ring is _sa().QQ or ring is _sa().ZZ else ring
 
 
 def _monic_model(c):
@@ -301,7 +372,7 @@ class NumberField_absolute(_ParentMethods):
     def __getstate__(self):
         # Derived groups and residue fields can contain local classes
         # and functions. Recompute them on demand after unpickling.
-        return {k: v for k, v in self.__dict__.items() if k not in ("_galois", "_residue_fields", "_root_cache", "_unit_arith", "_units_found", "_class_log")}
+        return {k: v for k, v in self.__dict__.items() if k not in ("_galois", "_residue_fields", "_root_cache", "_unit_arith", "_units_found", "_class_log", "_root_side")}
 
     def __setstate__(self, state):
         self._latex = self._embedding_key = self._root_cache = None
@@ -408,6 +479,29 @@ class NumberField_absolute(_ParentMethods):
             sage: K(L(a)), L(a) in K, L(a) == a  # sagebrush only
             (a, True, True)
 
+        A cyclotomic field reads coordinates from a list; a pair of integers is a quotient, as in Sage::
+
+            sage: C = CyclotomicField(5); C([1, 2]), C((1, 2)), C.ideal((1, 2), 2).norm()
+            (2*zeta5 + 1, 1/2, 1/16)
+            sage: C((1, 2, 3))
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to convert (1, 2, 3) to Cyclotomic Field of order 5 and degree 4
+
+        A residue is its integer representative, by conversion alone::
+
+            sage: K.<a> = NumberField(x^2 - 2); K(GF(5)(3)), K([Mod(5, 6), 1])
+            (3, a + 5)
+            sage: K.coerce(GF(5)(3))
+            Traceback (most recent call last):
+            ...
+            TypeError: no canonical coercion from Finite Field of size 5 to Number Field in a with defining polynomial x^2 - 2
+
+        An element of absolute_field converts by the structure map::
+
+            sage: A = K.absolute_field('b'); A(a + 1), K(A.gen())
+            (b + 1, a)
+
         A real number converts through QQ, as in Sage (the simplest rational at its precision);
         QQ's refusals stand, past its precision bound and for a decimal literal after x + 0 or
         x * 1 whose two readings (as a literal, and as RR) differ::
@@ -434,12 +528,18 @@ class NumberField_absolute(_ParentMethods):
         if _is_unit(x):
             x = x.value()
         if _is_tower_element(x):
+            if self._source is x.parent():
+                return self.structure()[1](x)
             base = x.parent().base_field() == self
             if x._p.degree() > 0:
                 raise (ValueError if base else TypeError)("cannot convert this relative element to an absolute field")
             return self._from_model(x._p[0]._c) if base else self(x._p[0])
         if isinstance(x, NumberFieldElement):
             if x._K is not self:
+                if x._K._source is self:
+                    return x._K.structure()[0](x)  # (the absolute_field of this one, by its structure map)
+                if self._source is x._K:
+                    return self.structure()[1](x)
                 y = _more()._cyclo_convert(x, self) if _cyclo_order(self) and _cyclo_order(x._K) else _more()._embedded_image(x, self)
                 if y is not None:
                     return y
@@ -457,10 +557,17 @@ class NumberField_absolute(_ParentMethods):
                     raise ValueError("Element %s has no image in the codomain" % (x,))
                 raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x if x.parent() is self else self._from_model(x._c)
+        if _cyclo_order(self) and (type(x) is tuple or _is_vector(x)):
+            # (a list has coordinates; a pair of integers is a quotient, as Sage, and no other tuple converts)
+            if type(x) is tuple and len(x) == 2 and all(isinstance(a, int) for a in x) and x[1]:
+                return self(_F(int(x[0]), int(x[1])))
+            raise TypeError("unable to convert %s to %s" % (x, self))
         if _is_vector(x) and not isinstance(x, list):
             from _sage_ff import IntegerMod
             x = [a._rational_() if isinstance(a, NumberFieldElement) else
                  int(a) if isinstance(a, IntegerMod) else a for a in x]
+        if _is_residue(x):
+            return self(_residue_lift(x))
         S = getattr(x, "_S", None)
         if S is not None and hasattr(x, "lift"):
             from _sage_frac import QuotientElement, _same_number_field
@@ -477,6 +584,8 @@ class NumberField_absolute(_ParentMethods):
         kind, v = _layer(x)
         if kind == "constant" and _is_a(v, _POLYNOMIALS) and _layer(v)[0] != "constant":
             raise TypeError("%s is not a constant polynomial" % (v,))  # (t in QQ['t']['x'])
+        if kind == "constant" and _is_residue(v) and _is_a(x, _FRACTIONS):
+            raise TypeError("unable to convert %s to %s" % (x, self))
         if kind == "constant" and not _is_nf_polynomial(x) and type(x).__name__ not in ("Polynomial", "Series"):
             return self(v)  # (a constant of a ring of polynomials or fractions; Sage refuses a series)
         if _is_a(x, _ALGEBRAIC) or _is_expression(x):
@@ -487,7 +596,7 @@ class NumberField_absolute(_ParentMethods):
             if (type(self) is NumberField_absolute and not hasattr(self, "_cyclotomic_order")
                     and len(x) != self._n):
                 raise ValueError("expected %s power basis coordinates" % self._n)
-            return self._from_model(self._from_user([_real_to_q(a) for a in x]))
+            return self._from_model(self._from_user([_residue_lift(a) if _is_residue(a) else _real_to_q(a) for a in x]))
         from _sage_poly import Polynomial
         if isinstance(x, Polynomial):
             return self._from_model(self._from_user(x.list()))
@@ -647,7 +756,7 @@ class NumberField_absolute(_ParentMethods):
         (K(x) converts it when it is rational), as in Sage."""
         if isinstance(x, NumberFieldElement):
             if x._K is self:
-                return x
+                return self(x)
             if _cyclo_maps(x._K, self):
                 return _more()._cyclo_embed(_cyclo_order(x._K), x._c, self)
             y = _more()._embedded_image(x, self)
@@ -667,6 +776,8 @@ class NumberField_absolute(_ParentMethods):
             return self(x)
         if isinstance(x, (_F, bool, float, complex)):
             raise TypeError("no canonical coercion from %s to %s" % (type(x), self))
+        if _is_residue(x):
+            raise TypeError("no canonical coercion from %s to %s" % (par, self))
         raise NotImplementedError("coerce: a number field coerces its own elements, integers and rationals")
 
     # ---- the user's coordinates (on 1, alpha, alpha^2, ...) and the model's (on 1, y, y^2, ..., y = d alpha)
@@ -1153,6 +1264,10 @@ class NumberField_absolute(_ParentMethods):
             sage: NumberField(x^3 - 19, 'a').integral_basis()
             [1/3*a^2 + 1/3*a + 1/3, a, a^2]
         """
+        return self.maximal_order().basis()
+
+    def _integers_basis(self):
+        """The integral basis, as elements of the field."""
         d = self._nfdata()
         return [self._from_model([_F(c, d["den"]) for c in row]) for row in d["basis"]]
 
@@ -1354,7 +1469,7 @@ class NumberField_absolute(_ParentMethods):
         roots, prec = _separated_roots(self._f, digits)
         real = _Gen(self._f, next(z for z in roots if not z[1]), prec)
         pair = _Gen(self._f, next(z for z in roots if z[1] > 0), prec)
-        basis = self.integral_basis()
+        basis = self._integers_basis()
         scale = 1 << (3 * height + 16)
         weight = round(scale * math.exp(1.5 * R - shift * math.log(2))) << shift
         rows = []
@@ -1659,14 +1774,17 @@ class NumberField_absolute(_ParentMethods):
         """
         from _sage_nf_ideal import NumberFieldIdeal
         # Vector subclasses list, but represents one element in the power basis.
-        if len(gens) == 1:
-            g = gens[0]
-            if _is_vector(g):
-                # A vector of the wrong dimension supplies no generators.
-                if len(g) != self._n and not hasattr(self, "_cyclotomic_order"):
-                    gens = ()
-            elif isinstance(g, (list, tuple)):
-                gens = tuple(g)
+        outer = []
+        while len(gens) == 1 and isinstance(gens[0], (list, tuple)) and not _is_vector(gens[0]):
+            # (ideal([[2, 4]]) too is generated by 2 and 4, as in Sage)
+            if any(g is gens[0] for g in outer):
+                raise ValueError("a list that contains itself has no generators of an ideal")
+            outer.append(gens[0])
+            gens = tuple(gens[0])
+        if len(gens) == 1 and _is_vector(gens[0]):
+            # A vector of the wrong dimension supplies no generators.
+            if len(gens[0]) != self._n and not hasattr(self, "_cyclotomic_order"):
+                gens = ()
         if len(gens) == 1 and isinstance(gens[0], NumberFieldIdeal):
             if gens[0]._K is not self:
                 raise TypeError("ideal belongs to another field")
@@ -1932,15 +2050,12 @@ def _is_number_beside(x):
 
 
 def _is_polynomial(x):
-    """Whether x is a polynomial in one variable over the rationals or a number field."""
-    m = _sys.modules.get("_sage_poly")
-    return _is_nf_polynomial(x) or m is not None and isinstance(x, m.Polynomial)
+    return _is_a(x, _POLYNOMIALS)
 
 
 def _real_order(K):
-    """Whether the elements of the absolute field K have the order of real numbers: a real quadratic field, or
-    one with a real embedding chosen."""
-    return bool(K._f[1] ** 2 > 4 * K._f[0] if K._n == 2 else K._n == 1 or K._real_embedding())
+    """Whether the chosen root certifies a real embedding."""
+    return getattr(K, "_embedding_key", None) is not None and K._real_embedding()
 
 
 def _nf_embedded(K):
@@ -1972,7 +2087,7 @@ def _more():
 _MORE = frozenset((
     "_common", "_in_field", "_number", "_order", "_polynomial_op", "_sign", "abs", "ceil", "conjugate", "divides", "factor", "floor",
     "gcd", "is_integer", "is_one", "is_prime", "is_square", "is_unit", "lcm", "n", "numerical_approx", "round", "sign", "xgcd"))
-_MORE_ELEMENT = _MORE | {"_principal", "_symbolic_", "denominator", "numerator", "sqrt"}  # (an absolute field's elements only)
+_MORE_ELEMENT = _MORE | {"_prime_powers", "_principal", "_symbolic_", "denominator", "numerator", "sqrt"}  # (an absolute field's elements only)
 _LATE = frozenset(("__float__", "__complex__", "__int__", "__round__", "__abs__", "__floordiv__", "__rfloordiv__", "__rpow__", "__lt__",
                    "__le__", "__gt__", "__ge__"))
 
@@ -2040,8 +2155,6 @@ class NumberFieldElement(_RationalValue):
     norm. This is the value at both embeddings, so none has to be chosen::
 
         sage: K.<a> = NumberField(x^2 + 5); L.<r> = NumberField(x^3 - 2)
-        sage: abs(a + 1)  # sagebrush only (Sage: ValueError)
-        sqrt(6)
         sage: abs(QuadraticField(-5).gen() + 1)
         sqrt(6)
         sage: abs(r + 1), abs(NumberField(x^3 - 2, 's', embedding=1.26).gen())
@@ -2156,17 +2269,17 @@ class NumberFieldElement(_RationalValue):
 
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
-            return hash(self._c[0])
+            return hash(hash_key(self._c[0]))
         if _nf_embedded(self._K) or _cyclo_order(self._K) is not None:
             # (equal elements of QuadraticField(2), QuadraticField(8) and CyclotomicField(8) hash alike; Sage's
             # zeta9^3 and zeta3 are equal with different hashes, audit B1356)
             return _more()._embedded_hash(self)
         if hasattr(self._K, "_cyclotomic_order"):
             return hash(_cyclotomic_coordinates(self))  # (Magma mode's, compared by these)
-        return hash(tuple(self._c))
+        return hash(tuple([hash_key(a) for a in self._c]))
 
     def __eq__(self, other):
-        if type(other).__name__ == "ndarray":
+        if type(other).__name__ == "ndarray" or getattr(type(other), "_no_scalar", False):
             return NotImplemented  # (the array answers for each of its values)
         if type(other).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
             return NotImplemented  # (compared in QQbar, through the field's embedding; without one, unequal)
@@ -2200,24 +2313,18 @@ class NumberFieldElement(_RationalValue):
         if isinstance(other, NumberFieldElement):
             if other._K is self._K or other._K == self._K:
                 return other._c == self._c
-            # Cyclotomic generators have compatible standard embeddings.
-            if hasattr(self._K, "_cyclotomic_order") and hasattr(other._K, "_cyclotomic_order"):
-                return _cyclotomic_coordinates(self) == _cyclotomic_coordinates(other)
-            # Otherwise only rationals compare across different fields.
-            if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
-                return self._c[0] == other._c[0]
-            return _nf_embedded(self._K) and _nf_embedded(other._K) and _more()._same_number(self, other)
+            from _sage_order import field_order, operator
+            return field_order(self, other, operator.eq)
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:
                 return False
             other = other[0]
-        if type(other).__name__ == "FractionFieldElement":
+        if type(other).__name__ in ("FractionFieldElement", "RealIntervalElement"):
             return NotImplemented  # (N(3) == 3*x/x in Frac(N[x]))
-        if _is_expression(other) and not _nf_embedded(self._K):
-            return False  # (no common parent, as Sage: also N(3) == SR(3))
-        if _inexact_number(other) or _nf_embedded(self._K) and (_is_expression(other) or _is_algebraic(other)):
-            return _more()._embedded_value_eq(self, other)
+        if _is_expression(other) or _inexact_number(other):
+            from _sage_order import field_order, operator
+            return field_order(self, other, operator.eq)
         try:
             o = self._coerce(other)
         except TypeError:
@@ -2225,20 +2332,17 @@ class NumberFieldElement(_RationalValue):
         return o._c == self._c
 
     def _cmp_scalar_left(self, scalar):
-        # With no real place selected, ordering need not be antisymmetric.
         return self._K(scalar)._compare(self)
 
     def _compare(self, other):
         if not isinstance(other, (int, NumberFieldElement, _sa().Rational)):
             raise TypeError("cannot order these elements")
-        mixed = isinstance(other, NumberFieldElement) and other._K is not self._K and other._K != self._K
         try:
             other = self._coerce(other)
         except TypeError:
             return _more()._compare_numbers(self, other)
         if self._c[1:] == other._c[1:]:
-            # (two elements whose difference is rational: by it, in every field; Sage answers False
-            # to both N(1) < 5 and N(1) > 5 in N = NumberField(x^3 - 2))
+            # Every embedding preserves rational differences.
             return (self._c[0] > other._c[0]) - (self._c[0] < other._c[0])
         if self._K._n == 2:
             from _sage_nfpoly import _element_key
@@ -2248,57 +2352,37 @@ class NumberFieldElement(_RationalValue):
             diff = self - other
             c = self._K._to_user(diff._c)
             return q._embed_nf(c, self._K._chosen_root())._cmp(0)
-        if self._c == other._c:
-            return 0
         if _nf_embedded(self._K):
-            # (the embedded numbers' difference is real: by its sign.  1/2*(z + 1/z) < 1 for z = zeta8, while Sage says
-            # that each is greater than the other)
-            s = _more()._real_sign(self - other)
-            if s:
-                return s
-            if mixed:
-                # (z < QuadraticField(2).gen(): by real part, then imaginary part, from both sides)
-                return _more()._algebraic(self)._cmp(_more()._algebraic(other))
-        # Otherwise general absolute elements have no strict less-than
-        # relation. Distinct values compare greater in both directions,
-        # so sorting preserves the input order.
-        return 1
+            return _more()._algebraic(self)._cmp(_more()._algebraic(other))
+        from _sage_nf_embed import _ordered_roots
+        from _sage_qqbar import _embed_nf
+        root = _ordered_roots(self._K)[0]
+        return _embed_nf(self._K._to_user((self - other)._c), root)._cmp(0)
 
     def __lt__(self, other):
-        if _is_number_beside(other):
-            return self._order(other, "<")
-        if _is_polynomial(other):
-            return NotImplemented  # (its class compares them)
-        return self._compare(other) < 0
+        import operator
+        from _sage_order import field_order
+        return field_order(self, other, operator.lt)
 
     def __le__(self, other):
-        if _is_number_beside(other):
-            return self._order(other, "<=")
-        if _is_polynomial(other):
-            return NotImplemented  # (its class compares them)
-        return self._compare(other) <= 0
+        import operator
+        from _sage_order import field_order
+        return field_order(self, other, operator.le)
 
     def __gt__(self, other):
-        if _is_number_beside(other):
-            return self._order(other, ">")
-        if _is_polynomial(other):
-            return NotImplemented  # (its class compares them)
-        return self._compare(other) > 0
+        import operator
+        from _sage_order import field_order
+        return field_order(self, other, operator.gt)
 
     def __ge__(self, other):
-        if _is_number_beside(other):
-            return self._order(other, ">=")
-        if _is_polynomial(other):
-            return NotImplemented  # (its class compares them)
-        return self._compare(other) >= 0
+        import operator
+        from _sage_order import field_order
+        return field_order(self, other, operator.ge)
 
     def __ne__(self, other):
-        if _nf_embedded(self._K) and _symbolic_side(other, self._K):
-            # (K(-1) != y was the bool True)
-            try:
-                return _more()._sa().SR(self) != other
-            except NotImplementedError:
-                pass  # (no form in radicals: by the value, as ==)
+        if _is_expression(other):
+            from _sage_order import field_order, operator
+            return field_order(self, other, operator.ne)
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
@@ -2319,7 +2403,7 @@ class NumberFieldElement(_RationalValue):
             return other
         if _is_tower_element(other):
             raise TypeError("arithmetic belongs to the extension")
-        if _is_a(other, _POLYNOMIALS) or _is_a(other, _FRACTIONS):
+        if _is_polynomial(other) or _is_a(other, _FRACTIONS):
             # (K(f) converts a constant f, but arithmetic with f is in f's ring)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         if _is_expression(other) or _is_algebraic(other):
@@ -2332,6 +2416,8 @@ class NumberFieldElement(_RationalValue):
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         if _is_quotient_element(other):
             # (K(w) converts, but arithmetic is the quotient's or the extension's)
+            raise TypeError("cannot coerce %r into %r" % (other, self._K))
+        if _over_residues(other):
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         try:
             return self._K(other)
@@ -2475,6 +2561,13 @@ class NumberFieldElement(_RationalValue):
         return super().__rpow__(b)  # (by the field's embedding)
 
     def __pow__(self, e):
+        """EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); a^K(0), K(4)^K(1/2)
+            (1, 2)
+            sage: a^K(3)  # sagebrush only (Sage: NotImplementedError)
+            2*a
+        """
         mat = _sys.modules.get("_sage_matrix")
         if getattr(e, "_is_ffmatrix", False) or (mat is not None and isinstance(e, mat.Matrix)):
             if not e.is_square():
@@ -2486,6 +2579,20 @@ class NumberFieldElement(_RationalValue):
             r = _more()._power(self, e)
             if r is not None:
                 return r
+        if isinstance(e, NumberFieldElement):
+            if e._is_rational():
+                t = _F(e._c[0])
+                if t.denominator != 1 and e._K is not self._K:
+                    # (in the field where the two meet, as a sum; a TypeError where there is none)
+                    self = self + e._K(0)
+                if (t.denominator == 2 and self._is_rational() and self._c[0] < 0 and not _nf_embedded(self._K)
+                        and _more()._rational_root(-_F(self._c[0])) is not None):
+                    # (I times a rational number has no place in a field without an embedding, as Sage)
+                    raise TypeError("No compatible natural embeddings found for %s and the field of I" % (self._K,))
+                return self ** _sa().QQ(e._c[0])
+            if not (_nf_embedded(self._K) and _nf_embedded(e._K)):
+                raise TypeError("an embedding into RR or CC must be specified")
+            return _sa().SR(self._K(self)) ** _sa().SR(e._K(e))
         if type(e) is not int:
             if type(e) is _F or isinstance(e, str):
                 raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (self._K, type(e)))
@@ -2650,13 +2757,11 @@ class NumberFieldElement(_RationalValue):
             (sqrt5, sqrt(6))
             sage: x = polygen(QQ, 'x'); M.<b> = NumberField(x^2 + 5); abs(b), abs(b).parent()
             (sqrt5, Number Field in sqrt5 with defining polynomial x^2 - 5)
-            sage: abs(b + 1)  # sagebrush only (Sage: ValueError)
-            sqrt(6)
             sage: N.<c> = NumberField(x^2 + 4); abs(N(2)), abs(c + 1)  # sagebrush only (Sage: ValueError)
             (2, sqrt(5))
         """
         K = self._K
-        if K._n == 2 and not _real_order(K):
+        if K._n == 2 and K._f[1] ** 2 < 4 * K._f[0]:
             # Q(sqrt(-d)) has the same positive radicand d for every
             # choice of generator. An order uses the positive embedding.
             d = _sa().squarefree_part(4 * K._f[0] - K._f[1] ** 2)
@@ -2666,7 +2771,9 @@ class NumberFieldElement(_RationalValue):
             # Both embeddings give the same value, so none has to be chosen:
             # a root outside Q(sqrt(d)) is the exact positive radical.
             N = _sa().QQ(self.norm())
-            F = QuadraticField(d, "sqrt%s" % d, embedding=embedded or not (N.is_square() or (N * d).is_square()))
+            if not embedded and not (N.is_square() or (N * d).is_square()):
+                raise ValueError("the norm has no square root in this real quadratic field")
+            F = QuadraticField(d, "sqrt%s" % d, embedding=embedded)
             return F(N).sqrt()
         if K._n == 2 or K._real_embedding():
             return -self if self._compare(0) < 0 else self
@@ -2733,7 +2840,7 @@ class NumberFieldElement(_RationalValue):
         """
         K = self._K
         if not any(self._c[1:]):
-            return self  # (a rational number, in any field)
+            return K(self)  # (a rational number, in any field)
         if _cyclo_order(K) is not None:
             # Complex conjugation sends a root of unity to its inverse.
             z = K.gen() ** (_cyclo_order(K) - 1)
@@ -2743,7 +2850,7 @@ class NumberFieldElement(_RationalValue):
             return value
         if K.degree() == 2:
             if K._f[1]**2 > 4*K._f[0]:
-                return self
+                return K(self)
         elif K.is_totally_real():
             return self
         elif K.signature()[0]:
@@ -2779,15 +2886,26 @@ class NumberFieldElement(_RationalValue):
         return _q(sum(m[i][i] for i in range(len(m))))
 
     def valuation(self, P):
-        """The normalized valuation at a prime ideal.
+        """The normalized valuation at a prime ideal P of the field, or at an
+        element that generates one.
 
         EXAMPLES::
 
             sage: x = polygen(QQ, 'x')
             sage: K.<a> = NumberField(x^2 + 5)
-            sage: (a/2).valuation(K.prime_above(2))
-            -2
+            sage: (a/2).valuation(K.prime_above(2)), K(50).valuation(a)
+            (-2, 4)
+            sage: K(1/2).valuation(2)
+            Traceback (most recent call last):
+            ...
+            TypeError: P must be an ideal
         """
+        from _sage_nf_ideal import NumberFieldIdeal
+        if not isinstance(P, (NumberFieldIdeal, NumberFieldElement)):
+            # (an integer too: the prime 2 need not generate a prime ideal)
+            raise TypeError("P must be an ideal")
+        if P._K != self._K:
+            raise ValueError("P must be an ideal in the same number field")
         return self._K.ideal(self).valuation(P)
 
     def multiplicative_order(self):
@@ -2877,6 +2995,9 @@ def _named_field(K, latex_name, embedding):
     if embedding is not None:
         from _sage_nf_embed import _set_embedding
         _set_embedding(K, embedding)
+        # Keep the declared exact target alongside the certified root index.
+        if _is_algebraic(embedding) and embedding.parent() is _sa().AA:
+            K._embedding_key = ("AlgebraicReal", K._embedding_key[1])
     return _unique(K)
 
 
@@ -2902,6 +3023,18 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         sage: NumberField([x^2 - 2, x^2 - 3], 'a')
         Number Field in a0 with defining polynomial x^2 - 2 over its base field
 
+    A polynomial over a number field K defines an extension of K::
+
+        sage: K.<a> = QuadraticField(2); y = polygen(K, 'y')
+        sage: L.<b> = NumberField(y^2 - 3); L, L.absolute_degree(), b.norm()
+        (Number Field in b with defining polynomial y^2 - 3 over its base field, 4, 9)
+        sage: NumberField(y^2 - a, 'c').absolute_degree(), NumberField([x^2 - 5, y^2 - 3], 'c, d').absolute_degree()
+        (4, 8)
+        sage: NumberField(y^2 - 2, 'b')
+        Traceback (most recent call last):
+        ...
+        ValueError: defining polynomial (y^2 - 2) must be irreducible
+
     With embedding=z the generator stands for the root nearest to the number z (among the real roots for a z
     of a real field; an expression z must be a root), so its elements have numerical values, an order (of real
     numbers) and coerce into RR or CC::
@@ -2926,8 +3059,28 @@ def NumberField(polynomial, name=None, names=None, **kwds):
     mpoly = _sys.modules.get("_sage_mpoly")
     if mpoly is not None and isinstance(polynomial, mpoly.MPolynomial):
         raise ValueError("var must be one of the generators of the parent polynomial ring")
-    K = NumberField_absolute(polynomial, _generator_name(name, names))
+    name = _generator_name(name, names)
+    base = _coefficient_ring(polynomial)
+    if base is not None:
+        return _extension_field(base, polynomial, name, kwds)
+    K = NumberField_absolute(polynomial, name)
     return _named_field(K, kwds.get("latex_name"), kwds.get("embedding"))
+
+
+def _extension_field(base, f, name, kwds):
+    """The field defined by the polynomial f over base, a number field or an order of one."""
+    if getattr(base, "_K", None) is not None and hasattr(base, "number_field"):
+        base = base.number_field()
+    if not isinstance(base, NumberField_absolute) and not _is_tower_field(base):
+        raise TypeError("polynomial must be defined over rational field")
+    if f.degree() < 1:
+        raise ValueError("the defining polynomial must have degree at least 1")
+    # (Sage drops both keywords without a word: the field would not be the one asked for)
+    if kwds.get("embedding") is not None:
+        raise NotImplementedError("embedding the generator of a relative field")
+    if kwds.get("latex_name") is not None:
+        raise NotImplementedError("a LaTeX name for the generator of a relative field")
+    return base.extension(f, name)
 
 
 def _check_keywords(kwds):

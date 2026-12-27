@@ -5,6 +5,7 @@
 // same connection, once it answers; closed and opened again when it goes on; and what couldn't be read meanwhile is read then. Asked with a few bytes, and nothing at all
 // in the background.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-quiet.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { connect as dialTcp, createServer } from "node:net";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -90,8 +91,8 @@ try {
   const look = (on) => ev(`(window.__hidden = ${!on}, document.dispatchEvent(new Event("visibilitychange")), true)`);
   const ON = `!!document.querySelector("#threads .thost .conn.on")`, OFF = `!!document.querySelector("#threads .thost .conn") && !document.querySelector("#threads .thost .conn.on")`;
   const pairing = () => `${origin}/agents/#${H.transport.pairing().query.replace(/port=\d+/, `port=${line.address().port}`)}`;
-  const FILES = `[...document.querySelectorAll("#side-files .ft-dot")].map((d) => d.className + " " + d.parentElement.textContent).find((x) => /connect|answer|offline/.test(x))`;
-  const SAID = `/on lab box: not answering…/.test(${who}) && !!document.querySelector("#who .conn.wait") && !!document.querySelector("#threads .thost .conn.wait") && /wait not answering…/.test(${FILES} ?? "")`;
+  const FILES = `[...document.querySelectorAll("#side-files .ft-dot")].map((d) => d.className + " " + (d.title || d.parentElement.textContent)).find((x) => /connect|answer|offline/.test(x))`;
+  const SAID = `/on lab box: not answering…/.test(${who}) && !!document.querySelector("#who .conn.wait") && !!document.querySelector("#threads .thost .conn.wait") && /wait .*not answering…/.test(${FILES} ?? "")`;
   const FINE = `/on lab box/.test(${who}) && !/on lab box:/.test(${who}) && ${ON} && /ft-dot on/.test(${FILES} ?? "")`;
   const now = () => ev(`[${who}, document.querySelector("#threads .thost .conn")?.className, ${FILES}]`);
 

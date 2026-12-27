@@ -76,8 +76,23 @@ export function onCalledOff(f: typeof calledOff) { calledOff = f; }
 
 /** Whether anything in the page asks before it goes. (No beforeunload listener of our own: a page that has one is
  * reloaded differently.) */
-function asks(): boolean {
+export function asks(): boolean {
   return documents().some((d) => { const e = new Event("beforeunload", { cancelable: true }); d.defaultView?.dispatchEvent(e); return e.defaultPrevented; });
+}
+
+/** The browser's reload; `off`: called off by the person, at its question (`asked`: something in the page asks) or by Stop.
+ * What it gives back drops that. */
+export function reload(off: (asked: boolean) => void): () => void {
+  const asked = asks();
+  let done = false;
+  const end = () => { if (!done) { done = true; off(asked); } };
+  // (called off, never merely slow: the browser says which. One that doesn't: something asked, and the page is still
+  //  here a while after the question was closed, which holds up its timers)
+  const nav = (globalThis as { navigation?: EventTarget }).navigation;
+  nav?.addEventListener("navigate", (e) => (e as Event & { signal: AbortSignal }).signal.addEventListener("abort", end), { once: true });
+  location.reload();
+  if (!nav && asked) setTimeout(end, 3000);
+  return () => { done = true; };
 }
 
 /** The current version of the page, in this one's place, once the site answers, and `kept` says then that nothing would
@@ -133,16 +148,7 @@ export function loadAfresh(kept?: () => Promise<boolean>) {
     }
     // (a grant's age counts when the new page starts)
     try { markCameBack(sessionStorage, location.origin + location.pathname); } catch {} // (no sessionStorage: no record)
-    const asked = asks();
-    let done = false;
-    const off = () => { if (!done) end(asked); };
-    // (called off, never merely slow: the browser says which. One that doesn't: something asked, and the page is still
-    //  here a while after the question was closed, which holds up its timers)
-    const nav = (globalThis as { navigation?: EventTarget }).navigation;
-    drop = () => { done = true; };
-    nav?.addEventListener("navigate", (e) => (e as Event & { signal: AbortSignal }).signal.addEventListener("abort", off), { once: true });
-    location.reload();
-    if (!nav && asked) setTimeout(off, 3000);
+    drop = reload(end);
   };
   void ask();
 }

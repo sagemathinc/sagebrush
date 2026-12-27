@@ -1,0 +1,132 @@
+{
+ "lib/_sage_interval.py ::  :: number is f*2**E with 1/2 <= |f| < 1 and emin <= E <= emax. Without them exponents are unbounded. #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a line of documentation; refuses nothing"
+ },
+ "lib/_sage_interval.py ::  :: p is the precision in bits. emin and emax, if given, are exponent limits as in MPFR's manual, 4.2 and 4.6: a nonzero #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a line of documentation; refuses nothing"
+ },
+ "lib/_sage_interval.py :: _limit :: \"\"\"Exponent limits, judged after rounding (MPFR's manual, 4.6).\"\"\" #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a line of documentation; refuses nothing"
+ },
+ "lib/_sage_interval.py :: _limit :: def _limit(m, e, p, up, emin, emax): #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: _limit :: if emax is not None and E > emax: #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: _limit :: return (big if m > 0 else -big), emax - p #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: _round :: def _round(m, e, p, up, emin=None, emax=None): #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: _round :: if emin is not None or emax is not None: #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: _round :: return _limit(m, e, p, up, emin, emax) #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: _round_quotient :: def _round_quotient(n, d, e, p, up, emin=None, emax=None): #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: _round_quotient :: return _round(-(-n // d) if up else n // d, e - s, p, up, emin, emax) #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: _zero_diameter :: \"\"\"hi - lo for two zeros: -0 for [+0, -0], the limit from below (MPFR's manual, 4.5), otherwise +0.\"\"\" #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a line of documentation; refuses nothing"
+ },
+ "lib/_sage_interval.py :: absolute_diameter :: def absolute_diameter(lo, hi, p, *, emin=None, emax=None): #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: absolute_diameter :: return _round(m, e, p, True, emin, emax) #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: absolute_diameter :: return _round(m, e, p, True, emin, emax) #1": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: diameter :: def diameter(lo, hi, p, *, emin=None, emax=None): #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: diameter :: return (absolute_diameter if zero else relative_diameter)(lo, hi, p, emin=emin, emax=emax) #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: interval :: def interval(a, b=None, p=53, *, emin=None, emax=None): #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: interval :: hi = _round_quotient(*hi, p, True, emin, emax) if hi[0] else hi_zero #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: interval :: lo = _round_quotient(*lo, p, False, emin, emax) #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: relative_diameter :: def relative_diameter(lo, hi, p, *, emin=None, emax=None): #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: relative_diameter :: return _round((1 << p) + 2, 1 - p, p, True, emin, emax) # 2 + 2**(2 - p) #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: relative_diameter :: return _round(2, 0, p, True, emin, emax) #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: relative_diameter :: return _round(2, 0, p, True, emin, emax) if m or n else \"nan\" #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: relative_diameter :: return _round_quotient(d, s, 1, p, True, emin, emax) #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ },
+ "lib/_sage_interval.py :: relative_diameter :: return _round_quotient(n - m, abs(m + n), 1, p, True, emin, emax) #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the exponent limits of a number type (MPFR's manual), an optional parameter: a result beyond them is an infinity, the largest or the smallest number; refuses nothing"
+ }
+}

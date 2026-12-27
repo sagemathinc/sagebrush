@@ -1,7 +1,7 @@
 // The Agents page (web/agents/page.ts): Claude and Codex in the browser, in Linux in a frame on the Linux origin
 // (./linux-frame.ts draws them here; web/workspace/agent-frame-host.ts is the port and its grant; the frame itself is
 // web/cloud/linux's /linux/frame). This module gives the frame what it may use: the GRANT, below.
-import { runningTurn } from "../../workspace/agent-chat/events";
+import { GIVEN_SO_FAR, runningTurn } from "../../workspace/agent-chat/events";
 import { RUN_VERBS } from "../../workspace/agent-pair";
 import { runVerbsFor } from "../../workspace/run-holder";
 import type { Workspace } from "../../workspace/api";
@@ -9,10 +9,12 @@ import { handoffMarkdown } from "../../workspace/agent-chat/transcript";
 import { authorOf } from "../../workspace/author";
 import type { FrameCall, ToolResult } from "../../workspace/agent-frame-host";
 import { linuxOrigin } from "../../workspace/linux-origin";
+import { FIND_MESSAGE, findMessage } from "../find-message";
 import { messagePictures, type MessagePictures } from "../../workspace/message-pictures";
 import { modelPicture } from "../../workspace/model-picture";
 import { fileTools, FILE_TOOLS, missedNotice, type FileToolsDeps } from "../om/file-tools";
 import { PAGE_READ_MAX } from "../om/read-format";
+import { linuxCloudSide } from "./linux-cloud";
 import { frameRunSide, linuxGrant, RUN_NAMES, runArgs } from "./linux-grant";
 import { ask, mayUse, MINE, mountOf, onMayUse, openMounts, placesFor } from "./may-use";
 import { locations } from "../../workspace/locations";
@@ -20,15 +22,19 @@ import { agentRuns } from "./agent-pane";
 import { personName } from "./account";
 import { toast } from "./dom";
 import { renderHeader } from "./header";
+import { chatMemory, globalCall, globalContext, globalForget, globalGiven, globalInstruction, globalStill, globalTools, isGlobalTool, setChatMemory } from "./global";
+import { hooks } from "./hooks";
 import { linuxAgents } from "./linux-frame";
+import { ownTerminal, terminalIcon } from "./host-term";
 import { linuxBegun, linuxOff } from "./linux-may";
 import { openLocationFile } from "./location-file";
+import { myFilesView, onMyFiles } from "./my-files";
 import { renderComposer } from "./render";
 import { submit } from "./send";
 import { current, state } from "./session";
 import { addMarker } from "./sidebar";
 import { demoStill, editor, linuxClaude, linuxOf, linuxOpen, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
-import { chooseOpenModel, hasOpenModel, runCellsHere, stopOpenModel } from "./open-models";
+import { chooseOpenModel, hasOpenModel, linuxCloudHere, runCellsHere, stopOpenModel } from "./open-models";
 import { uiNext } from "./ui-flag";
 import { PI_MARK, PI_TITLE } from "../../workspace/agent-chat/pi-mark";
 import type { Thread } from "../../workspace/agent-chat/events";
@@ -48,8 +54,16 @@ import type { OMThread } from "../om/label";
 //     written); where they are only read, the notebook is run on a copy, and code changes no file;
 //   - the pictures of the person's message, sent with it (message-pictures.ts): this browser's attachments that message
 //     names, and no others, drawn again by this page;
+//   - the memory and the board all the person's agents share (page/global.ts), unless turned off for the chat: read, and
+//     written as an agent's, never as the person's;
+//   - My files at /cloud in that Linux, where My files is on (page/linux-cloud.ts, om/linux-cloud.ts): read, and written, by
+//     its programs as this browser's files are open to the chats at work, only while a turn runs, nothing that was there
+//     before renamed or removed, each change credited to the agent and never over a newer version;
+//   - find_message (agents/find-message.ts): the messages of the chat it's in, and no other chat's;
 //   - nothing else: no workspace verbs (the prototype's workspace_*), no host terminal, no keys, no Cloud writes.
 const NAMES: Record<string, string> = { "agent:claude-in-browser": "Claude in your browser", "agent:codex-in-browser": "Codex in your browser" };
+// (what the message box's + has of it, for the agents given it)
+hooks.mayUse.push({ label: "Memory and board in this chat", shows: (chat) => uiNext() && !!linuxOf(chat), on: chatMemory, set: setChatMemory });
 // (each chat's revisions read, by its agent: a change only on a version it read, a read in one turn serving the next)
 const seenBy = new Map<string, Set<string>>();
 const seenOf = (key: string) => { let s = seenBy.get(key); if (!s) { s = new Set(); seenBy.set(key, s); } return s; };
@@ -72,10 +86,18 @@ function filesFor(c: FrameCall): FileToolsDeps {
     runCells: runCellsHere,
   };
 }
+const cloud = linuxCloudSide({
+  on: () => { const v = myFilesView(); return !!v && v.state !== "other-account"; },
+  mine: () => locations().find((l) => l.kind === "browser") ?? null,
+  may: mayUse, how: ask, make: linuxCloudHere, told: (t) => toast(t, 8000),
+  save: (by, path, bytes, base) => fileTools(filesFor({ ...by, name: "write", args: {} })).save(`browser:${path}`, bytes, base),
+});
 const text = (t: string, isError = false): ToolResult => ({ content: [{ type: "text", text: t }], ...(isError ? { isError: true } : {}) });
 const RUN_OUT = 256 << 10;
 /** A guest's tool call, checked by the frame host already (granted, during its chat's turn): answered here. */
 export async function frameCall(c: FrameCall, signal: AbortSignal): Promise<ToolResult> {
+  // (what its programs wrote below /cloud is there for the tool)
+  await cloud.flush();
   if (RUN_NAMES.has(c.name)) {
     let params;
     try { params = runArgs(c.name, c.args); } catch (e) { return text(String((e as Error).message), true); }
@@ -91,6 +113,8 @@ export async function frameCall(c: FrameCall, signal: AbortSignal): Promise<Tool
     const t = JSON.stringify(r?.result ?? null);
     return text(t.length > RUN_OUT ? JSON.stringify({ cut: true, result: t.slice(0, RUN_OUT) }) : t);
   }
+  if (isGlobalTool(c.name)) return globalCall(c);
+  if (c.name === FIND_MESSAGE.name) { const r = findMessage(state.threads.find((t) => t.id === c.chat), c.args); return text(r.text, r.isError); }
   if (!FILE_TOOLS.some((t) => t.name === c.name)) return text(`no tool ${c.name}`, true);
   const out = await fileTools(filesFor(c)).call(c.name, c.args, signal);
   const imgs = (out.images ?? []).flatMap((u) => { const m = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]+=*)$/.exec(u); return m ? [{ type: "image" as const, data: m[2], mimeType: m[1] as "image/png" | "image/jpeg" }] : []; });
@@ -110,13 +134,18 @@ function picturesOf(message: string): Promise<MessagePictures> | null {
   return got;
 }
 
+/** Whether /cloud was offered as Linux was last told (null: this page has offered no Linux yet). */
+let cloudWas: boolean | null = null;
 /** Claude and Codex in this browser, made once: ready at once (nothing starts until a chat's turn or >_ needs it). */
 export async function offerLinuxClaude(): Promise<void> {
   if (linuxClaude) return;
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, pictures: picturesOf, say: (t) => toast(t, 8000), may: linuxOpen, begun: linuxBegun, off: linuxOff }));
+    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, more: globalContext, still: globalStill, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), may: linuxOpen, begun: linuxBegun, off: linuxOff }));
+    // (My files turned on, or off, while Linux runs: said to it, once each, also where it's offered again after a no)
+    if (cloudWas === null) onMyFiles(() => { if (cloud.on() !== cloudWas) { cloudWas = !cloudWas; linuxClaude?.regrant(); } });
+    cloudWas = cloud.on();
     renderComposer();
     renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
   } catch (e) {
@@ -197,7 +226,7 @@ export async function chooseLinuxAgent(sendAfter = false): Promise<boolean> {
   const after = linuxOf(chat)?.short ?? null;
   if (got && carry !== null && before && after && before !== after) {
     if (carry) linuxClaude.setPreamble?.(chat, handoffMarkdown(thread, { agent: before }));
-    addMarker(thread, "agent-switched", carry ? `Switched to ${after}, which was given the conversation so far` : `Switched to ${after}, starting fresh`);
+    addMarker(thread, "agent-switched", carry ? `Switched to ${after}, ${GIVEN_SO_FAR}` : `Switched to ${after}, starting fresh`);
   }
   renderComposer();
   renderHeader();
@@ -222,7 +251,7 @@ async function chooseOpenModelIn(t: Thread, sendAfter = false) {
     //  their ids, or by the endpoint's address)
     const other = !was || was.provider !== m.provider || was.model !== m.model || was.base !== m.base;
     const which = before !== now ? "" : ` (${was && was.model !== m.model ? m.model : m.base ?? m.model})`;
-    if (before && now && other && t.entries.some((e) => e.kind === "turn")) addMarker(t, "agent-switched", `Switched to ${now}${which}, which was given the conversation so far`);
+    if (before && now && other && t.entries.some((e) => e.kind === "turn")) addMarker(t, "agent-switched", `Switched to ${now}${which}, ${GIVEN_SO_FAR}`);
   }
   renderComposer(); renderHeader();
   if (picked && sendAfter && current().id === t.id && pendingFirst && editor.value.trim() === pendingFirst) submit("sent");

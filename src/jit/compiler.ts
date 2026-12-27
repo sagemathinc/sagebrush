@@ -27,7 +27,7 @@ function* statements(body: Stmt[]): Generator<Stmt, void, undefined> {
     for (const more of [x.orelse, x.finalbody]) if (Array.isArray(more)) yield* statements(more);
   }
 }
-const parsed = new WeakMap<object, { mod: Module; scope: Scope }>();
+const parsed = new WeakMap<object, { mod: Module; scope: Scope; lines: string[] }>();
 function definition(f: any) {
   let found: { def: Def; bound: Set<string>; lines: string[] } | undefined;
   if (f.$isGen || f.$isCoro) return refuse("it is a generator or a coroutine");
@@ -38,14 +38,15 @@ function definition(f: any) {
     if (!f.$src && (info.stamped || info.globals?.deref() !== f.$globals)) continue;
     let entry = parsed.get(info);
     if (!entry) {
-      const mod = parse(info.lines.join("\n"), info.filename, "exec", { sage: info.sage, optimize: info.optimize, future: info.future });
-      entry = { mod, scope: analyze(mod) };
+      const text = info.lines.join("\n"), mod = parse(text, info.filename, "exec", { sage: info.sage, optimize: info.optimize, future: info.future });
+      // (the parser's lines: a CR ends one too)
+      entry = { mod, scope: analyze(mod), lines: text.split(/\r\n?|\n/) };
       parsed.set(info, entry);
     }
     for (const s of statements(entry.mod.body)) {
       if (s.k !== "FunctionDef" || s.name !== f.__name__ || s.line !== f.$line) continue;
       if (found) return refuse("two functions of this name are defined on one line");
-      found = { def: s, bound: entry.scope.child(s).bound, lines: info.lines };
+      found = { def: s, bound: entry.scope.child(s).bound, lines: entry.lines };
     }
   }
   return found ?? refuse("its source text is not available");
@@ -118,6 +119,8 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     fast.on = d.fast === true;
     if (recursive) return refuse("it calls itself through another function: only a function that calls itself directly is compiled");
     active.add(d);
+    // (a dict subclass can have a __getitem__ of its own, which its functions' names go through)
+    if (Obj.typeOf(Obj.globalsDict(g)) !== Obj.T.dict) return refuse("its globals are not a plain dict");
     // (as exec leaves them where its globals name some)
     if (R.builtinsOf(g) !== R.builtins) return refuse("its module has builtins of its own (__builtins__)");
     const { def, bound, lines: source } = definition(d.py);
@@ -201,7 +204,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
 
 // Python scalars and arrays as a small number, so that a call of a function of
 // a few of them finds its specialization without making its types. Zero: the
-// general way.
+// general way, also for every array that types.ts classify does not take.
 const D = jitSupport().D;
 function quickKey(args: any[]): number {
   if (args.length > 8) return 0;
@@ -209,7 +212,7 @@ function quickKey(args: any[]): number {
   for (const x of args) {
     const k = typeof x === "number" ? (Number.isInteger(x) ? 1 : 2) : typeof x === "boolean" ? 3 :
       x === null ? 4 : x instanceof Obj.FloatBox ? 2 :
-      x instanceof NDArray && (x as any).$cls === (NDArray.prototype as any).$cls && !x.ro && !warnsOnWrite(x) && (x.ndim === 1 || x.ndim === 2) ?
+      x instanceof NDArray && (x as any).$cls === (NDArray.prototype as any).$cls && !x.ro && !warnsOnWrite(x) && ArrayBuffer.isView(x.data) && (x.ndim === 1 || x.ndim === 2) ?
         (x.dt === D.float64 ? 4 : x.dt === D.int64 ? 6 : x.dt === D.bool ? 8 : x.dt === D.float32 ? 10 : x.dt === D.int32 ? 12 : -x.ndim) + x.ndim : 0;
     if (!k) return 0;
     key = key * 16 + k;

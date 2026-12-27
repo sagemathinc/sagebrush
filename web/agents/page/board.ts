@@ -1,13 +1,15 @@
-// The Agents page (web/agents/page.ts): the message board of the person's computers (the next UI only), a place of its own
+// The Agents page (web/agents/page.ts): the message board of all the person's agents, on their computers and here (the next UI
+// only), a place of its own
 // like Home: the sidebar's Board row, with how many threads need the person, its address (?board, or ?board=<computer>/<thread>)
 // and the board itself, a file fetched when it's first opened (agents/board.js, board/view.ts).
 import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
-import { boardPlace, fileMode, placeMoves, syncPlaceUrl } from "./home";
+import { boardPlace, fileMode, placeMoves, stateOfNew, syncPlaceUrl } from "./home";
 import { boardWaits } from "./first-paint";
-import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
+import { heldHere, isKnown, knownHere, onBack, onShut, threadHere, withGlobal } from "./global";
+import { onOurs, openLink } from "./host-live";
 import { over } from "./left";
 import { keepPlace } from "./read-place";
 import { md, typeset } from "./render";
@@ -20,9 +22,9 @@ type View = import("../board/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null, at = "";
 const row = () => $<HTMLButtonElement>("#side-board"), root = () => $("#board-page");
 
-const boards = openBoards({ hosts: ourHosts, link: linkOf, open: (r, quiet) => openLink(r, undefined, quiet), changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
+const boards = openBoards({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r, quiet) => withGlobal.open(r, (x) => openLink(x, undefined, quiet)), hide: { thread: threadHere, note: heldHere }, changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
 
-/** The sidebar's row: there once one of the computers has a board. */
+/** The sidebar's row: there once a board is (this page has one of its own: page/global.ts). */
 function drawRow() {
   const b = row(), all = boards.all(), n = boards.need();
   b.hidden = !boardPlace.on && !all.some((x) => x.has || (x.has === undefined && !!x.failed)) && !boardWaits(all.some((x) => x.has === undefined));
@@ -53,10 +55,12 @@ function address(push: boolean) {
   for (const k of ["home", "chat", "file", "task", "new", "board"]) q.delete(k);
   const extra = q.toString(), url = `${location.pathname}?board${at ? `=${encodeURIComponent(at).replace("%2F", "/")}` : ""}${extra ? `&${extra}` : ""}${location.hash}`;
   if (url === location.pathname + location.search + location.hash) return;
-  if (push) history.pushState(history.state, "", url); else history.replaceState(history.state, "", url);
+  if (push) history.pushState(stateOfNew(), "", url); else history.replaceState(history.state, "", url);
 }
 /** Show the board: what was shown stays as it is behind it. */
 async function show(thread = "", push = true) {
+  // (drawn before in this page: what was typed in this tab is the last person's till it's known who is here)
+  if (view && !isKnown() && !(await knownHere())) return;
   const was = boardPlace.on;
   boardPlace.on = true; at = thread; under = openArtifact; placeMoves();
   keepPlace();
@@ -68,11 +72,18 @@ async function show(thread = "", push = true) {
   if (!view) root().textContent = "Opening the board…";
   // (the page opened at its address: nobody pressed anything)
   boards.ensure(!push);
+  // (or drawn first; nobody signed in: once somebody is)
+  if (!(await knownHere())) return waitsHere();
   const v = await load();
   if (!boardPlace.on) return;
+  if (!isKnown()) return gone();
   if (!v) { root().textContent = "The board couldn't be loaded. Check your connection, then click Board again."; return; }
   v.open(at);
 }
+/** Signed out, here or in another tab: nothing of it stays on the page. */
+function gone() { boards.sync(); view?.gone(); at = ""; hide(); drawRow(); }
+/** The page is at the board's address and nothing of it was drawn yet: it stays there, and is shown once somebody is signed in. */
+function waitsHere() { if (boardPlace.on && !view) root().textContent = "Sign in to see the board."; }
 /** Back to what was shown before it. */
 function hide(say = true) {
   if (!boardPlace.on) return;
@@ -107,8 +118,10 @@ export function mountBoardPlace() {
   onOurs.add(sync);
   window.addEventListener(HOSTS_CHANGED, sync);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") sync(); });
-  // (signed out, here or in another tab: nothing of it stays on the page)
-  window.addEventListener(HOSTS_FORGOTTEN, () => { boards.sync(); view?.gone(); at = ""; hide(); drawRow(); });
+  // (nothing of it was drawn yet: it stays at its address, for whoever is here next)
+  window.addEventListener(HOSTS_FORGOTTEN, () => { if (!boardPlace.on || view) return gone(); boards.sync(); void show(at, false); });
+  onShut.add(() => { if (!boardPlace.on || view) return gone(); boards.sync(); waitsHere(); drawRow(); });
+  onBack.add(() => { if (boardPlace.on && !view) void show(at, false); });
   sync();
   const q = new URLSearchParams(location.search);
   if (q.has("board")) void show(q.get("board") ?? "", false);

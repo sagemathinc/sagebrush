@@ -119,11 +119,84 @@ print(seen)
 # (hermitian=True: NumPy's come from eigh, [nan] for [[nan]], and a NaN above the diagonal is not read)
 for a in (np.array([[np.nan]]), np.full((2, 1, 1), np.nan)):
     print(np.linalg.svd(a, hermitian=True)[1].tolist(), np.linalg.svd(a, compute_uv=False, hermitian=True).tolist(),
-          np.linalg.pinv(a, hermitian=True).tolist(), np.linalg.matrix_rank(a, hermitian=True).tolist())
+          np.linalg.pinv(a, hermitian=True).tolist(), raises(lambda a: np.linalg.matrix_rank(a, hermitian=True), a))
 a = np.array([[np.nan, 0], [0, 3]]) # (a np.bool_ is as good as a bool)
 print([raises(lambda a: f(a, hermitian=np.bool_(False)), a) for f in (np.linalg.svd, np.linalg.pinv, np.linalg.matrix_rank)])
 print(np.linalg.svd(np.ones((3, 2)), full_matrices=np.bool_(False))[0].shape)
 a = np.zeros((3, 3)); a[0, 2] = np.nan
 print(np.linalg.svd(a, hermitian=True)[1], np.linalg.matrix_rank(a, hermitian=True))
-`, "{'SVD did not converge'}\n[nan] [nan] [[0.0]] 0\n[[nan], [nan]] [[nan], [nan]] [[[0.0]], [[0.0]]] [0, 0]\n['SVD did not converge', 'SVD did not converge', 'SVD did not converge']\n(3, 2)\n[0. 0. 0.] 0\n");
+# (a NaN on the diagonal: the values alone too, where NumPy 2.5.1's are the finite [0, 0]; they were [1, 0] here)
+print(np.linalg.svd(np.array([[np.nan, 0], [0, 1.0]]), compute_uv=False, hermitian=True))
+`, "{'SVD did not converge'}\n[nan] [nan] [[0.0]] the singular values are not finite, so the rank is not known\n[[nan], [nan]] [[nan], [nan]] [[[0.0]], [[0.0]]] the singular values are not finite, so the rank is not known\n['SVD did not converge', 'SVD did not converge', 'SVD did not converge']\n(3, 2)\n[0. 0. 0.] 0\n[nan nan]\n");
+});
+
+// (where this raises, NumPy 2.5.1 says 0, the rank of a zero matrix: numpy#4280)
+test("matrix_rank of a matrix with an Inf raises LinAlgError", () => {
+  run(HEAD + `
+R, inf, nan = np.linalg.matrix_rank, np.inf, np.nan
+seen = {}
+for a in ([[inf, 0], [0, 1]], [[1, inf], [0, 1]], [[inf, 1, 2], [0, 1, 3], [4, 5, 6]], [[1, inf, 2], [0, 1, 3]], [[inf]], [[inf, 1, 2]],
+          [[[1, 0], [0, 1]], [[inf, 0], [0, 1]]]):
+    for t in "f4", "f8", "c8", "c16":
+        for kw in ({}, {"rtol": 0.1}, {"tol": 0.1}):
+            try:
+                r = R(np.array(a, t), **kw)
+            except np.linalg.LinAlgError as e:
+                r = str(e)
+            seen.setdefault(str(r), set()).add((str(np.shape(a)), *kw))
+for k in sorted(seen):
+    print(k, sorted(seen[k]) if len(k) < 9 else "")
+for a in ([[inf, 0], [0, 1]], [[nan, 0], [0, 1]]):
+    try:
+        print(R(np.array(a), hermitian=True))
+    except np.linalg.LinAlgError as e:
+        print(e)
+# (one row, and a cutoff that isn't relative to the Inf; an Inf that hermitian=True doesn't read)
+print(R([[inf, 1, 2]], tol=0.1), R(np.array([[3, inf], [0, 2]]), hermitian=True))
+`, "1 [('(1, 1)', 'tol'), ('(1, 3)', 'tol')]\nthe singular values are not finite, so the rank is not known \nthe singular values are not finite, so the rank is not known\nthe singular values are not finite, so the rank is not known\n1 2\n");
+});
+
+// (the exact values by mpmath, 60 digits; NumPy 2.5.1 has 0 for the smallest of the first, 1.4684e-12 and 1.4686e-12 for the
+// other two's)
+test("small singular values of a matrix with rows and columns of very different size (B4388), and a NaN with hermitian=True (B6090)", () => {
+  run(HEAD + `
+M = np.array([[2., 1, 1], [1, 3, 1], [1, 1, 4]])
+D = np.diag([1e-12, 1, 1e12])
+want = [4242640687119.2851, 2.7284509239574833, 1.4685763234883122e-12]
+for a in (D @ M, (D @ M).T, np.vstack([np.zeros((4, 3)), D @ M])):
+    u, s, vh = np.linalg.svd(a, full_matrices=False)
+    print(bool(np.all(abs(np.linalg.svdvals(a) - want) < 1e-14 * np.array(want))), bool(abs(u.T @ u - np.eye(3)).max() < 1e-14),
+          bool(abs((u * s) @ vh - a).max() < 1e-14 * s[0]), bool(abs(np.linalg.cond(a) / 2.888948037131e24 - 1) < 1e-9))
+a = np.array([[1, 0, 1e-5], [0, 1e-50, 0], [0, 0, 1e-5], [0, 0, 0], [0, 0, 0]])
+print("%.9g" % np.linalg.cond(a), np.linalg.matrix_rank(a, tol=0), np.linalg.matrix_rank(a.T, tol=0))
+for b in ([[np.nan, 0], [0, 0]], [[0, 0, 0], [np.nan, 0, 0], [0, 0, 1]]):
+    print(np.linalg.svd(np.array(b), hermitian=True)[1], np.linalg.svd(np.array(b), compute_uv=False, hermitian=True))
+`, "True True True True\nTrue True True True\nTrue True True True\n1e+50 3 3\n[nan nan] [nan nan]\n[nan nan nan] [nan nan nan]\n");
+});
+
+// (each was right before the small values were looked for, and has to stay so: a review of #25829; exact values by 430 digits)
+test("matrices whose small singular values the usual decomposition has right", () => {
+  run(HEAD + `
+def show(a, tol=0):
+    print(["%.7g" % s for s in np.linalg.svdvals(a)[1:]], np.linalg.matrix_rank(a, tol=tol), "%.7g" % np.linalg.cond(a))
+show(np.array([[1., 1], [63, 63]]))
+t = 1e-30
+show(np.array([[1., 3, 0], [1, 3, t], [0, t, 0]]), 1e-20)
+show(np.array([[1e100, 2e100], [0, 1e-250]]))
+a = np.array([[1, 1e-20, 0, 0], [0, 1e-20, 0, 0], [0, 0, 1e-7, 1e-7], [0, 0, 1, 2]])
+show(a)
+p = np.linalg.pinv(a, rcond=0)
+print(p[0, 1], abs((a @ p)[0, 1]) < 1e-12, abs(p[2:, 2:] / [[2e7, -1], [-1e7, 1]] - 1).max() < 1e-7)
+print(np.linalg.pinv(np.diag([np.nan, 0]), hermitian=True).tolist())
+t = 1e-14
+print(abs(np.linalg.pinv(np.array([[0, t, 0], [0, t, 1], [0, 0, 1], [1, 0, 1]]))[1, 3]) < 1e-9)
+# (50 columns at most are looked at for small values)
+for n in (50, 51):
+    a = np.eye(n) * 1e142
+    a[0, 2], a[1, 1], a[2, 1] = 1e142, 1, 5e141
+    e = np.eye(n)
+    e[0, 0], e[0, 1] = 1e-20, 1
+    # (of the last NumPy finds the small value at every size)
+    print(n, *(abs(np.linalg.svdvals(x)[-1] / s - 1) < 1e-9 for x, s in ((a, (2 / 3) ** .5), (np.vstack([a, a[:40] * 0]), (2 / 3) ** .5), (e, 5e-41 ** .5))))
+`, "['0'] 1 inf\n['7.071068e-31', '3.162278e-31'] 1 1.414214e+31\n['4.472136e-251'] 2 inf\n['1', '4.472136e-08', '1e-20'] 4 2.236068e+20\n-1.0 True True\n[[0.0, 0.0], [0.0, 0.0]]\nTrue\n50 True True True\n51 False False False\n");
 });

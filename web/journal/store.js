@@ -474,6 +474,8 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
       return "the journal cannot keep this exact change on the current history";
     const saved = await super.save(doc, { journal: { keep: true, hash, unjournaled: true, ...proof } });
     if (!saved?.saved) return saved;
+    // (nothing a version holds has changed: none is due)
+    saved.same = next.isEqual(h.committed());
     // The change is now durable. A failed append leaves the mark for catch-up,
     // and a failed stamp leaves the version safely committed in TimeTravel.
     try {
@@ -492,9 +494,10 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
   }
   /** An agent's write (S6, web/page/handover.ts): the next save of exactly `doc` (its versioned value) commits its
    * version with `meta` ({author, step}); any other save first clears it.  Returns the mark: its `time` set once that
-   * version is kept. */
-  authorNext(doc, meta) {
-    const mark = { content: canonical(this.kind.versionedOf(doc)), meta, time: null };
+   * version is kept.  `soft`: a version refused doesn't refuse the save, made again without the mark (an edit already
+   * shown in the editor, which would save it by and by all the same). */
+  authorNext(doc, meta, { soft = false } = {}) {
+    const mark = { content: canonical(this.kind.versionedOf(doc)), meta, time: null, soft };
     this.authorMark = mark;
     return mark;
   }
@@ -558,7 +561,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // (a version the journal didn't keep: the history paused, the session rebuilt without it, and the save's intent
     // written alone instead, once)
     this.history.refused(env.time, r.debt);
-    if (again && mark) this.authorMark = mark;
+    if (again && mark && !mark.soft) this.authorMark = mark;
     return again ? this.t1(doc, base, false, merging, { heads, under }) : { ...r, merged, under, from: heads };
   }
   // (`f`, a clear or a drop, alone: after the ones asked for before it, once no save is between its proof and its T2,

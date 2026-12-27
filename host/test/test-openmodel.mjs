@@ -20,12 +20,13 @@ import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
-const { ok, done } = check("openmodel");
+const { ok, done, part } = check("openmodel");
 const home = tempHome();
 process.env.SB_OPENMODEL_RETRY_MS = "20";
 const KEY = "sk-or-v1-" + "a1b2c3d4".repeat(8);
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 
+await part("words, the store, the tools", async () => {
 // ================= words, prompts, the loop's helpers
 ok(scrub(`key ${KEY} and sk-ant-${"x".repeat(30)} and mine-secret-123`, ["mine-secret-123"]) === "key [key] and [key] and [key]", "scrub: a known secret, and anything shaped like a provider's key, out of text");
 // (one key the start of the other, either way round: none of the longer one's end is left)
@@ -255,6 +256,7 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const leak = await shared.call("run", { command: `base64 -w0 ${join(H0, "open-models.json")}` }, sig);
   ok(!leak.isError && Buffer.from(leak.text.split("\n")[0], "base64").toString() === "secret" && !(await strictT.call("run", { command: "true" }, sig)).text.includes("[exit"), "shared host: run CAN read the host's own folder (as the docs say: scrubbing isn't a boundary); strict mode has no run", leak.text.slice(0, 80));
 }
+});
 
 // ================= a stand-in OpenAI-compatible server (OpenRouter's shape)
 const seen = [];
@@ -290,11 +292,12 @@ const lastUser = (b) => textOf([...b.messages].reverse().find((m) => m.role === 
 // ================= turns on the host
 const work = join(home, "work");
 const logs = [];
+const events = (L) => L.after(0, 1e9).map((e) => e.params.event ?? e.params).filter(Boolean);
+const finished = (L) => events(L).filter((e) => e.type === "turn_finished");
+await part("turns on the host", async () => {
 const H = startHost({ dir: join(home, "state"), name: "test host", work, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: (s) => logs.push(s) });
 ok(logs.some((l) => /\[open models\] strict by default[\s\S]*run is the person's per-model choice[\s\S]*can read this host's keys/.test(l)), "every start says the isolation plainly: strict by default, run a per-model choice that can read the keys");
 const m = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "DeepSeek", key: KEY });
-const events = (L) => L.after(0, 1e9).map((e) => e.params.event ?? e.params).filter(Boolean);
-const finished = (L) => events(L).filter((e) => e.type === "turn_finished");
 const newChat = (title, model = m.id) => { const c = H.chats.create("open", title); H.chats.set(c.id, { model }); return { id: c.id, L: H.chats.get(c.id) }; };
 
 {
@@ -354,11 +357,16 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(L).length === 1), "(a strict model asking for another chat)");
   const o1 = offered(seen.at(-1).body);
   ok(o1.includes("ask_person") && o1.includes("local_note") && !o1.includes("untagged_peek") && !o1.includes("chat_peek") && !o1.includes("gh_peek") && !o1.includes("odd_peek") && !called.length && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error"), "a strict model: the host's tools that reach nothing beyond its conversation (ask_person) only; a chats or gh tool isn't offered, and a direct call to one is refused", o1);
+  const elsewhere = newChat("someone else's"); elsewhere.L.append("chat.message", { id: "e1", author: "person", text: "the numbat plan" });
+  const far = `message:${elsewhere.id}/e1`, seek = () => H.tools.call(id, "find_message", { link: far });
+  const no = await seek(), mine = await H.tools.call(id, "find_message", { link: `message:${id}/re1` });
+  ok(o1.includes("find_message") && !mine.isError && mine.text.includes("> peek") && no.isError && !no.text.includes("numbat"), "…find_message, for its own chat: a link to another chat's message is refused, and shows none of it", { mine, no });
   const on = H.models.set(m.id, { readChats: true });
   H.chats.send(id, { id: "re2", text: "peek now" });
   ok(await until(() => finished(L).length === 2), "(readChats on)");
   const o2 = offered(seen.at(-1).body);
   ok(on.readChats === true && on.warnings.includes(CHATS_WARNING) && o2.includes("chat_peek") && !o2.includes("gh_peek") && called.includes("chat_peek"), "readChats on: the chats tools offered and run (its warning in the model's settings); gh still not", o2);
+  ok((await seek()).text.includes("> the numbat plan"), "…find_message reads another chat's message then");
   const on2 = H.models.set(m.id, { ghReads: true, run: true });
   H.chats.send(id, { id: "re3", text: "and gh" });
   ok(await until(() => finished(L).length === 3), "(every switch on)");
@@ -389,6 +397,8 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok([free, said].every((n) => lastUser(seen.at(-1).body).includes(n)) && !body.includes("gateway is internal"), "a conversation switched to an open model: the matching notes come again (the person's decisions too, which it has nowhere else), without the private ones", lastUser(seen.at(-1).body));
   ok(asOpen[0].includes(free) && !/gateway is internal|wombat care|secret-care/.test(asOpen.join()) && !asOpen[1].includes(priv), "…nor do its memory tools give them", asOpen);
   ok(/rollout-plan/.test(checked) && /acme\/quiet/.test(checked) && !/rollout-plan|acme\/quiet/.test(body + await use("memory_read", { id: said })), "…nor what a note's checks found, of a file or a PR it may not read", checked);
+  const back = [await use("find_message", { words: "wombat", max: 20 }), await use("find_message", { max: 20 }), await use("find_message", { link: `message:${c.id}/w1` })];
+  ok(back[0].includes(`message:${c.id}/w2`) && !back.join().includes(priv) && !back.join().includes(`${c.id}/w1,`) && !/where is/.test(back[2]), "…nor does it find what was said in the chat while it was Claude Code's", back);
   const wrote = [];
   for (const path of ["~/no-such.txt", "/etc/no-such"]) wrote.push(await use("memory_write", { kind: "fact", description: `a file ${path}`, checks: [{ kind: "file-exists", path }] }));
   ok(!/test-host:|There's no file now/.test(wrote.join()), "…nor of this computer's folders, when a note it writes has a file's check", wrote);
@@ -550,6 +560,12 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.send(c.id, { id: "x2b", text: "next" });
   ok(await until(() => finished(c.L).length === 2), "(2b)");
   ok(!readFileSync(sessFile, "utf8").includes(KEY) && !JSON.stringify(seen.at(-1).body).includes(KEY), "(2) a key in a reply is scrubbed from the kept session too, so a switch's handover never carries it");
+  // (2c) cleared: the model's next request has nothing of before
+  await H.chats.clear(c.id);
+  const gone = !existsSync(sessFile);
+  H.chats.send(c.id, { id: "x2c", text: "who are you" });
+  ok(await until(() => finished(c.L).length === 3), "(2c)");
+  ok(gone && !/say it|next/.test(JSON.stringify(seen.at(-1).body.messages.filter((m) => m.role !== "system"))) && JSON.stringify(seen.at(-1).body.messages).includes("who are you"), "(2c) cleared: its kept session is gone, and the model gets the new message alone", seen.at(-1).body.messages.map((m) => m.role));
   // (3) a steer accepted near the step cap reaches the model
   // (4) a steer's continuation doesn't get a fresh web search allowance
   let release; gate = new Promise((r) => (release = r));
@@ -700,9 +716,10 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   client.close?.();
 }
 H.stop();
+});
 
 // ================= strict mode on a host
-{
+await part("strict mode", async () => {
   const S = startHost({ dir: join(home, "strict"), name: "strict", work: join(home, "strict-work"), origins: [], site: "https://sagebrush.space", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { strict: true, openRouterBase: OR }, log: (s) => logs.push(s) });
   const sm = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
   script = (b) => (b.messages.some((x) => x.role === "tool") ? { text: "refused, as it should be" } : { call: { name: "write", args: { path: "../escape.txt", content: "x" } } });
@@ -712,10 +729,10 @@ H.stop();
   ok(await until(() => finished(L).length === 1), "(a strict-mode turn)");
   ok(!seen.at(-1).body.tools.some((t) => t.function?.name === "run") && !existsSync(join(home, "escape.txt")) && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error" && /strict mode/.test(e.body)) && logs.some((l) => /\[open models\] strict on this host/.test(l)), "strict mode: no run offered, a write outside the working folder refused, and the start says so");
   S.stop();
-}
+});
 
 // ================= a file watch follows the same reach as the model's own file reading
-{
+await part("a file watch's reach", async () => {
   // (a host working in the home folder, as it does by default: its strict models' folder is one of their own in it)
   const was = { HOME: process.env.HOME, PATH: process.env.PATH }, H2 = join(home, "person");
   mkdirSync(H2, { recursive: true });
@@ -723,7 +740,7 @@ H.stop();
   Object.assign(process.env, { HOME: H2, PATH: `${STUBS}:${was.PATH}`, GH_STUB_STATE: join(home, "gh-state.json"), GH_STUB_LOG: join(home, "gh.log") });
   const prs = (head) => writeFileSync(process.env.GH_STUB_STATE, JSON.stringify({ prs: { 7: { state: "OPEN", headRefOid: head, statusCheckRollup: [], comments: [], labels: [], title: "A PR", url: "https://github.com/acme/app/pull/7" } } }));
   prs("aaaaaaa1111111");
-  const opts = { dir: join(H2, ".state"), name: "watching", work: H2, home: H2, origins: [], site: "https://sagebrush.space", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: () => {} };
+  const opts = { dir: join(H2, ".state"), name: "watching", work: H2, home: H2, origins: [], site: "https://sagebrush.space", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: () => {}, watches: { every: { tick: 1000, batch: 500 } } };
   let W = startHost(opts);
   const box = join(H2, "sagebrush-open-models"), rc = join(H2, ".profile"), top = join(H2, "notes.log");
   const wm = W.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY, ghReads: true });
@@ -802,6 +819,6 @@ H.stop();
     const notes = W.chats.get(id5).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
     ok(copied && asked() === 1 && notes.length === 1 && /may not have been answered/.test(notes[0]), "an open model: the host killed as the provider got a wake's request: the next start doesn't ask again, and says so", { copied, asked: asked(), notes });
   } finally { W.stop(); for (const k of ["HOME", "PATH"]) process.env[k] = was[k]; }
-}
+});
 server.stop(true);
-done();
+await done();

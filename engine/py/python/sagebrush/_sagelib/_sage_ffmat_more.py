@@ -9,9 +9,9 @@ import itertools
 from fractions import Fraction as _F
 
 import _sage_ff as _ff
-from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _nf_ring, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring,
-                         _mod_ring, _never_meets, _num_kind, _pushout, _real_numeric_kind, _real_part_field, _rhs_entries,
-                         _ring_class, _scalar_parent, _vector_pushout, identity_matrix, _sa, _vec_base)
+from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _nf_ring, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring, _inexact_kind,
+                         _mod_pushout, _mod_ring, _never_meets, _num_kind, _pushout, _real_numeric_kind, _real_part_field, _rhs_entries,
+                         _ring_class, _scalar_parent, _vector_matrix, _vector_pushout, identity_matrix, _sa, _vec_base)
 
 
 def _check_mutable(M):
@@ -48,6 +48,12 @@ class _UserSubspace(FFSubspace):
         if not self._basis:
             return s + "[]"
         return s + repr(FFMatrix(self._base, self._basis, self._n))
+
+
+def _own_eigen(K):
+    # (RealField(p), ComplexField(p), number fields and QQbar: _sage_eigen; RDF and CDF: numpy)
+    import _sage_eigen
+    return _sage_eigen._is_float(K) or _sage_eigen._is_number_field(K) or _sage_eigen._is_closed(K)
 
 
 class FFMatrixMethods:
@@ -787,8 +793,11 @@ class FFMatrixMethods:
             sage: matrix(GF(101), [[0, 1], [3, 0]]).eigenvalues()
             [31*z2 + 39, 70*z2 + 62]
         """
-        if getattr(self._base, "_numeric", False):
+        if getattr(self._base, "_numeric", False) and not _own_eigen(self._base):
             return self._numeric_route("eigenvalues", args, kwds)
+        if _own_eigen(self._base):
+            import _sage_eigen
+            return _sage_eigen.eigenvalues(self, *args, **kwds)
         extend = kwds.get("extend", args[0] if args else True)
         algorithm = kwds.get("algorithm", args[1] if len(args) > 1 else None)
         if algorithm not in (None, "sage"):
@@ -806,17 +815,8 @@ class FFMatrixMethods:
             raise TypeError("matrix must be square, not %d x %d" % (r, c))
 
     def _eigenvectors(self, side):
-        from _sage_ffmat import _frozen
-        self._square_for(side)
-        ev = self._split_eigenvalues("eigenvectors are not implemented for matrices with eigenvalues that are not in the fraction field of the base ring or in QQbar")
-        n = self.nrows()
-        out = []
-        for lam, e in ev:
-            M = self - lam * identity_matrix(self._base, n)
-            if side == "left":
-                M = M.transpose()
-            out.append((lam, _Sequence(_frozen(FFVector(self._base, r)) for r in M._kernel_basis()), _sa().Integer(e)))
-        return out
+        import _sage_eigen
+        return _sage_eigen.eigenvectors(self, side)
 
     def eigenvectors_right(self, *args, **kwds):
         """[(eigenvalue, basis of the right eigenspace, multiplicity)].
@@ -832,9 +832,10 @@ class FFMatrixMethods:
             (1, 1)
             ], 1)]
         """
-        if getattr(self._base, "_numeric", False):
+        if getattr(self._base, "_numeric", False) and not _own_eigen(self._base):
             return self._numeric_route("eigenvectors_right", args, kwds)
-        return self._eigenvectors("right")
+        import _sage_eigen
+        return _sage_eigen.eigenvectors(self, "right", *args, **kwds)
 
     def eigenvectors_left(self, *args, **kwds):
         """[(eigenvalue, basis of the left eigenspace, multiplicity)].
@@ -844,9 +845,10 @@ class FFMatrixMethods:
             sage: matrix(GF(101), [[2, 1], [0, 2]]).eigenvectors_left()
             [(2, [(0, 1)], 2)]
         """
-        if getattr(self._base, "_numeric", False):
+        if getattr(self._base, "_numeric", False) and not _own_eigen(self._base):
             return self._numeric_route("eigenvectors_left", args, kwds)
-        return self._eigenvectors("left")
+        import _sage_eigen
+        return _sage_eigen.eigenvectors(self, "left", *args, **kwds)
 
     def _eigenspaces(self, side, format, multiplicity):
         if format not in (None, "all", "galois"):
@@ -1182,6 +1184,9 @@ class FFMatrixMethods:
             ...
             ValueError: base field must be exact, but Real Field with 53 bits of precision is not
         """
+        import _sage_eigen
+        if _own_eigen(self._base) or not _sage_eigen._is_finite_field(self._base) or base_field is not None and _sage_eigen._is_closed(base_field):
+            return _sage_eigen.is_diagonalizable(self, base_field)
         A, evals = self._eigen_roots(base_field)
         if sum(m for _, m in evals) < self.nrows():
             return False
@@ -1203,6 +1208,9 @@ class FFMatrixMethods:
             [1 1]
             [1 4]
         """
+        import _sage_eigen
+        if _own_eigen(self._base) or not _sage_eigen._is_finite_field(self._base) or base_field is not None and _sage_eigen._is_closed(base_field):
+            return _sage_eigen.diagonalization(self, base_field)
         A, evals = self._eigen_roots(base_field)
         if sum(m for _, m in evals) < self.nrows():
             raise ValueError("not diagonalizable over {}".format(A.base_ring()))
@@ -1327,6 +1335,9 @@ class FFMatrixMethods:
             # field, CDF(1, 2)/matrix(RDF, ...) over CDF as Sage)
             # (a Python complex is refused, as Sage: complex(1, 2)/M fails there)
             F = _pushout(self._base, o)
+            if F is not None and _inexact_kind(F) is not None and _inexact_kind(self._base) is not None and type(o) is not complex and not (_complex_kind(o) is not None and not _inexact_kind(self._base)[0]):
+                # (a number of a lower precision: the matrix rounded to it first)
+                return FFMatrix(F, [[F(x) for x in r] for r in self._rows], self._ncols)._rdivide(F(o))
             if F is None or _complex_kind(o) is None or type(o) is complex:
                 return NotImplemented
             c = F(o)
@@ -1429,8 +1440,31 @@ class FFVectorMethods:
             sage: vector(GF(101), [1, 3]).outer_product(vector(GF(101), [2, 5]))
             [ 2  5]
             [ 6 15]
+
+        Over the ring where the two vectors' rings meet::
+
+            sage: vector(Zmod(4), [2, 3]).outer_product(vector(GF(2), [1])).list(), vector(GF(5), [3]).outer_product(vector(ZZ, [7]))
+            ([0, 1], [1])
+            sage: vector(GF(5), [1]).outer_product(vector(GF(5)['x'], [])).dimensions(), vector(GF(5), []).outer_product(vector(SR, [1])).dimensions()
+            ((1, 0), (0, 1))
         """
-        o = [self._base(x) for x in other]
+        S = _vec_base(other)
+        if S is None:
+            raise AttributeError("'%s' object has no attribute 'row'" % type(other).__name__)
+        if S is not self._base:
+            try:
+                return _vector_matrix(self, True) * _vector_matrix(other)
+            except TypeError:
+                # (no entry shows the ring of polynomials; and Sage has the 0 x n matrix over SR, not the n x 0 one)
+                if self._e and len(other) or _mod_ring(S) or S is _sa().SR and self._e:
+                    raise
+            A = S
+            while not _mod_ring(A) and A is not _sa().ZZ and callable(getattr(A, "base_ring", None)) and A.base_ring() is not A:
+                A = A.base_ring()  # (GF(5) meets ZZ['x'] and GF(5)['x'], but not QQ['x'])
+            if S is not _sa().SR and A is not _sa().ZZ and not (_mod_ring(A) and _mod_pushout(self._base, A)):
+                raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (self._base, S))
+            return FFMatrix(self._base, [[] for _ in self._e], len(other))
+        o = list(other)
         return FFMatrix(self._base, [[a * b for b in o] for a in self._e], len(o))
 
     def monic(self):
@@ -1512,9 +1546,13 @@ def _matrix_divide(A, B):
         [-1  5]
         sage: vector(QQ, [1, 2]) / matrix(QQ, [[2, 1], [1, 1]])
         (-1, 3)
+        sage: vector([polygen(QQ), 2]) / matrix(AA, [[2, 0], [0, 1]]), vector([polygen(GF(7))]) / matrix(GF(7), [[2]])
+        ((1/2*x, 2), (4*x))
     """
     RA, RB = A.base_ring(), B.base_ring()
-    if RA is not RB and (_nf_ring(RA) or _nf_ring(RB)):
+    import _sage_ffmat
+    from _sage_matrix import _poly_base
+    if RA is not RB and (_nf_ring(RA) or _nf_ring(RB) or _poly_base(RA) or _sage_ffmat._poly_ring(RA)):
         return B.solve_left(A)
     # (B's ring first: of RDF and RR, or CDF and CC, B's, as Sage's
     # B.solve_left(A): matrix(RR, ...)/matrix(RDF, ...) is over RDF)

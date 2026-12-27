@@ -23,19 +23,25 @@ import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSess
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
-import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, runPython, search, type PyFolder } from "./py-tools";
+import { FIND_MESSAGE, findMessage } from "../find-message";
+import { FIND_RULE } from "../../workspace/message-link";
+import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, canAsk, runPython, search, withCloud, type PyFolder } from "./py-tools";
+import { MY_FILES_AT } from "../../workspace/cloud-at";
+import { PyCloud } from "./py-cloud";
 import { PAGE_READ_MAX } from "./read-format";
 import { contextNote, type OpenItem } from "./context-note";
 import { locations as allLocations, type FileLocation } from "../../workspace/locations";
 import type { ToolOut, ToolSpec, Tools } from "./harness";
-import { authorOf, type Author } from "../../workspace/author";
-import { BROWSER_PLACE, resolve as resolveAddress } from "../../workspace/address";
+import { authorOf, plainName, type Author } from "../../workspace/author";
+import { BROWSER_PLACE, names } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "./folder";
 import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
 import { messageKey } from "../../workspace/agent-chat/preface";
+import { UseSum, usageEvent } from "../../workspace/agent-chat/meters.mjs";
+import type { ModelUse } from "../../workspace/agent-chat/usage";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
 
@@ -70,16 +76,8 @@ export const identityOf = (m: OpenModel) => `You are ${m.name.replace(/\s*\(free
  * configured it (its id where that isn't plain text), "agent:" its id as a name, this browser, the person; null if no
  * author can be made of them (the file tools then change nothing). */
 export function authorFor(m: Pick<OpenModel, "name" | "model">, person: string | null): Author | null {
-  // (cut to at most `max` UTF-16 units, as author.ts counts them, by whole code points, so a character outside the BMP
-  //  is never cut in half nor counted past the bound)
-  const clean = (s: unknown, max: number) => {
-    if (typeof s !== "string") return "";
-    let out = "";
-    for (const ch of s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/g, " ").trim()) { if (out.length + ch.length > max) break; out += ch; }
-    return out.trim();
-  };
-  const name = clean(m.model, 200).replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "open-model";
-  return authorOf({ kind: "agent", actor: `agent:${name}`, label: clean(m.name, 80) || clean(m.model, 80) || "An open model", place: "this browser", person: clean(person, 120) || null });
+  const name = plainName(m.model, 200).replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "open-model";
+  return authorOf({ kind: "agent", actor: `agent:${name}`, label: plainName(m.name, 80) || plainName(m.model, 80) || "An open model", place: "this browser", person: plainName(person, 120) || null });
 }
 
 // ---- keys: the person's, in this browser only
@@ -167,7 +165,7 @@ export const OM_SYSTEM_FILES = `You are an agent in Sagebrush, inside the person
 
 ${FILES_INSTRUCTION}
 
-run_python runs Python in this browser, in your working folder (the identity line names it): what it saves there is kept, and the person can open it (give its address to open). search finds Sagebrush's functions by what they do: use it before guessing a function's name. Set a subject for each turn with turn_meta, and priority high when it needs the person.
+run_python runs Python in this browser, in your working folder (the identity line names it): what it saves there is kept, and the person can open it (give its address to open). search finds Sagebrush's functions by what they do: use it before guessing a function's name. Set a subject for each turn with turn_meta, and priority high when it needs the person. ${FIND_RULE}
 
 ${CONTEXT_RULE}
 
@@ -203,7 +201,7 @@ export type OMDeps = {
 /** turn_meta: the agent's own words about the turn it's running (events.ts TurnMeta). */
 export const TURN_META: ToolSpec = { name: "turn_meta", args: { subject: { type: "string" }, priority: { type: "string", enum: ["high", "normal", "low"] } }, required: [], doc: `Say what this turn is about, for the person's list of turns: subject, one line saying what it did or asks (at most 120 characters; "" clears it); priority: high when it needs the person (a decision, results they asked for), normal, or low. The last call wins.` };
 /** The tools a model is told (the same executor whichever list): the full docs, or short ones for a small context. */
-export const OM_TOOLS: ToolSpec[] = [...FILE_TOOLS, ...PY_TOOLS, TURN_META];
+export const OM_TOOLS: ToolSpec[] = [...FILE_TOOLS, ...PY_TOOLS, TURN_META, FIND_MESSAGE];
 export const OM_TOOLS_LEAN: ToolSpec[] = [...FILE_TOOLS_LEAN, ...PY_TOOLS_LEAN];
 
 /** The history's budget on this browser's GPU (characters, about 3 a token): the context less a step's reply and a
@@ -220,7 +218,7 @@ export function scrubKeys(s: string): string {
   return scrubSecrets(s, allKeys()).replace(KEYLIKE, "[key]");
 }
 /** Whether `a` is a file's address here: a place of the page's locations (never "data:2026.csv" or "https://…"). */
-const isAddress = (locs: FileLocation[]) => (a: string) => { try { resolveAddress(a, locs); return true; } catch { return false; } };
+const isAddress = (locs: FileLocation[]) => (a: string) => names(a, locs);
 /** A reply's code telling the person to run open(<address>): the address itself, since a file appears beside the chat
  *  by itself (the prototype's tidyReply); any other open(…) is the person's code, left as it is. */
 export function tidyReply(t: string, address: (a: string) => boolean = isAddress(allLocations())): string {
@@ -230,14 +228,17 @@ export function tidyReply(t: string, address: (a: string) => boolean = isAddress
     .replace(new RegExp(`(^|\\n)(\`{3,}|~{3,})[\\w-]*[ \\t]*\\n[ \\t]*open\\(\\s*${A}\\s*\\)[ \\t;]*\\n\\2[ \\t]*(?=\\n|$)`, "g"), (m, lead, _f, ...rest) => said(m, rest, lead))
     .replace(new RegExp(`\`open\\(\\s*${A}\\s*\\)\``, "g"), (m, ...rest) => said(m, rest));
 }
+/** What the browsers call a request that ended before its answer did. */
+const LOST = /^(TypeError: )?(network error|Failed to fetch|Load failed|NetworkError\b.*|The network connection was lost)\.?$/i;
 /** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
-const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject" };
+const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject", find_message: "Looked in this chat" };
 /** A Python call's first line of code, for its row (the whole code goes with the row, shown when it's opened). */
 const codeLine = (c: unknown) => { const l = String(c ?? "").split("\n").map((x) => x.trim()).filter((x) => x && !x.startsWith("#") && !/^(import|from) /.test(x)); return (l[0] ?? "").slice(0, 120) + (l.length > 1 ? " …" : ""); };
 export function toolRow(tool: string, args: Record<string, unknown> | undefined): { name: string; summary: string } {
   const p = typeof args?.path === "string" ? args.path.slice(0, 300) : "";
   if (tool === "run_python") return { name: TOOL_WORDS[tool], summary: codeLine(args?.code) };
   if (tool === "search") return { name: TOOL_WORDS[tool], summary: String(args?.query ?? "").slice(0, 120) };
+  if (tool === "find_message") return { name: TOOL_WORDS[tool], summary: [args?.words, args?.at, args?.link].filter((x) => typeof x === "string").join(" · ").slice(0, 120) };
   if (tool === "turn_meta") return { name: TOOL_WORDS[tool], summary: [typeof args?.subject === "string" ? args.subject : "", typeof args?.priority === "string" ? `(${args.priority})` : ""].filter(Boolean).join(" ").slice(0, 120) };
   // (a tool it doesn't have: the call wasn't valid)
   return { name: TOOL_WORDS[tool] ?? "Invalid call", summary: TOOL_WORDS[tool] ? p : tool.slice(0, 80) };
@@ -319,6 +320,14 @@ export function openModels(d: OMDeps) {
   const seenBy = new Map<string, Set<string>>();
   const seenOf = (k: string) => { let s = seenBy.get(k); if (!s) seenBy.set(k, (s = new Set())); return s; };
 
+  // (a page on its way out: its requests end, and what they end with is kept with the chat)
+  let leaving = false;
+  if (typeof addEventListener === "function") {
+    addEventListener("beforeunload", () => { leaving = true; setTimeout(() => { leaving = false; }, 3000); });
+    addEventListener("pagehide", () => { leaving = true; });
+    addEventListener("pageshow", () => { leaving = false; });
+  }
+
   /** A turn answering `prompt`; `opened`: the files that were open beside the chat as the person sent it (else now's). */
   function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened: OpenItem[] | undefined = d.context?.(chat)): LocalTurn {
     const ac = new AbortController();
@@ -326,10 +335,16 @@ export function openModels(d: OMDeps) {
     // (the turn's open questions (the repeat pause's, the paid version's), answered by the card's buttons)
     const pending = new Map<string, (go: boolean) => void>();
     let asks = 0, repeatStop = "";
+    // (what it used, said once, as it ends however it does)
+    let used: (() => void) | null = null;
+    const began = Date.now();
     let ended = false, doneR!: () => void;
     const done = new Promise<void>((r) => (doneR = r));
     const finish = (outcome: "completed" | "interrupted" | "error", err?: { code: string; message: string }) => {
-      if (ended) return; ended = true;
+      if (ended) return;
+      used?.();
+      ended = true;
+      if (err && LOST.test(err.message)) err = { code: "connection", message: leaving ? "This page was reloaded or closed before the answer was done." : "The connection to the model was lost before the answer was done." };
       // (an error's words, shown and kept with the chat: never with a key in them (a provider may repeat one back))
       if (err) emit({ type: "turn_error", code: err.code, message: scrubSecrets(err.message, allKeys()) });
       emit({ type: "turn_finished", outcome });
@@ -426,7 +441,8 @@ export function openModels(d: OMDeps) {
         emit({ type: "tool_call_finished", call: id, status: "ok", duration_ms: 0, body: r.body.slice(0, 8000) });
       };
       spec.onWeb = onWeb;
-      let tin = 0, tout = 0, cost = 0, answered = false, runs = 0;
+      const sum = new UseSum();
+      let answered = false, runs = 0;
       // (the model's text, streamed as it comes: a message per model turn)
       const streamed = new Set<string>();
       const texts = new Map<string, string>();
@@ -450,8 +466,9 @@ export function openModels(d: OMDeps) {
         if (!go) { repeatStop = tool; ac.abort(); }
         return go;
       };
+      const cloudOn = withTools && canAsk() && !!d.files?.cloud?.();
       const identity = withTools
-        ? `${identityOf(m)} Your working folder is ${folderAddr}${local ? "." : `: Python runs there (open("data.csv"), savefig("plot.png")); files it saves there are kept and the person can open them; give their address to open, read and ls (${folderAddr}plot.png).`}`
+        ? `${identityOf(m)} Your working folder is ${folderAddr}${local ? "." : `: Python runs there (open("data.csv"), savefig("plot.png")); files it saves there are kept and the person can open them; give their address to open, read and ls (${folderAddr}plot.png).${cloudOn ? ` The person's files are there too: browser:/x.csv is ${MY_FILES_AT}/x.csv.` : ""}`}`
         : identityOf(m);
       // (the file tools, for a model that calls tools and a page that gives them; each call a row in the turn)
       // (each place only as the person has it for this chat, read at each call)
@@ -494,12 +511,20 @@ export function openModels(d: OMDeps) {
           return out;
         },
         save: (path, bytes, base, signal) => ft!.save(`${BROWSER_PLACE}:${path}`, bytes, base, signal),
+        // (My files at /cloud, as this chat may use it at each operation)
+        cloud: () => (!files || !d.files?.cloud?.() ? null : new PyCloud({
+          location: browserLoc, folder,
+          may: (loc, path) => files.may?.(loc, path) ?? "write",
+          closed: () => `My files is off for this chat.${files.closed ? ` ${files.closed().how}` : ""}`,
+          save: (path, bytes, base, signal) => ft!.save(`${BROWSER_PLACE}:${path}`, bytes, base, signal),
+        })),
       };
       // (every tool's answer without a key in it, before the model reads it)
       const call = async (name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolOut> => {
         if (!ft) return { text: `no tool ${name}`, isError: true };
         if (name === "run_python") return runPython(pyFolder, String(args.code ?? ""), signal);
         if (name === "search") return search(args.query);
+        if (name === "find_message") return findMessage(d.thread(chat), args);
         if (name === "turn_meta") {
           if (args.priority !== undefined && !["high", "normal", "low"].includes(String(args.priority))) return { text: "priority is high, normal or low", isError: true };
           const subject = typeof args.subject === "string" ? args.subject.slice(0, 400) : undefined;
@@ -535,7 +560,7 @@ export function openModels(d: OMDeps) {
           // (this browser's model has the same file tools as any other; the lean prompt only when it has none, as every
           //  prompt token is prefill time on a laptop)
           // (the same tools whichever: on this browser's GPU said in a few words each, with the lean prompt that uses them)
-          specs: files ? (local ? OM_TOOLS_LEAN : OM_TOOLS) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
+          specs: files ? (cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : OM_TOOLS) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
           onCall: (s: Step) => {
             if (!s.tool || s.tool === "final") return;
             const id = `t${runs}-${++callNo}`; rowOf.set(s, id); startOf.set(s, Date.now());
@@ -545,6 +570,7 @@ export function openModels(d: OMDeps) {
             emit({ type: "tool_call_started", call: id, tool: s.tool, name: w.name, summary: w.summary, ...(code ? { input: code } : {}) });
           },
           steer: () => steers.splice(0), onText: stream,
+          onUse: (u) => sum.add({ model: m.model, from: local ? "browser" : m.provider === "openrouter" ? "openrouter" : "own", ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)),
           onPhase: setPhase, onDelta: (n: number) => { chars += n; },
           // (a streamed model's speeds from its timing; this browser's come from its own figures, above)
           ...(local ? {} : { onSpeed: (x: { input: number; output: number; prefillMs: number; decodeMs: number }) => addSpeed(x.input, x.prefillMs, x.output, x.decodeMs > 50 ? x.decodeMs : 0) }),
@@ -563,7 +589,6 @@ export function openModels(d: OMDeps) {
             if (a) { answered = true; if (!streamed.has(`p${runs}-${s.turn}`)) say(a); }
           },
         });
-        tin += r.tokensIn; tout += r.tokensOut; cost += r.cost;
         return r;
       };
       const keep = (r: { stop: string; session: AgentMessage[] }) => {
@@ -577,12 +602,16 @@ export function openModels(d: OMDeps) {
           t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === r.session.length ? known : []), ...(me ? [me] : [])] }; d.save();
         }
       };
-      const usage = () => { tidyStreamed(); emit({ type: "turn_usage", usage: { input_tokens: tin, output_tokens: tout, ...(cost ? { cost_usd: cost } : {}), ...speeds() } }); };
+      used = () => {
+        tidyStreamed();
+        const e = usageEvent(sum.list(), { duration_ms: Date.now() - began }), cost = sum.list().reduce((n: number, x: ModelUse) => n + (x.cost_usd ?? 0), 0);
+        if (e) emit({ ...e, type: "turn_usage", usage: { ...e.usage, ...(cost ? { cost_usd: cost } : {}), ...speeds() } });
+      };
       try {
         let r = await run(text, own);
         // (the person's words that came after the model's last step: answered too, in this turn)
         while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(steers.splice(0).join("\n\n"), r.session);
-        usage(); keep(r);
+        keep(r);
         if (r.stop === "aborted" || ac.signal.aborted) { if (repeatStop) say(`_Stopped: the agent kept repeating ${repeatStop}._`); return finish("interrupted"); }
         // (a ":free" model rate-limited past a short wait: its paid version offered (William, Dec 20), one click: the chat
         //  switched to it and the turn taken up again where it stopped)
@@ -603,7 +632,7 @@ export function openModels(d: OMDeps) {
               const grown = r.session.length > (own?.length ?? 0);
               r = await run(grown ? "Go on where you stopped: the model was switched to its paid version." : text, grown ? r.session : own);
               while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(steers.splice(0).join("\n\n"), r.session);
-              usage(); keep(r);
+              keep(r);
               if (r.stop === "aborted" || ac.signal.aborted) return finish("interrupted");
             }
           }

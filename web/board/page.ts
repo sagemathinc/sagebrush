@@ -43,11 +43,12 @@ import { FallbackKernel, fallbackMenus } from "../notebook/fallback-kernel.js";
 import { BoardCode, siteEngine } from "./code";
 import { createRunnerPill } from "../notebook/runner-pill.js";
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
-import { OWN_ENGINE, chooseEngine, fileEngine, publicLatestEngine, EngineRecovery } from "./engine";
+import { OWN_ENGINE, chooseEngine, engineFromParent, fileEngine, publicLatestEngine, EngineRecovery } from "./engine";
 import { IdbOutputCache, MemoryOutputCache, carriedOutputs } from "./outcache";
 import { boardFromText, fromMermaid } from "./mermaid";
 import { localFollow } from "./local-follow";
 import { embedded, engineRef, exportHtml, fileOutputs } from "./export";
+import { Written } from "./written";
 import { explainRefusedPictures } from "./refused";
 import { Images, keepHere } from "./images";
 import { boardPictureFiles, copyBoardPictures, filePictureNames } from "../workspace/board-pictures";
@@ -58,14 +59,16 @@ import { canon, boardMerge3 } from "./merge";
 const pageMerge = (base: any[], head: any[], local: any[]) => boardMerge3(base, head, local, { work: 2_000_000 });
 import { mountBoard, type BoardHost, type BoardTimeTravel } from "./mount";
 import { DOC_INDEX, prepareIndex, type DocEntry } from "../docsearch";
+import { keepOffline } from "../keep-offline";
 import { answerChannel, type AnswerChannel } from "./channel";
 import { EditChannel, EDIT_BOUNDS, inlinePictures, utf8Length, type Kept } from "./edit-channel";
 import { PictureChannel, byReference } from "./edit-pictures";
-import { IdbPatchStore, openBoardHistoryDb, openHistoryDb, openBlobDb, onHistoryRefused, HISTORY_STOPPED } from "../notebook/stores.js";
+import { setSaveGate, IdbPatchStore, openBoardHistoryDb, openHistoryDb, openBlobDb, onHistoryRefused, HISTORY_STOPPED } from "../notebook/stores.js";
 // (each from its own module, never the workspace barrel: the barrel re-exports the sync client by value, which
 // would keep it in the frame's and exports' build without sync)
 import { Workspace, LIMITS, registerJournalWriter, stripBoard, type Entry } from "../workspace/api";
 import { migrate } from "../workspace/migrate";
+import { filesLocked, LOCKED_WHY, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { filesToggle } from "../workspace/files-toggle";
 import { backToAgentsTab } from "../workspace/mode-switch";
 import { filesResize } from "../workspace/resize";
@@ -84,7 +87,7 @@ import { langOf } from "../code/langs";
 import { codeUrl } from "../code/url";
 import { openGallery } from "../examples/open";
 import { mountBrowser } from "../workspace/browser";
-import { mountAccount } from "../workspace/account";
+import { followFiles, mountAccount } from "../workspace/account";
 import { mountAgentPairing } from "../workspace/agent-ui";
 import { pairLink } from "../workspace/pair-link";
 import { handOver } from "../workspace/pair-handoff";
@@ -108,6 +111,10 @@ import { modeOf, modeKey, rememberMode } from "../doc-mode";
 import { tauri } from "../tauri-ipc";
 import { exact } from "../shell/exact";
 import { fetchEditor } from "../mdedit/option";
+
+// (the site's own page, also beside a chat; an exported file may be on any site, and a frame has no worker. First of all,
+//  for the page may be closed while its document is still being read)
+if (!embedded() && /^\/board\/(index\.html)?$/.test(location.pathname)) keepOffline("/board/");
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
 const TAURI = tauri();
 // (this build's boards work under an active journal (plan-sync-slice2-client r4 §2, option (ii) of Oct 27): a
@@ -138,14 +145,17 @@ const q = new URLSearchParams(location.search);
 // language and when last written) so that the notebook's Whiteboard opens
 // its language's latest: `?recent=MODE` (or a new one, if there is none);
 // `?new=MODE`, a new one.
-const LOCAL_LIST = "sagebrush-boards", MODES: readonly string[] = ITEM_MODES;
+// (while this browser's files are closed here, another account's or nobody's turn: what is made or changed then is kept
+// apart, as the notebook page's is, for the next page that has the files open brings the others in as theirs (migrate.ts))
+const APART = filesLocked(), KEPT_AS = APART ? "sagebrush-signed-out-board:" : "sagebrush-board:";
+const LOCAL_LIST = APART ? "sagebrush-signed-out-boards" : "sagebrush-boards", MODES: readonly string[] = ITEM_MODES;
 // (the list's bounds: its newest records, each title cut, HARD-7F9-2)
 const LOCAL_MAX = 200, TITLE_MAX = 200;
 // (why nothing is kept: said, and no board presented as kept, HARD-7F9-1)
 const STORAGE_REFUSED = "this browser's storage for this site is full, or turned off";
 type LocalBoard = { id: string; title: string; mode: string; at: number };
 const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
-const localKey = (id: string) => "sagebrush-board:local:" + id;
+const localKey = (id: string) => KEPT_AS + "local:" + id;
 // (the list as found: each record checked, its title cut, one record an id
 // (its newest), none from the future, the newest LOCAL_MAX, newest first)
 function localBoards(): LocalBoard[] {
@@ -334,7 +344,7 @@ async function makeInWorkspace(w: Workspace, d: BoardDoc, here: boolean, signal?
   if (here) try { localStorage.setItem(hereKey(e.ref!), "1"); } catch {}
   return e.ref!;
 }
-const hereKey = (id: string) => "sagebrush-board:local:" + id + "#here";
+const hereKey = (id: string) => KEPT_AS + "local:" + id + "#here";
 const isHere = (key: string) => { try { return localStorage.getItem(key) === "1"; } catch { return false; } };
 const safeTitle = (t: unknown) => String(t ?? "").replace(/[\/\u0000-\u001f\u007f]/g, "-").trim().slice(0, 200).trim() || "Untitled board";
 /** The workspace's latest board in this language (not in Trash, not missing): its id. */
@@ -421,7 +431,15 @@ if (Object.hasOwn(RENAMED, q.get("doc") ?? "")) { q.set("doc", RENAMED[q.get("do
 // (?mermaid=TEXT: a flowchart given in the address; an exported file, its own)
 const source = unsaved ? "unsaved:" + unsaved : embedded() ? "embedded:" + location.pathname : q.get("doc") ?? (q.has("mermaid") ? "mermaid:" + q.get("mermaid") : "examples/sagebrush.board.json");
 const storeName = Object.keys(RENAMED).find((o) => RENAMED[o] === source) ?? source;
-const saveKey = "sagebrush-board:" + storeName;
+const saveKey = KEPT_AS + storeName;
+/** Whether nothing typed here now is kept as the files' own account's: another was in since this page opened them, or they
+ * are closed since. */
+const keepsNothing = () => (ws ? ws.others : !APART && noVersions());
+// (nor as a version of a board of the files.  With no workspace, one that didn't open in time, as well: what is kept here
+// is brought into the files by the next page)
+const noVersions = () => (ws ? ws.others : filesLocked() || othersHere());
+const keepsNotWhy = () => ws?.othersWhy ?? (ws || !filesLocked() ? OTHERS_WHY : LOCKED_WHY);
+setSaveGate(() => (noVersions() ? keepsNotWhy() : null));
 const local = /^local:[0-9a-f]{12}$/.test(source);
 // (whether a board's code runs in the runner here: an opaque-origin sandboxed frame, design/runner.md; ?runner=0 only
 // on a loopback host, for tests: elsewhere a link could add it to someone else's code; in every browser but WebKit's,
@@ -650,6 +668,31 @@ function showKept(copies: readonly Kept[]) {
     return row;
   }));
 }
+/** Whether changes that couldn't be saved are kept here (a copy of a board whose changes were all saved has none). */
+const unsavedKept = (ch: EditChannel) => ch.copies().some((c) => c.txs.length > 0);
+/** What is being written ended, and every edit answered by the host: false if one isn't in 4 s, editing has ended, or
+ *  changes that couldn't be saved are kept here to download. */
+async function settleEdits(ch: EditChannel): Promise<boolean> {
+  if (!mountedYet) return true;
+  await Promise.race([mounted.keepWriting().catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+  for (const until = Date.now() + 4000; !ch.isEnded && (ch.pending || mounted.unkept()); ) {
+    if (Date.now() > until) return false;
+    ch.flush();
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return !mounted.writing() && !mounted.unkept() && !(ch.isEnded && ch.pending) && !unsavedKept(ch);
+}
+let mountedYet = false;
+// (?pane=1 in a frame: a file open in a pane of a page that has its own head over it: no name of ours there, and a board
+// nobody named shown by its file's)
+const framedPane = fromParent && q.get("pane") === "1";
+let fileTitle = "";
+// (…and the same for a board of this browser's in the Agents page's pane, ?embed=1)
+const paneHere = q.get("embed") === "1" && window.parent !== window;
+if (paneHere && local && ws) fileTitle = splitExt(nameOf((await ws.pathOf("board", source.slice(6)).catch(() => undefined)) ?? ""))[0].slice(0, 200);
+// (…its code runs here, not where the file is: the files it writes are named, with Download)
+const written = framedPane ? new Written() : null;
+if (framedPane) document.head.append(Object.assign(document.createElement("style"), { textContent: '[data-sbb="top"] > [data-sbb="home"] { display: none !important; } [data-sbb="top"] > [data-sbb="title"] { margin-left: 2px !important; }' }));
 if (fromParent) {
   // (nothing it says is secret: to any parent; the nonce only once)
   const said = /^#sb-nonce=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(location.hash);
@@ -662,6 +705,7 @@ if (fromParent) {
     addEventListener("message", (e) => {
       const m = e.data;
       if (e.source !== parent || !m || m.sagebrush !== "board" || m.version !== 1 || typeof m.text !== "string") return;
+      if (framedPane && typeof m.name === "string") fileTitle = m.name.replace(/\.board\.json$|\.[^.]*$/i, "").slice(0, 200);
       let notice = "", doc: BoardDoc;
       try {
         doc = boardFromText(m.text, typeof m.name === "string" ? m.name : undefined, (md) => { notice = md; });
@@ -681,6 +725,12 @@ if (fromParent) {
             // (pictures by reference: the board names them only, and their bytes come apart: the host's own
             // changes may name pictures this browser doesn't hold, fetched before they are shown)
             const p = m.pictures === "by-reference" ? (pics = new PictureChannel((x, t) => port.postMessage(x, t ?? []), { blob: (n) => host.images.blob(n), put: (b) => host.images.put(b) })) : null;
+            // (whether something is being written, not an edit yet, or kept here to download: the host asks before its page is left)
+            let writing = false, keeps = false;
+            const sayWriting = () => {
+              const on = mountedYet ? mounted.writing() : false, kept = !!editCh && unsavedKept(editCh);
+              if (on !== writing || kept !== keeps) port.postMessage({ sagebrush: "writing", version: 1, on: (writing = on), kept: (keeps = kept) });
+            };
             const ch = (editCh = new EditChannel(m.text, revision, (x) => port.postMessage(x), {
               // (resolved once the editor shows it: the channel takes the user's actions against what they see)
               show: (d, note) => {
@@ -692,10 +742,24 @@ if (fromParent) {
                 return (editShowing = editShowing.then(() => p.fetch(names)).then(toEditor).then(() => {}, (e) => console.warn("board: pictures not fetched:", e)));
               },
               allowed: (on, why) => setEditing({ allowed: on, ...(why ? { why } : {}) }),
-              kept: (c) => showKept(c),
+              kept: (c) => { showKept(c); sayWriting(); },
               say: (md) => setEditing({ ...editingNow, why: md }),
             }, undefined, { pictures: p ? byReference(p) : inlinePictures({ sizeOf: (n) => host.images.sizeOf(n), dataUrl: (n) => host.images.dataUrl(n) }) }));
-            port.addEventListener("message", (ev) => { if (!p?.receive(ev.data)) ch.receive(ev.data); });
+            // (in the site's own pane, that page gives the engine's parts, from the browser's cache)
+            const parts = new Map<string, (b: ArrayBuffer | null) => void>();
+            if (framedPane) engineFromParent((engine, name) => new Promise((done) => {
+              const id = crypto.randomUUID?.() ?? `${Math.random()}${Date.now()}`, t = setTimeout(() => parts.get(id)?.(null), 60_000);
+              parts.set(id, (b) => { clearTimeout(t); parts.delete(id); done(b); });
+              port.postMessage({ sagebrush: "engineGet", version: 1, id, engine, name });
+            }));
+            port.addEventListener("message", (ev) => {
+              if (ev.data?.sagebrush === "enginePart" && ev.data.version === 1) return parts.get(ev.data.id)?.(ev.data.bytes instanceof ArrayBuffer ? ev.data.bytes : null);
+              if (p?.receive(ev.data)) return;
+              // (the host about to close the frame: what is being written kept, and all of it sent, before it answers)
+              if (ev.data?.sagebrush === "settle" && ev.data.version === 1 && typeof ev.data.id === "string") return void settleEdits(ch).then((ok) => { sayWriting(); port.postMessage({ sagebrush: "settled", version: 1, id: ev.data.id, ok }); });
+              ch.receive(ev.data);
+            });
+            setInterval(sayWriting, 300);
             port.start();
             (window as any).sagebrushEdit = ch;
             (window as any).sagebrushImages = host.images;
@@ -836,8 +900,10 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
   const w = ws!, refused = wsRefused;
   // (the workspace quarantined, being reset, or reset or upgraded elsewhere: nothing kept, not even the pending
   // copy in localStorage, and said: the correctness review's CORR-2A4-2 on 0eefec71)
-  if (w.quarantined || w.closed) {
-    wsRefused = new Error(w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : "this browser's copy of your workspace was lost, is missing changes, or is being reset: nothing can be changed until that is settled");
+  // (another account in since this page was opened: the pending copy too would be the files' own account's at the next load.
+  // One kept before that is, and stays)
+  if (w.quarantined || w.closed || w.others) {
+    wsRefused = new Error(w.othersWhy ?? (w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : "this browser's copy of your workspace was lost, is missing changes, or is being reset: nothing can be changed until that is settled"));
     throw wsRefused;
   }
   // (the board journal: a tab that isn't this board's writer (another has it open) keeps nothing,
@@ -1325,6 +1391,7 @@ let storageHere: (() => void) | null = null;
 const fallbackPage = file ? "" : new URL("../fallback/", import.meta.url).href;
 let fallbackAvailable: Promise<boolean> | undefined;
 const host: BoardHost = {
+  ...(framedPane || paneHere ? { titleOf: (d: BoardDoc) => (!d.title || /^untitled( board)?$/i.test(d.title) ? fileTitle || undefined : undefined) } : {}),
   fallbacks: !NO_SYNC && !file && !TAURI && window === top && window.isSecureContext ? {
     enabled: fallbackMenus(),
     available: () => fallbackAvailable ??= fetch(fallbackPage, { redirect: "error", signal: AbortSignal.timeout(15000) })
@@ -1481,10 +1548,12 @@ const host: BoardHost = {
       if (fromLocal) return;
       if (unsaved) throw new Error(STORAGE_REFUSED);
       if (local && ws) return wsSave(source.slice(6), d);
+      if (keepsNothing()) throw new Error(keepsNotWhy());
       try { localStorage.setItem(saveKey, JSON.stringify(d)); } catch { throw new Error(STORAGE_REFUSED); }
       if (local && !listLocal(source.slice(6), d)) throw new Error(STORAGE_REFUSED);
     },
     revert() {
+      if (keepsNothing()) return;
       try { localStorage.removeItem(saveKey); } catch {}
     },
     // (a board of the workspace: its version from elsewhere, when this page's write met it: CORR-AA2-1)
@@ -1525,6 +1594,7 @@ const host: BoardHost = {
     writtenHere(set) {
       const k = saveKey + "#here";
       try {
+        if (keepsNothing()) return localStorage.getItem(k) === "1";
         if (set === true) localStorage.setItem(k, "1");
         else if (set === false) localStorage.removeItem(k);
         return localStorage.getItem(k) === "1";
@@ -1537,14 +1607,16 @@ const host: BoardHost = {
     documentId(fresh) {
       const k = saveKey + "#outputs";
       let id: string | null = null;
-      try { id = fresh ? null : localStorage.getItem(k); } catch {}
+      // (on a page that keeps nothing, never another: the copy kept from before is still there, and its versions are by this)
+      const stays = keepsNothing();
+      try { id = fresh && !stays ? null : localStorage.getItem(k); } catch {}
       if (!id || !/^[0-9a-f]{32}$/.test(id)) {
         id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-        try { localStorage.setItem(k, id); } catch {}
+        if (!stays) try { localStorage.setItem(k, id); } catch {}
       }
       // (the board journal: a document replaced in place (Open…, New board) clears the board's versions, once, in the
       // saves' queue, so before any save of the new one; its journal rows stay)
-      if (fresh && journalOn) {
+      if (fresh && journalOn && !stays) {
         wsWriting = wsWriting.then(async () => {
           const js = jstore ?? (jopening ? await jopening.catch(() => null) : null);
           // (failed: said, and the versions kept until now hidden, so no Revert brings the other document back)
@@ -1578,7 +1650,7 @@ const host: BoardHost = {
   code: !file ? () => new BoardCode({ ...siteEngine(new URL("../", import.meta.url), runnerHere), makeFallback: host.fallbacks?.make }, { gate: holdsStorage ? { mayRun } : undefined, observeRunner: (kernel, mod) => runnerPill.watch(kernel, (w: any) => { const x = w?.raw ?? w; return x instanceof mod.RunnerWorker && !x.inner; }) })
     // (a frame's, always the engine it was built with: a posted board can't ask for another, DOC-A75-3)
     // (one for each language the board's items are in: Sage's with its library, item 16)
-    : ref ? (d, mode) => new BoardCode(engineRecovery.track(mode, (unavailable) => fileEngine(() => (publicEngine ? publicLatestEngine() : chooseEngine(ref, fromParent ? "pinned" : d.engine)).then((e) => ((chosen = e.id), e)), { sage: mode === "sage", math: document.getElementById("sb-math")?.textContent, unavailable }))) : undefined,
+    : ref ? (d, mode) => new BoardCode(engineRecovery.track(mode, (unavailable) => fileEngine(() => (publicEngine ? publicLatestEngine() : chooseEngine(ref, fromParent ? "pinned" : d.engine)).then((e) => ((chosen = e.id), e)), { sage: mode === "sage", math: document.getElementById("sb-math")?.textContent, unavailable })), written ? { runner: true, onMessage: (m) => void written.heard(m) } : undefined) : undefined,
   engineRecovery: file && ref && !fromParent ? () => !publicEngine ? engineRecovery.action(() => { publicEngine = true; }) : null : undefined,
   // KaTeX, the notebook's (its stylesheet and fonts beside it); an exported
   // file carries the module as text: imported from a Blob
@@ -1591,6 +1663,8 @@ const host: BoardHost = {
   // TimeTravel: patchflow (in sagebrush-history.js) and a database of its own; not in an exported file
   // (each document its own: by its name beside it in this browser)
   // (the board journal: the journal store's versions, the ones from before it first, through a facade)
+  // (an example's, too, on a page that keeps none of what is changed in it)
+  noVersions: () => keepsNothing() || (source.startsWith("local:") && noVersions()),
   history: file ? undefined : journalOn ? journalHistory : async (id) => {
     const [mod, db] = await Promise.all([import(new URL("../sagebrush-history.js", import.meta.url).href) as Promise<HistoryModule>, openBoardHistoryDb()]);
     return db ? new BoardHistory(mod, new IdbPatchStore(db, historyKey(id), { followPhase: true }), pageMerge).init() : null;
@@ -1599,7 +1673,7 @@ const host: BoardHost = {
   // (the board journal: only the versions from before it, under the document's own name; never the journal's,
   // which documentId's clear replaces)
   dropHistory: file ? undefined : async (id) => {
-    if (journalOn && !id) return;
+    if ((journalOn && !id) || keepsNothing()) return;
     if (journalOn) await BOARD_PAGE_HOOK.beforeDropHistory?.();
     const db = await openBoardHistoryDb();
     if (db) await new IdbPatchStore(db, historyKey(id), { followPhase: true }).drop();
@@ -1644,6 +1718,7 @@ const host: BoardHost = {
   titleEdited: (t) => { if (local && ws) boardRenameSoon(source.slice(6), t); },
   // (an exported file is itself the saved board: Ctrl/Cmd+S is the browser's, CORR-2C4-1)
   saveKey: !file,
+  savedElsewhere: () => !!editCh,
   // (the engine's parts, compressed, with the Sage library: every language
   // runs, after the board's is changed too)
   exportPython: () => (OWN_ENGINE ? "8 MB" : null),
@@ -1686,7 +1761,7 @@ const host: BoardHost = {
     } : undefined,
   } : undefined,
   // (an exported file's or a frame's empty board opens as any other)
-  editBlank: !file,
+  editBlank: !file || framedPane,
   // the function search beside a code item being written: the notebook's
   // indexes, at the site's root, each fetched once (a failure: tried again
   // at the next search); not in an exported file, which has no site
@@ -1706,11 +1781,24 @@ if (openAsFailed && host.store) {
   host.store.load = async () => { const r = await load0(); return r ? { ...r, notice: openAsFailed + (r.notice ? "\n\n" + r.notice : "") } : r; };
 }
 const mounted = mountBoard(document.getElementById("board")!, host);
+mountedYet = true;
+// (for the page whose pane this is in, of this very origin: Activity)
+if (q.get("embed") === "1") (window as any).sagebrushBoard = { tab: TAB, kernel: mounted.kernel, stop: mounted.stop };
+// (in a page's pane: that the board is drawn, for it to take its "Opening…" away)
+if (window.parent !== window && (framedPane || q.get("embed") === "1")) void mounted.opened.catch(() => {}).then(() => requestAnimationFrame(() => parent.postMessage({ sagebrush: "shown", version: 1 }, "*")));
 // (embedded in the Agents page's pane: that page asks before it loads afresh, {t: "may-close", id}, as it asks a .tex's
 //  editor, and hears whether everything here is kept, {t: "may-close", id, ok}; only from the frame's own parent, of this
 //  very origin. Marked in one step with the board: from here there may be something to keep)
 if (q.get("embed") === "1" && window.parent !== window) {
   document.documentElement.dataset.asks = "may-close";
+  // (the pane has the site's name, the account and the file's name: here only a title of the board's own)
+  const at = (k: string) => document.querySelector<HTMLElement>(`#board [data-sbb="${k}"]`), title = at("title");
+  for (const k of ["home", "acct"]) at(k)?.style.setProperty("display", "none");
+  if (title) {
+    const own = () => title.style.setProperty("visibility", title.querySelector("input") || !/^(Untitled( board)?)?$/.test(title.textContent!.trim()) ? "visible" : "hidden");
+    new MutationObserver(own).observe(title, { childList: true, characterData: true, subtree: true });
+    own();
+  }
   addEventListener("message", (e) => {
     if (e.source !== parent || e.origin !== location.origin || e.data?.t !== "may-close") return;
     const id = e.data.id;
@@ -1718,10 +1806,15 @@ if (q.get("embed") === "1" && window.parent !== window) {
   });
 }
 // the account, right of Share (../workspace/account.ts): Sign in, or your initial and its menu; the site's board page
-// only, not a board saved as a file; hidden for any other answer
+// only, not a board saved as a file, nor in the Agents page's pane, which has its own; hidden for any other answer
 {
   const slot = document.querySelector<HTMLElement>('#board [data-sbb="acct"]');
-  if (slot && !file) mountAccount(slot, { storage: () => storageHere?.() });
+  if (slot && !file && !paneHere) mountAccount(slot, { storage: () => storageHere?.() });
+}
+// (its account no longer signed in here: this board's last changes kept first, or asked about)
+if (ws) {
+  let kept: string | null = null;
+  followFiles({ others: () => ws!.others, flush: async () => { kept = ""; kept = await unsettled(); }, unsaved: () => (kept === null ? 0 : 1), close: (why) => ws!.letGo(why) });
 }
 // (N-2's offer focused once the caption shows it)
 if (offerNotebook) {
@@ -1762,10 +1855,13 @@ if (ws && !file && !TAURI) {
     } catch {}
     const procs: any[] = [{ tab: TAB, kind: "board" as const, name: document.title.replace(/\s*[\u00b7\u2014-]\s*Sagebrush$/, "") || "board", path, mode,
       state: document.hidden ? "hidden" : "idle", since: Math.round(performance.timeOrigin), heap: (performance as any).memory?.usedJSHeapSize }];
+    const state = mounted.kernel();
+    if (state === "running") procs[0].state = state;
+    if (state) procs[0].kernel = { state, key: "board", ...(state === "running" ? { end: "Stop" } : {}) };
     if (term) procs.push({ tab: TAB, kind: "terminal", name: "bash", mode: "bash", state: term.busy ? "running" : "idle", since: term.since });
     return procs;
   };
-  answerPresence(here);
+  answerPresence(here, (_, how) => { if (how !== "Stop" || mounted.kernel() !== "running") return false; mounted.stop(); return true; });
   const termBtn = document.querySelector<HTMLButtonElement>('#board [data-sbb="term"]');
   const termEnd = document.querySelector<HTMLButtonElement>('#board [data-sbb="termend"]');
   if (termBtn && ws) {
@@ -1850,6 +1946,7 @@ export { cachedStore, IdbDocCache, merge3, docHash } from "./cached";
 // (?embed=1 in a frame of this site's own: the Agents page's pane beside a chat, which has its own file browser: no
 //  sidebar and no Files button here, as the LaTeX editor's embed (William, Dec 15: the board "appears all wrong" there))
 const inPane = q.get("embed") === "1" && window.parent !== window;
+if (inPane) document.head.append(Object.assign(document.createElement("style"), { textContent: '[data-sbb="top"] > [data-sbb="home"] { display: none !important; }' }));
 // The file browser (design §4): a sidebar on the left, over the board's
 // left edge (which moves aside), shown and hidden by Files in the window's top-left corner (workspace/files-toggle.ts),
 // remembered with the notebook page's; on every board the workspace is open for, this browser's or not
@@ -1929,7 +2026,6 @@ if (ws && !inPane) {
   try { pref = localStorage.getItem("sagebrush-files-sidebar"); } catch {}
   if (pref === "1") show(true);
 }
-
 (window as any).board = mounted.board;
 (window as any).boardBench = mounted.bench;
 (window as any).sagebrush = { ...(window as any).sagebrush, leaving: () => held, board: mounted.agent, ...(ws ? { workspace: ws.forAgent("agent:page"), saveLog: () => wsLog.slice(), wsFlush } : {}),

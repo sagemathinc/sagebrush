@@ -109,7 +109,7 @@ export const LOG_LIMIT = 65536;
  * call were undone later.
  */
 export function asked<T>(f: () => T): T {
-  if (NS.prints()) return bail("np.errstate that prints");
+  if (NS.prints()) return bail("np.errstate that prints or raises");
   const w = R.importModule("warnings"), warn = w.warn;
   w.warn = STOP;
   try { return f(); } finally { w.warn = warn; }
@@ -131,6 +131,8 @@ export function unboxValue(t: Ty, x: any, wide = true): any {
   t.els.forEach((e, i) => { r[i] = unboxValue(e, x[i], wide); });
   return r;
 }
+// (float("nan") is an object of its own, with the bits compiled code gives a NaN)
+export const noPayload = (x: any): boolean => x.nanBits === undefined || x.nanBits === 0x7ff8000000000000n;
 export function unbox(k: string, x: any): any {
   switch (k) {
     case "int:py":
@@ -139,13 +141,13 @@ export function unbox(k: string, x: any): any {
       return Obj.getattr(x, "_numerator");
     case "f64:py":
       if (typeof x === "number") return x;
-      if (x instanceof Obj.FloatBox && x.nanBits === undefined) return x.v;
+      if (x instanceof Obj.FloatBox && noPayload(x)) return x.v;
       return bail("a float NaN with a payload");
     case "i32:np": return x.$v;
     case "f64:np": case "f32:np": {
       const v = x.$v;
       if (typeof v === "number") return v;
-      if (v instanceof Obj.FloatBox && v.nanBits === undefined) return v.v;
+      if (v instanceof Obj.FloatBox && noPayload(v)) return v.v;
       return bail("a NumPy float NaN with a payload");
     }
     case "i64:np":
@@ -562,6 +564,14 @@ export const H = {
   exactSum(c: Ctx, a: NDArray): number {
     const d = a.data, w = a.shape[a.ndim - 1], step = a.strides[a.ndim - 1], m = a.ndim === 2 ? a.shape[0] : 1;
     let r = 0, size = 0;
+    // (a bool of another byte than 0 and 1, as np.frombuffer gives them, counts as one)
+    if (a.dt === D.bool) {
+      for (let i = 0, p = a.offset; i < m; i++, p += a.ndim === 2 ? a.strides[0] : 0) {
+        if (INTR[0] & 17) H.intr(c);
+        for (let j = 0, q = p; j < w; j++, q += step) r += +(d[q] !== 0);
+      }
+      return r;
+    }
     for (let i = 0, p = a.offset; i < m; i++, p += a.ndim === 2 ? a.strides[0] : 0) {
       if (INTR[0] & 17) H.intr(c);
       for (let j = 0, q = p; j < w; j++, q += step) { r += d[q]; size += Math.abs(d[q]); }

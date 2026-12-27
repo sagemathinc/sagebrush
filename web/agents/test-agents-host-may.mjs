@@ -4,11 +4,13 @@
 // host and shown as it has them; what a mode asks is a card over the chat's message box, whole, as text, answered only by
 // the person's own press; a new chat's choice made before its first message runs; a host from before modes.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-may.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
@@ -55,7 +57,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
@@ -65,10 +67,10 @@ try {
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
-  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch (e) { return notYet(e); } };
   await send("Runtime.enable");
   await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -147,6 +149,14 @@ try {
   await press(`dialog.use-dlg input[value="plan"]`);
   ok("HM-refused", await seen(`/Not changed: the disk is full/.test(${text("dialog.use-dlg")})`) && (await chosen()) === "default" && modeOf(A) === "default", "not taken by the host: said, and shown as it still is", await ev(text("dialog.use-dlg")));
   delete at["chat.set"];
+  // (while it's kept, the sheet stays as it is)
+  await pick("plan"); await pick("default");
+  { const high = `document.querySelector("dialog.use-dlg").offsetHeight`, h0 = await ev(high); let go; const gone = new Promise((r) => (go = r));
+    at["chat.set"] = async () => { await gone; };
+    await press(`dialog.use-dlg input[value="acceptEdits"]`); await until(`/Saving/.test(${text("dialog.use-dlg")})`, 5000);
+    const h1 = await ev(high); go(); delete at["chat.set"]; await until(`!/Saving/.test(${text("dialog.use-dlg")})`, 8000);
+    ok("HM-steady", h0 === h1 && h1 === await ev(high), "nothing moves while the host keeps it", [h0, h1, await ev(high)]); }
+  await pick("default");
   ok("HM-folder", /Its folder\s+~\/work\s+Change…/.test(await ev(text("dialog.use-dlg"))), "in such a mode it works in a folder, said", await ev(text("dialog.use-dlg .use-folder")));
   mkdirSync(join(home, "proj"));
   const folder = async (v) => { if (await ev(`document.querySelector(".use-folder form").hidden`)) await press(".use-folder .use-row button"); await ev(`(document.querySelector(".use-folder input").select(), true)`); await send("Input.insertText", { text: v }); await press(".use-folder button[type=submit]"); await until(`!/Saving/.test(${text("dialog.use-dlg")})`, 8000); };
@@ -160,7 +170,7 @@ try {
   writeFileSync(join(home, "work", "report.md"), "the old report\n");
   const pane = `(document.querySelector("#artifacts")?.innerText ?? "")`;
   for (const nth of ["", " again"]) {
-    say(A, "tool report.md"); await until(`/written by the stub: report\\.md/.test(${pane})`, 10000).catch(() => {}); await idle(A); await sleep(300);
+    say(A, "tool report.md"); await until(`/written by the stub: report\\.md/.test(${pane})`, 10000).catch(notYet); await idle(A); await sleep(300);
     ok(`HM-folder-file${nth ? "-again" : ""}`, await ev(`/written by the stub: report\\.md/.test(${pane}) && !/the old report/.test(${pane})`), `a file written in the chosen folder${nth}: that one is shown`, await ev(pane));
   }
   await sheet();
@@ -246,6 +256,16 @@ try {
   ok("HM-reopened-folder", waited && await (async () => { for (let i = 0; i < 200 && !existsSync(join(home, "proj", "after.md")); i++) await sleep(25); return existsSync(join(home, "proj", "after.md")); })() && !existsSync(join(home, "work", "after.md")), "a folder set as the sheet was open again, the choice before it still on its way: the message runs there", [waited, H.chats.get(A).meta, await ev(text("dialog.use-dlg"))]);
   await idle(A); H.chats.set(A, { folder: "" });
 
+  // (in a chat longer than the page, at its end: the end stays in view over the card, and once it has gone)
+  {
+    const below = `(() => { const l = document.querySelector("#log"); return l.scrollHeight > l.clientHeight + 100 ? Math.round(l.scrollHeight - l.scrollTop - l.clientHeight) : "short"; })()`;
+    say(A, "A long paragraph of many words. ".repeat(120)); await idle(A); await until(`!/Working…/.test(${text("#log")})`); await sleep(300);
+    await ev(`(document.querySelector("#log").scrollTop = 1e9, true)`); await sleep(200);
+    say(A, "ask touch end"); await until(`!!document.querySelector("#host-approvals .apq")`); await sleep(300);
+    const over = await ev(below); await answer("Allow once"); await idle(A); await until(`!document.querySelector("#host-approvals")`); await sleep(300);
+    ok("HM-end", over < 5 && (await ev(below)) < 5, "a card in a long chat, at its end: what was said last stays in view", { over, after: await ev(below) });
+  }
+
   // (several, and a double press: the second of it is on the next card)
   say(A, "askhold touch h"); await waits(A, 3); await until(`document.querySelectorAll("#host-approvals .apq").length === 3`);
   let spot = await (async () => { const q = await button("Allow once"); await ev(`(document.querySelector('${q}').scrollIntoView({ block: "nearest" }), true)`); await sleep(500); return post(q); })();
@@ -276,6 +296,11 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await sleep(400);
   const fit = await ev(`(() => { const r = document.querySelector("#host-approvals").getBoundingClientRect(), e = document.querySelector("#editor").getBoundingClientRect(); return { allow: document.querySelector("#host-approvals .primary").getBoundingClientRect().bottom, bottom: r.bottom, left: r.left, right: r.right, top: r.top, editor: e.bottom, wide: document.documentElement.scrollWidth }; })()`);
   ok("HM-phone", fit.left >= 0 && fit.right <= 390 && fit.top >= 0 && fit.editor <= 780 && fit.wide <= 390 && fit.allow <= fit.bottom + 1, "on a phone it fits, its answers in sight, with the message box under it", fit);
+  // (a small phone with its keyboard up; a file its agent wrote before is open, over all of a phone: closed)
+  await ev(`(document.querySelector("#artifacts") && document.body.classList.contains("has-artifact") && document.querySelector("#artifacts #close")?.click(), true)`); await seen(`!document.body.classList.contains("has-artifact")`, 3000);
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 380, deviceScaleFactor: 2, mobile: true }); await sleep(500);
+  const tight = await ev(`(() => { const at = (q) => document.querySelector(q).getBoundingClientRect(), box = at(".composer-wrap .composer"), list = at("#host-approvals"), pre = at("#host-approvals pre"), row = at("#host-approvals .clq-row"); const seen = (b) => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }; return { box: box.bottom, buttons: [...document.querySelectorAll("#host-approvals button")].map(seen), words: Math.round(Math.min(row.top, list.bottom) - Math.max(pre.top, list.top)), wide: document.documentElement.scrollWidth }; })()`);
+  ok("HM-phone-keyboard", tight.box <= 380 && tight.buttons.every(Boolean) && tight.words >= 36 && tight.wide <= 360, "…over a small phone's keyboard too: what it asks, every answer and the message box", tight);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
   // (by keyboard alone)
   await ev(`([...document.querySelectorAll("#host-approvals button")].find((b) => b.textContent === "Deny").focus(), true)`); await sleep(500);
@@ -367,7 +392,7 @@ try {
     free(); delete at["chat.list"];
     let shown = null;
     if (after) { await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await until(`!!document.querySelector('#threads .thread[data-thread="${A}"]')`, 10000); await sleep(500); shown = await menu(); await press("#attach-add"); await sendBox(); }
-    const id = await onHost(); await until(`/late ${when}/.test(${text("#thread")})`, 8000).catch(() => {}); await idle(id);
+    const id = await onHost(); await until(`/late ${when}/.test(${text("#thread")})`, 8000).catch(notYet); await idle(id);
     ok(`HM-new-late-${when}`, /Codex/.test(early) && waited && modeOf(id) === "workspace-write/on-request" && ran() === "workspace-write/on-request" && (!after || shown?.[1] === "What it may do… | Workspace write, approvals on request"), `an open model, then Codex chosen before the host has said what it offers, sent ${when} it: its first turn asks${after ? ", and + says so" : ""}`, [early, waited, modeOf(id), ran(), shown]);
   }
   // (each answer on the way lost in turn, and the message sent again: it goes once all of it is in place)

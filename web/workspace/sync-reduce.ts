@@ -59,6 +59,8 @@ export type SyncOp = {
   sha256?: string;
   size?: number;
   base?: string;
+  /** (forget) the last op its device had read when the person there deleted it; absent, not known */
+  view?: number;
 };
 
 /** An entry of the reduced index. */
@@ -78,12 +80,46 @@ export type SyncEntry = {
   by: string;
   /** the `seq` of the last op that changed it */
   seq: number;
+  /** the last op that made or wrote it, and the last such op of any other device (none: 0), each its `seq` and device.  So the
+   * last by another device than any given one is known (unreadBy).  What an op made beside what it names (a conflict copy, a
+   * folder) its own device doesn't know of either: that is by no device ("") */
+  wrote?: Last;
+  /** …that moved it, or a folder it was or is in, or took it back; none of a device's own once that put it in Trash */
+  last?: Last;
 };
+export type Last = readonly [number, string, number, string];
+/** `l` after `op`. */
+export const lastWith = (l: Last | undefined, op: Pick<SyncOp, "seq" | "device">): Last => [op.seq, op.device, ...butBy(l, op.device)];
+/** The last of `l` by another device than `device`. */
+const butBy = (l: Last | undefined, device: string | undefined): [number, string] => (!l ? [0, ""] : l[1] === device ? [l[2], l[3]] : [l[0], l[1]]);
+/** The later of the two, and the last by another device than its own. */
+const later = (a: Last | undefined, b: Last | undefined): Last | undefined => {
+  if (!a || !b) return a ?? b;
+  const [x, y] = a[0] >= b[0] ? [a, b] : [b, a], z = butBy(y, x[1]);
+  return z[0] > x[2] ? [x[0], x[1], ...z] : x;
+};
+/** What `e` says of that after `op`, which moved it, or a folder it is in, into `folder`: what is in a folder
+ * can't have been read of where that hasn't. */
+export const lastOf = (e: SyncEntry, folder: SyncEntry | undefined, op: { op?: string; seq: number; device: string }): Last | undefined => {
+  const l = e.last, f = folder?.last, own = op.op === "remove";
+  // (in a folder that says it already: the same one, not another for each of all that is in it)
+  if (f && !e.trashed && (own ? f[1] !== op.device && !l : f[0] === op.seq && f[1] === op.device && (!l || (l[1] === op.device ? l[2] : l[0]) <= f[2]))) return f;
+  return own ? lastBut(e.trashed ? l : later(l, f), op.device) : lastWith(later(l, f), op);
+};
+/** `l`, what `device` did last left out. */
+const lastBut = (l: Last | undefined, device: string): Last | undefined => (l?.[1] !== device ? l : l[2] ? [l[2], l[3], 0, ""] : undefined);
+export const setLast = <T extends SyncEntry>(e: T, last: Last | undefined): T => {
+  e.last = last;
+  return e;
+};
+/** Whether a deletion for good (`op`) takes in `e` something its device hadn't read of: made, written or moved there by another
+ * device since what it had read.  A deletion that doesn't say how far that was, or an entry kept before this was noted: no. */
+export const unreadBy = (e: SyncEntry, op: { device?: string; view?: number }): boolean => op.view !== undefined && [e.last, e.wrote].some((l) => butBy(l, op.device)[0] > op.view!);
 
 /** What one op did: the identities it changed (made, moved, written or gone), or why it did nothing.  `holder`: the
  * data file whose current bytes are now this op's (a create, a write applied, a conflict copy), if any: the entry that
  * holds the blob reference the op adds (e2e PR 5d); none for the same bytes again, or an op that did nothing. */
-export type Outcome = { changed: string[]; skipped?: string; holder?: string };
+export type Outcome = { changed: string[]; skipped?: string; holder?: string; /** (forget) what it took that its device hadn't read of (unreadBy), with the text it had ("" for what isn't a data file) */ unread?: [string, string][] };
 
 /** The index: entries by identity, by path (its NFC form) and by folder, and the last path of each identity forgotten.  clone() copies all of it (O(entries)): once per snapshot or page, never per op. */
 export class SyncIndex {
@@ -202,7 +238,22 @@ export function reduce(ix: SyncIndex, op: SyncOp): Outcome {
     r.undo();
     return { changed: [], skipped: err instanceof Skip ? err.message : `not applied: ${String(err).slice(0, 200)}` };
   }
-  return r.holder === undefined ? { changed: r.changes() } : { changed: r.changes(), holder: r.holder };
+  const changed = r.changes();
+  if (op.op !== "forget") {
+    // (`up`: the folder the one before is in, looked up once for all that is in it)
+    let up = "", folder: SyncEntry | undefined;
+    for (const id of changed) {
+      const e = ix.byId.get(id);
+      if (!e) continue;
+      if (!up || e.path.lastIndexOf("/") !== up.length || !e.path.startsWith(up)) {
+        up = parentOf(e.path);
+        folder = up === "/" || up === TRASH ? undefined : ix.at(up);
+      }
+      // (made or written: `wrote` says that)
+      setLast(e, e.wrote?.[0] === op.seq ? (e.last ?? folder?.last) : lastOf(e, folder, op));
+    }
+  }
+  return { changed, ...(r.holder === undefined ? {} : { holder: r.holder }), ...(r.unread.length ? { unread: r.unread } : {}) };
 }
 
 /** The index from empty, `ops` in order. */
@@ -219,6 +270,8 @@ class Reducer {
   private made = 0;
   /** the data file whose current bytes became this op's (Outcome.holder) */
   holder: string | undefined;
+  /** what a forget took that its device hadn't read of (Outcome.unread) */
+  unread: [string, string][] = [];
   constructor(private ix: SyncIndex, private op: SyncOp, private id: string) {}
 
   changes(): string[] {
@@ -325,7 +378,7 @@ class Reducer {
     const [base, ext] = splitExt(nameOf(f));
     const p = this.free(up, base, ext);
     const fid = this.fresh("folder", this.op.device, this.op.dseq, ++this.made);
-    this.put({ id: fid, path: p, kind: "folder", fid, created: this.op.t, updated: this.op.t, by: this.op.by, seq: this.op.seq });
+    this.put(this.entry(fid, p, "folder"));
     return p;
   }
 
@@ -432,7 +485,7 @@ class Reducer {
   }
 
   private entry(id: string, path: string, kind: Kind, sha256?: string, size?: number): SyncEntry {
-    const op = this.op, e: SyncEntry = { id, path, kind, created: op.t, updated: op.t, by: op.by, seq: op.seq };
+    const op = this.op, e: SyncEntry = { id, path, kind, created: op.t, updated: op.t, by: op.by, seq: op.seq, wrote: lastWith(undefined, id === this.id ? op : { seq: op.seq, device: "" }), last: undefined };
     if (kind === "file" || kind === "folder") e.fid = id;
     else e.ref = id;
     if (kind === "file") {
@@ -460,7 +513,7 @@ class Reducer {
     const cur = this.ix.byId.get(this.id)!;
     if (op.sha256 === cur.sha256) return;
     if (op.base !== cur.sha256) return this.conflictCopy(cur.path);
-    this.update(cur, { sha256: op.sha256, size: Number.isSafeInteger(op.size) && op.size! >= 0 ? op.size : 0, by: op.by });
+    this.update(cur, { sha256: op.sha256, size: Number.isSafeInteger(op.size) && op.size! >= 0 ? op.size : 0, by: op.by, wrote: lastWith(cur.wrote, op) });
     this.holder = this.id;
   }
 
@@ -499,8 +552,11 @@ class Reducer {
   restore(to?: string) {
     const e = this.ix.byId.get(this.id);
     if (!e) throw new Skip(`${this.id} isn't there`);
-    if (!e.trashed) throw new Skip(within(e.path, TRASH) ? "restore the folder it is in" : `${e.path} isn't in Trash`);
-    this.bringBack(e, to);
+    if (!e.trashed && within(e.path, TRASH)) throw new Skip("restore the folder it is in");
+    // (brought back by another device meanwhile: it stays where that put it, and is this device's to have in place too, which
+    // a deletion by one that hadn't read of this doesn't undo (`last`))
+    if (!e.trashed) this.update(e, {});
+    else this.bringBack(e, to);
   }
 
   forget() {
@@ -512,6 +568,7 @@ class Reducer {
       this.rawDel(x);
       this.ix.gone.set(x.id, x.path);
       this.changed.add(x.id);
+      if (unreadBy(x, this.op)) this.unread.push([x.id, x.sha256 ?? ""]);
     }
     this.log.push(() => {
       for (const x of all) {

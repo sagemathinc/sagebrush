@@ -47,11 +47,14 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
       const free = (on: boolean) => { for (const l of lists) l.el.disabled = !on; };
       // (one at a time, in the order chosen; what the host doesn't take is shown as it still is)
       const jobs: (() => Promise<string | null>)[] = [];
-      const drain = async () => {
+      const drain = async (after?: Promise<unknown>) => {
         busy = true;
+        // (as high as it was, to the fraction, so nothing moves while it's kept)
+        said.style.minHeight = `${said.getBoundingClientRect().height}px`;
         said.textContent = "Saving…";
         const p = (async () => {
           let no: string | null = null;
+          await after?.catch(() => {});
           for (let j; (j = jobs.shift()); ) no = (await j().catch((e) => String(e?.message ?? e))) ?? no;
           return { no, said: said.isConnected };
         })();
@@ -59,11 +62,13 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
         const { no } = await p;
         busy = false;
         show();
+        said.style.minHeight = "";
         said.textContent = no === null ? words : `Not changed: ${no}. This is how it is now.`;
       };
       const keep = (change: () => Promise<string | null>) => new Promise<string | null>((done) => {
         jobs.push(async () => { let no: string | null = null; try { no = await change(); } catch (e) { no = String((e as Error)?.message ?? e); } done(no); return no; });
-        if (!busy) void drain();
+        // (told of as it's chosen, also when it has to wait: a message sent now is for after it)
+        if (!busy || was) { const after = was; was = undefined; void drain(after); }
       });
       const go = async () => {
         // (a part whose choice this page doesn't know: the other part alone can't be kept)
@@ -83,8 +88,8 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
       into.append(...lists.map((l) => l.el), ...(place ? [place.el] : []), said);
       const mine = () => { if (!busy && (o.mode() ?? "") !== kept) { show(); said.textContent = "It was changed in another browser. This is how it is now."; } else if (!busy) place?.show(!!kept); };
       // (one from this sheet as it was open before: shown once it's done, and a folder set meanwhile kept then)
-      const was = o.before();
-      if (was) { busy = true; free(false); said.textContent = "Saving…"; const on = () => { busy = false; free(true); show(); said.textContent = words; if (jobs.length) void drain(); }; void was.then(on, on); }
+      let was = o.before();
+      if (was) { busy = true; free(false); said.textContent = "Saving…"; const on = () => { free(true); show(); if (was) { was = undefined; busy = false; said.textContent = words; } }; void was.then(on, on); }
       again = mine;
       return () => { if (again === mine) again = null; };
     },
@@ -209,5 +214,16 @@ const CSS = `
 .apq .clq-facts { max-height: 4.6em; overflow-y: auto; }
 .apq .clq-row { flex-wrap: wrap; }
 @media (max-width: 640px) { .apq pre { max-height: 17vh; } #host-approvals { max-height: 56vh; } }
-@media (pointer: coarse) { .apq .clq-row button { min-height: 42px; } }`;
+@media (pointer: coarse) { .apq .clq-row button { min-height: 42px; } }
+/* (its answers stay in sight as a long one scrolls; on a short window, as over a phone's keyboard, the card gives way,
+   never the message box under it) */
+.apq .clq-row { position: sticky; bottom: 0; margin: 4px -12px -10px; padding: 6px 12px 10px; background: var(--card); border-radius: 0 0 10px 10px; }
+@media (max-width: 640px) { .apq .clq-row { gap: 6px; } .apq .clq-row button { padding-left: 9px; padding-right: 9px; white-space: nowrap; } }
+@media (max-height: 620px) {
+  .composer-wrap:has(> #host-approvals) { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .composer-wrap:has(> #host-approvals) > * { flex: none; width: 100%; }
+  .composer-wrap:has(> #host-approvals) > #host-approvals { flex: 0 1 auto; min-height: 84px; }
+  .composer-wrap:has(> #host-approvals) { padding-top: 0; padding-bottom: 8px; } .apq { padding-top: 6px; }
+}
+@media (max-height: 620px) and (pointer: coarse) { .composer-wrap:has(> #host-approvals) > #host-approvals { min-height: 120px; } }`;
 export function mountApprovals(a: Approver) { A = a; document.head.append(el("style", { textContent: CSS })); }

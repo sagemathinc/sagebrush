@@ -118,6 +118,17 @@ export default defineConfig({
               R2_ACCOUNT_ID: bindings.secret(),
               R2_PARENT_ACCESS_KEY_ID: bindings.secret(),
               R2_PARENT_SECRET_ACCESS_KEY: bindings.secret(),
+              // sync is end-to-end encrypted for every account here, with no other form of it (web/sync/env.ts e2eOn); and a
+              // person's command-line devices sign in with their own key and join with a one-time code (sync/cli-on.ts).
+              // Per IP: what they ask before anything is known of them, a joining one's waiting included, 300 a minute
+              // (a code itself is good for 120); and those of it that fail, 10 a minute
+              // (never on production for the notebook page's own sync, which My files replaces there: a notebook's or a board's
+              //  edit that a device emptying its Trash hadn't read goes with it. Were that sync wanted after all, this first)
+              SYNC_E2E: bindings.text("1"),
+              CLOUD_CLI: bindings.text("1"),
+              CLOUD_CLI_JOIN: bindings.text("1"),
+              CLOUD_DEVICE_IP: bindings.rateLimit({ namespace: "4112", simple: { limit: 300, period: 60 } }),
+              CLOUD_DEVICE_FAIL: bindings.rateLimit({ namespace: "4113", simple: { limit: 10, period: 60 } }),
               CF_VERSION_METADATA: bindings.versionMetadata(),
               // (§2: every sync request's raw ingress per IP, meant to leave room for ordinary classroom traffic behind
               // one address; requests refused before they authenticate, 60 a minute per IP; every authenticated request,
@@ -148,8 +159,7 @@ export default defineConfig({
               // label), no secret of its own, so no deploy workflow change; who may enroll: reviewed here, never a
               // secret, as sync's test accounts are.  REMOTE_ACCOUNTS: the end-to-end check's synthetic account, and
               // the owner's Sagebrush account on DEV (the id DEV's WorkOS sign-in gave it): comma-separated, as
-              // web/cloud/remote/server.ts allowed() reads it; web/cloud/site/test-remote-accounts.mjs checks who may
-              // enroll and who may not)
+              // the routes read it; they have ended (web/cloud/remote/server.ts), and nothing reads it now)
               REMOTE_CHAL_DERIVE: bindings.text("session-hkdf-v1"),
               REMOTE_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,789c0bf5-f63c-4b9f-981b-5965921775ad"),
               // the hosted relay for Sagebrush hosts (web/cloud/hostrelay): its objects, one per host; the WebSockets one

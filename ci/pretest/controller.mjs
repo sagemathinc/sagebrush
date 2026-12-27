@@ -61,18 +61,28 @@ export const DURATIONS = (() => {
 //  share of it and not all of it again.  Per part, in ci.yml's matrix order: its seconds on the slower machines, Dec 24
 //  2026, the setup included; whole: the job's before the split.  It holds only for medians recorded before `since`, for
 //  as many parts, and for a timeout no longer than the one here: after a refresh, or for a part added or a timeout
-//  raised, each part weighs as any other job's combination does)
-// (engine-modes and modes, split Dec 24 2026, have had medians of their parts since the refresh of Dec 25.  checks: from
-//  the suites' and commands' times in three green runs of Dec 26 2026, the setup and each part's own builds included)
+//  raised, each part weighs as any other job's combination does.  runs: how many parts the job had before, when it
+//  was split already: its median is then one part's, and whole is all of them together)
+// (the .sage files in halves, Dec 26 2026: whole is the sum of the parts' medians in 12 green master runs of that day,
+//  and a half is half of the Sage step with a setup of its own)
+// (checks: from the suites' and commands' times in three green runs of Dec 26 2026, the setup and each part's own builds
+//  included)
 export const SPLITS = {
   checks: { since: "2026-12-26", timeout_minutes: 20, whole: 1895, parts: { "host-1": 443, "host-2": 378, "host-3": 432, "site-1": 446, "site-2": 472 } },
+  "engine-modes": { since: "2026-12-26", timeout_minutes: 35, runs: 2, whole: 2568, parts: { "sage-1": 1022, "sage-2": 1022, "magma, matlab": 569 } },
+  "engine-native": { since: "2026-12-26", timeout_minutes: 45, runs: 3, whole: 3691, parts: { "sage-1": 966, "sage-2": 966, corpora: 826, node: 993 } },
+  modes: { since: "2026-12-26", timeout_minutes: 40, runs: 2, whole: 2429, parts: { "sage-1": 869, "sage-2": 869, "magma, matlab, numeric, aux": 739 } },
 };
 // (a job newer than durations.json's window: it has no median, so until the next refresh it weighs these minutes, an
 //  estimate, instead of its timeout.  from: what they are.  It holds only without a median of its own, for medians
 //  recorded before `since`, for as many runs, and for a timeout no longer than the one here; else the job weighs its
 //  timeout, as any without a median, and the row can go)
-// (none now: web-hosts has had a median since the refresh of Dec 25)
-export const ESTIMATES = {};
+// (web-artifacts-hosts: web-artifacts ran its suites until Dec 26 2026, and its median still counts them until the refresh;
+//  web-artifacts-files the same, Dec 27 2026)
+export const ESTIMATES = {
+  "web-artifacts-files": { since: "2026-12-27", timeout_minutes: 20, runs: 1, minutes: 10.6, from: "its 17 suites, 8.4 minutes two at a time by their medians in ten of web-artifacts' runs of Dec 27, and 2.2 of setup and builds" },
+  "web-artifacts-hosts": { since: "2026-12-26", timeout_minutes: 20, runs: 1, minutes: 7.9, from: "its six suites, 5.1 minutes on 4 CPUs, two at a time, and 2.8 of setup and builds, in web-artifacts' run of Dec 25" },
+};
 export function estimated(j, { durations = DURATIONS, estimates = ESTIMATES } = {}) {
   const x = Object.hasOwn(estimates, j.name) ? estimates[j.name] : null, last = durations?.window?.last;
   if (!x || Number.isFinite(Number(durations?.minutes?.[j.name]))) return null;
@@ -226,7 +236,7 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   const perPart = (j) => {
     const x = Object.hasOwn(splits, j.name) ? splits[j.name] : null, parts = x ? Object.values(x.parts) : [];
     const holds = x && typeof last === "string" && last < x.since && parts.length === j.runs && j.timeout_minutes <= x.timeout_minutes;
-    return Array.from({ length: j.runs }, (_, i) => perRun(j) * (holds ? parts[i] / x.whole : 1));
+    return Array.from({ length: j.runs }, (_, i) => perRun(j) * (holds ? ((x.runs ?? 1) * parts[i]) / x.whole : 1));
   };
   const w = (j) => perPart(j).reduce((t, x) => t + x, 0);
   const build = engineBuild && k >= 2 && jobs.some((j) => ENGINE_USERS.includes(j.name));

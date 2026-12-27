@@ -1084,8 +1084,9 @@ class _Implicit(OdeSolver):
         if isinstance(rtol, (np.ndarray, np.generic)) and np.any(_ivp.less(r, 0)):
             op = "sqrt" if isinstance(rtol, np.ndarray) else "scalar power"
             np.linalg._fp_error("invalid", "power" if r.dtype.kind == "i" else op)
-        root = rtol ** 0.5
-        self.newton_tol = max(np.float64(10 * _EPS) / rtol, min(0.03, root))
+        with np.errstate(all="ignore"):
+            root = rtol ** 0.5
+            self.newton_tol = max(np.float64(10 * _EPS) / rtol, min(0.03, root))
 
         self.jac_factor = None
         if jac is None:
@@ -2981,7 +2982,9 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
                   points, weight, wvar, wopts, maxp1, limlst)
         im = quad(lambda x, *ar: complex(func(x, *ar)).imag, a, b, args, full_output, epsabs, epsrel, limit,
                   points, weight, wvar, wopts, maxp1, limlst)
-        r = (re[0] + 1j * im[0], re[1] + 1j * im[1])
+        value = re[0] + 1j * im[0]
+        # (for b < a SciPy forgets the sign: design/python-deviations.md)
+        r = (-value if flip else value, re[1] + 1j * im[1])
         if full_output:
             r = r + ({"real": re[2:], "imag": im[2:]},)
         return r

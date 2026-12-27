@@ -19,7 +19,7 @@ import { runCommand } from "../auth/control";
 import { relaySelf } from "../../hostrelay/tokens.ts";
 import { loadKeys } from "../../../../host/src/link/keys.ts";
 import { relayLink } from "../../../../host/src/link/relaylink.ts";
-import { acceptText, b64u, idOf, registerText, signer } from "../../../../host/src/relay/wire.ts";
+import { acceptText, b64u, idOf, joinText, registerText, signer } from "../../../../host/src/relay/wire.ts";
 import { slowLine } from "../../../../host/test/slow-line.mjs";
 
 const dir = process.argv[2];
@@ -86,7 +86,7 @@ function sock(path: string, headers: Record<string, string> = {}) {
 type Sock = ReturnType<typeof sock>;
 const newHost = () => signer(crypto.getRandomValues(new Uint8Array(32)));
 type Key = ReturnType<typeof newHost>;
-async function register(k: Key, token: string) {
+async function register(k: Key, token?: string) {
   const c = sock(`/relay/v1/host?host=${idOf(k.pub)}`);
   const ch = await c.json();
   c.ws.send(JSON.stringify({ t: "register", pub: b64u(k.pub), sig: k.sign(registerText(ch?.origin, ch?.nonce)), token }));
@@ -271,8 +271,8 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
     const slowest = HOST_RELAY_LIMITS.slowestBytesPerS;
     HOST_RELAY_LIMITS.stalledMs = 400; HOST_RELAY_LIMITS.slowestBytesPerS = 100_000;
     // (`reader`: the side that reads slowly, the client or the host's)
-    const says = async (reader: "client" | "host", answers: boolean) => {
-      const opts = { rate: MiB / 4, host };
+    const says = async (K: ReturnType<typeof newHost>, H: Awaited<ReturnType<typeof register>>, reader: "client" | "host", answers: boolean) => {
+      const opts = { rate: 0, host };
       let c: Awaited<ReturnType<typeof slowLine>>, a: Sock;
       if (reader === "client") {
         c = await slowLine(port, `/relay/v1/connect?host=${idOf(K.pub)}`, JSON.stringify({ t: "connect", reads: 1 }), { ...opts, headers: { origin, cookie: annC } });
@@ -288,15 +288,25 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
     const run = async ({ answers, a, c }: Awaited<ReturnType<typeof says>>) => {
       let marks = 0;
       c.onText = (t: string) => { if (t.startsWith('{"t":"mark"')) { marks++; if (answers) c.say(t); } };
-      // (much more than this machine's own buffers take, 7 MB and more: with 1 MiB or less left here it's an ordinary close)
-      const n = send(a, 14 * MiB);
-      await Bun.sleep(300); a.ws.close(4001, "done"); const early = marks;
+      // (as much as may wait for one reader: a machine's own buffers take 7 MB of it, or 14 MB and more, and with 1 MiB or
+      // less left here it's an ordinary close)
+      const n = send(a, HOST_RELAY_LIMITS.bufferedBytes - MiB / 8);
+      // (it reads nothing before the sender is gone: how much a first read takes is up to the machine)
+      await Bun.sleep(300); a.ws.close(4001, "done"); await Bun.sleep(100); const early = marks; c.rate = MiB / 4;
       // (its first mark is due after 0.4 s, and 3 s for the 300 kB before it)
-      await Bun.sleep(7000); c.rate = 64 * MiB;
+      await Bun.sleep(6900); c.rate = 64 * MiB;
       await until(() => c.gone, 15_000);
       return { n, bytes: c.bytes, code: c.code, early, marks };
     };
-    const [yes, no, hostYes, hostNo] = await Promise.all([await says("client", true), await says("client", false), await says("host", true), await says("host", false)].map(run));
+    // (the two readers of a pair at one host, whose alarm then has both to look at; the pairs at a host each, as what may
+    // wait for one host is 64 MiB in all)
+    const pair = async (reader: "client" | "host") => {
+      const K = newHost(), H = await register(K, annT.token), both = [await says(K, H, reader, true), await says(K, H, reader, false)];
+      return { H, both };
+    };
+    const pairs = [await pair("client"), await pair("host")];
+    const [yes, no, hostYes, hostNo] = await Promise.all(pairs.flatMap((p) => p.both).map(run));
+    for (const { H } of pairs) H.c.ws.close();
     ok(yes.bytes === yes.n && yes.code === 4001, "a sender closes while much waits for a very slow reader that answers its marks: it gets the whole message, then the close", yes);
     ok(yes.early === 0 && yes.marks > 1, "…asked again about the rest after its first answer", yes);
     ok(no.bytes < no.n && no.code !== 4001, "…and one that doesn't answer them is given up", no);
@@ -343,6 +353,27 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
   const was = row(listed.id), after = await cmd({ op: "relay-token", email: ann.email, label: "one more" });
   ok(was === "1,1" && after.ok && row(listed.id) === "0,0" && row("rtcli00000000000") === "1,0", "relay-token: the oldest revoked token past 50 goes, with its host's row; the 50 newest stay", { was, now: row(listed.id) });
   s.d1.db.query("DELETE FROM relay_tokens WHERE id LIKE 'rtcli%'").run();
+}
+
+// ---- the portable token commands share a table with keys, but not their quota or their list
+{
+  const owner = person("keys@example.org"), cookie = owner.signIn(), key = newHost();
+  const enroll = () => {
+    const until = Date.now() + 60_000;
+    return post("/api/relay/v1/keys", { account: owner.id, label: "agent", pub: b64u(key.pub), until, sig: key.sign(joinText(wsOrigin, until)) }, cookie);
+  };
+  const admin = (op: string, id?: string) => runCommand(s.d1.db, s.revoke, { op, email: owner.email, id }, "builtin", s.relay);
+  const enrolled = await enroll();
+  let made = 0;
+  for (let i = 0; i < 50; i++) if ((await admin("relay-token")).ok) made++;
+  const listed = await admin("relay-tokens");
+  ok(enrolled.ok && made === 50 && !(await admin("relay-token")).ok && listed.ok && listed.relay_tokens?.length === 50 && listed.relay_tokens.every(t => t.id.startsWith("rt")),
+    "admin relay-token: all 50 tokens beside a key, and only those tokens listed", { enrolled: enrolled.status, made });
+  const first = await register(key);
+  const revoked = await admin("relay-revoke", "rk" + idOf(key.pub));
+  const again = await enroll(), second = await register(key);
+  ok(first.ok && !revoked.ok && again.ok && second.ok, "admin relay-revoke accepts only tokens and leaves a key usable on re-enrollment");
+  first.c.ws.close(); second.c.ws.close();
 }
 
 // ---- a client's own token revoked, from the command line and on the site: the pipe it opened ends
@@ -469,6 +500,14 @@ ok(!warned.some((w) => /X-Forwarded-For/.test(w)), "(no warning so far)");
 for (let i = 0; i < 2; i++) await at("/", { headers: { "x-forwarded-for": "203.0.113.9" } });
 ok(warned.filter((w) => /X-Forwarded-For/.test(w) && !w.includes("203.0.113.9")).length === 1, "X-Forwarded-For from a peer that isn't trusted_proxy: one warning, without the address", warned);
 
+// ---- two whole hosts, each with a token of its own, that work together through this relay with no client there
+{
+  const [a, b] = [await newToken(annC), await newToken(annC)];
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../../../../host/test/hostrelay-e2e-host.mjs")], { env: { ...process.env, RELAY: `${origin}/relay`, HOST_TOKEN: a.token, CLIENT_TOKEN: b.token }, stdout: "pipe", stderr: "inherit" });
+  const text = await new Response(p.stdout).text(), o = JSON.parse(text.trim().split("\n").at(-1) || "{}") as { paired?: string; together?: boolean; crossed?: boolean; lines?: string[] };
+  ok(o.paired === "new" && o.together === true && o.crossed === true, "two hosts of one account: connected with each other through this relay, and a note crosses each way", o.lines?.slice(-12));
+}
+
 // ---- a restart, with a real host's link connected
 {
   const lines: string[] = [];
@@ -563,8 +602,12 @@ ok(warned.filter((w) => /X-Forwarded-For/.test(w) && !w.includes("203.0.113.9"))
   }
 
   // ---- relay off, with a host and pipes connected
+  // (with pipes of its own: those above may have ended as idle while pipeIdleMs was short)
+  const last = await client(keys.id, { cookie: annC }), p2 = await pipe(K, H.c, { cookie: annC });
+  last.ws.send(new Uint8Array([9])); await last.next();
   await s.relay!.off();
-  ok((await again.closed()) === 4403 && (await p.c.closed()) === 4403 && (await p.a.closed()) === 4403 && (await H.c.closed()) === 4403 && (await until(() => !link.up)), "relay off ends every open pipe and every registration");
+  const codes = [await last.closed(), await p2.c.closed(), await p2.a.closed(), await H.c.closed()];
+  ok(codes.every((x) => x === 4403) && (await until(() => !link.up)), "relay off ends every open pipe and every registration", codes);
   ok((await unrouted()) === "404,404" && !("relay" in (await me(annC)).body), "…its routes are 404, and the page isn't told of it any more", await unrouted());
   link.stop();
   stop(s);

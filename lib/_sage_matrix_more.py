@@ -196,9 +196,7 @@ def _reduce(d, lam, vecs, delta, eta):
 
 
 def _parameter(x):
-    """The real number x exactly: a fraction, or an irrational element of AA
-    (sqrt(3)/2).  A number that is neither (pi/4) is refused: its double could
-    be on the other side of a bound."""
+    """Keep a real parameter exact until the reduction bounds are tested."""
     if hasattr(x, "pyobject"):
         try:
             x = x.pyobject()   # (the number a symbolic constant holds)
@@ -216,6 +214,8 @@ def _parameter(x):
     try:
         y = _sa().AA(x)
     except (TypeError, ValueError, NotImplementedError):
+        if type(x).__name__ == "Expression" and not x.variables():
+            return x
         float(x)   # (its own error for what isn't a real number)
         raise NotImplementedError("LLL's parameter %s is not a rational or algebraic number, so it can't be "
                                   "compared exactly: give a rational number near it" % (x,)) from None
@@ -227,6 +227,15 @@ def _bracket(x, k):
     irrational x."""
     if isinstance(x, Fraction):
         return x, x
+    if type(x).__name__ == "Expression":
+        from _sage_real import _certified_n
+        y = _certified_n(x, k)
+        if y is None or not hasattr(y, "exact_rational"):
+            raise NotImplementedError("Cannot bound this LLL parameter exactly. Use a real algebraic value.")
+        # The parameter is between 1/4 and 1. Widen a correctly rounded
+        # result by one unit at 1 and retain the proved parameter bounds.
+        q, step = Fraction(y.exact_rational()), Fraction(1, 2 ** k)
+        return max(Fraction(1, 4), q - step), min(1, q + step)
     n = int((x * 2 ** k).floor())
     return Fraction(n, 2 ** k), Fraction(n + 1, 2 ** k)
 
@@ -236,13 +245,27 @@ def _parameters(delta, eta):
     0.501."""
     d = Fraction(99, 100) if delta is None else _parameter(delta)
     e = Fraction(501, 1000) if eta is None else _parameter(eta)
-    if d <= Fraction(1, 4):
+    from _sage_matrix import _sa
+    QQ = _sa().QQ
+
+    def sign(x):
+        if type(x).__name__ == "Expression":
+            from _sage_expr import _const_sign
+            result = _const_sign(x)
+            if result is None:
+                raise NotImplementedError("Cannot certify this LLL bound. Use real algebraic parameters.")
+            return result
+        return (x > 0) - (x < 0)
+
+    a = QQ(d) if isinstance(d, Fraction) else d
+    b = QQ(e) if isinstance(e, Fraction) else e
+    if sign(a - QQ(1)/4) <= 0:
         raise TypeError("delta must be > 0.25")
-    if d > 1:
+    if sign(a - 1) > 0:
         raise TypeError("delta must be <= 1")
-    if e < Fraction(1, 2):
+    if sign(b - QQ(1)/2) < 0:
         raise TypeError("eta must be >= 0.5")
-    if e * e >= d:
+    if sign(b * b - a) >= 0:
         raise TypeError("eta must be < sqrt(delta)")
     return d, e
 
@@ -290,7 +313,7 @@ def lll(M, delta=None, eta=None, algorithm=None, transformation=False, options=(
         raise TypeError("algorithm %s not supported" % (algorithm,))
     d, e = _parameters(delta, eta)
     # (rational ones at least as strict as irrational ones: still <= 1, >= 1/2)
-    d, e = _bracket(d, 64)[1], _bracket(e, 64)[0]
+    d, e = _bracket(d, 64)[1], max(Fraction(1, 2), _bracket(e, 64)[0])
     # (the lattice of den times the rows, divided again: scaling keeps both of
     # LLL's conditions)
     rows, den = _scaled_rows(M)
@@ -415,6 +438,89 @@ def solve_integral(M, columns):
             raise ValueError("matrix equation has no solutions")
         out.append(x)
     return out
+
+
+def solve_in_polynomials(M, B, R):
+    """X over the ring R of polynomials with M X = B, all three over R;
+    ValueError when there is none.
+
+    The solution over the fractions is taken if it lies in R, and is the only
+    one when M has full column rank.  Otherwise, for one variable over a
+    field, the echelon form of the transpose by division with remainder
+    gives a solution or shows that there is none.
+
+    EXAMPLES::
+
+        sage: t = polygen(QQ, 't'); x = matrix([[t, t^2 + 1]]).solve_right(vector([1]), extend=False)
+        sage: t*x[0] + (t^2 + 1)*x[1], x.base_ring()
+        (1, Univariate Polynomial Ring in t over Rational Field)
+        sage: matrix([[t]]).solve_right(vector([1]), extend=False)
+        Traceback (most recent call last):
+        ...
+        ValueError: matrix equation has no solutions
+    """
+    from _sage_matrix import Matrix, Vector, _in_ring, _loose_matrix, _shape
+    refused = ValueError("matrix equation has no solutions")
+    vec = not isinstance(B, Matrix)
+
+    def inside(x):
+        d = x.denominator() if hasattr(x, "_den") else 1
+        if d == 1:
+            return R(x._num if hasattr(x, "_den") else x)
+        q, r = x._num.quo_rem(x._den)
+        return None if r else R(q)
+
+    def answer(rows, k):
+        if vec:
+            return _in_ring(R, Vector([r[0] for r in rows]))
+        return _in_ring(R, _loose_matrix(rows, k))
+
+    X = type(M).solve_right.__wrapped__(M, B, True)
+    k = 1 if vec else B.ncols()
+    try:
+        rows = [[inside(x) for x in ([r] if vec else r)] for r in (list.__iter__(X) if vec else X._rows)]
+    except (ArithmeticError, NotImplementedError, TypeError, ValueError):
+        raise NotImplementedError("solve_right(extend=False) over %r is not available for this matrix in sagebrush yet" % (R,)) from None
+    if not any(x is None for r in rows for x in r):
+        return answer(rows, k)
+    m, n = M.nrows(), M.ncols()
+    if not R.base_ring().is_exact():
+        raise NotImplementedError("solve_right(extend=False) over %r is not available for this matrix in sagebrush yet" % (R,))
+    if int(M.rank()) == n:
+        raise refused
+    if type(R).__name__ == "MPolynomialRing_" or not (hasattr(R, "variable_name") and R.base_ring().is_field()):
+        raise NotImplementedError("solve_right(extend=False) over %r with several solutions over the fractions is not available in sagebrush yet" % (R,))
+    _shape(n, m + n)
+    h = [[R(M._rows[i][j]) for i in range(m)] + [R(int(j == t)) for t in range(n)] for j in range(n)]
+    r, piv = 0, []
+    for i in range(m):
+        while True:
+            left = sorted((k for k in range(r, n) if h[k][i]), key=lambda k: h[k][i].degree())
+            if not left:
+                break
+            h[r], h[left[0]] = h[left[0]], h[r]
+            if len(left) == 1:
+                piv.append(i)
+                r += 1
+                break
+            for k in range(r + 1, n):
+                if h[k][i]:
+                    q = h[k][i].quo_rem(h[r][i])[0]
+                    h[k] = [x - q * y for x, y in zip(h[k], h[r])]
+    cols = []
+    for j in range(1 if vec else B.ncols()):
+        b = [R(x) for x in (list.__iter__(B) if vec else [s[j] for s in B._rows])]
+        x = [R(0)] * n
+        for p, row in zip(piv, h):
+            q, left = b[p].quo_rem(row[p])
+            if left:
+                raise refused
+            b = [u - q * v for u, v in zip(b, row)]
+            x = [u + q * v for u, v in zip(x, row[m:])]
+        if any(b):
+            raise refused
+        cols.append(x)
+    return answer([[c[i] for c in cols] for i in range(n)], len(cols))
 
 
 def _clear_pair(a, b, k):
@@ -628,8 +734,10 @@ def _sr_entry(x, keep=True):
     field with its standard embedding is c + d*sqrt(D); an element of AA or
     QQbar is _symbolic_entry's; an element of a number field that SR has no
     exact form for here is NotImplementedError."""
-    from _sage_matrix import _F, _sa, _symbolic_entry
+    from _sage_matrix import _F, _is_symbolic_function, _sa, _symbolic_entry
     sa = _sa()
+    if _is_symbolic_function(x):
+        return x._expr
     if type(x) in (float, complex):
         import _sage_expr
         if type(x) is complex and not keep:

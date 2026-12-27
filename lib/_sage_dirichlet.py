@@ -173,6 +173,16 @@ class DirichletCharacter:
         """
         return self.order() == 1
 
+    def base_ring(self):
+        """The ring the values are in, that of the character's group.
+
+        EXAMPLES::
+
+            sage: DirichletGroup(5).gen().base_ring(), kronecker_character(5).base_ring()
+            (Cyclotomic Field of order 4 and degree 2, Rational Field)
+        """
+        return self._G.base_ring()
+
     def __call__(self, a):
         """The value chi(a), an element of a cyclotomic field (0 if gcd(a, N) > 1).
 
@@ -782,7 +792,10 @@ class DirichletGroup:
         if self._explicit_root and (not other._explicit_root or self._lam % other._lam):
             return False
         if self._finite or other._finite:
-            return self._base == other._base or (self._finite and other._base is ZZ)
+            if self._base == other._base or self._finite and other._base is ZZ:
+                return True
+            # (the prime field, or Z/pZ, is in every field of its characteristic)
+            return self._finite and other._finite and other._base.order() == other._base.characteristic() == self._base.characteristic()
         if other._base is ZZ:
             return True
         if self._base is ZZ:
@@ -823,7 +836,10 @@ class DirichletGroup:
                 refused = not (x._G._custom_field() or self._contains_field(x._G) or x._G._contains_field(self))
             if refused:
                 raise TypeError("cannot convert %r to an element of %r" % (x, self))
-            x = [x(a) for a in lifts]
+            from _sage_nf import NumberFieldElement
+            values = [x(a) for a in lifts]
+            x = [QQ(v._rational_()) if isinstance(v, NumberFieldElement) and v._is_rational() else v
+                 for v in values]
         elif x == 1:
             return DirichletCharacter(self, [0] * len(self._gens))
         if not isinstance(x, list):

@@ -2,7 +2,7 @@
 _sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_8 = Integer(8); _sage_const_7 = Integer(7); _sage_const_5 = Integer(5); _sage_const_4 = Integer(4); _sage_const_3 = Integer(3); _sage_const_6 = Integer(6); _sage_const_1703 = Integer(1703); _sage_const_12000000 = Integer(12000000); _sage_const_10 = Integer(10); _sage_const_30 = Integer(30); _sage_const_1p5 = RealNumber('1.5'); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_25 = Integer(25); _sage_const_1p0 = RealNumber('1.0'); _sage_const_4p0 = RealNumber('4.0')# Sage 10.10. For random draws compare the element kind and membership.
 import sys
 import itertools
-sys.tracebacklimit = _sage_const_0
+sys.tracebacklimit = int(_sage_const_0 )
 
 
 def show(f):
@@ -220,7 +220,9 @@ show(lambda: multiset_access(Permutations([_sage_const_3 , _sage_const_1 , _sage
 show(lambda: multiset_access(Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 )))
 show(lambda: Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 , _sage_const_2 , _sage_const_1 ])[_sage_const_1 ::_sage_const_7 ])
 show(lambda: Permutations([_sage_const_2 , 'x', _sage_const_2 ]).unrank(_sage_const_0 ))
+show(lambda: Permutations([_sage_const_2 , 'x', _sage_const_2 ]).unrank(float(_sage_const_4 )))
 show(lambda: Permutations([_sage_const_2 , 'x', _sage_const_2 ])[:])
+show(lambda: Permutations([_sage_const_2 , 'x', _sage_const_2 ], _sage_const_3 ).unrank(_sage_const_0 ))
 show(lambda: multiset_access(Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 , _sage_const_2 , _sage_const_1 ], _sage_const_3 )))
 show(lambda: multiset_access(Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_3 )))
 show(lambda: multiset_access(Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_0 )))
@@ -231,3 +233,74 @@ show(lambda: Permutations(['z', 'a', 'z']).unrank(_sage_const_0 ))
 show(lambda: [(Q.first(), Q.last()) for Q in
               (Permutations(_sage_const_0 ), Permutations(_sage_const_3 ), Permutations([_sage_const_3 , _sage_const_1 , _sage_const_4 ], _sage_const_2 ),
                Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_0 ), Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 , _sage_const_2 , _sage_const_1 ], _sage_const_3 ))])
+
+
+# Run the cached inputs too. Pin each side of the deliberate difference
+# without asking the fresh Sage stdout rows to depend on a warmed parent.
+try:
+    import sage_all
+    using_sagebrush = True
+except ImportError:
+    using_sagebrush = False
+
+
+def after_listing(f, sage, sagebrush):
+    try:
+        result = f()
+    except Exception as e:
+        result = type(e).__name__
+    print(result == (sagebrush if using_sagebrush else sage))
+
+
+def listed_access(P):
+    xs = P.list()
+    return (list(P) == xs, P[::-_sage_const_2 ] == xs[::-_sage_const_2 ],
+            all(P[i] == P.unrank(i) == xs[i] for i in range(-len(xs), len(xs))))
+
+
+P = Permutations([_sage_const_2 , _sage_const_1 , _sage_const_1 ])
+xs = P.list()
+after_listing(lambda: [Permutations([_sage_const_2 , _sage_const_1 , _sage_const_1 ])[i] for i in range(-_sage_const_3 , _sage_const_3 )],
+              xs * _sage_const_2 , xs[::-_sage_const_1 ] * _sage_const_2 )
+after_listing(lambda: (xs[_sage_const_0 ], P[_sage_const_0 ], P.unrank(_sage_const_0 )),
+              (xs[_sage_const_0 ], xs[_sage_const_0 ], xs[_sage_const_0 ]), (xs[_sage_const_0 ], xs[-_sage_const_1 ], xs[-_sage_const_1 ]))
+after_listing(lambda: P.unrank(-_sage_const_1 ), xs[-_sage_const_1 ], 'ValueError')
+P = Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ])
+xs = P[:]
+after_listing(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]).unrank(_sage_const_0 ), xs[_sage_const_0 ], xs[-_sage_const_1 ])
+after_listing(lambda: (P[_sage_const_0 ], P[-_sage_const_1 ], P[::-_sage_const_1 ], P[::_sage_const_2 ]),
+              (xs[_sage_const_0 ], xs[-_sage_const_1 ], xs[::-_sage_const_1 ], xs[::_sage_const_2 ]), (xs[-_sage_const_1 ], xs[_sage_const_0 ], xs[::-_sage_const_1 ], xs[::_sage_const_2 ]))
+after_listing(lambda: listed_access(Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 , _sage_const_2 , _sage_const_1 ])), (True, True, True), 'ValueError')
+after_listing(lambda: listed_access(Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 )), (True, True, True), 'ValueError')
+
+# Range and slope constraints share the guarded iterator in both directions.
+show(lambda: [(P, P.first(), P.last()) for P in
+              (Partitions(_sage_const_6 , min_length=_sage_const_2 , max_length=_sage_const_3 ), Partitions(_sage_const_6 , min_length=_sage_const_2 , max_length=_sage_const_4 , min_slope=-_sage_const_1 ),
+               Partitions(_sage_const_6 , min_length=_sage_const_1 , max_length=_sage_const_4 , min_part=_sage_const_2 , max_part=_sage_const_3 ))])
+show(lambda: (Partitions(_sage_const_5 , min_length=_sage_const_2 , max_length=_sage_const_2 ), Partitions(_sage_const_5 , max_length=_sage_const_0 ),
+              Partitions(_sage_const_5 , min_length=_sage_const_6 ).last(), Partitions(_sage_const_0 , min_length=_sage_const_1 )))
+show(lambda: (Partitions(_sage_const_5 , min_slope=-_sage_const_1 ) is Partitions(_sage_const_5 , min_slope=-_sage_const_1 ),
+              Partitions(_sage_const_5 , max_slope=_sage_const_0 ) is Partitions(_sage_const_5 )))
+show(lambda: [(P([_sage_const_4 , _sage_const_1 ]), [_sage_const_4 , _sage_const_1 ] in P, [_sage_const_3 , _sage_const_2 ] in P, [_sage_const_2 , _sage_const_2 , _sage_const_1 ] in P)
+              for P in [Partitions(_sage_const_5 , min_slope=-_sage_const_1 , max_length=_sage_const_2 )]])
+show(lambda: Partitions(_sage_const_5 , parts_in=[_sage_const_2 , _sage_const_3 ], min_length=_sage_const_1 ))
+show(lambda: Partitions(_sage_const_5 , parts_in=[_sage_const_2 , _sage_const_3 ])([_sage_const_4 , _sage_const_1 ]))
+
+# Element operations keep the right parent and distinguish foreign arrangements.
+show(lambda: [(c.parent(), c.reversed().parent(), c == Partition([_sage_const_3 , _sage_const_1 ]), (c + [_sage_const_1 ]).parent())
+              for c in [Compositions(_sage_const_4 , length=_sage_const_2 )([_sage_const_3 , _sage_const_1 ])]])
+show(lambda: [P[_sage_const_0 ].parent() is P for P in (Permutations(_sage_const_3 , _sage_const_2 ), Permutations([_sage_const_1 , _sage_const_3 , _sage_const_4 ], _sage_const_2 ),
+                                           Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]), Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 ))])
+show(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_3 ).rank(Permutations([_sage_const_1 , _sage_const_2 , _sage_const_2 ], _sage_const_3 )[_sage_const_0 ]))
+
+# Set partitions compare across parents: B's elements are elements of A.
+A = SetPartitions(_sage_const_3 ); B = SetPartitions(_sage_const_3 , _sage_const_2 )
+print(len(set(A) & set(B)), B.first() in A, A.rank(B.first()))
+
+# Feasible part and length ranges at zero share the unrestricted parent.
+print(Partitions(_sage_const_0 , max_length=_sage_const_2 ) == Partitions(_sage_const_0 ))
+print([P is Partitions(_sage_const_0 ) for P in (Partitions(_sage_const_0 , max_length=_sage_const_0 ), Partitions(_sage_const_0 , min_part=_sage_const_2 ),
+                                    Partitions(_sage_const_0 , length=_sage_const_0 , max_part=_sage_const_1 ), Partitions(_sage_const_0 , min_length=_sage_const_1 ),
+                                    Partitions(_sage_const_0 , length=_sage_const_0 ), Partitions(_sage_const_0 , parts_in=[_sage_const_1 ]),
+                                    Partitions(_sage_const_0 , max_length=_sage_const_2 , min_slope=-_sage_const_1 ))])
+print(Partitions(_sage_const_2 , max_length=_sage_const_2 ) == Partitions(_sage_const_2 ))

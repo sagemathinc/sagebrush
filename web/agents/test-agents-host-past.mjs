@@ -1,16 +1,18 @@
-// ci: web-artifacts.1 order=99 runner=bun chrome
+// ci: web-artifacts-hosts.1 order=99 runner=bun chrome
 // A chat on a host opened far back (page/host-past.ts, the next UI), in headless Chromium against the assembled host
 // (host/src/main.ts) with chats of thousands of messages made on its disk beforehand (host/test/synth-chats.mjs): a
 // result two thousand messages back opens with only what's around it loaded, the match marked; scrolling on loads more,
 // up and down, and what's on the screen stays where it is; messages, a running turn and a question arrive meanwhile;
 // Jump to latest and a message sent lead back to the live chat; find in this chat steps through the whole of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-past.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { chatId, filler, synthChat, turnEvents } from "../../host/test/synth-chats.mjs";
@@ -43,9 +45,11 @@ synthChat(chatsDir, { id: SEND, title: "Second long one", turns: TURNS, at: Date
 synthChat(chatsDir, { id: OFF, title: "Third long one", turns: 1200, at: Date.now() - 4 * day, say: (i) => (i === 300 ? { agent: "a pangolin was here" } : i === 900 ? { agent: "another pangolin was here" } : {}) });
 // (one whose hundredth answer came a few letters at a time, in thousands of pieces; and two the person steered into, a
 //  word on one side of it)
-const FAR = chatId(6), sides = { 120: { agent: "a kakapo came by", steer: ["go on", " and went away"] }, 140: { agent: "nobody came by", steer: ["go on", " but an okapi did"] } };
+const FAR = chatId(6), sides = { 120: { agent: "a kakapo came by", steer: ["go on", " and went away"] }, 140: { agent: "nobody came by", steer: ["go on", " but an okapi did"] }, 180: { agent: "", steer: ["and then?", " then a tapir did"] } };
+// (the last one's first side came in two hundred pieces: a result on the other begins far from the message's own start)
+const split = () => { const all = turnEvents(180, sides[180]), k = all.findIndex(([m, p]) => m === "chat.message" && p.steer); return [...all.slice(0, k), ...Array.from({ length: 200 }, (_, j) => ["turn.event", { turn_id: "t180", agent: "claude", event: { type: "text_delta", message: "m180", revision: 1, text: ` so${j}` } }]), ...all.slice(k)]; };
 const drops = () => { const all = turnEvents(100, { agent: "" }), one = (text) => ["turn.event", { turn_id: "t100", agent: "claude", event: { type: "text_delta", message: "m100", revision: 1, text } }]; return [...all.slice(0, -1), ...Array.from({ length: 4600 }, (_, k) => one(k === 4500 ? " apricot" : k % 60 ? " so" : ".\n\nThen")), all.at(-1)]; };
-synthChat(chatsDir, { id: FAR, title: "Fourth long one", turns: 300, at: Date.now() - 5 * day, events: (i) => (i === 100 ? drops() : turnEvents(i, sides[i])) });
+synthChat(chatsDir, { id: FAR, title: "Fourth long one", turns: 300, at: Date.now() - 5 * day, events: (i) => (i === 100 ? drops() : i === 180 ? split() : turnEvents(i, sides[i])) });
 // (one read here and there)
 const READ = chatId(7);
 synthChat(chatsDir, { id: READ, title: "Fifth long one", turns: 300, at: Date.now() - 6 * day, say: (i) => (i === 120 ? { agent: "a caracal came by" } : {}) });
@@ -67,7 +71,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map(), exceptions = [];
   cdp.onmessage = (e) => {
@@ -76,10 +80,10 @@ try {
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
-  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch (e) { return notYet(e); } };
   await send("Runtime.enable");
   await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -224,6 +228,8 @@ try {
   free(); delete at["chat.events"];
   const whole = await seen(`window.__sbFind.past() === null`, 60000);
   await sleep(300);
+  // (what's above it is drawn while the page is idle)
+  await seen(`document.querySelectorAll("#log > .turn").length >= ${TURNS}`, 60000);
   const l7 = await answers();
   ok("HP-live-again", whole && l7.length === TURNS - 3 && !(await ev(atEnd)) && stayed(x7, await places()), "then the live chat, whole, in its place: nothing moves, a little above its end too", { n: l7.length, x7, y7: await places() });
   ok("HP-once", await ev(`[...document.querySelectorAll("#log .user .bubble")].filter((b) => /and once more/.test(b.textContent)).length`) === 1, "…each message in it once");
@@ -238,7 +244,7 @@ try {
   for (const k of [0, 1]) { await pressHit("walrus", k); await until(`!!window.__sbFind.state().current && window.__sbFind.state().query === "walrus"`, 8000); await sleep(300); keys.push((await find()).current.key); }
   ok("HP-two-tools", [...keys].sort().join() === "c1000_0,c1000_1", "two tool calls of a turn with the same words: each result opens its own", keys);
   const parts = [];
-  for (const k of [0, 1]) { await pressHit("numbat", k); await until(`window.__sbFind.state().current?.entry === "t1300" && window.__sbFind.state().query === "numbat" && /^\\d of 2$/.test(document.querySelector(".sb-find-count").textContent)`, 8000).catch(() => {}); await sleep(300); const f = await find(); parts.push([f.current?.part, f.label, f.marked.join()]); }
+  for (const k of [0, 1]) { await pressHit("numbat", k); await until(`window.__sbFind.state().current?.entry === "t1300" && window.__sbFind.state().query === "numbat" && /^\\d of 2$/.test(document.querySelector(".sb-find-count").textContent)`, 8000).catch(notYet); await sleep(300); const f = await find(); parts.push([f.current?.part, f.label, f.marked.join()]); }
   parts.sort((a, b) => a[0] - b[0]);
   ok("HP-steered", parts[0][0] < parts[1][0] && parts[0][1] === "1 of 2" && parts[1][1] === "2 of 2" && parts.every((p) => p[2] === "numbat"), "a message the person steered into, with the word on both sides: each result opens its own side", parts);
   at["chat.search"] = async (raw) => { delete at["chat.search"]; const c = lastCall, r = await call0.call(c.table, "chat.search", raw, c.ctx); return { result: { ...r.result, hits: r.result.hits.filter((h) => h.entry === "t300").map((h) => ({ ...h, key: "gone" })) } }; };
@@ -282,7 +288,7 @@ try {
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
   await openHit("pangolin");
   await until(`window.__sbFind.past()?.chat === "${OFF}" && window.__sbFind.state().current?.entry`, 10000);
-  await until(`/^\\d of 2$/.test(document.querySelector(".sb-find-count").textContent)`, 5000).catch(() => {});
+  await until(`/^\\d of 2$/.test(document.querySelector(".sb-find-count").textContent)`, 5000).catch(notYet);
   const f8 = await find();
   ok("HP-find-count", /^[12] of 2$/.test(f8.label) && f8.count === 1, "find in a chat only partly loaded counts the whole chat's matches", f8);
   await click(`.sb-find button[aria-label="Next match"]`);
@@ -359,6 +365,8 @@ try {
     const gone = `/That match isn't shown in this chat/.test(document.body.innerText)`, none = `window.__sbFind.state().thread === "${FAR}" && window.__sbFind.state().current === null && !CSS.highlights?.get("sb-find-cur")`;
     await openHit("okapi");
     ok("HP-side", await seen(`window.__sbFind.state().query === "okapi" && window.__sbFind.state().current?.entry === "t140" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].map((r) => r.toString()).join() === "okapi"`, 8000), "a word after the person's steer, far back: gone to", await find());
+    await openHit("tapir");
+    ok("HP-side-far", await seen(`window.__sbFind.state().query === "tapir" && window.__sbFind.state().current?.entry === "t180" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].map((r) => r.toString()).join() === "tapir"`, 8000) && !(await ev(gone)), "…and one after a first side that came in hundreds of pieces: gone to at once", [await find(), await ev(`({ at: window.__sbFind.state(), t: document.querySelector("#log .turn")?.innerText.slice(0, 300), said: ${gone} })`)]);
     // (as the host had it before the chat went on: the word on the other side)
     const other = (piece) => { at["chat.search"] = async (raw) => { if (raw.conversation) return undefined; const c = lastCall, r = await call0.call(c.table, "chat.search", raw, c.ctx); return { result: { ...r.result, hits: r.result.hits.map(({ piece: _p, ...h }) => ({ ...h, ...(piece ? { piece } : {}) })) } }; }; };
     const sides = {};
@@ -372,6 +380,46 @@ try {
     ok("HP-side-gone", sides.kakapo && sides.okapi, "a result on one side of a steer, the word only on the other by now: said, and the other isn't taken for it", { sides, f: await find() });
     await key("Escape", "Escape", 27);
   }
+
+  // ---- a long chat that's all here: its end first, the rest while the page is idle (here, when it's let)
+  await pick(PLAIN);
+  await pick(OFF);
+  await until(`/^Answer 1:/.test(document.querySelector("#log .msg")?.textContent ?? "")`, 60000);
+  await ev(`(window.IDLE = [], window.requestIdleCallback = (f) => IDLE.push(f), true)`);
+  /** The chat shown anew, with only its end drawn so far. */
+  const anew = async () => { await pick(PLAIN); await ev(`(IDLE.length = 0, true)`); await sleep(600); await pick(OFF); await until(`/Answer 1200:/.test(${log})`, 5000); await sleep(200); };
+  /** The page is idle, `n` times or till all is drawn: how far the message watched moved at most, and how often it was. */
+  const idle = (n = 3000) => ev(`(async () => { const l = document.querySelector("#log"), top = l.getBoundingClientRect().top, m = [...l.querySelectorAll(".msg")].find((x) => x.getBoundingClientRect().bottom > top + 5), y = m.getBoundingClientRect().top; let by = 0, k = 0; while (IDLE.length && k < ${n}) { IDLE.shift()({ timeRemaining: () => 20 }); k++; if (k % 5 === 0) await new Promise(requestAnimationFrame); by = Math.max(by, Math.abs(m.getBoundingClientRect().top - y)); } return { by, k }; })()`);
+  await anew();
+  const l11 = await answers();
+  ok("HP-end-first", l11.length >= 15 && l11.length < 200 && l11.at(-1) === 1200 && gapless(l11) && (await ev(atEnd)) && (await ev(`document.querySelector("#log").scrollHeight >= 3 * document.querySelector("#log").clientHeight`)), "a long chat opens with its end alone, some screens of it", { n: l11.length, last: l11.at(-1) });
+  await ev(`(document.querySelector("#log").scrollTop -= 500, true)`);
+  await sleep(300);
+  const x11 = await places(), i11 = await idle(), l12 = await answers();
+  ok("HP-end-rest", i11.k > 3 && l12.length === 1198 && l12.every((n, i) => !i || n > l12[i - 1]), "…the rest of it as the page is idle, in order", { ...i11, n: l12.length });
+  ok("HP-end-still", i11.by < 1 && stayed(x11, await places()), "…and what's being read stays where it is", { ...i11, x11, now: await places() });
+  await anew();
+  const n12 = (await answers()).length;
+  await ev(`(document.querySelector("#log").scrollTop = 900, true)`);
+  const x12 = await places();
+  await sleep(200);
+  const n13 = (await answers()).length;
+  ok("HP-end-up", n13 > n12 && n13 < 1100 && stayed(x12, await places()), "scrolled up near what isn't drawn: more is, in time, and nothing moves", { n12, n13, x12, now: await places() });
+  await anew();
+  await key("f", "KeyF", 70, 2);
+  await ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = "pangolin"; i.dispatchEvent(new Event("input")); return true; })()`);
+  await until(`window.__sbFind.state().count === 2 && window.__sbFind.state().query === "pangolin"`, 5000).catch(notYet);
+  const f12 = await find();
+  ok("HP-end-find", (await seen(`(CSS.highlights?.get("sb-find-cur")?.size ?? 0) === 1`, 3000)) && f12.current?.entry === "t900" && (await find()).y, "find in it: the last match, though it isn't drawn yet, is gone to and marked", f12);
+  await key("Escape", "Escape", 27);
+  await anew();
+  void ev(`(() => { const a = document.createElement("span"); a.innerHTML = '<a class="msg-link" role="link" tabindex="0" data-message="message:${OFF}/t200">x</a>'; document.querySelector("#log .msg:last-child, #log .msg").append(a); a.firstChild.click(); return true; })()`);
+  ok("HP-end-link", await seen(`(() => { const l = document.querySelector("#log").getBoundingClientRect(), m = [...document.querySelectorAll("#log .msg")].find((x) => /^Answer 200:/.test(x.textContent))?.getBoundingClientRect(); return !!m && m.top > l.top && m.top < l.bottom; })()`, 5000), "a link to a message far up in it goes there", (await places()).slice(0, 2));
+  await anew();
+  const at0 = await ev(`(() => { const r = document.querySelector("#log").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at0[0], y: at0[1], button: "left", clickCount: 1 });
+  await key("Home", "Home", 36);
+  ok("HP-end-home", await seen(`document.querySelector("#log").scrollTop === 0 && /^Answer 1:/.test(document.querySelector("#log .msg").textContent)`, 5000), "Home goes to its very start", await ev(`document.querySelector("#log").scrollTop`));
 
   ok("HP-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

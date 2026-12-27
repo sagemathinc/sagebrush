@@ -30,7 +30,7 @@ from . import envs, mem
 from .collate import key
 from .eval import DATASETS, NotSupported, RError
 from .r_names import NAMES
-from .values import NULL, RVector, Sym
+from .values import NULL, RVector, Sym, plain
 
 
 def _arg(args, formal):
@@ -147,7 +147,7 @@ def rm(sess, call, args):
     if inh is not None and _flag(inh, "inherits"):
         raise NotSupported("rm(inherits = TRUE)")
     if lst is not None:
-        if not (isinstance(lst, RVector) and lst.type == "character" and not lst.attrs):
+        if not (isinstance(lst, RVector) and lst.type == "character" and plain(lst)):
             raise NotSupported("rm(list = ) other than a character vector")
         if any(e is None for e in lst.data):
             raise NotSupported("rm(list = ) with NA")
@@ -220,11 +220,11 @@ def _exists(sess, call, args):
             frame = envs._current(sess, "exists(mode =)")
         found = envs.find(sess, frame, n, inherits, mode, "exists", probe=True)
         return RVector("logical", [found is not envs._NOT_FOUND])
-    # (every builtin is one of R's base names, so NAMES covers them)
+    # (every builtin of base is one of R's names, so NAMES covers them; a part may add others)
     env = _frame(sess)
     binding, _ = sess._binding(n, sess.frame)
     found = n in env or (inherits and (binding is not None or any(n in scope for scope, _ in sess.scopes) or n in sess.globals
-                                       or n in NAMES or n in DATASETS or n in sess.values))
+                                       or n in NAMES or n in DATASETS or n in sess.builtins or n in sess.values))
     return RVector("logical", [found])
 
 

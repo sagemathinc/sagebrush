@@ -63,6 +63,11 @@
   },
   "owner": "sage"
  },
+ "lib/_sage_ff.py :: GF :: raise NotImplementedError(\"named moduli (%r)\" % modulus) #1": {
+  "class": "coverage",
+  "owner": "finite fields + configuration",
+  "reason": "a modulus of GF(p) by a name other than primitive and conway is not available"
+ },
  "lib/_sage_ff.py :: IntegerMod._reduce_mod :: raise TypeError(\"unsupported modulus: %s\" % type(modulus).__name__) #0": {
   "class": "none",
   "owner": "sage",
@@ -145,6 +150,11 @@
   "owner": "finite fields and polynomials",
   "reason": "Doctest output for incompatible polynomial and rational parents. No size restriction."
  },
+ "lib/_sage_ff.py :: Polynomial_ff.__call__ :: raise TypeError(\"unsupported mix of keyword and positional arguments\") #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
+ },
  "lib/_sage_ff.py :: Polynomial_ff.__floordiv__ :: raise TypeError(\"unsupported operand parent(s) for //: '%r' and '%r'\" % ((P, P) if P is not None else (self._ring, b.parent()))) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
@@ -198,6 +208,14 @@
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "Incompatible operands for polynomial arithmetic, independent of input size."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.factor :: raise NotImplementedError(\"Cannot factor polynomials over %s. Convert the coefficients to an absolute number field first.\" % K) #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.factor :: raise NotImplementedError(\"factorization of polynomials over rings with composite characteristic is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_ff.py :: Polynomial_ff.is_irreducible :: if p and _flen(self) <= _ENGINE_IRRED_MAX_LEN: #0": {
   "class": "none",
@@ -570,6 +588,10 @@
   "class": "none",
   "owner": "polynomial strings",
   "reason": "a fractional power of a constant without an exact root in the ring falls through to Sage's TypeError; refuses nothing for size"
+ },
+ "lib/_sage_ff.py :: _extension_key :: raise NotImplementedError(\"Cannot compare elements in this representation of %s. Construct the field with its default implementation.\" % K) #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_ff.py :: _ff_bounded :: return lambda: NotImplementedError(\"%s of elements of %r and %r is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, A, B, _ffsub().embed_max_text(), _ffsub().work_clause())) #0": {
   "class": "3",

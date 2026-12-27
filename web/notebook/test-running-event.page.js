@@ -29,7 +29,7 @@ async function savedMeanwhile() {
       }
       say({ id: m.id, done: true, ms: 1 });
     };
-    const w1 = { terminate() {}, postMessage(m) { if (m.code !== undefined || m.interact !== undefined) queue = queue.then(() => work(m)); } };
+    const w1 = { terminate() {}, interrupt() {}, postMessage(m) { if (m.code !== undefined || m.interact !== undefined) queue = queue.then(() => work(m)); } };
     const k = new WorkerKernel({ createWorker: () => w1 });
     k.start();
     let doc = { id: crypto.randomUUID(), name: "meanwhile", mode: "python", rev: 1, cells };
@@ -40,7 +40,7 @@ async function savedMeanwhile() {
       return { saved: "saved", rev: doc.rev };
     } };
     const root = document.body.appendChild(document.createElement("div"));
-    const nb = createNotebook(root, { kernel: k, reactive, staleOnLoad: true, ...(reactive ? { analyzer: { analyze: async (c, mode) => analysisToWire(analyzeCell(/^\w+$/.test(c) ? c : "1", "c", { mode })) } } : {}) });
+    const nb = createNotebook(root, { kernel: k, reactive, staleOnLoad: true, ...(reactive ? { analyzer: { analyze: async (c, mode) => analysisToWire(analyzeCell(/^\w+$|=/.test(c) ? c : "1", "c", { mode })) } } : {}) });
     await nb.attach(st);
     return { nb, st, saves, sent, k, tell: (d) => told(structuredClone({ ...d, rev: doc.rev + 1 })), type: (i, text) => { const { ta } = nb.cells()[i]; ta.value = text; ta.dispatchEvent(new Event("input", { bubbles: true })); }, last: () => saves.at(-1), end: () => { nb.destroy(); root.remove(); } };
   };
@@ -111,6 +111,34 @@ async function savedMeanwhile() {
       await sleep(700);
       o.end();
       return { mid, saves: o.saves.length, seed: /^[0-9a-f]{64}$/.test(o.last()?.seed), cell: o.last()?.cells[0] };
+    },
+    // Stop while the names an edited cell no longer defines are forgotten (a step of its own, before the first cell),
+    // heard from the kernel, or, from one that says nothing itself, in the step's end (done, or skipped); or no Stop, the
+    // step not run ("none": no connection, say). Then Run all, nothing edited
+    async stopForgetting() {
+      return Promise.all(["kernel", "done", "skipped", "none"].map(async (how) => {
+        const o = await open([{ id: "a", code: "w = 1" }, { id: "b", code: "print 100" }], { reactive: true });
+        await o.nb.runAll();
+        const { k } = o, on = k.on, execute = k.execute, asked = [];
+        let first = true;
+        k.on = (event, f) => (event === "interrupt" && how !== "kernel" ? undefined : on.call(k, event, f));
+        k.execute = (code, opts, sink) => {
+          asked.push(code || "forget " + opts.forget);
+          const end = !code && first ? { done: () => sink.done(1, { interrupted: true }), skipped: () => sink.skipped(), none: () => sink.stopped("\nNot run.\n") }[how] : null;
+          first = false;
+          return execute.call(k, code, opts, end ? { ...sink, done: end } : sink);
+        };
+        o.type(0, "v = 2");
+        const run = o.nb.runAll();
+        for (let i = 0; i < 200 && !asked.length; i++) await sleep(5);
+        if (how !== "none") k.interrupt();
+        await run;
+        const stopped = asked.splice(0), waits = o.nb.cells().map((c) => c.el.classList.contains("stale"));
+        await o.nb.runAll();
+        const r = { how, stopped, waits, next: asked, left: o.nb.cells().filter((c) => c.el.classList.contains("stale")).length };
+        o.end();
+        return r;
+      }));
     },
     // a widget in a cell that has ended, moved by another's run
     async widget() {
@@ -281,6 +309,7 @@ window.run = async () => {
   for (const action of ["leaveTwice", "stay", "committing", "queuedEdit", "downstream", "editAssignment", "deleteAssignment",
     "editOther", "runOther", "rerunAway", ...reopenRuns, "move", "insertAway", "recover", "retry", "discard", "editDone", "modeDone"])
     late[action] = await completeRun((id, doc) => new W.IdbStore(w.main, id, doc), action);
+  for (const other of [false, true]) late[other ? "readOnlyOther" : "readOnly"] = await openedReadOnly((id, doc) => new W.IdbStore(w.main, id, doc), other);
   await w.activateJournal();
   const hdb = await W.openHistoryDb();
   const Kit = N.journalClasses({ IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore });
@@ -572,6 +601,40 @@ window.ready = true;
 
 // A result that comes once its notebook was left, whose last save had failed: the result's save opens the store again,
 // and saved() sends the failed one behind it. Both end, both are stored, and the store lets go of its lock.
+// A record with a number from before reactive notebooks were numbered by position, opened while the notebook is read-only, as
+// the page has it until it has opened one: the number shown is stored once it can be edited, and once only.  `other`:
+// another one is opened before that, and the first record stays as it was.
+async function openedReadOnly(make, other) {
+  const k = { on() {} }, analyzer = { rename: async () => null, analyze: async (c, mode) => analysisToWire(analyzeCell(c, "c", { mode })) };
+  const id = crypto.randomUUID(), at = async (st) => { const d = await st.loadRecord(); return [d.rev, d.cells.map((c) => c.n)]; };
+  const first = document.body.appendChild(document.createElement("div")), was = createNotebook(first, { kernel: k, reactive: false });
+  const a = make(id, { name: "A", mode: "python", cells: [{ id: "a", code: "1", n: "9" }] });
+  await was.attach(a);
+  was.setInput(was.cells()[0], "1+1");
+  await was.saved();
+  was.destroy();
+  const out = { before: await at(a) };
+  const root = document.body.appendChild(document.createElement("div")), nb = createNotebook(root, { kernel: k, reactive: true, analyzer });
+  nb.setReadOnly(true);
+  const b = make(id, {});
+  await nb.attach(b);
+  await sleep(900);
+  await nb.saved();
+  out.held = await at(b);
+  if (other) await nb.attach(make(crypto.randomUUID(), { name: "B", mode: "python", cells: [{ id: "a", code: "0" }] }));
+  nb.setReadOnly(false);
+  await sleep(900);
+  await nb.saved();
+  out.after = await at(b);
+  nb.setReadOnly(true);
+  nb.setReadOnly(false);
+  await sleep(900);
+  await nb.saved();
+  out.later = await at(b);
+  nb.destroy(); first.remove(); root.remove();
+  return out;
+}
+
 async function resentBehindLate(make) {
   const root = document.body.appendChild(document.createElement("div")), started = Promise.withResolvers();
   const k = { on() {}, execute(code, opts, sink) { if (!opts.cell) return sink.done(0, {}); sink.start(); started.resolve(sink); } };

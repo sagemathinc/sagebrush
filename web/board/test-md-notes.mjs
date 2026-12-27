@@ -39,6 +39,8 @@ try {
   eq("not fetched with the page, nor by Edit", await fetched(), 0);
   // opened where it was double-clicked; its text stays where it was; left unchanged
   await pg.waitForFunction(() => !!document.querySelector(".board-note .katex"));
+  // (the math's letters there: the words after a formula move as they come)
+  await ev(() => document.fonts.ready.then(() => 1));
   const words = ["and more", "one", "Head", "last"], was = []; for (const w of words) was.push(await word(w));
   await twice(was[3]); await inNew(); await sleep(150);
   eq("fetched once", await fetched(), 1);

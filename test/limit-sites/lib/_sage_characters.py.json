@@ -1,13 +1,13 @@
 {
- "lib/_sage_characters.py :: ClassFunction.__add__ :: raise NotImplementedError(\"addition requires a class function\") #0": {
-  "class": "coverage",
+ "lib/_sage_characters.py :: ClassFunction._pairs :: raise NotImplementedError #0": {
+  "class": "none",
   "owner": "Sage groups",
-  "reason": "Sage 10.10 rejects addition of a scalar to a class function."
+  "reason": "The error for an operand that is not a class function, as Sage 10.10 raises it; nothing is refused for its size."
  },
- "lib/_sage_characters.py :: ClassFunction.__pow__ :: raise NotImplementedError(\"expected an integer exponent\") #0": {
-  "class": "coverage",
+ "lib/_sage_characters.py :: ClassFunction._power :: raise GAPError(\"Error, MaximumList: <list> must contain at least one element\") #0": {
+  "class": "none",
   "owner": "Sage groups",
-  "reason": "Sage 10.10 rejects rational exponents even when their denominator is one."
+  "reason": "The text of the error that Sage 10.10 prints for a power below 1; no size is limited."
  },
  "lib/_sage_characters.py :: admit :: budget = heap_figure() // 4 #0": {
   "class": "2",

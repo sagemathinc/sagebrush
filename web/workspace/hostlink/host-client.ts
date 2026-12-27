@@ -18,12 +18,14 @@
 //   After {timeout} or {closed} a call may have been done or not; with `unsent`, or after an error, it wasn't.
 // The Noise modules are loaded when a connection first opens (a chunk of their own), never at a page's start.
 import { relayUrl } from "../../../host/src/relay/address.ts";
+import { mayUse } from "../../../host/src/link/direct-offer.ts";
 import { paced, READS } from "../../../host/src/relay/paced.ts";
 import type { DeviceKey } from "./device-key";
+import type { DirectSocket } from "./direct";
 import { linkEpoch, trackLink } from "./sign-out";
 import { onThisDevice } from "./loopback";
 
-export type Way = { relay: string } | { port: number };
+export type Way = { relay: string } | { port: number } | { direct: DirectSocket };
 export type HostAddress = { host: string; key: string; way: Way };
 export type Reply = { result?: unknown; error?: { code: number; message: string; data?: unknown }; closed?: { code: number; reason: string }; timeout?: true; /** it never left this browser */ unsent?: true };
 export type ConnectOptions = {
@@ -35,6 +37,8 @@ export type ConnectOptions = {
   onClose?: (c: { code: number; reason: string }) => void;
   /** a call got no answer in its time: the connection may have frozen (alive()) */
   onTimeout?: () => void;
+  /** a direct connection (direct.ts): something was sent, and nothing at all came back for a moment */
+  onSilent?: () => void;
   /** how long the way in may take to open (the relay's sign-in, the socket and the handshake): then it fails, and the
    *  next way is tried; a relay that takes the socket but never answers can't hold anything up */
   handshakeMs?: number;
@@ -44,13 +48,15 @@ export type ConnectOptions = {
   signal?: AbortSignal;
 };
 /** Why a way in failed. `unopened`: its socket never opened; `silent`: and the browser closed it without an event, as
- *  WebKit does with a socket to this device from an https: page (loopback.ts). */
-export type Failed = { code: number; reason: string; unopened?: true; silent?: true };
+ *  WebKit does with a socket to this device from an https: page (loopback.ts); `unanswered`: the person closed the
+ *  browser's question about this device (hosts.ts dial). */
+export type Failed = { code: number; reason: string; unopened?: true; silent?: true; unanswered?: true };
 export const HANDSHAKE_MS = 10_000;
 export const ASK_MS = 60_000;
 /** the host's code for a call that came too late (host/src/protocol.ts ERR.LATE), and what its clocks may miss (beat.ts
  *  MARGIN_MS), with what this device's and the host's drift apart in OLD_MS (100 ms: 160 parts in a million) */
-const LATE = -32005, MARGIN_MS = 1100;
+export const LATE = -32005;
+const MARGIN_MS = 1100;
 /** a host's time older than this isn't counted on from: the host is asked first (a page in the background asks nothing for
  *  hours, and by then the clocks have drifted) */
 export const OLD_MS = 600_000;
@@ -64,9 +70,16 @@ const moment = (): Moment => ({ steady: clocks.steady(), wall: clocks.wall() });
 /** How long ago a moment was, at the least and at the most, by the two clocks. */
 const since = (m: Moment) => { const a = clocks.steady() - m.steady, b = clocks.wall() - m.wall; return { least: Math.max(0, Math.min(a, b)), most: Math.max(0, a, b) }; };
 export type HostClient = {
+  /** the calls it still waits for an answer to */
+  readonly waiting: number;
+  /** the round trip to the host in ms, as its quick answers have shown it lately, and when the last of them came
+   *  (performance.now()); undefined before the first */
+  readonly trip: { ms: number; at: number } | undefined;
   /** whether the host refuses a call that comes after this has stopped waiting for it */
   readonly dated: boolean;
-  call(method: string, params?: unknown, ms?: number): Promise<Reply>;
+  /** still: asked each time it is sent, which may be a while after this (the host's time asked first; a second try): no, and
+   *  it isn't */
+  call(method: string, params?: unknown, ms?: number, still?: () => boolean): Promise<Reply>;
   /** Whether the host still answers: asked with a ping, and given longer while something big is on its way. `slow`: told
    *  once if nothing at all has been heard SLOW_MS after (and that longer). */
   alive(ms?: number, slow?: () => void): Promise<boolean>;
@@ -74,7 +87,15 @@ export type HostClient = {
   silent(): number;
   close(code?: number, reason?: string): void;
   readonly closed: Promise<{ code: number; reason: string }>;
+  /** …and that it is, as soon as it is */
+  readonly ended: { code: number; reason: string } | null;
 };
+
+/** Calls a host answers at once, so the time to the answer is the way there and back. (A host that doesn't know one says so
+ *  as quickly.) */
+const QUICK = new Set(["ping", "term.input", "term.resize"]);
+/** …and how many of the last ones count: the middle one of them, so that a single slow one changes nothing. */
+const TRIPS = 7;
 
 const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 export const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -83,7 +104,7 @@ export const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/
  *  pairing link names it (path and all: wss://dev.sagebrush.space/relay/v1/connect), or the host's loopback port. */
 export function socketUrl(a: HostAddress): string {
   if ("relay" in a.way) return relayUrl(a.way.relay, `/v1/connect?host=${encodeURIComponent(a.host)}`);
-  return `ws://127.0.0.1:${a.way.port}/sagebrush`;
+  return `ws://127.0.0.1:${(a.way as { port: number }).port}/sagebrush`;
 }
 
 /** Open the channel to `a`: resolves once it's up, or with {failed} when the socket closes (or the handshake fails)
@@ -113,7 +134,8 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   if (linkEpoch() !== epoch) return { failed: { code: 1000, reason: "signed out" } };
   if (o.signal?.aborted) return { failed: { code: 4499, reason: "stopped", unopened: true } };
   const WS = o.WebSocketImpl ?? WebSocket;
-  const ws = new WS(socketUrl(a));
+  // (a direct connection's is open already: direct.ts)
+  const ws = "direct" in a.way ? (a.way.direct as unknown as WebSocket) : new WS(socketUrl(a));
   ws.binaryType = "arraybuffer";
 
   type Chan = { seal(text: string): Uint8Array[]; open(m: Uint8Array): string | null };
@@ -139,8 +161,8 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   const put = (m: Uint8Array | string) => ws.send(m as Uint8Array<ArrayBuffer>);
   // (through the relay: what this browser sends waits here while the host is behind, not at the relay)
   const line = viaRelay ? paced(put, () => kill(4413, "too much waiting for the host")) : null;
-  // (open or opening, it's closed by a sign-out, in this tab or another)
-  untrack = trackLink(() => kill(1000, "signed out"));
+  // (open or opening, it's closed by a sign-out, in this tab or another, and the host is told: this browser's key is gone)
+  untrack = trackLink(() => { if (ch && !ended) try { for (const m of ch.seal(JSON.stringify({ jsonrpc: "2.0", id: ++n, method: "device.leave", params: {} }))) (line?.send ?? put)(m); } catch {} kill(1000, "signed out"); });
   // (the handshake has `limit` to finish: a socket that opens but never answers fails, and the next way is tried)
   const late = () => { if (!ch) kill(4408, "the host didn't answer in time"); };
   // (to this device, `limit` starts once the socket is open: until then the browser may be asking the person)
@@ -196,7 +218,10 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   };
   ws.onerror = () => {};
   ws.onclose = (e: CloseEvent) => { line?.stop(); untrack(); end(e.code, e.reason); };
+  if ("direct" in a.way) a.way.direct.begin();
 
+  const trips: number[] = [];
+  let tripAt = 0;
   // (the host's time, as last given, and when it came here: it was that late there, or later)
   let beat: { e: string; t: number; came: Moment } | null = null;
   const learn = (v: unknown) => { const b = v as { e?: unknown; t?: unknown } | null | undefined; if (typeof b?.e === "string" && Number.isSafeInteger(b.t)) beat = { e: b.e, t: b.t as number, came: moment() }; };
@@ -205,8 +230,11 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   const anew = (ms: number) => (asking ??= client.call("ping", {}, ms).finally(() => { asking = null; }));
   const client: HostClient = {
     closed,
+    get ended() { return ended; },
+    get waiting() { return waiting.size; },
+    get trip() { return trips.length ? { ms: [...trips].sort((a, b) => a - b)[trips.length >> 1], at: tripAt } : undefined; },
     get dated() { return !!beat; },
-    call(method, params = {}, ms = 15_000) {
+    call(method, params = {}, ms = 15_000, still) {
       if (ended) return Promise.resolve({ closed: ended, unsent: true });
       if (!ch) return Promise.resolve({ closed: { code: 4400, reason: "the channel isn't open" }, unsent: true });
       return new Promise<Reply>((resolve) => {
@@ -215,11 +243,14 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
         const t = setTimeout(() => { over = true; waiting.delete(id); resolve({ timeout: true, ...(id ? {} : { unsent: true }) }); try { o.onTimeout?.(); } catch {} }, ms);
         const done = (r: Reply) => { clearTimeout(t); resolve(r); };
         const go = () => {
+          if (still && !still()) { over = true; done({ closed: { code: 4400, reason: "it's no longer to be sent" }, unsent: true }); return; }
           id = ++n;
           // (until this stops waiting, in the host's time: what's left of `ms`, from now)
           const by = beat && { e: beat.e, t: Math.floor(beat.t + since(beat.came).least + ms - since(began).most - MARGIN_MS) };
+          const sent = performance.now();
           waiting.set(id, (r) => {
             const e = r.error;
+            if (!r.closed && QUICK.has(method)) { tripAt = performance.now(); trips.push(tripAt - sent); if (trips.length > TRIPS) trips.shift(); }
             if (e?.code !== LATE) { if (method === "hello" || method === "ping") learn((r.result as { beat?: unknown } | undefined)?.beat); done(r); return; }
             learn((e.data as { beat?: unknown } | undefined)?.beat);
             // (refused, so not done: once more, while it's still waited for)
@@ -265,5 +296,12 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
 
 /** hello: the first call on a connection. With `code`, a new pairing; without, this browser's device key known. */
 export function hello(c: HostClient, o: { code?: string; name?: string } = {}): Promise<Reply> {
-  return c.call("hello", { protocol: { min: 1, max: 1 }, client: { kind: "browser", ...(o.name ? { name: o.name.slice(0, 80) } : {}) }, ...(o.code ? { code: o.code } : {}) });
+  return c.call("hello", { protocol: { min: 1, max: 1 }, client: { kind: "browser", ...(o.name ? { name: o.name.slice(0, 80) } : {}) }, ...(o.code ? { code: o.code } : {}), ...(typeof location !== "undefined" && /^https?:$/.test(location.protocol) ? { page: location.origin } : {}) });
+}
+
+/** What a host's hello says of its own port (host/src/verbs/device.ts): where it listens on its own device, and, false, that
+ *  it doesn't take this page there. (A well-known port is never one: null.) */
+export function portOf(r: Reply): { port: number; refused: boolean } | null {
+  const l = (r.result as { loopback?: { port?: unknown; page?: unknown } } | undefined)?.loopback;
+  return l && Number.isInteger(l.port) && mayUse(l.port as number) && (l.port as number) < 65536 ? { port: l.port as number, refused: l.page === false } : null;
 }
