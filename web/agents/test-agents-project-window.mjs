@@ -121,6 +121,12 @@ await rig("agents-project-window", async (K) => {
   const extra = await K.project("Extra");
   ok(await seen(`document.querySelector('${K.sec(extra)} .thost-name')?.textContent === "Extra"`, 2000), "PW-no-cache: a saved project appears even when its name cannot be cached");
   await P.ev("window.restoreStorage()");
+  await K.press(`${K.sec(S)} .tcaret`);
+  await P.until(`document.querySelector('${K.sec(S)} .tcaret').getAttribute("aria-expanded") === "true"`);
+  await full("sb-side-folded");
+  await K.press(`${K.sec(S)} .tcaret`);
+  ok(await K.has("Sagebrush", [], 1500), "PW-full-fold: even with storage full a project can be folded");
+  await P.ev("window.restoreStorage()");
   await K.stop(H2);
   await name(S);
   ok(await seen(`${ROWS}.some((t) => t.startsWith("Upgrade the kernels") && / not connected, last active …$/.test(t))`, 30_000), "PW-away: its computer isn't connected: that is said, and when it was last active", await rows());

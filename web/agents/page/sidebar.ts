@@ -154,10 +154,23 @@ async function deleteThread(t: Thread) {
 // which is working): a streaming reply asks for a redraw on every chunk, and a redraw replaces every row's buttons, so a
 // press on a chat or its ⋯ would lose its button before the release and the browser would dispatch no click (#18052).
 // And while the pointer is pressed in the list, a redraw waits for the release.
-const SIDE_FOLDED = SIDE_FOLDED_KEY;
-const kept = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
-const folded = () => kept<Record<string, boolean>>(SIDE_FOLDED, {});
-function fold(key: string) { const f = folded(); if (f[key]) delete f[key]; else f[key] = true; try { localStorage.setItem(SIDE_FOLDED, JSON.stringify(f)); } catch {} renderSidebar(); }
+type Folds = Record<string, boolean>;
+let foldedHere: Folds | undefined;
+function folded(): Folds {
+  if (foldedHere) return foldedHere;
+  try {
+    const v = JSON.parse(localStorage.getItem(SIDE_FOLDED_KEY) ?? "null");
+    if (v && typeof v === "object" && !Array.isArray(v)) return v;
+  } catch {}
+  return {};
+}
+function fold(key: string) {
+  const f = folded();
+  if (f[key]) delete f[key]; else f[key] = true;
+  try { localStorage.setItem(SIDE_FOLDED_KEY, JSON.stringify(f)); foldedHere = undefined; }
+  catch { foldedHere = f; }
+  renderSidebar();
+}
 /** A file is dragged over the list (page/drop-file.ts): it stays as it is under the pointer meanwhile. */
 let still = false;
 export function stayStill(on: boolean) { still = on; if (!on && sidebarPending) { sidebarPending = false; renderSidebar(); } }
@@ -533,6 +546,9 @@ export function leadSign(project: string): HTMLElement {
 export function watchSidebarPress() {
   watchDrag();
   onSideOrder(renderSidebar);
+  addEventListener("storage", (e) => {
+    if (e.key === SIDE_FOLDED_KEY || e.key === null) foldedHere = undefined;
+  });
   new ResizeObserver(() => bringUp()).observe($("#threads"));
   // (a primary-button press in the list holds its redraws and the pane; the release lets what was asked for meanwhile
   //  happen, after the click the release makes has been dispatched to the button it was pressed on. A press that never
