@@ -18,14 +18,24 @@ const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite
  *  (the person scrolled, typed, clicked or touched before this came, or the URL has a target). Ends with `signal`. */
 export function attachView(E: Ed, right: HTMLElement, fid: string, moved: boolean, signal: AbortSignal) {
   const key = { kind: "tex" as const, id: fid }, { src, hl } = E;
+  // (a side not shown, the source of a document read as PDF, has no place on the screen: the one it had stays kept, and is
+  //  put back when it is shown)
+  const out = (e: HTMLElement) => !e.clientHeight;
+  let had: View = {};
+  const later: { src?: () => void; preview?: () => void } = {};
   const read = (): View | null => {
-    const lines = hl.children, t = src.value;
-    let line = 0;
-    while (line < lines.length - 1 && (lines[line + 1] as HTMLElement).offsetTop <= src.scrollTop) line++;
-    const v: View = { src: { line, sel: src.selectionStart } };
+    const v: View = {};
+    if (out(src) || later.src) { if (had.src) v.src = had.src; } else {
+      const lines = hl.children;
+      let line = 0;
+      while (line < lines.length - 1 && (lines[line + 1] as HTMLElement).offsetTop <= src.scrollTop) line++;
+      v.src = had.src = { line, sel: src.selectionStart };
+    }
+    if (out(right) || later.preview) { if (had.preview) v.preview = had.preview; return v; }
+    const t = src.value;
     const gs = E.groups(), top = right.getBoundingClientRect().top, g = gs.find((x) => x.el.getBoundingClientRect().bottom > top);
     const max = right.scrollHeight - right.clientHeight;
-    if (g) v.preview = { anchor: lineAt(t, g.start), dy: Math.round(top - g.el.getBoundingClientRect().top), frac: max > 0 ? right.scrollTop / max : 0 };
+    if (g) v.preview = had.preview = { anchor: lineAt(t, g.start), dy: Math.round(top - g.el.getBoundingClientRect().top), frac: max > 0 ? right.scrollTop / max : 0 };
     return v;
   };
   // (asked once: its listeners go then, or when the file closes first)
@@ -37,20 +47,27 @@ export function attachView(E: Ed, right: HTMLElement, fid: string, moved: boolea
     // (done, put back or not: the page test's mark)
     right.dataset.view = "1";
     if (!v) return;
+    had = { ...v };
     const s = v.src as View | undefined, p = v.preview as View | undefined;
-    if (s) {
+    const put = (e: HTMLElement, side: "src" | "preview", f: () => void) => {
+      if (!out(e)) return f();
+      later[side] = f;
+      const o = new ResizeObserver(() => { if (out(e)) return; o.disconnect(); delete later[side]; f(); });
+      o.observe(e); signal.addEventListener("abort", () => o.disconnect());
+    };
+    if (s) put(src, "src", () => {
       // (the cursor first, the scroll after: placing the cursor can't move the source then)
       const sel = num(s.sel, -1);
       if (sel >= 0 && sel <= src.value.length) src.setSelectionRange(sel, sel);
       const l = hl.children[num(s.line, 0)] as HTMLElement | undefined;
       if (l) src.scrollTop = l.offsetTop;
-    }
-    if (p) {
+    });
+    if (p) put(right, "preview", () => {
       // (the group that began on that line; gone, the fraction; else the top: never an error)
       const t = src.value, g = E.groups().find((x) => lineAt(t, x.start) === num(p.anchor, -1));
       if (g) right.scrollTop += g.el.getBoundingClientRect().top - right.getBoundingClientRect().top + num(p.dy, 0);
       else right.scrollTop = Math.max(0, Math.min(1, num(p.frac, 0))) * (right.scrollHeight - right.clientHeight);
-    }
+    });
   };
   // (once, after the first layout: now if the preview is already there, else at its first render)
   if (E.groups().length) apply(restore());
@@ -60,4 +77,7 @@ export function attachView(E: Ed, right: HTMLElement, fid: string, moved: boolea
   for (const [el, evs] of [[src, ["scroll", "keyup", "click"]], [right, ["scroll"]]] as const)
     for (const e of evs) el.addEventListener(e, changed, { passive: true, signal });
   signal.addEventListener("abort", () => kept.stop());
+  // Save the visible geometry before a side disappears, even if its scroll
+  // event or the delayed write has not run yet.
+  return () => { read(); kept.changed(); };
 }

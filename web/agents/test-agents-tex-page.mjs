@@ -90,7 +90,8 @@ try {
 
   // ---- no host yet: none is kept ready
   await go(`${origin}/agents/?speed=20&setup=1`);
-  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
+  // (a .tex with its source beside it, as if chosen: what is typed below goes in there)
+  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   await go(`${origin}/agents/?speed=20&setup=2`);
   ok("TP-none", !(await seen(`!!${spare}`, 3000)), "with no host paired, no editor's page is kept ready");
 
