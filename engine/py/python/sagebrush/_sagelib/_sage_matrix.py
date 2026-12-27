@@ -704,7 +704,12 @@ def _integer_orders():
             if type(other) in (int, bool):
                 return _integer_order(self, other, op)
             if isinstance(self, list):
+                if isinstance(other, Vector) and len(other) != len(self):
+                    return NotImplemented  # (no order between vectors of two degrees)
                 return getattr(list, name)(self, other)
+            if isinstance(other, Matrix) and isinstance(self, Matrix) and self.dimensions() == other.dimensions() \
+                    and all(m._base is _sa().ZZ or m._base is _sa().QQ for m in (self, other)):
+                return op(self._rows, other._rows)  # (row by row, the first two entries that differ)
             return NotImplemented
         return compare
     return tuple(method(getattr(_operator, op), "__%s__" % op) for op in ("lt", "le", "gt", "ge"))
@@ -763,6 +768,8 @@ class Vector(_FixedLength):
             # entry, as before; a list or tuple that is no vector: unequal)
             if isinstance(o, Vector):
                 return _ffmat()._beside_polynomials(self.base_ring(), o.base_ring()) is not None and list.__eq__(self, o)
+            if _sage_ffmat._integral_zero(o):
+                return self.is_zero()
             return False if isinstance(o, (list, tuple)) else NotImplemented
         return r
 
@@ -1673,7 +1680,11 @@ class MatrixSpace_:
             sage: MatrixSpace(ZZ, 2, 3)([1, 2, 3, 4, 5, 6])
             [1 2 3]
             [4 5 6]
+            sage: MatrixSpace(ZZ, 2)({(1, 0): 1, (-1, 0): 0}).is_zero()  # the last entry given for a position
+            True
         """
+        if isinstance(entries, dict):
+            return matrix(self._base, self._nrows, self._ncols, entries, sparse=False)
         return matrix(self._base, self._nrows, self._ncols, entries)
 
     def base_extend(self, R):
@@ -1711,8 +1722,12 @@ class MatrixSpace_:
             sage: MatrixSpace(QQ, 2, 3).zero()
             [0 0 0]
             [0 0 0]
+            sage: MatrixSpace(QQ, 2, 3).zero().is_immutable()
+            True
         """
-        return matrix(self._base, self._nrows, self._ncols, 0)
+        m = matrix(self._base, self._nrows, self._ncols, 0)
+        m.set_immutable()
+        return m
 
     zero_matrix = zero
 
@@ -1829,9 +1844,16 @@ class _MatrixBasis:
         return len(self._keys)
 
     def __getitem__(self, ij):
-        i, j = ij
         S = self._space
-        return matrix(S._base, [[int((a, b) == (i, j)) for b in range(S._ncols)] for a in range(S._nrows)])
+        # (a key is one that is equal to a pair of indices: QQ(1) is, 1/2 and -1 aren't)
+        if not isinstance(ij, tuple) or len(ij) != 2:
+            raise KeyError(ij)
+        i, j = (next((k for k in range(n) if k == t), None) for t, n in zip(ij, (S._nrows, S._ncols)))
+        if i is None or j is None:
+            raise KeyError(ij)
+        m = matrix(S._base, [[int((a, b) == (i, j)) for b in range(S._ncols)] for a in range(S._nrows)])
+        m.set_immutable()
+        return m
 
     def __iter__(self):
         return (self[k] for k in self._keys)
@@ -1872,7 +1894,7 @@ def _count(k, n):
     it: so that a block's shape is bounded before its indices are read."""
     if isinstance(k, slice):
         return len(range(n)[k])
-    if isinstance(k, (list, tuple)):
+    if isinstance(k, (list, tuple, range)):
         return len(k)
     return 1
 
@@ -1909,8 +1931,8 @@ def _select(k, n, err="matrix index out of range", count=None):
         if i < -n or i >= n:
             raise IndexError(err)
         return i % n if n else i
-    if isinstance(k, (list, tuple)):
-        if count is None and type(k) in (list, tuple):
+    if isinstance(k, (list, tuple, range)):
+        if count is None and type(k) in (list, tuple, range):
             return [one(i) for i in k], False
         # a subclass's len() may not be its length: read at most len(k) + 1
         # items, the length the block's shape was checked with, and refuse
@@ -2205,9 +2227,9 @@ class Matrix:
             rows.append(row)
         sa = _sa()
         try:
-            return Matrix(sa.QQ, rows) if all(_F(x) is not None for r in rows for x in r) else Matrix(sa.SR, rows)
+            return Matrix(sa.QQ, rows, self.ncols()) if all(_F(x) is not None for r in rows for x in r) else Matrix(sa.SR, rows, self.ncols())
         except (TypeError, ValueError):
-            return Matrix(sa.SR, rows)
+            return Matrix(sa.SR, rows, self.ncols())
 
     # ---- data
     def base_ring(self):
@@ -2284,7 +2306,7 @@ class Matrix:
         entries are then handed out with parent QQ)."""
         v = Vector(entries)
         sa = _sa()
-        if self._base is sa.QQ or self._base is sa.ZZ:
+        if self._base is sa.QQ or self._base is sa.ZZ or not len(v):
             v._ring = self._base
         return v if self._poly is None else _in_ring(self._poly, v)
 
@@ -2699,8 +2721,17 @@ class Matrix:
             [2 5]
             [3 6], True
             )
+
+        The lines of a subdivided matrix are kept::
+
+            sage: A = identity_matrix(2); A.subdivide([1], []); A.transpose()
+            [1|0]
+            [0|1]
         """
-        return _as_held(self, Matrix(self._base, self._raw_columns(), self.nrows()))
+        m = _as_held(self, Matrix(self._base, self._raw_columns(), self.nrows()))
+        if self._subdiv is not None:
+            m._subdiv = tuple(list(p) for p in reversed(self._subdiv))
+        return m
 
     T = property(transpose)
 
@@ -3221,6 +3252,8 @@ class Matrix:
                 return identity_matrix(self._base, self.nrows())
             raise NotImplementedError("non-integral exponents not supported")
         e = self._integral_exponent(e)
+        if not self.is_square():
+            raise ArithmeticError("self must be a square matrix")
         self._pow_admit(e)
         if e < 0:
             return self.inverse() if e == -1 else self.inverse() ** (-e)
@@ -4340,8 +4373,10 @@ class Matrix:
         n = self.nrows()
         if format == "all":
             for lam, vecs, e in self._eigenvectors(side):
-                base = "Rational Field" if not isinstance(lam, _sage_qqbar.AlgebraicNumber) else "Algebraic Field"
-                sp = _EigenSpace(base, n, vecs)
+                if isinstance(lam, _sage_qqbar.AlgebraicNumber):
+                    sp = _ffmat().FFVectorSpace(_sage_qqbar.QQbar, n)._user_space([list(v) for v in vecs])
+                else:
+                    sp = _EigenSpace("Rational Field", n, vecs)
                 out.append((lam, sp, e) if algebraic_multiplicity else (lam, sp))
             return out
         if format != "galois":
@@ -4358,9 +4393,8 @@ class Matrix:
                 name = "%s%d" % (var, len(out))
                 K = _sage_nf.NumberField(PolynomialRing(sa.QQ, "x")([_F(c, g[-1]) for c in g]), name)
                 kb = _sage_qqbar._nf_eigen_kernel(a._rows, g)
-                vecs = [Vector(K._from_model(K._from_user(c)) for c in v) for v in kb]
                 lam = K.gen()
-                sp = _EigenSpace(repr(K), n, vecs)
+                sp = _ffmat().FFVectorSpace(K, n)._user_space([[K._from_model(K._from_user(c)) for c in v] for v in kb])
             out.append((lam, sp, e) if algebraic_multiplicity else (lam, sp))
         return out
 
@@ -5942,6 +5976,9 @@ def _maxspin(A, v):
     if not A.is_square() or len(v) != n:
         raise TypeError("incompatible dimensions for maxspin")
     seed = v.base_ring()
+    if ff._mod_ring(seed) and not seed.is_field() and any(v):
+        # (a relation c v = 0 has no pivot to divide by; Sage refuses these too)
+        raise TypeError("maxspin of a vector over %r, which is not a field, is not defined" % (seed,))
     R = ff._vector_pushout(A.base_ring(), seed)
     if R is None:
         raise TypeError("no common base ring")
@@ -5958,11 +5995,11 @@ def _maxspin(A, v):
     prime = None
     rational_seed = ff._nf_base(R) and seed in (_sa().ZZ, _sa().QQ)
     check_product = rational_seed
-    if ff._mod_ring(R) and R.is_field():
-        check_product = R != seed and R.degree() > 1
+    if ff._mod_ring(R) and (R.is_field() or seed is _sa().ZZ):
+        check_product = R != seed and R.is_field() and R.degree() > 1
         if seed is _sa().ZZ:
             _shape(2 * n, n)
-            prime = R.prime_subfield()
+            prime = R.prime_subfield() if R.is_field() else R
             R = _sa().QQ
         elif ff._mod_ring(seed) and seed.is_field():
             R = seed
@@ -6303,6 +6340,7 @@ def matrix(*args, **kwds):
             # (as rows, so that an entry that is a list stays one entry)
             rows = [ent[i * c:(i + 1) * c] for i in range(r)] if c else ent
             if base is sa.SR:
+                rows = rows if c else [[] for _ in range(r)]
                 return Matrix(base, [[_sr_entry(x) for x in t] for t in rows] if ring else rows, c)
             return matrix(base, r, c, rows, **kwds)
     base = None
@@ -6411,6 +6449,8 @@ def matrix(*args, **kwds):
         ent = _bounded_list(args[1])
         r = _dim(args[0])
         if ent and isinstance(ent[0], (list, tuple)):
+            if len(ent) != r:
+                raise ValueError("inconsistent number of rows: should be %d but got %d" % (r, len(ent)))
             rows = _bounded_rows(ent)
         else:
             if r == 0 or len(ent) % r:
@@ -6423,6 +6463,11 @@ def matrix(*args, **kwds):
         rows = [[0] * n for _ in range(n)]
     else:
         rows = _bounded_list(args[0] if args else [], what="rows")
+        if not rows and args and getattr(args[0], "_is_ffmatrix", False):
+            return Matrix(base, [], args[0].ncols()) if base is not None else args[0]
+        if not rows and isinstance(args[0] if args else None, Matrix):
+            # (a matrix without rows keeps its columns, and its ring)
+            return Matrix(base, [], args[0].ncols()) if base is not None else _as_held(args[0], Matrix(args[0]._base, [], args[0].ncols()))
         if rows and not any(_is_matrix_row(r) for r in rows):
             rows = [rows]  # matrix([1, 2, 3]): one row
         rows = _bounded_rows(rows)
@@ -6527,7 +6572,7 @@ def _entry_parent(b):
     parent (ZZ for a Python int, RDF or CDF by name for a Python float or
     complex), or None for an entry without one."""
     if type(b).__name__ == "FFMatrix" or isinstance(b, Matrix):
-        return b._base
+        return b.base_ring()
     if isinstance(b, int):
         return _sa().ZZ
     if type(b) in _PY_FLOAT_PARENTS:
@@ -6539,6 +6584,33 @@ def _entry_parent(b):
         return f()
     except Exception:
         return None
+
+
+def _poly_parent(P):
+    """Whether P is a ring of polynomials or of their fractions."""
+    return _ffmat()._poly_ring(P) or type(P).__name__ in ("MPolynomialRing_", "_FractionField", "PolynomialRingInexact", "_TowerRing")
+
+
+def _blocks_meet(parents):
+    """The ring where the parents of the blocks of block_matrix meet, from the
+    left; TypeError when two have none.
+
+    EXAMPLES::
+
+        sage: t = QQ['t'].gen(); A = matrix([[t]]); block_matrix([[A, 1/2]]).base_ring()
+        Univariate Polynomial Ring in t over Rational Field
+        sage: block_matrix([[A, 0], [0, A]]).is_invertible()
+        False
+    """
+    base = None
+    for P in parents:
+        if isinstance(P, _FloatParent):
+            P = _sa().CDF if str(P).startswith("Complex") else _sa().RDF
+        j = P if base is None else _ffmat()._meet_ring(base, P)
+        if j is None:
+            raise _no_common_parent(base, P)
+        base = j
+    return base
 
 
 def _block_entry(b, given):
@@ -6753,11 +6825,8 @@ def block_matrix(*args, **kwds):
         ....:         print("refused")
         refused
         refused
-        sage: try:  # sagebrush only
-        ....:     print(block_matrix([[A, xR], [float(0.1), A]]).base_ring())
-        ....: except NotImplementedError:
-        ....:     print("refused")
-        refused
+        sage: block_matrix([[A, xR], [float(0.1), A]]).base_ring()
+        Univariate Polynomial Ring in x over Real Field with 53 bits of precision
 
     A vector is the column it stands for; anything else that is no matrix and
     no ring element is refused, as are entries without a common parent and
@@ -6774,10 +6843,9 @@ def block_matrix(*args, **kwds):
         Traceback (most recent call last):
         ...
         TypeError: no common canonical parent for objects with parents: 'Rational Field' and 'Univariate Polynomial Ring in t over Finite Field of size 3'
-        sage: block_matrix([[F1, QQ['t'].gen()]])  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: matrices over Univariate Polynomial Ring in t over Rational Field are not available in sagebrush yet
+        sage: block_matrix([[F1, QQ['t'].gen()]])
+        [0 1|t 0]
+        [1 0|0 t]
     """
     sa = _sa()
     args = list(args)
@@ -6969,6 +7037,16 @@ def block_matrix(*args, **kwds):
         # (a Python float or complex with integers and rationals only: over RDF or CDF, as Sage; it was read as
         # an exact rational, #19635)
         base = sa.CDF if any(str(P).startswith("Complex") for P in floats) else sa.RDF
+    elif base is None and any(_poly_parent(P) for P in others) and not any("Series Ring" in str(P) for P in others):
+        # (the ring where all of them meet, the entries in it)
+        base = _blocks_meet(parents)
+        if base is not _sa().SR:
+            rows = []
+            for i, r in enumerate(grid):
+                bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
+                rows += [[x for b in bs for x in b._rows[t]] for t in range(heights[i])]
+            m = _in_ring(base, _loose_matrix(rows, total))
+            return _block_lines(m, heights, widths) if subdivide else m
     elif base is None and any("Polynomial Ring" in str(P) or "Series Ring" in str(P) for P in others):
         base = _other_block_ring(parents, others)
     elif base is None and fields:
@@ -6986,7 +7064,8 @@ def block_matrix(*args, **kwds):
     elif base is None and others:
         base = _other_block_ring(parents, others)
     if base is None:
-        base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
+        # (an element of QQ is over QQ though it be integral, QQ(0))
+        base = sa.QQ if any(P is sa.QQ for P in parents) or any(
             not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
     if _field_base(base):
         m = _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
