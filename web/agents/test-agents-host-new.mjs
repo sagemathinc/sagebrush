@@ -17,7 +17,7 @@ import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 41);
+const mine = await inParts(import.meta.url, 4, 43);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -371,6 +371,19 @@ try {
     ok("HN-kept-going", kept?.more && kept.done === "completed", "the page gone a moment after a reply: this browser's copy of the chat has it", kept);
     ok("HN-kept-going-marks", kept?.stars?.length === 1, "…and the star given in another tab that this one hadn't heard of", kept);
     await B.close();
+    // (marked in the moment a page goes, not in this browser's copy yet: left for the next page)
+    const D = await tab(); if ((await D.shown()) !== id) await D.pick(id); await D.ev(`(document.querySelector(".rd-toggle [data-view=turns]").click(), true)`); await D.until(`!!${row}`); await sleep(1700);
+    const marks = await D.ev(`(() => { const r = ${row}, on = !r.querySelector(".rl-star.on"); r.querySelector(".rl-star").click(); dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); const x = JSON.parse(localStorage.getItem("sb-host-reader-v1") ?? "[]").findLast((x) => x.chat === ${JSON.stringify(id)}), has = (m) => (m?.s ?? []).includes(r.dataset.id); return x ? has(x.mine) === on && has(x.base) !== on : null; })()`);
+    ok("HN-marks-going", marks === true, "a star given or taken in the moment the page goes is left for the next page", marks);
+    await D.close();
+    // (a page keeps a chat a second after its last word: here not, so that only the leaving does)
+    const C = await tab(); await C.ev(`(window.__later = window.setTimeout, window.setTimeout = (f, ms, ...a) => (ms === 1000 ? 0 : window.__later(f, ms, ...a)), true)`);
+    await C.fresh("asked for its host"); await C.enter(); await C.until(`!!document.querySelector("#log .turn .status.done")`); await sleep(300);
+    const other = await C.shown(), copy = () => K.ev(`new Promise((ok) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => { const c = q.result.transaction("chats").objectStore("chats").getAllKeys(); c.onsuccess = () => { q.result.close(); ok(c.result.some((x) => x[1] === ${JSON.stringify(other)})); }; }; })`);
+    const go = (paired) => C.ev(`(() => { const k = "sb-hosts-v1", was = localStorage.getItem(k); localStorage.setItem(k, JSON.stringify(JSON.parse(was).map((h) => ({ ...h, paired: h.paired + ${paired} })))); dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); localStorage.setItem(k, was); return true; })()`);
+    const first = await copy(); await go(1); await sleep(500);
+    ok("HN-kept-its-host", !!other && !first && !(await copy()), "a page that goes asks for its host first", { other, first, now: await copy() });
+    await C.close();
   });
 
   await part("HN-out", async () => {

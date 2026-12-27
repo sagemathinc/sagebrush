@@ -1080,6 +1080,10 @@ try {
     ok(fails.heard && fails.last === null, "O-4: a copy whose replacement couldn't be written, then the sign-out heard: gone", fails);
     await again(P); const gone = await P.ev(`o.lateLeave()`);
     ok(gone.heard && gone.was === 1 && gone.left === null, "O-4: a chat first kept as the page goes, then the sign-out heard: gone", gone);
+    await again(P); const L = await P.ev(`o.leftAgain()`);
+    ok(L.kept === "a 2000,b 3000" && L.left === "a 4000,b 3000" && L.as?.last === 2 && L.as.stars === 1, "O-4: a chat kept again as the page goes: seen then, and its star stays", L);
+    ok(L.again === "a 5000,b 3000" && L.then?.last === 3 && L.then.stars === 1 && L.dropped === "b 3000", "O-4: …kept after that, and let go, as any other", L);
+    ok(L.c?.last === 2 && L.out === null, "O-4: …one that another page had kept, then the sign-out heard: gone", L);
     await again(P);
     const X = await B.tab(); await go(X, site + "/agents/"); const closed = await X.ev(`o.lateChat("closed")`);
     await new Promise((r) => setTimeout(r, 100)); await B.send("Target.closeTarget", { targetId: X.targetId }); await new Promise((r) => setTimeout(r, 1500));

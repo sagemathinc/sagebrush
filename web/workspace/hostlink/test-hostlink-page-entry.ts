@@ -360,6 +360,24 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     await new Promise((r) => setTimeout(r, 900));
     return { heard, was: kept?.last ?? null, left: (await cache.get("host-1", "late"))?.last ?? null };
   },
+  /** two chats kept, one with a star, that one then kept as a page goes (chatCache leave): when each was seen, its text and
+   *  star; then as it's kept again, and let go; and one another page kept, left by this one, as a sign-out is heard */
+  async leftAgain() {
+    let t = 1000;
+    const rows = idbChatRows(), cache = chatCache(rows, () => (t += 1000)), pause = () => new Promise((r) => setTimeout(r, 200));
+    const k = (id: string, last: number, reader?: any) => ({ thread: { id, entries: [], artifacts: [], ...(reader && { reader }) } as any, last, turnSeq: 0 });
+    const seen = async () => (await cache.list()).filter((x) => x.host === "host-1").map((x) => `${x.chat} ${x.at}`).sort().join();
+    const its = async (id: string) => { const c = await cache.get("host-1", id); return c && { last: c.last, stars: c.thread.reader?.s?.length ?? 0 }; };
+    const star = { s: ["m"] };
+    await cache.put("host-1", "a", k("a", 1, star)); await cache.put("host-1", "b", k("b", 1)); const kept = await seen();
+    cache.leave("host-1", "a", k("a", 2)); await pause(); const left = await seen(), as = await its("a");
+    await cache.put("host-1", "a", k("a", 3, star), star as any); const again = await seen(), then = await its("a");
+    cache.leave("host-1", "a", k("a", 4)); await pause(); cache.drop("host-1", "a"); await pause(); const dropped = await seen();
+    await rows.put({ host: "host-1", chat: "c", at: 1, last: 1, turnSeq: 0, json: JSON.stringify(k("c", 1).thread) }, () => "another page");
+    cache.leave("host-1", "c", k("c", 2)); await pause(); const c = await its("c");
+    (window as any).o.hear(); await new Promise((r) => setTimeout(r, 900));
+    return { kept, left, as, again, then, dropped, c, out: await its("c") };
+  },
   chatLast: async () => (await chatCache().get("host-1", "late"))?.last ?? null,
   /** the word of another tab's sign-out, alone, heard by this tab only */
   hear: () => { window.dispatchEvent(new StorageEvent("storage", { key: FORGET_MARK, newValue: "1" })); },
