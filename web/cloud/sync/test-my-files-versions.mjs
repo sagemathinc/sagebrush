@@ -69,7 +69,7 @@ try {
     const race = await b.ev(`(async () => { const f = mf.sync.files, w = f.put; let n = 0; f.put = async (...x) => { if (!n++) await put("/f/b.txt", "typed meanwhile"); return w.call(f, ...x); }; try { return [await back("/f/b.txt", 1), n]; } finally { f.put = w; } })()`);
     l = await b.ev(`mf.flush().then(() => look("f/b.txt"))`);
     ok(race[0] === "done" && race[1] === 2 && l[0].text === "five" && l[1].text === "typed meanwhile" && l[2].text === "only here", "changed at the last moment: that change goes to Cloud first, and is one of its versions", [race, l.slice(0, 3)]);
-    const has = `mf.read.files().has("f/b.txt")`, before = await b.ev(has);
+    const has = `mf.read.files().then((f) => f.has("f/b.txt"))`, before = await b.ev(has);
     ok(before === false && (await b.ev(`(delete mf.read.check, mf.read.check().then(() => ${has}))`)), "…the one brought back is in Cloud for certain only once it is read back, as any change of the person's", before);
 
     // ---- a notebook, a document here and a file in the volume
