@@ -3279,8 +3279,8 @@ class Matrix:
         return self.inverse()
 
     # ---- linear algebra (sagebrush.linalg)
-    def determinant(self, algorithm=None):
-        """The determinant (exact over ZZ and QQ). The algorithm, one of
+    def determinant(self, **kwds):
+        """The determinant (exact over ZZ and QQ). algorithm=, one of
         Sage's names, changes nothing.
 
         EXAMPLES::
@@ -3290,9 +3290,13 @@ class Matrix:
             sage: matrix(ZZ, [[1, 2], [3, 4]]).det(algorithm='padic')
             -2
         """
-        if algorithm not in (None, "pari", "flint") and algorithm not in (
-                ("default", "padic", "ntl", "linbox") if self._base is _sa().ZZ else ("generic",)):
-            raise ValueError("no algorithm '%s'" % (algorithm,))
+        if kwds:
+            algorithm = kwds.pop("algorithm", "pari")
+            if kwds:
+                raise TypeError("determinant() got an unexpected keyword argument '%s'" % next(iter(kwds)))
+            names = ("default", "padic", "ntl") if self._base is _sa().ZZ else (None, "generic")
+            if algorithm not in ("pari", "flint") + names:
+                raise TypeError("determinant() has no algorithm %r over %s" % (algorithm, self._base))
         if not self.is_square():
             raise ValueError("self must be a square matrix")
         if self._base is _sa().SR:
@@ -4316,7 +4320,7 @@ class Matrix:
                 out.append((_primitive(g.list()), int(e)))
         return out
 
-    def eigenvalues(self, extend=True, algorithm=None):
+    def eigenvalues(self, extend=True, **kwds):
         """The eigenvalues with multiplicity, in QQbar where they aren't all
         rational; with extend=False the rational ones only. The algorithm
         can be 'sage'.
@@ -4326,10 +4330,18 @@ class Matrix:
             sage: matrix(ZZ, 2, [1, 1, 1, 0]).eigenvalues(), matrix(ZZ, 2, [1, 1, 1, 0]).eigenvalues(extend=False)
             ([-0.618033988749895?, 1.618033988749895?], [])
         """
+        algorithm = self._algorithm("eigenvalues", kwds)
         if self._base is _sa().SR:
             return self._symbolic_eigen('eigenvalues')
         import _sage_eigen
         return _sage_eigen.eigenvalues(self, extend, algorithm)
+
+    def _algorithm(self, name, kwds):
+        """The algorithm= among the keywords; there is none over SR, as in Sage."""
+        algorithm = kwds.pop("algorithm", None) if self._base is not _sa().SR else None
+        if kwds:
+            raise TypeError("%s() got an unexpected keyword argument '%s'" % (name, next(iter(kwds))))
+        return algorithm
 
     def _symbolic_eigen(self, name, side=None, other=None):
         _no_generalized(self, other)
@@ -4358,7 +4370,7 @@ class Matrix:
 
     right_eigenvectors = eigenvectors_right
 
-    def eigenvectors_left(self, other=None, *, extend=True, algorithm=None):
+    def eigenvectors_left(self, other=None, *, extend=True, **kwds):
         """[(value, basis, multiplicity)]: the eigenvalues with the reduced
         echelon bases of their left eigenspaces.
 
@@ -4367,6 +4379,7 @@ class Matrix:
             sage: matrix(QQ, 2, [2, 0, 1, 5]).eigenvectors_left()
             [(5, [(1, 3)], 1), (2, [(1, 0)], 1)]
         """
+        algorithm = self._algorithm("eigenvectors_left", kwds)
         if self._base is _sa().SR:
             return self._symbolic_eigen('eigenvectors', "left", other)
         import _sage_eigen

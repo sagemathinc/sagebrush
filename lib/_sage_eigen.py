@@ -660,7 +660,7 @@ def _pari_error(A):
 
 # ------------------------------------------------------------------ eigenvectors
 
-def eigenvectors(A, side, other=None, *, extend=True, algorithm=None):
+def eigenvectors(A, side, other=None, *, extend=True, **kwds):
     """[(value, basis of its eigenspace, multiplicity)], in the order of
     eigenvalues(); side is "right" (A v = value v) or "left" (which alone has
     Sage's algorithm=, that changes nothing here).
@@ -678,8 +678,9 @@ def eigenvectors(A, side, other=None, *, extend=True, algorithm=None):
     """
     if extend is not True and extend is not False:
         raise TypeError("extend must be True or False")
-    if algorithm is not None and side == "right":
-        raise TypeError("eigenvectors_right() got an unexpected keyword argument 'algorithm'")
+    algorithm = kwds.pop("algorithm", None) if side == "left" else None
+    if kwds:
+        raise TypeError("eigenvectors_%s() got an unexpected keyword argument '%s'" % (side, next(iter(kwds))))
     if other is not None:
         raise NotImplementedError("generalized eigenvector decomposition is implemented for RDF and CDF, but not for %s" % (A.base_ring(),))
     K = A._base

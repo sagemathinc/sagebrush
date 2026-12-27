@@ -213,6 +213,11 @@ def _never_meets(P, B):
     return False
 
 
+_NOT_GIVEN = object()
+# the names that det(algorithm=) has in Sage for one ring or another
+_DET_ALGORITHMS = (None, "default", "flint", "linbox", "padic", "pari", "ntl", "generic", "hessenberg", "df")
+
+
 def _own_poly(f):
     """The polynomial f over an inexact field as an element of Sage's
     polynomial ring there, whose elements have roots and compare."""
@@ -3763,9 +3768,9 @@ class FFMatrix:
         """
         return [self._rows[i][i] for i in range(min(len(self._rows), self._ncols))]
 
-    def det(self, algorithm=None):
-        """The determinant. The algorithm changes nothing: over GF(p) and
-        Z/nZ it is one of Sage's names, elsewhere any, as in Sage.
+    def det(self, algorithm=_NOT_GIVEN):
+        """The determinant. The algorithm, one of Sage's names, changes
+        nothing; over RDF, CDF and GF(2^k) there is none, as in Sage.
 
         EXAMPLES::
 
@@ -3774,8 +3779,12 @@ class FFMatrix:
             sage: matrix(RR, [[1, 2], [3, 4]]).det(algorithm='hessenberg')
             -2.00000000000000
         """
-        if algorithm not in (None, "flint", "linbox") and isinstance(self._base, _ff.IntegerModRing_):
-            raise ValueError("no algorithm '%s'" % (algorithm,))
+        if algorithm is not _NOT_GIVEN:
+            K = self._base
+            if algorithm not in _DET_ALGORITHMS or type(K).__name__ in ("RealDoubleField_", "ComplexDoubleField_") or K.characteristic() == 2 and _field(K):
+                raise TypeError("det() got an unexpected keyword argument: algorithm=%r" % (algorithm,))
+            if algorithm not in (None, "flint", "linbox") and isinstance(K, _ff.IntegerModRing_):
+                raise ValueError("no algorithm '%s'" % (algorithm,))
         if _mpfr_field(self._base):
             import _sage_realmat
             return _sage_realmat.determinant(self)
@@ -4043,11 +4052,6 @@ class FFMatrix:
             (2)
             sage: matrix(GF(5), [[1], [1]]).solve_right(vector(GF(5), [1, 2]), check=False)
             (1)
-
-        Over RDF and CDF the shortest solution when there are many::
-
-            sage: x = matrix(RDF, [[1, 1]]).solve_right(vector(RDF, [2])); (x - vector(RDF, [1, 1])).norm() < 1e-14
-            True
         """
         if _mpfr_field(self._base):
             import _sage_realmat
@@ -4094,11 +4098,6 @@ class FFMatrix:
         if _numpy_solve_field(self._base) and self.is_square():
             import _sage_rdf
             return _sage_rdf._solve_right(self, b)
-        if type(self._base).__name__ in ("RealDoubleField_", "ComplexDoubleField_") and not self.is_square() and self._rows and self._ncols:
-            import _sage_rdf
-            x = _sage_rdf._shortest_solution(self, b)
-            if x is not None:
-                return x
         if isinstance(b, FFMatrix):
             _admit_size(self._base, self._ncols, b.ncols())
             n, k = self._ncols, b.ncols()
@@ -4255,8 +4254,10 @@ class FFMatrix:
             sage: f = matrix(RR, [[1, 2], [3, 4]]).charpoly(); f, f.parent() is RR['x']
             (x^2 - 5.00000000000000*x - 2.00000000000000, True)
         """
-        if algorithm not in (None, "hessenberg", "df") and not (
-                algorithm in ("flint", "linbox", "crt") and isinstance(self._base, _ff.IntegerModRing_)):
+        K = self._base
+        mod_n = isinstance(K, _ff.IntegerModRing_)
+        if not (algorithm in (None, "df") or algorithm == "hessenberg" and (_field(K) or not mod_n)
+                or algorithm in ("flint", "linbox", "crt") and mod_n and K.characteristic() != 2):
             raise ValueError("no algorithm '%s'" % (algorithm,))
         if not self.is_square():
             raise ArithmeticError("charpoly of non-square matrix not defined")

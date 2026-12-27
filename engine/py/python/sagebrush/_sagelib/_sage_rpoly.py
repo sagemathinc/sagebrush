@@ -1426,6 +1426,37 @@ class PolynomialInexact:
         return _sa().SR(self)
 
 
+def _by_ff(name):
+    """The method of this name of the polynomials over fields in general
+    (_sage_ff), for a polynomial over an inexact field."""
+    def method(self, *args):
+        from _sage_ff import Polynomial_ff, PolynomialRing_ff
+        S = self._ring
+        R = PolynomialRing_ff(S._base, S._name)
+
+        def back(r):
+            if isinstance(r, Polynomial_ff):
+                return S(r.list())
+            if type(r) is tuple:
+                return tuple(map(back, r))
+            if name == "squarefree_decomposition":
+                return type(r)([(back(f), e) for f, e in r], r.unit(), S)
+            return r
+
+        if name != "power_trunc":
+            args = [R(S(f).list()) for f in args]
+        return back(getattr(R(self.list()), name)(*args))
+
+    method.__name__ = name
+    return method
+
+
+for _name in ("discriminant", "gcd", "is_squarefree", "lcm", "number_of_terms", "power_trunc", "radical", "resultant",
+              "squarefree_decomposition", "valuation", "xgcd"):
+    setattr(PolynomialInexact, _name, _by_ff(_name))
+del _name
+
+
 def _chash(c):
     """A coefficient's hash, as Sage hashes an element of RR, CC, RealField(p) or
     ComplexField(p): through its double (Sage 10.10: hash(RealField(100)(1/3)) is

@@ -30,3 +30,21 @@ for R in rings:
     print(R, [out(lambda: A.det(algorithm=a)) for a in ('flint',) + (() if R in (ZZ, QQ, GF(7)) else ('hessenberg', 'padic'))] if R not in (RDF, CDF) else '-', out(lambda: A.charpoly('y', algorithm='flint' if R in (ZZ, QQ) else 'hessenberg')), out(lambda: matrix(R, [[1, 2], [3, 4]]).charpoly('y', 'x')), A.characteristic_polynomial())
     print(R, [out(lambda: [CC(t).n(20) for t in B.eigenvalues(algorithm=a)] if R.characteristic() == 0 else B.eigenvalues(algorithm=a)) for a in ([None, 'sage'] if R not in (RDF, CDF) else ['default'] if R is RDF else [])], [out(lambda: B.eigenvectors_left(algorithm=a)[0][2]) for a in (None, 'sage')] if R not in (RDF, CDF) else '-')
     if R not in (RDF, CDF): print(R, out(lambda: B.eigenvalues(algorithm='x')), out(lambda: B.eigenvectors_left(algorithm='x')), out(lambda: B.eigenvectors_right(algorithm='sage')))
+
+# A name that a ring doesn't have is refused; the matrices are new ones, as Sage keeps an answer that it has given
+names = [None, 'flint', 'linbox', 'padic', 'pari', 'ntl', 'generic', 'hessenberg', 'df', 'crt', 'x']
+def refused(R, m, a):
+    try: getattr(matrix(R, [[1, 1], [0, 2]]), m)(algorithm=a)
+    except (TypeError, ValueError, RuntimeError) as e: return True
+    return False
+for R in (RDF, CDF, GF(2), GF(4, 'a')): print(R, 'det', [out(lambda: matrix(R, [[1, 1], [0, 2]]).det(algorithm=a)) for a in names])
+print(ZZ, 'det', [a for a in names[:7] if refused(ZZ, 'det', a)], QQ, [a for a in (None, 'flint', 'pari', 'generic') if refused(QQ, 'det', a)])
+for R in (GF(2), GF(7), Zmod(6), RR, RDF, CC, QQbar): print(R, 'charpoly', [a for a in names if refused(R, 'charpoly', a)])
+for R in (SR, QQbar, GF(7), RR): print(R, [a for a in ('sage', 'x') if refused(R, 'eigenvalues', a)], [a for a in ('sage', 'x') if refused(R, 'eigenvectors_left', a)], [a for a in (None, 'sage') if refused(R, 'eigenvectors_right', a)])
+
+# What a polynomial over a field can do, the characteristic and the minimal polynomial of a matrix over an inexact one can
+for F in (RR, RealField(100), RDF, CC, CDF):
+    A = matrix(F, [[2, 0, 0], [0, 4, 0], [0, 0, 16]]); B = matrix(F, [[2, 1], [0, 8]]); x = polygen(F)
+    for f, g in ((A.charpoly(), B.charpoly()), (B.minpoly(), A.minpoly()), (B.charpoly(), (x - 2)*x)):
+        print(F, CC(f.discriminant()).n(20), f.is_squarefree(), f.valuation(), (x*f).valuation(), f.number_of_terms(), f.gcd(g), f.lcm(g), f.xgcd(g)[0], f.resultant(g), f.radical(), f.power_trunc(2, 2))
+        print(F, [h.parent() is F['x'] for h in (f.gcd(g), f.lcm(g), f.xgcd(g)[1], f.radical())], (x^2*(x - 2)).squarefree_decomposition(), [(p, p.parent() is F["x"], e) for p, e in f.squarefree_decomposition()])
