@@ -24,8 +24,10 @@ size and SHA-256, packed and unpacked, part of the host's own signed executable)
 folder>/agents/`, for this host only. The host knows its copy by those bytes: anything else with that name is never run,
 replaced, or named by uninstall. A copy for another platform (the folder came from another computer) isn't run, and
 installing replaces it. When the pin moves to another version, the old one's `exe` entries go to `earlier`, each with its `platform`. Nothing is installed without that yes.
-What waited for it runs once the program is there, unless the notebook changed meanwhile: then it's asked for anew, as a
-Run that waits behind another cell is, and a cell changed in the file isn't run.
+What waited for it runs once the program is there. The page reads the notebook's file again first, and waits while it
+can't. If the notebook changed since Run was pressed, each Run is asked for anew by itself, in the order they were
+pressed, as one that waits behind another cell is: a cell changed in the file isn't run, nor one whose language changed,
+nor one that needs a cell changed or deleted there.
 
 `SB_SAGEBRUSH` and `<host folder>/bin/sagebrush` are the person's own choice. When that command can't run notebooks,
 `kernel.exit` says which it is and what to change, and `kernel.install` is refused (`no_program`) with the same words:

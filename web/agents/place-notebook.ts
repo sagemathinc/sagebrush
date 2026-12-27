@@ -180,31 +180,58 @@ export function mountPlaceNotebook(o: {
   };
   // (what the person saw as they pressed the Runs that go on or wait: one that starts later, in another kernel, runs that
   //  and nothing written to the file since. Kept from the first press till nothing runs, with each later press's own cells)
-  let pressed: Map<string, { version?: unknown }> | null = null, pressedBook = "";
-  // (…and the cells those Runs were pressed on)
-  let asked = new Set<string>();
-  const pressedNow = (ids: string[] | undefined, seen: Map<string, any> = comp.seenNow()) => {
+  let pressed: Seen | null = null, pressedBook = "";
+  // (…and each of those Runs, in the order they were pressed: the cells it was for (none: Run all), what the person saw, and
+  //  whether the notebook was then already other than its file (`other`: the bar asks, or it can't be shown))
+  type Seen = Map<string, { code?: string; version?: unknown }>;
+  type Press = { ids?: string[]; seen: Seen; other: boolean };
+  let presses: Press[] = [];
+  const otherThanFile = () => ["conflict", "gone"].includes(doc.state().kind) || doc.unshown();
+  const pressedNow = (ids: string[] | undefined, seen: Seen = comp.seenNow()): Press => {
     pressedBook = "";
-    const first = !pressed || !(comp.reactive?.busy || nbRoot.querySelector(".cell.running, .cell.queued"));
-    if (first) asked = new Set();
-    for (const id of ids ?? seen.keys()) asked.add(id);
-    if (first || !pressed) { pressed = new Map(seen); return; }
-    for (const id of ids ?? seen.keys()) if (seen.has(id)) pressed.set(id, seen.get(id));
+    const first = !pressed || !(comp.reactive?.busy || nbRoot.querySelector(".cell.running, .cell.queued")), p = { ids, seen, other: otherThanFile() };
+    presses = [...(first ? [] : presses), p];
+    if (first || !pressed) pressed = new Map(seen);
+    else for (const id of ids ?? seen.keys()) if (seen.has(id)) pressed.set(id, seen.get(id)!);
+    return p;
   };
-  /** The runs that wait for a kernel, asked for anew once `end` has ended it: each as a Run that waited its turn, so a cell
-   *  changed in the file since it was pressed isn't run, and that's said. */
+  /** Those Runs asked for anew, their kernel gone: each by itself, in the order they were pressed, as a Run that waited its
+   *  turn, so a cell changed in the file since isn't run, and that's said. A Stop, or another kernel, ends it. */
+  let replays = 0;
+  const replay = async (l: Press[]) => {
+    const n = ++replays, on = () => alive && !closing && n === replays;
+    // (the runs that ended with it first)
+    await new Promise((r) => setTimeout(r));
+    while (on() && comp.reactive?.busy) await new Promise((r) => setTimeout(r, 20));
+    for (const { ids, seen } of l) {
+      if (!on()) return;
+      const one = ids?.length === 1 ? comp.cells().find((c: any) => c.id === ids[0] && c.type === "code") : null;
+      if (!ids) void comp.runAll({ seen });
+      else if (ids.length > 1) void comp.runCells(ids, { seen });
+      else if (one) void comp.run(one, { seen });
+      // (what a cell needs is looked for before it's in the line: the next one comes after it)
+      await comp.reactive?.plan([]);
+    }
+  };
+  /** The runs that wait for a kernel, asked for anew once `end` has ended it. */
   const anew = (end: () => void) => {
-    const ids = comp?.cells().filter((c: any) => c.type === "code" && (asked.has(c.id) || c.el.matches(".running, .queued"))).map((c: any) => c.id) ?? [];
-    const seen = pressed;
+    const l = presses, waits = l.length ? [] : comp?.cells().filter((c: any) => c.el.matches(".running, .queued")).map((c: any) => c.id) ?? [];
     end();
-    if (ids.length) void comp.runCells(ids, seen ? { seen } : {});
+    if (l.length || waits.length) void replay(l.length ? l : [{ ids: waits, seen: comp.seenNow(), other: false }]);
   };
   /** …in this browser instead. */
   const runHere = () => anew(() => runOn(false));
   /** Whether the notebook's cells aren't those, in that order and with those texts, that the person saw as they pressed Run. */
   const otherNow = () => {
-    const was = [...(pressed ?? [])], is = [...(comp.seenNow() as Map<string, { version?: unknown }>)];
-    return !!pressed && (was.length !== is.length || was.some(([id, c], i) => is[i][0] !== id || is[i][1].version !== c.version));
+    const is = [...(comp.seenNow() as Seen)];
+    return presses.some(({ seen }) => seen.size !== is.length || [...seen].some(([id, c], i) => is[i][0] !== id || is[i][1].version !== c.version));
+  };
+  /** …or whether, as the bar asks about it, its file has just those (what differs is what cells wrote, say). */
+  const sameThere = async () => {
+    try {
+      const d = mod.fromFile(name, new TextDecoder().decode((await loc.read(doc.path)).bytes)), is = (d.cells ?? []).filter((c: any) => (c.type ?? "code") === "code");
+      return (d.mode ?? "python") === comp.mode && presses.every(({ seen }) => seen.size === is.length && [...seen].every(([id, c], i) => is[i].id === id && is[i].code === c.code));
+    } catch { return false; }
   };
   /** Something the person has to say yes to before the cell they ran can run, asked in the middle of the screen while the
    *  cell waits. `go`: what yes does, told how far it is (0 to 1); true once it's done. */
@@ -393,12 +420,18 @@ export function mountPlaceNotebook(o: {
           say: (t) => sayKernel(t),
           cannot: async (t) => { if (!running || !o.box.offsetParent) { sayKernel(t, [here]); return false; } await askFirst(`This can't run on ${host!.label}`, t, "", null); return true; },
           install: async (t, offer) => (o.box.offsetParent ? askFirst(`Set up notebooks on ${host!.label}?`, t, `Install and run (${Math.round(offer.size / 1e6)} MB)`, (far, going) => installProgram(host!, far, going)) : false),
-          again: () => {
-            if (!alive || k.worker !== w || !otherNow()) return false;
+          again: async () => {
+            const no = (why: string) => `Not run: ${why}. Run it again after that.`;
+            try { await doc.look(); }
+            catch (e) { return (e as { code?: string })?.code === "offline" ? null : no(`${name} can't be read in ${loc.label} now (${String((e as Error)?.message ?? e).slice(0, 160)})`); }
+            if (!alive || closing || k.worker !== w) return null;
+            if (otherThanFile() && !presses.some((p) => p.other) && !(doc.state().kind === "conflict" && (await sameThere()))) return no(doc.state().kind === "conflict" ? `${name} was changed in ${loc.label} too: choose which one to keep` : `${name} can't be shown as it is in ${loc.label} now`);
+            if (!alive || k.worker !== w) return null;
+            if (!otherNow()) return false;
             anew(() => { k.close("\nNot run.\n"); k.emit("restart"); });
             return true;
           },
-          answered: (there) => { const l = early; early = null; if (!there && l?.size) void runAnew(l); },
+          answered: (there) => { const l = early; early = null; if (!there && l?.length) { o.toast(`The kernel on ${host!.label} had ended: this runs in a new one.`, 5000); void replay(l); } },
           cellOf: (id) => cellOf.get(id), about: (id) => about.get(id) });
         took = null;
         return w;
@@ -450,7 +483,7 @@ export function mountPlaceNotebook(o: {
     // (what runs there is the page before's, its cell here not there yet, or none: that alone is stopped)
     stopsThere(k, there, () => !k.pending.size && ((!!resumed && resumed.w === k.worker) || !!there()?.earlier), host?.label ?? "", (t) => o.toast(t, 5000));
     const interrupt = k.interrupt.bind(k);
-    k.interrupt = (message?: string) => { early?.clear(); interrupt(message); };
+    k.interrupt = (message?: string) => { if (early) early = []; replays++; interrupt(message); };
     const store = {
       load: async () => ({ ...structuredClone(d), rev }),
       save: async (sd: any) => {
@@ -491,19 +524,9 @@ export function mountPlaceNotebook(o: {
       return !!why;
     };
     // (what the person runs before the kernel taken back has answered: it runs in another one if that one is gone.
-    //  The cells' ids, or "" for Run all)
-    let early: Set<string> | null = null;
-    const runAnew = async (l: Set<string>) => {
-      const seen = pressed;
-      // (the runs that ended with it first)
-      await new Promise((r) => setTimeout(r));
-      while (alive && comp.reactive?.busy) await new Promise((r) => setTimeout(r, 20));
-      if (!alive || closing || !onHost) return;
-      o.toast(`The kernel on ${host!.label} had ended: this runs in a new one.`, 5000);
-      if (l.has("")) { void comp.runAll({ seen }); return; }
-      for (const c of comp.cells()) if (l.has(c.id)) void comp.run(c, { seen });
-    };
-    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", timesOfCode: true, holdRemote: () => onHost, refuseRun, onExplicitRun: (ids?: string[], seen?: Map<string, unknown>) => { pressedNow(ids, seen); for (const id of ids ?? [""]) early?.add(id); }, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
+    //  Null: it has answered)
+    let early: Press[] | null = null;
+    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", timesOfCode: true, holdRemote: () => onHost, refuseRun, onExplicitRun: (ids?: string[], seen?: Map<string, unknown>) => { const p = pressedNow(ids, seen as Seen | undefined); early?.push(p); }, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
     if (!alive) { made.destroy?.(); return; }
     // (a kernel this browser had for it, from before a reload or a closed tab, is taken back now, with its variables; none
     //  is started by opening a notebook. What it ran already isn't run again for a cell that uses it, if it would run the
@@ -515,7 +538,7 @@ export function mountPlaceNotebook(o: {
       k.ran = new Set(ran.keys());
       k.ranAs = (id: string, mode: string, sent: string) => sameSent(ran.get(id), mode, sent) || (ran.delete(id), false);
     }
-    k.on("restart", () => { asked = new Set(); ran = new Map(); delete k.ranAs; });
+    k.on("restart", () => { presses = []; replays++; ran = new Map(); delete k.ranAs; });
     try { await made.attach(store); } catch (e) { back0?.release(); throw e; }
     if (!alive) { back0?.release(); return; }
     comp = made;
@@ -552,7 +575,7 @@ export function mountPlaceNotebook(o: {
         if (other.length) saveRan();
       }).finally(() => { if (resumed === going) resumed = null; w.only(new Set()); });
     };
-    if (back0 && onHost) { took = back0; try { k.start(); } catch {} took = null; if (k.worker instanceof HostKernelWorker) goOn(back0.runs ?? [], k.worker); early = new Set(); } else back0?.release();
+    if (back0 && onHost) { took = back0; try { k.start(); } catch {} took = null; if (k.worker instanceof HostKernelWorker) goOn(back0.runs ?? [], k.worker); early = []; } else back0?.release();
     // (the file changed while all this loaded)
     if (pending !== null) { const t = pending; pending = null; theirs(t); }
   })();

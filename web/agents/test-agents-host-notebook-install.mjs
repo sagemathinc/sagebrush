@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import "../own-home.mjs";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { fakeRelease } from "../../host/test/fake-release.mjs";
 import { sagebrushCommand } from "../../host/src/kernels/kernels.ts";
 import { hostPage } from "./host-page-kit.mjs";
@@ -23,9 +24,13 @@ mkdirSync(proj);
 process.on("exit", () => rmSync(home, { recursive: true, force: true }));
 const RL = await fakeRelease();
 const program = (v) => `#!/bin/sh\n[ "$1" = --version ] && { echo "sagebrush ${v}"; exit 0; }\nexec ${sagebrushCommand("", { SB_SAGEBRUSH: REAL }, () => null).map((w) => `'${w.replaceAll("'", "'\\''")}'`).join(" ")} "$@"\n`;
-// (one from before notebooks: it ends at once)
-const obsolete = join(home, "old-sagebrush");
-writeFileSync(obsolete, "#!/bin/sh\necho 'The sagebrush command.' >&2\nexit 2\n", { mode: 0o755 });
+// (one from before notebooks: it ends at once, or two seconds later while there's a file called late)
+const obsolete = join(home, "old-sagebrush"), late = join(home, "late");
+writeFileSync(obsolete, `#!/bin/sh\n[ -e '${late}' ] && sleep 2\necho 'The sagebrush command.' >&2\nexit 2\n`, { mode: 0o755 });
+// (the host's answers about files this many ms later, as over a slow way: SLOW, for every row)
+const SLOW = Number(process.env.SLOW ?? 0), register = VerbTable.prototype.register;
+let slow = SLOW;
+VerbTable.prototype.register = function (v) { return register.call(this, /^fs\.(stat|read|list)$/.test(v.name) ? { ...v, handler: async (p, c) => { const r = await v.handler(p, c); await new Promise((f) => setTimeout(f, slow)); return r; } } : v); };
 
 /** a cell that writes its word to the file ran.txt and shows it */
 const cell = (word, more = "") => `${more}open("ran.txt", "a").write("${word} ")\nprint("shows ${word}")`;
@@ -58,27 +63,35 @@ await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
   const CHANGED = "not run: changed in the file after you pressed Run", NEEDS = "not run: a cell it needs changed in the file after you pressed Run";
   const onHost = async (f, ms = 20000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (f()) return true; return false; };
   let notebooks = 0, file = "";
-  const write = (texts) => writeFileSync(file, JSON.stringify({ cells: Object.entries(texts).map(([id, source]) => ({ cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }));
+  const sage = `[...document.querySelectorAll('#artifacts select')].some((s) => s.offsetParent && s.value === "sage")`;
+  const PYTHON = { name: "python3", display_name: "Python 3", language: "python" }, SAGE = { name: "sagemath", display_name: "SageMath", language: "sage" };
+  const write = (texts, kernelspec = PYTHON) => writeFileSync(file, JSON.stringify({ cells: Object.entries(texts).map(([id, source]) => ({ cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] })), metadata: { kernelspec }, nbformat: 4, nbformat_minor: 5 }));
   /** the file written by another program, and shown (asked about first, if the page has something unsaved) */
-  const theirs = async (texts, shown) => {
+  const theirs = async (texts, shown, kernelspec) => {
     const reload = `[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`;
-    write(texts);
+    write(texts, kernelspec);
     await until(`!!${reload} || (${shown})`, 15000);
     if (await ev(`!!${reload}`)) await press(reload);
     await until(shown, 15000);
   };
-  /** a host without the program (or with an obsolete one: `was`), another notebook opened, `go` pressed, the window there */
-  const asked = async (texts, was, go) => {
+  /** another notebook opened, nothing running */
+  const open = async (texts) => {
     for (const k of H.kernels.list({ device: "" }).kernels) H.kernels.stop({ device: "" }, k.id, true);
-    rmSync(join(dir, "agents"), { recursive: true, force: true });
-    rmSync(join(proj, "ran.txt"), { force: true });
-    old = was;
+    // (the ones before closed: each open file is looked at on every change)
+    for (let i = 0; i < 5 && await ev(`!!document.querySelector("#artifacts .pane-head .tab-x")`); i++) { await press(`document.querySelector("#artifacts .pane-head .tab-x")`); await sleep(300); }
+    for (const f of ["ran.txt", "go"]) rmSync(join(proj, f), { force: true });
     file = join(proj, `n${++notebooks}.ipynb`);
     write(texts);
-    if (!(await ev(`!!${row(`n${notebooks}.ipynb`)}`)) && !(await seen(`!!${row(`n${notebooks}.ipynb`)}`, 8000))) await press(row("proj"));
+    for (let i = 0; i < 6 && !(await seen(`!!${row(`n${notebooks}.ipynb`)}`, 8000)); i++) await press(row("proj"));
     await until(`!!${row(`n${notebooks}.ipynb`)}`, 15000);
     await press(row(`n${notebooks}.ipynb`));
     await until(`!!${at(Object.values(texts)[0])}`);
+  };
+  /** the same on a host without the program (or with an obsolete one: `was`), `go` pressed, the window there */
+  const asked = async (texts, was, go) => {
+    rmSync(join(dir, "agents"), { recursive: true, force: true });
+    old = was;
+    await open(texts);
     await go();
     await until(`!!${button("Install and run (")}`, 20000);
   };
@@ -91,6 +104,7 @@ await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
   await K.pair(H);
   await until(`!!${row("proj")}`, 15000);
   await press(row("proj"));
+  await sleep(500 + 4 * SLOW); // (listed before anything is written there)
 
   // ---- changed in the file while the window is open
   const A = cell("a"), A2 = cell("a2"), B = cell("b"), C = cell("c", "v = 1\n"), C2 = cell("c2", "v = 2\n"), D = cell("d", "v\n");
@@ -129,6 +143,113 @@ await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
   await sleep(1000);
   ok("NI-deleted", ran() === "c b", "Run all, one cell deleted and the others moved: the deleted one isn't run, the others are, once, in the order they have now", ran());
 
+  // ---- one that a waiting cell needs deleted
+  const C1 = "v = 1", E = `open("ran.txt", "a").write("effect ")\nprint(v)`;
+  await asked({ c: C1, e: E }, false, () => run(E));
+  await theirs({ e: E }, `!!${nb} && !${at(C1)}`);
+  await press(button("Install and run ("));
+  let told = await seen(`!${dlg} && ${at(E)}?.innerText.includes(${JSON.stringify(NEEDS)}) && ${quiet}`, 20000);
+  await sleep(1000);
+  ok("NI-needs-deleted", told && ran() === "", "a cell that needs one deleted meanwhile isn't run, and that's said", [ran(), await says(E)]);
+
+  // ---- the notebook's language changed there: alone, and with another cell
+  const P = `open("ran.txt", "a").write(str(2^3) + " ")`, X = "x = 1", X2 = "x = 2";
+  for (const [id, x] of [["NI-language", X2], ["NI-language-only", X]]) {
+    await asked({ p: P, x: X }, false, () => run(P));
+    await theirs({ p: P, x }, `${sage} && !!${at(x)}`, SAGE);
+    await press(button("Install and run ("));
+    told = await seen(`!${dlg} && ${at(P)}?.innerText.includes(${JSON.stringify(CHANGED)}) && ${quiet}`, 20000);
+    await sleep(1000);
+    ok(id, told && ran() === "", "the notebook's language changed in the file: the cell runs in neither, and that's said", [ran(), await says(P)]);
+  }
+
+  // ---- Runs pressed one by one: each by itself, in the order they were pressed; and so with reactive running off
+  await asked({ a: A, b: B, x: X }, false, async () => { await run(B); await run(A); });
+  await theirs({ a: A, b: B, x: X2 }, `!!${at(X2)}`);
+  await press(button("Install and run ("));
+  await done(A, "a"); await onHost(() => ran().length >= 3);
+  await sleep(1000);
+  ok("NI-order", ran() === "b a", "Runs pressed one by one, another cell changed: they run in the order they were pressed", ran());
+  await ev(`(localStorage.setItem("sagebrush-reactive", "0"), true)`);
+  await asked({ a: A, b: B }, false, async () => { await run(B); await run(A); });
+  await theirs({ a: A2, b: B }, `!!${at(A2)}`);
+  await press(button("Install and run ("));
+  await done(B, "b");
+  await sleep(1000);
+  ok("NI-classic", ran() === "b" && (await says(A2)).includes(CHANGED), "reactive running off, a cell above changed: one pressed by itself runs", [ran(), await says(A2), await says(B)]);
+  await asked({ a: A, b: B, c: C }, false, runAll);
+  await theirs({ a: A, c: C }, `!!${nb} && !${at(B)}`);
+  await press(button("Install and run ("));
+  await done(A, "a");
+  await sleep(1000);
+  ok("NI-classic-all", ran() === "a" && /not run: a cell above it changed in the file/.test(await says(C)), "…Run all, a cell deleted: those below it aren't run, as what each needs isn't known", [ran(), await says(C)]);
+  await ev(`(localStorage.removeItem("sagebrush-reactive"), true)`);
+
+  // ---- the file changed, and the page hasn't been told of it, or hasn't read it, by the time the program is there
+  await asked({ a: A, b: B }, false, runAll);
+  go = await half();
+  slow = 1800;
+  write({ a: A2, b: B });
+  go();
+  await done(B, "b");
+  await sleep(1000);
+  slow = SLOW;
+  ok("NI-slow", ran() === "b" && (await says(A2)).includes(CHANGED), "the file's change comes slowly: it's waited for", [ran(), await says(A2), await says(A)]);
+  // (typed here meanwhile, in another cell: kept, and nothing asked)
+  const MINE = `${B}\n# mine`;
+  await asked({ a: A, b: B }, false, () => run(A));
+  go = await half();
+  slow = 1000;
+  await ev(`(() => { const t = ${at(B)}.querySelector("textarea"); t.value = ${JSON.stringify(MINE)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  write({ a: A2, b: B });
+  go();
+  told = await seen(`!${dlg} && ${at(A2)}?.innerText.includes(${JSON.stringify(CHANGED)}) && ${quiet}`, 30000);
+  slow = SLOW;
+  const texts = () => { try { return JSON.parse(readFileSync(file, "utf8")).cells.map((c) => [c.source].flat().join("")).join("|"); } catch { return ""; } };
+  ok("NI-typed", told && ran() === "" && await ev(`!!${at(MINE)}`) && await onHost(() => texts() === `${A2}|${MINE}`), "…and what's typed here meanwhile is kept, and saved with it", [ran(), texts(), await says(A2)]);
+  // (the same cell typed in here and changed there: the person is asked, and nothing runs before they've chosen)
+  await asked({ a: A }, false, () => run(A));
+  go = await half();
+  await ev(`(() => { const t = ${at(A)}.querySelector("textarea"); t.value = ${JSON.stringify(MINE)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  write({ a: A2 });
+  go();
+  told = await seen(`!${dlg} && /Not run: .*choose/.test(${at(MINE)}?.innerText) && ${quiet}`, 30000);
+  await sleep(1000);
+  ok("NI-asked", told && ran() === "" && await ev(`!!${at(MINE)}`), "the cell itself changed on both sides: not run till the person has chosen, which is said", [ran(), await says(MINE)]);
+  // (the file gone)
+  await asked({ a: A }, false, () => run(A));
+  go = await half();
+  rmSync(file);
+  go();
+  told = await seen(`!${dlg} && /Not run: /.test(${at(A)}?.innerText) && ${quiet}`, 30000);
+  await sleep(1000);
+  ok("NI-gone", told && ran() === "", "the notebook's file deleted: not run, and that's said", [ran(), await says(A)]);
+
+  // ---- a cell that waits behind another says the same: its language changed, the one it needs deleted
+  const W = `import os.path as p9, time as t9\nwhile not p9.exists("go"): t9.sleep(0.05)\nprint("waited")`;
+  for (const [id, all] of [["NI-queued-language", false], ["NI-queued-language-all", true]]) {
+    await asked({ w: W, p: P }, false, () => (all ? runAll() : run(W)));
+    await press(button("Install and run ("));
+    await until(`${at(W)}?.classList.contains("running")`, 40000);
+    await sleep(1500);
+    if (!all) await run(P);
+    await theirs({ w: W, p: P }, `${sage}`, SAGE);
+    writeFileSync(join(proj, "go"), "");
+    told = await seen(`${at(P)}?.innerText.includes(${JSON.stringify(CHANGED)}) && ${quiet}`, 20000);
+    await sleep(1000);
+    ok(id, told && ran() === "" && (await says(P)).includes(CHANGED), "a cell waiting behind another as the language is changed: the same", [ran(), await says(P)]);
+  }
+  await asked({ w: W, c: C1, e: E }, false, () => run(W));
+  await press(button("Install and run ("));
+  await until(`${at(W)}?.classList.contains("running")`, 40000);
+  await run(E);
+  await sleep(500);
+  await theirs({ w: W, e: E }, `!!${nb} && !${at(C1)}`);
+  writeFileSync(join(proj, "go"), "");
+  told = await seen(`${at(E)}?.innerText.includes(${JSON.stringify(NEEDS)}) && ${quiet}`, 20000);
+  await sleep(1000);
+  ok("NI-queued-deleted", told && ran() === "", "a cell waiting behind another, the one it needs deleted: the same", [ran(), await says(E)]);
+
   // ---- the connection dropped during the download
   for (const was of [false, true]) {
     const tag = was ? "-old" : "", on = was ? "a host with an obsolete program" : "a host without the program";
@@ -149,6 +270,19 @@ await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
     const told = await seen(`${at(A2)}?.innerText.includes(${JSON.stringify(CHANGED)}) && ${quiet}`, 40000);
     await sleep(1000);
     ok(`NI-drop-changed${tag}`, told && ran() === "", "…not if it was changed in the file meanwhile, which is said", [ran(), await says(A2), await says(A)]);
+    // (…and the file's answers slow, the connection dropped once more as they're waited for)
+    await asked({ a: A, b: B }, was, runAll);
+    go = await half();
+    await cut(true); await sleep(500);
+    go(); await there();
+    write({ a: A2, b: B });
+    slow = 1000;
+    await cut(false); await onHost(() => H.kernels.count() > 0); await sleep(500);
+    await cut(true); await sleep(500); await cut(false);
+    await done(B, "b");
+    slow = SLOW;
+    await sleep(1000);
+    ok(`NI-drop-slow${tag}`, ran() === "b" && (await says(A2)).includes(CHANGED), "…nor if the file is read slowly, and the connection drops again meanwhile; the others run, once", [ran(), await says(A2), await says(A)]);
     await asked({ a: A }, was, () => run(A));
     go = await half();
     await cut(true); await sleep(500);
@@ -156,6 +290,20 @@ await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
     await cut(false); await sleep(500);
     go(); await there(); await sleep(3000);
     ok(`NI-drop-cancel${tag}`, ran() === "" && (await says(A)).includes("Not run.") && H.kernels.count() === 0 && await ev(`!${dlg}`), "…nor if the person cancelled", [ran(), await says(A), H.kernels.count()]);
+  }
+
+  // ---- the connection dropped as the obsolete program ends
+  {
+    writeFileSync(late, "");
+    await asked({ a: A }, true, async () => {
+      await run(A);
+      await onHost(() => H.kernels.count() === 1);
+      await cut(true); await onHost(() => H.kernels.count() === 0); await sleep(500); await cut(false);
+    });
+    rmSync(late);
+    await press(button("Install and run ("));
+    const ends = await done(A, "a");
+    ok("NI-drop-ending", ends && ran() === "a", "the connection dropped as the obsolete program ends: the right one is offered, and the cell runs, once", [ran(), await says(A)]);
   }
 
   // ---- the page on another connection by the time the program has started (it came back by the relay, and went over to
@@ -191,7 +339,7 @@ await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
     return { ev, seen, until, press: async (expr) => { await until(expr); await ev(`(${expr}.click(), true)`); }, close: () => K.send("Target.closeTarget", { targetId }) };
   };
   let two;
-  await asked({ a: A, b: B }, true, async () => {
+  const inTwo = async () => {
     const name = file.split("/").pop();
     two = await tab();
     if (!(await two.seen(at(B), 8000))) {
@@ -200,6 +348,9 @@ await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
       await two.press(row(name));
       await two.until(at(B));
     }
+  };
+  await asked({ a: A, b: B }, true, async () => {
+    await inTwo();
     await two.press(`${at(B)}.querySelector(".runb")`);
     await two.until(button("Install and run ("));
     await run(A);
@@ -212,6 +363,24 @@ await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
   await onHost(() => ran().length >= 3, 40000);
   await sleep(2500);
   ok("NI-tabs", ran().split(" ").sort().join() === "a,b", "open in two tabs, a Run waiting in each: each runs once", ran());
+  await two.close();
+  // (the second one away from before the obsolete program ended there till the first has installed the right one)
+  await asked({ a: A, b: B }, true, async () => {
+    await inTwo();
+    writeFileSync(late, "");
+    await two.press(`${at(B)}.querySelector(".runb")`);
+    await onHost(() => H.kernels.count() === 1);
+    await two.ev("window.__cut(true)");
+    await onHost(() => H.kernels.count() === 0);
+    rmSync(late);
+    await run(A);
+  });
+  await press(button("Install and run ("));
+  await done(A, "a");
+  await two.ev("window.__cut(false)");
+  await onHost(() => ran().length >= 3, 30000);
+  await sleep(2500);
+  ok("NI-tabs-installed", ran() === "a b", "one tab away as the other has the program installed: its Run goes once it's back, once", [ran(), await two.ev(`${at(B)}?.innerText`)]);
   await two.close();
 
   // ---- a command the person set that can't run notebooks: said, nothing offered or downloaded; one that can: used

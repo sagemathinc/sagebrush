@@ -222,9 +222,10 @@ export type HostKernelOptions = {
   /** notebooks need a program there that the host can install: the person asked, and it's installed if they say yes. True:
    *  it's there now, and what waits runs */
   install(text: string, offer: Offer): Promise<boolean>;
-  /** it's there now, and what waited for the person's yes is about to run: true if the notebook isn't as it was when they
-   *  pressed Run, and the page has asked for those runs anew (this has ended then) */
-  again?(): boolean;
+  /** it's there now, and what waited for the person's yes is about to run, once the page has the notebook's file as it is
+   *  now. True: it isn't as it was when they pressed Run, and the page has asked for those runs anew (this has ended then).
+   *  Null: the file can't be read till the host is connected again. A text: why nothing is run */
+  again?(): Promise<boolean | string | null>;
   /** the cell of the run the component numbered so */
   cellOf(id: number): string | undefined;
   /** whether runs that no cell here is for go on there (left) has changed */
@@ -265,8 +266,12 @@ export class HostKernelWorker {
   private begun: Record<string, unknown>[] = [];
   private wrong = false;
   private asking = false;
-  /** (the person said yes to installing it, and nothing has run since) */
+  /** (the person said yes to installing it, or it was installed meanwhile, and nothing has run since) */
   private agreedTo = false;
+  /** (…and that was tried: another that can't run notebooks after it is said) */
+  private tried = false;
+  /** (each look at the notebook's file before those runs numbered: one the connection dropped in says nothing) */
+  private looks = 0;
   /** (the runs of the page before that haven't ended as far as this page knows, by their number there) */
   private back = new Map<number, Back>();
   /** (…and those the host says go on that no cell of this page is for: it was deleted, say. Stop reaches them; and the
@@ -449,14 +454,17 @@ export class HostKernelWorker {
     if (this.dead) return;
     const f = r.result as { version?: unknown; size?: unknown; state?: string } | undefined;
     const t = `the kernel on ${label} ended: ${why.slice(0, 20_000)}`;
+    // (installed meanwhile, from another page: it's used from now on)
+    if (f?.state === "installed" && !this.tried) { this.agreedTo = this.tried = true; await this.next(); return; }
     if (!f || f.state === "installed" || typeof f.version !== "string" || typeof f.size !== "number") { this.fail(t); return; }
-    if (await this.agreed(`The sagebrush program on ${label} can't run notebooks: it's an older one, or another program. The right one goes beside it; yours stays as it is.`, { version: f.version, size: f.size })) {
-      // (what the one that ended was sent is for the next)
-      edit(this.key, this.id, () => null);
-      this.release?.(); this.release = null;
-      this.waiting = [...this.begun, ...this.waiting]; this.begun = []; this.out = []; this.seq = this.have = 0; this.there = this.wrong = false;
-      await this.fresh();
-    }
+    if (await this.agreed(`The sagebrush program on ${label} can't run notebooks: it's an older one, or another program. The right one goes beside it; yours stays as it is.`, { version: f.version, size: f.size })) await this.next();
+  }
+  /** Another in the place of the one that ended: what that was sent is for this one. */
+  private async next() {
+    edit(this.key, this.id, () => null);
+    this.release?.(); this.release = null;
+    this.waiting = [...this.begun, ...this.waiting]; this.begun = []; this.out = []; this.seq = this.have = 0; this.there = this.wrong = false;
+    await this.fresh();
   }
   /** The program is missing there: the person asked, and it's installed if they say so (true); else what waited ends. */
   private async agreed(text: string, offer: Offer): Promise<boolean> {
@@ -466,7 +474,7 @@ export class HostKernelWorker {
     this.asking = false;
     if (this.dead) return false;
     if (!yes) this.fail("", true, false, "Not run.");
-    this.agreedTo = yes;
+    this.agreedTo = this.tried = yes;
     return yes;
   }
   /** The host has no notebooks (it's older, or was put back to an older version). */
@@ -531,8 +539,17 @@ export class HostKernelWorker {
     this.give(b);
   }
   private joined() {
-    if (this.agreedTo) { this.agreedTo = false; if (this.o.again?.()) return; }
+    if (this.agreedTo) { void this.asInFile(); return; }
     this.live = true; this.wait = RETRY_MIN; this.o.status(""); this.pump(); this.stopsAgain();
+  }
+  /** What waited for the yes runs once the page has the notebook as its file has it now, if it's still what the person saw. */
+  private async asInFile() {
+    const n = ++this.looks, r = await Promise.resolve(this.o.again?.() ?? false).catch(() => null);
+    if (this.dead || n !== this.looks) return;
+    if (r === null) { this.later(() => void this.join()); return; }
+    if (typeof r === "string") { const { id } = this; this.fail("", true, false, r); void stopThere(this.o.place, id); return; }
+    this.agreedTo = false;
+    this.joined();
   }
   /** (connected again: what it missed has come. The Stop it hasn't answered is said again, those it has are looked at) */
   private stopsAgain() {
@@ -544,7 +561,7 @@ export class HostKernelWorker {
     // (wrong: that kernel is over, and the next is started once the right program is there)
     if (this.dead || !this.id || this.wrong) return;
     if (this.o.place.conn.online()) { if (!this.live && !this.retry) return; clearTimeout(this.retry); this.retry = undefined; if (this.there) void this.join(); else void this.start(); }
-    else { this.live = false; for (const x of this.out) x.flying = false; this.later(() => void (this.there ? this.join() : this.start())); }
+    else { this.live = false; this.looks++; for (const x of this.out) x.flying = false; this.later(() => void (this.there ? this.join() : this.start())); }
   }
   private later(f: () => void) {
     if (this.dead || this.retry) return;

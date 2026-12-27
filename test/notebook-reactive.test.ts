@@ -494,6 +494,46 @@ test("a Run that waited doesn't run a text another program wrote meanwhile, nor 
   assert.deepEqual((await all.r.run(["c2"])).ran, ["c2"]);
 });
 
+test("a Run that waited doesn't run a cell that needs one another program took away meanwhile", async () => {
+  const make = async (codes: string[]) => {
+    const nb = await shared(codes), gone = new Set<string>();
+    nb.r.host.deleted = (id) => gone.has(id);
+    return { ...nb, away: (i: number, other = true) => { const [c] = nb.r.host.cells().splice(i, 1); if (other) gone.add(c.id); } };
+  };
+  // (never run; run, and up to date; and needed by way of another)
+  for (const before of [false, true]) {
+    const nb = await make(["a = 1", "b = a", "c = b", "d = 1"]);
+    if (before) await nb.r.runAll();
+    nb.log.length = 0;
+    const p = nb.r.runAll();
+    nb.away(0);
+    const rep = await p;
+    assert.deepEqual([nb.log.filter((x) => x !== "forget:a"), rep.notRun?.sort()], [["c3"], ["c1", "c2"]], String(before));
+    assert.match(nb.note("c1")!, /not run: a cell it needs changed in the file after you pressed Run/);
+    const one = await make(["a = 1", "b = a", "c = b", "d = 1"]);
+    if (before) await one.r.runAll();
+    one.log.length = 0;
+    const q = one.r.run(["c2"], { pending: before ? [] : ["c0", "c1"] });
+    one.away(0);
+    assert.deepEqual([(await q).ran, one.log.filter((x) => x !== "forget:a")], [[], []], String(before));
+    // (pressed again, with the notebook as it is now: it runs)
+    assert.ok((await one.r.run(["c1"])).ran.includes("c1"));
+  }
+  // one that would run after it, as it needs it too: not run; what needs neither is
+  const after = await make(["a = 1", "x = 1", "y = [a, x]", "z = x"]);
+  await after.r.runAll();
+  after.log.length = 0;
+  let p = after.r.run(["c1"]);
+  after.away(0);
+  await p;
+  assert.deepEqual(after.log.filter((x) => x !== "forget:a"), ["c1", "c3"]);
+  // (one the person took away themselves: as ever)
+  const mine = await make(["a = 1", "b = a"]);
+  p = mine.r.run(["c1"]);
+  mine.away(0, false);
+  assert.deepEqual((await p).ran, ["c1"]);
+});
+
 test("runs an earlier page began, gone on with: nothing they need runs again, and what depends on them runs after them or waits", async () => {
   // (taken back with c1 running: c0 and c4 ran there before; c1 changes c0's object in place, and c3 does too)
   const back = async () => {
