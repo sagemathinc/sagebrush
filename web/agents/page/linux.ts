@@ -30,11 +30,10 @@ import { submit } from "./send";
 import { current, state } from "./session";
 import { addMarker } from "./sidebar";
 import { demoStill, editor, linuxClaude, linuxOf, linuxOpen, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
-import { chooseOpenModel, hasOpenModel, runCellsHere, stopOpenModel } from "./open-models";
+import { changeOpenModel, hasOpenModel, runCellsHere, stopOpenModel } from "./open-models";
 import { uiNext } from "./ui-flag";
 import { PI_MARK, PI_TITLE } from "../../workspace/agent-chat/pi-mark";
 import type { Thread } from "../../workspace/agent-chat/events";
-import type { OMThread } from "../om/label";
 
 // ---------------------------------------------------------------------------
 // THE GRANT: what Claude or Codex in this tab may touch of the person's files. The guest runs Claude Code with
@@ -56,6 +55,8 @@ import type { OMThread } from "../om/label";
 const NAMES: Record<string, string> = { "agent:claude-in-browser": "Claude in your browser", "agent:codex-in-browser": "Codex in your browser" };
 // (what the message box's + has of it, for the agents given it)
 hooks.mayUse.push({ label: "Memory and board in this chat", shows: (chat) => uiNext() && !!linuxOf(chat), on: chatMemory, set: setChatMemory });
+// (another chat shown, by Back say, while the chooser is open: it says "this chat", so it goes with the chat it was for)
+hooks.headerRender.push((t) => linuxClaude?.chooserFor(t.id));
 // (each chat's revisions read, by its agent: a change only on a version it read, a read in one turn serving the next)
 const seenBy = new Map<string, Set<string>>();
 const seenOf = (key: string) => { let s = seenBy.get(key); if (!s) { s = new Set(); seenBy.set(key, s); } return s; };
@@ -123,7 +124,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, pictures: picturesOf, more: globalContext, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), may: linuxOpen, begun: linuxBegun, off: linuxOff }));
+    setLinuxClaude(linuxAgents({ origin, grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, pictures: picturesOf, more: globalContext, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), changed: () => { renderComposer(); renderHeader(); }, may: linuxOpen, begun: linuxBegun, off: linuxOff }));
     renderComposer();
     renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
   } catch (e) {
@@ -216,21 +217,7 @@ export async function chooseLinuxAgent(sendAfter = false): Promise<boolean> {
 /** The open models' picker for chat `t` (the chooser's Open model): its model set (or changed), the header and composer
  *  drawn for it, and the message that opened the chooser sent. A chat that had another agent says so with a line. */
 async function chooseOpenModelIn(t: Thread, sendAfter = false) {
-  const was = (t as OMThread).openModel ?? null;
-  const before = pageAgent?.label(t.id) ?? linuxOf(t.id)?.short ?? null;
-  await chooseOpenModel(t);
-  const m = (t as OMThread).openModel ?? null;
-  const picked = !!m && m !== was;
-  if (picked) {
-    // (from the agent in the browser: that agent's settings for this chat go, so it's never two agents at once)
-    if (linuxClaude?.agentOf(t.id)) { try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {} }
-    const now = pageAgent?.label(t.id) ?? null;
-    // (another model, whatever it is called: two of an endpoint's can have one name (a/small, b/small), told apart by
-    //  their ids, or by the endpoint's address)
-    const other = !was || was.provider !== m.provider || was.model !== m.model || was.base !== m.base;
-    const which = before !== now ? "" : ` (${was && was.model !== m.model ? m.model : m.base ?? m.model})`;
-    if (before && now && other && t.entries.some((e) => e.kind === "turn")) addMarker(t, "agent-switched", `Switched to ${now}${which}, which was given the conversation so far`);
-  }
+  const picked = await changeOpenModel(t);
   renderComposer(); renderHeader();
   if (picked && sendAfter && current().id === t.id && pendingFirst && editor.value.trim() === pendingFirst) submit("sent");
   setPendingFirst(null);

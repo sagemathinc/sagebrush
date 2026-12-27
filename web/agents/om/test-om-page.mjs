@@ -275,6 +275,30 @@ try {
   const l3 = await lines();
   ok("OM-switch-name", l3.length === l1.length + 1 && /^Switched to medium · [^(]*, which was given/.test(l3.at(-1)), "a model of another name: its name alone", l3);
 
+  // ---- where that chooser can't be had, the status's own menu: a line there too; and Back with the picker open closes it
+  await open("&ui=next", `localStorage.setItem('sb-open-model-last-tab', 'endpoint');`);
+  const byMenu = async (which, model) => {
+    await ev(`(document.getElementById('who').click(), document.querySelector('#who-info ${which}').click(), true)`);
+    await until(`!!document.querySelector('.om-dlg .om-model')`);
+    if (!model) return;
+    await ev(`(() => { const set = (s, v) => { const e = document.querySelector('.om-dlg ' + s); e.value = v; e.dispatchEvent(new Event('input')); }; set('.om-url', ${JSON.stringify(`${STUB}/api/v1`)}); set('.om-model', ${JSON.stringify(model)}); document.querySelector('.om-dlg .om-use').click(); return true; })()`);
+    await until(`!document.querySelector('.om-dlg')`);
+    await sleep(300);
+  };
+  await byMenu(".om-who-use", "a/small");
+  await until(`!!document.querySelector('#agent-opts .om-line') && document.getElementById('toast').hidden`, 30000);
+  await say("hi menu", `/hello: hi menu/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await byMenu(".om-who-change", "b/small");
+  const l4 = await lines();
+  ok("OM-switch-menu", l4.length === 1 && l4[0].includes("b/small") && (await logText()).includes(l4[0]), "a/small changed for b/small from the status's menu: a line says so", l4);
+  await ev(`(document.querySelector('#new').click(), true)`);
+  await until(`!/hi menu/.test(document.getElementById('log').innerText)`);
+  await byMenu(".om-who-use");
+  await ev(`(history.back(), true)`);
+  await until(`/hi menu/.test(document.getElementById('log').innerText)`);
+  await sleep(200);
+  ok("OM-back-picker", await ev(`!document.querySelector('.om-dlg')`), "Back to another chat with the picker open: it goes");
+
   // ---- Stop while the open models' code is still being fetched (it never comes): the turn ends at once
   // (from the server each time: the browser's own copy, which it takes for fresh the longer the older the build is, would
   //  come without a request to hold)

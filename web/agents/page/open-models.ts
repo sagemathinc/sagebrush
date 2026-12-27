@@ -15,7 +15,8 @@ import { hooks } from "./hooks";
 import { renderHeader } from "./header";
 import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, session, state } from "./session";
-import { openArtifact, setPageAgent } from "./state";
+import { addMarker } from "./sidebar";
+import { linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
@@ -108,17 +109,41 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
   };
 }
 
+/** The chat whose picker is open. */
+let picking: { chat: string; gone: AbortController } | null = null;
 /** Choose (or change) the open model of a chat: the picker, then the chat's agent set and the page drawn for it. */
 export async function chooseOpenModel(t = current()) {
   let got: Awaited<ReturnType<typeof load>>;
   try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return; }
-  const m = await got.c.pickOpenModel(modelOf(t.id));
+  // (another chat shown meanwhile, by Back say: the picker goes, nothing chosen)
+  if (current().id !== t.id) return;
+  picking?.gone.abort();
+  const mine = picking = { chat: t.id, gone: new AbortController() };
+  const m = await got.c.pickOpenModel(modelOf(t.id), undefined, mine.gone.signal);
+  if (picking === mine) picking = null;
   if (!m) return;
   if (isRunning(t)) interrupt(t);
   got.om.set(t as OMThread, m);
   session.agentChanged(t);
   renderAll();
   renderHeader();
+}
+
+/** The same, and a line in the chat says which model it goes on with, if it has turns: whether one was picked. */
+export async function changeOpenModel(t = current()): Promise<boolean> {
+  const was = modelOf(t.id), before = pageAgent?.label(t.id) ?? linuxOf(t.id)?.short ?? null;
+  await chooseOpenModel(t);
+  const m = modelOf(t.id);
+  if (!m || m === was) return false;
+  // (from the agent in the browser: that agent's settings for this chat go, so it's never two agents at once)
+  if (linuxClaude?.agentOf(t.id)) { try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {} }
+  const now = pageAgent?.label(t.id) ?? null;
+  // (another model, whatever it is called: two of an endpoint's can have one name (a/small, b/small), told apart by
+  //  their ids, or by the endpoint's address)
+  const other = !was || was.provider !== m.provider || was.model !== m.model || was.base !== m.base;
+  const which = before !== now ? "" : ` (${was && was.model !== m.model ? m.model : m.base ?? m.model})`;
+  if (before && now && other && t.entries.some((e) => e.kind === "turn")) addMarker(t, "agent-switched", `Switched to ${now}${which}, which was given the conversation so far`);
+  return true;
 }
 
 /** An open model for one of the person's hosts: chosen in the same picker, with its key (`_key`: given to the host
@@ -153,7 +178,7 @@ function drawForChat(t: { id: string }) {
     const small = document.createElement("small");
     small.textContent = "in your browser";
     who.replaceChildren(dot, document.createTextNode(labelOf(m) + " "), small);
-    void load().then(({ om }) => { if (current().id === t.id && modelOf(t.id) === m) { opts.hidden = false; om.drawOptions(opts, t.id, () => void chooseOpenModel()); } }, () => {});
+    void load().then(({ om }) => { if (current().id === t.id && modelOf(t.id) === m) { opts.hidden = false; om.drawOptions(opts, t.id, () => void changeOpenModel()); } }, () => {});
   } else if (opts.querySelector(":scope > .om-line")) {
     opts.replaceChildren();
     opts.hidden = true;
@@ -165,9 +190,9 @@ function drawForChat(t: { id: string }) {
   const b = (cls: string, text: string, run: () => void) => { const x = document.createElement("button"); x.type = "button"; x.className = cls; x.textContent = text; x.onclick = () => { info.hidden = true; run(); }; return x; };
   if (m) {
     info.textContent = `This chat's agent is ${labelOf(m)}, running in this tab (only while it's open). Your key stays in this browser.`;
-    box.append(b("om-who-change", "Change the model…", () => void chooseOpenModel()), " ", b("om-who-stop", "Stop using it", () => stopOpenModel()));
+    box.append(b("om-who-change", "Change the model…", () => void changeOpenModel()), " ", b("om-who-stop", "Stop using it", () => stopOpenModel()));
   } else {
-    box.append(b("om-who-use", "Use an open model in this browser…", () => void chooseOpenModel()));
+    box.append(b("om-who-use", "Use an open model in this browser…", () => void changeOpenModel()));
   }
   info.append(box);
 }
@@ -180,5 +205,5 @@ if (uiNext()) {
     turn,
     opened: openFiles,
   });
-  hooks.headerRender.push(drawForChat);
+  hooks.headerRender.push(drawForChat, (t) => { if (picking && picking.chat !== t.id) picking.gone.abort(); });
 }

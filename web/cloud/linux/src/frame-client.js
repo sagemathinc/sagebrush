@@ -868,9 +868,10 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
     if (!mine) return;
     if (!t.ended) await may();
     if (t.ended) { release(mine); return; }
-    t.steerable(true);
     mine.pending++;
     await writeLine(mine, prompt, pictures);
+    // (said once Claude Code has the message, not before: the page takes it as had, and with it a conversation carried)
+    t.steerable(true);
   })().catch((e) => {
     // (its stdin broken: the process isn't kept)
     if (mine?.owner === t) { if (procs.get(id) === mine) procs.delete(id); release(mine); }

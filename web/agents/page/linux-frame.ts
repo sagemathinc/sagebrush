@@ -30,6 +30,8 @@ export type LinuxAgents = {
   setPreamble(chat: string, log: string): void;
   /** the chats with an in-tab turn running now (the reload guard) */
   running(): string[];
+  /** the chat shown is `chat`: a chooser open for another one goes, nothing chosen */
+  chooserFor(chat: string): void;
   /** no longer offered: the frame, its button, its menus and an open chooser go; a turn of its ends (`why`: in words) */
   close(why?: string): void;
   release(): void;
@@ -48,6 +50,8 @@ export type LinuxFrameDeps = {
   afresh?(chat: string): void;
   /** a chat on one of the person's hosts has its own terminal: true if the page opened it instead */
   terminal?(): boolean;
+  /** the agent, model or thinking level of the chat shown was changed in another tab: to be drawn again */
+  changed?(): void;
   /** a short notice to the person */
   say?(text: string): void;
   /** whether anything new may go to an agent now (page/linux-may.ts); release: that has changed */
@@ -79,10 +83,14 @@ const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 //  kept, across reloads, until the frame has taken that turn's prompt)
 type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; forget?: number };
 const LAST = "lp-agent";
+/** The chat shown, with the agent it is shown with: one with none of its own yet has the agent last chosen as it's shown,
+ *  and keeps that one while it is, whatever another tab chooses meanwhile: a message goes to the agent the header names. */
+let shownAs: { id: string; agent: AgentId } | null = null;
 function chatOf(id: string): Chat {
   let c: Chat = {};
   try { if (okChat(id)) c = JSON.parse(localStorage.getItem(`lp-chat-${id}`) ?? "{}") ?? {}; } catch {}
   if (!c || typeof c !== "object") c = {};
+  if (!isAgent(c.agent) && shownAs?.id === id) c.agent = shownAs.agent;
   if (!isAgent(c.agent)) { let last: string | null = null; try { last = localStorage.getItem(LAST); } catch {} c.agent = isAgent(last) ? last : null; }
   return c;
 }
@@ -119,7 +127,8 @@ const PREAMBLE_MAX = 24000;
 export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   if (!document.getElementById("lp-css")) document.head.append(el("style", { id: "lp-css", textContent: css }));
   let host: FrameHost | null = null, panel: HTMLElement | null = null;
-  let shownChat: string | null = null;
+  let shownChat: string | null = null, drawnFor = ""; // (and what its menus were drawn for)
+  const saysOf = (c: Chat) => JSON.stringify([c.agent ?? "", c.model ?? "", c.effort ?? ""]);
   // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
   //  caller saves them) and told before its next turn, so a reload meanwhile loses nothing)
   const forget = (id: string, c: Chat) => { d.afresh?.(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
@@ -201,7 +210,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     try { localStorage.setItem(LAST, agent); } catch {}
   }
   /** The chooser that is open, closed with nothing chosen. */
-  let unchoose: (() => void) | null = null;
+  let unchoose: (() => void) | null = null, choosing = "";
   function choose(id: string, opts: { history?: boolean; carry?: (on: boolean) => void } = {}): Promise<string | null> {
     return new Promise((done) => {
       const dlg = el("div", { className: "lp-dlg" });
@@ -209,7 +218,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const close = (v: string | null) => { dlg.remove(); if (unchoose === none) unchoose = null; done(v); };
       const none = () => close(null);
       unchoose?.();
-      unchoose = none;
+      unchoose = none; choosing = id;
       const box = el("div", { className: "lp-box" });
       const cancel = () => { const b = el("button", { type: "button", textContent: "Cancel" }); b.onclick = () => close(null); return el("div", { className: "lp-row" }, b); };
       const step1 = () => {
@@ -250,9 +259,12 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   const defaultCodex = () => codexModels.find((x) => x.isDefault) ?? null;
   function drawOptions(id: string) {
     shownChat = id;
+    if (shownAs?.id !== id) shownAs = null;
+    const c = chatOf(id);
+    shownAs = c.agent ? { id, agent: c.agent } : null;
+    drawnFor = saysOf(c);
     const box = document.getElementById("agent-opts");
     if (!box) return;
-    const c = chatOf(id);
     if (!c.agent) { box.replaceChildren(); box.hidden = true; return; }
     const codex = c.agent === "codex";
     const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
@@ -265,11 +277,12 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     if (!models.some(([v]) => v === (c.model ?? ""))) c.model = "";
     if (c.effort && !efforts.includes(c.effort)) c.effort = "";
     if (`${c.model ?? ""}/${c.effort ?? ""}` !== was) putChat(id, c);
+    drawnFor = saysOf(c);
     const de = codex ? ((codexModels.find((m) => (c.model ? m.slug === c.model : m.isDefault)))?.defaultEffort ?? null) : null;
     const sel = (opts: [string, string][], value: string, label: string) => { const s = el("select"); s.setAttribute("aria-label", label); for (const [v, t] of opts) s.append(new Option(t, v, false, v === value)); return s; };
     const m = sel(models, c.model ?? "", "Model"), e = sel([["", de ? `Default (${cap(de)})` : "Default thinking"], ...efforts.map((x) => [x, cap(x)] as [string, string])], c.effort ?? "", "Thinking level");
     m.onchange = () => { const k = chatOf(id); k.model = m.value; putChat(id, k); drawOptions(id); };
-    e.onchange = () => { const k = chatOf(id); k.effort = e.value; putChat(id, k); };
+    e.onchange = () => { const k = chatOf(id); k.effort = e.value; putChat(id, k); drawnFor = saysOf(k); };
     // (what runs, by its exact version: "Claude Code 2.1.354", "Codex 0.177.4")
     const ver = el("span", { className: "lp-ver", textContent: codex ? `Codex ${version.codex}` : `Claude Code ${version.claude}` });
     // (the classic page has no + menu: there, what this chat may read is one checkbox (page/may-use.ts))
@@ -282,6 +295,12 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     box.replaceChildren(ver, m, e, ...wide);
     box.hidden = false;
   }
+
+  // (each chat's settings are this browser's: changed in another tab, they're what the next message goes with, so shown;
+  //  looked at again as the person comes back to this tab too, for one in the background may not have been told)
+  const changed = () => { if (shownChat !== null && saysOf(chatOf(shownChat)) !== drawnFor) d.changed?.(); };
+  const TOLD = ["storage", "focus", "visibilitychange"];
+  for (const e of TOLD) addEventListener(e, changed);
 
   // (the turns that run, each by its chat, for tell)
   const telling = new Map<string, { emit: (d: ChatDraft) => void }>();
@@ -319,8 +338,12 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         if (preamble && k.preamble === preamble) delete k.preamble;
         putChat(id, k);
       };
-      const model = c.agent === "claude" ? claudeModel(c.model) : okArg(c.model) && codexModels.some((m) => m.slug === c.model) ? c.model! : "";
-      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures, ...(more ? { more } : {}) }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
+      // (Codex keeps a thread's model and thinking level for its next turns, so a default is sent by name too, as the menus
+      //  name it: after another choice, nothing sent would go on with that one)
+      const codex = c.agent === "codex", listed = codex ? codexModels.find((m) => m.slug === c.model) ?? defaultCodex() : null;
+      const model = codex ? (okArg(listed?.slug) ? listed!.slug : "") : claudeModel(c.model);
+      const effort = okArg(c.effort) && c.effort ? c.effort : codex && okArg(listed?.defaultEffort) ? listed!.defaultEffort! : "";
+      const t = h.turn({ chat: id, agent: c.agent, model, effort, prompt, pictures, ...(more ? { more } : {}) }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
       const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
       telling.set(id, mine);
       void t.done.then(over, over);
@@ -334,9 +357,10 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       return true;
     },
     choose,
+    chooserFor(id) { if (id !== choosing) unchoose?.(); },
     showChat(id) {
       if (id !== null) return drawOptions(id);
-      shownChat = null;
+      shownChat = shownAs = null;
       // (the line there may be an open model's own: only these menus are taken away)
       const box = document.getElementById("agent-opts");
       if (box?.querySelector(":scope > .lp-ver")) { box.replaceChildren(); box.hidden = true; }
@@ -355,6 +379,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       host?.close(why); host = null;
       panel?.remove(); panel = null;
       unchoose?.();
+      for (const e of TOLD) removeEventListener(e, changed);
       (document.getElementById("lp-reload") as HTMLDialogElement | null)?.close();
       termBtn.remove();
       const box = document.getElementById("agent-opts");
