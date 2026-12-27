@@ -15,6 +15,7 @@ import { homeOf } from "../../workspace/address";
 import { locations, onLocations } from "../../workspace/locations";
 import { copyPath } from "../../workspace/copy-name";
 import { readOnlyWords } from "../../workspace/copied";
+import { followed } from "../../workspace/followed-file";
 import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
 import { joinTexts } from "../../workspace/merge-both";
 import { placesIn } from "../../workspace/text-place";
@@ -738,7 +739,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const lines = lineView(threadId, loc.id, path, () => (isMd || shownAsIs || large || !doc.holds() ? null : mode === "edit" ? ta : view.querySelector<HTMLElement>("pre.code-view")));
   const key = keptKey(loc.id, path);
   let since = before; // (what was put back, till the file has it)
-  const keptNow = (): Kept => ({ text: doc.text(), base: doc.baseSha(), sent: doc.unanswered(), place: loc.label, old: earlier(since, doc.text()), ...(fid ? { fid } : {}) });
+  const keptNow = (): Kept => ({ text: doc.text(), base: doc.baseSha(), sent: doc.unanswered(), place: loc.label, old: earlier(since, doc.text()), ...((own?.file() ?? fid) ? { fid: own?.file() ?? fid } : {}) });
   let restored = !before; // (what was kept is in the doc)
   const keep = () => {
     if (gone) return;
@@ -771,9 +772,11 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const bd = isBoard ? boardFrame({ name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, holds: () => guardLeave() }) : null;
   // (which of this browser's files it is: what is typed goes by that)
   let fid: string | undefined;
-  const known = loc.kind === "browser" ? workspace?.stat(path).then((e) => { fid = e?.fid ?? undefined; }, () => {}) : undefined;
+  const here = loc.kind === "browser", known = here ? workspace?.stat(path).then((e) => { fid = e?.fid ?? undefined; }, () => {}) : undefined;
   void known?.then(() => { if (!gone && doc.unsaved()) keep(); }); // (what was typed before that was known: said of this file)
-  const doc = new LocationDoc(loc, path, {
+  // (…and what isn't saved yet goes to that file, renamed elsewhere meanwhile, say, never to another that has its name now)
+  const own = here ? followed(loc, () => doc.unsaved()) : null;
+  const doc: LocationDoc = new LocationDoc(own ?? loc, path, {
     // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block
     //  being written stay, so the next key goes where the last one did)
     text: (t) => {
@@ -888,7 +891,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     if (bd) note.textContent = bd.hasCode() ? "Runs in this browser" : "";
     toggle.hidden = !!bd || (!doc.writable() && !writing) || st.kind === "loading";
     if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
-    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
+    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : st.kind === "clean" && own?.at() ? `Saved in ${own.at()!.slice(1)}: ${name} was moved` : SAY[st.kind];
     if (st.kind === "clean") since = null;
     docBar(doc, name, setBar, g, { ask: () => askFor(a), unkept: fileUnkept(key), old: earlier(since, doc.text()) });
   }

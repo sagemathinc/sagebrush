@@ -5,33 +5,35 @@
 // one changed or removed there since keeps what it has, and the text typed is put in a cell of its own beside it.
 // One that isn't the last text typed (that didn't fit) is never put in by itself: it's offered, and stays kept till that is
 // answered.
-// Only text: a cell deleted or moved just before the page went is as it was, and what a run gave is not kept here.
-import { dropTab, inTab, keepFile, leaveTab, leftFor, mayBeLeft, settling, tabText, takeLeft, takeTab } from "../agents/page/kept-files";
+// Only text, and a cell's kind (Markdown, code): a cell deleted or moved just before the page went is as it was, and what a run gave is not kept here.
+import { inTab, keepFile, leaveTab, leftFor, mayBeLeft, settling, tabText, takeLeft, takeTab } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
 
 type Cell = { id: string; type?: string; code: string };
-type Typed = { cells: Cell[]; /** as last saved */ was: Cell[]; /** of a save on its way as the page went */ sent?: Cell[] };
+type Typed = { cells: Cell[]; /** as last saved */ was: Cell[]; /** what saves on their way as the page went have of them, where that's another text: a cell of each */ sent?: Cell[] };
 /** the notebook component's part used here (notebook/notebook.js) */
 type Nb = {
   cells(): { id: string; type: string; ta: { value: string } }[];
   /** as its store has them, as far as this page knows; null: not known */
   readonly savedCells: Cell[] | null;
   readonly readOnly?: boolean;
-  on(e: string, f: (...a: any[]) => void): unknown;
+  on(e: string, f: (...a: any[]) => void): () => void;
   applyEdits(c: { set?: Cell[]; insert?: { id?: string; type?: string; code: string; after: string | null }[] }, o: { run: false }): Promise<unknown>;
 };
 const only = (l: { id: string; type?: string; code?: string }[]): Cell[] => l.map((c) => ({ id: c.id, ...(c.type && c.type !== "code" ? { type: c.type } : {}), code: c.code ?? "" }));
 const byId = (l: Cell[] = []) => new Map(l.map((c) => [c.id, c]));
+const eq = (a?: Cell, b?: Cell) => !!a && !!b && a.code === b.code && (a.type ?? "code") === (b.type ?? "code");
 
 /** What to do so that a notebook with the cells `now` has the texts of `t`: null, nothing (it has them all). Pure. */
 export function backIn(t: Typed, now: Cell[]): { set: Cell[]; insert: { type?: string; code: string; after: string | null; id?: string }[] } | null {
-  const was = byId(t.was), sent = byId(t.sent), here = byId(now), set: Cell[] = [], insert: { type?: string; code: string; after: string | null; id?: string }[] = [];
+  const was = byId(t.was), here = byId(now), set: Cell[] = [], insert: { type?: string; code: string; after: string | null; id?: string }[] = [];
   let before: string | null = null; // (the last cell of the typed ones that's here, or will be)
   for (const c of t.cells) {
-    const w = was.get(c.id), h = here.get(c.id);
-    if (w?.code === c.code || h?.code === c.code) { if (h) before = c.id; continue; }
-    if (h && (h.code === w?.code || h.code === sent.get(c.id)?.code)) { set.push({ id: c.id, code: c.code }); before = c.id; continue; }
+    const w = was.get(c.id), h = here.get(c.id), ours = !!h && !!t.sent?.some((s) => s.id === c.id && eq(s, h));
+    // (what is as it was is no text of this page's, unless a save of it as it was in between landed: undone since)
+    if (eq(h, c) || (eq(w, c) && !ours)) { if (h) before = c.id; continue; }
+    if (h && (eq(h, w) || ours)) { set.push({ id: c.id, code: c.code, ...(eq({ ...h, code: c.code }, c) ? {} : { type: c.type ?? "code" }) }); before = c.id; continue; }
     if (h) { insert.push({ ...(c.type ? { type: c.type } : {}), code: c.code, after: c.id }); before = c.id; continue; }
     // (a new one, or one removed there since; an empty one says nothing)
     if (!c.code.trim()) continue;
@@ -55,7 +57,7 @@ export function askBar(name: string, answer: (put: boolean) => void): HTMLElemen
  *  person, and puts back what a page gone before this one left of it. `end(true)`: nothing of it is kept any more. */
 export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: () => boolean; back: () => void; /** shows askBar's */ ask: (bar: HTMLElement) => void }): { ref: string; end: (drop: boolean) => void } {
   const k = UNSAVED_PREFIX + JSON.stringify(["browser", `notebook:${o.ref}`]);
-  let on = true, sent: Cell[] | undefined, last: Kept | null = null, asking: HTMLElement | null = null;
+  let on = true, sent: Cell[][] = [], last: Kept | null = null, asking: HTMLElement | null = null;
   const typed = (): Kept | null => {
     if (!on) return null;
     // (left for another notebook: as it was then, till the saves made as it was left are done)
@@ -64,22 +66,29 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
   };
   const differs = (): Kept | null => {
     const was = nb.savedCells, cells = only(nb.cells().map((c) => ({ id: c.id, type: c.type, code: c.ta.value })));
-    if (!was || !backIn({ cells, was }, was)) return null;
+    // (a save on its way that has another text of a cell than it has now may land once the page is gone)
+    const now = byId(cells), out: Cell[] = [];
+    for (const l of sent) for (const c of l) if (now.has(c.id) && !eq(c, now.get(c.id)) && !out.some((x) => x.id === c.id && eq(x, c))) out.push(c);
+    if (!was || (!out.length && !backIn({ cells, was }, was))) return null;
     // (only what differs, and where it is: a long notebook's other cells by their ids)
-    const w = byId(was), same = new Set(cells.filter((c) => w.get(c.id)?.code === c.code).map((c) => c.id));
-    const few = (l?: Cell[]) => l?.map((c) => (same.has(c.id) ? { id: c.id, code: "" } : c));
-    const t: Typed = { cells: few(cells)!, was: few(only(was))!, ...(sent ? { sent: few(sent) } : {}) };
+    const w = byId(was), same = new Set(cells.filter((c) => eq(w.get(c.id), c) && !out.some((x) => x.id === c.id)).map((c) => c.id));
+    const few = (l: Cell[]) => l.map((c) => (same.has(c.id) ? { id: c.id, code: "" } : c));
+    const t: Typed = { cells: few(cells), was: few(only(was)), ...(out.length ? { sent: out } : {}) };
     return { text: JSON.stringify(t), base: null, as: "notebook" as const, name: o.name() };
   };
   const keep = () => { if (on && o.shown()) keepFile(k, typed); };
-  nb.on("dirty", keep);
-  nb.on("change", (doc: { cells?: Cell[] }) => { if (on && o.shown()) { sent = only(doc.cells ?? []); last = differs(); keep(); } });
-  nb.on("saved", (t: unknown, of?: { left?: boolean }) => { if (!of?.left && on && o.shown()) { if (!/^not saved/.test(String(t))) sent = undefined; keep(); } });
+  // (`more`: a later save than the one that's answered is on its way, or due; what the notebook has saved says which it was)
+  const answered = (more?: boolean) => { const was = only(nb.savedCells ?? []), n = more ? sent.findLastIndex((l) => l.length === was.length && l.every((c, i) => c.id === was[i].id && eq(c, was[i]))) : sent.length - 1; sent = sent.slice(n + 1); };
+  const offs = [
+    nb.on("dirty", keep),
+    nb.on("change", (doc: { cells?: Cell[] }) => { if (on && o.shown()) { sent.push(only(doc.cells ?? [])); last = differs(); keep(); } }),
+    nb.on("saved", (t: unknown, of?: { left?: boolean; more?: boolean }) => { if (!of?.left && on && o.shown()) { if (!/^not saved/.test(String(t))) answered(of?.more); keep(); } }),
+  ];
   void (async () => {
     await settling();
     if (!on || (!mayBeLeft(k) && !inTab(k, "notebook"))) return;
     // (shown before it can be written, or while another tab writes it: once it can)
-    await new Promise<void>((ok) => { const look = () => { if (!nb.readOnly) ok(); }; nb.on("readonly", look); look(); });
+    await new Promise<void>((ok) => { const look = () => { if (!nb.readOnly) ok(); }; offs.push(nb.on("readonly", look)); look(); });
     if (!on || !o.shown()) return;
     const put = async (text: string) => {
       let t: Typed | null = null;
@@ -90,7 +99,7 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
       return true;
     };
     // (an earlier text: a closed page's still, till it's answered; what is typed meanwhile is apart from it)
-    const tab = tabText(k), alone = tab?.old && !leaveTab(k) ? { text: tab.text, old: true, drop: () => dropTab(k) } : null;
+    const tab = inTab(k, "notebook") ? tabText(k) : null, drop = tab?.old ? leaveTab(k) : null, alone = drop && { text: tab!.text, old: true, drop };
     const left = alone ?? (inTab(k, "notebook") ? null : await leftFor(k, "text"));
     if (left?.old) {
       if (!on || !o.shown()) return;
@@ -100,5 +109,5 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
     const its = takeTab(k, "notebook") ?? await takeLeft(k, "notebook");
     if (its && await put(its.text)) keep();
   })().catch((e) => console.warn("typed text:", e));
-  return { ref: o.ref, end(drop) { if (on && drop) keepFile(k, null); on = false; asking?.remove(); } };
+  return { ref: o.ref, end(drop) { if (on && drop) keepFile(k, null); on = false; asking?.remove(); for (const f of offs.splice(0)) f(); } };
 }

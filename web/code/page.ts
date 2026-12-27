@@ -27,6 +27,7 @@ import { keepView, viewToRestore } from "../workspace/view-state";
 import { anyLeft, bound, fileUnkept, follow, inFile, inTab, isKept, keepFile, mayBeLeft, onUnkept, takeLeft, takeTab } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
+import { sha256Bytes as shaOf } from "../workspace/sha256-bytes";
 
 export const CODE = { openBytes: 4 * 2 ** 20, editBytes: EDIT_BYTES, viewBytes: 2 ** 20, liveBytes: 256 * 1024, saveMs: 600 };
 /** What the notebook page gives the code page: its workspace and the file's id; how to open what is chosen here; and
@@ -76,6 +77,7 @@ body.sbft .code-page .code-home { display: inline; }
 .code-page .hk { color: #d73a49; font-weight: 600; } .code-page .hb { color: #6f42c1; } .code-page .hf { color: #6f42c1; font-weight: 600; } .code-page .hd { color: #e36209; }
 `;
 
+const BOM = "\uFEFF";
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 2 ** 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 2 ** 20).toFixed(1)} MB`);
 const download = (bytes: Uint8Array, name: string) => {
@@ -215,8 +217,10 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const keep = () => {
     // (renamed or moved: under its new name, and no more under the old one)
     if (keptAt !== fileKey()) { keepFile(keptAt, null); keptAt = fileKey(); }
-    keepFile(keptAt, dropped || !dirty() ? null : () => (dropped || !dirty() ? null : { text: live(), ...(apart ?? { base: sha, sent }), fid: host.fid, old: !old ? 0 : live() === since ? 1 : 2 }));
+    keepFile(keptAt, dropped || !dirty() ? null : () => (dropped || !dirty() ? null : { text: bare(live()), ...(apart ?? { base: sha, sent: sent && { ...sent, text: bare(sent.text) } }), fid: host.fid, old: !old ? 0 : live() === since ? 1 : 2 }));
   };
+  // (the file's byte-order mark is the text's first character here, and none of it beside a chat: it's kept without)
+  const bare = (t: string) => (saved.startsWith(BOM) && t.startsWith(BOM) ? t.slice(1) : t), whole = (t: string) => (saved.startsWith(BOM) ? BOM + t : t);
   const drop = () => { dropped = true; keep(); };
   // (the file as it was, typed while a write of something else is on its way: the file is about to have that)
   const dirty = () => live() !== saved || (!!sent && sent.text !== live());
@@ -228,7 +232,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     clearTimeout(hlTimer); hlTimer = setTimeout(drawEditHl, ta.value.length > 64 * 1024 ? 120 : 0);
     dropped = false;
     keep();
-    if (stopped) { say("Not saved: this file was changed elsewhere"); return; }
+    if (stopped) { say("Not saved: this file was changed elsewhere"); sayOld(); return; }
     say("Editing…");
     clearTimeout(saveTimer); saveTimer = setTimeout(() => void flush(), CODE.saveMs);
   });
@@ -264,7 +268,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   async function isThere(): Promise<boolean> {
     const r = await ws.pathOfFile(host.fid).catch(() => null), f = r?.ok ? await ws.readUpTo(r.path, CODE.openBytes).catch(() => null) : null;
     const its = f && f.entry.fid === host.fid ? openBytes(f.content) : null, itsSha = f ? await shaOf(f.content) : "";
-    if (!f || its?.kind !== "text" || its.text !== live() || stopped || life.signal.aborted) return false;
+    // (nor one that couldn't be written back as it is now, its line ends mixed say: asked)
+    if (!f || its?.kind !== "text" || its.text !== live() || !editableOf(its.saveable, f.content.length, f.entry.remote) || stopped || life.signal.aborted) return false;
     saved = its.text; eol = its.eol; rev = f.entry.rev ?? 0; entry = f.entry; sha = itsSha; sent = null; old = false;
     keep();
     say("Saved");
@@ -323,9 +328,13 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     const reload = el("button", "", "Reload (theirs)"), copy = el("button", "", "Save mine as a copy");
     reload.onclick = () => { if (exiting) return; if (dirty() && !confirm("Reload this file? Your unsaved edits here are dropped.")) return; drop(); void mount(root, host); };
     copy.onclick = () => void copyAndOpen();
-    bar.replaceChildren(el("span", "", why), reload, copy);
+    bar.replaceChildren(el("span", "code-why", why), reload, copy);
     bar.hidden = false;
   }
+  // (an earlier text put back: as it was (1), or typed on from (2), said as it is now)
+  const oldWords = (is: 1 | 2) => (is === 2 ? "You typed on from an earlier text of yours, and it isn't saved here: what you had typed after that one couldn't be kept." : "This is an earlier text of yours, not saved here: what you typed after it couldn't be kept.");
+  let saysOld = false;
+  function sayOld() { const e = saysOld && bar.querySelector(".code-why"), t = oldWords(live() === since ? 1 : 2); if (e && e.textContent !== t) e.textContent = t; }
   addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && !dropped && dirty()) void flush(); }, { signal: life.signal });
   addEventListener("pagehide", () => { if (!dropped && dirty()) void flush(); }, { signal: life.signal });
   // (a link, a reload or a closed tab inside the save delay: the save started, which isn't waited for on the way out; what it
@@ -480,7 +489,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       await follow(at, host.fid, async (id) => { const p = await ws.pathOfFile(id); return p.ok ? p.path : null; });
       if (life.signal.aborted || dirty() || (!mayBeLeft(at) && !inTab(at))) return null;
       const v = takeTab(at) ?? await takeLeft(at, "text");
-      return v && bound(v, host.fid);
+      return v && bound({ ...v, text: whole(v.text), sent: v.sent && { ...v.sent, text: whole(v.sent.text) } }, host.fid);
     })().finally(() => { if (!exiting) ta.readOnly = false; });
     if (!left || life.signal.aborted) return;
     // (the file has it: written as that page ended)
@@ -492,11 +501,6 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     mode = "edit"; text = left.text; showMode();
     keep();
     if (same) { await flush(); if (!dirty()) say("What you typed here before, and wasn't saved, is back"); }
-    else stop(old ? (left.old === 2 ? "You typed on from an earlier text of yours, and it isn't saved here: what you had typed after that one couldn't be kept." : "This is an earlier text of yours, not saved here: what you typed after it couldn't be kept.") : "This file was changed elsewhere since you typed this; it isn't saved here.");
+    else { saysOld = old; stop(old ? oldWords(left.old === 2 ? 2 : 1) : "This file was changed elsewhere since you typed this; it isn't saved here."); }
   }
-}
-/** The SHA-256 of a file's bytes, as its place gives it (workspace/location-browser.ts). */
-async function shaOf(content: unknown): Promise<string> {
-  const b = content instanceof Uint8Array ? content : new TextEncoder().encode(String(content));
-  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource)), (x) => x.toString(16).padStart(2, "0")).join("");
 }

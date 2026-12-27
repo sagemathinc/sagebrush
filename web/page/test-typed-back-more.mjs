@@ -1,0 +1,237 @@
+// ci: web-runner order=491 runner=bun chrome
+// Text typed in a file of this browser's that comes back, on the less even roads: the file renamed under the typing and
+// another made with its name, a store that is full and has room again, a byte-order mark, line ends mixed by another program,
+// a page on plain http, a notebook's cell undone or made Markdown while its save is on its way, an earlier text dropped or
+// typed on from. In headless Chrome on the built pages, and the keeper itself with stores of its own.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/page/test-typed-back-more.mjs
+// (ONLY=name,full,bom,ends,plain,cells,drop,old,units: some of them)
+import { check } from "../../host/test/kit.mjs";
+import { sleep, J, B, origin, plainOrigin, W, KEPT, seen, row, FIELD, TEXT, EDIT, PANE, A, read, write, kept, until, open, typeIn2, HOW, go, end } from "./typed-back-kit.mjs";
+import { backIn, keepCells } from "./cells-kept.ts";
+
+const { ok, done } = check("typed-back-more"), only = process.env.ONLY?.split(","), on = (id) => !only || only.includes(id);
+let n = 0;
+const make = async (ext, text = "first") => { const f = `/m${++n}${ext}`; await write(f, text); await A.until(`!!${row(f)}`, 15_000); return f; };
+const raw = (f) => A.ev(`${W}.read(${J(f)}).then((r) => [...r.content], () => null)`), bytes = (t) => [...new TextEncoder().encode(t)];
+const close = async (...l) => { for (const P of l) await P.send("Page.close").catch(() => {}); };
+const edit = async (P, page) => {
+  await P.send("Page.bringToFront");
+  if (!(await P.ev(`!!(${FIELD(page)})`))) { await P.until(`!!(${EDIT(page)})`, 15_000); await P.ev(`(${EDIT(page)}.click(), 1)`); }
+  await P.until(`!!(${FIELD(page)})`, 15_000);
+};
+/** all of the text there replaced by `t` (or, `more`, `t` typed at its end) */
+const type = async (P, page, t, more = false) => {
+  await P.send("Page.bringToFront");
+  await P.ev(`(() => { const e = ${FIELD(page)}; e.focus(); if (e.setSelectionRange) e.setSelectionRange(${more} ? e.value.length : 0, e.value.length); else { const w = document.createTreeWalker(e, 4), l = []; while (w.nextNode()) l.push(w.currentNode); const s = getSelection(), z = l.at(-1); s.setBaseAndExtent(${more} ? z : l[0], ${more} ? z.length : 0, z, z.length); } return 1; })()`); // (in the letters, as a key or a click leaves it)
+  if (t) await P.send("Input.insertText", { text: t });
+};
+const bar = (P, page) => P.ev(page ? `document.querySelector(".code-page .code-bar:not([hidden])")?.innerText ?? ""` : `document.querySelector("#artifacts").innerText`);
+/** no write of a file gets through in this page, or they do again */
+const refuse = (P, page, no) => P.ev(page
+  ? `(() => { const w = window.__sbTestWs; window.__write ??= w.write.bind(w); w.write = ${no} ? async () => { throw new Error("disk full"); } : window.__write; return true; })()`
+  : `(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"); window.__write ??= l.writeIfUnchanged; l.writeIfUnchanged = ${no} ? async () => { throw new Error("disk full"); } : window.__write; return true; })()`);
+const inTab = (P, f) => P.ev(`Object.keys(sessionStorage).filter((k) => k.includes(${J(f)})).length`);
+
+try {
+  // ---- the file renamed elsewhere as something is being typed in it, and another made with its name and text: what's typed goes to its file
+  if (on("name")) for (const ext of [".txt", ".md"]) for (const how of ["composed", "typed"]) for (const again of [true, false]) {
+    const f = await make(ext, "abc"), to = f.replace("/m", "/moved"), P = await B.tab();
+    await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000); await edit(P, false);
+    const rename = async () => { await A.ev(`${W}.rename(${J(f)}, ${J(to)}).then(() => 1)`); if (again) await write(f, "abc"); };
+    if (how === "composed") {
+      await type(P, false, "");
+      await P.send("Input.imeSetComposition", { text: "mine", selectionStart: 4, selectionEnd: 4 });
+      await rename(); await sleep(900);
+      await P.send("Input.insertText", { text: "mine" });
+    } else { await type(P, false, "mine"); await rename(); }
+    const its = await until(async () => (await read(to)).trim() === "mine");
+    await sleep(900);
+    const said = await seen(P, `/Saved in ${to.slice(1)}: ${f.slice(1)} was moved/.test(document.querySelector("#artifacts").innerText)`, 3000);
+    await type(P, false, " too", true);
+    const on = await until(async () => /^mine\s?too$/.test((await read(to)).trim())), other = await read(f), gone = await until(async () => !(await kept(f)).length);
+    ok(its && said && on && (again ? other === "abc" : /^ERR/.test(other)) && gone, `a ${ext} beside a chat, renamed in another tab as something is ${how} in it${again ? ", and another made with its name and text" : ""}: what's typed is saved in the renamed file, and said so${again ? ", the other as it was" : ""}`, { its, said, on, to: await read(to), other, kept: await kept(f), bar: (await bar(P, false)).slice(0, 200) });
+    await close(P);
+  }
+  // (…its own file deleted: the one that has its name now isn't written over unasked)
+  if (on("name")) {
+    const f = await make(".txt", "abc"), P = await B.tab();
+    await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000); await edit(P, false);
+    await type(P, false, "mine");
+    await A.ev(`${W}.remove(${J(f)}).then(() => 1)`); await write(f, "abc");
+    const asks = await seen(P, `/changed elsewhere|was deleted or moved/.test(document.querySelector("#artifacts").innerText)`);
+    await sleep(1500);
+    const before = await read(f);
+    const keep = `[...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^(Keep mine|Save as new)/.test(b.textContent))`;
+    await sleep(700); await P.ev(`(${keep}?.click(), 1)`);
+    let mine = await until(async () => (await read(f)) === "mine", 2500);
+    if (!mine) { await sleep(700); await P.ev(`(${keep}?.click(), 1)`); mine = await until(async () => (await read(f)) === "mine", 4000); }
+    ok(asks && before === "abc" && mine, "a .txt beside a chat, deleted elsewhere and another made with its name and text: asked, that one as it is till the person says to replace it", { asks, before, now: await read(f), bar: (await bar(P, false)).slice(0, 300) });
+    await close(P);
+  }
+
+  // ---- beside a chat with the browser's store full, then on its own page in the same tab with room again: put back, undone and saved, it's over
+  if (on("full")) {
+    const f = await make(".py", "abc"), P = await B.tab(), long = "b".repeat(6000);
+    await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000); await edit(P, false); await refuse(P, false, true);
+    await type(P, false, "small"); await until(async () => (await kept(f))[0] === "small");
+    await A.ev(`(() => { let i = 0; for (let size = 1 << 20; size >= 64; size >>= 1) try { for (;;) localStorage.setItem("fill" + i, "x".repeat(size)), i++; } catch {} return i; })()`);
+    await type(P, false, long); await sleep(900);
+    const had = [(await kept(f)).map((t) => t.length), await inTab(P, f)];
+    await P.send("Page.navigate", { url: origin + "/version.json" }); await P.until(`location.pathname === "/version.json"`, 15_000);
+    await A.ev(`(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("fill")) localStorage.removeItem(k); return 1; })()`);
+    // (two scripts of that page keep texts: what the first has waiting, half a second, comes after the other has saved it,
+    //  here always)
+    const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const t = window.setTimeout; window.setTimeout = (f, ms, ...a) => t.call(window, f, ms === 500 ? 4000 : ms, ...a); }` });
+    await open(P, f, true);
+    const back = await until(async () => (await read(f)) === long);
+    await sleep(4000);
+    await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    await edit(P, true); await type(P, true, "abc");
+    const undone = await until(async () => (await read(f)) === "abc");
+    await sleep(1500);
+    const left = [await kept(f), await inTab(P, f)];
+    await open(P, f, true); await sleep(2000);
+    ok(J(had) === J([[5], 1]) && back && undone && J(left) === J([[], 0]) && (await read(f)) === "abc" && (await P.ev(TEXT(true))).trim() === "abc", "a text the browser's store had no room for, put back on the file's own page, undone and saved there: it's kept nowhere, and doesn't come back", { had, back, undone, left: [left[0].map((t) => t.slice(0, 20)), left[1]], file: (await read(f)).slice(0, 30) });
+    await close(P);
+  }
+
+  // ---- a file with a byte-order mark, typed in in one editor and opened in the other: it keeps its one
+  if (on("bom")) for (const page of [true, false]) {
+    const f = await make(".py", "\uFEFFabc"), P = await B.tab();
+    await open(P, f, page); await P.until(`/abc/.test(${TEXT(page)})`, 15_000); await edit(P, page); await refuse(P, page, true);
+    await type(P, page, "d", true); const had = await until(async () => (await kept(f)).length === 1); await close(P);
+    const Q = await B.tab(); await open(Q, f, !page);
+    const good = await until(async () => J(await raw(f)) === J(bytes("\uFEFFabcd")));
+    ok(had && good && (await until(async () => !(await kept(f)).length)), `a file with a byte-order mark, typed in ${page ? "on its own page, and opened beside a chat" : "beside a chat, and opened on its own page"}: the text is back, and the mark is there once`, { had, raw: await raw(f) });
+    await close(Q);
+  }
+
+  // ---- on its own page: the very text that isn't saved here, written elsewhere with its line ends mixed, which couldn't be written back so
+  if (on("ends")) {
+    const f = await make(".py", "abc"), P = await B.tab();
+    await open(P, f, true); await edit(P, true); await refuse(P, true, true);
+    await type(P, true, "a\nb\n"); await until(async () => (await kept(f)).length === 1);
+    await write(f, "a\r\nb\n");
+    const asks = await until(async () => /changed elsewhere/.test(await bar(P, true)));
+    await refuse(P, true, false); await type(P, true, "c", true); await sleep(1500);
+    ok(asks && J(await raw(f)) === J(bytes("a\r\nb\n")) && (await kept(f))[0] === "a\nb\nc", "on its own page: a text not saved here, that another program wrote with mixed line ends: asked, and its line ends stay as they are", { asks, raw: await raw(f), kept: await kept(f), bar: await bar(P, true) });
+    await close(P);
+  }
+
+  // ---- at a plain http address (one's own server on the network), which has no crypto.subtle: read and written as ever
+  if (on("plain")) {
+    const P = await B.tab(), f = "/plain.txt", at = async (path, ready) => { await P.send("Page.navigate", { url: plainOrigin + path }); await P.until(`document.readyState === "complete" && location.pathname === ${J(path.split("?")[0])} && ${ready}`, 30_000); };
+    // (`__pageFiles` is there at a local address only: here, the Files section's own location. A browser has no Web Locks
+    //  there either, and without them reads no file on its own page and writes none (api.ts): a stand-in, so that what's
+    //  tried here is the digest alone)
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!navigator.locks) Object.defineProperty(navigator, "locks", { configurable: true, value: { request: async (n, o, g) => (g ?? o)({ name: n, mode: "exclusive" }), query: async () => ({ held: [], pending: [] }) } })` });
+    const L = `globalThis[Symbol.for("sagebrush.file-locations.v1")]?.registered.get("browser")`;
+    const its = () => P.ev(`${L}.read(${J(f)}).then((r) => new TextDecoder().decode(r.bytes), (e) => "ERR " + e.message)`);
+    await at("/agents/?ui=next&home", `!!${L}`);
+    const none = await P.ev(`!isSecureContext && !crypto.subtle`);
+    const fid = await P.ev(`${L}.create(${J(f)}, new TextEncoder().encode("abc")).then((e) => JSON.parse(e.id)[2])`);
+    await P.until(`!!${row(f)}`, 15_000); await P.ev(`(${row(f)}.click(), 1)`);
+    const beside = await seen(P, `/abc/.test(${TEXT(false)})`);
+    if (beside) { await edit(P, false); await type(P, false, " one", true); }
+    const one = beside && await until(async () => (await its()) === "abc one");
+    await at(`/?code=${fid}`, "true");
+    const shown = await seen(P, `/abc one/.test(${TEXT(true)})`), said = shown ? "" : await P.ev(`document.querySelector(".code-page")?.innerText.slice(0, 300) ?? ""`);
+    if (shown) { await edit(P, true); await type(P, true, " two", true); await sleep(1500); }
+    await at("/agents/?ui=next&home", `!!${L}`);
+    ok(none && beside && one && shown && (await its()) === "abc one two", "in a browser without crypto.subtle, as at a plain http address: a file of this browser's is shown, and saved as it's typed in, beside a chat and on its own page", { none, beside, one, shown, said, now: await its() });
+    await close(P);
+  }
+
+  // ---- a notebook on its own page
+  const CELLS = `[...document.querySelectorAll("#cells .cell textarea")].map((t) => t.value)`, NBK = "window.sagebrush.notebook";
+  const cellsOf = (f) => A.ev(`${W}.read(${J(f)}).then((r) => (typeof r.content === "string" ? JSON.parse(r.content) : r.content).cells.map((c) => [c.type ?? c.cell_type ?? "code", c.code ?? [].concat(c.source).join("")]), (e) => ["ERR " + e.message])`);
+  const keptNb = (ref) => A.ev(`Object.keys(localStorage).filter((k) => k.startsWith(${J(KEPT)}) && k.includes(${J(`notebook:${ref}`)})).map((k) => localStorage.getItem(k).length)`);
+  const makeNb = async () => { const f = `/k${++n}.ipynb`, ref = await A.ev(`${W}.create(${J(f)}, { content: { name: "n", mode: "python", cells: [{ id: "c1", code: "abc" }, { id: "c2", code: "second" }] } }).then((e) => e.ref)`); return [f, ref]; };
+  const show = async (P, ref) => { await go(P, "/?nb=" + encodeURIComponent(ref), `${CELLS}.length > 0`); await sleep(1500); };
+  /** its saves held from here on: `land`, once they've landed */
+  const hold = (P, land) => P.ev(`(() => { const s = ${NBK}.store, orig = s.save.bind(s); s.save = async (...a) => { if (${land}) { await orig(...a); window.__landed = (window.__landed ?? 0) + 1; } await new Promise(() => {}); }; return true; })()`);
+  const cell = async (P, code, type) => P.ev(`${NBK}.applyEdits({ set: [{ id: "c1", code: ${J(code)}${type ? `, type: ${J(type)}` : ""} }] }, { run: false }).then(() => 1)`);
+  if (on("cells")) for (const wait of [100, 1200]) {
+    const [f, ref] = await makeNb(); let P = await B.tab();
+    await show(P, ref); await hold(P, true); await cell(P, "xyz");
+    await P.until("!!window.__landed", 8000);
+    const landed = J(await cellsOf(f));
+    await cell(P, "abc"); await sleep(wait);
+    P = await HOW["the tab closed"](P);
+    await show(P, ref);
+    const back = await until(async () => J(await cellsOf(f)) === J([["code", "abc"], ["code", "second"]]));
+    ok(landed === J([["code", "xyz"], ["code", "second"]]) && back && J(await P.ev(CELLS)) === J(["abc", "second"]) && (await until(async () => !(await keptNb(ref)).length)), `a notebook's cell undone while its save is on its way (${wait} ms after), and the tab closed: it's as it was again`, { landed, now: await cellsOf(f), here: await P.ev(CELLS), kept: await keptNb(ref) });
+    await close(P);
+  }
+  if (on("cells")) {
+    const [f, ref] = await makeNb(); let P = await B.tab();
+    await show(P, ref); await hold(P, false); await cell(P, "My notes", "markdown"); await until(async () => (await keptNb(ref)).length === 1);
+    P = await HOW["the tab closed"](P);
+    await show(P, ref);
+    const back = await until(async () => J(await cellsOf(f)) === J([["markdown", "My notes"], ["code", "second"]]));
+    ok(back, "a code cell made Markdown and written in, and the tab closed before it's saved: it's back as Markdown", { now: await cellsOf(f), here: await P.ev(CELLS) });
+    await close(P);
+  }
+
+  // ---- a notebook's earlier text, too long for the browser's store and so only in its tab, dropped: neither it nor an earlier one comes back
+  if (on("drop")) for (const put of [false, true]) {
+    const [f, ref] = await makeNb(), P = await B.tab(), long = "B".repeat(530_000), inTabNow = () => P.ev(`Object.keys(sessionStorage).filter((k) => k.includes(${J(`notebook:${ref}`)})).map((k) => sessionStorage.getItem(k).length)`);
+    const button = (t) => `[...document.querySelectorAll(".cells-kept button")].find((b) => b.textContent === ${J(t)})`;
+    await show(P, ref); await hold(P, false);
+    await cell(P, "small"); await until(async () => (await keptNb(ref)).length === 1);
+    await cell(P, long); await until(async () => (await inTabNow())[0] > 530_000);
+    await P.ev(`(() => { let i = 0; for (let size = 1 << 20; size >= 1024; size >>= 1) try { for (;;) sessionStorage.setItem("fill" + i, "x".repeat(size)), i++; } catch {} return i; })()`);
+    await cell(P, "C".repeat(710_000)); await sleep(1200);
+    await show(P, ref);
+    const offered = await seen(P, `!!${button("Drop it")}`), most = Math.max(0, ...(await keptNb(ref)));
+    await P.ev(`(${button(put ? "Put it back" : "Drop it")}?.click(), 1)`); await sleep(1500);
+    await show(P, ref); await sleep(2500);
+    const again = await P.ev(`!!document.querySelector(".cells-kept")`), now = (await cellsOf(f)).map((c) => c[1].slice(0, 5));
+    ok(offered && most <= 512 * 1024 && !again && J(now) === J([put ? "BBBBB" : "abc", "secon"]) && !(await keptNb(ref)).length && !(await inTabNow()).length, `a notebook's earlier text that only its tab has room for is offered, and ${put ? "put back" : "dropped"}: nothing of it is offered again, and the browser's store never got more than it takes`, { offered, most, again, now, kept: await keptNb(ref), tab: await inTabNow() });
+    await close(P);
+  }
+
+  // ---- on its own page: an earlier text typed on from is said to be that at once
+  if (on("old")) {
+    const f = await make(".py", "abc"), P = await B.tab();
+    await A.ev(`(async () => { localStorage.setItem(${J(KEPT)} + JSON.stringify(["browser", ${J(f)}, "gone"]), JSON.stringify({ text: "short", base: null, old: 1, fid: (await ${W}.stat(${J(f)})).fid, at: Date.now() - 1000 })); return 1; })()`);
+    await open(P, f, true);
+    const first = await until(async () => /This is an earlier text of yours/.test(await bar(P, true)));
+    await type(P, true, " plus edits", true); await sleep(100);
+    const then = await bar(P, true);
+    await type(P, true, "short"); await sleep(100);
+    const undone = await bar(P, true);
+    ok(first && /You typed on from an earlier text/.test(then) && /This is an earlier text/.test(undone) && (await read(f)) === "abc", "on its own page: an earlier text typed on from is said to be so at once, and what it was when that's undone", { first, then, undone });
+    await close(P);
+  }
+
+  if (on("units")) {
+    const c = (id, code, type) => ({ id, code, ...(type ? { type } : {}) }), was = [c("a", "1"), c("b", "2")];
+    ok(J(backIn({ cells: was, was, sent: [c("a", "9")] }, [c("a", "9"), c("b", "2")])) === J({ set: [c("a", "1")], insert: [] }), "cells: a save that landed as the page went, and was undone before: undone again");
+    ok(backIn({ cells: was, was, sent: [c("a", "9")] }, was) === null && backIn({ cells: was, was, sent: [c("a", "9")] }, [c("a", "8"), c("b", "2")]) === null, "cells: …nothing where it never landed, nor over a change of another's");
+    ok(J(backIn({ cells: [c("a", "1", "markdown"), c("b", "2")], was }, was)) === J({ set: [c("a", "1", "markdown")], insert: [] }), "cells: a cell made Markdown is made so again");
+    ok(J(backIn({ cells: was, was: [c("a", "x", "markdown"), c("b", "2")] }, [c("a", "x", "markdown"), c("b", "2")])) === J({ set: [c("a", "1", "code")], insert: [] }), "cells: …and one made code, code");
+    // (a notebook component that shows one notebook after another)
+    const hears = new Map(), nb = { cells: () => [], savedCells: null, on(e, f) { hears.set(e, (hears.get(e) ?? new Set()).add(f)); return () => hears.get(e).delete(f); }, applyEdits: async () => {} };
+    const count = () => [...hears.values()].reduce((k, s) => k + s.size, 0), one = () => keepCells(nb, { ref: String(++n), name: () => "x", shown: () => true, back() {}, ask() {} });
+    let k = one(); const first = count();
+    for (let i = 0; i < 10; i++) { const next = one(); k.end(i % 2 === 0); k = next; }
+    const last = count(); k.end(true);
+    ok(first === 3 && last === 3 && count() === 0, "cells: a notebook left is listened to no more, however many are shown after another", [first, last, count()]);
+
+    // (the keeper, in a page of its own: an account's file, its text too long for the browser's store)
+    const store = () => Object.defineProperties({}, Object.fromEntries(Object.entries({ getItem(k) { return Object.hasOwn(this, k) ? this[k] : null; }, setItem(k, v) { this[k] = String(v); }, removeItem(k) { delete this[k]; } }).map(([k, value]) => [k, { value }])));
+    Object.assign(globalThis, { localStorage: store(), sessionStorage: store(), document: { addEventListener() {}, hidden: false } });
+    globalThis.window = globalThis; globalThis.parent = globalThis; globalThis.addEventListener ??= () => {};
+    const S = await import("../workspace/hostlink/sign-out.ts");
+    const m = await import("../agents/page/kept-files.ts?page");
+    localStorage.setItem("sagebrush-myfiles-bound", "an account"); // (signed-in.ts)
+    m.keepNow(S.UNSAVED_PREFIX + J(["browser", "/note.txt"]), { text: "n".repeat(530_000), base: null });
+    m.keepNow(S.UNSAVED_PREFIX + J(["browser", "/short.txt"]), { text: "n", base: null });
+    const inTabs = Object.keys(sessionStorage).length, said = m.filesUnsaved();
+    S.forgetKept();
+    ok(inTabs === 1 && J(said) === J(["note.txt", "short.txt"]) && !Object.keys(sessionStorage).length, "the keeper: an account's text that only the tab has room for is named before it's removed, as a short one is", { inTabs, said, left: Object.keys(sessionStorage) });
+  }
+} catch (e) { ok(false, "the run threw", String(e?.stack ?? e).slice(0, 900)); }
+finally { await end(); }
+done();

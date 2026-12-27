@@ -44,11 +44,14 @@ type Draft = Upto & { text?: string; taken?: boolean; from?: Upto[]; others?: bo
 type Upto = { id: string; at: number };
 /** What is this page's alone, not each script's that has a copy of this file (the Code page's is one of its own): its draft of
  *  each file (by its key in the tab's storage), the locks that say they're its own, whether it
- *  was left, what is being found out, which files' texts came from a host, and who was signed in here as it began (the first
- *  script's word: it is the one that asks). */
-type Here = { drafts: Map<string, Draft>; held: Set<string>; free: (() => void)[]; seen: () => Seen; left: boolean; busy: Promise<void> | null; began: boolean; moved: Map<string, string> };
-const here: Here = ((globalThis as any)[Symbol.for("sagebrush.kept-files.v1")] ??= { drafts: new Map(), held: new Set(), free: [], seen: pageSeen, left: false, busy: null, began: false, moved: new Map() });
-const { drafts, held } = here;
+ *  was left, what is being found out, which files' texts came from a host, who was signed in here as it began (the first
+ *  script's word: it is the one that asks), whether they signed out since, and what waits to be kept, didn't fit, or can't be
+ *  kept: a text one script has written in its file, another has no more to keep. */
+type Here = { drafts: Map<string, Draft>; held: Set<string>; free: (() => void)[]; seen: () => Seen; left: boolean; busy: Promise<void> | null; began: boolean; moved: Map<string, string>; wiped: boolean; waiting: Map<string, { v: Now; at?: number }>; missed: Map<string, { v: Now; at?: number }>; missedInTab: Map<string, { v: Kept; at: number }>; unkept: Map<string, string>; told: Set<() => void> };
+const here: Here = ((globalThis as any)[Symbol.for("sagebrush.kept-files.v1")] ??= { drafts: new Map(), held: new Set(), free: [], seen: pageSeen, left: false, busy: null, began: false, moved: new Map(), wiped: false, waiting: new Map(), missed: new Map(), missedInTab: new Map(), unkept: new Map(), told: new Set() });
+// (`missed`, `missedInTab`: what didn't fit in the browser's store, and in the tab's: tried again as the page goes, there may
+//  be room then)
+const { drafts, held, waiting, missed, missedInTab, unkept } = here;
 const SETTLED = "sb-draft-settled:", NOTES = 300, DAYS = 30, ONE = 512 * 1024, ALL = 1024 * 1024, MARKS = 32;
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 /** `at`: when the text was typed; `on`, without locks: when its page was last known to be open, SHUT once it's closed (as long
@@ -61,7 +64,7 @@ type Row = Kept & Whose & { at: number; on?: number; from?: string; was?: Upto[]
 type Whose = { of?: string; seen?: Seen };
 const OWN = "browser", FRAME = typeof window !== "undefined" && window.parent !== window;
 /** Whether file `k` is one of this browser's own, closed by a sign-out, which wiped what was kept of them: no more is. */
-const shut = (k: string) => fileOf(k)[0] === OWN && !moved.has(k) && wiped && filesLocked();
+const shut = (k: string) => fileOf(k)[0] === OWN && !moved.has(k) && here.wiped && filesLocked();
 /** Whose a text of file `k` typed on this page is; null: that can't be told, or nothing of it is kept now. */
 export function whose(k: string): Whose | null {
   if (fileOf(k)[0] !== OWN) return {};
@@ -138,9 +141,6 @@ function rows(): Left[] {
 }
 
 type Now = Kept | (() => Kept | null);
-const waiting = new Map<string, { v: Now; at?: number }>();
-// (what didn't fit in the browser's store, and in the tab's: tried again as the page goes, there may be room then)
-const missed = new Map<string, { v: Now; at?: number }>(), missedInTab = new Map<string, { v: Kept; at: number }>();
 /** the files of no host whose text this page keeps here, each with the host it's from: moved from one, with a text of a page
  *  closed since */
 const moved = here.moved;
@@ -161,11 +161,11 @@ const usable = () => rows().filter((r) => theirs(r.place, r.row));
 /** The place of the host whose text file `k` has; undefined: none's. */
 const hostOf = (k: string) => { const [place] = fileOf(k); return ofHost(place) ? place : moved.get(k); };
 const paired = (place: string) => hostRecords().some((r) => `machine:${r.id}` === place);
-let timer = 0, wiped = false; // (`wiped`: signed out since this page began)
+let timer = 0;
 /** Whether file `k`'s text is of a host this browser was signed out of since this page began, or of a file of its own closed by
  *  that: nothing keeps it any more. (One host forgotten: a tab that has its file open still shows the text, and keeps it for
  *  itself.) */
-export const signedOutOf = (k: string) => { const host = hostOf(k); return shut(k) || (wiped && !!host && !paired(host)); };
+export const signedOutOf = (k: string) => { const host = hostOf(k); return shut(k) || (here.wiped && !!host && !paired(host)); };
 /** The text of file `k` as it is now, kept (within half a second, or as the page goes; asked for then, if it's a function);
  *  null: in the file, or let go. `at`: when it was typed, where the tab's own copy says it too (keepInTab). */
 export function keepFile(k: string, v: Now | null, at?: number) {
@@ -265,11 +265,10 @@ export function flush() {
     say(k, kept ? "" : bytes(JSON.stringify(row)) + MARKS > ONE ? "This text is too long to be kept if the page is closed before it's saved." : "This browser has no room to keep this text if the page is closed before it's saved.");
   }
 }
-const unkept = new Map<string, string>();
 /** Why the text of file `k` would be gone with this page, or "". */
 export const fileUnkept = (k: string) => unkept.get(k) ?? "";
 /** Told when that changes. */
-export const onUnkept = new Set<() => void>();
+export const onUnkept = here.told;
 function say(k: string, why: string) {
   if (fileUnkept(k) === why) return;
   if (why) unkept.set(k, why); else unkept.delete(k);
@@ -339,23 +338,20 @@ export function takeTab(k: string, view: "text" | "notebook" = "text"): Kept | n
   return text;
 }
 const tabCopy = (k: string, view: "text" | "notebook") => { const v = FRAME ? null : tabText(k); return v && (v.as ?? "text") === view ? v : null; };
-/** The tab's copy, let go of. */
-export function dropTab(k: string) {
+/** The tab's copy, left as a closed page's (an earlier text, offered: what is typed meanwhile is apart from it): null. Or it's
+ *  too long to be one, or there is no room, so the tab's copy is still all there is: how to let go of that. */
+export function leaveTab(k: string): (() => void) | null {
   const v = FRAME ? null : tabText(k), [place, path] = fileOf(k);
-  if (!v) return;
-  for (const x of [{ id: v.page, at: v.at }, ...(v.was ?? [])]) settle(x.id, keyOf(place, path, x.id), x.at);
-  sessionStorage.removeItem(k);
-}
-/** The same, left as a closed page's (an earlier text, offered: what is typed meanwhile is apart from it); false: there is no
- *  room for it there, so the tab's copy is still all there is. */
-export function leaveTab(k: string): boolean {
-  const v = FRAME ? null : tabText(k), [place, path] = fileOf(k);
-  if (!v) return false;
-  const { page, was, sent, ...row } = v, id = someId();
+  if (!v) return null;
+  const { page, was, sent, ...row } = v, its = [{ id: page, at: v.at }, ...(was ?? [])].map((x) => ({ ...x, key: keyOf(place, path, x.id) }));
+  // (nothing of it is this page's own: neither what is typed next, nor what waits to be kept as that)
   drafts.delete(k);
-  try { localStorage.setItem(keyOf(place, path, id), JSON.stringify({ ...row, on: SHUT })); sessionStorage.removeItem(k); } catch { return false; }
-  for (const x of was ?? []) settle(x.id, keyOf(place, path, x.id), x.at);
-  return true;
+  for (const m of [waiting, missed]) if (typeof m.get(k)?.v !== "function") m.delete(k);
+  missedInTab.delete(k);
+  const done = () => { for (const x of its) settle(x.id, x.key, x.at); }, mine = () => { try { return JSON.parse(sessionStorage.getItem(k) ?? "null")?.page === page; } catch { return false; } };
+  const s = JSON.stringify({ ...row, on: SHUT }), room = ALL - rows().reduce((n, r) => n + (its.some((x) => x.key === r.key) ? 0 : r.size), 0);
+  if (bytes(s) + MARKS <= Math.min(ONE, room)) try { localStorage.setItem(keyOf(place, path, someId()), s); sessionStorage.removeItem(k); done(); return null; } catch {}
+  return () => { done(); if (mine()) sessionStorage.removeItem(k); };
 }
 /** `v`, put back in this browser's file `fid`: a text of another file, or that doesn't say of which, is asked about. */
 export const bound = <T extends Kept>(v: T, fid: string | undefined): T => ((v.fid ?? null) === (fid ?? null) ? v : { ...v, base: null, sent: null });
@@ -445,9 +441,11 @@ function namesOf(all: string[]): string[] {
 export function filesUnsaved(): string[] {
   flush();
   const of = (place: string, from?: string) => ofHost(place) || !!from, l = rows().filter((r) => of(r.place, r.row.from ?? r.row.of)).map((r) => r.row.name ?? r.path);
-  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { const [place, path] = fileOf(k); if (path && of(place, typedOn(k))) l.push(tabText(k)?.name ?? path); } } catch {}
+  // (…a file of its own's too, of the account it's for: the one here now, or another)
+  const whoseCopy = (k: string, place: string) => { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return tabText(k)?.of ?? (theirs(place, v ?? {}) ? undefined : v?.of); };
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { const [place, path] = fileOf(k); if (path && of(place, typedOn(k) ?? whoseCopy(k, place))) l.push(tabText(k)?.name ?? path); } } catch {}
   // (and what neither had room for)
-  for (const [k, { v }] of missedInTab) if (hostOf(k)) l.push(v.name ?? fileOf(k)[1]);
+  for (const [k, { v }] of missedInTab) if (hostOf(k) ?? whose(k)?.of) l.push(v.name ?? fileOf(k)[1]);
   return namesOf(l);
 }
 /** What a question before host `id` is forgotten says of its files with text kept from pages other than this, which goes
@@ -564,7 +562,7 @@ if (typeof window !== "undefined") {
   // (signed out: what waits here of the hosts' files, or of the ones closed by it, for room or for its view, was theirs who
   //  signed out. Once more a moment later, when what showed them has gone too)
   window.addEventListener(HOSTS_FORGOTTEN, () => {
-    wiped = true;
+    here.wiped = true;
     const go = () => { for (const m of [waiting, missed, missedInTab, drafts]) for (const k of [...m.keys()]) if (hostOf(k) || shut(k)) m.delete(k); };
     go(); setTimeout(go);
   });

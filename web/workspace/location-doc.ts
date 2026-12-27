@@ -220,13 +220,15 @@ export class LocationDoc {
     if (n !== this.readNo || !this.alive || (chosen && !chosen())) return false;
     this.hear();
     const f = dec(r.bytes);
+    // (another file, at its path now: none of what the person has here came from it, though it has the very same text)
+    const file = this.loc.fileOf, another = this.base !== null && !!file && (file(this.base.version) ?? "") !== (file(r.version) ?? "") && !!file(this.base.version);
     // (`saved` is what both sides began with, and nothing else of ours may be in theirs)
-    const known = this.base !== null && !this.draft && !this.unknown && !this.undone && !this.sent.length && this.base.sha !== this.disputed;
+    const known = !another && this.base !== null && !this.draft && !this.unknown && !this.undone && !this.sent.length && this.base.sha !== this.disputed;
     const unsure = this.unknown || this.sent.length > 0;
     // (the version the person's text came from: by its name before too)
-    const same = f !== null && (r.sha256 === this.baseSha() || (this.renamed && this.base !== null && this.disputed === null && !this.draft && f.text === this.saved));
+    const same = f !== null && !another && (r.sha256 === this.baseSha() || (this.renamed && this.base !== null && this.disputed === null && !this.draft && f.text === this.saved));
     this.renamed = false;
-    const ours = f !== null && this.sent.some((x) => x.text === f.text && x.on !== r.sha256);
+    const ours = f !== null && !another && this.sent.some((x) => x.text === f.text && x.on !== r.sha256);
     if (f && !ours && !chosen && f.text !== this.latest && !same && this.ev.composing?.()) { this.recheck = true; return false; }
     // (everything typed was undone, and a write of it that never answered may be in what's there now, with a change of
     //  theirs: it isn't only where that has the place as it was before the write)
