@@ -275,7 +275,7 @@ export class NotebookHistory extends PatchHistory {
     if (!meta?.autosaveId || this.paused || this.tail || this.admit) return this.asked(this.commit(next, meta), next, cur, meta);
     if (next.isEqual(this.committed())) return null;
     const { env, earliest } = this.classicEnvelope(next, meta);
-    if (this.store.append(env, earliest) === false) { this.refused(env.time); return null; }
+    if (this.appendMade(env, earliest) === false) return null;
     this.asked(env, next, cur, meta);
     this.session.applyRemote(env);
     return env;

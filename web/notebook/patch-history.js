@@ -46,6 +46,7 @@ export class PatchHistory {
   constructor(store, codec) {
     this.store = store; this.codec = codec; this.session = null; this.listeners = new Set(); this.edits = null;
     this.paused = false; this.pausedForDebt = null; this.refusedTime = null; this.tail = null; this.rebuilding = null; this.again = false; this.gen = 0;
+    this.retry = () => { this.store.retryPending?.(); if (this.tail) this.rebuild(); };
     this.clientId = makeClientId(); this.lastMs = 0; this.version = 1;
     // (the store as the session sees it: its append noting a refusal, the rest as they are)
     this.guarded = new Proxy(store, { get: (t, k) => (k === "append" ? (env) => this.appendMade(env) : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
@@ -53,8 +54,11 @@ export class PatchHistory {
   // (a session's options: a synced document's history adds its slot's client (web/notebook/journal.js, 2c-2))
   sessionOptions() { return { codec: this.codec, patchStore: this.guarded }; }
   // (a patch the session made, refused: the history paused, the session rebuilt without it)
-  appendMade(env) {
-    const took = this.store.append(env);
+  appendMade(env, earliest = "") {
+    // Materialize a whole document only on the exceptional path. Queued edits share
+    // the session, even when the page has since switched documents.
+    const session = this.session, time = env.time;
+    const took = this.store.append(env, earliest, () => this.codec.toString(session.value({ time })));
     if (took === false) this.refused(env.time);
     return took;
   }
@@ -85,6 +89,9 @@ export class PatchHistory {
         this.again = false;
         await this.store.appending;
         if (gen !== this.gen) return;
+        // A detached write aborted. Keep the tail until its retry or the next edit,
+        // instead of looking forever for a version the store doesn't have.
+        if (this.tail && this.store.failed?.time === this.tail.time) return;
         const session = new Session(this.sessionOptions());
         await session.init();
         if (gen !== this.gen) { session.close(); return; }
@@ -123,7 +130,7 @@ export class PatchHistory {
     const root = this.paused, timeMs = Math.max(Date.now(), this.seenMs() + 1);
     this.lastMs = timeMs;
     const env = { time: encodePatchId(timeMs, this.clientId), wall: Date.now(), patch: this.codec.makePatch(root ? this.codec.fromString("") : this.tail.doc, next), parents: root ? [] : [this.tail.time], userId: 0, version: this.version++, ...(meta ? { meta } : {}) };
-    if (this.store.append(env) !== false) {
+    if (this.store.append(env, "", () => this.codec.toString(next)) !== false) {
       this.paused = false;
       this.tail = { time: env.time, doc: next };
       this.rebuild();
@@ -147,6 +154,7 @@ export class PatchHistory {
     this.edits = null;
     this.session.on("change", () => { this.edits = null; this.emit(); });
     this.unclear?.();
+    if (!this.store.journal && this.store.retryPending) globalThis.addEventListener?.("pagehide", this.retry);
     this.unclear = this.store.onClear?.((at) => this.clearedElsewhere(at));
     return this;
   }
@@ -221,5 +229,9 @@ export class PatchHistory {
     await this.init();
     this.emit();
   }
-  close() { this.nextGen(); this.unclear?.(); this.session?.close(); this.session = null; this.listeners.clear(); }
+  close() {
+    globalThis.removeEventListener?.("pagehide", this.retry);
+    this.store.retryPending?.();
+    this.nextGen(); this.unclear?.(); this.session?.close(); this.session = null; this.listeners.clear();
+  }
 }

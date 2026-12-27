@@ -31,6 +31,7 @@ const site = mkdtempSync(join(tmpdir(), "sb-nbj-site-")), src = mkdtempSync(join
 let code = 1;
 // (also build the page stores separately, for the case where the journal and page use different bundles)
 writeFileSync(join(src, "all.js"), [
+  `export { BoardHistory } from ${JSON.stringify(join(here, "../board/history.ts"))};`,
   `export * as W from ${JSON.stringify(join(here, "../workspace/index.ts"))};`,
   `export * as N from ${JSON.stringify(join(here, "journal.js"))};`,
   `export * as H from ${JSON.stringify(join(here, "history.js"))};`,

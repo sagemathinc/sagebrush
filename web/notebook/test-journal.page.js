@@ -2574,7 +2574,97 @@ async function idlessWithHistoryLeft() {
   await close(w);
   hdb.close();
 }
-const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, goesAgain, unackedCount, workspaceMade, inactive, saves, heldForSave, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, releaseKeepsOnlyEarlierSaves, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
+// The same IndexedDB store without the journal. Fail writes after append already returned,
+// including when descendants are queued. The other tab gets only committed versions.
+async function abortedPatches() {
+  const other = await import("./all.js?second"), put = IDBObjectStore.prototype.put;
+  for (const board of [true, false]) {
+    const db = await (board ? S.openBoardHistoryDb() : S.openHistoryDb()), id = board ? "board:local:aabbccddeeff" : "full";
+    const open = async ({ H: h, S: s, BoardHistory }, key = id) => {
+      const store = new s.IdbPatchStore(db, key);
+      const history = await (board ? new BoardHistory(h, store) : new h.NotebookHistory(store)).init();
+      return { history, store };
+    };
+    const first = await import("./all.js"), a = await open(first), b = await open(other);
+    const label = board ? "board" : "notebook", doc = (t) => board ? { title: t, nodes: [] } : { mode: "python", cells: [{ id: "x", code: t }] };
+    const read = (h) => h.versions().map(({ time }) => board ? h.docAt(time).title : h.docAt(time).cells[0]?.code);
+    let left = 0, n = 0, prev = H.NO_VERSIONS;
+    const edit = () => {
+      const next = doc("v" + ++n);
+      a.history.record(next, prev, n % 2 ? undefined : { autosaveId: "auto.id." + n });
+      prev = next;
+    };
+    IDBObjectStore.prototype.put = function (row, ...args) {
+      const r = put.call(this, row, ...args);
+      if ((row.nb === id || row.nb === id + ":paused") && row.env && left > 0) { left--; this.transaction.abort(); }
+      return r;
+    };
+    try {
+      // A history already paused after a synchronous refusal writes a detached version.
+      // An abort there must not keep reopening the store forever looking for it.
+      const paused = await open(first, id + ":paused"), h = board ? paused.history.h : paused.history;
+      h.refused("refused"); await h.rebuilding;
+      left = 1;
+      paused.history.record(doc("detached"), paused.history.docOfHead());
+      await paused.store.appending;
+      await Promise.race([h.rebuilding, sleep(300)]);
+      check(!left && !h.rebuilding, label + " stops rebuilding when a detached write aborts");
+      paused.history.close(); await paused.store.drop();
+      edit(); await a.store.appending;
+      left = 1;
+      edit(); edit(); edit();
+      await a.store.appending;
+      for (let i = 0; i < 50 && b.history.versions().length < 4; i++) await sleep(5);
+      const want = ["v1", "v2", "v3", "v4"];
+      check(J(read(b.history)) === J(want), label + " retries a refused parent before queued children in the other tab: " + J(read(b.history)));
+      b.history.close();
+      // The same write fails again. The next edit must stand on its own.
+      left = 2;
+      edit(); edit(); await a.store.appending;
+      want.push("v6");
+      const mid = await open(other);
+      check(J(read(mid.history)) === J(want), label + " reload after a second refusal: " + J(read(mid.history)));
+      mid.history.close();
+      // Random bursts. One failed version can wait for its next chance. A second failure
+      // replaces it with the newer whole document. Keep a plain list independent of the patches.
+      let seed = 47, pending = null;
+      const random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0);
+      for (let i = 0; i < 30; i++) {
+        left = random() % 5;
+        let failures = left;
+        for (let j = 1 + random() % 5; j; j--) {
+          edit();
+          if (pending && failures-- <= 0) want.push(pending);
+          pending = failures-- > 0 ? "v" + n : null;
+          if (!pending) want.push("v" + n);
+        }
+        await a.store.appending;
+      }
+      left = 0; if (pending) want.push(pending);
+      edit(); want.push("v" + n); await a.store.appending;
+      const reopened = await open(other), got = read(reopened.history);
+      check(J(got) === J(want), label + " every stored version survives a reload after random aborts: " + J({ want, got }));
+      reopened.history.close();
+      left = 1; edit(); await a.store.appending;
+      window.dispatchEvent(new Event("pagehide"));
+      await a.store.appending;
+      const end = await open(other);
+      check(read(end.history).at(-1) === "v" + n, label + " retries the final edit on pagehide");
+      end.history.close();
+      // A page closing before the queued writes have run. The session will be closed
+      // when the store needs the second edit's document.
+      left = 2; edit(); edit(); a.history.close();
+      await a.store.appending;
+      const closed = await open(other);
+      check(read(closed.history).at(-1) === "v" + n, label + " closes with a refused parent and a child queued");
+      closed.history.close();
+    } finally {
+      IDBObjectStore.prototype.put = put;
+      a.history.close(); b.history.close(); await a.store.drop(); db.close();
+    }
+  }
+}
+const CASES = [abortedPatches, syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, goesAgain, unackedCount, workspaceMade, inactive, saves, heldForSave, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, releaseKeepsOnlyEarlierSaves, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
   // (last: its pull's page writes a cursor row, which the early cases' recount of every row doesn't measure)
   arrivingStarted, startTooLarge, bundleSynced];
 export async function run() {

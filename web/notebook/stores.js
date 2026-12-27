@@ -815,6 +815,7 @@ export class IdbPatchStore {
     this.journal = opts.journal ?? null; this.t1s = new Map();
     // (the versions not kept, their history having been cleared meanwhile; `lost`: told of each)
     this.lost = null;
+    this.failed = null;
     // (`opts.owner()`: the {project, account} a version made now is to be saved for, null for none: UNSAVED above)
     this.owner = opts.owner ?? null;
     // (`opts.followPhase`, for a writer whose saves are the same before and after the journal's activation (boards'
@@ -941,7 +942,24 @@ export class IdbPatchStore {
     const rows = both.rows ?? [];
     return { patches: rows.map((r) => r.env), hasMore: false };
   }
-  append(env, earliest = "") {
+  // A classic edit is already a parent in the live session when the transaction ends. Keep one
+  // aborted write for the next edit or pagehide. Never retry a refusal by a fence or a Clear.
+  async retry() {
+    const row = this.failed;
+    if (!row) return true;
+    if (this.owned && refusal(this)) return false;
+    const owner = this.owner?.();
+    if (owner?.account !== row.owner?.account || owner?.project !== row.owner?.project) return false;
+    const out = await this.writeClassic(row);
+    if (this.failed === row && !out.aborted) this.failed = null;
+    return true;
+  }
+  retryPending() {
+    if (!this.journal && (this.failed || this.t1s.size)) this.queue(() => this.retry()).catch((e) => console.warn("history:", e));
+  }
+  // Only an edit already in the live graph offers its full value. Calls which wait
+  // for the transaction (keepVersion) handle their own failures, as do journals.
+  append(env, earliest = "", snapshot = undefined) {
     // (not while the page refuses saves, nor when the fence says no, checked in the write's own transaction)
     if (!this.db || (this.owned && refusal(this))) return false;
     // (a journal store's: one at a time per version)
@@ -1003,12 +1021,38 @@ export class IdbPatchStore {
     // ends: {kept: true} once the row is written, else {refused}, never left waiting)
     const t = this.expect(time);
     this.queue(async () => {
-      const env = JSON.parse(text);
-      if (this.owned && this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
-      await underLock(!this.owned || lockedUpdates.has(this), async () => {
-      const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
-      if (why) { t.settle({ refused: why }); return; }
-      await new Promise((ok) => {
+      if (this.failed && !(await this.retry())) return t.settle({ refused: "this history is no longer writable" });
+      const row = { time, text, earliest, owner };
+      if (this.failed) {
+        const next = JSON.parse(text);
+        if (next.parents?.includes(this.failed.time)) {
+          // A caller waiting for a durable result (NotebookHistory.keep) can retry itself.
+          if (!snapshot) return t.settle({ refused: "the previous version couldn't be kept" });
+          const prev = JSON.parse(this.failed.text);
+          // No patch based on the missing one. Its parents are still checked in the transaction:
+          // they order the snapshot after the old head, and a Clear still wins.
+          const { patch, mergeParent, mergePatch, ...rest } = next;
+          const parents = [...new Set(next.parents.flatMap((p) => p === prev.time ? prev.parents ?? [] : [p]))];
+          row.text = jsonText({ ...rest, parents, isSnapshot: true, snapshot: snapshot() });
+          if (!row.text) return t.settle({ refused: "the version couldn't be kept in full" });
+        }
+      }
+      const out = await this.writeClassic(row);
+      if (snapshot) {
+        if (out.aborted && !this.failed) for (const f of refusedSubs) try { f("TimeTravel couldn't save a version in this browser. It will try again with your next edit."); } catch {}
+        this.failed = out.aborted ? row : null;
+      }
+      t.settle(out);
+    }).catch((e) => { t.settle({ refused: `not kept: ${e?.message ?? e}` }); console.warn("history:", e); }).finally(() => { if (this.owned) { backlog.entries--; backlog.bytes -= size; } });
+    return true;
+  }
+  async writeClassic({ text, earliest, owner }) {
+    const env = JSON.parse(text);
+    if (this.owned && this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
+    return underLock(!this.owned || lockedUpdates.has(this), async () => {
+      const why = this.owned ? refusal(this) || await primaryRefusal(this.db, this.fence) : null;
+      if (why) return { refused: why };
+      return new Promise((ok) => {
         const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), f = st.get([FENCE, ""]);
         let out = null;
         f.onsuccess = () => {
@@ -1051,19 +1095,16 @@ export class IdbPatchStore {
           };
         };
         tx.oncomplete = () => {
-          t.settle(out ?? { refused: "that version wasn't kept" });
+          ok(out ?? { refused: "that version wasn't kept" });
           // (its versions from before are nobody's to save now, whether or not the other tab's word has come yet)
           if (out?.cleared) { for (const f of clearedHere) f({ id: this.id, clear: true, at: out.at }); this.lost?.(out.at); }
-          ok(undefined);
           // A subscriber can immediately base its next edit on this patch.
           if (out?.kept) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
         };
-        tx.onabort = () => { t.settle({ refused: `not kept: ${tx.error?.message ?? "the write was stopped"}` }); ok(undefined); };
+        tx.onabort = () => ok({ aborted: true, refused: `not kept: ${tx.error?.message ?? "the write was stopped"}` });
         tx.onerror = () => { console.warn("history:", tx.error); };
       });
-      });
-    }).catch((e) => { t.settle({ refused: `not kept: ${e?.message ?? e}` }); console.warn("history:", e); }).finally(() => { if (this.owned) { backlog.entries--; backlog.bytes -= size; } });
-    return true;
+    });
   }
   /** A journal store's write (T1: an append's, or a pending value's, web/notebook/journal.js): `fn(st)` in a history
    * transaction of its own, after the workspace's word, the two in one hold of the workspace's lock, and only if the
@@ -1111,7 +1152,7 @@ export class IdbPatchStore {
   }
   /** Called when another tab clears this notebook's history. */
   onClear(f) {
-    const g = (m) => { if (m.id === this.id && m.clear) f(m.at); };
+    const g = (m) => { if (m.id === this.id && m.clear) { this.failed = null; f(m.at); } };
     getHistoryChannel();
     historySubs.add(g);
     return () => historySubs.delete(g);
@@ -1172,6 +1213,7 @@ export class IdbPatchStore {
       if (notWriter()) throw new Error(NOT);
       const began = {};
       const released = await this.deleteAllowed(opts, d ?? false, dropping, began);
+      this.failed = null;
       if (tell) {
         const m = { from: tabId, id: this.id, clear: true, at: began.at };
         getHistoryChannel()?.postMessage(m);
