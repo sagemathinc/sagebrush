@@ -3,7 +3,7 @@ camdolly, camlookat, lightangle.  The camera itself is lib/_matlab_plot.py's _Pr
 
 Rotations are made in the plot box's units, so that an angle is the one on the screen whatever the limits are.  What
 each function does is MathWorks' page of it; the directions of camorbit's and camroll's angles, which those pages leave open,
-are the ones GNU Octave's manual states (the camera goes right and up; it rolls clockwise).
+follow GNU Octave's manual (the camera goes right and up; it rolls clockwise), not checked against MATLAB.
 """
 
 import math

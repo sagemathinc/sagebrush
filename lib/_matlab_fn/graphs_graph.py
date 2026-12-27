@@ -328,7 +328,7 @@ def _subset(G, keep):
 # ------------------------------------------------------------------ construction
 
 def _numbered(a, b):
-    """names numbered as the pairs (a[k], b[k]) bring them (observed on published output)"""
+    """names numbered as the pairs (a[k], b[k]) bring them (our own choice: MathWorks' pages give no rule)"""
     num = {}
     for x, y in zip(a, b):
         num.setdefault(x, len(num))
