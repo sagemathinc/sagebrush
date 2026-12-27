@@ -950,7 +950,7 @@ def _nested_text(B, terms, latex=False, single=False):
         text, times = (lambda c: str(_sa().latex(c))), " "
     else:
         text, times = _cleared_text if cleared else repr, "*"
-    residues = B.characteristic() and (latex or not cleared)  # (4 is -1 over GF(5))
+    residues = getattr(B, "characteristic", int)() and (latex or not cleared)  # (4 is -1 over GF(5))
     out = ""
     for m, c in terms:
         t, neg = text(c), False

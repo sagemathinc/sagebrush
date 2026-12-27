@@ -8,3 +8,4 @@
 (y, s y - 1, \left(s + 1\right) y^{2} - 2 s y - s, y^{10} - s^{2}, -\frac{1}{2} y, 0, y + 4, 4 y)
 (\frac{1}{s} y + \frac{-1}{s}, \left(\frac{s + 1}{s}\right) y^{2} - s y, \frac{1}{y}, \frac{1}{s} y)
 (\left[y, t\right], q t + p)
+((2 + O(5^4))*t, ((2 + O(5^4))*s)*t + 4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), \left(3 + O(5^{4})\right) t, (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*t + 2 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))
