@@ -1,0 +1,135 @@
+// The history of what the person opened, in the page's copy (web/agents/global/history.ts), without a
+// browser window: a line for what was opened, once a day; one record a week, a second when it's full; from all their
+// browsers, each line with its device; one removed or all of it cleared is gone in every browser, also from one that was
+// away; what is on its way isn't lost.
+//   bun web/agents/test-history.mjs
+// ci: checks.1 order=98 runner=bun
+import { check, tempHome } from "../../host/test/kit.mjs";
+import { openHistory, weekOf } from "./global/history.ts";
+import { browser, clock, host, pair, settle } from "./test-global-kit.mjs";
+
+const { ok, done } = check("history"), HOUR = 3_600_000, DAY = 24 * HOUR;
+// (from noon: an hour or three on is the same day)
+{ const d = new Date(); clock.ahead = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12).getTime() - Date.now(); }
+const now = () => Date.now() + clock.ahead, thing = (n, o = {}) => ({ kind: "file", to: `lite:~/${n}`, title: n, where: "lite:~", ...o });
+const A = await browser(), X = openHistory(A.copy, { name: "Laptop", now }), recs = (P) => [...P.copy.all()].filter((k) => k.rec.kind === "seen"), names = (H) => H.all().map((x) => x.title).join();
+
+ok(weekOf(Date.UTC(2026, 11, 28)) === "2026w53" && weekOf(Date.UTC(2027, 0, 3)) === "2026w53" && weekOf(Date.UTC(2027, 0, 4)) === "2027w01" && weekOf(Date.UTC(2024, 11, 30)) === "2025w01", "the week of a day, over the new year");
+{
+  X.saw(thing("a.md")); clock.ahead += HOUR; X.saw(thing("b.md")); clock.ahead += HOUR; X.saw(thing("a.md"));
+  ok(names(X) === "a.md,b.md" && recs(A).length === 0, "in the list at once, before it's written; opened again that day, it moves up", names(X));
+  await X.flush();
+  ok(names(X) === "a.md,b.md" && recs(A).length === 1 && recs(A)[0].rec.data.items.length === 2 && X.all().every((x) => x.device.name === "Laptop" && x.here), "written, it's one record", [names(X), recs(A).length]);
+  await X.flush(); clock.ahead += DAY; X.saw(thing("a.md")); await X.flush();
+  ok(names(X) === "a.md,a.md,b.md", "another day has a line of its own", names(X));
+  X.saw(thing("key.md", { title: `ghp_${"a1B2c3D4e5".repeat(4)}`, lines: "words of the file" })); await X.flush();
+  ok(!JSON.stringify(recs(A).map((r) => r.rec.data)).match(/ghp_|words of the file/) && X.all()[0].title === "[key]", "no key, and none of its words", X.all()[0]);
+}
+{
+  // (what is opened in the very millisecond of a clearing goes with it)
+  await X.clear(); clock.ahead += 1000;
+  for (let i = 0; i < 700; i++) X.saw(thing(`${"long".repeat(20)}-${i}.md`, { where: "big-server:~/a/folder/with/a/long/name" }));
+  const r = await X.flush(), big = recs(A).map((k) => JSON.stringify(k.rec).length);
+  ok(!r && X.all().length === 700 && recs(A).length >= 2 && big.every((n) => n < 48 * 1024), "more than a record holds goes in a second one", [r, X.all().length, big]);
+  const again = recs(A).length; X.saw(thing("one more.md")); await X.flush();
+  ok(X.all().length === 701 && recs(A).length <= again + 1, "…and what comes next after them");
+  await X.clear();
+  ok(X.all().length === 0 && !JSON.stringify(recs(A).map((k) => k.rec.data)).includes("long"), "cleared: none of it is left", recs(A).map((k) => k.rec.data.items.length));
+}
+{
+  const H = host(tempHome(), "one"), L = await pair(H), B = await browser(), L2 = await pair(H), Y = openHistory(B.copy, { name: "Phone", now });
+  A.carry.met(L); B.carry.met(L2); await settle(A, L); await settle(B, L2);
+  await B.copy.vouch(A.copy.key, true); await A.copy.vouch(B.copy.key, true);
+  clock.ahead += HOUR; X.saw(thing("laptop.md")); X.saw(thing("both.md")); await X.flush(); clock.ahead += HOUR; Y.saw(thing("phone.md")); Y.saw(thing("both.md")); await Y.flush();
+  const both = async () => { for (let i = 0; i < 2; i++) { await settle(A, L); await settle(B, L2); } };
+  await both();
+  ok(X.all().length === 4 && X.all().filter((x) => !x.here).map((x) => `${x.title} ${x.device.name}`).sort().join() === "both.md Phone,phone.md Phone", "what was opened on another device is here, and says where", X.all().map((x) => [x.title, x.device.name]));
+  await X.remove("lite:~/both.md"); await both();
+  ok(!names(X).includes("both") && !names(Y).includes("both") && names(Y).includes("phone") && !JSON.stringify([...recs(A), ...recs(B)].map((k) => k.rec.data)).includes("both"), "one removed is gone on every device, its name too", [names(X), names(Y)]);
+  // (B is away as A clears, and has written meanwhile)
+  Y.saw(thing("away.md")); await Y.flush(); clock.ahead += HOUR; await X.clear(); clock.ahead += HOUR; Y.saw(thing("unheard.md")); await Y.flush(); await both(); Y.saw(thing("after.md")); await Y.flush(); await both();
+  ok(names(X) === "after.md" && names(Y) === "after.md", "cleared while a browser was away: what it had opened till it heard of that is gone too, what came after stays", [names(X), names(Y)]);
+  Y.saw(thing("both.md")); await Y.flush(); await both();
+  ok(names(X) === "both.md,after.md", "what was removed and is opened again is there again", names(X));
+  X.stop(); Y.stop(); A.copy.stop(); B.copy.stop(); await H.stop();
+}
+
+// ---- what goes is never decided by a clock
+const two = async (aheadB = 0) => {
+  const H = host(tempHome(), "one"), L = await pair(H), P = await browser(), Q = await browser(), L2 = await pair(H);
+  P.carry.met(L); Q.carry.met(L2); await settle(P, L); await settle(Q, L2); await P.copy.vouch(Q.copy.key, true); await Q.copy.vouch(P.copy.key, true);
+  const X = openHistory(P.copy, { name: "Laptop", now }), Y = openHistory(Q.copy, { name: "Phone", now: () => now() + aheadB });
+  return { X, Y, P, Q, both: async () => { for (let i = 0; i < 2; i++) { await settle(P, L); await settle(Q, L2); } }, stop: async () => { X.stop(); Y.stop(); P.copy.stop(); Q.copy.stop(); await H.stop(); } };
+};
+{
+  const { X, Y, both, stop } = await two(HOUR);
+  Y.saw(thing("ahead.md")); Y.saw(thing("stays.md")); await Y.flush(); await both();
+  clock.ahead += 60_000; await X.remove("lite:~/ahead.md"); await both();
+  ok(names(X) === "stays.md" && names(Y) === "stays.md", "opened in a browser whose clock is ahead, removed in another a minute later: gone in both", [names(X), names(Y)]);
+  clock.ahead += 60_000; await X.clear(); await both();
+  ok(!names(X) && !names(Y), "…and cleared, too", [names(X), names(Y)]);
+  await Y.clear(); await both(); X.saw(thing("new.md")); const at1 = names(X); await X.flush(); await both();
+  ok(at1 === "new.md" && names(X) === "new.md" && names(Y) === "new.md", "cleared by the clock that is ahead: what is opened after it, by a clock behind, is there", [at1, names(X), names(Y)]);
+  X.saw(thing("same.md")); await X.flush(); const p = X.remove("lite:~/same.md"); X.saw(thing("same.md")); await p; await X.flush(); await both();
+  ok(names(X).includes("same.md") && names(Y).includes("same.md"), "opened again while it's being removed: there", names(X));
+  await stop();
+}
+// ---- one odd name never stops the rest
+{
+  const P = await browser(), X = openHistory(P.copy, { name: "Laptop", now }), kept = () => [...P.copy.all()].flatMap((k) => (k.rec.kind === "seen" ? k.rec.data.items.map((i) => i.title) : []));
+  const spaces = X.saw(thing("x", { to: "lite:/Annual  Report.txt", title: "Annual  Report.txt" })), r1 = await X.flush();
+  ok(!spaces && !r1 && kept().length === 1, "a name with two spaces together is kept", [spaces, r1, kept()]);
+  const long = X.saw(thing("long.md", { to: `lite:/${"d/".repeat(1500)}long.md` })), r2 = await X.flush();
+  ok(!long && !r2 && kept().includes("long.md"), "an address of 3,000 characters too", [long, r2]);
+  const no = [X.saw(thing("huge.md", { to: `lite:/${"d/".repeat(9000)}huge.md` })), X.saw(thing("key.md", { to: `lite:/ghp_${"a1B2c3D4e5".repeat(4)}.md` })), X.saw(thing("ctl.md", { to: "lite:/a\u0000b.md" }))];
+  X.saw(thing("short.md")); const r3 = await X.flush();
+  ok(no.every((w) => typeof w === "string" && w) && !r3 && kept().includes("short.md") && !kept().some((t) => /huge|key|ctl/.test(t)) && !X.all().some((t) => /huge|key|ctl/.test(t.title)), "what can't be kept says why, isn't shown as if it were, and the next is kept", [no, r3, kept()]);
+  X.stop(); P.copy.stop();
+}
+{
+  const P = await browser(), X = openHistory(P.copy, { name: "Laptop", now }), pad = "p/".repeat(440);
+  for (let i = 0; i < 5000; i++) X.saw(thing(`${i}.md`, { to: `lite:/${pad}${String(i).padStart(5, "0")}.md` }));
+  const r = await X.flush(); X.saw(thing("last.md")); const r2 = await X.flush();
+  ok(!r && !r2 && X.all()[0].title === "last.md" && X.all().length > 3000, "a week of 5,000 long addresses: kept, and the next one too", [r, r2, X.all().length]);
+  X.stop(); P.copy.stop();
+}
+// ---- all of a writing is kept, or none of it
+{
+  const P = await browser(), X = openHistory(P.copy, { name: "Laptop", now });
+  for (let i = 0; i < 401; i++) { clock.ahead++; X.saw(thing(`${i}.md`)); }
+  await X.flush(); clock.ahead += 60_000; X.saw(thing("0.md"));
+  const put = P.db.put; let n = 0; P.db.put = async (...a) => { if (++n === 2) throw new Error("no room"); return put(...a); };
+  const one = await X.flush(), again = openHistory((await browser({ db: P.db, key: P.key })).copy, { name: "Laptop", now }).all();
+  ok(again.length === 401 && again.some((x) => x.title === "0.md"), "the second writing fails: nothing that was kept is gone", [one, again.length]);
+  n = 1; X.saw(thing("7.md")); const why = await X.flush();
+  ok(why && X.waits() && X.all().length === 401, "one that can't be written says why, and waits", [why, X.waits()]);
+  X.stop(); P.copy.stop();
+}
+// ---- two tabs of a browser, each not hearing the other in time
+{
+  const P = await browser(), X = openHistory(P.copy, { name: "Laptop", now });
+  X.saw(thing("one.md")); await X.flush();
+  const Q = await browser({ db: P.db, key: P.key }), Y = openHistory(Q.copy, { name: "Laptop", now });
+  X.saw(thing("two.md")); await X.flush(); X.saw(thing("three.md")); await X.flush();
+  await Y.remove("lite:~/one.md"); const there = names(Y);
+  const R = await browser({ db: P.db, key: P.key }), Z = openHistory(R.copy, { name: "Laptop", now }); await R.copy.clear();
+  ok(!there && names(Z).split(",").sort().join() === "three.md,two.md", "one opened two, the other removed one: both hold once the page is opened again", [there, names(Z)]);
+  await Z.flush();
+  ok(!JSON.stringify([...R.copy.all()].map((k) => k.rec.data)).includes("one.md") && recs(R).length === 1, "…and its name is in no record any more", recs(R).length);
+  X.stop(); Y.stop(); Z.stop(); for (const b of [P, Q, R]) b.copy.stop();
+}
+// ---- removed twice over while a browser was away: its name leaves that one too
+{
+  const { X, Y, P, Q, both, stop } = await two();
+  const many = Array.from({ length: 20 }, (_, i) => `private${i}`); for (const t of many) X.saw(thing(`${t}.md`)); await X.flush(); await both();
+  const L = [...P.db.rows.values()].filter((r) => r.rec.kind === "seen").map((r) => structuredClone(r));
+  for (const t of many) await Y.remove(`lite:~/${t}.md`);
+  await both(); P.copy.heard(L); // (as it was before, again: what a browser that was away still has, more versions behind than one names)
+  await P.copy.clear();
+  await X.flush(); await both(); await Y.flush(); await both();
+  ok(!names(X) && ![...P.copy.all(), ...Q.copy.all()].some((k) => JSON.stringify(k.rec.data).includes("private")), "a removal leaves none of its text on any device", names(X));
+  const n = [...P.copy.all(), ...Q.copy.all()].map((k) => k.id).sort().join(); await X.flush(); await Y.flush(); await both();
+  ok([...P.copy.all(), ...Q.copy.all()].map((k) => k.id).sort().join() === n, "…and with nothing left to take out, nothing is written");
+  await stop();
+}
+done();

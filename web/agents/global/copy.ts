@@ -6,7 +6,7 @@
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, namesAll, placesOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, VERSIONS_MAX, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, namesAll, oldVersions, placesOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, versioned, VERSIONS_MAX, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
 import { everTheirs, wordRoom } from "../../../host/src/global/hostword";
 import { type Gate, OPEN } from "./gate";
 import { LetGo, openShares, spent, whatWent } from "../../../host/src/global/shares";
@@ -39,6 +39,8 @@ export type Db = {
   /** How long this copy has lived is counted on, and what `goes` names, of all that's kept (`gone`: the threads that went
    *  before), goes. What there is after. */
   clear(now: number, goes: (rows: Row[], lived: number, gone: Gone) => WentThread[]): Promise<Stored & { went: number }>;
+  /** these go: a later version says what they did (records.ts, oldVersions) */
+  replaced(ids: string[]): Promise<void>;
   /** these go to make room. How the tab knows that list now */
   drop(l: [string, string[]][], known: number): Promise<number>;
   /** what each chat was told of the board (board.ts), the last 300; with a chat, that one's from now on (none: forgotten) */
@@ -143,6 +145,15 @@ export async function openCopy(o: CopyOptions) {
     }
     settle();
   }
+  /** Of what these are of, the versions that say nothing any more go from this browser, for all its tabs (one that couldn't
+   *  goes with the next). Their ids. */
+  async function tidy(l: Iterable<{ rec: Rec }>): Promise<string[]> {
+    const ids = [...new Set([...l].flatMap((k) => (versioned(k.rec.kind) ? [k.rec.of] : [])))].flatMap((of) => oldVersions(about.get(of) ?? []).map((k) => k.id));
+    if (!ids.length) return [];
+    try { await o.db.replaced(ids); } catch (e) { console.warn("global:", e); return []; }
+    drops(ids);
+    return ids;
+  }
   /** Threads in which nobody has said anything for weeks go from this browser (records.ts, threadOver), once one host has all
    *  of one: the hosts' own boards keep them. Told by what is stored, for all its tabs; this one then has what is there. */
   const clear = () => turn(async () => {
@@ -185,8 +196,9 @@ export async function openCopy(o: CopyOptions) {
   have(stored);
   setBack();
   await wroteOld().catch(() => {});
+  await tidy([...all.values()]);
 
-  const room1 = (r: Rec) => wordRoom(r, isSigned(r.by) && keys.has(r.by.key), r.kind === "host" ? everTheirs([key.key], all.values()) : keys, all.values());
+  const room1 = (r: Rec) => wordRoom(r, isSigned(r.by) && keys.has(r.by.key), r.kind === "host" || r.kind === "outside" ? everTheirs([key.key], all.values()) : keys, all.values());
   /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it; `more`: of any. */
   function full(r: Rec, with1 = 0, more = 0): { why: string; later?: true } | null {
     const count = all.size + more, room = room1(r);
@@ -230,6 +242,9 @@ export async function openCopy(o: CopyOptions) {
       if (gone.has(id)) { if (last) got.had++; else went.push([at, x]); return; }
       if (letGo.has(id)) { got.refused.push({ at, id, why: "it went from here, to make room" }); return; }
       if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); return; }
+      // (one that a later version here has replaced)
+      const k1: Kept = { id, rec: c.rec, person: isSigned(c.rec.by) && keys.has(c.rec.by.key), since: 0 };
+      if (oldVersions([...(about.get(c.rec.of) ?? []), k1]).includes(k1)) { got.had++; return; }
       const no = hasCredential(wordsIn(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec);
       if (no) { got.refused.push({ at, id, ...no }); return; }
       const free = (isSigned(c.rec.by) && keys.has(c.rec.by.key)) || !!room1(c.rec), over1 = () => (free ? null : shares.no(c.rec, from, bytesOf(JSON.stringify(c.rec)), tick()));
@@ -251,13 +266,13 @@ export async function openCopy(o: CopyOptions) {
     if (again.gone.length || again.letGo.length) got.again = true;
     // (what couldn't be kept isn't here: it's asked for again)
     if (add.length) await store(add.filter((r) => rows.has(r.id)), again);
-    if (add.length) tell(got.took);
+    if (add.length) tell([...got.took, ...(await tidy(add))]);
     return got;
   }
   type Make = { kind: Rec["kind"]; of: string; data: object; by: "person" | Omit<Said, "host" | "name"> };
   /** Inside a turn: new records, each by the person (signed) or an agent of this page, kept together. One that can't be is
-   *  given back as why; `whole`: then none of them is kept. */
-  async function makeAll(list: Make[], whole = false): Promise<(Kept | { why: string })[]> {
+   *  given back as why; `whole`: then none of them is kept. `checked`: whether they could be, and none is kept. */
+  async function makeAll(list: Make[], whole = false, checked = false): Promise<(Kept | { why: string })[]> {
     const out: (Row | { why: string })[] = [], rows1: Row[] = [];
     for (const { kind, of, data, by } of list) for (let all1 = false; !all1; ) {
       const person = by === "person", with1 = whole || kind === "done" ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person: isSigned(r.rec.by), since: r.got }))];
@@ -274,8 +289,11 @@ export async function openCopy(o: CopyOptions) {
     if (over) throw new Error("signed out");
     const bad = whole ? out.find((r): r is { why: string } => "why" in r) : undefined;
     if (bad) return list.map(() => bad);
-    if (rows1.length) { const again: Again = { gone: [], letGo: [] }; for (const r of rows1) holdNew(r, again); await store(rows1, again); tell(rows1.map((r) => r.id)); }
-    return out.map((r) => ("why" in r ? r : all.get(r.id)!));
+    if (checked) return [];
+    if (rows1.length) { const again: Again = { gone: [], letGo: [] }; for (const r of rows1) holdNew(r, again); await store(rows1, again); }
+    const made = out.map((r) => ("why" in r ? r : all.get(r.id)!));
+    if (rows1.length) tell([...rows1.map((r) => r.id), ...(await tidy(rows1))]);
+    return made;
   }
   async function make(kind: Rec["kind"], of: string, data: object, by: Make["by"]): Promise<Kept> {
     const [r] = await makeAll([{ kind, of, data, by }]);
