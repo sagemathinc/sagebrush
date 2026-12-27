@@ -63,7 +63,7 @@ export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo
   bridge.onChange((p) => {
     const paths = looked.has(p) ? [p] : [...looked].filter((x) => x.slice(0, x.lastIndexOf("/")) === (p === "/" ? "" : p));
     if (!paths.length) return;
-    const ops = paths.map((x) => ({ path: x, fid: fids.get(x), by: "elsewhere" }));
+    const ops = paths.map((x) => ({ path: x, fid: fids.get(x), by: "agent:elsewhere" })); // (it doesn't say who)
     for (const f of watchers) f({ ops });
   });
   const tagOfRead = (r: { bytes: Uint8Array; etag?: string }) => r.etag ?? hash(r.bytes);
@@ -127,13 +127,13 @@ export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo
     },
     // (a rename of the document from its title: not here (the pane has the Files tree for that))
     async rename() { throw err("unsupported", "rename it in Files"); },
-    // (a text kept as a version of the file: a place takes none of this page's, so it's a file beside it: its path)
+    // (a text kept as a version of the file: a place takes none of this page's, so it's a file beside it: its name)
     async keepVersion(e: { path: string }, bytes: Uint8Array): Promise<string> {
       const ext = /\.[^./]*$/.exec(e.path)?.[0] ?? "", stem = e.path.slice(0, e.path.length - ext.length);
       for (let k = 1; k <= 50; k++) {
         const p = `${stem} (unsaved${k > 1 ? " " + k : ""})${ext}`;
         const w = await bridge.write(p, bytes, { create: true });
-        if (!w.exists && !w.conflict) return p;
+        if (!w.exists && !w.conflict) return p.slice(p.lastIndexOf("/") + 1);
       }
       throw err("exists", "no free name beside it");
     },

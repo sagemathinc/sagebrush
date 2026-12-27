@@ -1170,8 +1170,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   let actor: string | null = null;
   let waits = 0;
   const actorName = (op: any) => { const by = typeof op.by === "string" ? op.by : "";
-    if (by === "elsewhere") return by; // (a place's file: it doesn't say who)
     return op.origin === "server" ? "another device" : by === "agent:page" ? "an agent in this page" : by.startsWith("agent:") ? by.slice(6).replace(/[-_]+/g, " ").trim() || "an agent" : "another tab"; };
+  const changedBy = (by: string) => (by === "elsewhere" ? "This file was changed elsewhere" : by[0].toUpperCase() + by.slice(1) + " changed this file");
   const unwatchDoc = host.ws.watch((c) => {
     let hit = false;
     for (const op of c.ops ?? []) if (op.fid === host.fid || op.path === docPath || op.to === docPath) {
@@ -1200,7 +1200,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   };
   const showBar = (c: NonNullable<typeof conflict>) => {
     conflict = c;
-    barText.textContent = c.by === "elsewhere" ? "This file was changed elsewhere while you were editing." : c.by[0].toUpperCase() + c.by.slice(1) + " changed this file while you were editing.";
+    barText.textContent = changedBy(c.by) + " while you were editing.";
     // (Keep mine only where this text can be saved; Use theirs only where theirs is text)
     keepMine.hidden = !saveable; useTheirs.hidden = !c.theirs;
     bar.hidden = false;
@@ -1250,7 +1250,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       if (!conflict && edits === e0 && src.value === savedText) {
         // (no unsaved edits, before the read and after it: their text here; one the editor can't show leaves this
         //  text, and Save off)
-        if (j.o.kind !== "text") { setSaveable(false, j.why); say(`${by === "elsewhere" ? "This file was changed elsewhere" : by[0].toUpperCase() + by.slice(1) + " changed this file"} into one the editor can't show: ${j.why}`); return; }
+        if (j.o.kind !== "text") { setSaveable(false, j.why); say(`${changedBy(by)} into one the editor can't show: ${j.why}`); return; }
         const same = j.o.text === src.value;
         install(j.o.text, rev, j.o.eol, j.ok, j.why);
         if (!same) say(by === "elsewhere" ? "Updated elsewhere" : "Updated by " + by);
@@ -1332,8 +1332,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       keepVersion: async (text: string) => {
         const at = await host.ws.pathOfFile(host.fid);
         if (!at.ok || at.entry.fid !== host.fid) throw new Error("this file isn't here any more");
-        const made = await host.ws.keepVersion(at.entry, encodeText(text, eol)) as unknown;
-        if (typeof made === "string") beside.push(nameOf(made)); // (a place's file: kept beside it)
+        const made = await host.ws.keepVersion(at.entry, encodeText(text, eol)) as unknown as string | undefined;
+        if (made) beside.push(made); // (a place's file: kept beside it, its name)
       },
     }, browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
       text: () => src.value,
@@ -1354,7 +1354,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (saveable) void s.recover(savedText).then((r) => {
       if (!live()) return;
       if (r.recovered) say("Recovered your unsaved edits");
-      else if (beside.length) say(`What you wrote here before and wasn't saved is in ${beside.join(", ")}`);
+      else if (beside.length) say(`What you wrote before and wasn't saved is in ${beside.join(", ")}`);
       else if (r.kept) say(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
     });
   }

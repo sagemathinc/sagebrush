@@ -63,7 +63,8 @@ for (const etags of [true, false]) {
   const i2 = (await later.readUpTo(intro, 1 << 20)).entry.rev, v2 = (await later.readUpTo(DOC, 1 << 20)).entry.rev;
   ok(v1 === v2 && i1 === i2 && v1 !== i1 && [v1, i1].every((r) => Number.isSafeInteger(r) && r > 0), `${what}: a version's revision is the same in a page opened later`, [v1, v2, i1, i2]);
   const k1 = await ws.keepVersion({ path: DOC }, enc("not saved")), k2 = await ws.keepVersion({ path: DOC }, enc("nor this"));
-  ok(k1 === "/home/u/paper/main (unsaved).tex" && k2 === "/home/u/paper/main (unsaved 2).tex" && dec(P.f.get(k1).bytes) === "not saved" && dec(P.f.get(k2).bytes) === "nor this", `${what}: a text kept as a version is a file beside it, never over another`, [k1, k2]);
+  const beside = (k) => dec(P.f.get("/home/u/paper/" + k).bytes);
+  ok(k1 === "main (unsaved).tex" && k2 === "main (unsaved 2).tex" && beside(k1) === "not saved" && beside(k2) === "nor this", `${what}: a text kept as a version is a file beside it, never over another`, [k1, k2]);
   const seen = [];
   ws.watch((ch) => seen.push(...ch.ops.map((o) => o.path)));
   P.tell("/home/u/paper/intro.tex");
