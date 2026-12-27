@@ -53,7 +53,7 @@ if (fault !== null && !Object.hasOwn(FAULTS, fault)) throw new Error(`--fault: o
 let SW = readFileSync(join(DIST, "sw.js"), "utf8");
 const literal = (name) => JSON.parse(new RegExp(`^const ${name} = (.*);$`, "m").exec(SW)[1]);
 const DIGESTS = literal("DIGESTS"), LAZY = literal("LAZY"), SHELL = literal("SHELL"), VERSION = /^const VERSION = "([0-9a-f]{16})";$/m.exec(SW)[1];
-const ONCE = literal("KEPT_ONCE"), PAGE_FILES = [...new Set(Object.entries(literal("PAGES")).flatMap(([p, files]) => [...files, p]))];
+const ONCE = literal("KEPT_ONCE"), PAGE_FILES = [...new Set([...Object.entries(literal("PAGES")).flatMap(([p, files]) => [...files, p]), ...Object.values(literal("EXTRAS")).flat()])];
 const the = (re) => { const l = ONCE.filter((p) => re.test(p)); if (l.length !== 1) throw new Error(`not one file ${re} kept once used: ${ONCE}`); return l[0]; };
 const NETWORKX = the(/^lib\/pkg-pypi-networkx\.src\./), PLOTLY_PY = the(/^lib\/mod-plotly\.src\./), PLOTLY = the(/^sagebrush-plotly\.js$/), PDF = the(/^sagebrush-pdf\.js$/), PDF_WORKER = the(/^sagebrush-pdf-worker\.js$/);
 const CMAPS = the(/^sagebrush-pdf-cmaps\.bin$/), JPX = the(/^sagebrush-pdf-openjpeg\.wasm$/), JBIG2 = the(/^sagebrush-pdf-jbig2\.wasm$/);
