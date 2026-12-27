@@ -7,7 +7,8 @@ use crate::{
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::Range;
 
 const VOLUME: &str = "/volume";
 const FILE_LIMIT: usize = 64 * MIB; // cloud-core.ts MAX_FILE_BYTES
@@ -366,13 +367,24 @@ impl Repo {
             return Err(TooLarge);
         }
         let mut out = Vec::new();
-        for id in content.iter().flatten() {
+        let ids = content.as_deref().unwrap_or_default();
+        // (where each chunk is in the file: one that comes again isn't asked for again)
+        let mut had = HashMap::<&String, Range<usize>>::new();
+        for (i, id) in ids.iter().enumerate() {
+            if let Some(at) = had.get(id) {
+                if out.len() + at.len() > size as usize {
+                    return Err(CorruptBlob);
+                }
+                out.extend_from_within(at.clone());
+                continue;
+            }
             let part = cache
-                .get(&self.key, &self.index, fetch, Kind::Data, id)
+                .next(&self.key, &self.index, fetch, Kind::Data, &ids[i..])
                 .await?;
             if out.len() + part.len() > size as usize {
                 return Err(CorruptBlob);
             }
+            had.insert(id, out.len()..out.len() + part.len());
             out.extend(part);
         }
         if out.len() != size as usize {
