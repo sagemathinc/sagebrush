@@ -104,6 +104,7 @@ export function browserLocation(ws: Workspace, label = "This browser", recent: (
     trashDir: TRASH,
     // (a workspace in quarantine takes no writes)
     writable: () => !ws.quarantined,
+    others: () => ws.others,
     status: () => "online",
     onChange: (cb) => ws.watch(() => cb()),
     // (Trash is listed as itself; elsewhere, what's in Trash is left out)

@@ -69,7 +69,7 @@
    "class": "TOKEN",
    "why": "releaseKept: a first visit's notebook begins to sync, its create with log()"
   },
-  "workspace/api.ts|1|await inTx(this.ws, VERSION_STORES, \"readwrite\", (tx) => this.putVersion(tx, v, bytes));": {
+  "workspace/api.ts|1|await inTx(this.ws, VERSION_STORES, \"readwrite\", async (tx) => { this.own(); await this.putVersion(tx, v, bytes); });": {
    "class": "NOT-SOURCE",
    "why": "VERSION_STORES: a version kept (versions, versionBytes, prunable)"
   },
