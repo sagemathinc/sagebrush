@@ -105,7 +105,7 @@ export function outsideClass(cls: string, key: string, src: string, got: Outcome
   if (Object.hasOwn(OWN_RULES, key)) return null;
   const a = got.stdout.replaceAll('"', "").split(/\s+/), b = want.stdout.replaceAll('"', "").split(/\s+/);
   if (a.length !== b.length) return "the shapes differ";
-  const other = [...(OTHER_VALUE[key] ?? [])];
+  const other = Object.hasOwn(OTHER_VALUE, key) ? [...OTHER_VALUE[key]] : [];
   for (let i = 0; i < a.length; i++) {
     if (a[i] === b[i]) continue;
     if (other.length && other[0][0] === b[i] && other[0][1] === a[i]) {
