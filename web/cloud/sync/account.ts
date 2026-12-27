@@ -407,6 +407,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const nps = noPlanSource(this.env);
     if (!allowed(this.env, a.account)) return { available: false, reason: "not_allowlisted", state: "off", ...(nps ? { message: NOT_YET } : {}), ...none };
     if (this.deleted()) return { available: false, reason: "deleted", state: "off", ...none };
+    // (closed, one begun and never confirmed is none: it holds nothing, and isn't taken up again)
+    const shut = { available: false, reason: "closed", message: CLOSED_BEGIN, state: "off", ...none };
+    if (closed(this.env) && this.exists() && this.state() === "registering") return shut;
     if (this.exists() && this.get("account_id") === a.account) {
       // (no plan stored, as after a test plan's revocation: available only once the plan source gives one; normally a plan is kept.
       // With no plan source but the interim list, the list is asked every time (limits() rate-limits it): an address
@@ -421,7 +424,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const l = this.limitsNow();
       return { available: true, state: this.shown(), generation: Number(this.get("generation")), limit_bytes: l ? l.storage_bytes : null, sync_settled: l ? this.used() + this.docsBytesRead() + this.outboxBytesRead() : 0 };
     }
-    if (closed(this.env)) return { available: false, reason: "closed", message: CLOSED_BEGIN, state: "off", ...none };
+    if (closed(this.env)) return shut;
     // (with no plan source but the interim list, neither the remembered plan nor the remembered failure: every status
     // asks the list again, so an address removed, no longer verified or newly listed shows at once, as for an account
     // already here)

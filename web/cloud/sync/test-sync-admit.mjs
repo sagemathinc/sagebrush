@@ -235,7 +235,7 @@ function client(m, name) {
 {
   const dir = join(process.env.TMPDIR || "/tmp", "sync-closed-" + process.pid), all = { SYNC_ADMIT: "all", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SYNC_TEST_PIN_MS: "1000" }, shut = { ...all, SYNC_CLOSED: "1" };
   const D = "device-shut-0001", nb = "aaaaaaaaaaa1", bytes = Buffer.from("what is in the file"), sha = (b) => createHash("sha256").update(b).digest("hex");
-  let m = deployment("shut", all, dir), c;
+  let m = deployment("shut", { ...all, SYNC_TEST_FAIL_ENROLL: SMALL }, dir), c;
   const post = async (s, path, body) => { const r = await c.go(path, { method: "POST", headers: { cookie: s, origin: c.origin, "content-type": "application/json" }, body: JSON.stringify(body) }); return { code: r.status, body: await r.json().catch(() => null) }; };
   const put = async (s, b) => (await c.go(`/api/sync/v1/blob/${sha(b)}`, { method: "PUT", headers: { cookie: s, origin: c.origin, "content-type": "application/octet-stream", "x-sb-ct-sha256": sha(b) }, body: b }));
   const get = async (s, b) => { let r = await c.go(`/api/sync/v1/blob/${sha(b)}`, { headers: { cookie: s, "sec-fetch-site": "same-origin" } }); return { code: r.status, to: r.headers.get("location") }; };
@@ -252,6 +252,7 @@ function client(m, name) {
     c = client(m, "shut");
     let s = await c.signIn(ROLL), o = await c.signIn(OPEN);
     ok((await c.enable(s)) === 200, "closed: on before it");
+    const cut = await post(await c.signIn(SMALL), "/api/sync/v1/enable", {});
     let x = await c.socket(s);
     await x.hello(D);
     const up = await put(s, bytes);
@@ -268,6 +269,9 @@ function client(m, name) {
     const st = await c.status(o), en = await post(o, "/api/sync/v1/enable", {}), st2 = await c.status(o);
     ok(st.body?.available === false && st.body.state === "off" && /can't be turned on any more/.test(st.body.message) && en.code === 403 && /can't be turned on any more/.test(JSON.stringify(en.body)) && st2.body?.state === "off", "closed: an account with nothing there can't begin: " + JSON.stringify([st, en]));
     ok((await c.socket(o)).status === 403 && (await put(o, bytes)).status >= 400, "closed: …nor by its socket or an upload");
+    // (nor does one whose turning on was cut short before it: it has nothing, and no page waits for it)
+    const h0 = await c.signIn(SMALL), sc = await c.status(h0), ec = await post(h0, "/api/sync/v1/enable", {}), sc2 = await c.status(h0);
+    ok(cut.code === 503 && [sc, sc2].every((x) => x.body?.available === false && x.body.state === "off" && /can't be turned on any more/.test(x.body.message)) && ec.code === 403, "closed: one whose turning on was cut short: as one with nothing there: " + JSON.stringify([cut, sc, ec, sc2]));
     // (who has something: all of it is read, in this browser and in another one)
     const sst = await c.status(s), now = await read(s, D), e2 = await post(s, "/api/sync/v1/enable", {});
     ok(sst.body?.available === true && sst.body.state === "readonly" && sst.body.generation === 1 && Number.isSafeInteger(sst.body.limit_bytes), "closed: one that has something: read-only, said with what Delete needs: " + JSON.stringify(sst.body));
