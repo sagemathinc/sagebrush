@@ -179,7 +179,7 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "lib/_matlab_optim.py :: _large_lp :: return matlab(c, Ai, bi, Ae, be, lo, hi, maxit, final) #0": {
+ "lib/_matlab_optim.py :: _large_lp :: res = matlab(c, Ai, bi, Ae, be, lo, hi, maxit, final) #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
