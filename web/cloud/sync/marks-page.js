@@ -6,20 +6,29 @@ import { round } from "./marks-model.mjs";
 const enc = new TextEncoder(), dec = new TextDecoder(), VID = "a".repeat(26);
 let opened = 0;
 
-/** A real workspace, as marks-model.mjs uses one (memWorkspace). */
-async function make(limits) {
-  const n = ++opened, ws = await M.Workspace.open({ name: "marks-" + n, mainName: "marks-main-" + n, ...(limits ? { limits: { ...(await M.Workspace.open({ name: "marks-limits", mainName: "marks-main-limits" })).limits, ...limits } } : {}) }), C = await ws.cloudFiles();
+/** A real workspace, as marks-model.mjs uses one (memWorkspace); `max`: what a folder of it holds at most (0: as always);
+ *  `less`: others of its limits. */
+async function make(_name, max = 0, less) {
+  const n = ++opened, ws = await M.Workspace.open({ name: "marks-" + n, mainName: "marks-main-" + n }), C = await ws.cloudFiles(), limits = ws.limits;
+  if (less) ws.limits = { ...limits, ...less };
+  // (…but Trash, which is there from the start: what a few entries at most would do to it no real limit does)
+  if (max) {
+    await ws.create("/x", { content: enc.encode("x") }), await ws.remove("/x"), await ws.emptyTrash(["/Trash/x"]);
+    const { folderRoom } = ws;
+    ws.folderRoom = function (st, folder, ...rest) { return folder === "/Trash" || folder.startsWith("/Trash/") ? undefined : folderRoom.call(this, st, folder, ...rest); };
+    ws.limits = { ...limits, maxFolderEntries: max };
+  }
   const list = () => ws.list("/", { recursive: true, trash: true });
   const raw = (f) => new Promise((ok, no) => { const tx = ws.ws.transaction("entries", "readwrite"); f(tx.objectStore("entries")); tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });
   const all = async () => Promise.all((await list()).map(async (e) => { const c = e.kind === "file" && !e.remote ? await ws.contents(e) : undefined; return c ? { ...e, bytes: c } : e; }));
   const own = "entryCount stat list contents mkdir write create read remove rename restore emptyTrash".split(" ");
   const verbs = Object.fromEntries(own.map((m) => [m, (...args) => ws[m](...args)]));
   return {
-    real: ws, C, ...verbs, all, limits: ws.limits,
-    view: () => ({ ...verbs, limits: ws.limits, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args) }) }),
+    real: ws, C, ...verbs, all, limits: ws.limits, room: () => { ws.limits = limits; },
+    view: () => ({ ...verbs, limits: ws.limits, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args), isFull: (_, ...args) => C.isFull(ws, ...args) }) }),
     files: async () => (await all()).filter((e) => e.kind === "file" && !e.path.startsWith("/Trash/")),
     trash: async () => (await all()).filter((e) => e.trashed),
-    cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args) }),
+    cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args), isFull: (_, ...args) => C.isFull(ws, ...args) }),
     letGo: async (path, sha, { vid, at, v }) => (await C.letGo(ws, vid, [{ path, sha, mark: { at, v } }]))[0],
     install: (id, was, bytes) => C.install(ws, id, was, bytes),
     save: async () => new Map((await list()).map((e) => [e.path, e])),
@@ -90,15 +99,21 @@ export async function rules() {
   ok(g.remote && g.cloud.at === "f/e/x.txt" && g.size === 6 && g.sha256 === undefined, "the file stays listed, with its size");
   ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }, { path: "/n.ipynb", sha: s, mark: mark("n.ipynb") }])) === "false,false", "one that isn't here can't be");
 
-  // the workspace's own limits: the folders made on the way count, in one go as one by one
+  // the workspace's own limits, one place left to the person: the folders made on the way count, however deep, in one go as
+  // one by one
   const all = async (w) => (await w.list("/", { recursive: true })).map((e) => e.path).sort().join();
-  for (const [limits, paths, there] of [[{ maxEntries: 2 }, ["a", "d/b"], ""], [{ maxEntries: 3 }, ["a", "d/b"], "/a,/d,/d/b"], [{ maxFolderEntries: 2 }, ["a", "d/b", "c"], ""], [{ maxFolderEntries: 3 }, ["a", "d/b", "c"], "/a,/c,/d,/d/b"], [{ maxFolderEntries: 3 }, ["d/e/a", "d/e/b", "d/e/c", "d/x", "d/y"], "/d,/d/e,/d/e/a,/d/e/b,/d/e/c,/d/x,/d/y"]]) {
-    const w = await make(limits), did = await code(w.C.place(w.real, VID, paths.map((p) => ({ path: "/" + p, mark: mark(p), now: null }))));
-    ok(did === (there ? "done" : "limit") && (await all(w.real)) === there, `${JSON.stringify(limits)}, ${paths} listed in one go: ${there ? "there is room" : "refused, as one more file would be"} (${did}: ${await all(w.real)})`);
+  for (const [limits, paths, want, there] of [
+    [{ maxEntries: 3 }, ["a", "d/b"], "true,all", "/a"], [{ maxEntries: 4 }, ["a", "d/b"], "true,true", "/a,/d,/d/b"],
+    [{ maxEntries: 6 }, ["a/b/c/d", "e/f/g/h", "x"], "true,all,true", "/a,/a/b,/a/b/c,/a/b/c/d,/x"], [{ maxEntries: 6 }, ["a/b/c/d/e/f"], "all", ""],
+    [{ maxFolderEntries: 3 }, ["a", "d/b", "c"], "true,true,full", "/a,/d,/d/b"], [{ maxFolderEntries: 4 }, ["a", "d/b", "c"], "true,true,true", "/a,/c,/d,/d/b"],
+    [{ maxFolderEntries: 4 }, ["d/e/a", "d/e/b", "d/e/c", "d/x", "d/y", "d/z"], "true,true,true,true,true,full", "/d,/d/e,/d/e/a,/d/e/b,/d/e/c,/d/x,/d/y"],
+  ]) {
+    const w = await make("", 0, limits), did = String(await w.C.place(w.real, VID, paths.map((p) => ({ path: "/" + p, mark: mark(p), now: null })))), is = await all(w.real), mine = await code(w.real.create("/mine", { content: enc.encode("mine") }));
+    ok(did === want && is === there && mine === "done", `${JSON.stringify(limits)}, ${paths} listed in one go: ${want}, and the person can still make one (${did}: ${is}; ${mine})`);
   }
   // …and that of a file's size; what the caller does with its buffer meanwhile isn't the file's
   {
-    const w = await make({ maxFileBytes: 3 });
+    const w = await make("", 0, { maxFileBytes: 3 });
     await w.C.place(w.real, VID, ["big", "y"].map((p) => ({ path: "/" + p, mark: mark(p), now: null })));
     const put = async (p, b) => { const e = await w.real.stat("/" + p); return w.C.install(w.real, e.ident, e.cloud, b); };
     ok((await code(put("big", enc.encode("four")))) === "limit" && (await w.real.stat("/big")).remote, "contents larger than a file may be aren't put in");
@@ -108,6 +123,46 @@ export async function rules() {
     await going;
     const y = await w.real.read("/y"), hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(dec.decode(y.content))))].map((x) => x.toString(16).padStart(2, "0")).join("");
     ok(dec.decode(y.content) === "abc" && y.entry.sha256 === hash && y.entry.cloud.sha === hash, "a buffer used again as its contents are put in: what is there has the SHA-256 that is said of it");
+  }
+
+  // another account comes in just after the lock was had: nothing is written, the contents neither, and the same goes through
+  // once these files are this page's again
+  {
+    const COUNT = "sagebrush-signed-in-count", was = localStorage.getItem(COUNT), { real: w, C } = await make("", 0), ME = "1".repeat(64), OTHER = "2".repeat(64);
+    const mine = () => { localStorage.setItem(COUNT, `5 ${ME} 4`); w.filesOf = ME; w.seen = { n: 5, who: ME }; };
+    const record = (id) => new Promise((yes, no) => { const r = w.main.transaction("notebooks").objectStore("notebooks").get(id); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
+    const row = (id) => new Promise((yes, no) => { const r = w.ws.transaction("boards").objectStore("boards").get(id); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
+    const at = (p) => ({ path: "/" + p, mark: mark(p), now: null }), is = (p) => w.stat("/" + p), gone = "9".repeat(64);
+    mine();
+    await C.place(w, VID, ["a.txt", "n.ipynb", "b.board.json", "u.txt"].map(at)), await w.create("/l.txt", { content: enc.encode("l") });
+    const put = async (p, doc) => { const e = await is(p); return C.install(w, e.ident, e.cloud, enc.encode("new"), doc && { content: doc, text: () => enc.encode("new") }); };
+    const refs = { n: (await is("n.ipynb")).ref, b: (await is("b.board.json")).ref }, all = async () => JSON.stringify([await w.list("/", { recursive: true }), !!(await record(refs.n)), !!(await row(refs.b))]);
+    const { own, deleteNotebook } = w;
+    let undone = 0;
+    w.deleteNotebook = function (...a) { undone++; return deleteNotebook.apply(this, a); };
+    for (const [what, f, done] of [
+      ["listed", () => C.place(w, VID, [at("p.txt")]), async () => !!(await is("p.txt"))],
+      ["a mark changed", async () => C.mark(w, [{ was: { id: (await is("a.txt")).ident, path: "a.txt", trashed: false, mark: (await is("a.txt")).cloud }, mark: { ...(await is("a.txt")).cloud, v: gone } }]), async () => (await is("a.txt")).cloud.v === gone],
+      ["off the list", async () => C.unlist(w, VID, [{ path: "/u.txt", now: M.tokenOf((await is("u.txt")).cloud) }]), async () => !(await is("u.txt"))],
+      ["let go of", async () => C.letGo(w, VID, [{ path: "/l.txt", sha: (await is("l.txt")).sha256, mark: mark("l.txt") }]), async () => !!(await is("l.txt")).remote],
+      ["a file's contents put in", () => put("a.txt"), async () => !(await is("a.txt")).remote],
+      ["a notebook's contents put in", () => put("n.ipynb", { mode: "python", cells: [] }), async () => !(await is("n.ipynb")).remote && !!(await record(refs.n))],
+      ["a board's contents put in", () => put("b.board.json", { title: "b", nodes: [] }), async () => !(await is("b.board.json")).remote && !!(await row(refs.b))],
+      ["a notebook made", () => w.create("/new.ipynb", { content: { cells: [] } }), async () => !!(await is("new.ipynb"))],
+    ]) {
+      const before = await all();
+      let n = 0;
+      undone = 0;
+      w.own = function () { own.call(this); if (++n === 2) localStorage.setItem(COUNT, `6 ${OTHER} 5`); };
+      const no = await code(f());
+      delete w.own;
+      // (its contents aren't written and taken back either)
+      const as = (await all()) === before, back = undone;
+      mine();
+      const then = await code(f());
+      ok(n >= 2 && no === "locked" && as && back === 0 && then === "done" && (await done()), `${what} as another account comes in: refused, nothing of it written (${no}, ${as}, ${back}); then ${then}`);
+    }
+    if (was === null) localStorage.removeItem(COUNT); else localStorage.setItem(COUNT, was);
   }
 
   // off the list
