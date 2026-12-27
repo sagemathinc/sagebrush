@@ -102,10 +102,15 @@ const openRelay = () => startRelay({ origin: url, port, admit: ({ token }) => (t
 let relay = openRelay();
 const names = new Set(), register = VerbTable.prototype.register;
 // (…and one of the test's own, which answers when it's told to)
-const slow = [];
+const slow = [], takes = new Map();
 // (…and the pipes that are dialed)
 const pipes = []; globalThis.WebSocket = class extends WebSocket { constructor(at, ...o) { super(at, ...o); if (/\/v1\/connect\?/.test(at)) pipes.push(this); } };
-VerbTable.prototype.register = function (v) { names.add(v.name); register.call(this, v); if (v.name === "peer.list") register.call(this, { name: "peer.slow", peers: ["host"], params: () => ({}), handler: () => new Promise((r) => { slow.push(r); }) }); };
+VerbTable.prototype.register = function (v) {
+  names.add(v.name);
+  // (record what the selected peer asks for, even if its store would refuse it on receipt)
+  register.call(this, v.name === "global.take" ? { ...v, handler: (p, c) => { takes.get(c.peer.id)?.push(...p.ids); return v.handler(p, c); } } : v);
+  if (v.name === "peer.list") register.call(this, { name: "peer.slow", peers: ["host"], params: () => ({}), handler: () => new Promise((r) => { slow.push(r); }) });
+};
 const logs = [], conv = "a".repeat(16);
 const start = (name, o = {}) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], relay: { url, token: TOKEN }, direct: "on", site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: (l) => logs.push(`${name}: ${l}`), peers: { awayMs: 4000, retryMs: 1000 }, ...o });
 const keyOfHost = (H) => b64u(H.transport.keys.noise.raw), dataOf = (H, name, linked = true) => ({ id: H.transport.keys.id, name, linked });
@@ -260,7 +265,7 @@ const hello = (c) => c.hello({ kind: "host" });
   const was = client.call("peer.slow", {});
   await until(() => slow.length);
   A.global.add([await P.sign("host", keyOf(F), data(false), [fifth])], "page");
-  slow[0]({ secret: true });
+  slow.shift()({ secret: true });
   const got = await was;
   ok(got.closed?.code === 4403 && !A.peers.list().hosts.some((h) => h.name === "fifth"), "a no while a call of that host's is under way: no answer, and the connection ends", got);
 }
@@ -283,10 +288,21 @@ const hello = (c) => c.hello({ kind: "host" });
 }
 // ---- what went from here to make room isn't asked for again
 {
-  const asked = [], here = new Set(), Y = openCarry({ digest: () => "here", get: (id) => here.has(id), gone: (id) => id === "went", add: (l) => { for (const r of l) here.add(r.id); return { took: l.map((r) => r.id), refused: [] }; }, onChange: () => () => {} }, 60_000, () => {});
-  await Y.met({ id: "hostG", call: async (m, p) => { if (m === "global.take") asked.push(...p.ids); return { result: m === "global.hello" ? { digest: "there" } : m === "global.have" ? { ids: ["went", "new"], more: false } : { records: p.ids.map((id) => ({ id })), left: 0 } }; } });
-  ok(asked.join() === "new", "a host has one that went from here to make room, and a new one: only the new one is asked for", asked);
-  Y.stop();
+  const offer = start("offer"), by = { host: offer.transport.keys.id, name: "offer" };
+  const went = offer.global.make("note", "offernot-00000001", { kind: "fact", description: "put away", body: "", archived: true }, by);
+  const fresh = offer.global.make("note", "offernot-00000002", { kind: "fact", description: "new", body: "" }, by);
+  // (make room in a one-record share before the host starts, then let the two whole hosts meet)
+  const dir = join(home, "taker"), G = openGlobal({ dir: join(dir, "global"), macKey: loadKeys(dir).derive("global records"), signers: () => [], share: 1 });
+  G.add([went.rec, { ...fresh.rec, of: "offernot-00000003" }], by.host);
+  const taker = start("taker"), asked = [];
+  takes.set(keyOfHost(taker), asked);
+  await until(() => offer.transport.link.up && taker.transport.link.up);
+  const both = [await P.sign("host", keyOfHost(offer), dataOf(offer, "offer")), await P.sign("host", keyOfHost(taker), dataOf(taker, "taker"))];
+  await page(offer, P, both); await page(taker, P, both);
+  const got = await until(() => taker.global.get(fresh.id));
+  ok(got && taker.global.gone(went.id) && asked.length === 1 && asked[0] === fresh.id, "a host has one that went from here to make room, and a new one: only the new one is asked for", { asked, went: went.id, fresh: fresh.id });
+  takes.delete(keyOfHost(taker));
+  taker.stop(); offer.stop();
 }
 // ---- the relay's token goes over TLS, or to this machine
 {
@@ -492,9 +508,14 @@ for (const last of [false, true]) {
 // ---- a host's key that turns out to be one of the person's browsers' (which it stays: a removed one's isn't let in either)
 {
   const key = keyOfHost(B), S = A.transport.sessions, was = connected(A);
+  // (gamma reconnecting would look the same in the list, but would lose a call already under way)
+  const pending = A.peers.call(C.transport.keys.id, "peer.slow", {}), answer = await until(() => slow.shift());
   S.hello(key, { code: S.newCode().code, kind: "browser" });
   A.peers.look();
-  ok(was === "beta,gamma" && S.knows(key) && await until(() => connected(A) === "gamma", 2000), "a connected host's key is one of this host's browsers' too: that connection ends, and no other", [was, A.peers.list()]);
+  const ended = await until(() => connected(A) === "gamma", 2000);
+  answer?.({ stayed: true });
+  const got = await pending;
+  ok(was === "beta,gamma" && S.knows(key) && ended && got.result?.stayed, "a connected host's key is one of this host's browsers' too: that connection ends, and no other", [was, A.peers.list(), got]);
 }
 // ---- the browser that said it is removed from every host: its yes goes with it
 {
