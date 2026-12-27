@@ -177,10 +177,12 @@ try {
     ok("HC-taken-title", await seen(`${tab} === "Accepted words · Sagebrush" && /Accepted words/.test(${side})`, 8000) && H.chats.list().some((c) => c.title === "Accepted words"), "…it's called by the first one taken", [await ev(tab), await ev(side), H.chats.list().map((c) => c.title)]);
     // (a host from before they named them: the page gives it the title once the message is taken)
     const list0 = H.chats.list; H.chats.list = function () { return list0.call(this).map((c) => ({ ...c, title: this.get(c.id).meta.title })); };
+    // (and it sent its list at each change, before the answer: this one sends what changes within a tenth of a second together)
+    const start0 = H.chats.start; H.chats.start = function (...a) { const r = start0.apply(this, a); H.transport.notify("chat.list", { chats: H.chats.list() }); return r; };
     await fresh(); await say("Words for an older host");
     const given = async () => { for (let i = 0; i < 50 && !H.chats.list().some((c) => c.title === "Words for an older host"); i++) await sleep(100); return H.chats.list().map((c) => c.title); };
     ok("HC-older-title", (await given()).includes("Words for an older host") && await seen(`/Words for an older host/.test(${side})`, 3000), "an older host is given the title by the page", [await given(), await ev(side)]);
-    H.chats.list = list0;
+    H.chats.list = list0; delete H.chats.start;
     await click(`#threads .thread[data-thread="${id}"]`); await until(`/hello host/.test(${log})`, 5000);
     for (const c of H.chats.list()) if (c.id !== id) H.chats.remove(c.id);
     await until(`!/Accepted words|older host/.test(${side})`, 5000);
