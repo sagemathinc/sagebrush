@@ -377,8 +377,6 @@
   .msg, .doc { overflow-wrap: anywhere; }
   .msg table { display: block; overflow-x: auto; max-width: 100%; }
   #log > * { max-width: 760px; margin-left: auto; margin-right: auto; }
-  /* (its height said: a box of its own keeps its last margin inside, and would be that much higher) */
-  @media screen { #log > .far { content-visibility: auto; height: var(--far); } }
   #empty { max-width: 640px; margin: 10vh auto 0; text-align: center; color: var(--muted); }
   #empty h1 { color: var(--ink); font-size: 28px; font-weight: 600; margin: 0 0 6px; }
   #empty .tries { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }

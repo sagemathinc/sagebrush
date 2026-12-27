@@ -93,7 +93,7 @@ try {
     await sleep(300);
   };
   const ID = H.transport.keys.id;
-  const text = (q) => `(document.querySelector(${JSON.stringify(q)})?.textContent ?? "")`;
+  const text = (q) => `(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`;
   const log = text("#log");
   const click = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.click(), true)`);
   const pick = async (id) => { await until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`, 10000); await click(`#threads .thread[data-thread="${id}"]`); await until(`document.querySelector('#threads .thread[data-thread="${id}"]')?.classList.contains("on")`, 5000); await sleep(80); };
@@ -437,17 +437,6 @@ try {
   const w14 = await places(), i14 = await idle(), l15 = await answers();
   ok("HP-far-rest", l15.length === 1198 && l15.every((n, i) => !i || n > l15[i - 1]) && !(await ev(`!!document.querySelector("#log .not-yet")`)), "…the rest of it as the page is idle, in order", { ...i14, n: l15.length });
   ok("HP-far-still", i14.by <= 1 && stayed(w14, await places()), "…and what's being read stays where it is", { ...i14, w14, now: await places() });
-  // (what's far out of sight isn't laid out: a tab opened beside a chat of thousands of messages stopped the page. It holds
-  //  its height, is in what's copied, and is there as soon as it's gone to)
-  const laid = (n) => `[...document.querySelectorAll("#log .msg")].find((x) => /^Answer ${n}:/.test(x.textContent)).checkVisibility({ contentVisibilityAuto: true })`;
-  const inView = `(() => { const r = document.querySelector("#log").getBoundingClientRect(); return [...document.querySelectorAll("#log .msg")].filter((x) => { const b = x.getBoundingClientRect(); return b.bottom > r.top && b.top < r.bottom; }).every((x) => x.checkVisibility({ contentVisibilityAuto: true })); })()`;
-  ok("HP-skip-far", (await seen(`!${laid(20)} && !${laid(1190)}`, 5000)) && (await ev(inView)), "messages far out of sight aren't laid out, those in view are", [await ev(laid(20)), await ev(laid(1190)), await ev(inView)]);
-  const high = `document.querySelector("#log").scrollHeight`, h16 = [await ev(high), await ev(`(() => { const x = document.createElement("style"); x.id = "all-laid"; x.textContent = "#log > * { content-visibility: visible !important; }"; document.head.append(x); const h = ${high}; x.remove(); return h; })()`)];
-  ok("HP-skip-height", Math.abs(h16[0] - h16[1]) < 2, "…the chat is as high as with all of them laid out", h16);
-  const copied = await ev(`(() => { const s = getSelection(); s.selectAllChildren(document.querySelector("#log")); const t = s.toString(); s.removeAllRanges(); return [/Answer 20:/.test(t), /Answer 1190:/.test(t)]; })()`);
-  ok("HP-skip-copy", copied.join() === "true,true", "…and they're in what's copied", copied);
-  await ev(`(async () => { ${wheel}; const l = document.querySelector("#log"), m = [...l.querySelectorAll(".msg")].find((x) => /^Answer 20:/.test(x.textContent)); l.scrollTop += m.getBoundingClientRect().top - l.getBoundingClientRect().top - 40; ${frames} return true; })()`);
-  ok("HP-skip-there", (await ev(laid(20))) && (await ev(inView)), "…one gone to is there by the next frame", await ev(laid(20)));
   await ev(`(document.querySelector("#log").scrollTop = document.querySelector("#log").scrollHeight, true)`); await sleep(400);
   await anew();
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at0[0], y: at0[1], button: "left", clickCount: 1 });

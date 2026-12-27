@@ -229,18 +229,6 @@ function firstInView(l: Element[], top: number): number {
   while (a < b) { const m = (a + b) >> 1; if (l[m].getBoundingClientRect().bottom > top) b = m; else a = m + 1; }
   return a;
 }
-/** Messages more than two screens out of sight, holding their height without being laid out (`far`, agents/index.html): in a
- *  chat of thousands, each change of its width, as when a tab opens beside it, laid them all out again. A shorter chat is as
- *  it was: nothing in it takes long. */
-const LONG = 200;
-const farther = typeof IntersectionObserver === "undefined" || typeof document === "undefined" || !uiNext() ? null : new IntersectionObserver((l) => {
-  for (const { target, isIntersecting, boundingClientRect: { height } } of l) {
-    const x = target as HTMLElement;
-    if (isIntersecting) x.classList.remove("far");
-    // (none while the chat itself isn't shown)
-    else if (height && rendered.size > LONG && !x.classList.contains("far")) { x.style.setProperty("--far", `${height}px`); x.classList.add("far"); }
-  }
-}, { root: $("#log"), rootMargin: "200% 0px" });
 /** What's due in view, or within a screen of it, drawn now. */
 function drawNear() {
   const log = $("#log");
@@ -332,7 +320,7 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   //  before is moved there if it isn't. The Turns view draws one turn at a time in this log, so what it held (a later
   //  turn) can't be relied on to be where the chat puts it)
   if (after.nextElementSibling !== r.node) after.after(r.node);
-  if (made) { typeset(r.node, thread); watchSize(r.node); farther?.observe(r.node); }
+  if (made) { typeset(r.node, thread); watchSize(r.node); }
   return r.node;
 }
 
@@ -350,7 +338,6 @@ export function renderThread() {
   if (renderedPart !== instead) letGo();
   renderedPart = instead;
   if (renderedThread !== thread.id) {
-    farther?.disconnect();
     for (const r of rendered.values()) r.node.remove();
     rendered.clear();
     left = []; off = 0; due.clear();
