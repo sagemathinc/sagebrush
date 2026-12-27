@@ -138,6 +138,9 @@ export function installKernel(args: string[], uninstall = false): number {
       let run = launcher();
       if (bundle) {
         copyFileSync(bundle, join(dir, "sagebrush.cjs"));
+        // (and the file beside it that it reads the packs' modules from: src/runtime/algos-modules.ts)
+        const packs = (globalThis as any).__SAGEBRUSH_ALGOS_SIDE__?.file, from = packs && join(dirname(bundle), packs);
+        if (from && existsSync(from)) copyFileSync(from, join(dir, packs));
         run = [process.execPath, join(dir, "sagebrush.cjs")];
       }
       const kernel = {
@@ -498,6 +501,9 @@ export function interactNote(spec: any): string {
   }
   if (more) values.push(`and ${more} more`);
   // (it is this kernel, not Jupyter, that can't draw them yet: front ends draw widgets for kernels speaking their protocol)
+  if (controls.some((c) => c?.kind === "button" && c.manual === true)) {
+    return "[The Sagebrush kernel can't show the Run Interact button in Jupyter yet. The function has not run.]";
+  }
   const said = spec?.name === "widgets_changed"
     ? "The Sagebrush kernel can't show these widgets' controls in Jupyter yet; they keep their values"
     : `The Sagebrush kernel can't show interact controls in Jupyter yet, so ${String(spec?.name ?? "f").slice(0, 40)} ran once with its default values`;

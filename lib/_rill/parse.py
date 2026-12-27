@@ -18,7 +18,8 @@ from .values import (MISSING, NULL, Formals, Lang, Placeholder, Sym, RVector, ch
                      lgl, sym)
 
 # binding powers (?Syntax, lowest first); a left-associative operator stops at an
-# equal power, a right-associative one continues
+# equal power, a right-associative one continues, and a comparison ("none") can't
+# follow another at all: a < b < c is R's syntax error at the second (#25499)
 BINARY = {
     "?": (10, "left"),
     "EQ_ASSIGN": (20, "right"),
@@ -27,8 +28,8 @@ BINARY = {
     "~": (50, "left"),
     "||": (60, "left"), "|": (60, "left"),
     "&&": (70, "left"), "&": (70, "left"),
-    "==": (90, "left"), "!=": (90, "left"), "<": (90, "left"), ">": (90, "left"),
-    "<=": (90, "left"), ">=": (90, "left"),
+    "==": (90, "none"), "!=": (90, "none"), "<": (90, "none"), ">": (90, "none"),
+    "<=": (90, "none"), ">=": (90, "none"),
     "+": (100, "left"), "-": (100, "left"),
     "*": (110, "left"), "/": (110, "left"),
     "SPECIAL": (120, "left"), "PIPE": (120, "left"),
@@ -45,6 +46,13 @@ CONTEXT_BYTES = 256
 CONTEXT_LINE_BYTES = 192
 NAMESPACE = 170        # :: :::
 LOWEST = 0
+BODY = 10              # the body of if, else, for, while, repeat and function: a `?` after it takes the whole construct
+# the functions R's pipe refuses to call on its right side: its syntax and operators (observed in R 4.5.3 for the names
+# of base, stats, utils and methods that could be asked; `:::` couldn't, and is taken to be as `::`)
+PIPE_REFUSES = frozenset("""
+    ! != $ $<- %% %*% %/% & && ( * + - / : :: ::: < <- <<- <= = == > >= ? @ [ [<- [[ [[<- ^ { | |> || ~
+    break for function if next repeat return while
+""".split())
 
 KEYWORD_CONSTANTS = {
     "TRUE": lambda: lgl([True]), "FALSE": lambda: lgl([False]), "NA": lambda: lgl([None]),
@@ -206,7 +214,7 @@ class Parser:
                 cond = self.expr(LOWEST, False)
                 self.expect(")")
                 frames.append((k.lower(), cond, rbp, eq_ok))
-                rbp, eq_ok = LOWEST, True
+                rbp, eq_ok = BODY, True
                 continue
             if k == "FOR":
                 self.push(4)
@@ -222,19 +230,19 @@ class Parser:
                 self.expect(")")
                 self.units -= 2
                 frames.append(("for", (sym(var.text), seq), rbp, eq_ok))
-                rbp, eq_ok = LOWEST, True
+                rbp, eq_ok = BODY, True
                 continue
             if k == "REPEAT":
                 self.push(1)
                 frames.append(("repeat", None, rbp, eq_ok))
-                rbp, eq_ok = LOWEST, True
+                rbp, eq_ok = BODY, True
                 continue
             if k == "FUNCTION" or t.is_op("\\"):
                 self.push(2)
                 formals = self.formals()
                 self.push(3)
                 frames.append(("function", formals, rbp, eq_ok))
-                rbp, eq_ok = LOWEST, True
+                rbp, eq_ok = BODY, True
                 continue
             left = self.atom(t)
             if self.units + 1 > PARSER_CAPACITY:
@@ -254,11 +262,13 @@ class Parser:
                     key = t.kind if t.kind in BINARY else (t.text if t.kind == "OP" and t.text in BINARY else None)
                     if key is not None and not (key == "EQ_ASSIGN" and not eq_ok):
                         power, assoc = BINARY[key]
+                        if power == rbp and assoc == "none":
+                            raise self.unexpected(t)
                         if not (power < rbp or (power == rbp and assoc == "left")):
                             self.take()
                             self.push(2)
                             frames.append(("binary", (t, left, self.peek()), rbp, eq_ok))
-                            rbp = power if assoc == "left" else power - 1
+                            rbp = power - 1 if assoc == "right" else power
                             break
                 if not frames:
                     self.units = base
@@ -277,7 +287,7 @@ class Parser:
                         self.take()
                         self.push(2)
                         frames.append(("else", (data, left), rbp, eq_ok))
-                        rbp, eq_ok = LOWEST, True
+                        rbp, eq_ok = BODY, True
                         break
                     left = Lang(sym("if"), [(None, data), (None, left)])
                     self.units -= 2
@@ -323,6 +333,9 @@ class Parser:
             args = list(rhs.args)
             args[named[0]] = (args[named[0]][0], lhs)
             return Lang(rhs.fn, args)
+        name = rhs.fn.name if isinstance(rhs.fn, Sym) else rhs.fn.data[0] if _is_string(rhs.fn) else None
+        if name in PIPE_REFUSES:
+            raise ParseError(_located("function '%s' not supported in RHS call of a pipe" % name, line, col), rhs)
         return Lang(rhs.fn, [(None, lhs)] + rhs.args)
 
     def atom(self, t):
@@ -528,10 +541,12 @@ def parse(src):
 
 def is_incomplete(src):
     """Whether src ends inside a statement (the REPL then reads another line)."""
+    from .eval import NotSupported
     try:
         parse(src)
     except Incomplete:
         return True
-    except ParseError:
+    except (ParseError, NotSupported):
+        # (NotSupported: an error whose quoted text would be cut inside a character; running src reports it)
         return False
     return False
