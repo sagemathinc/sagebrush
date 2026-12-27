@@ -1614,6 +1614,18 @@ Pinned by `sage-tests/test_nf_edges`, `test_nf_review2`, `test_nf_scalars`, `tes
 fixed precision when that is its correct rounding; a rational number is compared with the exact value, so
 `AA(1/10) == RDF('0.1')` is False (True in Sage). Pinned by `sage-tests/test_b104_p1` and `test_b104_exact`.
 
+## Rounding, norms and roots of algebraic numbers
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `round(AA(1/200 + 10^-20), 2)` | `0.0`, though the number is above 0.005 | `0.01` |
+| `round(AA(1/200), 2)`, halfway | `0.0` | `0.01`, as `round(0.005, 2)` |
+| `(-8)^(1/3) in AA`, `AA((-8)^(1/3))` | `True`, `-2` | `False`, `-2`: `(-8)^(1/3)` is the principal root $1 + \sqrt{3}i$, in Sage too (`CC((-8)^(1/3))`) |
+| `AA(2).sqrt()^SR(1/2)` | `sqrt(1.414213562373095?)` | `1.189207115002722?`: the same number of the Symbolic Ring, printed by its value |
+| `CC(arctanh(AA(2).sqrt()))` | `0.881373587019543 - 1.57079632679490*I` | `0.881373587019543 + 1.57079632679490*I`, as for `arctanh(sqrt(2))` above |
+
+`round(x, n)` of a number of AA is the decimal nearest to `x` itself; one exactly halfway goes where its double goes. Pinned by `sage-tests/test_qqbar_branches.sage` where the two agree.
+
 ## Bounds of variables in linear programs
 
 A bound given to `set_min` or `set_max` is a real number or None, and is checked when it is set.

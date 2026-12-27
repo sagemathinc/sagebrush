@@ -3560,7 +3560,7 @@ class Matrix:
         d = self.det()
         if self._base is _sa().ZZ:
             return d in (1, -1)
-        return d != 0
+        return bool(d != 0)  # (over SR d != 0 is a relation)
 
     def is_symmetric(self):
         """Whether the matrix is square and equal to its transpose.
