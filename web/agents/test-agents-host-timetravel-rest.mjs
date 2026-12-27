@@ -56,6 +56,8 @@ await suite(async (first) => {
   // ---- a LaTeX document, in its own editor
   const doc = `document.querySelector("#artifacts .pane-host:not([hidden]) iframe").contentDocument`, src = `${doc}.querySelector(".tex-src")`, T = `${doc}.querySelector(".tt-panel:not([hidden])")`;
   const texOpen = async (P) => { await P.openFile("paper.tex"); await P.until(`!!${src} && /Hello/.test(${src}.value) && !${src}.readOnly`, 40000); };
+  // (its source beside the page: it opens on the page alone otherwise)
+  for (const P of [A, B]) await P.ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   await texOpen(A);
   await A.ev(`(() => { const t = ${src}, k = t.value.indexOf("there."); t.focus(); t.setSelectionRange(k, k); ${doc}.execCommand("insertText", false, "again, "); return true; })()`);
   await wait(async () => (await A.all("/proj/paper.tex")) >= 2);
