@@ -397,7 +397,7 @@ def together(a, b, op, pos):
     compared by their coordinates, diff and meet give those of a, and other operations are refused; but points in {E | P}
     don't meet those of {R}, as Magma."""
     multi = [isinstance(s, MSet) and s.kind == "multi" for s in (a, b)]
-    if not isinstance(b, MSet if isinstance(a, MSet) else (MSeq, MRange)) or multi[0] != multi[1] and op not in ("subset", "notsubset"):
+    if not isinstance(a, (MSet, MSeq, MRange)) or not isinstance(b, MSet if isinstance(a, MSet) else (MSeq, MRange)) or multi[0] != multi[1] and op not in ("subset", "notsubset"):
         return None  # (refused by the operation)
     where, compares = "'%s'" % op, op in ("eq", "ne", "subset", "notsubset")
     if isinstance(a, (MSeq, MRange)):
@@ -407,21 +407,92 @@ def together(a, b, op, pos):
     else:
         text = "Arguments 1 and 2 have incompatible universal sets" if compares else "No valid universe containing all elements"
     P, Q = _m._points_space(a), _m._points_space(b)
-    whole = [getattr(s, "universe", None) if isinstance(getattr(s, "universe", None), MCurveFF) else None for s in (a, b)]
+    whole = [getattr(s, "universe", None) for s in (a, b)]  # (E itself, or None)
+    whole = [u if isinstance(u, (MCurveFF, _m._ECurveQ)) else None for u in whole]
+    fields = [p and (p.F if isinstance(p, MPointSetQ) else p.E.F) for p in (P, Q)]
     if P is None or Q is None:
         s, u = (b, whole[0] or P) if Q is None else (a, whole[1] or Q)
         if not isinstance(s, MRange) and not len(s) and _m._fixed_universe(s) is None and getattr(s, "_wit", None) is None:
             return u
         raise MagmaError(text, where, True, pos)
     if P.E == Q.E and P.F is Q.F:
+        if None in whole and isinstance(a.universe, MSet) and isinstance(b.universe, MSet) and _m._cmpeq(a.universe, b.universe):
+            return a.universe
         return whole[0] if None not in whole else P if whole[0] is None else Q
-    if P.E.F is not Q.E.F or (whole[0] is None) != (whole[1] is None):
+    if fields[0] is not fields[1] or (whole[0] is None) != (whole[1] is None):
         raise MagmaError(text, where, True, pos)
     if compares:
         return None
     if op in ("diff", "meet"):
         return P  # (some of a's own points, on a's curve; Magma's are points of the plane)
     raise MagmaError("points of different curves in one sequence or set are not supported yet", where, True, pos)
+
+
+class MPointSetQ:
+    """E(Q): the points of a curve over the rationals (SetPtEll), whose points are Sage mode's."""
+
+    _lazy_magma_type = "SetPtEll"
+    _lazy_ext_type = "SetPtEll[FldRat]"
+    _collects = _points = True
+
+    def __init__(self, E):
+        self.E, self.F = E, _m._QQ
+
+    def __repr__(self):
+        return "Set of points of %s with coordinates in Rational Field" % (_m._global_name(self.E) or "$")
+
+    def __eq__(self, other):
+        return isinstance(other, MPointSetQ) and other.E == self.E
+
+    def __hash__(self):
+        return hash(tuple(self.E.a_invariants()))
+
+    def _magma_card(self):
+        raise MagmaError("the number of points of a curve over the rationals is not supported yet", "'#'")
+
+    def __iter__(self):
+        raise MagmaError("listing the points of a curve over the rationals is not supported yet", "for")
+
+    def _magma_coerce(self, x):
+        """The point with the coordinates x, or 0; Magma's error where that is no point of the curve."""
+        E, bad = self.E, MagmaError("Illegal coercion", "'!'", False)
+        if type(x) is int and x == 0:
+            return E(0)
+        if isinstance(x, _m._ECPointQ):
+            if x.curve() == E:
+                return x
+            v = [x[i] for i in range(3)]
+        elif isinstance(x, (MSeq, MRange)):
+            v = list(x)
+            if not 2 <= len(v) <= 3:
+                raise MagmaError("Illegal coercion\nLHS: CrvEll\nRHS: [%s]" % _m._elt_type(x), "'!'", False)
+        else:
+            raise bad
+        if not all(_int(c) or isinstance(c, _m._Fraction) for c in v):
+            raise bad
+        x, y, z = [_m._Fraction(c) for c in v + [1] * (3 - len(v))]
+        if not z:
+            if x or not y:
+                raise bad
+            return E(0)
+        x, y = x / z, y / z
+        a1, a2, a3, a4, a6 = [_m._Fraction(c) for c in E.a_invariants()]
+        if y * (y + a1 * x + a3) != ((x + a2) * x + a4) * x + a6:
+            raise bad
+        return E([x, y])
+
+    def _map_element(self, x):
+        try:
+            return self._magma_coerce(x)
+        except MagmaError as e:
+            if "supported" in str(e):
+                raise
+            return None
+
+    def _magma_contains(self, x):
+        if not isinstance(x, (_m._ECPointQ, MSeq, MRange)):
+            raise MagmaError("Bad argument types", "'in'")
+        return self._map_element(x) is not None
 
 
 def _ordered(F):
@@ -945,6 +1016,8 @@ def Id(*args):
             return _AbElt(G, [0] * len(G.invs))
         if _m._is_perm_group(G):
             return G._identity()
+        if isinstance(G, _m._ECurveQ):
+            return G(0)
         raise MagmaError("Id of a %s is not supported yet" % _m._type_of(G), "'Id'")
     raise _bad_types("Id", args)
 
