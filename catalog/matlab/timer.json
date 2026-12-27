@@ -1,0 +1,186 @@
+[
+  {
+    "name": "timer",
+    "kind": "function",
+    "signature": "t = timer\nt = timer(Name, Value, ...)",
+    "summary": "A timer object, which calls functions at set times once it is started.",
+    "doc": "A timer is a handle object: every variable that holds it is the same timer, and it exists until `delete(t)`. Set `TimerFcn` before `start(t)`.\n\n- `ExecutionMode`: `singleShot` runs `TimerFcn` once; `fixedRate`, `fixedDelay` and `fixedSpacing` run it `TasksToExecute` times (`Inf` at first), `Period` seconds after the task before was put in the queue, began, or ended.\n- `BusyMode`, for `fixedRate`: when a task is due while the one before still runs, `drop` leaves it out, `queue` runs it later, `error` runs `ErrorFcn` and stops the timer.\n- `StartFcn`, `TimerFcn`, `StopFcn` and `ErrorFcn` are function handles, or cell arrays of a handle and further arguments. They are called with the timer and a structure: `Type` (the callback's name) and `Data.time` (a date vector). After an error `ErrorFcn` runs, then `StopFcn`.\n- `StartDelay`, `Name`, `Tag`, `UserData` and `ObjectVisibility` can be set too; `Running`, `TasksExecuted`, `AveragePeriod`, `InstantPeriod` and `Type` are read-only.",
+    "examples": [
+      {
+        "code": "t = timer('TimerFcn', @(o, e) fprintf('%s %d\\n', e.Type, o.TasksExecuted), 'Period', 0.05, 'ExecutionMode', 'fixedSpacing', 'TasksToExecute', 3);\nstart(t); wait(t); delete(t)",
+        "expected": "TimerFcn 1\nTimerFcn 2\nTimerFcn 3\n"
+      },
+      {
+        "code": "t = timer('TimerFcn', @(~, ~) disp('due'), 'StartDelay', 0.1);\nstart(t); disp('started'); pause(0.2); delete(t)",
+        "expected": "started\ndue\n"
+      }
+    ],
+    "differs": [
+      "Callbacks run in start (those due at once), pause, drawnow and wait, and at the end of a program or cell, which waits until each timer with a last task has done it; not between other statements. A timer without a last task doesn't go on after that end.",
+      "Callbacks given as text are refused at start: use a function handle.",
+      "The event structure of ErrorFcn has no more than Type and Data.time.",
+      "`clear classes` doesn't begin the default names at timer-1 again."
+    ],
+    "status": "partial",
+    "see_also": [
+      "start",
+      "startat",
+      "stop",
+      "wait",
+      "timerfind",
+      "timerfindall",
+      "pause"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "start",
+    "kind": "function",
+    "signature": "start(t)",
+    "summary": "Starts a timer, or each timer of an array.",
+    "doc": "`Running` becomes `on`, `StartFcn` runs, and `TimerFcn` runs first after `StartDelay` seconds. A timer that is running already, or has no `TimerFcn`, is an error.",
+    "examples": [
+      {
+        "code": "t = timer('StartFcn', @(~, ~) disp('start'), 'TimerFcn', @(~, ~) disp('task'), 'StopFcn', @(~, ~) disp('stop'));\nstart(t); delete(t)",
+        "expected": "start\ntask\nstop\n"
+      }
+    ],
+    "differs": [
+      "Callbacks run in start (those due at once), pause, drawnow and wait, and at the end of a program or cell, which waits until each timer with a last task has done it; not between other statements. A timer without a last task doesn't go on after that end."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timer",
+      "startat",
+      "stop",
+      "wait"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "startat",
+    "kind": "function",
+    "signature": "startat(t, time)\nstartat(t, Y, M, D)\nstartat(t, Y, M, D, H, MI, S)",
+    "summary": "Starts a timer whose TimerFcn first runs at a given time.",
+    "doc": "`StartFcn` runs at once. The time is a datetime, a serial date number, a date vector or text with a full date, at most 25 days from now; for an array of timers, one time or one for each.",
+    "examples": [
+      {
+        "code": "t = timer('TimerFcn', @(~, ~) disp('now'));\nstartat(t, datetime + seconds(0.2)); disp(t.Running); wait(t); disp(t.Running); delete(t)",
+        "expected": "on\nnow\noff\n"
+      }
+    ],
+    "differs": [
+      "Callbacks run in start (those due at once), pause, drawnow and wait, and at the end of a program or cell, which waits until each timer with a last task has done it; not between other statements. A timer without a last task doesn't go on after that end.",
+      "A time in the past, text without a full date and a datetime with a time zone are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timer",
+      "start",
+      "datetime"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "stop",
+    "kind": "function",
+    "signature": "stop(t)",
+    "summary": "Stops a timer, or each timer of an array, and runs its StopFcn.",
+    "doc": "`Running` becomes `off`. A timer that isn't running is left as it is.",
+    "examples": [
+      {
+        "code": "t = timer('TimerFcn', @(~, ~) 0, 'StartDelay', 60, 'StopFcn', @(~, ~) disp('stopped'));\nstart(t); stop(t); disp(t.TasksExecuted); delete(t)",
+        "expected": "stopped\n     0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "timer",
+      "start",
+      "wait"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "wait",
+    "kind": "function",
+    "signature": "wait(t)",
+    "summary": "Waits until a timer, or every timer of an array, has stopped.",
+    "doc": "The callbacks of all timers run meanwhile. A timer that isn't running isn't waited for.",
+    "examples": [
+      {
+        "code": "t = timer('TimerFcn', @(~, ~) disp('done'), 'StartDelay', 0.1);\nstart(t); wait(t); disp(t.Running); delete(t)",
+        "expected": "done\noff\n"
+      }
+    ],
+    "differs": [
+      "Only for timers. A callback that waits for its own timer is an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timer",
+      "start",
+      "stop"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "timerfind",
+    "kind": "function",
+    "signature": "out = timerfind\nout = timerfind(Name, Value, ...)\nout = timerfind(t, Name, Value, ...)\nout = timerfind(S)",
+    "summary": "The timers in memory whose ObjectVisibility is on, or those of them with given properties.",
+    "doc": "The properties are given as names and values or as the fields of a structure, and all must agree. A timer whose variable was cleared is found too, until it is deleted. The result is a row, or `[]` when there is none.",
+    "examples": [
+      {
+        "code": "a = timer('Tag', 'x'); b = timer('Tag', 'y');\nt = timerfind('Tag', 'y'); disp(t.Name)\ndelete(timerfind); disp(isempty(timerfind))",
+        "expected": "timer-2\n   1\n"
+      }
+    ],
+    "differs": [
+      "Timers and a structure in one call are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timer",
+      "timerfindall"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "timerfindall",
+    "kind": "function",
+    "signature": "out = timerfindall\nout = timerfindall(Name, Value, ...)\nout = timerfindall(t, Name, Value, ...)\nout = timerfindall(S)",
+    "summary": "All timers in memory, or those with given properties, also with ObjectVisibility off.",
+    "doc": "As `timerfind`, which leaves out the timers whose `ObjectVisibility` is `off`.",
+    "examples": [
+      {
+        "code": "a = timer; b = timer('ObjectVisibility', 'off');\ndisp(numel(timerfind)); disp(numel(timerfindall)); delete(timerfindall)",
+        "expected": "     1\n     2\n"
+      }
+    ],
+    "differs": [
+      "Timers and a structure in one call are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timer",
+      "timerfind"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  }
+]

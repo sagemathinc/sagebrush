@@ -1,0 +1,49 @@
+[
+  {
+    "name": "more",
+    "kind": "function",
+    "signature": "more on\nmore off\nmore(n)\nA = more(___)",
+    "summary": "Sets the length of an output page, and gives the length there was before.",
+    "doc": "`more(n)` sets the length to n lines; `more off` and then `more on` bring the default length back. With an output, `more` gives the length from before the call, so that a program can put it back at its end.",
+    "examples": [
+      {
+        "code": "more(15);\nlen = more(40)",
+        "expected": "\nlen =\n\n    15\n\n"
+      }
+    ],
+    "differs": [
+      "The output is never paged: the length is only kept.",
+      "The default length is the terminal's number of lines, or 24 where there is no terminal, as in a notebook."
+    ],
+    "status": "partial",
+    "see_also": [
+      "pause"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "pause",
+    "kind": "function",
+    "signature": "pause\npause(n)\npause(state)\ns = pause(state)",
+    "summary": "Sets or gives whether programs may pause.",
+    "doc": "The state is 'on', 'off' or 'query', which changes nothing. With an output, `pause` gives the state from before the call.",
+    "examples": [
+      {
+        "code": "was = pause('off');\nnow = pause('query');\npause(was);\ndisp([was ' ' now ' ' pause('query')])",
+        "expected": "on off on\n"
+      }
+    ],
+    "differs": [
+      "`pause` and `pause(n)` return at once: they wait neither for a key nor for n seconds, whatever the state."
+    ],
+    "status": "partial",
+    "see_also": [
+      "more"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  }
+]

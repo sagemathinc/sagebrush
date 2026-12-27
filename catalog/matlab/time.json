@@ -1,0 +1,32 @@
+[
+  {
+    "name": "time",
+    "kind": "function",
+    "signature": "t = time(d)",
+    "summary": "The time part of each calendar duration, as a duration.",
+    "doc": "d is a calendarDuration array, and t a duration array of the same size with the hours, minutes and seconds of its elements. The months and days are left out, and 24 hours or more stay hours: they don't count as days.",
+    "examples": [
+      {
+        "code": "disp(time(calendarDuration(2, 5, 9, 7, 45, 30)))",
+        "expected": "   07:45:30\n"
+      },
+      {
+        "code": "disp(time([caldays(4) calmonths(1) + hours(31)]))",
+        "expected": "   00:00:00   31:00:00\n"
+      }
+    ],
+    "differs": [
+      "An array with a NaN or infinite element is refused: the function's page doesn't say what its time is.",
+      "Tall and distributed arrays are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "calendarDuration",
+      "duration",
+      "timeofday"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  }
+]

@@ -1,0 +1,108 @@
+[
+  {
+    "name": "writelines",
+    "kind": "function",
+    "signature": "writelines(lines, filename)\nwritelines(lines, filename, Name=Value)",
+    "summary": "Writes text to a file, each string a line.",
+    "doc": "`lines` is a string array, a character vector or a cell array of character vectors. The file is replaced, or added to with `WriteMode=\"append\"`. `LineEnding` is `\"\\n\"` unless given. `TrailingLineEndingRule` is `\"auto\"` (the file ends with a line ending, added if the text has none), `\"always\"` or `\"never\"`. `Encoding` is `\"system\"` (UTF-8), `\"UTF-8\"`, `\"US-ASCII\"`, `\"ISO-8859-1\"` or `\"windows-1252\"`.",
+    "examples": [
+      {
+        "code": "writelines([\"one\"; \"two\"], 'w.txt')\nwritelines(\"three\", 'w.txt', WriteMode=\"append\")\ntype w.txt",
+        "expected": "one\ntwo\nthree\n"
+      }
+    ],
+    "differs": [
+      "Other encodings, a missing string and an empty array are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "readlines",
+      "fprintf"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "readlines",
+    "kind": "function",
+    "signature": "S = readlines(filename)\nS = readlines(filename, Name=Value)",
+    "summary": "Reads a text file's lines as a column of strings.",
+    "doc": "A file that ends with a line ending has one more, empty line after it. Options: `LineEnding`, `Whitespace`, `WhitespaceRule` (`\"preserve\"`, `\"trim\"`, `\"trimleading\"`, `\"trimtrailing\"`), `EmptyLineRule` (`\"read\"`, `\"skip\"`, `\"error\"`) and `Encoding`.",
+    "examples": [
+      {
+        "code": "writelines([\" ab\"; \"cd\"], 'w.txt')\nreadlines('w.txt', EmptyLineRule=\"skip\", WhitespaceRule=\"trim\")",
+        "expected": "\nans = \n\n  2×1 string array\n\n    \"ab\"\n    \"cd\"\n\n"
+      }
+    ],
+    "differs": [
+      "A file at a URL, a compressed file and a file that isn't UTF-8 (without its Encoding) are refused.",
+      "An empty file gives one empty string; MATLAB's page doesn't say (not confirmed)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "writelines",
+      "fileread",
+      "fgetl"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "writecell",
+    "kind": "function",
+    "signature": "writecell(C, filename)\nwritecell(C, filename, Name, Value)",
+    "summary": "Writes a cell array to a delimited text file or a spreadsheet.",
+    "doc": "The file is text (`.txt`, `.dat`, `.csv`; no extension adds `.txt`) or a spreadsheet (`.xls`, `.xlsx`). A cell holds a number, a logical value, text, a datetime or a duration; an empty one makes an empty field. Text options: `'Delimiter'`, `'QuoteStrings'` (`'minimal'`, `'all'`, `'none'`), `'Encoding'` and `'WriteMode'` (`'overwrite'`, `'append'`). Spreadsheet options: `'Sheet'`, `'Range'`, `'AutoFitWidth'` and `'WriteMode'` (`'inplace'`, `'overwritesheet'`, `'append'`, `'replacefile'`). In a spreadsheet a duration is text, NaN an empty cell and Inf 65535.",
+    "examples": [
+      {
+        "code": "writecell({4, 'a,b'; [], 2.5}, 'w.csv')\ntype w.csv",
+        "expected": "4,\"a,b\"\n,2.5\n"
+      },
+      {
+        "code": "writecell({'x', 7}, 'w.xlsx', 'Range', 'B3'); C = readcell('w.xlsx')",
+        "expected": "\nC =\n\n  1×2 cell array\n\n    {'x'}    {[7]}\n\n"
+      }
+    ],
+    "differs": [
+      "writecell(C), which names the file after the variable, is refused.",
+      "NaN in a text file is refused (MATLAB's page has an empty field, and writematrix writes NaN), as are a cell with an array, a complex number or a missing value that isn't a string.",
+      "A spreadsheet with formats, formulas or charts from another program can only be replaced ('WriteMode', 'replacefile'), not changed.",
+      "A logical value in a text file is 1 or 0, in a spreadsheet TRUE or FALSE; a double quote in quoted text is doubled (not confirmed)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "readcell",
+      "writematrix"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "readcell",
+    "kind": "function",
+    "signature": "C = readcell(filename)\nC = readcell(filename, Name, Value)\nC = readcell(filename, opts)",
+    "summary": "Reads a delimited text file or a spreadsheet into a cell array.",
+    "doc": "A field is a number, a datetime (`04-Mar-2021`, with or without a time) or text; an empty one is missing. The delimiter is the one of comma, tab, semicolon and bar that all lines have as often. Spreadsheets are `.xls` (Excel 97 and later) and `.xlsx`, `.xlsm`, `.xltx` and `.xltm`. Options: `'Delimiter'`, `'NumHeaderLines'` and `'Encoding'` for text; `'Sheet'` and `'Range'` (`'B2'`, `'B2:D9'`) for spreadsheets; `'TextType'`, `'DatetimeType'`, `'DurationType'` and `'FileType'`.",
+    "examples": [
+      {
+        "code": "writelines([\"n,name\"; \"1.5,Ada\"; \",Bo\"], 'w.csv'); C = readcell('w.csv')",
+        "expected": "\nC =\n\n  3×2 cell array\n\n    {'n'        }    {'name'}\n    {[   1.5000]}    {'Ada' }\n    {1×1 missing}    {'Bo'  }\n\n"
+      }
+    ],
+    "differs": [
+      "Lines with different numbers of fields, a file whose delimiter isn't clear, and dates and durations in other forms (2021-03-04, 01:30:00) are refused; 'NumHeaderLines', 'Delimiter', and 'DatetimeType' and 'DurationType' with 'text' settle them.",
+      ".xlsb and .ods files, and the other options are refused. With import options opts, as detectImportOptions gives them, the file is text."
+    ],
+    "status": "partial",
+    "see_also": [
+      "writecell",
+      "readmatrix"
+    ],
+    "tags": [
+      "files"
+    ]
+  }
+]

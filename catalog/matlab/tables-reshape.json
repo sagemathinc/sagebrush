@@ -1,0 +1,226 @@
+[
+  {
+    "name": "varfun",
+    "kind": "function",
+    "signature": "B = varfun(func, T)\nB = varfun(func, T, Name=Value)",
+    "summary": "A function applied to each variable of a table.",
+    "doc": "The new variables are named after the function (`Fun` for an anonymous one) and the variable. InputVariables chooses the variables; GroupingVariables applies the function to each group of rows, with the groups in ascending order and their sizes in GroupCount; OutputFormat is \"table\", \"uniform\" or \"cell\"; ErrorHandler is called where the function fails.",
+    "examples": [
+      {
+        "code": "T = table([\"oak\"; \"elm\"; \"oak\"], [12; 7; 20], VariableNames=[\"tree\", \"age\"]);\nB = varfun(@max, T, GroupingVariables=\"tree\")",
+        "expected": "\nB =\n\n  2×3 table\n\n    tree     GroupCount    max_age\n    _____    __________    _______\n\n    \"elm\"        1            7   \n    \"oak\"        2           20   \n\n"
+      },
+      {
+        "code": "disp(varfun(@sum, table([1; 2], [10; 20]), OutputFormat=\"uniform\"))",
+        "expected": "     3    30\n"
+      }
+    ],
+    "differs": [
+      "Timetables, and row names as a grouping variable, are not supported yet.",
+      "A grouping variable that is an input variable too, and a grouped result without groups, are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rowfun",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "rowfun",
+    "kind": "function",
+    "signature": "B = rowfun(func, T)\nB = rowfun(func, T, Name=Value)",
+    "summary": "A function applied to each row of a table, or to each group of rows.",
+    "doc": "The function gets one argument for each variable, or all in one array with SeparateInputs=false. OutputVariableNames or NumOutputs asks for more than one output. GroupingVariables, InputVariables, ExtractCellContents, OutputFormat and ErrorHandler are options.",
+    "examples": [
+      {
+        "code": "T = table([3; 5], [4; 12], VariableNames=[\"a\", \"b\"]);\nB = rowfun(@hypot, T, OutputVariableNames=\"c\")",
+        "expected": "\nB =\n\n  2×1 table\n\n    c \n    __\n\n     5\n    13\n\n"
+      }
+    ],
+    "differs": [
+      "A table as the output needs OutputVariableNames with groups, and is refused for a table with row names.",
+      "Timetables, and row names as a grouping variable, are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "varfun",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "unstack",
+    "kind": "function",
+    "signature": "U = unstack(S, var, ivar)\nU = unstack(S, var, ivar, Name=Value)\n[U, is] = unstack(...)",
+    "summary": "The values of one variable distributed over several, one for each value of an indicator variable.",
+    "doc": "The other variables, or GroupingVariables, say which rows go together; the groups stay in the order of their first rows. Values that share a place are summed, or go through AggregationFunction; a place without a value is missing. ConstantVariables, NewDataVariableNames and VariableNamingRule are options.",
+    "examples": [
+      {
+        "code": "S = table([1; 1; 2; 2], [\"dry\"; \"wet\"; \"wet\"; \"dry\"], [5; 8; 9; 6], VariableNames=[\"day\", \"kind\", \"mass\"]);\nU = unstack(S, \"mass\", \"kind\")",
+        "expected": "\nU =\n\n  2×3 table\n\n    day    dry    wet\n    ___    ___    ___\n\n     1      5      8 \n     2      6      9 \n\n"
+      }
+    ],
+    "differs": [
+      "One variable at a time; timetables are not supported yet.",
+      "The default sum of integers, a place without a value in an integer or logical variable, and missing indicator values are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rows2vars",
+      "stack",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "rows2vars",
+    "kind": "function",
+    "signature": "T2 = rows2vars(T1)\nT2 = rows2vars(T1, Name=Value)",
+    "summary": "A table whose variables are the rows of another.",
+    "doc": "The first variable, OriginalVariableNames, holds the names of the old variables. The others are named after the row names, or the values of VariableNamesSource, or Var1, Var2, .... DataVariables chooses variables; VariableNamingRule=\"preserve\" keeps names that aren't valid identifiers.",
+    "examples": [
+      {
+        "code": "T = table([1; 2], [30; 40], VariableNames=[\"x\", \"y\"], RowNames=[\"p\", \"q\"]);\nrows2vars(T)",
+        "expected": "\nans =\n\n  2×3 table\n\n    OriginalVariableNames    p     q \n    _____________________    __    __\n\n            {'x'}             1     2\n            {'y'}            30    40\n\n"
+      }
+    ],
+    "differs": [
+      "Variables of different classes work only if they are numbers, logical values and cell arrays."
+    ],
+    "status": "partial",
+    "see_also": [
+      "unstack",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "stack",
+    "kind": "function",
+    "signature": "S = stack(U, vars)\nS = stack(U, {vars1, ..., varsN})\nS = stack(..., Name=Value)\n[S, iu] = stack(...)",
+    "summary": "The values of several variables interleaved into one, with a variable that says where each came from.",
+    "doc": "The indicator variable is a categorical array.",
+    "examples": [],
+    "differs": [
+      "Refused until Sagebrush has categorical arrays."
+    ],
+    "status": "absent",
+    "see_also": [
+      "unstack",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ],
+    "alternative": "Join the variables with [T.a; T.b] and make the indicator variable with repelem."
+  },
+  {
+    "name": "vartype",
+    "kind": "function",
+    "signature": "S = vartype(type)",
+    "summary": "A subscript that chooses a table's variables by their class.",
+    "doc": "The type is a class, one of isa's \"numeric\", \"float\" and \"integer\", or \"cellstr\".",
+    "examples": [
+      {
+        "code": "T = table([1; 2], [\"a\"; \"b\"], [0.5; 0.25], VariableNames=[\"n\", \"s\", \"w\"]);\nT(:, vartype(\"numeric\"))",
+        "expected": "\nans =\n\n  2×2 table\n\n    n     w  \n    _    ____\n\n    1     0.5\n    2    0.25\n\n"
+      }
+    ],
+    "differs": [
+      "The subscript itself isn't displayed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "table",
+      "isa"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "addprop",
+    "kind": "function",
+    "signature": "T2 = addprop(T1, names, types)",
+    "summary": "Adds custom properties to a table.",
+    "doc": "Each type is \"table\", for a value of any size, or \"variable\", for an array with a value for each variable, which follows the variables when they are moved, removed or added. The values are set and read as T.Properties.CustomProperties.name.",
+    "examples": [
+      {
+        "code": "T = addprop(table([1; 2], [3; 4]), \"Scale\", \"variable\");\nT.Properties.CustomProperties.Scale = [10 100];\nT.Var1 = [];\ndisp(T.Properties.CustomProperties.Scale)",
+        "expected": "   100\n"
+      }
+    ],
+    "differs": [
+      "Only for tables, not for objects with dynamic properties or linkprop's links."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rmprop",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "rmprop",
+    "kind": "function",
+    "signature": "T2 = rmprop(T1, names)",
+    "summary": "Removes custom properties from a table.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "T = addprop(table([1; 2]), [\"Src\", \"Year\"], [\"table\", \"table\"]);\nT.Properties.CustomProperties.Year = 1999;\nT = rmprop(T, \"Src\");\ndisp(T.Properties.CustomProperties.Year)",
+        "expected": "        1999\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "addprop",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "summary",
+    "kind": "function",
+    "signature": "summary(A)\nsummary(A, dim)\nsummary(..., Name=Value)\ns = summary(...)",
+    "summary": "The size, class and statistics of an array or of a table's variables.",
+    "doc": "Shows them, or returns them as a structure, with a field for each of a table's variables. Missing values are counted and left out of the other statistics. Statistics names others, such as \"sum\", \"var\", \"q1\" or \"none\"; DataVariables chooses variables.",
+    "examples": [
+      {
+        "code": "age = [3; NaN; 8];\nname = [\"Ada\"; \"Bo\"; \"Cy\"];\nT = table(name, age);\nsummary(T)",
+        "expected": "\nT: 3×2 table\n\nVariables:\n\n    name: string\n    age: double\n\nStatistics for applicable variables:\n\n            NumMissing     Min       Median       Max        Mean          Std    \n\n    name        0                                                                 \n    age         1           3        5.5000        8        5.5000        3.5355  \n\n"
+      },
+      {
+        "code": "s = summary([1 5; 3 6]);\ndisp(s.Median)",
+        "expected": "    2.0000    5.5000\n"
+      }
+    ],
+    "differs": [
+      "Detail=\"high\", function handles in Statistics, \"allstats\" and \"nnz\" are not supported yet.",
+      "Categorical, datetime and complex values, cell arrays other than of text, and logical arrays outside a table are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "table",
+      "median",
+      "std"
+    ],
+    "tags": [
+      "data types"
+    ]
+  }
+]
