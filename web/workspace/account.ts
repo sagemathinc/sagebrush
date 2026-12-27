@@ -241,8 +241,9 @@ export function openAccountDialog(a: { email: string; id: string }, opts: { pare
 }
 
 // (this browser's files are My files' of one account, open only while it is signed in here (signed-in.ts): whether they
-//  were as this page loaded)
-const lockedAtLoad = filesLocked();
+//  were as this page loaded, and no longer once it has opened them: a shared collection's page can be loaded signed out and
+//  open them after)
+let lockedAtLoad = filesLocked();
 let leaving = false, listening = false;
 /** What a page does with the files it has open (followFiles): `flush` ends the saves under way; `unsaved`: how many edits
  *  aren't saved after; `others`: whether another account was in here since it opened them (Workspace.others); `close` lets go
@@ -277,7 +278,11 @@ async function followLock(back: boolean) {
 /** This page follows who is signed in here from now on: called by every page that opens the workspace, before it does,
  *  whether or not it shows the account; and with what it has open, once it has (the Agents page's: PageHooks). */
 export function followFiles(files?: OpenFiles) {
-  if (files) opened.add(files);
+  if (files) {
+    opened.add(files); lockedAtLoad = false;
+    // (signed out just as they were opened: heard of already, before this)
+    if (filesLocked()) void followLock(false);
+  }
   if (listening) return;
   listening = true;
   // (signed in or out in another tab: this one follows; also one come back to as it was left)
