@@ -32,6 +32,10 @@ export const CASES = [
   // (a bracket is a cell's text where the environment has no option; \def, \newcommand end the start; \cr begins a row)
   ["", "$\\begin{matrix}[x]\\m\\end{matrix}\\begin{array}[t]{c}\\m\\end{array}\\begin{aligned}[t]\\m\\end{aligned}$\\begin{align*}[x]\\m\\end{align*}", "=MTTM"],
   ["", "$\\begin{array}{c}\\def\\a{x}\\m\\cr\\m\\cr\\newcommand{\\var}{x}\\m\\cr\\stepcounter{page}\\m\\end{array}$", "=MTMM"],
+  // (whatever TeX doesn't expand ends the start; what it expands doesn't)
+  ["\\usepackage{ifthen,etoolbox,xspace}", "$\\begin{array}{c}\\ifthenelse{\\equal{a}{b}}{}{}\\m\\cr\\ifstrequal{a}{b}{}{}\\m\\cr\\xspace\\m\\cr\\providecommand{\\m}{x}\\m\\cr\\whiledo{1>2}{}\\m\\end{array}$", "=MMMMM"],
+  ["\\usepackage{ifthen,etoolbox,xspace}", "$\\begin{array}{c}\\ifstrempty{a}{}{}\\m\\cr\\ifbool{mmode}{}{}\\m\\cr\\ifblank{a}{}{}\\m\\cr\\docsvlist{}\\m\\cr\\ifdef{\\m}{}{}\\m\\end{array}$", "=TTTTT"],
+  ["\\usepackage{ifthen}\\newcommand{\\Rn}[1]{\\ifthenelse{\\equal{#1}{}}{\\m}{\\m^{#1}}}", "\\begin{align*}\\Rn{n}&=\\Rn{}\\\\\\Rn{}&\\Rn{k}\\end{align*}", "=MMMM"],
   ["", "\\begin{gather*}1\\m\\\\1\\m\\end{gather*}\\m\\begin{multline*}1\\m\\\\1\\m\\end{multline*}\\m", "1M 1M T 1M 1M T"],
   ["", "\\begin{eqnarray*}1\\m&=&1\\m\\end{eqnarray*}\\m\\begin{displaymath}\\m\\end{displaymath}\\m\\begin{math}\\m\\end{math}\\m", "1M = 1M T M TM T"],
   ["", "\\begin{alignat*}{2}1\\m&=1\\m\\end{alignat*}\\m\\begin{flalign*}1\\m&=1\\m\\end{flalign*}\\m", "1M = 1M T 1M = 1M T"],

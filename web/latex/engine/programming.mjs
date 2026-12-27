@@ -167,7 +167,7 @@ function mathMode(M) {
   };
   M.inCell = function () { if (this.ev) this.cellIn = { g: this.groups.at(-1), n: this.ev.length }; };
   for (const f of ["callMacro", "callLMacro"]) { const call = M[f]; M[f] = function (cs, m) { if (m.prot || m.robust || m.dflt != null) this.inCell(); return call.call(this, cs, m); }; }
-  for (const f of ["finishAssignment", "regSet"]) { const set = M[f]; M[f] = function (...a) { this.inCell(); return set.apply(this, a); }; }
+  const fin = M.finishAssignment; M.finishAssignment = function () { this.inCell(); return fin.call(this); };
   const put = M.put; M.put = function (t) { if (isCs(t) && this.inBody) { const n = this.intern.name(t); if (/^(one|two)column$/.test(n)) this.setS("sb:cols", n, true); } return put.call(this, t); };
   const nc = M.newCounter; M.newCounter = function (name, w) { if (name === "chapter" && this.getS("sb:cls")) this.setS("sb:ownch", 1, true); return nc.call(this, name, w); };
   // (\tag*{...}: the star is no argument)
@@ -200,11 +200,9 @@ function mathPrims(P) {
   P.mathToks.set(P.csTok("hyperref"), "label");
   for (const [n, k] of TEXT) if (!k && !/^([hv]|reflect)box$|stack|cell|head/.test(n)) P.mathToks.set(P.csTok(n), "text");
   P.xprim("ifmmode", function () { this.condResult(this.inMath() && !this.cellStart()); }, true);
-  P.prim("protect", function () { this.inCell(); });
   // \ensuremath: in a formula, its argument alone, in braces where it is a command's; in text, a formula (the spaces: no
   // $$ with a $ of the argument's). Half typed, no } before the paragraph's end: as it stands, for the renderer
   P.prim("ensuremath", function (t) {
-    this.inCell();
     let a; try { a = this.readArgShortRaw(); } catch (e) { if (e.text === undefined) throw e; this.put(t); this.pushList(this.tokenizeString(e.text)); return; }
     if (!this.inMath()) { this.pushList([MATH, SPACE_TOK, ...a, SPACE_TOK, MATH]); return; }
     let s = this.ev.slice(-99).map((e) => (e.k ? { o: "{", c: "}" }[e.k] ?? "" : this.toks2str([e]))).join("");
@@ -447,9 +445,9 @@ const bare = (m, x) => (x.length && isB(x[0]) ? m.alone(x, () => { const g = m.r
 const items = (l) => { const out = [[]]; let d = 0; for (const t of l) { if (isB(t)) d++; else if (isE(t)) d--; if (!d && t === other(",")) out.push([]); else out.at(-1).push(t); } return out.map((x) => { let a = 0; while (x[a] === SPACE_TOK) a++; return x.slice(a); }).filter((x) => x.length); };
 // (\listbreak drops what is left of the innermost list)
 const list = (m, head) => m.pushList([...items(m.readArgRaw()).flatMap((x) => [...head, B, ...bare(m, x), E]), m.csTok("sb@listend")]);
-eto.forcsvlist = function () { list(this, this.readArgRaw()); };
-eto.docsvlist = function () { list(this, [this.csTok("do")]); };
-eto["sb@listend"] = function () {};
+xp("forcsvlist", function () { list(this, this.readArgRaw()); });
+xp("docsvlist", function () { list(this, [this.csTok("do")]); });
+xp("sb@listend", function () {});
 eto.listbreak = function () {
   const end = this.csTok("sb@listend"); if (!this.stack.some((f) => f.kind === "list" && f.toks.indexOf(end, f.i) >= 0)) return;
   for (let t; (t = this.nextRaw()) !== null && t !== end;) this.charge(1);
