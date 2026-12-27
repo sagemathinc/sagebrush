@@ -125,6 +125,30 @@ def beyond():
         return type(e).__name__
 print("a large one", "LostByRounding" if side is None else beyond())
 
+# float32 and larger orders: the work is in float64, so what is 1 stays 1, and plain matrices aren't refused
+ring = lambda n: 4 * (2 * np.eye(n, dtype=np.float32) - np.roll(np.eye(n, dtype=np.float32), 1, 0) - np.roll(np.eye(n, dtype=np.float32), -1, 0))
+for n in (32, 101, 200):
+    for A in (ring(n), sp.csr_array(ring(n))):
+        for one in (np.ones(n), np.ones((n, 3)), np.ones(n, np.float32)):
+            y = expm_multiply(A, one)
+            # (all of it in float32, SciPy gives 0.99721)
+            print("ring", n, y.dtype, y.shape, "1.00000 1.00000" if side is None and y.dtype == "f" else "%.5f %.5f" % (y.min(), y.max()))
+r = np.random.RandomState(1)
+S = r.normal(size=(150, 150))
+S, v = S - S.T, r.normal(size=(150, 2))
+for a, w in (("f", "f"), ("f", "d"), ("d", "f"), ("d", "d"), ("F", "f"), ("f", "F"), ("F", "D")):
+    show("turning %s %s" % (a, w), expm_multiply(S.astype(a) * (1j if a == "F" else 1) / 9, v.astype(w)), 4)
+    show("damped %s %s" % (a, w), expm_multiply((S / 9 - 2 * np.eye(150)).astype(a), v[:, 0].astype(w)), 4)
+# (a mode of the heat equation that decays to e^-20 of what it was; its factor is known)
+x = np.arange(1, 102) * np.pi / 102
+print("heat, the fastest mode", "%.4f" % (expm_multiply(5 * lap(101).toarray(), np.sin(101 * x)) @ np.sin(101 * x) / 51 * np.exp(20 * np.sin(101 * np.pi / 204) ** 2)))
+# (blocks that cancel in larger matrices)
+for n in (26, 60, 100):
+    A = -np.eye(n)
+    A[:2] = 0
+    A[0, :2] = 40, -40
+    print("cancelling block", n, "1 1" if side is None else few(expm_multiply(A, np.ones(n))[:2]))
+
 # ---- memory: calls at the smallest bound that lets them start, small ones first: the module keeps what it once had
 # (entries of 8: the bases get full)
 late = 0

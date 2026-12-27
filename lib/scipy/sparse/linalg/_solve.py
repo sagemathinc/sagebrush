@@ -403,43 +403,52 @@ def _exact_action(a, b, t):
     return np.array(out, dtype=np.float64).reshape(b.shape)
 
 
+def _once(expm):
+    """expm that gives a matrix it has had before at once: for the check, a time needs the exponential of its half, which
+    is often another of the times.  (Up to 64 MB of them.)"""
+    known, room = {}, [1 << 26]
+
+    def of(x):
+        key = (x.shape, x.dtype.char, x.tobytes())
+        if key not in known:
+            y = expm(x)
+            room[0] -= 2 * y.nbytes
+            if room[0] < 0:
+                return y
+            known[key] = y
+        return known[key]
+    return of
+
+
 def _expm_times(a, b, t=1.0, expm=None):
-    """e^(t a) b for real a and b by the matrix exponential, which is `expm`; the exact way where cancellation of the terms
-    spoils an entry of a small matrix or a whole column of a larger one."""
-    expm = expm or linalg.expm
+    """e^(t a) b for real a and b by the matrix exponential, which is `expm`.  All in float64, whatever the types: only the
+    result is rounded to the type of a and b, so the estimate of the error is that of the arithmetic.
+
+    The exact way: up to order 25 where an entry may have lost more than 6 of its digits by cancellation; beyond, where
+    the error may be above 1e-3 of the column's largest entry, for that way takes seconds there."""
+    kind, expm = np.result_type(a, b), expm or linalg.expm
+    a, b = a.astype(np.float64), b.astype(np.float64)
     x = a if t == 1 else t * a
-    n = a.shape[0]
     with np.errstate(all="ignore"):
         E = expm(x)
         y = E @ b
         if not (np.isfinite(x).all() and np.isfinite(b).all()):
-            return y
+            return y.astype(kind)
         if np.isfinite(y).all():
             spread = _spread(x, E, b, expm)
         else:
-            careful = _exponential_times(x, b, y, expm)
-            if careful is None:
-                spread = np.full(y.shape, np.inf)
-            else:
-                y, spread = careful[0].astype(y.dtype, copy=False), careful[1]
-        eps = np.finfo(y.dtype).eps
-        off = eps * spread
-        size = np.where(np.isfinite(y), np.abs(y), 1.0)
-        fine = off <= max(1e-10, 1e3 * eps) * size
-        if fine.all():
-            return y
-        lost = ~(off <= max(1e-6, 1e4 * eps) * np.max(size, axis=0)).all()
-    if n > 25 and not lost:
-        return y
-    return _exact_action(a, b, t).astype(y.dtype, copy=False)
+            y, spread = _exponential_times(x, b, y, expm) or (y, np.full(y.shape, np.inf))
+        off, size = np.finfo(float).eps * spread, np.where(np.isfinite(y), np.abs(y), 1.0)
+        good = off <= 1e-10 * size if len(a) <= 25 else off <= 1e-3 * np.max(size, axis=0)
+        return (y if good.all() else _exact_action(a, b, t)).astype(kind)
 
 
-def _action(a, b, exponential=False, t=1.0):
+def _action(a, b, exponential=False, t=1.0, expm=None):
     # (linalg._solve and not solve: SciPy's sparse functions don't warn of a condition number)
     # Real block representation of a complex-linear map. Both inversion
     # and the exponential commute with this embedding.
     if not (np.iscomplexobj(a) or np.iscomplexobj(b)):
-        return _expm_times(a, b, t) if exponential else linalg._solve(a, b)
+        return _expm_times(a, b, t, expm) if exponential else linalg._solve(a, b)
     n = a.shape[0]
     _admit_work(16 * (16 * n * n + 4 * b.size), "complex linear system")
     block = np.vstack((np.hstack((a.real, -a.imag)), np.hstack((a.imag, a.real))))
@@ -447,7 +456,7 @@ def _action(a, b, exponential=False, t=1.0):
     if not exponential:
         y = linalg._solve(block, rhs)
         return y[:n] + 1j * y[n:]
-    y = _expm_times(block, rhs, t)
+    y = _expm_times(block, rhs, t, expm)
     # (part by part: 1j times an infinity has a NaN)
     out = np.empty(y[:n].shape, np.result_type(y.dtype, np.complex64))
     out.real, out.imag = y[:n], y[n:]
@@ -570,7 +579,8 @@ def expm_multiply(A, B, start=None, stop=None, num=None, endpoint=None, traceA=N
             a = a.astype(np.result_type(a.dtype, float))
         if not once:
             B = B.astype(np.result_type(B.dtype, float))
-        result = [_action(t * a, B, True) if np.iscomplexobj(t) else _action(a, B, True, t) for t in times]
+        expm = _once(linalg.expm)
+        result = [_action(t * a, B, True, 1.0, expm) if np.iscomplexobj(t) else _action(a, B, True, t, expm) for t in times]
     if not once:
         return np.stack(result) if type(result) is list else result
     if rhs is None:

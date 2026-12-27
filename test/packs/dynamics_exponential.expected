@@ -38,4 +38,40 @@ cancelling 720 1 1 | 1 1 | 1 1 | 1 1 | inf -inf
 rows of sum 0 True
 a small part left 1.01660892717e+20 0.367879441171
 a large one LostByRounding
+ring 32 float64 (32,) 1.00000 1.00000
+ring 32 float64 (32, 3) 1.00000 1.00000
+ring 32 float32 (32,) 1.00000 1.00000
+ring 32 float64 (32,) 1.00000 1.00000
+ring 32 float64 (32, 3) 1.00000 1.00000
+ring 32 float32 (32,) 1.00000 1.00000
+ring 101 float64 (101,) 1.00000 1.00000
+ring 101 float64 (101, 3) 1.00000 1.00000
+ring 101 float32 (101,) 1.00000 1.00000
+ring 101 float64 (101,) 1.00000 1.00000
+ring 101 float64 (101, 3) 1.00000 1.00000
+ring 101 float32 (101,) 1.00000 1.00000
+ring 200 float64 (200,) 1.00000 1.00000
+ring 200 float64 (200, 3) 1.00000 1.00000
+ring 200 float32 (200,) 1.00000 1.00000
+ring 200 float64 (200,) 1.00000 1.00000
+ring 200 float64 (200, 3) 1.00000 1.00000
+ring 200 float32 (200,) 1.00000 1.00000
+turning f f float32 (150, 2) -3.794e-01 2.911e-01 -8.520e-01 -6.383e-01 norm 1.729e+01
+damped f f float32 (150,) -5.134e-02 3.939e-02 -1.153e-01 -1.035e-01 norm 1.671e+00
+turning f d float64 (150, 2) -3.794e-01 2.911e-01 -8.520e-01 -6.383e-01 norm 1.729e+01
+damped f d float64 (150,) -5.134e-02 3.939e-02 -1.153e-01 -1.035e-01 norm 1.671e+00
+turning d f float64 (150, 2) -3.794e-01 2.911e-01 -8.520e-01 -6.383e-01 norm 1.729e+01
+damped d f float64 (150,) -5.134e-02 3.939e-02 -1.153e-01 -1.035e-01 norm 1.671e+00
+turning d d float64 (150, 2) -3.794e-01 2.911e-01 -8.520e-01 -6.383e-01 norm 1.729e+01
+damped d d float64 (150,) -5.134e-02 3.939e-02 -1.153e-01 -1.035e-01 norm 1.671e+00
+turning F f complex64 (150, 2) -3.747e+00 2.293e+00 2.427e+00 1.137e+00 -1.296e+01 -2.461e+00 -3.745e-01 -1.696e-01 norm 1.480e+02
+damped F f complex64 (150,) -5.134e-02 3.939e-02 -1.153e-01 -1.035e-01 0.000e+00 0.000e+00 0.000e+00 0.000e+00 norm 1.671e+00
+turning f F complex64 (150, 2) -3.794e-01 2.911e-01 -8.520e-01 -6.383e-01 0.000e+00 0.000e+00 0.000e+00 0.000e+00 norm 1.729e+01
+damped f F complex64 (150,) -5.134e-02 3.939e-02 -1.153e-01 -1.035e-01 0.000e+00 0.000e+00 0.000e+00 0.000e+00 norm 1.671e+00
+turning F D complex128 (150, 2) -3.747e+00 2.293e+00 2.427e+00 1.137e+00 -1.296e+01 -2.461e+00 -3.745e-01 -1.696e-01 norm 1.480e+02
+damped F D complex128 (150,) -5.134e-02 3.939e-02 -1.153e-01 -1.035e-01 0.000e+00 0.000e+00 0.000e+00 0.000e+00 norm 1.671e+00
+heat, the fastest mode 1.0000
+cancelling block 26 1 1
+cancelling block 60 1 1
+cancelling block 100 1 1
 refused after the start: 0

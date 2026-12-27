@@ -402,6 +402,23 @@ test("expmv: terms that cancel", () => {
     + "1.01660892717e+20 0.367879441171 1 1 expmv: the terms of the matrix exponential's product with the vector cancel, and rounding has lost the result.\n");
 });
 
+test("expmv: larger orders, single and double", () => {
+  // (x' = L*x for the mode sin(k*x), whose factor is known; a ring, whose rows sum to 0; a turning matrix, which keeps the length)
+  const r = run([
+    "for n = [60 110 150 250]",
+    "  e = ones(n, 1); L = full(spdiags([e -2*e e], -1:1, n, n)); x = (1:n)'*pi/(n+1); k = floor(n/2); b = sin(k*x);",
+    "  f = expmv(L, b, 10); fprintf('%d ', norm(f/exp(-40*sin(k*pi/(2*(n+1)))^2) - b) < 1e-4*norm(b))",
+    "end",
+    "fprintf('\\n'); I = eye(32); A = 4*(2*I - circshift(I, 1) - circshift(I, -1)); S = diag(ones(149, 1), 1); S = S - S'; b = ones(150, 1);",
+    "for k = 1:4",
+    "  a = A; s = S; o = ones(32, 1); c = b; if mod(k, 2), a = single(a); s = single(s); end, if k > 2, o = single(o); c = single(c); end",
+    "  f = expmv(a, o); g = expmv(s, c, [1 2]); fprintf('%s %d %s %d\\n', class(f), max(abs(f - 1)) < 1e-6, class(g), all(abs(vecnorm(g) - norm(b)) < 1e-4))",
+    "end",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "1 1 1 1 \nsingle 1 single 1\ndouble 1 double 1\nsingle 1 single 1\nsingle 1 single 1\n");
+});
+
 test("expmv: only the product must fit into a double; A('real', []) of a function handle", () => {
   const r = run([
     "g = @(v) fprintf('%s\\n', sprintf('%.9g ', v));",

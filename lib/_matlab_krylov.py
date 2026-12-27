@@ -1252,23 +1252,23 @@ def _expmv_matrix(A, n):
     return r, c, M[r, c], _m.class_(A)
 
 
-def _exponential_times(M, b, t):
-    """expm(t*M)*b, the exact way where the product's terms cancel or expm(t*M) is too large for double"""
-    from scipy.sparse.linalg._solve import LostByRounding, _expm_times
+def _exponential_times(M, b, times):
+    """expm(t*M)*b at each of the times, the exact way where the product's terms cancel or expm(t*M) is too large for double"""
+    from scipy.sparse.linalg._solve import LostByRounding, _expm_times, _once
 
-    def expm(M):
-        return _m._mat(_m._B["expm"].call(1, [_m._unmat(M)]))
+    expm = _once(lambda M: _m._mat(_m._B["expm"].call(1, [_m._unmat(M)])))
     try:
         if not (np.iscomplexobj(M) or np.iscomplexobj(b)):
-            return _expm_times(M, b, t, expm)
+            return [_expm_times(M, b, t, expm) for t in times]
         # [[re, -im], [im, re]] acts on (re, im) as the complex matrix does
-        n = b.size
-        pair = _expm_times(np.block([[M.real, -M.imag], [M.imag, M.real]]), np.concatenate((b.real, b.imag)), t, expm)
+        n, M, b = b.size, np.block([[M.real, -M.imag], [M.imag, M.real]]), np.concatenate((b.real, b.imag))
+        pairs = [_expm_times(M, b, t, expm) for t in times]
     except LostByRounding as e:
         raise _err("expmv: %s." % e)
-    y = np.empty(n, np.complex128)
-    y.real, y.imag = pair[:n], pair[n:]
-    return y
+    out = np.empty((len(pairs), n), np.complex128)
+    for y, pair in zip(out, pairs):
+        y.real, y.imag = pair[:n], pair[n:]
+    return list(out)
 
 
 @_bi("expmv")
@@ -1277,7 +1277,8 @@ def expmv_(nargout, *args):
     full or sparse, or a function handle A(flag, X): flag 'real', whether the matrix is real; 'notransp', its product
     with X.  A small matrix goes through expm; a larger one through Krylov spaces (lib/_packs/dynamics_exponential.py),
     with an error proven below 1e-9 of the result, or expm where that can't be proven.  Where terms cancel so that doubles lose
-    the result, it is computed from the exact numbers, up to order 100; beyond that expmv says so and gives none"""
+    the result (beyond order 25: all but some three digits), it is computed from the exact numbers, up to order 100; beyond
+    that expmv says so and gives none"""
     if not 2 <= len(args) <= 3:
         raise _err("Not enough input arguments." if len(args) < 2 else "Too many input arguments.")
     b = _real_vector(args[1], "expmv", "b")
@@ -1307,6 +1308,5 @@ def expmv_(nargout, *args):
         _admit_work(48 * wide * n * n, "expm(t*A)")
         M = np.zeros((n, n), dtype=v.dtype)
         M[r, c] = v
-        cols = [_exponential_times(M, b, x) for x in t.tolist()]
-        F = np.stack(cols, axis=1)
+        F = np.stack(_exponential_times(M, b, t.tolist()), axis=1)
     return _m._finish(np.ascontiguousarray(F.T), cls)

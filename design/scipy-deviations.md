@@ -283,7 +283,19 @@ rounding may have spoiled it computes from the exact numbers, with whole numbers
 | `A = [[0, 0], [-720, 720]]` | `[1, -2.40e297]` | `[1, 1]` |
 
 The proof: the rows sum to 0, so $A\,(1,1)^T = 0$. On 200 matrices of order 2 and 3 with entries up to 26,000, at four times each, Sagebrush
-agrees with exact sums in mpmath to `4e-12`. Beyond order 100 a result that rounding has lost is refused in words, except where $Ab = 0$.
+agrees with exact sums in mpmath to `4e-12`.
+
+What is admitted without the exact way, by an estimate of the error to first order (of the terms' rounding and of $A$'s):
+
+- up to order 25: each entry with an estimate below 1e-10 of itself, so at most about 6 of 16 digits are lost
+- beyond order 25, where the exact way takes seconds: a column with an estimate below 1e-3 of its largest entry. Up to 13 of the 16 digits
+  of the largest entry may be lost then, and all digits of an entry a thousandth as large. The estimate is far above what happens: over
+  200 calls of orders 26 to 101 whose terms cancel or whose result decays, the largest error was 3e-6 of the column's largest entry
+- beyond order 100 there is no exact way, except where $Ab = 0$: a result with a larger estimate is refused in words
+
+The work is in float64 whatever the types are, and only the result is rounded to float32. SciPy works in float32 when both types are: for
+the periodic Laplacian `4*(2*I - roll - roll)` of order 32, whose rows sum to 0, times a vector of ones, it gives 0.99721 where the
+answer is 1. Sagebrush gives 1.
 
 Pinned by `test/packs/dynamics_exponential.py`.
 
