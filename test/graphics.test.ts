@@ -514,6 +514,51 @@ print([m for m in sys.modules if m.split('.')[0] == 'matplotlib'])
   ]);
 });
 
+test("poles are found beside a sample as well as between two; a jump, a steep line and a corner are none", () => {
+  const out = cli("--sage", "-c", `
+import math
+wrong = []
+for i in (9, 25):
+    for k in (0, 1, -1, 2, -30, 3000, 10**7):
+        c = -4 + 8*i/39.0
+        c += k*math.ulp(c)
+        for g, pieces in ((lambda t: 1/(t-c), 2), (lambda t: 1/(t-c)^2, 2), (lambda t: 1.0 if t > c else -1.0, 1), (lambda t: 1e6*(t-c), 1), (lambda t: abs(t-c), 1)):
+            n = len(plot(g, (-4, 4), detect_poles=True, randomize=False, plot_points=40))
+            if n != pieces:
+                wrong.append((i, k, pieces, n))
+print(wrong)
+`);
+  assert.equal(out, "[]\n");
+});
+
+test("a colorbar of a norm that clips has only the ticks inside its scale, not those outside at its ends", () => {
+  const out = cli("--sage", "-c", `
+import re
+import numpy as np
+from matplotlib.colors import Normalize, LogNorm
+class Own:
+    vmin = vmax = None
+    def autoscale_None(self, A):
+        self.vmin, self.vmax = float(A.min()), float(A.max())
+    def __call__(self, A):
+        if self.vmin is None:
+            self.autoscale_None(A)
+        return np.clip((A - self.vmin)/(self.vmax - self.vmin), 0, 1)
+def bar(rows, norm, **o):
+    svg = matrix_plot(rows, norm=norm, colorbar=True, ticks=[[], []], **o)._svg()
+    print([re.sub("<[^>]*>|\\u200b", "", t) for t in re.findall(r"<text[^>]*>(.*?)</text>", svg)])
+for c in (False, True):
+    bar([[12, 30, 48]], Normalize(clip=c))
+    bar([[2, 10, 50]], LogNorm(clip=c))
+    bar([[12, 30, 48]], Normalize(clip=c), colorbar_options={"ticks": [0, 12, 20, 48, 60]})
+bar([[12, 30, 48]], Own())
+`);
+  // (the ticks between the limits of the bar's axis are those of Sage 10.10's figure; which small ones have a label is
+  // matplotlib 3.11's rule, the same without clip)
+  const three = ["['15', '20', '25', '30', '35', '40', '45']", "['101', '2×100', '3×100', '4×100', '6×100', '2×101', '3×101', '4×101']", "['12', '20', '48']"];
+  assert.deepEqual(out.trim().split("\n"), [...three, ...three, three[0]]);
+});
+
 test("graphics_array: memory is asked for by its rows as well as its cells; multi_graphics places and draws insets", () => {
   const out = cli("--sage", "-c", `
 import _capacity

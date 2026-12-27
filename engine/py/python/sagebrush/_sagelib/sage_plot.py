@@ -941,6 +941,14 @@ def _peak_pole(f, a, b, c):
     return center
 
 
+def _beside(samples, i, step, c):
+    """Sample i, or the next one away from c where it is too close to c to see from there whether a curve runs off."""
+    t = samples[i][0]
+    if abs(t - c) < 2.0 ** 24 * math.ulp(c) and 0 <= i + step < len(samples):
+        t = samples[i + step][0]
+    return t
+
+
 def _pole_near(f, samples, i, place):
     """The _Asymptote between samples i - 1 and i, or around sample i."""
     (left, u), (right, v) = samples[i - 1], samples[i]
@@ -951,7 +959,7 @@ def _pole_near(f, samples, i, place):
             g, a, b, c = _coordinate(f, k), u[k], v[k], None if c is None else c[k]
         where = _pole_between(g, left, right, a, b)
         if where is not None:
-            pole = _asymptote(f, where, left, right, place)
+            pole = _asymptote(f, where, _beside(samples, i - 1, -1, where), _beside(samples, i, 1, where), place)
             if pole is not None:
                 return pole
         where = _peak_pole(g, (left, a), (right, b), (last[0], c))

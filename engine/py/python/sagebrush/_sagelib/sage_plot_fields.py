@@ -1231,9 +1231,21 @@ class _NormScale(_Scale):
         elif not type(norm).__module__.startswith("matplotlib"):
             self._check_rising()
 
-    def places(self, values):
+    def along(self, values, spacing):
+        """Where values stand on a colorbar.  A norm that clips gives one outside the scale the place of its end: a
+        tick 10 of a bar from 12 to 48 isn't to be drawn at 12."""
+        norm = self.norm
+        if type(norm).__module__.startswith("matplotlib") and getattr(norm, "clip", False):
+            from copy import copy
+            norm = copy(norm)
+            norm.clip = False
+        slack = 0.0 if self.ticks.__func__ is _LogScale.ticks else (self.hi - self.lo) * 1e-10
+        return [None if t is None else -1.0 if v < self.lo - slack and t >= 0 else 2.0 if v > self.hi + slack and t <= 1 else t
+                for v, t in zip(values, self.places(values, norm))]
+
+    def places(self, values, norm=None):
         np = _numpy()
-        result = self.norm(np.array(values, dtype=float))
+        result = (norm or self.norm)(np.array(values, dtype=float))
         if getattr(result, "mask", None) is None:
             result = np.asarray(result)
         listed = result.ravel().tolist()

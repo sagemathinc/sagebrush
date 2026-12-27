@@ -34,3 +34,5 @@ except Exception as e:
 for fill in (1, 1.0, 0, 2, -1, True, 'axis', 'min', 'max'):
     G = plot(x^2, (x, 0, 3), fill=fill, randomize=False, plot_points=3, adaptive_recursion=0)
     print(fill, [type(p).__name__ for p in G], float(G[0].ydata[0]))
+# (a pole two units in the last place from a sample)
+print([len(plot(lambda t: 1/(t-1), (-4,4), detect_poles=d, randomize=False)) for d in (False, True, 'show')])
