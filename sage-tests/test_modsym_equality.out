@@ -1,0 +1,7 @@
+True [(False, False, True, True, 2), (False, False, True, True, 2), (False, False, True, True, 2)]
+(False, False, True, True, 2)
+True [(False, False, True, True, 2), (False, False, True, True, 2), (False, False, True, True, 2)]
+(False, False, True, True, 2)
+True [(True, True, False, False, 1), (True, True, False, False, 1), (True, True, False, False, 1)]
+(True, True, False, False, 1)
+NotImplementedError
