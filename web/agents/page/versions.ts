@@ -37,7 +37,7 @@ export const versionsMoved = (from: TreeAddr, to: TreeAddr) => void here?.v.then
 /** Whether the file at a place's path is another one by now than what is kept here under `key` (a host's; of no other place is
  *  that known), `ms` waited at most: host-timetravel.ts. */
 export async function anotherFile(key: string, leave?: () => Promise<unknown>, ms = 3000): Promise<boolean> {
-  if (!key.startsWith("place:machine:")) return false;
+  if (!everywhereOn() || !key.startsWith("place:machine:")) return false;
   // (once it's begun it's waited for)
   let asked = true, begun = false;
   const p = versions().then((x) => x.another(key, () => asked, async () => { begun = true; await leave?.(); })).catch((e) => { console.warn("history:", e); return false; });
