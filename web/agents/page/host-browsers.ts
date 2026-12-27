@@ -5,6 +5,7 @@
 // nothing to press. What came of it is said below the list: a toast would be behind the window.
 import type { Device, HostFacts } from "./host-facts";
 import type { HostLink } from "./host-live";
+import { keepThem, letInByNow } from "./outside";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -23,8 +24,25 @@ export function pairedBrowsers(link: HostLink, facts: HostFacts): { el: HTMLElem
     const by = facts.devices?.find((x) => x.code === d.addedBy);
     return `added by ${by ? (by.current ? "this browser" : nameOf(by)) : "one that isn't in this list any more"}${by?.current ? "" : ` (${d.addedBy})`}`;
   };
+  /** The agents outside that only this one let in: which of them this browser lets in from now on; null: nothing is removed.
+   *  None is chosen already: one the person doesn't know is a reason to remove the browser. */
+  async function whichStay(d: Device): Promise<string[] | null> {
+    const its = await letInByNow(d.signer);
+    if (!its.length) return [];
+    return new Promise((done) => {
+      const x = el("dialog", { className: "arts-dlg host-chat-dlg ou-stay" }), end = (l: string[] | null) => { done(l); x.close(); };
+      const ticks = its.map((a) => { const t = el("input", { type: "checkbox", value: a.key }); return el("label", { className: "hcs-may" }, t, el("span", {}, a.name, el("small", { className: "muted", textContent: `on ${a.computer}` }))); });
+      x.append(el("h3", { textContent: "Agents outside it let in" }), el("p", { textContent: `Only ${nameOf(d)} let ${its.length === 1 ? "this agent" : "these agents"} in, so with it ${its.length === 1 ? "it ends" : "they end"} on ${host}. Tick what should stay: this browser lets it in from now on. Leave out any you don't know.` }), ...ticks,
+        el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => end(null) }), el("button", { type: "button", className: "primary", textContent: "Continue", onclick: () => end(ticks.flatMap((l) => { const t = l.querySelector("input")!; return t.checked ? [t.value] : []; })) })));
+      x.addEventListener("close", () => { x.remove(); done(null); });
+      document.body.append(x);
+      x.showModal();
+    });
+  }
   async function remove(d: Device) {
     if (removing) return;
+    const stay = await whichStay(d);
+    if (!stay || removing) return;
     const which = `${lineOf(d)}${d.added ? `, paired ${day(d.added)}` : ""}${d.code ? `, code ${d.code},` : ""}`;
     // (a host from before removals ended anything: said, for it's the reason to remove one you don't have any more)
     const ends = facts.ends ? "notebooks and terminals only it uses there end, a shared terminal stays open" : `what it runs there goes on, for ${host} is of an older version: update it first to have that end too`;
@@ -33,6 +51,9 @@ export function pairedBrowsers(link: HostLink, facts: HostFacts): { el: HTMLElem
     const c = link.client;
     if (!c) { note.textContent = `Not removed: ${host} isn't connected.`; return; }
     removing = d.key!; note.textContent = ""; draw();
+    // (first, so none of them is cut off in between)
+    const unkept = stay.length ? await keepThem(stay) : null;
+    if (unkept) { removing = ""; note.textContent = `Not removed: ${unkept}`; draw(); return; }
     const r = await c.call("device.remove", { key: d.key });
     removing = "";
     const said = typeof r.error?.message === "string" ? r.error.message.replace(/\p{C}/gu, " ").trim().slice(0, 300) : "";

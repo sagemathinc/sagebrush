@@ -163,7 +163,7 @@ function draw() {
   const n = el("div", { id: "signed-out" },
     el("p", {}, el("b", { textContent: "You are signed out." }), chats ? " Your computers' chats are hidden here until you sign in again." : " Your notes and board posts are still in this browser, hidden until you sign in again."), ...kids,
     el("div", { className: "row" },
-      el("button", { type: "button", className: "primary", textContent: "Sign in", onclick: () => location.assign(signInUrl(location.pathname + location.search + location.hash)) }),
+      el("button", { type: "button", className: "primary", textContent: "Sign in", onclick: () => location.assign(signInUrl(location.pathname + location.search)) }),
       ...(typed ? [el("button", { type: "button", textContent: "Copy what you typed", onclick: () => void copyText(() => typed, "Copied what you typed") })] : []), gone));
   n.dataset.why = why; n.setAttribute("role", "status");
   main.prepend(n);

@@ -32,7 +32,8 @@ const running = () => [
   ...(hostAgents?.running() ?? []),
 ];
 /** The agents whose last turn didn't end well, the latest first. */
-const stopped = () => [
+type Stopped = { id: string; title: string; where: string; words: string; says?: string; at: number; /** when it goes on by itself, in words */ then?: string };
+const stopped = (): Stopped[] => [
   ...state.threads.filter((t) => !session.isRunning(t)).flatMap((t) => { const s = stoppedHere(t); return s ? [{ id: t.id, title: t.title, where: "in this browser", words: stopWords(s), says: s.says, at: s.at }] : []; }),
   ...(hostAgents?.hosts() ?? []).flatMap((h) => h.chats.flatMap((c) => (c.stopped ? [{ id: c.id, title: c.title, where: `on ${h.name}`, words: stopWords({ kind: c.stopped.kind }), says: c.stopped.says, at: c.stopped.at, ...(c.stopped.again ? { then: goesOn(c.stopped.again) } : {}) }] : []))),
 ].sort((a, b) => b.at - a.at);

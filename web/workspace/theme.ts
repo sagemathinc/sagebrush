@@ -8,7 +8,14 @@ export const THEME_KEY = "sagebrush-theme";
 const root = () => document.documentElement;
 const system = () => matchMedia("(prefers-color-scheme: dark)");
 
-export const theme = (): Theme => { try { const t = localStorage.getItem(THEME_KEY); return t === "light" || t === "dark" ? t : "system"; } catch { return (root().dataset.theme as Theme) || "system"; } };
+let unsaved: Theme | undefined;
+export function theme(): Theme {
+  if (unsaved) return unsaved;
+  try {
+    const t = localStorage.getItem(THEME_KEY);
+    return t === "light" || t === "dark" ? t : "system";
+  } catch { return (root().dataset.theme as Theme) || "system"; }
+}
 /** What's shown: a page that has no dark look is light. */
 export const isDark = (): boolean => root().classList.contains("themed") && (root().dataset.theme ? root().dataset.theme === "dark" : system().matches);
 
@@ -17,7 +24,11 @@ function show(t: Theme) {
   if (t === "system") delete root().dataset.theme; else root().dataset.theme = t;
   for (const f of told) f();
 }
-export function setTheme(t: Theme) { try { localStorage.setItem(THEME_KEY, t); } catch { /* (as long as the page) */ } show(t); }
+export function setTheme(t: Theme) {
+  try { localStorage.setItem(THEME_KEY, t); unsaved = undefined; }
+  catch { unsaved = t; }
+  show(t);
+}
 
 let following = false;
 /** This page has both looks: the one chosen, now and as it changes. */
@@ -26,7 +37,7 @@ export function followTheme() {
   show(theme());
   if (following) return;
   following = true;
-  addEventListener("storage", (e) => { if (e.key === THEME_KEY || e.key === null) show(theme()); });
+  addEventListener("storage", (e) => { if (e.key === THEME_KEY || e.key === null) { unsaved = undefined; show(theme()); } });
 }
 /** `f` whenever what's shown may have changed; what stops it. */
 export const onTheme = (f: () => void) => { const s = system(); told.add(f); s.addEventListener("change", f); return () => { told.delete(f); s.removeEventListener("change", f); }; };

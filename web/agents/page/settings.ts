@@ -7,7 +7,8 @@ import { setTheme, theme, onTheme, type Theme } from "../../workspace/theme";
 import { HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import { SIGNED_IN_EVENT, SIGNED_IN_KEY, signedInHere } from "../../workspace/signed-in";
 import { DICTATION_COPY, dictationOn, setDictation } from "../dictation";
-import { setTermLook, termLook, type TermLook } from "./host-term";
+import { onTermLook, setTermLook, termLook, type TermLook } from "./host-term";
+import { inWords, onOutside, openOutside } from "./outside";
 import { dictation } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -39,17 +40,27 @@ export function openSettings(returnTo: () => HTMLElement | null) {
   document.body.classList.remove("nav-open");
   const look = oneOf<Theme>("Appearance", [["light", "Light"], ["dark", "Dark"], ["system", "System"]], theme(), setTheme);
   const sections: Section[] = [{ title: "Appearance", body: [row(look)] }];
-  if (hasHosts()) sections.push({ title: "Terminal", body: [row(oneOf<TermLook>("Terminal", [["light", "Light"], ["dark", "Dark"], ["page", "As the page"]], termLook(), setTermLook))] });
+  const terminal = hasHosts() ? oneOf<TermLook>("Terminal", [["light", "Light"], ["dark", "Dark"], ["page", "As the page"]], termLook(), setTermLook) : null;
+  if (terminal) sections.push({ title: "Terminal", body: [row(terminal)] });
   // (turned off while it listens: it stops, and what was heard is in the draft, as by its own Turn off)
   const voice = (on: boolean) => { if (!on) dictation.finish(); setDictation(on); };
   if (dictation?.available) sections.push({ title: "Voice", body: [tick("set-voice", "Dictate with the microphone by Send", dictationOn(), voice), note(DICTATION_COPY.ask)] });
   // (each host's own, in Activity: page/activity.ts)
   const act = document.getElementById("activity-btn");
   if (act && !act.hidden && hasHosts()) sections.push({ title: "Wake-ups", body: [row("How often your agents may start by themselves, on each host", Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Activity…", onclick: () => { d.close(); act.click(); } }))] });
+  // (those that run where there is no host: page/outside.ts)
+  const words = Object.assign(document.createElement("span"), { textContent: inWords() }), told = () => { words.textContent = inWords(); };
+  if (uiNext() && hasHosts()) sections.push({ title: "Agents outside", body: [row(words, Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Open…", onclick: () => { d.close(); void openOutside(); } }))] });
   const d: HTMLDialogElement = settingsDialog(sections, returnTo, "Settings");
   // (changed in another tab meanwhile)
   const off = onTheme(() => { for (const i of look.querySelectorAll("input")) i.checked = i.value === theme(); });
-  d.addEventListener("close", off);
+  if (terminal) {
+    const refresh = () => { for (const i of terminal.querySelectorAll("input")) i.checked = i.value === termLook(); };
+    onTermLook.add(refresh);
+    d.addEventListener("close", () => onTermLook.delete(refresh));
+  }
+  onOutside.add(told);
+  d.addEventListener("close", () => { off(); onOutside.delete(told); });
   d.querySelector<HTMLElement>("input:checked")?.focus();
 }
 

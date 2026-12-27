@@ -59,6 +59,8 @@ export class TurnEnds {
       const m = this.messages.get(id);
       if (!m) return false;
       if (p.state === "dropped") { m.dropped = { ...(typeof p.reason === "string" ? { why: p.reason } : {}) }; return true; }
+      // (cut off before its agent had it: it waits for another turn)
+      if (p.state === "queued") delete m.turn;
       if ((p.state === "started" || p.state === "delivered") && typeof p.turn_id === "string") m.turn = p.turn_id;
     } else if (method === "chat.ask") { if (this.now && p.turn_id === this.now.turn) this.now.asks = true; }
     else if (method === "chat.stop") {
@@ -122,6 +124,8 @@ export class TurnEnds {
   get left(): readonly TurnEnd[] { return this.cutShort; }
   /** Whether the turn that runs is one that may go on by itself when it's cut short: its agent was given work. */
   get works(): boolean { return !!this.now && !this.now.aside && !this.now.notices; }
+  /** The messages the turn that runs was given. */
+  given(): string[] { return this.now ? [...this.messages].flatMap(([id, m]) => (m.turn === this.now!.turn && !m.dropped ? id : [])) : []; }
   fate(id: string): Fate | null {
     const m = this.messages.get(id);
     if (!m) return null;

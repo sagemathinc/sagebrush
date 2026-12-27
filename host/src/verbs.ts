@@ -13,10 +13,12 @@ import { ERR, familyOf } from "./protocol.ts";
  *  an app, speak it too), and a peer host's. A client says its kind at hello; the host keeps the kind it paired with. */
 export const CLIENT_KINDS = ["browser", "cli", "app"] as const;
 export type ClientKind = (typeof CLIENT_KINDS)[number];
-export type PeerKind = ClientKind | "host";
+export type PeerKind = ClientKind | "host" | "outside";
 
 /** The verbs another host of the person's may call too (peers/peers.ts), by name: everything else is refused it. */
 export const AND_HOSTS: readonly PeerKind[] = [...CLIENT_KINDS, "host"];
+/** What an agent outside may call (verbs/outside.ts, and ping), and nothing else: a verb that doesn't say so is refused it. */
+export const ONLY_OUTSIDE: readonly PeerKind[] = ["outside"];
 
 /** The connection a call came on (transport.ts): its channel's device key, and the way in. Only hello pairs it. */
 export type ConnInfo = {
@@ -79,7 +81,7 @@ export class VerbTable {
   async call(name: string, raw: unknown, ctx: CallContext): Promise<Reply> {
     const v = typeof name === "string" ? this.verbs.get(name) : undefined;
     if (!v) return { error: { code: ERR.UNKNOWN_METHOD, message: typeof name === "string" ? `no method ${JSON.stringify(name.slice(0, 80))}` : "the method name must be text" } };
-    if (!(v.peers ?? CLIENT_KINDS).includes(ctx.peer.kind)) return { error: { code: ERR.NOT_ALLOWED, message: `${name} isn't for a ${ctx.peer.kind}` } };
+    if (!(v.peers ?? CLIENT_KINDS).includes(ctx.peer.kind)) return { error: { code: ERR.NOT_ALLOWED, message: `${name} isn't for ${ctx.peer.kind === "outside" ? "an agent outside" : `a ${ctx.peer.kind}`}` } };
     let params: unknown;
     try { params = v.params(raw); } catch (e) { return { error: { code: e instanceof VerbError ? e.code : ERR.BAD_PARAMS, message: short(e) } }; }
     try { return { result: await v.handler(params, ctx) }; }

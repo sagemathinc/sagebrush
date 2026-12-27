@@ -190,7 +190,9 @@ export function openEnds(o: EndsOptions) {
         if (here) t.mine.push(e); else t.theirs.push(e);
         turns.set(f.end.turn, t);
       } else if (f?.is === "dropped") {
-        const kind: EndKind = f.why === undefined ? "stopped" : "unknown";
+        const kind: EndKind = f.why === undefined || f.why === "withdrawn" ? "stopped" : "unknown";
+        // (another host's that its agent never had, but for the person's Stop: that host brings it again, or says that it can't)
+        if (!here && kind !== "stopped") continue;
         if (!here) { gone.add(e.id); out.push({ host: e.host, at: now(), end: { turn: e.id, at: now(), kind, never: true, ids: [e.orig] } }); }
         else if (tell([e], { who: e.name, at: now(), kind, never: true }, `never:${e.id}`)) gone.add(e.id); else again.add(chat);
       }
@@ -363,12 +365,13 @@ export function openEnds(o: EndsOptions) {
       commit({ asked: cap([...st.asked, { ...rest, at: t, about: sentence(text, 80), ...(expects ? { expects: true as const } : {}), ...(after ? { after: t + after * 60_000 } : {}) }]) });
     },
     gone(id: string) { if (st.asked.some((e) => e.id === id)) commit({ asked: st.asked.filter((e) => e.id !== id) }); },
-    /** It was held, and never goes: `why`, a sentence's end. */
-    never(id: string, why: string) {
+    /** It was held, and never goes: `why`, a sentence's end; unsure: it may have come. False: its sender couldn't be told now. */
+    never(id: string, why: string, unsure?: boolean): boolean {
       const e = st.asked.find((x) => x.id === id);
-      if (!e) return;
-      if (!o.wake(e.chat, `[turn ended] @${e.name}${e.host ? `@${place(e.host)}` : ""} never got ${message([e])}: ${why}`, `${ENDS}never:${id}`)) return;
+      if (!e) return true;
+      if (!o.wake(e.chat, `[turn ended] @${e.name}${e.host ? `@${place(e.host)}` : ""} ${unsure ? "may never have got" : "never got"} ${message([e])}: ${why}`, `${ENDS}never:${id}`)) return false;
       this.gone(id);
+      return true;
     },
     /** One from another host, given to a conversation here. */
     took(e: { id: string; host: string; orig: string; from: string; chat: string }) { if (!st.due.some((x) => x.id === e.id)) commit({ due: cap([...st.due, { ...e, at: now() }]) }); },

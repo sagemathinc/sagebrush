@@ -152,6 +152,27 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     limits.length = 0; D.limits(b, undefined); D.limits(b, { rate_limits: { five_hour: { utilization: "x", resets_at: "never" } } });
     ok(!limits.length, "…and an answer with nothing usable in it says nothing", limits);
   }
+  {
+    // (Claude Code slow to fetch those numbers, and reading nothing more till it has them: what's sent next never waits
+    //  behind that question, for it's asked only once the conversation is quiet)
+    const askedAt = () => { try { return readFileSync(process.env.STUB_LOG + ".usage", "utf8").trim().split("\n").length; } catch { return 0; } };
+    process.env.STUB_USAGE_MS = "4000";
+    const n0 = askedAt();
+    await within(D.turn("c-slow", "t-slow1", "hello", collect().emit).done);
+    const second = D.turn("c-slow", "t-slow2", "hello again", collect().emit), third = D.turn("c-slow", "t-slow3", "and again", collect().emit), t0 = performance.now();
+    const over = [await within(second.done), await within(third.done)], ms = Math.round(performance.now() - t0), before = askedAt() - n0;
+    ok(over.join() === "completed,completed" && ms < 3000 && before === 0, "messages sent as a turn ends, and one that waits behind another: answered at once, how much is used isn't asked before them", { over, ms, before });
+    for (let i = 0; i < 250 && askedAt() === n0; i++) await sleep(20);
+    const t1 = performance.now(), stopped = D.turn("c-slow", "t-slow4", "hello", collect().emit); setTimeout(() => stopped.interrupt(), 100);
+    ok(askedAt() - n0 === 1 && (await within(stopped.done)) === "interrupted" && performance.now() - t1 < 2000, "…asked once it's quiet; and Stop doesn't wait for the answer", { asked: askedAt() - n0, ms: Math.round(performance.now() - t1) });
+    // (a slow answer is noted in the host's log: how long, and where it was asked. A quick one isn't)
+    const lines = [], L = new ClaudeDriver({ ...D.o, log: (x) => lines.push(x), limitsQuietMs: 50 });
+    const told = async (ms, n) => { process.env.STUB_USAGE_MS = String(ms); await within(L.turn(`c-log${ms}`, `t-log${ms}`, "hello", collect().emit).done); const k = askedAt(); for (let i = 0; i < 150 && askedAt() === k; i++) await sleep(20); for (let i = 0; i < n * 100 && !lines.length; i++) await sleep(20); await sleep(200); };
+    await told(0, 0); const quick = lines.length;
+    await told(700, 1); L.stopAll();
+    ok(quick === 0 && lines.length === 1 && /^\[claude\] get_usage took \d{3,4} ms, asked after a turn$/.test(lines[0]), "an answer of over half a second is noted in the host's log, a quick one isn't", { quick, lines });
+    delete process.env.STUB_USAGE_MS;
+  }
   const th = collect();
   await within(D.turn("c7", "t9", "think first", th.emit).done);
   ok(th.ev.some((e) => e.type === "thinking_delta" && e.text === "stub thinking"), "thinking: a thinking_delta");

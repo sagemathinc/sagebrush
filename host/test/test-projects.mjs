@@ -3,7 +3,7 @@
 //   bun host/test/test-projects.mjs
 // ci: checks.1 order=64 runner=bun
 import "../../web/own-home.mjs";
-import { webcrypto } from "node:crypto";
+import { createHmac, webcrypto } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { homeOf, NAME_MAX, openNaming, projectId, projectName, projectsOf, sameName } from "../src/global/projects.ts";
@@ -57,13 +57,16 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
 {
   const id = (c) => c.repeat(16).slice(0, 16), open = (dir, more = {}) => {
     const chats = new Map(), sent = [];
-    const host = { get: (c) => (chats.get(c) ? { meta: { title: `T ${c[0]}` } } : null), titleOf: (c) => `T ${c[0]}`, exists: (c) => chats.has(c), send: (c, m) => { sent.push({ c, ...m }); return "sent"; }, messageState: () => null, took: () => false };
+    const host = { get: (c) => (chats.get(c) ? { meta: { title: `T ${c[0]}` } } : null), titleOf: (c) => `T ${c[0]}`, exists: (c) => chats.has(c), send: (c, m) => { sent.push({ c, ...m }); return "sent"; }, messageState: () => null, became: (c, m) => (sent.some((x) => x.c === c && x.id === m) ? "had" : null) };
     for (const c of "abcdef") chats.set(id(c), true);
     mkdirSync(join(home, dir), { recursive: true });
     const M = openMessages({ dir: join(home, dir), chats: host, retryMs: 3_600_000, ...more });
     return { M, sent, chats, set: (c, handle, ...tags) => { const r = M.setAgent(id(c), { ...(handle === undefined ? {} : { handle }), tags }); return r.ok ? "ok" : r.why; }, send: (c, to, text = `hello ${"abcdefghijkl"[sent.length]}`) => M.send(id(c), to, text) };
   };
-  const w = open("names");
+  // (another host, which names tags as the two do)
+  const FAR = "a".repeat(26), others = { place: "lite", list: () => [{ id: FAR, name: "Far", connected: true }], call: async () => ({ closed: {} }), secret: () => new Uint8Array(32) };
+  const tagAs = (t) => createHmac("sha256", new Uint8Array(32)).update(t).digest("hex").slice(0, 32), far = (M) => M.sharing(FAR, { tags: [tagAs(SB)] }).agents;
+  const w = open("names", { others });
   ok(w.set("a", "tests", SB) === "ok" && w.set("b", "tests", CC) === "ok", "two projects each have a tests");
   ok(/@tests already there/.test(w.set("c", "tests", SB)), "one project has one");
   w.set("c", "docs", SB); w.set("d", "relay", CC);
@@ -75,7 +78,7 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   ok(w.set("a", undefined) === "ok" && /@tests was another agent's/.test(w.set("e", "tests", SB)) && w.set("a", undefined, SB) === "ok" && /Delivered/.test(w.send("c", "tests")), "…nor when it left the project; it comes back under its own");
   w.M.forget(id("a")); w.chats.delete(id("a"));
   ok(/is gone/.test(w.set("e", "tests", SB)) && w.set("e", "tests", "elsewhere") === "ok", "…nor when it's removed; where none of them can write to it, it's free");
-  ok(w.set("e", "", SB) === "ok" && w.M.handleOf(id("e")) === undefined && w.M.tagsOf(id("e")).join() === SB && /no handle/.test(w.send("e", "docs")) && !w.M.reachable(id("c")).some((x) => !x.handle) && w.M.sharing([SB]).every((x) => x.handle), "in a project without a name: it neither writes nor is written to, here or from another host");
+  ok(w.set("e", "", SB) === "ok" && w.M.handleOf(id("e")) === undefined && w.M.tagsOf(id("e")).join() === SB && /no handle/.test(w.send("e", "docs")) && !w.M.reachable(id("c")).some((x) => !x.handle) && far(w.M).length && far(w.M).every((x) => x.handle), "in a project without a name: it neither writes nor is written to, here or from another host");
   ok(JSON.parse(readFileSync(join(home, "names/agents.json"), "utf8")).data.agents[id("e")].tags.join() === SB && open("names").M.tagsOf(id("e")).join() === SB, "kept across a restart");
   // (renamed while a message waits)
   const h = open("held");
@@ -84,13 +87,13 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   ok(h.M.held()[0]?.to === "checks" && /already held/.test(h.send("c", "checks", "wait for it")) && h.M.setPaused(false).delivered === 1 && h.sent[0].c === id("a") && h.sent[0].from === "writer", "a message that waits goes to the agent it was for, under the names they have now, once", h.sent);
   // (the guards know an agent by its conversation: a new name is no fresh start)
   const g = open("guards"); g.set("a", "tests", SB); g.set("c", "docs", SB);
-  for (let i = 1; i < REPEATS; i++) g.send("c", "tests", `attempt ${i}`);
+  for (let i = 1; i < REPEATS; i++) g.send("c", "tests", "attempt");
   g.set("c", "writer", SB);
-  ok(/same message/.test(g.send("c", "tests", "attempt 9")), "a new name doesn't reset what's counted against an agent");
+  ok(/same message/.test(g.send("c", "tests", "attempt")), "a new name doesn't reset what's counted against an agent");
   // (another host's agent, in both)
-  const r = open("away"); r.set("a", "tests", SB); r.set("b", "tests", CC);
-  const get = (tags) => r.M.receive("a".repeat(26), { id: "am-1", from: "far", tags, to: "tests", text: "hi" });
-  ok(get([SB, CC]).no === "several" && !r.sent.length && get([CC]).state === "delivered" && r.sent[0].c === id("b") && get([]).no === "agent", "a message from another host to a name two have for its sender: refused, never a guess", r.sent);
+  const r = open("away", { others }); r.set("a", "tests", SB); r.set("b", "tests", CC);
+  const get = (tags, n = 1) => r.M.receive(FAR, { id: `am-${n}`, from: "far", tags: tags.map(tagAs), to: "tests", text: "hi" });
+  ok(get([SB, CC]).no === "several" && !r.sent.length && get([CC]).state === "started" && r.sent[0].c === id("b") && get([], 2).no === "agent", "a message from another host to a name two have for its sender: refused, never a guess", r.sent);
   // (a file from before)
   mkdirSync(join(home, "v1")); writeFileSync(join(home, "v1/agents.json"), JSON.stringify({ v: 1, data: { agents: { [id("a")]: { handle: "tests", tags: ["old"] } }, paused: false, held: [], retired: ["gone-one"] } }));
   const o = open("v1");

@@ -37,6 +37,8 @@
 //               beside $STUB_LOG; step: a command, finished; filter, full, limit, credit, overloaded, status-N, network, odd,
 //               the turn ends so, in Claude Code's own words; die: the program ends; else it replies. While the file $STUB_DOWN is
 //               there, every message ends as "overloaded"
+// STUB_USAGE_MS: get_usage is answered after that long, and nothing more is read till then (the worst it could do). When it
+// was asked, each time, goes to $STUB_LOG.usage.
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
 // What the host says after a message of what the agent runs as goes to $STUB_LOG.runs, {runs, text}, and isn't quoted.
@@ -269,7 +271,11 @@ for await (const chunk of process.stdin) {
       const say = (response) => out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
       if (m.request?.subtype === "get_settings") say({ applied: { model, effort: opt("--effort") ?? (/haiku/.test(model) ? "low" : "medium") } });
       else if (m.request?.subtype === "apply_flag_settings") { model = m.request.settings?.model ?? model; say({}); }
-      else if (m.request?.subtype === "get_usage") say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: process.env.STUB_RATE_LIMITS ? JSON.parse(process.env.STUB_RATE_LIMITS) : null });
+      else if (m.request?.subtype === "get_usage") {
+        if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG + ".usage", `${Date.now()}\n`);
+        if (process.env.STUB_USAGE_MS) await sleep(Number(process.env.STUB_USAGE_MS));
+        say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: process.env.STUB_RATE_LIMITS ? JSON.parse(process.env.STUB_RATE_LIMITS) : null });
+      }
       else out({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "stub: no such request" } });
     }
     if (m.type === "user") {

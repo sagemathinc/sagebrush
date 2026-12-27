@@ -22,15 +22,15 @@ export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messa
   t.register({
     name: "list_agents",
     uses: ["messages"],
-    description: "The person's other agents you may write to (they share a project or a tag with you), by handle, and what each does now: works, is idle, waits for the person, or was stopped, and why; what it wrote last, and whose messages it hasn't answered; one on another of their hosts is handle@host. You need a handle of your own to send; the person gives it in the page.",
+    description: "The person's other agents you may write to (they share a project or a tag with you), by handle, and what each does now: works, is idle, waits for the person, or was stopped, and why; what it wrote last, and whose messages it hasn't answered; one on another of their hosts is handle@host, one that runs outside all of them is handle@outside. You need a handle of your own to send; the person gives it in the page.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     handler: async (chat) => {
       const me = msgs.handleOf(chat);
-      const away = me ? await msgs.reachableAway(chat) : [], them = msgs.reachable(chat);
+      const away = me ? await msgs.reachableAway(chat) : [], outside = me ? msgs.outside.reachable(chat) : [], them = msgs.reachable(chat);
       if (!me) return "You have no handle, so you can't send or receive messages. The person gives a conversation its name and its project, in the page.";
       const more = also(chat).map((l) => `\n${l}`).join("");
-      if (!them.length && !away.length) return `You are @${me}. No other agent shares a tag with you, so there's no one to write to.${more}`;
-      return `You are @${me}. You may write to (quoted, their titles are the person's):\n${them.map((a) => `- @${a.handle} (tags: ${a.tags.join(", ")}) ${JSON.stringify(a.title.slice(0, 80))}${a.state ? `; ${a.state}` : ""}`).concat(away.map((a) => `- @${a.to} (tags: ${a.tags.join(", ")}) on another host${a.connected ? a.state ? `; ${a.state}` : "" : ", not connected now: a message is held until it is"}`)).join("\n")}${more}`;
+      if (!them.length && !away.length && !outside.length) return `You are @${me}. No other agent shares a tag with you, so there's no one to write to.${more}`;
+      return `You are @${me}. You may write to (quoted, their titles are the person's):\n${them.map((a) => `- @${a.handle} (tags: ${a.tags.join(", ")}) ${JSON.stringify(a.title.slice(0, 80))}${a.state ? `; ${a.state}` : ""}`).concat(away.map((a) => `- @${a.to} (tags: ${a.tags.join(", ")}) on another host${a.connected ? a.state ? `; ${a.state}` : "" : ", not connected now: a message is held until it is"}`), outside.map((a) => `- @${a.to} (tags: ${a.tags.join(", ")}) outside, on ${JSON.stringify(a.computer)}${a.ended ? ", let in no longer: its last day has passed" : a.left ? ", which it left: it can't be written to till it's connected again" : a.connected ? "" : `, not connected now${a.seen}: a message is held until it is`}${a.unread ? `; ${a.unread} of yours ${a.unread === 1 ? "is" : "are"} on its computer and not read yet` : ""}`)).join("\n")}${more}`;
     },
   });
   t.register({

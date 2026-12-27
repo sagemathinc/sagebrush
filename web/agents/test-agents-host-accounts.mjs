@@ -430,12 +430,13 @@ try {
     await close();
   }
 
-  // ---- a chat made without a title, by something else than this page: named by what's written in it
+  // ---- a chat made without a title, by something else than this page: not listed while no one has written in it (the page
+  //      has heard of it: one made after it is there), then named by what's written in it
   {
     const c = H.chats.create("claude"), row = `document.querySelector('#threads .thread[data-thread="${c.id}"]')?.innerText ?? ""`;
-    const before = await seen(`/New chat/.test(${row})`, 5000);
+    const after = H.chats.create("claude", "made after it"), before = await seen(`!!document.querySelector('#threads .thread[data-thread="${after.id}"]')`, 5000) && await ev(row) === "";
     H.chats.send(c.id, { id: "u1", text: "\n hello from a script\nand more" });
-    ok("HA-untitled", before && await seen(`/hello from a script/.test(${row})`, 5000), "a chat without a title is called by its first words once there are any", await ev(row));
+    ok("HA-untitled", before && await seen(`/hello from a script/.test(${row})`, 5000), "a chat without a title isn't listed while it has nothing in it, and is called by its first words once there are any", await ev(row));
     // (a host from before it named them)
     for (let i = 0; i < 100 && H.chats.isRunning(c.id); i++) await sleep(100);
     const list0 = H.chats.list; H.chats.list = function () { return list0.call(this).map((x) => (x.id === c.id ? { ...x, title: "" } : x)); };

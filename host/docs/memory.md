@@ -83,7 +83,7 @@ Not built: an `http-ok` kind. A stored URL the host fetches would reach this mac
 
 ## Messages between agents (part 2)
 
-A message goes to a handle on this host, or to `handle@host` on another of the person's hosts that works with this one ([global.md](global.md), Hosts linked through the relay). The host's name is written in small letters with dashes; where two would be the same, four letters of the id are added.
+A message goes to a handle on this host, or to `handle@host` on another of the person's hosts that works with this one ([global.md](global.md), Hosts linked through the relay). The host's name is written in small letters with dashes. Where that could mean two hosts, four letters of its id are added, and where that could too, it's the whole id. What `list_agents` says means one agent only. A name that could mean two is refused, and so is anything but a handle, or a handle and one host. `NAME@outside` is an agent outside Sagebrush that the person let in ([outside.md](outside.md)); no host is called `outside`.
 
 **Handles and tags**
 - The person gives a conversation a **handle** and **tags** (`messages.set`). A **project** is a tag whose name can change ([global.md](global.md), Projects); the page gives those.
@@ -96,14 +96,21 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 - `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <handle>`).
 - The receiving agent is given it framed as quoted material from that agent, never as the person's instructions.
 - The sender is the calling conversation's handle, from the tool endpoint's token.
+- What one agent sends another goes in the order it was sent. While one waits, whatever for, the next waits behind it.
 
 **On another host**
-- `list_agents` shows who there shares a tag, with only the tags they share, what each does now, and no chat's title. The same tag on two hosts is one group. A name that two agents there have for the sender (it's in both their projects) is refused, never guessed.
-- A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why.
-- It arrives once: the other host knows the message's id, so a try whose answer was lost is no second message.
+- `list_agents` shows who there shares a tag, with only the tags they share, what each does now, and no chat's title. The same tag on two hosts is one group. A name that two agents there have for the sender (it's in both their projects) is refused, never guessed. It asks for the tags of the agent that wants to know. A message asks about the one agent it's for.
+- Tags go to another host as hashes, keyed with what only the two hosts can work out ([global.md](global.md), What each can do).
+- A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why. Its text stays here until the other host has just said that the two agents still share a tag.
+- It has one id, and one state: it waits here, it waits in the recipient's queue there, or it's over (delivered, or not). Only the other host's answer about that id changes it. Where an answer got lost, that host is asked what became of the id before anything is done or said. So it arrives once, or it's said that it didn't. It has arrived when its agent is given it, which the other host writes down first: stopped just before that, it waits there again.
+- One that waited in a queue there as that host stopped waits there again as it's back. One that was dropped there all the same (its agent's program broke off, a full disk) goes again, before those sent after it. One that the person's Stop dropped doesn't.
+- `within_minutes` counts from the call.
 - Which host it's from is the receiving host's own word, from the record the person signed. The handle and tags are the sending host's word.
-- Both hosts ask for a shared tag, and both count the guards below. From one other host, whatever agents it names, at most 60 a minute and 1,000 a day are taken.
-- One that will never be taken (no such agent, its time passed, the host taken out) is no longer held, and a line in the sender's conversation says why.
+- Both hosts ask for a shared tag, and both count the guards below. From one other host, whatever agents it names, at most 60 a minute and 1,000 a day are taken. Refused ones count too, also across a restart. The person is told once as that limit begins to hold messages up (at most once an hour, or once a day for the day's), in the conversation the message was for.
+- One that will never be taken (no such agent, no shared tag any more, its time passed) is no longer held, and a line in the sender's conversation says why, with how it began. That is kept until it's written there, also over a restart or a full disk.
+- As a host is taken out, what's held for it is thrown away, and each is said. If a message had gone and its answer hadn't come, it's said that it may not have been delivered. Taking the host in again brings none of them back.
+- A host that goes back to an older version, one that knows no messages between hosts, sends none of those it holds and shows none. They stay in its file, and go once it has a newer version again. One whose time passed meanwhile isn't sent, and that's said then.
+- Another host's list of agents is read up to 2,000 agents. One that takes more than 10 seconds to give it is shown as it last said.
 - It's as good as a message from an agent here, and no better: quoted, never the person's words, and no answer to a question or an approval that waits for them. An agent with no handle gets none.
 
 **When a turn ends without an answer** (`src/messages/ends.ts`)
@@ -118,10 +125,10 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 - A chat whose provider's filter refused twice in a row, the second time before the agent did anything, or refused to compact it, is refused whatever it's asked. Its wakes wait until its context is cleared, by the person, or once a day by its project's coordinator (`clear_agent`). The coordinator can't while anything of the person's waits there (a message, a question, a request to allow something); what the agent's program kept of the conversation is then put aside in the chat's folder (`agent/cleared-<time>`), not deleted, and the `chat.cleared` event says who did it. Nothing is retried with other words, or sent to another provider.
 
 **Guards.** The person is told when one stops an agent. Nothing is dropped silently.
-- A third near-identical message in a row to the same agent is refused.
+- The same message a third time in a row to the same agent is refused (small or capital letters and spaces aside). "#53 landed" and "#54 landed" are two messages.
 - 30 messages a minute per sender, or 250 a day from one agent to another (each direction counted on its own), stops it.
 - The counts, recent sends and when the person was last told are kept across restarts (`messages/rates.json`).
-- A retried send (the same text to the same agent) goes once: while the first is held or waits in the recipient's queue, however long, and within 20 s of its delivery, or of its turn starting if it waited. A restart in between changes nothing. One that Stop dropped goes again.
+- A retried send (the same text to the same agent) goes once: while the first is held or waits in the recipient's queue, however long, and within 20 s of its delivery, or of its turn starting if it waited. A restart in between changes nothing. After Stop dropped the first, it's a new message.
 - What looks like a credential is never sent. A key the host knows of 8 to 15 characters is replaced by `[key]`, and the sender is told. It's refused in a handle or a tag.
 
 **Pausing**
