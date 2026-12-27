@@ -70,7 +70,6 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   if (a.path && filesWait) { filesWait.push(() => { if (hosts.get(h.key) === h) mountHost(threadId, a, h); }); return; }
   if (workspace && ownText(a)) {
     mountOwnText(threadId, a, h);
-    void comesLater(a.path!, h);
     keepFocus();
     return;
   }

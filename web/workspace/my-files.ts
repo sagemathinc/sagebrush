@@ -300,7 +300,7 @@ export class MyFiles {
   /** when the sync now running started */
   private askedAt = 0;
   /** what pastNow noted last, and for which volume */
-  private past = "";
+  private pastNoted = "";
   /** when a sync last ended well, and the volume's generation then */
   private lookedAt = 0;
   private at = 0;
@@ -549,7 +549,7 @@ export class MyFiles {
    *  to. (Not written, they count on: only more is held back.) */
   private pastNow(before: number) {
     const { ws } = this.h, vid = this.sync?.vid, past = awayPast(this.me, before).join("\n"), noted = `${vid}\n${past}`;
-    if (vid && past && noted !== this.past) void notePast(ws, vid, (was) => awayPast(this.me, before, was)).then(() => { this.past = noted; }, () => {});
+    if (vid && past && noted !== this.pastNoted) void notePast(ws, vid, (was) => awayPast(this.me, before, was)).then(() => { this.pastNoted = noted; }, () => {});
   }
   /** Every entry here, Trash's too. */
   private async everything(): Promise<Entry[]> {
