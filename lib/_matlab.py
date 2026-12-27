@@ -3114,6 +3114,8 @@ def handle(name, cls=None, pv=None, imports=None, top=False, file=False, own=Non
             return h
     try:
         h.target = builtin_in(_handle_target(name, file), cls)
+        if file and type(h.target) is Builtin:
+            h.target = _path_files().in_file(h.target, (cls, pv, imports, top, file))
     except Exception:
         pass
     return h
@@ -3503,7 +3505,8 @@ def _not_local(name):
 def paren_n(args, obj, nargout, scope, own=None):
     """paren_r for a built-in that takes a function's name as text (feval, str2func, cellfun, ...): the name is the
     function it is where the call is written, as the handle @name there (scope: handle's arguments, then the names of
-    the file's local functions; own: their namespace, else the caller's), not where the built-in would find it"""
+    the file's local functions, then those of the nested functions seen there; own: their namespace, else the
+    caller's), not where the built-in would find it"""
     if args and type(args[0]) in (Char, Str) and type(obj) is Builtin and (_B.get(obj.name) is obj or obj.name in ("nargin", "nargout")):
         t = _text(args[0]).strip()
         ns = (own or _sys._getframe(1).f_globals) if t in scope[5] else None
@@ -3512,10 +3515,14 @@ def paren_n(args, obj, nargout, scope, own=None):
             im = _base_imports if scope[2] is None and scope[3] else scope[2]
             f = _imported_or_private(t, False, im, scope[1]) or _not_local(t)
             if f is not None:
+                if t in scope[6:] or (ns or not scope[4] and type(_workspace().get(t)) is Function) and handle(t, *scope[:5], ns).target is not f:
+                    _feval_note(t)
                 return paren(obj, [builtin_in(f, scope[0])] + list(args[1:]), nargout)
         if obj.name == "str2func":
             if len(args) == 1 and not t.startswith("@"):
                 return handle(t, *scope[:5], ns)
+        elif t in scope[6:]:
+            raise _err("%s: '%s' is a nested function here: use its handle, @%s." % (obj.name, t, t))
         else:
             h = handle(t, *scope[:5], ns)
             # (any other name is found the same way by the built-in, which has rules of its own for some)
@@ -12292,10 +12299,22 @@ def str2func_(s):
     return Handle(None, t)
 
 
+def _feval_note(t):
+    """says, once for a name, that feval of it as text is not the local function's call"""
+    seen = _warn_once.setdefault("feval", set())
+    if t not in seen:
+        seen.add(t)
+        warning_("feval('%s', ...) calls the other function named %s, not this program's own: for that one use its handle, "
+                 "feval(@%s, ...)." % (t, t, t), note=True)
+
+
 @_bi("feval")
 def feval_(nargout, f, *args):
-    fh = _istext(f) and _not_local(_text(f)) or _fn_arg(f)
-    return fh.call(nargout, list(args))
+    t = _istext(f) and _text(f).strip()
+    fh = t and _not_local(t)
+    if fh and type(_workspace().get(t)) is Function:
+        _feval_note(t)
+    return (fh or _fn_arg(f)).call(nargout, list(args))
 
 
 @_bi("builtin")
@@ -14595,8 +14614,8 @@ def rmdir_(nargout, d, *opts):
 @_bi("delete")
 def delete_(nargout, *files):
     for f in files:
-        if isinstance(f, HandleObj) or type(f) is HandleArr:
-            for o in _handles(f):
+        if isinstance(f, HandleObj) or type(f) is HandleArr or _isnumlike(f) and not _istext(f):
+            for o in _plot_module()._objects(f):
                 o.delete()
             continue
         _latex_refuse("delete")
