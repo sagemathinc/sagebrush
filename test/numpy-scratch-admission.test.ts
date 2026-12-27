@@ -76,6 +76,8 @@ test("each widening operation is refused one byte under the typed buffers it all
       "for i, X in enumerate(QN.values()): X[1, 1] = (np.nan, np.inf)[i % 2]",
       "QB = {m: rng.standard_normal((m, 3)) for m in (12, 90, 100, 170, 300, 400, 2000)}",
       "QBN = {m: np.where(np.arange(3 * m).reshape(m, 3) == 4, np.nan, 1.0) for m in QB}",
+      // (its small singular value is looked for by scaledSVD too, whose buffers are admitted for every small matrix: a review of #25829)
+      "GR = np.eye(8); GR[0, 0], GR[0, 1] = 1e-20, 1; GT = np.vstack([GR, np.zeros((9, 8))])",
       // (np.interp's witness in the Codex review of #9994: eight values on eight knots, so the slopes are precomputed)
       "IX = np.arange(8.); IF = 2 * IX; IC = IF + 1j * IF",
     ].join("\n"),
@@ -162,6 +164,8 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["eig complex", () => call("L", "eig", [g("ROT"), false])],
     // (numpy.linalg.eig of a complex matrix: Python over the runtime's arrays, admitted at its start)
     ["eig of a complex matrix", () => Obj.callObj(Obj.getattr(Obj.getattr(g("np"), "linalg"), "eig"), [g("CEYE")])],
+    ...["GR", "GT"].flatMap((x): [string, () => any][] => [[false, true], [true, true], [false, false]].map(([full, uv]) =>
+      [`svd graded ${x} ${full} ${uv}`, () => call("L", "svd", [g(x), full, uv])])),
     ["svd tall", () => call("L", "svd", [g("TALL"), false, true])],
     ["svd tall full", () => call("L", "svd", [g("TALL"), true, true])],
     ["svd wide full", () => call("L", "svd", [g("WIDE"), true, true])],

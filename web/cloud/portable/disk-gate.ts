@@ -557,6 +557,28 @@ function readDatabase<T>(f: string, read: (d: Database) => T): T {
   }
 }
 
+/** What is wrong with a disk bucket's index before it is opened; null: nothing.  Its table of files is made before the
+ * first file, so files without that table aren't a new bucket's.  Nothing is written.  `read` false: no database is read */
+export function indexLost(bucket: string, read = true): string | null {
+  const data = join(bucket, "data"), index = join(bucket, "index.sqlite");
+  const there = existsSync(index);
+  if (!existsSync(data) || (there && (!read || hasObjects(index)))) return null;
+  const n = readdirSync(data).filter((f) => /^[0-9a-f]{32}$/.test(f)).length;
+  return n ? `${index}: ${there ? "without its table of files" : "missing"}, with ${n} of its files still there` : null;
+}
+
+function hasObjects(index: string): boolean {
+  const d = new Database(index, { readonly: true });
+  try {
+    return !!d.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'objects'").get();
+  } catch (e) {
+    if (halfMade(index, e)) return false;
+    throw e;
+  } finally {
+    d.close();
+  }
+}
+
 /**
  * Every database's PRAGMA integrity_check (opened read-only: nothing written, nothing checkpointed, but for one left
  * half made: readDatabase), and every object a disk bucket's index lists present at its size.  The problems found, none
@@ -580,8 +602,12 @@ export function integrityCheck(dirs: string[], buckets: string[], say: (line: st
   }
   for (const b of buckets) {
     const idx = join(b, "index.sqlite");
-    if (!existsSync(idx)) continue;
     try {
+      if (!existsSync(idx)) {
+        const lost = indexLost(b);
+        if (lost) problems.push(lost);
+        continue;
+      }
       const d = new Database(idx, { readonly: true });
       try {
         // (killed before its index had anything in it: a bucket never used, if its folder for files, made first, is there and empty)

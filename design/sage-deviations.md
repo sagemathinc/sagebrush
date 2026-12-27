@@ -1291,9 +1291,13 @@ compares random nested entries with fractions over `QQ[x,y]`.
 | `CuspForms(11).sturm_bound(CuspForms(23))` | `NotImplementedError` | `49` | The Sturm bound of level 253, the least common multiple: a form of one space and one of the other that agree to it are equal. It was 5, the larger of the two spaces' own bounds, which does not show that. Different weights, and different characters, are refused. |
 | `CuspForms(11).0 + ModularForms(11).eisenstein_subspace().gen(0)` | `TypeError` | the sum, in `ModularForms(11)` | Both forms are in that space. |
 | `CuspForms(11).q_expansion_basis()[0].prec()`, after `q_expansion_basis(9)` | `9` | `6` | The default precision depends on the space only, not on earlier calls. |
+| `f(1/(10^18 + 9))`, with `f = EllipticCurve('11a1').modular_symbol()` | `7/10` | `1/5` | {0, 1/q} is the image of {0, oo} under [1, 0; q, 1], so the value depends on q modulo 11 only, and f(1/10) = 1/5 in both systems. The same for f((2^59 + 1)/(2^59 - 1)) on 37a1: `0` in Sage, `-1` here and at the equal value f(2/41). |
+| `CuspForms(11, 1).hecke_polynomial(4)`, `ModularForms(2, 1).hecke_polynomial(4)` | `ValueError` | `1` | Gamma0(N) has no forms of weight 1, and the characteristic polynomial of the 0 by 0 matrix is 1, as Sage gives it for `CuspForms(1, 1)`. |
+| `Cusp(-5).galois_action(5, 12)`, `Cusp(0).galois_action(11, 12)`, `Cusp(30).galois_action(2, 27)`, `Cusp(2/7).galois_action(1, 1)` | `-5/-7`, `0/-1`, `30/149`, `0` | `-5/17`, `12/11`, `30/41`, `2/7` | The same classes. The image of u/v is the class of u/(v t'), t t' = 1 modulo N (Stevens, Arithmetic on Modular Curves, section 1.3); where u and v t' have a common factor any v t' + k N prime to u will do, and here it is the one with the least k. At level 1 all cusps are equivalent and every t is 1, so the cusp stays; Sage prints Infinity or 0 there. |
+| `Cusp(x*i)`, x = 1.23456789, i = 1 from `range(2)` | `111246778/90109891` | `123456789/100000000` | Sage tells a Python int from an Integer, and has the second value for `Cusp(x*1)`. In the browser and in the JavaScript command line both are one type, and the value for an Integer is given; the native command line answers as Sage. |
 
-Pinned by `engine/py/test_modular_forms.py`, and the last three by the doctests of `sturm_bound`, `eisenstein_subspace` and
-`q_expansion_basis` in `lib/_sage_modular.py`.
+Pinned by `engine/py/test_modular_forms.py`, and from `sturm_bound` on by the doctests of `sturm_bound`, `eisenstein_subspace`,
+`q_expansion_basis`, `hecke_matrix` and `EllipticCurveModularSymbol` in `lib/_sage_modular.py` and of `galois_action` in `lib/_sage_modsym.py`.
 
 ## The order of factorizations of ideals
 
@@ -1610,6 +1614,18 @@ Pinned by `sage-tests/test_nf_edges`, `test_nf_review2`, `test_nf_scalars`, `tes
 fixed precision when that is its correct rounding; a rational number is compared with the exact value, so
 `AA(1/10) == RDF('0.1')` is False (True in Sage). Pinned by `sage-tests/test_b104_p1` and `test_b104_exact`.
 
+## Rounding, norms and roots of algebraic numbers
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `round(AA(1/200 + 10^-20), 2)` | `0.0`, though the number is above 0.005 | `0.01` |
+| `round(AA(1/200), 2)`, halfway | `0.0` | `0.01`, as `round(0.005, 2)` |
+| `(-8)^(1/3) in AA`, `AA((-8)^(1/3))` | `True`, `-2` | `False`, `-2`: `(-8)^(1/3)` is the principal root $1 + \sqrt{3}i$, in Sage too (`CC((-8)^(1/3))`) |
+| `AA(2).sqrt()^SR(1/2)` | `sqrt(1.414213562373095?)` | `1.189207115002722?`: the same number of the Symbolic Ring, printed by its value |
+| `CC(arctanh(AA(2).sqrt()))` | `0.881373587019543 - 1.57079632679490*I` | `0.881373587019543 + 1.57079632679490*I`, as for `arctanh(sqrt(2))` above |
+
+`round(x, n)` of a number of AA is the decimal nearest to `x` itself; one exactly halfway goes where its double goes. Pinned by `sage-tests/test_qqbar_branches.sage` where the two agree.
+
 ## Bounds of variables in linear programs
 
 A bound given to `set_min` or `set_max` is a real number or None, and is checked when it is set.
@@ -1686,7 +1702,6 @@ that is not below the exact value. Sage's answer is an upper bound too, but it c
 | `RIF('[2 .. 1]')` | keeps the ends in this order; its diameter is -1 | `ValueError` |
 | `x + RIF(1)` | `x + 1` | `NotImplementedError` |
 | `RIF(1, oo) + 1`, `RIF(1, oo).sqrt()` | `[2.0000000000000000 .. +infinity]`, `[1.0000000000000000 .. +infinity]` | `NotImplementedError` |
-| `RIF(0).sqrt().endpoints()` | `(0.000000000000000, -0.000000000000000)` | `(-1.05879118406788e-22, 1.05879118406788e-22)` |
 | `CC(1) + RIF(1)` | `TypeError` | `2.00000000000000` |
 | `RIF(None)`, `RIF(GF(7)(3))`, `RIF('1.5?')` | `0`, `3`, `2.?` | `TypeError` |
 | `RIF(int(0), int(0)).upper()` | `-0.000000000000000` | `0.000000000000000` |
@@ -1697,6 +1712,17 @@ that is not below the exact value. Sage's answer is an upper bound too, but it c
 An interval that is no point neither equals a symbolic constant it contains nor differs from it: `bool(RIF(3, 4) == pi)` and
 `bool(RIF(3, 4) != pi)` are `False`, a `TypeError` in Sage.
 `bool(RIF(1) == cos(1)^2 + sin(1)^2)` is `True` here if the equality is proved, and a `TypeError` in Sage.
+
+## Norms and systems over RDF and CDF
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `matrix(CDF, [[1e200]]).norm('frob')`, the same over RDF | `+infinity`: the square is past the doubles | `1e+200` |
+| `matrix(CDF, [[1e-200]]).norm('frob')`, the same over RDF | `0.0` | `1e-200` |
+| `matrix(RDF, [[1, 1]]).solve_right(vector(RDF, [2]))` | `(0.9999999999999996, 0.9999999999999999)`, the shortest solution but for rounding | `(2.0, 0.0)`, which solves the system exactly |
+| `matrix(RDF, [[1], [1]]).solve_right(vector(RDF, [1, 2]))` | `(1.4999999999999998)`, least squares | `ValueError`: no solutions |
+
+A system with more than one solution has no answer that is the right one: Sagebrush gives one with the other unknowns 0, as over QQ.
 
 ## Intervals, relations and algebraic coefficients in the symbolic ring
 
