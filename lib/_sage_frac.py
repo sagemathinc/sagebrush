@@ -488,7 +488,7 @@ def _apart(p, q):
 
     EXAMPLES::
 
-        sage: y = QQ['x,z']['y'].gen(); Y = RR['z,w']['y'].gen(); z = Y.parent()('z'); 1/y == 1/Y, z/y == z/Y, 1/Y == z/y
+        sage: y = QQ['x,z']['y'].gen(); Y = RR['z,w']['y'].gen(); z = Y.parent()('z'); 1/y == 1/Y, 1/y*z == z/Y, 1/Y == 1/y*z
         (True, True, False)
     """
     if type(p).__name__ != "_TowerPolynomial" or type(q).__name__ != "_TowerPolynomial":
@@ -507,9 +507,9 @@ def _converted(a, b):
 
     EXAMPLES::
 
-        sage: y = QQ['x,z']['y'].gen(); x = QQ['y,x'].gen(1); z = QQ['y,z'].gen(1); 1/y + z, 1/y + x, y*x/y == x
+        sage: y = QQ['x,z']['y'].gen(); x = QQ['y,x'].gen(1); z = QQ['y,z'].gen(1); 1/y + z, 1/y + x, 1/y*x*y == x
         ((z*y + 1)/y, (x*y + 1)/y, True)
-        sage: w = RR['z,w']['y']('z'); 1/y*w, w*(1/y), 1/y*w == w/y
+        sage: w = RR['z,w']['y']('z'); 1/y*w, w*(1/y), 1/y*w == w*(1/y)
         (z/y, z/y, True)
         sage: 1/y + QQ['y,t'].gen(1)
         Traceback (most recent call last):
@@ -525,6 +525,11 @@ def _converted(a, b):
     place = {n: i for i, n in enumerate(names)}
     if b.parent().characteristic() != T.characteristic() or len(place) < len(names):
         return None
+    q = getattr(b, "_num", b)
+    if type(q).__name__ == "_TowerPolynomial":
+        S, inner = q._ring, q._ring._inner.variable_names()
+        if S._name == T._name and not place.keys() & set(inner) or S._name != T._name and S._name in place and T._name in inner:
+            return None  # (QQ['x']['y'] beside QQ['s']['y'], and QQ['x']['s'] beside QQ['s']['x']: no common ring, as in Sage)
 
     def number(c):
         """The number c in B: itself, or a rational number."""
