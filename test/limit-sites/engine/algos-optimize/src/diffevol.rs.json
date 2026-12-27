@@ -1,27 +1,27 @@
 {
- "engine/algos/src/scipy.rs :: alg_diffevol :: diffevol::Status::MaxEvaluations => 2.0, #0": {
+ "engine/algos-optimize/src/diffevol.rs :: below_in_shuffle :: Status::MaxEvaluations => 2.0, #0": {
   "class": "none",
-  "owner": "clustering and minimization kernels",
+  "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "engine/algos/src/scipy.rs :: alg_diffevol :: diffevol::Status::MaxIterations => 1.0, #0": {
+ "engine/algos-optimize/src/diffevol.rs :: below_in_shuffle :: Status::MaxIterations => 1.0, #0": {
   "class": "none",
-  "owner": "clustering and minimization kernels",
+  "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "engine/algos/src/scipy.rs :: alg_diffevol :: let &[mutation, exponential, popsize, f0, f1, recombination, tol, atol, maxiter, maxfun, deferred, start, constraints] = o.as_slice() else { return HOST }; #0": {
+ "engine/algos-optimize/src/diffevol.rs :: below_in_shuffle :: let [mutation, exponential, popsize, f0, f1, recombination, tol, atol, maxiter, maxfun, deferred, start, constraints, _, watched] = call.numbers()?; #0": {
   "class": "none",
-  "owner": "clustering and minimization kernels",
+  "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "engine/algos/src/scipy.rs :: alg_diffevol :: maxfun: (maxfun >= 0.0).then_some(maxfun as u64), #0": {
+ "engine/algos-optimize/src/diffevol.rs :: below_in_shuffle :: maxfun: (maxfun >= 0.0).then_some(maxfun as u64), #0": {
   "class": "none",
-  "owner": "clustering and minimization kernels",
+  "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "engine/algos/src/scipy.rs :: alg_diffevol :: maxiter: maxiter as usize, #0": {
+ "engine/algos-optimize/src/diffevol.rs :: below_in_shuffle :: maxiter: maxiter as usize, #0": {
   "class": "none",
-  "owner": "clustering and minimization kernels",
+  "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  }
 }
