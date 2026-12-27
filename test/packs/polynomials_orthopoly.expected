@@ -103,12 +103,17 @@ parameter next to -1 ok
 parameter next to -1 ok
 parameter next to -1 ok
 parameter next to -1 ok
+large degrees legendre () (dtype('float64'), (4, 4), ['1', '1', '-1', '1', '0.102578173', '-0.0650385145', '0', '0.0460275144'])
 one and many legendre () ok
+large degrees chebyt () (dtype('float64'), (4, 4), ['1', '1', '-1', '1', '1', '-1', '0', '1'])
 one and many chebyt () ok
+large degrees hermite () (dtype('float64'), (4, 4), ['-5.47019663e+47', '-2.31768907e+152', '-2.60470599e+179', 'inf', '3.13700185e+49', '-2.30293504e+153', '0', 'inf'])
 one and many hermite () ok
+large degrees laguerre () (dtype('float64'), (4, 4), ['356198.932', '2.23674013e+09', '1.13312023e+10', '4.7240031e+13', '1', '1', '1', '1'])
 one and many laguerre () ok
 one and many jacobi (-0.9999999999999999, 3.5) ok
 one and many jacobi (-1.5, 0.3) ok
+large degrees jacobi (1e-20, 40.0) (dtype('float64'), (4, 4), ['1.37462341e+28', '2.07659285e+41', '-2.20516909e+43', '2.04265806e+52', '34238.1372', '45655.1619', '-52586.48', '14779.4896'])
 one and many jacobi (1e-20, 40.0) ok
 complex ok
 refused after the start: 0

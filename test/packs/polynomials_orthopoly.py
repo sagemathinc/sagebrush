@@ -83,6 +83,13 @@ for name, p in (("legendre", ()), ("chebyt", ()), ("hermite", ()), ("laguerre", 
         many = f(n, *p, np.tile(grid, 150))[:grid.size].tolist()
         one = [float(f(n, *p, float(t))) for t in grid]
         differ += sum(u != v or np.signbit(u) != np.signbit(v) for u, v in zip(one, many))
+    ends, points = np.array([[-1.0], [0.0], [0.3], [1.0]]), np.concatenate([grid[::12], [1.0, 0.0]])
+    if p != (a, 3.5) and p != (-1.5, 0.3):  # (for these two SciPy has nan or no right digit)
+        print("large degrees", name, p, short(f([60, 150, 171, 300], *p, ends)))
+    for n in (60, 150, 300):
+        many = f(n, *p, np.tile(points, 400))[:points.size].tolist()
+        for one in ([float(f(n, *p, float(t))) for t in points], f(n, *p, points).tolist()):
+            differ += sum(u != v or np.signbit(u) != np.signbit(v) for u, v in zip(one, many))
     print("one and many", name, p, "ok" if not OURS or differ == 0 else "WRONG: %d differ" % differ)
 print("complex", "ok" if not OURS or tried(lambda: s.eval_legendre(2.5, 1j))[0] == "NotImplementedError" else "WRONG")
 

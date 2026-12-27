@@ -55,8 +55,9 @@ def points(name, n, m, x, other, norm, diff, single):
     got = got.reshape((diff + 1,) + x.shape)
     if kind == _ASSOCIATED and other is None and not x.all():
         # (a zero is 0.0 but for the degree |m| + 1, x times a number, which has SciPy's sign, that of _associated for one value)
+        n, m, x = _flat(n), _flat(m), _flat(x)
         at = np.flatnonzero((x == 0) & (np.abs(m) == n - 1))
-        got.reshape(-1)[at] = _flat(np.where((m > 0) & (m % 2 == 1), -x, x))[at]
+        got.reshape(-1)[at] = np.where((m > 0) & (m % 2 == 1), -x, x)[at]
     return got.astype("f" if single else "d", copy=False)
 
 

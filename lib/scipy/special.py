@@ -1761,9 +1761,7 @@ def _lpmv(m, v, x):
             r = _legendre(v, abs(x))
         return -r if x < 0 and v % 2 == 1 else r
     if abs(m) <= v <= 300:
-        r = _ferrers_exact(int(v), int(m), x, False)
-        if r:
-            return r
+        return _ferrers_exact(int(v), int(m), x, False)
     return float(_S.assoc_legendre_p(int(v), int(m), x)) + 0.0  # (a zero is 0.0, as the kernel's)
 
 
@@ -1959,7 +1957,7 @@ def _ferrers_exact(n, m, x, norm):
     l = abs(m)
     a, b = _legendre_ratio(n, l, x)
     if a == 0 or l and abs(x) == 1:
-        return 0.0 * a
+        return 0.0  # (as the kernel; not 0.0 * a, for a may be beyond the doubles)
     X, s = _parts(x)
     low = a < 0
     a, b = a * a * ((1 << 2 * s) - X * X) ** l, b * b << 2 * s * l

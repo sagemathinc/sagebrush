@@ -60,6 +60,18 @@ sc.lpmv(2, [30, 31, -30], 0.3)
 sc.lpmv(1, 40, np.float32(0.3))
 sc.lpmv([0, 1], 40, 1.01)
 sc.lpmv([2, 0, 1, 0], [300, 3, 3, float("nan")], [0.3, 1.5, 2, 0.1])
+sc.lpmv(1, 150, 1.0)
+sc.lpmv(1, 150, [-1.0, 1.0])
+sc.lpmv([[0], [1], [2], [5]], [60, 150, 171, 200, 300], 1.0)
+sc.lpmv([[0], [1], [2], [5]], [60, 150, 171, 200, 300], -1.0)
+sc.lpmv([[0], [1], [2], [5]], [60, 150, 171, 200, 300], 0.0)
+sc.lpmv([[0], [1], [2], [5]], [60, 150, 171, 200, 300], 0.3)
+sc.assoc_legendre_p([60, 150, 300], [[1], [-2]], [[[-1.0]], [[1.0]], [[0.0]], [[0.3]]])
+sc.assoc_legendre_p([60, 150, 300], [[1], [-2]], [[[-1.0]], [[1.0]], [[0.0]], [[0.3]]], norm=True)
+sc.legendre_p([60, 150, 300], [[-1.0], [1.0], [0.0], [0.3]], diff_n=2)
+sc.assoc_legendre_p(2, 1, False)
+sc.assoc_legendre_p([1, 2], 1, [False, True])
+np.signbit(sc.assoc_legendre_p([1, 2, 3], [0, 1, 1], np.int8(0)))
 sc.legendre_p([5, 0], [0.3, 1.7], diff_n=2)
 sc.assoc_legendre_p(5, [3, -3, 0, 6], strided[4], norm=True)
 sc.sph_harm_y(2, [1, -2, 3], [0.5, 2, 1], 0.6)
@@ -106,6 +118,19 @@ for name, orders in ("legendre_p", [()]), ("assoc_legendre_p", [(0,), (1,), (-2,
             one = np.array([np.ravel(order(float(t)))[0] for t in grid])
             differ += int(((many != one) & ~(np.isnan(many) & np.isnan(one)) | (np.signbit(many) != np.signbit(one))).sum())
     print("one and many", name, "differ:", differ)
+# (the same for large degrees: at the ends, where the integers are beyond the doubles, at 0, next to them and between)
+grid = np.array([1.0, -1.0, 0.0, -0.0, 1 - 2.0 ** -53, 2.0 ** -53 - 1, 1e-300, -1e-9, 0.3, -0.77])
+for name, options in ("lpmv", [{}]), ("assoc_legendre_p", [{}, {"norm": True}]), ("legendre_p", [{"diff_n": 2}]):
+    f, differ = getattr(sc, name), 0
+    for n in (60, 149, 150, 171, 200, 300):
+        for m in (0, 1, -1, 2, -3, 5, 1 - n, n) if name != "legendre_p" else (0,):
+            order = (m, n) if name == "lpmv" else (n,) if name == "legendre_p" else (n, m)
+            for more in options:
+                many = np.reshape(f(*order, np.tile(grid, 150), **more), (-1, 150, grid.size))[:, 77]
+                few = np.reshape(f(*order, grid, **more), many.shape)
+                one = np.stack([np.ravel(f(*order, float(t), **more)) for t in grid], -1)
+                differ += sum(int(((v != many) | (np.signbit(v) != np.signbit(many))).sum()) for v in (one, few))
+    print("one and many, large degrees", name, "differ:", differ)
 
 # MATLAB's legendre: MathWorks' printed example, and against the lines above (its normalizations leave out the phase)
 from _packs import legendre_legendre as side
