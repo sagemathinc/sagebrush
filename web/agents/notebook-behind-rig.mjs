@@ -135,7 +135,22 @@ export async function openPage(other = false) {
   const bookButton = (t) => `[...(${book}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(t)})`;
   const shut = () => press(`document.querySelector('.win [data-key="close"]')`);
 
-  const made = { ev, seen, until, send, press, key, rename, go, kernels, left, shot, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
+  /** Another tab of the browser, at `url`. */
+  const tab = async (url) => {
+    const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl), wait = new Map();
+    await new Promise((r) => (w.onopen = r));
+    let k = 0;
+    const send = (method, params = {}) => new Promise((r) => { const id = ++k; wait.set(id, r); w.send(JSON.stringify({ id, method, params })); });
+    w.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: true }); wait.get(m.id)?.(m.result ?? m.error); wait.delete(m.id); };
+    const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+    const seen = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr).catch(() => false)) return true; return false; };
+    await send("Runtime.enable"); await send("Page.enable");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send("Page.navigate", { url }); await seen(loaded);
+    return { ev, seen, again: async () => { await send("Page.reload"); await sleep(1000); await seen(loaded); }, press: async (sel) => { await seen(`!!${sel}`); return ev(`(${sel}.click(), true)`); }, close: async () => { await send("Page.navigate", { url: "about:blank" }); await sleep(500); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300); } };
+  };
+
+  const made = { tab, ev, seen, until, send, press, key, rename, go, kernels, left, shot, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
   if (other === "tab") { await go(`${origin}/agents/?editor=plain&speed=20`); await until(`!!document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 30000); return made; }
   await go(`${origin}/agents/?speed=20&setup=1`);
   await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);

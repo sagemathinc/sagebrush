@@ -284,7 +284,10 @@ export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose Random " +
   "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin " +
   "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent " +
   "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup NumberOfClasses Nclasses Evaluate NumberField IsSquare IsUnit Sqrt" +
-  " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split(" "));
+  " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition " +
+  "Sort ParallelSort Prune Exclude SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn RemoveRow RemoveColumn " +
+  "LeadingMonomial Content PrimitivePart ContentAndPrimitivePart Contpp HasRoot IsMonic Reductum TrailingTerm TrailingCoefficient Exponents Support SquarefreePart IsDivisibleBy " +
+  "Interpolation ChebyshevT ChebyshevFirst ChebyshevU ChebyshevSecond HermitePolynomial LegendrePolynomial LaguerrePolynomial GegenbauerPolynomial BernoulliPolynomial DicksonFirst DicksonSecond CyclotomicPolynomial SwinnertonDyerPolynomial BaseRing CoefficientRing Denominator Terms Monomials Degree").split(" "));
 /** The Magma name of a Python name made by pyName. */
 const magmaName = (py: string) => (py.endsWith("_") && pyName(py.slice(0, -1)) === py ? py.slice(0, -1) : py);
 
@@ -313,7 +316,7 @@ export function tooDeep(lines: string[]): boolean {
 type Later = { name: string; at: number; end: number; tok: Tok };
 
 interface Fn {
-  name: string; // the Python function's name ($$)
+  name: string; // the Python function's name
   refs: string[]; // reference (~) parameters, returned by a procedure
   procedure: boolean;
   depth: number; // the scope depth (capturing) of its body, outside the rules and func< >s in it
@@ -1597,6 +1600,9 @@ class Parser {
     // (the values assigned to _: never refused, E, _ := EchelonForm(A))
     const skip = lhs.flatMap((t, k) => (t.py === "_m_discard" ? [k] : []));
     this.emit(`${tmp} = _m._values(${this.all(e)}, ${lhs.length}, (${op.line}, ${op.col})${skip.length ? `, (${skip.join(", ")},)` : ""})`);
+    // (S[1], T := f(S); where f returns S too: T's value is copied before S is changed in place)
+    const path = lhs.findIndex((t) => t.kind !== "name" && t.kind !== "gens" && t.py !== "_m_discard");
+    if (path >= 0) lhs.forEach((t, k) => { if (k > path && t.py !== "_m_discard") this.emit(`${tmp}[${k}] = _m._own(${tmp}[${k}])`); });
     lhs.forEach((t, k) => {
       if (t.py === "_m_discard") return;
       if (t.kind === "gens") return this.nameGens(t, `${tmp}[${k}]`);
@@ -2278,6 +2284,7 @@ class Parser {
           this.readDefaults(p.later, true, bad, (n, v) => {
             this.emit(`if ${n} is _m._DFLT:`);
             this.block(() => this.emit(`${n} = ${v}`));
+            this.emit(`${n} = _m._own(${n})`); // (the callee's own copy, as of an argument)
           });
           this.returned = false;
           this.statements(["end"]);
@@ -2286,7 +2293,7 @@ class Parser {
         });
         this.emit("except Exception as _mfe:");
         this.block(() => {
-          this.emit(`_m._frame(_mfe, ${name}, locals(), _mpos)`);
+          this.emit(`_m._frame(_mfe, _mself[0], locals(), _mpos)`);
           this.emit("raise");
         });
         if (this.hasIterators) {
@@ -2323,7 +2330,7 @@ class Parser {
       const u = this.uses[k];
       if (u.done || u.bound || locals.has(u.name) || (u.kind !== "r" && u.kind !== "s")) continue;
       // (a forward name is captured like a variable: it holds the cell)
-      if (u.name === own) [u.res, u.done] = [name, true];
+      if (u.name === own) [u.res, u.done] = ["_mself[0]", true];
     }
     const free = this.classify(u0, u1, [...p.py, ...p.optNames], "fn").filter((n) => !bad.has(n));
     // the captures: a name not assigned when the function is made raises
@@ -2340,10 +2347,10 @@ class Parser {
     // (a function that is all of an assignment's right side is defined just before it, as is one that captures nothing)
     if (late && !late.arm && (!caps.length || (late.whole && this.at(";")))) late.off = true;
     if (late && !late.off) late.values.push(...captures);
-    const kwonly = [...p.opts, ...(caps.length ? [late && !late.off ? "_mcaps=_mvalues" : `_mcaps=(${captures.join(", ")},)`] : []), ...mal];
+    const kwonly = [...p.opts, ...(caps.length ? [late && !late.off ? "_mcaps=_mvalues" : `_mcaps=(${captures.join(", ")},)`] : []), ...mal, "_mself=[None]"];
     const sig = [...p.py, ...(p.py.length ? ["/"] : []), ...(kwonly.length ? ["*", ...kwonly] : []), "**_mkw"];
     lines[0] = `def ${name}(${sig.join(", ")}):`;
-    const pro = [`    if _mkw: _m._kw_refuse(${name}, _mkw)`];
+    const pro = [`    if _mkw: _m._kw_refuse(_mself[0], _mkw)`];
     if (capNames.length) pro.push(`    ${capNames.join(", ")}, = _mcaps`);
     lines.splice(1, 0, ...pro);
     lines = lines.map((l) => this.resolveUses(l, u0, u1));
@@ -2357,6 +2364,9 @@ class Parser {
     }
     // (what its frame shows, and how it prints: function(x) ... end function)
     lines.push(`_m._fninfo(${name}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"}, ${JSON.stringify(p.optNames.join(","))})`);
+    // (the function itself, as its body calls it and as its errors name it: in a cell of its own, since the next round
+    // of a loop around it, or a later cell of a session, gives another function the def's name)
+    lines.push(`${name}.__kwdefaults__["_mself"][0] = ${name}`);
     if (mal.length) lines.push(`${name}._mal_ok = True`);
     // (which of its parameters are references: _m._refcall refuses a ~x given to another)
     if (fn.refs.length) lines.push(`${name}._mrefs = (${fn.refs.map((v) => `${p.py.indexOf(v)}, `).join("")})`);
@@ -3169,7 +3179,7 @@ class Parser {
       }
       const fn = this.fns[this.fns.length - 1];
       if (!fn) this.reject(this.toks[this.i - 1], "Illegal use of $$");
-      return fn ? fn.name : "None";
+      return fn ? "_mself[0]" : "None";
     }
     if (this.at("(")) {
       const lp = this.next();
@@ -3687,7 +3697,7 @@ class Parser {
       for (const name of names) this.uses.push({ name, kind: "w", bound: false });
     }
     if (this.fns.length === 0) this.topWitnesses.push(...names);
-    const assign = names.map((n, k) => `(${n} := ${names.length === 1 ? `${t}[0]` : `_m._index(${t}[0], ${k + 1})`})${this.aliases(n)}`).join(", ");
+    const assign = names.map((n, k) => `(${n} := _m._own(${names.length === 1 ? `${t}[0]` : `_m._index(${t}[0], ${k + 1})`}))${this.aliases(n)}`).join(", ");
     // (no witness: they are unassigned, as in Magma, not left with old values)
     const unassign = names.map((n) => `(${n} := _m._NOVAL)${this.aliases(n)}`).join(", ");
     return kw === "exists"
@@ -3890,7 +3900,7 @@ interface ChainMark {
 
 // Intrinsics that change their first argument, P(~S, ...), so that it has a value before the call (Magma's own error
 // otherwise); any other procedure may be the one that gives its reference argument one
-const IN_PLACE = new Set("Append AssignNames ChangeUniverse Exclude ExtractRep Include Insert Prune Remove Reverse Rotate Sort Undefine".split(" "));
+const IN_PLACE = new Set("Append AssignNames ChangeUniverse ExtractRep Insert Remove Reverse Rotate Undefine".split(" "));
 
 interface Target {
   kind: "name" | "path" | "gens";
