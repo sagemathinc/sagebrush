@@ -746,7 +746,7 @@ def readmatrix_(filename, *args):
     except OSError:
         raise _err("Unable to find or open '%s'. Check the path and filename or file permissions." % name, "MATLAB:textio:textio:FileNotFound")
     # (NumHeaderLines counts physical lines, even blank ones, before delimiter detection)
-    lines = [l for l in text.splitlines()[header:] if l.strip()]
+    lines = [l for l in text.splitlines()[header:] if l.strip() or delim == "\t" and "\t" in l]
 
     def split(l, d):
         """the line's fields: double-quoted fields may hold the delimiter (a doubled quote is a quote in one)"""

@@ -36,7 +36,7 @@
       }
     ],
     "differs": [
-      "`pause` and `pause(n)` return at once: they wait neither for a key nor for n seconds, whatever the state."
+      "`pause` and `pause(n)` return at once: they wait neither for a key nor for n seconds, whatever the state. Timers and background functions go on meanwhile as if they did, unless the state is 'off'."
     ],
     "status": "partial",
     "see_also": [

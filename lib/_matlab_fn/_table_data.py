@@ -9,6 +9,7 @@ import _matlab as _m
 from _matlab import Cell, Char, Str, StrArr, ValueObj, _err
 from _matlab_fn import overload
 from _matlab_fn._table_calls import calculates, have
+from _matlab_fn._table_custom import KEY, of_table
 from _matlab_fn.tables_table import Table, check_names, col_of, height, options, flag, texts, unique_names, vertcat, width
 
 
@@ -33,7 +34,7 @@ def logical(cols, n):
 
 def flags(v):
     """for each row of a logical variable, whether an element is true"""
-    return np.any(np.asarray(_m._arr(v)).astype(bool).reshape(-1, height(v)), axis=0)
+    return np.any(np.asarray(_m._arr(v)).astype(bool).reshape(width(v), height(v)), axis=0)
 
 
 def split_options(name, args, known):
@@ -72,6 +73,8 @@ def changed(t, c, new, opts, suffix, name):
         names = t.names + [t.names[j] + suffix for j in c]
         check_names(names, len(names), t.dims)
         out = t.copy()
+        if out.meta.get(KEY) is not None:
+            out.meta[KEY] = of_table(t).more(len(new))
         out.vars += new
         out.names = names
         for p in ("VariableUnits", "VariableDescriptions"):
@@ -88,7 +91,7 @@ def changed(t, c, new, opts, suffix, name):
 
 def values(col, name):
     """(the column's values, comparable with those of a like column; which are missing)"""
-    if type(col) in (Str, StrArr) or type(col) is Cell and all(type(x) is Char and len(x.shape) == 2 and x.shape[0] <= 1 for x in col.a):
+    if type(col) in (Str, StrArr) or type(col) is Cell and all(type(x) is Char and len(_m._dims(x)) == 2 and _m._dims(x)[0] <= 1 for x in col.a):
         s = _m._strings_of(col) if type(col) is not Cell else [_m._text(x) for x in col.a]
         # (in the order of the UTF-16 codes, a character's number in MATLAB)
         return ["" if x is None else x.encode("utf-16-be", "surrogatepass") for x in s], [x is None for x in s]
@@ -101,11 +104,13 @@ def values(col, name):
     raise _err("The table variable '%s' of type %s can't be sorted or compared in Sagebrush." % (name, _m.class_(col)))
 
 
-def by_size(xs):
-    return [(abs(x), float(np.angle(x))) for x in xs]
+def by_size(xs, exact=False):
+    """complex numbers by size, then angle (exact: numbers that differ by less than a rounding of these stay different)"""
+    xs = [complex(x.real + 0.0, x.imag + 0.0) for x in xs]
+    return [(abs(x), float(np.angle(x))) + ((x.real, x.imag) if exact else ()) for x in xs]
 
 
-def ranks(v, name, how="auto"):
+def ranks(v, name, how="auto", exact=False):
     """for each column of a variable: (a rank for each row, equal for equal values; which are missing)"""
     if len(_m._dims(v)) > 2:
         raise _err("The table variable '%s' has more than two dimensions: its rows can't be compared in Sagebrush yet." % name)
@@ -113,7 +118,7 @@ def ranks(v, name, how="auto"):
     for j in range(width(v)):
         xs, gone = values(col_of(v, j), name)
         if any(type(x) is complex for x in xs) if how == "auto" else how == "abs" and _m._isnumlike(v):
-            xs = by_size(xs)
+            xs = by_size(xs, exact)
         elif how == "real":
             xs = [(x.real, x.imag) if type(x) is complex else x for x in xs]
         at = {x: i for i, x in enumerate(sorted({x for x, g in zip(xs, gone) if not g}))}
@@ -123,7 +128,7 @@ def ranks(v, name, how="auto"):
 
 def row_keys(t):
     """(a key for each row, in the rows' ascending order with missing values last; which rows hold a missing value)"""
-    cols = [r for v, n in zip(t.vars, t.names) for r in ranks(v, n)]
+    cols = [r for v, n in zip(t.vars, t.names) for r in ranks(v, n, "auto", True)]
     keys = list(zip(*[c for c, _ in cols])) if cols else [()] * t.n
     return keys, [any(g) for g in zip(*[g for _, g in cols])] if cols else [False] * t.n
 
@@ -224,7 +229,7 @@ def paired(name, a, b):
             pairs = [[p + q for p, q in zip(values(col_of(x, j), n), values(col_of(y, j), n))] for j in range(width(x))]
         for xs, g in pairs:
             if any(type(v) is complex for v in xs):
-                xs = by_size(xs)
+                xs = by_size(xs, True)
             at = {v: i for i, v in enumerate(sorted({v for v, h in zip(xs, g) if not h}))}
             cols.append([len(at) if h else at[v] for v, h in zip(xs, g)])
             gone = [p or h for p, h in zip(gone, g)]
@@ -493,7 +498,7 @@ def fewer(name, t, masks, least, nargout):
     """t without the rows that have at least so many true values; and which these are"""
     count = np.zeros(t.n)
     for m in masks:
-        count += np.asarray(_m._arr(m)).astype(bool).reshape(-1, t.n).sum(axis=0) if least > 1 and width(m) > 1 else flags(m)
+        count += np.asarray(_m._arr(m)).astype(bool).reshape(width(m), t.n).sum(axis=0) if least > 1 and width(m) > 1 else flags(m)
     gone = count >= least
     out = t.select(np.nonzero(~gone)[0].tolist(), list(range(len(t.vars))))
     return [out, logical([gone], t.n)] if nargout > 1 else out
@@ -658,7 +663,9 @@ def reducing(name):
                 _m._text(a).lower() in ("default", "double", "native") for a in tail) else []
             return _m._B[name].call(1, [v] + lead + [dim] + tail + own)
         if dim == 1:
-            return t.with_vars([one(v, n) for v, n in zip(t.vars, t.names)], None, 1, None)
+            # (one row; none where the least of no rows is taken)
+            got = [one(v, n) for v, n in zip(t.vars, t.names)]
+            return t.with_vars(got, None, height(got[0]) if got else 1, None)
         if any(width(v) != 1 for v in t.vars) or not t.vars:
             raise _err("%s along the rows of a table without variables, or with multicolumn ones, is not supported in Sagebrush yet." % name)
         for v, n in zip(t.vars, t.names):

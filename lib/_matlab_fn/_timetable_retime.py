@@ -12,15 +12,16 @@ import _matlab as _m
 import _matlab_datetime as _dt
 from _matlab import Cell, Char, Str, StrArr, ValueObj, _err
 from _matlab_datetime import _MS_DAY, CalDuration, Datetime, Duration
+from _matlab_fn._table_data import missing_mask
 from _matlab_fn.tables_table import PER_VARIABLE, Table, caller_names, check_names, col_of, first_meta, height, rows_of, width
 from _matlab_fn._timetable import (KINDS, EventTable, Labels, Timetable, a_timetable, calendar_days, column_of_times, day_step, is_regular, kind,
-                                         like, month_step, months, raw, same_zone)
+                                         like, made_step, month_step, months, raw, same_zone, slack)
 
 # ------------------------------------------------------------------ rows of a variable, some of them missing
 
 
 def is_cellstr(v):
-    return type(v) is Cell and all(type(x) is Char and len(x.shape) == 2 and x.shape[0] <= 1 for x in v.a)
+    return type(v) is Cell and all(type(x) is Char and len(_m._dims(x)) == 2 and _m._dims(x)[0] <= 1 for x in v.a)
 
 
 def missing_row(v, name):
@@ -62,15 +63,32 @@ UNITS = {"yearly": "year", "quarterly": "quarter", "monthly": "month", "weekly":
 SIZES = {"day": _MS_DAY, "hour": 3600000.0, "minute": 60000.0, "second": 1000.0}
 
 
-def multiples(size, lo, hi, up_lo, up_hi):
-    """size times the whole numbers from lo/size to hi/size, each rounded down, or up.  size: a function of an array"""
+def rounding(*times):
+    """how far a row time and the multiple of a step that it stands for can be apart: .3 and 3 times .1. (Half as much for
+    datetimes, whose last place is a quarter of a microsecond)"""
+    return slack(*times) / (2 if kind(times[0]) == "t" else 1)
+
+
+def settled(x, y, off):
+    """the times x, those that are one of the increasing times y but for the rounding as this one exactly"""
+    if len(y) > 1:
+        off = min(off, float(np.min(np.diff(y))) / 4)
+    if not off or not len(y) or not len(x):
+        return x
+    # (the last one that isn't after x + off is the one, if any: they are further apart than that)
+    near = y[np.maximum(np.searchsorted(y, x + off, side="right") - 1, 0)]
+    return np.where(np.abs(near - x) <= off, near, x)
+
+
+def multiples(size, lo, hi, up_lo, up_hi, off):
+    """size times the whole numbers from lo/size to hi/size, each rounded down, or up.  size: a function of an array; off:
+    how far a multiple can be off by rounding"""
     unit = float(size(np.ones(1))[0])
 
     def whole(x, up):
         q = x / unit
         near = np.floor(q + 0.5)
-        # (a multiple of the step is one also when the quotient is off in its last places)
-        if abs(q - near) <= 4 * float(np.spacing(abs(q))):
+        if abs(x - float(size(np.array([near]))[0])) <= min(off, unit / 4):
             return near
         return np.ceil(q) if up else np.floor(q)
     a, b = whole(lo, up_lo), whole(hi, up_hi)
@@ -78,9 +96,11 @@ def multiples(size, lo, hi, up_lo, up_hi):
         return size(np.arange(a, b + 1.0))
 
 
-def stepped(times, lo, hi, step, opts, name, bins):
-    """row times at a unit of time, or at a TimeStep or SampleRate, that cover lo to hi: from the last one not after lo to
-    the first not before hi; for bins only the left edges of those with a time in them, or the right ones"""
+def stepped(times, xs, off, step, opts, name, bins):
+    """row times at a unit of time, or at a TimeStep or SampleRate, that cover the times xs, known up to off: from the last
+    one not after them to the first not before them; for bins only the left edges of those with a time in them, or the
+    right ones"""
+    lo, hi = float(xs.min()), float(xs.max())
     up_lo, up_hi = bins == "right", bins != "left"
     k = kind(times)
     if step == "regular":
@@ -99,7 +119,7 @@ def stepped(times, lo, hi, step, opts, name, bins):
                 unit = {(12.0, 0.0, 0.0): "yearly", (3.0, 0.0, 0.0): "quarterly", (1.0, 0.0, 0.0): "monthly", (0.0, 1.0, 0.0): "daily"}.get(tuple(dt.a[0].tolist()))
                 if unit is None or k != "t":
                     raise _err("%s: this calendarDuration as TimeStep is not supported in Sagebrush: give the new row times." % name)
-                return stepped(times, lo, hi, unit, {}, name, bins)
+                return stepped(times, xs, off, unit, {}, name, bins)
             if _m._numel(dt) != 1 or kind(dt) != ("n" if k == "n" else "d") or not 0 < raw(dt)[0] < np.inf:
                 raise _err("%s: TimeStep must be one positive %s." % (name, "number" if k == "n" else "duration"))
             one = float(raw(dt)[0])
@@ -111,24 +131,27 @@ def stepped(times, lo, hi, step, opts, name, bins):
             if abs(q - np.floor(q + 0.5)) > 1e-9 * q or q < 0.5:
                 raise _err("%s: a time step that doesn't divide a day is not supported in Sagebrush for datetimes: give the new row times." % name)
             if times.tz is not None:
-                return by_the_clock(times, size, lo, hi, up_lo, up_hi, name)
+                return by_the_clock(times, size, xs, off, up_lo, up_hi, name, bins)
             base = float(np.floor(lo / _MS_DAY)) * _MS_DAY
-        return like(times, base + multiples(size, lo - base, hi - base, up_lo, up_hi))
+        return like(times, base + multiples(size, lo - base, hi - base, up_lo, up_hi, off))
     unit = UNITS[step]
     if opts.get("TimeStep") is not None or opts.get("SampleRate") is not None:
         raise _err("%s: TimeStep and SampleRate go with 'regular', not '%s'." % (name, step))
     if k == "n" or k == "d" and unit not in SIZES:
         raise _err("%s: the time step '%s' is not supported in Sagebrush for %s row times." % (name, step, KINDS[k]))
     if k == "t" and times.tz is not None and unit in ("hour", "minute", "second"):
-        return by_the_clock(times, lambda i: i * SIZES[unit], lo, hi, up_lo, up_hi, name)
+        return by_the_clock(times, lambda i: i * SIZES[unit], xs, off, up_lo, up_hi, name, bins)
     if unit in SIZES and (k != "t" or times.tz is None):
-        return like(times, multiples(lambda i: i * SIZES[unit], lo, hi, up_lo, up_hi))
+        return like(times, multiples(lambda i: i * SIZES[unit], lo, hi, up_lo, up_hi, off))
 
     # (the clock's midnights, and then the instants they are in the row times' zone)
     def instants(w):
         return _dt._zones.instant(w, times.tz, True)
 
     def edge(x, up):
+        # (a time that is the next beginning but for its rounding is that one)
+        x = float(settled(np.array([x]), instants(_dt.dateshift_(1, Datetime(_dt._zones.wall(np.array([x + off]), times.tz), (1, 1)),
+                                                                 Char("start"), Char(unit)).a), off)[0])
         t = Datetime(_dt._zones.wall(np.array([x]), times.tz), (1, 1))
         down = _dt.dateshift_(1, t, Char("start"), Char(unit)).a
         return float((down if not up or instants(down)[0] == x else _dt.dateshift_(1, t, Char("start"), Char(unit), 1.0).a)[0])
@@ -145,15 +168,28 @@ def stepped(times, lo, hi, step, opts, name, bins):
     return like(times, instants(_dt._ms_of(np.full(n, y[0]), mo[0] + size * np.arange(n, dtype=np.float64), np.ones(n))))
 
 
-def by_the_clock(times, size, lo, hi, up_lo, up_hi, name):
-    """multiples for datetimes with a zone: of the time elapsed, counted from the midnight that the clock at lo is on"""
-    a = np.array([lo])
-    off = float(_dt._zones.offsets(a, times.tz)[0]) * 1000.0
-    base = float(_dt._day_of(a + off)[0]) * _MS_DAY - off
-    out = base + multiples(size, lo - base, hi - base, up_lo, up_hi)
+def by_the_clock(times, size, xs, off, up_lo, up_hi, name, bins):
+    """multiples for datetimes with a zone: of the time elapsed, counted from the midnight of the clock's day of the first
+    of the times xs.  Refused where a change of the clock would make them, or the bin of one of xs, others by the clock"""
+    zones, first = _dt._zones, np.array([xs.min()])
+    midnight = float(_dt._day_of(zones.wall(first, times.tz))[0]) * _MS_DAY
+    base = float(zones.instant(np.array([midnight]), times.tz, True)[0])
+    out = base + multiples(size, float(xs.min()) - base, float(xs.max()) - base, up_lo, up_hi, off)
     one = float(size(np.ones(1))[0])
-    q = (_dt._zones.offsets(out, times.tz) * 1000.0 - off) / one
-    if np.any(np.abs(q - np.floor(q + 0.5)) > 1e-9 * np.maximum(1.0, np.abs(q))):
+
+    def moved(t):
+        """the steps that the clock is moved by at the instants t; and which of them aren't whole"""
+        q = (zones.offsets(t, times.tz) * 1000.0 - (midnight - base)) / one
+        return q, np.abs(q - np.floor(q + 0.5)) > 1e-9 * np.maximum(1.0, np.abs(q))
+    bad = bool(np.any(moved(out)[1]))
+    if bins and not bad:
+        q, part = moved(xs)
+        i, off = (xs[part] - base) / one, off / one
+        near = np.floor(i + 0.5)
+        i = np.where(np.abs(i - near) <= off, near, i)
+        whole = np.floor if bins == "left" else np.ceil
+        bad = bool(np.any(whole(i) != whole(i + q[part])))
+    if bad:
         raise _err("%s: a time step across a change of the clock that isn't a whole number of steps is not supported in Sagebrush: give "
                    "the new row times, or a step of calendar days." % name)
     return like(times, out)
@@ -191,6 +227,7 @@ class Plan:
 
     def __init__(self, name, method, opts):
         self.name, self.method, self.opts = name, method, opts
+        self.off = 0.0  # (how far an old row time can be from the new one that it is, by rounding: 0 for new times that are given)
         self.groups = type(method) is not str or method in GROUP
         edge = _m._text(opts["IncludedEdge"]).lower() if "IncludedEdge" in opts and _m._istext(opts["IncludedEdge"]) else "left"
         if edge not in ("left", "right") or "IncludedEdge" in opts and not _m._istext(opts["IncludedEdge"]):
@@ -218,12 +255,15 @@ class Plan:
 
     def variables(self, tt, y):
         """tt's variables at the new row times y"""
-        x = raw(tt.times)
-        self.check(x)
+        own = raw(tt.times)
+        self.check(own)
+        x = settled(own, y, self.off)
         if self.groups:
             return self.binned(tt, x, y)
         if type(self.method) is str and self.method in INTERPOLATE:
-            return [self.ends(self.interpolated(v, n, x, y), v, n, x, y) for v, n in zip(tt.vars, tt.names)]
+            return [self.ends(self.interpolated(v, n, own, y), v, n, x, y) for v, n in zip(tt.vars, tt.names)]
+        if self.method in COPY and np.any(np.diff(own) < 0) and np.any(np.diff(own) > 0):
+            raise _err("%s: '%s' needs a timetable that is sorted by its row times: use sortrows first." % (self.name, self.method))
         order = np.argsort(x, kind="stable")
         s = x[order]
         n = len(s)
@@ -244,8 +284,21 @@ class Plan:
         out = []
         for v, name in zip(tt.vars, tt.names):
             other = (lambda: constant_row(v, self.constant, name, "Constant")) if m == "fillwithconstant" else lambda: missing_row(v, name)
-            out.append(self.ends(take(v, at, other), v, name, x, y))
+            new = take(v, at, other)
+            if m == "fillwithconstant":
+                new = self.no_gaps(new, name)
+            out.append(self.ends(new, v, name, x, y))
         return out
+
+    def no_gaps(self, v, name):
+        """v, whose own missing values become the constant too (retime's and synchronize's pages, since R2021a)"""
+        gone = _m._arr(missing_mask(v, name, None))
+        if not gone.any():
+            return v
+        c = _m._arr(constant_row(v, self.constant, name, "Constant")).reshape(-1)[0]
+        a = np.array(_m._arr(v))
+        a[gone.reshape(a.shape)] = c
+        return _m._box(a)
 
     def nearer(self, s, t, p, q):
         if p < 0:
@@ -384,7 +437,15 @@ def new_times(plan, tts, spec, name):
         plan.check(xs)
         if not len(xs):
             raise _err("%s of a timetable without rows is not supported in Sagebrush for a time step." % name)
-        return stepped(first, float(xs.min()), float(xs.max()), s, plan.opts, name, plan.edge)
+        plan.off = rounding(*(t.times for t in tts))
+        times = stepped(first, xs, plan.off, s, plan.opts, name, plan.edge)
+        if np.any(np.diff(raw(times)) <= 0):
+            raise _err("%s: the time step is too small for row times of this size: the new ones would not all be different." % name)
+        # (a row that is taken over keeps its time: .3, not 3 times .1)
+        if kind(first) != "t":
+            old = xs if np.all(np.diff(xs) > 0) else np.unique(xs)
+            times = like(times, settled(raw(times), old, plan.off))
+        return times
     if "TimeStep" in plan.opts or "SampleRate" in plan.opts:
         raise _err("%s: TimeStep and SampleRate go with 'regular'." % name)
     times = column_of_times(spec, name + ": the new row times")
@@ -392,8 +453,8 @@ def new_times(plan, tts, spec, name):
         raise _err("%s: the new row times must be %s values, as the timetable's are." % (name, KINDS[kind(first)]))
     same_zone(times, *(t.times for t in tts))
     y = raw(times)
-    if not np.isfinite(y).all() or np.any(np.diff(y) < 0):
-        raise _err("%s: the new row times must be finite and in ascending order." % name)
+    if not np.isfinite(y).all() or np.any(np.diff(y) <= 0):
+        raise _err("%s: the new row times must be finite, all different and in ascending order." % name)
     if plan.groups:
         for t in tts:
             x = raw(t.times)
@@ -430,8 +491,8 @@ def basis(tts, how):
     xs = [raw(t.times) for t in tts]
     if how in ("first", "last"):
         t = tts[0 if how == "first" else -1].times
-        if np.any(np.diff(raw(t)) < 0):
-            raise _err("synchronize: the row times of the %s timetable must be in ascending order." % how)
+        if np.any(np.diff(raw(t)) <= 0):
+            raise _err("synchronize: the row times of the %s timetable must be all different and in ascending order to be the new ones." % how)
         return _m.cp(t) if how == "first" else like(tts[0].times, raw(t))
     if how == "intersection":
         out = sorted(set(xs[0].tolist()).intersection(*(x.tolist() for x in xs[1:])))
@@ -515,7 +576,7 @@ def calendar_step(t, unit):
 def isregular_(nargout, a, unit=None):
     """[tf, dt] = isregular(TT or times, unit): whether the times go by one step, of time or of a calendar unit"""
     if isinstance(a, Timetable):
-        times, step = a.times, a.step
+        times, step = a.times, made_step(a)
     elif type(a) in (Datetime, Duration):
         times, step = column_of_times(a, "isregular: the times"), None
     else:
@@ -527,7 +588,7 @@ def isregular_(nargout, a, unit=None):
     if len(x) < 2:
         raise _err("isregular of fewer than two times is not supported in Sagebrush: its page doesn't say what they are.")
     if how == "time":
-        dt = is_regular(x)
+        dt = is_regular(times)
         tf = dt is not None
         if tf and step is not None and kind(step) == kind(times).replace("t", "d"):
             dt = _m.cp(step)
@@ -548,7 +609,7 @@ def lag_(tt, by=1.0):
     """lag(TT, n or dt): the data moved n rows, or the time dt, down over the same row times, which must be regular"""
     plain("lag", tt)
     x = raw(tt.times)
-    step = is_regular(x)
+    step = is_regular(tt.times)
     t = tt.times
     if type(by) is Labels:
         by = by.v

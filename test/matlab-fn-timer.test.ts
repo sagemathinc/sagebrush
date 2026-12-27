@@ -94,3 +94,7 @@ test("matlab timer: a program's end waits for the last tasks, and says which tim
   assert.equal(b.stdout, "");
   assert.equal(b.stderr.split("\n")[0], "stop here");
 });
+
+test("matlab timer: a pause that is switched off lets no callback run", () => cells([
+  [T(", 'StartDelay', 0.1") + "start(t); pause('off'); s = tic; while toc(s) < 0.2, end, pause(0.3); pause; disp('a'); pause('on'); pause(0.01); disp('b')", "a\nTimerFcn 1\nb\n"],
+]));

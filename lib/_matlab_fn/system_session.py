@@ -10,6 +10,11 @@ _page = [None]
 _pause = ["on"]
 
 
+def pausing():
+    """whether pause pauses: False after pause('off')"""
+    return _pause[0] == "on"
+
+
 def _number(v):
     """v's value if it is one real number, else None"""
     if _istext(v) or not _isnumlike(v) or _numel(v) != 1:

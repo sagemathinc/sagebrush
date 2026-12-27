@@ -1209,7 +1209,9 @@ def _split_fields(text, delim):
         text = text.replace("\r\n", "\n").replace("\r", "\n")
     trim = " \b\t".replace(delim, "")
     if '"' not in text:
-        return [[(f.strip(trim), False) for f in l.split(delim)] for l in text.split("\n") if l.strip(" \b\t")]
+        # (a line of delimiters is a row of empty fields)
+        blank = trim if delim == "\t" else " \b\t"
+        return [[(f.strip(trim), False) for f in l.split(delim)] for l in text.split("\n") if l.strip(blank)]
     rows, row, at, n = [], [], 0, len(text)
     stop = _re.compile("[%s\r\n]" % _re.escape(delim))
     while at <= n:

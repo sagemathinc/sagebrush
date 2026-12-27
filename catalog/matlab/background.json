@@ -40,7 +40,7 @@
       }
     ],
     "differs": [
-      "Sagebrush runs one thing at a time: the function runs to its end inside parfeval, on a clock of its own, and the future's State and times are those of a pool with one worker working beside the program.",
+      "Sagebrush runs one thing at a time: the function runs to its end when its turn comes, inside parfeval or at a later call that has to do with futures, queues or waiting or asks for the time or for a file, on a clock of its own, and the future's State and times are those of a pool with one worker working beside the program.",
       "A function that reads a queue before its data is there is refused, as are handle objects as inputs, nested functions and graphics.",
       "rand in the background has a stream of its own, but not MATLAB's numbers for it.",
       "A program's time in pause isn't spent, in the background either, so the times of futures can be ahead of the real clock."
@@ -69,7 +69,7 @@
       }
     ],
     "differs": [
-      "Sagebrush runs one thing at a time: the function runs to its end inside parfeval, on a clock of its own, and the future's State and times are those of a pool with one worker working beside the program."
+      "Sagebrush runs one thing at a time: the function runs to its end when its turn comes, inside parfeval or at a later call that has to do with futures, queues or waiting or asks for the time or for a file, on a clock of its own, and the future's State and times are those of a pool with one worker working beside the program."
     ],
     "status": "partial",
     "see_also": [
@@ -211,7 +211,7 @@
     ],
     "differs": [
       "The error's message is Sagebrush's own, and its identifier is empty.",
-      "The function has already run to its end: files it wrote stay. What it would have sent later is dropped."
+      "A function that had begun has already run to its end: files it wrote stay. What it would have sent, or taken from a queue, later is undone. One still in the queue does nothing."
     ],
     "status": "partial",
     "see_also": [
@@ -360,7 +360,7 @@
       }
     ],
     "differs": [
-      "A wait without end for data that can't come is an error."
+      "A wait without end for data that can't come is an error, and so is reading data that a background function, already run to its end, takes at a later time."
     ],
     "status": "partial",
     "see_also": [

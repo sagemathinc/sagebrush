@@ -96,3 +96,54 @@ test("background: displays, and the queue's as its page has it", () => {
     "\nq = \n\n  FevalQueue with properties:\n\n     QueuedFutures: [1x1 parallel.FevalFuture]\n    RunningFutures: [1x1 parallel.FevalFuture]\n\n\nq = \n\n  FevalQueue with properties:\n\n     QueuedFutures: [0x0 parallel.Future]\n    RunningFutures: [0x0 parallel.Future]\n\n");
   shows("disp(canUseParallelPool); disp(class(canUseParallelPool)); disp(exist('parfeval'))", "   0\nlogical\n     5\n");
 });
+
+test("background: a queued function has done nothing yet, and one that is cancelled then never does", () => {
+  const q = "q = parallel.pool.PollableDataQueue(Destination=\"any\"); send(q, 42); ";
+  shows(q + "f = parfeval(backgroundPool, @pause, 0, Inf); g = parfeval(backgroundPool, @poll, 1, q); cancel(g); cancel(f); [d, ok] = poll(q); disp([d ok])", "    42     1\n");
+  shows(q + "f = parfeval(backgroundPool, @pause, 0, Inf); g = parfeval(backgroundPool, @poll, 1, q); cancel([f g]); disp(q.QueueLength); f = parfeval(backgroundPool, @pause, 0, Inf); g = parfeval(backgroundPool, @poll, 1, q); cancelAll(backgroundPool().FevalQueue); disp(poll(q))",
+    "     1\n    42\n");
+  // (read by the program before the function's turn; the function gets what is there then)
+  shows(q + "f = parfeval(backgroundPool, @pause, 0, 30); g = parfeval(backgroundPool, @poll, 1, q); disp(g.State); disp(q.QueueLength); disp(poll(q)); send(q, 43); disp(fetchOutputs(g)); disp(q.QueueLength)",
+    "queued\n     1\n    42\n    43\n     0\n");
+  // (a folder made by a function in the queue)
+  shows("d = tempname; f = parfeval(backgroundPool, @pause, 0, 30); g = parfeval(backgroundPool, @mkdir, 1, d); h = parfeval(backgroundPool, @() 7, 1); disp(isfolder(d)); cancel(g); disp(fetchOutputs(h)); disp(isfolder(d)); disp({f.State g.State h.State})\nf = parfeval(backgroundPool, @pause, 0, 30); g = parfeval(backgroundPool, @mkdir, 1, d); wait(g); disp(isfolder(d)); rmdir(d)",
+    "   0\n     7\n   0\n    {'finished'}    {'finished'}    {'finished'}\n   1\n");
+  shows("parfeval(backgroundPool, @pause, 0, 20); q = parallel.pool.DataQueue; afterEach(q, @(x) disp(x)); f = parfeval(backgroundPool, @send, 0, q, 'at the end'); disp(f.State)", "queued\nat the end\n");
+});
+
+test("background: what a running function takes from a queue later is there until then, and stays if it is cancelled", () => {
+  const start = "q = parallel.pool.PollableDataQueue(Destination=\"any\"); send(q, 1); send(q, 2); f = parfeval(backgroundPool, @later, 1, q); ";
+  const later = "\nfunction v = later(q)\npause(10); v = poll(q); pause(10);\nend";
+  shows(start + "pause(5); disp(q.QueueLength); cancel(f); disp([poll(q) poll(q) q.QueueLength])" + later, "     2\n     1     2     0\n");
+  shows(start + "pause(11); disp(q.QueueLength); cancel(f); disp([poll(q) q.QueueLength])" + later, "     1\n     2     0\n");
+  shows(start + "try, poll(q), catch e, disp(contains(e.message, 'at a later time')), end, try, poll(q, 3), catch e, disp(contains(e.message, 'at a later time')), end, disp(fetchOutputs(f)); disp(poll(q))" + later,
+    "   1\n   1\n     1\n     2\n");
+});
+
+test("background: a function refused when its turn comes: the program is told, and its future has the error", () => {
+  shows("f = parfeval(backgroundPool, @pause, 0, 10); g = parfeval(backgroundPool, @figure, 0); disp(g.State); t(@() wait(g)); disp(g.State); disp(contains(g.Error.message, 'graphics')); p = backgroundPool; disp(p.Busy); f = parfeval(backgroundPool, @pause, 0, Inf); g = parfeval(backgroundPool, @pause, 0, 1); t(@() wait(g)); t(@() wait(g, 'running')); disp(wait(g, 'running', 5))" + T,
+    "queued\nparfeval: graphics in a background function are not supported.\nfinished\n   1\n   0\nwait would wait forever: what it waits for never ends, or never comes.\nwait would wait forever: what it waits for never ends, or never comes.\n   0\n");
+});
+
+test("background: a pause that is switched off lets no time pass", () => {
+  shows("f = parfeval(backgroundPool, @pause, 0, 90); pause('off'); pause(100); pause; disp(f.State); pause('on'); pause(100); disp(f.State)", "running\nfinished\n");
+  // (the function's own setting is its own; the program's is not known to hold for it)
+  shows("parfeval(backgroundPool, @() pause('off'), 0); disp(pause('query')); f = parfeval(backgroundPool, @pause, 0, 5); wait(f); disp(seconds(f.RunningDuration) < 4); pause('off'); g = parfeval(backgroundPool, @own, 0); wait(g); disp(seconds(g.RunningDuration) > 4); disp(pause('query'))\nfunction own()\npause('on'); pause(5);\nend",
+    "on\n   1\n   1\noff\n");
+  shows("pause('off'); t(@() parfeval(backgroundPool, @pause, 0, 5))" + T,
+    "parfeval: whether pause('off') in the program holds for a background function's pause too is not documented: call pause('on') or pause('off') in the function itself.\n");
+});
+
+test("background: a loop that asks for the time, or for a queued function's file, gives the function its turn", () => {
+  // (the loops ask nothing else: without the turn they never end. copyfile fails without the file)
+  const start = "d = tempname; mkdir(d); f = fullfile(d, 'a.txt'); parfeval(backgroundPool, @pause, 0, 0.05); parfeval(backgroundPool, @put, 0, f); ";
+  const put = "rmdir(d, 's');\nfunction put(f)\nk = fopen(f, 'w'); fprintf(k, '7'); fclose(k);\nend";
+  shows(start + "while ~isfile(f), end, disp(fileread(f)); " + put, "7\n");
+  shows(start + "while exist(f, 'file') ~= 2, end, disp(fileread(f)); " + put, "7\n");
+  shows(start + "while isempty(dir(f)), end, disp(fileread(f)); " + put, "7\n");
+  shows(start + "while true, k = fopen(f); if k > 0, break, end, end, disp(fscanf(k, '%d')); fclose(k); " + put, "     7\n");
+  shows(start + "while true, try, x = load(f); break, catch, end, end, disp(x); " + put, "     7\n");
+  shows("d = tempname; parfeval(backgroundPool, @pause, 0, 0.05); parfeval(backgroundPool, @mkdir, 0, d); while ~isfolder(d), end, rmdir(d); disp('made')", "made\n");
+  for (const [a, b] of [["s = tic;", "toc(s) < 0.3"], ["s = now;", "now - s < 0.3/86400"], ["s = datetime('now');", "datetime('now') - s < seconds(0.3)"], ["s = clock;", "etime(clock, s) < 0.3"]])
+    shows(start + `${a} while ${b}, end, copyfile(f, [f 'b']); disp('there'); ` + put, "there\n");
+});

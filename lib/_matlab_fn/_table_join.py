@@ -225,12 +225,15 @@ def joined(name, nargout, a, b, args, more):
     one = {}
     if merge:
         for i, j in zip(ka, kb):
+            if i == ROW:
+                continue
             if j in cb and i not in ca:
                 raise _err("%s: MergeKeys with a key that only RightVariables has is not supported in Sagebrush: name it in LeftVariables." % name)
             if i in ca:
-                if a.names[i] != b.names[j]:
+                right_name = b.dims[0] if j == ROW else b.names[j]
+                if a.names[i] != right_name:
                     raise _err("%s: MATLAB's documentation doesn't say how a merged key is named whose variables are '%s' and '%s': give them the "
-                               "same name first." % (name, a.names[i], b.names[j]))
+                               "same name first%s." % (name, a.names[i], right_name, ", the row names as a variable" if j == ROW else ""))
                 one[i] = j
         cb = [j for j in cb if j not in kb]
     left, right = row_keys(name, a, b, ka, kb)
@@ -239,7 +242,7 @@ def joined(name, nargout, a, b, args, more):
     parts = [(i, a.names[i], 0) for i in ca] + [(j, b.names[j], 1) for j in cb]
     names = suffixed(name, parts, said)
     rows = row_names(name, a, b, ka, kb, k)
-    vars = [merged(name, a.vars[j], b.vars[one[j]], k, n) if s == 0 and j in one else
+    vars = [merged(name, a.vars[j], key_table(b, [one[j]], [""]).vars[0] if one[j] == ROW else b.vars[one[j]], k, n) if s == 0 and j in one else
             taken(name, (b if s else a).vars[j], ib if s else ia, n) for j, n, s in parts]
     t = Table(vars, names, len(k), rows)
     # (the variables' units and descriptions stay with them, and the rest is as after [Tleft Tright], which the pages
@@ -247,7 +250,7 @@ def joined(name, nargout, a, b, args, more):
     for p in PER_VARIABLE:
         ma, mb = (x.meta.get(p) or [""] * len(x.vars) for x in (a, b))
         if any(ma) or any(mb):
-            if any(ma[i] != mb[j] for i, j in one.items()):
+            if any(ma[i] != mb[j] for i, j in one.items() if j != ROW):
                 raise _err("%s: merging keys with different %s is not supported in Sagebrush: give them the same first." % (name, p))
             t.meta[p] = [(mb if s else ma)[j] for j, _, s in parts]
     first_meta([a, b], t)

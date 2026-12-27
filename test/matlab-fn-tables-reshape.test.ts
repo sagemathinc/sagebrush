@@ -80,24 +80,16 @@ test("rows2vars: arrays where the classes allow it, else cells; names from the r
   errors(["T = table([1; 2], [\"p\"; \"q\"]);"], [["rows2vars(T)", /together are not supported/], ["rows2vars(T, VariableNamesSource=2, DataVariables=2)", /can't have/], ["rows2vars(1)", /must be a table/]]);
 });
 
-test("stack: refused without categorical arrays; with them, the values interleaved by rows", () => {
-  if (run(["disp(exist('categorical'))"]).trim() === "0") errors(T, [["stack(T, [1 3])", /categorical array, which is not supported/]]);
-  // (a stand-in for categorical, that gives the names as strings)
-  assert.equal(run([
-    "import _matlab as m, numpy as np",
-    "def cat(nargout, x, vals, names):",
-    "    return m._strarr([names.a[int(i) - 1].text() for i in m._arr(x).reshape(-1)], (m._numel(x), 1))",
-    "m._B['categorical'] = m.Builtin(cat, 'categorical', (0, None))",
-    "col = lambda *x: np.array([[float(i) for i in x]])",
-    "s = lambda *x: m._strarr(list(x), (1, len(x)))",
-    "b = lambda n, k, *a: m._B[n].call(k, list(a))",
-    "t = b('table', 1, col(1, 2), col(3, 4), col(5, 6), m.Char('VariableNames'), s('p', 'q', 'r'))",
-    "u, iu = b('stack', 2, t, s('p', 'q'))",
-    "print(u.names, [m._arr(v).tolist() if i != 1 else list(v.a) for i, v in enumerate(u.vars)], iu.tolist())",
-    "u = b('stack', 1, t, m.Cell([s('p', 'q')], (1, 1)))",
-    "print(u.names, list(u.vars[1].a))",
-  ], ["-"]), "['r', 'p_q_Indicator', 'p_q'] [[[5.0, 5.0, 6.0, 6.0]], ['p', 'q', 'p', 'q'], [[1.0, 3.0, 2.0, 4.0]]] [[1.0, 1.0, 2.0, 2.0]]\n"
-    + "['r', 'Indicator', 'p_q'] ['1', '2', '1', '2']\n");
+test("stack: the values interleaved by rows, a categorical indicator, and the row names replicated", () => {
+  same(["t = table([1; 2], [3; 4], [5; 6], VariableNames=[\"p\", \"q\", \"r\"]); [u, iu] = stack(t, [\"p\", \"q\"]); g = stack(t, {[\"p\", \"q\"]});",
+    "n = table([1; 2], [3; 4], RowNames=[\"r1\"; \"r2\"]);"], [
+    ["u.Properties.VariableNames", "{'r', 'p_q_Indicator', 'p_q'}"], ["u.r", "[5; 5; 6; 6]"], ["u.p_q", "[1; 3; 2; 4]"], ["iu", "[1; 1; 2; 2]"],
+    ["u.p_q_Indicator", "categorical([\"p\"; \"q\"; \"p\"; \"q\"])"], ["g.Properties.VariableNames", "{'r', 'Indicator', 'p_q'}"],
+    ["string(g.Indicator)", "[\"1\"; \"2\"; \"1\"; \"2\"]"], ["u.Properties.RowNames", "cell(0, 0)"],
+    ["stack(n, 1).Properties.RowNames", "{'r1'; 'r2'}"], ["stack(n, 1).Var1", "[1; 2]"],
+    // (names that repeat are made different, as T([1 1 2 2], :) does)
+    ["stack(n, [1 2]).Properties.RowNames", "n([1 1 2 2], :).Properties.RowNames"],
+  ]);
 });
 
 test("vartype: variables by class, in subscripts and in options", () => {

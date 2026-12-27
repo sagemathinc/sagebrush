@@ -18,7 +18,8 @@
     "differs": [
       "Events, custom properties and a wide timetable's groups of columns are not supported yet.",
       "Sums, means and moving windows of a timetable, and calculations with a table and a timetable, are not supported yet.",
-      "A row can't be added by its number, only by its time."
+      "A row can't be added by its number, only by its time.",
+      "Setting StartTime moves irregular row times by one difference; it is refused where the calendar or the clock would move them otherwise."
     ],
     "status": "partial",
     "see_also": [
@@ -335,7 +336,7 @@
     ],
     "differs": [
       "With a time zone, days and longer steps begin at the clock's midnights, and hours and shorter ones at its whole hours, minutes or seconds; a step that a change of the clock isn't a multiple of, such as six hours over a daylight saving change, is refused (the page doesn't say).",
-      "Interpolation of data with NaN, 'nearest' halfway between two rows, a function of an empty bin, VariableContinuity, and time steps that don't divide a day (for datetimes) are refused."
+      "Interpolation of data with NaN, 'nearest' halfway between two rows, a function of an empty bin, VariableContinuity, and time steps that don't divide a day (for datetimes) are refused. So are a timetable without sorted row times for 'previous', 'next' and 'nearest', and new row times that are not all different."
     ],
     "status": "partial",
     "see_also": [
@@ -359,7 +360,7 @@
       }
     ],
     "differs": [
-      "Interpolation of data with NaN, 'nearest' halfway between two rows, a function of an empty bin, VariableContinuity, and time steps that don't divide a day (for datetimes) are refused.",
+      "Interpolation of data with NaN, 'nearest' halfway between two rows, a function of an empty bin, VariableContinuity, and time steps that don't divide a day (for datetimes) are refused. So are a timetable without sorted row times for 'previous', 'next' and 'nearest', and new row times that are not all different.",
       "Timetables with a name in common must be variables, not expressions."
     ],
     "status": "partial",

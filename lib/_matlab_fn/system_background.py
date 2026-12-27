@@ -1,15 +1,18 @@
 """Background work: backgroundPool, parfeval, parfevalOnAll, futures (fetchOutputs, fetchNext, wait, cancel, afterEach,
 afterAll) and data queues (parallel.pool.DataQueue, PollableDataQueue).
 
-Sagebrush runs one thing at a time. A background function runs to its end inside parfeval's call, but on a clock of its
-own: the pool's one worker (NumWorkers is 1 without Parallel Computing Toolbox, backgroundPool's page) starts it when it
-is free, the time the function took and the pauses it made put its end, and what it sent is dated the same way. The
-program's own clock leaves the function's time out, so a future is 'queued', 'running' and 'finished' as if both had run
+Sagebrush runs one thing at a time. The pool's one worker (NumWorkers is 1 without Parallel Computing Toolbox,
+backgroundPool's page) starts a background function when it is free: inside parfeval's call, or, while another one runs,
+at the first call after its turn has come that has to do with futures, queues or waiting (_begin), or asks for the time
+or for a file (_ASKS), so a loop that waits for a queued function's file ends; one that is cancelled before has done
+nothing. It then runs to its end at once, but on a clock of its own: the time the function took and the
+pauses it made put its end, and what it sent, or took from a queue, is dated the same way. The program's own clock leaves the function's time out, so a future is 'queued', 'running' and 'finished' as if both had run
 side by side, and waiting moves the clock on. pause, which returns at once here, moves the clocks too. The callbacks of
 afterEach and afterAll run where a MATLAB session handles them: while it waits or pauses, at drawnow, and at the end of the
 program or cell.
 
-What only two things running at once can do is refused: a background function waiting for data that isn't there yet.
+What only two things running at once can do is refused: a background function waiting for data that isn't there yet, and
+reading data that a background function, run to its end already, takes at a later time.
 
 Rules: the public pages of the functions named above (MathWorks, R2026b). "Not stated" marks what they leave open."""
 
@@ -53,14 +56,16 @@ class _State:
         self.skew = 0.0  # the program's clock less the real one
         self.run = None  # the background function that runs now
         self.queue = []  # the pool's tasks, in the order given, without those that ended before the program's time
+        self.waiting = []  # those of them that have not begun, and were not cancelled
         self.free = 0.0  # when the worker is free
         self.afters = []  # the futures of afterEach and afterAll with work to come
         self.listened = []  # the data queues with listeners
-        self.sent = []  # the queues a background function has sent to or closed
+        self.sent = []  # the queues a background function has sent to, read or closed
         self.nextid = 0
         self.gen = 0  # changes whenever the end of a future does
         # (the worker's own globals, persistent variables and random stream)
         self.globals, self.persistents, self.rng = {}, {}, None
+        self.pausing = None  # (its own pause('on') or pause('off'), None before it has said one)
 
 
 _S = _State()
@@ -73,7 +78,10 @@ def _clock():
 def _now():
     """the time where the code runs: the worker's in a background function, else the program's"""
     r = _S.run
-    return _clock() if r is None else r.task.start + r.offset()
+    if r is None:
+        _begin()
+        return _clock()
+    return r.task.start + r.offset()
 
 
 def _to(t):
@@ -83,16 +91,37 @@ def _to(t):
         _S.skew += d
 
 
-def _schedule():
-    """after a cancellation: the tasks that had not begun begin when they were given, or when the one before them ends"""
-    now, free = _clock(), 0.0
-    for t in _S.queue:
-        if t.start is None or t.start > now:
-            if t.cancelled is not None:
-                continue
-            t.start = max(free, t.created)
-        free = max(free, t.end())
-    _S.free = free
+def _coming():
+    """when the next task begins, as far as is known: inf if there is none, or if the one before it never ends"""
+    return max(_S.free, _S.waiting[0].created) if _S.waiting else _INF
+
+
+def _begin():
+    """runs the tasks whose turn has come by the program's time, each on the clock from its start on"""
+    while _S.waiting and _S.run is None and _coming() <= _clock():
+        t = _S.waiting[0]
+        t.start = _coming()
+        del _S.waiting[0]
+        try:
+            _execute(t, True)
+        except BaseException:
+            if not t.errors:
+                t.errors = [MException("", "The function was interrupted.")]
+            raise
+        finally:
+            _S.free = t.end()
+            _S.gen += 1
+
+
+def _undo(tasks, since):
+    """what these tasks sent, took from queues and closed after this time has not happened"""
+    for q in _S.sent:
+        late = [e for e in q.taken if e[0] in tasks and _at(e) > since]
+        q.taken = [e for e in q.taken if not (e[0] in tasks and _at(e) > since)]
+        q.inbox = [m for m in q.inbox + [e[2] for e in late] if m[0] not in tasks or _at(m) <= since]
+        q.inbox.sort(key=_at)
+        if q.closed is not None and q.closed[0] in tasks and _at(q.closed) > since:
+            q.closed = None
 
 
 # ------------------------------------------------------------------ futures
@@ -315,11 +344,12 @@ def _prop(t, name):
 
 class _Queue(ValueObj):
     """a data queue: a handle, so a copy is the queue itself"""
-    __slots__ = ("inbox", "listeners", "maker", "any", "closed", "shape")
+    __slots__ = ("inbox", "taken", "listeners", "maker", "any", "closed", "shape")
     pollable = False
 
     def __init__(self, anyone=False):
         self.inbox = []  # [the task that sent it, or None; the time, from the task's start; the data], oldest first
+        self.taken = []  # [the task that took it, the time, likewise, the item of inbox], for those that may still be undone
         self.listeners = []
         self.maker = _S.run is not None  # (made in a background function)
         self.any = anyone
@@ -365,6 +395,16 @@ class _Queue(ValueObj):
             n += 1
         return n
 
+    def awaited(self):
+        """the items that a background function takes from now on: for the program's clock they are still to come, or here"""
+        t = _clock()
+        self.taken = [e for e in self.taken if _at(e) > t]
+        return [e[2] for e in self.taken if _at(e) > _at(e[2])]
+
+    def here(self):
+        """how many of these the program would find in the queue now"""
+        return len([m for m in self.awaited() if _at(m) <= _clock()]) if _S.run is None else 0
+
     def put(self, data):
         r = _S.run
         self.inbox.append([None, _clock(), data] if r is None else [r.task, r.offset(), data])
@@ -376,7 +416,7 @@ class _Queue(ValueObj):
         raise _err("Setting the '%s' property of a data queue is not allowed: it is read-only." % name, "MATLAB:class:SetProhibited")
 
     def props(self):
-        out = [("QueueLength", float(self.due()) if self.mine() else 0.0)]
+        out = [("QueueLength", float(self.due() + self.here()) if self.mine() else 0.0)]
         return out + [("IsClosed", self.is_closed())] if self.pollable else out
 
     def getprop(self, name):
@@ -483,6 +523,7 @@ def _pump():
     if _S.run is not None:
         return
     while True:
+        _begin()
         e = _next()
         if e is None or e[0] > _clock():
             return
@@ -493,12 +534,17 @@ def _until(done, coming, limit, who):
     """the program waits until done(), its callbacks running meanwhile: whether that came before the time limit.
     coming(): when what it waits for happens, inf if nobody knows"""
     while not done():
+        if _S.run is not None:
+            raise _Stop("a background function that waits for another one is not supported: Sagebrush runs one thing at a time.")
         e = _next()
         t = coming()
         if e is not None and e[0] <= t:
             t = e[0]
         else:
             e = None
+        if _coming() < t:
+            # (another task first: only when it has run is it known when it ends, and what it sends)
+            t, e = _coming(), None
         if t > limit:
             _to(limit)
             return False
@@ -507,20 +553,29 @@ def _until(done, coming, limit, who):
         _to(t)
         if e is not None:
             _fire(e)
+        _begin()
     return True
 
 
 def _idle():
-    """the end of the program or of a cell: the session is idle, and every callback still to come runs"""
+    """the end of the program or of a cell: the session is idle, and every task and callback still to come runs"""
     while True:
+        _begin()
         e = _next()
-        if e is None or e[0] == _INF:
+        if e is not None and e[0] <= _coming():
+            if e[0] == _INF:
+                return
+            _to(e[0])
+            _fire(e)
+        elif _coming() == _INF:
             return
-        _to(e[0])
-        _fire(e)
+        else:
+            _to(_coming())
 
 
 _hooked = [False]
+# (what asks the world outside the program something: beside exist and load, which are given the workspace)
+_ASKS = ("isfile", "isfolder", "dir", "fopen", "fileread", "tic", "toc", "clock", "cputime", "now", "datetime")
 
 
 def _hook():
@@ -550,10 +605,32 @@ def _hook():
             f(args)
             return old.call(nargout, args)
         g.__doc__ = b.f.__doc__
+        for k in ("_takes_sparse", "_expanding", "_versions"):
+            if hasattr(b.f, k):
+                setattr(g, k, getattr(b.f, k))
         b.f, b.lo, b.hi = g, 0, None
 
     before("pause", _pause)
     before("drawnow", lambda args: _pump())
+    for name in _ASKS:
+        before(name, lambda args: _begin())
+    ws_call = _m._ws_call
+
+    def _ws_call(name, *args):
+        if name in ("exist", "load"):
+            _begin()
+        return ws_call(name, *args)
+    _m._ws_call = _ws_call
+
+
+_UNSAID = ("whether pause('off') in the program holds for a background function's pause too is not documented: call pause('on') or "
+           "pause('off') in the function itself.")
+
+
+def _session():
+    """pause's own file (_hook has loaded it)"""
+    from _matlab_fn import system_session
+    return system_session
 
 
 def _pause(args):
@@ -563,6 +640,17 @@ def _pause(args):
         if not s >= 0:
             return
     elif args:
+        if _S.run is not None and _m._istext(args[0]):
+            how = (_text(args[0]) or "").lower()
+            if how == "query" and _S.pausing is None and not _session().pausing():
+                raise _Stop(_UNSAID)
+            if how in ("on", "off"):
+                _S.pausing = how
+        return
+    if not _session().pausing():
+        # (pause's page: the request is ignored, so no time passes)
+        if _S.run is not None and _S.pausing is None:
+            raise _Stop(_UNSAID)
         return
     if _S.run is not None:
         if s == _INF:
@@ -663,6 +751,8 @@ def _execute(t, background):
             # (a stream of the worker's own. Its numbers aren't MATLAB's, whose workers' default generator is Threefry)
             _S.rng = [np.random.RandomState(1), 0.0]
         kept = _m._globals, _m._persistents, _m._rng[0], _m._rng_seed[0]
+        session = _session()
+        setting, session._pause[0] = session._pause[0], _S.pausing or session._pause[0]
         _m._globals, _m._persistents = _S.globals, _S.persistents
         _m._rng[0], _m._rng_seed[0] = _S.rng
         unwatch = _calls_watched()
@@ -686,6 +776,7 @@ def _execute(t, background):
             _S.run = None
             _S.rng = [_m._rng[0], _m._rng_seed[0]]
             _m._globals, _m._persistents, _m._rng[0], _m._rng_seed[0] = kept
+            session._pause[0] = setting
             # (the program's clock doesn't count the function's time)
             _S.skew -= max(0.0, _time.time() - began)
     t.diary = buf.getvalue()
@@ -701,10 +792,12 @@ def _execute(t, background):
         if refused is not None and refused.why is None:
             t.took, refused = _INF, None
     if refused is not None:
-        # (its messages go with it: the function counts as never started)
-        for q in _S.sent:
-            q.inbox = [m for m in q.inbox if m[0] is not t]
-        raise _err("%s: %s" % ("parfeval" if t.kind == _KINDS[0] else "parfevalOnAll", refused.why))
+        # (its messages go with it: the function counts as never started. A future that waited has the refusal as its Error)
+        _undo([t], -_INF)
+        t.took = 0.0
+        why = _err("%s: %s" % ("parfeval" if t.kind == _KINDS[0] else "parfevalOnAll", refused.why))
+        t.out, t.errors = [], [_m.caught(why)]
+        raise why
 
 
 def _feval(who, kind, args):
@@ -725,12 +818,18 @@ def _feval(who, kind, args):
         _execute(t, False)
         t.took = max(0.0, _now() - t.start)
         return Future([t], (1, 1))
-    t.start = max(_S.free, t.created)
-    _execute(t, True)
     if _S.queue and _S.queue[0].end() <= t.created:
         _S.queue = [x for x in _S.queue if x.end() > t.created]
     _S.queue.append(t)
-    _S.free = t.end()
+    _S.waiting.append(t)
+    try:
+        _begin()
+    except BaseException:
+        # (nobody gets this future, or, stopped in an earlier one, runs its function later)
+        _S.queue.remove(t)
+        if t in _S.waiting:
+            _S.waiting.remove(t)
+        raise
     return Future([t], (1, 1))
 
 
@@ -1080,8 +1179,8 @@ def wait_(nargout, F, *args):
         if any(t.kind in _KINDS[2:] for t in tasks):
             raise _err("wait for a callback's future to be running is not supported in Sagebrush.")
         begun = lambda t: t.end() if t.start is None else min(t.start, t.end())
-        last = max([begun(t) for t in tasks] + [0.0])
-        ok = _until(lambda: last <= _now(), lambda: last, limit, "wait")
+        last = lambda: max([begun(t) for t in tasks] + [0.0])
+        ok = _until(lambda: last() <= _now(), last, limit, "wait")
     return ok if nargout else NOVAL
 
 
@@ -1092,9 +1191,9 @@ def _cancel(tasks):
     for t in tasks:
         if not t.live or t.state() == "finished":
             continue
-        if t.start is not None and t.start > now:
-            t.start = None
-        t.cancelled = now
+        if t in _S.waiting:
+            _S.waiting.remove(t)
+        t.cancelled = now if t.start is None else max(now, t.start)
         t.out = []
         # (the page says that Error tells of the cancellation, not its identifier; the words are ours)
         t.errors = [MException("", "The future was cancelled before it finished.")]
@@ -1108,14 +1207,9 @@ def _cancel(tasks):
     _S.gen += 1
     if not again:
         return
-    # (what a cancelled function would have sent after this moment was never sent)
-    for q in _S.sent:
-        q.inbox = [m for m in q.inbox if m[0] not in dropped or m[0].start is not None and _at(m) <= now]
-        if q.closed is not None and q.closed[0] in dropped and (q.closed[0].start is None or _at(q.closed) > now):
-            q.closed = None
-    _schedule()
-    for q in _S.sent:
-        q.inbox.sort(key=_at)
+    # (what a cancelled function would have done to the queues after this moment has not happened)
+    _undo(dropped, now)
+    _S.free = max([t.end() for t in _S.queue if t.start is not None] + [0.0])
 
 
 @bs("cancel")
@@ -1212,14 +1306,22 @@ def poll_(nargout, q, *args):
     if not q.mine():
         raise _err("poll: only the session that made this queue can read it (Destination is \"creator\").")
     seconds = _seconds(args[0], "poll") if args else 0.0
-    if not q.due() and not q.is_closed():
+    taken = lambda: _S.run is None and q.here() > 0
+    if not q.due() and not q.is_closed() and not taken():
         if _S.run is not None:
             raise _Stop("a background function that reads a queue before its data is there is not supported: Sagebrush runs one thing at a time. "
                         "Send the data before parfeval.")
         if args:
-            coming = lambda: min([_at(m) for m in (q.inbox[:1] + ([] if q.closed is None else [q.closed]))] + [_INF])
-            _until(lambda: q.due() or q.is_closed(), coming, _clock() + seconds, "poll")
+            coming = lambda: min([_at(m) for m in (q.inbox[:1] + q.awaited() + ([] if q.closed is None else [q.closed]))] + [_INF])
+            _until(lambda: q.due() or q.is_closed() or taken(), coming, _clock() + seconds, "poll")
+    if taken():
+        raise _err("poll: a background function takes the oldest data of this queue at a later time, and in Sagebrush it has already run to its "
+                   "end: reading it before is not supported. Wait for the function first, or cancel it.")
     got = q.due() > 0
+    if got and _S.run is not None:
+        q.taken.append([_S.run.task, _S.run.offset(), q.inbox[0]])
+        if q not in _S.sent:
+            _S.sent.append(q)
     v = q.inbox.pop(0)[2] if got else _m._empty_double()
     return [v, got] if nargout > 1 else v
 

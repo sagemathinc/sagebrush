@@ -14,6 +14,7 @@ import numpy as np
 import _matlab as m
 from _matlab import _err
 from _matlab_fn import bs, loaded
+from _matlab_fn.system_session import pausing
 
 _CALLBACKS = ("TimerFcn", "ErrorFcn", "StartFcn", "StopFcn")
 _CHOICES = {"BusyMode": ("drop", "error", "queue"), "ExecutionMode": ("singleShot", "fixedRate", "fixedDelay", "fixedSpacing"),
@@ -519,6 +520,9 @@ def _before(name, f):
 
 def _pause(old, nargout, *args):
     r = old(nargout, *args)
+    if not pausing():
+        # (pause's page: the request is ignored, so nothing runs meanwhile)
+        return r
     if len(args) == 1 and m._isnumlike(args[0]) and not m._istext(args[0]) and m._numel(args[0]) == 1:
         s = float(m._scalar(args[0]))
         if s > 0:
