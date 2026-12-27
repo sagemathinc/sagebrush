@@ -16,7 +16,8 @@ const { ok, done } = check("outside-host");
 const home = tempHome(), verbs = new Map(), register = VerbTable.prototype.register;
 VerbTable.prototype.register = function (v) { verbs.set(v.name, v); return register.call(this, v); };
 
-const relay = await relayAt(home), H = hostAt(home, relay, "a", "Studio"), me = await person(relay);
+const relay = await relayAt(home); let H = hostAt(home, relay, "a", "Studio");
+const me = await person(relay);
 await until(() => H.transport.link.up, 15_000);
 const page = await me.pair(H);
 await give(page, await me.host(H), await me.project(P1, "Landing page"), await me.project(P2, "Secret plans"));
@@ -101,6 +102,26 @@ ok(hello.me.called === "sagebrush" && JSON.stringify(hello.me.projects) === JSON
   ok((await dial()).why === "alone", "a host that works with none of the person's others takes none, and says so");
   await give(page, await me.host(H, true)); await page.call("device.leave", {}); await page.closed;
   ok("call" in (c = await dial()), "the browser that let it in signs out: it's let in still");
+}
+// ================= the host waits to update (chats.ts `paused`): what comes from outside is taken, and begun once it has
+{
+  await c.call("outside.hello", {});
+  await until(() => !H.chats.isRunning(tests), 10_000);
+  const mine = () => came(H, tests).filter((p) => /update waits/.test(p.text)).length, turns = () => H.chats.get(tests).after(0, 1e9).filter((e) => e.params.event?.type === "turn_started").length;
+  const became = async (id) => (await c.call("outside.became", { messages: [{ id, to: "tests" }] })).result.states[0], n = turns();
+  H.chats.paused = "the host is restarting (upgrading to 9.9.9) once its running turns have ended: try again after that";
+  const r = [await c.call("outside.send", { id: "u1", to: "tests", text: "sent as the update waits" }), await c.call("outside.send", { id: "u2", to: "tests", text: "behind it as the update waits", after: "u1" }), await c.call("outside.send", { id: "u1", to: "tests", text: "sent as the update waits" })];
+  ok(r.every((x) => x.result?.state === "queued") && turns() === n && mine() === 2, "while the host waits to update, its messages are taken, once each, and begin nothing yet", [r, turns() - n, mine()]);
+  const p = tool(H, tests, "send_message", { to: "sagebrush@outside", text: "Sent as it waits." });
+  let its = []; await until(async () => { its = (await c.call("outside.take")).result.messages; return its.length; }); await c.call("outside.took", { ids: its.map((m) => m.id) });
+  ok(its.length === 1 && /^Delivered to @sagebrush@outside/.test(await p), "…and what's written to it reaches it, so one that waits for messages goes on", [its, await p]);
+  c.close(); H.stop();
+  H = hostAt(home, relay, "a", "Studio");
+  await until(() => H.transport.link.up, 15_000);
+  await until(async () => "call" in (c = await dial()), 10_000); await c.call("outside.hello", {});
+  ok(await until(async () => (await became("u1"))?.turn === "ended" && (await became("u2"))?.turn === "ended", 20_000) && turns() === n + 1 && mine() === 2, "after it, its agent has them, in one turn, and its program hears how that ended", [await became("u1"), await became("u2"), turns() - n]);
+  await c.call("outside.send", { id: "u1", to: "tests", text: "sent as the update waits" }); await new Promise((d) => setTimeout(d, 300));
+  ok(turns() === n + 1 && mine() === 2, "…and one sent once more is that one", [turns() - n, mine()]);
 }
 c.close(); H.stop(); await relay.stop();
 done();

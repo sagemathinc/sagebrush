@@ -33,7 +33,8 @@ conversations open as usual.
 **Events:**
 - `chat.message`: a message, the person's or an agent's. One that starts a turn of its own names it (`turn_id`).
 - `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
-  is given it), `delivered` into it, `queued` for the next turn, `started` (a queued message, when its turn begins),
+  is given it), `delivered` into it, `queued` for the next turn (`reason` `update`: the host is about to update, and it
+  begins once that's done), `started` (a queued message, when its turn begins),
   `possibly_delivered` (a steer or queued agent message whose delivery is uncertain after a restart, never replayed), or `dropped`, with a `reason`
   when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`, `said_again`: the same words were
   sent again after an install failed; `late`: it waited for a sign-in and was sent over a day ago). A dropped message never ran. Then,
@@ -105,7 +106,11 @@ The sending agent on this host gets a note on its next turn when the sender can 
 and explicit drops still stand. Personal messages older than a day are dropped at restart (except behind a turn
 that goes on, below), as is a message that was never accepted (neither a
 receipt nor a turn). An update that can't wait for the turns (`now`) does the same: it cuts them off, and starts none.
-If it's then given up, or fails, and the host goes on, so does what waited.
+If it's then given up, or fails, and the host goes on, so does what waited. While an update waits for the turns, no other
+begins: a message is `queued` (`update`), whether a turn ran or not, and its day counts from the last thing the host wrote,
+so a long wait drops none. A turn that such an update cut off goes on at the next start, once, with a message of the
+host's (`on-` and the turn's id), unless the person stopped it or a message that waits starts the next one anyway. It's
+noted in `waiting.json` (`on`) before the turn is ended, so a host killed on the way does the same.
 
 **A turn whose agent's program isn't on the host yet** waits while it's installed (`model_prep` events say how far it
 is), and so does what's queued behind it. When the host stops or crashes meanwhile, the next start goes on with it: the
