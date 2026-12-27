@@ -87,7 +87,7 @@ await part("a command is the first thing after it", async () => {
 });
 
 /** The host is killed: what it has on the disk at that moment, in a folder of its own, is what the next one finds. */
-const killed = (H, d, to) => { cpSync(join(home, d), join(home, to), { recursive: true }); H.stop(); return start(to); };
+const killed = (H, d, to, change) => { cpSync(join(home, d), join(home, to), { recursive: true }); change?.(join(home, to)); H.stop(); return start(to); };
 await part("the host is killed meanwhile", async () => {
   let { c } = await begun("e"), H = start("e"), H2;
   await H.stop(); lose("e", c); H = start("e");
@@ -96,7 +96,7 @@ await part("the host is killed meanwhile", async () => {
   ok(got("where are the leeks?") === 1 && /beans in bed two/.test(told().at(-1)) && notices(H2, c).length === 1, "before the new session had the message: it's given it, once, with the end of the chat; said once", [told(), notices(H2, c)]);
   H2.stop();
   const b = await begun("f"); c = b.c; H = start("f");
-  await env({ STUB_NO_SESSION: b.its, STUB_THINK_MS: "4000" }, async () => {
+  await env({ STUB_NO_SESSION: b.its, STUB_THINK_MS: "30000" }, async () => {
     H.chats.send(c, { id: `p${++n}`, text: "where are the radishes?" }); await until(() => session(H, c) !== b.its && told().at(-1).includes("where are the radishes?"), 15_000);
     H2 = killed(H, "f", "f2");
   });
@@ -105,6 +105,19 @@ await part("the host is killed meanwhile", async () => {
   await say(H2, c, "and the onions?");
   ok(had === 1 && got("where are the radishes?") === 1 && notices(H2, c).length === 1, "after the new session had it, and before it did anything: it isn't given again", [had, told().slice(-3)]);
   ok(!/bed two/.test(told().at(-1)), "…nor is the end of the chat", told().at(-1));
+  H2.stop();
+});
+
+await part("the host is killed before it noted that the new session began, and works in another folder after that", async () => {
+  const { c, its } = await begun("g"); let H = start("g"), H2;
+  await env({ STUB_NO_SESSION: its, STUB_THINK_MS: "30000" }, async () => {
+    H.chats.send(c, { id: `p${++n}`, text: "where are the leeks?" }); await until(() => session(H, c) !== its && told().at(-1).includes("where are the leeks?"), 15_000);
+    H2 = killed(H, "g", "g2", (d) => { const f = join(d, "chats", c, "meta.json"), m = JSON.parse(readFileSync(f, "utf8")); writeFileSync(f, JSON.stringify({ ...m, data: { ...m.data, started: false } })); });
+  });
+  await until(() => !H2.chats.isRunning(c), 15_000);
+  const now = session(H2, c);
+  await say(H2, c, "and the onions?");
+  ok(session(H2, c) === now && notices(H2, c).length === 1 && got("where are the leeks?") === 1 && !/bed two/.test(told().at(-1)), "it goes on with that session, with nothing given again", [now, session(H2, c), notices(H2, c), told().slice(-2)]);
   H2.stop();
 });
 
@@ -166,16 +179,15 @@ await part("the host is killed as a new session begins, with a message put in", 
 
 await part("the host is killed when the new session has the message, and not yet the one put in", async () => {
   // (that one has words of the chat's end, which went with the first)
-  const { c, its } = await begun("k"); let H = start("k"), H2;
-  await env({ STUB_NO_SESSION: its, STUB_THINK_MS: "4000" }, async () => {
+  const { c, its } = await begun("k"); let H = start("k"), H2, given = 0;
+  await env({ STUB_NO_SESSION: its, STUB_THINK_MS: "30000" }, async () => {
     H.chats.send(c, { id: "a", text: "go" }); H.chats.send(c, { id: "b", text: "and the beans in bed two", steer: true });
     const from = told().length; await until(() => told().length > from, 15_000, 5);
-    H2 = killed(H, "k", "k2");
+    given = told().length; H2 = killed(H, "k", "k2");
   });
-  const from = told().length;
-  await until(() => told().length > from && !H2.chats.isRunning(c), 5_000); await sleep(300);
-  const after = told().slice(from).map((t) => t.split("\n").filter((x) => !x.startsWith(">")));
-  ok(after.length === 1 && after[0].includes("and the beans in bed two") && !after[0].includes("go"), "the one put in is given it then, and the other not again", [told().slice(from), log(H2, c).filter((e) => e.params.id === "b").slice(1)]);
+  await until(() => told().length > given && !H2.chats.isRunning(c), 30_000); await sleep(300);
+  const after = told().slice(given).map((t) => t.split("\n").filter((x) => !x.startsWith(">")));
+  ok(after.length === 1 && after[0].includes("and the beans in bed two") && !after[0].includes("go"), "the one put in is given it then, and the other not again", [told().slice(given), log(H2, c).filter((e) => e.params.id === "b").slice(1).map((e) => e.params.state)]);
   H2.stop();
 });
 
