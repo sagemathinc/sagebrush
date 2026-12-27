@@ -122,6 +122,30 @@ await part("the watches tool, an earlier line not read yet", async () => {
   ok(got.length === 2 && got[1].indexOf("first") > 0 && got[1].indexOf("first") < got[1].indexOf("second"), "…both come in their order", got.slice(1));
   w.stop();
 });
+await part("a busy file, by the hour", async () => {
+  let t = Date.parse("2026-12-27T00:00:00Z"), runs = false, reads = true; const log = join(work, "h.log"), dir = join(home, "wh"), got = [], fate = new Map(); writeFileSync(log, "");
+  const mk = () => openWatches({ dir, checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, every,
+    deliver: (chat, id, text) => { if (runs) return "busy"; got.push({ how: "turn", text }); fate.set(id, true); return true; }, takes: () => runs, into: (chat, id, text) => { got.push({ how: "into", text }); fate.set(id, reads || null); return true; }, had: (chat, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
+  let w = mk(); w.add("c1", { kind: "file", path: log }); w.tick();
+  const line = async (x) => { appendFileSync(log, `${x}.\n`); t += 60_000; w.tick(); await nap(40); w.tick(); }, n = (how) => got.filter((g) => g.how === how).length, FULL = /started 12 turns within an hour, the most it may\. Its new lines aren't lost: they reach you while you work, or from 2026-12-27 01:01 UTC on/;
+  runs = true; for (let i = 0; i < 15; i++) await line(`busy ${i}`);
+  ok(n("into") === 15 && got.every((g) => !FULL.test(g.text)), "15 lines within the hour while its agent works: all go into its turn, at once", got.length);
+  // (the hour's first turn begins at 00:17)
+  runs = false; t = Date.parse("2026-12-27T00:00:00Z"); for (let i = 0; i < 12; i++) await line(`idle ${i}`);
+  ok(n("turn") === 12 && got.slice(15, 26).every((g) => !/most it may/.test(g.text)) && FULL.test(got[26].text), "those didn't count: 12 more start a turn each, and the last says that it's the last for now, and till when", got.slice(-1));
+  await line("held 1"); await line("held 2");
+  ok(n("turn") === 12, "…the next wait", got.slice(27));
+  runs = true; w.tick(); await nap(40); w.tick();
+  ok(got.length === 28 && got[27].how === "into" && /held 1\.[^]*held 2\./.test(got[27].text) && !/most it may/.test(got[27].text), "…and go into the next turn it runs, together", got.slice(27));
+  // (one on its way, one behind it, the rest together; and the turn is over before any was read)
+  reads = false; for (let i = 0; i < 15; i++) await line(`late ${i}`);
+  ok(got.length === 29 && w.held()[0]?.n === 10, "not read yet: ten wait, and what comes behind it waits with the file", [got.length, w.held()]);
+  fate.set([...fate.keys()].at(-1), "unread"); runs = false; w.tick(); await nap(40); w.stop(); w = mk(); w.tick(); await nap(40);
+  ok(n("turn") === 12, "that turn over, unread: they start no 13th turn, also after a restart", got.slice(29));
+  t += 3_600_000; w.tick(); await nap(40); w.tick(); await nap(40); const all = got.slice(29).map((g) => g.text).join("\n");
+  ok(n("turn") >= 13 && Array.from({ length: 15 }, (_, i) => i).every((i) => all.split(`late ${i}.`).length === 2 && (!i || all.indexOf(`late ${i - 1}.`) < all.indexOf(`late ${i}.`))) && !/most it may/.test(all), "…and an hour later all come, once, in their order", all);
+  w.stop();
+});
 await part("how other agents' turns ended", async () => {
   let t = Date.parse("2026-12-27T00:00:00Z"), runs = true; const got = [], fate = new Map();
   const w = openWatches({ dir: join(home, "we"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, every,
