@@ -184,6 +184,27 @@ for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
   check(r.records.filter((e) => e.type === "edge").length === 2, "two edges added between the same ends: both kept");
   check(canon(m3(base, y, x).records) === canon(r.records), "...symmetrically");
 }
+// An arrow's number between its ends changes on a reorder or when the preceding arrow goes away.
+for (const remove of [false, true]) {
+  const base = { nodes: [{ id: "a" }, { id: "b" }], edges: ["first", "second"].map(label => ({ from: "a", to: "b", label })) };
+  const moved = structuredClone(base), edited = structuredClone(base);
+  if (remove) moved.edges.shift(); else moved.edges.reverse();
+  edited.edges[1].line = "thick";
+  for (const [a, b] of [[moved, edited], [edited, moved]]) {
+    const r = m3(recs(base), recs(a), recs(b));
+    const edges = r.records.filter(x => x.type === "edge").sort((a, b) => a.pos - b.pos);
+    check(!r.reports.length && edges[0].line === "thick" && edges[0].label === "second" && edges[0].id === JSON.stringify(["a", "b", 1]) &&
+      (remove ? edges.length === 1 : edges.length === 2 && !edges[1].line), "the second arrow keeps its edit after " + (remove ? "deletion" : "reordering") + ": " + JSON.stringify(edges));
+  }
+  if (remove) {
+    delete edited.edges[1].line;
+    edited.edges[0].line = "dotted";
+    const r = m3(recs(base), recs(edited), recs(moved));
+    const edges = r.records.filter(x => x.type === "edge").sort((a, b) => a.pos - b.pos);
+    check(r.reports.some(p => p.kind === "kept-after-delete") && edges.length === 2 && edges[0].label === "second" && !edges[0].line &&
+      edges[1].label === "first" && edges[1].line === "dotted", "deleting the edited arrow keeps the edit with a conflict, not on its neighbour");
+  }
+}
 {
   // paged on one side, any change on the other: refused
   const paged = board.map((r) => (r.type === "doc" ? { ...r, paged: true } : r));

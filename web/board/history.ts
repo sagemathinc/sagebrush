@@ -60,7 +60,7 @@ const TYPES = ["doc", "page", "item", "edge"];
 
 const plain = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 // (equal records: the same JSON, whatever the order of their keys)
-const canon = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
+export const canon = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
 
 /** A board as records. */
 export function toRecords(d: BoardDoc): any[] {

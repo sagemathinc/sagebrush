@@ -17,9 +17,10 @@
 // elsewhere reaches the board through subscribe().
 
 import { canonical, cleanDoc, getOwn, setOwn, type BoardDoc } from "./doc";
-import { fromRecords, toRecords } from "./history";
+import { canon, fromRecords, toRecords } from "./history";
 import type { BoardStore } from "./mount";
 import { openDb } from "./idb-open";
+import { alignParallelEdges } from "./parallel-edges";
 
 /** A document kept elsewhere: CoCalc's syncdb (later); a fake one in the tests. */
 export interface RemoteBoard {
@@ -151,6 +152,7 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
   // (pages that cannot be told apart: ours, and said so, CORR-EB9-2)
   if (!oRecs || !tRecs) return { doc: cleanDoc(ours), conflicts: [{ type: "page", page: "", id: "", field: "pages" }] };
   const B = by(baseRecs), O = by(oRecs), T = by(tRecs), out: any[] = [], conflicts: Conflict[] = [];
+  alignParallelEdges(B, O, T, canon);
   for (const k of new Set([...B.keys(), ...O.keys(), ...T.keys()])) {
     const b = B.get(k), o = O.get(k), t = T.get(k);
     let r: any;
