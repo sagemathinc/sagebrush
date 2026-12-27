@@ -8,6 +8,7 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.colors import TwoSlopeNorm
 
 warnings.simplefilter("ignore")
 
@@ -87,3 +88,37 @@ for t in (r"$\frac{1}{2}$", r"$\frac{10}{2}$", r"$\alpha$", r"$\sin x$"):
     a.set_xticks([.5], [t], rotation=90)
     f.tight_layout()
     print("tight", t, "|", round(a.get_position().y0 * 480, 1))
+
+
+# (the review of PR #25667: tick_params(reset=True) after set_xticks' own size and place, a two-slope colorbar whose limits
+# change, a saddle in one wide cell of a fine grid)
+def image(f):
+    b = io.BytesIO()
+    f.savefig(b, dpi=100, format="png")
+    b.seek(0)
+    im = (np.asarray(plt.imread(b))[:, :, :3] * 255).round().astype(int)
+    plt.close("all")
+    return im
+
+
+for k in range(4):
+    f, a = plt.subplots()
+    a.set_xticks([.5], ["Word"], fontsize=30, ha="left", color="red")
+    a.set_xticks([.25], ["Minor"], minor=True, fontsize=20, color="red")
+    if k:
+        a.tick_params(axis="x", which="both", labelsize=15)
+    a.tick_params(axis="x", reset=True, labelcolor="red", which=["major", "minor", "both", "major"][k])
+    im = image(f)
+    y, x = np.where((im[:, :, 0] > 150) & (im[:, :, 1] < 100))
+    print("reset", k, "|", np.ptp(x) if k < 2 else np.ptp(x[x > 260]), np.ptp(y) if k < 2 else np.ptp(y[x > 260]))  # (the size drawn)
+f = plt.figure(figsize=(4, 4), dpi=100)
+a, cax = f.add_axes([.1, .1, .5, .8]), f.add_axes([.7, .1, .05, .8])
+im = a.imshow([[-1, 3]], norm=TwoSlopeNorm(0))
+f.colorbar(im, cax=cax, ticks=[0])
+im.set_clim(-9, 1)
+r = np.where(image(f)[:, 307:].min(axis=(1, 2)) < 128)[0]
+print("two slopes |", r.min(), r.max())
+f = plt.figure(figsize=(3, 3), dpi=100)
+f.add_axes([0, 0, 1, 1]).contourf([0] + list(range(120, 240)), [0, 1], [[1] + [0] * 120, [0] + [1] * 120], levels=[0, .5, 1],
+                                  colors=["red", "blue"])
+print("wide saddle |", round(100 * float((image(f)[:, :, 2] > 128).mean())))

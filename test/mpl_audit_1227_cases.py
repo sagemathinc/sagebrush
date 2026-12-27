@@ -24,8 +24,8 @@ def L(v):
     return np.round(np.asarray(v, float), 5).tolist()
 
 
-def ax():
-    return plt.subplots()[1]
+def ax(**kw):
+    return plt.subplots(**kw)[1]
 
 
 def d3(**kw):
@@ -206,3 +206,102 @@ show("labels both sides", both)
 show("3-D inverted", turned)
 for kind in ("scatter", "plot", "plot_surface", "plot_wireframe"):
     show("3-D zorder " + kind, lambda: order(kind))
+
+
+# what the review of PR #25667 found: shared category axes, redrawn lines, datasets of strings, clim= of one number, ...
+X, Y = ['A', 'B'], [1, 2]
+
+
+def t(n, f):
+    show("review %s" % (n,), f)
+
+
+def R(v):
+    return np.round(np.asarray(v, float), 5).tolist()
+
+
+def L(a):
+    return [x.get_text() for x in a.get_xticklabels()]
+
+
+def img(f):
+    b = io.BytesIO()
+    f.savefig(b, dpi=f.dpi, format="png")
+    b.seek(0)
+    return (np.asarray(plt.imread(b))[:, :, :3] * 255).round().astype(int)
+
+
+def h(*a, **k):
+    r = ax().hist(*a, **k)
+    return np.asarray(r[0]).tolist(), np.asarray(r[1]).tolist()
+
+
+t(1,lambda:ax().scatter([1,'2'],Y).get_offsets().tolist())
+t(2,lambda:len(ax().plot([0,1],(1,2),data={}))); t(2,lambda:len(ax().step([0,1],(1,2),data={})))
+def f3():
+    a,b=ax(ncols=2); a.bar(X,Y); b.sharex(a); b.set_xticks([1,0]); return L(a),L(b)
+t(3,f3)
+def f4(k,k2):
+    a,b=ax(ncols=2,sharex=True); getattr(b,k)(*((X,Y) if k!='hist' else (X,))); a.clear(); r=getattr(b,k2)(*((['C','D'],Y) if k2!='hist' else (['C','D'],)))
+    if k2=='bar': return [p.get_x()+.4 for p in r]
+    if k2=='plot': return R(r[0].get_xdata(orig=False))
+    if k2=='scatter': return r.get_offsets().tolist()
+    return r[1].tolist()
+for k in ('bar','plot','scatter','hist'):
+    for k2 in ('bar','plot','scatter','hist'): t((4,k,k2),lambda:f4(k,k2))
+def f4b(n):
+    a,b=ax(ncols=2,sharex=True); q=[]; G=lambda l:q.append(R(l.get_xdata(orig=False)) if hasattr(l,'get_xdata') else R([p.get_x() for p in l])); G(b.bar(X,Y))
+    if n==0: a.clear(); G(a.bar(['C','D'],Y))
+    if n==1: b.clear(); G(a.plot(['C','D'],Y)[0])
+    if n==2: a.clear(); G(a.plot(['C'],[1])[0]); G(b.plot(['D'],[1])[0])
+    return q,L(a),L(b)
+for n in range(3): t(('4b',n),lambda:f4b(n))
+def f4c():
+    a,b=ax(ncols=2); a.bar(X,Y); b.sharex(a); l=b.plot(['C','B'],Y)[0]; return R(l.get_xdata(orig=False)),L(a),L(b)
+t('4c',f4c)
+def f5(x):
+    a=ax(); l=a.plot(x,Y,color='red',lw=3)[0]; l.set_drawstyle('steps-post'); p=img(a.figure); return bool(((p[:,:,0]>200)&(p[:,:,1]<60)).sum()>200), R(l.get_xdata(orig=False)), list(l.get_xdata()), l.get_drawstyle()
+t(5,lambda:f5(['10','20'])); t(5,lambda:f5(X))
+t(7,lambda:h(np.array([['A','B'],['A','B'],['B','B']]),bins=[0,1,2]))
+t(8,lambda:h([np.array(X),np.array(['B','B'])],bins=[0,1,2]))
+t('8b',lambda:h([X,['B','B','C']])); t('8c',lambda:h(np.array(X))); t('8d',lambda:h(np.array([['A'],['B']]))); t('8e',lambda:h(np.array([['A','B']])))
+t(9,lambda:R(ax().plot([1,'2'],Y)[0].get_xdata(orig=False))); t(9,lambda:R(ax().step([1,'2'],Y)[0].get_xdata(orig=False))); t(9,lambda:h([1,'2'],bins=[0,1,2,3]))
+t('9b',lambda:R(ax().plot(['1',2.5,'2',1],[1,2,3,4])[0].get_xdata(orig=False))); t('9c',lambda:(lambda a:(a.plot([1,'2'],Y),L(a))[1])(ax())); 
+t('9e',lambda:R(ax().plot([1,'A'],Y)[0].get_xdata(orig=False))); 
+t(10,lambda:list(ax().plot(X,[[1,2],[3,4]])[0].get_xdata())); t(10,lambda:list(ax().plot([[1,2],[3,4]],X)[0].get_ydata()));
+def f11():
+    x=['A','B']; l=ax().plot(x,Y)[0]; x.append('C'); return list(l.get_xdata()),type(l.get_xdata()).__name__
+t(11,f11)
+def f12():
+    a=ax(); a.plot(X,Y); a.set_xticklabels(['one','two']); a.plot(['B','C'],Y); return L(a),R(a.get_xticks())
+t(12,f12)
+t(13,lambda:[l.get_label() for l in ax().step(Y,Y,Y,label=['abc'])]); t('13b',lambda:[l.get_label() for l in ax().plot(Y,Y,Y,label=['abc'])]); t('13c',lambda:[l.get_label() for l in ax().step(Y,Y,label=['abc'])]);t('13d',lambda:[l.get_label() for l in ax().step(Y,Y,label=['abc','d'])]);t('13e',lambda:[l.get_label() for l in ax().step(Y,Y,Y,[3,4],label=['abc','d'])])
+for b in ('sqrt','doane','sturges','rice','scott','fd','auto'): t((14,b),lambda:h([True,True,False],bins=b))
+Z=[[-3,-1],[1,4]]
+for c in (2,(0,1),None,[1],[1,2,3],'ab',np.array([0,2]),(None,2)):
+    t((15,str(c)),lambda:[R(q.get_clim()) for q in (ax().imshow(Z,clim=c),ax().contourf(Z,clim=c),ax().scatter(Y,Y,c=[-3,4],clim=c))])
+def f18():
+    a=ax(); a.set_xscale('symlog',linthresh=10); b=a.twinx(); b.plot([-100,100],Y); return R(a.get_xlim())
+t(18,f18)
+for s in ('symlog','asinh','log','linear'):
+    def f19():
+        with plt.rc_context({'axes.autolimit_mode':'round_numbers'}):
+            a=ax(); a.set_yscale(s); a.plot([-100,100] if s!='log' else [2,300]); return R(a.get_ylim())
+    t((19,s),f19)
+t(20,lambda:[(q.get_text(),q.get_visible()) for q in (lambda a:(a.set_xticks([.5],['A'],visible=True),a.get_xticklabels())[1])(ax())]);
+t(20,lambda:[(q.get_text(),q.get_visible()) for q in (lambda a:(a.set_yticks([.5],['A'],visible=True),a.get_yticklabels())[1])(ax())])
+
+def f21():
+    a=plt.figure().add_subplot(projection='3d',computed_zorder=False); g=np.arange(4.).reshape(2,2); r=[a.scatter(Y,Y,Y),a.plot_surface(g,g.T,g),a.plot_wireframe(g,g.T,g)]
+    o=[q.get_zorder() for q in r]
+    for q in r: q.set_zorder(7)
+    o+=[q.get_zorder() for q in r]
+    for q in r: q.set_zorder(None)
+    return o+[q.get_zorder() for q in r]
+t(21,f21)
+def f22():
+    a=plt.figure().add_subplot(projection='3d'); r=[bool(a.zaxis_inverted())]; a.set_zlim(1,0); a.set_xlim(2,1); return r+[bool(v()) for v in (a.zaxis_inverted,a.xaxis_inverted,a.yaxis_inverted)]
+t(22,f22)
+def given(l):
+    a=ax(); a.bar(X,Y); a.set_xticklabels(l); o=L(a); a.bar(['C','D'],Y); return o,L(a)
+for l in (['x','y'],['x'],['x','y','z']): t(('labels',len(l)),lambda:given(l))

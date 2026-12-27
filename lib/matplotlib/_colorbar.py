@@ -215,6 +215,8 @@ class Colorbar:
             elif self._bounds is None and isinstance(norm, TwoSlopeNorm) and lo < norm.vcenter < hi:
                 # (each side of the center half of the bar, as matplotlib's scale of the norm)
                 cax._opts[a + "warp"] = [lo, float(norm.vcenter), hi]
+        elif self._bounds is None and isinstance(norm, TwoSlopeNorm) and a + "warp" in cax._opts:
+            cax._opts[a + "warp"] = [lo, float(norm.vcenter), hi]  # (the limits changed, the center where it was)
         if ends[0] > ends[1]:
             getattr(cax, "set_%slim" % a)(*ends)
         # (the bar's own drawing in place of its last, before what was drawn in its axes since)

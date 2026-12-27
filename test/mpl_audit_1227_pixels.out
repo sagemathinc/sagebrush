@@ -28,3 +28,9 @@ tight $\frac{1}{2}$ | 32.7
 tight $\frac{10}{2}$ | 39.7
 tight $\alpha$ | 34.7
 tight $\sin x$ | 55.7
+reset 0 | 34 10
+reset 1 | 37 10
+reset 2 | 34 10
+reset 3 | 34 10
+two slopes | 195 204
+wide saddle | 37

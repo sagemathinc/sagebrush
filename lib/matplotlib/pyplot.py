@@ -545,7 +545,7 @@ def _plot_named(args, data, kw):
                          "multiple plotting calls instead.")
     found = [_in_data(data, v) for v in args]
     of = len(args) - 1 if len(args) < 3 else 1
-    if len(args) == 2:
+    if len(args) == 2 and isinstance(args[1], str):
         try:
             _parse_fmt(args[1])
         except (ValueError, TypeError):
@@ -553,7 +553,7 @@ def _plot_named(args, data, kw):
         else:
             if found[1] is args[1]:
                 of = 0
-            elif isinstance(args[1], str):
+            else:
                 import warnings
                 warnings.warn("Second argument %r is ambiguous: could be a format string but is in 'data'; using as data"
                               % (args[1],), RuntimeWarning, stacklevel=4)
@@ -568,6 +568,17 @@ def _plot_labels(label):
     if isinstance(label, (str, bytes)) or label is None or getattr(label, "ndim", 1) == 0 or not hasattr(label, "__iter__"):
         return None
     return list(label)
+
+
+def _clim_pair(clim):
+    """clim= as set_clim reads its first argument: (vmin, vmax), or vmin alone"""
+    try:
+        lo, hi = clim
+    except (TypeError, ValueError):
+        lo, hi = clim, None
+        if hasattr(clim, "__len__") and not isinstance(clim, str):
+            float(clim)  # (its TypeError)
+    return lo, hi
 
 
 def _given_rows(v):
@@ -844,7 +855,12 @@ _PLACED = "placed"  # (get_xdata's orig: the coordinates as given, but strings a
 
 
 class _TextData(list):
-    """strings plot was given, as the positions of their categories; given: the strings"""
+    """strings plot was given, as the positions of their categories; given: an array of the strings"""
+
+
+def _text_column(v, j):
+    """the strings of a _TextData's column j, or those of its only one"""
+    return v.given[:, min(j, v.given.shape[1] - 1)] if v.given.ndim > 1 else v.given
 
 
 class Line2D:
@@ -3828,14 +3844,22 @@ class Axes:
         if rcParams.get("axes.autolimit_mode") == "round_numbers" and not self._opts.get("_tight"):
             o["autolimit_round"] = True
             o["tick_bins"] = self._tick_bins()
-        curved = self._opts.get(a + "scale") in ("symlog", "asinh") and self._has_data(a) and "autolimit_round" not in o
+        curved = self._opts.get(a + "scale") in ("symlog", "asinh") and self._has_data(a)
         if curved:
+            rounded = o.pop("autolimit_round", False) and self._opts[a + "scale"] == "symlog"
             sticky = o.pop(a + "sticky", ())
             share, o[a + "margin"] = o[a + "margin"], 0.0
         r = self._limit_panel(a, group, **o).ranges(500, 400)
         lo, hi = (r[0], r[1]) if a == "x" else (r[2], r[3])
         if curved:
-            return _scaled_margins(self._opts[a + "scale"], self._opts.get("_" + a + "scale_kw") or {}, lo, hi, share, sticky)
+            params = self._opts.get("_" + a + "scale_kw") or {}
+            lo, hi = _scaled_margins(self._opts[a + "scale"], params, lo, hi, share, sticky)
+            if rounded:
+                # (out to whole decades, as matplotlib's SymmetricalLogLocator)
+                base = float(params.get("base", 10))
+                decade = lambda v, up: v if v == 0 else math.copysign(
+                    base ** (math.ceil if (v > 0) == up else math.floor)(math.log(abs(v)) / math.log(base)), v)
+                lo, hi = decade(lo, False), decade(hi, True)
         return lo, hi
 
     def _set_lim(self, a, lo, hi, auto=False, emit=True):
@@ -4121,6 +4145,7 @@ class Axes:
             lims, auto = other._view(a), other._autoscale_on(a)
         self._set_lim(a, *lims, auto=auto, emit=False)
         self._opts[a + "scale"] = other._opts.get(a + "scale", "linear")
+        self._opts["_" + a + "scale_kw"] = dict(other._opts.get("_" + a + "scale_kw") or {})
 
     def sharex(self, other):
         """Share the x axis with other: one view of its limits and scale."""
@@ -4140,11 +4165,15 @@ class Axes:
         for x, y, fmt in groups:
             for i, a in enumerate("xy"):
                 v = (x, y)[i]
+                if isinstance(v, _TextData):
+                    any_text = True
+                    continue
                 if (isinstance(v, (list, tuple)) and any(isinstance(t, (str, list, tuple)) for t in v)
                         or isinstance(v, str) or hasattr(v, "dtype")) and _bars_mod().has_text(v):
-                    given = [v] if isinstance(v, str) else v
+                    import numpy as np
+                    given = _bars_mod().texts(v)
                     placed = _TextData(_bars_mod().categories(self, a, given))
-                    placed.given = given
+                    placed.given = np.array(given)  # (its own copy, as matplotlib's)
                     x, y, any_text = (placed, y, True) if a == "x" else (x, placed, True)
             out.append((x, y, fmt))
         return out, any_text
@@ -4236,6 +4265,12 @@ class Axes:
                 xs0 = _list(x, keep_none=True) if x is not None else list(builtin_range(len(ys)))
                 xcols = [[r[j] for r in xs0] for j in builtin_range(sx[1])] if len(sx) > 1 else [xs0]
                 ycols = [[r[j] for r in ys] for j in builtin_range(sy[1])] if len(sy) > 1 else [ys]
+                for v, cs in ((x, xcols), (y, ycols)) if text else ():
+                    if isinstance(v, _TextData):
+                        # (each column's strings with it)
+                        for j, c in enumerate(cs):
+                            cs[j] = c = _TextData(c)
+                            c.given = _text_column(v, j)
                 if xcols and ycols:
                     for j in builtin_range(max(len(xcols), len(ycols))):
                         one = kw if labels is None else {**kw, "label": labels[j]}
@@ -4348,10 +4383,10 @@ class Axes:
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
         # (Matplotlib's size check, before any value is converted: x and y of different sizes are refused, never
         # truncated to the shorter)
+        # (strings are categories when the first value is one, as matplotlib picks an axis's units; else numbers)
         x, y = (_bars_mod().categories(self, a, [v] if isinstance(v, str) else v)
-                if isinstance(v, (str, list, tuple)) and any(isinstance(t, (str, list, tuple)) for t in v)
-                and _bars_mod().has_text(v) or getattr(getattr(v, "dtype", None), "kind", "") in ("U", "O")
-                and _bars_mod().has_text(v) else v for a, v in (("x", x), ("y", y)))
+                if (isinstance(v, (str, list, tuple)) or getattr(getattr(v, "dtype", None), "kind", "") in ("U", "O"))
+                and isinstance(_first_value(v), str) else v for a, v in (("x", x), ("y", y)))
         nx, ny = _scatter_size(x), _scatter_size(y)
         if nx is not None and ny is not None and nx != ny:
             raise ValueError("x and y must be the same size")
@@ -4824,7 +4859,7 @@ class Axes:
                 pass
         art._ax = self  # (whose room its colorbar takes)
         if set_clim is not None:
-            art.set_clim(*set_clim)
+            art.set_clim(*_clim_pair(set_clim))
         _recolors(art, p, alpha, face_edges, own_edges)
         return art
 
@@ -4887,9 +4922,15 @@ class Axes:
                 many = (hasattr(label, "__len__") and hasattr(label, "__getitem__")
                         and not isinstance(label, (dict, types.MappingProxyType)))
             label = [str(v) for v in label] if many else [str(label)]
-        if _bars_mod().has_text(x):
-            x = _bars_mod().categories(self, "y" if place["flat"] else "x", x)
         sets = _hist_datasets(x)
+        if _bars_mod().has_text(x):
+            # (strings: categories, each dataset by itself, a 2-D array's columns)
+            put = lambda s: _bars_mod().categories(self, "y" if place["flat"] else "x", _bars_mod().texts(s)) \
+                if _bars_mod().has_text(s) else s
+            if sets is None:
+                x = put(x)
+            else:
+                sets = [put(s) for s in sets]
         if isinstance(bins, str):
             bins = _bars_mod().bin_count(bins, sets if sets else [x], range, weights)  # (a rule's name)
         if sets == []:
@@ -5785,7 +5826,7 @@ class Axes:
         groups = [(_rows(x), _rows(y), fmt0)] + more
         none_x = ({0} if x is None else set()) | {k + 1 for k in more_none}
         self._check_plot_groups(groups, none_x, kw)
-        if len(groups) > 1 and _plot_labels(kw.get("label")) is not None:
+        if len(args) > 1 and _plot_labels(kw.get("label")) is not None:
             raise ValueError("plot() with multiple groups of data (i.e., pairs of x and y) does not support multiple labels")
         # (a markevery fraction, not supported, refused before any line is added; other refusals when drawn, as
         # matplotlib's)
@@ -5828,8 +5869,8 @@ class Axes:
             p = l._prim
             p._step_where = where
             for name, v in (("_xtext", x), ("_ytext", y)):
-                if isinstance(v, _TextData) and not (v and isinstance(v[0], list)):
-                    p.__dict__[name] = v.given
+                if isinstance(v, _TextData):
+                    p.__dict__[name] = _text_column(v, j)
             # (a one-column array broadcast against the other's columns; its values floats where all of the array's
             # are numbers, as NumPy makes it a float array, else as given (dates, Decimals: an object array))
             p._xgiven = _column(rx, j) if xcols else list(rx)
@@ -6280,7 +6321,7 @@ class Axes:
         clim = kw.pop("clim", None)
         if clim is not None:
             # (set before the scaling, as matplotlib's keywords are: vmin and vmax over it, a norm given gets it)
-            clo, chi = clim
+            clo, chi = _clim_pair(clim)
             if norm is None or isinstance(norm, str):
                 vmin, vmax = clo if vmin is None else vmin, chi if vmax is None else vmax
             elif vmin is None and vmax is None:
@@ -6651,8 +6692,10 @@ class Axes:
             o["_" + a + "minor_rotation" if minor else a + "tick_rotation"] = props["rotation"]
         if "visible" in props:
             o[k + "_labels"] = props["visible"]
-            if not props["visible"]:
-                o["_" + k + "_labels_other"] = False
+            # (a tick's labels on both sides, as matplotlib's label1 and label2)
+            o["_" + k + "_labels_other"] = props["visible"]
+            if props["visible"] and a == "y":
+                _not_drawn("set_yticks()", "visible=True (the labels on the right)")
         if any(n in props for n in ("ha", "va", "mode")):
             old = o.get(k + "_place") or ("center", None, "default")
             o[k + "_place"] = tuple(props.get(n, v) for n, v in zip(("ha", "va", "mode"), old))
@@ -6726,12 +6769,24 @@ class Axes:
             # (the major ticks' size is also the one the locators' tick space goes by (_tick_size), until reset)
             if kw.get("reset") and which != "minor":
                 self._opts.pop("_" + a + "tick_space_size", None)
+            if kw.get("reset"):
+                # (the ticks of both kinds remade: what set_ticks gave their labels is lost, another kind's labelsize kept)
+                for kind, k in (("major", "tick"), ("minor", "minor")):
+                    for name in (a + k + "_place", "_" + a + k + "_weight"):
+                        self._opts.pop(name, None)
+                    kept, key = "_" + a + k + "_size_kw", a + k + "_size"
+                    if which in (kind, "both"):
+                        self._opts.pop(kept, None)
+                    if kept in self._opts:
+                        self._opts[key] = self._opts[kept]
+                    else:
+                        self._opts.pop(key, None)
             if labelsize is not None:
                 # (drawn at 1 point at least, as matplotlib's; the tick space goes by the size given)
                 size = _size_px(labelsize, 10)
                 for kind, k in (("major", "tick_size"), ("minor", "minor_size")):
                     if which in (kind, "both"):
-                        self._opts[a + k] = max(size, PT)
+                        self._opts[a + k] = self._opts["_" + a + k + "_kw"] = max(size, PT)
                 if which != "minor":
                     self._opts["_" + a + "tick_space_size"] = size
         # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360, None
@@ -6874,6 +6929,7 @@ class Axes:
             norm = _norm_for(norm, None, None) if norm in ("linear", "log") else scale_norm(norm)
         clim = kw.pop("clim", None)
         if clim is not None:
+            clim = _clim_pair(clim)
             vmin, vmax = vmin if clim[0] is None else clim[0], vmax if clim[1] is None else clim[1]
         if norm is None and (vmin is not None or vmax is not None):
             norm = Normalize()
@@ -7165,7 +7221,7 @@ class Axes:
             self._unstale()  # (matplotlib asks for the ticks to label)
         if not labels:
             fmt = ("null",)
-        elif fixed is not None:
+        elif fixed is not None and (minor or fixed is not (self._opts.get("_" + a + "cats_made") or (None,))[0]):
             if len(fixed) != len(labels):
                 raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does "
                                  "not match the number of labels (%d)." % (len(fixed), len(labels)))
@@ -8011,12 +8067,13 @@ class Axes:
         for a in ("x", "y"):
             for ax in self._group(a):
                 for k in (a + "ticks", "_" + a + "ticks_given", "_" + a + "fmt", a + "ticklabels", a + "ticklabels_pos",
-                          "_" + a + "minor", "_" + a + "minorfmt", "_" + a + "cats", "_" + a + "cats_made"):
+                          "_" + a + "minor", "_" + a + "minorfmt", "_" + a + "cats_made"):
                     ax._opts.pop(k, None)
                 ax.__dict__["_locator_" + a] = self
                 # (the locator they share is a linear scale's again, also for an Axes that stays logarithmic)
                 ax._opts["_" + a + "linloc"] = True
         for a in ("x", "y"):
+            self._opts.pop("_" + a + "cats", None)  # (its own categories; the others keep theirs, as matplotlib's units)
             if self._share_lead[a] is not None:
                 self._share(a, self._share_lead[a])
             else:
@@ -10119,6 +10176,15 @@ def _hist_is_f32(x):
         str(getattr(v, "dtype", "")) == "float32" for v in x)
 
 
+def _first_value(v):
+    """the first value of v, a list, an array or rows of them; None of none"""
+    while not isinstance(v, str) and hasattr(v, "__len__") and getattr(v, "ndim", 1):
+        if not len(v):
+            return None
+        v = v[0]
+    return v.item() if getattr(v, "ndim", 1) == 0 and hasattr(v, "item") else v
+
+
 def _hist_datasets(x):
     """hist's datasets as matplotlib's _reshape_2D finds them: a 2-D array's columns, a list's items when any of
     them is a sequence (a number among them a dataset of one); None for one flat dataset"""
@@ -10907,7 +10973,8 @@ def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360, corner_mask=True, xlog=False, y
     top, bot = a + (b - a) * tx, c + (d - c) * tx
     out = top + (bot - top) * ty
     # (cells of a few points each: the lines and the curves are the same picture)
-    moved = _straight(out, Z, I0, J0, tx, ty, levels) if len(levels) and 4 * nx <= W and 4 * ny <= H else 0
+    wide = len(levels) and int(np.bincount(j0).max()) >= 4 and int(np.bincount(i0).max()) >= 4  # (some cell isn't)
+    moved = _straight(out, Z, I0, J0, tx, ty, levels) if wide else 0
     na, nb, nc, nd = np.isnan(a), np.isnan(b), np.isnan(c), np.isnan(d)
     one = (na.astype(int) + nb + nc + nd) == 1
     if corner_mask and bool(one.any()):

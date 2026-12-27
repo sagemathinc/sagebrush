@@ -413,6 +413,9 @@ class TickText:
     def get_rotation(self):
         return self._rot
 
+    def get_visible(self):
+        return True  # (a hidden one isn't listed)
+
     def __repr__(self):
         x, y = self.get_position()
         return "Text(%r, %r, %r)" % (x, y, self._text)

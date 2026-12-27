@@ -368,6 +368,10 @@ class Axes3D(Axes):
         """Whether the y axis is inverted."""
         return self._is_inverted("y")
 
+    def zaxis_inverted(self):
+        """Whether the z axis is inverted."""
+        return self._is_inverted("z")
+
     def has_data(self):
         return bool(self._art3d)
 

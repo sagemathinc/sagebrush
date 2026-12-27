@@ -112,3 +112,77 @@ labels both sides 2
 3-D zorder plot 9
 3-D zorder plot_surface 9
 3-D zorder plot_wireframe 9
+review 1 [[1.0, 1.0], [2.0, 2.0]]
+review 2 1
+review 2 1
+review 3 (['B', 'A'], ['B', 'A'])
+review (4, 'bar', 'bar') [np.float64(2.0), np.float64(3.0)]
+review (4, 'bar', 'plot') [2.0, 3.0]
+review (4, 'bar', 'scatter') [[2.0, 1.0], [3.0, 2.0]]
+review (4, 'bar', 'hist') [2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0]
+review (4, 'plot', 'bar') [np.float64(2.0), np.float64(3.0)]
+review (4, 'plot', 'plot') [2.0, 3.0]
+review (4, 'plot', 'scatter') [[2.0, 1.0], [3.0, 2.0]]
+review (4, 'plot', 'hist') [2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0]
+review (4, 'scatter', 'bar') [np.float64(2.0), np.float64(3.0)]
+review (4, 'scatter', 'plot') [2.0, 3.0]
+review (4, 'scatter', 'scatter') [[2.0, 1.0], [3.0, 2.0]]
+review (4, 'scatter', 'hist') [2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0]
+review (4, 'hist', 'bar') [np.float64(2.0), np.float64(3.0)]
+review (4, 'hist', 'plot') [2.0, 3.0]
+review (4, 'hist', 'scatter') [[2.0, 1.0], [3.0, 2.0]]
+review (4, 'hist', 'hist') [2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0]
+review ('4b', 0) ([[-0.4, 0.6], [-0.4, 0.6]], ['C', 'D'], ['C', 'D'])
+review ('4b', 1) ([[-0.4, 0.6], [2.0, 3.0]], ['A', 'B', 'C', 'D'], ['A', 'B', 'C', 'D'])
+review ('4b', 2) ([[-0.4, 0.6], [0.0], [1.0]], ['C', 'D'], ['C', 'D'])
+review 4c ([0.0, 1.0], ['C', 'B'], ['C', 'B'])
+review 5 (True, [0.0, 1.0], [np.str_('10'), np.str_('20')], 'steps-post')
+review 5 (True, [0.0, 1.0], [np.str_('A'), np.str_('B')], 'steps-post')
+review 7 ([[2.0, 1.0], [0.0, 3.0]], [0.0, 1.0, 2.0])
+review 8 ([[1.0, 1.0], [0.0, 2.0]], [0.0, 1.0, 2.0])
+review 8b ([[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 1.0]], [0.0, 0.2, 0.4, 0.6000000000000001, 0.8, 1.0, 1.2000000000000002, 1.4000000000000001, 1.6, 1.8, 2.0])
+review 8c ([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], [0.0, 0.1, 0.2, 0.30000000000000004, 0.4, 0.5, 0.6000000000000001, 0.7000000000000001, 0.8, 0.9, 1.0])
+review 8d ([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], [0.0, 0.1, 0.2, 0.30000000000000004, 0.4, 0.5, 0.6000000000000001, 0.7000000000000001, 0.8, 0.9, 1.0])
+review 8e ([[1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]], [0.0, 0.1, 0.2, 0.30000000000000004, 0.4, 0.5, 0.6000000000000001, 0.7000000000000001, 0.8, 0.9, 1.0])
+review 9 [0.0, 1.0]
+review 9 [0.0, 1.0]
+review 9 ([1.0, 1.0, 0.0], [0.0, 1.0, 2.0, 3.0])
+review 9b [0.0, 1.0, 2.0, 0.0]
+review 9c ['1', '2']
+review 9e [0.0, 1.0]
+review 10 [np.str_('A'), np.str_('B')]
+review 10 [np.str_('A'), np.str_('B')]
+review 11 ([np.str_('A'), np.str_('B')], 'ndarray')
+review 12 (['one', 'two', ''], [0.0, 1.0, 2.0])
+review 13 ['abc', 'abc']
+review 13b ['abc', 'abc']
+review 13c ['abc']
+review 13d ValueError: label must be scalar or have the same length as the input data, but found 2 for 
+review 13e ValueError: plot() with multiple groups of data (i.e., pairs of x and y) does not support mu
+review (14, 'sqrt') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (14, 'doane') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (14, 'sturges') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (14, 'rice') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (14, 'scott') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (14, 'fd') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (14, 'auto') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (15, '2') [[2.0, 4.0], [2.0, 4.0], [2.0, 4.0]]
+review (15, '(0, 1)') [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
+review (15, 'None') [[-3.0, 4.0], [-3.0, 4.0], [-3.0, 4.0]]
+review (15, '[1]') TypeError: float() argument must be a string or a real number, not 'list'
+review (15, '[1, 2, 3]') TypeError: float() argument must be a string or a real number, not 'list'
+review (15, 'ab') ValueError: could not convert string to float: 'a'
+review (15, '[0 2]') [[0.0, 2.0], [0.0, 2.0], [0.0, 2.0]]
+review (15, '(None, 2)') [[-3.0, 2.0], [-3.0, 2.0], [-3.0, 2.0]]
+review 18 [-162.59647, 162.59647]
+review (19, 'symlog') [-1000.0, 1000.0]
+review (19, 'asinh') [-169.86785, 169.86785]
+review (19, 'log') [1.0, 1000.0]
+review (19, 'linear') [-150.0, 150.0]
+review 20 [('A', True), ('A', True)]
+review 20 [('A', True), ('A', True)]
+review 21 [1, 1, 2, 7, 7, 7, 0, 0, 0]
+review 22 [False, True, True, False]
+review ('labels', 2) (['x', 'y'], ['x', 'y', '', ''])
+review ('labels', 1) (['x', ''], ['x', '', '', ''])
+review ('labels', 3) (['x', 'y'], ['x', 'y', 'z', ''])

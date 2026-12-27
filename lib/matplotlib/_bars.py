@@ -6,7 +6,7 @@ import math
 from _graphics import Rects
 from matplotlib.colors import to_rgba as _to_rgba
 from matplotlib.pyplot import (
-    PT, _Artist, _bar_edges, _color_list, _lw_each, _lw_once, _object_elements, _one_float, _opaque,
+    PT, _Artist, _bar_edges, _color_list, _format_ticks, _lw_each, _lw_once, _object_elements, _one_float, _opaque,
     _clip, _patch_prim, _patches_mod, _scalar_lw, builtin_range, to_color)
 
 
@@ -249,14 +249,49 @@ def has_text(v):
         return False
     if kind is not None:
         v = v.tolist()
-    return isinstance(v, (list, tuple)) and any(isinstance(t, str) or isinstance(t, (list, tuple)) and has_text(t) for t in v)
+        if isinstance(v, str):
+            return True
+    return isinstance(v, (list, tuple)) and any(isinstance(t, str) or (isinstance(t, (list, tuple)) or hasattr(t, "dtype"))
+                                                and has_text(t) for t in v)
+
+
+def texts(v):
+    """v, strings with numbers among them, as numpy's array of it holds them: the numbers as strings too"""
+    if isinstance(v, str):
+        return [v]
+    if isinstance(v, (list, tuple)):
+        import numpy as np
+        try:
+            t = np.asarray(v)
+        except ValueError:
+            return v
+        if t.dtype.kind == "U":
+            return t.tolist()
+    return v
+
+
+def _units(ax, a, names):
+    """the categories of ax's a axis with those of names not there yet put after them: one list, for every Axes sharing the
+    axis when it was made, as matplotlib's UnitData (an Axes cleared since has none)"""
+    k = "_" + a + "cats"
+    cats = ax._opts.get(k)
+    if cats is None:
+        cats = []
+        for g in ax._group(a):
+            g._opts[k] = cats
+    there = set(cats)
+    cats.extend(v for v in dict.fromkeys(names) if v not in there)
+    return cats
 
 
 def categories(ax, a, *values):
     """strings as positions on the a axis, as matplotlib's category units: 0, 1, ... in the order first seen on any Axes
     sharing it, its ticks theirs; a value that is no string among them its TypeError. values: each a string, a list, an array
     or rows of them; returns them so with the positions in place of the strings"""
-    values = [v.tolist() if hasattr(v, "tolist") else v for v in values]
+    def plain(v):
+        v = v.tolist() if hasattr(v, "tolist") else v
+        return [plain(t) for t in v] if isinstance(v, (list, tuple)) else v
+    values = [plain(v) for v in values]
     names = {}
 
     def seen(v):
@@ -269,8 +304,7 @@ def categories(ax, a, *values):
             names[str(v)] = None
     for v in values:
         seen(v)
-    old = next((g._opts["_" + a + "cats"] for g in ax._group(a) if "_" + a + "cats" in g._opts), [])
-    cats = list(dict.fromkeys(old + list(names)))
+    cats = _units(ax, a, names)
     at = {v: float(i) for i, v in enumerate(cats)}
 
     def placed(v):
@@ -285,15 +319,22 @@ def label_categories(ax, a, cats=None):
     ticks without labels labelled with the category there, as matplotlib's category units (cats None: those there are)"""
     for g in ax._group(a):
         o, was = g._opts, g._opts.get("_" + a + "cats_made", (None, None))
-        cs = o["_" + a + "cats"] if cats is None else cats
+        cs = cats if cats is not None else next(x._opts["_" + a + "cats"] for x in [g] + ax._group(a) if "_" + a + "cats" in x._opts)
         ticks, names = o.get(a + "ticks"), o.get(a + "ticklabels")
         made = [None, None]
         if ticks is None or ticks is was[0]:
             ticks = o[a + "ticks"] = made[0] = list(builtin_range(len(cs)))
-        if names is None or names is was[1]:
+        if o.get("_" + a + "fmt") is not None:
+            # (labels set by hand: by position or by value, none at the other ticks, as matplotlib's formatters)
+            o[a + "ticklabels"] = _format_ticks(o["_" + a + "fmt"], ticks)
+            o.pop(a + "ticklabels_pos", None)
+        elif names is None or names is was[1]:
             # (a tick's category, that of its position rounded)
-            o[a + "ticklabels"] = made[1] = [cs[int(round(t))] if -0.5 <= t < len(cs) - 0.5 else "" for t in ticks]
-        o["_" + a + "cats"], o["_" + a + "cats_made"] = list(cs), tuple(made)
+            o[a + "ticklabels"] = made[1] = [cs[round(t)] if 0 <= round(t) < len(cs) else "" for t in ticks]
+        elif len(names) < len(ticks):
+            # (labels set by hand for fewer ticks: none at the new ones, as matplotlib's FixedFormatter)
+            o[a + "ticklabels"] = list(names) + [""] * (len(ticks) - len(names))
+        o["_" + a + "cats_made"] = tuple(made)
 
 
 def bin_count(rule, sets, range, weights):
@@ -317,6 +358,9 @@ def bin_count(rule, sets, range, weights):
     n = int(x.size)
     if not n:
         return 1
+    if x.dtype.kind == "b":
+        raise TypeError("numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, "
+                        "or the logical_xor function instead.")
     least, most = float(x.min()), float(x.max())
     if range is None:
         lo, hi = least, most
@@ -396,13 +440,11 @@ def bar_draw(self, flat, at, size, thick, base, align, color, label, edgecolor, 
     ats = [at] if isinstance(at, (int, float, str)) else list(at)
     a = "y" if flat else "x"
     # (those of the bars drawn before on this axis keep their places, new ones after them, as matplotlib's)
-    group = self._group(a)
-    cats = next((g._opts["_" + a + "cats"] for g in group if "_" + a + "cats" in g._opts), [])
     named = any(isinstance(v, str) for v in ats)
     for v in ats if named else ():
         if not isinstance(v, str):
             raise TypeError("'value' must be an instance of str or bytes, not a %s" % type(v).__name__)
-    cats = list(dict.fromkeys(cats + ats)) if named else None
+    cats = _units(self, a, ats) if named else None
     # (heights that are strings: categories of their own axis, as matplotlib's)
     if has_text(size):
         size = categories(self, "x" if flat else "y", size)

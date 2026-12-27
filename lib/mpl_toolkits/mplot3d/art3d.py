@@ -277,7 +277,7 @@ class Poly3DCollection(ScalarMappable):
         return self.__dict__.get("_zorder", 1)
 
     def set_zorder(self, z):
-        self._zorder = 1 if z is None else z
+        self._zorder = 0 if z is None else z
 
     def remove(self):
         if self.axes is not None and self in self.axes._art3d:
@@ -444,7 +444,7 @@ class Line3DCollection:
         return self.__dict__.get("_zorder", 2)
 
     def set_zorder(self, z):
-        self._zorder = 2 if z is None else z
+        self._zorder = 0 if z is None else z  # (None: any artist's, as Matplotlib's)
 
     def get_linewidth(self):
         import numpy as np
@@ -769,7 +769,7 @@ class Path3DCollection:
 
     def set_zorder(self, z):
         # (its own, until the Axes' computed_zorder sets another when drawn)
-        self._zorder = 1 if z is None else z
+        self._zorder = 0 if z is None else z
 
     def get_alpha(self):
         return self._alpha_given
