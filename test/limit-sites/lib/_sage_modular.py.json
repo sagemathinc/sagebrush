@@ -292,6 +292,11 @@
   "owner": "modular forms (Sage mode)",
   "reason": "weight 1 with a nontrivial character: not available yet (the engine's forms start at weight 2); refused"
  },
+ "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"computation of requested space not defined or implemented\") #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "None is no group; the exception is Sage 10.10's"
+ },
  "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"computation of requested space of modular symbols not defined or implemented\") #0": {
   "class": "none",
   "owner": "modular forms (Sage mode)",
@@ -301,10 +306,10 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
- "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"computation of requested space not defined or implemented\") #0": {
+ "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"modular forms with a character over a finite field\") #0": {
   "class": "coverage",
-  "owner": "modular forms (Sage mode)",
-  "reason": "None is no group; the exception is Sage 10.10's"
+  "owner": "modular forms and elliptic curves",
+  "reason": "forms with a character over a finite field aren't available, in Sage 10.10 neither; refused, never the forms over QQ"
  },
  "lib/_sage_modular.py :: _is_finite_field :: except (AttributeError, NotImplementedError): #0": {
   "class": "none",
@@ -325,10 +330,5 @@
   "class": "none",
   "owner": "Sage modular forms",
   "reason": "a ring without generator names: the key falls back to its description; catching, not a limit"
- },
- "lib/_sage_modular.py :: _to_qq :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "modular forms and elliptic curves",
-  "reason": "QQ's refusal of a decimal after x + 0 or x * 1 is passed on unless its two readings agree; refuses nothing itself"
  }
 }
