@@ -146,7 +146,7 @@ const LIST = "";
 const TURN_OVER = "the turn it was for has ended";
 /** A conversation as this browser keeps it: its thread, and the last event in it. */
 export type KeptChat = { thread: Thread; last: number; turnSeq: number };
-type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
+type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string>; /** the turn that has each message, where the host said so */ turnOf?: Map<string, string> };
 
 const EVENTS_PAGE = 500;
 /** at most this many messages to a host are without an answer, and so many characters in all (one more isn't sent): each
@@ -736,9 +736,9 @@ export class HostChats {
   private async began(p: Sent): Promise<"begun" | "ran"> {
     const read = this.catchUp(p.conversation);
     if (this.client.dated) await Promise.race([read, new Promise((f) => setTimeout(f, 2000))]);
-    const t = this.convs.get(p.conversation)?.thread, e = this.logged(p) && this.entry(p);
+    const c = this.convs.get(p.conversation), t = c?.thread, e = this.logged(p) && this.entry(p), had = c?.turnOf?.get(p.id);
     if (!t || !e) return !t && this.chats.some((c) => c.id === p.conversation && c.running) ? "begun" : "ran";
-    const runs = runningTurn(t, "agent"), its = p.steer ? runs : t.entries.slice(t.entries.indexOf(e)).find((x) => x.kind === "turn");
+    const runs = runningTurn(t, "agent"), its = p.steer ? runs : had ? t.entries.find((x) => x.kind === "turn" && x.turn_id === had) : t.entries.slice(t.entries.indexOf(e)).find((x) => x.kind === "turn");
     // (none after it yet: about to be)
     return (p.steer ? runs && runs.turn_id === p.turn : !its || its === runs) ? "begun" : "ran";
   }
@@ -986,8 +986,11 @@ export class HostChats {
         if (ev.type === "turn_started") {
           // (a turn the host never finished (it stopped while the turn ran) isn't running any more)
           for (const x of t.entries) if (x.kind === "turn" && !x.outcome && x.turn_id !== p.turn_id) unfinished(x, e.t);
-          // (what waited for this turn runs in it: messages queued behind the last one, and steers it queued)
-          for (const x of t.entries) if (x.kind === "user" && (x.mode === "queued" || (x.mode === "steer" && x.receipt === "queued"))) { x.mode = "sent"; delete x.receipt; delete x.receipt_reason; }
+          // (what waited for this turn runs in it: messages queued behind the last one, and steers it queued. The host
+          //  names them: others may wait still, for a command has a turn of its own. In a log from before it did, all of them)
+          const its = Array.isArray(p.messages) ? new Set<unknown>(p.messages) : null;
+          for (const id of its ?? []) if (typeof id === "string") (c.turnOf ??= new Map()).set(id, p.turn_id);
+          for (const x of t.entries) if (x.kind === "user" && (!its || its.has(x.id)) && (x.mode === "queued" || (x.mode === "steer" && x.receipt === "queued"))) { x.mode = "sent"; delete x.receipt; delete x.receipt_reason; }
         }
         // (one taken for unfinished that goes on after all)
         const back = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id && x.cut?.by === "nobody" && x.error?.code === "host_stopped");

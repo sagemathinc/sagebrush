@@ -133,22 +133,34 @@ try {
   const waits = `[...document.querySelectorAll("#log .user.queued")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`, WAITS = "Goes once the host has updated";
   await say("sent as it waits");
   ok(await seen(`${waits}.some((t) => t.includes("sent as it waits") && t.includes("${WAITS}"))`) && (await P.ev(box)) === "" && said("sent as it waits") === 1 && H.chats.busy() === 1, "HU-kept: a message while it waits is taken by the host, begins nothing, and its line says when it goes", { waits: await P.ev(waits), box: await P.ev(box) });
+  // (a command, which has a turn of its own, with one more behind it)
+  await say("/compact hold two"); await seen(`${waits}.some((t) => t.includes("/compact"))`);
+  await say("after the command"); await seen(`${waits}.some((t) => t.includes("after the command"))`);
   await say("on second thought");
   await seen(`${waits}.some((t) => t.includes("on second thought") && t.includes("${WAITS}"))`);
   await shot("kept");
   await P.ev(`([...document.querySelectorAll("#log .user.queued")].at(-1).querySelector(".att-actions button").click(), true)`);
   const whole = `document.querySelector("#editor").innerText.trim()`; // (a box drawn in its paragraphs: the textarea is the caret's)
-  ok(await seen(`${whole} === "on second thought" && !${waits}.some((t) => t.includes("on second thought"))`) && (await P.ev(waits)).length === 1, "HU-kept-back: one taken back is in its box again, and no longer in the chat", { waits: await P.ev(waits), box: await P.ev(whole) });
+  ok(await seen(`${whole} === "on second thought" && !${waits}.some((t) => t.includes("on second thought"))`) && (await P.ev(waits)).length === 3, "HU-kept-back: one taken back is in its box again, and no longer in the chat", { waits: await P.ev(waits), box: await P.ev(whole) });
   await P.draft("");
   await page();
   set({ down: 1500 });
-  letGo();
+  hold("hold two");
   r = await says(/^Restarting… /);
   ok(r.ok && /connecting|restarting to update/.test(await P.ev(`document.querySelector("dialog.host-page-dlg .hp-state").textContent`)), "HU-restarting: the turn over: \"Restarting…\"", r.line);
   await shot("restarting");
   r = await says(/^0\.1\.3, .*0\.1\.4 didn't start there \(the disk is <b>full<\/b>\), so the host went back to 0\.1\.3\./, 20_000);
   ok(r.ok && starts.join() === "0.1.3,0.1.4,0.1.4,0.1.4 back,0.1.3", "HU-rolled-back: a version that doesn't start: back on the one before, with why, as text", { line: r.line, starts });
   await shot("rolled-back");
+  const at2 = () => H.chats.list().find((c) => H.chats.get(c.id).after(0, 1e6).some((e) => e.params.text === "after the command")), queued = () => H.chats.get(at2().id).after(0, 1e6).find((e) => e.params.text === "after the command").params.id;
+  const behind = `[...document.querySelectorAll("#log .user")].filter((e) => /after the command|compact/.test(e.innerText)).map((e) => [e.classList.contains("queued"), [...e.querySelectorAll(".att-actions button")].map((b) => b.textContent).join()])`;
+  await until(() => at2()?.running && at2().queued === 1, 10_000);
+  await sleep(500);
+  ok(await seen(`JSON.stringify(${behind}) === '[[false,""],[true,"Take back"]]'`) && H.chats.messageState(at2().id, queued())?.state === "queued", "HU-kept-behind: the command's turn began: the message behind it still waits, says so, and can be taken back", { page: await P.ev(behind), host: H.chats.messageState(at2().id, queued()) });
+  await close();
+  await P.ev(`([...document.querySelectorAll("#log .user .att-actions button")].at(-1)?.click(), true)`);
+  ok(await seen(`${whole}.includes("after the command") && !${waits}.length`) && at2().queued === 0, "HU-kept-behind-back: …and is: its words are in the box, and its host doesn't run it", { box: await P.ev(whole), waits: await P.ev(waits), n: at2().queued });
+  await P.draft(""); letGo(); await page();
   const answered = (t) => new Set(H.chats.list().flatMap((c) => H.chats.get(c.id).after(0, 1e6)).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${t}`)).map((e) => e.params.turn_id)).size;
   ok(await until(() => answered("sent as it waits") === 1, 10_000) && await seen(`!${waits}.length`) && said("sent as it waits") === 1 && !answered("on second thought"), "HU-kept-goes: the message began once the host was back, once, and nothing says it waits; the one taken back never did", { n: answered("sent as it waits"), waits: await P.ev(waits) });
   let h = await heard();
