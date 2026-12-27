@@ -174,8 +174,11 @@ const docOf = (L, p) => JSON.parse(L.text(p));
   const rev = /revision (sha256:[0-9a-f]{16})/.exec(r.results[0])[1];
   for (const [name, args] of [["edit", { path: P, old_string: "…", new_string: "x", expected_revision: rev }], ["write", { path: P, content: "{}", expected_revision: rev }]]) {
     r = await c.say("change its title", makes(name, args), says("Hm."));
-    ok(/can make a whiteboard, but not change one that's there \(its title too\)\. Nothing was written\. Instead: .*new name \(browser:\/fermat 2\.board\.json\)/.test(r.results.at(-1)) && c.L.text("/fermat.board.json") === BOARD_FORM, `…${name} of one that's there: refused, with the way round it`, r.results.at(-1));
+    ok(/is a whiteboard, and it's there already: change it item by item\. Nothing was written\. whiteboard_read shows its items.*whiteboard_delete deletes/.test(r.results.at(-1)) && c.L.text("/fermat.board.json") === BOARD_FORM, `…${name} of one that's there: refused, with the tools that change it`, r.results.at(-1));
   }
+  r = await c.say("change its title", makes("whiteboard_read", { path: P }), makes("whiteboard_change", { path: P, title: "Fermat" }), makes("whiteboard_add", { path: P, kind: "formula", text: "x^n + y^n = z^n" }), says("Done."));
+  const now = JSON.parse(c.L.text("/fermat.board.json"));
+  ok(now.title === "Fermat" && now.nodes.length === 3 && now.nodes[2].text === "$$x^n + y^n = z^n$$" && now.edges.length === 1, "…and by its own tools it's changed: its title, a formula more, the rest as it was", { now, r: r.results });
 }
 // ---- room for a reply
 {

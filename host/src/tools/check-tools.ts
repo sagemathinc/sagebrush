@@ -154,6 +154,8 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
   });
 
   return {
+    /** the program run once for a conversation, by the same limits (whiteboard-tools.ts) */
+    run: (chat: string, args: string[], cwd: string, tmp: string) => sagebrush(chat, args, cwd, L.checkMs, tmp),
     /** the conversation's turn ended, or it's gone */
     ended(chat: string) { running.get(chat)?.(); },
     stop() { for (const end of [...running.values()]) end(); },

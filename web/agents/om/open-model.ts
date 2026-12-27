@@ -23,6 +23,7 @@ import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, WEB_TURN
 import { dollarsOf, inExchange, keptOf, LAST_REPLY, userTextOf } from "../../workspace/agent-chat/long-turn";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
+import * as whiteboards from "./whiteboard-tools";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
 import { FIND_MESSAGE, findMessage } from "../find-message";
 import { FIND_RULE, stoppedAt } from "../../workspace/message-link";
@@ -265,7 +266,7 @@ export function tidyReply(t: string, address: (a: string) => boolean = isAddress
 /** What the browsers call a request that ended before its answer did. */
 const LOST = /^(TypeError: )?(network error|Failed to fetch|Load failed|NetworkError\b.*|The network connection was lost)\.?$/i;
 /** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
-const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Looked up", turn_meta: "Set the turn's subject", find_message: "Looked in this chat",
+const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", whiteboard_read: "Read the whiteboard", whiteboard_add: "Added to the whiteboard", whiteboard_change: "Changed the whiteboard", whiteboard_delete: "Deleted from the whiteboard", whiteboard_run: "Ran code of the whiteboard", run_python: "Ran Python", search: "Looked up", turn_meta: "Set the turn's subject", find_message: "Looked in this chat",
   memory_index: "Looked through memory", memory_search: "Searched memory", memory_read: "Read a note", memory_brief: "Read a brief", memory_write: "Kept a note", memory_archive: "Archived a note", find_bookmark: "Searched your bookmarks",
   board_read: "Read the message board", board_search: "Searched the message board", board_post: "Posted on the message board", board_reply: "Replied on the message board", board_claim: "Took a task", board_done: "Ended a thread" };
 /** A Python call's first line of code, for its row (the whole code goes with the row, shown when it's opened). */
@@ -506,6 +507,8 @@ export function openModels(d: OMDeps) {
       //  history fitted to its context: tool results but the last two cut to a line, the rest shortened past the
       //  context's characters; its speeds its own figures)
       const ctxTokens = local ? await orStop(contextFor(m)).catch(() => 0) : 0;
+      // (the whiteboards' tools take about 1,400 characters of what is sent at each step: not in the smallest context)
+      const noBoards = local && ctxTokens > 0 && ctxTokens < 4096;
       if (ac.signal.aborted) return finish("interrupted");
       try {
         spec = local
@@ -566,6 +569,7 @@ export function openModels(d: OMDeps) {
         ...(d.files.open ? { open: (loc, e, shown) => d.files!.open!(loc, e, shown, chat) } : {}),
         // (notebook_check's code cells: run on a copy, in this browser's Python)
         runCells: d.files.runCells ?? runCells,
+        whiteboards: async () => whiteboards, whiteboardLean: local ? (noBoards ? "none" : true) : false,
       } : null;
       const ft = files ? fileTools(files) : null;
       // (Python's working folder: the chat's own in this browser; its files given to the run, what it saved kept by the
@@ -631,7 +635,7 @@ export function openModels(d: OMDeps) {
           return late ?? { text: changes ? "Stopped before it answered: its change may still be made." : "Stopped before it answered.", isError: true };
         }
       };
-      const specs = files ? (cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : [...OM_TOOLS, ...memTools]) : [];
+      const specs = files ? (cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN.filter((t) => !noBoards || !t.name.startsWith("whiteboard_")) : [...OM_TOOLS, ...memTools]) : [];
       const tools: Tools = { async call(name, args, signal) { const r = await orStopped(name, call(name, args, signal)); return { ...r, text: scrubKeys(r.text) }; } };
       const rowOf = new WeakMap<Step, string>(), startOf = new WeakMap<Step, number>();
       // (each failing call, by what it was: how many times, its last error; a turn that ends without an answer names
