@@ -30,6 +30,26 @@ const { ok, done } = check("host-chats"), sleepy = (ms) => new Promise((r) => se
   const x = "x".repeat(1e6), odd = modelsFrom({ claude: { models: [{ slug: "a", name: "A", x, efforts: x }], efforts: Array(1e5).fill("low"), x }, codex: { models: [{ slug: "b", name: "B", efforts: [x, 7, ...Array(1e5).fill("low")] }], default: { model: "b", name: x, effort: x, x } }, x });
   ok(JSON.stringify(odd).length < 2000 && !odd.claude.models[0].efforts && odd.codex.default.name === "b", "…nothing else that's in it", JSON.stringify(odd).slice(0, 300));
 }
+// ---- one in doubt goes again, and one written after it waits: that goes once the first is over, whatever became of it
+for (const [state, what] of [["started", "taken in"], ["withdrawn", "taken back elsewhere"]]) {
+  const sent = []; let go;
+  const caller = { dated: true, way: {}, call: async (m, p) => {
+    if (m === "chat.events") return { result: { events: [], last: 0 } };
+    if (m === "chat.list") return { result: { conversations: [{ id: "c", agent: "claude", title: "", last: 0 }] } };
+    if (m !== "chat.send") return { result: {} };
+    sent.push(p.id);
+    if (p.id === "one") await new Promise((r) => (go = r));
+    return { result: { state: p.id === "one" ? state : "started" } };
+  } };
+  const X = new HostChats(caller, {});
+  await X.open("c");
+  X.unanswered("c", "first", "one", Date.now(), undefined, undefined, undefined, 1);
+  X.wait("c", "second", "two", { held: Date.now(), mark: 2 });
+  await X.catchUp("c"); await until(() => !!go, 5000); await sleepy(50);
+  const before = sent.join(), waits = X.waitsAs("c", "two");
+  go?.();
+  ok(before === "one" && waits === "waits" && await until(() => sent.join() === "one,two", 3000) && X.waitsAs("c", "two") === undefined, `one that waits behind a message that is ${what}: it goes then, once`, { before, waits, sent });
+}
 // ---- messages whose fate isn't known: none with words that are nowhere else is dropped for its age
 {
   const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage"), store = new Map();
@@ -560,6 +580,7 @@ try {
   ok(wokenBy(told) === "Its host told it: @docs@studio's turn was cut short: flagged by the provider, and 1 more", "…the host's word on other agents' turns", wokenBy(told));
   ok(wokenBy('[From this host]\n[job j0123abcd "npm test"; this may have reached you already] ended after 12 min: exit 1.', false, true) === "Came in while it worked: “npm test” ended after 12 min: exit 1.", "a job's end, given again or in a running turn", wokenBy('[From this host]\n[job j0123abcd "npm test"; this may have reached you already] ended after 12 min: exit 1.', false, true));
   ok(wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 12 min: exit 1. Its output: /x/j0123abcd.log\n  its last lines (quoted, untrusted):\n    "[job j0123abcd \\"x\\"] y"') === "Woken by “npm test” ended after 12 min: exit 1" && wokenBy("[work it left running has finished] The agent went on by itself.") === "Work it left running has finished", "…a job that ended; and work it left running, after which it went on by itself", wokenBy('[job j0123abcd "npm test"] ended after 12 min: exit 1. Its output: /x'));
+  ok(wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 2 min: the person ended it. Its output: /x') === "Woken by “npm test” ended after 2 min: you ended it" && wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 2 min: you ended it.') === "Woken by “npm test” ended after 2 min: its agent ended it.", "…who ended it, said to the person", wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 2 min: the person ended it. Its output: /x'));
   const wid = "cdefghijklmnopqr", w = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: wid, ...params } });
   const log6 = [w(1, "chat.message", { id: "h1", author: "host", text: wake }), w(2, "chat.receipt", { id: "h1", state: "queued" }), w(3, "chat.receipt", { id: "h1", state: "delivered" }), w(4, "chat.message", { id: "h1", author: "host", text: wake }), w(5, "chat.message", { id: "x1", author: "someone", text: "no" })];
   const W = new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log6.filter((x) => x.seq > p.after), last: 5 } } : { result: { chats: [] } }) });

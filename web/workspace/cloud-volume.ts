@@ -26,6 +26,7 @@
 import { CloudClient, CloudError } from "./cloud-client.ts";
 import { MAX_NAME, PathError } from "./paths.ts";
 import { CoreError, MAX_FILE_BYTES, MAX_INDEX_FILES, type Bytes, type Change, type Core, type Fetch, type Repo, type Snapshot, type Staged } from "./cloud-core.ts";
+import { inHistories, takesHistories } from "./tt-hidden.ts";
 
 /** The folder being synced, by paths relative to it ("a/b.txt", no leading "/"). */
 export interface Files {
@@ -903,6 +904,15 @@ export class VolumeSync {
     const paths = Object.keys(shas).sort();
     return { count: paths.length, paths, shas };
   }
+  /** What isn't synced for its name: neither sent, nor taken for removed. (TimeTravel's folder of the drive, whatever the
+   *  files here say: a file by its name may have been synced before it was that) */
+  private unsynced(p: string): boolean { return takesHistories(p) || !!this.files.unsynced?.(p); }
+  /** The files here (Files.list), those in the way of that folder skipped. */
+  private async listed(skipped: Set<string>, others: Set<string>, apart: Set<string>): Promise<Map<string, string>> {
+    const l = await this.files.list(skipped, others, apart);
+    for (const p of [...l.keys()]) if (takesHistories(p)) { l.delete(p); skipped.add(p); }
+    return l;
+  }
   /** The folder as it is now against what was last agreed: what each file may be here without the person having changed it
    *  (`known`), and those they removed (`missing`). */
   private async look() {
@@ -911,7 +921,7 @@ export class VolumeSync {
     for (let tries = 0; tries < 3; tries++) {
       const at = this.store.get(this.baseKey());
       [skipped, others, apart] = [new Set(), new Set(), new Set()];
-      local = await this.files.list(skipped, others, apart);
+      local = await this.listed(skipped, others, apart);
       base = this.loadBase();
       if (this.store.get(this.baseKey()) === at) break;
     }
@@ -919,7 +929,7 @@ export class VolumeSync {
     const known = (p: string): States => did.get(p) ?? stateIn(base, p);
     const missing = Object.keys(base?.files ?? {}).filter((p) => {
       if (local.has(p) || skipped.has(p) || apart.has(p) || known(p).includes(null) || p in (base?.unread ?? {})) return false;
-      return !this.files.unsynced?.(p) && ![...others].some((q) => q === p || inWay(q, p, this.files.lookalikes === true) !== null);
+      return !this.unsynced(p) && ![...others].some((q) => q === p || inWay(q, p, this.files.lookalikes === true) !== null);
     });
     return { base, local, skipped, known, missing };
   }
@@ -1078,7 +1088,7 @@ export class VolumeSync {
     // (what p may have here without the person having changed it)
     const known = (p: string): States => journal.did.get(p) ?? [baseFiles[p] ?? owed[p] ?? null].flat();
     const skipped = new Set<string>(), others = new Set<string>(), apart = new Set<string>(), lookalikes = this.files.lookalikes === true;
-    const local = await this.files.list(skipped, others, apart);
+    const local = await this.listed(skipped, others, apart);
     // (another tab on this folder may have changed it since the base was read: its lines are known from here. A base it kept
     // meanwhile starts this again at the first change made here, or at the base kept below)
     journal.look();
@@ -1136,8 +1146,9 @@ export class VolumeSync {
     const agreed: Record<string, string> = Object.assign(Object.create(null), baseFiles);
     for (const p of new Set([...Object.keys(baseFiles), ...journal.did.keys()])) {
       if (local.has(p) || skipped.has(p) || apart.has(p) || (known(p).includes(null) && !twins.has(p))) continue;
-      if (this.files.unsynced?.(p) || isTaken(p)) {
-        if (p in agreed) away.add(p);
+      if (this.unsynced(p) || isTaken(p)) {
+        // (one synced where TimeTravel's versions are kept, before they were: the drive keeps it, no page shows it)
+        if (p in agreed && !inHistories(p)) away.add(p);
         delete agreed[p];
         twins.delete(p);
       } else if (twins.has(p)) redo.set(p, null);
@@ -1245,7 +1256,7 @@ export class VolumeSync {
     const undone = [...journal.did].filter(([p, was]) => was.length > 1 || was[0] !== (baseFiles[p] ?? null)).map(([p]) => p).filter((p) => !(twins.has(p) && apart.has(p)));
     // (one left for want of a copy's name stays so until the one here is renamed or gone: not read again at every look)
     for (const p of away) if (cramped(p)) long.add(p);
-    const free = [...away].filter((p) => !long.has(p) && !this.files.unsynced?.(p) && !isTaken(p) && ![...skipped].some((q) => stands(q, p)));
+    const free = [...away].filter((p) => !long.has(p) && !this.unsynced(p) && !isTaken(p) && ![...skipped].some((q) => stands(q, p)));
     const retry = this.retried ? [] : Object.keys(unread);
     if (headSnap && (base?.snapshot !== head.snapshot || free.length > 0 || undone.length > 0 || redo.size > 0 || retry.length > 0)) {
       const baseSnap = base?.snapshot ? await repo.snapshot(base.snapshot, this.fetch) : null;
@@ -1353,7 +1364,7 @@ export class VolumeSync {
           const sha = await sha256(bytes);
           ahead.set(p, { bytes, sha });
           size += bytes.length;
-          if (!this.files.unsynced?.(p) && !apart.has(p) && local.get(p) !== sha && !unchanged(p, sha)) expected.push({ p, from: known(p), next: sha, ...(local.has(p) ? {} : { ident: this.files.ident?.(p) }) });
+          if (!this.unsynced(p) && !apart.has(p) && local.get(p) !== sha && !unchanged(p, sha)) expected.push({ p, from: known(p), next: sha, ...(local.has(p) ? {} : { ident: this.files.ident?.(p) }) });
         }
         journal.expect(expected);
       };
@@ -1367,7 +1378,7 @@ export class VolumeSync {
         const { bytes, sha } = ahead.get(p)!;
         ahead.delete(p);
         // (written once, as whatever its name makes it here, and from then on left alone)
-        if (this.files.unsynced?.(p) && !local.has(p)) {
+        if (this.unsynced(p) && !local.has(p)) {
           // (what the volume no longer has makes way for it, as for any other)
           // (a file of the person's own doesn't: this one may be a notebook they deleted, or no notebook at all)
           const agreedToGo = async () => {
@@ -1453,7 +1464,7 @@ export class VolumeSync {
           if (put) break;
           // (something new here, perhaps in its way: listed again, and ours as any other, but for what this pull wrote)
           if (now === null) {
-            const found = await this.files.list(skipped, others, apart);
+            const found = await this.listed(skipped, others, apart);
             for (const q of [...skipped, ...others, ...apart]) named(q);
             for (const [q, was] of found) {
               if (local.has(q)) continue;
@@ -1581,7 +1592,7 @@ export class VolumeSync {
     // (deletions, all looked at again after the last wait before the push: something that isn't synced may have the name of
     // any of them by now)
     if (missing.length) {
-      const pending = new Set<string>(), found = await this.files.list(pending, others, pending), were = away.size;
+      const pending = new Set<string>(), found = await this.listed(pending, others, pending), were = away.size;
       journal.look();
       for (const p of missing) {
         if (pending.has(p)) continue; // (or a file that isn't the volume's is there now)
@@ -1597,8 +1608,8 @@ export class VolumeSync {
           this.again = true; // (another tab's sync moved it aside, and may not have written the volume's back yet)
           continue;
         }
-        if (this.files.unsynced?.(p) || isTaken(p)) {
-          if (p in agreed) away.add(p);
+        if (this.unsynced(p) || isTaken(p)) {
+          if (p in agreed && !inHistories(p)) away.add(p);
           delete agreed[p];
           continue;
         }

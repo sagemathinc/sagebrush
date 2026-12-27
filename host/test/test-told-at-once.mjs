@@ -7,7 +7,7 @@
 // ci: checks.1 order=101 runner=bun
 import "../../web/own-home.mjs";
 import { createHmac } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentFolders } from "../src/agents/folder.ts";
 import { Chats } from "../src/chats/chats.ts";
@@ -132,6 +132,38 @@ await part("those that wait, beside one still on its way", async () => {
   if (hold === undefined) delete process.env.STUB_HOLD; else process.env.STUB_HOLD = hold; h.stop();
 });
 
+await part("codex: the person's Stop, when its agent has it and hasn't shown that yet", async () => {
+  // (its program goes on running after a Stop)
+  const h = open("stop-had-codex"), [id, a] = h.three("codex");
+  h.C.send(id, { id: "m1", text: "takes and thinks" }); await h.takes(id);
+  h.M.send(a, "kay", "had by now"); await until(() => jsonl(LOG).some((x) => x.tookIn), 10_000, 5);
+  const m = h.of(id, "had by now"), before = h.states(id, m); h.C.interrupt(id); await h.idle(id);
+  ok(before === "dispatching,delivered" && h.turns(id) === 1 && h.states(id, m) === "dispatching,delivered,read", "its own record has it: read, not dropped", [before, h.turns(id), h.states(id, m)]);
+  h.stop();
+});
+
+for (const agent of ["claude", "codex"]) for (const has of [true, false]) await part(`${agent}: the person's Stop, and the host gone before that is settled; its agent ${has ? "has it" : "doesn't have it"}`, async () => {
+  // (a copy as the Stop is written, which a host then starts from: nothing after it was)
+  const name = `stop-down-${agent}-${has}`; let cut = false;
+  if (agent === "claude") process.env.STUB_THINK_MS = "1500";
+  const h = open(name, (root, e) => { if (!cut && e.method === "chat.stop") { cut = true; cpSync(root, join(home, `${name}-after`), { recursive: true }); } }), [id, a] = h.three(agent), words = has ? `had ${agent}` : `not had ${agent}`;
+  const took = jsonl(LOG).filter((x) => x.tookIn).length;
+  h.C.send(id, { id: "m1", text: agent === "codex" ? "takes and thinks" : "go" }); await h.takes(id);
+  if (agent === "claude") await until(() => given().some((g) => g.endsWith("go")), 5000);
+  h.M.send(a, "kay", words);
+  if (has) await until(() => agent === "codex" ? jsonl(LOG).filter((x) => x.tookIn).length > took : given().some((g) => g.includes(`> ${words}`)), 10_000, 5);
+  const m = h.of(id, words), before = h.states(id, m); h.C.interrupt(id); await h.idle(id); h.stop(); delete process.env.STUB_THINK_MS;
+  // (sent just before the Stop, Claude Code's stand-in may take it in all the same: what's right is what the record says)
+  const recs = [process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME ?? join(process.env.HOME, ".codex")].flatMap((d) => existsSync(d) ? readdirSync(d, { recursive: true }).map(String).filter((x) => x.endsWith(".jsonl")).map((x) => join(d, x)) : []);
+  const there = recs.some((x) => readFileSync(x, "utf8").includes(`> ${words}`));
+  const b = open(`${name}-after`); await b.idle(id);
+  const s = b.states(id, m), l = b.evs(id), at = (f) => l.findIndex(f), end = at((e) => e.params.event?.type === "turn_finished" && e.params.event.ended?.by === "person");
+  ok(cut && before === "dispatching,delivered" && b.turns(id) === 1 && s === `dispatching,delivered,${there ? "read" : "dropped"}` && (there || !has), there ? "its own record has it: read, not dropped" : "its record doesn't: dropped, as a Stop does", [cut, before, b.turns(id), s, there]);
+  if (there) ok(at((e) => e.params.id === m && e.params.state === "read") < end, "…and that's said before the turn's end is", l.slice(-6).map((e) => e.params.state ?? e.params.event?.type));
+  b.stop();
+  const c = open(`${name}-after`); await c.idle(id); ok(c.states(id, m) === s && c.turns(id) === 1, "…and the start after that says nothing more", c.states(id, m)); c.stop();
+});
+
 await part("the person's permission", async () => {
   const h = open("asks"), [id, a] = h.three("claude");
   h.C.set(id, { mode: "default" });
@@ -190,8 +222,8 @@ await part("the host killed around it", async () => {
   ];
   // (Claude Code's reply to this one goes on till the end of this part, so what waits goes into its turn)
   writeFileSync(process.env.STUB_HOLD = join(home, "reply-goes-on"), "> wait here");
-  await Promise.all(["claude", "codex"].flatMap((agent) => points.map(async ([when, at, then], k) => {
-    const name = `kill-${agent}-${k}`; let cut = false;
+  await Promise.all(["claude", "codex"].flatMap((agent) => points.map(async function kill([when, at, then], k, _, n = 0) {
+    const name = `kill-${agent}-${k}-${n}`; let cut = false;
     const h = open(name, (root, e) => { if (!cut && at(e)) { cut = true; cpSync(root, join(home, `${name}-after`), { recursive: true }); ends(); } }), [id, a] = h.three(agent);
     // (its program ends with it: one that went on would take what it's given into its record yet)
     const ends = () => { try { process.kill(h.pid, "SIGKILL"); } catch {} queueMicrotask(h.stop); };
@@ -200,8 +232,9 @@ await part("the host killed around it", async () => {
     // (two that wait: its turn takes none as they come, and then does)
     if (then === "two") { h.C.takesMore = () => false; for (const x of ["2nd", "3rd"]) h.M.send(a, "kay", x); delete h.C.takesMore; h.C.feed(id); }
     else h.M.send(a, "kay", "news"); if (then === "waits") h.M.send(a, "kay", "more news");
-    await until(() => cut, 20_000); h.stop();
-    if (!cut) return ok(false, `${agent}, killed ${when}: the moment came`, [h.turns(id), h.evs(id).map((e) => e.params.state ?? e.params.event?.type)]);
+    await until(() => cut || h.theirs(id).length && !h.C.isRunning(id), 20_000); const was = h.evs(id).map((e) => e.params.state ?? e.params.event?.type ?? e.method).join(); h.stop();
+    // (on a busy machine the stand-in's turn may be over before the message is sent: once more)
+    if (!cut) return n < 4 ? kill([when, at, then], k, _, n + 1) : ok(false, `${agent}, killed ${when}: that moment came`, was);
     const b = open(`${name}-after`); await b.idle(id);
     const its = (x) => b.evs(id).filter((e) => e.params.event?.type === "turn_started" && e.params.messages?.includes(b.of(id, x))).length;
     const r = b.reply(id), again = r.split("> news").length - 1, warned = b.evs(id).filter((e) => e.method === "chat.notice" && /may not have been read/.test(e.params.text)).length;
@@ -210,9 +243,9 @@ await part("the host killed around it", async () => {
     const good = { two: its("2nd") === 1 && its("3rd") === 1 && r.indexOf("> 2nd") < r.indexOf("> 3rd") && !MAYBE.test(r) && !warned, again: its("news") === 1 && again === 1 && !MAYBE.test(r) && !warned, never: !its("news") && !warned,
       waits: (its("news") === 1 ? r.indexOf("> news") < r.indexOf("> more news") : had) && its("more news") === 1 && r.split("> more news").length === 2 && !MAYBE.test(r) }[then];
     ok(cut && good, `${agent}, killed ${when}: ${{ two: "neither came to be in its record: both given, once, in their order", again: "it never came to be in its record: the next turn has it, once", never: "nothing more", waits: "both, once, in their order" }[then]}`, { its: its("news"), warned, s: b.states(id, b.of(id, "news")), r });
-    const n = b.turns(id); b.stop();
+    const turns = b.turns(id); b.stop();
     const c = open(`${name}-after`); await c.idle(id);
-    ok(c.turns(id) === n, "…and the start after that gives nothing more", [n, c.turns(id)]);
+    ok(c.turns(id) === turns, "…and the start after that gives nothing more", [turns, c.turns(id)]);
     c.stop();
   })));
 });

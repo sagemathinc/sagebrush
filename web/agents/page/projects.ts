@@ -15,7 +15,7 @@ import { current, save, session, state } from "./session";
 import { openProjectPage } from "./project-page";
 import { theirs } from "./outside";
 import { agentsIn, nowIn } from "./project-who";
-import { listPlace, menuKeys, renderSidebar, sidebarKey } from "./sidebar";
+import { listPlace, menuKeys, renderSidebar, sidebarKey, sortBack } from "./sidebar";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -156,8 +156,9 @@ export async function coordinatorAfter(chat: string, now: { handle?: string; tag
 }
 /** A chat dropped on a project, or (`to`: "") back on its own computer's part of the list: there at once, its name with it,
  *  and what that means said, with an Undo. Who may write to whom is its host's to
- *  say, as in the window, which is opened only where that host says no: then there's something for the person to decide. */
-export async function moveTo(chat: string, to: string) {
+ *  say, as in the window, which is opened only where that host says no: then there's something for the person to decide.
+ *  `back`: takes back the place it was given there, where it isn't moved after all. */
+export async function moveTo(chat: string, to: string, back?: () => void) {
   const on = hostAgents?.agentIn(chat), own = on ? undefined : session.chat(chat) as Thread | undefined;
   if (!on && !own) return;
   const title = on?.title ?? own!.title, was = on ? on.tags.find((t) => PROJECT_TAG.test(t)) : own!.project, SAY = 9000;
@@ -166,7 +167,7 @@ export async function moveTo(chat: string, to: string) {
   if (!on) {
     const put = (id?: string) => listIn(chat, id);
     put(to || undefined);
-    toast(to ? `${title} is listed in ${calledTag(to)} now. A chat in this browser gets no messages from agents.` : out, SAY, { label: "Undo", run: () => put(was) });
+    toast(to ? `${title} is listed in ${calledTag(to)} now. A chat in this browser gets no messages from agents.` : out, SAY, { label: "Undo", run: () => { put(was); back?.(); } });
     return;
   }
   const before = { handle: on.handle ?? "", tags: on.tags }, now = { handle: on.handle ?? (to ? nameFrom(title) : ""), tags: to ? [to, ...on.tags.filter((t) => t !== to && t !== was)] : on.tags.filter((t) => !PROJECT_TAG.test(t)) };
@@ -174,14 +175,14 @@ export async function moveTo(chat: string, to: string) {
   let no: string | null;
   try { no = await hostAgents!.putIn(chat, now); } catch (e) { no = String((e as Error)?.message ?? e); } finally { clearTimeout(slow); }
   const reached = hostAgents!.hosts().find((h) => h.chats.some((c) => c.id === chat))?.state === "on";
-  if (no !== null) { if (to && reached) projectWindow(chat, to, `Not moved yet: ${no}`); else toast(`Not moved: ${no}`, 6000); return; }
+  if (no !== null) { back?.(); if (to && reached) projectWindow(chat, to, `Not moved yet: ${no}`); else toast(`Not moved: ${no}`, 6000); return; }
   const led = await coordinatorAfter(chat);
   const undo = async () => {
     const is = hostAgents?.agentIn(chat);
     // (changed again since, here or in another tab: that stays)
     if (!is || (is.handle ?? "") !== now.handle || is.tags.join() !== now.tags.join()) return toast("Not undone: its project or its name was changed since.", 5000);
     const e = await hostAgents!.putIn(chat, before).catch((x) => String((x as Error)?.message ?? x));
-    if (e === null) await led.undo();
+    if (e === null) { back?.(); await led.undo(); }
     toast(e === null ? `${title} is ${was ? `in ${calledTag(was)}` : "in no project"} again.` : `Not undone: ${e}`, 5000);
   };
   const text = to ? `${title} is in ${calledTag(to)} now${now.handle && !before.handle ? `, as @${now.handle}` : ""}. ${await nowIn(chat, to)}` : out;
@@ -198,30 +199,37 @@ export const newProject = () => nameWindow("New project", "", "Make it", async (
 export const rename = (id: string) => nameWindow("Rename project", calledTag(id), "Rename", async (n) => { const p = await globalPart(true), r = p && (await p.projects.rename(id, n)); return !r ? LOST : "why" in r ? r.why : null; });
 
 /** The sidebar lists a chat only once. Its other projects still have it in their windows. */
-const emptyProject = (id: string) => !state.threads.some((t) => t.project === id) && !where([id]).length;
+export const emptyProject = (id: string) => !state.threads.some((t) => t.project === id) && !where([id]).length;
 
 /** A project's ⋯ in the chat list. */
 export function projectMenu(id: string, at: HTMLElement) {
+  sectionMenu(`project:${id}`, at, (item) => {
+    item("About…", () => openProjectPage(id));
+    item("Rename", () => rename(id));
+    sortBack(`project:${id}`, item);
+    if (emptyProject(id)) item("Remove", async () => {
+      const p = await globalPart(true);
+      if (!p) return toast(LOST, 5000);
+      // Another tab or computer may have added an agent while the menu was open.
+      if (!emptyProject(id)) return toast("This project now has agents. Move them before removing it.", 5000);
+      const r = await p.projects.remove(id);
+      if ("why" in r) toast(r.why, 5000);
+    }, true);
+  });
+}
+/** The menu of a heading's ⋯ there: a project's, or a computer's (sidebar.ts). */
+export function sectionMenu(key: string, at: HTMLElement, items: (item: (label: string, f: () => void, danger?: boolean) => void) => void) {
   document.querySelector(".tmenu")?.remove();
-  const back = () => document.querySelector<HTMLElement>(`#threads .thost[data-key="project:${id}"] .thread-more`)?.focus({ preventScroll: true });
+  // (a computer's ⋯ goes with what it was for: then its heading)
+  const back = () => { const h = document.querySelector(`#threads .thost[data-key="${key}"]`); (h?.querySelector<HTMLElement>(".thread-more") ?? h?.querySelector<HTMLElement>(".thost-name"))?.focus({ preventScroll: true }); };
   const menu = el("div", { className: "tmenu" });
-  const item = (label: string, f: () => void, danger = false) => {
+  menu.setAttribute("role", "menu");
+  items((label, f, danger = false) => {
     // Give the dialog a return point even if the sidebar has been redrawn.
     const b = el("button", { type: "button", textContent: label, className: danger ? "danger" : "", onclick: () => { menu.remove(); back(); f(); } });
     b.setAttribute("role", "menuitem");
     menu.append(b);
-  };
-  menu.setAttribute("role", "menu");
-  item("About…", () => openProjectPage(id));
-  item("Rename", () => rename(id));
-  if (emptyProject(id)) item("Remove", async () => {
-    const p = await globalPart(true);
-    if (!p) return toast(LOST, 5000);
-    // Another tab or computer may have added an agent while the menu was open.
-    if (!emptyProject(id)) return toast("This project now has agents. Move them before removing it.", 5000);
-    const r = await p.projects.remove(id);
-    if ("why" in r) toast(r.why, 5000);
-  }, true);
+  });
   document.body.append(menu);
   const r = at.getBoundingClientRect();
   Object.assign(menu.style, { left: `${Math.round(Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 6)))}px`, top: `${Math.round(Math.max(4, Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 6)))}px` });

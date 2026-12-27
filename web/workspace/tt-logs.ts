@@ -194,12 +194,20 @@ async function rowsOf(bytes: Uint8Array, limit?: number): Promise<{ rows: string
   }
   return { rows, whole: false, size };
 }
-/** A piece of a log: the rows after that of the line `after`, up to that of the line `upTo`. (A part without that line, which
- *  was lost, is read whole: a line twice is no harm.) */
-export type Cut = { after?: string; upTo?: string };
-const cutTo = (rows: string[], c: Cut): [number, number] => {
-  const at = (id: string | undefined) => { if (id === undefined) return -1; const t = `[${JSON.stringify(id)},`; return rows.findIndex((r) => r.startsWith(t)); }, to = at(c.upTo);
-  return [at(c.after) + 1, to < 0 ? rows.length : to + 1];
+/** A piece of a log: its rows from number `after.n` on, those before `upTo.n`; `id`: of the last line before that number. (A
+ *  line may be there twice, sent again: only its number says which of them is meant.) */
+export type Cut = { after?: End; upTo?: End };
+export type End = { n: number; id: string };
+/** Which of a part's rows those are, the first of them number `k`. One whose rows aren't `whole`, or have another line at that
+ *  number, is read from end to end: a line twice is no harm, one left out is. */
+const cutTo = (rows: string[], whole: boolean, k: number, { after, upTo }: Cut): [number, number] => {
+  const at = (e: End | undefined, none: number, else_: number) => {
+    if (!e) return none;
+    const i = e.n - k;
+    if (i <= 0) return 0;
+    return whole && i <= rows.length && rows[i - 1].startsWith(`[${JSON.stringify(e.id)},`) ? i : else_;
+  };
+  return [at(after, 0, 0), at(upTo, rows.length, rows.length)];
 };
 /** All the logs of one folder together. The same files give the same lines, in any order. `unpacked`: the most bytes the
  *  folder's files may be together, unpacked; one longer is an error. `cut`: the logs only a piece of which is meant; `bigs`:
@@ -222,7 +230,7 @@ export async function readLogs(files: LogFiles, o: { unpacked?: number; cut?: Re
   for (const [name, bytes] of files) {
     const n = parseName(name);
     if (!n || "big" in n) continue;
-    const { rows, whole, size } = await rowsOf(bytes, room()), [from, to] = cutTo(rows, o.cut?.get(n.log) ?? {});
+    const { rows, whole, size } = await rowsOf(bytes, room()), [from, to] = cutTo(rows, whole, n.k, o.cut?.get(n.log) ?? {});
     took(size);
     if (!whole) damaged.set(name, null);
     const its = rows.map((row, i): [number, string] => [i, row]).slice(from, to);

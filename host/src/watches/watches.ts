@@ -1009,6 +1009,8 @@ export function openWatches(o: WatchesOptions) {
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },
     wake, wakeSaved, hasWake, shown, news, readOn,
+    /** Whether that wake is on its way: not when the person paused them, or a provider refuses the conversation's messages. */
+    waking: (chat: string, key: string) => !st.paused && !!st.held[chat]?.some((h) => h.key === key) && o.waits?.(chat) !== "refused",
     isPaused: () => st.paused,
     /** A source of wakes in words (the budget's: sourceOf); null: a sensor's, or a watch that's gone. */
     source(id: string): string | null { const w = st.watches.find((x) => x.id === id); return w ? `the watch ${id} (${what(w)})` : SOURCES[id] ?? null; },

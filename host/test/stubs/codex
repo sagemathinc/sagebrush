@@ -8,6 +8,7 @@
 //   "hold …"   a command runs for 1.5 s, then completes, before the reply
 //   "sh CMD"   a command that runs CMD, and is waited for; "shbg CMD": left running. Each has a session of its own, and an
 //              interrupt leaves it running, as Codex does
+//   "takes and thinks"  it takes in the first steer, which its rollout has then, and says nothing for 3 s
 //   "quiet …"  once two steers came it says which it took in (the first only, for "quiet one …"), runs a command, then waits
 //   "ratelimited"  the subscription is full (100% of the 5-hour window) and the turn fails as Codex's rate limit
 //   "do:X,Y…"   in the person's message, or another agent's (quoted): each in turn. gate-F: it waits until the file F is
@@ -254,6 +255,12 @@ async function runTurn(id, given) {
     await sleep(600);
     // ("steps on": one more of both)
     if (text === "steps on" && !t.interrupted) { item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); takeIn(); item({ type: "agentMessage", text: "and on" }); await sleep(400); }
+  }
+  // (the first steer taken in, and nothing said of it for a while)
+  if (text === "takes and thinks") {
+    while (!t.steers.length && !t.interrupted) await sleep(10);
+    for (const x of t.steers) { took(x.text); x.took = true; }
+    log({ tookIn: true }); await sleep(3000);
   }
   // (a steer taken into the conversation, as Codex says it, and a command in answer to it, with no word)
   if (text.startsWith("quiet")) {

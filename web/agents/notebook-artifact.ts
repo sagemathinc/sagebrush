@@ -400,7 +400,13 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       };
       // (the store's record, in the notebook's form, equals what is shown: a save the store refused ("not saved: ...")
       // still resolves saved(), so it is checked here, positively; the correctness review's C2)
-      const keptAsShown = (rec: any) => !!rec && Array.isArray(rec.cells) && canonical(rec.cells.map(cellForm)) === canonical(comp.snapshot().cells.map(cellForm));
+      // (but for the counts: a reactive notebook shows each code cell's place for them, whatever is stored, so a count
+      // that differs is nobody's change)
+      const uncounted = (c: any) => {
+        const { n: _n, ...cell } = cellForm(c) as any;
+        return cell.outputs ? { ...cell, outputs: cell.outputs.map((o: any) => (o?.output_type === "execute_result" ? { ...o, execution_count: null } : o)) } : cell;
+      };
+      const keptAsShown = (rec: any) => !!rec && Array.isArray(rec.cells) && canonical(rec.cells.map(uncounted)) === canonical(comp.snapshot().cells.map(uncounted));
       // (1) what the person typed, saved first, and seen to be kept; then the document as stored, the form the agent
       // read it in: each named cell's hash checked against that (three-way: the cells it doesn't name aren't looked at)
       comp.flush();

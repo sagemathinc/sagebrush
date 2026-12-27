@@ -245,8 +245,10 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t);
   a.type("old draft"); t.q = [];
   const e = editor(f, d, t); d.putFail = new Error("full");
+  let release; f.hold = new Promise((yes) => { release = yes; });
   await e.saver.recover(f.text);
   const until = a.draft()?.text;
+  release(); f.hold = null;
   t.fire(); await settle();
   e.type("newer text"); t.fire(); await settle();
   d.putFail = null;
@@ -332,7 +334,7 @@ for (const keep of [false, true]) {
   const e = editor(f, d, t);
   e.page.io.keepVersion = async (text) => { if (text === "B") throw new Error("disk full"); f.versions.push(text); };
   const r = await e.saver.recover(f.text);
-  check("recovery-partial-warning", r.kept === 1 && r.remaining === 1 && !a.draft() && b.draft()?.text === "B", r);
+  check("recovery-partial-warning", r.kept === 1 && e.saver.state.k === "left" && !a.draft() && b.draft()?.text === "B", { r, st: e.saver.state });
 }
 
 // ---- 10. two editors of one file (two tabs): each its own draft, never replacing the other's
@@ -396,12 +398,13 @@ for (const keep of [false, true]) {
   const r = await p;
   check("recover-never-replaces-typing", r.recovered === 0 && r.kept === 1 && e.text === "typed now" && f.versions.includes("left behind"), { r, t: e.text });
 }
-// (the adopted draft's own record not durable (a large one whose write failed): the old writer's draft kept)
+// (the adopted draft's own record not durable (a large one whose write failed), nor written: the old writer's draft kept)
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
   const old = editor(f, d, t); old.type("only copy"); t.q = [];
   const e = editor(f, d, t);
   d.putAsync = Promise.reject(new Error("idb aborted")); d.putAsync.catch(() => {});
+  f.failNext = new Error("offline");
   await e.saver.recover(e.page.savedText);
   check("recover-old-draft-kept-until-durable", old.draft()?.text === "only copy", [...d.m.values()]);
 }
@@ -567,6 +570,118 @@ for (const keep of [false, true]) {
     const r = await e.saver.recover(f.text); await settle();
     check(`shut: ${texts.length} draft${texts.length > 1 ? "s" : ""} (${texts}) not recovered, kept as they are`, r.recovered === 0 && r.kept === 0 && d.m.size === n && f.versions.length === 0 && e.text === f.text, { r, v: f.versions, n: d.m.size, was: n });
   }
+}
+
+// ---- A draft goes for one of two reasons only: its own text was written, or the person undid it; "Saved" is said only
+// where the file has what is shown and no draft of it is left.
+const reopen = async (f, d, t) => { t.q = []; d.putFail = null; const n = editor(f, d, t), r = await n.saver.recover(f.text); return { ...r, text: n.text, stale: n.stale }; };
+// (another editor's draft recovered with no room for one more, and replaced at once: written first, as it was)
+{
+  const f = fakeFile("old"), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t);
+  a.type("A"); t.q = [];
+  const e = editor(f, d, t); d.putFail = new Error("full");
+  await e.saver.recover(f.text);
+  e.type("Only B"); await settle(); t.fire(); await settle();
+  check("recovered-no-room-written-before-replaced", f.text === "Only B" && f.versions.includes("A") && !a.draft() && e.saver.state.k === "saved", { f, a: a.draft(), st: e.saver.state });
+}
+// (...that write refused, or the bar asking first: another text saved then doesn't take the draft with it, and it says so)
+for (const how of ["refused", "keep-mine", "use-theirs"]) {
+  const f = fakeFile("old"), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t);
+  a.type("A"); t.q = [];
+  if (how === "refused") f.failNext = new Error("offline"); else f.outside("theirs");
+  const e = editor(f, d, t); d.putFail = new Error("full");
+  await e.saver.recover(f.text); await settle();
+  e.type("Only B");
+  if (how === "refused") { t.fire(); await settle(); }
+  else {
+    // (as page.ts: the text is in the file, or in a copy beside it, and theirs is shown)
+    const g = e.saver.gen, mine = e.text;
+    if (how === "keep-mine") f.outside(mine); else e.text = f.text;
+    e.page.savedText = f.text; e.page.docRev = f.rev; e.page.conflict = false;
+    e.saver.settled(g, mine); await settle();
+  }
+  const st = e.saver.state.k, left = a.draft()?.text, safe = await e.saver.dispose(), n = await reopen(f, d, t);
+  check("recovered-replaced-stays-" + how, f.text === (how === "use-theirs" ? "theirs" : "Only B") && left === "A" && st === "left" && !e.saver.failed && safe && n.recovered === 1 && n.text === "A" && n.stale === 1, { f: f.text, left, st, safe, n });
+}
+// (...undone: it doesn't come back)
+{
+  const f = fakeFile("old"), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t);
+  a.type("A"); t.q = [];
+  const e = editor(f, d, t); d.putFail = new Error("full"); f.failNext = new Error("offline");
+  await e.saver.recover(f.text); await settle();
+  e.type("old"); await settle();
+  check("recovered-undone-is-over", !a.draft() && e.saver.state.k === "saved" && (await reopen(f, d, t)).text === "old", { a: a.draft(), st: e.saver.state });
+}
+// (typed and undone while a write is under way, with no room for the undo's draft: the write refused, or done)
+for (const refused of [true, false]) {
+  const f = fakeFile("old"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let finish; f.hold = new Promise((yes) => { finish = yes; });
+  e.type("A"); const writing = e.saver.flush(); await tick();
+  if (refused) f.failNext = new Error("offline"); else e.type("X");
+  d.putFail = new Error("full"); e.type(refused ? "old" : "A");
+  finish(); f.hold = null; await writing; t.fire(); await settle();
+  const st = e.saver.state.k, left = e.draft()?.text, n = await reopen(f, d, t);
+  check("undone-during-a-write-" + (refused ? "refused" : "done"), f.text === (refused ? "old" : "A") && st === "saved" && left === undefined && !n.recovered && n.text === f.text, { f: f.text, st, left, n });
+}
+// (...or while Keep mine is)
+{
+  const f = fakeFile("old"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  e.type("mine"); f.outside("theirs"); t.fire(); await settle();
+  const g = e.saver.gen; e.page.acting = true;
+  e.type("X"); d.putFail = new Error("full"); e.type("mine");
+  f.outside("mine"); e.page.savedText = f.text; e.page.docRev = f.rev; e.page.conflict = e.page.acting = false;
+  e.saver.settled(g, "mine"); await settle();
+  const st = e.saver.state.k, left = e.draft()?.text, n = await reopen(f, d, t);
+  check("undone-during-keep-mine", st === "saved" && left === undefined && !n.recovered && n.text === "mine", { st, left, n });
+}
+// (drafts found on open and not kept as versions; one that stays as another account is in: not Saved)
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t), b = editor(f, d, t);
+  a.type("A"); b.type("B"); t.q = []; f.keepFail = new Error("no space");
+  const e = editor(f, d, t); await e.saver.recover(f.text); await settle();
+  const open = e.saver.state.k; e.type("C"); t.fire(); await settle();
+  check("drafts-left-not-saved", open === "left" && f.text === "C" && e.saver.state.k === "left" && !e.saver.failed && !!a.draft() && !!b.draft(), { open, st: e.saver.state });
+  const s = editor(f, d, t); s.type("own"); s.page.io.shut = () => "another account"; s.type("C"); await s.saver.flush();
+  check("shut-draft-left-not-saved", s.saver.state.k === "left" && s.draft()?.text === "own", { st: s.saver.state, d: s.draft() });
+}
+// (many orders, one editor's draft recovered by another, with room or without, writes slow or refused, the file changed
+//  elsewhere: a draft gone was written, undone or gone on from in its own editor; "Saved" only as said above)
+{
+  const soon = async () => { for (let i = 0; i < 60; i++) await null; };
+  let seed = 7, bad = null, saved = 0, left = 0;
+  const rnd = (n) => ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) >> 12) % n;
+  for (let run = 0; run < 400 && !bad; run++) {
+    const f = fakeFile("old"), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t), log = [];
+    a.type("A"); t.q = [];
+    if (rnd(4) === 0) f.outside("theirs");
+    const e = editor(f, d, t), at = f.text; let undone = false, finish = null;
+    const ok = () => {
+      const k = e.saver.state.k;
+      if (k === "saved") { saved++; if (e.text !== f.text || d.m.size) bad = { why: "Saved", run, log, f: f.text, shown: e.text, d: [...d.m.values()] }; }
+      if (k === "left") { left++; if (!d.m.size) bad = { why: "none is left", run, log }; }
+      if (!a.draft() && !undone && ![f.text, ...f.versions].includes("A") && e.draft()?.text === undefined && !log.includes("room")) bad = { why: "lost", run, log };
+    };
+    if (rnd(4)) d.putFail = new Error("full"); else log.push("room");
+    if (rnd(3) === 0) f.failNext = new Error("offline");
+    await e.saver.recover(f.text); await soon(); ok();
+    for (let i = 0; i < 12 && !bad; i++) {
+      const o = rnd(8);
+      if (o === 0) { e.type("B" + rnd(3)); log.push("type " + e.text); }
+      else if (o === 1) { e.type(e.page.savedText); if (e.text === at) undone = true; log.push("undo"); }
+      else if (o === 2) { t.fire(); log.push("timer"); }
+      else if (o === 3) { d.putFail = d.putFail ? null : new Error("full"); log.push(d.putFail ? "full" : "room"); }
+      else if (o === 4 && !finish) { let y; f.hold = new Promise((r) => (y = r)); finish = y; log.push("slow"); }
+      else if (o === 5 && finish) { finish(); f.hold = finish = null; log.push("done"); }
+      else if (o === 6 && !f.failNext) { f.failNext = new Error("offline"); log.push("refuse"); }
+      else if (o === 7 && e.page.conflict) {
+        const g = e.saver.gen, mine = e.text; f.outside(mine); e.page.savedText = f.text; e.page.docRev = f.rev; e.page.conflict = false;
+        e.saver.settled(g, mine); log.push("keep mine");
+      }
+      await soon(); ok();
+    }
+    finish?.(); f.hold = null; await soon();
+  }
+  check("drafts-in-many-orders", !bad && saved > 200 && left > 20, bad ?? { saved, left });
 }
 
 const failed = results.filter(([, ok]) => !ok);

@@ -22,7 +22,7 @@ export type Post = {
   thread?: string; title?: string; scope?: string; to?: string[]; until?: number; version?: number; holds?: boolean; unpaired?: boolean; doubt?: boolean; changed?: { at: number }; ended?: { at: number; how: "withdrawn" | "done" };
   /** in a thread an agent began: "answer", said once to those it's for; "rule", marked as an instruction; neither: from before
    *  that was asked, an instruction */
-  as?: "answer" | "rule"; reply?: boolean; seen?: { n: number; of: number };
+  as?: "answer" | "rule"; reply?: boolean; seen?: { n: number; of: number; /** of the others: being woken with it now (a host since 48.1) */ waking?: number };
 };
 export const isPerson = (w: Who): w is { person: true } => "person" in w;
 export type Note = { id: string; kind: string; scope: string; description: string; body: string; updated: number; author?: { by: string }; provenance?: string };

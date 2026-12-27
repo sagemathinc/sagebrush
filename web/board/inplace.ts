@@ -21,8 +21,7 @@ import { icon } from "./icons";
 import { BlockEditor, fitHeight } from "./blocks";
 import { COLORS } from "./colors";
 import { mdWanted } from "../mdedit/option";
-import { TEXT_FIELDS } from "./merge";
-import { typedOver } from "./take";
+import { FIELDS, fieldsOf, hasTyped, joined, typedInto, typedNote, type TypedNote } from "./note-kept";
 
 /** What a note uses of the new Markdown editor (web/notebook/md-editor.ts). By itself: that file's own types would bring
  *  the whole editor into the board's stricter type check. */
@@ -77,6 +76,12 @@ export interface InPlaceHost {
   addBeside(id: string, files: File[]): void;
   /** a picture on its way into the item: the page shown stays until it's there */
   bringing<T>(p: Promise<T>): Promise<T>;
+  /** the page it is on */
+  pageNow(): TypedNote["page"];
+  /** what is typed under `key` and isn't the document's yet, asked for as it is kept (note-kept.ts); null: nothing more */
+  keepTyped(key: object, now: (() => TypedNote | null) | null): void;
+  /** …and that is in the document now: kept till the document is */
+  typedGiven(key: object): void;
   /** this item being written where it is, by whoever (also as that ends: not `active` then) */
   writing(id: string): InPlace | null;
   /** which document is on the board, by number */
@@ -95,9 +100,6 @@ export interface InPlaceHost {
 
 // a small or touch screen: the toolbar docks above the keyboard
 const phone = () => innerWidth < 600 || matchMedia("(pointer: coarse)").matches;
-
-// (what is written here of an item)
-const FIELDS = ["title", "text", "color", "image", "code", "hideCode", "detail", "ref"];
 
 export class InPlace {
   el!: HTMLElement;
@@ -137,12 +139,14 @@ export class InPlace {
   /** Still being edited (not left). */
   get active() { return !this.ended; }
 
-  /** Start editing (`at`: where it was double-clicked, in the world: that part gets the caret); false if the item is not there. */
-  start(at?: { x: number; y: number }): boolean {
+  /** Start editing (`at`: where it was double-clicked, in the world: that part gets the caret; `left`: what a page gone before
+   * had typed in it, which its fields then say, not the document's yet; the board stays where it is, and the focus isn't
+   * taken from another page's part); false if the item is not there. */
+  start(at?: { x: number; y: number }, left?: TypedNote): boolean {
     const { board } = this.host, d = this.host.doc(), n = d && this.host.node(d, this.id);
     if (!d || !n || !board.item(this.id)) return false;
     // close enough to read and write in (far out, there are no elements at all)
-    if (board.camera.z < 0.75) {
+    if (!left && board.camera.z < 0.75) {
       const b = board.bounds([this.id])!, c = board.cameraFor(b.x0, b.y0, b.x1, b.y1, 1);
       board.setCamera(c.z >= 0.75 ? c : { z: 0.9, x: b.x0 - 24 / 0.9, y: b.y0 - (board.insets.top + 24) / 0.9 });
     }
@@ -157,8 +161,10 @@ export class InPlace {
     // (in its text too, for the new editor, which may lay it out otherwise)
     const words = p && !shown && mdModule && el.querySelector(":scope > .board-text"), spot = words ? mdModule!.spotIn(words, p.x, p.y) : null;
     this.group = n.kind === "group";
-    const note = n as DocNote;
-    this.color = n.color;
+    this.page = this.host.pageNow();
+    const note = (left ? JSON.parse(JSON.stringify(n)) : n) as DocNote;
+    if (left) typedInto(note, left);
+    this.color = note.color;
     this.hasCode = !this.group && note.code !== undefined;
     this.bornCode = this.fresh && this.hasCode;
     this.hideCode = !!note.hideCode;
@@ -169,12 +175,14 @@ export class InPlace {
     this.listen();
     this.fit();
     if (!(this.text instanceof BlockEditor)) this.text.settled();
-    this.known(n);
+    this.known(n, left ? fieldsOf(n) : this.fields());
+    this.host.keepTyped(this, () => this.draft());
+    if (left && !document.hasFocus()) { requestAnimationFrame(() => { this.fit(); this.place(); }); return true; }
     // the field to write in: the one double-clicked, where it was; else a
     // code item's code, a new or untitled note's title, or the end of its text
     let first: HTMLElement;
     const hit = shown?.part === "title" ? this.title : shown?.part === "code" ? this.code : spot && !(this.text instanceof BlockEditor) ? "text" : p ? this.fieldAt(p.x, p.y) : null;
-    if (hit === "text" || (!hit && !(this.hasCode && !this.hideCode) && !this.fresh && note.text)) {
+    if (hit === "text" || (!hit && !(this.hasCode && !this.hideCode && !(left && left.now.text)) && !this.fresh && note.text)) {
       if (hit !== "text" || !p) this.text.focus("end"); else if (this.text instanceof BlockEditor) this.text.focus(p); else this.text.focus({ ...p, spot });
       first = this.writing()!;
     } else {
@@ -193,7 +201,7 @@ export class InPlace {
     const unback = () => document.removeEventListener("click", back, true);
     setTimeout(unback, 700);
     this.off.push(unback);
-    requestAnimationFrame(() => { this.fit(); this.room(); this.place(); this.reveal(); });
+    requestAnimationFrame(() => { this.fit(); if (!left) this.room(); this.place(); if (!left) this.reveal(); });
     return true;
   }
 
@@ -969,9 +977,7 @@ export class InPlace {
     const now = { ...n };
     this.fill(d, n);
     for (const k of FIELDS) {
-      if (JSON.stringify(now[k]) === JSON.stringify(this.had?.[k]) || JSON.stringify(now[k]) === JSON.stringify(n[k])) continue;
-      const typed = n[k], was = this.said?.[k];
-      const v = JSON.stringify(typed) === JSON.stringify(was) ? now[k] : typeof typed === "string" && typeof now[k] === "string" && TEXT_FIELDS.includes(k) ? typedOver(k, was ?? "", typed, now[k]) : typed ?? now[k];
+      const v = joined(k, now[k], this.had?.[k], this.said?.[k], n[k]);
       if (v === undefined) delete n[k]; else n[k] = v;
     }
   }
@@ -982,6 +988,9 @@ export class InPlace {
   }
   /** Whether something was typed or changed in it that isn't kept yet. */
   get typed() { return JSON.stringify(this.fields()) !== JSON.stringify(this.said); }
+  private page: TypedNote["page"] = { at: 0 };
+  /** That, to be kept while it is typed. */
+  private draft() { return this.had && typedNote(this.id, this.page, this.had, this.said, this.fields()); }
   private fill(d: BoardDoc, n: any) {
     const v = (el: HTMLInputElement | HTMLTextAreaElement | null) => (el?.value ?? "").trim();
     const set = (k: string, val: string | boolean | undefined) => { if (val) n[k] = val; else delete n[k]; };
@@ -1003,7 +1012,12 @@ export class InPlace {
 
   /** Keep what is written: the visit's undo step, or part of it. */
   private async save() {
+    // (what is typed, kept as it is now till the document is: it may be typed on in meanwhile)
+    const t = this.draft(), key = {};
+    if (t) this.host.keepTyped(key, () => t);
     const said = this.fields(), r = await this.host.commit((d) => { const n = this.host.node(d, this.id); if (n) this.apply(d, n); }, this.fresh || this.stepped);
+    const at = this.host.doc();
+    if (t && at && (r !== null || hasTyped(at, t))) this.host.typedGiven(key);
     if (r === null) return;
     this.stepped = r;
     const d = this.host.doc(), n = d && this.host.node(d, this.id);
@@ -1049,6 +1063,7 @@ export class InPlace {
   private close() {
     if (!(this.text instanceof BlockEditor)) { this.text.settle(); this.text.el.inert = true; } // (what an input method has goes in; no more is taken)
     this.ended = true;
+    this.host.keepTyped(this, null);
     for (const f of this.off) f();
     this.off = [];
     this.bar.remove();

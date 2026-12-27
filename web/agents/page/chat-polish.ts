@@ -100,7 +100,7 @@ function clearNow(t: Thread) {
   //  given goes; an agent in browser forgets its session)
   if (pageAgent?.has(t.id)) delete (t as OMThread).openModel?.preamble;
   else linuxClaude?.clear?.(t.id);
-  addMarker(t, "context-cleared", `Context cleared · ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${pageAgent?.has(t.id) ? leftWords(t) : ""}`, session.queues.get(t.id));
+  addMarker(t, "context-cleared", `Context cleared · ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}${pageAgent?.has(t.id) ? leftWords(t) : ""}`, session.queues.get(t.id));
 }
 /** what an agent of this browser is asked, its context cleared, if not its last message again */
 const START_AGAIN = "Your context was cleared, so you don't have what was said here before. Look at your notes and your files for what you were doing, and go on. If they don't say, ask me.";

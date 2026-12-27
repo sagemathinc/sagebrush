@@ -63,7 +63,7 @@
   if (home) {
     const h = json("sb-home-tabs-v1"), f = q.get("file"), tabs = Array.isArray(h?.tabs) ? h.tabs.map((t) => t?.id) : [];
     cl.add("file-main", (f && tabs.includes(f)) || (h && h.open !== null && tabs.length) ? "has-artifact" : "home-empty");
-  } else if (here && S.pane === true && !Object.hasOwn(json("sb-pane-shut-v1") ?? {}, F.chat)) cl.add("has-artifact");
+  } else if (here && S.pane === true && (innerWidth > 900 || q.has("file")) && !Object.hasOwn(json("sb-pane-shut-v1") ?? {}, F.chat)) cl.add("has-artifact");
   if (here && S.full === true && S.pane === true) cl.add("fullscreen");
   if (q.has("board")) cl.add("board-on"); else if (q.has("bookmarks")) cl.add("marks-on");
   /** (the board or the bookmarks lie over the chat) */
@@ -172,6 +172,8 @@
     F.list = true;
   }
   function head() {
+    // (a narrow header names the chat: index.html, #who[data-chat])
+    if (!home && titles.get(F.chat)) $("#who").dataset.chat = titles.get(F.chat);
     const h = S.head;
     if (!h || typeof h.name !== "string" || typeof h.where !== "string") return;
     // (whether it's connected isn't known: no green dot)
@@ -219,7 +221,8 @@
   let ta = null, at = F.chat;
   // (the draft a chat had as its words were begun here: another tab may save a newer one meanwhile, page/drafts.ts)
   const begin = () => { if (!F.from.has(at)) F.from.set(at, draftOf(at)); return F.words.get(at) ?? F.from.get(at); };
-  const fit = () => { if (ta) { ta.style.height = "0"; ta.style.height = `${ta.scrollHeight}px`; } };
+  // (under a finger its letters are laid out at 16 pixels and drawn at the page's size, index.html: its room is what's seen)
+  const fit = () => { if (ta) { ta.style.height = "0"; const h = ta.scrollHeight, by = ta.offsetWidth ? ta.getBoundingClientRect().width / ta.offsetWidth : 1; ta.style.height = `${h}px`; ta.style.marginBottom = by < .99 ? `${h * (by - 1)}px` : ""; } };
   function box() {
     const ed = $("#editor");
     if (!ed) return;
@@ -274,7 +277,7 @@
     if (to === at) { setTimeout(on); return; }
     at = to; F.send = null;
     ta.value = begin(); fit();
-    if (!home && !over()) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); F.head = false; setTimeout(on); on(); }
+    if (!home && !over()) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); delete $("#who").dataset.chat; F.head = false; setTimeout(on); on(); }
   }, true);
   // (left before the page was there: the words typed are the chat's draft. Where another tab has saved a newer one since,
   //  they're kept beside it, as page/drafts.ts keeps them, for whoever opens the chat next; so are a host's chat's, till

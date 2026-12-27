@@ -217,10 +217,10 @@ export class OpenModelDriver {
 
   /** (given.ts) What a turn was given is in its steps; the mark names the turn whose they were then. */
   mark(chat: string): Mark { const id = this.stepsHead(chat); return id ? { ...markOf({ id, file: this.stepsFile(chat) }), in: chat } : { ...markOf(), in: chat }; }
-  after(m: Mark): Line[] | "none" | null {
+  after(m: Mark, live = false): Line[] | "none" | null {
     // (one of a host from before this kept no steps)
     if (m.in === undefined) return this.unwinding.size ? null : "none";
-    if (this.running(m.in)) return null;
+    if (!live && this.running(m.in)) return null;
     const f = this.stepsFile(m.in), turn = this.stepsHead(m.in);
     if (!existsSync(f)) return m.id === undefined ? "none" : null;
     if (!turn) return null;

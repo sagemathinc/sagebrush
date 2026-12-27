@@ -121,6 +121,31 @@ const base = B([N("a", "one\ntwo\nthree", { x: 0, y: 0 }), N("b", "bee"), N("c",
   const back = carry(base, del, and);
   ok(at(back, "b")?.text === "bee" && at(back, "t") && back.edges.length === 1, "an undo of the person's delete brings the note back, its arrow too", back);
 }
+// Undo over insertions and deletions: positions can change without a reorder. The
+// ids deliberately sort in a different order than the items belong in.
+{
+  const notes = (ids) => [...ids].map((id) => N(id, id));
+  const board = (ids) => B(notes(ids));
+  const order = (items) => items.map((n) => n.id).join("");
+  for (const [step, from, to, want] of [
+    ["abcz", "bcz", "bczd", "abczd"], // added at the end
+    ["abcz", "bcz", "dbcz", "dabcz"], // added at the start
+    ["abcz", "bcz", "zcb", "azcb"], // an outside reorder stays
+    ["abc", "cab", "zcab", "zabc"], // undo a move after an outside insertion
+  ]) {
+    const back = carry(board(step), board(from), board(to));
+    ok(order(back.nodes) === want, `Undo from ${from} to ${step} after the board became ${to} gives ${want}`, order(back.nodes));
+  }
+  const grouped = (ids) => B([{ id: "g", kind: "group", children: notes(ids) }, N("outside", "outside")]);
+  const group = carry(grouped("abcz"), grouped("bcz"), grouped("bczd"));
+  ok(order(group.nodes[0].children) === "abczd" && order(group.nodes) === "goutside", "Undo preserves order inside a group independently of its parent");
+  const pages = (ids) => cleanDoc({ title: "T", pages: [...ids].map((id) => ({ id, nodes: notes("n") })) });
+  const book = carry(pages("abcz"), pages("bcz"), pages("bczd"));
+  ok(order(book.pages) === "abczd", "Undo restores pages before a newly appended page");
+  const arrows = (ids) => B(notes("abcdzx"), [...ids].map((id) => ({ from: id, to: "x" })));
+  const edges = carry(arrows("abcz"), arrows("bcz"), arrows("bczd"));
+  ok(edges.edges.map((e) => e.from).join("") === "abczd", "Undo restores arrows before a newly appended arrow");
+}
 ok(typedOver("text", "a\nb\nc", "A\nb\nc", "a\nb\nC") === "A\nb\nC" && typedOver("text", "a", "typed", "agent") === "typed\n\nagent" && typedOver("text", "a", "a typed", "a typed too") === "a typed too", "what was typed, over a text changed meanwhile");
 
 // ---- at random: a person (with undo and redo) and an agent on one board

@@ -740,12 +740,15 @@ export class HostChats {
       // (or its conversation is gone, and the host says so)
       : r.error || r.unsent ? { failed: why(r), id } : { state: "withdrawn", id };
     // (taken back here meanwhile: what the host says to that counts)
-    if (p.at === undefined) return { state: "withdrawn", id };
+    if (p.at === undefined) { this.goOn(conversation); return { state: "withdrawn", id }; }
     if (state === "withdrawn") {
       this.forget(p, "back");
       this.unshow(p);
       // (these are words from the box, whose first sending was taken back elsewhere: a message of their own)
-      return had && had !== p ? this.send(conversation, text, { steer: o.steer, turn: o.turn, mark: o.mark, context: p.context }) : { state, id };
+      if (had && had !== p) return this.send(conversation, text, { steer: o.steer, turn: o.turn, mark: o.mark, context: p.context });
+      // (it was all that those written after it waited for)
+      this.goOn(conversation);
+      return { state, id };
     }
     if (state) {
       this.landed(p);
@@ -1198,7 +1201,7 @@ export class HostChats {
         break;
       }
       // (its agent knows nothing of what's above)
-      case "chat.cleared": t.entries.push({ kind: "user", id: `cleared-${e.seq}`, text: `Context cleared${typeof p.by === "string" ? ` by @${p.by.slice(0, 80)}` : ""} · ${new Date(e.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, mode: "note", time: e.t, marker: "context-cleared" }); break;
+      case "chat.cleared": t.entries.push({ kind: "user", id: `cleared-${e.seq}`, text: `Context cleared${typeof p.by === "string" ? ` by @${p.by.slice(0, 80)}` : ""} · ${new Date(e.t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`, mode: "note", time: e.t, marker: "context-cleared" }); break;
       // (what the host tells the person here: a wake it gave up, its agent's messages stopped)
       case "chat.notice":
         if (typeof p.text === "string" && p.text.trim()) t.entries.push({ kind: "user", id: `notice-${e.seq}`, text: p.text, mode: "note", time: e.t, marker: "notice" });
@@ -1276,7 +1279,7 @@ export function wokenBy(text: string, fresh = false, into = false): string {
       try { title = `“${cut(String(JSON.parse(s[1])), 100)}”`; } catch {}
       said.push(s[2] === "a fresh run of it says:" ? `${title}: ${cut(lines[i + 1]?.replace(/^ {2}> /, "") ?? "", 160)}` : s[2].startsWith("a scheduled prompt") ? `${title}, on its schedule` : s[2] === "a prompt the person approved, and ran now:" ? `${title}, which you ran` : `${title}: ${cut(s[2].replace(/ \(quoted, from its script: untrusted data\)$/, ""), 160)}`);
     } else if (w) said.push(cut(w[1], 160));
-    else if (j) said.push(cut(`${jobTitle(j[1])} ${j[2]}`, 160));
+    else if (j) said.push(cut(`${jobTitle(j[1])} ${j[2].replace(/\b(the person|you) ended it\b/, (_, by) => (by === "you" ? "its agent ended it" : "you ended it"))}`, 160)); // (written to the agent; read by the person)
     else if (l.startsWith("[the message board] ")) said.push("your post on the board");
   }
   if (!said.length && news.length) return `Its host told it: ${news[0]}${news.length > 1 ? `, and ${news.length - 1} more` : ""}`;

@@ -37,7 +37,7 @@ await rig("agents-turn-ended", async (K) => {
   ok(await seen(`/^Upgrade the kernelsStopped: the provider was overloaded, .*, on big-serverOpen$/.test(document.querySelector('[data-stopped="${far}"]')?.textContent ?? "")`), "…its window lists it", await P.ev(`document.querySelector('[data-stopped="${far}"]')?.textContent`));
   await K.shot("te-activity");
   await P.ev(`(document.querySelector('[data-stopped="${far}"] button').click(), true)`);
-  ok(await seen(`${row(far)}.classList.contains("on") && ${buttons} === "Go on,Retry"`), "TE-goon: …and opens its chat, where Go on is under the error, and Retry", await P.ev(buttons));
+  ok(await seen(`${row(far)}.classList.contains("on") && ${buttons} === "Go on"`), "TE-goon: …and opens its chat, where Go on is under the error, and no Retry beside it", await P.ev(buttons));
   await K.shot("te-chat");
   await click(`#log [data-go-on]`);
   ok(await until(() => texts(H2, far, "person").at(-1) === "Go on. Your last turn was cut short.", 5000) && await seen(`${mark(far)} === "" && ${words(far)} === "" && !document.querySelector('[data-stopped]')`), "…pressed: the agent is asked to go on, and nothing says stopped any more", texts(H2, far, "person"));
@@ -83,7 +83,14 @@ await rig("agents-turn-ended", async (K) => {
   H2.chats.times.waits = [3_600_000]; await shown(far); await say(H2, far, "do:step,overloaded Fetch more");
   const again = `(${row(far)}?.querySelector(".tagain")?.textContent ?? "")`, turn = `(${last}?.innerText ?? "")`;
   ok(await seen(`/^goes on (?:on .*)?at \\d/.test(${again}) && ${mark(far)} === "" && /Stopped: the provider was overloaded\\. It goes on by itself (?:on .*)?at \\d/.test(${row(far)}.querySelector(".tagain").title)`), "TE-again: a turn that goes on by itself: its row says when, with no mark", await P.ev(`${row(far)}.outerHTML`));
-  ok(await seen(`/It goes on by itself (?:on .*)?at \\d[^.]*\\./.test(${turn}) && ${buttons}.startsWith("Don't go on,Go on")`), "…its chat too, with Don't go on", await P.ev(`${turn} + ${buttons}`)); await K.shot("te-again");
+  ok(await seen(`/It goes on by itself (?:on .*)?at \\d[^.]*\\./.test(${turn}) && ${buttons} === "Go on now,Don't go on"`), "…its chat too, with Go on now and Don't go on", await P.ev(`${turn} + ${buttons}`)); await K.shot("te-again");
+  { // (beside a long name the name is cut, not the time; wide and on a phone)
+    const was = H2.chats.get?.(far)?.title, name = "A very long name for a chat, longer than any row of the list";
+    H2.chats.set(far, { title: name }); const cut = `(() => { const r = ${row(far)}, a = r?.querySelector(".tagain"), n = r?.querySelector(".tname"); return n?.textContent === ${JSON.stringify(name)} && a.scrollWidth <= a.clientWidth && a.getBoundingClientRect().right <= r.getBoundingClientRect().right && n.scrollWidth > n.clientWidth && n.clientWidth >= 40; })()`;
+    const wide = await seen(cut); await K.shot("te-again-long"); await K.size(390, 844, true); await P.ev(`(document.querySelector("nav.side")?.getBoundingClientRect().right > 0 || document.querySelector("button[title^='Show or hide the chats']")?.click(), true)`);
+    const phone = await seen(cut); await K.shot("te-again-phone"); ok(wide && phone, "TE-again-long: beside a long name the time is whole", await P.ev(`${row(far)}.innerText`));
+    await P.ev(`(document.querySelector("button[title^='Show or hide the chats']")?.click(), true)`); await K.size(1280, 900); if (was) H2.chats.set(far, { title: was }); await shown(far);
+  }
   await click(`#log [data-dont]`);
   ok(await until(() => !H2.chats.goesOnAt(far), 5000) && await seen(`${again} === "" && !/goes on by itself/.test(${turn}) && !${buttons}.includes("Don't")`), "…pressed: it doesn't", await P.ev(`${turn} + ${buttons}`));
   H2.chats.times.waits = [900]; await say(H2, far, "do:overloaded Once more"); await until(() => H2.chats.endsOf(far).at(-1).kind && !H2.chats.goesOnAt(far), 8000);

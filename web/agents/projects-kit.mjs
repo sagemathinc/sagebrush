@@ -79,7 +79,9 @@ export async function rig(suite, run, { relay: withRelay = false } = {}) {
   if (withRelay) relay = await relayAt(home, origin);
   const H1 = start("lite"), H2 = start("big-server"), stopped = new Set(), B = await browser();
   try {
-    const P = await B.tab(), seen = async (expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
+    /** Everything done in one browser: this one's page is P. */
+    const kitOf = async (P) => {
+    const seen = async (expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
     B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") void P.send("Page.handleJavaScriptDialog", { accept: true }); });
     const K = {
       ok, P, B, H1, H2, origin, seen, start, home, asks, keys,
@@ -164,8 +166,14 @@ export async function rig(suite, run, { relay: withRelay = false } = {}) {
     };
     await P.navigate(`${origin}/agents/?speed=20&setup=1`);
     await P.ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
+    pages.push(P);
+    return K;
+    };
+    const pages = [], K = await kitOf(await B.tab());
+    /** Another browser of the same person's: nothing in it yet. */
+    K.another = async () => { const { browserContextId } = await B.send("Target.createBrowserContext"); return kitOf(await B.attach((await B.send("Target.createTarget", { url: "about:blank", browserContextId, width: 1280, height: 900 })).targetId)); };
     await run(K);
-    ok(!P.errors.length, "no error on the page", P.errors);
+    ok(pages.every((P) => !P.errors.length), "no error on the page", pages.map((P) => P.errors));
   } catch (e) { ok(false, `it ran to its end: ${e.stack}`); }
   await B.close();
   for (const H of [H1, H2]) if (!stopped.has(H)) H.stop();

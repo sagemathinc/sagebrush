@@ -52,7 +52,7 @@ const d0 = dice(seed), N = 300, big = [], chats = [];
 const records = join(home, ".claude", "projects", realpathSync(join(home, "work")).replace(/[^A-Za-z0-9]/g, "-"));
 for (let i = 0; i < N; i++) {
   const id = chatId(1000 + i), turns = i < 2 ? 2500 : 2 + (i % 5);
-  const { session } = synthChat(chatsDir, { id, title: i < 2 ? `Long talk ${i + 1}` : `Chat ${i} ${filler(seed + i, 2)}`, turns, at: Date.now() - 86_400_000 * (1 + (i % 20)), events: (k) => turnEvents(k, i < 2 ? { calls: k % 3 === 0 ? 1 : 0 } : {}) });
+  const { session } = synthChat(chatsDir, { id, title: i < 2 ? `Long talk ${i + 1}` : `Chat ${i} ${filler(seed + i, 2)}`, turns, started: true, at: Date.now() - 86_400_000 * (1 + (i % 20)), events: (k) => turnEvents(k, i < 2 ? { calls: k % 3 === 0 ? 1 : 0 } : {}) });
   // (its agent's own record of it: the program doesn't go on with a chat it has none of)
   mkdirSync(records, { recursive: true }); writeFileSync(join(records, `${session}.jsonl`), JS({ type: "user", message: { role: "user", content: "earlier" }, sessionId: session }) + "\n");
   chats.push(id);

@@ -13,11 +13,11 @@ import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
 import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { hostAgents, hosts, openArtifact, workspace } from "./state";
-import { FILES, homeRenamed, paneOf, saveHome } from "./home";
+import { FILES, fileBehind, homeRenamed, paneOf, saveHome } from "./home";
 import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, type Host } from "./pane";
 import { movedKernels } from "./host-kernel";
 import { noted } from "../moves";
-import { historyOf, movedHistories } from "../notebook-chrome";
+import { movedHistories } from "../notebook-chrome";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { fileHistory, historySource } from "./text-history";
@@ -660,8 +660,8 @@ const letGo = async (h: Host, a: Artifact, place: string, path: string) => {
   await h.dispose?.();
 };
 /** What has a file or folder open that was moved, in a chat (or Home): its tabs go with it. True: one did. `shut`: a copy
- *  of the chat that nothing is open of. `went` is given the histories of the notebooks that go on, which take them along. */
-export function following(from: TreeAddr, to: TreeAddr, went = new Set<string>()): (t: Thread, shut?: true) => boolean {
+ *  of the chat that nothing is open of. */
+export function following(from: TreeAddr, to: TreeAddr): (t: Thread, shut?: true) => boolean {
   const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
   return (t: Thread, shut?: true) => {
     let changed = false;
@@ -690,7 +690,7 @@ export function following(from: TreeAddr, to: TreeAddr, went = new Set<string>()
         if (o) { hosts.delete(o.key); o.el.remove(); void o.dispose?.(); }
       }
       // (a notebook with a kernel goes on as it is, under its new name)
-      if (h && from.place === to.place && !there && h.moved?.(now)) { went.add(historyOf(from.place, art.path)); hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
+      if (h && from.place === to.place && !there && h.moved?.(now)) { hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
       else if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
       if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
       else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
@@ -764,12 +764,12 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       movedKept(from, to);
       movedKernels(from.place, from.path, from.place === to.place ? to.path : null);
       for (const f of hooks.fileMoved) f(from, to);
-      const went = new Set<string>(), follow = following(from, to, went);
+      const follow = following(from, to);
       if (follow(FILES)) saveHome();
       if (state.threads.map((t) => follow(t)).some(Boolean)) save();
       noted(from, to, () => ({
         ...(hostAgents ? { chats: hostAgents.follow(from.path, follow) } : {}),
-        ...(from.place !== "browser" && to.place !== "browser" ? { histories: movedHistories(from, to, went) } : {}),
+        ...(from.place !== "browser" && to.place !== "browser" ? { histories: movedHistories(from, to) } : {}),
       }));
       versionsMoved(from, to);
       setHeadKey("");
@@ -797,7 +797,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       return [{ label: driveKept(id) ? "Saved in Cloud…" : "Save in Cloud…", run: () => openDriveDialog(rec, kind === "folder" ? a.path : undefined) }];
     },
     // (the file shown beside the chat: its row highlighted)
-    shown: () => fileOf(paneOf().artifacts.find((x) => x.id === openArtifact)),
+    shown: () => fileOf(fileBehind() ? undefined : paneOf().artifacts.find((x) => x.id === openArtifact)),
     // (the 3D view, as the prototype's place menu has it: a folder's (the place's top, any folder: "3D view"), and a
     //  notebook's ("View in 3D", its last edits here saved first); This browser's files, the ones the 3D view reads)
     ...(space3dHere() ? {

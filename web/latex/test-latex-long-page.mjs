@@ -3,7 +3,7 @@
 // browser's find, printing and going to a place in the source reach what isn't drawn yet; what the person reads stays where
 // it is while more is drawn, and when an agent changes the file; a worker replaced starts from the whole document; and
 // opening it renders it once. The document is made here, of short chunks; what counts as long is set lower for it.
-//   bun web/build.ts && python3 web/serve.py 8765 &  CHROME=google-chrome node web/latex/test-latex-long-page.mjs
+//   SAGEBRUSH_LATEX_PREVIEW=test SAGEBRUSH_AGENTS=1 bun web/build.ts && python3 web/serve.py 8765 &  CHROME=google-chrome node web/latex/test-latex-long-page.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -75,11 +75,13 @@ try {
   const fid = await put("/l/long.tex", LONG());
   await t.ev(`(localStorage.setItem("sagebrush-tex-view", JSON.stringify({ last: "pdf" })), 1)`);
   // (long: over 100 KB of HTML; about 300 KB of it kept drawn. Each worker the page starts is kept for the rows below)
-  const START = `window.__sbTexDraw = { all: 1e5, keep: 3e5 }; window.__workers = []; { const W = Worker; window.Worker = class extends W { constructor(...a) { super(...a); if (/latex-worker/.test(String(a[0]))) window.__workers.push(this); } }; }
+  const LESS = "window.__sbTexDraw = { all: 1e5, keep: 3e5 };", START = `window.__workers = []; { const W = Worker; window.Worker = class extends W { constructor(...a) { super(...a); if (/latex-worker/.test(String(a[0]))) window.__workers.push(this); } }; }
     new MutationObserver(() => { const cs = window.__firstSeen ? [] : [...document.querySelectorAll(".tex-preview > .ch:not([hidden])")]; if (cs.length) window.__firstSeen = { n: cs.length, sign: document.querySelector(".tex-right").dataset.redraw, el: cs.find((c) => /Paragraph 5 /.test(c.textContent)) }; }).observe(document, { childList: true, subtree: true });`;
-  const openDoc = async (f = fid) => { const x = await open("about:blank"); await x.send("Page.enable"); await x.send("Page.addScriptToEvaluateOnNewDocument", { source: START }); await x.goto(`${site}?tex=${encodeURIComponent(f)}`); return x; };
+  const openDoc = async (f = fid, less = LESS) => { const x = await open("about:blank"); await x.send("Page.enable"); await x.send("Page.addScriptToEvaluateOnNewDocument", { source: less + START }); await x.goto(`${site}?tex=${encodeURIComponent(f)}`); return x; };
   const other = t;
   t = await openDoc();
+  // (only a test build reads those sizes; another keeps far more drawn, which the rows below would call a fault)
+  if (await until(t, "!!document.querySelector('.tex-src')", 60000) && !(await t.ev("!!window.__sbTexWs"))) throw new Error("not a test build: SAGEBRUSH_LATEX_PREVIEW=test bun web/build.ts");
   check(await until(t, `${P}?.textContent.includes("LASTWORDS of MYNAME")`), "a long document: its last words are in the page");
   await sleep(1500);
   let r = await t.ev(`({ all: ${list}.length, drawn: ${drawnOf}.length, stop: /stops here/.test(${P}.textContent), req: ${marks("tex-request")}, contents: ${inView("Contents")} })`);
@@ -91,12 +93,13 @@ try {
   // ---- to its end, and through it
   await t.ev(`(${RIGHT}.scrollTop = ${RIGHT}.scrollHeight, 1)`);
   check(await until(t, inView("LASTWORDS")), "at the end, the last chunk is drawn");
-  const steps = await t.ev(`(async () => { const r = ${RIGHT}, out = []; const f = () => new Promise((x) => requestAnimationFrame(() => setTimeout(x, 30)));
+  const STEPS = `(async () => { const r = ${RIGHT}, out = []; const f = () => new Promise((x) => requestAnimationFrame(() => setTimeout(x, 30)));
     let seen = 0, max = 0, blank = 0, jumps = 0;
     for (let k = 1; k <= 20; k++) { r.scrollTop = (r.scrollHeight - r.clientHeight) * (1 - k / 21); await f(); const v0 = r.getBoundingClientRect(), c = ${list}.find((x) => x.getBoundingClientRect().top >= v0.top), y = () => c.getBoundingClientRect().top, a = y(); for (let i = 0; i < 5; i++) await f();
       const v = r.getBoundingClientRect(); if (${list}.some((c) => { const x = c.getBoundingClientRect(); return x.top < v.bottom && x.bottom > v.top && !c.querySelector(".pc"); })) blank++;
       jumps = Math.max(jumps, Math.abs(y() - a)); max = Math.max(max, ${drawnOf}.length); }
-    return { max, blank, jumps }; })()`);
+    return { max, blank, jumps }; })()`;
+  const steps = await t.ev(STEPS);
   check(steps.blank === 0 && steps.jumps <= 3, `scrolled through in twenty steps: what is in view is always drawn, and stays where it was while more is (${JSON.stringify(steps)})`);
   check(steps.max < 450, `...and what is far away is put away again (${steps.max} of ${r.all} drawn at most)`);
 
@@ -186,6 +189,20 @@ try {
   await until(t, `${P}?.textContent.includes("LASTWORDS of MYNAME")`); await sleep(500);
   const anew = await t.ev(all);
   check(mine?.length > N && new Set(mine).size > N && !mine.some((h) => /not/.test(h)) && JSON.stringify(mine) === JSON.stringify(anew), `after the edits the page is the one the file opened anew gives (${mine?.length}, ${anew?.length}; first difference ${mine?.findIndex((h, i) => h !== anew?.[i])})`);
+  await t.close();
+
+  // ---- at the sizes a person has, the first pages drawn before it was known to be long: scrolled through the same; and a
+  // shorter one, all of it drawn, whose parts not yet seen stand about as high as they are
+  t = await openDoc(fid, "");
+  await until(t, `${P}?.textContent.includes("LASTWORDS of MYNAME")`); await sleep(1500);
+  const own = await t.ev(`({ all: ${list}.length, drawn: ${drawnOf}.length })`), walk = await t.ev(STEPS);
+  check(own.drawn < own.all && walk.blank === 0 && walk.jumps <= 3, `a long document at the page's own sizes: what is in view is drawn, and stays where it was while more is (${JSON.stringify({ own, walk })})`);
+  await t.close();
+  const fw = await other.ev(`(async () => (await window.sagebrush.workspace.create("/l/whole.tex", { content: new TextEncoder().encode(${JSON.stringify(DOC((s) => s, 200))}) })).fid)()`);
+  t = await openDoc(fw, "");
+  await until(t, `${P}?.textContent.includes("LASTWORDS of MYNAME")`); await sleep(1500);
+  const whole = await t.ev(`({ all: ${list}.length, drawn: ${drawnOf}.length, h: ${RIGHT}.scrollHeight })`), walked = await t.ev(STEPS), then = await t.ev(`${RIGHT}.scrollHeight`);
+  check(whole.drawn === whole.all && whole.h < 1.5 * then && whole.h > then / 1.5 && walked.jumps < 100, `a shorter one, all drawn: about as high from the start as once it was all seen (${JSON.stringify({ whole, walked, then })})`);
   await t.close();
 
   // ---- a source over 2 Mi characters, shown: the textarea's own text, nothing laid out behind it; typed in, and gone to

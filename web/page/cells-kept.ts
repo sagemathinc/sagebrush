@@ -6,7 +6,7 @@
 // One that isn't the last text typed (that didn't fit) is never put in by itself: it's offered, and stays kept till that is
 // answered.
 // Only text: a cell deleted or moved just before the page went is as it was, and what a run gave is not kept here.
-import { inTab, keepFile, leaveTab, leftFor, mayBeLeft, settling, tabText, takeLeft, takeTab } from "../agents/page/kept-files";
+import { dropTab, inTab, keepFile, leaveTab, leftFor, mayBeLeft, settling, tabText, takeLeft, takeTab } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
 
@@ -90,7 +90,7 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
       return true;
     };
     // (an earlier text: a closed page's still, till it's answered; what is typed meanwhile is apart from it)
-    const tab = tabText(k), alone = tab?.old && !leaveTab(k) ? { text: tab.text, old: true, drop: () => void takeTab(k, "notebook") } : null;
+    const tab = tabText(k), alone = tab?.old && !leaveTab(k) ? { text: tab.text, old: true, drop: () => dropTab(k) } : null;
     const left = alone ?? (inTab(k, "notebook") ? null : await leftFor(k, "text"));
     if (left?.old) {
       if (!on || !o.shown()) return;

@@ -46,7 +46,8 @@ export function workTurn(i, { calls = 20, body = 4000, file } = {}) {
   return out;
 }
 
-export function synthChat(chatsDir, { id, title, turns, at = Date.now() - 86_400_000, step = 1000, say = () => ({}), events = (i) => turnEvents(i, say(i)) }) {
+/** `started`: its program has the session (the caller writes that record); without, it begins one as the chat goes on. */
+export function synthChat(chatsDir, { id, title, turns, at = Date.now() - 86_400_000, step = 1000, say = () => ({}), started = false, events = (i) => turnEvents(i, say(i)) }) {
   const dir = join(chatsDir, id);
   mkdirSync(join(dir, "chunks"), { recursive: true });
   let seq = 0, t = at, lines = [], first = 1;
@@ -59,6 +60,6 @@ export function synthChat(chatsDir, { id, title, turns, at = Date.now() - 86_400
   close();
   writeFileSync(join(dir, "live.jsonl"), "");
   const session = randomUUID();
-  writeFileSync(join(dir, "meta.json"), JSON.stringify({ v: 1, data: { id, title, agent: "claude", created: at, updated: t, log: 1, session, started: true } }));
+  writeFileSync(join(dir, "meta.json"), JSON.stringify({ v: 1, data: { id, title, agent: "claude", created: at, updated: t, log: 1, session, started } }));
   return { id, events: seq, session };
 }

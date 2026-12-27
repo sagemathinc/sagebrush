@@ -63,8 +63,20 @@ export function findTranscript(session: string, configDir?: string, cwd?: string
   try { for (const d of readdirSync(projects)) look(join(projects, d, `${session}.jsonl`)); } catch {}
   return best;
 }
-/** Whether what a program's folder of transcripts holds can be told: not where there is none, or it can't be listed. */
-const canList = (configDir?: string) => { try { readdirSync(join(configBase(configDir), "projects")); return true; } catch { return false; } };
+/** Whether what a program's folder of transcripts holds can be told: not where it can't be listed. One that isn't there
+ *  holds nothing. */
+const canList = (configDir?: string) => { try { readdirSync(join(configBase(configDir), "projects")); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT"; } };
+/** What Claude Code says, and nothing else, when it's to go on with a session it has no transcript of. */
+const NO_SESSION_RE = /No conversation found with session ID/;
+/** Claude Code removes its transcripts that are older than this many days (30, where nothing says another number), as one
+ *  of its sessions begins: also of a chat that nobody wrote in for that long. Nearly never, for what the host starts; but
+ *  the person's own number stays, in whichever settings file of theirs it is (the host's would go before it). */
+const KEEP_DAYS = 3650;
+export function keepsRecords(configDir: string | undefined, cwd: string): { cleanupPeriodDays?: number } {
+  const theirs = [join(configBase(configDir), "settings.json"), join(cwd, ".claude", "settings.json"), join(cwd, ".claude", "settings.local.json")]
+    .some((f) => { try { return JSON.parse(readFileSync(f, "utf8"))?.cleanupPeriodDays !== undefined; } catch { return false; } });
+  return theirs ? {} : { cleanupPeriodDays: KEEP_DAYS };
+}
 /** Whether a transcript has anything the person said (its first lines may be Claude Code's own). */
 function hasBegun(file: string | null): boolean {
   try { return !!file && /"type":\s*"user"/.test(readFileSync(file, "utf8")); } catch { return false; }
@@ -113,7 +125,7 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** when that limit ends */ ends?: { until?: number }; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; /** the error its last message had; why its result was one (turn-end.ts) */ fault?: string; kind?: EndKind; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
+type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; /** the session it was to go on with isn't there: begun again in a new one (false: it can't) */ anew?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** when that limit ends */ ends?: { until?: number }; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; /** the error its last message had; why its result was one (turn-end.ts) */ fault?: string; kind?: EndKind; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 const LIMITS_MS = 60_000, LIMITS_QUIET_MS = 2000, SLOW_USAGE_MS = 500;
@@ -161,6 +173,8 @@ export type ClaudeOptions = {
   /** the conversation's session id, and whether Claude Code has started it; started() is called when it has */
   session: (chat: string) => { id: string; started: boolean };
   started: (chat: string) => void;
+  /** Claude Code no longer has the session it had started: from when this returns, `session` is a new one */
+  onLost?: (chat: string) => void;
   /** the conversation's chosen model and thinking level (--model: always its exact ID, claude-models.ts; --effort), and
    *  its permission mode (modes.ts; none: every permission check bypassed) */
   opts?: (chat: string) => { model?: string; effort?: string; mode?: string };
@@ -251,6 +265,11 @@ export class ClaudeDriver {
     return f;
   }
 
+  /** Its session is gone: what its agent was told in it is too. Why the conversation couldn't get a new one, if so. */
+  private lost(chat: string) { return safely(() => { if (!this.o.onLost) return this.o.onCompact?.(chat); this.o.onLost(chat); this.renewed.add(chat); }); }
+  /** whose next prompt has to be made again, as it goes to a new session */
+  private renewed = new Set<string>();
+
   private ensure(chat: string, account: Account): Proc {
     const have = this.procs.get(chat);
     // (the standing instructions are per conversation and rarely change; a change, like another model or thinking level,
@@ -264,12 +283,15 @@ export class ClaudeDriver {
     if (have) this.drop(chat);
     // (one this host doesn't know throws: nothing starts)
     const mode = claudeModeArgs(o.mode, this.o.quiet ?? []);
-    const s = this.o.session(chat);
+    let s = this.o.session(chat);
     // (the newest there is: the host's copy; or Claude Code's own, which is in another place when it last ran in another
     //  folder, and has more than the copy after a turn that was cut short, or that a host was killed in; or another
     //  account's, when that ran it last)
     const from: { f: string; at: number }[] = [], may = (f: string | null) => { try { if (f) from.push({ f, at: statSync(f).mtimeMs }); } catch {} };
-    if (s.started && this.o.kept) { may(this.o.kept(chat)); may(findTranscript(s.id, account.configDir, cwd)); }
+    if (s.started && this.o.kept) may(this.o.kept(chat));
+    // (also of a session the host was killed before it could note: it's begun, and may be in another folder)
+    const its = this.o.kept ? findTranscript(s.id, account.configDir, cwd) : null;
+    if (s.started || hasBegun(its)) may(its);
     for (const d of new Set((this.o.configDirs?.() ?? []).map((c) => configBase(c)))) {
       const f = d === configBase(account.configDir) ? null : findTranscript(s.id, d, cwd);
       if (f && (s.started || hasBegun(f))) may(f);
@@ -278,11 +300,12 @@ export class ClaudeDriver {
     // (the host may have been killed before it could note that Claude Code began the session: it goes on, for the same id
     //  can't begin another; or before Claude Code wrote anything of it: there's nothing to go on with, and it begins again)
     const file = findTranscript(s.id, account.configDir, cwd), began = s.started ? !!file || !canList(account.configDir) : hasBegun(file);
-    if (s.started && !began) safely(() => this.o.onCompact?.(chat));
+    if (s.started && !began) { this.lost(chat); s = this.o.session(chat); }
+    const settings = JSON.stringify({ ...keepsRecords(account.configDir, cwd), ...(this.o.settings ? JSON.parse(this.o.settings(chat)) : {}) });
     const args = [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", ...mode,
       "--mcp-config", this.privateFile(chat, "mcp.json", this.o.mcp(chat)),
-      ...(this.o.settings ? ["--settings", this.privateFile(chat, "settings.json", this.o.settings(chat))] : []),
+      ...(settings === "{}" ? [] : ["--settings", this.privateFile(chat, "settings.json", settings)]),
       // (as it is now: Claude Code otherwise goes on with the words its session began with, whatever this file says,
       //  until it's compacted. Where nothing changed the request is the same, and its cache holds)
       "--append-system-prompt-file", this.privateFile(chat, "system.txt", system), "--system-prompt-snapshot", "off",
@@ -348,6 +371,7 @@ export class ClaudeDriver {
       if (!me.said && (isBusy(errTail) || place.noRoom()) && t.again?.()) return;
       // (one that never said anything, and wasn't ended by a signal, couldn't start: it never had the message)
       const ended = endOf(p);
+      if (NO_SESSION_RE.test(errTail) && t.anew?.()) return;
       t.end("error", tailOf(errTail, "Claude Code stopped."), me.said || ended.why === "signal" ? ended : undefined);
     })().catch(() => {});
     return me;
@@ -409,6 +433,8 @@ export class ClaudeDriver {
   private line(chat: string, me: Proc, m: any, again = false) {
     me.heard ??= Date.now();
     if (m.type === "control_response") { const id = String(m.response?.request_id), f = me.asked.get(id); if (me.usage?.id === id) this.usageTook(me); me.asked.delete(id); if (f && m.response?.subtype === "success") f(m.response.response); return; }
+    // (the only thing it says then, and it ends: nothing was done)
+    if (m.type === "result" && m.is_error && (m.startup_failure_reason === "resume_target_not_found" || Array.isArray(m.errors) && m.errors.some((e: unknown) => NO_SESSION_RE.test(String(e)))) && me.owner?.anew?.()) return;
     if (!again) me.meter.note(m);
     if (m.type === "rate_limit_event") {
       me.paid = m.rate_limit_info?.isUsingOverage === true ? "extra" : "plan";
@@ -591,15 +617,15 @@ export class ClaudeDriver {
     if (!p) return null;
     try { return markOf({ id, in: configBase(p.account.configDir), file: findTranscript(id, p.account.configDir, p.cwd) }); } catch { return null; }
   }
-  /** What that transcript says after a mark; null while its program runs, or where it can't be told. */
-  after(p: Mark): Line[] | null | "none" {
-    if (!this.ended(p)) return null;
+  /** What that transcript says after a mark; null while its program runs (`live`: also then, for what's there already), or where it can't be told. */
+  after(p: Mark, live = false): Line[] | null | "none" {
+    if (!live && !this.ended(p)) return null;
     const f = this.record(p);
     // (it had none then: whatever there is now is all of it)
-    return f === null ? null : f === "" ? "none" : linesAfter(f, p.f === undefined ? 0 : p.size, lineOf);
+    return f === null ? null : f === "" ? "none" : linesAfter(f, p.f === undefined ? 0 : p.size, lineOf, live);
   }
   /** What it says after a mark as far as it's written now, its program running or not: what's there the agent has. */
-  seen(p: Mark): Line[] | null { const f = this.record(p); return f ? linesAfter(f, p.f === undefined ? 0 : p.size, lineOf, true) : null; }
+  seen(p: Mark): Line[] | null { const l = this.after(p, true); return Array.isArray(l) ? l : null; }
   /** The host is stopping (stopAll): whether that transcript is on the disk as it stays (given.ts, settled). */
   settled(p: Mark, until: number): boolean { const f = this.record(p); return f !== null && settled(this.of(p).map((x) => x.p.pid), f || null, until); }
   /** (one that was told to end does, in a moment) */
@@ -617,8 +643,9 @@ export class ClaudeDriver {
   }
 
   /** A turn: `prompt` to the conversation's process, its events to `emit`. A turn asked for while another runs in the
-   *  same conversation waits for it to end. */
-  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, _anew?: () => string, handing?: (text: string) => string): Turn { return this.begin(chat, turnId, prompt, emit, account, handing); }
+   *  same conversation waits for it to end. `anew`: the prompt for a new session, where its own turns out to be gone;
+   *  `handing`: called just before a session is given it, so for that one again. */
+  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, anew?: () => string, handing?: (text: string) => string): Turn { return this.begin(chat, turnId, prompt, emit, account, handing, undefined, anew); }
 
   /** A turn for the reply its process has begun by itself (onOwn): nothing is sent to it. */
   adopt(chat: string, turnId: string, emit: Emit, account: Account): Turn {
@@ -628,7 +655,7 @@ export class ClaudeDriver {
   }
 
   /** `prompt` null: the reply `own` has begun by itself. */
-  private begin(chat: string, turnId: string, prompt: string | null, emit: Emit, account: Account, handing?: (text: string) => string, own?: Proc): Turn {
+  private begin(chat: string, turnId: string, prompt: string | null, emit: Emit, account: Account, handing?: (text: string) => string, own?: Proc, anew?: () => string): Turn {
     emit = thoughtsApart(emit);
     let finish!: (o: string) => void;
     const done = new Promise<string>((r) => (finish = r));
@@ -662,7 +689,7 @@ export class ClaudeDriver {
       run();
     };
     // (a machine with no room for another process just now has some later: the turn starts late)
-    let tries = 0, since = 0, handed = false;
+    let tries = 0, since = 0, handed = false, refused = false;
     /** what was sent to it, till it says something: sent again to the next one if this one couldn't start */
     let lines = prompt === null ? [] : [prompt];
     t.again = () => {
@@ -670,6 +697,17 @@ export class ClaudeDriver {
       me = null;
       self.waiting.add(t);
       setTimeout(run, busyWait(tries++));
+      return true;
+    };
+    // (Claude Code has no transcript of the session it was to go on with, though a file was there: once, in a new one)
+    t.anew = () => {
+      const p = me;
+      if (t.ended || self.stopped || refused || prompt === null || !p) return false;
+      refused = true;
+      if (self.lost(chat) || !self.renewed.has(chat)) return false;
+      p.owner = me = null;
+      self.retire(chat, p);
+      run();
       return true;
     };
     const run = () => {
@@ -681,6 +719,7 @@ export class ClaudeDriver {
         return t.end("error", `Couldn't start Claude Code: ${e?.message ?? e}`);
       }
       me.owner = t; t.cwd = me.cwd;
+      if (prompt !== null && self.renewed.delete(chat)) { if (anew) lines[0] = anew(); handed = false; }
       if (me.said) me.before = commandsNow(me.p.pid);
       self.runsOn(me, t);
       const p = me;
@@ -693,7 +732,7 @@ export class ClaudeDriver {
       });
       // (its own reply has a result too)
       me.pending += own ? 1 : lines.length;
-      try { if (!handed && prompt !== null) { handed = true; lines[0] = handing?.(prompt) ?? prompt; } for (const l of lines) self.write(me, l); } catch (e: any) {
+      try { if (!handed && prompt !== null) { handed = true; lines[0] = handing?.(lines[0]) ?? lines[0]; } for (const l of lines) self.write(me, l); } catch (e: any) {
         // (it's gone before it said anything: its end, read in a moment, says why, and whether it's to start again)
         const its = me;
         setTimeout(() => { if (me === its && its.owner === t) self.release(chat, its, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }, its.said ? 0 : GONE_MS);

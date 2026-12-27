@@ -106,7 +106,7 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
 // (the page's Markdown, as render.ts's md: code blocks in colour up to 64k characters, remote pictures click-to-load)
 const md = (src: string, lines = false) => markdown(src, { lines, remote: "click", highlight: (code, lang) => (code.length <= 65536 ? colorBlock(code, lang) : null) });
 const mine = (src: string) => md(src, true);
-const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const when = (t: number) => new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** The window of one host's chats. */
 export async function openHostChats(id: string) {
