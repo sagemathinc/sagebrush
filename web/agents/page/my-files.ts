@@ -47,6 +47,8 @@ export const myFilesKeys = (): Notice | null => (view ? ui?.notice() ?? null : n
 export const myBrowsers = (): (() => void) | null => (view && ui?.has ? () => void ui!.browsers() : null);
 /** How much of My files this device holds, for its place's menu, where it holds the recent ones only (null: all). */
 export const mySpace = (): (() => void) | null => (view?.recent && ui ? () => void ui!.space() : null);
+/** Whether something in that list is worth a look: a dot in the account's menu, no more. */
+export const browsersLook = (): boolean => !!view && !!ui?.has && ui.needsLook();
 /** `f` whenever the view changes; returns the unsubscribe. */
 export function onMyFiles(f: () => void): () => void {
   subs.add(f);

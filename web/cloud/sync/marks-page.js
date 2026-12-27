@@ -27,11 +27,11 @@ async function make(_name, max = 0, less) {
   };
   // (each as it is in the model: without the workspace, which is this one)
   const ours = Object.fromEntries("place mark unlist isFull emptied".split(" ").map((m) => [m, (_, ...args) => C[m](ws, ...args)]));
-  const own = "stat list contents mkdir write create read remove rename restore emptyTrash".split(" ");
+  const own = "entryCount stat list contents mkdir write create read remove rename restore emptyTrash".split(" ");
   const verbs = Object.fromEntries(own.map((m) => [m, (...args) => ws[m](...args)]));
   return {
-    real: ws, C, ...verbs, all, room: () => { ws.limits = limits; },
-    view: () => ({ ...verbs, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ours }),
+    real: ws, C, ...verbs, all, limits: ws.limits, room: () => { ws.limits = limits; },
+    view: () => ({ ...verbs, limits: ws.limits, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ours }),
     files: async () => (await all()).filter((e) => e.kind === "file" && !e.path.startsWith("/Trash/")),
     trash: async () => (await all()).filter((e) => e.trashed),
     cloudFiles: async () => ours,

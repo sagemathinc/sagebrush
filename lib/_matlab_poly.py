@@ -632,8 +632,10 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
     matrix with one output subscript in each row, or a cell array of index vectors, one for each dimension; data a
     scalar or one value for each row; fun's results, one scalar (or one-element cell) for each group, give the
     output its class; without fun the groups are summed"""
-    if issparse is not None and _numel(issparse) == 1 and _m.cond(issparse):
-        return _m._sp.from_full(accumarray_n(nargout, subs, vals, sz, func, fill))
+    return _accumarray(subs, vals, sz, func, fill, issparse is not None and _numel(issparse) == 1 and _m.cond(issparse))
+
+
+def _accumarray(subs, vals, sz, func, fill, sparse):
     nv = _numel(vals)
     if not _isnumlike(vals):
         raise _err("accumarray: the data must be numeric, logical or char, not %s." % class_(vals))
@@ -673,13 +675,28 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
         dims = need if nd > 1 else [need[0], 1 if _numel(subs) or _dims(subs) != (0, 0) else 0]
     while len(dims) > 2 and dims[-1] == 1:
         dims.pop()
-    total = _m._prod(dims)
+    # (a sparse result with fill value 0 is computed as the column of the places that have data)
+    places = None
+    few = sparse and len(dims) == 2 and not (fill is not None and _numel(fill) == 1 and _isnumlike(fill) and _farr(fill).reshape(-1)[0] != 0)
+    if few:
+        _m._sp._size_limit(*dims)
     # each row's position in the output, in column order
     at = np.zeros(n, dtype=np.int64)
     step = 1
     for k in range(nd):
         at += (S[:, k] - 1) * step
         step *= dims[k] if k < len(dims) else 1
+    height, width = dims[:2]
+    if few:
+        places, at = np.unique(at, return_inverse=True)
+        at, dims = np.asarray(at, dtype=np.int64).reshape(-1), [places.size, 1]
+    total = _m._prod(dims)
+
+    def made(r):
+        if places is None or class_(r) not in ("double", "single", "logical"):
+            return _m._sp.from_full(r) if sparse else r  # (which refuses the classes no sparse matrix has)
+        return _m._sp._in_order(height, width, places, _m._arr(r).reshape(-1))
+
     V = _farr(vals).reshape(-1)
     known = _builtin_of(func)
     if known == "sum" or not known and (func is None or _numel(func) == 0):
@@ -699,7 +716,7 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
             hit = np.zeros(total, dtype=bool)
             hit[at] = True
             out = np.where(hit, out, fillv)
-        return _finish(_m._canon(out.reshape(_m._stored(dims))), cls)
+        return made(_finish(_m._canon(out.reshape(_m._stored(dims))), cls))
     # the groups: the rows sorted by position, each group's in the order given; the groups in the order they first appear
     by = np.argsort(at, kind="stable")
     ps = at[by]
@@ -734,7 +751,7 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
             items = [np.zeros((0, 0)) for _ in range(total)]
         for p, r in results.items():
             items[p] = r.a[0]
-        return Cell(items, tuple(dims))
+        return made(Cell(items, tuple(dims)))
     if cls is None:
         # (no groups at all: max and min keep the data's class; another function's is not known, the fill value's then)
         cls = class_(vals) if known in ("max", "min") and class_(vals) != "char" else \
@@ -744,7 +761,7 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
     for p, v in vs.items():
         out[p] = v
     shaped = _m._canon(out.reshape(_m._stored(dims)))
-    return Char(shaped) if cls == "char" else _finish(shaped, cls)
+    return made(Char(shaped) if cls == "char" else _finish(shaped, cls))
 
 
 def _builtin_of(f):

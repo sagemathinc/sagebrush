@@ -58,7 +58,11 @@ try {
   // ---- a: signed in, with some files
   const a = await tab(0);
   await asks(a, "Your recovery sheet");
+  const end = await a.ev(`${DLG}.querySelector("pre").textContent.slice(-4)`);
   await press(a, "I saved it");
+  await asks(a, "Is it there?");
+  await a.ev(`(${DLG}.querySelector("input").value = ${J(end)}, true)`);
+  await press(a, "Go on");
   await saved(a);
   await a.ev(`(async () => { const w = ${W}; for (const x of ["one", "two"]) await w.putFile("/data/" + x + ".csv", new TextEncoder().encode(x + "\\n")); await w.create("/data/n.ipynb", { content: { mode: "python", cells: [{ code: "1 + 1" }] } }); await w.putFile("/other.txt", new TextEncoder().encode("other")); return true; })()`);
   await a.until(`${W}.list("/", { recursive: true }).then((l) => l.length >= 5)`);

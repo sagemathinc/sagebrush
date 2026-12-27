@@ -122,7 +122,7 @@ export class Room {
     const { store, sync, read, going } = this.o, est = await estimate();
     const room = roomOf(setting(store), est?.quota, isPhone());
     if (room === Infinity || !going()) return;
-    const since = Date.now(), { here } = await this.look(), sure = read.files(), rel = (p: string) => p.slice(1).normalize("NFC");
+    const since = Date.now(), { here } = await this.look(), sure = await read.files(), rel = (p: string) => p.slice(1).normalize("NFC");
     const may = here.filter((f) => f.sha && sure.get(rel(f.path)) === f.sha);
     if (!oldest(may, sizeOf(here) - sizeOf(may), room, Date.now()).length) return;
     const said = await this.o.open();
