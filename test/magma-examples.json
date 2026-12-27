@@ -47,7 +47,7 @@
   "Multiplicities": "> Multiplicities({* 5, 7, 7 *});\n[ 1, 2 ]",
   "Multiset": "> Multiset([1, 2, 2, 3, 3, 3]);\n{* 1, 2^^2, 3^^3 *}",
   "Multisets": "> #Multisets({1..5}, 3);\n35",
-  "MultisetToSet": "> MultisetToSet({* 1^^3, 2 *});\n{ 1, 2 }",
+  "MultisetToSet": "> MultisetToSet({* 1, 1, 1, 2 *});\n{ 1, 2 }",
   "NumberOfPartitions": "> NumberOfPartitions(100);\n190569292",
   "O": "> P<q> := PowerSeriesRing(Rationals()); f := 1 + q + O(q^5); f; f^2; 1/f;\n1 + q + O(q^5)\n1 + 2*q + q^2 + O(q^5)\n1 - q + q^2 - q^3 + q^4 + O(q^5)",
   "One": "> One(GF(5));\n1",

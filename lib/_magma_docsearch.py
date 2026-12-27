@@ -1668,7 +1668,7 @@ a, b, c""",
 > Multiset([1, 2, 2, 3, 3, 3]);
 {* 1, 2^^2, 3^^3 *}""",
     "MultisetToSet": """\
-> MultisetToSet({* 1^^3, 2 *});
+> MultisetToSet({* 1, 1, 1, 2 *});
 { 1, 2 }""",
     "Multisets": """\
 > #Multisets({1..5}, 3);

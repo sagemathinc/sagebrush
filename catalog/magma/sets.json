@@ -232,7 +232,7 @@
     "summary": "The set of the elements of a multiset.",
     "examples": [
       {
-        "code": "MultisetToSet({* 1^^3, 2 *});",
+        "code": "MultisetToSet({* 1, 1, 1, 2 *});",
         "expected": "{ 1, 2 }\n"
       }
     ],
