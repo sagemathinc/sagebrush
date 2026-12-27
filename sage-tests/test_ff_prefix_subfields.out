@@ -287,7 +287,7 @@ ZeroDivisionError
 ZeroDivisionError
 [+infinity]
 ZeroDivisionError
-[NaN + NaN*I]
+[+infinity + NaN*I]
 ZeroDivisionError
 ZeroDivisionError
 3

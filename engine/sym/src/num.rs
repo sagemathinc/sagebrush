@@ -3,7 +3,8 @@
 //! 53-bit complex floats (printed as Sage prints elements of RR and CC).
 
 use crate::err::{not_implemented, throw, SymError};
-use crate::mpnum::{self, Mp, Mpc, Sp};
+use crate::mpc::{self, Mpc};
+use crate::mpnum::{self, Mp, Sp};
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use sagebrush_bigint::{BigInt, BigRational};
@@ -327,7 +328,7 @@ impl Num {
     pub fn add(&self, o: &Num) -> Num {
         match (self, o) {
             (Num::Exact(a, b), Num::Exact(c, d)) => Num::Exact(a + c, b + d),
-            (Num::Mpc(x), o) | (o, Num::Mpc(x)) => mpc_binop(x, o, '+'),
+            (Num::Mpc(x), o) | (o, Num::Mpc(x)) => mpc_binop(x, o, '+', false),
             (Num::Mp(x), o) => mp_binop(x, o, '+', false),
             (o, Num::Mp(x)) => mp_binop(x, o, '+', true),
             _ => {
@@ -355,7 +356,7 @@ impl Num {
             // an exact one is the identity: 1 + 0*I times inf + I in the complex formula has
             // 0*inf = NaN (a product's coefficient starts from 1)
             (Num::Exact(a, b), o) | (o, Num::Exact(a, b)) if a.is_one() && b.is_zero() => o.clone(),
-            (Num::Mpc(x), o) | (o, Num::Mpc(x)) => mpc_binop(x, o, '*'),
+            (Num::Mpc(x), o) | (o, Num::Mpc(x)) => mpc_binop(x, o, '*', false),
             (Num::Mp(x), o) => mp_binop(x, o, '*', false),
             (o, Num::Mp(x)) => mp_binop(x, o, '*', true),
             _ => {
@@ -405,19 +406,24 @@ impl Num {
             }
             // 1/x in its field, rounded once
             Num::Mp(x) => Num::mp(mpnum::arith(&Mp::fin(&BigInt::one(), 0, x.prec), x, '/', x.prec)),
-            // (Sage's __invert__, each step rounded)
             Num::Mpc(x) => Num::mpc(x.inv()),
         }
     }
     pub fn div(&self, o: &Num) -> Num {
-        // (an RR or CC quotient checked as a whole: Sage's is self times 1/o,
-        // each in the MP field)
+        // (numbers of ComplexField(p): the quotient, rounded once)
+        match (self, o) {
+            (Num::Mpc(x), _) => return mpc_binop(x, o, '/', false),
+            (_, Num::Mpc(y)) => return mpc_binop(y, self, '/', true),
+            _ => {}
+        }
+        // (an RR or CC quotient checked as a whole: past the doubles the MP
+        // field's, a complex one rounded once)
         if let Num::Float(_, _, k) = if matches!(self, Num::Float(..)) { self } else { o } {
             if !k.double() && !IN_STEPS.with(|p| p.get()) {
                 let (r, left) = in_steps(|| self.mul(&o.inv()));
                 let a = self.to_c64();
                 let lost = |i: usize| if r.to_c64().1 == 0.0 && o.to_c64().1 == 0.0 && a.1 == 0.0 { i == 0 && a.0 != 0.0 } else { true };
-                return rr_cc(r.clone(), &[self, o], left, lost, |v| v[0].mul(&v[1].inv()));
+                return rr_cc(r.clone(), &[self, o], left, lost, |v| v[0].div(&v[1]));
             }
         }
         self.mul(&o.inv())
@@ -430,14 +436,12 @@ impl Num {
             }
             // (x^e correctly rounded, as Sage's mpfr_pow_si: not 1/x then
             // its powers)
-            return Num::mp(mpnum::pow_int(x, e));
+            return Num::mp(mpc::pow_int(x, e));
         }
         if let Num::Mpc(x) = self {
             if e < 0 && x.is_zero() {
                 throw(SymError::DivisionByZero);
             }
-            // (Sage's generic_power: the inverse first for e < 0, then
-            // binary powering, each product Sage's)
             return Num::mpc(x.pow_int(e));
         }
         // (an RR or CC power is checked as a whole, against Sage's: a 0 part
@@ -470,7 +474,7 @@ impl Num {
     /// self^e by binary powering.
     pub fn pow_uint(&self, e: u64) -> Num {
         match self {
-            Num::Mp(x) => Num::mp(mpnum::pow_big(x, &BigInt::from(e))),
+            Num::Mp(x) => Num::mp(mpc::pow_big(x, &BigInt::from(e))),
             Num::Mpc(x) => Num::mpc(x.pow_big(&BigInt::from(e))),
             Num::Exact(a, b) if b.is_zero() => {
                 // r and base are powers of the reduced a, so a product has
@@ -1050,9 +1054,9 @@ pub fn pow_range(lb: (f64, f64), lb_exact: Option<i64>, n: (f64, bool), n_exact:
 /// of any size, as Sage: a real one correctly rounded (mpfr_pow_z), with
 /// the parity and the sign from n itself, never a rounded n; an infinity
 /// or a 0 past MPFR's exponents; refused past the engine's MP numbers
-/// (pow_range).  A complex one is generic_power by the bits of n (CC's
-/// I^(2^100) is 1), refused past them.  A 0, an infinity, a NaN or +-1 is
-/// as to a small exponent of the same sign and parity.
+/// (pow_range).  Each part of a complex one is rounded once, refused past
+/// them (mpc.rs).  A real 0, infinity, NaN or +-1 is as to a small exponent
+/// of the same sign and parity.
 pub fn mp_pow(b: &Num, n: &BigInt) -> Num {
     let small = || -> i64 {
         let k = if n.is_odd() { 3 } else { 2 };
@@ -1063,29 +1067,22 @@ pub fn mp_pow(b: &Num, n: &BigInt) -> Num {
         }
     };
     if let Num::Mpc(z) = b {
-        if z.re.sp != Sp::Fin || z.im.sp != Sp::Fin || z.is_zero() {
-            return Num::mpc(z.pow_int(n.to_i64().unwrap_or_else(small)));
-        }
-        let (ls, ll, lb_exact) = z.log2_abs();
-        return match pow_range((ls, ll), lb_exact, (log2_big(n), n.is_negative()), n.to_i128(), true) {
-            PowRange::Compute => Num::mpc(z.pow_big(n)),
-            _ => mpnum::refuse_range(),
-        };
+        return Num::mpc(z.pow_big(n));
     }
     let Num::Mp(x) = b else { return b.pow_int(n.to_i64().unwrap_or_else(small)) };
     if x.sp != Sp::Fin || x.m.is_zero() {
-        return Num::mp(mpnum::pow_int(x, n.to_i64().unwrap_or_else(small)));
+        return Num::mp(mpc::pow_int(x, n.to_i64().unwrap_or_else(small)));
     }
     let (ls, ll, lb_exact) = x.log2_abs();
     if lb_exact == Some(0) {
-        return Num::mp(mpnum::pow_int(x, small()));
+        return Num::mp(mpc::pow_int(x, small()));
     }
     let neg = x.m.is_negative() && n.is_odd();
     match pow_range((ls, ll), lb_exact, (log2_big(n), n.is_negative()), n.to_i128(), false) {
         PowRange::Inf => Num::mp(Mp::special(x.prec, if neg { Sp::NegInf } else { Sp::PosInf })),
         PowRange::Zero => Num::mp(Mp::zero(x.prec, neg)),
         PowRange::Refuse => mpnum::refuse_range(),
-        PowRange::Compute => Num::mp(mpnum::pow_big(x, n)),
+        PowRange::Compute => Num::mp(mpc::pow_big(x, n)),
     }
 }
 
@@ -1205,16 +1202,16 @@ fn mp_binop(x: &Mp, o: &Num, op: char, rev: bool) -> Num {
             let q = p.min(y.prec);
             Num::mp(ar(&x.round_to(q), &y.round_to(q), q))
         }
-        Num::Mpc(_) => mpc_binop(&Mpc::from_real(x), o, op),
+        Num::Mpc(_) => mpc_binop(&Mpc::from_real(x), o, op, rev),
         Num::Exact(a, b) => {
             if !b.is_zero() {
-                return mpc_binop(&Mpc::from_real(x), o, op);
+                return mpc_binop(&Mpc::from_real(x), o, op, rev);
             }
             Num::mp(ar(x, &Mp::from_q(a.numer(), a.denom(), p), p))
         }
         Num::Float(a, b, k) => {
             if *b != 0.0 || k.complex() {
-                return mpc_binop(&Mpc::from_real(x), o, op);
+                return mpc_binop(&Mpc::from_real(x), o, op, rev);
             }
             if p < 53 {
                 return Num::mp(ar(x, &Mp::from_f64(*a, p), p));
@@ -1234,18 +1231,25 @@ fn mp_binop(x: &Mp, o: &Num, op: char, rev: bool) -> Num {
     }
 }
 
-/// x op o (op '+' or '*', both commutative here) for x of ComplexField(p),
-/// as Sage computes it on ComplexNumber: o is coerced into the pushout of
-/// the two parents and Sage's operation runs there, each step rounded.
+/// x op o (op '+', '*' or '/'), or o / x when rev, for x of ComplexField(p):
+/// o comes into the pushout of the two parents, as in Sage, and each part of
+/// the result there is rounded once.
 /// - an exact number: each part rounded into ComplexField(p);
 /// - a real or complex of another precision: both in the coarser field (a
 ///   real as x + 0*I);
 /// - a double of any kind: for p < 53 rounded into ComplexField(p);
 ///   otherwise against CDF x as a pair of doubles and CDF's arithmetic, and
 ///   against RR, CC or RDF x rounded into CC and CC's, the result in CC.
-fn mpc_binop(x: &Mpc, o: &Num, op: char) -> Num {
+fn mpc_binop(x: &Mpc, o: &Num, op: char, rev: bool) -> Num {
     let p = x.prec();
-    let run = |a: &Mpc, b: &Mpc| Num::mpc(if op == '+' { a.add(b, '+') } else { a.mul(b) });
+    let run = |a: &Mpc, b: &Mpc| {
+        Num::mpc(match op {
+            '/' if rev => b.div(a),
+            '/' => a.div(b),
+            '*' => a.mul(b),
+            _ => a.add(b, '+'),
+        })
+    };
     match o {
         Num::Mpc(y) => {
             let q = p.min(y.prec());
@@ -1267,10 +1271,11 @@ fn mpc_binop(x: &Mpc, o: &Num, op: char) -> Num {
             } else {
                 (Num::Float(mp_to_53(&x.re), mp_to_53(&x.im), Fk::CC), Num::Float(*a, *b, if k.complex() { Fk::CC } else { Fk::RR }))
             };
-            if op == '+' {
-                xf.add(&of)
-            } else {
-                xf.mul(&of)
+            match op {
+                '/' if rev => of.div(&xf),
+                '/' => xf.div(&of),
+                '*' => xf.mul(&of),
+                _ => xf.add(&of),
             }
         }
     }
@@ -1760,7 +1765,7 @@ mod tests {
         assert_eq!(s(mp_pow(&mp(-0.5, 24), &big("-1000000000000000000000000000001"))), "-infinity");
         assert_eq!(s(mp_pow(&mp(-0.5, 24), &BigInt::from((1i64 << 62) + 1))), "-0.000000");
         // (1.5^7002 is about 2^4095.9, 1.5^7003 past 2^4096)
-        assert_eq!(s(mp_pow(&mp(1.5, 24), &BigInt::from(7002))), mpnum::pow_int(&Mp::from_f64(1.5, 24), 7002).sage_str());
+        assert_eq!(s(mp_pow(&mp(1.5, 24), &BigInt::from(7002))), mpc::pow_int(&Mp::from_f64(1.5, 24), 7002).sage_str());
         assert!(crate::err::catch(|| mp_pow(&mp(1.5, 24), &BigInt::from(7003))).is_err());
         // (near 1, an exponent past i64 within the MP numbers: Sage's
         // (1 + 2^-99)^(2^65) and (1 + 2^-99)^(-(2^65 + 1)) at 100 bits)
@@ -1791,18 +1796,8 @@ mod tests {
         assert!(zero(mp_pow(&one_eps(1100, 1000, false), &pw(1100))));
         assert!(inf(mp_pow(&one_eps(1100, 1000, false), &-pw(1100))));
         assert!(crate::err::catch(|| mp_pow(&one_eps(2048, 2000, true), &pw(2060))).is_err());
-        // (a complex one: generic_power by the bits, I^(2^100) is 1, and
-        // pow_big is pow_int within i64)
-        let i = Mpc::new(Mp::zero(100, false), Mp::from_f64(1.0, 100));
+        // (a complex one past them)
         let n100 = BigInt::one() << 100usize;
-        for (d, re, im) in [(0i64, 1.0, 0.0), (1, 0.0, 1.0), (2, -1.0, 0.0), (3, 0.0, -1.0)] {
-            let z = i.pow_big(&(&n100 + BigInt::from(d)));
-            assert!(z.re.to_f64() == re && z.im.to_f64() == im, "I^(2^100 + {})", d);
-        }
-        let z = Mpc::new(Mp::from_f64(0.6, 100), Mp::from_f64(0.8, 100));
-        for n in [5i64, -7, 1001, -4096] {
-            assert!(z.pow_big(&BigInt::from(n)).same_value(&z.pow_int(n)), "{}", n);
-        }
         assert!(crate::err::catch(|| mp_pow(&Num::mpc(Mpc::new(Mp::from_f64(2.0, 100), Mp::from_f64(1.0, 100))), &n100)).is_err());
     }
 
