@@ -112,7 +112,7 @@ function hostsList(d: HTMLDialogElement) {
     d.dataset.first = first;
     (d.querySelector("h3") as HTMLElement).textContent = hid || list.length ? "Your hosts" : "Add a host";
     const what = d.querySelector(".sb-hosts-what") as HTMLElement;
-    what.textContent = hid || list.length ? "" : "A host runs Claude Code or Codex for you, on your own Linux machine or Mac."; what.hidden = !what.textContent;
+    what.textContent = hid || list.length ? "" : "A host runs Claude Code, Codex and open models for you, on your own Linux machine or Mac."; what.hidden = !what.textContent;
     addingTo.get(d)?.();
   }
   if (hid) { box.replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: inDoubt() ? "Checking who is signed in here…" : "You are signed out. Sign in to see the computers this browser is paired with." })); return; }
