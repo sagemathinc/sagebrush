@@ -8,7 +8,8 @@
 //   - In base and gone there: removed in another browser, so it goes here too, whatever was moved or renamed here
 //     meanwhile. Unless it was paired again here since (another `at` than base's): then it stays. (Not there, and not said to
 //     be gone, though that list says such things: it never had it, as when the server's store is from earlier. It stays.)
-//   - Not in base, and only on one side: new, so it's added. Of one host paired in two browsers, theirs is kept.
+//   - Not in base, and only on one side: new, so it's added. Of one host paired in two browsers, theirs is kept, unless
+//     that pairing is gone.
 //   - A name or a place changed here is taken; else theirs. Each host has a place of its own, so two browsers moving
 //     different hosts both get their way; for the same host, the write that comes last. No clock is asked. No two are at one
 //     place (`spread`), so there's always room between them, and a move changes no other host's place.
@@ -199,9 +200,12 @@ export function mergeLists(base: AccountList | null, mine: AccountList, theirs: 
   // (a list from before there was `found` says nothing of it)
   const foundIn = (l: AccountList) => (l.gone ? l.found : b.found), Fm = mapOf(foundIn(mine), byId), Ft = mapOf(foundIn(theirs), byId);
   const B = mapOf(b.hosts, byId), M = mapOf(mine.hosts, byId), T = mapOf(theirs.hosts, byId), hosts: ListedHost[] = [];
+  const went = goneTo(goneIn(b.gone, mine.gone, theirs.gone)), isGone = (h: ListedHost) => h.at <= went.host(h.id);
   for (const id of new Set([...M.keys(), ...T.keys()])) {
     const was = B.get(id), m = M.get(id), t = T.get(id), again = (h: ListedHost) => !was || h.at !== was.at;
-    if (m && t) {
+    // (what is there is a pairing that is gone, and here it's a later one: here's, all of it)
+    if (m && t && isGone(t) && !isGone(m)) hosts.push(m);
+    else if (m && t) {
       // (paired again here since, and not there: what this browser has now is right, its key too)
       const h = was && again(m) && !again(t) ? m : t;
       if (h === t && m.key !== t.key) otherKey.push(id);

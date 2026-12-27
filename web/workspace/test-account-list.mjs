@@ -212,6 +212,12 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(!bad.vouchers, "…a voucher made anew in one is the one there is, though its time is an earlier one", bad.vouchers);
   ok(!bad.order, "…and each host moved stands where it was put, among all those the other browser didn't move", bad.order);
 }
+// ---- taken out here, and there again since
+{
+  const g = (o) => ({ hosts: [], pins: [], hostsTo: 0, pinsTo: 0, ...o }), was = host(1, { at: 100, name: "was" }), now = host(1, { at: 200, name: "now", place: 5 });
+  const m = mergeLists(L([], { gone: g() }), L([now], { gone: g({ hosts: [{ id: id(1), at: 100, pins: 0 }] }) }), L([was], { gone: g() })).list, w = mergeLists(L([], { gone: g() }), L([was], { gone: g() }), L([now], { gone: g({ hosts: [{ id: id(1), at: 100, pins: 0 }] }) })).list;
+  ok(m.hosts.length === 1 && m.hosts[0].at === 200 && m.hosts[0].name === "now" && eq(m.hosts, w.hosts), "a host taken out here and paired again, and there only the pairing that is gone: it stays, by the later one, whoever merges", [m.hosts, w.hosts]);
+}
 // ---- a browser's own word in an entry
 {
   const sig = "s".repeat(86), S = { by: D, key: "S".repeat(87), at: 1 }, l = readList(writeList(L([host(1, { sig }), host(2)], { signers: [{ ...S, sig }] })));
