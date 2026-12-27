@@ -430,15 +430,58 @@ def _pair(a, b, op, reverse=False):
             return a, b
         try:
             t = _paired(a, b, op, reverse)
-        except (TypeError, ValueError):
-            t = _met(a, b, op, reverse)
+        except (TypeError, ValueError, NotImplementedError) as e:
+            t = None if isinstance(e, NotImplementedError) else _met(a, b, op, reverse)
+            t = t or _converted(a, b)
             if t is None:
+                if op == "==":
+                    return a, None
                 raise
             return t
         if t[0] is not a and _tower(t[0]) and _sys.modules["_sage_mpoly"]._twice(t[0]) or t[1] is None and (reverse or op == "==" or type(b) is FractionFieldElement):
-            return _met(a, b, op, reverse) or t
+            return _met(a, b, op, reverse) or t[1] is None and _converted(a, b) or t
         return t
     return _paired(a, b, op, reverse)
+
+
+def _converted(a, b):
+    """The fraction a of nested polynomials and b, a polynomial or fraction in some of a's variables, both in a's
+    field; None where b has another variable. For rings of which none has all the variables in one order.
+
+    EXAMPLES::
+
+        sage: y = QQ['x,z']['y'].gen(); x = QQ['y,x'].gen(1); z = QQ['y,z'].gen(1); 1/y + z, 1/y + x, y*x/y == x
+        ((z*y + 1)/y, (x*y + 1)/y, True)
+        sage: 1/y + QQ['y,t'].gen(1)
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s): 'Univariate Polynomial Ring in y over Multivariate Polynomial Ring in x, z over Rational Field' and 'Multivariate Polynomial Ring in y, t over Rational Field'
+    """
+    if not _tower(a) or a._num.parent()._symbolic or type(b).__name__ not in _MEET and type(b).__name__ != "PolynomialInexact":
+        return None
+    from _sage_mpoly import _is_fraction, _own_names, _univariate_ring
+
+    def names(p):
+        """The names of the variables that occur in p."""
+        if _is_fraction(p):
+            return names(p.numerator()) | names(p.denominator())
+        R = p._ring if type(p).__name__ == "MPolynomial" else _univariate_ring(p)
+        if R is None:
+            return set()  # (a number)
+        own, found = _own_names(R), set()
+        for e, c in p.dict().items() if hasattr(p, "dict") else enumerate(p.list()):
+            if c:
+                found.update(n for n, i in zip(own, e if hasattr(e, "__len__") else (e,)) if i)
+                found |= names(c)
+        return found
+    R = a._num.parent()
+    if b.parent().characteristic() != R.characteristic() or not names(b) <= {R._name, *R._inner.variable_names()}:
+        return None
+    if _is_fraction(b):
+        n, d = a._coerce(b.numerator()), a._coerce(b.denominator())
+        return None if n is None or not d else (a, n / d)
+    c = a._coerce(b)
+    return (a, c) if c is not None or type(b).__name__ == "_TowerPolynomial" and b._ring._name == R._name else None  # (None: b's own operator)
 
 
 _MEET = frozenset(("MPolynomial", "MFraction", "_TowerPolynomial", "FractionFieldElement", "Polynomial", "Polynomial_ff", "Polynomial_nf"))
