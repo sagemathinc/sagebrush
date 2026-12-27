@@ -1,7 +1,7 @@
 // The verbs of an agent as a file (agentfile/files.ts), for the person's own clients only.
 //   agentfile.export {conversation, other?, context?} -> {id, name, size, messages, files, context, keys, left_out}
 //                                       (other: it's for someone else; context: with what its agent has in its context)
-//   agentfile.read {id, offset}      -> {data (base64), size}   (8 MiB at most)
+//   agentfile.read {id, offset, length?} -> {data (base64), size}   (8 MiB at most)
 //   agentfile.put {id?, offset, data} -> {id, size}   (a file sent here in pieces, in order; the first without an id)
 //   agentfile.look {id}              -> {agent, from, made, messages, first, last, context, files, bytes, left_out, here}
 //                                       (nothing is taken in; here: the ones of the same agent that are here already)
@@ -22,7 +22,7 @@ export function registerAgentFileVerbs(t: VerbTable, f: AgentFiles) {
   const reg = <T>(name: string, params: (o: Record<string, unknown>) => T, run: (p: T) => unknown) =>
     t.register({ name, params: (raw) => params(obj(raw)), handler: async (p) => { try { return await run(p); } catch (e) { throw e instanceof VerbError ? e : new VerbError(ERR.BAD_PARAMS, (e as Error)?.message ?? String(e)); } } });
   reg("agentfile.export", (o) => { only(o, ["conversation", "other", "context"]); return { chat: id(o, "conversation"), other: yes(o, "other"), context: yes(o, "context") }; }, ({ chat, ...w }) => f.out(chat, w));
-  reg("agentfile.read", (o) => { only(o, ["id", "offset"]); return { id: id(o), offset: int(o, "offset") }; }, (p) => { const r = f.read(p.id, p.offset, VERB_READ_MAX); return { data: Buffer.from(r.data).toString("base64"), size: r.size }; });
+  reg("agentfile.read", (o) => { only(o, ["id", "offset", "length"]); return { id: id(o), offset: int(o, "offset"), length: int(o, "length", { def: VERB_READ_MAX }) }; }, (p) => { const r = f.read(p.id, p.offset, Math.min(p.length, VERB_READ_MAX)); return { data: Buffer.from(r.data).toString("base64"), size: r.size }; });
   reg("agentfile.put", (o) => {
     only(o, ["id", "offset", "data"]);
     const s = str(o, "data", { max: Math.ceil(VERB_WRITE_MAX / 3) * 4 }), data = Buffer.from(s, "base64");

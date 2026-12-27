@@ -852,7 +852,7 @@ export class HostChats {
         // (one this browser showed as it was sent: now in its place)
         if (c.sending?.delete(p.id)) t.entries = t.entries.filter((x) => !(x.kind === "user" && x.id === p.id));
         const steer = p.steer === true && !!runningTurn(t);
-        const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t };
+        const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t, ...(p.theirs === true ? { theirs: true as const } : {}) };
         if (steer) entry.receipt = "steering";
         if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) entry.answers = t.asked?.[p.answers]?.text ?? p.answers;
         // (an answer that never reached the agent, sent again: here now, not where it was)
