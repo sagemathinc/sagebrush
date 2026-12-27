@@ -2379,6 +2379,16 @@ def _literal_parent(items, kind, pos):
 _POINTS = ()  # the class of the points of curves over finite fields, once lib/_magma_curves.py is loaded
 
 
+def _points_space(s):
+    """The points E(F) that the elements of the sequence or set s are in; None for elements of another kind."""
+    if not _POINTS or not isinstance(s, (MSeq, MSet)):
+        return None
+    if s.universe is not None:
+        return s.universe if getattr(s.universe, "_points", False) else None
+    x = _stands_for(s) if isinstance(s, MSeq) else next(iter(s.items), None)
+    return x._magma_parent() if isinstance(x, _POINTS) else None
+
+
 def _perm_items(items, kind, made, pos=None):
     """The items of a collection written without a universe (made, as the constructor was given them) and the
     permutation group they are all in, whose elements they become (lib/_magma_groups.py collected); as they
@@ -3612,11 +3622,6 @@ def _like(c, val, refuse, depth=2, spent=None):
         return MTuple([_fact_like(p, _like(p, q, refuse, depth + 1, spent)) for p, q in zip(c, val)])
     if isinstance(val, (MSet, MTuple)) or isinstance(val, (MSeq, MRange)) and not isinstance(c, (_MVector, _MFFVec, _MPerm)):
         raise refuse()
-    y = _more().element_like(c, val, spent)
-    if y is _NOCOERCE:
-        raise refuse()
-    if y is not None:
-        return y
     if _POINTS and isinstance(c, _POINTS):
         try:
             return c._magma_parent()._magma_coerce(val)
@@ -3624,6 +3629,11 @@ def _like(c, val, refuse, depth=2, spent=None):
             if "supported" in str(e):
                 raise
             raise refuse()
+    y = _more().element_like(c, val, spent)
+    if y is _NOCOERCE:
+        raise refuse()
+    if y is not None:
+        return y
     raise MagmaError("putting a %s among elements of type %s is not supported yet" % (_ext_type(val), _ext_type(c)))
 
 
@@ -4490,6 +4500,8 @@ def _map_takes(x, space):
     if hasattr(space, "_map_element"):
         y = space._map_element(x)
         return _NOCOERCE if y is None else y
+    if isinstance(space, _AbGroup) and not isinstance(x, _AbElt):
+        return _NOCOERCE  # (a sequence or set of elements: each is given to the map)
     if isinstance(space, _MATRIX_SPACES):
         return x if _in(x, space) else _NOCOERCE
     if isinstance(space, _MPairUniverse):
@@ -7840,6 +7852,8 @@ def _over(t, op, a, b, A, w, pos, mode="any"):
     if w is not None and A is not a:
         return _more().over(t, w, a, b)
     t = _set_result(t, op, a, b, pos, "No valid universe containing all elements", mode=mode)
+    if _POINTS and t.universe is None:
+        t.universe = _points_space(a) or _points_space(b)
     return t if w is None else _more().sided(t, w)
 
 
@@ -7925,6 +7939,9 @@ def _diff(a, b, pos=None):
 
 
 def _sdiff(a, b, pos=None):
+    if _POINTS:
+        import _magma_curves
+        _magma_curves.together(a, b, "sdiff", pos)
     a, b, A, B, w = _set_operands("sdiff", a, b, pos, "No valid universe containing all elements")
     k = _set_kind(a, b)
     if k == "multi":
@@ -13155,7 +13172,7 @@ def Sqrt(x):
 _CALL_POS_NAMES = frozenset((
     "SetVerbose GetVerbose IsVerbose "
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
-    "AbelianInvariants BaseChange BaseExtend bInvariants cInvariants Curve EllipticCurve Id Invariants IsIdentity EllipticCurveFromjInvariant EllipticCurveWithjInvariant IsEllipticCurve IsId IsIsogenous IsOrder IsOrdinary IsPoint IsSupersingular Points QuadraticTwist RationalPoints Scheme WeilPairing "
+    "AbelianInvariants BaseChange BaseExtend aInvariants bInvariants cInvariants jInvariant Curve EllipticCurve Id Invariants IsIdentity EllipticCurveFromjInvariant EllipticCurveWithjInvariant IsEllipticCurve IsId IsIsogenous IsOrder IsOrdinary IsPoint IsSupersingular Points QuadraticTwist RationalPoints Scheme WeilPairing "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
     "Coefficient Exp Pi Precision "
@@ -15611,7 +15628,7 @@ def Eltseq(x):
 def Universe(s):
     if not isinstance(s, (MSet, MSeq, MRange)):
         raise _bad_types("Universe", (s,))
-    u = _fixed_universe(s)
+    u = _fixed_universe(s) or _points_space(s)
     if u is not None:
         return u
     w = _universe(s)
@@ -16185,12 +16202,16 @@ def Conductor(E):
 
 def aInvariants(E):
     if isinstance(getattr(type(E), "_own_intrinsics", None), dict):
+        if "aInvariants" not in E._own_intrinsics:
+            raise _bad_types("aInvariants", (E,), _call_pos("aInvariants"))  # (a point)
         return E._own_intrinsics["aInvariants"](E)
     return MSeq(E.a_invariants())
 
 
 def jInvariant(E):
     if isinstance(getattr(type(E), "_own_intrinsics", None), dict):
+        if "jInvariant" not in E._own_intrinsics:
+            raise _bad_types("jInvariant", (E,), _call_pos("jInvariant"))  # (a point)
         return E._own_intrinsics["jInvariant"](E)
     return _m_num(E.j_invariant())
 
