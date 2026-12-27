@@ -1394,8 +1394,10 @@ def _ring_roots(f, x, ring):
 
 
 def _gaussian_hash(a, b):
-    """The hash of a + b*I, b != 0, for rational a and b: an element of a number field equal to it hashes so too."""
-    return hash(("I", a, b))
+    """The hash of a + b*I, b != 0, for rational a and b: the equal complex number's.  The equal elements of number
+    fields and of QQbar have it too (I == QQbar(I), and I in {j} for the generator j of QuadraticField(-1))."""
+    from _sage_real import _complex_hash
+    return _complex_hash(hash(a), hash(b))
 
 
 class Expression:
