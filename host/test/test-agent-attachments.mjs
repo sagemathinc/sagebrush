@@ -38,17 +38,29 @@ for (const program of ["claude", "codex"]) {
   const transcript = program === "claude" ? "claude-transcript.jsonl" : "codex-rollout.jsonl";
   const row = program === "claude" ? { type: "user", uuid: crypto.randomUUID(), message: { role: "user", content: text } }
     : { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } };
-  writeFileSync(join(chat, "agent", transcript), JSON.stringify(row) + "\n");
+  const signed = { type: "thinking", thinking: "Consider " + join(attachments, names[5]) + " and agentfile:files/a%20b.txt", signature: "fixture" };
+  const known = "test-masked-value-for-this-file";
+  const thought = { type: "assistant", uuid: crypto.randomUUID(), message: { role: "assistant", content: [
+    signed, { ...signed, thinking: known, signature: "omit-this-block" }, { type: "text", text: "Read the list" },
+  ] } };
+  const rows = program === "claude" ? [thought, row] : [row];
+  writeFileSync(join(chat, "agent", transcript), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
   const archive = join(home, program + ".zip"), copy = join(home, program);
   mkdirSync(copy);
   writeFileSync(join(attachments, names[5]), "original");
-  make({ chat, out: archive, attachments, other: false, context: true, known: [], agent: { program, title: "Files" }, from: { name: "here", id: "2".repeat(64) }, by: "test" });
+  make({ chat, out: archive, attachments, other: false, context: true, known: [known], agent: { program, title: "Files" }, from: { name: "here", id: "2".repeat(64) }, by: "test" });
   const preview = await openFile(archive);
   await look(preview);
   ok(preview.zip.inflated === preview.bytes, program + ": preview counts each member once", [preview.zip.inflated, preview.bytes]);
   writeFileSync(join(attachments, names[5]), "unrelated");
   await unpack(await openFile(archive), { chat: copy, files: join(copy, "files"), conversation: "abcdef1234567890", session: crypto.randomUUID(), cwd: home });
-  const session = readFileSync(join(copy, "agent", transcript), "utf8").trim().split("\n").map((l) => JSON.parse(l)).at(-1);
+  const lines = readFileSync(join(copy, "agent", transcript), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  if (program === "claude") {
+    const blocks = lines[0].message.content;
+    ok(JSON.stringify(blocks[0]) === JSON.stringify(signed), "signed thinking mentions a file and comes back unchanged");
+    ok(blocks.length === 2 && blocks[1].text === "Read the list", "a signed block that would need masking is omitted");
+  }
+  const session = lines.at(-1);
   const said = program === "claude" ? session.message.content : session.payload.content[0].text;
   const path = said.split("\n")[5].split("`")[1];
   ok(path === join(copy, "files", names[5]) && readFileSync(path, "utf8") === "original", program + ": the session uses the copy of the file in this chat", path);

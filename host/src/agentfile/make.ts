@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { NOT_SIGNED_IN } from "../agents/turn.ts";
 import { scrubCredentials } from "../secrets.ts";
 import { attachmentName } from "./attachment.ts";
-import { contextOf, linesOf, maskAll, withoutThinking } from "./context.ts";
+import { contextForFile, contextOf, linesOf, maskAll } from "./context.ts";
 import { asSeen, type Event, eventOf, line, LIMITS, type Program, refOf } from "./format.ts";
 import { AgentFile } from "./write.ts";
 
@@ -43,8 +43,12 @@ function forFile(chat: string) {
       if (x.method === "turn.event") {
         if (ev?.type === "turn_started") {
           turn = p.turn_id; ids = (e?.params.messages as string[] | undefined) ?? [];
-          for (const id of ids) { waiting.delete(id); refused.delete(id); }
+          for (const id of ids) waiting.delete(id);
         } else if (turn && turn === p.turn_id) {
+          // Starting a retry doesn't tell us that it took the words. Setup itself may have failed again.
+          if (ev?.type === "turn_finished" && ev.outcome === "completed" && !failed.has(turn)) {
+            for (const id of ids) refused.delete(id);
+          }
           const out = ev?.type === "turn_error" && ev.code === NOT_SIGNED_IN && ev.waits === true;
           if (out || ev?.type === "model_prep" && ev.state === "failed" && ev.step !== "back") {
             failed.add(turn);
@@ -153,8 +157,8 @@ export function make(j: Make): Made {
     // (the program can have written down a message before it refused it)
     const withheld = j.other && j.context && refused.size > 0;
     const wanted = !j.other || j.context && !withheld, raw = wanted && existsSync(at) ? contextOf(program, readFileSync(at, "utf8"), { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
-    const c = raw && j.other ? withoutThinking(program, raw) : raw;
-    if (c) f.add(`context/${program}.jsonl`, [...linesOf(c.text)].map((l) => JSON.stringify(maskAll(l, (s) => refs(mask(s), false)))).join("\n") + "\n");
+    const c = raw && contextForFile(program, raw, j.other, mask, (s) => refs(s, false));
+    if (c) f.add(`context/${program}.jsonl`, c.text);
     if (withheld) left.push("The agent's context may contain a message that was waiting for sign-in, even one taken back since. A new agent gets the end of the chat instead");
     else if (!wanted) left.push("What the agent has in its context: a new agent gets the end of the chat, quoted");
     else if (!c) left.push("What the agent had in its context: there's none kept. A new agent gets the end of the chat instead");
@@ -164,7 +168,7 @@ export function make(j: Make): Made {
     if (never) left.push(`${never} ${never === 1 ? "message" : "messages"} of yours that never reached the agent`);
     const lost = missing.size;
     if (lost) left.push(`${lost} attached ${lost === 1 ? "file" : "files"}: not there any more, too large, or not readable`);
-    if (keys) left.push(`What looks like a key, in ${keys} ${keys === 1 ? "place" : "places"}: it says [key] there now. A password in ordinary words can't be recognised: look for those yourself`);
+    if (keys) left.push(`What looks like a key, in ${keys} ${keys === 1 ? "place" : "places"}. The file says [key] there or leaves out the signed block. A password in ordinary words can't be recognised: look for those yourself`);
     left.push("What it may do, its project, notes, sensors, watches and schedules, and the files it worked on", "Sign-ins and keys");
     const messages = events.filter((e) => e.method === "chat.message").length;
     f.finish({ made: Date.now(), by: j.by, from: { kind: "sagebrush", ...j.from }, agent: { ...j.agent, title }, counts: { messages, events: events.length }, left_out: left });

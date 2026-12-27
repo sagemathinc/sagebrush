@@ -30,7 +30,8 @@ The file has the chat as you see it. A message you took back isn't in it. One th
 text for people, and so is a run that a sensor started for itself; an agent that begins from the file is told of neither, as
 the old one didn't know them. Of an answer that was written over, only the last words are there.
 
-What looks like a key becomes `[key]`, in the title, the chat and the context. A password in ordinary words can't be recognised, and
+What looks like a key becomes `[key]` in the title, the chat and the context. A signed block in the agent's context
+stays exactly as written, including any file names. If it needs masking, the whole block is left out. A password in ordinary words can't be recognised, and
 attached files go in as they are. What the agent may do, its project, notes, sensors, watches and schedules stay behind. The
 command says what was left out. An agent at work can't be exported until it's done; an open model's can't yet.
 

@@ -150,6 +150,19 @@ try {
     ok(!Object.values(await unzip(out)).join().includes("TAKEN BACK"), "taking it back doesn't put it into the shared context");
   }
 
+  // (a retry that failed before the program started cannot settle the earlier refusal)
+  {
+    const chat = join(home, "retry"), out = join(home, "retry.sbagent");
+    mkdirSync(join(chat, "chunks"), { recursive: true }); mkdirSync(join(chat, "agent"));
+    writeFileSync(join(chat, "agent", "claude-transcript.jsonl"), J([cl(1, "user", "STILL WAITING")]));
+    const rows = [msg("seen", "Before"), msg("later", "STILL WAITING"),
+      turn("t1", { type: "turn_started" }, { messages: ["later"] }), turn("t1", { type: "turn_error", code: "host_not_signed_in", waits: true }), turn("t1", { type: "turn_finished", outcome: "error" }),
+      turn("t2", { type: "turn_started" }, { messages: ["later"] }), turn("t2", { type: "model_prep", state: "failed", step: "start" }), turn("t2", { type: "turn_finished", outcome: "error" })];
+    writeFileSync(join(chat, "live.jsonl"), J(rows.map((e, i) => ({ seq: i + 1, ...e }))));
+    make({ out, chat, other: true, context: true, attachments: att, known: [], agent: { program: "claude", title: "Retry" }, from: { name: "attic", id: "f".repeat(64) }, by: "test" });
+    ok(!Object.values(await unzip(out)).join().includes("STILL WAITING"), "a failed setup on retry keeps the first refused prompt out of shared context");
+  }
+
   // ================= what isn't made
   const no = async (what, re, ...a) => { const x = await cli("export", ...a); ok(x.code === 1 && re.test(x.err), what, x); };
   await no("over a file that's there: refused", /a file of that name already/, A, mine); ok(String((await unzip(mine))["manifest.json"]) === String(z["manifest.json"]), "…the file there is as it was");

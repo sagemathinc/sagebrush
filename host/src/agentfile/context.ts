@@ -21,7 +21,7 @@ export const linesOf = function* (text: string): Generator<Obj> {
 export type Context = { text: string; messages: number; /** it starts at a compaction's summary */ compacted: boolean };
 export type Where = { id: string; cwd: string; now: number; /** the model provider Codex uses here: a thread without one can't be gone on with */ provider?: string; /** Attachment paths in a session being restored. */ refs?: (text: string) => string };
 function sessionLines(text: string, { refs }: Where): Obj[] {
-  return refs ? Array.from(linesOf(text), (l) => maskAll(l, refs)) : [...linesOf(text)];
+  return refs ? Array.from(linesOf(text), (l) => sessionLine(l, refs)) : [...linesOf(text)];
 }
 
 const boundary = (l: Obj) => l.type === "system" && l.subtype === "compact_boundary";
@@ -91,17 +91,27 @@ export function maskAll(v: any, mask: (s: string) => string): any {
   if (Array.isArray(v)) return v.map((x) => maskAll(x, mask));
   return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === "string" && sealed(k, v) ? x : maskAll(x, mask)])) : v;
 }
-/** For someone else: without what the agent thought, and without what only the model's maker can read, as no one could say
- *  what's in it. (A summary of Codex's may be such: then only what came after it is left.) */
-export function withoutThinking(program: Program, c: Context): Context | null {
+const signed = (block: Obj) => block?.type === "thinking" && typeof block.signature === "string";
+/** A signed block must travel intact. In particular, its words cannot follow an attachment to a new path. */
+function sessionLine(l: Obj, change: (s: string) => string): Obj {
+  const blocks = l.message?.content;
+  if (l.type !== "assistant" || !Array.isArray(blocks) || !blocks.some(signed)) return maskAll(l, change);
+  const out = maskAll({ ...l, message: { ...l.message, content: [] } }, change);
+  out.message.content = blocks.map((b) => signed(b) ? b : maskAll(b, change));
+  return out;
+}
+/** For someone else, omit thinking and sealed parts. For a personal copy, omit a signed block only if
+ *  masking it would change it. Keep each surviving message attached to its nearest surviving parent. */
+export function contextForFile(program: Program, c: Context, other: boolean, mask: (s: string) => string, refs: (s: string) => string): Context | null {
   const open = (x: Obj) => !/^(?:reasoning|compaction|compaction_summary|thinking|redacted_thinking)$/.test(x?.type) && x?.encrypted_content === undefined;
+  const keep = (x: Obj) => other ? open(x) : !signed(x) || JSON.stringify(maskAll(x, mask)) === JSON.stringify(x);
   let gone = 0; const lines: Obj[] = [];
   for (const l of linesOf(c.text)) {
     if (program === "claude") {
-      if (Array.isArray(l.message?.content)) { l.message.content = l.message.content.filter(open); if (!l.message.content.length) { gone++; continue; } }
-    } else if (l.type === "response_item" && !open(l.payload)) { gone++; continue; }
-    else if (l.type === "compacted") { const h = l.payload.replacement_history, k = h.filter(open); gone += h.length - k.length; l.payload.replacement_history = k; }
-    lines.push(l);
+      if (Array.isArray(l.message?.content)) { l.message.content = l.message.content.filter(keep); if (!l.message.content.length) { gone++; continue; } }
+    } else if (other && l.type === "response_item" && !open(l.payload)) { gone++; continue; }
+    else if (other && l.type === "compacted") { const h = l.payload.replacement_history, k = h.filter(open); gone += h.length - k.length; l.payload.replacement_history = k; }
+    lines.push(sessionLine(l, (s) => refs(mask(s))));
   }
   // (a line whose parent went has the one before it)
   if (program === "claude") { const has = new Set<string>(); let last: string | null = null; for (const l of lines) { if (l.parentUuid && !has.has(l.parentUuid)) l.parentUuid = last; has.add(l.uuid); last = l.uuid; } }
