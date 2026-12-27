@@ -3680,9 +3680,17 @@ class Primes:
         return "Set of all prime numbers: 2, 3, 5, 7, ..."
 
     def __contains__(self, n):
+        """Whether n equals a prime number, of whatever kind n is.
+
+        EXAMPLES::
+
+            sage: 6/3 in Primes(), 7.0 in Primes(), 7.5 in Primes(), -7 in Primes()
+            (True, True, False, False)
+        """
         try:
-            return Integer(n) == n and is_prime(n)
-        except (TypeError, ValueError):
+            k = Integer(n)
+            return bool(k == n) and is_prime(k)
+        except (TypeError, ValueError, OverflowError):
             return False
 
     def __iter__(self):
@@ -3720,6 +3728,24 @@ class Primes:
 
     def first(self):
         return Integer(2)
+
+    def an_element(self):
+        return Integer(43)
+
+    def is_empty(self):
+        return False
+
+    def _set_operation(name):
+        def f(self, other):
+            import _sage_combinat as c
+            return c._infinite_op(getattr(c, name), self, other)
+        return f
+
+    union = __or__ = __add__ = _set_operation("_SetUnion")
+    intersection = __and__ = _set_operation("_SetIntersection")
+    difference = __sub__ = _set_operation("_SetDifference")
+    symmetric_difference = __xor__ = _set_operation("_SetSymmetricDifference")
+    del _set_operation
 
     def __eq__(self, other):
         return isinstance(other, Primes)
