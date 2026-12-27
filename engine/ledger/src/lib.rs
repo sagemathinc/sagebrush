@@ -905,7 +905,7 @@ impl Reservation {
     /// Reserve `extra` more bytes (a growing credit), checked as a new
     /// admission.
     pub fn grow(&mut self, what: &str, extra: u64) -> Result<(), EngineError> {
-        admit(what, extra, self.chain, 0)?;
+        admit(what, extra, self.chain, 0, 0)?;
         self.amount += extra;
         Ok(())
     }
@@ -1149,17 +1149,19 @@ pub fn set_cache_reclaimer(f: fn()) {
     let _ = RECLAIM.set(f);
 }
 
-fn admit(what: &str, x: u64, chain: u64, plain: u64) -> Result<(), EngineError> {
-    admit_once(what, x, chain, plain, true)
+fn admit(what: &str, x: u64, chain: u64, plain: u64, held: u64) -> Result<(), EngineError> {
+    admit_once(what, x, chain, plain, held, true)
 }
 
-fn admit_once(what: &str, x: u64, chain: u64, plain: u64, retry: bool) -> Result<(), EngineError> {
+/// (`held`: bytes the caller has allocated already and holds no reservation
+/// for: residents from this admission on, if it succeeds)
+fn admit_once(what: &str, x: u64, chain: u64, plain: u64, held: u64, retry: bool) -> Result<(), EngineError> {
     let t = total();
     #[cfg(not(target_arch = "wasm32"))]
     measure::prepare();
     let mut s = state();
     let outstanding = s.outstanding;
-    let resident = s.resident;
+    let resident = s.resident.saturating_add(held);
     // R_ret: always a term on the WebAssembly watermark row (C r16 section 1),
     // never on native rows (their measures don't involve instances)
     let retired = s.retired;
@@ -1286,6 +1288,8 @@ fn admit_once(what: &str, x: u64, chain: u64, plain: u64, retry: bool) -> Result
     let slots_full = first.is_none() && s.chain_add(chain, x).is_err();
     if first.is_none() && !slots_full {
         s.set_outstanding(outstanding + x);
+        s.set_resident(resident);
+        s.converted += held;
         return Ok(());
     }
     drop(s);
@@ -1295,7 +1299,7 @@ fn admit_once(what: &str, x: u64, chain: u64, plain: u64, retry: bool) -> Result
     if retry && !unreadable && !unmeasurable {
         if let Some(reclaim) = RECLAIM.get() {
             reclaim();
-            return admit_once(what, x, chain, plain, false);
+            return admit_once(what, x, chain, plain, held, false);
         }
     }
     let h = first.unwrap_or(fallback);
@@ -1323,7 +1327,7 @@ fn admit_once(what: &str, x: u64, chain: u64, plain: u64, retry: bool) -> Result
 /// spans cost 25/16. All other bytes, including scratch, keep phi.
 pub fn reserve_parse(x: u64, plain: u64) -> Result<Reservation, EngineError> {
     let chain = current_chain();
-    admit("a JSON request's parsed form", x, chain, plain)?;
+    admit("a JSON request's parsed form", x, chain, plain, 0)?;
     Ok(Reservation { amount: x, chain })
 }
 
@@ -1331,8 +1335,19 @@ pub fn reserve_parse(x: u64, plain: u64) -> Result<Reservation, EngineError> {
 /// them: Ok(reservation) or a typed memory refusal.
 pub fn reserve(what: &str, x: u64) -> Result<Reservation, EngineError> {
     let chain = current_chain();
-    admit(what, x, chain, 0)?;
+    admit(what, x, chain, 0, 0)?;
     Ok(Reservation { amount: x, chain })
+}
+
+/// Reserve `x` bytes more for a call that grew: `held` bytes of it are
+/// allocated already, under a reservation it gave back just before.  The
+/// engine's share counts both; the room of a measured row counts `x` alone,
+/// since the measure sees what is allocated.  On success the held bytes are
+/// registered in the same step, for as long as the caller keeps the Resident.
+pub fn reserve_beside(what: &str, x: u64, held: u64) -> Result<(Reservation, Resident), EngineError> {
+    let chain = current_chain();
+    admit(what, x, chain, 0, held)?;
+    Ok((Reservation { amount: x, chain }, Resident { amount: held }))
 }
 
 #[cfg(test)]

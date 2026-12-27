@@ -1103,6 +1103,26 @@ fn a_sessions_own_memory_is_in_the_room_not_in_the_engines_share() {
 }
 
 #[test]
+fn a_grown_calls_allocated_bytes_count_in_the_share_and_once_in_the_room() {
+    const MB: u64 = 1_000_000;
+    let _g = fresh(3000 * MB);
+    let usable = 3000 * MB / SHARE_DEN * FRAG_DEN / FRAG_NUM;
+    // 200 MB allocated, 2500 MB left: the rest of the share, not one byte more
+    hooks::set_fake_rows(Some(vec![(3000 * MB, 500 * MB, Some(2500 * MB))]));
+    assert!(matches!(reserve_beside("g", usable - 200 * MB + 1, 200 * MB), Err(EngineError::Memory(r)) if (r.live, r.available) == (200 * MB, None)));
+    assert_eq!((resident_bytes(), outstanding_bytes()), (0, 0), "a refusal registers nothing");
+    let (r, held) = reserve_beside("g", usable - 200 * MB, 200 * MB).unwrap();
+    assert_eq!((held.amount(), resident_bytes(), outstanding_bytes()), (200 * MB, 200 * MB, usable - 200 * MB));
+    drop((r, held));
+    assert_eq!((resident_bytes(), outstanding_bytes()), (0, 0));
+    // the room, measured with the 200 MB allocated, holds all of itself
+    let room = room_for(400 * MB);
+    hooks::set_fake_rows(Some(vec![(30000 * MB, 29600 * MB, Some(400 * MB))]));
+    assert!(reserve_beside("g", room, 200 * MB).is_ok());
+    assert!(matches!(reserve_beside("g", room + 1, 200 * MB), Err(EngineError::Memory(r)) if r.available == Some(room)));
+}
+
+#[test]
 #[cfg(target_os = "linux")]
 fn a_process_limits_use_is_its_room() {
     // the same for RLIMIT_AS and RLIMIT_DATA (ulimit -v, -d): this process's
