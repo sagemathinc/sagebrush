@@ -1,8 +1,13 @@
 {
- "lib/_magma_curves.py :: _place :: if F.q <= _m._FF_POWERS_MAX and F.print_powers: #0": {
+ "lib/_magma_curves.py :: _ordered :: return F.n == 1 or F.q > _m._FF_POWERS_MAX or not F.free and _m._ffsub.conway_ok(F.K) #0": {
   "class": "none",
   "owner": "Magma compatibility",
-  "reason": "whether the field's elements print as powers of its generator, which decides the order of the points; refuses nothing"
+  "reason": "whether the order of the field's elements is by the powers of its generator, which decides the order of the points; a large field's is by coefficients"
+ },
+ "lib/_magma_curves.py :: _place :: if F.q <= _m._FF_POWERS_MAX: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the order of two points with one x: by the powers of the generator, or in a large field by coefficients; refuses nothing by size"
  },
  "lib/_magma_curves.py :: _room :: if n > _m._COLLECT_MAX: #0": {
   "class": "2",

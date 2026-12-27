@@ -2287,6 +2287,11 @@ def _perm_items(items, kind, made, pos=None):
     if _POINTS and any(isinstance(x, _POINTS) for x in items):
         P = next(x for x in items if isinstance(x, _POINTS))
         if any(x is not _UNDEF and not (isinstance(x, _POINTS) and x.E == P.E) for x in items):
+            Q = next((x for x in items if isinstance(x, _POINTS) and x.E != P.E), None)
+            if Q is not None and Q.E.F is P.E.F:
+                raise MagmaError("points of different curves in one sequence or set are not supported yet", "[ ... ]" if kind == "seq" else "{ ... }", True, pos)
+            if Q is not None and kind != "seq":
+                raise MagmaError("Cannot coerce argument %d into the universe" % (next(k for k, x in enumerate(items) if x is Q) + 1), "{ ... }", True, pos)
             raise MagmaError("No valid universe containing all elements", "[ ... ]" if kind == "seq" else "{ ... }", True, pos)
         return items, P._magma_parent()
     if not any(isinstance(x, _MPerm) for x in items):
@@ -3338,6 +3343,9 @@ def _coerce_struct(x, u):
     if isinstance(u, _MFinField):
         y = _ff_into(u, x)
         return _NOCOERCE if y is None else y
+    if hasattr(u, "_map_element"):
+        y = u._map_element(x)
+        return _NOCOERCE if y is None else y
     if isinstance(u, (_MResRing, _MFFPolyRing, _MMRing, _MVectorSpace, _MPolyQuotient, _AbGroup, _MOrder, _MOrderField)) or _is_perm_group(u):
         try:
             return u._collection_element(x) if isinstance(u, _MOrder) else u._magma_coerce(x)
@@ -4306,7 +4314,8 @@ def _image_universe(cod, empty):
     in Magma. Sagebrush cannot represent this and refuses it. This does
     not prevent empty images into structural codomains.
     """
-    supported = lambda universe: _is_struct(universe) or isinstance(universe, (_MFinField, _MResRing, _MFFPolyRing)) or _is_perm_group(universe)
+    supported = lambda universe: (_is_struct(universe) or isinstance(universe, (_MFinField, _MResRing, _MFFPolyRing)) or _is_perm_group(universe)
+                                  or getattr(universe, "_collects", False))
     if supported(cod):
         return cod
     if isinstance(cod, MSet) and not empty:
@@ -4391,6 +4400,9 @@ def _map_takes(x, space):
     rule on the rationals is given 1 as a rational), in a set or sequence as its element there."""
     if isinstance(space, (MSet, MSeq, MRange)):
         return _member_of(space, x)
+    if hasattr(space, "_map_element"):
+        y = space._map_element(x)
+        return _NOCOERCE if y is None else y
     if isinstance(space, _MATRIX_SPACES):
         return x if _in(x, space) else _NOCOERCE
     if isinstance(space, _MPairUniverse):
@@ -6820,6 +6832,8 @@ def _compatible(x, y):
     common universe, without the membership coercion of 1 into strings)."""
     if isinstance(x, _MPerm) and isinstance(y, _MPerm):
         return _same_degree(x, y)
+    if _POINTS and isinstance(x, _POINTS) and isinstance(y, _POINTS):
+        return x.E.F is y.E.F
     if isinstance(x, _FFLIN) or isinstance(y, _FFLIN):
         return _matalg().ff_meet(x, y) is not None
     dx, dy = _desc(x), _desc(y)
@@ -7490,6 +7504,9 @@ def _cat(a, b, pos=None, replacing=False):
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
         if _ff_universe_clash(a, b, "cat", pos):
             raise _FFRefusal("Incompatible sequences", "'cat'", True, pos)
+        if _POINTS:
+            import _magma_curves
+            _magma_curves.together(a, b, "cat", pos)
         U = _common_algebra(a, b)
         if U is not None:
             return _matalg().cat(a, b, U)
@@ -7714,6 +7731,9 @@ def _over(t, op, a, b, A, w, pos, mode="any"):
 
 
 def _join(a, b, pos=None):
+    if _POINTS:
+        import _magma_curves
+        _magma_curves.together(a, b, "join", pos)
     a, b, A, B, w = _set_operands("join", a, b, pos, "No valid universe containing all elements")
     k = _set_kind(a, b)
     return _over(MSet(_members(A, k) + _members(B, k), k), "join", a, b, A, w, pos)

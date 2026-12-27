@@ -1,0 +1,39 @@
+{ 1, 2 }
+{ 1, 2 }
+Integer Ring
+30
+10
+{ 1, 3 }
+true 30
+Rational Field
+{ 1/2, 1, 3 }
+
+>> A["a"] := 3;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+30
+
+>> A[4];
+    ^
+Runtime error in '[]': Value for given index is not set
+
+
+>> A[<1,2>] := 3;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+Integer Ring
+[ 1 .. 3 ]
+Integer Ring
+2
+1
+{ 1, 2 }
+Finite field of size 7
+5
+1
+Rational Field
+2
+String structure
+5
+1
+2
+Cartesian Product<Integer Ring, Integer Ring>

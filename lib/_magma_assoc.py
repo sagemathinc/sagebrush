@@ -74,6 +74,9 @@ class MAssoc(_AssocBase):
     def _place(self, x, pos):
         """x as an index, for a write: a new one, or one outside the universe, can make the universe larger."""
         s = self.keys
+        if isinstance(s.universe, (MSet, _m.MSeq, _m.MRange)) and _m._member_of(s.universe, x) is _m._NOCOERCE:
+            self._widen(s.universe, x, pos)
+            s = self.keys
         if s.items and type(x) is type(s.items[0]) in (int, str):
             s.add(x)
             return s._item_key(x)
@@ -104,6 +107,30 @@ class MAssoc(_AssocBase):
         self.vals = {new._item_key(b): self.vals[s._item_key(a)] for a, b in zip(s.items, new.items)}
         self.keys = new
         return new._item_key(new.items[-1])
+
+    def _widen(self, declared, x, pos):
+        """The declared indexes a set or sequence, x not among them: from here on over the universe of that set, or over
+        one that holds x too, as Magma's."""
+        bad = MagmaError("No over-structure for index and index universe", ":=", False, pos)
+        first = next((y for y in _m._iter(declared) if y is not _m._UNDEF), None)
+        if isinstance(first, str) != isinstance(x, str) and first is not None:
+            raise bad
+        try:
+            s = _m._set([*self.keys.items, *(() if first is None else (first,)), x])
+            try:
+                u = None if isinstance(x, str) else _m.Universe(s)
+            except MagmaError as e:
+                if "supported" not in str(e):
+                    raise
+                u = None  # (a set of sets: known by its elements)
+            new = _m._set(self.keys.items, universe=u)
+        except MagmaError as e:
+            if "supported" in str(e):
+                raise
+            raise bad from None
+        self.strings = isinstance(x, str)
+        self.vals = {new._item_key(b): self.vals[self.keys._item_key(a)] for a, b in zip(self.keys.items, new.items)}
+        self.keys = new
 
     def _magma_index(self, x, pos=None):
         if self._null():

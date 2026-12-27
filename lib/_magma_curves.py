@@ -4,7 +4,7 @@ The curve is y^2 + a1 xy + a3 y = x^3 + a2 x^2 + a4 x + a6.  From Silverman's Th
 III.3, V.1, appendix A) and Hasse's bound; the values, orders and errors were compared with Magma 2.18-5's.  Points are
 listed as Magma lists them: the point at infinity, then by x in the order of the field (0, 1, ... of a prime field; the
 powers of the generator, then 0, of another), the two with one x by y (0 first, then by the exponent of the generator, or
-in a field printed by polynomials by its coefficients)."""
+in a large field by its coefficients); in words over a field given by another polynomial than GF(q)'s (_ordered)."""
 
 import math as _math
 from itertools import chain as _chain
@@ -120,8 +120,9 @@ class MCurveFF:
     def raw(self, c):
         return int(c) if self.F.n == 1 else c
 
-    def ys(self, x):
-        """The y with (x, y) on the curve, in Magma's order; x and y elements of the field."""
+    def ys(self, x, ordered=True):
+        """The y with (x, y) on the curve, in Magma's order (or, not ordered, in any where that one isn't known); x and y
+        elements of the field."""
         a1, a2, a3, a4, a6 = self.a
         h, f = a1 * x + a3, ((x + a2) * x + a4) * x + a6
         if self.F.p != 2:
@@ -133,6 +134,8 @@ class MCurveFF:
         else:
             z = _artin_schreier(self.F, f / (h * h))
             out = [] if z is None else [z * h, z * h + h]
+        if len(out) < 2 or not (ordered or _ordered(self.F)):
+            return out
         return sorted(out, key=_place(self.F))
 
     def all_points(self):
@@ -141,14 +144,9 @@ class MCurveFF:
         _room("Points", max(F.q - 2 * _math.isqrt(F.q), 0))
         out, place = [MPointFF(self, None)], _place(F)
         a1, a2, a3, a4, a6 = self.a
-        # (the squares of the field, or in characteristic 2 the values z^2 + z, each with one root)
+        _need_order(F)
         field = list(F)
-        if F.p != 2:
-            table = {}
-            for z in field:
-                table.setdefault(z * z, z)
-        else:
-            table = {z * z + z: z for z in field}
+        table = _roots(F, field)
         for x in field:
             h, f = a1 * x + a3, ((x + a2) * x + a4) * x + a6
             if F.p != 2:
@@ -175,7 +173,7 @@ class MCurveFF:
                 ys = [None]
             else:
                 x = _m._random_elt(F, random)
-                ys = self.ys(x)
+                ys = self.ys(x, False)
             i = random.randrange(2)
             if i < len(ys):
                 return MPointFF(self, None if ys[i] is None else (self.raw(x), self.raw(ys[i])))
@@ -198,10 +196,13 @@ class MCurveFF:
 
     def _magma_contains(self, x):
         if isinstance(x, MPointFF):
-            # (a point of the same equation over a smaller or larger field: if its coordinates lie in this one's)
+            # (a point of the same equation over a smaller or larger field: if its coordinates lie in this one's; of
+            # another curve over this field: if they are a point of this one)
             G = x.E.F
-            if G is self.F or G.p != self.F.p:
-                return x.E == self
+            if G is self.F:
+                return x.E == self or x.xy is None or self.law().on_curve(*x.xy)
+            if G.p != self.F.p:
+                return False
             low, high = (self, x.E) if G.n % self.F.n == 0 else (x.E, self)
             if high.F.n % low.F.n or MCurveFF(high.F, low.a) != high:
                 return False
@@ -214,6 +215,10 @@ class MCurveFF:
                 return False
             return True
         raise MagmaError("Bad argument types", "'in'")
+
+    def _map_element(self, x):
+        """x, given to a map with this domain or returned by one with this codomain, as a point; None for no point."""
+        return MPointSet(self, self.F)._map_element(x)
 
     def __call__(self, F):
         if not isinstance(F, _m._MFinField):
@@ -256,6 +261,15 @@ class MPointSet:
 
     def _magma_contains(self, x):
         return self._over("points")._magma_contains(x)
+
+    def _map_element(self, x):
+        self._over("points")
+        try:
+            return self._magma_coerce(x)
+        except MagmaError as e:
+            if getattr(e, "_memory_refusal", False) or "supported" in str(e):
+                raise
+            return None
 
     def _magma_coerce(self, x):
         E = self._over("points")
@@ -325,7 +339,8 @@ class MPointFF:
         return "(%s : %s : %s)" % tuple(_m._str(self[i]) for i in range(3))
 
     def __eq__(self, other):
-        return isinstance(other, MPointFF) and self.xy == other.xy and (self.E is other.E or self.E == other.E)
+        # (by the coordinates, also of points of two curves over one field, as Magma's)
+        return isinstance(other, MPointFF) and self.xy == other.xy and self.E.F is other.E.F
 
     def __hash__(self):
         return hash(("PtEll", self.xy))
@@ -336,6 +351,9 @@ class MPointFF:
     def __add__(self, other):
         if not isinstance(other, MPointFF):
             return NotImplemented
+        if other.E is not self.E and other.E != self.E:
+            # (P + Q is refused before this: only the sum of a sequence gets here)
+            raise MagmaError("Operation not defined on elements of type Pt", "'&+'", True)
         return MPointFF(self.E, self.E.law().add(self.xy, other.xy))
 
     def __neg__(self):
@@ -365,11 +383,53 @@ _m._POINTS = (MPointFF,)
 
 # ---- the field
 
+def together(a, b, op, pos):
+    """Refuses two collections of points of different curves: over two fields as Magma does; over one field Magma keeps
+    them in the points of the projective plane, which Sagebrush doesn't have."""
+    def curve(s):
+        u = getattr(s, "universe", None)
+        if u is None:
+            u = next((x for x in s if isinstance(x, MPointFF)), None) if isinstance(s, (MSeq, MSet)) else None
+        return u if isinstance(u, MCurveFF) else getattr(u, "E", None)
+    D, E = curve(a), curve(b)
+    if op == "cat" and (E is None and D is not None and len(b) or D is None and E is not None and len(a)):
+        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+    if isinstance(D, MCurveFF) and isinstance(E, MCurveFF) and D != E:
+        apart(D, E, *(("Incompatible sequences", "'cat'") if op == "cat" else ("No valid universe containing all elements", "'%s'" % op)), pos)
+
+
+def apart(D, E, text, where, pos):
+    raise MagmaError(text if D.F is not E.F else "points of different curves in one sequence or set are not supported yet", where, True, pos)
+
+
+def _ordered(F):
+    """Whether Magma's order of F's elements is known: in a field given by another polynomial than GF(q)'s it is by a
+    primitive element that depends on the fields of that size the program has made (one order in a program with
+    ext< GF(3) | t^2+t+2 > alone, another with GF(9) beside it)."""
+    return F.n == 1 or F.q > _m._FF_POWERS_MAX or not F.free and _m._ffsub.conway_ok(F.K)
+
+
+def _need_order(F):
+    if not _ordered(F):
+        raise MagmaError("the order of the points over a field given by this polynomial is not supported yet", "'Points'", True)
+
+
+def _roots(F, field):
+    """{z^2: z}, one root of each square, or in characteristic 2 {z^2 + z: z}."""
+    if F.p == 2:
+        return {z * z + z: z for z in field}
+    table = {}
+    for z in field:
+        table.setdefault(z * z, z)
+    return table
+
+
 def _place(F):
     """The key by which Magma orders the elements of F with one x."""
     if F.n == 1:
         return int
-    if F.q <= _m._FF_POWERS_MAX and F.print_powers:
+    if F.q <= _m._FF_POWERS_MAX:
+        _need_order(F)
         g = F.K.gen()
         return lambda y: int(y.log(g)) if y else -1
     return lambda y: list(reversed(_m._coefficient_list(y, "'Points'")))
@@ -440,13 +500,14 @@ def _trace2(F, w):
 
 
 def _of_trace_one(F):
-    t = _TRACE_ONE.get(F.q)
+    """A power of the generator of absolute trace 1: the trace is linear and not 0, so one of a basis has it."""
+    t = getattr(F, "_trace_one", None)
     if t is None:
-        t = _TRACE_ONE[F.q] = next(z for z in _elements(F.K) if _trace2(F, z))
+        t = F.K(1)
+        while not _trace2(F, t):
+            t = t * F.K.gen()
+        F._trace_one = t  # (of this field: two fields of one size may have two generators)
     return t
-
-
-_TRACE_ONE = {}  # {2^n: an element of absolute trace 1}
 
 
 def _artin_schreier(F, w):
@@ -485,7 +546,18 @@ def _count(E):
             s0, s1 = s1, t * s1 - p * s0
         return F.q + 1 - s1
     if F.q < 4096:
-        return len(E.all_points())
+        # (1 for infinity, and for each x the number of the y)
+        n, field = 1, list(_elements(F.K))
+        table = _roots(F, field)
+        a1, a2, a3, a4, a6 = E.a
+        for x in field:
+            h, f = a1 * x + a3, ((x + a2) * x + a4) * x + a6
+            if F.p != 2:
+                d = h * h + 4 * f
+                n += 0 if d not in table else 2 if d else 1
+            else:
+                n += 1 if not h else 2 * (f / (h * h) in table)
+        return n
     q = F.q
     T = _twisted(E, None)
     w = _math.isqrt(4 * q)
@@ -500,7 +572,7 @@ def _count(E):
     M = [1, 1]
     for x in _elements(F.K):
         for k, C in enumerate((E, T)):
-            ys = C.ys(x)
+            ys = C.ys(x, False)
             if not ys:
                 continue
             law, P = C.law(), (x, ys[0])
@@ -887,7 +959,7 @@ def _log_prime_power(law, P, q, e, Q):
 def _some_points(E):
     """A point for each x of the field with one, so that these and their negatives are all points but infinity."""
     for x in _elements(E.F.K):
-        ys = E.ys(x)
+        ys = E.ys(x, False)
         if ys:
             yield E.raw(x), E.raw(ys[0])
 

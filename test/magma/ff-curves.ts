@@ -116,3 +116,17 @@ test("the quadratic nonresidue search shares one ff.work budget across candidate
   assert.match(check(247859), /finding a quadratic nonresidue in this field is not supported yet \(work\)/);
   assert.equal(check(247860), "true");
 });
+
+test("curves over a field given by a polynomial, and points of two curves: counted and told apart, or refused in words (Magma 2.18-5)", () => {
+  const out = run(
+    "R<t> := PolynomialRing(GF(3)); F<a> := ext< GF(3) | t^2+1 >; E := EllipticCurve([F | a, 1]);",
+    "#E; Points(E); Points(E, a+1); #{ E![0,1], -E![0,1] };",
+    "E := EllipticCurve([GF(7) | 1, 3]); D := EllipticCurve([GF(7) | 0, 2]); P := E![4,1]; Q := D![0,3];",
+    "[P, Q]; [P] cat [Q]; {P} join {Q}; &+[P, P];",
+    "A := AssociativeArray({1,2}); A[2] := 1; A[5] := 7; A[5] + A[2]; Universe(A);",
+  ).replace(/\s+/g, " ");
+  assert.equal(out.match(/the order of the points over a field given by this polynomial is not supported yet/g)?.length, 2, out);
+  assert.equal(out.match(/points of different curves in one sequence or set are not supported yet/g)?.length, 3, out);
+  assert.match(out, /^ ?13 /, out);
+  assert.match(out, /\(6 : 6 : 1\) 8 Integer Ring $/, out);
+});
