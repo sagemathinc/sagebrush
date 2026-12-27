@@ -14,7 +14,7 @@ import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
 import type { Past } from "./notebook-past";
-import { pastPanel } from "./past-panel";
+import type { pastPanel } from "./past-panel";
 import type { Whole } from "./notebook-whole";
 import { historyOfAccount, openHistoryDb, renameHistories, settleHistory } from "../notebook/stores.js";
 import { accountHash } from "../sync-protocol/protocol";
@@ -360,14 +360,24 @@ export function notebookChrome(o: {
   }
   M.append(consoleItem);
   const tt = o.history ? timeTravel(o.history) : null;
-  const past = !tt && o.past ? pastPanel({ art: o.art, assetBase: SITE.href, comp: o.comp, mod: o.mod, flush: o.flush, past: o.past, say, toggled: (on) => M.querySelector('[data-nb="timetravel"]')?.setAttribute("aria-pressed", String(on)) }) : null;
-  if (past) top.append(past.el);
-  const seen = tt ?? past;
-  if (seen) {
-    const ttItem = item("TimeTravel", past ? "This notebook's earlier versions: look at one, or go back to it" : "Every past version of this notebook edited here (kept in this browser): look at one, or go back to it");
+  // (a file's own: its panel comes with sagebrush-history.js, once it's asked for)
+  let past: ReturnType<typeof pastPanel> | null = null, pastGone = false;
+  if (tt || o.past) {
+    const ttItem = item("TimeTravel", tt ? "Every past version of this notebook edited here (kept in this browser): look at one, or go back to it" : "This notebook's earlier versions: look at one, or go back to it");
     ttItem.dataset.nb = "timetravel";
     ttItem.setAttribute("aria-pressed", "false");
-    ttItem.onclick = () => seen.show(!seen.shown);
+    const loadPast = async () => {
+      const m = await historyModule();
+      if (pastGone || past) return;
+      past = m.pastPanel({ art: o.art, assetBase: SITE.href, comp: o.comp, mod: o.mod, flush: o.flush, past: o.past!, say, toggled: (on: boolean) => ttItem.setAttribute("aria-pressed", String(on)) }) as ReturnType<typeof pastPanel>;
+      top.append(past.el);
+      past.show(true);
+    };
+    ttItem.onclick = () => {
+      const seen = tt ?? past;
+      if (seen) seen.show(!seen.shown);
+      else loadPast().catch((e) => { if (!pastGone) say(`TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); });
+    };
     M.append(ttItem);
   }
   if (o.workspace) M.append(termItem);
@@ -659,7 +669,7 @@ export function notebookChrome(o: {
       docDlg.dlg.remove(); aboutDlg.remove();
       // (its console's interpreter ended, its Terminal left as the page's (it is the workspace's, not this notebook's))
       consoleP?.close(); cparts.el.remove();
-      tt?.close(); past?.close();
+      tt?.close(); pastGone = true; past?.close();
     },
   };
 }

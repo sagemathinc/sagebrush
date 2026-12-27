@@ -8,6 +8,7 @@
 import { writerHandover } from "../page/handover";
 import { withCellIds } from "../notebook/nbformat.js";
 import { NB_HISTORY_HOOK, type AuthoredHistory, type Workspace } from "../workspace/api";
+import { takeMissed } from "../workspace/agent-history";
 import type { Author } from "../workspace/author";
 import { TRASH } from "../workspace/paths";
 import { imageFolder, saveImage } from "../workspace/image-store";
@@ -15,7 +16,7 @@ import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/
 import { ENVELOPE, showsRecord } from "../workspace/notebook-form";
 import type { Kept, PageRun } from "../workspace/run-verbs";
 import type { NotebookChrome } from "./notebook-chrome";
-import { type CloudPast, openPast, type Past } from "./notebook-past";
+import type { CloudPast, Past } from "./notebook-past";
 import { type DownloadFile, type Whole, wholeNotebook } from "./notebook-whole";
 import { analyzer, reactiveHere } from "./nb-analyzer";
 import { docTell } from "../workspace/doc-tell";
@@ -240,7 +241,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const main = ws.main, may = () => alive && bound && !ws.others;
     if (!attached || !docRef || !main) throw new Error("the notebook isn't loaded yet");
     if (!may()) throw new Error("this notebook isn't saved here now");
-    return openPast({ ref: docRef, name: path.split("/").pop()!, main, mod: modRef, load: () => import(new URL("sagebrush-history.js", SITE).href), may, own: jstore?.history, cloud: extras.cloud?.(path) });
+    const hist = await import(new URL("sagebrush-history.js", SITE).href);
+    return hist.openPast({ ref: docRef, name: path.split("/").pop()!, main, mod: modRef, hist, missed: takeMissed, may, own: jstore?.history, cloud: extras.cloud?.(path) });
   }
   const refuseRun = () => {
     const why = cantRun(nb?.mode) ?? "";

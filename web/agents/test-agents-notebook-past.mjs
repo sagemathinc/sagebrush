@@ -2,7 +2,7 @@
 // The Agents page: the TimeTravel of a notebook of this browser's own, beside a chat (notebook-past.ts): the versions
 // kept already, what was typed a moment ago among them; an older one shown, and made the notebook again, with what was
 // there before kept as a version, also after a reload; one an agent's change made says whose it is; what is saved while it's
-// shown joins it; and going back is refused, in words, when the notebook as it is can't be kept first.
+// shown joins it, another tab's too; and going back is refused, in words, when the notebook as it is can't be kept first.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-notebook-past.mjs
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -76,6 +76,21 @@ try {
   ok("NP-joins", await until(P, `${shown(TT)}[0] === "a = 1\\nb = 2\\nd = 4"`, 8000), "what is saved while it's shown is the newest version there", [await info(P), await then(P)]);
   await press(P, button("Close TimeTravel"));
 
+  // ---- saved in another tab while it's shown
+  const Q = await B.tab();
+  await Q.navigate(`${site}/agents/?ui=next&speed=20&setup=0`);
+  await until(Q, `document.readyState === "complete" && !!document.querySelector("#editor textarea, #editor .mb-block")`);
+  await (await open(Q))();
+  await P.send("Page.bringToFront");
+  await toggle(P);
+  await until(P, `/^Version (\\d+) of \\1 /.test(${TT}?.querySelector(".hnb-ttinfo").textContent ?? "")`);
+  await Q.send("Page.bringToFront");
+  await type(Q, "\ne = 5"); await sleep(700); await saved(Q);
+  await P.send("Page.bringToFront");
+  ok("NP-other-tab", await until(P, `${shown(TT)}[0] === "a = 1\\nb = 2\\nd = 4\\ne = 5"`, 8000), "…and so is what another tab saved", [await info(P), await then(P)]);
+  await press(P, button("Close TimeTravel"));
+  await Q.close?.();
+
   // ---- after a reload
   await P.navigate(`${site}/agents/?ui=next&speed=20&setup=0`);
   await until(P, `document.readyState === "complete" && !!document.querySelector("#editor textarea, #editor .mb-block")`);
@@ -84,7 +99,7 @@ try {
   await until(P, `/^Version (\\d+) of \\1 /.test(${TT}?.querySelector(".hnb-ttinfo").textContent ?? "")`);
   const all = [];
   for (let i = 0; i < 12; i++) { all.unshift((await then(P))[0]); if (await P.ev(`${button("Older version")}.disabled`)) break; await press(P, button("Older version")); }
-  ok("NP-reload", JS(all) === JS(["a = 1", "a = 1\nb = 2", "a = 1\nb = 2\nc = 3", "a = 1\nb = 2", "a = 1\nb = 2\nd = 4"]), "the page loaded again: every version is there, each once", all);
+  ok("NP-reload", JS(all) === JS(["a = 1", "a = 1\nb = 2", "a = 1\nb = 2\nc = 3", "a = 1\nb = 2", "a = 1\nb = 2\nd = 4", "a = 1\nb = 2\nd = 4\ne = 5"]), "the page loaded again: every version is there, each once", all);
   await press(P, button("Close TimeTravel"));
 
   // ---- it can't be kept: no going back

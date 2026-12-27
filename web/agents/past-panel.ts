@@ -31,10 +31,13 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
   let p: Past | null = null, view: any = null, why = "", turn = 0, off: (() => void)[] = [];
   /** the version looked at, by its id; the one that is drawn, and as what */
   let at = "", drawn = "", doc: any = null;
-  const versions = (): PastVersion[] => p?.versions() ?? [];
+  const versions = (): PastVersion[] => p?.versions(at) ?? [];
 
   function draw() {
-    const vs = versions(), v = vs.find((x) => x.time === at), c = p?.cloud();
+    const vs = versions(), c = p?.cloud();
+    // (gone: every version forgotten in another tab, say)
+    if (at && !vs.some((x) => x.time === at)) at = vs.at(-1)?.time ?? "";
+    const v = vs.find((x) => x.time === at);
     line.hidden = !c?.said;
     if (c?.said !== line.firstChild?.textContent) { line.replaceChildren(c?.said ?? ""); if (c?.more) line.append(" ", btn("Look further back", "", c.more)); }
     slider.max = String(Math.max(0, vs.length - 1));
@@ -82,7 +85,7 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
       if (n !== turn) return its.close();
       p = its;
       let newest = came("");
-      off = [its.on(() => { newest = came(newest); }), o.comp().on("saved", () => void its.catchUp().catch(late)), o.comp().on("readonly", draw)];
+      off = [its.on(() => { newest = came(newest); }), ...["saved", "remote"].map((ev) => o.comp().on(ev, () => void its.catchUp().catch(late))), o.comp().on("readonly", draw)];
     } catch (e) { if (n !== turn) return; why = `TimeTravel couldn't load: ${words(e)}`; draw(); }
   }
   function away() {
