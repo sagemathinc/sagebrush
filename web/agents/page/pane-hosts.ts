@@ -11,7 +11,7 @@ import { openingOver } from "./place-board";
 import { mountSpaceView } from "./space-view";
 import { openAddress } from "./addresses";
 import { $, esc, toast, toastKept } from "./dom";
-import { askFrame, mountFile } from "./files";
+import { askFrame, mountFile, renamedElsewhere } from "./files";
 import { browserLocation } from "../../workspace/location-browser";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
@@ -213,14 +213,14 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   //  page in a frame, embedded (web/latex page.ts's embed): Run, the PDF, comments and its leave guard, as on the LaTeX
   //  page: mountPlaceTexFrame. Elsewhere (the CLI's page) the editor itself, in mountFile)
   if (a.path && workspace && __SB_LATEX__ && /\.tex$/i.test(a.path)) {
-    const head = browserHead(a.path)?.head ?? document.createElement("div"), body = document.createElement("div");
+    const bh = browserHead(a.path), head = bh?.head ?? document.createElement("div"), body = document.createElement("div");
     if (!head.classList.contains("place-head")) { head.className = "file-path"; head.append(a.path); }
     body.className = "file-body";
     h.el.replaceChildren(head, body);
     // (as a place's .tex: the source and the PDF side by side, the place mode's File menu; the file by its own id. One the
     //  connected agent made (created, or built) runs once by itself: the editor asks the pairing, workspace/agent-made-tex.ts)
     const ws = workspace, path = a.path, loc = locations().find((l) => l.id === "browser") ?? browserLocation(ws, "This browser");
-    const f = mountPlaceTexFrame(body, { loc, path, address: placeAddress(loc, path) ?? path, edited: () => pinHost(h, a), ws });
+    const f = mountPlaceTexFrame(body, { loc, path, address: placeAddress(loc, path) ?? path, edited: () => pinHost(h, a), ws, renamed: (from, to) => renamedElsewhere(h, from, to) });
     h.settle = f.settle;
     h.stay = f.stay;
     h.flush = f.flush;
@@ -228,6 +228,14 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;
+    h.follow = f.follow;
+    // (renamed elsewhere: it stays; in Files here, it's opened anew, once what was typed is written)
+    h.moved = (to) => {
+      if (h.el.inert || !/\.tex$/i.test(to)) return false;
+      f.named(to);
+      if (bh) bh.moved(to, placeAddress(loc, to)); else head.textContent = to;
+      return true;
+    };
     keepFocus();
     return;
   }

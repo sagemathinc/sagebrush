@@ -3,7 +3,8 @@
 // mountPlaceTexFrame), in headless Chrome on the built page: the editor has the file by its id in the workspace
 // (latex/place-ws.ts pageWorkspace), so what is typed follows it when it's renamed and is never written into another file put
 // at its name; what was typed and not saved is found again in that file alone; a draft kept under the file's name, as
-// they were before, is asked about; \input reads a folder above and follows a file below; Run is given a file in a folder.
+// they were before, is asked about, and again at each opening till that's answered; renamed in another tab, its own tab goes
+// with it, and another file of that name is opened in one of its own; \input reads a folder above and follows a file below; Run is given a file in a folder.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-tex-own.mjs
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -89,6 +90,120 @@ try {
   await P.ev(`([...${D}.querySelectorAll("button")].find((b) => b.className === "tex-mine")?.click(), true)`);
   await sleep(2000);
   ok("TO-older-kept", (await text("/older.tex")).includes("From before. The third.") && (await P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:")).length`)) === 0, "…and with Keep mine it's saved", [await text("/older.tex"), await P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:"))`)]);
+
+  // ---- renamed in another tab, and another file put at the name it had: chosen from Files, that one is opened, in a tab of
+  // its own; the renamed one keeps its tab, its editor and its edits
+  const tabs = () => P.ev(`[...document.querySelectorAll("#artifacts .pane-head [data-tab]")].map((t) => t.dataset.tab)`);
+  await make({ "/aside.tex": tex("Aside.") });
+  for (const [n, what] of [[1, "the same bytes"], [2, "another text"]]) {
+    const was = `/first${n}.tex`, now = `/renamed${n}.tex`, FIRST = tex("The start."), NEXT = n === 1 ? FIRST : tex("The start of another.");
+    await make({ [was]: FIRST });
+    await open(was);
+    await type("Typed. ");
+    await P.until(`${W}.read(${J(was)}).then((r) => /Typed/.test(new TextDecoder().decode(r.content)))`, 10_000);
+    await P.ev(`(window.__ed = ${SRC}, true)`);
+    await Q.ev(`(async () => { const w = ${W}; await w.rename(${J(was)}, ${J(now)}); ${same(was, NEXT)} return true; })()`);
+    await sleep(1000);
+    const names = await tabs();
+    ok(`TO-tab-follows-${n}`, names.includes(now) && !names.includes(was) && await P.ev(`${F}?.title === ${J(now.slice(1))} && ${SRC} === window.__ed && document.querySelector("#artifacts .pane-host:not([hidden]) .place-name")?.textContent === ${J(now.slice(1))}`), "renamed in another tab: its tab says so, the editor as it was", [names, await P.ev(`${F}?.title`)]);
+    await open("/aside.tex");
+    await open(was);
+    await type("Edited. ");
+    await sleep(2500);
+    ok(`TO-tab-another-${n}`, (await text(was)) === NEXT.replace("The start", "Edited. The start") && (await text(now)) === FIRST.replace("The start", "Typed. The start"), `another file (${what}) at that name, chosen from Files: the edit goes into it, and the renamed one is as it was`, [await text(was), await text(now)]);
+    await open(now);
+    await type("More. ");
+    await sleep(2500);
+    ok(`TO-tab-own-${n}`, (await text(now)) === FIRST.replace("The start", "More. Typed. The start") && !(await text(was)).includes("More.") && (await tabs()).includes(was), "…and in its own tab the renamed one goes on", [await text(was), await text(now), await tabs()]);
+  }
+  // (put in the Trash instead)
+  await make({ "/gone.tex": tex("The deleted.") });
+  await open("/gone.tex");
+  await type("Typed. ");
+  await sleep(2000);
+  await Q.ev(`(async () => { const w = ${W}; await w.remove("/gone.tex"); ${same("/gone.tex", tex("The new."))} return true; })()`);
+  await open("/aside.tex");
+  await open("/gone.tex");
+  await P.until(`/The new/.test(${SRC}?.value ?? "") && !${SRC}.readOnly`, 10_000).catch(() => {});
+  await type("Edited. ");
+  await sleep(2500);
+  ok("TO-tab-deleted", (await text("/gone.tex")) === tex("Edited. The new."), "deleted in another tab, and a new file at its name: that one is opened, and the edit goes into it", [await text("/gone.tex"), await P.ev(`${SRC}?.value`)]);
+
+  // ---- typed and not saved, its file changed since: asked about at every opening, whatever is done meanwhile, and never
+  // written nor dropped till it's answered
+  const NEWER = tex("The newer."), MINE = `[...(${D}?.querySelectorAll("button") ?? [])].find((b) => b.className === "tex-mine" && b.offsetParent)`;
+  const kept = () => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:")).map((k) => JSON.parse(localStorage.getItem(k)).text).filter((t) => t.includes("Draft. "))`);
+  /** whether `p`, opened, asks about the draft; and a while later its text is still the newer one, the draft there */
+  const asks = async (p) => {
+    await open(p);
+    const asked = await seen(`/Draft\\. /.test(${SRC}?.value ?? "") && !!${MINE}`);
+    await P.ev(`(${SRC}.focus(), ${SRC}.blur(), true)`);
+    await sleep(1500);
+    const now = await text(p), drafts = await kept();
+    return [asked && now === NEWER && drafts.length === 1, { asked, now, drafts }];
+  };
+  const away = async () => { await go(P, "/agents/connect/", "true"); await agents(); };
+  /** `p` as it is after an edit was cut off: its draft here, and a newer text saved from the other tab */
+  const cutOff = async (p) => {
+    await make({ [p]: tex("Initial.") });
+    await open(p);
+    await P.ev(`(${W}.write = () => Promise.reject(new Error("not now")), true)`);
+    await type("Draft. ");
+    await sleep(300);
+    await go(P, "/agents/connect/", "true");
+    await Q.ev(`${W}.write(${J(p)}, new TextEncoder().encode(${J(NEWER)})).then(() => true)`);
+    await agents();
+  };
+  await cutOff("/asked.tex");
+  const first = await asks("/asked.tex");
+  ok("TO-asked", first[0], "typed and cut off, its file changed since: asked about, nothing written", first[1]);
+  await away();
+  const again = await asks("/asked.tex");
+  ok("TO-asked-again", again[0], "…left unanswered (the page gone), and opened again: asked again", again[1]);
+  await P.ev(`(document.querySelector('#artifacts [data-close="/asked.tex"]').click(), true)`);
+  await P.until(`!document.querySelector('#artifacts [data-close="/asked.tex"]')`, 20_000);
+  const closed = await asks("/asked.tex");
+  ok("TO-asked-closed", closed[0], "…its tab closed: asked again", closed[1]);
+  // (in the other tab too, this one still open)
+  await Q.send("Page.bringToFront");
+  await agents(Q);
+  await Q.until(`!!${row("/asked.tex")}`, 20_000);
+  await Q.ev(`(${row("/asked.tex")}.click(), true)`);
+  const there = await Q.until(`/Draft\\. /.test(${SRC}?.value ?? "") && !!${MINE}`, 30_000).then(() => true, () => false);
+  await sleep(1500);
+  await go(Q, "/agents/connect/", "true");
+  await agents(Q);
+  await P.send("Page.bringToFront");
+  ok("TO-asked-two", there && (await text("/asked.tex")) === NEWER && (await kept()).length === 1, "…opened in another tab as well: asked there, nothing written as that tab goes", [there, await text("/asked.tex"), await kept()]);
+  // (undone in the editor: the draft is still what's asked about)
+  await P.ev(`(() => { const t = ${SRC}; t.focus(); t.select(); ${F}.contentDocument.execCommand("insertText", false, ${J(NEWER)}); return true; })()`);
+  await sleep(1500);
+  await away();
+  const undone = await asks("/asked.tex");
+  ok("TO-asked-undone", undone[0], "…its text undone there, unanswered: asked again", undone[1]);
+  await go(P, "/agents/connect/", "true");
+  await Q.ev(`${W}.rename("/asked.tex", "/final.tex").then(() => true)`);
+  await agents();
+  const final = await asks("/final.tex");
+  ok("TO-asked-renamed", final[0], "…renamed in another tab: asked again, the newer text as it is", final[1]);
+  await P.ev(`(${MINE}?.click(), true)`);
+  await sleep(2000);
+  ok("TO-asked-kept", (await text("/final.tex")) === tex("Draft. Initial.") && !(await kept()).length, "…and with Keep mine it's written, and the draft is over", [await text("/final.tex"), await kept()]);
+  // (one kept under the file's name, as this page kept them before)
+  await make({ "/early.tex": NEWER });
+  await P.ev(`(async () => { const id = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("\\0browser\\0/early.tex")))].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 16); localStorage.setItem("sb-tex-draft:" + id + ":${writer}", JSON.stringify({ fid: id, writerId: "${writer}", gen: 3, path: "/early.tex", baseRev: 123456789012, text: ${J(tex("Draft. Initial."))}, t: 1 })); return true; })()`);
+  const early = await asks("/early.tex");
+  await go(P, "/agents/connect/", "true");
+  await Q.ev(`${W}.rename("/early.tex", "/late.tex").then(() => true)`);
+  await agents();
+  const late = await asks("/late.tex");
+  ok("TO-asked-older", early[0] && late[0], "one kept under the file's name before: the same, and after a rename", [early[1], late[1]]);
+  await P.ev(`([...${D}.querySelectorAll("button")].find((b) => b.className === "tex-theirs")?.click(), true)`);
+  await sleep(2000);
+  await away();
+  await open("/late.tex");
+  await sleep(1500);
+  ok("TO-asked-theirs", (await text("/late.tex")) === NEWER && (await P.ev(`${SRC}.value`)) === NEWER && /Draft\. /.test(await text("/late (mine).tex")), "…and with Use theirs the file's text stays, the draft beside it", [await text("/late.tex"), await P.ev(`${SRC}.value`), await text("/late (mine).tex"), await kept()]);
 
   // ---- a document of several files, in a folder of its own
   await make({ "/shared.tex": "ParentContent\n", "/notes/parts/item.tex": "NestedStart\n", "/notes/parts/n.txt": "4711", "/notes/book.tex": tex("\\input{../shared} \\input{parts/item} It is \\sage{int(open('parts/n.txt').read()) + 1}.") });

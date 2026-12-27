@@ -87,6 +87,16 @@ export const oldForm = (a: Artifact) => !!a.location && !!a.path && a.id === loc
 /** The id of the one tab `t` is to have of this browser's file at `path`: its path, any tab of the other form closed
  *  first; that one while it can't be closed, or has the person's unsaved text. */
 export function oneTab(t: Thread, path: string): string | Promise<string> {
+  // (a tab of that name whose editor has another file by now: that one's, or gone with it)
+  const h = t.artifacts.map((a) => (a.path === path && !a.location ? hosts.get(hostKey(t.id, a.id)) : undefined)).find((x) => x?.follow);
+  return h ? itsOwn(h).then(() => tabOf(t, path)) : tabOf(t, path);
+}
+async function itsOwn(h: Host) {
+  if (await h.follow!() || !(await h.release!()).ok || hosts.get(h.key) !== h) return;
+  hosts.delete(h.key);
+  h.el.remove();
+}
+function tabOf(t: Thread, path: string): string | Promise<string> {
   const isOpen = (a: Artifact) => t.artifacts.includes(a) && !(t.closed ?? []).includes(a.id);
   const old = t.artifacts.filter((a) => a.path === path && oldForm(a) && isOpen(a));
   if (!old.length) return path;
