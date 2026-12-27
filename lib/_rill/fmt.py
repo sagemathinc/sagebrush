@@ -410,7 +410,7 @@ def _bracketed(e, op, place):
     outer, side = _binding(op, 2 if place else 1)
     if inner == parse.POSTFIX or n == 1 and place != 1:
         return False
-    return inner < outer or inner == outer and (place == 0 or place == 2 and side == "left" or place == 1 and
+    return inner < outer or inner == outer and (place == 0 or place == 2 and side != "right" or place == 1 and
                                                 (side == "right" or op in _COMPARISONS))
 
 

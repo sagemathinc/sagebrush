@@ -30,7 +30,6 @@ Since round 2 `noquote()` and `I()` values work.
 
 ## Still printed differently
 - **The head of a quoted call written with a string**, `quote("f"(1))[[1]]`, is the text `"f"`, as before this part; in R it is the name `f` (`typeof()` "symbol"), which `startsWith()`, `do.call()` and some others don't take. Formulas, `all.vars()`, `aggregate()`, dplyr's `select()` and labels read such a call as R does.
-- **Three subscripts on a data frame in a function**, `f <- function(d, i, j, k) d[i, j, k]; f(mtcars, 1, 1)`: "incorrect number of dimensions", where R, and Rill before, name the missing argument `k`.
 - **The header of an operator's error** when the operator is written before a bracket: `"*"(4)` is "Error in `*`(4)", R's "Error in *4".
 - **`outer()` with an extra argument** says "operator needs one or two arguments" for every operator, `outer(1:2, 1:2, "==", 3)`, where R's words differ from operator to operator, as before. `$` and `$<-` called by `sapply()` or `outer()` have another text of an error than R's.
 - **Too many arguments inside a target**, `names(x, 1)[1] <- "a"`: the error speaks of `names<-`, R's of `names`; `names(x, ) <- "a"` says there are too many, R that argument 2 is empty.
