@@ -30,3 +30,42 @@ w = QQ['y,w']['z'](QQ['y,w'].gen(1)); P = QQ['y']['z,w']
 both(1/w, P(5)); both(5*w/w, P(5)); both(w/w, P(1))
 for f in (lambda: 1/w + P(5), lambda: P(5) - 1/w, lambda: P(5) + 1/w, lambda: 1/w - P(5), lambda: P(5)*(1/w), lambda: P(0) + 1/w):
     show(lambda: (f(), f().parent()))
+
+def ask(*fs):
+    r = []
+    for f in fs:
+        try: r.append(f())
+        except (TypeError, NotImplementedError) as e: r.append('refused')
+    print(*r)
+def rows(a, b):
+    ask(lambda: a == b, lambda: b == a, lambda: a != b, lambda: b in [a])
+
+print('# where the difference is refused, == is, not False')
+a = QQ['x,z']['y'].gen(); b = 1/QQ['z,x']['y'].gen()
+rows((a + 3)*b/(a + 3), b); rows((a + b) - a, b)
+t = QuadraticField(2, 'r')['z']['t']
+for K in (RR, RDF, CC):
+    T = K['z,w']['t']; rows(t.gen()/t(t.base_ring().gen()), T.gen()/T(T.base_ring().gen(0)))
+
+print('# rounded coefficients')
+Y, X = ZZ['w']['y,x'].gens(); W = Y.parent()(ZZ['w'].gen())
+for K in (RR, RDF, CC, QQ):
+    R = K['t,w']['y']; y = R.gen(); w = R(K['t,w'].gen(1))
+    rows(y/w, Y/(3*X + 5*Y)); rows(y/w, (5 + 2*Y)/(3*X + 5*Y)); rows(y/w, Y/W)
+    c = K['a,b']['y']; d = K['a,b']['x,y'].gens(); rows(c.gen()/c(K['a,b'].gen(1)), d[1]/(3*d[0] + 5*d[1]))
+R = AA['z,x']['y']; y = R.gen(); x = R(AA['z,x'].gen(1)); S = RDF['x']['y,z']; Y = S.gen(); X = S(RDF['x'].gen())
+rows(y/(5 + 3*x*x), Y/(5 + 3*X*X)); rows(y/(5 + 3*x), Y/(1 + X))
+for K in (RR, CC): rows(1/K['x']['y,z'](K['x'].gen()), 1/K['x,y'].gen(0))
+
+print('# intervals, p-adic numbers, coefficients in QQ(t)')
+y = RIF['x,z']['y'].gen(); Y = QQ['x']['y'].gen(); rows(y, 1/Y); rows(1/y, Y)
+rows(Qp(5)['x']['y,z'].gen(0), 1/QQ['x']['y'].gen())
+K = Frac(QQ['t']); t = K.gen(); y = K['x,z']['y'].gen(); rows(y, K['x,y'](1/t)); ask(lambda: y - 1/t, lambda: y*(1/t), lambda: y/y.parent()(t))
+
+print('# a fraction and a polynomial, in both orders')
+R = QQ['x,y,z']['w']; w = R.gen(); y = R(R.base_ring().gen(1)); S = QQ['w']['y,x']; Y = S.gen(); W = S(QQ['w'].gen())
+rows(2*y/w, 2*Y/W); rows(2*y/(5*w), 2*Y/(5*W)); rows(2*y/w, Y/W)
+t = QQ['z']['t'].gen(); T = QQ['t,w']['y'](QQ['t,w'].gen()); d = 1/t + 1/T
+ask(lambda: d, lambda: d == 2/t, lambda: d == 3, lambda: d + 1, lambda: 2/t^2 - 2/T^2 == 0, lambda: d - 1/t)
+a = 1/QQ['s,t']['x'].gen(); b = 1/Frac(QQ['x'])['y'].gen(); s = a + b
+ask(lambda: s == b + a, lambda: s + a - b == 2*a, lambda: a + s == s + a, lambda: s*a == a^2 + a*b, lambda: s - a == b, lambda: s == 0, lambda: s + a == s)
