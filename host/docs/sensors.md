@@ -24,7 +24,7 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - only whole lines are read; a line still being written waits (a single line longer than one 64 KB read is taken as it is, so a file without newlines can't stall the watch);
   - another file at the path (rotated: a different device or inode), or the file cut shorter, is read from its start;
   - a regex is matched against the whole line; only what's quoted is cut;
-  - past 12 wakes an hour, new lines wait for the next wake, each cut to 300 characters.
+  - lines that go into a turn its agent is running aren't limited; past 12 turns started in an hour, new lines wait for such a turn or the next free wake, each cut to 300 characters. The agent is told so once, and the person sees how many wait and at what time they come. A turn is counted as it starts, once for each file whose lines it brings.
 - **Regexes:** an agent's regex is matched in linear time (`safe-regex.ts`), never by JavaScript's backtracking RegExp. One with a line break, a control or an invisible character is refused, and a wake quotes the regex it names.
 - **A watch's life:** 7 days by default, at most 30; `until_hours` counts from when it's set. Without it, a repeating reminder lives 7 days from its first time, and a single one until it's fired. Reaching its end wakes it once with "expired", and only that, even if it was due too; a file watch's lines still waiting go with it.
 - **A failed read** is said on that watch only ("last checked … failed"); other watches of the same repo go on.
@@ -40,9 +40,9 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - If the host can't take it now (it's restarting for an upgrade, or the conversation's log couldn't be read at start), it's tried again after 10 s, then 20 s and so on, at most every 10 minutes; the overview says "delivery failed; trying again".
   - If it's in the conversation but its turn can't start, the person is told so in a notice, and it's never written again.
   - It's never dropped. Past 300 held for one conversation, the oldest are counted and said as a number.
-- **Into a running turn** (`chats.ts` `wakeInto`): what an agent's own `pr`, `repo` or `file` watch saw, and what became of a job of its own, reaches the agent at the next step of the turn it runs (Claude Code, Codex, open models), so it needn't end its turn to hear it.
-  - A reminder, a sensor and a schedule wait for a turn of their own.
-  - At most one message a minute goes into a turn; what comes meanwhile goes together in the next. None goes while the agent waits for the person's permission, nor before it's known to have read the last one.
+- **Into a running turn** (`chats.ts` `wakeInto`): what an agent's own watches saw, its reminders, what its sensors say, and what became of a job of its own, reach the agent at the next step of the turn it runs (Claude Code, Codex, open models), so it needn't end its turn to hear it.
+  - A scheduled prompt waits for a turn of its own, as it's work of its own; so does a sensor's fresh run. Other news of the host's (another agent's turn that ended, the board) waits for the next turn too.
+  - None goes while the agent waits for the person's permission, nor before it's known to have read the last one. What comes meanwhile goes together as soon as it has (`watches.ts` `readOn`).
   - The pause and the wake budget hold these as they hold every wake, and each counts as one.
   - Never twice: it's recorded as on its way before the agent is given it. A host that stops just then finds out at its next start whether the agent has it (chats.md): if it surely hasn't, it comes again; if nobody can say, that's said (`possibly_delivered`, and a notice), and it isn't given again.
   - A turn that ends, or is stopped, before its agent is known to have read it doesn't lose it: it's marked `unread` and starts the next turn, saying "this may have reached you already".

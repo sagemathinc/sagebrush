@@ -39,6 +39,9 @@ import { shaOf, type Sensors } from "../sensors/sensors.ts";
 import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { cleanText, type Xchat } from "../xchat/xchat.ts";
 
+/** The key of a wake (watches.ts) that says what became of a request begins so. */
+export const CLONE_WAKE = "clone-";
+
 /** waiting: per conversation; perHour: asked on the whole host; ttlMs: how long a request is good */
 export const CLONE_LIMITS = { waiting: 3, perHour: 10, ttlMs: 24 * 3_600_000, reason: 1000, keep: 200, keepMs: 30 * 86_400_000 };
 export const CLONE_ID_RE = /^c[0-9a-f]{8}$/;
@@ -208,7 +211,7 @@ export function openClones(o: ClonesOptions) {
       const what = r.state === "approved"
         ? `the person approved it: the clone is ${r.facts.handle ? `@${r.facts.handle}, ` : ""}conversation ${r.conversation}, ${r.tags?.length ? `with the tags ${r.tags.join(", ")}` : "with no tags"}. It does nothing until it's written to`
         : r.state === "declined" ? "the person declined it: no clone was made" : `no clone was made: ${r.why}`;
-      try { if (!metaOf(r.facts.requester.conversation) || o.tell(r.facts.requester.conversation, `[clone request ${r.id}] ${what}.`, `clone-${r.id}`)) change(r.id, { untold: undefined }); }
+      try { if (!metaOf(r.facts.requester.conversation) || o.tell(r.facts.requester.conversation, `[clone request ${r.id}] ${what}.`, `${CLONE_WAKE}${r.id}`)) change(r.id, { untold: undefined }); }
       catch (e) { log(`[clones] ${r.id}: its conversation couldn't be told yet: ${(e as Error).message}`); }
     }
   }

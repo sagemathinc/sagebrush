@@ -177,6 +177,22 @@ await part("the host is killed as a new session begins, with a message put in", 
   H2.stop();
 });
 
+for (const its of [["done"], ["done", "the build failed"]]) for (const has of [false, true]) await part(`the person's Stop, in a new session that was told of the same words, with ${its.length === 1 ? "a message" : "two together"} put in; its agent ${has ? "has" : "hasn't"} had that`, async () => {
+  const d = `s${its.length}${has}`; let H = start(d); const { id: c } = H.chats.create("claude", "Garden"), { id: o } = H.chats.create("claude", "Shed");
+  [c, o].forEach((x, i) => H.messages.setAgent(x, { handle: ["plot", "hut"][i], tags: ["t"] })); await say(H, c, "done"); const old = session(H, c); H.stop();
+  const from = told().length, states = () => log(H, c).filter((e) => e.method === "chat.message" && e.params.author === "agent").map((m) => log(H, c).filter((e) => e.method === "chat.receipt" && (e.params.ids ?? [e.params.id]).includes(m.params.id)).at(-1)?.params.state).join(), all = [];
+  await env({ STUB_THINK_MS: "1200", STUB_NO_SESSION: old, STUB_NO_SESSION_MS: "500" }, async () => {
+    H = start(d); H.chats.send(c, { id: "s", text: "continue" }); await until(() => H.chats.takesWake(c), 10_000, 5);
+    H.chats.takesMore = () => false; for (const x of its) H.messages.send(o, "plot", x); delete H.chats.takesMore; H.chats.feed(c);
+    await until(() => told().length > from + (has ? 1 : 0), 15_000, 5);
+    const l = H.chats.get(c), append = l.append; l.append = function (m, ...r) { const x = append.call(l, m, ...r); if (m === "chat.stop") cpSync(join(home, d), join(home, `${d}-after`), { recursive: true }); return x; };
+    H.chats.interrupt(c); await until(() => !H.chats.isRunning(c), 15_000); all.push(states()); H.stop();
+  });
+  const t = told().slice(from), had = t.slice(1).some((x) => x.includes("> done"));
+  for (let i = 0; i < 2; i++) { H = start(`${d}-after`); await sleep(200); await until(() => !H.chats.isRunning(c), 15_000); all.push(states()); H.stop(); }
+  ok(/> .*done/.test(t[0]) && had === has && all.every((x) => x === its.map(() => (has ? "read" : "dropped")).join()), has ? "read" : "dropped: words quoted from the chat before aren't it", [had, all, t.map((x) => x.slice(-120))]);
+});
+
 await part("the host is killed when the new session has the message, and not yet the one put in", async () => {
   // (that one has words of the chat's end, which went with the first)
   const { c, its } = await begun("k"); let H = start("k"), H2, given = 0;

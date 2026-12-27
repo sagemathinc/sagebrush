@@ -370,18 +370,24 @@ await part("a project's coordinator", async () => {
   ok(await until(async () => { const l = await named(W.A, lead); return /hasn't answered/.test(l) && l.includes("@lead2@big-server (") && l.includes("@lead ("); }, 15_000, 500) && /@lead2 \(/.test(await named(W.B, aide)), "whose messages it hasn't answered, here and there", await named(W.A, lead));
   ok(await until(async () => /stopped less than/.test(await named(W.A, reader)), 15_000, 500) && /stopped less than/.test(await named(W.B, hers)) && !/lead/.test(await named(W.A, reader) + await named(W.B, hers)) && !/lead/.test(JSON.stringify((await W.A.peers.call(W.B.transport.keys.id, "peer.agents", { tags: [createHmac("sha256", W.A.peers.secret(W.B.transport.keys.id, "tags")).update("side").digest("hex").slice(0, 32)] })).result.agents)), "…none that shares nothing with the one who asks, nor to that one's host", [await named(W.A, reader), await named(W.B, hers)]);
   await sleep(3000);
+  // ---- the sender still works as the other's turn ends
+  const waits = agent(W.A, "waits", ["pair"]); agent(W.A, "other", ["pair"]);
+  person(W.A, waits, "do:gate-w hold on"); await until(() => W.A.chats.takesWake(waits)); await send(W.A, waits, "other", "do:overloaded on it");
+  await until(() => log(W.A, waits).some((e) => e.params.state === "delivered"), 10_000); const heard = ends(W.A, waits).length === 0 && lines(W.A, waits).length === 1; open("w"); await idle(W.A, waits); await sleep(500); await idle(W.A, waits);
+  ok(heard && notices(W.A, waits).length === 1 && notices(W.A, waits)[0].notices && notices(W.A, waits)[0].steer && ends(W.A, waits).length === 1, "it hears in the turn it runs, and no other turn begins", [heard, notices(W.A, waits), ends(W.A, waits).length]);
   // ---- a bad hour: the provider is down, for twenty agents that wait for each other
-  const team = Array.from({ length: 20 }, (_, i) => agent(W.A, `agent-${i}`, [P])), all = [lead, ...team], turns = () => all.reduce((s, x) => s + ends(W.A, x).length, 0), told = () => all.reduce((s, x) => s + notices(W.A, x).length, 0);
+  const team = Array.from({ length: 20 }, (_, i) => agent(W.A, `agent-${i}`, [P])), all = [lead, ...team], turns = () => all.reduce((s, x) => s + ends(W.A, x).length, 0), again = (m) => m.text.includes("; this may have reached you already]"), first = (x) => notices(W.A, x).filter((m) => !again(m)).length, told = () => all.reduce((s, x) => s + first(x), 0);
   for (const [i, x] of team.entries()) await send(W.A, x, `agent-${(i + 1) % 20}`, "do:gate-z,overloaded on with it", { expect_reply: true });
   const quiet = agent(W.A, "quiet", [P]); await send(W.A, quiet, "agent-0", "and this");
   await until(() => team.every((x) => W.A.chats.isRunning(x)), 20_000);
   writeFileSync(join(home, "down"), ""); const t0 = turns(), n0 = told(); open("z");
   await until(() => told() - n0 >= 21 && lines(W.A, quiet).length, 20_000); await sleep(3000);
   ok(lines(W.A, quiet).length === 1 && ends(W.A, quiet).at(-1).kind === "overloaded" && !notices(W.A, lead).some((m) => /@quiet/.test(m.text)), "a turn that only had such a notice, and ended badly itself, causes no other", notices(W.A, lead).at(-1).text);
-  const sent = told() - n0, ran = turns() - t0, per = Math.max(...team.map((x) => notices(W.A, x).length));
+  const sent = told() - n0, ran = turns() - t0, per = Math.max(...team.map(first)), twice = Math.max(...all.map((x) => notices(W.A, x).filter(again).length));
   console.log(`     a bad hour, 20 agents: ${sent} notices as messages (at most ${per} to one agent), ${ran} turns ended in all`);
-  // (the coordinator's come together, or, where the twenty end far apart, in a few)
-  ok(sent >= 21 && sent <= 24 && per === 1 && team.every((x) => /the provider was overloaded/.test(lines(W.A, x).at(-1))) && all.every((x) => !W.A.chats.isRunning(x)) && await sleep(2500).then(() => told() - n0 === sent), "the provider down, 20 agents: what's said comes to an end by itself", [sent, ran, per]);
+  // (the coordinator's come together, or, where the twenty end far apart, in a few. One that went into a turn that then
+  //  ended badly itself, unread, comes once more, saying so)
+  ok(sent >= 21 && sent <= 24 && per === 1 && twice <= 1 && team.every((x) => /the provider was overloaded/.test(lines(W.A, x).at(-1))) && all.every((x) => !W.A.chats.isRunning(x)) && await sleep(2500).then(() => told() - n0 === sent), "the provider down, 20 agents: what's said comes to an end by itself", [sent, ran, per, twice]);
   // ---- the project is removed: its coordinator is nobody's
   rmSync(join(home, "down")); const rec = W.A.global.all().find((k) => k.rec.kind === "project").rec, l0 = lines(W.A, lead).length, last = agent(W.B, "last", [P], "codex"); await refuse(W.B, last); await settled(W.A, lead, l0 + 1); const l1 = lines(W.A, lead).length;
   person(W.A, a, "do:odd just before"); await until(() => ends(W.A, a).at(-1).kind === "unknown", 10_000);

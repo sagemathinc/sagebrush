@@ -139,11 +139,15 @@ for its end.
 
 **Another agent's message** goes into the turn its recipient runs, at its next step (Claude Code, Codex, open models),
 quoted as ever and said to be that agent's, not the person's words. It's written down as on its way before it's given, so
-it never goes twice. While one isn't known to be read yet, those that come wait and then go in together, in the order they
-were sent; what still waits as the turn ends begins the next. None goes in while the agent waits for the person's
-permission. A turn that ends before its agent is known to have read one marks it `unread` and gives it to the next, which
-says that it may have come already; the person's Stop drops it, as it drops what waits. It's the same for one from another
-host, or from an agent outside.
+it never goes twice. Each goes in at once, in the order they were sent, also while those before it aren't known to be read
+yet: several can be on their way at a time, and after a restart the agent's own record says which of them it had. Only past
+56,000 characters on their way do more wait, and then go in together. None goes in while the agent waits for the person's
+permission. What still waits as the turn ends begins the next. A turn that ends before its agent is known to have read one
+marks it `unread` and gives it to the next, which says that it may have come already. The person's Stop drops what waits, and
+what was on its way unless the agent's record shows that it had it. It's the same for one from another host, or from an
+agent outside. This host's own word on how another agent's
+turn ended, on a clone the person was asked for, and on what they posted on the message board (with the post itself) goes
+into the running turn the same way.
 
 **Isolation:** agents run as the person's own user, so any of them can end every other agent's program, and the host
 itself (one careless `pkill` is enough). Only an isolation profile (agents as separate users, in containers, or in

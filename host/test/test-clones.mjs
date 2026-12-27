@@ -26,7 +26,7 @@ const requests = () => readFileSync(process.env.STUB_REQUESTS, "utf8").split("\n
 const VERBS = ["clone.make", "clone.list", "clone.get", "clone.approve", "clone.decline"];
 const logs = [];
 const open = async (dir, more = {}) => {
-  const H = startHost({ dir: join(home, dir), name: "lite", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: (s) => logs.push(s), ...more });
+  const H = startHost({ dir: join(home, dir), name: "lite", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, watches: { every: { batch: 1000 } }, log: (s) => logs.push(s), ...more });
   const p = H.pairingLink();
   const { client } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code });
   return { H, client };
@@ -280,8 +280,14 @@ H.stop();
   }
   // (each told: its word waits its turn)
   await heard(f, /no clone was made: something it says \(a title/);
+  // (while the agent that asked works: into the turn it runs)
+  const turns = () => H.chats.get(f).after(0, 1e9).filter((e) => e.params.event?.type === "turn_started").length, free = () => until(() => !H.chats.isRunning(f), 25_000);
+  await free(); H.chats.send(f, { id: "m-works-on", text: "slower work" }); await until(() => H.chats.takesWake(f), 15_000); const k = turns();
   const r = await ask(f, { reason: "no thanks" }), q = await get(r.id);
   ok((await call("clone.decline", { id: r.id })).declined === true && (await call("clone.decline", { id: r.id })).declined === false && /decided already/.test((await call("clone.approve", { id: r.id, sha: q.sha })).error), "declined: decided, and it stays so");
+  await heard(f, new RegExp(`${r.id}\\] the person declined it`)); await free(); await new Promise((r) => setTimeout(r, 1500)); await free();
+  const l = H.chats.get(f).after(0, 1e9), m = l.find((x) => x.method === "chat.message" && x.params.text.includes(`${r.id}] the person declined it`))?.params;
+  ok(m?.steer === true && turns() === k && l.some((x) => x.method === "chat.receipt" && x.params.id === m.id && x.params.state === "read"), "…said to the agent that asked in the turn it runs", [m, turns() - k]);
 }
 ok(client.notes.some((x) => x.method === "clone.changed" && JSON.stringify(x.params) === "{}"), "clients are told that something changed, and nothing else");
 H.stop();

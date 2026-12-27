@@ -242,6 +242,8 @@ async function runTurn(id, given) {
   if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
   // (another agent's message comes quoted, after a line that says whose it is)
   if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
+  // (what was steered goes into the conversation with the next request: into its record, and said, as Codex does)
+  const takeIn = () => { for (const s of t.steers) if (!s.took) { s.took = true; took(s.text); note("item/completed", { turnId: id, item: { type: "userMessage", id: `${id}-t${s.n}`, content: [{ type: "text", text: s.text }] } }); } };
   // (one answer with a web search in it, then a command, then the next answer, which has what was steered meanwhile)
   if (text.startsWith("steps")) {
     await sleep(400);
@@ -249,10 +251,10 @@ async function runTurn(id, given) {
     item({ type: "webSearch", query: "x" }); item({ type: "agentMessage", text: "found it" });
     await sleep(400);
     if (t.interrupted) return;
-    item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); item({ type: "agentMessage", text: "and so" });
+    item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); takeIn(); item({ type: "agentMessage", text: "and so" });
     await sleep(600);
     // ("steps on": one more of both)
-    if (text === "steps on" && !t.interrupted) { item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); item({ type: "agentMessage", text: "and on" }); await sleep(400); }
+    if (text === "steps on" && !t.interrupted) { item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); takeIn(); item({ type: "agentMessage", text: "and on" }); await sleep(400); }
   }
   // (the first steer taken in, and nothing said of it for a while)
   if (text === "takes and thinks") {
@@ -290,7 +292,7 @@ async function runTurn(id, given) {
     note("turn/completed", { turn: { id, status: "failed" } });
     t.done = true; return;
   }
-  for (const s of t.steers) if (!s.took) took(s.text);
+  takeIn();
   for (const s of t.steers) note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-s${s.n}`, text: `steered: ${s.text}` } });
   if (text.startsWith("sub")) {
     const kid = `${thread}-kid`;

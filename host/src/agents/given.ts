@@ -36,8 +36,9 @@ export const markOf = (of: { id?: string; in?: string; file?: string | null } = 
 
 /** No more of a record is read than this: what was given comes first in it. */
 const MOST = 64 << 20;
-/** The record's lines after a place, read by `line` (null: one that says nothing here); null: they can't be told. */
-export function linesAfter(file: string, size: number, line: (l: any) => Line | Line[] | null): Line[] | null {
+/** The record's lines after a place, read by `line` (null: one that says nothing here); null: they can't be told. `now`: as
+ *  far as it's written, while its program may still write (the last one may be cut off). */
+export function linesAfter(file: string, size: number, line: (l: any) => Line | Line[] | null, now = false): Line[] | null {
   let fd: number | undefined;
   try {
     const n = statSync(file).size - size;
@@ -49,7 +50,9 @@ export function linesAfter(file: string, size: number, line: (l: any) => Line | 
     if (got < n) return null;
     const out: Line[] = [];
     // (a line cut off in the middle says nothing that can be relied on)
-    for (const l of b.toString("utf8").split("\n")) if (l.trim()) { const x = line(JSON.parse(l)); if (x) out.push(...(Array.isArray(x) ? x : [x])); }
+    const all = b.toString("utf8").split("\n");
+    if (now) all.pop();
+    for (const l of all) if (l.trim()) { const x = line(JSON.parse(l)); if (x) out.push(...(Array.isArray(x) ? x : [x])); }
     return out;
   } catch { return null; } finally { if (fd !== undefined) closeSync(fd); }
 }
@@ -67,7 +70,7 @@ const plain = (s: string) => s.replace(/\s+/g, " ").trim();
 /** A text as the agent was given it, to be known again whole. */
 export const sumOf = (text: string) => short(plain(text));
 /** What it was given: a message's words, which what it was given has in it; and the sum of all of that, where it's known. */
-export type Given = { words: string; sum?: string; /** the same for those it was given as one: it has them all, or none */ as?: string };
+export type Given = { words: string; sum?: string; /** the same for those it was given as one: it has them all, or none */ as?: string; /** it's known to have it: of two with the same words, the line is this one's first */ had?: true };
 /** Whether the agent has a turn's messages, which it's given as one: it has them all, or none. l: the record after that
  *  place; null: it can't be told; "none": there's no record, nor was there one then. */
 export function hasTurn(l: Line[] | null | "none", its: readonly string[], sum: string | undefined, place: Mark): Has {
@@ -78,15 +81,16 @@ export function hasTurn(l: Line[] | null | "none", its: readonly string[], sum: 
   // (what the turn before did may be written once that's over: as old as it is)
   return said.length || l.some((x) => "anew" in x || ("did" in x && !(x.at !== undefined && x.at < place.at))) ? "unknown" : absent(place);
 }
-/** …and each of those put into its running turn, which go one by one. also: what else it was given meanwhile. */
-export function hasEach(l: Line[] | null | "none", its: readonly Given[], also: readonly Given[], place: Mark): Has[] {
+/** …and each of those put into its running turn, which go one by one. also: what else it was given meanwhile. `certain`: only a
+ *  line that's just that says so (its sum): what a new session is told of the chat before may quote the same words. */
+export function hasEach(l: Line[] | null | "none", its: readonly Given[], also: readonly Given[], place: Mark, certain = false): Has[] {
   if (l === null || l === "none") return its.map(() => (l ? absent(place) : "unknown"));
   const all = [...its, ...also].map((x) => ({ ...x, words: plain(x.words) })), had = new Set<number>(), more: string[] = [], left = new Set(l.flatMap((x) => ("said" in x ? plain(x.said) : [])).entries());
   // (each in a line of its own, the longest first: "go on" isn't had because "go on with the tests" is)
-  const order = [...all.keys()].sort((a, b) => all[b].words.length - all[a].words.length);
+  const order = [...all.keys()].sort((a, b) => all[b].words.length - all[a].words.length || Number(!!all[b].had) - Number(!!all[a].had));
   // (…first of all those known whole, by their sums: nothing else is in such a line, whatever words of another's it quotes)
   const whole = (s: string, x: Given) => short(s) === x.sum;
-  for (const is of [whole, (s: string, x: Given) => s.startsWith(x.words), (s: string, x: Given) => s.includes(x.words)])
+  for (const is of certain ? [whole] : [whole, (s: string, x: Given) => s.startsWith(x.words), (s: string, x: Given) => s.includes(x.words)])
     for (const i of order) if (!had.has(i) && (all[i].words || is === whole)) for (const k of left) if (is(k[1], all[i])) {
       let rest = k[1];
       for (const [j, x] of all.entries()) if (j === i || x.as !== undefined && x.as === all[i].as) { had.add(j); rest = rest.replace(x.words, () => ""); }
@@ -96,7 +100,5 @@ export function hasEach(l: Line[] | null | "none", its: readonly Given[], also: 
   // (Codex is given those together that it refused in its turn: what's beside another's words may be this one)
   return its.map((_, i) => (had.has(i) ? "has" : more.some((s) => s.includes(all[i].words)) ? "unknown" : rest));
 }
-/** Whether it has a text it was given, for certain: a line of its record is just that (its sum: sumOf). */
-export const hadWhole = (l: Line[] | null | "none", sum: string) => Array.isArray(l) && l.some((x) => "said" in x && sumOf(x.said) === sum);
 /** What isn't there was never had, but for a computer that went down since: its last writes may be lost. */
 const absent = (p: Mark): Has => (p.boot && p.boot === bootNow() ? "hasnt" : "unknown");

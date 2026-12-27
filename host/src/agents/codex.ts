@@ -194,8 +194,10 @@ export class CodexDriver {
   after(m: Mark, live = false): Line[] | null | "none" {
     if (!live && !this.ended(m)) return null;
     const f = this.record(m);
-    return f === null ? null : f === "" ? "none" : linesAfter(f, m.f === undefined ? 0 : m.size, lineOf);
+    return f === null ? null : f === "" ? "none" : linesAfter(f, m.f === undefined ? 0 : m.size, lineOf, live);
   }
+  /** What it says after a mark as far as it's written now, its program running or not: what's there the agent has. */
+  seen(m: Mark): Line[] | null { const l = this.after(m, true); return Array.isArray(l) ? l : null; }
   /** The host is stopping (stopAll): whether that rollout is on the disk as it stays (given.ts, settled). */
   settled(m: Mark, until: number): boolean { const f = this.record(m); return f !== null && settled(this.of(m).map((x) => x.p.pid), f || null, until); }
   /** (one that was told to end does, in a moment) */

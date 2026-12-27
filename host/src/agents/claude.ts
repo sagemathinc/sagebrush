@@ -622,8 +622,10 @@ export class ClaudeDriver {
     if (!live && !this.ended(p)) return null;
     const f = this.record(p);
     // (it had none then: whatever there is now is all of it)
-    return f === null ? null : f === "" ? "none" : linesAfter(f, p.f === undefined ? 0 : p.size, lineOf);
+    return f === null ? null : f === "" ? "none" : linesAfter(f, p.f === undefined ? 0 : p.size, lineOf, live);
   }
+  /** What it says after a mark as far as it's written now, its program running or not: what's there the agent has. */
+  seen(p: Mark): Line[] | null { const l = this.after(p, true); return Array.isArray(l) ? l : null; }
   /** The host is stopping (stopAll): whether that transcript is on the disk as it stays (given.ts, settled). */
   settled(p: Mark, until: number): boolean { const f = this.record(p); return f !== null && settled(this.of(p).map((x) => x.p.pid), f || null, until); }
   /** (one that was told to end does, in a moment) */
