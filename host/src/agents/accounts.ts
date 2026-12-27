@@ -380,16 +380,18 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     /** The same at once, as last heard (`asking`: not heard yet), and asked again behind it: `changed` when that finds
      *  something else. */
     now(): AgentAccounts[] { askBehind(); return heard(); },
-    /** A new sign-in, not signed in yet, in a folder of its own. `name`: the person's; its id is made from it. */
+    /** A new sign-in, not signed in yet, in a folder of its own. `name`: the person's; its id is made from it. Without one
+     *  it's the program's next: claude-2, beside the computer's own. */
     add: (agent: AgentKind, name = ""): Promise<{ id: string }> => inLine(async () => {
       await mayChange(agent);
       const mine = specs.filter((s) => s.agent === agent);
       const now = mine.length ? specs : [...specs, own[agent]];
       if (now.length >= MAX_ACCOUNTS) refuse(`this host has ${MAX_ACCOUNTS} sign-ins, the most it keeps: remove one first`);
       const taken = (id: string) => now.some((s) => s.agent === agent && s.id === id);
-      const base = name.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 30) || agent;
+      const base = name.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 30);
       let id = base;
-      for (let n = 2; id === DEFAULT_ACCOUNT.id || taken(id); n++) id = `${base}-${n}`;
+      // (hosts before named the second one only "claude")
+      for (let n = 2; !id || id === DEFAULT_ACCOUNT.id || taken(id) || (!base && n === 3 && taken(agent)); n++) id = `${base || agent}-${n}`;
       const dir = join(root, `${agent}-${randomBytes(8).toString("hex")}`);
       const s: AccountSpec = { id, agent, configDir: dir };
       // (everything that can fail comes before the list is written, which is what adds it)

@@ -11,6 +11,7 @@ import { $, toast } from "./dom";
 import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
 import { factsOf, text } from "./host-facts";
+import { signInName } from "../../workspace/agent-chat/use-box";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { openPricesSoon } from "./open-models";
 import { drawAnew } from "./render";
@@ -45,7 +46,7 @@ async function load(): Promise<View | null> {
     usage,
     // (a chat is its own computer's: one that names another's has no name here)
     title: (place, id) => { if (!place) return state.threads.find((t) => t.id === id)?.title ?? null; const l = hostAgents?.about(id); return l?.host === place ? l.title : null; },
-    subs: () => (ourHosts() ?? []).flatMap((r) => factsOf(linkOf(r)).programs.flatMap((p) => (p.installed ? p.accounts : []).flatMap((s) => (s.usage && s.signedIn ? [{ place: r.id, where: r.name, program: p.name, name: s.id === "default" ? `${r.name}'s own` : text(s.id, 64), own: s.id === "default", who: s.who, usage: s.usage }] : [])))),
+    subs: () => (ourHosts() ?? []).flatMap((r) => factsOf(linkOf(r)).programs.flatMap((p) => (p.installed ? p.accounts : []).flatMap((s) => (s.usage && s.signedIn ? [{ place: r.id, where: r.name, program: p.name, name: s.id === "default" ? `${r.name}'s own` : signInName(text(s.id, 64)), own: s.id === "default", who: s.who, usage: s.usage }] : [])))),
     openChat(id) { leavePlaces(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
   })); }, () => { opening = null; return null; });
   return opening;
