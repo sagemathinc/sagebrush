@@ -76,6 +76,11 @@ type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; 
 type Sent = { id: string; lines: Held[]; lost?: number };
 /** What may go into a running turn: what a watch says, a reminder too, and what its sender says may. (What went into one already has a turn of its own.) */
 const joins = (h: Held) => (!!h.into || !!h.job || !!h.from) && !h.fresh && !h.again;
+/** Of what's held, what goes into a running turn now: nothing goes past an earlier line of the same watch, sensor or job that waits. */
+const goInto = (all: Held[], may: (h: Held) => boolean): Held[] => {
+  const waits = new Set<string>(), of = (h: Held) => h.from?.watch ?? /^\[(?:watch|sensor|job) (\w+)/.exec(h.line)?.[1] ?? "";
+  return all.filter((h) => { if (!waits.has(of(h)) && joins(h) && may(h)) return true; waits.add(of(h)); return false; });
+};
 const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
 const isWatch = (w: any) => isObj(w) && /^w[0-9a-f]{8}$/.test(w.id) && typeof w.chat === "string" && (KINDS as readonly string[]).includes(w.kind) && Number.isFinite(w.created) && (w.until === null || Number.isFinite(w.until)) && (w.state === "armed" || w.state === "ended") && isObj(w.spec) && specOk(w.kind, w.spec);
 // (what each kind's spec must hold for the watch to be read at all: a record without it is refused at load)
@@ -403,7 +408,7 @@ export function openWatches(o: WatchesOptions) {
     checkReach(chat);
     const { held, taken } = st, n = st.sending[chat] ?? 0, mine: Held[] = [];
     let size = 0;
-    for (const h of (held[chat] ?? []).slice(n)) { if (h.from && h.from.kind !== "time" && joins(h)) { if (mine.length && (size += h.line.length + 1) > MESSAGE_CHARS) break; if (mine.length === 0) size = h.line.length; mine.push(h); } }
+    for (const h of goInto((held[chat] ?? []).slice(n), (h) => !!h.from && h.from.kind !== "time")) { if (mine.length && (size += h.line.length + 1) > MESSAGE_CHARS) break; if (mine.length === 0) size = h.line.length; mine.push(h); }
     if (!mine.length) return "";
     const text = mine.map(stateNow).join("\n");
     letGo(chat, mine);
@@ -488,7 +493,7 @@ export function openWatches(o: WatchesOptions) {
     let goers = all.length;
     if (into) {
       // (a paid model's reminders have a time between them: one that's early doesn't hold up the rest)
-      const early = !!o.budget && now() < o.budget.nextReminder(chat), mine = all.filter((h) => joins(h) && !(early && h.from?.kind === "time"));
+      const early = !!o.budget && now() < o.budget.nextReminder(chat), mine = goInto(all, (h) => !(early && h.from?.kind === "time"));
       if (!mine.length) return false;
       goers = mine.length;
       if (mine.length < all.length) all = [...mine, ...all.filter((h) => !mine.includes(h))];

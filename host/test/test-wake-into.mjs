@@ -66,6 +66,13 @@ await part("what goes into a turn, and when", async () => {
   // (one that's to go again never goes into a turn a second time)
   t += 3_600_000; runs = true; await line("six"); fate.set(got.at(-1).id, "unread"); w.tick(); w.tick();
   ok(got.length === 6 && w.held()[0]?.n >= 1, "one that goes again waits for a turn of its own", got.slice(6));
+  // (what the same watch sees after it stays behind it; another's goes on)
+  t += 1000; await line("seven"); const asked = w.news("c1");
+  ok(got.length === 6 && asked === "" && !w.held()[0].minute, "…and what the same watch saw after it stays behind it, also on asking", { got: got.slice(6), asked, held: w.held() });
+  w.wakeSaved("c1", '[job j00000007 "x"] ended after 2 min: exit 7.', "k7", undefined, true); t += 1000; await nap(50); w.tick();
+  ok(got.length === 7 && got[6].how === "into" && /exit 7/.test(got[6].text) && !/"seven"|"six"/.test(got[6].text), "…while a job's end goes past them, into the turn", got.slice(6));
+  reads(); runs = false; w.tick(); w.tick();
+  ok(got.length === 8 && got[7].how === "turn" && got[7].text.indexOf('"six"') > 0 && got[7].text.indexOf('"six"') < got[7].text.indexOf('"seven"'), "…and they go in their order, once it's over", got.slice(7));
   w.stop();
 });
 
