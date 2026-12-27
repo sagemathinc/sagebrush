@@ -41,7 +41,7 @@ import { bySideOrder, moveSection, onSideOrder } from "./side-order";
 import { openMyFiles } from "./my-files-window";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
-import { mergeBoth } from "../../workspace/merge-both";
+import { joinTexts } from "../../workspace/merge-both";
 import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { uiNext } from "./ui-flag";
 import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
@@ -76,13 +76,6 @@ async function keepFileCopy(path: string, text: string, signal?: AbortSignal): P
     }
   }
 }
-/** A text file's two texts since `base`, put together as My files' sync does it (merge-both.ts), or null: never a guess. */
-const joined = (path: string, base: string, mine: string, theirs: string): string | null => {
-  if (mine === theirs || theirs === base) return mine;
-  if (mine === base) return theirs;
-  const enc = new TextEncoder(), b = mergeBoth(path.slice(1), enc.encode(base), enc.encode(mine), enc.encode(theirs));
-  return b && new TextDecoder("utf-8", { ignoreBOM: true }).decode(b);
-};
 export type Released = { ok: true } | { ok: false; why: string };
 type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
@@ -147,7 +140,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     for (let i = 0; own && draw && i < 20; i++) {
       const r = await workspace!.read(mine).catch((e) => { if ((e as { code?: string }).code === "missing") return null; throw e; });
       const theirs = r && r.entry.kind === "file" && r.entry.fid === fid ? textOf(r.content) : null;
-      const all = theirs === null ? null : joined(mine, base, now, theirs);
+      const all = theirs === null ? null : joinTexts(mine, base, now, theirs);
       if (!r || all === null) { why = theirs === null ? `${name} was deleted or moved elsewhere` : `${name} was changed elsewhere meanwhile, in the same lines or right beside them`; break; }
       let to = r.rev;
       if (all !== theirs) {

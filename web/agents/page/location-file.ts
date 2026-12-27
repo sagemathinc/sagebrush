@@ -6,7 +6,7 @@
 // each with ✎ Edit where the place is writable.
 // Its text and the person's edits are the LocationDoc's (web/workspace/location-doc.ts): written on the version they
 // started from; a change made elsewhere meanwhile shown around the caret, which stays at the same words, and merged with
-// what isn't saved yet; the same lines changed on both sides: asked, never written over (the pane's bar: Reload theirs, Keep mine,
+// what isn't saved yet; the same lines, or lines next to each other, changed on both sides: asked, never written over (the pane's bar: Reload theirs, Keep mine,
 // Save as new); what couldn't be written on Close kept as a copy beside it, or offered as a download, never dropped.
 // A read-only location (Cloud for now) shows the file without ✎ Edit.
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
@@ -15,7 +15,7 @@ import { locations, onLocations } from "../../workspace/locations";
 import { copyPath } from "../../workspace/copy-name";
 import { readOnlyWords } from "../../workspace/copied";
 import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
-import { mergeText, resolveText } from "../../workspace/review/merge3";
+import { joinTexts } from "../../workspace/merge-both";
 import { placesIn } from "../../workspace/text-place";
 import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
@@ -694,8 +694,9 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
       else if (mode === "edit") show();
       else drawView(t);
     },
-    // (by lines, as an agent's proposal is; the same or touching lines changed on both sides: asked)
-    merge: (base, mine, theirs) => { if (bd) return mergeBoards(base, mine, theirs); const m = mergeText(base, mine, theirs); return m.conflicts ? null : resolveText(m, {}); },
+    // (by lines, as My files' sync does it, never a guess: the same or touching lines changed on both sides, or one of
+    //  several equal ones, asked)
+    merge: (base, mine, theirs) => (bd ? mergeBoards(base, mine, theirs) : joinTexts(path, base, mine, theirs)),
     composing: () => composing && box.contains(document.activeElement),
     ...(isBoard ? { live: true as const } : {}),
     state: () => { if (gone) return; paintState(); keep(); },
