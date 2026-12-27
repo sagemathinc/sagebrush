@@ -15,7 +15,6 @@ from ..arithmetic import vector_ops
 
 INF, NAN = math.inf, math.nan
 TWO63 = 9223372036854775808.0
-HIGHEST = math.ldexp(1 - 2.0 ** -53, 1024)
 COUNTED = ('logical', 'integer', 'double')
 DATED = ('Date', 'POSIXct', 'POSIXlt', 'POSIXt')
 
@@ -134,7 +133,7 @@ def _rounder(digits):
 
 # ---------------------------------------------------------------- signif
 
-POWERS = [float(f'1e{p}') for p in range(309)]          # the doubles nearest to the powers of ten; S27
+FROM = [float(f'1e{p}') for p in range(-23, 24)]        # where each count of figures begins; S35
 
 
 def _decimal_digits(a):
@@ -150,22 +149,34 @@ def _decimal_digits(a):
 
 
 def _signif_count(digits):
-    """1 to 22.  S24"""
+    """1 to 22.  S2"""
     return nearest_whole(min(max(digits, 1.0), 22.0))
 
 
-def _beyond_powers(a, places):
-    """signif() of a tiny a > 0 at a place whose power of ten is no double.  S28"""
-    n, d = a.as_integer_ratio()
-    power = 10 ** places
-    return quotient(round(quotient(n * power, d)), power)
+def _at_place(x, places):
+    """The shortest decimal of a finite x to a number of places, a tie to the even figure, rounded once.  S33, S34"""
+    a = abs(x)
+    if a == 0:
+        return x
+    text, low = _decimal_digits(a)
+    if low + places >= 0:                               # it has no figure behind that place
+        return x
+    beyond = -low - places
+    if beyond > len(text):                              # less than a tenth of the place
+        return math.copysign(0.0, x)
+    unit = 10 ** beyond
+    k, rest = divmod(int(text), unit)
+    if 2 * rest > unit or 2 * rest == unit and k % 2:
+        k += 1
+    result = float(f'{k}e{-places}')
+    return math.copysign(result if result < INF else float(f'{k - 1}e{-places}'), x)        # S4
 
 
 def _signifier(digits):
-    """The rule of signif() for one value of digits.  S27, S29, S30"""
+    """The rule of signif() for one value of digits.  S33"""
     if digits is None or digits != digits:
         return _missing_digits(digits)
-    if digits >= 22.5:                                  # S24: more than 22
+    if digits >= 16.5:                                  # S8: no shortest decimal has more than 17 figures
         return lambda x: x
     last = _signif_count(digits) - 1
     floor, log10, copysign = math.floor, math.log10, math.copysign
@@ -174,15 +185,25 @@ def _signifier(digits):
         if x is None or x == 0 or x - x != 0:
             return x
         a = abs(x)
-        places = last - floor(log10(a))
-        if places > 308:
-            return copysign(_beyond_powers(a, places), x)
-        unit = POWERS[abs(places)]
-        if places >= 0:
-            return copysign(round(a * unit) / unit, x)
-        k = round(a / unit)
-        result = k * unit
-        return copysign(result if result < INF else min((k - 1) * unit, HIGHEST), x)     # S31
+        if 1e-22 <= a < 1e22:                           # S35
+            first = floor(log10(a))
+            if a < FROM[first + 23]:
+                first -= 1
+            elif a >= FROM[first + 24]:
+                first += 1
+            places = last - first
+            if -22 <= places <= 22:
+                unit = TENS[abs(places)]
+                y = a * unit if places > 0 else a / unit
+                if y < 562949953421312.0:               # 2^49
+                    k = floor(y)
+                    off = y - k - 0.5
+                    if abs(off) > y * 8.9e-16 + 8.9e-16:
+                        if off > 0:
+                            k += 1
+                        return copysign(k / unit if places > 0 else k * unit, x)
+        text, low = _decimal_digits(a)
+        return _at_place(x, last + 1 - len(text) - low)
     return rule
 
 
@@ -202,7 +223,7 @@ def rounded_complex(z, digits):
 
 
 def _signif_complex(z, digits):
-    """The place comes from the shortest decimal, the parts follow round(), not _signifier.  S11, S25"""
+    """Both parts at the place where the larger one has its last figure wanted.  S11, S34"""
     if z is None or digits is None:
         return None
     if digits != digits:
@@ -213,8 +234,7 @@ def _signif_complex(z, digits):
     count = _signif_count(digits)
     text, low = _decimal_digits(size)
     places = count - (len(text) + low)
-    rule = _places_rule(places)
-    return complex(rule(z.real), rule(z.imag))
+    return complex(*[_at_place(p, places) if p - p == 0 else p for p in (z.real, z.imag)])
 
 
 def _finite(z):
@@ -423,7 +443,7 @@ def _paired_square(z):
         if n or rest:
             return None
         part = 0.0
-    return complex(part, (a + a) * b + 0.0)
+    return complex(part, (a + a) * b)
 
 
 def _real_ratio(x, y):
@@ -605,10 +625,21 @@ def _logarithm(z):
     return complex(size, math.atan2(z.imag, z.real))
 
 
+def _infinite_base(z, w):
+    """z^w for a z with an infinite part and none that is NaN, and a finite real w != 0.  P30"""
+    if w < 0:
+        return 0j
+    eighths = {(1, 0): 0, (1, 1): 1, (0, 1): 2, (-1, 1): 3, (-1, 0): 4}
+    a, b = _corner(z)
+    below = math.copysign(1.0, z.imag) < 0
+    n, d = w.as_integer_ratio()
+    turn = eighths[a, abs(b)] * (-n if below else n) % (8 * d)           # the direction of z^w, in units of an eighth turn / d
+    return complex(*[NAN if (turn - e * d) % (4 * d) == 2 * d else INF if (turn - e * d + 2 * d) % (8 * d) < 4 * d else -INF
+                     for e in (0, 2)])
+
+
 def _limit_power(z, w):
-    """z^w for z != 0 and w != 0 if a part of either is infinite or NaN.  P16, P20, P21"""
-    if w == 1:
-        return z
+    """z^w for z != 0 and w not 0 or 1 if a part of either is infinite or NaN.  P16, P21"""
     log = _logarithm(z)
     e = _times(w, log)
     if e.real == -INF:
@@ -631,18 +662,45 @@ def complex_power(z, w, real_exponent=False):
     if z is None:
         whole = w.imag == 0 and abs(w.real) <= 65536 and w.real == math.floor(w.real)
         return None if whole else complex(NAN, NAN)
+    if w == 1:                                          # P20, P29
+        return z
     if z == 0:                                          # P6, P18
         if w.imag != 0:
             return complex(NAN, NAN)
         return complex(NAN, 0.0) if w.real != w.real else 0j if w.real > 0 else complex(INF, 0.0)
     if not (_finite(z) and _finite(w)):
+        if w.imag == 0 and _finite(w) and z == z:
+            return _infinite_base(z, w.real)
         return _limit_power(z, w)
     if z == 1 and math.copysign(1, z.imag) > 0:         # P13
         return 1 + 0j
     if w == 2 and (near := _paired_square(z)) is not None:
         return near
+    whole = w.imag == 0 and w.real == math.floor(w.real)
+    v = _finite_power(z, w, whole)
+    return _on_its_side(z, int(w.real), v) if whole and (z.real == 0 or z.imag == 0) else v
+
+
+def _on_its_side(z, k, v):
+    """v = z^k for a z with one part 0: a part of v that is 0 gets the sign it has close to z on the side that the sign of
+    z's zero tells.  P29"""
+    real = z.imag == 0
+    side = math.copysign(1.0, z.imag if real else z.real)
+    if k < 0:
+        side = -side
+    if k % 2 == 0 and (z.real if real else z.imag) < 0:
+        side = -side
+    turn = 1 if real else (k - 1) % 4                   # the derivative k z^(k-1) lies on the axis i^turn
+    if turn > 1:
+        side = -side
+    if turn % 2:
+        return v if v.imag else complex(v.real, math.copysign(0.0, side))
+    return v if v.real else complex(math.copysign(0.0, side), v.imag)
+
+
+def _finite_power(z, w, whole):
     a, b, s = _gauss(z)
-    if w.imag == 0 and abs(w.real) <= 1024 and w.real == math.floor(w.real):
+    if whole and abs(w.real) <= 1024:
         k = int(w.real)
         both = a | b                                    # take out common powers of two
         twos = (both & -both).bit_length() - 1

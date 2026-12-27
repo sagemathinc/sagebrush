@@ -27,7 +27,7 @@ function run(where: "engine" | "python3", file: string, ...args: string[]): Prom
 }
 
 // (five groups that don't depend on each other, side by side; the engine runs a part of the long loops, python3 every round)
-for (const [where, all, counts] of [["engine", [], [4023, 2552, 6940, 44356, 24822]], ["python3", ["--all"], [80225, 2552, 115692, 558828, 311708]]] as const) {
+for (const [where, all, counts] of [["engine", [], [4023, 2552, 11648, 44356, 24822]], ["python3", ["--all"], [80225, 2552, 236872, 558828, 311708]]] as const) {
   test(`the author's tests (${where})`, { timeout: 300000 }, async () => {
     const outs = await Promise.all(["numbers2", "calls", "more", "points", "odd"].map((group) => run(where, "test_own.py", ...all, group)));
     assert.deepEqual(outs.map((out) => out.trim().split("\n").pop()), counts.map((n) => `all: ${n} of ${n} pass`));
@@ -36,20 +36,32 @@ for (const [where, all, counts] of [["engine", [], [4023, 2552, 6940, 44356, 248
 
 for (const where of ["engine", "python3"] as const) {
   test(`the shorter ways of the join and the general ones agree (${where})`, { timeout: 300000 }, async () => {
-    assert.equal(await run(where, "test_joined.py"), "the join: 54639 of 54639 pass\n");
+    assert.equal(await run(where, "test_joined.py"), "the join: 55345 of 55345 pass\n");
   });
 }
 
-test("programs as a statistics course has them print what R 4.5.3 prints", { timeout: 120000 }, () => {
-  const cases = JSON.parse(readFileSync(join(DIR, "programs.json"), "utf8")) as [string, string][];
+/** What Rill prints for each program, standard output and errors together. */
+function printed(file: string): string[] {
   const src = `import json, _rill
-with open(${JSON.stringify(join(DIR, "programs.json"))}) as f:
+with open(${JSON.stringify(join(DIR, file))}) as f:
     cases = json.load(f)
-print(json.dumps([(r["stdout"] + r["stderr"]).strip() for r in _rill.run_cases([(str(i), p) for i, (p, _) in enumerate(cases)])]))`;
+print(json.dumps([(r["stdout"] + r["stderr"]).strip() for r in _rill.run_cases([(str(i), c[0]) for i, c in enumerate(cases)])]))`;
   const r = spawnSync(process.execPath, [CLI, "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 100000, maxBuffer: 16 << 20 });
   assert.equal(r.status, 0, r.stderr);
-  const got = JSON.parse(r.stdout) as string[];
-  assert.deepEqual(got.map((out, i) => [cases[i][0], out]), cases);
+  return JSON.parse(r.stdout) as string[];
+}
+const listed = (file: string) => JSON.parse(readFileSync(join(DIR, file), "utf8")) as [string, string, string?][];
+
+test("programs as a statistics course has them print what R 4.5.3 prints", { timeout: 120000 }, () => {
+  const cases = listed("programs.json");
+  assert.deepEqual(printed("programs.json").map((out, i) => [cases[i][0], out]), cases);
+});
+
+test("where the rule is our own it holds: signif() at written ties, methods of the program's own, signs of zeros", { timeout: 120000 }, () => {
+  // (a third entry is what R 4.5.3 prints: rill-tests/basis/rounding/DIFFERENCES.md)
+  const cases = listed("ours.json");
+  assert.deepEqual(printed("ours.json").map((out, i) => [cases[i][0], out]), cases.map((c) => c.slice(0, 2)));
+  assert.ok(cases.every((c) => c.length === 2 || c[1] !== c[2]));
 });
 
 test("§8.5: the measured peak of each call stays within its reservation, and one byte short is refused before it runs", { timeout: 300000 }, () => {

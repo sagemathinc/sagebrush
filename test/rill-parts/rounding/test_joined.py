@@ -4,6 +4,7 @@ import itertools
 import math
 import random
 import struct
+from fractions import Fraction
 
 from _rill import packed
 from _rill.operators import OPERATORS
@@ -59,8 +60,8 @@ for op in ("%%", "%/%"):
     v = OPERATORS[op](Session(), None, [(None, packed.pack(dbl([5.5, None, -3.0]))), (None, dbl([2.0]))])
     ok(hasattr(v.data, "take") and list(v.data) == ([1.5, None, 1.0] if op == "%%" else [2.0, None, -2.0]), (op, "packed"))
 
-# S27, ties as R 4.5.3 prints them: k5e<size> for k = 1 to 999, to as many figures as k has; a bit is 1 where the result
-# is above x, four bits to a figure
+# S33, ties as they are written: k5e<size> for k = 1 to 999, to as many figures as k has.  Here always the even figure; the
+# table is the way R 4.5.3 goes (a bit is 1 where its result is above x, four bits to a figure), LONE how often that differs
 TIES = {
     0: ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
@@ -79,12 +80,16 @@ TIES = {
     8: ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
 }
+LONE = {0: 0, -1: 0, -2: 0, -3: 68, -5: 65, -9: 79, 3: 0, 8: 0}
 for size, bits in TIES.items():
     ups = f"{int(bits, 16):0{4 * len(bits)}b}"
+    differ = 0
     for k in range(1, 1000):
         x = float(f"{k}5e{size}")
-        same = (edges._signifier(float(len(str(k))))(x) > x) == (ups[k - 1] == "1")
-        ok(same == (x != 2.455e-06), ("signif, tie", x))     # (R takes that one up: DIFFERENCES.md)
+        got = edges._signifier(float(len(str(k))))(x)
+        ok(got == float(f"{k + k % 2}e{size + 1}"), ("signif, tie", x))
+        differ += (got > x) != (ups[k - 1] == "1")
+    ok(differ == LONE[size], ("signif, ties R takes the other way", size, differ))
 # R48, whole numbers half way between two multiples of 10^d, (2j+1) * 5 * 10^(d-1) for j = 0, 1, ...: here the even multiple;
 # R 4.5.3 gives the same for the first 1,600 with d = 1 to 4, 6 to 8, 10, 12 to 14 and 16, and goes these ways with the
 # others (a bit is 1 where its result is above x; with d = 18 as far as doubles are exact)
@@ -124,9 +129,9 @@ for d in range(1, 19):
         ok(got == float((j + j % 2) * 10 ** d), ("round, tie", x, -d))
         differ += (got > x) != (theirs[j] == "1")
     ok(differ == OTHERWISE.get(d, 0), ("round, ties R takes the other way", -d, differ))
-for i in range(4000):                                        # S24: x itself with more than 22 digits
+for i in range(4000):                                        # S8: x itself from 17 digits on
     x = any_double()
-    ok(all(edges._signifier(d)(x) == x for d in (22.5, 23.0, 30.0, 1e10, math.inf)), ("signif, many digits", x))
+    ok(all(edges._signifier(d)(x) == x for d in (17.0, 22.0, 23.0, 1e10, math.inf)), ("signif, many digits", x))
 
 
 def part():
@@ -145,13 +150,52 @@ def exactly(z, w=None):
     return complex(edges._scaled(a * c + b * d, size, t - s), edges._scaled(b * c - a * d, size, t - s))
 
 
+def times(p, q):
+    return p[0] * q[0] - p[1] * q[1], p[0] * q[1] + p[1] * q[0]
+
+
+def beside(z, k, v):
+    """P29: v = z^k, a part that is 0 with the sign it has where z's own zero is moved a little to the side its sign tells,
+    in fractions"""
+    if z.real and z.imag or not k:
+        return v
+    size = Fraction(abs(z.real or z.imag))
+    near = [Fraction(e) / size if e else Fraction(int(math.copysign(1, e)), 10 ** 6) for e in (z.real, z.imag)]
+    if k < 0:
+        whole = near[0] ** 2 + near[1] ** 2
+        near = [near[0] / whole, -near[1] / whole]
+    out = (Fraction(1), Fraction(0))
+    for _ in range(abs(k)):
+        out = times(out, near)
+    return complex(*(e if e else math.copysign(0.0, o) for e, o in zip((v.real, v.imag), out)))
+
+
+for z in (complex(a, b) for a, b in ((4.0, 0.0), (-4.0, 0.0), (4.0, -0.0), (-4.0, -0.0), (0.0, 3.0), (0.0, -3.0), (-0.0, 3.0), (-0.0, -3.0), (1.0, -0.0), (0.0, 1e-9))):
+    for k in range(-13, 14):
+        got = edges.complex_power(z, complex(k))
+        ok(got.real == 0 or got.imag == 0, ("on an axis", z, k))
+        if not (z == 1 and math.copysign(1, z.imag) > 0):     # (1 to any power is 1, P13)
+            ok(repr(got) == repr(beside(z, k, got)), ("P29", z, k, got))
+        if k % 2:                                             # what the sign is for: which side of the cut a root takes
+            ok(edges.complex_power(got.conjugate(), 0.5 + 0j) == edges.complex_power(got, 0.5 + 0j).conjugate(), ("P29, root", z, k))
+for z in (0j, complex(-0.0, 0.0), complex(0.0, -0.0), complex(1e-300, -0.0), complex(math.inf, -0.0), complex(math.nan, 2.0)):
+    ok(repr(edges.complex_power(z, 1 + 0j)) == repr(z), ("exponent 1", z))
+
+# P30: an infinite base and a real exponent, by the direction in which the exact power of ever larger numbers goes
+inf, nan = math.inf, math.nan
+for z, w, want in ((complex(-inf, 0.0), 3, complex(-inf, nan)), (complex(-inf, 0.0), 2, complex(inf, nan)), (complex(-inf, -0.0), 0.5, complex(nan, -inf)), (complex(1.0, inf), 2, complex(-inf, nan)),
+                   (complex(1.0, -inf), 3, complex(nan, inf)), (complex(-inf, 2.0), 3, complex(-inf, nan)), (complex(inf, inf), 2, complex(nan, inf)), (complex(inf, inf), 3, complex(-inf, inf)),
+                   (complex(inf, -inf), 1.5, complex(inf, -inf)), (complex(-inf, inf), 1e300, complex(inf, nan)), (complex(inf, 0.0), 0.5, complex(inf, nan)), (complex(-inf, 0.0), -3, 0j)):
+    got = edges.complex_power(z, complex(w))
+    ok(repr(got) == repr(want), ("P30", z, w, got))
+
 # P26, P27: pairs of doubles and numbers in units of 2^-160 beside the exact way: the same double, or no answer
 sure = [0, 0, 0]
 for i in range(6000):
     z, w = complex(part(), part()), complex(part(), part())
     if w == 0 or z == 0:
         continue
-    for k, got, want in ((0, edges._paired_quotient(z, w), exactly(z, w)), (1, edges._paired_square(z), exactly(z))):
+    for k, got, want in ((0, edges._paired_quotient(z, w), exactly(z, w)), (1, edges._paired_square(z), beside(z, 2, exactly(z)))):
         ok(got is None or repr(got) == repr(want), (("/", "^2")[k], z, w))
         sure[k] += got is not None
     if i % 40 == 0 and max(abs(w.real), abs(w.imag)) < 1e9:

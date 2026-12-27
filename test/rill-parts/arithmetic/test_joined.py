@@ -163,6 +163,24 @@ for op in OPERATORS:
             ok(True, None)
         except Exception as e:
             ok(False, (op, a, b, repr(e)))
+
+
+class Watched(list):
+    """a vector's elements that may be read up to the first of these kinds only (row 81)"""
+    def __iter__(self):
+        for x in list.__iter__(self):
+            if x == "end":
+                raise AssertionError("read behind the value that decides")
+            yield x
+
+    def __contains__(self, value):
+        return any(x is value or x == value for x in self)
+
+
+for kind, decides, data in (("logical", True, [None, False, True, "end"]), ("logical", False, [None, True, False, "end"]), ("integer", True, [0, None, 7, "end"]),
+                            ("integer", False, [7, None, 0, "end"]), ("double", True, [0.0, math.nan, None, -2.5, "end"]), ("double", False, [2.5, math.nan, None, -0.0, "end"])):
+    ok(V.deciding(Watched(data), decides, kind) is True, ("any and all stop", kind, decides))
+    ok(V.deciding(data[:-2], decides, kind) is False, ("any and all go on", kind, decides))
 for what in failed[:12]:
     print("FAILED", str(what)[:300])
 print("the join: %d of %d pass" % (count - len(failed), count))

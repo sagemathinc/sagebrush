@@ -8,7 +8,7 @@ import operator
 
 from ... import elementwise
 from ...adapt import has_class, reserve, to_strings
-from ...elementwise import LOOPS, absolutes, census, each, holds, holds_nan, stretch, text_order
+from ...elementwise import LOOPS, absolutes, census, each, holds_nan, stretch, text_order
 from ...eval import NotSupported, RError
 from ...values import NULL, PartNA, RList, RVector, cplx_of, cplx_parts
 
@@ -468,10 +468,6 @@ def binary(sess, call, op, left, right):
             data = whole_elements(sess, call, op, a, b, meet.n)
         else:
             data = double_elements(op, a, b, meet.n)
-            if op == "^" and holds(a.data, -math.inf):                                   # [60]
-                for x, y in zip(a.stretched(meet.n), b.stretched(meet.n)):
-                    if x == -math.inf and y is not None and 2.0 ** 64 < y < math.inf:
-                        sess.warn("the sign of -Inf to so large a power may be wrong", call)
         return RVector(kind, data, meet.attributes())
 
 
@@ -527,7 +523,7 @@ def one_pair(op):
 
     def operate(a, b):
         x, y = a.data[0], b.data[0]
-        if x is None or y is None or x == -math.inf:                                # [60]
+        if x is None or y is None:
             return None
         if real or a.type == "double" or b.type == "double":                        # [2] [3] [62]
             return RVector("double", [f(float(x), float(y))])
@@ -684,7 +680,9 @@ def negate(sess, call, args):                                                   
 
 def side(value, letter, op, call):                                                  # [42]
     """one operand of && or || as True, False or None"""
-    if not (is_vector(value) and value.type in NUMBER_KINDS) or has_class(value, "factor"):
+    if has_class(value, "factor"):
+        raise NotSupported("%s of a factor (as.integer() of one works)" % op)
+    if not (is_vector(value) and value.type in NUMBER_KINDS):
         raise RError("invalid '%s' type in 'x %s y'" % (letter, op), call)
     if len(value.data) > 1:
         raise RError("'length = %d' in coercion to 'logical(1)'" % len(value.data), call)
@@ -736,6 +734,19 @@ def drop_missing(flag, call):                                                   
     return vector_truths(flag)[0] is not False
 
 
+def deciding(data, decides, kind):                                                  # [81]
+    """whether one of these numbers or logical values decides any() (decides is True) or all(), looked at up to the first
+    that does"""
+    if not decides:
+        return 0 in data                                    # (FALSE, 0 and -0 are equal to it, None and NaN are not)
+    if kind == "logical":
+        return True in data
+    for x in data:
+        if x and x == x:
+            return True
+    return False
+
+
 def quantifier(name, decides):                                                      # [43]
     def operate(sess, call, args):
         flags = [v for key, v in args if key == "na.rm"]
@@ -759,6 +770,11 @@ def quantifier(name, decides):                                                  
                 raise NotSupported("%s() for functions, calls and other objects" % name)   # [48]
             if kind not in ("logical", "integer"):                                  # [44]
                 sess.warn("coercing argument of type '%s' to logical" % kind, call)
+            if kind in ("logical", "integer", "double"):                            # [81]
+                if deciding(value.data, decides, kind):
+                    return RVector("logical", [decides], None)
+                open_ = open_ or None in value.data or kind == "double" and holds_nan(value.data)
+                continue
             with reserve(len(value.data), "logical"):
                 found = set(list_truths(value, call) if kind == "list" else vector_truths(value))
             if decides in found:

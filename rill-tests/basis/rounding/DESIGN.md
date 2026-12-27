@@ -23,10 +23,9 @@ Ties before the point are looked at on the multiples themselves, then the winner
 Time O(n); memory O(n).
 
 ## 2. signif(x, digits)
-Digits go to the nearest whole, at least 1; with more than 22 a real x stays as it is (S24). Round 16: p = digits - 1 - floor(log10(|x|)) is the place of the last figure wanted. x is scaled there by one operation of doubles, rounded to the nearest whole number
-(a tie to even) and scaled back by one operation (S27). The powers of ten are a table of the nearest doubles, made once. Three edges: a power beyond the doubles is worked with in whole numbers (S28), log10 beside a
-power of ten is taken as it comes (S29), and a result is never infinite (S31).
-Complex: a different rule. The place comes from the shortest decimal of the larger finite part, both are rounded there as in section 1 (S25); it shares nothing with the above but the count of digits.
+Digits go to the nearest whole, at least 1. Round 17: the shortest decimal that reads back as x is cut to the wanted number of figures, a tie to the even figure, and read as a double once (S33); from 17 digits on x stays (S8). For everyday sizes one multiplication or division gives the same where the
+value isn't close to a tie (S35), else the digits of `repr()` are used. A result is never infinite (S4).
+Complex: the place comes from the larger finite part, both are rounded there in the same way (S34).
 
 Round 15: the definition compares its two distances as differences of doubles, which are exact by Sterbenz' lemma where the factor 2 holds (R55), and what is under a quarter of the place is a zero at once (R56).
 
@@ -90,6 +89,6 @@ A dim is read through `_extents`, which refuses anything but whole numbers.
 
 ## At the join
 - `lib/_rill/parts/rounding/joined.py` registers `round()` and `signif()`; the four operators come from `lib/_rill/operators.py`. `/` and `^` of plain real numbers are computed by `vector_ops.py`.
-- One number without attributes takes the rule kept from the last call with the same digits. `signif()` has a shorter way, S27.
+- One number without attributes takes the rule kept from the last call with the same digits. `signif()` has a shorter way, S35.
 - `fractions` is imported where it is needed; `decimal`, whose loading takes a quarter of a second on Rill's engine, isn't used any more.
 - **Memory.** The result is reserved by `edges.py`, what stands beside it by `lib/_rill/elementwise.py` as in `../arithmetic/DESIGN.md`; for a data frame the results of all columns. `test/rill-parts/peaks_operators.py` measures 130 calls: each stays below its reservation, and one byte less is refused before it runs.

@@ -941,15 +941,23 @@ def _complex_solution(a, b, tol, call):
     n = len(a)
     cols = [[_complex(e) for e in c] for c in a]
     data_b = _identity(n, 1 + 0j) if b is None else [[_complex(e) for e in c] for c in b]
+    after = False
     if max((max(abs(e.real), abs(e.imag)) for c in cols for e in c), default=0) > 2.0 ** 1000:      # X7
         small = [[e * DOWN for e in c] for c in cols]
         small_b = [[e * DOWN for e in c] for c in data_b]
-        if any(e / DOWN != f and f == f for m, o in ((small, cols), (small_b, data_b)) for c, d in zip(m, o) for e, f in zip(c, d)):
+        lost = [any(e / DOWN != f and f == f for c, d in zip(m, o) for e, f in zip(c, d)) for m, o in ((small, cols), (small_b, data_b))]
+        if lost[0]:
             raise NotSupported("solve() for complex numbers near both ends of the range")
-        cols, data_b = small, small_b
+        # (a b too small for the factor: the solution is 2^100 times too large instead, and is scaled down once)
+        cols, data_b, after = small, data_b if lost[1] else small_b, lost[1]
     try:
         with reserve(10 * n * n, "complex"):
-            return (_complex_by_parts if n > HERE else _complex_here)(cols, data_b, tol, call)
+            out = (_complex_by_parts if n > HERE else _complex_here)(cols, data_b, tol, call)
+        if after:
+            if not all(cmath.isfinite(e) for c in out for e in c):
+                raise NotSupported("solve() for complex numbers near both ends of the range")
+            out = [[complex(e.real * DOWN, e.imag * DOWN) for e in c] for c in out]
+        return out
     except (OverflowError, ZeroDivisionError):
         raise NotSupported("solve() for complex numbers near the ends of the range") from None
 

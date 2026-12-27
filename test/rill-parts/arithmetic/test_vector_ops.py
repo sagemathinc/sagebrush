@@ -193,8 +193,8 @@ for f in "+-*/^":
             check(g, "58 array first", (call(f, xb, xa)[2], len(call(f, xb, xa)[3])), ([], 1))
 check(g, "58 without names", call("*", D([1.0, 3.0]), D([2.0], {"dim": shape(1, 1)})), res("double", "2 6", 1))
 check(g, "58 one element", call("*", D([3.0], names("a")), D([2.0], {"dim": shape(1, 1)})), res("double", "6", 0, ("dim", "integer[1 1]")))
-for y, w, k in ((2.0 ** 64, "Inf", 0), (2.0 ** 64 + 4096, "Inf", 1), (1e308, "Inf", 1), (-1e30, "0", 0), (inf, "NaN", 0)): check(g, "60", call("^", D([-inf]), D([y])), res("double", w, k))
-check(g, "60", call("^", D([-inf, 1.0, None, -inf]), D([2.0 ** 70])), res("double", "Inf 1 NA Inf", 2))
+for y, w, k in ((2.0 ** 64, "Inf", 0), (2.0 ** 64 + 4096, "Inf", 0), (1e308, "Inf", 0), (-1e30, "0", 0), (inf, "NaN", 0)): check(g, "60", call("^", D([-inf]), D([y])), res("double", w, k))
+check(g, "60", call("^", D([-inf, 1.0, None, -inf]), D([2.0 ** 70])), res("double", "Inf 1 NA Inf", 0))
 for f in "+-*":
     check(g, "63", call(f, I([], {"foo": T}), I([1])), refused); check(g, "63", call(f, L([True]), I([], {"class": C(["k"])})), refused)
 check(g, "63 double", call("+", I([], {"foo": T}), D([1.0])), res("double", "")); check(g, "63 /", call("/", I([], {"foo": T}), I([1])), res("double", ""))

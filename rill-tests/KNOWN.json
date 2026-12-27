@@ -662,13 +662,13 @@
   },
   "rill-tests/mat/test_4.R#inf-power-warning": {
    "class": "own-words",
-   "reason": "the same values; the warning on (-Inf)^1e20 is in our own words",
-   "sha256": "7c72b60f3961175a6f78be13e8a095dd38f643dc94da8964410758f1512c2540"
+   "reason": "the same values; R warns of lost accuracy at (-Inf)^1e20, but every double beyond 2^53 is even, so Inf is right and ours has no warning",
+   "sha256": "3550d54ab3b06ecb184bca1d754c9edaacefd5e6025cc5835b3ad39b2bb5c14d"
   },
   "rill-tests/mat/test_4.R#outer-inf-power-warning": {
    "class": "own-words",
-   "reason": "the same value; the warning on (-Inf)^1e20 is in our own words",
-   "sha256": "80cb6cb98b001fe52f3bd1f331af8eb6c7012016ccc44df991a451f7c930c469"
+   "reason": "the same value; R warns of lost accuracy at (-Inf)^1e20, but every double beyond 2^53 is even, so Inf is right and ours has no warning",
+   "sha256": "7732b9f05764fe14dfb6f1f5c96c79f80ea12bf41b7f4be664650cc4fe0c5676"
   },
   "rill-tests/parse/test_1.R#ns-double-colon": {
    "class": "not-implemented",
@@ -1502,8 +1502,8 @@
   },
   "rill-tests/arith/test_4.R#cx-pow-whole-from-one": {
    "class": "own-arithmetic",
-   "reason": "exact power: the small part is given beside one beyond the doubles' range, where R prints NaN",
-   "sha256": "8c359758004ca8ffb323dd983674f336a1e49fdc28a664121430d1733208da0f"
+   "reason": "exact power: the small part is given beside one beyond the doubles' range, where R prints NaN; a zero part keeps the side of z's zero: Im((-1+0i)^2) is -0, in R 0",
+   "sha256": "d3e07571e7de02fda1f7a88cecdffb545c3987522fc4dc3e056cf7f5967f97a3"
   },
   "rill-tests/arith/test_5.R#complex-after-warning-mod": {
    "class": "own-words",
@@ -1607,7 +1607,7 @@
   },
   "rill-tests/math/test_1.R#math-digits-beyond-integer-range": {
    "class": "own-arithmetic",
-   "reason": "signif() with more than 22 digits leaves x as it is, as R does up to 2147483647 digits; from 2147483648 on R rounds to 1 digit",
+   "reason": "signif() with 17 and more digits leaves x as it is; from 2147483648 digits on R rounds to 1 digit",
    "sha256": "54b6380cd409e55a64d11c93661e4f034dae68cbf6b04c766ae142c92ec35fb3"
   },
   "rill-tests/math/test_1.R#math-infinite-digits": {
