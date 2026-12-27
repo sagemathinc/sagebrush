@@ -292,6 +292,9 @@ class _Dom:
                 return (x.numerator * pow(x.denominator, -1, self.p)) % self.p
             if type(x) is int:
                 return x % self.p
+            c = _parents._constant_number(x)
+            if c is not x:
+                return self._conv(c)  # (5/2, not int()'s 2)
             if isinstance(x, float) or _inexact_number(x):
                 # a real number only by its integer (0.5 was 0 in GF(7)[x, y])
                 try:
@@ -1966,6 +1969,8 @@ class MPolynomial:
         return len(self._dd) * len(o._dd) >= big if big else False
 
     # ---- data
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The polynomial ring.
 
@@ -6442,6 +6447,8 @@ class MFraction:
             y
         """
         return self._den
+
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
 
     def parent(self):
         """The fraction field.

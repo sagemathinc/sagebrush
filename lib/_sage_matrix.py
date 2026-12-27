@@ -7512,6 +7512,9 @@ def _cc_or_none(o):
         # (a coarser field's number: the operation is in that field, its own
         # reflected one, as Sage's coercion: CC(1) + ComplexField(20)(1))
         return None
+    if _parents._is_a(o, _parents._OF_POLYNOMIALS):
+        # (a constant one converts, but the operation is in its ring over CC)
+        return None
     try:
         return complex(o)
     except (TypeError, ValueError):
@@ -7948,6 +7951,8 @@ class ComplexField_(_ParentMethods):
         one = im is None
         if one:
             im = 0
+        if getattr(type(re), "__float__", None) is _parents._constant_float:
+            re = _parents._constant_number(re)
         for x in (re, im):
             if isinstance(x, str) and "_" in x:
                 # (Python's complex() accepts digit separators, Sage does

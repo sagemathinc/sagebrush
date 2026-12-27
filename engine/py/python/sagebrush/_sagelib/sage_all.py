@@ -1294,6 +1294,8 @@ class Rational(_Fraction):
         if isinstance(x, (tuple, list, complex)):
             raise TypeError("unable to convert %r to a rational" % (x,))
         if not isinstance(x, (int, _Fraction)):
+            if getattr(type(x), "__float__", None) is _parents._constant_float:
+                return cls.__new__(cls, _parents._constant_number(x))
             import numbers
             if isinstance(x, numbers.Rational):
                 # (plain ints: Python's fractions keep a numbers.Rational's own numerator, so QQ of a NumPy
@@ -2645,6 +2647,8 @@ def _int_value(x=0, base=0):
     if hasattr(x, "_is_rational"):
         # (an element of a number field: K(1/2) is refused, where int() truncates it)
         return int(x._integer_())
+    if getattr(type(x), "__float__", None) is _parents._constant_float:
+        return _int_value(_parents._constant_number(x))
     # (int() reads bytearrays, and truncates a Decimal; Sage refuses them)
     if not isinstance(x, (bytearray, memoryview)) and not any(c.__module__ == "decimal" for c in type(x).__mro__):
         try:
@@ -5915,6 +5919,8 @@ def binomial(n, k):
     from _sage_ff import IntegerMod, FiniteFieldElement
     if isinstance(n, (IntegerMod, FiniteFieldElement)):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if type(k) is not int:
+        k = _parents._constant_number(k)  # (int(k) truncates: 5/2 as a constant polynomial was 2)
     if type(n).__name__ == "NumberFieldElement" and n._is_rational():
         n = _q(n._rational_())
     if type(k).__name__ == "NumberFieldElement" and k._is_rational():

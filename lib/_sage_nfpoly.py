@@ -514,6 +514,8 @@ class Polynomial_nf:
         self._c = c
 
     # ---- basic data
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The polynomial ring.
 

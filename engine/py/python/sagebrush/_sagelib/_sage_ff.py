@@ -630,6 +630,8 @@ class IntegerModRing_(_ParentMethods):
         if _has_coefficients(x) and type(x).__name__ != "Series" and x.degree() <= 0:
             return self(x.list()[0] if x else 0)  # (a constant polynomial)
         try:
+            if _parents._is_a(x, _parents._OF_POLYNOMIALS):
+                raise TypeError  # (int() would cut a constant's 5/2 to 2)
             return self(int(x))
         except Exception:
             raise TypeError("unable to convert %r to an element of %r" % (x, self))
@@ -5873,6 +5875,8 @@ class Polynomial_ff:
                 # (over a number field, one over QQ too)
                 return R(b)
             return None
+        if not _is_ff_base(R._base) and _parents._is_a(b, _parents._OF_POLYNOMIALS):
+            return None  # (over AA and QQbar: a constant polynomial of another ring converts, but doesn't coerce)
         try:
             return Polynomial_ff(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):
@@ -6026,6 +6030,8 @@ class Polynomial_ff:
         if poly and C is not A:
             b = b.change_ring(C)
         return self, self._coerce(b)
+
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
 
     def __add__(self, b):
         self, b = self._pair(b, "+")

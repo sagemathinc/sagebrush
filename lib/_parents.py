@@ -273,6 +273,60 @@ def _rational(x):
     return None
 
 
+def _constant_number(x):
+    """The number that a constant polynomial or fraction is, whatever rings are between them; any other x itself.
+    A TypeError for a polynomial or fraction that is not constant (its text could be long: it isn't in the message).
+
+    EXAMPLES::
+
+        sage: c = QQ['s']['x'](5/2); RR(c), AA(c), float(c), int(c), RealField(100)(Frac(QQ['x'])(1/4))
+        (2.50000000000000, 5/2, 2.5, 2, 0.25000000000000000000000000000)
+        sage: from _parents import _constant_number  # sagebrush only
+        sage: _constant_number(c), _constant_number(7)  # sagebrush only
+        (5/2, 7)
+        sage: RR(QQ['x'].gen())
+        Traceback (most recent call last):
+        ...
+        TypeError: not a constant polynomial
+    """
+    while _is_a(x, _OF_POLYNOMIALS):
+        kind, c = _layer(x)
+        if kind != "constant":
+            raise TypeError("not a constant polynomial")
+        x = c
+    return x
+
+
+# (the methods __float__, __int__ and __complex__ of polynomials and fractions: a constant converts as its number does.
+# A conversion that is called often knows these classes by their __float__, which is faster than isinstance with Fraction.)
+def _constant_float(self):
+    c = _constant_number(self)
+    try:
+        return float(c)
+    except OverflowError:
+        # (an infinity, as Sage's float() of an integer or a rational past the doubles)
+        from _sage_rdf import _double
+        return _double(c)
+
+
+def _constant_int(self):
+    if _is_a(self, _FRACTIONS) and self.denominator() != 1:
+        # (7/3 in the fraction field of ZZ['x'], as Sage; 7/3 in that of QQ['x'] has the denominator 1 and gives 2)
+        raise TypeError("the denominator is not 1")
+    c = _constant_number(self)
+    if _is_a(c, _ALGEBRAIC):
+        raise TypeError("int() argument must be a string, a bytes-like object or a real number, not %r" % type(self).__name__)
+    return int(c)
+
+
+def _constant_complex(self):
+    c = _constant_number(self)
+    try:
+        return complex(c)
+    except OverflowError:
+        return complex(_constant_float(self))
+
+
 def _layer(x):
     """(kind, constant): what x is among the elements of rings over another
     ring: "constant" with its value there, "other" for a polynomial, a

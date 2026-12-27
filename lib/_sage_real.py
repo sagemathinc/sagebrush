@@ -1257,7 +1257,7 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
 
 
 import _parents
-from _parents import ParentMethods as _ParentMethods, member as _member, value_member as _value_member, _embedded, _is_a, _is_real, _layer, _rational, _series_value, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, member as _member, value_member as _value_member, _embedded, _is_a, _is_real, _layer, _rational, _series_value, _NUMBER_FIELD, _OF_POLYNOMIALS  # Sage's generic parent methods (defaults)
 class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
 
@@ -1643,7 +1643,8 @@ def _to_real(R, x, base=10):
     except (TypeError, ValueError):
         pass
     try:
-        return _to_real(R, float(x))
+        c = _parents._constant_number(x)
+        return _to_real(R, float(x) if c is x else c)
     except (TypeError, ValueError):
         raise TypeError("unable to convert %r to a real number" % (x,))
 
@@ -2474,6 +2475,8 @@ class RealNumberMP:
             # (a symbolic exponent: the symbolic ring's power, as Sage:
             # RealField(100)(2)^x is 2.0000000000000000000000000000^x)
             return NotImplemented
+        if _is_a(n, _OF_POLYNOMIALS):
+            return NotImplemented  # (a constant one converts, but the power is in its ring over this field)
         x = self
         y = n if isinstance(n, RealNumberMP) else R(n)
         # (Sage's identities, whatever the operands' field: x^0 = 1 (NaN
@@ -4750,6 +4753,8 @@ class ComplexField_(_ParentMethods):
             # each part correctly rounded, from certified balls
             re, im = x._rounded(R, self._prec)
             return ComplexNumberMP(self, R(re), R(im))
+        if getattr(type(x), "__float__", None) is _parents._constant_float:
+            return self(_parents._constant_number(x))
         return ComplexNumberMP(self, R(x), R(0))
 
 
@@ -4992,6 +4997,9 @@ class ComplexNumberMP:
             return None
         if isinstance(o, RealNumberMP):
             return ComplexNumberMP(self._C, self._C._R(o), self._C._R(0))
+        if _is_a(o, _OF_POLYNOMIALS):
+            # (a constant one converts, but the operation is in its ring over ComplexField(p))
+            return None
         try:
             return self._C(o)
         except (TypeError, ValueError):
@@ -6422,6 +6430,8 @@ class RealIntervalField_:
         z = _embedded_value(x)
         if z is not None:
             x = z
+        elif _is_a(x, _NUMBER_FIELD) and x._is_rational():
+            x = _F(x._rational_())  # (2 of a number field is 2 without an embedding too)
         if _is_algebraic(x):
             # (an algebraic real: a rational one is a point, another its certified ball rounded
             # outward, as Sage's RIF(AA(2).sqrt()); it was a TypeError, audit B1876. The ball is refined
@@ -6495,6 +6505,8 @@ class RealIntervalField_:
             if x.variables() or _not_real(x):
                 raise TypeError("unable to simplify to a real interval approximation")
             raise NotImplementedError("no certified enclosure of %r" % (x,))
+        if getattr(type(x), "__float__", None) is _parents._constant_float:
+            return self(_parents._constant_number(x))
         q = _F(x)
         return self._mk(q, q)
 
@@ -6884,6 +6896,9 @@ class RealIntervalElement:
             # (as in Sage: an interval encloses a number, and these are approximations or no numbers)
             raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (self._F_, _parents.parent_of(o)))
         _without_variables(o)
+        if _is_a(o, _OF_POLYNOMIALS):
+            # (a constant one converts, but the operation is in its ring over this field)
+            raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (self._F_, _parents.parent_of(o)))
         return self._F_(o)
 
     def __add__(self, o):

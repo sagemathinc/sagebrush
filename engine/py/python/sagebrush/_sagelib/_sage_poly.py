@@ -231,6 +231,8 @@ class _Ring:
             if x.degree() > 0:
                 raise TypeError("%s is not a constant polynomial" % (x,))
             x = x[0]
+        if getattr(type(x), "__float__", None) is _parents._constant_float:
+            x = _parents._constant_number(x)  # (through rings over other rings, QQ['s']['x'])
         if "base" in kw:
             # (QQ('10', base=2) and ZZ([1, 2], base=10), as Sage takes them)
             base = base + (kw.pop("base"),)
@@ -394,9 +396,10 @@ class _Ring:
             return _sa().Integer(k)
         if y is None:
             x, y = 0, x
-        if int(x) >= int(y):
+        x, y = int(ZZ(x)), int(ZZ(y))  # (5/2 is refused, as Sage: it was 2)
+        if x >= y:
             raise TypeError("x must be < y")
-        return _sa().Integer(_r.randrange(int(x), int(y)))
+        return _sa().Integer(_r.randrange(x, y))
 
 
 class IntegerRing_class(_Ring, _parents.Parent):
@@ -1891,6 +1894,8 @@ class Polynomial:
         raise AttributeError("'%s' object has no attribute '%s'" % (cls, name))
 
     # ---- basic data
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The polynomial ring.
 
