@@ -53,6 +53,7 @@ const GROUND = {
   "web-browser/terminal.4": { ...TERMINAL, after: [["node", "app/build-frontend.mjs"]] },
   "web-browser/latex": { build: { SAGEBRUSH_LATEX_PREVIEW: "test" } },
   "web-artifacts.1": { build: { SAGEBRUSH_AGENTS: "1" } },
+  "web-artifacts-files.1": { build: { SAGEBRUSH_AGENTS: "1" } },
   // (the CLI a host's notebooks run on, built again to hold the page, as in its own job)
   "web-artifacts-hosts.1": { build: { SAGEBRUSH_AGENTS: "1" }, after: [["node", "scripts/build-cli.mjs"]] },
   "web-sync.4": { before: SITE },

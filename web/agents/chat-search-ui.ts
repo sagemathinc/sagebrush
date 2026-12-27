@@ -109,6 +109,8 @@ export interface FindBarOptions {
   whole?(): WholeChat | null;
   /** the node the page drew for an entry (a person's message by its id, a turn by its turn_id), if it drew one */
   node(entry: string): HTMLElement | null;
+  /** whether an entry not drawn is further up than all that is */
+  above?(entry: string): boolean;
   /** the chat is still being read: what isn't in it may come */
   reading?(): boolean;
   /** what was to be gone to isn't in the chat as it's shown: said */
@@ -354,7 +356,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
    *  it (a chat is read from its end): the last one above it. */
   const firstInView = (): number => {
     const top = o.log.getBoundingClientRect().top;
-    const topOf = (h: Hit) => o.node(h.turn ?? h.entry)?.getBoundingClientRect().bottom ?? Infinity;
+    const topOf = (h: Hit) => o.node(h.turn ?? h.entry)?.getBoundingClientRect().bottom ?? (o.above?.(h.turn ?? h.entry) ? -Infinity : Infinity);
     let lo = 0, hi = hits.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (topOf(hits[mid]) >= top) hi = mid; else lo = mid + 1; }
     return lo < hits.length ? lo : hits.length - 1;
@@ -604,7 +606,8 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   style();
   const btn = iconButton("sb-cs-btn", "Search chats (Ctrl+Shift+F)", "Search chats");
   btn.setAttribute("aria-expanded", "false");
-  o.head.insertBefore(btn, o.head.children[1] ?? null);
+  // (at the end: a button that comes later, once a host is there, comes before it and doesn't move it)
+  o.head.append(btn);
   const input = el("input", { type: "search", placeholder: "Search chats", spellcheck: false, autocomplete: "off" });
   input.setAttribute("aria-label", "Search chats");
   const scope = el("select");

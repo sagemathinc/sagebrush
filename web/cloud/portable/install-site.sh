@@ -28,6 +28,8 @@ umask 022
 S=/opt/sagebrush D=/var/lib/sagebrush UNIT=/etc/systemd/system/sagebrush.service
 CADDY=/etc/caddy/Caddyfile OURS=/etc/caddy/sagebrush.caddy CRT=/etc/caddy/sagebrush.crt PEM=/etc/caddy/sagebrush.key
 BEGUN="$S/first-install"   # there from a first install's first change to its last
+# (this script's line in the Caddyfile, as caddy fmt or a hand may have left it)
+IMPORT="^[[:space:]]*import[[:space:]]+[\"\`]?${OURS//./\\.}[\"\`]?([[:space:]]+#.*)?[[:space:]]*\$"
 PKGS='' T='' TRY='' UNDO_SERVER='' UNDO_CADDY=''
 die() { echo "install-site.sh: $*" >&2; exit 1; }
 # (before the site is changed: what was, if anything)
@@ -59,6 +61,8 @@ while [ $# -gt 0 ]; do
   esac
   shift 2
 done
+# (the server takes an address without the spaces around it)
+EMAIL=$(sed 's/^[[:space:]]*//;s/[[:space:]]*$//' <<< "$EMAIL")
 
 # ======== 1. checks: nothing of the site's changes here
 [ "$(id -u)" = 0 ] || die "run it with sudo"
@@ -90,7 +94,8 @@ in_dns() { local h; for h in "$SITE" "$FILES"; do getent hosts "$h" > /dev/null 
 if [ -n "$CERT$KEY" ]; then [ -n "$CERT" ] && [ -n "$KEY" ] && [ -f "$CERT" ] && [ -f "$KEY" ] && [ -z "$TLS" ] || refuse "--cert FILE and --key FILE go together, without --local-ca"; fi
 if [ -n "$HOSTDIR" ]; then
   for f in install.sh manifest.json manifest.sig; do [ -f "$HOSTDIR/$f" ] || refuse "$HOSTDIR has no $f: it isn't an agent host release"; done
-  compgen -G "$HOSTDIR/sagebrush-host-*" | grep -qv "\.[a-z0-9]*$" || refuse "$HOSTDIR has no sagebrush-host-* executable: it isn't an agent host release"
+  exe=''; for f in "$HOSTDIR"/sagebrush-host-*; do [ ! -f "$f" ] || [[ "${f##*/}" == *.* ]] || exe=1; done
+  [ -n "$exe" ] || refuse "$HOSTDIR has no sagebrush-host-* executable: it isn't an agent host release"
 fi
 case $DOWNLOAD in
   https://*) ;;
@@ -132,6 +137,7 @@ need zstd curl openssl python3 caddy
 id caddy > /dev/null 2>&1 && [ -f "$CADDY" ] || refuse "Caddy is here, but not as its package sets it up (a caddy user, and $CADDY): this script doesn't change it"
 mkdir "$T/x"; tar --zstd -xf "$T/$F" -C "$T/x" --no-same-owner; chmod -R go-w "$T/x"; rm "$T/$F"
 BIN="$T/x/$N/bin/sagebrush-server"; [ -x "$BIN" ] || refuse "$F has no $N/bin/sagebrush-server"
+[ -s "$T/x/$N/MANIFEST.json" ] || refuse "$F has no $N/MANIFEST.json, the list of its files: it isn't a whole release"
 "$BIN" --version
 if [ -d "$R" ] && ! diff -rq "$T/x/$N" "$R" > "$T/diff.log" 2>&1; then
   head -3 "$T/diff.log" >&2
@@ -163,12 +169,14 @@ else P1=8787 P2=8788; fi
 # (what the server says to these options, on a scratch site: a bad address is refused here, not half way)
 step "Trying the options"
 [ -n "$RELAY" ] || [ -z "$NEW" ] || RELAY=$EMAIL
-relay() { case $RELAY in "") ;; none) "$@" off ;; everyone) "$@" on ;; *) "$@" on --accounts "$RELAY" ;; esac; }
+relay() { case $RELAY in "") ;; none) "$@" off ;; everyone) "$@" on ;; *) "$@" on "--accounts=$RELAY" ;; esac; }
 try() { "$@" > "$T/try.log" 2>&1; }
 said() { grep -vi password "$T/try.log" | head -5 >&2 || true; }
 try "$BIN" init --data "$T/scratch" --admin-email "${EMAIL:-admin@example.org}" --public-url "https://$SITE" --files-url "https://$FILES" || { said; refuse "the server doesn't accept these names or this email (above)"; }
 try relay "$BIN" relay --data "$T/scratch" || { said; refuse "the server doesn't accept --relay-for $RELAY (above)"; }
 [ -z "$SIGNUP" ] || try "$BIN" signup --data "$T/scratch" on || refuse "--signup isn't in this release yet: leave it out, and make the accounts as the admin"
+# (a first install: the release's own files are compared here with its list of them, as an upgrade's check does above)
+[ -z "$NEW" ] || try "$BIN" check --data "$T/scratch" || { grep FAIL "$T/try.log" | head -5 >&2 || true; refuse "the release's own check found a problem (above)"; }
 rm -rf "$T/scratch" "$T/scratch.backup-key" "$T/try.log"
 # (what may hold secrets of the owner's, a Caddyfile's say: in own, only root's; in keep, Caddy's too)
 install -d -m 0700 "$T/own"; install -d -o root -g caddy -m 0750 "$T/keep"; install -d -o caddy -g caddy -m 0700 "$T/caddy"
@@ -188,7 +196,8 @@ fi
 
 # (Caddy: as its own user, on a copy beside its Caddyfile, so what that imports is found)
 TRY=$(mktemp /etc/caddy/.sagebrush-try.XXXXXX); chgrp caddy "$TRY"; chmod 0640 "$TRY"
-grep -vxF "import $OURS" "$CADDY" > "$TRY" || true
+# (Caddy takes no empty file; at the end, for a mark at a file's start belongs there)
+{ grep -vE "$IMPORT" "$CADDY" || true; printf '\n# a copy, to try\n'; } > "$TRY"
 as_caddy adapt --config "$TRY" --adapter caddyfile > "$T/own/adapted" 2> "$T/own/caddy.log" || { tail -5 "$T/own/caddy.log" >&2; refuse "Caddy doesn't accept $CADDY as it is (above)"; }
 THEIRS=$(python3 -I -c '
 import json, sys
@@ -204,7 +213,7 @@ print(len(found & set(sys.argv[2:])))' "$T/own/adapted" "$SITE" "$FILES")
 HAND=
 if [ "$THEIRS" != 0 ]; then
   # (a site set up by hand has both names in the Caddyfile itself: that goes on working as it is)
-  [ -z "$NEW" ] && [ "$THEIRS" = 2 ] && ! grep -qxF "import $OURS" "$CADDY" || refuse "$CADDY has $SITE or $FILES in it already: take that out first"
+  [ -z "$NEW" ] && [ "$THEIRS" = 2 ] && ! grep -qE "$IMPORT" "$CADDY" || refuse "$CADDY has $SITE or $FILES in it already: take that out first"
   [ -z "$TLS$HOSTDIR" ] || refuse "this site's names are in your own $CADDY, so --cert, --local-ca and --agent-host don't apply: change that file, or take both names out of it and run this again"
   HAND=1
 else
@@ -235,9 +244,9 @@ id sagebrush > /dev/null 2>&1 || useradd --system --home "$D" --shell /usr/sbin/
 MADE=
 if [ -n "$NEW" ]; then
   step "The site"
-  if as "$BIN" admin --data "$D/site" list 2> /dev/null | cut -f1 | grep -qixF "$EMAIL"; then echo "It's set up already."
-  # (the admin's one-time password is in what this prints, and nowhere else)
-  else as "$BIN" init --data "$D/site" --admin-email "$EMAIL" --public-url "https://$SITE" --files-url "https://$FILES"; MADE=1; fi
+  # (the admin's one-time password is in what this prints, and nowhere else.  3: set up before, with this admin)
+  rc=0; as "$BIN" init --data "$D/site" --admin-email "$EMAIL" --public-url "https://$SITE" --files-url "https://$FILES" 2> "$T/own/init.log" || rc=$?
+  case $rc in 0) MADE=1; cat "$T/own/init.log" >&2 ;; 3) echo "It's set up already." ;; *) cat "$T/own/init.log" >&2; die "the site can't be set up (above)" ;; esac
 fi
 [ -z "$SIGNUP" ] || as "$BIN" signup --data "$D/site" on
 relay as "$BIN" relay --data "$D/site"
@@ -314,7 +323,7 @@ else
   if [ -n "$HOSTDIR" ]; then [ ! -d "$S/agent-host" ] || mv "$S/agent-host" "$T/agent-host.old"; mv "$T/agent-host" "$S/agent-host"; fi
   if [ -n "$CERT" ]; then cp -a "$T/keep/crt" "$CRT"; cp -a "$T/keep/key" "$PEM"; fi
   write "$TLS" > "$OURS.new"; mv "$OURS.new" "$OURS"
-  grep -qxF "import $OURS" "$CADDY" || printf '\nimport %s\n' "$OURS" >> "$CADDY"
+  grep -qE "$IMPORT" "$CADDY" || printf '\nimport %s\n' "$OURS" >> "$CADDY"
   systemctl enable -q caddy; systemctl reload-or-restart caddy || { journalctl -u caddy -n 8 --no-pager -o cat | cut -c1-300 >&2; die "Caddy doesn't take the new configuration (above)"; }
   # (a new site's certificate may take longer than this waits: its configuration stays)
   [ -z "$NEW" ] || UNDO_CADDY=

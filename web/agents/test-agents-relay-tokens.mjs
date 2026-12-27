@@ -87,7 +87,7 @@ try {
   silent = true;
   await open();
   const quiet = await text(".sb-hosts-add");
-  ok(/install\.sh/.test(quiet) && /put it in SB_RELAY_TOKEN in that terminal first/.test(quiet) && !/Relay token: |not open|Sign in/.test(quiet), "a site that can't say (an error page): the line, and where a token goes", quiet);
+  ok(/install\.sh/.test(quiet) && /Put your relay token in SB_RELAY_TOKEN there first/.test(quiet) && !/Relay token: |not open|Sign in/.test(quiet), "a site that can't say (an error page): the line, and where a token goes", quiet);
   silent = false;
   await open();
   const line = await text(".sb-hosts-cmd code");
