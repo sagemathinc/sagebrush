@@ -474,13 +474,15 @@ a field, the state is `(__dict__, the rest, None)`. Any other exception is reduc
 In these cases SciPy 1.18.1 is less accurate, or refuses input that has only one sensible meaning.  The exact values
 come from rational or high-precision arithmetic.
 
-| Input (`d` is `scipy.spatial.distance`, `s` is `scipy.special`) | SciPy 1.18.1 | Sagebrush | Why ours is right |
+| Input (`d` is `scipy.spatial.distance`, `s` is `scipy.special`, `quad` is `scipy.integrate.quad`) | SciPy 1.18.1 | Sagebrush | Why ours is right |
 |---|---|---|---|
 | `s.jv(.5, 22.)` | `-0.0015056923282148668` | `-0.0015056923282148616` | The true value is `-0.00150569232821486151...` |
 | `s.jv(80.5, 0.01)` | `0.0` | `9.094633182301687e-306` | The true value is `9.09463318230167...e-306`, a normal double |
 | `s.roots_gegenbauer(3, 175)[1][0]` | `0.022441663715148524` | `0.022441663715153954` | Relative error 9e-16 against 2.4e-13 |
 | `s.roots_gegenbauer(20, -.5 + 2e-14)[1][1]` | `0.4225958869737275` | `0.8451917739472992` | The true value is `0.84519177394729924...` |
 | `s.roots_legendre(1000)[1][0]` | `7.413338282814252e-06` | `7.413338416432072e-06` | The true value is `7.4133384164320...e-06`; in SciPy the weights beside the ends lose digits as the rule grows |
+| `round(quad(lambda x: exp(-(2*x - 100)**2), 0, inf, weight='cos', wvar=1)[0], 10)` | `0.0` | `0.8033662077` | The integral is `sqrt(pi)/2*exp(-1/16)*cos(50)`, `0.80336620771...`; SciPy gives the error estimate 0 and no warning |
+| `round(quad(lambda x: cos(3*x)/(1 + x), 0, inf, weight='cos', wvar=1)[0], 9)` | `0.097111643` | `0.097111729` | The true value is `0.09711172931549...`; SciPy's estimate is `1.4e-08`, without a warning |
 | `d.pdist([[0]*6, [1]*6], d.hamming)` | `[0.9999999999999999]` | `[1.0]` | All 6 entries differ; SciPy's own `'hamming'` gives `[1.0]` |
 | `d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1])` | `AttributeError` | `[[0.5]]` | SciPy's value for `w=np.array([1, 1])` |
 | `KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]])` | `ValueError` | `[[0], [0, 1]]` | SciPy's value for the radii as an array |

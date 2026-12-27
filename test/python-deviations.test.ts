@@ -249,6 +249,10 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
     "print(d.pdist([[0]*6, [1]*6], d.hamming).tolist())",
     "print(d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1]).tolist())",
     "print(KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]]).tolist())",
+    "from math import cos, exp, inf",
+    "from scipy.integrate import quad",
+    "print(round(quad(lambda x: exp(-(2*x - 100)**2), 0, inf, weight='cos', wvar=1)[0], 10))",
+    "print(round(quad(lambda x: cos(3*x)/(1 + x), 0, inf, weight='cos', wvar=1)[0], 9))",
   ].join("\n")).split("\n");
   // [Sagebrush, SciPy 1.18.1, the exact value: gp]
   const near: [number, number, number][] = [
@@ -265,6 +269,8 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
   assert.equal(out[5], "[1.0]"); // SciPy: [0.9999999999999999]
   assert.equal(out[6], "[[0.5]]"); // SciPy: AttributeError
   assert.equal(out[7], "[[0], [0, 1]]"); // SciPy: ValueError
+  assert.equal(out[8], "0.8033662077"); // SciPy: 0.0, exact: sqrt(pi)/2*exp(-1/16)*cos(50)
+  assert.equal(out[9], "0.097111729"); // SciPy: 0.097111643, exact (mpmath): 0.0971117293154946
 });
 
 test("ast.unparse of a sum of 500 names (CPython 3.14 raises RecursionError at its default limit)", () => {
