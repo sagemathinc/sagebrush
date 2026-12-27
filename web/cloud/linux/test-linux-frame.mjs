@@ -153,7 +153,7 @@ function fakeCodex(chat) {
       F.codexTurns.push({ thread: m.params.threadId, text, model: m.params.model ?? null, effort: m.params.effort ?? null });
       cur = "turn-" + (++n); F.codexPrompts.push(text); reply({ turn: { id: cur } });
       // ("items": what globalThis.__items has, each as Codex tells it, before its answer)
-      if (text === "items") for (const [i, item] of globalThis.__items.entries()) for (const method of ["item/started", "item/completed"]) send({ jsonrpc: "2.0", method, params: { threadId: thread, turnId: cur, item: { id: "it" + i, ...(method === "item/started" ? { type: item.type, status: "in_progress" } : item) } } });
+      if (text === "items") for (const [i, item] of globalThis.__items.entries()) for (const method of ["item/started", "item/completed"]) send({ jsonrpc: "2.0", method, params: { threadId: thread, turnId: cur, item: { id: "it" + i, ...item, ...(method === "item/started" ? { status: "in_progress", ...(item.result === undefined ? {} : { result: "", revisedPrompt: null, savedPath: null, failure: null }) } : {}) } } });
       if (text !== "wait") { send({ jsonrpc: "2.0", method: "item/completed", params: { threadId: thread, turnId: cur, item: { type: "agentMessage", id: "i" + n, text: "codex: " + text } } }); me.end("completed"); }
     } else if (m.method === "turn/steer") {
       F.codexInputs.push(m.params.input);
