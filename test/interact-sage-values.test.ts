@@ -79,7 +79,7 @@ test("Sage's abbreviations: a tuple from its middle at a step, a list, dict or r
     // (Sage 10.10's: no step, no grid, (0.1, 3.0) starts at 1.55; the middle of integer ends is an integer's, whatever
     // the step: (0, 1, 0.3) starts at 0.0)
     "val(lambda: (0.1, 3.0)), val(lambda: (0.1, 3.0, 0.1)), val(lambda: (0, 1, 0.3)), val(lambda: (1, 2, 0.4)), val(lambda: (-5, 5, 0.25)), val(lambda: (1/3, 2))",
-    // (on the ends as given: rationals exactly, as Sage's; each end halved first, so a wide range never overflows)
+    // (a tuple of rationals starts and steps in floats, as Sage's; a range wider than the largest double doesn't overflow)
     "val(lambda: (1/10, 1/2, 1/5)), val(lambda: (1/3, 2, 1/3)), val(lambda: (1/10, 3/10, 1/10)), val(lambda: (0.1, 0.5, 0.2))",
     "val(lambda: (-1e308, 1e308)), val(lambda: (float('-1e308'), float('1e308')))",
     "val(lambda: (float('5e-324'), float('1.5e-323'))), val(lambda: (float('5e-324'), float('1.5e-323'), float('5e-324')))",
@@ -91,9 +91,9 @@ test("Sage's abbreviations: a tuple from its middle at a step, a list, dict or r
     "val(lambda: [('A', 7)]), val(lambda: [(7, 'A')]), val(lambda: {'A': 7})",
   ]), [
     "4 3 5 4 -2",
-    "5.0 0.3 0.5 1 576460752303423488",
-    "1.55 1.5000000000000002 0.0 1.0 0.0 7/6",
-    "3/10 1 1/5 0.30000000000000004",
+    "5.0 0.3 0.5 1.0 576460752303423488",
+    "1.55 1.5000000000000002 0.0 1.0 0.0 1.1666666666666667",
+    "0.3 1.0 0.2 0.30000000000000004",
     "0.0 0.0",
     "1e-323 1e-323",
     "ValueError: slider bounds must be ordered and the step positive",

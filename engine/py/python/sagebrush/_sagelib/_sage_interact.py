@@ -1,4 +1,6 @@
-# rewritten from public sources: Sage 10.10 printed answers, CSS Color Module Level 4 §6.
+# rewritten from public sources: Sage's manual (sage.plot.colors), Sage 10.10 printed answers,
+# CSS Color Module Level 4 §6; Python's colorsys converts between RGB, HSV and HLS.
+import colorsys
 import math
 
 from _graphics import CSS_COLORS
@@ -15,15 +17,28 @@ def _channel(x):
 
 
 class Color(tuple):
-    def __new__(cls, r="blue", g=None, b=None):
+    def __new__(cls, r="blue", g=None, b=None, space="rgb"):
         if g is not None or b is not None:
             r = (r, g, b)
+        if space != "rgb":
+            # (Sage takes a triple given as one argument for RGB here, whatever the space)
+            if g is None or b is None:
+                raise ValueError("give the three numbers of a color space other than RGB one by one")
+            if space == "hsv":
+                r = colorsys.hsv_to_rgb(*map(_channel, r))
+            elif space == "hls":
+                r = colorsys.hls_to_rgb(*map(_channel, r))
+            elif space == "hsl":
+                h, s, l = map(_channel, r)
+                r = colorsys.hls_to_rgb(h, l, s)
+            else:
+                raise ValueError("the space of a color is 'rgb', 'hsv', 'hls' or 'hsl'")
         if isinstance(r, str):
             if not r.startswith("#"):
                 if r == "automatic":
                     r = "lightblue"
                 if r == "rebeccapurple" or r not in CSS_COLORS:
-                    raise ValueError("unrecognized color name %r" % r)
+                    raise ValueError("unknown color %r" % r)
                 r = CSS_COLORS[r]
             digits = r[1:]
             if len(digits) == 3:
@@ -45,6 +60,47 @@ class Color(tuple):
 
     def __ne__(self, other):
         return not self == other
+
+    __hash__ = tuple.__hash__
+
+    def rgb(self):
+        return tuple(self)
+
+    def hsv(self):
+        return colorsys.rgb_to_hsv(*self)
+
+    def hls(self):
+        return colorsys.rgb_to_hls(*self)
+
+    def hsl(self):
+        h, l, s = self.hls()
+        return h, s, l
+
+    def blend(self, color, fraction=0.5):
+        if not isinstance(color, Color):
+            raise TypeError("a color blends with another Color")
+        t = float(fraction)
+        return Color(tuple((1 - t) * x + t * y for x, y in zip(self, color)))
+
+    def lighter(self, fraction=1 / 3):
+        return self.blend(Color((1, 1, 1)), fraction)
+
+    def darker(self, fraction=1 / 3):
+        return self * (1 - float(fraction))
+
+    def __add__(self, other):
+        return self.blend(other) if isinstance(other, Color) else NotImplemented
+
+    __radd__ = __add__
+
+    def __mul__(self, factor):
+        t = float(factor)
+        return Color(tuple(x * t for x in self))
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, divisor):
+        return self * (1 / float(divisor))
 
     def html_color(self):
         return "#" + "".join("%02x" % int(x * 255) for x in self)

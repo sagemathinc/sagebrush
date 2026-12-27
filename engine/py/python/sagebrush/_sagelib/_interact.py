@@ -191,7 +191,8 @@ class _Slider(Control):
         else:
             start = self._coordinate(0 if default is None else default)
         # Small wide grids and bounds beyond binary64 need exact labels.
-        # Longer grids with finite bounds keep the exact start in Python.
+        # Longer grids with finite bounds keep the exact start in Python; the
+        # handle of one with bounds beyond binary64 moves on some of its places.
         if self.ints and any(_wide(x) for x in (a, b, step)) and (
                 (b - a) // step < 1000 or any(abs(x) > sys.float_info.max for x in (a, b, step))):
             self._indexed(a, b, step, start, label)
@@ -210,19 +211,20 @@ class _Slider(Control):
         # No page coordinate may alias another integer. Off-grid starting
         # positions (including quartiles) also need a round-trip position.
         self._indexed_bounds = a, b, step
-        count = (b - a) // step + 1
-        _room(count + 2, 128 + max(abs(a), abs(b)).bit_length())
-        values = list(range(a, b + 1, step))
+        last = (b - a) // step
+        places = range(0, last + 1, 1 if last <= 100000 else last // 1000)
+        _room(len(places) + 3, 128 + max(abs(a), abs(b)).bit_length())
         starts = start if self.kind == "range" else (start,)
-        for x in starts:
-            if (x - a) % step and x not in values:
-                values.append(x)
-        values.sort()
+        values = sorted({a + k * step for k in places} | {a + last * step} | set(starts))
         self._choices(values, None, label)
         indices = tuple(values.index(x) for x in starts)
         self.default = indices if self.kind == "range" else indices[0]
 
     def _range_start(self, default):
+        if not isinstance(default, str):
+            default = tuple(default)
+        if len(default) != 2:
+            raise TypeError("a range needs a pair of values")
         left, right = default
         pair = tuple(map(int if self.ints else float, (left, right)))
         return tuple(self._coordinate(x) for x in _pair(pair))
@@ -660,7 +662,10 @@ def _tuple_control(bounds, initial):
     if isinstance(a, int) and isinstance(b, int):
         mid = (a + b) // 2
     else:
-        mid = a + (b - a) / 2
+        half = (b - a) / 2
+        if not isinstance(half, (int, sa.Rational)) and math.isinf(half):
+            half = b / 2 - a / 2  # (a range wider than the largest double)
+        mid = a + half
     if step is not None:
         if step <= 0:
             raise ValueError("a tuple slider needs a positive step")

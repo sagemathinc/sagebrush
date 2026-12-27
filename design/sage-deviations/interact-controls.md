@@ -10,4 +10,8 @@ Pinned by `test/interact-sage-values.test.ts` and `sage-tests/test_interact_*.sa
 | a list given for a parameter whose default is `None`: `def f(z=None)` with `interact(f, z=(1, [1, 2, 3]))` or `z=[1, 2, 3]` | the function gets `None`, which is none of the choices | the function gets the starting choice, `1` |
 | `nan` or `None` as the lower bound or start of a slider, a color channel that isn't finite | some of these are drawn, or give a color of `nan` | refused in words |
 | a selection slider that has `None` among its choices | refused at that choice | the function gets `None` |
+| `(float('-1e308'), float('1e308'))`: a tuple of Python floats wider than the largest double | refused | starts in the middle, `0.0` |
+| a slider of integers beyond the doubles with more than 100001 values, `range_slider(-10^309, 10^309)` | refused | starts exactly; its handle moves on about 1000 of the values |
+| `Color((0.2, 0.3, 0.4), space='hsv')`: one triple and a space | the space is ignored: RGB (0.2, 0.3, 0.4) | refused; `Color(0.2, 0.3, 0.4, space='hsv')` converts |
+| `len(Color('red'))` | `TypeError` | `3` |
 | a slider from an element of `RR` to an instance of a subclass of `float` | gives a Python `float` | gives an element of `RR` with the same value |
