@@ -91,6 +91,95 @@ try {
   await send("Page.navigate", { url: `${base}board/?runner=0&gate=0` });
   if (!(await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000))) throw new Error("the page's board was not shown");
   await ev(SETUP);
+  // A link to an item on the original canvas must still reach it after Add page.
+  const promoted = await ev(`(async () => {
+    const m = window.__m, el = document.body.appendChild(document.createElement("div"));
+    const doc = { nodes: [{ id: "page-1", text: "target" }, { id: "link", text: "[go](#page-1)" }] };
+    const b = m.mountBoard(el, { images: m.host.images, store: { load: async () => ({ doc }), save() {} } });
+    await b.agent.opened();
+    el.querySelector("[data-sbb=addpage]").click();
+    for (let i = 0; i < 100 && b.agent.snapshot().page !== 1; i++) await new Promise(requestAnimationFrame);
+    const pages = b.agent.snapshot().doc.pages;
+    await b.destroy(); el.remove();
+    return pages;
+  })()`);
+  check(promoted?.length === 2 && promoted[0].nodes[0].id === "page-1" && !promoted.some(p => p.id === "page-1"), "Add page leaves #page-1 pointing at the item");
+  const followed = await ev(`(async () => {
+    const m = window.__m, el = document.body.appendChild(document.createElement("div"));
+    let hash = "#p2", show;
+    const doc = (...ids) => ({ pages: ids.map(id => ({ id, nodes: [{ id: "n", text: id }] })) });
+    const b = m.mountBoard(el, { images: m.host.images, address: { get: () => hash, set: h => { hash = h; } },
+      store: { load: async () => ({ doc: doc("p", "z") }), save() {}, subscribe(f) { show = f; return () => {}; } } });
+    await b.agent.opened();
+    await show(doc("p", "t", "z"));
+    const result = [b.agent.snapshot().page, hash];
+    await b.destroy(); el.remove();
+    return result;
+  })()`);
+  check(followed.join() === "2,#p3", "the address follows the open page after an insertion: " + followed);
+
+  // Removing a page must leave the survivor identifiable even if both pages are blank.
+  const survivor = await ev(`(async () => {
+    const m = window.__m, el = document.body.appendChild(document.createElement("div"));
+    const doc = { pages: [{ id: "a", nodes: [] }, { id: "b", title: "Second", nodes: [] }] };
+    let saved;
+    const b = m.mountBoard(el, { images: m.host.images, store: { load: async () => ({ doc }), save(d) { saved = d; } } });
+    await b.agent.opened();
+    el.querySelector("[data-sbb=rmpage]").click();
+    for (let i = 0; i < 100 && !saved; i++) await new Promise(requestAnimationFrame);
+    await b.destroy(); el.remove();
+    return saved?.pages?.map(p => [p.id, p.title]);
+  })()`);
+  check(JSON.stringify(survivor) === '[["b","Second"]]', "the last page keeps its name and id after deletion");
+
+  // Add a page and delete it: the board is as it was, without pages.
+  const added = await ev(`(async () => {
+    const m = window.__m, el = document.body.appendChild(document.createElement("div"));
+    const doc = { title: "B", nodes: [{ id: "a", text: "one" }] }, wait = async (f) => { for (let i = 0; i < 100 && !f(); i++) await new Promise(requestAnimationFrame); };
+    let saved;
+    const b = m.mountBoard(el, { images: m.host.images, store: { load: async () => ({ doc }), save(d) { saved = d; } } });
+    await b.agent.opened();
+    el.querySelector("[data-sbb=addpage]").click(); await wait(() => saved?.pages?.length === 2);
+    const two = saved?.pages?.length;
+    el.querySelector("[data-sbb=rmpage]").click(); await wait(() => !saved?.pages);
+    const after = [saved?.pages ?? null, saved?.nodes?.map((n) => n.id)];
+    await b.destroy(); el.remove();
+    return [two, ...after];
+  })()`);
+  check(JSON.stringify(added) === '[2,null,["a"]]', "a page added and deleted: the board is as it was, without pages: " + JSON.stringify(added));
+
+  // Two editors add a blank page at the same position before either sees the other's edit.
+  // Merge in each direction, then add a note to the page each editor still has open.
+  const pages = await ev(`(async () => {
+    const m = window.__m, base = { title: "Pages", nodes: [{ id: "start", title: "First" }] };
+    const tabs = ["left", "right"].map((id) => {
+      const el = document.body.appendChild(document.createElement("div")), t = { id, el };
+      t.b = m.mountBoard(el, { images: m.host.images, store: {
+        load: async () => ({ doc: structuredClone(base) }), save() {}, subscribe(f) { t.show = f; return () => {}; }
+      } });
+      t.snap = () => t.b.agent.snapshot();
+      return t;
+    });
+    for (const t of tabs) {
+      await t.b.agent.opened();
+      t.el.querySelector("[data-sbb=addpage]").click();
+      for (let i = 0; i < 100 && t.snap().page !== 1; i++) await new Promise(requestAnimationFrame);
+      t.added = t.snap().doc;
+    }
+    for (const [i, t] of tabs.entries()) {
+      t.merged = m.merge3(base, t.added, tabs[1-i].added).doc;
+      await t.show(t.merged);
+      const page = t.snap().page;
+      await t.b.agent.edit(d => d.pages[page].nodes.push({ id: t.id, title: t.id }));
+    }
+    const result = tabs.map((t, i) => {
+      const d = m.merge3(t.merged, t.snap().doc, tabs[1-i].snap().doc).doc;
+      return d.pages.map(p => [p.id, p.nodes.map(n => n.id).join()]);
+    });
+    for (const t of tabs) { await t.b.destroy(); t.el.remove(); }
+    return result;
+  })()`);
+  check(JSON.stringify(pages[0]) === JSON.stringify(pages[1]) && pages[0].length === 3 && pages[0][0][1] === "start" && pages[0].slice(1).map(p => p[1]).sort().join("|") === "left|right", "simultaneous blank pages keep their order and their own later notes: " + JSON.stringify(pages));
   await ev(`window.R = fake(${JSON.stringify(doc("One"))}, ${D}), 1`);
 
   // the first time: no copy, the remote's (after its delay); then a copy
