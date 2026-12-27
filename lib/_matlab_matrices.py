@@ -36,45 +36,227 @@ def _count(n, name):
     return int(v)
 
 
+# ---------------------------------------------- numbers of any size (del2)
+# A pair (m, e) of arrays stands for m * 2**(512*e).  A nonzero m is kept in
+# [2**-256, 2**256), so sums, products and quotients of two such m neither
+# overflow nor underflow, and each operation rounds once, as for doubles.
+# A complex number is (m, e, m', e'): the pairs of its real and imaginary part.
+
+_ZERO = -1e9                                     # the e of a zero: below all others
+
+
+def _wide(m, e=0.0):
+    """m * 2**(512*e) in this form, m any finite doubles."""
+    if np.iscomplexobj(m):
+        return _wide(np.real(m), e) + _wide(np.imag(m), e)
+    m, e = np.asarray(m, dtype=float), np.asarray(e, dtype=float)
+    for _ in range(2):                           # 2**-1074 and 2**1023 need two steps
+        size = np.abs(m)
+        big, small = size >= 2.0 ** 256, size < 2.0 ** -256
+        m = m * np.where(big, 2.0 ** -512, np.where(small, 2.0 ** 512, 1.0))
+        e = e + big - small
+    return m, np.where(m == 0, _ZERO, e)
+
+
+def _wide_sum(a, b, sign=1.0):
+    """a + sign*b.  From two steps of e on, the smaller is below 2**-512 of
+    the larger and is left out."""
+    if len(a) + len(b) > 4:
+        a, b = (v if len(v) == 4 else v + _wide(np.zeros(np.shape(v[0]))) for v in (a, b))
+        return _wide_sum(a[:2], b[:2], sign) + _wide_sum(a[2:], b[2:], sign)
+    e = np.maximum(a[1], b[1])
+    m = 0.0
+    for (part, own), factor in ((a, 1.0), (b, sign)):
+        gap = e - own
+        m = m + part * np.where(gap == 0, factor, np.where(gap == 1, factor * 2.0 ** -512, 0.0))
+    return _wide(m, e)
+
+
+def _wide_times(a, b):
+    if len(a) == 2 and len(b) == 4:
+        a, b = b, a
+    if len(b) == 4:
+        (x, y), (u, v) = (a[:2], a[2:]), (b[:2], b[2:])
+        return (_wide_sum(_wide_times(x, u), _wide_times(y, v), -1.0)
+                + _wide_sum(_wide_times(x, v), _wide_times(y, u)))
+    if len(a) == 4:
+        return _wide_times(a[:2], b) + _wide_times(a[2:], b)
+    return _wide(a[0] * b[0], a[1] + b[1])
+
+
+def _wide_over(a, b):
+    if len(b) == 4:                              # a conj(b) / |b|^2
+        x, y = b[:2], b[2:]
+        size = _wide_sum(_wide_times(x, x), _wide_times(y, y))
+        return _wide_over(_wide_times(a, x + (-y[0], y[1])), size)
+    if len(a) == 4:
+        return _wide_over(a[:2], b) + _wide_over(a[2:], b)
+    return _wide(a[0] / b[0], a[1] - b[1])
+
+
+def _wide_at(a, *where):
+    return tuple(part[where] for part in a)
+
+
+def _wide_double(a):
+    """The nearest doubles; infinite beyond their range."""
+    if len(a) == 4:
+        out = np.empty(np.shape(a[0]), dtype=complex)
+        out.real, out.imag = _wide_double(a[:2]), _wide_double(a[2:])
+        return out
+    m, e = a
+    m = m * np.where(e >= 2, 2.0 ** 24, np.where(e == -2, 2.0 ** -24, 1.0))
+    m = m * np.where(e >= 2, 2.0 ** 1000, np.where(e == 1, 2.0 ** 512, np.where(e == 0, 1.0,
+                     np.where(e == -1, 2.0 ** -512, np.where(e == -2, 2.0 ** -1000, 0.0)))))
+    far = e > 2
+    return np.where(far, np.copysign(np.inf, m), m) if np.any(far) else m
+
+
 # ------------------------------------------------------------------ del2
 
-def _second_difference(u, spacing):
+def _spacing(h, n):
+    """A spacing for n points, checked: (s, differences of neighbours,
+    differences two places apart, bounds for the least and the largest size of
+    what the formula divides by).  s is a vector of doubles, complex only if it needs to be."""
+    s = np.asarray(h)
+    if s.dtype.kind not in "biufc":
+        _fail("del2: spacing must be numeric")
+    if s.size != max(s.shape, default=1):
+        _fail("del2: a spacing must be a scalar or a vector")
+    if s.dtype.kind == "c" and np.any(s.imag != 0):      # true for a NaN too
+        s = s.astype(complex).reshape(-1)
+    else:
+        s = s.real.astype(float).reshape(-1)
+    if s.size == 1:
+        size = float(np.abs(s[0]))
+        if not np.isfinite(s[0]) or size == 0:
+            _fail("del2: spacing must be finite and nonzero")
+        return s, None, None, size, size
+    if s.size != n:
+        _fail(f"del2: a coordinate vector here needs {n} elements")
+    near, across = s[1:] - s[:-1], s[2:] - s[:-2]
+    sizes = [np.abs(v) for v in (near, across) if v.size]
+    # Bounds from sums, quicker than min and max; those only if the sums look odd.
+    low, high = min(1 / float((1 / v).sum()) for v in sizes), max(float(v.sum()) for v in sizes)
+    if not (low > 1e-30 and high < 1e30):
+        low, high = min(float(v.min()) for v in sizes), max(float(v.max()) for v in sizes)
+    if not high < math.inf and not np.all(np.isfinite(s)):
+        _fail("del2: coordinates must be finite")
+    if n > 2 and low == 0:
+        _fail("del2: neighbouring coordinates, and those two places apart, must "
+              "differ: the formula divides by their differences")
+    return s, near, across, low, high
+
+
+def _second_difference_wide(u, s):
+    """_second_difference for wide numbers u, with the same formulas."""
+    n = u[0].shape[0]
+    if n < 3:
+        return _wide(np.zeros(u[0].shape))
+    low, mid, high = (_wide_at(u, slice(i, n - 2 + i)) for i in range(3))
+    if s.size == 1:
+        h = _wide(s[0])
+        inner = _wide_sum(_wide_sum(low, high), _wide_times(_wide(2.0), mid), -1.0)
+        inner = _wide_over(_wide_over(inner, h), h)
+        left = right = _wide(1.0)
+    else:
+        s = _wide(s.reshape((-1,) + (1,) * (u[0].ndim - 1)))
+        h = _wide_sum(_wide_at(s, slice(1, None)), _wide_at(s, slice(None, -1)), -1.0)
+        h1, h2 = _wide_at(h, slice(None, -1)), _wide_at(h, slice(1, None))
+        inner = _wide_sum(_wide_over(_wide_sum(high, mid, -1.0), h2),
+                          _wide_over(_wide_sum(mid, low, -1.0), h1), -1.0)
+        across = _wide_sum(_wide_at(s, slice(2, None)), _wide_at(s, slice(None, -2)), -1.0)
+        inner = _wide_over(_wide_times(_wide(2.0), inner), across)
+        left = _wide_over(_wide_at(h, 0), _wide_at(h, 1))
+        right = _wide_over(_wide_at(h, -1), _wide_at(h, -2))
+    first, last = _wide_at(inner, 0), _wide_at(inner, -1)
+    if n > 3:
+        first = _wide_sum(first, _wide_times(left, _wide_sum(first, _wide_at(inner, 1), -1.0)))
+        last = _wide_sum(last, _wide_times(right, _wide_sum(last, _wide_at(inner, -2), -1.0)))
+    return tuple(np.concatenate([np.reshape(a, (1,) + b.shape[1:]), b, np.reshape(c, (1,) + b.shape[1:])])
+                 for a, b, c in zip(first, inner, last))
+
+
+def _laplacian_wide(u, axes, each, divisor):
+    """The Laplacian without overflow or underflow on the way."""
+    u, total = _wide(u), None
+    for axis, h in zip(axes, each):
+        d = _second_difference_wide(tuple(np.moveaxis(part, axis, 0) for part in u), h)
+        d = tuple(np.moveaxis(part, 0, axis) for part in d)
+        total = d if total is None else _wide_sum(total, d)
+    return _wide_double(_wide_over(total, _wide(float(divisor))))
+
+
+def _laplacian(u, axes, each, divisor):
+    """Sum of the second derivatives over the axes, divided by divisor.
+
+    Ordinary numbers go the direct way.  When the result is not finite
+    although the data are, when all data are tiny, or when a spacing is
+    outside 1e-100..1e100, the elements that no Inf or NaN of the data reaches
+    are computed anew with a separate exponent."""
+    with np.errstate(all="ignore"):
+        steps = [_spacing(h, u.shape[axis]) for axis, h in zip(axes, each)]
+        each = [step[0] for step in steps]
+        low, high = min(step[3] for step in steps), max(step[4] for step in steps)
+        total = None
+        for axis, step in zip(axes, steps):
+            d = np.moveaxis(_second_difference(np.moveaxis(u, axis, 0), *step[:3]), 0, axis)
+            total = d if total is None else total + d
+        total /= divisor
+        moderate = low > 1e-100 and high < 1e100
+        check = abs(total.sum())                 # finite only if every element is
+        if moderate and 1e-280 < check < math.inf:
+            return total
+        size = np.abs(u.real)
+        if np.iscomplexobj(u):
+            size = np.maximum(size, np.abs(u.imag))
+        if check < math.inf:                     # everything is finite
+            top = float(size.max())
+            if moderate and (top == 0 or top > 1e-200):
+                return total
+        elif low > 1e-30 and high < 1e30:
+            # Under 1e150 nothing overflows: a factor 1e60 for the two divisions
+            # and 1e60 for the edges' ratio.  The Inf or NaN is then the data's.
+            if 1e-190 < float(np.where(size < math.inf, size, 0.0).sum()) < 1e150:
+                return total
+        finite = np.isfinite(u)
+        wide = _laplacian_wide(np.where(finite, u, 0.0), axes, each, divisor)
+        if finite.all():
+            return wide
+        reached = np.zeros(u.shape)              # NaN where an Inf or NaN has a part
+        marks = np.where(finite, 0.0, np.nan)
+        for axis in axes:
+            d = _second_difference(np.moveaxis(marks, axis, 0), np.ones(1))
+            reached = reached + np.moveaxis(d, 0, axis)
+        return np.where(np.isnan(reached), total, wide)
+
+
+def _second_difference(u, s, near=None, across=None):
     """Second derivative along axis 0: three-point formula inside, linear
     extrapolation (in the coordinate) of those values to the two ends.
     3 points have one interior value, which then holds at the ends too; with 1
     or 2 points there is no second difference and the direction adds 0."""
     n = u.shape[0]
-    s = np.asarray(spacing)
-    if s.dtype.kind not in "biuf":
-        _fail("del2: spacing must be real")
-    s = s.astype(float)
-    out = np.empty_like(u)
+    out = np.empty(u.shape, dtype=complex if np.iscomplexobj(u) or np.iscomplexobj(s) else float)
     if s.size == 1:
-        h = float(s.reshape(-1)[0])
-        if not math.isfinite(h) or h == 0:
-            _fail("del2: spacing must be finite and nonzero")
+        h = s[0]
         if n > 2:
             inner = u[2:] + u[:-2]
             inner -= 2 * u[1:-1]
             if h != 1:
-                inner /= h
+                inner = inner / h
                 inner /= h
             out[1:-1] = inner
         left = right = 1.0
     else:
-        if s.size != max(s.shape) or s.size != n:
-            _fail(f"del2: a coordinate vector here needs {n} elements")
-        s = s.reshape(-1)
-        h = np.diff(s)
-        if not np.all(np.isfinite(h)) or not (np.all(h > 0) or np.all(h < 0)):
-            _fail("del2: coordinates must be finite and strictly monotonic")
+        h = near                                 # Inf between huge ones: see _laplacian
         if n > 2:
             hh = h.reshape((-1,) + (1,) * (u.ndim - 1))
             slope = np.diff(u, axis=0) / hh
-            out[1:-1] = 2 * np.diff(slope, axis=0) / (hh[1:] + hh[:-1])
+            out[1:-1] = 2 * np.diff(slope, axis=0) / across.reshape(hh[1:].shape)
             left, right = h[0] / h[1], h[-1] / h[-2]
     if n < 3:
-        return np.zeros_like(u)
+        return np.zeros_like(out)
     if n == 3:
         out[0] = out[2] = out[1]
         return out
@@ -91,7 +273,11 @@ def del2(U, *spacing):
     dimension in the order x (dimension 2), y (dimension 1), 3, ..., N; each a
     scalar or a coordinate vector.  Nonuniform points use the second derivative
     of the parabola through three points: the difference of the two slopes
-    divided by the distance (h1+h2)/2 of the interval midpoints.
+    divided by the distance (h1+h2)/2 of the interval midpoints.  That is
+    2*f[x(i-1), x(i), x(i+1)], which does not depend on the order of the
+    points, so coordinates need not be monotonic; only those the formula
+    subtracts, neighbours and those two places apart, must differ.  Spacings
+    and coordinates may be complex: the same formulas, dividing by h^2.
     """
     u = _floating(U, "U")
     if u.size == 0:
@@ -101,9 +287,7 @@ def del2(U, *spacing):
     if u.size == max(shape, default=1):                     # a vector: 1-D
         if len(spacing) > 1:
             _fail("del2: a vector takes one spacing; the page does not settle more")
-        L = _second_difference(u.reshape(-1), spacing[0] if spacing else 1.0)
-        L /= 4
-        L = L.reshape(shape)
+        L = _laplacian(u.reshape(-1), [0], spacing or [1.0], 4).reshape(shape)
     else:
         work = u
         while work.ndim > 2 and work.shape[-1] == 1:
@@ -119,12 +303,7 @@ def del2(U, *spacing):
         else:
             _fail(f"del2: give one spacing or {N} of them")
         axes = [1, 0] + list(range(2, N))
-        total = None
-        for axis, h in zip(axes, each):
-            d = _second_difference(np.moveaxis(work, axis, 0), h)
-            d = np.moveaxis(d, 0, axis)
-            total = d if total is None else total + d
-        L = (total / (2 * N)).reshape(shape)
+        L = _laplacian(work, axes, each, 2 * N).reshape(shape)
     return _to_single(L) if single else L
 
 
@@ -262,20 +441,53 @@ def _correlate(X):
         return R
     if not good.all():
         Z = Z[good]
-    if np.iscomplexobj(Z):
-        top = np.maximum(np.abs(Z.real).max(axis=1), np.abs(Z.imag).max(axis=1))
-    else:
-        top = np.maximum(Z.max(axis=1), -Z.min(axis=1))
-    first, second = zip(*(_two_powers(-math.frexp(v)[1]) for v in top.tolist()))
-    Z = Z * np.array(first)[:, None]             # exact, and no square overflows
-    if min(second) < 1 or max(second) > 1:
-        Z = Z * np.array(second)[:, None]
-    C = _products(*_centred(Z))
+    U = _scaled_deviations(Z)
+    square = U.real ** 2 + U.imag ** 2 if np.iscomplexobj(U) else U * U
+    C = _products(U, square.sum(axis=1))
     if good.all():
         return C
     at = np.flatnonzero(good)
     R[at[:, None], at] = C
     return R
+
+
+def _scale_rows(Z, e):
+    """Row i of Z times 2**e[i]."""
+    first, second = zip(*(_two_powers(v) for v in e))
+    Z = Z * np.array(first)[:, None]
+    if min(second) < 1 or max(second) > 1:
+        Z = Z * np.array(second)[:, None]
+    return Z
+
+
+def _row_exponents(Z):
+    """For each real row the e with largest size in [2**(e-1), 2**e)."""
+    return [math.frexp(v)[1] if v else None for v in np.abs(Z).max(axis=1).tolist()]
+
+
+def _scaled_deviations(Z):
+    """Rows minus their means times a power of two that brings the largest
+    deviation near 1.  The size of the data does not tell the size of the
+    deviations: in 1i + 1e-200*[1 2 3] the constant part hides them.  So the
+    real and the imaginary part are each scaled by their own size, centred,
+    and scaled by their own largest deviation; then the smaller is brought to
+    the scale of the larger.  All scalings are exact, but for what is some 300
+    orders of magnitude below the largest deviation."""
+    done = []
+    for part in ((Z.real, Z.imag) if np.iscomplexobj(Z) else (Z,)):
+        e = [v or 0 for v in _row_exponents(part)]
+        d, _ = _centred(_scale_rows(part, [-v for v in e]))
+        f = _row_exponents(d)
+        d = _scale_rows(d, [-(v or 0) for v in f])
+        # the part's deviations are d * 2**scale; None when it is constant
+        done.append((d, [None if v is None else u + v for u, v in zip(e, f)]))
+    if len(done) == 1:
+        return done[0][0]
+    (x, ex), (y, ey) = done
+    top = [max(v for v in pair if v is not None) for pair in zip(ex, ey)]
+    x, y = (_scale_rows(d, [0 if v is None else max(v - t, -1900) for v, t in zip(e, top)])
+            for d, e in ((x, ex), (y, ey)))
+    return x + 1j * y
 
 
 def _centred(Z):

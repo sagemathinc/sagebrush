@@ -109,7 +109,7 @@ test("del2, corrcoef and normest: the pages' numbers and exact values", () => {
     // (29/35 from the integers; the p-value for 4 degrees of freedom is 1 - (3 r - r^3)/2)
     "abs(T(1,2) - 29/35) < 1e-15 && abs(P(1,2) - (1 - (3*29/35 - (29/35)^3)/2)) < 1e-14 && L(1,2) < T(1,2) && U(1,2) > T(1,2)",
     "isequaln(corrcoef([1 5; 2 5; 4 5]), [1 NaN; NaN NaN])", "abs(e - 6) < 1e-4 && n >= 2", "abs(normest([3 0; 4 0]) - 5) < 1e-14", "normest(zeros(3)) == 0 && normest([1 Inf]) == Inf"]);
-  refuses([["del2(ones(5), 1, 1, 1)", /del2/], ["del2([1 2 3], [0 1 1])", /monotonic/]]);
+  refuses([["del2(ones(5), 1, 1, 1)", /del2/], ["del2([1 2 3], [0 1 1])", /must differ/]]);
 });
 
 test("sprand: places, values and singular values", () => {
