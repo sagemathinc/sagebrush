@@ -108,8 +108,7 @@ try {
     await lands(P, "/", UP);
     await update();
     // (what the one before kept is taken over or let go by the new one once it's in charge, a file at a time)
-    const first = await kept(PAGE);
-    ok(first === VERSION && await keptBy("agents/", ""), "the new worker: the first page is kept before it takes over, and /agents/ no more", [first, await kept("agents/")]);
+    ok(await keptBy(PAGE, VERSION) && await keptBy("agents/", ""), "the new worker: the first page is kept before it takes over, and /agents/ no more", [await kept(PAGE), await kept("agents/")]);
     S.stop();
     ok(await go("") && (await P.ev(`location.pathname`)) === "/", "no server: the new page");
     const off = await lands(P, `/agents/?home`, UP);
