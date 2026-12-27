@@ -13,6 +13,8 @@ import { makeDocDialog, mountDocSearch } from "../docsearch-ui";
 import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
+import type { Past } from "./notebook-past";
+import { pastPanel } from "./past-panel";
 import type { Whole } from "./notebook-whole";
 import { historyOfAccount, openHistoryDb, renameHistories, settleHistory } from "../notebook/stores.js";
 import { accountHash } from "../sync-protocol/protocol";
@@ -127,7 +129,7 @@ export type NotebookChrome = {
  * may change (a notebook moved to another interpreter): moved() then says them again. `other`: the other place it can run,
  * offered in ⋯. `name` and `path`: the file's. File's items
  * that need its place: `address` (Copy address), `saveCopy` (Save a copy…, beside it). `history`: a TimeTravel kept
- * in this browser under that key (null: none here). `pyFiles`: Python's files (the kernel is the caller's own, given
+ * in this browser under that key (null: none here), or `past`: the notebook's own, of a file of this browser's. `pyFiles`: Python's files (the kernel is the caller's own, given
  * them at each start: pyFilesNow, pyFileMessage).
  */
 export function notebookChrome(o: {
@@ -136,7 +138,7 @@ export function notebookChrome(o: {
   /** the notebook as it is when asked, whole (notebook-whole.ts): for a file or a copy of it; refused before it's loaded */
   whole(): Promise<Whole>;
   address?: string | null; saveCopy?: (name: string, bytes: Uint8Array) => Promise<string>;
-  history?: string | null; pyFiles?: boolean; workspace?: () => Promise<unknown>;
+  history?: string | null; past?: () => Promise<Past>; pyFiles?: boolean; workspace?: () => Promise<unknown>;
   toast?: (text: string, ms?: number) => void;
 }): NotebookChrome {
   const say = o.toast ?? (() => {});
@@ -358,11 +360,14 @@ export function notebookChrome(o: {
   }
   M.append(consoleItem);
   const tt = o.history ? timeTravel(o.history) : null;
-  if (tt) {
-    const ttItem = item("TimeTravel", "Every past version of this notebook edited here (kept in this browser): look at one, or go back to it");
+  const past = !tt && o.past ? pastPanel({ art: o.art, assetBase: SITE.href, comp: o.comp, mod: o.mod, flush: o.flush, past: o.past, say, toggled: (on) => M.querySelector('[data-nb="timetravel"]')?.setAttribute("aria-pressed", String(on)) }) : null;
+  if (past) top.append(past.el);
+  const seen = tt ?? past;
+  if (seen) {
+    const ttItem = item("TimeTravel", past ? "This notebook's earlier versions: look at one, or go back to it" : "Every past version of this notebook edited here (kept in this browser): look at one, or go back to it");
     ttItem.dataset.nb = "timetravel";
     ttItem.setAttribute("aria-pressed", "false");
-    ttItem.onclick = () => tt.show(!tt.shown);
+    ttItem.onclick = () => seen.show(!seen.shown);
     M.append(ttItem);
   }
   if (o.workspace) M.append(termItem);
@@ -654,7 +659,7 @@ export function notebookChrome(o: {
       docDlg.dlg.remove(); aboutDlg.remove();
       // (its console's interpreter ended, its Terminal left as the page's (it is the workspace's, not this notebook's))
       consoleP?.close(); cparts.el.remove();
-      tt?.close();
+      tt?.close(); past?.close();
     },
   };
 }
