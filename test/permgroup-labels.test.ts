@@ -115,7 +115,10 @@ show(lambda: G.subgroup([(1,8)])([8,1]))
 show(lambda: SymmetricGroup(G.domain())([8,1]))
 show(lambda: (P([(1,8)], domain=D).order(), P([(1/2,1)], domain={1,8,1/2}).order(), G((1,8)) == G.gen(0), (1,8) in G, G([]).order()))
 show(lambda: P([[1,8]], domain=sorted(D)).order())
+E = {8,1,2}; H = P([list(E)], domain=E)
+show(lambda: (H.order(), P([list(frozenset(E))], domain=frozenset(E)).order(), list(E) in H.subgroup([])))
+show(lambda: P([[1,8,2]], domain=E).order())
 `;
   const stdout = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
-  assert.deepEqual(stdout.trim().split("\n"), [...Array(8).fill("RuntimeError"), "(2, 2, True, True, 1)", "1"]);
+  assert.deepEqual(stdout.trim().split("\n"), [...Array(8).fill("RuntimeError"), "(2, 2, True, True, 1)", "1", "(1, 1, True)", "RuntimeError"]);
 });

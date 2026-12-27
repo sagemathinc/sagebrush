@@ -786,7 +786,10 @@ def _count(domain):
 
 
 class _SetPoints(list):
-    """The points of a set in an order that need not be Python's: no list of images can be read by it."""
+    """The points of a set in an order that need not be Python's: no list of images can be read by it, but for
+    list(D) itself, where a set filled anew has the order of D here."""
+
+    anew = False
 
 
 def _any_table(points):
@@ -824,9 +827,13 @@ def _given_domain(domain):
         out = _SetPoints(domain)
         if all(isinstance(x, int) for x in out):
             from _sage_combinat import _occupied, _set_slots
-            out[:] = _occupied(_set_slots([*out]))
+            points = [*_occupied(_set_slots([*out]))]
+            out.anew = points == out
+            out[:] = points
         return out
-    out = _SetPoints() if type(domain) is _SetPoints or getattr(domain, "_of_set", False) else []
+    out = _SetPoints() if getattr(domain, "_of_set", None) else []
+    if type(out) is _SetPoints:
+        out.anew = domain._of_set.anew
     for x in domain:
         out.append(x)
         if not len(out) & 65535:
@@ -1594,7 +1601,7 @@ class PermutationGroup:
 
     # (whether gens() are the caller's own: see _bare in _sage_permgroup_more)
     _given = True
-    _of_set = False  # (whether the points are a _SetPoints)
+    _of_set = None  # (the points, when they are a _SetPoints)
     _labels = None  # (the points, when they are not 1..n; pickles made before labels have none)
 
     def __new__(cls, *args, **keywords):
@@ -1940,7 +1947,7 @@ class PermutationGroup:
     def _set_domain(self, dom):
         self._positions = _domain_table(dom)
         self._labels = tuple(dom)
-        self._of_set = type(dom) is _SetPoints
+        self._of_set = dom if type(dom) is _SetPoints else None
 
     def _images(self, g):
         """The images of g as positions in the domain, a list; whether g lies in the group isn't asked."""
@@ -1970,7 +1977,7 @@ class PermutationGroup:
         if form is None:
             raise ValueError(_BAD_DATA)
         cycles, images = form
-        if cycles is None and self._of_set and len(images):
+        if cycles is None and self._of_set and len(images) and not (self._of_set.anew and images == self._of_set):
             # (no ValueError: `in` would make False of it)
             raise RuntimeError("a list of images follows the order of the domain, and the order of this set is not known: "
                                "give the domain as a list, or the permutation in cycles")
@@ -2095,7 +2102,7 @@ class PermutationGroup:
         """
         points = _PermutationDomain(self._labels if self._labels is not None else (_Int(i) for i in range(1, self._n + 1)))
         if self._of_set:
-            points._of_set = True  # (for the groups made on it)
+            points._of_set = self._of_set  # (for the groups made on it)
         return points
 
     def gens(self):
