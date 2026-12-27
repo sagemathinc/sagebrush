@@ -517,7 +517,7 @@ export function notebookChrome(o: {
     // (what isn't kept yet, in order, with whose it is and when it was made: the history isn't open, or the file's version
     //  before it is being looked for)
     const queue: { doc: any; file?: { was: any; meta?: { elsewhere: true } }; who: string | null; at: number }[] = [];
-    let keeping: Promise<void> | null = null, wall: number | null = null;
+    let keeping: Promise<void> | null = null, wall: number | null = null, cleared: number | null = null;
     /** those being opened, or closed: what waits still goes into them */
     const also = new Set<any>();
     /** Into `to`, `who`'s history: what waits and is theirs. */
@@ -542,7 +542,10 @@ export function notebookChrome(o: {
       if (!its || theirs) return Promise.resolve();
       const typed = queue.filter((q) => q.who === who && !q.file), close = () => { also.delete(its); try { its.close(); } catch {} };
       if (!its.session && typed.length) { also.add(its); return keep(its, who).finally(close); }
-      for (const x of typed) { queue.splice(queue.indexOf(x), 1); wall = x.at; try { its.typed(x.doc); } catch {} wall = null; }
+      // (while keep() may be waiting, with its own time)
+      const w = wall;
+      for (const x of typed) { queue.splice(queue.indexOf(x), 1); wall = x.at; try { its.typed(x.doc); } catch {} }
+      wall = w;
       close();
       return Promise.resolve();
     }
@@ -591,7 +594,10 @@ export function notebookChrome(o: {
     clear.onclick = async () => {
       const comp = o.comp();
       if (!mine() || !h || !comp || !confirm(`Forget every past version of "${o.path.split("/").pop()}"? The notebook itself stays as it is.`)) return;
+      // (it may wait: its first version is of now, whoever is in once it's done)
+      cleared = Date.now();
       try { await h.clear(comp.snapshot()); } catch (e) { say(`Not cleared: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 6000); }
+      cleared = null;
       draw(true);
     };
     close.onclick = () => show(false);
@@ -622,7 +628,7 @@ export function notebookChrome(o: {
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
           const its = new mod.IdbPatchStore(db, placed ? await settled(db, at, who) : at), append = its.append.bind(its), hh = new hmod.NotebookHistory(its);
           // (each with the time it was made: by that it's known whose it is, where nobody was signed in)
-          if (placed) its.append = (env: any, from: any) => append(wall === null ? env : { ...env, wall }, from);
+          if (placed) its.append = (env: any, from: any) => append((wall ?? cleared) === null ? env : { ...env, wall: wall ?? cleared }, from);
           store = its;
           await hh.init();
           // (as the notebook page's own: web/page/session.ts startHistory)

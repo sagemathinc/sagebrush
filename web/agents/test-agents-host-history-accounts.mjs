@@ -157,6 +157,10 @@ async function cases(A, B) {
     await fresh(); await made("a", "/q.ipynb", "q"); await A.T.account(null); await B.go(url); await B.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); await A.T.open("m", X); await A.T.type("m", "n1"); await sleep(50); await B.T.account("b"); await B.T.account("a"); await B.T.free(); await A.T.settled(); await sleep(150); await A.T.settled();
     const qa = await looks("a", X), qb = await looks("b", X);
     ok("HA-nobody-waited", has(qb, "n1") && !has(qa, "n1"), "one that waited for its history to open goes by when it was typed", { qa, qb });
+    // (cleared with nobody signed in, and done once two have come: what it begins with is of when it was asked for)
+    await fresh(); await A.T.opened("m", X); await A.T.opened("n", X); await A.T.settled(); await A.T.hold(); await A.ev(`(T.clear("m"), true)`); await sleep(20); await A.T.type("n", "n1"); await sleep(20); await B.go(url); await B.T.account("b"); await B.T.account("a"); await A.T.free(); await A.T.settled(); await sleep(150); await A.T.settled();
+    const ka = await looks("a", X), kb = await looks("b", X);
+    ok("HA-nobody-cleared", has(kb, "n1") && !has(ka, "n1"), "…and so does what a history cleared then begins with", { ka, kb });
   }
   { // ---- typed as the history is read anew
     await fresh(); await A.T.account("a"); await A.T.opened("m", X); await A.T.type("m", "a1"); await A.T.settled(); await A.T.typeAsReadAnew("m", "a2", `of:${await A.T.accountHash("a")}:place:machine:a:${X}`); await A.T.settled(); await sleep(80);
