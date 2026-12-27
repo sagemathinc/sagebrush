@@ -125,6 +125,10 @@ test("a persistent or global array that grows at every call isn't searched or co
   ["50 50 50", "searched 0 copied 0"]);
   assert.deepEqual(count(["f(1); f(2)", "function f(k), persistent q; if k == 1, q = {[1 2]}; return, end, g(q{1}); disp(q{1}), function g(x), q{1}(1) = 9; disp(x), end, end"]),
     ["1 2", "9 2", "searched 1 copied 1"]);
+  // (through an anonymous function too)
+  assert.deepEqual(count(["h = @(x) a(x); for k = 1:50, h([k k+1]); end, disp(numel(h([])))", grow("a", "{}", "q{end+1} = x")]), ["50", "searched 0 copied 0"]);
+  assert.deepEqual(run(["global g; g = [1 2 3]; k = @(x) f(x); k(g), g = [1 2 3]; feval(k, g), g = {[1 2]}; k(g{1})", "g = [1 2 3]; h = @(varargin) f(varargin{:}); h(g), disp(g)",
+    "function f(x), global g; if iscell(g), g{1}(1) = 9; else, g(1) = 9; end, disp(x), end"]), ["1 2 3", "1 2 3", "1 2", "1 2 3", "9 2 3"]);
   // (a function that returns a global gives its value)
   assert.deepEqual(run(["s([1 2 3]); a = r(); a(1) = 9; disp(r()), show(r()), disp(r())", "function s(x), global g, g = x; end", "function g = r(), global g, end",
     "function show(x), global g, g(2) = 100; disp(x), end"]), ["1 2 3", "1 2 3", "1 100 3"]);
