@@ -10869,7 +10869,7 @@ def frombuffer(buffer, dtype=float, count=-1, offset=0, *, like=None):
     """A one-dimensional view of the buffer, in the dtype's byte order."""
     if like is not None:
         _check_like(like)
-    return _np.frombuffer(buffer, dtype, count, offset)
+    return _np.frombuffer(buffer._a if isinstance(buffer, _matrix_type) else buffer, dtype, count, offset)
 
 
 def _c_contiguous(a):

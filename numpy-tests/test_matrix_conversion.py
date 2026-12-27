@@ -95,3 +95,7 @@ run("lists of matrices, for strings and for objects with ndmax",
     "np.array([m, np.matrix([1, 2])], object)", "np.array([m, np.matrix([1, 2])], object, ndmax=2)", "np.array([m, m], object, ndmax=1).shape", "np.array((m, m), object, ndmax=1)[1] is m",
     "np.array([m, m], object, ndmax=2).shape", "np.array([m, m], object, ndmax=3).shape", "np.array([m, m], object).shape", "np.array([[m, m]], object, ndmax=2)[0, 0] is m",
     "np.array([m, [1, 2]], object, ndmax=1).shape", "np.array(m, object, ndmax=0)", "np.array([m, m], int, like=m)", "np.array([m, np.array([[2]])], like=m)", "np.array([m, np.array([2])], int, like=m)")
+
+run("frombuffer reads a matrix's memory",
+    "np.frombuffer(m, int, like=m)", "np.frombuffer(m, int)", "np.frombuffer(n, int)", "np.frombuffer(n, int, 2, 8)", "np.frombuffer(n.T, int)", "np.frombuffer(m.T, int)",
+    "np.frombuffer(np.matrix([[1.5]]))", "np.frombuffer(S([1]), int)", "(np.frombuffer(q, int).__setitem__(0, 9), q.tolist())")
