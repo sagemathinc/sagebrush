@@ -23,6 +23,11 @@
 //!   digit is 0 and the bits above L s are zero (asserted: an internal error,
 //!   never a wrong answer).  The slot leaves a factor of 2 to spare.
 //!
+//! **No limit of size.**  The ops poly_mul and qpoly_mul admit with
+//! [`NO_CAPS`] and reserve the closed-form peak with the memory ledger before
+//! the product: the memory decides, and a refusal is the ledger's.  The other
+//! ops built on this product keep [`CAPS`].
+//!
 //! The work and the peak are the closed forms of [`admit`], per backend
 //! (design: the poly_mul caps note, r2.1 and its r2.2 delta); the tests
 //! count the loops against them.
@@ -42,7 +47,7 @@
 
 use crate::counted;
 use crate::zseries::{bl, scan_with, Admitted, Csv, INTERNAL_PREFIX};
-use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_peak, mul_words_local_work};
+use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_peak64, mul_words_local_work64};
 use std::fmt::Write;
 
 /// The request's bytes.
@@ -70,6 +75,11 @@ pub struct Caps {
 }
 
 pub const CAPS: Caps = Caps { request: REQUEST_MAX, n: N_MAX, o: O_MAX, peak: PEAK_MAX, work: WORK_MAX };
+
+/// No caps: a product of any size, its bytes ([`Admitted`]'s peak) for the
+/// caller to reserve before [`product`].  poly_mul's and qpoly_mul's; the
+/// other ops keep [`CAPS`].
+pub const NO_CAPS: Caps = Caps { request: u64::MAX, n: u64::MAX, o: u64::MAX, peak: u64::MAX, work: u64::MAX };
 
 /// A token's hex digits: no product coefficient's bits exceed O_MAX.
 pub const TOKEN_DIGITS_MAX: usize = (O_MAX / 4) as usize;
@@ -141,7 +151,11 @@ pub const SCHOOLBOOK_WORDS: u64 = 128;
 /// exactly w_a w_b multiply-adds (each row's carry pass included in its
 /// multiply-adds, one per word), plus one per row for its final carry.
 pub const fn schoolbook_work(wa: usize, wb: usize) -> Option<u64> {
-    let (a, b) = (wa as u64, wb as u64);
+    schoolbook_work64(wa as u64, wb as u64)
+}
+
+/// [`schoolbook_work`] for lengths in u64, on every target.
+pub const fn schoolbook_work64(a: u64, b: u64) -> Option<u64> {
     let rows = if a < b { a } else { b };
     let product = match a.checked_mul(b) {
         Some(x) => x,
@@ -209,6 +223,11 @@ pub fn scan(text: &str) -> Result<Csv<'_>, String> {
     scan_with(text, REQUEST_MAX as usize, true, TOKEN_DIGITS_MAX)
 }
 
+/// [`scan`] with any number of tokens of any length ([`NO_CAPS`]).
+pub fn scan_any(text: &str) -> Result<Csv<'_>, String> {
+    scan_with(text, usize::MAX, true, usize::MAX)
+}
+
 /// The closed forms for a × b, checked against `caps` in checked u64
 /// arithmetic, before anything is allocated.  `r` is the request's bytes.
 pub fn admit(a: &Csv, b: &Csv, r: u64, caps: &Caps) -> Result<Option<Plan>, String> {
@@ -236,9 +255,9 @@ pub fn admit(a: &Csv, b: &Csv, r: u64, caps: &Caps) -> Result<Option<Plan>, Stri
     // the NTT)
     let schoolbook = wa.min(wb) <= SCHOOLBOOK_WORDS;
     let ntt_work = if schoolbook {
-        schoolbook_work(wa as usize, wb as usize).ok_or_else(ovf)?
+        schoolbook_work64(wa, wb).ok_or_else(ovf)?
     } else {
-        mul_words_local_work(wa as usize, wb as usize).ok_or_else(ovf)?
+        mul_words_local_work64(wa, wb).ok_or_else(ovf)?
     };
     let pack = 6 * m + r;
     let emit = terms.checked_mul(8 * (ws + 1) + 8).ok_or_else(ovf)?;
@@ -247,11 +266,13 @@ pub fn admit(a: &Csv, b: &Csv, r: u64, caps: &Caps) -> Result<Option<Plan>, Stri
     // (live bytes: the request and the packed factors, then the larger of the
     // product's transforms and the reply with one field and its complement;
     // the packing's pos and neg arrays, 16 (w_a + w_b), are below both)
-    let ntt_peak = if schoolbook { 8 * m } else { mul_words_local_peak(wa as usize, wb as usize).ok_or_else(ovf)? };
+    let ntt_peak = if schoolbook { 8 * m } else { mul_words_local_peak64(wa, wb).ok_or_else(ovf)? };
     let emit_peak = reply.checked_add(32 * ws + 64).ok_or_else(ovf)?;
     let sized = (8 * m).checked_add(ntt_peak.max(emit_peak)).ok_or_else(ovf)?;
     let peak = r.checked_add(sized).and_then(|x| x.checked_add((1u64 << 20).max(sized / 16))).ok_or_else(ovf)?;
     over("the memory (bytes)", peak, caps.peak)?;
+    // (on wasm32 a length past usize has a peak past the address space: with NO_CAPS the caller's reservation
+    // refuses it, and nothing uses the length)
     Ok(Some(Plan {
         slot,
         wa: wa as usize,
@@ -269,22 +290,44 @@ fn nibble(c: u8) -> u64 {
     }
 }
 
+/// Stop's checks in a loop over coefficients of any length: one at the start,
+/// then one each time 2^16 units of work have passed, a coefficient counting
+/// 16 and its digits or words what the caller says.
+pub(crate) struct Poll(usize);
+
+impl Poll {
+    pub(crate) fn new() -> Poll {
+        sagebrush_interrupt::check_coarse();
+        Poll(0)
+    }
+    #[inline]
+    pub(crate) fn after(&mut self, units: usize) {
+        self.0 += units + 15;
+        if self.0 >= 1 << 16 {
+            self.0 = 0;
+            sagebrush_interrupt::check_coarse();
+        }
+    }
+}
+
 /// sum c_i 2^(i s) for a scanned factor, as (|X| in `words` words, X < 0).
 fn pack(c: &Csv, slot: u64, words: usize) -> (Vec<u64>, bool) {
     let mut pos = vec![0u64; words];
     let mut neg = vec![0u64; words];
     counted::add(2 * words as u64);
+    let mut poll = Poll::new();
     for (i, tok) in c.text.split(',').enumerate() {
-        if i & 0xfff == 0 {
-            sagebrush_interrupt::check_coarse();
-        }
         let (dst, digits) = match tok.strip_prefix('-') {
             Some(d) => (&mut neg, d),
             None => (&mut pos, tok),
         };
         counted::add(digits.len() as u64);
         let base = i as u64 * slot;
+        poll.after(1);
         for (j, ch) in digits.bytes().rev().enumerate() {
+            if j & 0xffff == 0xffff {
+                poll.after(0x10000);
+            }
             let v = nibble(ch);
             if v == 0 {
                 continue;
@@ -364,7 +407,10 @@ pub(crate) fn hex(out: &mut String, t: &[u64]) {
         None => out.push('0'),
         Some(top) => {
             let _ = write!(out, "{:x}", t[top]);
-            for w in t[..top].iter().rev() {
+            for (k, w) in t[..top].iter().rev().enumerate() {
+                if k & 0xfff == 0xfff {
+                    sagebrush_interrupt::check_coarse();
+                }
                 let _ = write!(out, "{:016x}", w);
             }
         }
@@ -405,10 +451,9 @@ pub(crate) fn unpack_digits(z: &[u64], negative: bool, terms: usize, slot: u64, 
     let top = slot as u32 % 64;
     let (hw, hb) = (((slot - 1) / 64) as usize, ((slot - 1) % 64) as u32);
     let mut carry = 0u64;
+    let mut poll = Poll::new();
     for k in 0..terms {
-        if k & 0xfff == 0 {
-            sagebrush_interrupt::check_coarse();
-        }
+        poll.after(ws);
         field(z, k as u64 * slot, slot, &mut t[..ws]);
         t[ws] = 0;
         // t + carry, into ws + 1 words

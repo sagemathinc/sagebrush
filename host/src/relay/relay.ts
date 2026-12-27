@@ -34,7 +34,7 @@
 import { randomBytes } from "node:crypto";
 import type { Server, ServerWebSocket } from "bun";
 import { DEFAULTS } from "../defaults.ts";
-import { answered, ask, dueAt, readText, type Flow } from "./marks.ts";
+import { answered, ask, dueAt, settled, share, told, windowOf, type Flow } from "./marks.ts";
 import { Readers } from "./readers.ts";
 import { acceptText, ID_RE, idOf, PIPE_RE, registerText, relayOrigin, unb64u, verifySig } from "./wire.ts";
 
@@ -127,15 +127,40 @@ export function startRelay(o: RelayOptions) {
   const SLOW = "too much waiting for a reader";
   /** the time `s`, one side of a pipe, is given up: by what it has said it read, or by what its socket still holds */
   const dueOf = (p: Pipe, s: Sock, now: number) => (p.reads[s === p.client ? "client" : "host"] ? (s === p.client ? dueAt(p.flow.down, p.down, L) : dueAt(p.flow.up, p.up, L)) : readers.due(s, now));
-  /** A text frame from one side: whether it's its answer to a mark, and so not for the other side */
+  /** A text frame from one side: whether it's its answer to a mark, as a reader or as a sender, and so not for the other side */
   function proved(p: Pipe, from: Sock, m: string | Uint8Array): boolean {
     const [me, dir, sent, sender] = from === p.client ? (["client", "down", p.down, p.host] as const) : (["host", "up", p.up, p.client] as const);
     const f = p.reads[me] && typeof m === "string" ? answered(p.flow[dir], m) : null;
-    if (!f) return false;
+    if (!f) {
+      const mine = dir === "up" ? "down" : "up", g = p.reads[me] && typeof m === "string" ? settled(p.flow[mine], m) : null;
+      if (g) p.flow[mine] = g;
+      return !!g;
+    }
     p.flow[dir] = f;
+    if (sender && !p.rest && paces(p)) tell(p, dir, windowOf(ways(p.id, p.flow[dir]), paced(p.id).length, L.bufferedBytesPerId, L));
     mark(p, dir, from, sent);
-    if (sender && !p.rest && p.reads.client && p.reads.host) sender.send(readText(f.read, L.windowBytes));
     return true;
+  }
+  /** both ends say what they've read, so each is told how much it may have on the way */
+  const paces = (p: Pipe) => !!p.host && p.reads.client && p.reads.host;
+  const pipesTo = (id: string) => [...(pipesOf.get(id) ?? [])].map((k) => pipes.get(k)!);
+  const paced = (id: string) => pipesTo(id).filter((p) => paces(p) && !p.rest);
+  /** the directions of a host's pipes whose reader says what it has read, but not `not` */
+  const ways = (id: string, not: Flow) => pipesTo(id).flatMap((p) => [...(p.reads.client ? [{ f: p.flow.down, sent: p.down }] : []), ...(p.reads.host ? [{ f: p.flow.up, sent: p.up }] : [])]).filter((w) => w.f !== not);
+  function tell(p: Pipe, dir: "up" | "down", max: number) {
+    const k = told(p.flow[dir], max);
+    p.flow[dir] = k.flow;
+    for (const t of k.texts) (dir === "up" ? p.client : p.host!).send(t);
+  }
+  /** A pipe whose two ends say what they've read opened: the others' windows shrink to what each gets now, and it gets its own */
+  function shareOut(p: Pipe) {
+    const all = paced(p.id), most = share(all.length, L.bufferedBytesPerId, L);
+    for (const q of all) if (q !== p) for (const dir of ["up", "down"] as const) {
+      if (q.flow[dir].may! - q.flow[dir].read <= most) continue;
+      tell(q, dir, most);
+      mark(q, dir, dir === "up" ? q.host! : q.client, q[dir]);
+    }
+    for (const dir of ["up", "down"] as const) tell(p, dir, windowOf(ways(p.id, p.flow[dir]), all.length, L.bufferedBytesPerId, L));
   }
   function mark(p: Pipe, dir: "up" | "down", to: Sock, sent: number) { const k = ask(p.flow[dir], sent, L); if (k) { p.flow[dir] = k.flow; to.send(k.text); } }
 
@@ -151,7 +176,7 @@ export function startRelay(o: RelayOptions) {
     if (readers.sent(to, n) || (r === 0 && n > 0)) { endPipe(p, 4413, SLOW); return; }
     if (p.reads[up ? "host" : "client"]) mark(p, up ? "up" : "down", to, up ? p.up : p.down);
     if (!waits(to)) return;
-    const all = [...(pipesOf.get(p.id) ?? [])].map((k) => pipes.get(k)!).map((q) => ({ q, w: waiting(q) }));
+    const all = pipesTo(p.id).map((q) => ({ q, w: waiting(q) }));
     if (all.reduce((t, x) => t + x.w, 0) > L.bufferedBytesPerId) endPipe(all.reduce((a, b) => (b.w > a.w ? b : a)).q, 4413, SLOW);
   }
 
@@ -194,7 +219,7 @@ export function startRelay(o: RelayOptions) {
     if (r?.t !== "accept" || !p || p.host || !h || p.id !== r.id || (d.want !== undefined && d.want !== r.id) || !verifySig(h.pub, acceptText(origin, d.pipe), r.sig)) { close(ws, 4401, "bad accept"); return; }
     clearTimeout(d.timer); clearTimeout(p.timer);
     d.p = p; p.host = ws; p.last = Date.now(); p.reads.host = r.reads === 1;
-    if (p.reads.client && p.reads.host) for (const s of [p.client, ws]) s.send(readText(0, L.windowBytes));
+    if (paces(p)) shareOut(p);
     for (const x of p.held) forward(p, ws, x, true);
     p.held = []; p.heldBytes = 0;
   }

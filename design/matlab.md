@@ -29,7 +29,7 @@ and runs on a runtime library with MATLAB's semantics:
     call, so it is in its own lazy chunk, matlab-matfun, not MATLAB mode's start;
   - **lib/_matlab_data.py** (lazy, its own chunk matlab-data: stubs in lib/_matlab.py
     import it on the first call): data analysis and signals (filter, conv2,
-    gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
+    xcorr, gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
     moving statistics). The moving statistics' `'Endpoints'` value or
     `'fill'` supplies the nonexisting elements, which take part in each
     window's statistic, count and variance, as movmean's page says (with
@@ -306,7 +306,16 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     - `./` and `.^` when the numerator or base is;
     - `*` for sparse times sparse or a scalar;
     - comparisons always;
-    - most elementwise functions, reductions and shape functions.
+    - most elementwise functions, reductions and shape functions, and
+      `diff`, `sortrows`, `mode`, `trapz`, `cumtrapz`, `bounds`, `cross`:
+      by the matrix they compute on. A sparse size, dimension, order or
+      spacing alone gives a full result;
+    - `hypot` when both operands are sparse, and `bsxfun(f, S, T)` what `f`
+      gives for them.
+  - `erf`, `erfc`, `erfcx`, `erfinv` and `erfcinv` refuse a sparse argument,
+    as their pages say ("x cannot be sparse").
+  - Assignment, deletion and concatenation follow the full matrix's rules
+    for sizes and classes.
 - **Other classes:** `Char` stores its character codes the same way.
   - **A deliberate difference:** a character outside the 16-bit range (an
     emoji, U+1F600) is one character: it counts once in `length`, `size` and
@@ -974,6 +983,23 @@ since it compares against the committed outputs.
     zero);
   - `spy`'s label is `nz = 5` (Octave: `nnz = 5`);
   - single sparse matrices are MATLAB's alone.
+
+- **Comma-separated lists:** `c{:}` or `s.f` with several values is an error
+  as an operand, a condition, or what `for`, `switch` and `case` take. The
+  page rules it out for all of these but the arithmetic operators, where
+  Octave refuses it. In a condition or a `switch`, Octave silently takes
+  the `else` or `otherwise` branch.
+
+**Open:** `nargin` inside an anonymous function. In
+`function r = f(a, b), g = @(varargin) nargin; r = g(1, 2, 3); end`, `f(1)`
+gives 1, the count of `f`; Octave gives 3, the anonymous function's. MATLAB's
+page speaks of the function being executed and doesn't name anonymous ones, so
+this stays until a page or a real script settles it.
+
+**Not checked:** the comparison of December 2026 with Octave and MATLAB's pages
+did not reach nested functions, `arguments` blocks, generated programs, or
+functions that call back a function they are given (the solvers, `cellfun`'s
+options). Differences may remain there.
 
 Where MATLAB's behaviour is not documented and no published output shows
 it, Sagebrush follows Octave, which aims at MATLAB compatibility. For

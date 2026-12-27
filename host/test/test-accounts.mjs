@@ -321,7 +321,26 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   const had = K.chats.codex.running(x.id);
   await K.accounts.signOut("codex", "default");
   ok(had && !K.chats.codex.running(x.id), "signing out of Codex ends its idle processes too");
+  // (signed in again, with another account say, while a chat's process has the one before in memory)
   signInAt(join(defaults, "codex"));
+  const again = async (text) => { const n = finished(K.chats.get(x.id)); K.chats.send(x.id, { id: `a${n}`, text }); await until(() => K.chats.isRunning(x.id) && K.chats.codex.running(x.id)); return () => until(() => finished(K.chats.get(x.id)) > n); };
+  await (await again("hello"))();
+  const idle = K.chats.codex.running(x.id), ends = await again("slow work");
+  await K.accounts.refresh("codex", "default");
+  ok(idle && !K.chats.codex.running(x.id) && K.chats.isRunning(x.id), "a sign-in's terminal ended, and it's signed in: the processes from before it are let go, one at work once its turn ends");
+  await ends();
+  ok(completed(K.chats.get(x.id)), "…which goes through");
+  // (the next message may come before the program has said who is signed in, or that can't be found out)
+  const as = (who) => writeFileSync(join(process.env.HOME, ".codex", "stub-signin"), who), says = (who) => JSON.stringify(K.chats.get(x.id).after(0, 1e9)).includes(`"as ${who}"`);
+  as("one"); await (await again("as whom"))();
+  as("two"); writeFileSync(join(home, "hold-status"), "");
+  const asked = K.accounts.refresh("codex", "default"), next = await again("as whom");
+  await next(); const early = existsSync(join(home, "hold-status")) && says("two");
+  rmSync(join(home, "hold-status")); await asked;
+  ok(says("one") && early, "a message sent as the sign-in's terminal ends, before the program has said who is signed in: on the new sign-in");
+  as("three"); rmSync(join(defaults, "codex", "secret")); await K.accounts.refresh("codex", "default");
+  signInAt(join(defaults, "codex")); await (await again("as whom"))();
+  ok(says("three"), "…and after one that was found signed out, or couldn't be checked");
   K.accounts.account(y); K.accounts.limited(y);
   K.chats.send(y.id, { id: "m", text: "hello" }); await until(() => finished(K.chats.get(y.id)) === 1);
   ok(ranOn().at(-1) === rel, "a turn runs on that folder, from the folder agents work in", ranOn().at(-1));
@@ -456,6 +475,8 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     v.programs.statusAsync = async () => ({ signedIn: false, unknown: true });
     await v.A.refresh("claude", "work");
     ok(v.A.account(chat()).id === "work", "…and one that wasn't may be by now: it's tried");
+    const u = await claude(v);
+    ok(u[0].signedIn === false && !("unknown" in u[0]) && u[1].signedIn === false && u[1].unknown === true, "…the list says which one the program couldn't say it of, and never that it's signed out", u);
   }
   {
     const w = mk("swapped"); await w.A.add("claude", "work"); w.inn.other = true; await w.A.refresh("claude", "work");

@@ -65,12 +65,13 @@ const SAME = (a: Row, f: Found) => a.size === f.size && a.mtime === Math.floor(f
 function openList(path: string): Database {
   const open = () => {
     const db = new Database(path, { create: true });
-    db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, size INTEGER, mtime INTEGER, ctime REAL, id TEXT, mode INTEGER) WITHOUT ROWID; CREATE TABLE IF NOT EXISTS dirs (path TEXT, id TEXT, PRIMARY KEY (path, id)) WITHOUT ROWID; CREATE TABLE IF NOT EXISTS head (one INTEGER PRIMARY KEY CHECK (one = 1), snapshot TEXT)");
+    // (another save, stopped just now, may still have it: SQLite waits only when it's told to, and before anything else)
+    db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, size INTEGER, mtime INTEGER, ctime REAL, id TEXT, mode INTEGER) WITHOUT ROWID; CREATE TABLE IF NOT EXISTS dirs (path TEXT, id TEXT, PRIMARY KEY (path, id)) WITHOUT ROWID; CREATE TABLE IF NOT EXISTS head (one INTEGER PRIMARY KEY CHECK (one = 1), snapshot TEXT)");
     db.query("SELECT COUNT(id) FROM files").get(); db.query("SELECT COUNT(id) FROM dirs").get();
     return db;
   };
-  // (it can be made again from HEAD: a damaged one is no loss)
-  try { return open(); } catch { for (const x of ["", "-wal", "-shm"]) rmSync(path + x, { force: true }); return open(); }
+  // (it can be made again from HEAD: a damaged one is no loss; one in use is no damaged one)
+  try { return open(); } catch (e) { if (/^SQLITE_(BUSY|LOCKED)/.test(String((e as { code?: unknown }).code))) throw e; for (const x of ["", "-wal", "-shm"]) rmSync(path + x, { force: true }); return open(); }
 }
 
 /** Objects the core reads again at every step (the folder's own trees, the index files), kept here, still sealed. */

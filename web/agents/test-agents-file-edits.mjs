@@ -15,9 +15,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { inParts } from "./test-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const mine = await inParts(import.meta.url, 4, 83);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -605,7 +607,8 @@ try {
     },
   };
   const want = process.argv.slice(2);
-  for (const [name, f] of Object.entries(cases)) {
+  for (const [i, [name, f]] of Object.entries(cases).entries()) {
+    if (!mine(i)) continue;
     if (want.length && !want.includes(name)) continue;
     try { await fresh(1440, "&ui=next"); await register(); await f(); if (exceptions.length) ok("FE-" + name + "-errors", false, "no page exceptions", exceptions.slice(0, 2)); }
     catch (e) { ok("FE-" + name + "-ran", false, "the case ran to its end", String(e?.message ?? e)); }

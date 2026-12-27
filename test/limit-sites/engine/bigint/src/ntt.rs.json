@@ -74,6 +74,11 @@
   "owner": "bigint",
   "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
  },
+ "engine/bigint/src/ntt.rs :: mul_words_local :: if a.len() + b.len() - 1 > 1 << (LOCAL32_MAX_LOG - 1) { #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "the number at which a reservation is made with the memory ledger (hold) or the transform changes (32-bit to 64-bit on wasm32): refuses nothing itself"
+ },
  "engine/bigint/src/ntt.rs :: mul_words_local_matches_mul_words_within_its_work :: assert_eq!(mul_words_local_peak(usize::MAX, 2), None); #0": {
   "class": "none",
   "owner": "poly_mul",

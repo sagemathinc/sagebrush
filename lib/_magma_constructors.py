@@ -4,7 +4,7 @@ import _magma as _m
 from _magma import (Degree, GF, Generator, Integers, IsSubfield, MRange, MSeq, MagmaError,
                     MinimalPolynomial, Zero, _MExtMap, _MFFVec, _MFFVecSpace,
                     _MFinField, _MPolyRingZQ, _MSubspace, _QQ, _ZZ, _bad_types, _coerce,
-                    _collect_refusal, _eq, _ff_refuse, _ffm_new, _ffsub, _fun_poly_meta, _groups,
+                    _collect_refusal, _eq, _ff_refuse, _ffm_new, _ffsub, _fun_poly_bits, _groups,
                     _MMRefusal, _heap_admit, _int, _is_ff, _is_perm_group, _math, _mul, _multi, _num, _sa, _sfrac, _smat, _sp,
                     _vspace_admit)
 
@@ -393,7 +393,7 @@ def binary(op, a, b, pos):
             # Bound the coefficient growth from multiplying by the representative
             # b times and reducing by the monic modulus at each step.
             f, r = x.parent()._f, x.lift()
-            bits = b * (_fun_poly_meta(r)[3] + max(0, r.degree()) * _fun_poly_meta(f)[3])
+            bits = b * (_fun_poly_bits(r) + max(0, r.degree()) * _fun_poly_bits(f))
             _heap_admit(32 * f.degree() * (8 + (bits + 7) // 8), "A polynomial quotient power")
             return x ** b
         if o in ("+", "-", "*"):
@@ -653,7 +653,7 @@ def _hom_images(A, B, images, pos):
             f = A(x)
             if _qq_polynomials(B) and f.degree() > 0:
                 degree = f.degree() * max(0, image.degree())
-                bits = _fun_poly_meta(f)[3] + f.degree() * _fun_poly_meta(image)[3]
+                bits = _fun_poly_bits(f) + f.degree() * _fun_poly_bits(image)
                 _heap_admit(32 * (degree + 1) * (8 + (bits + 7) // 8), "A polynomial substitution")
             return f(image)
         return _m._MNaturalMap(A, B, rule=evaluate)
@@ -734,12 +734,19 @@ def _group_built(kind, first, gens, pos, params):
         if len(gens) == 1 and _int(gens[0]):
             d = gens[0]
         elif gens and all(_is_ff(g) and g.parent() is first.K for g in gens):
-            d = _math.lcm(*(Degree(MinimalPolynomial(g)) for g in gens))
+            d = _math.lcm(*(Degree(MinimalPolynomial(g, GF(first.p))) for g in gens))
         else:
             return _m._unsupported(kind, pos)
         if d <= 0 or first.n % d:
             return _m._unsupported(kind, pos)
-        K = GF(first.p, d)
+        # Magma's S is F itself for sub< F | n >, GF(p) for degree 1, and the
+        # Conway field for a proper subfield of a Conway field.  A step of a
+        # tower equals the tower's own field but has another generator, and
+        # sub< F | g > has the generator g: neither is modelled.
+        K = first if d == first.n else GF(first.p, d)
+        if d > 1 and (K is not first and first.tower_base is not None or not _int(gens[0]) and (
+                K is first or len(gens) > 1 or first._magma_coerce(Generator(K)) != gens[0])):
+            return _m._unsupported(kind, pos)
         return _multi([K, _MExtMap(K, first, rule=first._magma_coerce)])
     if kind == "sub":
         return _groups().sub(first, gens, pos)

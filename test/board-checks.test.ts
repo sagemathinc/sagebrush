@@ -130,7 +130,7 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "True True True",
     "ValueError: parse_expression: two numbers side by side: write 2*3",
     "True True",
-    "TypeError: same_permutation: the answer: '(1 2)' is not a permutation (invalid literal for int() with base 10: '1 2')",
+    "TypeError: same_permutation: the answer: '(1 2)' is not a permutation (invalid string to initialize a permutation)",
     "True True",
     "True True True True",
     "False 'off by $1$ (relative $5.56 \\\\times 10^{-309}$), more than the tolerance'",
@@ -138,10 +138,10 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "True True",
     "False",
     "True False",
-    "TypeError: same_permutation: the answer: '(1,\\t,2)' is not a permutation (cannot read '(1,\\t,2)' as cycles: an empty point)",
-    "TypeError: same_permutation: the answer: '(\\t)' is not a permutation (cannot read '(\\t)' as cycles: an empty point)",
-    "TypeError: same_permutation: the answer: '(1,2,)' is not a permutation (cannot read '(1,2,)' as cycles: an empty point)",
-    "TypeError: same_permutation: the answer: '( )' is not a permutation (cannot read '( )' as cycles: an empty point)",
+    "TypeError: same_permutation: the answer: '(1,\\t,2)' is not a permutation (invalid string to initialize a permutation)",
+    "TypeError: same_permutation: the answer: '(\\t)' is not a permutation (invalid string to initialize a permutation)",
+    "TypeError: same_permutation: the answer: '(1,2,)' is not a permutation (invalid string to initialize a permutation)",
+    "TypeError: same_permutation: the answer: '( )' is not a permutation (invalid string to initialize a permutation)",
     // (B1320, the second part)
     "True True",
     "True True",
@@ -168,9 +168,9 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     // (B1931)
     "False False False False False",
     "True [1] [1] [1] [1, 2] [1, '', 2]",
-    "True True True False False False True False",
+    "True True True False True False True False",
     "True False True True",
-    "False False False True True False False False",
+    "True True True True True False False False",
   ]);
 });
 

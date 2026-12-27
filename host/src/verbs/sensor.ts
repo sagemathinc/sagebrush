@@ -3,7 +3,7 @@
 //   sensor.list {}                          -> {items, paused, held, budget}   (one list: watches, sensors, schedules)
 //   sensor.end {id}                         -> {ended}                          (any watch on this host)
 //   sensor.pause {paused}                   -> {paused}                         (every wake held, or sent again)
-//   sensor.budget {daily?: n|null, raise?}  -> {budget}                         (the person's number, or +50 today)
+//   sensor.budget {daily?: n|null, raise?}  -> {budget}                         (the person's number, or +1,000 today)
 //   sensor.pending {}                       -> {proposals}   (each with its whole spec and sha: what the person approves;
 //                                                             invisible characters in it counted and marked)
 //   sensor.approve {id, sha}                -> {approved}    (only the proposal with that sha: the one they saw)

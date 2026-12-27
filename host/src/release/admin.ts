@@ -19,11 +19,11 @@
 //     person can close them, or choose "now". Only under a service (SB_HOST_SERVICE, set by the units service.ts writes, and
 //     by the Docker entrypoint): without one, nothing would start the host again.
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmdirSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { command, isAlive } from "./advice.ts";
 import { SOCKET_MAX, beforeBoot, clearStaleSockets, makePrivateFolder, nobodyAt, plain, socketFolders, type PairAnswer } from "./ask.ts";
-import { Drain, RESTART_CODE, VERSION_RE, exeOf, isInstalled, layout, linkVersion, readNote, switchTo, writePending, type Updater, type When } from "./upgrade.ts";
+import { Drain, RESTART_CODE, VERSION_RE, exeOf, isInstalled, layout, linkVersion, put, readNote, switchTo, writePending, type Updater, type When } from "./upgrade.ts";
 
 /** Set in the host's environment by its service: an upgrade restarts by exiting only under it. */
 export const SERVICE_ENV = "SB_HOST_SERVICE";
@@ -75,6 +75,8 @@ export type AdminOptions = {
   exit?: (code: number) => void;
   /** whether a process is alive (default: signal 0); a test's own */
   alive?: (pid: number) => boolean;
+  /** how long until the record of its socket is tried again, when it couldn't be written (default: a minute) */
+  retryMs?: number;
   log?: (s: string) => void;
 };
 export type Admin = ReturnType<typeof startAdmin>;
@@ -259,31 +261,37 @@ export function startAdmin(o: AdminOptions) {
   //  container started again above all, that's soon some other program. Something must still listen where it did)
   const alive = o.alive ?? isAlive;
   let stopped = false;
+  // (where it can't be written, on a full disk say, the host runs all the same, and it's tried again)
+  let told = false, again: ReturnType<typeof setTimeout> | undefined;
   const claim = () => {
     if (!socket || stopped) return;
-    mkdirSync(join(file, ".."), { recursive: true, mode: 0o700 });
-    const tmp = `${file}.tmp-${randomBytes(4).toString("hex")}`;
-    writeFileSync(tmp, JSON.stringify({ socket, token, pid: process.pid }) + "\n", { mode: 0o600 });
-    renameSync(tmp, file);
+    try { put(file, JSON.stringify({ socket, token, pid: process.pid }) + "\n"); if (told) log("[upgrade] the pair and upgrade commands reach this host now"); told = false; } catch (e: any) {
+      if (!told) log(`[upgrade] couldn't write ${file} (${e?.message ?? e}): the pair, upgrade and install commands can't reach this host until that works. It tries again every minute`);
+      told = true;
+      again = setTimeout(begin, o.retryMs ?? 60_000); again.unref?.();
+    }
   };
-  let other: { pid: number; at: Parameters<typeof nobodyAt>[0] | null } | null = null;
-  try {
-    const a = JSON.parse(readFileSync(file, "utf8"));
-    if (Number.isSafeInteger(a?.pid) && a.pid !== process.pid && alive(a.pid) && !beforeBoot(file)) other = { pid: a.pid, at: typeof a.socket === "string" ? { unix: a.socket } : Number.isInteger(a.port) ? { hostname: "127.0.0.1", port: a.port } : null };
-  } catch {}
-  if (!other?.at) claim();
-  else {
-    const { pid, at } = other;
-    void nobodyAt(at).then((gone) => {
-      if (!gone) log(`[upgrade] another host (pid ${pid}) is running on ${o.dir}: the pair and upgrade commands reach that one, not this`);
-      else try { claim(); } catch (e: any) { log(`[upgrade] couldn't write ${file}: ${e?.message ?? e}`); }
-    });
+  function begin() {
+    let other: { pid: number; at: Parameters<typeof nobodyAt>[0] | null } | null = null;
+    try {
+      const a = JSON.parse(readFileSync(file, "utf8"));
+      if (Number.isSafeInteger(a?.pid) && a.pid !== process.pid && alive(a.pid) && !beforeBoot(file)) other = { pid: a.pid, at: typeof a.socket === "string" ? { unix: a.socket } : Number.isInteger(a.port) ? { hostname: "127.0.0.1", port: a.port } : null };
+    } catch {}
+    if (!other?.at) claim();
+    else {
+      const { pid, at } = other;
+      void nobodyAt(at).then((gone) => {
+        if (!gone) log(`[upgrade] another host (pid ${pid}) is running on ${o.dir}: the pair and upgrade commands reach that one, not this`);
+        else claim();
+      });
+    }
   }
+  begin();
   // (only our own file is removed at stop: never one another host wrote since)
   const ours = () => { try { return JSON.parse(readFileSync(file, "utf8"))?.token === token; } catch { return false; } };
 
   function stop() {
-    stopped = true;
+    stopped = true; clearTimeout(again);
     try { server?.stop(true); } catch {}
     if (socket) {
       try { unlinkSync(socket); } catch {}

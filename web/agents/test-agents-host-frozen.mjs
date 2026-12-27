@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { inParts } from "./test-parts.mjs";
 import { Beats } from "../../host/src/beat.ts";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
@@ -22,6 +23,7 @@ import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const mine = await inParts(import.meta.url, 8, 48);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -137,44 +139,45 @@ try {
   const inDoubt = (words) => `/No answer from lab box yet: it may have arrived/.test(${row(words)}?.innerText ?? "") && [...${row(words)}.querySelectorAll("button")].some((b) => b.textContent === "Take back")`;
   const once = (words) => said(A).filter((x) => x === words).length;
 
-  // ---- one line frozen, the network itself is there: found out, opened anew, and the message runs once
-  frozen = true;
-  await say("into the ice");
-  ok("HZ-doubt", await seen(inDoubt("into the ice"), 20000), "a message without an answer: in its chat, said to be in doubt, with Take back", await ev(`${row("into the ice")}?.innerText`));
-  ok("HZ-box", !/into the ice/.test(await ev(inBox)) && !once("into the ice"), "…not in the box, and the host hasn't had it", await ev(inBox));
-  ok("HZ-dot", await seen(`!document.querySelector("#threads .thost .conn.on")`, 15000), "…and the computer isn't shown as connected any more");
-  await sleep(1500); // (the frozen line's own time for it is over)
-  thaw();
-  ok("HZ-goes", await seen(`!!${row("into the ice")} && !/No answer/.test(${row("into the ice")}.innerText) && !!document.querySelector("#threads .thost .conn.on")`, 60000) && await seen(turns(2), 15000), "the line is there again: connected by itself, and the message goes", await ev(log));
-  await sleep(500);
-  ok("HZ-once", once("into the ice") === 1 && (await ev(`[...document.querySelectorAll("#log .user")].filter((x) => x.innerText.includes("into the ice")).length`)) === 1, "…once, there and here", said(A));
+  if (mine(0)) {
+    // ---- one line frozen, the network itself is there: found out, opened anew, and the message runs once
+    frozen = true;
+    await say("into the ice");
+    ok("HZ-doubt", await seen(inDoubt("into the ice"), 20000), "a message without an answer: in its chat, said to be in doubt, with Take back", await ev(`${row("into the ice")}?.innerText`));
+    ok("HZ-box", !/into the ice/.test(await ev(inBox)) && !once("into the ice"), "…not in the box, and the host hasn't had it", await ev(inBox));
+    ok("HZ-dot", await seen(`!document.querySelector("#threads .thost .conn.on")`, 15000), "…and the computer isn't shown as connected any more");
+    await sleep(1500); // (the frozen line's own time for it is over)
+    thaw();
+    ok("HZ-goes", await seen(`!!${row("into the ice")} && !/No answer/.test(${row("into the ice")}.innerText) && !!document.querySelector("#threads .thost .conn.on")`, 60000) && await seen(turns(2), 15000), "the line is there again: connected by itself, and the message goes", await ev(log));
+    await sleep(500);
+    ok("HZ-once", once("into the ice") === 1 && (await ev(`[...document.querySelectorAll("#log .user")].filter((x) => x.innerText.includes("into the ice")).length`)) === 1, "…once, there and here", said(A));
 
-  // ---- taken back while nothing is reached, the page loaded again, then the line delivers everything
-  frozen = true;
-  await say("never mind this");
-  await seen(inDoubt("never mind this"), 20000);
-  await press("never mind this", "Take back");
-  ok("HZ-back", await seen(`/never mind this/.test(${inBox}) && !${row("never mind this")}`, 9000), "taken back: its words are in the box again, and it's out of the chat", { box: await ev(inBox), log: await ev(log) });
-  ok("HZ-never-not-sent", !(await ev(`window.__said`)).length, "nowhere was it ever said that a message wasn't sent", await ev(`window.__said`));
-  await go(`${origin}/agents/?speed=20&chat=${A}`);
-  ok("HZ-back-kept", await seen(`/never mind this/.test(${inBox})`, 5000), "…also after the page is loaded again", await ev(inBox));
-  const kept = await ev(`localStorage.getItem("sb-host-sent-v1") ?? ""`);
-  thaw();
-  await until(`!!document.querySelector("#threads .thost .conn.on")`, 60000);
-  await sleep(1500);
-  ok("HZ-back-never", !once("never mind this") && /never mind this/.test(await ev(inBox)), "connected again, and the frozen line's words delivered: it never runs, and stays the person's", { said: said(A), kept });
-  await box(); await enter();
-  ok("HZ-back-again", await seen(turns(3), 15000) && once("never mind this") === 1, "…sent now, it runs", said(A));
+    // ---- taken back while nothing is reached, the page loaded again, then the line delivers everything
+    frozen = true;
+    await say("never mind this");
+    await seen(inDoubt("never mind this"), 20000);
+    await press("never mind this", "Take back");
+    ok("HZ-back", await seen(`/never mind this/.test(${inBox}) && !${row("never mind this")}`, 9000), "taken back: its words are in the box again, and it's out of the chat", { box: await ev(inBox), log: await ev(log) });
+    ok("HZ-never-not-sent", !(await ev(`window.__said`)).length, "nowhere was it ever said that a message wasn't sent", await ev(`window.__said`));
+    await go(`${origin}/agents/?speed=20&chat=${A}`);
+    ok("HZ-back-kept", await seen(`/never mind this/.test(${inBox})`, 5000), "…also after the page is loaded again", await ev(inBox));
+    const kept = await ev(`localStorage.getItem("sb-host-sent-v1") ?? ""`);
+    thaw();
+    await until(`!!document.querySelector("#threads .thost .conn.on")`, 60000);
+    await sleep(1500);
+    ok("HZ-back-never", !once("never mind this") && /never mind this/.test(await ev(inBox)), "connected again, and the frozen line's words delivered: it never runs, and stays the person's", { said: said(A), kept });
+    await box(); await enter();
+    ok("HZ-back-again", await seen(turns(3), 15000) && once("never mind this") === 1, "…sent now, it runs", said(A));
 
-  // ---- on its way as the page is loaded again
-  frozen = true;
-  await say("over a reload");
-  await sleep(400);
-  await go(`${origin}/agents/?speed=20&chat=${A}`);
-  ok("HZ-reload-doubt", await seen(inDoubt("over a reload"), 8000) && !/over a reload/.test(await ev(inBox)), "on its way as the page is loaded again: in the chat, in doubt", { log: await ev(log), box: await ev(inBox) });
-  thaw();
-  ok("HZ-reload-once", await seen(turns(4), 60000) && (await sleep(800), once("over a reload") === 1) && (await ev(`[...document.querySelectorAll("#log .user")].filter((x) => x.innerText.includes("over a reload")).length`)) === 1, "…connected again: it ran once, and is there once", said(A));
-
+    // ---- on its way as the page is loaded again
+    frozen = true;
+    await say("over a reload");
+    await sleep(400);
+    await go(`${origin}/agents/?speed=20&chat=${A}`);
+    ok("HZ-reload-doubt", await seen(inDoubt("over a reload"), 8000) && !/over a reload/.test(await ev(inBox)), "on its way as the page is loaded again: in the chat, in doubt", { log: await ev(log), box: await ev(inBox) });
+    thaw();
+    ok("HZ-reload-once", await seen(turns(4), 60000) && (await sleep(800), once("over a reload") === 1) && (await ev(`[...document.querySelectorAll("#log .user")].filter((x) => x.innerText.includes("over a reload")).length`)) === 1, "…connected again: it ran once, and is there once", said(A));
+  }
   // ---- taken back, and the page loaded again before the host could be told
   const withdrawn = () => H.chats.get(A).after(0, 1e6).filter((e) => e.method === "chat.receipt" && e.params.reason === "withdrawn").length;
   const count = () => H.chats.get(A).after(0, 1e6).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_started").length;
@@ -182,7 +185,7 @@ try {
   const idle = async () => { for (const t = Date.now(); Date.now() - t < 20000; await sleep(50)) { const c = H.chats.list().find((x) => x.id === A); if (!c.running && !c.queued) return; } throw new Error("timeout: the host still runs something"); };
   const settled = () => idle().then(() => until(turns(count()), 20000)).then(() => sleep(300));
   const connected = () => until(`!!document.querySelector("#threads .thost .conn.on")`, 60000);
-  for (const [ms, lost] of [[200, true], [2500, false]]) {
+  if (mine(1)) for (const [ms, lost] of [[200, true], [2500, false]]) {
     const words = `taken back, gone after ${ms}`, before = withdrawn(), n = count(), how = `${ms} ms after, the frozen line ${lost ? "losing" : "delivering"} what it had`;
     frozen = true;
     await say(words);
@@ -198,23 +201,25 @@ try {
     await box(); await enter();
     ok("HZ-gone-again", await seen(turns(n + 1), 15000) && once(words) === 1, "…sent now, it runs", said(A));
   }
-  // ---- one without an answer and the next on its way, as the page is loaded again
-  frozen = true;
-  await say("step one");
-  await until(inDoubt("step one"), 20000);
-  await say("step two");
-  await sleep(300);
-  // (the page may have found the line dead by now: then it's in the box, not on its way)
-  const went = await ev(`!!${row("step two")}`);
-  held.splice(0); // (that line never delivers anything: the second would still be in time)
-  await go(`${origin}/agents/?speed=20&chat=${A}`);
-  thaw(); await connected();
-  { const t0 = Date.now(); while (!(once("step one") && (!went || once("step two"))) && Date.now() - t0 < 20000) await sleep(100); }
-  await settled();
-  ok("HZ-order", went ? said(A).slice(-2).join() === "step one,step two" : said(A).at(-1) === "step one" && /step two/.test(await ev(inBox)), `one unanswered and the next ${went ? "on its way" : "in the box"} as the page is loaded again: ${went ? "both go, in the order they were sent" : "the first goes, the next stays there"}`, { went, said: said(A), box: await ev(inBox) });
-  if (!went) { const n = count(); await box(); await enter(); await until(turns(n + 1), 15000); }
+  if (mine(2)) {
+    // ---- one without an answer and the next on its way, as the page is loaded again
+    frozen = true;
+    await say("step one");
+    await until(inDoubt("step one"), 20000);
+    await say("step two");
+    await sleep(300);
+    // (the page may have found the line dead by now: then it's in the box, not on its way)
+    const went = await ev(`!!${row("step two")}`);
+    held.splice(0); // (that line never delivers anything: the second would still be in time)
+    await go(`${origin}/agents/?speed=20&chat=${A}`);
+    thaw(); await connected();
+    { const t0 = Date.now(); while (!(once("step one") && (!went || once("step two"))) && Date.now() - t0 < 20000) await sleep(100); }
+    await settled();
+    ok("HZ-order", went ? said(A).slice(-2).join() === "step one,step two" : said(A).at(-1) === "step one" && /step two/.test(await ev(inBox)), `one unanswered and the next ${went ? "on its way" : "in the box"} as the page is loaded again: ${went ? "both go, in the order they were sent" : "the first goes, the next stays there"}`, { went, said: said(A), box: await ev(inBox) });
+    if (!went) { const n = count(); await box(); await enter(); await until(turns(n + 1), 15000); }
+  }
   // ---- guidance for the running turn on its way, as the page is loaded again
-  {
+  if (mine(2)) {
     writeFileSync(process.env.STUB_HOLD, "a long one");
     await say("a long one");
     await until(`document.querySelector("#send").textContent === "Steer"`, 10000);
@@ -234,7 +239,8 @@ try {
     ok("HZ-steer-one", count() === n0 && once("go this way") === 1, "…and never runs as a turn of its own", { turns: count(), n0, said: said(A) });
   }
   // ---- …and that turn has ended by then, and the next one runs: the words are the person's again
-  for (const how of ["the page loaded again", "the page as it was", "sent while nothing is reached"]) {
+  for (const [i, how] of ["the page loaded again", "the page as it was", "sent while nothing is reached"].entries()) {
+    if (!mine(2 + i)) continue;
     const words = `guidance, ${how}`, first = `sales, ${how}`, second = `expenses, ${how}`, n0 = count();
     writeFileSync(process.env.STUB_HOLD, first);
     await say(first);
@@ -263,7 +269,7 @@ try {
   }
 
   // ---- the same message in several tabs: taken back in one while nothing is reached, the others don't send it
-  {
+  if (mine(5) || mine(6)) {
     const B = H.chats.create("claude", "Another").id, others = [];
     const tab = async (id) => {
       const { targetId } = await send("Target.createTarget", { url: `${origin}/agents/?speed=20&chat=${id}` });
@@ -276,6 +282,7 @@ try {
       return { id: targetId, run, front: () => send("Target.activateTarget", { targetId }), until: async (expr, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await run(`!!(${expr})`)) return true; await sleep(100); } return false; } };
     };
     for (const [n, gone] of [[2, true], [2, false], [10, true]]) {
+      if (!mine(n === 2 ? 5 : 6)) continue;
       const words = `${gone ? "first tab gone" : "first tab kept"}, not in any of ${n} tabs`, n0 = count(), w0 = withdrawn(), how = `taken back in one of ${n} tabs${gone ? ", which goes" : ""}`;
       frozen = true;
       await say(words);
@@ -299,33 +306,35 @@ try {
       ok("HZ-tabs-kept", await seen(`${inBox}.includes(${JSON.stringify(words)})`, 5000) && !once(words), "…its words are still the person's", { box: await ev(inBox) });
       await box(); await enter(); await until(turns(n0 + 1), 15000);
     }
-    // (one too old to go by itself, every tab connected at once)
-    const words = "given back to one", n0 = count();
-    frozen = true;
-    await say(words);
-    await until(inDoubt(words), 20000);
-    // (from a page that isn't this one, which would write what it knows as it goes)
-    await send("Page.navigate", { url: `${origin}/robots.txt` }); await until(`location.pathname === "/robots.txt" && document.readyState === "complete"`);
-    await ev(`(() => { const k = "sb-host-sent-v1"; localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).map((x) => (x.doubt ? { ...x, doubt: x.doubt - 600000 } : x)))); })()`);
-    await send("Page.navigate", { url: `${origin}/robots.txt` });
-    for (let i = 0; i < 6; i++) others.push(await tab(A));
-    const each = async (expr) => { const l = []; for (const t of others) { await t.front(); l.push(await t.until(expr)); } return l; };
-    const doubts = await each(inDoubt(words));
-    held.splice(0); thaw();
-    // (a page that never reached its host tries again when it's looked at: its first try is over by then)
-    await Promise.all(others.map((t) => t.until(`document.querySelector("#threads .thost .conn.on, #threads .thost .conn.off")`)));
-    const gone = await each(`document.querySelector("#threads .thost .conn.on") && !${row(words)}`);
-    await sleep(1500);
-    const boxes = await Promise.all(others.map((t) => t.run(inBox)));
-    ok("HZ-tabs-one-box", doubts.every(Boolean) && gone.every(Boolean) && boxes.filter((x) => String(x).includes(words)).length === 1 && !once(words) && count() === n0, "one given back, six tabs connected at once: its words are in one box", { doubts, gone, boxes, said: said(A).slice(-2) });
-    for (const t of others.splice(0)) await send("Target.closeTarget", { targetId: t.id });
-    await go(`${origin}/agents/?speed=20&chat=${A}`); await connected();
-    await until(`${inBox}.includes(${JSON.stringify(words)})`, 5000);
-    await box(); await enter(); await until(turns(n0 + 1), 15000);
+    if (mine(6)) {
+      // (one too old to go by itself, every tab connected at once)
+      const words = "given back to one", n0 = count();
+      frozen = true;
+      await say(words);
+      await until(inDoubt(words), 20000);
+      // (from a page that isn't this one, which would write what it knows as it goes)
+      await send("Page.navigate", { url: `${origin}/robots.txt` }); await until(`location.pathname === "/robots.txt" && document.readyState === "complete"`);
+      await ev(`(() => { const k = "sb-host-sent-v1"; localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).map((x) => (x.doubt ? { ...x, doubt: x.doubt - 600000 } : x)))); })()`);
+      await send("Page.navigate", { url: `${origin}/robots.txt` });
+      for (let i = 0; i < 6; i++) others.push(await tab(A));
+      const each = async (expr) => { const l = []; for (const t of others) { await t.front(); l.push(await t.until(expr)); } return l; };
+      const doubts = await each(inDoubt(words));
+      held.splice(0); thaw();
+      // (a page that never reached its host tries again when it's looked at: its first try is over by then)
+      await Promise.all(others.map((t) => t.until(`document.querySelector("#threads .thost .conn.on, #threads .thost .conn.off")`)));
+      const gone = await each(`document.querySelector("#threads .thost .conn.on") && !${row(words)}`);
+      await sleep(1500);
+      const boxes = await Promise.all(others.map((t) => t.run(inBox)));
+      ok("HZ-tabs-one-box", doubts.every(Boolean) && gone.every(Boolean) && boxes.filter((x) => String(x).includes(words)).length === 1 && !once(words) && count() === n0, "one given back, six tabs connected at once: its words are in one box", { doubts, gone, boxes, said: said(A).slice(-2) });
+      for (const t of others.splice(0)) await send("Target.closeTarget", { targetId: t.id });
+      await go(`${origin}/agents/?speed=20&chat=${A}`); await connected();
+      await until(`${inBox}.includes(${JSON.stringify(words)})`, 5000);
+      await box(); await enter(); await until(turns(n0 + 1), 15000);
+    }
   }
 
   // ---- a host from before calls had a time and could be taken back
-  {
+  if (mine(7)) {
     const now = Beats.prototype.now, late = Beats.prototype.late, call = VerbTable.prototype.call;
     Beats.prototype.now = () => undefined; Beats.prototype.late = () => false;
     VerbTable.prototype.call = function (name, ...a) { return call.call(this, name === "chat.cancel" ? "chat.no-such" : name, ...a); };
@@ -356,7 +365,7 @@ try {
     await settled();
     Object.assign(Beats.prototype, { now, late }); VerbTable.prototype.call = call;
   }
-  ok("HZ-errors", !exceptions.length, "no errors on the page", exceptions);
+  if (mine(0) || exceptions.length) ok("HZ-errors", !exceptions.length, "no errors on the page", exceptions);
   code = fails ? 1 : 0;
 } catch (e) {
   console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 600));
