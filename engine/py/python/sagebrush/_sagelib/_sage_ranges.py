@@ -442,10 +442,10 @@ def _cancelled(q):
     ab = _parts(q)
     if ab and abs(ab[1]) <= abs(ab[0]) * _EPS:          # (3.5/1.5 in CDF has a small i in our SR)
         return ab[0]
-    if not q.variables() or not q.denominator().variables():
+    if not q.variables() or not q.denominator(normalize=False).variables():
         raise TypeError("unable to simplify to float approximation")
     k = q.simplify_rational()
-    if getattr(q.denominator().operator(), "__name__", "").startswith("add"):
+    if getattr(q.denominator(normalize=False).operator(), "__name__", "").startswith("add"):
         return sage_all.QQ(k)
     if k.variables():                                   # (term by term: (3*sqrt(2)*x - x)/x)
         k = q.expand()
