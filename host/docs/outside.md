@@ -68,7 +68,7 @@ Code: `src/messages/outside.ts` and `src/verbs/outside.ts` (messages and calls),
 
 ## Its program
 
-`sagebrush-outside`, on the agent's computer: the host's own program under another name (`sagebrush-host outside …`), so it's released, signed and updated as that is. A command loads three small files and asks one program that stays running for the agent; the first command starts it.
+`sagebrush-outside`, on the agent's computer: the host's own program under another name (`sagebrush-host outside …`), so it's released, signed and updated as that is. A command loads four small files and asks one program that stays running for the agent; the first command starts it.
 
 **On a computer with a host** it's there already: `~/.sagebrush-host/bin/current outside …`. **On any other** (Linux or a Mac), the page has the line to run:
 
