@@ -1894,7 +1894,7 @@ class _Cusp:
         """The cusp on X_1(N) that the automorphism zeta_N -> zeta_N^t takes
         this cusp u/v to: u/(v t') with t t' = 1 mod N.  Where u and v t'
         have a common factor, the denominator is moved by a multiple k N,
-        k the part of u that is prime to v t' (0/m is N/m).
+        k the part of u that is prime to v t' N (0/m is N/m).
 
         EXAMPLES::
 
@@ -1918,7 +1918,7 @@ class _Cusp:
             u = N if v not in (1, N - 1) else 0
         elif _gcd(u, v) != 1:
             k = u
-            while (g := _gcd(k, v)) != 1:
+            while (g := _gcd(k, v * N)) != 1:
                 k //= g
             v += k * N  # (a prime of u divides exactly one of the two terms)
         return _Cusp(u, v)
