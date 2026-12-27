@@ -187,9 +187,11 @@ export function buildTree(events, items = []) {
     else if (e.k === "ee") { let i = open.length - 1; while (i >= 0 && open[i].env !== e.env) i--; if (i >= 0) open.length = i; }
   }
   for (const e of open) unended.add(e);
+  root.kids.open = open; let ei = -1;   // (and each node's event, ei: engine/redraw.mjs)
   for (const e of events) {
+    ei++;
     const before = top().kids.length, at = top();
-    if (typeof e === "number") { top().kids.push({ t: "x", v: e }); if (at.hold) named(at, before); if (pos >= 0) { at.kids[before].p = pos; pos = -1; } if (fp !== undefined) { at.kids[before].fp = fp; fp = undefined; } continue; }
+    if (typeof e === "number") { top().kids.push({ t: "x", v: e, ei }); if (at.hold) named(at, before); if (pos >= 0) { at.kids[before].p = pos; pos = -1; } if (fp !== undefined) { at.kids[before].fp = fp; fp = undefined; } continue; }
     if (e.k === "pos") { pos = last = e.at; continue; }
     if (e.k === "fpos") { fp = e.file ? { file: e.file, line: e.line } : null; continue; }
     switch (e.k) {
@@ -241,6 +243,7 @@ export function buildTree(events, items = []) {
       case "err": top().kids.push({ t: "err", code: e.code, name: e.name, text: e.text, bm: e.bm, pkg: e.pkg }); break;
       default: break;
     }
+    if (at.kids.length > before) at.kids[before].ei = ei;
     if (at.hold && at.kids.length > before) named(at, before);
     if (fp !== undefined && at.kids.length > before) { at.kids[before].fp = fp; fp = undefined; }
     if (pos >= 0 && at.kids.length > before) { at.kids[before].p = pos; pos = -1; }
@@ -295,6 +298,9 @@ export const NEWPAGE = '<div class="newpage" role="separator" aria-label="Page b
 // (PythonTeX R3-4: what is drawn inside a stale result read back is faded, by the results pass's chunk
 //  (engine/pythontex.mjs, installStale): {on(on), s(style), b(block html)}; nothing without it)
 let Z = null;
+// (a long document's edits drawn from the place before them to where the page is as it was, engine/redraw.mjs)
+let redraw = null;
+export function installRedraw(m) { redraw = m.install({ Renderer, quiet: () => !Z }); }
 export const installStale = (z) => { Z = z; };
 const zst = (st) => (Z ? Z.s(st) : st);
 class Flow {
@@ -1011,8 +1017,9 @@ class Renderer {
     };
     go(nodes);
   }
-  walk1(nodes, ctx, flow) {
-    for (let i = 0; i < nodes.length; i++) {
+  // (from node i up to end, for engine/redraw.mjs, which gets the place it came to)
+  walk1(nodes, ctx, flow, i = 0, end = nodes.length) {
+    for (; i < end; i++) {
       const n = nodes[i];
       this.mCur = this.mCs = null;
       if (n.p !== undefined) { this.lastPos = n.p; if (!flow.inline) flow.pos = n.p; }
@@ -1116,6 +1123,7 @@ class Renderer {
         default: break;
       }
     }
+    return i;
   }
   // collect math between delimiters at this sibling level; returns [nodes, endIndex]
   until(nodes, i, pred) { const out = []; let j = i + 1; for (; j < nodes.length; j++) { if (pred(nodes[j], j)) return [out, j]; out.push(nodes[j]); } return [out, j - 1]; }
@@ -1560,7 +1568,7 @@ class Renderer {
       // falls through
       default:
         if (n.box) return this.boxEnv(n, c2, flow);
-        if (n.user) { this.walk(n.kids, c2, flow); return; }
+        if (n.user) { if (!this.main?.(n, c2, flow)) this.walk(n.kids, c2, flow); return; }
         if (n.algorithm && algorithms?.environment(this, n, c2, flow, noHt)) return;
         // (another environment from a package the preview doesn't draw: circuitikz, forest, xy)
         if (Object.hasOwn(ENV_PACKAGE, env)) { flow.block(this.envPlaceholder(env, true)); return; }
@@ -2027,7 +2035,8 @@ class Renderer {
   //  reference from the first run's labels and bibliography (render, below). \nameref is left as it was: its titles are
   //  copies of this run's own)
   refTex(n) { return this.mathRef(n).split(TAG_TEX).map((x, k) => (k % 2 ? x : texText(x))).join(""); }
-  mathRef(n) {
+  mathRef(n) { const s = this.mathRef1(n); this.mathRefs?.push([n, this.nat, s]); return s; }
+  mathRef1(n) {
     // (a label of the row being read: its number isn't known before the row's end, \notag or \tag)
     const inRow = this.rowHad !== undefined && this.labelKeys.indexOf(String(n.key), this.rowHad) >= 0;
     if (n.cmd !== "nameref" && (inRow || !this.refKnown(n))) {
@@ -2159,8 +2168,9 @@ class Renderer {
     this.sageItems = []; this.sageStates = (this.opts.sage && Array.isArray(this.opts.sage.states)) ? this.opts.sage.states : [];
     this.sageShown = new Set(); this.mathFails = []; this.mathStale = false; Z?.on();
     const nodes = this.nodes = buildTree(events, this.sageItems);
-    if (events.some((e) => e.k === "internals")) this.needInternals = true;
-    if (events.some((e) => e.k === "cls" && e.cls === "exam")) {
+    // (one pass over a long document's events)
+    let isExam = false; for (const e of events) if (typeof e === "object") { if (e.k === "internals") this.needInternals = true; else if (e.k === "cls" && e.cls === "exam") isExam = true; }
+    if (isExam) {
       if (exam) this.exam = exam(this, nodes);
       else this.needExam = true;
     }
@@ -2172,8 +2182,10 @@ class Renderer {
     const pre = di >= 0 ? nodes.slice(0, di) : [];
     const body = di >= 0 ? nodes.slice(di + 1) : nodes;
     const ctx = { st: { al: "" } };
-    this.envEnds(pre, true); this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false;
-    this.envEnds(body);
+    const re = redraw && this.opts.keep ? redraw(this, events, nodes, di) : null;
+    if (this.stale) return [];
+    if (!re?.from) { this.envEnds(pre, true); this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false; }
+    if (!re?.from) this.envEnds(body);
     // (KaTeX's cache is keyed by the macros' text, hashed: two 32-bit hashes and the length, so a macro whose body
     //  changes and keeps its length (a math \cite's [?] becoming [1]) isn't taken for the old one)
     this.macroSig = macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";"));
@@ -2183,7 +2195,9 @@ class Renderer {
     //  at the page's foot)
     // (inside a minipage, a break leaves the page's footnotes where they are: they are the page's, not the minipage's)
     flow.onBreak = (f) => { if (!this.inMini) this.flushFootnotes(f); };
-    this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, exam: ctx.exam }, flow);
+    const c0 = { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, exam: ctx.exam };
+    if (re) re.walk(body, c0, flow); else this.walk(body, c0, flow);
+    if (this.stale) return [];
     // (amsart's and amsproc's translators and author addresses: at the article's end, before the first page's notes and footnotes)
     if (this.ams() && this.cls !== "amsbook") { const { tr, info } = this.meta; if (tr) flow.block('<div class="p" style="text-align:right">Translated by ' + this.andList(tr) + "</div>"); if (info) flow.block(this.authorInfoHtml()); }
     this.flushFootnotes(flow);
@@ -2194,7 +2208,7 @@ class Renderer {
     // (a title field's items are shown if the title block is printed (a \maketitle or \titlepage chunk) and has that
     //  field, as titleHtml writes it)
     // eslint-disable-next-line no-control-regex
-    const titles = [...chunks.join("").matchAll(/\u0001TITLE(\d+)\u0002/g)].map((x) => this.titles[+x[1]]).filter((m) => this.hasTitle(m));
+    const titles = chunks.flatMap((c) => (c.includes("\u0001T") ? [...c.matchAll(/\u0001TITLE(\d+)\u0002/g)] : [])).map((x) => this.titles[+x[1]]).filter((m) => this.hasTitle(m));
     for (const m of titles) {
       for (const f of FIELDS) if (m[f] || m[f] === null) for (const k of m.sage[f] ?? []) this.sageShown.add(k);
       this.showNotes(m);
@@ -2211,7 +2225,7 @@ class Renderer {
     // (a \ref to a title's note: its mark in the last title that prints it, as the .aux's last \newlabel counts)
     const mark = new Map(); for (const m of this.titles.length ? this.titles : [this.meta]) for (const [k, n] of this.thanksOrder(m)) mark.set(k, this.noteSym(n, m));
     // eslint-disable-next-line no-control-regex
-    chunks = chunks.map((c) => marks(c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC(\d+)\u0002/g, (_, k) => this.linesHtml(this.tocNames[k][0], this.toc, this.tocNames[k][1])).replace(/\u0001LO(figure|table)(\d+)\u0002/g, (_, c, k) => this.linesHtml(this.tocNames[k][0], this.floatLines?.[c])).replace(/\u0001TITLE(\d+)\u0002/g, (_, k) => title(this.titles[+k])).replace(/\u0001TN(\d+)\u0002/g, (_, k) => (titled ? this.titleNotes(this.titles[+k]) : "")).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false)), (k) => mark.get(k) ?? (k < 0 ? this.noteSym(-1 - k, this.titles[this.titles.length - 1]) : ""))
+    chunks = chunks.map((c) => !/[\u0001\ufdd0]/.test(c) ? c : marks(c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC(\d+)\u0002/g, (_, k) => this.linesHtml(this.tocNames[k][0], this.toc, this.tocNames[k][1])).replace(/\u0001LO(figure|table)(\d+)\u0002/g, (_, c, k) => this.linesHtml(this.tocNames[k][0], this.floatLines?.[c])).replace(/\u0001TITLE(\d+)\u0002/g, (_, k) => title(this.titles[+k])).replace(/\u0001TN(\d+)\u0002/g, (_, k) => (titled ? this.titleNotes(this.titles[+k]) : "")).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false)), (k) => mark.get(k) ?? (k < 0 ? this.noteSym(-1 - k, this.titles[this.titles.length - 1]) : ""))
       // (beamer's headline (h), footline (f) or sidebar (s) of frame k: engine/beamer.mjs, once every section is known)
       .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")));
     // (last: a citation shows a natbib label's items, natbib.mjs; none is left out)
@@ -2598,15 +2612,15 @@ export function render(events, intern, opts) {
   if (opts.refs) {
     R.prior = opts.refs; R.fromPrior = [];
     chunks = R.run(events, intern); R.prior = null;
-    const same = R.fromPrior.every(([n, nat, s]) => { const was = R.nat; R.nat = nat; try { return R.resolveRef(n, "tex") === s; } finally { R.nat = was; } });
-    if (!same) { R = new Renderer(opts); chunks = null; }
+    const same = !R.stale && R.fromPrior.every(([n, nat, s]) => { const was = R.nat; R.nat = nat; try { return R.resolveRef(n, "tex") === s; } finally { R.nat = was; } });
+    if (!same) { opts = { ...opts, last: null }; R = new Renderer(opts); chunks = null; }
   }
   chunks ??= R.run(events, intern);
   // (a \cite or \ref in math ahead of its entry or label: a second run, as LaTeX's, with the first's labels and
   //  bibliography for those (mathRef): only when one of their keys is known by the end; once, so a document costs at most two
   //  runs, three with a \tag that holds one)
   if (R.mathAhead?.some((n) => R.refKeys(n).some(Boolean))) {
-    const again = () => { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib }; chunks = R2.run(events, intern); return R2; }, was = R;
+    const again = () => { const R2 = new Renderer({ ...opts, last: null }); R2.prior = { labels: R.labels, bib: R.bib }; R2.fromPrior = []; chunks = R2.run(events, intern); return R2; }, was = R;
     R = again();
     // (a \tag whose own \ref or \cite was ahead is right in the second run's labels: a third, as LaTeX's)
     for (const [k, L] of R.labels) if (L.tex !== was.labels.get(k)?.tex) { R = again(); break; }
@@ -2635,7 +2649,7 @@ export function render(events, intern, opts) {
     needMath: !mathfix && !!R.needMath,
     needNatbib: !!R.needNatbib,
     needRefNames: !!R.needRefNames,
-    autoKinds: R.autoKinds, refs: { labels: R.labels, bib: R.bib },
+    autoKinds: R.autoKinds, refs: { labels: R.labels, bib: R.bib }, last: R.rec,
     needSageShow: !sageShow && R.sageItems.length > 0,
     stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }

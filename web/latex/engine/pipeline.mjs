@@ -242,6 +242,9 @@ export function installPythontex(m) {
     coldRun: (files) => coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 }) });
 }
 
+// (a text this long keeps places in its page for the next edit: engine/redraw.mjs)
+const KEEP_FROM = 100000;
+export const declaresRedraw = (text) => text.length >= KEEP_FROM;
 export class Engine {
   constructor(opts = {}) { this.opts = opts; this.prev = null; this.text = null; this.epoch = 0; this.inputs = null; this.inputsKey = ""; }
   // sage: SageTeX S1's item states from the page's executor ({states}); kept until the next one is given
@@ -319,19 +322,21 @@ export class Engine {
     //  move by its length change; markers made in this run are already right; an \begin's line, "bpos", too,
     //  which an environment's error refers to)
     const shift = edit && mode !== "cold" ? { end: edit.end, d: edit.text.length - (edit.end - edit.start) } : null;
-    for (const u of res.units) if (u.ev) for (let k = 0; k < u.ev.length; k++) {
-      const e = u.ev[k];
-      // (and a code item's id, H: demo-machine.mjs item)
-      if (typeof e !== "number" && e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" || e.k === "bpos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
-      if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
-      events.push(e);
+    // (mk: a unit's events that aren't characters, kept with it)
+    for (const u of res.units) if (u.ev) {
+      for (const e of (u.mk ??= u.ev.filter((e) => typeof e !== "number"))) {
+        // (and a code item's id, H: demo-machine.mjs item)
+        if (e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" || e.k === "bpos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
+        if (e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
+      }
+      for (const e of u.ev) events.push(e);
     }
     // (only the package exclusion flags reach the renderer, for unsupported options/customizations; it retains no
     //  source text and neither this option nor the renderer's opts participates in an expansion or chunk-cache key)
     // (src: the text and its files, read during the render only, for a heading's afterskip given by a length: lengths.mjs)
-    const renderOpts = { ...this.opts, refs: mode === "cold" ? null : this.refs, algorithmExcluded: algorithms?.exclusions(events), src: () => [...files.values()].join("\n") };
+    const renderOpts = { ...this.opts, refs: mode === "cold" ? null : this.refs, keep: text.length >= (this.opts.keepFrom ?? KEEP_FROM), last: mode === "cold" ? null : this.last, shift, algorithmExcluded: algorithms?.exclusions(events), src: () => [...files.values()].join("\n") };
     let out = render(events, res.intern, renderOpts), outcome = res.outcome;
-    this.refs = out.refs;
+    this.refs = out.refs; this.last = out.last;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)
     const tk = this.inputsKey + "\u0000" + text;
