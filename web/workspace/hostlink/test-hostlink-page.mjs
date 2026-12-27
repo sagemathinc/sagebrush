@@ -90,7 +90,9 @@ try {
     ok(/./.test(await err(P, `t.kept().then(() => t.exportPrivate("pkcs8"))`) ?? "") && /./.test(await err(P, `t.exportPrivate("jwk")`) ?? "") && /./.test(await err(P, `t.exportPrivate("raw")`) ?? ""), "K-2: exportKey of its private half fails (pkcs8, jwk, raw)");
     await go(P, site + "/");
     ok((await P.ev(`t.deviceKey().then((d) => [...d.publicRaw].join(","))`)) === a && a.split(",").length === 32, "K-3: the same key after a reload");
-    ok((await P.ev(`JSON.stringify(Object.keys(localStorage)).includes("x25519") || JSON.stringify(Object.values(localStorage)).length > 4000`)) === false, "K-4: nothing of the key in localStorage");
+    // (the room signed-in.ts keeps is left out of the count by its name, and is spaces only)
+    const stored = await P.ev(`(() => { const { "sagebrush-signed-in-room": room = "", ...rest } = { ...localStorage }; return { room: /^ *$/.test(room), named: JSON.stringify(Object.keys(localStorage)).includes("x25519"), size: JSON.stringify(Object.values(rest)).length }; })()`);
+    ok(stored.room && !stored.named && stored.size <= 4000, "K-4: nothing of the key in localStorage", stored);
     const noFallback = await P.ev(`t.withoutX25519()`);
     ok(/can't hold a Sagebrush device key/.test(noFallback?.message ?? "") && noFallback.kept === false, "K-5: without WebCrypto X25519, a plain failure and no key kept", noFallback);
   }
@@ -870,7 +872,7 @@ try {
       const l1 = logouts, k = A.loads; await signOut(A); const out = await until(() => logouts === l1 + 1, 5000); if (out) await settle(A, k);
       ok(out && !(await A.ev(`sessionStorage.getItem("asked-out")`)) && !(await dbs()), `G-${n}: ${what}: not asked`);
     }
-    // (the browser's answer comes too late, or it can't read what it has: it isn't known, so the person is asked, and told so)
+    // (the browser's answer doesn't come, or it can't read what it has: it isn't known, so the person is asked, and told so)
     for (const [n, how] of [[5, "late"], [6, "fails"]]) {
       signedIn = true; const m = A.loads; await A.send("Page.reload", {}); await settle(A, m); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
       await put([{ id: "a", rec: {}, got: 1 }]); await answer(false); await A.ev(`o.reading("${how}")`);
@@ -908,22 +910,33 @@ try {
       ok(s6.startsWith("true,,"), "G-8: …after a sign-out the next account is asked", s6);
       await A.ev(`h.forget()`);
       // (written signed out, after a sign-out's own deletion and before its answer was heard: whoever is seen next is asked)
-      const lost = async () => { await A.ev(`h.forget()`); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); await put([{ id: "a", rec: {}, got: 1 }, { id: "b", rec: {}, got: 1, there: true }]); };
-      const rows = () => A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.transaction.abort(); }; q.onerror = () => r(0); q.onsuccess = () => { const c = q.result.transaction("records").objectStore("records").count(); c.onsuccess = () => { q.result.close(); r(c.result); }; }; })`);
+      // (…and the page itself asks who is signed in, a second after it is loaded or 1.5 s after a sign-out: that done first, for its
+      //  answer would settle what follows, rightly, in the middle of it)
+      const forgotten = async () => { await A.ev(`h.forget()`); await new Promise((r) => setTimeout(r, 1700)); await itsOwn(); };
+      const lost = async () => { await forgotten(); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); await put([{ id: "a", rec: {}, got: 1 }, { id: "b", rec: {}, got: 1, there: true }]); };
+      const ids = () => A.ev(`new Promise((r) => { setTimeout(r, 5000, "no answer: its deletion waits, maybe"); const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.transaction.abort(); }; q.onerror = () => r(""); q.onsuccess = () => { const c = q.result.transaction("records").objectStore("records").getAllKeys(); c.onsuccess = () => { q.result.close(); r(c.result.join(" ")); }; }; })`);
+      const rows = async () => { const l = await ids(); return l.startsWith("no answer") ? l : l.split(" ").filter(Boolean).length; };
       // (with room for the mark again)
       const m9 = A.loads; await A.send("Page.reload", {}); await settle(A, m9); await itsOwn();
       for (const who of ["acct-1", "acct-2"]) {
-        await lost(); const got = await A.ev(`h.seen("${who}", true)`), now = [await mark(), await rows()];
-        ok(got[0] === "in" && got[1] === who && now.join() === "1,1", `G-9: written after a sign-out whose answer was lost, then ${who === "acct-1" ? "the same account" : "another one"} is signed in: it stays and waits for their word, and what a host has goes`, [got, now]);
+        await lost(); const got = await A.ev(`h.seen("${who}", true)`), now = [await mark(), await ids()];
+        ok(got[0] === "in" && got[1] === who && now.join() === "1,a", `G-9: written after a sign-out whose answer was lost, then ${who === "acct-1" ? "the same account" : "another one"} is signed in: it stays and waits for their word, and what a host has goes`, [got, now]);
       }
       for (const who of [null, "acct-2"]) {
-        await lost(); await A.ev(`o.reading("late")`); const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), n = await rows();
-        ok(got[0] === "unsure" && n === 2, `G-9: …and where the browser takes more than 3 s to say what it has, ${who ? "somebody signed in" : "nobody signed in"}: nothing is deleted, it's asked again`, [got, n]);
+        await lost(); await A.ev(`o.reading("late") && o.still()`);
+        await A.ev(`(window.got = null, h.seen(${JSON.stringify(who)}, true).then((r) => { window.got = r; }), true)`);
+        // (asked, and no answer: it waits for 3 s of the page's own clock, no less and no more)
+        const asked = await seen(A, `o.waiting() === 1`, 5000); await A.ev(`o.pass(2999)`); await new Promise((r) => setTimeout(r, 300)); const early = await A.ev(`window.got`);
+        await A.ev(`o.pass(1)`); await seen(A, `window.got !== null`, 5000); const got = await A.ev(`window.got`), n = await ids();
+        ok(asked && early === null && got?.[0] === "unsure", `G-9: …it waits 3 s for the browser to say what it has, ${who ? "somebody signed in" : "nobody signed in"}`, [asked, early, got]);
+        // (…and its answer, once it comes, isn't acted on any more)
+        const read = await A.ev(`o.readNow()`); await new Promise((r) => setTimeout(r, 300)); const then = await ids();
+        ok(got?.[0] === "unsure" && n === "a b" && read > 0 && then === "a b", `G-9: …and where the browser takes more than 3 s to say what it has, ${who ? "somebody signed in" : "nobody signed in"}: nothing is deleted, it's asked again`, [got, n, read, then, await A.ev(`o.gone()`)]);
         const m10 = A.loads; await A.send("Page.reload", {}); await settle(A, m10); await itsOwn();
       }
       // (another tab writes to the copy, or deletes it, after this page has looked at it)
       const clean = async () => { const n = A.loads; await A.send("Page.reload", {}); await settle(A, n); await A.until(`window.ready === true && !h.asking()`, 10_000); };
-      const left = async (rows) => { await A.ev(`h.forget()`); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); if (rows) await put(rows); };
+      const left = async (rows) => { await forgotten(); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); if (rows) await put(rows); };
       for (const who of [null, "acct-1", "acct-2"]) {
         await clean(); await left([{ id: "b", rec: {}, got: 1, there: true }]); await A.ev(`o.between("writes")`);
         const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), n = await rows(), m = await mark();
