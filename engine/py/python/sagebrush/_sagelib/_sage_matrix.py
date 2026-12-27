@@ -31,6 +31,24 @@ def _uncalled(M):
     return M if _call_of(M) is None else Matrix(M._base, [[_plain(e) for e in r] for r in M._rows], M.ncols())
 
 
+def _common_arguments(calls):
+    """The arguments of a matrix with these entries or blocks: those of the first that has all of them, else all joined.
+
+    EXAMPLES::
+
+        sage: p(x) = x; q(y) = y; g(y, x) = 10*y + x; M = matrix([[p, q], [1, g]]); M[1, 1](2, 3), M.det()(2, 3)
+        (23, 67)
+        sage: vector([p, q, g])[2](2, 3), block_matrix([[p, q], [1, g]])[1, 1](2, 3)
+        (32, 23)
+    """
+    calls = [f for f in calls if _has_calls(f)]
+    own = [_arguments((f,)) for f in calls]
+    for a in own:
+        if all(set(b) <= set(a) for b in own):
+            return a
+    return _arguments(calls)
+
+
 def _sa():
     import sage_all
     return sage_all
@@ -2205,7 +2223,7 @@ class Matrix:
             self._rows = [[_sr_entry(x) if number(x) else _norm(x) for x in r] for r in rows]
             if any(SymbolicFunction in map(type, r) for r in self._rows):
                 # (one callable expression makes them all callable, with the arguments of all)
-                args = _arguments(x for r in self._rows for x in r)
+                args = _common_arguments(x for r in self._rows for x in r)
                 self._rows = [[SymbolicFunction(x, args) for x in r] for r in self._rows]
         else:
             self._rows = [[_norm(x) for x in r] for r in rows]
@@ -5777,10 +5795,12 @@ def _by_expressions(f):
     """The method f of a matrix, for one of callable expressions by the expressions, the result with the arguments."""
     @_ft.wraps(f)
     def g(self, *args, **kw):
-        if self._base is not _sa().SR and not any(map(_has_calls, args)):
+        if self._base is not _sa().SR and not any(map(_has_calls, (*args, *kw.values()))):
             return f(self, *args, **kw)
-        c = _arguments((self, *args))
-        return f(self, *args, **kw) if c is None else SymbolicFunction(0, c)._wrap(f(_plain(self), *map(_plain, args), **kw))
+        c = _arguments((self, *args, *kw.values()))
+        if c is None:
+            return f(self, *args, **kw)
+        return SymbolicFunction(0, c)._wrap(f(_plain(self), *map(_plain, args), **{k: _plain(v) for k, v in kw.items()}))
     return g
 
 
@@ -6626,9 +6646,12 @@ class _CallableVector(SymbolicFunction, Vector):
         return _AmbientOther(self.base_ring(), len(self))
 
     def diff(self, *args):
-        if not args:
+        n = args[0] if len(args) == 1 and isinstance(args[0], int) else 0 if args else 1
+        if n == 1 or n > 1 and len(self._args) == 1:
             _shape(len(self), len(self._args))  # (the Jacobian's shape before its cells)
-            return Matrix(_sa().SR, [[e.diff(v) for v in self._args] for e in list.__iter__(self)])
+            return Matrix(_sa().SR, [[e.diff(v, n) for v in self._args] for e in list.__iter__(self)])
+        if n:
+            raise TypeError("the derivatives of order %s of a vector of functions of %s variables are no matrix" % (n, len(self._args)))
         return self if args == (0,) else SymbolicFunction([e.diff(*args) for e in list.__iter__(self)], self._args)
 
     derivative = differentiate = diff
@@ -6639,7 +6662,8 @@ class _CallableVector(SymbolicFunction, Vector):
 
     def _by_expressions(name):
         def method(self, *args, **kw):
-            return self._wrap(getattr(self._expr, name)(*map(_plain, args), **kw), _arguments((self, *args)))
+            return self._wrap(getattr(self._expr, name)(*map(_plain, args), **{k: _plain(v) for k, v in kw.items()}),
+                              _arguments((self, *args, *kw.values())))
         method.__name__ = name
         return method
 
@@ -7024,7 +7048,7 @@ def block_matrix(*args, **kwds):
             grid = [L[i * k:(i + 1) * k] for i in range(k)]
     is_m = lambda b: isinstance(b, Matrix) or type(b).__name__ == "FFMatrix"
     if base is None and any(_has_calls(b) for r in grid for b in r):
-        return SymbolicFunction(0, _arguments(b for r in grid for b in r))._wrap(block_matrix([list(map(_plain, r)) for r in grid], subdivide=subdivide))
+        return SymbolicFunction(0, _common_arguments(b for r in grid for b in r))._wrap(block_matrix([list(map(_plain, r)) for r in grid], subdivide=subdivide))
     grid = [[_block_entry(b, base is not None) for b in r] for r in grid]
     heights = [next((b.nrows() for b in r if is_m(b)), None) for r in grid]
     ragged = any(len(r) != len(grid[0]) for r in grid)

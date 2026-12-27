@@ -434,6 +434,8 @@ def _to_s(v):
     sr = getattr(v, "_symbolic_", None)
     if sr is not None:
         return _to_s(sr())
+    if _is_symbolic_function(v):
+        return None  # (pi*d for d(x) = 2 is d's: x |--> 2*pi)
     if hasattr(v, "numerator") and hasattr(v, "denominator"):
         try:
             p, q = v.numerator, v.denominator
@@ -7696,6 +7698,8 @@ def _chebyshev_sum(k, x, second):
 
 def _chebyshev(n, x, second):
     name = "chebyshev_U" if second else "chebyshev_T"
+    if _is_symbolic_function(n):
+        n = n._expr  # (a number: its arguments are not the value's)
     r = _lifted(_chebyshev, (n, x, second))
     if r is not None:
         return r

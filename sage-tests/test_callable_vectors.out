@@ -220,8 +220,7 @@ ceil(c) => 2
 sin(c).n() => 0.909297426825682  in Real Field with 53 bits of precision
 n(sin(c)) => 0.909297426825682  in Real Field with 53 bits of precision
 n(c) => 2.00000000000000  in Real Field with 53 bits of precision
-N(sin(c),digits=20) => [          a*x             1]
-[            x x + 10*sin(2)]  in Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+n(sin(c),digits=20) => 0.90929742682568169540  in Real Field with 70 bits of precision
 numerical_approx(sin(c)) => 0.909297426825682  in Real Field with 53 bits of precision
 float(f) => TypeError
 bool(sin(c)<1) => True
@@ -259,7 +258,7 @@ x |--> (a*x, a + y)
 [       (y, x) |--> x (y, x) |--> x + 10*y] 21*a
 x |--> (7, a*x) (7, 2*a)
 f.diff(0) => x |--> a*x^3  in Callable function ring with argument x
-q.diff(2) => NameError
+k.diff(x,2) => (y, x) |--> 6*x  in Callable function ring with arguments (y, x)
 c.diff(2) => x |--> 0  in Callable function ring with argument x
 s.diff() => x |--> 4*x^3  in Callable function ring with argument x
 s.diff(1) => x |--> 4*x^3  in Callable function ring with argument x
@@ -267,8 +266,9 @@ s.diff(3) => x |--> 24*x  in Callable function ring with argument x
 f.diff(x) => x |--> 3*a*x^2  in Callable function ring with argument x
 f.diff(x,2) => x |--> 6*a*x  in Callable function ring with argument x
 s.gradient() => x |--> (4*x^3)  in Vector space of dimension 1 over Callable function ring with argument x
-q.gradient() => NameError
-q.hessian() => NameError
+k.gradient() => (y, x) |--> (0, 3*x^2)  in Vector space of dimension 2 over Callable function ring with arguments (y, x)
+k.hessian() => [  (y, x) |--> 0   (y, x) |--> 0]
+[  (y, x) |--> 0 (y, x) |--> 6*x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
 M.det() => x |--> a*x^4 - x^4  in Callable function ring with argument x
 M.determinant() => x |--> a*x^4 - x^4  in Callable function ring with argument x
 M.adjugate() => [    x |--> x  x |--> -x^4]
