@@ -1222,7 +1222,11 @@ The rest:
   column's or the costs' largest coefficient is below 2^-10 or above 2^10,
   the rows, the columns and the costs are first divided by powers of 2 near
   the geometric middle of their coefficients, since the tolerances are for
-  coefficients near 1; the answer must satisfy the constraints as given;
+  coefficients near 1; the answer must satisfy the constraints as given.
+  So a row of tiny coefficients counts as much as any other:
+  `linprog(1,-1e-13,-1e-13,[],[],0,2)` is 1, the least x with
+  -1e-13 x <= -1e-13, where MATLAB R2026b prints 0, off by less than its
+  absolute tolerance;
 - expm of a matrix of independent blocks is taken block by block. Where a
   block of very large entries is tied to one of small ones, the small one's
   result can still lose digits, as its size sets the number of squarings;
