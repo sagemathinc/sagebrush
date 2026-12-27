@@ -206,7 +206,6 @@ Proof. The square root of a diagonal matrix is the diagonal matrix of the entrie
 Pinned by `test/scipy-deviations.test.ts`.
 
 Ruling: under the general rule of December 21, 2026.
-||||||| 43a6e67a411
 
 
 ## `make_interp_spline` with a NaN in `x`
