@@ -421,10 +421,14 @@ export function openWatches(o: WatchesOptions) {
    *  again. Reminders wait for their turn; nothing goes while the person pauses wake-ups. */
   function news(chat: string): string {
     if (stopped || st.paused) return "";
+    // (what became of the last message first: nothing is shown ahead of an earlier line of its watch that comes again, or
+    //  that is on its way into the turn that runs)
+    if (st.sent?.[chat] || st.sending[chat]) settle();
     checkReach(chat);
     const { held, taken, asked } = st, n = st.sending[chat] ?? 0, mine: Held[] = [];
     let size = 0;
-    for (const h of goInto((held[chat] ?? []).slice(n), (h) => !!h.from && h.from.kind !== "time")) { if (mine.length && (size += h.line.length + 1) > MESSAGE_CHARS) break; if (mine.length === 0) size = h.line.length; mine.push(h); }
+    const all = held[chat] ?? [], way = new Set([...all.slice(0, n), ...(st.sent?.[chat]?.lines ?? [])].map((h) => h.from?.watch));
+    for (const h of goInto(all.slice(n), (h) => !!h.from && h.from.kind !== "time" && !way.has(h.from.watch))) { if (mine.length && (size += h.line.length + 1) > MESSAGE_CHARS) break; if (mine.length === 0) size = h.line.length; mine.push(h); }
     if (!mine.length) return "";
     const text = mine.map(stateNow).join("\n");
     letGo(chat, mine);

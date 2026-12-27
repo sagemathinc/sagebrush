@@ -107,6 +107,21 @@ await part("what became of a job", async () => {
   w.stop();
 });
 
+await part("the watches tool, an earlier line not read yet", async () => {
+  // (the first is on its way into the turn; then the person stops that turn, and asks something else)
+  let runs = true; const log = join(work, "n.log"), got = [], fate = new Map(); writeFileSync(log, "");
+  const w = openWatches({ dir: join(home, "wn"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, every,
+    deliver: (chat, id, text) => { if (runs) return "busy"; got.push(text); fate.set(id, true); return true; }, takes: () => runs, into: (chat, id, text) => { got.push(text); fate.set(id, null); return true; }, had: (chat, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
+  w.add("c1", { kind: "file", path: log }); w.tick();
+  const line = async (x) => { appendFileSync(log, `${x}\n`); w.tick(); await nap(50); w.tick(); };
+  await line("first"); await line("second");
+  ok(got.length === 1 && w.news("c1") === "" && w.held()[0]?.n === 1, "on its way into the turn: the next line of that watch isn't shown ahead of it", { got, held: w.held() });
+  fate.set([...fate.keys()][0], "unread");
+  ok(w.news("c1") === "" && w.held()[0]?.n === 2, "not read before that turn ended, and asked before the host's next look: nor then", w.held());
+  runs = false; w.tick(); await nap(50);
+  ok(got.length === 2 && got[1].indexOf("first") > 0 && got[1].indexOf("first") < got[1].indexOf("second"), "…both come in their order", got.slice(1));
+  w.stop();
+});
 await part("how other agents' turns ended", async () => {
   let t = Date.parse("2026-12-27T00:00:00Z"), runs = true; const got = [], fate = new Map();
   const w = openWatches({ dir: join(home, "we"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, every,
