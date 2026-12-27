@@ -151,6 +151,72 @@ def _scalars(items, toks):
     return out
 
 
+def _vectors(items):
+    """The items, vectors over the integers or the rationals among them, in the one space they have in common: a
+    subspace when all are of it, else the full space, as Magma's."""
+    w = next(x for x in items if isinstance(x, _m._MVector))
+    S = _m._space_of(w)
+    for k, x in enumerate(items):
+        if x is _UNDEF:
+            continue
+        if not isinstance(x, _m._MVector) or x._base is not w._base or len(x) != len(w):
+            raise NoUniverse(max(k, next(i for i, y in enumerate(items) if y is w)))
+        if _m._space_of(x) is not S:
+            S = None
+    if S is not None:
+        return items
+    return [x if x is _UNDEF or _m._space_of(x) is None else _m._MVector(x, x._base) for x in items]
+
+
+def cat_vectors(a, b, ua, ub, pos):
+    """a cat b, one of them of vectors (ua and ub say of which spaces: _universe): over their one subspace when both are
+    of it, else over the full space, as Magma's."""
+    vectors = (_m._MVector, _m._MFFVec)
+    spaces = (_m._MVectorSpace, _m._MFFVecSpace, _m._MSubspace)
+    sides = [None if w is None else w[1] if w[0] == "struct" else Parent(w[1]) if isinstance(w[1], vectors) else _NOCOERCE for w in (ua, ub)]
+    known = [U for U in sides if U is not None]
+    full = [U.A if isinstance(U, _m._MSubspace) else U for U in known]
+    ring = lambda A: A.F if isinstance(A, _m._MFFVecSpace) else A.base
+    if not all(isinstance(A, spaces) for A in full) or type(full[0]) is not type(full[-1]) or full[0].n != full[-1].n:
+        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+    if ring(full[0]) is not ring(full[-1]):
+        if isinstance(full[0], _m._MFFVecSpace) and ring(full[0]).p == ring(full[-1]).p:
+            raise MagmaError("concatenating vectors over two finite fields is not supported yet", "'cat'", True, pos)
+        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+    items = list(a) + list(b)
+    U = known[0] if known[0] is known[-1] else full[0]
+    if not isinstance(U, _m._MSubspace):
+        items = [x if x is _UNDEF or _m._space_of(x) is None else
+                 _m._MVector(x, x._base) if isinstance(x, _m._MVector) else _m._MFFVec(x.F, x.v) for x in items]
+    declared = any(getattr(s, "universe", None) is not None for s in (a, b))
+    if declared and not isinstance(U, _m._MFFVecSpace):
+        _m._vspace_admit(U, len(items), "'cat'")
+        return MSeq(items, U)
+    t = MSeq(items)
+    return _m._carry(t, a, b) if U is known[0] else t
+
+
+def _part(items):
+    """unify for one place of tuples or of sequences: the numbers beside a square matrix are its algebra's too, as they
+    are in a literal of such elements themselves."""
+    out = unify(items)
+    if out is not items or not any(isinstance(x, _smat.Matrix) for x in items) or one_parent(items):
+        return out
+    try:
+        inf = _m._matalg().literal_parent(items, "seq", None)
+    except MagmaError as e:
+        if "mixture" not in str(e):
+            raise
+        raise NoUniverse(next(k for k, x in enumerate(items) if x is not _UNDEF and _num(x) != _num(items[0])))
+    if inf is not _m._NOINF:
+        return _m._matalg().inferred(items, inf)
+    w = next(x for x in items if isinstance(x, _smat.Matrix))
+    for k, x in enumerate(items):
+        if isinstance(x, _smat.Matrix) and (x.nrows(), x.ncols()) != (w.nrows(), w.ncols()):
+            raise NoUniverse(k)
+    return items
+
+
 def _tuples(items):
     n = len(next(x for x in items if x is not _UNDEF))
     for k, x in enumerate(items):
@@ -159,7 +225,7 @@ def _tuples(items):
     cols, changed = [], False
     for j in range(n):
         c = [x if x is _UNDEF else x[j] for x in items]
-        d = unify(c)
+        d = _part(c)
         changed = changed or d is not c
         cols.append(d)
     if not changed:
@@ -203,7 +269,7 @@ def _nested(items):
     if one_parent(flat):
         return items
     try:
-        one = unify(flat)
+        one = _part(flat)
     except NoUniverse as e:
         raise NoUniverse(owner[e.k])
     if one is flat:
@@ -227,7 +293,7 @@ def _nested(items):
             if made > _m._COLLECT_MAX:
                 raise _m._collect_refusal()
             old = list(x) + [w]
-            ys = unify(old)
+            ys = _part(old)
             if ys is old:
                 t = x
             else:
@@ -290,6 +356,8 @@ def unify(items):
         return items
     if ("Lin",) in known:
         return _m._matalg().ff_unify(items, NoUniverse)
+    if None in known and any(isinstance(x, _m._MVector) for x in items):
+        return _vectors(items)
     if None in known:
         # (a record, a map or a matrix: with a string, a boolean, a tuple, a sequence or a structure it has no
         # universe; other mixtures are left as they were)
@@ -343,14 +411,15 @@ def into_universe(items, universe, fail):
             if y is _NOCOERCE:
                 raise fail(k)
         return out
-    if isinstance(universe, _smat.MatrixSpace_) and any(_num(x) for x in items):
-        # (a number in a square matrix space is the scalar matrix; a non-square one takes none, WA-014)
-        d, out = _udesc(universe), []
+    if isinstance(universe, _smat.MatrixSpace_):
+        # (a number in a square matrix space is the scalar matrix; a non-square one takes none, WA-014; a matrix is made
+        # one over the space's ring, whose units and quotients are other ones: 2 over the integers and the rationals)
+        spent, out = [0], []
         for k, x in enumerate(items):
-            y = _m._into(x, d, universe) if _num(x) else x
+            y = x if x is _UNDEF else part_into(universe, x, spent)
             if y is _NOCOERCE:
                 raise fail(k)
-            out.append(y)
+            out.append(x if y is None else y)
         return out
     if universe is _ZZ or universe is _QQ or isinstance(universe, (_sp.PolynomialRing_, RealField_, _NFField, _MFunRat)):
         # (each item coerced, as Magma's: {Integers() | 1/2} is its error, [P | [1, 2]] is [ 2*x + 1 ])
@@ -437,7 +506,11 @@ def psig(x):
     if isinstance(x, _m._MFFMat):
         return (t, id(x.F), x.nrows(), x.ncols(), x.mod)
     if isinstance(x, _m._MFFVec):
-        return (t, id(x.F), len(x.v))
+        return (t, id(x.F), len(x.v), id(_m._space_of(x)))
+    if t is _m._MVector:
+        return (t, id(x._base), len(x), id(_m._space_of(x)))
+    if isinstance(x, _smat.Matrix):
+        return (t, id(x.base_ring()), x.nrows(), x.ncols())
     if t is _MResElt:
         return (t, x.R.m)
     return (t, id(x.F)) if t is _MFunRatElt else t
@@ -938,6 +1011,10 @@ def tuple_component(old, val, pos):
         raise refuse()
     if fills_null(old, val):
         raise refuse()
+    if isinstance(old, _m.MMap) and isinstance(val, _m.MMap):
+        if val is not old and not (_m._cmpeq(val.dom, old.dom) and _m._cmpeq(val.cod, old.cod)):
+            raise refuse()
+        return val
     if isinstance(val, MRange) and (isinstance(old, MRange) or isinstance(old, MSeq) and _fixed_universe(old) is _ZZ):
         return val  # (a range stays one)
     try:
@@ -945,7 +1022,12 @@ def tuple_component(old, val, pos):
     except MagmaError as e:
         # (of a structure not modelled: a value of the same type as it is)
         if "not supported yet" in str(e) and type(old) is type(val) and not isinstance(val, (MSeq, MSet, MTuple, _m._MVector, _smat.Matrix)):
-            return val
+            R, S = (getattr(x, "R", None) for x in (old, val))
+            if R is S or R is None or S is None:
+                return val
+            # (of two rings: never one's element in the other's place)
+            if isinstance(old, _m._MMPoly) and (R.n != S.n or getattr(R.base, "p", 0) != getattr(S.base, "p", 0)):
+                raise refuse()
         raise
 
 

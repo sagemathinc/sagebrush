@@ -30,10 +30,12 @@ def ff_meet(c, x):
     if not isinstance(c, _FFLIN):
         c, x = x, c
     if isinstance(x, _FFLIN):
-        if type(x) is not type(c) or _apart(x.F, c.F):
+        if isinstance(x, _MFFVec) != isinstance(c, _MFFVec) or _apart(x.F, c.F):
             return None
         if isinstance(c, _MFFVec):
-            return c if len(x.v) == len(c.v) else None
+            # (two of one subspace are in it, any others in the full space, as Magma's)
+            S = _m._space_of(c)
+            return None if len(x.v) != len(c.v) else c if S is None or _m._space_of(x) is S else _MFFVec(c.F, c.v)
         if (x.nrows(), x.ncols()) != (c.nrows(), c.ncols()):
             return None
         return x if x.is_algebra() else c
@@ -74,7 +76,8 @@ def ff_unify(items, NoUniverse):
     out = _ff_norm(items, "a collection", where, None, "No valid universe containing all elements") or items
     w = next(x for x in out if isinstance(x, _FFLIN))
     if isinstance(w, _MFFVec):
-        return out
+        return out if _m._space_of(c) is not None else [
+            x if x is _UNDEF or _m._space_of(x) is None else _MFFVec(x.F, x.v) for x in out]
     w = _MFFMat(w.F, w.M, not c.is_algebra())
     alike = lambda x: x is _UNDEF or isinstance(x, _MFFMat) and x.mod == w.mod
     made = sum(1 for x in out if not alike(x))
