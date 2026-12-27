@@ -109,7 +109,7 @@
     "kind": "function",
     "signature": "fptr = matlab.io.fits.openFile(filename)\nfptr = matlab.io.fits.openFile(filename, mode)",
     "summary": "Opens a FITS file for reading or for changes.",
-    "doc": "`mode` is `'readonly'` (the default) or `'readwrite'`. A name such as `a.fits[2]` opens the file at that extension.",
+    "doc": "`mode` is `'readonly'` (the default) or `'readwrite'`. A name such as `a.fits[2]` opens the file at that extension. A file opened more than once is shared: each file pointer has its own current HDU, and sees what was written through the others.",
     "examples": [
       {
         "code": "import matlab.io.*\nd = tempname; mkdir(d); old = cd(d);\nfitswrite([1 2; 3 4], 't.fits')\nf = fits.openFile('t.fits', 'readwrite');\nfits.fileMode(f)\nfits.closeFile(f)\ncd(old); rmdir(d, 's')",
@@ -118,7 +118,8 @@
     ],
     "differs": [
       "Of the extended file name syntax only an extension's number in brackets is supported; the rest is refused.",
-      "Files are read from the disk only, never over the network."
+      "Files are read from the disk only, never over the network.",
+      "A file that is open for reading only can't be opened for changes too, and `deleteFile`, `setBscale` and `setTscale` need the file's only file pointer."
     ],
     "status": "partial",
     "see_also": [
@@ -180,7 +181,7 @@
     "doc": "The file must be open for changes.",
     "examples": [
       {
-        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.deleteFile(f)\nisfile('t.fits')",
+        "code": "import matlab.io.*\nd = tempname; mkdir(d); old = cd(d);\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.deleteFile(f)\nisfile('t.fits')\ncd(old); rmdir(d, 's')",
         "expected": "\nans =\n\n  logical\n\n   0\n\n"
       }
     ],

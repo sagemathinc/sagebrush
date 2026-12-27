@@ -28,7 +28,9 @@ editcol.c, checksum.c, imcompress.c and ricecomp.c.  Its licence:
     HEREUNDER.
 
 A file opened here is a list of HDUs in memory: their header records, and their data, read when first needed.  A changed
-file is written when it is closed, or when a function here reads it by name.
+file is written when it is closed, or when a function here reads it by name.  A file opened several times is one list,
+of which each file pointer has a current HDU of its own, as the CFITSIO User's Guide says ("Multiple Access to the Same
+FITS File"): what is written through one is there for the others.
 """
 
 import os as _os
@@ -41,6 +43,7 @@ import numpy as np
 import _matlab as _m
 from _matlab import Cell, Char, Str, StrArr, NOVAL, _arr, _box, _dims, _err, _istext, _text
 from _matlab_fn import bi, bs
+from _matlab_fn._files import real
 
 _BLOCK = 2880
 # (the largest integer that Sagebrush's 64-bit integers hold, as a double)
@@ -375,16 +378,36 @@ def _new_image(first, bitpix, axes):
 # ------------------------------------------------------------------ files
 
 class File:
-    def __init__(self, path, write):
+    """what a file pointer stands for: an open file, shared by all its pointers (all: the first of them), and the
+    pointer's own current HDU"""
+
+    def __init__(self, path, write, same=None):
         self.path = path
         self.write = write
-        self.hdus = []
         self.cur = 0
+        self.all = same.all if same else self
+        self.users = 1              # (how many pointers share it, counted in the first)
+        if same:
+            self.all.users += 1
+            return
+        self.real = real(path)
+        self._hdus = []
         self.fh = None
         self.tail = b""
-        self.dirty = False
-        self.packing = None         # (setCompressionType's algorithm)
-        self.tile = None            # (setTileDim's sizes)
+        self._dirty = False
+        self._packing = None        # (setCompressionType's algorithm)
+        self._tile = None           # (setTileDim's sizes)
+
+    hdus = property(lambda self: self.all._hdus)
+    dirty = property(lambda self: self.all._dirty, lambda self, v: setattr(self.all, "_dirty", v))
+    packing = property(lambda self: self.all._packing, lambda self, v: setattr(self.all, "_packing", v))
+    tile = property(lambda self: self.all._tile, lambda self, v: setattr(self.all, "_tile", v))
+
+    def here(self):
+        """the current HDU"""
+        if self.cur >= len(self.hdus):
+            raise _err("The current HDU, number %d, was deleted through another file pointer: move to another one." % (self.cur + 1))
+        return self.hdus[self.cur]
 
     def load(self):
         self.fh = fh = open(self.path, "rb")
@@ -426,6 +449,8 @@ class File:
         return self
 
     def flush(self):
+        if self.all is not self:
+            return self.all.flush()
         if not self.dirty:
             return
         out = []
@@ -445,12 +470,14 @@ class File:
         self.dirty = False
 
     def close(self):
+        a = self.all
+        a.users -= 1
         try:
-            self.flush()
+            a.flush()
         finally:
-            if self.fh is not None:
-                self.fh.close()
-                self.fh = None
+            if not a.users and a.fh is not None:
+                a.fh.close()
+                a.fh = None
 
     def add(self, h, at=None):
         self.hdus.insert(len(self.hdus) if at is None else at, h)
@@ -478,12 +505,18 @@ def _hdu(p, write=False, fresh=False):
         raise _err("The FITS file is open for reading only.")
     if not f.hdus:
         raise _err("The FITS file has no header-data unit yet.")
-    h = f.hdus[f.cur]
+    h = f.here()
     if not fresh:
         h.settle()
     if write:
         f.dirty = True
     return f, h
+
+
+def _alone(f, name):
+    """an error where other file pointers would see what holds for this one only"""
+    if f.all.users > 1:
+        raise _refuse("%s for a file that another file pointer has open: close that one first." % name)
 
 
 def _writable(p):
@@ -519,10 +552,16 @@ def _find(name):
     if p is None:
         raise _err("Unable to find file or directory '%s'." % name)
     p = _os.path.abspath(p)
-    for f in _open.values():
-        if f.path == p:
-            f.flush()
+    f = _opened(p)
+    if f is not None:
+        f.flush()
     return p
+
+
+def _opened(p):
+    """a pointer's file that is the one at p, by this or another name, or None"""
+    r = real(p)
+    return next((f for f in _open.values() if f.all.real == r), None)
 
 
 def _load(name):
@@ -543,7 +582,19 @@ def _open_file(name, mode, extended):
         elif _re.search(r"[\[\]{}]|\+\d+\Z|\A\w+://|\)\Z|\A-|\A!", name):
             raise _refuse("openFile's extended file names other than a file's name and an extension's number in brackets, "
                           "as in 'a.fits[2]'. openDiskFile opens a file whose name has such characters.")
-    f = File(_find(name), mode == "readwrite").load()
+    p, write = _find(name), mode == "readwrite"
+    f = _opened(p)
+    if f is None:
+        f = File(p, write).load()
+    else:
+        # (the library refuses this too; a reader beside a writer sees what is written)
+        if write and not any([x.write for x in _open.values() if x.all is f.all]):
+            raise _err("The file '%s' is open for reading only: close it before opening it for writing." % name)
+        if not f.hdus:
+            raise _err("%s is open and has no header-data unit yet." % p)
+        if any([h.scale is not None or h.tscale for h in f.hdus]):
+            raise _refuse("Opening a file again after setBscale or setTscale.")
+        f = File(p, write, f)
     if hdu is not None:
         if hdu >= len(f.hdus):
             f.close()
@@ -1275,7 +1326,7 @@ def create_file(filename):
     if not t or _re.search(r"[\[\]{}]|\A\w+://|\)\Z|\A-|\.gz\Z", t):
         raise _refuse("createFile with a template, a compressed file or another extended file name.")
     p = _os.path.abspath(t)
-    if any(f.path == p for f in _open.values()):
+    if _opened(p) is not None:
         raise _err("The file '%s' is open: close it first." % t)
     if _os.path.exists(p) and not over:
         raise _err("The file '%s' exists already. Put '!' before its name to overwrite it." % t)
@@ -1303,6 +1354,7 @@ def close_file(fptr):
 def delete_file(fptr):
     """close a FITS file and delete it"""
     f = _writable(fptr)
+    _alone(f, "deleteFile")
     _forget(fptr)
     f.dirty = False
     f.close()
@@ -1378,7 +1430,8 @@ def get_num_hdus(fptr):
 def _move(f, k):
     if not 0 <= k < len(f.hdus):
         raise _err("The FITS file has no HDU %d: it has %d." % (k + 1, len(f.hdus)))
-    f.hdus[f.cur].settle()
+    if f.cur < len(f.hdus):
+        f.here().settle()
     f.cur = k
     return Char(f.hdus[k].type)
 
@@ -1425,7 +1478,7 @@ def delete_hdu(fptr):
     else:
         del f.hdus[f.cur]
         f.cur = min(f.cur, len(f.hdus) - 1)
-    return Char(f.hdus[f.cur].type)
+    return Char(f.here().type)
 
 
 @bs("matlab.io.fits.copyHDU")
@@ -1433,7 +1486,7 @@ def copy_hdu(infptr, outfptr):
     """append a copy of one file's current HDU to another file"""
     a, h = _hdu(infptr)
     f = _writable(outfptr)
-    if a is f:
+    if a.all is f.all:
         raise _err("The two file pointers must be of different files.")
     c = list(h.cards)
     n = 3 + h.int("NAXIS")
@@ -1755,7 +1808,7 @@ def create_img(fptr, bitpix, naxes):
     else:
         h = _new_image(not f.hdus, b, n)
     if f.hdus:
-        f.hdus[f.cur].settle()
+        f.here().settle()
     f.add(h)
 
 
@@ -1767,7 +1820,7 @@ def insert_img(fptr, bitpix, naxes):
         raise _refuse("insertImg with a compression algorithm set.")
     b, n = _bitpix(bitpix), _axes(naxes)
     if f.hdus:
-        f.hdus[f.cur].settle()
+        f.here().settle()
         f.add(_new_image(False, b, n), f.cur + 1)
     else:
         f.add(_new_image(True, b, n))
@@ -1795,7 +1848,8 @@ def _bscale(h):
 @bs("matlab.io.fits.setBscale")
 def set_bscale(fptr, bscale, bzero):
     """scale the image's values with these factors from now on, whatever its header says"""
-    h = _hdu(fptr)[1]
+    f, h = _hdu(fptr)
+    _alone(f, "setBscale")
     _img_info(h)
     s = _factor(bscale, "scale")
     if s == 0:
@@ -1907,7 +1961,7 @@ def img_compress(infptr, outfptr):
     """append a compressed copy of one file's current image to another file"""
     a, h = _hdu(infptr)
     f = _writable(outfptr)
-    if a is f:
+    if a.all is f.all:
         raise _err("The two file pointers must be of different files.")
     if h.packed:
         raise _refuse("imgCompress of an image that is compressed already.")
@@ -1936,7 +1990,7 @@ def img_compress(infptr, outfptr):
     if not f.hdus:
         f.add(_new_image(True, 16, []))
         f.hdus[0].open = False
-    f.hdus[f.cur].settle()
+    f.here().settle()
     f.add(new)
     # (the settings are for one image, as in the library)
     f.packing = f.tile = None
@@ -1965,7 +2019,7 @@ def create_tbl(fptr, tbltype, nrows, ttype, tform, tunit=None, extname=Char(""))
         w, at = _ascii_layout(tform)
         c = _ascii_cards(w, n, ttype, at, tform, tunit, extname)
     if f.hdus:
-        f.hdus[f.cur].settle()
+        f.here().settle()
     _add_table(f, c)
     return fptr
 
@@ -1978,7 +2032,7 @@ def insert_btbl(fptr, nrows, ttype, tform, tunit, extname, pcount):
     _whole(pcount, "size of the heap", 0)
     c = _bin_cards(n, *_table_args(ttype, tform, tunit, extname))
     if f.hdus:
-        f.hdus[f.cur].settle()
+        f.here().settle()
     _add_table(f, c, f.cur + 1)
 
 
@@ -1993,7 +2047,7 @@ def insert_atbl(fptr, rowlen, nrows, ttype, tbcol, tform, tunit, extname):
         raise _err("The columns' positions and formats must be as many.")
     w, at = _ascii_layout(tform, at, w)
     if f.hdus:
-        f.hdus[f.cur].settle()
+        f.here().settle()
     _add_table(f, _ascii_cards(w, n, ttype, at, tform, tunit, extname), f.cur + 1)
 
 
@@ -2194,7 +2248,8 @@ def read_btbl_hdr(nargout, fptr):
 @bs("matlab.io.fits.setTscale")
 def set_tscale(fptr, colnum, tscale, tzero):
     """scale a column's values with these factors from now on, whatever the header says"""
-    h = _hdu(fptr)[1]
+    f, h = _hdu(fptr)
+    _alone(f, "setTscale")
     c = _column(h, colnum)
     s = _factor(tscale, "scale")
     if s == 0:
@@ -2539,7 +2594,7 @@ def fitswrite_(imagedata, filename, *args):
     b = _IMG[_m.class_(imagedata)]
     p = _os.path.abspath(_filename(filename))
     there = _os.path.exists(p)
-    if any(x.path == p for x in _open.values()):
+    if _opened(p) is not None:
         raise _err("fitswrite: the file is open: close it first.")
     f = File(p, True)
     if there and mode == "append":

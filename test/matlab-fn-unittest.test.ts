@@ -211,3 +211,27 @@ end
   assert.equal(r.err, "");
   assert.equal(r.out, "containers.Map\n@()?double\nmatlab.automation.Verbosity\nmatlab.unittest.constraints.HasNaN\n");
 });
+
+test("the framework's own objects: equal by their data, instances of their superclasses, negated when combined", () => {
+  const N = "matlab.unittest.constraints.";
+  const r = run(HEAD + `import matlab.unittest.Scope
+disp([isequal(?double, ?single) isequal(?double, ?double) isequal({?double}, {?single}) isequal(Scope.TestClass, Scope.TestMethod) isequal(Scope.TestClass, Scope.TestClass)])
+disp([isequal(IsEqualTo(1), IsEqualTo(2)) isequal(IsEqualTo(1), IsEqualTo(1)) isequal(~IsTrue, ~IsFalse) isequal(IsTrue & IsReal, IsTrue | IsReal) isequal(IsOfClass(?double), IsOfClass('double')) isequal(IsTrue, 1)])
+disp([isequal(AbsoluteTolerance(1), AbsoluteTolerance(2)) isequal(AbsoluteTolerance(1), AbsoluteTolerance(1)) isequal(AbsoluteTolerance(1), RelativeTolerance(1)) isequal(NumericComparator, StringComparator)])
+c = {@() verifyEqual(t, ?double, ?single), @() verifyEqual(t, IsEqualTo(1), IsEqualTo(2)), @() verifyLength(t, [1 2], 2+3i), @() verifyLength(t, [1 2], complex(2, 0)), @() verifyNumElements(t, [1 2], 2i), @() verifySize(t, [1 2], [1 2+3i]), @() verifySize(t, [1 2], [1; 2]), @() IsTrue & Throws('a:b')};
+for k = 1:numel(c), try, c{k}(); disp('no error'), catch e, disp(e.message), end, end
+verifyNotEqual(t, ?double, ?single), verifyEqual(t, Scope.TestClass, Scope.TestClass), verifyInstanceOf(t, IsTrue, ?${N}Constraint)
+i = IsInstanceOf('${N}Constraint'); disp([i.satisfiedBy(IsTrue) i.satisfiedBy(IsTrue & IsReal) i.satisfiedBy(Throws('a:b')) i.satisfiedBy(1) i.satisfiedBy(AbsoluteTolerance(1))])
+disp([isa(IsTrue, '${N}BooleanConstraint') isa(IsTrue, '${N}IsFalse') isa(AbsoluteTolerance(1), '${N}Tolerance') isa(?double, 'handle') isa(IsTrue, 'handle') isa(t, 'handle')])
+c = ~(IsGreaterThan(0) & IsLessThan(2)); d = ~~IsTrue; f = ~(~IsTrue | ~IsReal); disp([c.satisfiedBy(1) c.satisfiedBy(3) d.satisfiedBy(true) d.satisfiedBy(1) f.satisfiedBy(1) f.satisfiedBy(true)])
+verifyEqual(t, Scope.TestClass, Scope.TestMethod)
+`);
+  assert.equal(r.err, "");
+  assert.match(r.out, new RegExp("^" + [
+    "   0   1   0   0   1", "   0   1   0   0   1   0", "   0   1   0   0",
+    "A comparison of matlab.metadata.Class objects failed, but.*", "A comparison of matlab.unittest.constraints.IsEqualTo objects failed, but.*",
+    ".*must be a real nonnegative integer scalar\\.", ".*must be a real nonnegative integer scalar\\.", ".*must be a real nonnegative integer scalar\\.",
+    ".*row vector of real nonnegative integers\\.", ".*row vector of real nonnegative integers\\.", "Throws with ~, & or \\| is not supported.*",
+    "Verification passed\\.", "Verification passed\\.", "Verification passed\\.", "   1   1   1   0   0", "   1   0   1   1   0   1", "   0   1   1   0   0   1", "Verification failed\\.\n",
+  ].join("\n")));
+});

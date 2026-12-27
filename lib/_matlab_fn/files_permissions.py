@@ -16,8 +16,6 @@ from _matlab_fn._files import full, names_of, option
 _BITS = {"Readable": 0o400, "Writable": 0o200, "UserExecute": 0o100, "GroupRead": 0o040, "GroupWrite": 0o020,
          "GroupExecute": 0o010, "OtherRead": 0o004, "OtherWrite": 0o002, "OtherExecute": 0o001}
 _PROPS = ["AbsolutePath", "Type"] + list(_BITS)
-# (every path an object names, by its number: the elements of an object are numbers, as the core's arrays need)
-_paths = []
 
 
 def _get(p, name):
@@ -76,7 +74,10 @@ class UnixPermissions(ValueObj):
     mclass = "matlab.io.UnixPermissions"
 
     def __init__(self, a, shape):
-        self.a = np.array(a, dtype=np.float64)
+        # (the paths)
+        self.a = np.empty(len(a), dtype=object)
+        for k, p in enumerate(a):
+            self.a[k] = str(p)
         self.shape = _m._canon_dims(shape)
 
     def _like(self, items, shape):
@@ -95,7 +96,10 @@ class UnixPermissions(ValueObj):
         raise _err("Conversion to %s from %s is not possible." % (self.mclass, _m.class_(v)), "MATLAB:invalidConversion")
 
     def paths(self):
-        return [_paths[int(k)] for k in self.a.tolist()]
+        return self.a.tolist()
+
+    def equal(self, other, nan_equal):
+        return type(other) is UnixPermissions and self.shape == other.shape and self.paths() == other.paths()
 
     def elem_text(self):
         return "1×1 %s" % self.mclass
@@ -146,15 +150,14 @@ def filePermissions_(name):
     names, shape = names_of(name, "filePermissions")
     if len(shape) > 2 or min(shape) > 1:
         raise _err("filePermissions: the names must be a vector.")
-    ids = []
+    paths = []
     for t in names:
         if t is not None and "*" in t and not _os.path.lexists(t):
             raise _err("filePermissions: wildcards are not supported in Sagebrush: list the names, for example with dir.")
         if not t or not _os.path.lexists(t):
             raise _err("filePermissions: there is no file or folder '%s'." % ("<missing>" if t is None else t))
-        _paths.append(full(t))
-        ids.append(len(_paths) - 1.0)
-    return UnixPermissions(ids, shape)
+        paths.append(full(t))
+    return UnixPermissions(paths, shape)
 
 
 @bi("setPermissions")
