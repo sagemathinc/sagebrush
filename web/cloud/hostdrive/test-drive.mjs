@@ -100,6 +100,14 @@ const R = { rules: { skip: ["data/raw", "*.iso"], never: [join(F, "own")] } };
   ok(say({ src: 90, a: 500, "b/x": 200, "b/y": 200 }, 300) === "/a:500,b/x:200" && say({ src: 90, a: 100 }, 300) === "", "or a few, the largest first; none when it fits", say({ src: 90, a: 500, "b/x": 200, "b/y": 200 }, 300));
   ok(say({ src: 10, "data/frames": 400, ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [`data/s${i}`, 50])) }, 260) === "data/frames:400,data/s1:50", "a few folders in one, and not all of that", say({ src: 10, "data/frames": 400, ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [`data/s${i}`, 50])) }, 260));
   ok(say(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`d${i}`, 100])), 300) === "" && say({ "": 1000, a: 5 }, 300) === "" && say({ "a*": 1000, "b/ c": 10 }, 300) === "", "spread over many, right at the top, or a name that no rule can say: nothing is proposed");
+  const six = (d) => Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [`${d}/${i}`, 40_000]));
+  ok(say({ "": 250_000, ...six("a"), ...six("b") }) === "/b:240000,/a:240000", "two folders whose files are all in folders of theirs", say({ "": 250_000, ...six("a"), ...six("b") }));
+  ok(say({ "": 299_990, a: 9, b: 6, c: 5 }) === "/b:6,/c:5", "as few files as it takes", say({ "": 299_990, a: 9, b: 6, c: 5 }));
+  ok(leaveOut(new Map([["", 10], ["a", 5], ["b", 5]]), 10, 1).length === 0 && leaveOut(new Map([["", 10], ["a", 5], ["b", 5]]), 10, 2).length === 2 && leaveOut(new Map([["a", 5]]), 1, 0).length === 0, "no more of them than there's room for");
+  const spaced = leaveOut(new Map([["", 299_990], [" foo/data", 100], [" foo/more", 5], ["foo/data", 1]])), E = join(root, "spaced"), left = [];
+  put(E, " foo/data/x", "1"); put(E, "foo/data/y", "1"); put(E, "end /z", "1");
+  await walk(E, { ...RULES, skip: spaced.map((x) => skipRule(x.rule)) }, { file: (f) => left.push(f.path) });
+  ok(spaced.length === 1 && spaced[0].files === 100 && skipRule(spaced[0].rule) === spaced[0].rule && left.sort().join() === "end /z,foo/data/y", "a folder with a space at the start of its name: that very one is left out, not its neighbour", [spaced, left]);
 }
 
 // ---- a folder with more in it than its list can have
@@ -114,36 +122,19 @@ const R = { rules: { skip: ["data/raw", "*.iso"], never: [join(F, "own")] } };
   ok(is <= want + 12 && want - is < 20 * (names.length + 2), "how long a folder's list is: counted before it's made", [is, want]);
 }
 {
-  const v = await store.volume(), D = join(root, "crowd"), state = join(root, "crowd-state"), WANT = {}, step = { list: 4000 };
-  const w = (p, b, s) => { put(D, p, b, s); WANT[p] = b; }, save = (o) => saveIn(v, D, { state, step: { ...step, ...o } });
-  for (let i = 0; i < 10; i++) w(`frames/f${i}`, `${i}`);
-  w("a.md", "a"); w("frames/in/x", "x"); put(D, "all/one", "1");
-  for (let i = 0; i < 60; i++) put(D, `all/g${i}`, `${i}`);
-  put(D, "all/below/y", "y"); WANT["all/below/y"] = "y";
-  // (what was written in the last two seconds is looked at again in any case)
-  await Bun.sleep(2100);
-  const r = await save(), c = await copyOf(v);
-  ok(!r.error && same(c.files, WANT) && r.left.full === 1 && r.left.fullFiles === 61 && r.left.names.some((n) => n.path === "all" && n.why === "full") && !r.again, "a folder with too many files: they're left out and said, everything else is saved, the folders in it too", [r.error?.message, r.left, Object.keys(c.files).length]);
-  // (one that was saved, and has too many by now)
-  for (let i = 0; i < 60; i++) put(D, `frames/late${i}`, "z");
-  rmSync(join(D, "frames/f3")); w("a.md", "a2", 30); w("frames/in/x", "x2", 30);
-  const r2 = await save(), c2 = await copyOf(v);
-  ok(!r2.error && same(c2.files, WANT) && r2.left.full === 2, "one that has too many now: what was saved of it stays", [r2.error?.message, r2.left]);
-  // (all of it under other names: old and new together are too many, for the moment)
-  for (let i = 0; i < 60; i++) rmSync(join(D, `frames/late${i}`));
-  const v3 = await store.volume(), E = join(root, "renamed"), st = join(root, "renamed-state"), W3 = {}, files = (x, n = 20) => Array.from({ length: n }, (_, i) => [`d/${x}${i}`, `${x} ${i}`]);
-  for (const [p, b] of files("old")) put(E, p, b);
-  put(E, "moves.txt", "it moves");
-  await saveIn(v3, E, { state: st, step });
-  rmSync(join(E, "d"), { recursive: true }); for (const [p, b] of files("new")) { put(E, p, b, 30); W3[p] = b; }
-  renameSync(join(E, "moves.txt"), join(E, "d/0-moved.txt")); W3["d/0-moved.txt"] = "it moves";
-  await Bun.sleep(2100);
-  const has = [], full = await volumeStore(v3), seen = { get: (p) => full.get(p), names: (p) => full.names(p), create: (p, b) => full.create(p, b), swap: async (...a) => { const e = await full.swap(...a); has.push(Object.values((await copyOf(v3)).files).some((b) => b.toString() === "it moves")); return e; } };
-  const n1 = await saveIn(v3, E, { state: st, step, store: seen }), some = Object.keys((await copyOf(v3)).files).length, n2 = await saveIn(v3, E, { state: st, step, store: seen }), c3 = await copyOf(v3);
-  ok(!n1.error && n1.again && some < 21 && !n2.error && !n2.again && same(c3.files, W3) && n2.left.full === 0, "all its files under new names: what doesn't fit beside the old ones is saved next time", [n1.error?.message, n1.again, some, n2.error?.message, n2.again, Object.keys(c3.files).length]);
-  ok(has.length >= 2 && has.every(Boolean), "and a file moved into it is in every version on the way", has);
-  const only = await store.volume(), O = join(root, "only"); for (let i = 0; i < 60; i++) put(O, `g${i}`, "x");
-  ok((await saveIn(only, O, { step })).error?.code === "many", "nothing but too many files in one folder: said, no empty copy");
+  // (which are left out, and named: the saves of such folders are in test-drive-full.mjs)
+  const D = join(root, "crowd"), at = async (dir, list, o = {}) => { const files = []; return { ...(await walk(join(D, dir), RULES, { list, file: (f) => files.push(f.path), ...o })), got: files.sort().join() }; };
+  put(D, "one/a", "1"); put(D, "one/b", "1"); truncateSync(put(D, "one/z", ""), (64 << 20) + 1);
+  const one = await at("one", 400);
+  ok(one.got === "a,b" && one.left.big === 1 && one.left.full === 0, "a file that's too big itself takes no room in its folder's list", [one.got, one.left]);
+  put(D, "links/x", "1"); for (let i = 0; i < 20; i++) symlinkSync("x", join(D, `links/l${String(i).padStart(2, "0")}`)); for (let i = 0; i < 10; i++) put(D, `links/big/f${i}`, "1");
+  const links = await at("links", 1000);
+  ok(links.got === "x" && links.left.other === 20 && links.left.fullFiles === 10 && links.left.names.length === 20 && links.left.names[0].path === "big" && links.left.names[0].why === "full", "the folder with too many files is named first, however much else is left out", links.left);
+  for (const n of ["a", "b", "s1/x", "s2/x"]) put(D, `mixed/${n}`, "1");
+  const mixed = await at("mixed", 400), only = await at("mixed", 200), folders = await at("mixed", 1000);
+  ok(mixed.got === "s1/x,s2/x" && mixed.full?.get("") === 2 && mixed.left.names[0].path === "." && only.stopped === "files" && only.wide?.join() === "" && only.got === "" && folders.got === "a,b,s1/x,s2/x", "a folder's files and the folders in it are one list: the folders first; where these alone are too many, that's said", [mixed.got, mixed.left, only.stopped, only.wide, folders.got]);
+  const [x, y] = [await at("mixed", 1000, { max: 3 }), await at("mixed", 1000, { max: 3, own: () => {} })];
+  ok(x.stopped === "files" && y.stopped === "files" && y.files === 4 && y.counted && x.got === "", "more than can be saved: none is given, and all are counted where that's asked for", [x.stopped, y.stopped, y.files, y.counted]);
 }
 
 // ---- saved, and read back

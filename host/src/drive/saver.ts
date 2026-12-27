@@ -9,14 +9,14 @@ import { realpathSync } from "node:fs";
 import { setPriority } from "node:os";
 import { Pace, StoreError, VolumeStore, type Creds } from "./s3.ts";
 import { restore, type RestoreJob } from "./restore.ts";
-import { save, SaveError, type SaveJob } from "./save.ts";
-import { FILES_MAX, leaveOut, walk, type Rules } from "./walk.ts";
+import { look, type Look } from "./look.ts";
+import { save, SaveError, type Full, type SaveJob } from "./save.ts";
 
 /** Credentials are asked for again this long before they end. */
 const SPARE_S = 300;
 
-export type Order = { job: SaveJob; volume: string; rate: number } | { restore: RestoreJob; volume: string; rate: number } | { look: { folder: string; rules: Rules; ms: number } };
-export type Refusal = { code: string; message: string; status?: number };
+export type Order = { job: SaveJob; volume: string; rate: number } | { restore: RestoreJob; volume: string; rate: number } | { look: Look };
+export type Refusal = { code: string; message: string; status?: number; full?: Full[] };
 
 export async function runSaver(): Promise<void> {
   try { setPriority(15); } catch {}
@@ -30,12 +30,7 @@ export async function runSaver(): Promise<void> {
   const order = (await line()) as Order;
   const end = (m: unknown) => { process.stdout.write(JSON.stringify(m) + "\n", () => process.exit(0)); };
   try {
-    if ("look" in order) {
-      // (all of it, also past what can be saved: then it's known what to leave out)
-      const l = order.look, own = new Map<string, number>(), w = await walk(realpathSync(l.folder), l.rules, { ms: l.ms, max: Infinity, file: ({ path: p }) => { const d = p.slice(0, Math.max(0, p.lastIndexOf("/"))); own.set(d, (own.get(d) ?? 0) + 1); } });
-      const { unknown: _u, big: _b, unknownIds: _i, ...told } = w;
-      return end({ done: w.files > FILES_MAX ? { ...told, stopped: "files", counted: w.stopped === null, most: FILES_MAX, leave: leaveOut(own) } : told });
-    }
+    if ("look" in order) return end({ done: await look(order.look) });
     // (one question at a time: an answer goes with the last {want})
     let creds: Creds | null = null, asking: Promise<Creds> | null = null;
     const ask = async (fresh: boolean): Promise<Creds> => {
@@ -56,7 +51,7 @@ export async function runSaver(): Promise<void> {
     end({ done: "restore" in order ? await restore(order.restore, o) : await save(order.job, o) });
   } catch (e) {
     const x = e as Error & { refused?: Refusal; kind?: string; code?: string };
-    end({ failed: x.refused ?? (e instanceof SaveError ? { code: e.code, message: e.message } : e instanceof StoreError ? { code: e.code, message: e.message, status: e.status }
+    end({ failed: x.refused ?? (e instanceof SaveError ? { code: e.code, message: e.message, ...(e.full?.length ? { full: e.full.slice(0, 20) } : {}) } : e instanceof StoreError ? { code: e.code, message: e.message, status: e.status }
       // (words, never a path: the message can reach a log)
       : { code: "error", message: x.kind ? `the encrypted copy: ${x.kind}` : typeof x.code === "string" ? `the disk: ${x.code}` : x.message || "it failed" }) });
   }

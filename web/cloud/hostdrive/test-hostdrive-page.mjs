@@ -353,6 +353,30 @@ try {
   ok(await settled(), "…and all of it is back", await line());
 
   // ---- paused, and turned off
+  {
+    // (a folder outside the home folder that stopped being saved, as its host would say it: what to leave out is asked of
+    //  that one, as it's saved)
+    const D = H.drive, was = [D.status, D.look], skip = Array.from({ length: 99 }, (_, i) => `n${i}`), full = [{ path: "raw/in", files: 350_000 }], asked = [];
+    const names = [{ path: "raw/in", why: "full" }, ...Array.from({ length: 19 }, (_, i) => ({ path: `link${i}`, why: "other" }))];
+    let rules = skip;
+    D.status = () => ({ ...was[0].call(D), state: "stopped", why: "many", full, folder: "/srv/data", git: true, skip: rules });
+    D.look = async (o) => { asked.push([o.folder, o.git, o.skip.length]); return { ...crowd, folder: o.folder, files: 900, full, leave: o.skip.length < 100 ? [{ rule: "/raw in/", files: 350_000 }] : [], left: { ...crowd.left, other: 19, full: 1, fullFiles: 350_000, names } }; };
+    const say = () => { H.transport.notify("drive.changed", D.status()); return seen(`/too many files right in raw\\/in \\(350,000\\)/.test((${place})?.textContent ?? "")`); };
+    const named = await say();
+    await menu(place); await pick("Saved in Cloud…"); await seen(`!!${inDlg("Leave some out…")}`);
+    await press(inDlg("Leave some out…"));
+    ok(named && await seen(`!!${inDlg("Leave it out")}`) && JSON.stringify(asked) === '[["/srv/data",true,99]]' && (await ev(`${dlg}.querySelector('select').selectedOptions[0].textContent`)) === "/srv/data", "a folder outside the home folder with too many files by now: that one is counted, as it's saved, not the home folder", [named, asked, await words()]);
+    ok((await words()) === "900 files, 1.12 GB. Too many files right in raw/in (350,000). The rest fits without: | raw in: 350,000 files Leave it out | true" && (await ev(`[...${dlg}.querySelectorAll('.sb-drive-left div')].map((x) => x.textContent)[0]`)) === "raw/in" && (await ev(`${dlg}.querySelectorAll('.sb-drive-left div').length`)) === 20, "…the folder is named, first among what's left out, and what to leave out", await words());
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-full.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+    const choose = (v) => ev(`(() => { const p = ${dlg}.querySelector('select'); p.value = ${JSON.stringify(v)}; p.dispatchEvent(new Event("change")); return p.value; })()`);
+    await choose("/"); await until(() => asked.length === 2); await choose("//srv/data"); await until(() => asked.length === 3);
+    ok(asked[1][0] === home && asked[1][2] === 0 && JSON.stringify(asked[2]) === '["/srv/data",true,99]', "another one, and that one again: as it's saved", asked);
+    await press(inDlg("Leave it out"));
+    ok(await seen(`/100 names and folders are left out already, and that's the most: choose a smaller folder\\./.test(${dlg}.querySelector('.sb-drive-size').textContent) && !${inDlg("Leave it out")}`) && asked.at(-1)[2] === 100, "with the list of what's left out full: that's said, and no button that can't work", await words());
+    await press(inDlg("Cancel"));
+    [D.status, D.look] = was; H.transport.notify("drive.changed", D.status());
+    await seen(`/saved in Cloud/.test((${place})?.textContent ?? "") && !/not saved/.test((${place})?.textContent ?? "")`);
+  }
   await menu(place);
   await pick("Saved in Cloud…");
   await press(inDlg("Pause"));

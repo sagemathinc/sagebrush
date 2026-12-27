@@ -42,16 +42,20 @@ export type Rules = {
 export const SKIP_MAX = 100;
 
 /** One rule of the person's list, checked: as it's kept, or null. ("/data" is the one at the folder's top alone; a path is
- *  from there in any case.) */
+ *  from there in any case. "/ data/", between slashes, is a path with a space at its start or end: that very one.) */
 export function skipRule(s: unknown): string | null {
   if (typeof s !== "string" || s.length > 300 || /[\u0000-\u001f\u007f]/.test(s)) return null;
+  const exact = /^\/([^*]+)\/$/.exec(s)?.[1];
+  if (exact && exact !== exact.trim() && !exact.split("/").some((x) => !x || x === "." || x === "..")) return s;
   const t = s.trim().replace(/^(\.?\/)+/, "").replace(/\/+$/, "");
   return t && !t.split("/").some((x) => !x || x === "." || x === "..") ? (/^\s*\//.test(s) && !/[/*]/.test(t) ? `/${t}` : t) : null;
 }
+/** The path that a rule with a slash before it says. */
+export const ruled = (r: string) => r.replace(/^\/|\/$/g, "");
 function matcher(rules: string[]): (rel: string, name: string) => boolean {
   // (a pattern's names, each cut at its stars)
   const names = new Set<string>(), paths = new Set<string>(), globs: string[][][] = [];
-  for (const r of rules) if (r.startsWith("/")) paths.add(r.slice(1)); else (r.includes("*") ? globs.push(r.split("/").map((n) => n.split("*"))) : (r.includes("/") ? paths : names).add(r));
+  for (const r of rules) if (r.startsWith("/")) paths.add(ruled(r)); else (r.includes("*") ? globs.push(r.split("/").map((n) => n.split("*"))) : (r.includes("/") ? paths : names).add(r));
   // ("*" is any run of characters in one name; matched greedily from both ends, never by a regular expression made of it)
   const glob = (parts: string[], s: string) => {
     if (parts.length === 1) return s === parts[0];
@@ -78,18 +82,25 @@ export type Left = {
   unreadable: number;
   /** folders left out by a rule */
   folders: number;
-  /** folders with more right in them than a folder's list can have (LIST_MAX), whose own files are left out, and how many
-   *  files that is; the folders in them are saved */
+  /** folders whose own files, with the folders in them, are more than a folder's list can have (LIST_MAX): those files are left
+   *  out, and how many that is; the folders in them are saved */
   full: number; fullFiles: number;
+  /** (the full folders first) */
   names: { path: string; why: "big" | "other" | "unreadable" | "full" }[];
 };
 export type Walked = {
   files: number; bytes: number; left: Left;
-  /** it was stopped: too many files, or the time given ran out */
+  /** it's more than can be saved (too many files; or folders, or folders right in one), or the time given ran out */
   stopped: "files" | "time" | null;
+  /** all of it was seen */
+  counted: boolean;
+  /** the folders that `left.full` counts, and the files right in each */
+  full: Map<string, number>;
+  /** folders with more folders right in them than a list can have */
+  wide: string[];
   /** folders walked (for the watch) */
   folders: number;
-  /** folders of which something couldn't be read, or is too much for a list, so what's in them isn't known: nothing under these is taken as deleted
+  /** folders of which something couldn't be read, so what's in them isn't known: nothing under these is taken as deleted
    *  ("": the whole folder's own files); and which ones they are (idOf): under another name since the last save, they're
    *  known by that */
   unknown: Set<string>; unknownIds: Set<string>;
@@ -98,25 +109,39 @@ export type Walked = {
 };
 export const noneLeft = (): Left => ({ big: 0, bigBytes: 0, other: 0, unreadable: 0, folders: 0, full: 0, fullFiles: 0, names: [] });
 
-/** Which folders to leave out so that at most `max` files are left: at most five, with as few files as that takes; the
- *  largest first; none when five aren't enough. `own`: how many files are right in each folder ("": the top). Each as a rule of the person's list. */
-export function leaveOut(own: Map<string, number>, max = FILES_MAX): { rule: string; files: number }[] {
+/** The rule for the folder `p` and no other, which stays what it is when it's checked again; null: no rule can say it. */
+export const ruleOf = (p: string): string | null => (p && !p.includes("*") ? [`/${p}`, `/${p}/`].map(skipRule).find((r) => r !== null && ruled(r) === p && skipRule(r) === r) ?? null : null);
+const inOne = (a: string, b: string) => under(`/${a}`, `/${b}`) || under(`/${b}`, `/${a}`);
+/** Which folders to leave out so that at most `max` files are left: at most `room`, with as few files as that takes; the
+ *  largest first; none when so many aren't enough. `own`: how many files are right in each folder ("": the top). Each as a
+ *  rule of the person's list. */
+export function leaveOut(own: Map<string, number>, max = FILES_MAX, room = 5): { rule: string; files: number }[] {
+  type One = { p: string; files: number; rule: string };
   const all = new Map<string, number>();
-  let sum = -max;
-  for (const [d, n] of own) { sum += n; for (let p = d; p; p = p.slice(0, Math.max(0, p.lastIndexOf("/")))) all.set(p, (all.get(p) ?? 0) + n); }
-  const can = [...all].map(([p, files]) => ({ p, files, rule: skipRule(`/${p}`)! })).filter((x) => x.rule !== null && !x.p.includes("*") && x.rule.replace(/^\//, "") === x.p).sort((a, b) => a.files - b.files || b.p.length - a.p.length);
-  // (one that's enough, or before it those with the most files right in them, up to four: whichever leaves out less)
-  const full = can.filter((x) => own.has(x.p)).sort((a, b) => own.get(b.p)! - own.get(a.p)!).slice(0, 50);
-  let best: typeof can = [], least = Infinity;
-  for (let first = 0; sum > 0 && first < 5; first++) {
-    const out: typeof can = [], apart = (x: { p: string }) => out.every(({ p }) => !under(`/${x.p}`, `/${p}`) && !under(`/${p}`, `/${x.p}`));
-    for (const x of full) if (out.length < first && apart(x)) out.push(x);
-    let n = out.reduce((s, x) => s + x.files, 0);
-    const last = n < sum ? can.find((x) => x.files >= sum - n && apart(x)) : undefined;
-    if (last) { out.push(last); n += last.files; }
-    if (n >= sum && n < least) { best = out; least = n; }
-  }
-  return best.map(({ rule, files }) => ({ rule, files })).sort((a, b) => b.files - a.files);
+  let over = -max;
+  for (const [d, n] of own) { over += n; for (let p = d; p; p = p.slice(0, Math.max(0, p.lastIndexOf("/")))) all.set(p, (all.get(p) ?? 0) + n); }
+  if (over <= 0 || room < 1) return [];
+  const can: One[] = [...all].flatMap(([p, files]) => { const rule = files ? ruleOf(p) : null; return rule ? [{ p, files, rule }] : []; }).sort((a, b) => a.files - b.files || b.p.length - a.p.length);
+  // (the largest that are in no other: when these aren't enough, none are)
+  const said = new Set(can.map((x) => x.p)), top = can.filter((x) => { for (let i = x.p.indexOf("/"); i > 0; i = x.p.indexOf("/", i + 1)) if (said.has(x.p.slice(0, i))) return false; return true; }).slice(-Math.min(room, 5)).reverse();
+  const sum = (l: One[]) => l.reduce((n, x) => n + x.files, 0);
+  while (top.length > 1 && sum(top.slice(0, -1)) >= over) top.pop();
+  if (sum(top) < over) return [];
+  let best = top, least = sum(top), looks = 200_000;
+  /** the first of `can` with so many files */
+  const from = (n: number) => { let a = 0, b = can.length; while (a < b) { const m = (a + b) >> 1; if (can[m].files < n) a = m + 1; else b = m; } return a; };
+  // (then fewer files, with one folder, with two…: the largest of them first, and the last is the smallest that's enough)
+  const search = (out: One[], rest: number, more: number, most: number) => {
+    for (let i = from(more === 1 ? rest : Math.ceil(rest / more)); i < can.length && looks-- > 0; i++) {
+      const x = can[i];
+      if (x.files > most || least - over <= (more === 1 ? x.files - rest : 0) || (more > 1 && x.files >= rest)) return;
+      if (out.some((y) => inOne(x.p, y.p))) continue;
+      if (more === 1) { best = [...out, x]; least = over + x.files - rest; return; }
+      search([...out, x], rest - x.files, more - 1, x.files);
+    }
+  };
+  for (let n = 1; n <= Math.min(room, 5); n++) search([], over, n, Infinity);
+  return [...best].sort((a, b) => b.files - a.files).map(({ rule, files }) => ({ rule, files }));
 }
 
 /** Is this folder marked as a cache by its program (CACHEDIR.TAG)? */
@@ -128,15 +153,32 @@ function marked(dir: string): boolean {
   catch { return false; } finally { closeSync(fd); }
 }
 
-/** Walk `root`, giving each file to be saved to `file` and each folder walked to `folder`, with its path from
- *  `root` and which one it is. */
-export async function walk(root: string, rules: Rules, o: { file?: (f: Found) => void; folder?: (abs: string, rel: string, id: string) => void; ms?: number; max?: number; list?: number; signal?: AbortSignal } = {}): Promise<Walked> {
-  const out: Walked = { files: 0, bytes: 0, left: noneLeft(), stopped: null, folders: 0, unknown: new Set(), unknownIds: new Set(), big: new Map() };
+export type WalkOptions = {
+  /** each file to be saved */
+  file?: (f: Found) => void;
+  /** each folder walked, with its path from the top and which one it is */
+  folder?: (abs: string, rel: string, id: string) => void;
+  ms?: number; max?: number; list?: number; signal?: AbortSignal;
+  /** go on past what can be saved, and give how many files of that are right in each folder */
+  own?: (rel: string, files: number) => void;
+  /** only what's right in these folders: each file there is given to `each`, whether it can be saved or not */
+  only?: { folders: Iterable<string>; each: (f: Found) => void };
+};
+/** Walk `root`. A folder's own files are to be saved when its list has room for all of them and for the folders in it that
+ *  have something to save; else none of them (Left `full`). Known once all of it was seen, so `file` is called then. */
+export async function walk(root: string, rules: Rules, o: WalkOptions = {}): Promise<Walked> {
+  const out: Walked = { files: 0, bytes: 0, left: noneLeft(), stopped: null, counted: true, full: new Map(), wide: [], folders: 0, unknown: new Set(), unknownIds: new Set(), big: new Map() };
   const skip = matcher(rules.skip), end = o.ms ? Date.now() + o.ms : Infinity, max = o.max ?? FILES_MAX, most = o.list ?? LIST_MAX;
   const note = (path: string, why: Left["names"][number]["why"]) => { if (out.left.names.length < NAMED) out.left.names.push({ path, why }); };
   const lookAt = (abs: string) => { try { return idOf(lstatSync(abs)); } catch { return ""; } };
   const unknown = (rel: string, id: string) => { out.unknown.add(rel); if (id) out.unknownIds.add(id); };
-  const stack: { rel: string; depth: number; up?: { rel: string; id: string } }[] = [{ rel: "", depth: 0 }];
+  /** a folder (after the one it's in): how long its list is, its own files' part of that, how many and how big they are, and
+   *  themselves, where they're asked for and may be saved */
+  type Dir = { rel: string; up: Dir | null; list: number; own: number; n: number; bytes: number; files: Found[]; some: boolean };
+  const dirs: Dir[] = [];
+  /** files in folders that have room for them, whatever is in those below */
+  let sure = 0;
+  const stack: { rel: string; depth: number; up?: { id: string; dir: Dir } }[] = o.only ? [...o.only.folders].map((rel) => ({ rel, depth: 0 })) : [{ rel: "", depth: 0 }];
   let since = Date.now();
   /** now and then, something else's turn; true: the time given ran out */
   const late = async () => {
@@ -145,13 +187,33 @@ export async function walk(root: string, rules: Rules, o: { file?: (f: Found) =>
     if (o.signal?.aborted) throw new Error("stopped");
     return since > end;
   };
+  /** What there is to save in the folders seen: from the last, so that what's below one is known before it is. */
+  const ended = (counted: boolean): Walked => {
+    const full: Left["names"] = [];
+    let has = 0;
+    for (let i = dirs.length - 1; i >= 0; i--) {
+      const d = dirs[i];
+      if (d.n && d.list > most) {
+        out.full.set(d.rel, d.n); out.left.full++; out.left.fullFiles += d.n; full.push({ path: d.rel || ".", why: "full" });
+        d.list -= d.own; d.n = d.bytes = 0; d.files = [];
+      }
+      if (d.list > most) out.wide.push(d.rel);
+      if (d.up && (d.n || d.some)) { has++; d.up.some = true; d.up.list += folderEntry(d.rel.slice(d.rel.lastIndexOf("/") + 1)); }
+      out.files += d.n; out.bytes += d.bytes;
+    }
+    out.left.names = [...full.reverse(), ...out.left.names].slice(0, NAMED);
+    out.counted = counted;
+    out.stopped = out.files > max || out.files + has > 2 * max || out.wide.length ? "files" : counted ? null : "time";
+    for (const d of dirs) { if (d.n) o.own?.(d.rel, d.n); if (out.stopped !== "files") for (const f of d.files) o.file?.(f); }
+    return out;
+  };
   while (stack.length) {
     const { rel, depth, up } = stack.pop()!, abs = rel ? join(root, rel) : root, id = lookAt(abs);
     // (the host's own folder, whatever name led here)
     let real: string;
     try { real = realpathSync(abs); } catch (e) {
       // (the folder it's in may be listed but not entered: then nothing at all is known of what's in that)
-      if (up && !id && (e as NodeJS.ErrnoException).code !== "ENOENT") unknown(up.rel, up.id);
+      if (up && !id && (e as NodeJS.ErrnoException).code !== "ENOENT") unknown(up.dir.rel, up.id);
       out.left.unreadable++; unknown(rel, id); note(rel, "unreadable"); continue;
     }
     if (rules.never.some((n) => under(real, n))) continue;
@@ -167,33 +229,25 @@ export async function walk(root: string, rules: Rules, o: { file?: (f: Found) =>
     o.folder?.(abs, rel, id);
     const inHome = rules.homes.some((h) => under(real, h) && under(h, real));
     names.sort((a, b) => (a.name < b.name ? 1 : -1));
-    const inside: typeof names = [], files: typeof names = [];
-    let list = 0;
+    const dir: Dir = { rel, up: up?.dir ?? null, list: 0, own: 0, n: 0, bytes: 0, files: [], some: false };
+    dirs.push(dir);
+    let below = 0;
     for (const e of names) {
       const path = rel ? `${rel}/${e.name}` : e.name;
-      if (await late()) { out.stopped = "time"; return out; }
+      if (await late()) return ended(false);
       if (inHome && settings(join(real, e.name), rules.homes)) { if (e.isDirectory()) out.left.folders++; continue; }
       if (JUNK.test(e.name) || skip(path, e.name)) { if (e.isDirectory()) out.left.folders++; continue; }
       if (e.name === ".git" && !rules.git) { out.left.folders++; continue; }
       // (a name that isn't UTF-8 reads back with the replacement character: it can't be told from another)
       if (e.name.includes("\ufffd")) { out.left.unreadable++; note(path, "unreadable"); continue; }
       if (e.isDirectory()) {
+        if (o.only) continue;
         if (REMADE.has(e.name)) { out.left.folders++; continue; }
         if (depth >= DEPTH_MAX) { out.left.unreadable++; note(path, "unreadable"); continue; }
-        inside.push(e); list += folderEntry(e.name);
+        stack.push({ rel: path, depth: depth + 1, up: { id, dir } }); below += folderEntry(e.name);
         continue;
       }
       if (!e.isFile()) { out.left.other++; note(path, "other"); continue; }
-      files.push(e); list += fileEntry(e.name, 0);
-    }
-    // (its folders, unless they alone are too many; its files only if all of it fits, with their pieces, known below)
-    const own: Found[] = [], big: [string, { id: string; ctimeMs: number }, number][] = [];
-    let full = list > most, fits = true;
-    if (full) fits = inside.reduce((n, e) => n + folderEntry(e.name), 0) <= most;
-    if (fits) for (const e of inside) stack.push({ rel: rel ? `${rel}/${e.name}` : e.name, depth: depth + 1, up: { rel, id } });
-    for (const e of full ? [] : files) {
-      const path = rel ? `${rel}/${e.name}` : e.name;
-      if (await late()) { out.stopped = "time"; return out; }
       let st;
       // (gone since the listing, or in a folder that may be listed but not entered: that isn't gone)
       try { st = lstatSync(join(root, path)); } catch (x) {
@@ -204,19 +258,15 @@ export async function walk(root: string, rules: Rules, o: { file?: (f: Found) =>
         continue;
       }
       if (!st.isFile()) continue;
-      if (st.size > FILE_MAX) { big.push([path, { id: idOf(st), ctimeMs: st.ctimeMs }, st.size]); continue; }
-      list += fileEntry("", st.size) - fileEntry("", 0);
-      if ((full = list > most)) break;
-      own.push({ path, size: st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, id: idOf(st), mode: st.mode & 0o7777 });
+      const f: Found = { path, size: st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, id: idOf(st), mode: st.mode & 0o7777 };
+      if (o.only) { o.only.each(f); continue; }
+      if (st.size > FILE_MAX) { out.left.big++; out.left.bigBytes += st.size; out.big.set(path, { id: f.id, ctimeMs: st.ctimeMs }); note(path, "big"); continue; }
+      dir.n++; dir.bytes += st.size; dir.own += fileEntry(e.name, st.size);
+      // (more than that, and they're left out, or it's more than can be saved: either way none of them is asked for)
+      if (o.file && dir.own <= most && dir.n <= max) dir.files.push(f); else dir.files = [];
     }
-    // (what was saved of it stays, as with a folder that can't be read)
-    if (full) { out.left.full++; out.left.fullFiles += files.length; unknown(rel, id); note(rel || ".", "full"); continue; }
-    for (const [path, b, size] of big) { out.left.big++; out.left.bigBytes += size; out.big.set(path, b); note(path, "big"); }
-    for (const f of own) {
-      if (out.files >= max) { out.stopped = "files"; return out; }
-      out.files++; out.bytes += f.size;
-      o.file?.(f);
-    }
+    dir.list = dir.own;
+    if (dir.own + below <= most && (sure += dir.n) > max && !o.own) return ended(false);
   }
-  return out;
+  return ended(true);
 }
