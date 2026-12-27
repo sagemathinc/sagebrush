@@ -3511,6 +3511,18 @@ class MPolynomial:
             return MPolyFactorization([], self, R)
         return _squarefree_decomposition(self)
 
+    def radical(self):
+        """The product of the distinct irreducible factors.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; (3*x^2*(x + y)^3).radical(), R(0).radical(), radical(R(1))
+            (x^2 + x*y, 0, 1)
+            sage: S.<u,v> = Frac(GF(3)['t'])[]; t = S.base_ring().gen(); (u^2*(t*u + v)^3).radical(), (u^3 + t).radical()
+            (t*u^2 + u*v, u^3 + t)
+        """
+        return _sa().radical(self)
+
     def nth_root(self, n):
         """The n-th root, a ValueError where there is none.  Its lowest
         coefficient (exponents compared from the last variable on) is 1 when self's is, else the root that

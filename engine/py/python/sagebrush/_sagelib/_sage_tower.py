@@ -965,6 +965,30 @@ class _TowerPolynomial:
             raise ValueError("The Sylvester matrix is not defined for zero polynomials")
         return _multi._sylvester(self._c[::-1], b._c[::-1], self.base_ring(), self._divide)
 
+    def nth_root(self, n):
+        """The n-th root, a ValueError where there is none.  Its lowest
+        coefficient is 1 when self's is, else the root that the ring of coefficients gives.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ['t'][]; t = QQ['t'].gen(); ((x - t)^2).nth_root(2), ((2*t*x + 1)^3).nth_root(3)
+            (-x + t, 2*t*x + 1)
+        """
+        import _sage_nthroot
+        return _sage_nthroot.dense_root(self, n)
+
+    def radical(self):
+        """The product of the distinct irreducible factors, with the leading
+        coefficient over a field of characteristic 0.
+
+        EXAMPLES::
+
+            sage: R.<x> = Frac(QQ['t'])[]; t = QQ['t'].gen(); (t*x^2*(x + 1/t)^3).radical()
+            t*x^2 + x
+        """
+        import _sage_nthroot
+        return _sage_nthroot.dense_radical(self)
+
     def discriminant(self):
         """Signed resultant with the derivative, divided by the leading coefficient.
 

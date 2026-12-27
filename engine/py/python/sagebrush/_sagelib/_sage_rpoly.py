@@ -1204,6 +1204,30 @@ class PolynomialInexact:
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
+    def nth_root(self, n):
+        """The n-th root, a ValueError where there is none.  Its lowest
+        coefficient is 1 when self's is, else the root that the ring of coefficients gives.
+
+        EXAMPLES::
+
+            sage: R.<t> = RR[]; (4*(t + 1)^2).nth_root(2), (-t^3).nth_root(3)
+            (2.00000000000000*t + 2.00000000000000, -t)
+        """
+        import _sage_nthroot
+        return _sage_nthroot.dense_root(self, n)
+
+    def radical(self):
+        """The product of the distinct irreducible factors, with the leading
+        coefficient over a field of characteristic 0.
+
+        EXAMPLES::
+
+            sage: R.<t> = RDF[]; (2*t^2*(t + 1)).radical()
+            2.0*t^2 + 2.0*t
+        """
+        import _sage_nthroot
+        return _sage_nthroot.dense_radical(self)
+
     def monic(self):
         """self divided by its leading coefficient (times its inverse, as Sage).
 

@@ -1610,3 +1610,14 @@ doesn't commute with the factors; Sage 10.10 moves the unit to the front.
 | `QQ['x,y']('07*x')`, `GF(7)['x,y']('2^-1*x')` | `TypeError` | `7*x`, `-3*x` | The string has one value in the ring |
 
 Pinned by `sage-tests/test_variety_inexact.sage` and the docstrings of `lib/_sage_mpoly.py`.
+
+## Roots and radicals of polynomials with real or complex coefficients
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `((x + 1)^2*(x + 3)).radical()` over `RR`, `RDF`, `CC` | `x^3 + 5.00000000000000*x^2 + 7.00000000000000*x + 3.00000000000000` | `x^2 + 4.00000000000000*x + 3.00000000000000` | The coefficients are read as the numbers stored, and the radical of that polynomial is rounded; Sage's gcd in floating point misses the square |
+| `((x - 3)^2).nth_root(2)` over `RR` | `ValueError` | `-x + 3.00000000000000` | Its square is the polynomial |
+| `CC['x,y'](-8).nth_root(5/2)` | `0.874032048897642 + 2.68999404785583*I` | `ValueError` | Sage takes the square root of the modulus and 2/5 of the argument: neither the square root nor the 2.5th root |
+| `((x + 1)^2).radical()` over `ZZ['t']`, `QQ['s,t']` | `TypeError` | `x + 1` | |
+
+Pinned by `sage-tests/test_poly_radical_inexact.sage`.

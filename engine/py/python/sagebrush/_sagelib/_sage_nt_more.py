@@ -202,18 +202,29 @@ def radical(n, *args, **kwds):
 
         sage: radical(-72), radical(1)
         (6, 1)
+
+    A polynomial in one variable keeps its leading coefficient; that of an ideal is its own::
+
+        sage: R.<x> = QQ[]; radical(2*x^2), radical(-3*(2*x + 1)^3), radical(QQ['x,y'].ideal(QQ['x,y'].gen(0)^2))
+        (2*x, -24*x - 12, Ideal (x) of Multivariate Polynomial Ring in x, y over Rational Field)
     """
     if type(n).__name__ in _RESIDUES:
         if n or not n.parent().is_field():
             residue_factor(n)
             return Integer(1)
         return n
+    if not isinstance(n, int) and hasattr(n, "radical") and (hasattr(n, "groebner_basis") or hasattr(n, "nth_root")
+                                                             and hasattr(n, "variable_name") and hasattr(n, "degree")):
+        return n.radical(*args, **kwds)
     if not n:
         return Integer(0) if isinstance(n, int) else n
     if _real_kind(n):
         return Integer(1)
     if kwds.get("algorithm") not in (None, "pari", "flint", "qsieve", "kash", "magma", "ecm"):
         raise ValueError("algorithm is not known")
+    if type(n).__name__ == "MPolynomial" and type(n.base_ring()).__name__ == "_FractionField":
+        import _sage_nthroot
+        return prod([h for h, e in _sage_nthroot._layers(n)], n.parent()(1))
     result = Integer(1)
     for p, e in factor(n, *args, **kwds):
         if e < 1:

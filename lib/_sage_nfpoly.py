@@ -1665,6 +1665,32 @@ class Polynomial_nf:
         f = self.factor()
         return len(f) == 1 and f[0][1] == 1
 
+    def nth_root(self, n):
+        """The n-th root, a ValueError where there is none.  Its lowest
+        coefficient is 1 when self's is, else the root that the ring of coefficients gives.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); R.<y> = K[]
+            sage: (2*y^2).nth_root(2), ((y - a)^3).nth_root(3)
+            (a*y, y - a)
+        """
+        import _sage_nthroot
+        return _sage_nthroot.dense_root(self, n)
+
+    def radical(self):
+        """The product of the distinct irreducible factors, with the leading
+        coefficient over a field of characteristic 0.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); R.<y> = K[]
+            sage: (a*y^2*(y + 1)^3).radical(), R(3).radical()
+            (a*y^2 + a*y, 3)
+        """
+        import _sage_nthroot
+        return _sage_nthroot.dense_radical(self)
+
     def squarefree_decomposition(self):
         """The square-free decomposition (as a Factorization).
 

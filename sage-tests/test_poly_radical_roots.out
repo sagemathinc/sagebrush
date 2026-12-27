@@ -1,0 +1,24 @@
+2*x
+(-24*x - 12, -7, 6*z)
+ZeroDivisionError
+(3*u^2 + 3*u, u)
+(n, a*n, -n + a, n - a)
+ValueError
+(a*n^2 + a*n, 2*n, 3)
+(r, 2.00000000000000*r + 2.00000000000000, -d, c, -1.00000000000000)
+ValueError
+(2.00000000000000*r, 2.0*d^2 + 2.0*d, 4.00000000000000*c + 4.00000000000000)
+(y, -y + t, 2*t*y + 1, 2*y + 2*t)
+ValueError
+(6*t*y + 3*t, t, -y + t, 4*y + 4)
+(-w + 1/t, t*w^2 + w, t)
+(v^2 + t*v, v + t, v^3 + t)
+(X, 0, X^2 + X*Y)
+(Ideal (X) of Multivariate Polynomial Ring in X, Y over Rational Field, Ideal (Y) of Multivariate Polynomial Ring in X, Y over Rational Field)
+(q, 3*q^2 + 3*q)
+(4*k^2 + t*k, 3*k + 4, t)
+(6, 1, 0, 6, 6)
+ValueError
+ValueError
+TypeError
+(1, 0)
