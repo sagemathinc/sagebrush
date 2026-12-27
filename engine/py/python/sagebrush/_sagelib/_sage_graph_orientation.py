@@ -112,14 +112,18 @@ def _finite_weights(weights):
 def _root_bits(e, nodes):
     """(a, b) such that the algebraic number e is U/L for algebraic integers U
     and L all of whose conjugates are at most 2^a and 2^b in size. Both are in
-    the field made by the roots in nodes, {root: degree}. A TypeError if e is
-    not seen to be algebraic by its form.
+    the field made by the roots in nodes, {root: degree}, and by a root of
+    unity of the order nodes["circle"], in whose field are I and all sines and
+    cosines of rational multiples of pi. A TypeError if e is not seen to be
+    algebraic by its form.
 
     EXAMPLES::
 
         sage: from _sage_graph_orientation import _root_bits
         sage: nodes = {}; _root_bits(sqrt(2) + 1/3, nodes), list(nodes.values())
         ((4, 2), [2])
+        sage: nodes = {}; _root_bits(sin(pi/9)*cos(pi/7), nodes), nodes
+        ((2, 2), {'circle': 252})
     """
     from _sage_expr import Expression, _atom, _ball_signs
 
@@ -152,7 +156,7 @@ def _root_bits(e, nodes):
     if s[:1] == "n":
         return fraction(*map(int, s[1:-1].split("/")))
     if s[:1] == "z":
-        nodes["i"] = 2
+        nodes["circle"] = math.lcm(4, nodes.get("circle", 1))
         x, y = [fraction(*map(int, t.split("/"))) for t in s[1:].split(";")[:2]]
         return plus(x, y)
     kind, *parts = e._op()
@@ -174,16 +178,447 @@ def _root_bits(e, nodes):
         turn = Expression(parts[0]) / _sa().pi
         if turn._s[:1] == "n":
             # twice the sine or cosine is integral, and so is every conjugate at most 2
-            nodes["i"], nodes["turn", turn._s] = 2, 2 * int(turn._s[1:-1].split("/")[1])
+            nodes["circle"] = math.lcm(4, 2 * int(turn._s[1:-1].split("/")[1]), nodes.get("circle", 1))
             return 1, 1
     if kind == "fun:abs" and _ball_signs(Expression(parts[0]), 128)[1] == 0:
         return _root_bits(Expression(parts[0]), nodes)
     raise TypeError("%s is not seen to be algebraic" % (e,))
 
 
+def _primes(n):
+    """The primes that divide n."""
+    p = 2
+    while p * p <= n:
+        if n % p == 0:
+            yield p
+            while n % p == 0:
+                n //= p
+        p += 1
+    if n > 1:
+        yield n
+
+
+def _phi(n):
+    """How many of the numbers from 1 to n have no divisor in common with n."""
+    for p in _primes(n):
+        n -= n // p
+    return n
+
+
+def _circle_product(x, y):
+    """The product of two sums {t: c} of numbers c*exp(2*pi*I*t)."""
+    if len(x) * len(y) > 1 << 16:
+        raise TypeError("a sum of too many roots of unity")
+    total = {}
+    for t, c in x.items():
+        for u, d in y.items():
+            total[(t + u) % 1] = total.get((t + u) % 1, 0) + c * d
+    return total
+
+
+def _circle_sum(e):
+    """The constant e as a sum {t: c} of numbers c*exp(2*pi*I*t) with rational
+    t and c, if it is made of rational numbers, I, square roots of these and
+    sines, cosines and tangents of rational multiples of pi by sums, products
+    and powers; else a TypeError. (For a root of unity w != 1 of order m, the
+    sum of j*w^j for j < m is m/(w - 1), and I*tan(x) = 1 - 2/(1 + exp(2*I*x)).
+    The square root of a prime p, times I if p % 4 is 3, is the sum of
+    exp(2*pi*I*j^2/p) for j < p: C. F. Gauss, Summatio quarumdam serierum
+    singularium, 1811.)
+    """
+    from _sage_expr import Expression
+    s, half, quarter = e._s, _Frac(1, 2), _Frac(1, 4)
+    if s[:1] == "n":
+        return {_Frac(0): _Frac(s[1:-1])}
+    if s[:1] == "z":
+        x, y = map(_Frac, s[1:].split(";")[:2])
+        return {_Frac(0): x, quarter: y}
+    kind, *parts = e._op()
+    if kind == "add":
+        total = {}
+        for t in parts:
+            for t, c in _circle_sum(Expression(t)).items():
+                total[t] = total.get(t, 0) + c
+        return total
+    if kind == "mul":
+        total = {_Frac(0): _Frac(1)}
+        for t in parts:
+            total = _circle_product(total, _circle_sum(Expression(t)))
+        return total
+    if kind == "pow" and parts[1][:1] == "n":
+        n, total = _Frac(parts[1][1:-1]), {_Frac(0): _Frac(1)}
+        if n.denominator == 1 and 0 < n < 50:
+            x = _circle_sum(Expression(parts[0]))
+            for _ in range(int(n)):
+                total = _circle_product(total, x)
+            return total
+        if abs(n) == half and parts[0][:1] == "n":
+            x = _Frac(parts[0][1:-1]) ** int(2 * n)
+            m = x.numerator * x.denominator  # (the square root of x is that of m, divided by x's denominator)
+            if 0 < m < 1 << 30:
+                total = {_Frac(0): _Frac(1, x.denominator)}
+                for p in _primes(m):
+                    while m % (p * p) == 0:
+                        m //= p * p
+                        total = {t: c * p for t, c in total.items()}
+                    if m % p:
+                        continue
+                    if p > 1000:
+                        raise TypeError("a sum of too many roots of unity")
+                    root = {_Frac(1, 8): _Frac(1), _Frac(7, 8): _Frac(1)} if p == 2 else {}
+                    for j in range(p if p > 2 else 0):
+                        t = (_Frac(j * j, p) - (quarter if p % 4 == 3 else 0)) % 1
+                        root[t] = root.get(t, 0) + 1
+                    total = _circle_product(total, root)
+                return total
+    if kind in ("fun:sin", "fun:cos", "fun:tan"):
+        turn = (Expression(parts[0]) / _sa().pi)._s
+        if turn[:1] == "n":
+            t = _Frac(turn[1:-1]) / 2
+            if kind != "fun:tan":
+                t -= quarter if kind == "fun:sin" else 0
+                return {t % 1: half, -t % 1: half} if 2 * t % 1 else {t % 1: _Frac(1)}
+            t = (2 * t + half) % 1
+            m = t.denominator
+            if 1 < m <= 1000:
+                total = {j * t % 1: _Frac(2 * j, m) for j in range(m)}
+                total[_Frac(0)] += 1
+                return {(t - quarter) % 1: c for t, c in total.items()}
+    raise TypeError("%s is not seen to be a sum of roots of unity" % (e,))
+
+
+def _circle_zero(total):
+    """Whether the sum {t: c} of numbers c*exp(2*pi*I*t) is 0; None if this
+    takes too many terms (then _Signs finds it out in another way).
+
+    Let q be the power of a prime p in the order of a root of unity. It is the
+    product of one of order prime to p and exp(2*pi*I*a/q) with 0 <= a < q.
+    The sum of the p numbers with a, a + q/p, a + 2*q/p, ... is 0, so those
+    with a >= q - q/p can be replaced. What is left for all p are products of
+    powers of exp(2*pi*I/q) below phi(q), which are linearly independent over
+    the rational numbers, as the degrees phi(q) of the fields multiply (L.
+    Washington, Introduction to Cyclotomic Fields, chapter 2): their sum is 0
+    only if all coefficients are.
+
+    EXAMPLES::
+
+        sage: from _sage_graph_orientation import _circle_sum, _circle_zero
+        sage: _circle_zero(_circle_sum(sin(pi/18) + sin(11*pi/18) - sin(13*pi/18) + 0*pi))
+        False
+        sage: _circle_zero(_circle_sum(sin(pi/18) + sin(11*pi/18) - cos(pi/9)))
+        False
+        sage: _circle_zero(_circle_sum(sin(pi/9) + sin(2*pi/9) - sin(4*pi/9)))
+        True
+        sage: _circle_zero(_circle_sum(tan(pi/9) - tan(2*pi/9) + tan(4*pi/9) - 3*sqrt(3)))
+        True
+    """
+    for p in sorted({p for t in total for p in _primes(t.denominator)}):
+        rest = {}
+        for t, c in total.items():
+            n, q = t.denominator, 1
+            while n % p == 0:
+                n, q = n // p, q * p
+            if q > 1 and t.numerator * pow(n, -1, q) % q >= q - q // p:
+                if len(rest) + p > 1 << 16:
+                    return None
+                for j in range(1, p):
+                    u = (t - _Frac(j, p)) % 1
+                    rest[u] = rest.get(u, 0) - c
+            else:
+                rest[t] = rest.get(t, 0) + c
+        total = {t: c for t, c in rest.items() if c}
+    return not any(total.values())
+
+
+class _Digits:
+    """Enclosures of real constants to thousands of bits, which our engine
+    needs minutes for. A number is a pair (m, r) of whole numbers: it is at
+    most r/2^p from m/2^p. Everything is rounded down or up for certain, and r
+    counts it. An ArithmeticError if this isn't enough, or for a function that
+    isn't here.
+
+    exp, sin and cos: the argument divided by 2^h, Taylor's series, and h
+    times the formula for the double argument (R. Brent, Fast multiple-
+    precision evaluation of elementary functions, J. ACM 23, 1976; the series
+    in columns: D. Smith, Efficient multiple-precision evaluation of
+    elementary functions, Math. Comp. 52, 1989). log and arctan: from half as
+    many digits by one step of Newton's method, whose error is known.
+
+    EXAMPLES::
+
+        sage: from _sage_graph_orientation import _Digits
+        sage: d = _Digits(200)
+        sage: for x in (pi, e, log(10), sin(100), arctan(7), exp(-3), sqrt(pi)*2^pi):
+        ....:     m, r = d.value(SR(x)._s)
+        ....:     print(r < 2^20, abs(RealField(400)(x) - m/2^200) <= r/2^200)
+        True True
+        True True
+        True True
+        True True
+        True True
+        True True
+        True True
+    """
+    circle = {}  # (pi, for the last precisions)
+
+    def __init__(self, p):
+        self.p, self.known = p, {}
+
+    def times(self, x, y):
+        (a, r), (b, s) = x, y
+        return a * b >> self.p, (abs(a) * s + abs(b) * r + r * s >> self.p) + 2
+
+    def over(self, x):
+        """1/x"""
+        a, r = x
+        k = abs(a).bit_length()
+        if abs(a) <= 2 * r:
+            raise ZeroDivisionError("this may be 0")
+        # (|x| > |a|/2, so the two differ by less than 2*r/a^2)
+        return (1 << 2 * self.p) // a, (r << max(0, 2 * self.p - 2 * k + 3)) + 1
+
+    def root(self, x):
+        a, r = x
+        if a <= 2 * r:
+            if a == r == 0:
+                return x
+            raise ArithmeticError("this may be 0")
+        m = math.isqrt(a << self.p)
+        return m, (r << self.p) // m + 2
+
+    def pi(self):
+        """J. Machin's 16*arctan(1/5) - 4*arctan(1/239)"""
+        if self.p not in self.circle:
+            total = steps = 0
+            for c, x in ((16, 5), (-4, 239)):
+                term, n = (abs(c) << self.p + 32) // x, 1
+                while term:
+                    total += term // n if (n % 4 == 1) == (c > 0) else -(term // n)
+                    term, n, steps = term // (x * x), n + 2, steps + 1
+            if len(self.circle) > 20:
+                self.circle.clear()
+            # (each term is wrong by less than 3 units, and what is left out by less than one term)
+            self.circle[self.p] = total >> 32, (3 * steps + 6 >> 32) + 2
+        return self.circle[self.p]
+
+    def series(self, a, signs):
+        """sinh and cosh, or with signs sin and cos, of a/2^p from 0 to 2^-8,
+        each wrong by at most the third number."""
+        p, wide = self.p, 4 * (math.isqrt(self.p // 160) + 1)
+        powers = [1 << p, a]
+        while len(powers) <= wide:
+            powers.append(powers[-1] * a >> p)
+        # in column i the terms a^(n - i)/n! with n % wide == i. No term is wrong by more than 4 units: a
+        # division halves the error or more and adds 1, a product adds 1 and that of the power, at most 2
+        columns, term, n = [0] * wide, 1 << p, 0
+        while term:
+            columns[n % wide] += term
+            n += 1
+            term //= n
+            if n % wide == 0:
+                term = term * powers[wide] >> p
+        parts = [0, 0]
+        for i, c in enumerate(columns):
+            c = c * powers[i] >> p
+            parts[i & 1] += -c if signs and i & 2 else c
+        return parts[1], parts[0], 8 * (n + wide) + 32
+
+    def exp(self, x):
+        a, r = x
+        if abs(a) >> self.p > 1000 or r >> self.p:
+            raise ArithmeticError("this is too large")
+        halves = (abs(a) >> self.p).bit_length() + math.isqrt(self.p) // 6 + 8
+        q = _Digits(self.p + halves + 32 + 3 * (abs(a) >> self.p))
+        s, c, error = q.series(abs(a) << q.p - self.p >> halves, False)
+        # (one unit more or less in the argument, two in the result)
+        y = s + c, 2 * error + 2
+        for _ in range(halves):
+            y = q.times(y, y)
+        if a < 0:
+            y = q.over(y)
+        m, s = y[0] >> q.p - self.p, (y[1] >> q.p - self.p) + 2
+        # (exp(d) - 1 is less than 2*d in size for d up to 1)
+        return m, s + 2 * r * ((m + s >> self.p) + 1)
+
+    def sin_cos(self, x):
+        a, r = x
+        if abs(a) >> self.p > 1 << 30:
+            raise ArithmeticError("this is too large")
+        halves = math.isqrt(self.p) // 6 + 8
+        q = _Digits(self.p + 2 * halves + 64)
+        a <<= q.p - self.p
+        m, t = q.pi()
+        turns = (4 * a + m) // (2 * m)
+        a, t = a - (turns * m >> 1), abs(turns) * t + 1
+        s, c, error = q.series(abs(a) >> halves, True)
+        s, c = (s, error + 1), (c, error + 1)
+        for _ in range(halves):
+            (u, v), (w, z) = q.times(s, c), q.times(s, s)
+            s, c = (2 * u, 2 * v), ((1 << q.p) - 2 * w, 2 * z)
+        s = s if a >= 0 else (-s[0], s[1])
+        s, c = [(m >> q.p - self.p, (e + t >> q.p - self.p) + 2 + r) for m, e in (s, c)]
+        for _ in range(turns % 4):
+            s, c = c, (-s[0], s[1])
+        return s, c
+
+    def newton(self, x, first, step):
+        """The value of a function at x: first is about the value, and step(d,
+        x, y) encloses it to d.p bits if y is near it."""
+        a, r = x
+        sizes = [self.p]
+        while sizes[-1] > 80:
+            sizes.append(sizes[-1] // 2 + 8)
+        y, p = int(first * 2.0 ** 60), 60
+        for q in reversed(sizes):
+            y, p = y << q - p if q >= p else y >> p - q, q
+            d, off = _Digits(q), self.p - q
+            result = step(d, (a >> off, (r >> off) + 2) if off else x, y)
+            y = result[0]
+        return result
+
+    def log(self, x):
+        a, r = x
+        if a <= 2 * r:
+            raise ArithmeticError("this may be 0 or less")
+        k = max(0, a.bit_length() - 60)
+        if abs(a.bit_length() - self.p) > 30:
+            # (the steps need numbers near 1: log(x) = log(x/2^k) + k*log(2))
+            k = a.bit_length() - self.p
+            y, z = self.log((a >> k, (r >> k) + 2) if k > 0 else (a << -k, r << -k)), self.log((2 << self.p, 0))
+            return y[0] + k * z[0], y[1] + abs(k) * z[1]
+
+        def step(d, x, y):
+            m, s = d.times(x, d.exp((-y, 0)))
+            m -= 1 << d.p
+            if abs(m) + s >> d.p - 1:
+                raise ArithmeticError("not near enough")
+            # log(x) = y + log(1 + t), and this is t but for t^2 at most
+            return y + m, s + ((abs(m) + s) ** 2 >> d.p) + 1
+        return self.newton(x, math.log(a >> k) + (k - self.p) * math.log(2), step)
+
+    def arctan(self, x):
+        if x[0] < 0:
+            m, r = self.arctan((-x[0], x[1]))
+            return -m, r
+        if x[0] >> self.p > 1 << 30:
+            raise ArithmeticError("this is too large")
+
+        def step(d, x, y):
+            if not 0 <= y >> d.p - 10 < 1618:  # (1.58)
+                raise ArithmeticError("not near enough")
+            s, c = d.sin_cos((y, 0))
+            (u, v), (w, z) = d.times(x, c), d.times(x, s)
+            m, s = d.times((u - s[0], v + s[1]), d.over((w + c[0], z + c[1])))
+            if abs(m) + s >> d.p - 4:
+                raise ArithmeticError("not near enough")
+            # arctan(x) - y is less than 1.6 in size and has the tangent t: it is arctan(t), t but for t^2 at most
+            return y + m, s + ((abs(m) + s) ** 2 >> d.p) + 1
+        k = max(0, self.p - 60)
+        return self.newton(x, math.atan((x[0] >> k) / 2.0 ** (self.p - k)), step)
+
+    def value(self, s):
+        """The enclosure of the constant with the wire form s."""
+        if s not in self.known:
+            self.known[s] = self.compute(s)
+        return self.known[s]
+
+    def compute(self, s):
+        from _sage_expr import Expression, _atom
+        one = 1 << self.p, 0
+        if _atom(s) is not None:
+            raise ArithmeticError("not for algebraic numbers")
+        if s[:1] == "n":
+            x = _Frac(s[1:-1])
+            return (x.numerator << self.p) // x.denominator, 1
+        if s == "cp":
+            return self.pi()
+        if s == "ce":
+            return self.exp(one)
+        kind, *parts = Expression(s)._op()
+        if kind == "pow":
+            if parts[0] == "ce":
+                return self.exp(self.value(parts[1]))
+            x = self.value(parts[0])
+            if parts[1][:1] == "n":
+                n = _Frac(parts[1][1:-1])
+                if n.denominator < 3 and abs(n) < 1 << 16:
+                    if n.denominator == 2:
+                        x = self.root(x)
+                    if n < 0:
+                        x = self.over(x)
+                    y, n = one, abs(n.numerator)
+                    while n:
+                        if n & 1:
+                            y = self.times(y, x)
+                        n >>= 1
+                        x = self.times(x, x) if n else x
+                    return y
+            return self.exp(self.times(self.value(parts[1]), self.log(x)))
+        if kind not in ("add", "mul") and (len(parts) != 1 or not kind.startswith("fun:")):
+            raise ArithmeticError("not for this function")
+        parts = [self.value(t) for t in parts]
+        x = parts[0]
+        if kind == "add":
+            return sum(m for m, _ in parts), sum(r for _, r in parts)
+        if kind == "mul":
+            for y in parts[1:]:
+                x = self.times(x, y)
+            return x
+        if kind == "fun:abs":
+            return abs(x[0]), x[1]
+        if kind == "fun:exp":
+            return self.exp(x)
+        if kind == "fun:log":
+            return self.log(x)
+        if kind == "fun:arctan":
+            return self.arctan(x)
+        if kind in ("fun:sin", "fun:cos", "fun:tan"):
+            s, c = self.sin_cos(x)
+            return s if kind == "fun:sin" else c if kind == "fun:cos" else self.times(s, self.over(c))
+        raise ArithmeticError("not for this function")
+
+
+def _digits(s, bits):
+    """(low, high, x) such that the constant with the wire form s is from
+    low*2^x to high*2^x, about as exact as its first bits; or None.
+
+    EXAMPLES::
+
+        sage: from _sage_graph_orientation import _digits
+        sage: low, high, x = _digits(SR(log(2) - 1)._s, 9000)
+        sage: high - low < 2^40, x < -9000, RR(low*2^x)
+        (True, True, -0.306852819440055)
+    """
+    more = 64
+    for _ in range(2):
+        try:
+            m, r = _Digits(bits + more).value(s)
+        except (ArithmeticError, ValueError):
+            return None
+        less = bits + r.bit_length() - abs(m).bit_length()
+        if less <= 0:
+            return m - r, m + r, -bits - more
+        if less > bits:
+            return None
+        more += less + 8
+    return None
+
+
+def _real_constant(e):
+    """Whether the constant e is seen to be a real number."""
+    from _sage_expr import _ball, _ball_signs
+    if _ball_signs(e, 128)[1] == 0:
+        return True
+    if _ball(e, 128) != "base":
+        return False
+    import _sage_expr_const
+    return _sage_expr_const._real(e, 0)
+
+
 def _with_logs(e):
-    """The constant e with sinh, cosh, tanh, arcsinh, arctan, arcsin and arccos
-    of real numbers written with exp and log."""
+    """The constant e with sinh, cosh, tanh, their inverse functions, arctan,
+    arcsin and arccos of real numbers written with exp and log, and the
+    logarithm of a product of positive numbers as a sum."""
     from _sage_expr import Expression, _ball_signs
     kind, *parts = e._op()
     if not parts or not (kind in ("add", "mul", "pow") or kind.startswith("fun:")):
@@ -205,6 +640,15 @@ def _with_logs(e):
             return (exp(x) - exp(-x)) / (exp(x) + exp(-x))
         if kind == "fun:arcsinh":
             return log(x + sa.sqrt(x * x + 1))
+        if kind == "fun:arccosh" and _ball_signs(x - 1, 128)[0] == 1:
+            return log(x + sa.sqrt(x * x - 1))
+        if kind == "fun:arctanh" and _ball_signs(1 - x * x, 128)[0] == 1:
+            return (log(1 + x) - log(1 - x)) / 2
+        if kind == "fun:log" and _ball_signs(x, 128)[0] == 1:
+            try:
+                return _log_of(x)
+            except TypeError:
+                pass
         if kind == "fun:arctan":
             return (log(1 + i * x) - log(1 - i * x)) / (2 * i)
         if kind in ("fun:arcsin", "fun:arccos") and _ball_signs(1 - x * x, 128)[0] == 1:
@@ -242,6 +686,7 @@ class _Signs:
       is a whole number and not 0; so U/L is at least 2^(-a(d - 1) - b) if L
       is at most 2^b (C. Burnikel, S. Funke, K. Mehlhorn, S. Schirra and
       S. Schmitt, A separation bound for real algebraic expressions, ESA 2001);
+    - for sums of roots of unity by linear algebra (_circle_zero);
     - for others by our symbolic ring, whose == is a proof where it says that
       constants without floats are equal. (That it doesn't say so is none that
       they are different.)
@@ -251,6 +696,9 @@ class _Signs:
     takes one atom out of all later sums. If nothing is proved, and 81920 bits
     don't separate a sum from 0, that is a NotImplementedError.
 
+    |x| and sqrt(x^2) are x or -x, by the sign of the real number x, which is
+    found in the same way.
+
     EXAMPLES::
 
         sage: from _sage_graph_orientation import _Signs
@@ -258,11 +706,16 @@ class _Signs:
         sage: x, y, z = s.form(sqrt(2)*sqrt(3)), s.form(sqrt(6)), s.form(sqrt(6) - 10^-9000)
         sage: s.sign(s.plus(x, y, -1)), s.sign(s.plus(x, z, -1)), s.sign(s.plus(z, x, -1))
         (0, 1, -1)
+        sage: s.form(abs(1 - pi)) == s.form(sqrt((1 - pi)^2)) == s.form(pi - 1)
+        True
+        sage: x, y = s.form(sqrt(1 - pi^2/16)), s.form(sqrt(4 - pi)*sqrt(4 + pi)/4)
+        sage: s.sign(s.plus(x, y, -1))
+        0
     """
 
     def __init__(self, clock=None):
         self.clock = clock or _Clock(None)
-        self.relations, self.boxes = [], {}
+        self.relations, self.boxes, self.signs, self.vain = [], {}, {}, set()
 
     @staticmethod
     def plus(x, y, c=1):
@@ -275,6 +728,58 @@ class _Signs:
             else:
                 total.pop(k, None)
         return total
+
+    def size(self, x):
+        """(|x|, the sign of x) for a real constant x, or None if that isn't
+        known."""
+        try:
+            sign = self.sign(self.form(x)) if _real_constant(x) else None
+        except (NotImplementedError, ValueError):
+            return None
+        return None if sign is None else (x if sign > 0 else -x if sign else _sa().SR(0), sign)
+
+    def plain(self, e):
+        """The constant e with |x|, (x^n)^r, max and min of real numbers as
+        what they are by the signs of these numbers."""
+        from _sage_expr import Expression, _one
+        s = e._s
+        if not ("3:abs" in s or "@max" in s or "@min" in s or "P{P{" in s):
+            return e
+        kind, *parts = e._op()
+        if not parts or not (kind in ("add", "mul", "pow") or kind.startswith("fun:")):
+            return e
+        old, parts = parts, [self.plain(Expression(t)) for t in parts]
+        x = parts[0]
+        if kind == "fun:abs":
+            found = self.size(x)
+            if found:
+                return found[0]
+        elif kind in ("fun:max", "fun:min"):
+            for y in parts[1:]:
+                found = self.size(x - y) if _real_constant(x) and _real_constant(y) else None
+                if not found:
+                    break
+                x = y if found[1] == (-1 if kind == "fun:max" else 1) else x
+            else:
+                return x
+        elif kind == "pow" and parts[1]._s[:1] == "n":
+            inner, *rest = x._op()
+            if inner == "pow" and rest[1][:1] == "n":
+                n, y = _Frac(rest[1][1:-1]), Expression(rest[0])
+                found = self.size(y) if n.denominator == 1 else None
+                if found and (found[1] > 0 or found[1] < 0 and n % 2 == 0):
+                    # (y^n is |y|^n, and powers of a positive number multiply their exponents)
+                    n *= _Frac(parts[1]._s[1:-1])
+                    return found[0] ** (_sa().QQ(n.numerator) / n.denominator)
+        if [t._s for t in parts] == old:
+            return e
+        if kind == "pow":
+            return x ** parts[1]
+        if kind in ("add", "mul"):
+            for y in parts[1:]:
+                x = x + y if kind == "add" else x * y
+            return x
+        return _one("fun", kind[4:], *[t._s for t in parts])
 
     def form(self, w):
         """A weight as such a sum."""
@@ -295,6 +800,7 @@ class _Signs:
         w = _exact_values(w._log2_value())
         if w is None:
             raise NotImplementedError("weights with this symbolic value cannot be compared")
+        w = self.plain(w)
         kind, *parts = w._op()
         total = {}
         for s in parts if kind == "add" else [w._s]:
@@ -308,6 +814,8 @@ class _Signs:
                     t = t * (_sa().QQ(c.denominator) / c.numerator)
             if t._s[:1] == "n":
                 t = {None: _Frac(t._s[1:-1])}
+            elif t._op()[0] == "add":
+                t = self.form(t)
             else:
                 t = self.form(_atom(t._s)) if _atom(t._s) is not None else {("s", t._s): _Frac(1)}
             total = self.plus(total, t, c)
@@ -329,6 +837,12 @@ class _Signs:
                 raise NotImplementedError("weights that are too close to each other cannot be compared") from error
         else:
             e = _sage_expr.Expression(atom[1])
+            # (our engine is fast at roots, and at the rest up to here)
+            if bits > 2560 and any(t in e._s for t in ("F", "cp", "ce")):
+                r = _digits(e._s, bits)
+                if r is not None:
+                    r = self.boxes[atom, bits] = *r, False
+                    return r
             r = _sage_expr._ball(e, bits)
             if r is None:
                 return None
@@ -391,7 +905,37 @@ class _Signs:
                 total = max(total[0] + y, total[1] + x) + 1, total[1] + y
         except TypeError:
             return None
-        return (math.prod(nodes.values()) - 1) * total[0] + total[1]
+        degree = _phi(nodes.pop("circle", 1)) * math.prod(nodes.values())
+        return (degree - 1) * total[0] + total[1]
+
+    def circle(self, form):
+        """Whether the sum is 0, if it is seen to be one of roots of unity;
+        else None."""
+        total = {}
+        try:
+            for atom, c in form.items():
+                if atom and atom[0] == "a":
+                    return None
+                for t, x in (_circle_sum(self.value(atom)) if atom else {_Frac(0): 1}).items():
+                    total[t] = total.get(t, 0) + c * x
+        except TypeError:
+            return None
+        return _circle_zero(total)
+
+    def root(self, form):
+        """Whether the sum is proved to be 0 by the square of a root: c*sqrt(x)
+        is y, for a real number x, if y/c is not negative and its square is
+        x."""
+        for atom, c in form.items():
+            if atom and atom[0] == "s":
+                kind, *parts = self.value(atom)._op()
+                if kind == "pow" and parts[1] == "n1/2;":
+                    rest = {k: -x / c for k, x in form.items() if k != atom}
+                    if self.sign(rest) >= 0:
+                        x = (type(self.value(atom))(parts[0]) - self.symbolic(rest) ** 2).expand()
+                        if bool(x == 0) or not self.reduced(self.form(x)):
+                            return True
+        return False
 
     def symbolic(self, form):
         """The sum as an element of our symbolic ring."""
@@ -405,6 +949,9 @@ class _Signs:
     def proved(self, form):
         """Whether our symbolic ring proves that the sum is 0: as it is, with
         logarithms, or, if it has two terms, by the logarithm of their ratio."""
+        if (self.key(form), len(self.relations)) in self.vain:
+            return False
+
         def ratio():
             (a, x), (b, y) = form.items()
             if (x > 0) == (y > 0):
@@ -425,10 +972,20 @@ class _Signs:
                     return True
             except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError):
                 pass
+        try:
+            if self.root(form):
+                return True
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError):
+            pass
+        self.vain.add((self.key(form), len(self.relations)))
+        self.vain.add((self.key(form, -1), len(self.relations)))
         return False
 
     def zero(self, form):
         """Whether the sum is proved to be 0, by its bound if that is near."""
+        zero = self.circle(form)
+        if zero is not None:
+            return zero
         gap = self.gap(form)
         return self.sign(form) == 0 if gap is not None and gap <= 1 << 16 else self.proved(form)
 
@@ -455,7 +1012,27 @@ class _Signs:
     def sign(self, form):
         """-1, 0 or 1."""
         form = self.reduced(form)
-        bits, gap, tried = 320, None, False
+        key = self.key(form)
+        if key not in self.signs:
+            try:
+                found = self.search(form)
+            except NotImplementedError as error:
+                self.signs[key] = self.signs[self.key(form, -1)] = str(error)
+                raise
+            self.signs[key], self.signs[self.key(form, -1)] = found, -found
+        if type(self.signs[key]) is str:
+            raise NotImplementedError(self.signs[key])
+        return self.signs[key]
+
+    @staticmethod
+    def key(form, c=1):
+        """What the positive multiples of c times the sum have in common."""
+        most = max(map(abs, form.values()), default=1) * c
+        return frozenset((k, x / most) for k, x in form.items())
+
+    def search(self, form):
+        """The sign of a sum that isn't known yet."""
+        bits, gap, tried, least = 320, None, False, 0
         while form:
             if len(form) == 1 and None in form:
                 return 1 if form[None] > 0 else -1
@@ -464,10 +1041,16 @@ class _Signs:
                 low, high, x, d, rough = r
                 if low > 0 or high < 0:
                     return 1 if low > 0 else -1
-                if gap is not None and max(-low, high).bit_length() + x - d.bit_length() < -gap:
+                least = max(-low, high).bit_length() + x - d.bit_length() + 1
+                if gap is not None and least <= -gap:
                     break
             if (bits > 1000 or rough) and not tried:
-                tried, gap = True, self.gap(form)
+                tried, zero = True, self.circle(form)
+                if zero:
+                    break
+                gap = self.gap(form) if zero is None else math.inf
+                if zero is False:
+                    continue
                 # the same without what is tiny beside the rest
                 most = max(map(abs, form.values()))
                 head = {k: (c / most).limit_denominator(1 << 100) for k, c in form.items()}
@@ -484,8 +1067,8 @@ class _Signs:
             if r is None and bits > 20000:
                 raise NotImplementedError("weights that are too large for our real numbers, or whose value they cannot give to so many digits, cannot be compared")
             if gap is None and (rough or bits > 80000) or bits > 1 << 26:
-                raise NotImplementedError("these weights cannot be compared: a difference of two sums is less than 2^-%d, "
-                                          "and it is not known whether it is 0" % (40 if rough else bits - bits // 64))
+                raise NotImplementedError("these weights cannot be compared: a difference of two sums is less than 2^%d, "
+                                          "and it is not known whether it is 0" % least)
             bits *= 2
         if form:
             self.relate(form)
@@ -1554,6 +2137,14 @@ def _least_load(n, ends, weights, tick=None):
         sage: from _sage_graph_orientation import _least_load
         sage: _least_load(3, [(0, 1), (1, 2), (0, 2)], [5, 1, 1])
         [0, 1, 2]
+
+    A difference of 10^-400 counts: the edge of weight b leaves a vertex that no
+    other edge leaves, so that the largest load is 2*a and not a + b::
+
+        sage: a = sqrt(2); b = a + QQ(1)/10^400
+        sage: tails = _least_load(4, [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3)], [a, a, a, b, a])
+        sage: tails.count(tails[3]), max(tails.count(v) for v in range(4))
+        (1, 2)
     """
     from functools import cmp_to_key
     import operator

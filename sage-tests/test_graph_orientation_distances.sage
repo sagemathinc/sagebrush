@@ -1,0 +1,35 @@
+# minimum_outdegree_orientation with exact weights, second part: distances, one number written in two ways, angles
+R = RealField(200)
+def load(L):
+    o = Graph(L).minimum_outdegree_orientation(by_weight=True)
+    return max([R(sum([w for u, v, w in o.edges(sort=False) if u == x])) for x in o])
+def row(name, L):
+    print(name, load(L).n(digits=12), Graph(L).minimum_outdegree_orientation(by_weight=True).size())
+K = lambda n, f: [(i,j,f(i,j)) for i in range(n) for j in range(i)]
+near = lambda p: K(len(p), lambda i, j: abs(p[i]-p[j]))
+root = lambda p: K(len(p), lambda i, j: sqrt((p[i]-p[j])^2))
+two = lambda a, b: [(0,1,a),(1,2,b),(0,2,b)]
+row("distances of 0, 1, 2, pi", near([0,1,2,pi]))
+row("the same, roots of squares", root([0,1,2,pi]))
+row("distances of 0, 1, pi, 4", near([0,1,pi,4]))
+row("the same, roots of squares", root([0,1,pi,4]))
+row("distances of 0, 1, sqrt(2), pi, e", near([0,1,sqrt(2),pi,e]))
+row("the same, roots of squares", root([0,1,sqrt(2),pi,e]))
+row("distances of 1, 2, 3, log(2), log(10)", near([1,2,3,log(2),log(10)]))
+row("the same, roots of squares", root([1,2,3,log(2),log(10)]))
+row("abs(e-pi) beside pi-e", two(abs(e-pi), pi-e))
+row("abs(cos(3)) beside -cos(3)", two(abs(cos(3)), -cos(3)))
+row("max_symbolic(1,pi) beside pi", two(max_symbolic(1,pi), pi))
+row("sqrt(pi^2+2*pi+1) beside pi+1", two(sqrt(pi^2+2*pi+1), pi+1))
+row("log(pi^2) beside 2*log(pi)", two(log(pi^2), 2*log(pi)))
+row("arccosh(2) beside log(2+sqrt(3))", two(arccosh(2), log(2+sqrt(3))))
+row("sqrt(1-pi^2/16) beside sqrt(16-pi^2)/4", two(sqrt(1-pi^2/16), sqrt(16-pi^2)/4))
+row("sqrt(4-pi)*sqrt(4+pi) beside sqrt(16-pi^2)", two(sqrt(4-pi)*sqrt(4+pi), sqrt(16-pi^2)))
+row("sin((i+j)*pi/9)", K(5, lambda i, j: sin((i+j)*pi/9)))
+row("cos((i*j+1)*pi/17)", K(8, lambda i, j: cos((i*j+1)*pi/17)))
+row("tan((i+j)*pi/15)", K(8, lambda i, j: tan((i+j)*pi/15)))
+row("sin(pi/9)+sin(2*pi/9) beside sin(4*pi/9)", two(sin(pi/9)+sin(2*pi/9), sin(4*pi/9)))
+# a difference of 10^-400 counts: the least largest load is 2*a, not a + b
+a = sqrt(2); b = a + QQ(1)/10**400; S = RealField(3000)
+o = Graph([(0,1,a),(0,2,a),(0,3,a),(1,2,b),(1,3,a)]).minimum_outdegree_orientation(by_weight=True)
+print("sqrt(2) and sqrt(2) + 10^-400, five edges", max([S(sum([w for u, v, w in o.edges(sort=False) if u == x])) for x in o]) == 2*S(a), 2*S(a) == S(a+b))

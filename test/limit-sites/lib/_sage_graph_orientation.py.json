@@ -1,4 +1,19 @@
 {
+ "lib/_sage_graph_orientation.py :: _Digits.arctan :: raise ArithmeticError(\"this is too large\") #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "our own evaluation of the function is for moderate arguments; the engine's real numbers are asked instead; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Digits.exp :: raise ArithmeticError(\"this is too large\") #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "our own evaluation of the function is for moderate arguments; the engine's real numbers are asked instead; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Digits.sin_cos :: raise ArithmeticError(\"this is too large\") #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "our own evaluation of the function is for moderate arguments; the engine's real numbers are asked instead; no limit"
+ },
  "lib/_sage_graph_orientation.py :: _Learner.over :: \"\"\"Whether what exceeds a cap by x is too much.\"\"\" #0": {
   "class": "none",
   "owner": "Sage graphs",
@@ -59,25 +74,65 @@
   "owner": "Sage graphs",
   "reason": "a guess of the ratio of two weights, which is then proved or not used; no limit"
  },
+ "lib/_sage_graph_orientation.py :: _Signs.plain :: \"\"\"The constant e with |x|, (x^n)^r, max and min of real numbers as #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the functions max and min of real numbers, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.plain :: elif kind in (\"fun:max\", \"fun:min\"): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the functions max and min of real numbers, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.plain :: if not (\"3:abs\" in s or \"@max\" in s or \"@min\" in s or \"P{P{\" in s): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the functions max and min of real numbers, no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.plain :: x = y if found[1] == (-1 if kind == \"fun:max\" else 1) else x #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the functions max and min of real numbers, no limit"
+ },
  "lib/_sage_graph_orientation.py :: _Signs.proved :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError): #0": {
   "class": "none",
   "owner": "Sage graphs",
   "reason": "one way to prove that a sum is 0 does not apply: the next one is tried; no limit"
  },
- "lib/_sage_graph_orientation.py :: _Signs.sign :: head = {k: (c / most).limit_denominator(1 << 100) for k, c in form.items()} #0": {
+ "lib/_sage_graph_orientation.py :: _Signs.proved :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError): #1": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "one way to prove that a sum is 0 does not apply: the next one is tried; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.search :: head = {k: (c / most).limit_denominator(1 << 100) for k, c in form.items()} #0": {
   "class": "none",
   "owner": "Sage graphs",
   "reason": "the sum without its tiny part, which is tried first; the whole sum decides; no limit"
  },
- "lib/_sage_graph_orientation.py :: _Signs.sign :: raise NotImplementedError(\"these weights cannot be compared: a difference of two sums is less than 2^-%d, \" #0": {
+ "lib/_sage_graph_orientation.py :: _Signs.search :: raise NotImplementedError(\"these weights cannot be compared: a difference of two sums is less than 2^%d, \" #0": {
   "class": "coverage",
   "owner": "Sage graphs",
   "reason": "the sign of a difference that is neither separated from 0 nor proved to be 0: a wrong answer is the alternative, as nothing decides this for transcendental numbers"
  },
- "lib/_sage_graph_orientation.py :: _Signs.sign :: raise NotImplementedError(\"weights that are too large for our real numbers, or whose value they cannot give to so many digits, cannot be compared\") #0": {
+ "lib/_sage_graph_orientation.py :: _Signs.search :: raise NotImplementedError(\"weights that are too large for our real numbers, or whose value they cannot give to so many digits, cannot be compared\") #0": {
   "class": "coverage",
   "owner": "Sage graphs",
   "reason": "symbolic weights past the range of our real numbers, like exp(exp(100)), cannot be compared here; no work or size is limited"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.sign :: except NotImplementedError as error: #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "a refusal is remembered for the next question about the same sum and passed on; no limit"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.sign :: raise NotImplementedError(self.signs[key]) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "the remembered refusal of a sum whose sign could not be decided before: a wrong answer is the alternative"
+ },
+ "lib/_sage_graph_orientation.py :: _Signs.size :: except (NotImplementedError, ValueError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "a weight whose size is not known yet is handled by the exact comparison; no limit"
  },
  "lib/_sage_graph_orientation.py :: _finite_weights :: raise NotImplementedError(\"weights that are too large for our real numbers cannot be compared\") #0": {
   "class": "coverage",

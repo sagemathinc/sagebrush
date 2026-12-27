@@ -1,7 +1,7 @@
 # Graphs: where the answers differ from Sage 10.10 on purpose
 
 The answers in `test_graph_own.out` are Sagebrush's own. The rows of the files `inputs`, `listing`, `named`,
-`copies_rings`, `sizes` and `orientation_exact` are Sage's, all of them.
+`copies_rings`, `sizes`, `orientation_exact` and `orientation_distances` are Sage's, all of them.
 
 Input
 - A square matrix that isn't symmetric, given to `Graph` with `format='adjacency_matrix'` or `'weighted_adjacency_matrix'`:
@@ -35,6 +35,8 @@ Copies and matrices
 - Weights that differ by less than a float shows (`sqrt(2)` and `sqrt(2) + 10^-400`): the least load is exact; Sage has a tolerance.
 - If two sums of symbolic weights can't be told apart by 81920 bits, and aren't proved equal, or a weight is known to some digits
   only (`zeta(3)`): NotImplementedError; Sage answers by its tolerance.
+  Equal pairs that are refused: `(pi^3+3*pi^2+3*pi+1)^(1/3)` beside `pi+1`, `log(pi^2+2*pi+1)` beside `2*log(pi+1)`,
+  `arctan(pi)+arctan(1/pi)` beside `pi/2`, and `sqrt(a^2-2*a*b+b^2)` beside `abs(a-b)` for some written-out squares.
 - A float in a symbolic weight, `sqrt(2) + 0.1`, is the exact fraction that it is.
 
 Named graphs
