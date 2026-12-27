@@ -138,6 +138,12 @@ try {
     const mine = () => H.messages.directory().find((x) => x.conversation === A), B = H.chats.create("codex", "Other one").id;
     H.messages.setAgent(B, { handle: "builder", tags: ["paper"] });
     ok("HM-names-open", await open() && (await ev(`${box("Name for messages")}.value + ${box("Tags")}.value`)) === "" && (await ev(`/^Name and tags the first chat on .+$/.test(${dlg}.querySelector("h3").textContent)`)), "a chat's menu: Name and tags…: whose they are, and none yet", await ev(`${dlg}?.innerText`));
+    // (the link to the host's window, with something typed: it's there when this one is opened again; Cancel lets it go)
+    const typed = () => ev(`[${box("Name for messages")}.value, ${box("Tags")}.value].join("|")`), hosts = async () => { await ev(`(${dlg}.querySelector(".hn-all button").click(), true)`); await seen(`!!document.querySelector("dialog.host-page-dlg[open]")`); await ev(`(document.querySelector("dialog.host-page-dlg[open]").close(), true)`); };
+    await fill("Name for messages", "drafter"); await fill("Tags", "ideas"); await hosts(); await open();
+    ok("HM-names-typed", (await typed()) === "drafter|ideas" && await ev(`/isn't saved yet/.test(${dlg}.innerText)`) && !mine(), "typed, then the link to the host's own window: there when it's opened again, and said not to be saved", await typed());
+    await ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Cancel").click(), true)`); await open();
+    ok("HM-names-let-go", (await typed()) === "|", "…Cancel lets it go", await typed());
     await fill("Name for messages", "builder"); await fill("Tags", "Paper, #data data"); await save();
     ok("HM-names-taken", await seen(`/Not saved: .*@builder is taken/.test(${dlg}?.innerText ?? "")`, 8000) && !mine() && (await ev(`${box("Tags")}.value`)) === "Paper, #data data", "a handle another chat there has: said, what was typed stays", await ev(`${dlg}?.innerText`));
     await fill("Name for messages", "@writer"); await save();
@@ -153,6 +159,18 @@ try {
     ok("HM-all-saved", await seen(`!${tick(1)}.disabled && ${tick(1)}.checked`) && H.messages.isPaused() && !H.xchat.settings().agents, "no reading of each other's chats, their messages held: each saved as it's pressed", [H.messages.isPaused(), H.xchat.settings()]);
     await ev(`(${tick(0)}.click(), true)`); await seen(`!${tick(1)}.disabled && ${tick(0)}.checked`); await ev(`(${tick(1)}.click(), true)`);
     ok("HM-all-back", await seen(`!${tick(1)}.disabled && !${tick(1)}.checked`) && !H.messages.isPaused() && H.xchat.settings().agents, "…and back");
+    // (read again, and changed before that reading has come: what it says is from before)
+    for (const to of [false, true]) {
+      const call = VerbTable.prototype.call; let go, asked = 0, read = 0;
+      const wait = new Promise((f) => (go = f));
+      VerbTable.prototype.call = async function (name, ...a) { const r = await call.call(this, name, ...a); if (name === "xchat.get") read++; if (name === "messages.list" && !asked++) await wait; return r; };
+      await ev(`(() => { const s = document.querySelector("dialog[open] .hp-details summary"); s.click(); setTimeout(() => s.click(), 100); return true; })()`);
+      for (let i = 0; i < 100 && !(asked && read); i++) await sleep(50);
+      await sleep(200); await ev(`(${tick(0)}.click(), true)`);
+      const saved = await seen(`!${tick(0)}.disabled && ${tick(0)}.checked === ${to}`) && H.xchat.settings().agents === to;
+      go(); await sleep(700); VerbTable.prototype.call = call;
+      ok(to ? "HM-all-late-on" : "HM-all-late", asked > 0 && saved && await ev(`${tick(0)}.checked === ${to} && !${tick(0)}.disabled`), `a reading from before a change, come after it: the box stays as it was pressed (${to ? "on" : "off"})`, { asked, saved, shown: await ev(`${tick(0)}.checked`) });
+    }
     await ev(`(document.querySelector("dialog[open]").close(), true)`);
     H.chats.remove(B); await sleep(300);
   }
@@ -168,6 +186,15 @@ try {
       await ev(`(document.querySelector("dialog[open]")?.close(), document.querySelector(".cl-foot button")?.click(), true)`); await seen(`!document.querySelector("dialog[open], .cl-dlg")`);
     }
     ok("HM-whose", Object.values(got).every((x) => x && x.what && x.whole && x.cut && x.seen && x.place === `on ${H.name ?? "lab box"}`), "every window its menu opens says what it's for, which chat's and on which computer", got);
+    // (the longest name a computer may have, by a short title and a long one)
+    const name = "w".repeat(30), fits = {};
+    for (const width of [1400, 375]) for (const title of ["Short", long]) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      if (!(await ev(`!!document.querySelector("dialog[open] h3.dh")`))) { await ev(`(document.querySelector('#threads .thread[data-thread="${A}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await seen(`!!document.querySelector(".tmenu")`, 3000); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Name and tags…").click(), true)`); await seen(`!!document.querySelector("dialog[open] h3.dh")`); }
+      fits[`${width} ${title.slice(0, 5)}`] = await ev(`(() => { const h = document.querySelector("dialog[open] h3.dh"), t = h.querySelector(".dh-title"), p = h.querySelector(".dh-place"), r = (e) => e.getBoundingClientRect(); t.textContent = ${JSON.stringify(title)}; p.textContent = ${JSON.stringify(`on ${name}`)}; return { place: p.scrollWidth <= p.clientWidth + 1 && r(p).left >= r(h).left - 1 && r(p).right <= r(h).right + 1, title: t.clientWidth >= (t.scrollWidth > t.clientWidth + 1 ? 100 : 30), over: r(t).bottom <= r(p).top + 1 || r(t).right <= r(p).left }; })()`);
+    }
+    await ev(`(document.querySelector("dialog[open]")?.close(), true)`); await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+    ok("HM-whose-long", Object.values(fits).every((x) => x.place && x.title && x.over), "a computer's name of 30 characters is whole, on a phone too", fits);
     await ev(`(window.__confirm = window.confirm, window.confirm = (m) => (window.__asked = m, false), true)`); await menu(A, "Delete");
     ok("HM-whose-delete", await seen(`(window.__asked ?? "").startsWith(${JSON.stringify(`Delete the chat ${long}`)}) && / on lab box\\?/.test(window.__asked)`) && !!H.chats.get(A), "…and so does the question before it's deleted", await ev(`window.__asked`));
     await ev(`(window.confirm = window.__confirm, true)`); H.chats.set(A, { title: was }); await sleep(300);

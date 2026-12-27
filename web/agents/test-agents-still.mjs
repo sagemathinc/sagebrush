@@ -160,5 +160,40 @@ await hostPage("still", { ms: 5 }, async (K) => {
   await sleep(100);
   { const l = await ev("window.__who.at(-1)"); ok("ST-who-later", /^Claude Code · Opus 5\.6 · medium on old box$/.test(l[0]) && l[2] === wide, "…and the level, said after all, into the header, which is as wide", { l, wide }); }
   await ev(`(${DLG}.close(), true)`);
+
+  // ---- a level that isn't the one its room was kept for, and one that comes after a reload which knew only the model
+  // (the terminal's button, in every frame its host's name is shown in)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const l = window.__term = [], f = () => { const b = document.querySelector(".ht-open"); if (/on third box$/.test(document.querySelector("#who")?.innerText ?? "") && b?.getClientRects().length) { const now = Math.round(b.getBoundingClientRect().left); if (l.at(-1) !== now) l.push(now); } requestAnimationFrame(f); }; f(); })();` });
+  const third = host("third box"), words3 = `document.querySelector("#who").innerText.replace(/\\s+/g, " ")`;
+  let full, tell, n3 = 0; tells = false;
+  const levels = (r, level, codex) => { const x = structuredClone(r); for (const m of x.claude.models) if (level) m.defaultEffort = level; else delete m.defaultEffort; x.codex = { models: codex ?? [] }; return x; };
+  // (all it says of its models is said by hand here; asked, it knows neither the level nor Codex's models)
+  const asked3 = async (go) => { full = (await go()).result; if (n3++) await new Promise((f) => (tell = f)); return { result: levels(full) }; };
+  const says = (level, codex) => { tells = true; third.transport.notify("chat.models", levels(full, level, codex)); tells = false; };
+  at["chat.models"] = asked3;
+  await K.pair(third); await until(`/^Claude Code · Opus 5\\.6 on third box$/.test(${words3})`, 15000); await sleep(300);
+  says("low"); await until(`/ · low on third box$/.test(${words3})`); await sleep(300);
+  { const l = await ev("window.__term"); ok("ST-term-low", l.length === 1, "a level shorter than the room kept for it: the terminal's button stays", l); }
+  const C3 = third.chats.create("claude", "Third").id;
+  // (…known here: its models, not their level)
+  await ev(`(() => { const k = Object.keys(localStorage).find((k) => { try { return !!JSON.parse(localStorage[k])[${JSON.stringify(third.transport.keys.id)}]?.claude?.models; } catch { return false; } }), all = JSON.parse(localStorage[k]); for (const m of all[${JSON.stringify(third.transport.keys.id)}].claude.models) delete m.defaultEffort; localStorage[k] = JSON.stringify(all); return true; })()`);
+  await go(`${origin}/agents/?speed=20&again&chat=${C3}`); await until(`/^Claude Code · Opus 5\\.6 on third box$/.test(${words3}) && ${ON} && window.__term.length`); await sleep(600);
+  says("medium"); await until(`/ · medium on third box$/.test(${words3})`); await sleep(300);
+  { const l = await ev("window.__term"); ok("ST-term-again", l.length === 1, "reloaded with the model known and not its level: the button stays as that comes", l); }
+
+  // ---- the settings, open as the host says more: the keyboard stays where it is, and so do the rows
+  says(""); await until(`/^Claude Code · Opus 5\\.6 on third box$/.test(${words3})`);
+  await click("#who"); await until(`!!${DLG}`);
+  const FIELD = (k) => `[...${DLG}.querySelectorAll("label.hcs-row")].find((x) => x.firstChild.textContent === ${JSON.stringify(k)})?.querySelector("select")`, focused = `document.activeElement?.closest("label.hcs-row")?.firstChild.textContent ?? document.activeElement?.tagName`;
+  await ev(`(window.__model = ${FIELD("Model")}, window.__model.focus(), true)`);
+  says("high"); await until(`/^high/.test(${FIELD("Thinking")}.selectedOptions[0].textContent)`);
+  ok("ST-focus", (await ev(focused)) === "Model" && await ev(`${FIELD("Model")} === window.__model`), "the thinking level comes with the keyboard in Model: it stays there, the menu the same one", await ev(focused));
+  await ev(`(${FIELD("Thinking")}.focus(), true)`); says("low"); await until(`/^low/.test(${FIELD("Thinking")}.selectedOptions[0].textContent)`);
+  ok("ST-focus-own", (await ev(focused)) === "Thinking", "…and in Thinking itself, whose rows are new", await ev(focused));
+  await ev(`(() => { const s = ${FIELD("Agent")}; s.value = "codex"; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  const before3 = await rows();
+  says("low", [{ slug: "plain", name: "Plain", isDefault: true, efforts: [] }]); await until(`/^Plain/.test(${FIELD("Model")}.selectedOptions[0].textContent)`);
+  { const after3 = await rows(); ok("ST-no-levels", words(before3) === "Agent: Codex,Model: …,Thinking: …" && words(after3) === "Agent: Codex,Model: Plain (default),Thinking: None to choose" && at3(before3) === at3(after3), "a model without thinking levels: its row says so, and nothing moves", { before3, after3 }); }
+  await ev(`(${DLG}.close(), true)`); delete at["chat.models"]; tell?.(); tells = true;
   ok("ST-errors", !K.exceptions.length, "no error in the page", K.exceptions.slice(0, 2));
 });

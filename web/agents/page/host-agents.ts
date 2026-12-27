@@ -437,7 +437,9 @@ function askModels(l: Live) {
 /** How long the header keeps that room: Claude Code is started there to say its level. */
 const SAYS_MS = 4000;
 function keepRoom(l: Live) {
-  if (l.models || l.none) return;
+  if (l.none || defaultLevel(l.models, "claude", undefined)) return;
+  // (its models are known from before, not their level: the words are there without a gap, the room behind them)
+  if (l.models) { if (l.room === undefined) l.none = true; return; }
   clearTimeout(l.room);
   l.room = setTimeout(() => roomOver(l), SAYS_MS);
 }
@@ -452,7 +454,7 @@ function roomOver(l: Live) {
 /** The words the header will have after "Claude Code" (and its model, once that's known), as far as can be told: what
  *  another host said, else Claude Code's own default. Never shown: only their room is kept. */
 function restOf(l: Live, c: Choice, on: { model: string; effort: string }): string {
-  if ((l.room === undefined && !l.none) || c.agent !== "claude" || (on.model && on.effort) || stateOf(l) === "off") return "";
+  if ((l.room === undefined && !l.none) || c.agent !== "claude" || (on.model && on.effort) || stateOf(l) === "off" || (l.models && !l.models.claude.efforts.length)) return "";
   const other = Object.values(readJson<Record<string, unknown>>(HOST_MODELS, {})).map(modelsFrom).find((m) => m?.claude.models[0]?.defaultEffort) ?? null;
   return `${on.model ? "" : ` · ${other?.claude.models[0].name ?? CLAUDE_MODELS[0][1]}`} · ${on.effort || defaultLevel(other, "claude", c.model) || "medium"}`;
 }
@@ -1192,6 +1194,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
   const pick = (label: string, opts: { v: string; t: string }[], v: string, f: (v: string) => void) => {
     const sel = el("select", {}, ...opts.map((o) => el("option", { value: o.v, textContent: o.t, selected: o.v === v })));
     // (another one chosen: what was said of the last choice is past, and what's left on an open model's key is asked again)
+    sel.dataset.k = label;
     sel.onchange = () => { f(sel.value); no = ""; may = {}; draw(); if (c.agent === "open") void look(); };
     return el("label", { className: "hcs-row" }, el("span", { textContent: label }), sel);
   };
@@ -1209,18 +1212,23 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
     // (Claude's default is one of its rows, by its version: the first. An open model has none: it's the one that's chosen)
     const its = (c.agent === "claude" && models.length) || (open && c.model) ? choices : rows(choices, one && c.agent === "codex" ? { v: one.model, t: one.name } : undefined, open ? "Choose one" : "Default");
     // (Claude's and Codex's rows are there from the start, whatever isn't known of them yet: nothing below moves as it comes)
-    const still = (label: string, opts: { v: string; t: string }[]) => { const r = pick(label, asked ? [{ v: "", t: "…" }] : opts, "", () => {}); r.querySelector("select")!.disabled = true; return r; };
+    const unsaid = c.agent === "claude" ? !l.models : !models.length;
+    const still = (label: string, opts: { v: string; t: string }[]) => { const r = pick(label, asked && unsaid ? [{ v: "", t: "…" }] : opts, "", () => {}); r.querySelector("select")!.disabled = true; return r; };
     const at = pressed ?? (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".hcs [data-k]")?.dataset.k;
-    body.replaceChildren(
+    const parts = [
       pick("Agent", agents.map((a) => ({ v: a, t: AGENT_NAMES[a] })), c.agent, (v) => { c.agent = v as AgentKind; modeFor(c.agent); c.model = v === "open" ? l.open?.models[0]?.id : undefined; c.effort = undefined; }),
       ...(offered.length ? [pick("Model", its, c.agent !== "codex" ? c.model ?? normal : rowOf(c.model, normal), (v) => { c.model = v || undefined; if (c.effort && l.models && !effortsOf(l, c.agent, v).includes(c.effort)) c.effort = undefined; })] : open ? [] : [still("Model", its)]),
-      ...(eff.length ? [pick("Thinking", rows(eff.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default"), rowOf(c.effort, level), (v) => { c.effort = v || undefined; })] : (!open && !models.length) || (c.agent === "claude" && !l.models) ? [still("Thinking", rows([], undefined, "Default"))] : []),
+      ...(eff.length ? [pick("Thinking", rows(eff.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default"), rowOf(c.effort, level), (v) => { c.effort = v || undefined; })] : open ? [] : [still("Thinking", [{ v: "", t: unsaid ? "Default" : "None to choose" }])]),
       ...(open && l.open ? modelPart({ call: l.call, host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, may, tick: (k, on, at) => { may = { ...may, [k]: on }; no = ""; draw(at); }, done, add: () => void add() }) : []),
       // (said here, not in the page behind: this covers it, on a phone all of it)
       ...(no ? [el("p", { className: "small hcs-warn hcs-no", textContent: no })] : []),
       el("p", { className: "muted small", textContent: !l.link.client ? `${l.record.name} isn't connected: what it offers shows when it is.` : dr ? (on ? "" : "\u00a0") : "A change takes effect at its next turn." }),
-    );
-    if (at) (body.querySelector<HTMLElement>(`[data-k="${at}"]`) ?? body.querySelector("select"))?.focus();
+    ] as HTMLElement[];
+    // (a row that says the same stays as it is, open or with the keyboard in it)
+    const old = [...body.children], value = (x: Element) => x.querySelector("select")?.value, same = (x: Element, y: Element) => x.matches("label.hcs-row") && x.isEqualNode(y) && value(x) === value(y);
+    parts.forEach((x, i) => { const was = old[i]; if (!was) body.append(x); else if (!same(was, x)) was.replaceWith(x); });
+    for (const x of old.slice(parts.length)) x.remove();
+    if (at && (pressed || !body.contains(document.activeElement))) (body.querySelector<HTMLElement>(`[data-k="${at}"]`) ?? body.querySelector("select"))?.focus();
     const says = body.querySelector<HTMLElement>(".hcs-no");
     if (says) { says.setAttribute("role", "alert"); says.scrollIntoView({ block: "nearest" }); }
   };

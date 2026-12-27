@@ -15,6 +15,9 @@ const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 /** What was typed as tags: by commas or spaces, each once. */
 export const tagsOf = (s: string) => [...new Set(s.toLowerCase().split(/[\s,]+/).map((t) => t.replace(/^[#@]+/, "")).filter(Boolean))];
 
+/** What was typed in a chat's window as its link to the host's own was followed: there when it's opened again. */
+const typed = new Map<string, { name: string; tags: string }>();
+type Answer = Awaited<ReturnType<ReturnType<typeof callerOf>["call"]>>;
 type Has = Pick<Cloner, "of" | "dialog"> & { panel(host: string, view: "agents"): void };
 async function names(A: Has, chat: string) {
   const p = A.of(chat);
@@ -24,10 +27,11 @@ async function names(A: Has, chat: string) {
   const field = (label: string, x: HTMLInputElement) => { x.setAttribute("autocapitalize", "none"); return el("label", { className: "hcs-row" }, el("span", { textContent: label }), x); };
   const handle = el("input", { type: "text", maxLength: 41, placeholder: "paper-writer", spellcheck: false, disabled: true }), tags = el("input", { type: "text", maxLength: 450, placeholder: "paper, data", spellcheck: false, disabled: true });
   const note = el("p", { className: "clq-note" }), ok = el("button", { type: "button", className: "primary", textContent: "Save", disabled: true });
+  let shown = ""; // (what the host has, as it's shown here)
   note.setAttribute("role", "status");
   body.append(field("Name for messages", handle), field("Tags", tags));
   d.append(body, el("p", { className: "muted", textContent: "Agents that have a tag in common can write to each other, by these names." }),
-    el("p", { className: "muted hn-all" }, `What all agents on ${host} may do (read each other's chats, write to each other) is set in `, el("button", { type: "button", className: "linkish", textContent: `${host}'s own window`, onclick: () => { d.close(); A.panel(p.record.id, "agents"); } }), "."), note,
+    el("p", { className: "muted hn-all" }, `What all agents on ${host} may do (read each other's chats, write to each other) is set in `, el("button", { type: "button", className: "linkish", textContent: `${host}'s own window`, onclick: () => { const now = [handle.value, tags.value]; if (!tags.disabled && now.join("\n") !== shown) typed.set(chat, { name: now[0]!, tags: now[1]! }); d.close(); A.panel(p.record.id, "agents"); } }), "."), note,
     el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), ok));
   d.showModal();
   const m = await h.call("messages.list", {});
@@ -36,7 +40,10 @@ async function names(A: Has, chat: string) {
   if (!now) { note.textContent = `Not read from ${host}: ${why(m)}.`; return; }
   const mine = (Array.isArray(now.agents) ? now.agents : []).find((a: { conversation?: unknown } | null) => a?.conversation === chat) as { handle?: unknown; tags?: unknown } | undefined;
   const had = typeof mine?.handle === "string" ? mine.handle : "", tagged = list(mine?.tags);
-  handle.value = had; tags.value = tagged.join(", ");
+  handle.value = had; tags.value = tagged.join(", "); shown = [handle.value, tags.value].join("\n");
+  const was = typed.get(chat);
+  typed.delete(chat);
+  if (was) { if (!had) handle.value = was.name; tags.value = was.tags; note.textContent = "What you typed here before isn't saved yet."; }
   // (once given it's the chat's for good: others may have written it down)
   handle.disabled = !!had; handle.title = had ? "This name never changes" : ""; handle.style.opacity = had ? ".55" : "";
   tags.disabled = ok.disabled = false;
@@ -47,6 +54,7 @@ async function names(A: Has, chat: string) {
       ok.disabled = true; note.textContent = "";
       const r = await h.call("messages.set", { conversation: chat, ...(!had && name ? { handle: name } : {}), tags: want });
       if (!r.result) { note.textContent = `Not saved: ${why(r)}.`; ok.disabled = false; return; }
+      typed.delete(chat);
     }
     d.close();
   };
@@ -64,23 +72,25 @@ export function agentsMay(link: HostLink) {
   const HOLD = "Until you untick this, none of their messages goes to another.";
   const reads = tick("They may read each other's chats", "Unticked, they lose the tools for it. The chats are still files on the host."), holds = tick("Hold their messages to each other", HOLD);
   note.setAttribute("role", "status");
-  let read = false, held = false, wait = 0, wants = false;
+  // (`changes`: how often one of them was pressed, or its answer came; `asked`: the last reading)
+  let read = false, held = false, wait = 0, wants = false, changes = 0, asked = 0, saving: Promise<void> | null = null;
   const draw = (on = true) => {
     reads.box.checked = read; holds.box.checked = held;
     reads.box.disabled = holds.box.disabled = !on;
     holds.under.textContent = held && wait ? `${wait} ${wait === 1 ? "message waits" : "messages wait"} until you untick this.` : HOLD;
   };
-  const save = async (x: typeof reads, what: string, run: () => ReturnType<typeof h.call>, done: (r: Record<string, unknown>) => void) => {
+  const change = async (x: typeof reads, what: string, run: () => ReturnType<typeof h.call>, done: (r: Record<string, unknown>) => void) => {
     reads.box.disabled = holds.box.disabled = true; note.textContent = "";
     const r = await run();
     if (r.result) done(r.result as Record<string, unknown>); else note.textContent = `Not saved, ${what}: ${why(r)}.`;
     draw();
     x.box.focus();
   };
-  reads.box.onchange = () => { const v = reads.box.checked; void save(reads, "reading each other's chats", () => h.call("xchat.set", { agents: v }), () => (read = v)); };
+  const save = (...a: Parameters<typeof change>) => { changes++; const p: Promise<void> = change(...a).finally(() => { changes++; if (saving === p) saving = null; }); saving = p; };
+  reads.box.onchange = () => { const v = reads.box.checked; save(reads, "reading each other's chats", () => h.call("xchat.set", { agents: v }), () => (read = v)); };
   holds.box.onchange = () => {
     const v = holds.box.checked;
-    void save(holds, "holding their messages", () => h.call("messages.pause", { paused: v }), (r) => {
+    save(holds, "holding their messages", () => h.call("messages.pause", { paused: v }), (r) => {
       held = v; if (!v) wait = 0;
       const gone = Number(r.discarded) || 0;
       if (gone) toast(`${gone} held ${gone === 1 ? "message" : "messages"} couldn't be delivered any more.`, 6000);
@@ -91,7 +101,15 @@ export function agentsMay(link: HostLink) {
     /** the keyboard there, once it can be used */
     focus: () => { wants = true; },
     async read() {
-      const [m, x] = await Promise.all([h.call("messages.list", {}), h.call("xchat.get", {})]);
+      const mine = ++asked;
+      // (one that began before a change may say what was before it: read again)
+      let m: Answer, x: Answer, was: number;
+      do {
+        await saving;
+        was = changes;
+        [m, x] = await Promise.all([h.call("messages.list", {}), h.call("xchat.get", {})]);
+        if (mine !== asked) return;
+      } while (was !== changes);
       const now = m.result as { paused?: unknown; held?: unknown } | undefined, may = (x.result as { agents?: unknown } | undefined)?.agents;
       if (!now || typeof may !== "boolean") { note.textContent = `Not read from ${host}: ${why(now ? x : m)}.`; return; }
       note.textContent = ""; read = may; held = now.paused === true; wait = Array.isArray(now.held) ? now.held.length : 0;

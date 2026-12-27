@@ -118,6 +118,26 @@ try {
     const G = F(); await G.open(id); await G.send(id, "later", { id: "l1" });
     const r = await G.takeBack(id, "l1");
     ok(r?.was === "begun", "one taken back once its own turn had begun: it says that this one runs, not that the command's turn before it is over", r);
+    // (the same, the page loaded anew in between: what it kept of the chat says which turn has it)
+    const told = [], K2 = new HostChats({ dated: true, call: async (m, p) => (m === "chat.cancel" ? { result: { state: "started" } } : m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: log.length } } : { result: { chats: [] } }) }, { begun: (_c, text, _theirs, was) => told.push([text, was]) });
+    K2.seed(id, JSON.parse(JSON.stringify(G.kept(id)))); K2.keepTaken(id, "later", "l1"); await K2.resume(); await until(() => told.length, 3000);
+    ok(told.join() === "later,begun", "…so too after a reload", told);
+  }
+  {
+    // (guidance sent as a turn began, which ran in the next: its answer lost, taken back as that one runs, or once it has ended)
+    const id = "a".repeat(15) + "c";
+    for (const over of [false, true]) {
+      const log = [], w = (method, params) => log.push({ seq: log.length + 1, t: log.length + 1, method, params: { conversation: id, ...params } }), turn = (turn_id, type, more = {}) => w("turn.event", { turn_id, ...more, event: { type, ...(type === "turn_finished" ? { outcome: "completed" } : {}) } });
+      w("chat.message", { id: "f1", author: "person", text: "first" }); turn("t1", "turn_started", { messages: ["f1"] });
+      const G = new HostChats({ dated: true, call: async (m, p) => {
+        if (m === "chat.send") return { timeout: true };
+        if (m === "chat.cancel") { w("chat.message", { id: "g1", author: "person", text: "this way", steer: true }); w("chat.receipt", { id: "g1", state: "queued", reason: "no_steer" }); turn("t1", "turn_finished"); turn("t2", "turn_started", { messages: ["g1"] }); if (over) turn("t2", "turn_finished"); return { result: { state: "started" } }; }
+        return m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: log.length } } : { result: { chats: [] } };
+      } }, {});
+      await G.open(id); await G.send(id, "this way", { id: "g1", steer: true, turn: "t1" });
+      const r = await G.takeBack(id, "g1");
+      ok(r?.was === (over ? "ran" : "begun"), over ? "…and that it ran, once that turn has ended" : "guidance that waited for the next turn, taken back as that runs: it says that it runs", r);
+    }
   }
 
   // ---- a steer the agent takes: shown inside its turn, where it went in

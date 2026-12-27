@@ -182,8 +182,8 @@
   dialog.sb-drive-dlg.sb-past { width: min(680px, 92vw); max-width: none; box-sizing: border-box; } dialog.sb-drive-dlg.sb-past .sb-hosts-msg { line-height: 1.6; min-height: 1.6em; }
   dialog.sb-drive-dlg .sb-versions { height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; box-sizing: border-box; }
   dialog.sb-drive-dlg .sb-versions .row { align-items: center; margin: 0 0 6px; } dialog.sb-drive-dlg .sb-versions .row span { flex: 1; } dialog.sb-drive-dlg .sb-versions pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  /* (a dialog of one chat's: what it's for, small, over whose it is; a long title is cut, never the computer's name) */
-  .dh { min-width: 0; } .dh .dh-what { display: block; font-size: 12.5px; font-weight: 500; color: var(--muted); } .dh .dh-who { display: flex; gap: .3em; min-width: 0; white-space: nowrap; } .dh .dh-title { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; } .dh .dh-place { flex: 0 0 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+  /* (a dialog of one chat's: what it's for, small, over whose it is; a long title is cut, never the computer's name, which has a line of its own where there's no room beside it) */
+  .dh { min-width: 0; } .dh .dh-what { display: block; font-size: 12.5px; font-weight: 500; color: var(--muted); } .dh .dh-who { display: flex; flex-wrap: wrap; column-gap: .3em; min-width: 0; } .dh .dh-title { min-width: 0; flex: 1 1 8em; max-width: max-content; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .dh .dh-place { flex: 0 1 auto; max-width: 100%; overflow-wrap: anywhere; font-weight: 400; }
   dialog.host-chat-dlg .hcs-names .hcs-row { grid-template-columns: 145px 1fr; } button.linkish { border: 0; padding: 0; background: none; font: inherit; color: var(--accent2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; border-radius: 3px; } @media (max-width: 480px) { dialog.host-chat-dlg .hcs-names .hcs-row { grid-template-columns: 1fr; gap: 4px; } }
   dialog.host-chat-dlg .hcs-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; margin: 8px 0; } dialog.host-chat-dlg select, dialog.host-chat-dlg .hcs-row input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; min-width: 0; }
   #threads .trename { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; }
@@ -247,7 +247,7 @@
   /* (the status, a button: its popover says what is connected and where the chats are kept; the page has no banner, so
      switching between Files and Agents moves nothing down) */
   .top { position: relative; }
-  .top button#who { border: 0; background: none; padding: 4px 8px; margin-left: -8px; border-radius: 8px; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
+  .top button#who { border: 0; text-align: left; background: none; padding: 4px 8px; margin-left: -8px; border-radius: 8px; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
   .top button#who:hover, .top button#who[aria-expanded="true"] { background: rgba(0, 0, 0, .06); }
   .top button#who:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
   /* (a small chevron after the status, always: it says the status opens something, before any hover and on touch. A
