@@ -1,0 +1,86 @@
+True True True 2 True
+Primes ['2', '3', '2.0', 'float 2', '6/3', 'Mod(2, 5)', 'RDF(3)', 'AA(2)', 'SR(2)', '10^20 + 39', 'QQbar(5)']
+Set(Primes()) ['2', '3', '2.0', 'float 2', '6/3', 'Mod(2, 5)', 'RDF(3)', 'AA(2)', 'SR(2)', '10^20 + 39', 'QQbar(5)']
+Set(ZZ) ['0', '1', '2', '3', '2.0', 'float 2', '4', '6/3', 'Mod(2, 5)', 'RDF(3)', 'RDF(4)', 'AA(2)', 'SR(2)', 'True', '-3', '10^20 + 39', 'QQbar(5)']
+Set(QQ) ['0', '1', '2', '3', '2.0', '2.5', 'float 2', '4', '6/3', 'RDF(3)', 'RDF(4)', 'AA(2)', 'SR(2)', 'True', '-3', '10^20 + 39', 'QQbar(5)']
+S3 ['0', '1', 'None', '(1, 2)', 'True']
+A3 ['0', '1', 'None', 'True']
+D3 ['0', '1', 'None', '(1, 2)', 'True']
+C4 ['0', '1', 'None', 'True']
+Z o + Set-theoretic union of Set of elements of Integer Ring and {1} has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z} \cup \left\{1\right\}
+Z o + Set-theoretic union of {1} and Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [1, 0, 1, -1, 2, -2] \left\{1\right\} \cup \Bold{Z}
+Z o & Set-theoretic intersection of Set of elements of Integer Ring and {1} has ['False', 'True', 'False', 'False', 'False', 'False', 'False'] 1 True False True [1] \Bold{Z} \cap \left\{1\right\}
+Z o & Set-theoretic intersection of {1} and Set of elements of Integer Ring has ['False', 'True', 'False', 'False', 'False', 'False', 'False'] 1 True False True [1] \left\{1\right\} \cap \Bold{Z}
+Z o - Set-theoretic difference of Set of elements of Integer Ring and {1} has ['True', 'False', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, -1, 2, -2, 3, -3] \Bold{Z} - \left\{1\right\}
+Z o - {} has ['False', 'False', 'False', 'False', 'False', 'False', 'False'] 0 True True True [] \left\{\right\}
+Z o ^ Set-theoretic symmetric difference of Set of elements of Integer Ring and {1} has ['True', 'False', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, -1, 2, -2, 3, -3] \Bold{Z} \bigtriangleup \left\{1\right\}
+Z o ^ Set-theoretic symmetric difference of {1} and Set of elements of Integer Ring has ['True', 'False', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, -1, 2, -2, 3, -3] \left\{1\right\} \bigtriangleup \Bold{Z}
+Z o commutes ['True', 'True', 'False', 'True']
+Z w + Set-theoretic union of Set of elements of Integer Ring and {1, 2} has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z} \cup \left\{1, 2\right\}
+Z w + Set-theoretic union of {1, 2} and Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [1, 2, 0, 1, -1, 2] \left\{1, 2\right\} \cup \Bold{Z}
+Z w & Set-theoretic intersection of Set of elements of Integer Ring and {1, 2} has ['False', 'True', 'True', 'False', 'False', 'False', 'False'] 2 True False True [1, 2] \Bold{Z} \cap \left\{1, 2\right\}
+Z w & Set-theoretic intersection of {1, 2} and Set of elements of Integer Ring has ['False', 'True', 'True', 'False', 'False', 'False', 'False'] 2 True False True [1, 2] \left\{1, 2\right\} \cap \Bold{Z}
+Z w - Set-theoretic difference of Set of elements of Integer Ring and {1, 2} has ['True', 'False', 'False', 'True', 'False', 'True', 'False'] +Infinity False False True [0, -1, -2, 3, -3, 4] \Bold{Z} - \left\{1, 2\right\}
+Z w - {} has ['False', 'False', 'False', 'False', 'False', 'False', 'False'] 0 True True True [] \left\{\right\}
+Z w ^ Set-theoretic symmetric difference of Set of elements of Integer Ring and {1, 2} has ['True', 'False', 'False', 'True', 'False', 'True', 'False'] +Infinity False False True [0, -1, -2, 3, -3, 4] \Bold{Z} \bigtriangleup \left\{1, 2\right\}
+Z w ^ Set-theoretic symmetric difference of {1, 2} and Set of elements of Integer Ring has ['True', 'False', 'False', 'True', 'False', 'True', 'False'] +Infinity False False True [0, -1, -2, 3, -3, 4] \left\{1, 2\right\} \bigtriangleup \Bold{Z}
+Z w commutes ['True', 'True', 'False', 'True']
+Z h + Set-theoretic union of Set of elements of Integer Ring and {4, 1/2} has ['True', 'True', 'True', 'True', 'True', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z} \cup \left\{4, \frac{1}{2}\right\}
+Z h + Set-theoretic union of {4, 1/2} and Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'True', 'True', 'False'] +Infinity False False True [4, 1/2, 0, 1, -1, 2] \left\{4, \frac{1}{2}\right\} \cup \Bold{Z}
+Z h & Set-theoretic intersection of Set of elements of Integer Ring and {4, 1/2} has ['False', 'False', 'False', 'True', 'False', 'True', 'False'] 1 True False True [4] \Bold{Z} \cap \left\{4, \frac{1}{2}\right\}
+Z h & Set-theoretic intersection of {4, 1/2} and Set of elements of Integer Ring has ['False', 'False', 'False', 'True', 'False', 'True', 'False'] 1 True False True [4] \left\{4, \frac{1}{2}\right\} \cap \Bold{Z}
+Z h - Set-theoretic difference of Set of elements of Integer Ring and {4, 1/2} has ['True', 'True', 'True', 'False', 'False', 'False', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z} - \left\{4, \frac{1}{2}\right\}
+Z h - {1/2} has ['False', 'False', 'False', 'False', 'True', 'False', 'False'] 1 True False True [1/2] \left\{\frac{1}{2}\right\}
+Z h ^ Set-theoretic symmetric difference of Set of elements of Integer Ring and {4, 1/2} has ['True', 'True', 'True', 'False', 'True', 'False', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z} \bigtriangleup \left\{4, \frac{1}{2}\right\}
+Z h ^ Set-theoretic symmetric difference of {4, 1/2} and Set of elements of Integer Ring has ['True', 'True', 'True', 'False', 'True', 'False', 'False'] +Infinity False False True [1/2, 0, 1, -1, 2, -2] \left\{4, \frac{1}{2}\right\} \bigtriangleup \Bold{Z}
+Z h commutes ['True', 'True', 'False', 'True']
+Z e + Set-theoretic union of Set of elements of Integer Ring and {} has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z} \cup \left\{\right\}
+Z e + Set-theoretic union of {} and Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \left\{\right\} \cup \Bold{Z}
+Z e & Set-theoretic intersection of Set of elements of Integer Ring and {} has ['False', 'False', 'False', 'False', 'False', 'False', 'False'] 0 True True True [] \Bold{Z} \cap \left\{\right\}
+Z e & Set-theoretic intersection of {} and Set of elements of Integer Ring has ['False', 'False', 'False', 'False', 'False', 'False', 'False'] 0 True True True [] \left\{\right\} \cap \Bold{Z}
+Z e - Set-theoretic difference of Set of elements of Integer Ring and {} has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z} - \left\{\right\}
+Z e - {} has ['False', 'False', 'False', 'False', 'False', 'False', 'False'] 0 True True True [] \left\{\right\}
+Z e ^ Set-theoretic symmetric difference of Set of elements of Integer Ring and {} has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z} \bigtriangleup \left\{\right\}
+Z e ^ Set-theoretic symmetric difference of {} and Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \left\{\right\} \bigtriangleup \Bold{Z}
+Z e commutes ['True', 'True', 'False', 'True']
+w P + Set-theoretic union of {1, 2} and Set of all prime numbers: 2, 3, 5, 7, ... has ['False', 'True', 'True', 'False', 'False', 'False', 'False'] +Infinity False False True [1, 2, 2, 3, 5, 7] -
+w P & Set-theoretic intersection of {1, 2} and Set of all prime numbers: 2, 3, 5, 7, ... has ['False', 'False', 'True', 'False', 'False', 'False', 'False'] 1 True False True [2] -
+w P - {1} has ['False', 'True', 'False', 'False', 'False', 'False', 'False'] 1 True False True [1] -
+w P ^ Set-theoretic symmetric difference of {1, 2} and Set of all prime numbers: 2, 3, 5, 7, ... has ['False', 'True', 'False', 'False', 'False', 'False', 'False'] +Infinity False False True [1, 3, 5, 7, 11, 13] -
+w P commutes -
+Z Q + Set-theoretic union of Set of elements of Integer Ring and Set of elements of Rational Field has ['True', 'True', 'True', 'True', 'True', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z} \cup \Bold{Q}
+Z Q + Set-theoretic union of Set of elements of Rational Field and Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'True', 'True', 'False'] +Infinity False False True [0, 1, -1, 1/2, -1/2, 2] \Bold{Q} \cup \Bold{Z}
+Z Q & Set-theoretic intersection of Set of elements of Integer Ring and Set of elements of Rational Field has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] NotImplementedError NotImplementedError NotImplementedError True [0, 1, -1, 2, -2, 3] \Bold{Z} \cap \Bold{Q}
+Z Q & Set-theoretic intersection of Set of elements of Rational Field and Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] NotImplementedError NotImplementedError NotImplementedError True [0, 1, -1, 2, -2, 3] \Bold{Q} \cap \Bold{Z}
+Z Q - Set-theoretic difference of Set of elements of Integer Ring and Set of elements of Rational Field has ['False', 'False', 'False', 'False', 'False', 'False', 'False'] NotImplementedError NotImplementedError NotImplementedError True - \Bold{Z} - \Bold{Q}
+Z Q - Set-theoretic difference of Set of elements of Rational Field and Set of elements of Integer Ring has ['False', 'False', 'False', 'False', 'True', 'False', 'False'] NotImplementedError NotImplementedError NotImplementedError True - \Bold{Q} - \Bold{Z}
+Z Q ^ Set-theoretic symmetric difference of Set of elements of Integer Ring and Set of elements of Rational Field has ['False', 'False', 'False', 'False', 'True', 'False', 'False'] NotImplementedError NotImplementedError NotImplementedError True - \Bold{Z} \bigtriangleup \Bold{Q}
+Z Q ^ Set-theoretic symmetric difference of Set of elements of Rational Field and Set of elements of Integer Ring has ['False', 'False', 'False', 'False', 'True', 'False', 'False'] NotImplementedError NotImplementedError NotImplementedError True - \Bold{Q} \bigtriangleup \Bold{Z}
+Z Q commutes ['True', 'True', 'False', 'True']
+Q h + Set-theoretic union of Set of elements of Rational Field and {4, 1/2} has ['True', 'True', 'True', 'True', 'True', 'True', 'False'] +Infinity False False True [0, 1, -1, 1/2, -1/2, 2] \Bold{Q} \cup \left\{4, \frac{1}{2}\right\}
+Q h + Set-theoretic union of {4, 1/2} and Set of elements of Rational Field has ['True', 'True', 'True', 'True', 'True', 'True', 'False'] +Infinity False False True [4, 1/2, 0, 1, -1, 1/2] \left\{4, \frac{1}{2}\right\} \cup \Bold{Q}
+Q h & Set-theoretic intersection of Set of elements of Rational Field and {4, 1/2} has ['False', 'False', 'False', 'True', 'True', 'True', 'False'] 2 True False True [4, 1/2] \Bold{Q} \cap \left\{4, \frac{1}{2}\right\}
+Q h & Set-theoretic intersection of {4, 1/2} and Set of elements of Rational Field has ['False', 'False', 'False', 'True', 'True', 'True', 'False'] 2 True False True [4, 1/2] \left\{4, \frac{1}{2}\right\} \cap \Bold{Q}
+Q h - Set-theoretic difference of Set of elements of Rational Field and {4, 1/2} has ['True', 'True', 'True', 'False', 'False', 'False', 'False'] +Infinity False False True [0, 1, -1, -1/2, 2, -2] \Bold{Q} - \left\{4, \frac{1}{2}\right\}
+Q h - {} has ['False', 'False', 'False', 'False', 'False', 'False', 'False'] 0 True True True [] \left\{\right\}
+Q h ^ Set-theoretic symmetric difference of Set of elements of Rational Field and {4, 1/2} has ['True', 'True', 'True', 'False', 'False', 'False', 'False'] +Infinity False False True [0, 1, -1, -1/2, 2, -2] \Bold{Q} \bigtriangleup \left\{4, \frac{1}{2}\right\}
+Q h ^ Set-theoretic symmetric difference of {4, 1/2} and Set of elements of Rational Field has ['True', 'True', 'True', 'False', 'False', 'False', 'False'] +Infinity False False True [0, 1, -1, -1/2, 2, -2] \left\{4, \frac{1}{2}\right\} \bigtriangleup \Bold{Q}
+Q h commutes -
+Z F + Set-theoretic union of Set of elements of Integer Ring and {0, 1, 2, 3, 4} has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z} \cup \left\{0, 1, 2, 3, 4\right\}
+Z F + Set-theoretic union of {0, 1, 2, 3, 4} and Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, 2, 3, 4, 0] \left\{0, 1, 2, 3, 4\right\} \cup \Bold{Z}
+Z F & Set-theoretic intersection of Set of elements of Integer Ring and {0, 1, 2, 3, 4} has ['True', 'True', 'True', 'True', 'False', 'False', 'False'] 5 True False True [0, 1, 2, 3, 4] \Bold{Z} \cap \left\{0, 1, 2, 3, 4\right\}
+Z F & Set-theoretic intersection of {0, 1, 2, 3, 4} and Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'False', 'False', 'False'] 5 True False True [0, 1, 2, 3, 4] \left\{0, 1, 2, 3, 4\right\} \cap \Bold{Z}
+Z F commutes ['True', 'True', 'False', 'True']
+Z Z + Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z}
+Z Z + Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z}
+Z Z & Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z}
+Z Z & Set of elements of Integer Ring has ['True', 'True', 'True', 'True', 'False', 'True', 'False'] +Infinity False False True [0, 1, -1, 2, -2, 3] \Bold{Z}
+Z Z - {} has ['False', 'False', 'False', 'False', 'False', 'False', 'False'] 0 True True True [] \left\{\right\}
+Z Z - {} has ['False', 'False', 'False', 'False', 'False', 'False', 'False'] 0 True True True [] \left\{\right\}
+Z Z ^ {} has ['False', 'False', 'False', 'False', 'False', 'False', 'False'] 0 True True True [] \left\{\right\}
+Z Z ^ {} has ['False', 'False', 'False', 'False', 'False', 'False', 'False'] 0 True True True [] \left\{\right\}
+Z Z commutes ['True', 'True', 'True', 'True']
+['2', '[1, 2]', '[1, 2]', '1', '[1, 2]', '[0, -1, -2, 3]', '1', '2', '2', '1', 'False', 'True', 'NotImplementedError', '0', '2', '2', '1', '{1}']
+['True', 'False', 'True', 'True', '[]', '[]', '1', '2', 'Set-theoretic intersection of Set-theoretic intersection of Set of elements of Integer Ring and {1} and {1, 2}', 'Set-theoretic union of Set-theoretic union of Set of elements of Integer Ring and {1} and {1, 2}', 'True', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+4 True True False 9 3
+['()', '(1,2,3)', '(1,3,2)'] 6 True True 4 True False 24

@@ -2464,6 +2464,8 @@ const { HELD_MS, ASKS } = await import("./session.ts");
   check(s.isRunning(t), "another message's refusal changes nothing");
   s.onAgent("chat.rejected", { conversation: t.id, id, reason: { code: "busy" } });
   check(h.pairing.sent.at(-1)[1].text === "n" && s.isRunning(t), "a message refused, no turn of the agent's: the queue goes on", h.pairing.sent);
+  const [m, n] = t.entries.filter((e) => e.kind === "user");
+  check(m.receipt === "rejected" && m.receipt_reason === "busy" && !n.receipt, "…and it's said to be refused, the next one not", [m, n]);
 }
 
 // a message over the connection's limit, an agent on this computer: said as that
