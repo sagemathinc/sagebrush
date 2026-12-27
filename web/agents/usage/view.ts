@@ -131,7 +131,7 @@ export function mountUsage(o: ViewOptions): View {
       return b;
     };
     // (an older host doesn't say which part of a chat's cost was paid, nor any which part has no price known)
-    const costsOf = ({ usd, spent, apart, none, ...s }: Sums): Kid[] => (apart ? [el("span", "use-gone", { title: "Its computer's Sagebrush is too old to say which part of this was paid" }, "?"), `${usdWords(usd)}${none ? "+" : ""}`]
+    const costsOf = ({ usd, spent, apart, none, ...s }: Sums): Kid[] => (apart ? [el("span", "use-gone", { title: "Its host's Sagebrush is too old to say which part of this was paid" }, "?"), `${usdWords(usd)}${none ? "+" : ""}`]
       : [cell(spent, spent && spent >= usd ? none : 0), cell(apiOf({ usd, spent, apart, none, ...s }), spent && spent >= usd ? 0 : none)]);
     const rest = el("button", "btn", { type: "button", "data-key": "all chats" }, all ? "Show fewer" : `Show all ${chats.length}`);
     rest.onclick = () => { all = !all; win.draw(); };

@@ -741,7 +741,7 @@ try {
     // (its links closed, and what's written before they're back)
     before["memory.list"] = (raw) => { asked.push(raw.since ?? 0); };
     await ev(`(() => { for (const w of window.socks) if (w.url.includes(":${H.transport.loopbackPort}/")) w.close(); return true; })()`);
-    await seen(`/not connected/.test(document.querySelector('#threads [title^="lab box:"]').title)`, 3000);
+    await seen(`/offline/.test(document.querySelector('#threads [title^="lab box:"]').title)`, 3000);
     await write(helper, { kind: "decision", description: "Said while away", body: "Yes." });
     edit(spare.id, { body: "Changed while away." }); for (const id of two) H.memory.change(id, { confirm: true }, { by: "person" });
     await ev(`(document.querySelector('#threads [data-thread="${helper.id}"]').click(), window.dispatchEvent(new Event("online")), true)`);
@@ -749,7 +749,7 @@ try {
     await openMem(); await show(spare.id);
     ok("M-away-all", await has(D + ".mem-more", /Changed while away\./) && asked.at(-1) === 0, "the window opened: every note as it is now", [asked, await body()]);
     // (its clock put back by hours: what's written then is older than what the page has, and counted all the same)
-    const cut = async () => { await ev(`(() => { for (const w of window.socks) if (w.url.includes(":${H.transport.loopbackPort}/")) w.close(); return true; })()`); await seen(`/not connected/.test(document.querySelector('#threads [title^="lab box:"]').title)`, 3000); };
+    const cut = async () => { await ev(`(() => { for (const w of window.socks) if (w.url.includes(":${H.transport.loopbackPort}/")) w.close(); return true; })()`); await seen(`/offline/.test(document.querySelector('#threads [title^="lab box:"]').title)`, 3000); };
     const again = () => ev(`(document.querySelector('#threads [data-thread="${helper.id}"]').click(), window.dispatchEvent(new Event("online")), true)`);
     await shut(); await sleep(400); const n3 = Number(await ev(`${waits}?.textContent ?? "0"`)); asked.length = 0;
     await cut(); const early = await write(helper, { kind: "decision", description: "Said by an earlier clock", body: "Yes." }); H.memory.get(early).updated -= 3 * 3600_000; await again();
@@ -768,7 +768,7 @@ try {
     await shut(); const three = await write(helper, { kind: "decision", description: "Waits, three", body: "" }); await sleep(400);
     const n1 = Number(await ev(`${waits}?.textContent ?? "0"`)), all1 = []; before["memory.list"] = (raw) => { all1.push(raw.since ?? 0); return raw.since === undefined ? undefined : { error: { code: -32602, message: "there's no field since" } }; };
     await ev(`(() => { for (const w of window.socks) if (w.url.includes(":${H.transport.loopbackPort}/")) w.close(); return true; })()`);
-    await seen(`/not connected/.test(document.querySelector('#threads [title^="lab box:"]').title)`, 3000);
+    await seen(`/offline/.test(document.querySelector('#threads [title^="lab box:"]').title)`, 3000);
     H.memory.change(three, { confirm: true }, { by: "person" });
     await ev(`(document.querySelector('#threads [data-thread="${helper.id}"]').click(), window.dispatchEvent(new Event("online")), true)`);
     ok("M-away-old", await seen(`(${waits}?.textContent ?? "0") === "${n1 - 1}"`, 20000) && all1.length >= 2 && all1.at(-1) === 0, "an older computer: all its notes are asked for", [n1, all1, await ev(`${waits}?.textContent`)]);

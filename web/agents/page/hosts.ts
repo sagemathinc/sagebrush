@@ -148,7 +148,7 @@ function hostsList(d: HTMLDialogElement) {
     what.textContent = hid || list.length ? "" : "A host runs Claude Code, Codex and open models for you, on your own Linux machine or Mac."; what.hidden = !what.textContent;
     addingTo.get(d)?.();
   }
-  if (hid) { box.replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: inDoubt() ? "Checking who is signed in here…" : "You are signed out. Sign in to see the computers this browser is paired with." })); return; }
+  if (hid) { box.replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: inDoubt() ? "Checking who is signed in here…" : "You are signed out. Sign in to see the hosts this browser is paired with." })); return; }
   // (whose they are comes first: the last person here may have been somebody else)
   if (list.length) {
     const known = knowOwner();
@@ -340,7 +340,7 @@ function askToPair(link: Pairing) {
       const whose = await knowOwner(true);
       if (dropped || stop.signal.aborted) return;
       if (signedOut(whose)) { saySignIn(); yes.disabled = false; yes.textContent = "Try again"; return; }
-      if (whose === "out" && hostsHidden()) { msg.textContent = "You are signed out, and this browser is paired with an account's computers. Sign in first, or remove their chats from this browser (at the top of the page). Then open the link again."; yes.disabled = false; yes.textContent = "Try again"; return; }
+      if (whose === "out" && hostsHidden()) { msg.textContent = "You are signed out, and this browser is paired with an account's hosts. Sign in first, or remove their chats from this browser (at the top of the page). Then open the link again."; yes.disabled = false; yes.textContent = "Try again"; return; }
       // (the site has named another account once, and not said more: it isn't certain whose this would be)
       if (whose === "none" && inDoubt()) { msg.textContent = "The site gave no clear answer about who is signed in here. Try again in a moment."; yes.disabled = false; yes.textContent = "Try again"; return; }
       out = whose === "out";

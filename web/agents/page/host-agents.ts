@@ -31,7 +31,7 @@ import { kindOf } from "../../workspace/paths";
 import { hooks, saysWaits } from "./hooks";
 import { bringChat, fileMode, leaveFiles, placeMoves, syncPlaceUrl, toHomeUnsaved } from "./home";
 import { over, ran } from "./left";
-import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink, whyAway } from "./host-live";
+import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink, awayLine } from "./host-live";
 import { factsOf } from "./host-facts";
 import { addModel, type Call, type Done, type May, modelLine, modelPart, readModels, saveMay, type OpenModels } from "./host-models";
 import { openHostPage, panels, type HostView } from "./host-page";
@@ -455,7 +455,7 @@ async function ensure(l: Live, quiet = false): Promise<boolean> {
   // (it restarts to update: no error, and it's back by itself)
   if (!l.link.client) await updatesOf(l.link).over();
   if (!l.link.client) await openLink(l.record, l.link);
-  if (!l.link.client) { if (!quiet) toast(`Not connected: ${whyAway(l.record.name, l.link.down)}`, 5000); redraw(); return false; }
+  if (!l.link.client) { if (!quiet) toast(awayLine(l.record.name, l.link.down), 5000); redraw(); return false; }
   await catchUp(l);
   return true;
 }
@@ -558,7 +558,7 @@ function saySought() {
   const hosts = [...live.values()], away = hosts.filter((l) => !l.link.client).map((l) => l.record.name);
   if (hosts.some((l) => l.link.client && !l.listed) || (away.length && !soughtLate)) return;
   soughtSaid = !live.size ? "The chat this link names is on a host this browser isn't paired with. Pair it with that host to see the chat."
-    : away.length ? `The chat this link names isn't here. It may be on a host that isn't connected now: ${away.join(", ")}.`
+    : away.length ? `The chat this link names isn't here. It may be on a host that is offline: ${away.join(", ")}.`
     : "The chat this link names isn't on any host this browser is paired with: it was deleted, or its host isn't paired here.";
   // (a message sent as the page opened, for that chat: that it wasn't is still said)
   if (unsentShown()) soughtSaid += ` ${NOT_SENT}`;
@@ -910,7 +910,7 @@ async function once(l: Live, id: string, text: string, mode: UserEntry["mode"], 
   // (it can't be reached: the message waits in the chat, if it's still in the box as it was sent)
   if (!ok && w && live.get(l.record.id) === l) {
     if (!l.link.client && unsentIn(id).trim() === w.text.trim() && waitFor(l, id, w.text)) { came.delete(id); setUnsent(id, ""); redraw(); if (state.current === id) scrollToEnd(true); }
-    else if (!l.link.client) toast(`Not connected: ${whyAway(l.record.name, l.link.down)}`, 5000);
+    else if (!l.link.client) toast(awayLine(l.record.name, l.link.down), 5000);
     return;
   }
   if (!ok || !w) return;
@@ -1262,7 +1262,7 @@ function settings(chat: string, at?: "steps", begun?: Choice, no = "", may: May 
       ...(open && l.open ? modelPart({ host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, may, tick: (k, on, at) => { may = { ...may, [k]: on }; no = ""; draw(at); } }) : []),
       // (said here, not in the page behind: this covers it, on a phone all of it)
       ...(no ? [el("p", { className: "small hcs-warn hcs-no", textContent: no })] : []),
-      el("p", { className: "muted small", textContent: !l.link.client ? `${l.record.name} isn't connected: what it offers shows when it is.` : dr ? "" : "A change takes effect at its next turn." }),
+      el("p", { className: "muted small", textContent: !l.link.client ? `${l.record.name} is offline: what it offers shows when it is.` : dr ? "" : "A change takes effect at its next turn." }),
     );
     const steps = at && body.querySelector<HTMLElement>('[data-k="Max steps"]');
     if (steps && d.open) { at = undefined; steps.focus(); steps.scrollIntoView({ block: "center" }); }
@@ -1390,7 +1390,7 @@ if (uiNext()) hooks.headerRender.push((t) => drawLineOf(t.id));
 /** It was tried and isn't connected; not while an update restarts it, which waits for what runs. */
 const away = (l: Live) => !l.link.client && l.link.down !== undefined && !l.link.away;
 const stateOf = (l: Live): "on" | "wait" | "off" => (l.link.client ? (l.link.quiet ? "wait" : "on") : l.link.away || l.link.opening ? "wait" : "off");
-const words = (l: Live) => (l.link.client ? (l.link.quiet ? "not answering…" : "connected") : l.link.away ? `${l.link.away}…` : l.link.opening ? "connecting…" : "not connected");
+const words = (l: Live) => (l.link.client ? (l.link.quiet ? "not answering…" : "connected") : l.link.away ? `${l.link.away}…` : l.link.opening ? "connecting…" : "offline");
 
 /** A host's own window (host-page.ts), at `view`. */
 function panel(id: string, view?: HostView) {
@@ -1486,7 +1486,7 @@ const hostAgents: import("./state").HostAgents = {
   lost(id) {
     const l = drafts.has(id) ? undefined : hostOf(id);
     if (!l || !away(l)) return null;
-    return l.link.stopped ? `${l.record.name} stopped while this ran.` : `${l.record.name} isn't connected. The rest shows here when it's back.`;
+    return l.link.stopped ? `${l.record.name} stopped while this ran.` : `${l.record.name} is offline. The rest shows here when it's back.`;
   },
   about(id) { const l = hostOf(id), c = summaryOf(id); return l && c ? { host: l.record.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "its agent" } : null; },
   wrote(host, path) {
@@ -1782,7 +1782,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
   };
   const order = { on: 0, wait: 1, off: 2 }, hosts = (which = (_l: Live) => true) => { for (const l of [...live.values()].filter(which).sort((a, b) => order[hostState(a.link).dot] - order[hostState(b.link).dot] || a.record.name.localeCompare(b.record.name))) host(l); }, off = (l: Live) => hostState(l.link).dot === "off";
   hosts((l) => !off(l));
-  for (let i = 0; i < unknown; i++) { item("…", "Looking up your computers", () => {}); (menu.lastElementChild as HTMLButtonElement).disabled = true; }
+  for (let i = 0; i < unknown; i++) { item("…", "Looking up your hosts", () => {}); (menu.lastElementChild as HTMLButtonElement).disabled = true; }
   const none = [...menu.children];
   item("In this browser", inTab(), here);
   menu.lastElementChild!.lastElementChild!.classList.add("new-in-tab");

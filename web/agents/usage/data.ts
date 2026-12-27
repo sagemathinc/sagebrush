@@ -77,7 +77,7 @@ export function openUsage(o: UsageOptions) {
     const p = places.get(id), g = gen, r = o.hosts()?.find((x) => x.id === id);
     if (!p || !r || p.asking) return;
     // (one that isn't connected is dialed as the window opens, and not again and again after)
-    if (!dial && !o.link(r).client) { p.no = `${p.name} isn't connected`; return; }
+    if (!dial && !o.link(r).client) { p.no = `${p.name} is offline`; return; }
     p.asking = true;
     const a = await call<Answer>(id, "usage.get", { ...stretch(range), tz }, 30_000);
     if (g !== gen || places.get(id) !== p) return;

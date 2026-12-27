@@ -481,13 +481,13 @@ try {
   ok("LF-next-no-box", await ev(`!document.querySelector('.lp-wide')`), "the next UI has the + for it, no checkbox");
   await send("Page.navigate", { url: `${APP}/agents/?speed=20&ui=classic&chat=${chatB}` });
   await sleep(500); await until(`document.readyState === 'complete' && document.body.classList.contains('ui-classic') && !!document.querySelector('#agent-opts .lp-wide input')`, 30000);
-  ok("LF-classic-box", await ev(`document.querySelector('.lp-wide').innerText.trim() === "Also read my computers and Cloud" && !document.querySelector('.lp-wide input').checked && !!document.querySelector('.lp-wide').getClientRects().length`), "the classic page: the checkbox, off");
+  ok("LF-classic-box", await ev(`document.querySelector('.lp-wide').innerText.trim() === "Also read my hosts and Cloud" && !document.querySelector('.lp-wide input').checked && !!document.querySelector('.lp-wide').getClientRects().length`), "the classic page: the checkbox, off");
   await until(`!!${REG}`, 20000);
   await say("classic");
   await until(`!!document.querySelector('.lp-panel iframe')`); F = await frameSession(); await fUntil(`__f.seen.some((m) => m.turn)`);
   const tc = JSON.parse(await fe(`JSON.stringify(__f.seen)`)).find((m) => m.turn).turn, vol = () => call({ chat: tc.chat, actor: `agent:${tc.agent}-in-browser`, name: "read", args: { path: "browser:/Cloud/v1/s.txt" } });
   r = await vol();
-  ok("LF-classic-off", r.isError && /"Also read my computers and Cloud" under the message box/.test(r.content[0].text) && !/secret/.test(r.content[0].text), "  ...a volume refused, the checkbox named", r);
+  ok("LF-classic-off", r.isError && /"Also read my hosts and Cloud" under the message box/.test(r.content[0].text) && !/secret/.test(r.content[0].text), "  ...a volume refused, the checkbox named", r);
   await press(".lp-wide input");
   r = await vol();
   ok("LF-classic-on", !r.isError && /volume secret/.test(r.content[0].text) && await ev(`document.querySelector('.lp-wide input').checked`), "  ...ticked: read, from the next call on", r);

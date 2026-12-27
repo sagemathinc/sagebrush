@@ -33,7 +33,7 @@ export function activity(a: Activity, off: boolean, chat = "") {
   const since = at && Number.isFinite(at.getTime()) ? ` since ${at.toDateString() === today.toDateString() ? "" : at.getFullYear() === today.getFullYear() ? date.format(at) + ", " : at.toLocaleDateString() + ", "}${time.format(at)}` : "";
   const last = Number.isFinite(a.updated) && a.updated > 0 ? ago(a.updated) : "";
   const when = last ? `, last active ${last}${last === "just now" ? "" : " ago"}` : "";
-  const status = off ? "not connected" + when : a.waiting ? "waiting for you" : a.running ? "running" + since
+  const status = off ? "offline" + when : a.waiting ? "waiting for you" : a.running ? "running" + since
     : since ? "idle" + since : !last || a.wakes ? "not started" : "idle" + when;
   const wait = off || a.waiting || !chat ? null : hooks.wakesWait(chat);
   const line = off ? "" : a.waiting ? q?.text ?? "" : wait ? wait.words : a.running ? "" : a.lastReply ?? "";
@@ -71,7 +71,7 @@ export async function nowIn(chat: string, project: string): Promise<string> {
   const near = there.filter((a) => a.host.id === me.host.id || its?.has(a.host.id)), off = there.filter((a) => !near.includes(a)), hosts = [...new Set(off.map((a) => a.host.name))].join(" and ");
   if (hostAgents?.about(chat)?.agent === "Open model") return `${near.length === 1 ? `@${near[0].handle}` : near.length ? `${near.length} agents there` : "None of the others"} can write to it now. An open model can't write to other agents.`;
   // (its host didn't say which others it works with)
-  if (far.length && !its) return `${later} write to the agents of ${P} on ${me.host.name}, and to those on other computers that work with it.`;
+  if (far.length && !its) return `${later} write to the agents of ${P} on ${me.host.name}, and to those on other hosts that work with it.`;
   if (!off.length) return `${later} write to ${near.length === 1 ? `@${near[0].handle}, and @${near[0].handle} to it` : `the ${near.length} agents of ${P}, and they to it`}.`;
   return `${near.length ? `${later} write to ${near.length} of the ${there.length} other agents there` : "It can write to none of the others yet"}: ${me.host.name} doesn't work with ${hosts} now.`;
 }

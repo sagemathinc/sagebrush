@@ -92,7 +92,7 @@ export function projectWindow(chat: string, to?: string, why?: string) {
   pick.onchange = () => { draw(); if (pick.value === "new") fresh.focus(); };
   name.oninput = () => { typed = true; say(); };
   fresh.oninput = say;
-  const d = dialog(title, el("div", { className: "hcs" }, row("Project", pick), freshRow, ...(on ? [row("Agents call it", name)] : [])), says, more);
+  const d = dialog(title, el("div", { className: "hcs" }, row("Project", pick), freshRow, ...(on ? [row("Name", name)] : [])), says, more);
   draw();
   form(d, "Save", async () => {
     if (pick.value === "new") {
@@ -128,7 +128,7 @@ export async function coordinatorAfter(chat: string, now: { handle?: string; tag
     if (name === c.name) continue;
     const no = await coordinate(p.id, name ? { ...c, name } : null).catch(() => LOST);
     if (!name) said.push(`${p.name} has no coordinator now.`);
-    else if (no) said.push(`${p.name}'s agents on other computers can't be told its coordinator's new name: ${no}`);
+    else if (no) said.push(`${p.name}'s agents on other hosts can't be told its coordinator's new name: ${no}`);
     if (!no) undo.push(() => coordinate(p.id, c));
   }
   return { said: said.join(" "), undo: async () => { for (const f of undo) await f(); } };

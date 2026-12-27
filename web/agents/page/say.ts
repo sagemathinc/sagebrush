@@ -77,6 +77,6 @@ export function sayAsks(id: string, all: { id: string; text: string }[]) {
 let place: { chat: string; gone?: boolean } = { chat: "" };
 export function sayPlace(id: string, state: string, host: string) {
   const was = place.chat === id ? place.gone : undefined, gone = state === "on" ? false : state === "wait" ? was : true;
-  if (was !== undefined && gone !== was) say(`${host}: ${gone ? "not connected" : "connected again"}.`);
+  if (was !== undefined && gone !== was) say(`${host}: ${gone ? "offline" : "connected again"}.`);
   place = { chat: id, gone };
 }

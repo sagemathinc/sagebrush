@@ -352,6 +352,12 @@ export function whyAway(name: string, down = ""): string {
   return down;
 }
 
+/** The same, as a sentence of its own: mostly that it's offline, and what to do. */
+export function awayLine(name: string, down = ""): string {
+  const why = whyAway(name, down);
+  return why === whyAway(name) && !/^this device/.test(why) ? `${name} is offline. Turn it on; this page connects by itself.` : `${why[0].toUpperCase()}${why.slice(1)}.`;
+}
+
 const BEAT_MS = 5000, TICK_MS = 2000, STEADY_MS = 30_000, BETTER_MS = 3000;
 /** An open connection that doesn't answer for so long is closed; a better way than the relay that doesn't for BETTER_MS (and
  *  SILENT_MS, once something sent on it brought nothing back) has the relay opened beside it; and once the relay is there,

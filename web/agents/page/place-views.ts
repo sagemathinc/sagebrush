@@ -21,7 +21,7 @@ declare const __SB_LATEX__: boolean | undefined;
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 /** What a file on the screen says while its place, which it was read from, is away: it stays as it was read. */
-const awayWords = (loc: FileLocation) => `Read only · ${loc.label} isn't connected`;
+const awayWords = (loc: FileLocation) => `Read only · ${loc.label} is offline`;
 const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
 /** Copy a file's address, said. */

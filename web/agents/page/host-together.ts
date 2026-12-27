@@ -34,7 +34,7 @@ export function together(link: HostLink): { el: HTMLElement; draw: () => void; t
     const on = said?.hosts.filter((h) => h.connected) ?? [], off = said?.hosts.filter((h) => !h.connected) ?? [];
     box.disabled = busy || !said || !link.client;
     if (!busy) box.checked = !!said?.on;
-    line.textContent = why || (!said ? (link.client ? "…" : `Shown when ${host} is connected.`) : busy || !said.on ? "" : !said.relay ? "It isn't on a relay, so it reaches none." : !said.hosts.length ? "You have no other host that does." : [on.length && `Connected to ${names(on)}.`, off.length && `Not connected now: ${names(off)}.`].filter(Boolean).join(" "));
+    line.textContent = why || (!said ? (link.client ? "…" : `Shown when ${host} is connected.`) : busy || !said.on ? "" : !said.relay ? "It isn't on a relay, so it reaches none." : !said.hosts.length ? "You have no other host that does." : [on.length && `Connected to ${names(on)}.`, off.length && `Offline: ${names(off)}.`].filter(Boolean).join(" "));
   }
   return { el: dd, draw, told: (method) => { if (method === "peer.changed") void ask(); } };
 }

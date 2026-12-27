@@ -77,12 +77,12 @@ try {
 
   // ---- a chat put in a new project
   await windowOf(relay);
-  ok((await has("Project")) === "" && (await has("Agents call it")) === "" && (await says()) === "", "PJ-window: a chat in no project: nothing chosen, nothing said");
+  ok((await has("Project")) === "" && (await has("Name")) === "" && (await says()) === "", "PJ-window: a chat in no project: nothing chosen, nothing said");
   await fill("Project", "New project…"); await fill("New project", "Sagebrush");
-  ok((await has("Agents call it")) === "relay-tests" && (await says()) === "It and the agents in Sagebrush can write to each other.", "PJ-says: a name for its agent from the chat's, and what it may do then, in one line", [await has("Agents call it"), await says()]);
-  await fill("Agents call it", "");
+  ok((await has("Name")) === "relay-tests" && (await says()) === "It and the agents in Sagebrush can write to each other.", "PJ-says: a name for its agent from the chat's, and what it may do then, in one line", [await has("Name"), await says()]);
+  await fill("Name", "");
   ok(/^Without a name it neither gets messages nor sends any/.test(await says()), "PJ-nameless: without a name: that it gets no messages", await says());
-  await fill("Agents call it", "tests"); await go();
+  await fill("Name", "tests"); await go();
   ok(await shut() && await is([["Sagebrush", "Relay tests @lite"], first[0], first[1].filter((x) => x !== "Relay tests"), first[2]]), "PJ-made: the project above the others, the chat in it, everything else where it was", await list());
   const SB = names(H1)[0]?.id ?? (await until(() => names(H1)[0]), names(H1)[0]?.id);
   ok(await until(() => names(H2)[0]?.name === "Sagebrush") && H1.messages.handleOf(relay) === "tests" && H1.messages.tagsOf(relay).join() === SB && [...H1.global.of(SB)].every((k) => k.person), "PJ-record: its name is one record the browser signed, on both hosts; the chat has its id", [names(H2), H1.messages.directory()]);
@@ -91,16 +91,16 @@ try {
   await windowOf(docs); await fill("Project", "Sagebrush");
   ok((await says()) === "It and the agents in Sagebrush, on big-server and lite, can write to each other.", "PJ-both-hosts: on two hosts: the window names both", await says());
   await shot("window");
-  await fill("Agents call it", "docs"); await go();
+  await fill("Name", "docs"); await go();
   ok(await shut() && (await list())[0].slice(1).sort().join() === "Docs @big-server,Relay tests @lite", "PJ-spans: one project over two hosts, each chat with its host's name", await list());
-  await windowOf(loose); await fill("Project", "Sagebrush"); ok((await has("Agents call it")) === "tests", "(its own name is kept)"); await go();
+  await windowOf(loose); await fill("Project", "Sagebrush"); ok((await has("Name")) === "tests", "(its own name is kept)"); await go();
   ok(await seen(`/@tests already there/.test(${D}?.querySelector(".pj-no").textContent)`) && !H1.messages.tagsOf(loose).length, "PJ-same-name: a name another agent there has: refused, in the window", await no());
   await go("Cancel"); await shut();
 
   // ---- a second one, of the same name, and of another
   await windowOf(other); await fill("Project", "New project…"); await fill("New project", " sagebrush "); await go();
   ok(await seen(`/There is a project called sagebrush already/.test(${D}?.querySelector(".pj-no").textContent)`), "PJ-same-project: two projects of one name: refused", await no());
-  await fill("New project", "CoCalc"); await fill("Agents call it", "tests"); await go();
+  await fill("New project", "CoCalc"); await fill("Name", "tests"); await go();
   ok(await shut() && await is([["CoCalc", "Upgrade the kernels @big-server"], (await list())[1], ...(await list()).slice(2)]) && H2.messages.handleOf(other) === "tests", "PJ-two: a second project, with a tests of its own", await list());
   const CC = H2.messages.tagsOf(other)[0];
   await windowOf(docs);
@@ -146,7 +146,7 @@ try {
   // ---- dragged
   await P.ev(`(() => { const d = new DataTransfer(), a = document.querySelector('${row(loose)}').parentElement, b = document.querySelector('${sec(CC)}'), e = (t, on) => on.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: d })); e("dragstart", a); e("dragover", b); e("drop", b); return true; })()`);
   ok(await until(() => H1.messages.tagsOf(loose).join() === CC) && (await shut()), "PJ-drag: a chat dragged onto a project: it's in it, with no window (test-agents-project-drag.mjs has the rest)", H1.messages.directory());
-  await windowOf(loose); await fill("Agents call it", "try-out"); await go();
+  await windowOf(loose); await fill("Name", "try-out"); await go();
   ok(await shut() && await until(() => H1.messages.handleOf(loose) === "try-out"), "…and its name changed in its window", H1.messages.directory());
 
   // ---- renamed
@@ -159,7 +159,7 @@ try {
   // ---- this browser's own
   const own = await P.ev(`document.querySelector('#threads .thost[data-key="browser"]') && [...document.querySelectorAll("#threads .thread")].at(-1).dataset.thread`), calls = H1.messages.directory().length;
   await windowOf(own); await fill("Project", "Sagebrush");
-  ok((await has("Agents call it")) === undefined && /only listed there: it gets no messages/.test(await says()), "PJ-own: a chat of this browser's own: only listed, and the window says so", await says());
+  ok((await has("Name")) === undefined && /only listed there: it gets no messages/.test(await says()), "PJ-own: a chat of this browser's own: only listed, and the window says so", await says());
   await go(); await shut();
   ok(await seen(`JSON.stringify(${LIST}).includes("@this browser")`) && H1.messages.directory().length === calls, "…it's in the list there, and no host is told", await list());
   await sleep(600); await P.navigate(`${origin}/agents/?speed=20&n=own`);

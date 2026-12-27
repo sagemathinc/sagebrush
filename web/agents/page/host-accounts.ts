@@ -36,7 +36,7 @@ export function signIns(link: HostLink, open: () => void): { rows: HTMLElement[]
   async function change(method: string, params: Record<string, unknown>, failed: string): Promise<Record<string, unknown> | null> {
     const c = link.client;
     if (busy) { say(note, `${host} is still at the last change: once more in a moment.`); return null; }
-    if (!c) { say(note, `${failed}: ${host} isn't connected.`); return null; }
+    if (!c) { say(note, `${failed}: ${host} is offline.`); return null; }
     say(note, "");
     busy = true; draw();
     const r = await c.call(method, params, CHANGE_MS);

@@ -45,7 +45,7 @@ await hostPage("host-still page", { ms: 100 }, async (K) => {
    *  three. */
   async function still(ms, word) {
     await direct(); await sleep(1500); await K.listen();
-    await ev(`(window.words = [], clearInterval(window.eye), window.eye = setInterval(() => { for (const w of [${saved}, document.querySelector("#host-term")?.innerText ?? ""]) if (/not connected|reconnecting|not typed|changed elsewhere|wasn't saved|couldn't/i.test(w)) window.words.push(w.slice(0, 200)); }, 50), true)`);
+    await ev(`(window.words = [], clearInterval(window.eye), window.eye = setInterval(() => { for (const w of [${saved}, document.querySelector("#host-term")?.innerText ?? ""]) if (/not connected|offline|reconnecting|not typed|changed elsewhere|wasn't saved|couldn't/i.test(w)) window.words.push(w.slice(0, 200)); }, 50), true)`);
     await ev(`(document.querySelector("#editor textarea") ? 0 : document.querySelector("#editor .mb-block").click(), true)`);
     if (!(await ev(`!!document.querySelector("#editor textarea")`))) { const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const t of ["mousePressed", "mouseReleased"]) await K.send("Input.dispatchMouseEvent", { type: t, x, y, button: "left", clickCount: 1 }); await until(`!!document.querySelector("#editor textarea")`, 5000); }
     await ev(`(document.querySelector("#editor textarea").focus(), true)`); await K.send("Input.insertText", { text: `chat ${word}.` });

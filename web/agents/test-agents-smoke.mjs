@@ -378,7 +378,7 @@ try {
     await fresh(1600, { query: "&ui=next" });
     const h = await ev(`(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : null; }; return { home: document.body.classList.contains('file-main') && document.body.classList.contains('home-empty'), shown: ${vis("#home")}, main: document.querySelector('main').getBoundingClientRect().width, search: location.search, brand: ${vis("#brand")} && document.getElementById('brand').textContent, agents: ${vis("nav.side .brand > span.brand-name")}, sw: !!document.querySelector('nav.side .sb-mode'), wordmark: d('.top .wordmark'), tasks: d('#tasks'), buttons: [...document.querySelectorAll('#home [data-home]')].filter((b) => !b.hidden).map((b) => b.textContent) }; })()`);
     ok("N1-home-start", h.home && h.shown && h.main === 0 && /^\?home(&|$)/.test(h.search) && h.brand === "Sagebrush" && !h.agents && !h.sw, "the next UI opens on Home: where to start at full width, the chat hidden, the address ?home, the brand Sagebrush (no Agents title, no Files|Agents switch)", h);
-    ok("N1-home-buttons", ["New notebook", "New LaTeX document", "New whiteboard", "New agent", "Examples…"].every((t) => h.buttons.includes(t)), "Home's New buttons: notebook, LaTeX, whiteboard, agent, Examples", h.buttons);
+    ok("N1-home-buttons", ["New notebook", "New LaTeX document", "New whiteboard", "New chat", "Examples…"].every((t) => h.buttons.includes(t)), "Home's New buttons: notebook, LaTeX, whiteboard, agent, Examples", h.buttons);
     // (New agent: the chat, its address; the header without the classic page's buttons)
     await click("#home [data-home=chat]");
     await until(`!document.body.classList.contains('file-main') && /[?&]chat=/.test(location.search)`, 5000);

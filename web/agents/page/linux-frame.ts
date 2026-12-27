@@ -320,11 +320,11 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     // (what runs, by its exact version: "Claude Code 2.1.354", "Codex 0.177.4")
     const ver = el("span", { className: "lp-ver", textContent: codex ? `Codex ${version.codex}` : `Claude Code ${version.claude}` });
     // (the classic page has no + menu: there, what this chat may read is one checkbox (page/may-use.ts))
-    const wide = uiNext() ? [] : [el("label", { className: "lp-wide", title: "Off: the agent reads only this browser's files. On: also your paired computers and Cloud, for this chat. Anything it can read, it could send elsewhere if text it reads tells it to." })];
+    const wide = uiNext() ? [] : [el("label", { className: "lp-wide", title: "Off: the agent reads only this browser's files. On: also your paired hosts and Cloud, for this chat. Anything it can read, it could send elsewhere if text it reads tells it to." })];
     if (wide.length) {
       const cb = el("input", { type: "checkbox", checked: readsOthers(id, locations().map((l) => l.id)) });
       cb.onchange = () => { setOthers(id, cb.checked); };
-      wide[0].append(cb, " Also read my computers and Cloud");
+      wide[0].append(cb, " Also read my hosts and Cloud");
     }
     box.replaceChildren(ver, m, e, ...wide);
     box.hidden = false;

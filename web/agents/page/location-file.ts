@@ -115,7 +115,7 @@ export const atHost = (a: Artifact) => !!a.location?.startsWith("machine:");
 /** A place that isn't connected in this page now, as a FileLocation: everything asked of it says so. */
 const isAway = new WeakSet<FileLocation>();
 function awayPlace(l: FileLocation): FileLocation {
-  const no = async (): Promise<never> => { throw Object.assign(new Error("that place isn't connected here now"), { code: "offline" }); };
+  const no = async (): Promise<never> => { throw Object.assign(new Error("that place is offline"), { code: "offline" }); };
   const p: FileLocation = { id: l.id, label: l.label, kind: l.kind, caps: l.caps, writable: () => l.writable(), status: () => "offline", onChange: () => () => {}, list: no, read: no, versions: no, writeIfUnchanged: no, create: no, rename: no, trash: no, mkdir: no, unlink: no };
   isAway.add(p);
   return p;
@@ -269,7 +269,7 @@ async function copyLeft(place: string, path: string, now?: { text: string; out: 
 /** Text of the file at `path` as a copy beside it, said; false: it couldn't be, said too, and `where` it is then. */
 async function asCopy(place: string, path: string, text: string, where = "in this page till you open it"): Promise<boolean> {
   const loc = locations().find((l) => l.id === place);
-  let why = "that place isn't connected here now";
+  let why = "that place is offline";
   for (let i = 1; loc && i <= 50; i++) {
     const p = copyPath(path, i);
     try { await loc.create(p, new TextEncoder().encode(text)); sayKept(loc, p, `${path}: your last changes weren't saved there; they're kept as ${p}.`); return true; }
@@ -467,9 +467,9 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     //  the file once the place is back.  The person's unsaved text waits for it, and is never dropped by a close)
     // (its host forgotten here (a host's id, in no record): it never is, so the text itself is shown, to copy or download)
     const forgotten = /^machine:[a-z2-7]{26}$/.test(a.location ?? "") && !hostRecords().some((r) => `machine:${r.id}` === a.location);
-    head.say(!forgotten ? "(that place isn't connected here now)" : before ? "Not saved" : "(its host was forgotten in this browser)");
+    head.say(!forgotten ? "(that place is offline)" : before ? "Not saved" : "(its host was forgotten in this browser)");
     const waiting = () => before !== null;
-    const say = forgotten ? `Your last changes to ${path} aren't saved, and ${before?.place ?? "its host"} was forgotten in this browser. Copy or download them before you close this.` : `Your last changes to ${path} aren't saved: that place isn't connected here now. They're put back once it is.`;
+    const say = forgotten ? `Your last changes to ${path} aren't saved, and ${before?.place ?? "its host"} was forgotten in this browser. Copy or download them before you close this.` : `Your last changes to ${path} aren't saved: that place is offline. They're put back once it's back.`;
     if (forgotten && before && before.as !== "notebook" && viewOf(a) !== "notebook") {
       const pre = Object.assign(document.createElement("pre"), { className: "code code-view", textContent: before.text, tabIndex: 0 });
       pre.setAttribute("aria-label", `Your unsaved text of ${path}`);
@@ -789,7 +789,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     if (bd) note.textContent = bd.hasCode() ? "Runs in this browser" : "";
     toggle.hidden = !!bd || (!doc.writable() && !writing) || st.kind === "loading";
     if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
-    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
+    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Offline" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
     if (st.kind === "clean") old = false;
     docBar(doc, name, setBar, g, { ask: () => askFor(a), unkept: fileUnkept(key), old });
   }

@@ -30,7 +30,7 @@ await hostPage("agents-host-waits", { ms: 5 }, async (K) => {
   await away();
   await K.say("first words");
   ok("HW-waits", await seen(`/Not sent yet: it goes when lab box is back\\./.test(document.querySelector("#log").innerText)`, 5000) && js(await mine()) === js([["first words", WAITS, "Don't send"]]) && (await box()) === "", "a message to a host that is offline is in the chat, says so, and the box is empty", [await mine(), await box()]);
-  ok("HW-no-notice", await ev(`document.querySelector("#toast")?.hidden !== false || !/Not connected/.test(document.querySelector("#toast").innerText)`), "…and nothing passing says that it isn't connected", await ev(`document.querySelector("#toast")?.innerText`));
+  ok("HW-no-notice", await ev(`document.querySelector("#toast")?.hidden !== false || !/Not connected|offline/.test(document.querySelector("#toast").innerText)`), "…and nothing passing says that it isn't connected", await ev(`document.querySelector("#toast")?.innerText`));
   await K.say("second words");
   await until(`document.querySelectorAll("#log .user").length === 2`);
   await shot("waits");

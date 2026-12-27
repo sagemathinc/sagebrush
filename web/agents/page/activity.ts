@@ -94,7 +94,7 @@ function drawList() {
   if (!list) return;
   const l = here(), w = l && wakes(l.host, state.current);
   if (!l || !w || mine.hidden || list.chat !== state.current || (!w.rows.length && !w.wait)) { list.shut(); return; }
-  const top: Wait[] = [...(l.host.on ? [] : [{ words: `${l.host.name} isn't connected: this is what it last said.`, holds: false }]), ...(w.wait ? [l.host.on ? w.wait : { ...w.wait, act: undefined }] : [])], said = JSON.stringify([top, w.rows]);
+  const top: Wait[] = [...(l.host.on ? [] : [{ words: `${l.host.name} is offline: this is what it last said.`, holds: false }]), ...(w.wait ? [l.host.on ? w.wait : { ...w.wait, act: undefined }] : [])], said = JSON.stringify([top, w.rows]);
   if (said === list.said) return;
   list.said = said;
   const el = (tag: string, cls: string, text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });

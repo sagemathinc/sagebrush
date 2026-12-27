@@ -36,7 +36,7 @@ try {
   const page = async () => { await P.ev(`(document.querySelector("dialog[open]")?.close(), document.querySelector('#threads .thost[data-key="host:${ID}"] .thost-name').click(), true)`); await P.until(`!!document.querySelector("dialog.host-page-dlg[open]")`); await P.ev(`([...document.querySelectorAll("dialog.host-page-dlg .hp-ver button")][0].click(), true)`); };
   const close = () => P.ev(`(document.querySelector("dialog[open]")?.close(), true)`);
   const heard = () => P.ev(`[...window.__said]`), forget = () => P.ev(`(window.__said.clear(), true)`);
-  const WRONG = /not connected|can't reach|couldn't be reached|closed \(|not sent|error|failed/i;
+  const WRONG = /not connected|\boffline|can't reach|couldn't be reached|closed \(|not sent|error|failed/i;
   const box = `(document.querySelector("#editor textarea")?.value ?? document.querySelector("#editor").innerText).trim()`;
   const say = async (t) => { await P.draft(t); await sleep(80); await P.key("Enter", { modifiers: 8 }); };
   const said = (t) => H.chats.list().flatMap((c) => H.chats.get(c.id).after(0, 1e6)).filter((e) => e.method === "chat.message" && e.params.text === t).length;

@@ -67,7 +67,7 @@ export function openProjectPage(id: string) {
   let busy = false, no = "", offered = "";
   function drawLead(l: Agent[]) {
     const c = coordinatorOf(id), may = l.filter((a) => a.host.id && a.handle && a.updated !== Infinity && (hostAgents?.about(a.chat)?.agent !== "Open model" || a.chat === c?.chat)), v = c && !c.gone ? c.chat : "";
-    const options = [["", "None"], ...may.map((a) => [a.chat, `@${a.handle} on ${a.host.name}`]), ...(v && !may.some((a) => a.chat === v) ? [[v, `@${c!.name} on a computer not connected now`]] : [])], sig = JSON.stringify([options, v]);
+    const options = [["", "None"], ...may.map((a) => [a.chat, `@${a.handle} on ${a.host.name}`]), ...(v && !may.some((a) => a.chat === v) ? [[v, `@${c!.name} on a host that is offline`]] : [])], sig = JSON.stringify([options, v]);
     if (sig !== offered && !busy) { offered = sig; pick.replaceChildren(...options.map(([value, textContent]) => el("option", { value, textContent }))); pick.value = v; }
     pick.disabled = busy || options.length < 2;
     const t = no || (busy ? "Saving…" : c?.gone ? `@${c.name} was its coordinator and is out of the project now, so there's none.` : options.length < 2 ? "Give one of its agents a name first (its ⋯, then Project…): then it can be the coordinator." : "Hands out the work and keeps the overview: the others report to it, and ask it before they ask you. It gets no right over them.");
@@ -86,30 +86,30 @@ export function openProjectPage(id: string) {
   let asked = 0;
   async function drawTogether() {
     const mine = ++asked, hosts = [...new Map(agentsIn(id).map((a) => [a.host.id, a.host])).values()];
-    if (hosts.length < 2) { together.textContent = hosts.length ? `Its agents are all on ${hosts[0].name}.` : "It has no agents on a computer."; return; }
+    if (hosts.length < 2) { together.textContent = hosts.length ? `Its agents are all on ${hosts[0].name}.` : "It has no agents on a host."; return; }
     const says = await Promise.all(hosts.map(async (h) => [h, await worksWith(h.id)] as const));
     if (mine !== asked) return;
     const known = says.filter(([, s]) => s), apart = known.flatMap(([h, s]) => hosts.filter((x) => x.id > h.id && !s!.has(x.id)).map((x) => `${h.name} and ${x.name} don't work together now, so their agents can't write to each other.`)), quiet = says.filter(([, s]) => !s).map(([h]) => h.name);
-    together.textContent = [...apart, ...(!apart.length && !quiet.length ? [`${and(hosts.map((h) => h.name))} work together.`] : []), ...(quiet.length ? [`Not connected now: ${and(quiet)}.`] : [])].join(" ");
+    together.textContent = [...apart, ...(!apart.length && !quiet.length ? [`${and(hosts.map((h) => h.name))} work together.`] : []), ...(quiet.length ? [`Offline: ${and(quiet)}.`] : [])].join(" ");
   }
   const lines = (title: string, ...l: string[]) => el("section", { className: "pp-says" }, el("h4", { textContent: title }), el("ul", {}, ...l.map((textContent) => el("li", { textContent }))));
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }), el("dl", {},
-    el("dt", { textContent: "Messages" }), el("dd", { textContent: "An agent that gets one acts on it with what it may do on its own computer. An open model gets them, but can't write any." }),
+    el("dt", { textContent: "Messages" }), el("dd", { textContent: "An agent that gets one acts on it with what it may do on its own host. An open model gets them, but can't write any." }),
     el("dt", { textContent: "Chats in this browser" }), el("dd", { textContent: "are only listed here: they get no messages, and none of the project's notes." }),
-    el("dt", { textContent: "Computers" }), together, el("dt", { textContent: "Project id" }), key));
+    el("dt", { textContent: "Hosts" }), together, el("dt", { textContent: "Project id" }), key));
   details.addEventListener("toggle", () => { if (details.open) void drawTogether(); });
   const x = Object.assign(button("✕", () => d.close(), "hp-x"), { title: "Close" });
   x.setAttribute("aria-label", "Close");
   d.prepend(el("div", { className: "hp-head" }, head, x));
   d.append(
-    el("p", { className: "pp-what", textContent: "A group of your agents that work on one thing, on any of your computers." }),
+    el("p", { className: "pp-what", textContent: "A group of your agents that work on one thing, on any of your hosts." }),
     el("div", { className: "pp-h" }, el("h4", { textContent: "Agents" }), count), none, list,
     el("div", { className: "pp-lead" }, el("h4", { textContent: "Coordinator" }), pick), leads,
     lines("What it gives them",
-      "Those that have a name can write to each other, also from one computer to another when the two work together.",
+      "Those that have a name can write to each other, also from one host to another when the two work together.",
       "What an agent writes reaches the others as its word, never as yours.",
-      "Notes and board threads for the project are given to its agents on the computer they were written on. They aren't copied to the others."),
-    lines("What it doesn't", "It opens no files, terminals or commands of one computer to agents on another."),
+      "Notes and board threads for the project are given to its agents on the host they were written on. They aren't copied to the others."),
+    lines("What it doesn't", "It opens no files, terminals or commands of one host to agents on another."),
     el("div", { className: "row" },
       Object.assign(button("New chat", () => { d.close(); document.querySelector<HTMLElement>(`#threads .thost[data-key="project:${id}"] .tnew-host`)?.click(); }, "primary"), { autofocus: true }),
       button("Notes", () => { d.close(); void openMemoryWindow({ scope: `group:${id}` }); }), button("Rename…", () => { d.close(); rename(id); })),

@@ -85,7 +85,7 @@ ok(csv(["a", "b"], [["=1+1", 2], [' "x", y', -3], ["@SUM", 0], ["\t=2", 1], ["pl
   const U = openUsage({ hosts: () => l.map((x) => x.r), link: (r) => l.find((x) => x.r === r).link, open: async () => { dials++; return false; }, mine: () => turns, changed: () => drawn++ });
   const settle = () => new Promise((r) => setTimeout(r, 20)), of = (id) => U.places().find((p) => p.id === id);
   U.refresh(true); await settle();
-  ok(of("one").answer.days[0].usd === 1 && of("old").old && /older host program/.test(of("old").no) && /isn't connected/.test(of("away").no) && of("").answer && dials === 1 && drawn > 0, "every computer asked: the answer, or why there's none", U.places());
+  ok(of("one").answer.days[0].usd === 1 && of("old").old && /older host program/.test(of("old").no) && /is offline/.test(of("away").no) && of("").answer && dials === 1 && drawn > 0, "every computer asked: the answer, or why there's none", U.places());
   ok(asked[0][2].tz === "America/Los_Angeles", "…for days as they are here");
   U.refresh(); await settle();
   ok(dials === 1 && asked.length === 4, "asked again as time goes: one away isn't dialed again and again", [dials, asked.length]);
@@ -94,7 +94,7 @@ ok(csv(["a", "b"], [["=1+1", 2], [' "x", y', -3], ["@SUM", 0], ["\t=2", 1], ["pl
   U.refresh(); U.set("30"); await settle(); go(); hold = null; await settle();
   ok(of("one").answer.days[0].usd === 4, "a late answer for the days no longer looked at is dropped", of("one"));
   const was = l[0].link.client; l[0].link.client = null; U.refresh(); await settle();
-  ok(of("one").answer.days[0].usd === 4 && /isn't connected/.test(of("one").no), "what one said last stays while it's away, and that is said");
+  ok(of("one").answer.days[0].usd === 4 && /is offline/.test(of("one").no), "what one said last stays while it's away, and that is said");
   l[0].link.client = was; U.set("7"); await settle();
   const f = await U.rows(["one", "away", ""]);
   ok(f.not.join() === "away" && f.rows.filter((r) => r.place === "one").map((r) => r.chat).join() === "r0,r1,r2", "the file: page after page of each, and who couldn't be asked", [f.not, f.rows.length]);

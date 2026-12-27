@@ -31,7 +31,7 @@ export function pairedBrowsers(link: HostLink, facts: HostFacts): { el: HTMLElem
     if (!confirm(gone(d) ? `Remove ${which} from ${host}? It can't connect any more as it is. What it said of your other hosts no longer counts on ${host} then.` : `Remove ${which} from ${host}? It's disconnected at once and has to be paired again to come back; ${ends}. Agents' work goes on.`)) return;
     // (the connection as it is after the question: it may have been opened anew meanwhile)
     const c = link.client;
-    if (!c) { note.textContent = `Not removed: ${host} isn't connected.`; return; }
+    if (!c) { note.textContent = `Not removed: ${host} is offline.`; return; }
     removing = d.key!; note.textContent = ""; draw();
     const r = await c.call("device.remove", { key: d.key });
     removing = "";

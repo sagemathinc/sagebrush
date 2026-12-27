@@ -83,6 +83,12 @@ await hostPage("agents-first-look", { ms: 5 }, async (K) => {
   ok("FL-asks-says", /You can answer when lab box is back\./.test(await ev(`document.querySelector("#threads .asks-row").title`)), "…and says when it can be answered", await ev(`document.querySelector("#threads .asks-row").title`));
   ok("FL-asks-still", (await top()) === was, "…with nothing in the list moved", [was, await top()]);
   await shot("asked-offline");
+  // (one word for it, wherever it's said: the list, the chat's head, the message box, their titles)
+  const words = () => ev(`(document.body.innerText + " " + [...document.querySelectorAll("[title], [placeholder]")].map((e) => (e.title || "") + " " + (e.placeholder || "")).join(" ")).match(/[^.\\n]*(not connected|isn't connected|\\bcomputers?\\b)[^.\\n]*/gi) ?? []`);
+  ok("FL-words", (await words()).length === 0 && await ev(`/lab box: offline/.test(document.querySelector("#who").innerText)`), "a host is a host and is offline, never a computer that isn't connected", await words());
+  await ev(`(document.querySelector("#who").click(), true)`);
+  ok("FL-ways", await ev(`(() => { const d = document.querySelector("#who-info .who-connect details"); return !!d && !d.open && d.querySelector("summary").textContent === "More ways" && /^Connect sagebrush-agent/.test(d.querySelector("button").textContent); })()`), "a chat's ways to an agent: the terminal's under More ways", await ev(`document.querySelector("#who-info").innerText`));
+  await ev(`(document.querySelector("#who").click(), true)`);
   await ev(`(document.querySelector("#threads .thost .thost-name").click(), true)`);
   await seen(`!!document.querySelector("dialog.host-page-dlg[open] .hp-now")`); await sleep(500);
   await shot("window-offline");

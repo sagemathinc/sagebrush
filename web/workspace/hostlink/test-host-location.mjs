@@ -366,7 +366,7 @@ try {
     const D = hostLocation(conn, { id: "copied2", label: "test host", place: "test-host", copy, copyAfterMs: 0 }), byAbs = await resolveSoon(`test-host:${home}/cc/a.txt`, [D]);
     ok(byAbs.path === "/cc/a.txt" && dec((await D.read(byAbs.path)).bytes) === "a, saved\n", "a file by its whole path, the host away since the page was opened: found in its copy", byAbs.path);
     const E = hostLocation(conn, { id: "none", label: "test host", place: "test-host" }); let said = null; try { await resolveSoon(`test-host:${home}/cc/a.txt`, [E]); } catch (e) { said = e; }
-    ok(said instanceof HomeUnknown && /isn't connected/.test(said.message), "…with no copy: that it isn't connected", said?.message);
+    ok(said instanceof HomeUnknown && /is offline/.test(said.message), "…with no copy: that it isn't connected", said?.message);
     D.close(); E.close();
     ok((await C.list("/")).map((e) => e.path).join() === "/cc" && (await C.list("/cc")).map((e) => e.path).join() === "/cc/a.txt,/cc/b.txt", "its folders are listed from the copy");
     const ra = await C.read("/cc/a.txt");

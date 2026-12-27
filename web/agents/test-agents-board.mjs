@@ -173,7 +173,7 @@ try {
   const FORM = `${P}.form`, TITLE = `${FORM} input[type=text]`, WORDS = `${FORM} textarea`, FOR = `${FORM} select[aria-label=For]`;
   // (a new one is for every host until another place was chosen once: test-agents-global.mjs)
   let chose = false;
-  const newOne = async () => { await press("Post an instruction", P + ".list-top"); if (!chose) { chose = true; await until(`!!document.querySelector(${JSON.stringify(`${FORM} select[aria-label=Computer] option[value="${ID}"]`)})`, 5000); await choose(`${FORM} select[aria-label=Computer]`, ID); } await has(FORM, /every agent there/, 5000); };
+  const newOne = async () => { await press("Post an instruction", P + ".list-top"); if (!chose) { chose = true; await until(`!!document.querySelector(${JSON.stringify(`${FORM} select[aria-label=Host] option[value="${ID}"]`)})`, 5000); await choose(`${FORM} select[aria-label=Host]`, ID); } await has(FORM, /every agent there/, 5000); };
   const slow = await verb(c1, "board.post", { title: "Slow answers", text: "One." }), slow2 = await verb(c1, "board.post", { thread: slow.thread.id, text: "Two." });
   ok("B-two", await has(row(slow.thread.id), /no end date · and 1 more/, 5000), "a thread with two instructions that hold says there's one more", await text(LIST));
   await click(row(slow.thread.id)); await has(MAIN, /Two\./, 5000);
@@ -499,15 +499,15 @@ try {
     ok("B-passed", was && !/Until in a moment/.test(await text(P + ".mine")), "past its date, it isn't among those in force", await text(LIST)); }
 
   // ---- the computer goes away; a sign-out
-  await newOne(); await choose(`${FORM} select[aria-label=Computer]`, ID2); await type(TITLE, "For the workshop"); await type(WORDS, "Clean the bench.");
+  await newOne(); await choose(`${FORM} select[aria-label=Host]`, ID2); await type(TITLE, "For the workshop"); await type(WORDS, "Clean the bench.");
   await click(row(night, ID2)); await has(MAIN, /From tonight/, 5000);
   await type(box, "Good.");
   await H2.stop();
-  await has(LIST, /workshop: not connected/, 10000);
+  await has(LIST, /workshop: offline/, 10000);
   await press("Reply", P + ".reply");
   ok("B-off", await has(P + ".reply .say", /workshop|No answer/, 15000) && (await ev(`document.querySelector(${JSON.stringify(box)}).value`)) === "Good.", "its computer is off: said, and the words stay in the box", await text(P + ".reply"));
-  await go(`${origin}/agents/?speed=20&board`); await has(LIST, /gcd/, 15000); await press("Post an instruction", P + ".list-top"); await has(FORM, /workshop isn't connected now/, 5000);
-  ok("B-form-off", (await val(`${FORM} select[aria-label=Computer]`)) === ID2 && (await val(WORDS)) === "Clean the bench." && await ev(`[...document.querySelectorAll(${JSON.stringify(FORM + " button")})].find((b) => b.textContent === "Post").disabled`), "a form for a computer that's off stays for that one, and can't be posted to another by itself", await text(FORM));
+  await go(`${origin}/agents/?speed=20&board`); await has(LIST, /gcd/, 15000); await press("Post an instruction", P + ".list-top"); await has(FORM, /workshop is offline/, 5000);
+  ok("B-form-off", (await val(`${FORM} select[aria-label=Host]`)) === ID2 && (await val(WORDS)) === "Clean the bench." && await ev(`[...document.querySelectorAll(${JSON.stringify(FORM + " button")})].find((b) => b.textContent === "Post").disabled`), "a form for a computer that's off stays for that one, and can't be posted to another by itself", await text(FORM));
   ok("B-errors", exceptions.length === 0, "no error in the page", exceptions);
   await ev(`(() => { localStorage.removeItem("sb-hosts-v1"); dispatchEvent(new Event("sb-hosts-forgotten")); return true; })()`);
   ok("B-out", await seen(`!document.body.classList.contains("board-on") && !document.querySelector("#side-board .bcount").textContent && !/tonight|gcd|rank test/.test(document.querySelector("#board-page").textContent)`, 5000), "signed out: nothing of the boards is left on the page", await ev(`document.querySelector("#board-page").textContent`));

@@ -127,7 +127,7 @@ export function setOthers(chat: string, on: boolean): boolean {
 }
 
 /** What an agent is told of a place that isn't open to its chat, or is only read. */
-export const ask = () => (typeof document !== "undefined" && document.body?.classList?.contains("ui-classic") ? "Ask the person to allow it: \"Also read my computers and Cloud\" under the message box." : "Ask the person to allow it: the + under the message box, then \"What it may use\".");
+export const ask = () => (typeof document !== "undefined" && document.body?.classList?.contains("ui-classic") ? "Ask the person to allow it: \"Also read my hosts and Cloud\" under the message box." : "Ask the person to allow it: the + under the message box, then \"What it may use\".");
 /** The file tools' side of it, for a chat (om/file-tools.ts FileToolsDeps). */
 export function placesFor(chat: string, all: () => FileLocation[] = locations) {
   return {

@@ -14,8 +14,8 @@ export const NO_METHOD = -32601;
 export const asker = (o: Computers) => async function call<T = any>(host: string, method: string, params: unknown = {}, ms?: number): Promise<Answer<T>> {
   const r = o.hosts()?.find((x) => x.id === host), l = r && o.link(r);
   if (!r || !l) return { no: "That host isn't paired with this browser any more." };
-  if (!l.client && !(await o.open(r))) return { no: `${r.name} isn't connected${l.down ? ` (${l.down})` : ""}.` };
-  if (!l.client) return { no: `${r.name} isn't connected.` };
+  if (!l.client && !(await o.open(r))) return { no: `${r.name} is offline${l.down ? ` (${l.down})` : ""}.` };
+  if (!l.client) return { no: `${r.name} is offline.` };
   const a = await (ms === undefined ? l.client.call(method, params) : l.client.call(method, params, ms));
   if (a.error?.code === NO_METHOD) return { no: `${r.name} runs an older host program, which can't do this. Update it there.`, old: true };
   if (a.error) return { no: a.error.message };

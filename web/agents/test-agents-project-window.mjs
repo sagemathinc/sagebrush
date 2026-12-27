@@ -128,7 +128,7 @@ await rig("agents-project-window", async (K) => {
   ok(await shut() && await seen(`document.querySelector('${K.row(relay)}')?.classList.contains("on") || document.title.startsWith("Relay suites")`), "PW-go: a press on an agent shows its chat", await P.ev(`document.title`));
   await K.stop(H2);
   await name(S);
-  ok(await seen(`${ROWS}.some((t) => t.startsWith("Upgrade the kernels") && / not connected, last active …$/.test(t))`, 30_000), "PW-away: its computer isn't connected: that is said, and when it was last active", await rows());
+  ok(await seen(`${ROWS}.some((t) => t.startsWith("Upgrade the kernels") && / offline, last active …$/.test(t))`, 30_000), "PW-away: its computer isn't connected: that is said, and when it was last active", await rows());
   await K.size(390, 800, true); await K.shot("a14-narrow");
   ok(await P.ev(`${D}.scrollWidth <= ${D}.clientWidth + 1`), "PW-narrow: on a phone nothing in it is wider than it");
 });

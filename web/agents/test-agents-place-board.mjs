@@ -309,7 +309,7 @@ try {
   // (its line down and up again, the same host: what the head says of it follows, though the file is the same)
   await dbl("plan.board.json"); await sleep(500); await editable();
   await ev(`(window.__host.line(false), true)`);
-  const off1 = await until(`/Not connected/.test(${shown}?.querySelector('.place-head .saved')?.textContent ?? "")`, 4000);
+  const off1 = await until(`/Offline/.test(${shown}?.querySelector('.place-head .saved')?.textContent ?? "")`, 4000);
   await ev(`(window.__host.line(true), true)`);
   ok("PB-line", off1 && (await until(`/^Saved$/.test(${shown}?.querySelector('.place-head .saved')?.textContent ?? "")`, 4000)), "a host connected again: the head no longer says otherwise", [off1, await line()]);
   // (Edit turned on by its button: nothing about a file it was exported to, for what's edited here is saved there)

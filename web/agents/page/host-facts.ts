@@ -77,7 +77,7 @@ function follow(link: HostLink) {
       if (JSON.stringify(v[id]) !== JSON.stringify(now)) localStorage.setItem(HOST_FACTS, JSON.stringify({ ...v, [id]: now }));
     } catch {}
   }
-  const failed = (r: Reply) => (r.error ? text(r.error.message, 300) || "the host refused" : r.timeout ? `${link.record.name} didn't answer in time` : `${link.record.name} isn't connected`);
+  const failed = (r: Reply) => (r.error ? text(r.error.message, 300) || "the host refused" : r.timeout ? `${link.record.name} didn't answer in time` : `${link.record.name} is offline`);
   /** `from`: answers to those asked before this one aren't taken any more; `under`: the question under way, `more`: ask again
    *  after it; `trying`: the person asked again, and nothing came of it yet. */
   let asked = 0, from = 0, under: { c: HostClient; more: boolean } | null = null, wait = 0, trying = false;
