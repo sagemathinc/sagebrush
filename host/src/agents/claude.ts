@@ -100,7 +100,7 @@ export function privateMode(mode: number, platform: string = process.platform): 
 type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
-const LIMITS_MS = 60_000, LIMITS_QUIET_MS = 2000;
+const LIMITS_MS = 60_000, LIMITS_QUIET_MS = 2000, SLOW_USAGE_MS = 500;
 type Proc = {
   p: Subprocess<"pipe", "pipe", "pipe">; place: Place; account: Account; cwd: string; opts: string; owner: TurnState | null; pending: number;
   idle: ReturnType<typeof setTimeout> | undefined; model: string | null; stale: boolean; dead: boolean;
@@ -110,7 +110,7 @@ type Proc = {
   asks: Asks;
   /** what it used (meters.mjs); the thinking level it says it runs at; how it's paid for, as far as it says; and what
    *  we asked it (a control request, by its id) */
-  meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, (r: any) => void>;
+  meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, (r: any) => void>; /** when it was started, and when it first said anything */ born: number; heard?: number; /** get_usage, while it's unanswered: its id, when it was asked, and whether that was as its session went on */ usage?: { id: string; at: number; start: boolean };
   /** when it was last asked how much of its subscription is used */
   limitsAt?: number; limitsIn?: ReturnType<typeof setTimeout>;
   /** it has said anything yet but what we asked it of itself: before that, nothing of the turn has been done */
@@ -164,6 +164,8 @@ export type ClaudeOptions = {
   steerUnreadMs?: number;
   /** how long after a turn it's asked how much of its subscription is used */
   limitsQuietMs?: number;
+  /** the host's own log */
+  log?: (line: string) => void;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
   /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
@@ -285,7 +287,7 @@ export class ClaudeDriver {
     let p: Proc["p"];
     try { p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); } catch (e) { place.over(); throw e; }
     void p.exited.then(() => place.over());
-    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: programNow(p.pid), live: null, asks: new Asks(this.o.approve, chat), meter: new ClaudeMeter(began), effort: null, paid: null, asked: new Map() };
+    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: programNow(p.pid), live: null, asks: new Asks(this.o.approve, chat), born: Date.now(), meter: new ClaudeMeter(began), effort: null, paid: null, asked: new Map() };
     this.procs.set(chat, me);
     this.all.add(me);
     this.o.onProcess?.(p.pid, true);
@@ -338,7 +340,15 @@ export class ClaudeDriver {
   private query(me: Proc, request: Record<string, unknown>, then: (r: any) => void) {
     const id = `host-${++this.queries}`;
     me.asked.set(id, then);
+    if (request.subtype === "get_usage") me.usage = { id, at: Date.now(), start: me.heard === undefined };
     try { me.p.stdin.write(JSON.stringify({ type: "control_request", request_id: id, request }) + "\n"); me.p.stdin.flush(); } catch {}
+  }
+  /** An answer to get_usage that was slow is noted in the host's log: how long it took, and which of the two places asked.
+   *  (A program just started answers nothing till it's up: so also when it first said anything) */
+  private usageTook(me: Proc) {
+    const u = me.usage!, now = Date.now();
+    me.usage = undefined;
+    if (now - u.at > SLOW_USAGE_MS) this.o.log?.(`[claude] get_usage took ${now - u.at} ms, ${u.start ? `asked as a session goes on in a new process (which first answered anything after ${me.heard! - me.born} ms)` : "asked after a turn"}`);
   }
   /** How much of the subscription is used, from its answer to get_usage (utilization in percent, resets_at as ISO time): to
    *  onRateLimit as rate_limit_event says it, but with no status. A limit hit is told, and lifted, by that event alone:
@@ -379,7 +389,8 @@ export class ClaudeDriver {
 
   /** `again`: it's counted already */
   private line(chat: string, me: Proc, m: any, again = false) {
-    if (m.type === "control_response") { const id = String(m.response?.request_id), f = me.asked.get(id); me.asked.delete(id); if (f && m.response?.subtype === "success") f(m.response.response); return; }
+    me.heard ??= Date.now();
+    if (m.type === "control_response") { const id = String(m.response?.request_id), f = me.asked.get(id); if (me.usage?.id === id) this.usageTook(me); me.asked.delete(id); if (f && m.response?.subtype === "success") f(m.response.response); return; }
     if (!again) me.meter.note(m);
     if (m.type === "rate_limit_event") {
       me.paid = m.rate_limit_info?.isUsingOverage === true ? "extra" : "plan";
