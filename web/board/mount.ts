@@ -2796,7 +2796,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     const more = await host.everywhere?.(docId, h, () => { if (!$("tt").hidden) ttUpdate(); }).catch((e) => { console.warn("board: TimeTravel:", e); return null; });
     if (g !== historyGen || destroyed || $("tt").hidden || all) return more?.close();
     all = more ?? null;
-    if (all && ttTo !== null) { all.goTo(ttTo); ttTo = null; }
+    // (moved meanwhile)
+    if (all && ttTo !== null) { const v = all.goTo(ttTo); if (v) ttAt = { time: v.time, end: slider.value === slider.max }; ttTo = null; }
     ttUpdate();
   }
   function ttUpdate() {

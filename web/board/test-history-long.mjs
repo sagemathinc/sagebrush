@@ -67,6 +67,11 @@ try {
   ok(await until(`/^Version 12 of 761/.test(${says})`), "…and the next from there", await bar());
   await moved(760);
   ok(await until(`/^Version 761 of 761/.test(${says})`), "…and back at the newest", await bar());
+  // (moved as what shows other browsers' versions is still loaded, before the next frame)
+  await go(search);
+  await ev(`(async () => { const f = window.requestAnimationFrame; window.requestAnimationFrame = (g) => setTimeout(() => g(performance.now()), 1500); ${at("timetravel")}.click(); for (let i = 0; i < 400 && !/^Version/.test(${says}); i++) await new Promise((r) => setTimeout(r, 5));
+    ${at("ttslider")}.value = "755"; ${at("ttslider")}.dispatchEvent(new Event("input")); await new Promise((r) => setTimeout(r, 2000)); window.requestAnimationFrame = f; return true; })()`);
+  ok(await until(`/^Version 756 of 761/.test(${says})`, 3000), "moved as the page is still loading what shows other browsers': that version is shown", await bar());
   // (dragged on while the first step is read)
   await go(search); await travel();
   await ev(`(${at("ttslider")}.value = "690", ${at("ttslider")}.dispatchEvent(new Event("input")), ${at("ttslider")}.value = "3", ${at("ttslider")}.dispatchEvent(new Event("input")), true)`);
