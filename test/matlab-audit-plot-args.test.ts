@@ -115,9 +115,12 @@ test("empty scatter, scatter3 and errorbar are one object, and scatter's color a
   assert.deepEqual(run([
     "h = scatter([], []); h.LineWidth = 2; disp([numel(h) numel(h.XData) h.LineWidth]), h = scatter3([], [], []); disp(numel(h)), h = errorbar([], []); disp(numel(h))",
     "y = [1 4; 2 5; 3 6]; s = scatter(1:3, y, 20, 'red', 'LineWidth', 2); disp(numel(s)), disp(s(2).CData), disp(s(1).LineWidth)",
+    "s(1).CData(3) = 1; disp(s(1).CData), disp(s(2).CData)",
+    "c = [0 1 0]; s = scatter(1:3, y, 20, 'MarkerEdgeColor', c, 'UserData', c); s(1).MarkerEdgeColor(1) = 1; s(1).UserData(1) = 5; disp(s(2).MarkerEdgeColor), disp(s(2).UserData), disp(c)",
+    "p = plot(1:3, y, 'Color', c, 'UserData', c); p(1).Color(1) = 1; p(1).UserData(1) = 5; disp(p(2).Color), disp(p(2).UserData), disp(c)",
     "s = scatter(1:3, 1:3, 'x'); disp(s.Marker), s = scatter(1:3, 1:3, 30, 'g', 'd', 'filled'); disp(s.Marker), disp(s.CData)",
     "s = scatter(1:3, 1:3, 30, '#ff0000', 'MarkerEdgeColor', 'b'); disp(s.CData), disp(s.MarkerEdgeColor)", attempt("scatter(1:3, 1:3, 30, 'reddish')"),
-  ]), ["1 0 2", "1", "1", "2", "1 0 0", "2", "x", "d", "0 1 0", "1 0 0", "0 0 1", "Name-value arguments must come in pairs."]);
+  ]), ["1 0 2", "1", "1", "2", "1 0 0", "2", "1 0 1", "1 0 0", ...Array(6).fill("0 1 0"), "x", "d", "0 1 0", "1 0 0", "0 0 1", "Name-value arguments must come in pairs."]);
 });
 
 test("the pictures: a bar as wide as its bin, error bars as thick as LineWidth says", () => {

@@ -2487,7 +2487,8 @@ def _apply(obj, props):
     for k, v in props.items():
         if k.lower() == "color" and not (_m._istext(v) and _m._text(v).strip().lower() in _COLOR_WORDS):
             v = _rgb_value(_color(v))
-        obj.mset(k, v)
+        # (a copy: the same values may go to several objects)
+        obj.mset(k, _m.cp(v))
 
 
 def _make(obj, props):
@@ -3253,7 +3254,7 @@ def _scatter(args, three):
         ax.props["View"] = np.array([[-37.5], [30.0]])
     colors = [None] * len(sets)
     if color is not None:
-        colors = [_rgb_value(_color(_m.Char(color)))] * len(sets)
+        colors = [_rgb_value(_color(_m.Char(color))) for _ in sets]
     elif len(pos) > k + 1:
         cv = pos[k + 1]
         if not many or _m._dims(cv) == (1, 3):
