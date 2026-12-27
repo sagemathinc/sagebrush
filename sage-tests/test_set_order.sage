@@ -198,6 +198,10 @@ message(lambda: Set([1]).issubset(Set([[]])))
 message(lambda: Set(int(2)))
 check(lambda: Set([1]).issuperset(Set([2, []])))
 check(lambda: Set([1]).issubset(Set([1, []])))
+for a in ([], [1], [1, 2], [2, 1, 3]):
+    for b in ([[]], [1, []], [[], 1], [2, 1, []], [1, [], 2], [3, [], 1], [1, 1, 2, []]):
+        check(lambda: Set(a).issubset(Set(b)))
+        check(lambda: Set(a).issuperset(Set(b)))
 check(lambda: {1} in Set([frozenset([1])]))
 check(lambda: [Set(IntegerRange(n)).an_element() for n in [1, 2, 3, 4]])
 check(lambda: (Set(IntegerRange(2, 10, 2)).list(), Set(IntegerRange(2, 10, 2)).an_element()))
