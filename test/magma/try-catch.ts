@@ -37,6 +37,25 @@ test("tries in one another: as many levels as other statements, else refused in 
 
 test("a call by reference tells the runtime its variables, an intrinsic that changes its argument doesn't", () => {
   const py = magmaToPython("procedure p(~x, y) x := y; end procedure; a := 1; p(~a, 2); S := [1]; Append(~S, 2);");
-  assert.match(py, /_mto=\(globals\(\), "a"\)/);
+  assert.match(py, /_mto=\(globals\(\), \(1, 52\), "a"\)/);
   assert.equal(py.match(/_mto=/g)!.length, 1);
+});
+
+test("a call of a name that holds different things is checked when it runs", () => {
+  // (the calls a definition alone doesn't settle: in a branch not taken, in a loop before a second definition, a
+  // comprehension's and a where's variable; one that is settled is a direct call)
+  const p = "p := procedure(x) print x; end procedure; ", c = " catch e print \"caught\"; end try;";
+  assert.equal(run(p + "if false then function p(x) return x; end function; end if; try z := p(3);" + c), "caught\n");
+  assert.equal(run("procedure p(x) print x; end procedure; try [j(5) : j in [* p *]];" + c), "caught\n");
+  assert.equal(run("function add(a, b) return a + b; end function; try print j(1) where j is add;" + c), "caught\n");
+  assert.equal(run("try map<{1,2}->{3,4} | <1,3>, 7>(1);" + c), "caught\n");
+  assert.match(magmaToPython("function f(x) return x; end function; f(1) + 1;"), /_m\._first\(f\(1\)\)/);
+});
+
+test("a loop's variable is undeclared after its loop, inside the statement too", () => {
+  const undeclared = /User error: Identifier 'i' has not been declared or assigned/;
+  assert.match(run("if true then for i in [1] do ; end for; print i; end if;"), undeclared);
+  assert.match(run('if true then for i in [1] do ; end for; try print i; catch e print "caught"; end try; end if;'), undeclared);
+  assert.match(run("if true then for i in [1..2] do for j in [1..2] do ; end for; end for; print i; end if;"), undeclared);
+  assert.equal(run('if true then i := 1; delete i; for i in [1] do ; end for; try print i; catch e print "caught"; end try; end if;'), "caught\n");
 });

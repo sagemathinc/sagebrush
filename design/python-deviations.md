@@ -207,6 +207,8 @@ or written.
 | `b = bytearray(b'ab')`, then inside `with memoryview(b):`, `del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
 | `b = bytearray(b'abcdef'); m = memoryview(b); del b[2:]; m[5]` | `BufferError` at the `del` | `BufferError` at `m[5]` (and at `len(m)`, `m[3] = 65`) |
 | `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
+| `b = bytearray(b'ab'); it = struct.iter_unpack('B', b); b.append(33); list(it)` | `BufferError` at the `append` | accepted, `[(97,), (98,)]` |
+| `b = bytearray(b'abcd'); it = struct.iter_unpack('B', b); next(it); del b[1:]; next(it)` | `BufferError` at the `del` | `BufferError` at the second `next(it)` |
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
 

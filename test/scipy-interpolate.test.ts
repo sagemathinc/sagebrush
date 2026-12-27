@@ -531,3 +531,20 @@ print(p(at).tolist() == q(at).tolist(), p.integrate(0, 2) == q.integrate(0, 2), 
 `);
   assert.equal(out, "2.0 2.0 [[2.0, 2.0]]\nTrue True True\n");
 });
+
+test("make_interp_spline with a NaN in x and check_finite=False: coefficients that are NaN", () => {
+  // (SciPy 1.18.1 writes outside its matrix here, so scipy-tests/test_splines.py doesn't compare it)
+  const code = `
+import numpy as np
+from scipy.interpolate import make_interp_spline
+y = np.array([1., -1, 2, .5, 3, 0, 1])
+for p in range(1, 7):
+    x = [0., 1, 2, 3, 4, 5, 6]
+    x[p] = np.nan
+    for k in (2, 3, 5):
+        c = make_interp_spline(x, y, k, check_finite=False).c
+        assert c.shape == (7,) and np.isnan(c).all(), (p, k, c)
+print("ok")
+`;
+  assert.equal(py(code), "ok\n");
+});

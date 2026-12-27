@@ -188,6 +188,33 @@ def _scaled_columns(F, re, im):
     return t, [r[:k] for r in out], None if im is None else [r[k:] for r in out]
 
 
+def pivots(rows, n, base):
+    """The pivots among the first n columns of rows of entries of base,
+    RealField(p) or ComplexField(p), taken as the exact numbers they are;
+    None when one is NaN or infinity, or when their exponents span too many
+    bits.
+
+    EXAMPLES::
+
+        sage: matrix(CC, [[0, 1, I], [0, I, -1]]).pivots(), matrix(CC, [[1, I], [I, 1]]).rank()
+        ((1,), 2)
+    """
+    if not rows or not n:
+        return ()
+    F = _Field(base)
+    parts = _entries(F, [r[:n] for r in rows])
+    t = None if parts is None else _scaled_columns(F, *parts)
+    if t is None:
+        return None
+    from _sage_matrix import Matrix
+    _, a, b = t
+    if b is None:
+        return tuple(Matrix(_sa().ZZ, a, n).pivots())
+    # (each complex column is two real ones, pivots both or neither)
+    _admit("The exact elimination of this matrix", 4 * len(rows) * n, _bits(a, b) + 1)
+    return tuple(int(j) // 2 for j in Matrix(_sa().ZZ, _real_form(a, b), 2 * n).pivots() if not int(j) % 2)
+
+
 def _bits(*tables):
     return max((abs(x).bit_length() for t in tables if t is not None for r in t for x in r), default=0)
 
