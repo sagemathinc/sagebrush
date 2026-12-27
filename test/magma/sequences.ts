@@ -139,11 +139,14 @@ test("finite field cat:= promoting the field of 21125 entries after 125 saved co
 test("finite field cat into a larger field, 6 results saved at 96 MiB, completes or refuses in words", () =>
   convertedCopies(6, 96, "T := [F|a : j in [1..24000]];", "S := T cat [K.1];"));
 
-// An element of GF(p) takes 60 bytes, not the 512 of one of GF(p^n): 200000 of them fit here.
+// An element of GF(p) takes 60 bytes, not the 512 of one of GF(p^n): 38000 of them fit beside 55 saved copies.
 test("integers put into a sequence over GF(2) by cat:= are counted at what they take", () => {
   const { spawnSync } = require("node:child_process");
-  const src = 'S := [GF(2)|1]; S cat:= [1..200000]; print #S, S[#S], "continued";\n';
-  const r = spawnSync(process.execPath, ["--max-old-space-size=160", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  const src = 'F := GF(2); S := [F|1 : j in [1..30000]]; H := [* *];\nfor i in [1..55] do S cat:= [F!i]; H[i] := S; end for;\nS cat:= [1..38000];\nprint #S, #H, S[#S], "continued";\n';
+  const r = spawnSync(process.execPath, ["--max-old-space-size=112", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.equal(r.stdout.trim(), "68055 55 0 continued");
+});
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
   assert.equal(r.stdout.trim(), "200001 0 continued");
 });
