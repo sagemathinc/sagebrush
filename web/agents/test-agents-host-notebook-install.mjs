@@ -33,11 +33,12 @@ const ran = () => { try { return readFileSync(join(proj, "ran.txt"), "utf8").tri
 
 await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
   const { ok, ev, seen, until, press, sleep } = K;
-  await K.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+  const CUT = `(() => {
     const WS = WebSocket, open = new Set(); let off = false;
     window.WebSocket = class extends WS { constructor(u, p) { super(off ? "ws://127.0.0.1:9/" : u, p); open.add(this); this.addEventListener("close", () => open.delete(this)); } };
     window.__cut = (on) => { off = on; if (on) for (const s of open) s.close(); else window.dispatchEvent(new Event("online")); return true; };
-  })()` });
+  })()`;
+  await K.send("Page.addScriptToEvaluateOnNewDocument", { source: CUT });
   // (its program: the obsolete one while `old`, else the one it installed. A pin of another version each time: none there)
   let old = false, version = 0, H;
   const start = (o = {}) => {
@@ -169,31 +170,49 @@ await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
     ok("NI-other-way", ends && ran() === "a", "the way to the host changed as the program starts: the cell runs, once", [ran(), await says(A)]);
   }
 
-  // ---- the notebook open in two tabs (the other: a frame of this page), a Run waiting in each as the connection drops
+  // ---- the notebook open in two tabs, a Run waiting in each as the connection drops
+  /** another tab at this page's address: what's evaluated there, and its end. (Each tab is as if it were in front) */
+  const tab = async () => {
+    const { targetId } = await K.send("Target.createTarget", { url: "about:blank" });
+    const t = (await fetch(`http://127.0.0.1:${K.cdpPort}/json`).then((r) => r.json())).find((x) => x.id === targetId);
+    const ws = new WebSocket(t.webSocketDebuggerUrl), waiting = new Map();
+    let n = 0;
+    await new Promise((r) => (ws.onopen = r));
+    ws.onmessage = (e) => { const m = JSON.parse(e.data); waiting.get(m.id)?.(m.result); waiting.delete(m.id); };
+    const send = (method, params = {}) => new Promise((r) => { waiting.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+    const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }))?.result?.value;
+    const seen = async (expr, ms = 20000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(50)) if (await ev(`!!(${expr})`)) return true; return false; };
+    const until = async (expr, ms) => { if (!(await seen(expr, ms))) throw new Error("timeout in the second tab: " + expr); };
+    await send("Page.enable");
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: CUT });
+    await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+    for (const s of [send, K.send]) await s("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await send("Page.navigate", { url: await K.ev("location.href") });
+    return { ev, seen, until, press: async (expr) => { await until(expr); await ev(`(${expr}.click(), true)`); }, close: () => K.send("Target.closeTarget", { targetId }) };
+  };
+  let two;
   await asked({ a: A, b: B }, true, async () => {
-    await ev(`new Promise((r) => { const f = document.createElement("iframe"); f.id = "tab2"; f.style.cssText = "position:fixed;left:0;top:0;width:1300px;height:800px;z-index:99"; f.src = location.href; f.onload = () => r(true); document.body.append(f); })`);
-    const doc = `document.querySelector("#tab2").contentDocument`, inTab = (e) => `((document) => ${e})(${doc})`;
     const name = file.split("/").pop();
-    if (!(await seen(inTab(`!!${at(B)}`), 8000))) {
-      await until(inTab(`!!${row("proj")}`), 15000);
-      if (!(await ev(inTab(`!!${row(name)}`)))) await press(inTab(row("proj")));
-      await until(inTab(`!!${row(name)}`), 15000);
-      await press(inTab(row(name)));
-      await until(inTab(`!!${at(B)}`));
+    two = await tab();
+    if (!(await two.seen(at(B), 8000))) {
+      await two.until(row("proj"));
+      if (!(await two.ev(`!!${row(name)}`))) await two.press(row("proj"));
+      await two.press(row(name));
+      await two.until(at(B));
     }
-    await press(inTab(`${at(B)}.querySelector(".runb")`));
-    await until(inTab(`!!${button("Install and run (")}`), 20000);
+    await two.press(`${at(B)}.querySelector(".runb")`);
+    await two.until(button("Install and run ("));
     await run(A);
   });
   go = await half();
-  await press(`document.querySelector("#tab2").contentWindow.document.querySelector("dialog.nb-ask[open] button.primary")`);
-  await cut(true); await ev(`document.querySelector("#tab2").contentWindow.__cut(true)`); await sleep(1500);
-  await cut(false); await ev(`document.querySelector("#tab2").contentWindow.__cut(false)`); await sleep(1000);
+  await two.press(button("Install and run ("));
+  await cut(true); await two.ev("window.__cut(true)"); await sleep(1500);
+  await cut(false); await two.ev("window.__cut(false)"); await sleep(1000);
   go();
   await onHost(() => ran().length >= 3, 40000);
   await sleep(2500);
   ok("NI-tabs", ran().split(" ").sort().join() === "a,b", "open in two tabs, a Run waiting in each: each runs once", ran());
-  await ev(`(document.querySelector("#tab2").remove(), true)`);
+  await two.close();
 
   // ---- a command the person set that can't run notebooks: said, nothing offered or downloaded; one that can: used
   const downloads = () => RL.asked.length;
