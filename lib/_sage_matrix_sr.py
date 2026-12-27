@@ -519,11 +519,43 @@ class _LooseEntries(_RingEntries):
             return True
         return str(prec()) == "+Infinity"
 
+    def is_zero(self, e):
+        """As the ring compares: True where e == 0 (O(q^3) too, as in Sage),
+        None where neither e == 0 nor e != 0 (an interval that contains 0
+        and other numbers)."""
+        if e == 0:
+            return True
+        return False if e != 0 else None
+
 
 def _symbolic_rows(rows):
     """(the rows with entries in SR, their context)."""
     rows = [[_entry(x) for x in r] for r in rows]
     return rows, _Entries([x for r in rows for x in r])
+
+
+def _loose_rows(rows):
+    """(the rows with the integers as elements of the ring of the others,
+    their context), for entries of a ring sagebrush doesn't record."""
+    e = next(x for r in rows for x in r if not isinstance(x, (int, _F)))
+    R = e.parent() if hasattr(e, "parent") else None
+    ring = R if callable(R) else lambda n: e * 0 + n
+    # (an exact 0 of the ring: a plain 0 times O(q^2) is O(q^2))
+    ctx = _LooseEntries(ring)
+    ctx.parent, is_field = R, getattr(R, "is_field", None)
+    ctx.field = is_field() if callable(is_field) else None
+    return [[ring(x) if type(x) is int else x for x in r] for r in rows], ctx
+
+
+def _entry_rows(rows, ncols):
+    """The rows of a matrix that isn't one of polynomials, and their context:
+    over SR, or as they are where sagebrush doesn't record their ring
+    (elements of a tower or of a field of rational functions, power series,
+    intervals: _sage_ffmat._loose)."""
+    from _sage_ffmat import _loose
+    M = Matrix(_sa().SR, [], ncols)
+    M._rows = rows
+    return _loose_rows(rows) if _loose(M) else _symbolic_rows(rows)
 
 
 def _ring_rows(rows, P):
@@ -539,8 +571,9 @@ def _over(rows, k, F):
 
 # ---- the Matrix methods' SR paths
 
-def echelon_form(a):
+def echelon_form(a, fractions=False):
     """The reduced echelon form; the pivots are entries known not to be zero.
+    fractions: over the field of fractions of the entries' ring (rref).
 
     EXAMPLES::
 
@@ -558,8 +591,8 @@ def echelon_form(a):
         if type(P).__name__ != "_FractionField":
             raise NotImplementedError("the echelon form of a matrix over %r is not available in sagebrush yet; rref() gives the one over its field of fractions" % (P,))
         return field_echelon_form(a)
-    rows, ctx = _symbolic_rows(a._rows)
-    E = _over(_la().Elimination(rows, a.ncols(), ctx).run().M, a.ncols(), None)
+    rows, ctx = _entry_rows(a._rows, a.ncols())
+    E = _over((_la().Elimination if fractions else _ring_elimination)(rows, a.ncols(), ctx).run().M, a.ncols(), None)
     E.set_immutable()   # (as Sage's: a change needs a copy)
     return E
 
@@ -568,7 +601,7 @@ def pivots(a):
     F = _fractions(a)
     if F is not None:
         return tuple(_field_echelon(a._rows, a.ncols(), F)[1])
-    rows, ctx = _symbolic_rows(a._rows)
+    rows, ctx = _entry_rows(a._rows, a.ncols())
     return tuple(_la().Elimination(rows, a.ncols(), ctx).run().pivots)
 
 
@@ -576,8 +609,24 @@ def rank(a):
     F = _fractions(a)
     if F is not None:
         return len(_field_echelon(a._rows, a.ncols(), F)[1])
-    rows, ctx = _symbolic_rows(a._rows)
+    rows, ctx = _entry_rows(a._rows, a.ncols())
     return _la().rank(rows, a.nrows(), a.ncols(), ctx)
+
+
+def _ring_elimination(rows, ncols, ctx):
+    """The elimination for an echelon form over the entries' ring: where it
+    is no field (power series), a pivot that isn't a unit is refused (Sage's
+    form over such a ring keeps it, matrix([[q]]) stays [q])."""
+    la = _la()
+    if not (isinstance(ctx, _LooseEntries) and ctx.field is False):
+        return la.Elimination(rows, ncols, ctx)
+
+    class Units(la.Elimination):
+        def scale(self, r, j):
+            if not self.M[r][j].is_unit():
+                raise NotImplementedError("the echelon form of a matrix over %s with a pivot that isn't a unit is not available in sagebrush yet; rref() gives the one over its field of fractions" % (ctx.parent,))
+            la.Elimination.scale(self, r, j)
+    return Units(rows, ncols, ctx)
 
 
 def _ffmat_loose(a):
@@ -586,20 +635,9 @@ def _ffmat_loose(a):
 
 
 def _square_rows(a):
-    """(the rows, their context, the ring of polynomials or None).  The
-    entries of a matrix whose ring sagebrush doesn't record (elements of a
-    tower or of a field of rational functions, _sage_ffmat._loose) stay as
-    they are."""
+    """(the rows, their context, the ring of polynomials or None)."""
     P = getattr(a, "_poly", None)
-    from _sage_ffmat import _loose
-    if P is None and _loose(a):
-        e = next(x for r in a._rows for x in r if not isinstance(x, (int, _F)))
-        R = e.parent() if hasattr(e, "parent") else None
-        ring = R if callable(R) else lambda n: e * 0 + n
-        # (integers as elements of the ring: an exact 0, where a plain 0 times O(q^2) is O(q^2))
-        rows = [[ring(x) if type(x) is int else x for x in r] for r in a._rows]
-        return rows, _LooseEntries(ring), None
-    return (*(_symbolic_rows(a._rows) if P is None else _ring_rows(a._rows, P)), P)
+    return (*(_entry_rows(a._rows, a.ncols()) if P is None else _ring_rows(a._rows, P)), P)
 
 
 def det(a):
@@ -628,7 +666,7 @@ def charpoly(a, var):
         t^2 - 2*t - x^2 + 1
     """
     from _sage_poly import PolynomialRing
-    rows, ctx = _symbolic_rows(a._rows)
+    rows, ctx = _entry_rows(a._rows, a.ncols())
     return PolynomialRing(_sa().SR, var)([_sr(c) for c in _la().charpoly(rows, a.nrows(), ctx)])
 
 
@@ -644,7 +682,15 @@ def adjugate(a):
     rows, ctx, P = _square_rows(a)
     if not rows:
         raise TypeError("the adjugate of a 0 x 0 matrix is not defined")
-    return _over(_la().adjugate(rows, a.nrows(), ctx), a.ncols(), P)
+    n = a.nrows()
+    if isinstance(ctx, _LooseEntries):
+        # (each cofactor a determinant of its own: the characteristic
+        # polynomial's way subtracts terms known to a precision, O(q^2)
+        # from q^4, and claimed coefficients that aren't known)
+        la = _la()
+        H = [[la.determinant([[e for l, e in enumerate(r) if l != i] for k, r in enumerate(rows) if k != j], n - 1, ctx) for j in range(n)] for i in range(n)]
+        return _over([[-e if (i + j) % 2 else e for j, e in enumerate(r)] for i, r in enumerate(H)], n, P)
+    return _over(_la().adjugate(rows, n, ctx), a.ncols(), P)
 
 
 def inverse(a):
@@ -658,7 +704,7 @@ def inverse(a):
     """
     n, F = a.nrows(), _fractions(a)
     _shape(n, 2 * n)
-    rows, ctx = _symbolic_rows(a._rows) if F is None else _ring_rows(a._rows, F)
+    rows, ctx = _entry_rows(a._rows, a.ncols()) if F is None else _ring_rows(a._rows, F)
     X = _la().inverse(rows, n, ctx)
     if X is None:
         raise ZeroDivisionError("input matrix must be nonsingular")
@@ -688,7 +734,7 @@ def solve_right(a, B, check=True):
     joined = [list(r) + list(s) for r, s in zip(a._rows, rhs)]
     # (over the field of fractions where the polynomials of a and B meet)
     F = None if a._poly is None and _polynomials_ring(B) is None else _fractions(_loose_matrix(joined, n + k))
-    rows, ctx = _symbolic_rows(joined) if F is None else _ring_rows(joined, F)
+    rows, ctx = _entry_rows(joined, n + k) if F is None else _ring_rows(joined, F)
     X = _la().solutions([r[:n] for r in rows], m, n, [r[n:] for r in rows], k, ctx, check)
     if X is None:
         raise ValueError("matrix equation has no solutions")
@@ -720,7 +766,7 @@ def right_kernel(a, basis="echelon"):
         return FreeModule_(_sa().SR, 0, [])
     if m == 0:
         _shape(n, n)
-    rows, ctx = _symbolic_rows(a._rows)
+    rows, ctx = _entry_rows(a._rows, a.ncols())
     B = [[_norm(x) for x in r] for r in _la().kernel_basis(rows, m, n, ctx, basis, _shape)]
     return (FreeModule_ if basis == "echelon" else _user_space())(_sa().SR, n, B)
 
@@ -743,7 +789,7 @@ def _user_space():
 
             def _echelon_basis(self):
                 if self._echelon is None:
-                    rows, ctx = _symbolic_rows(self._basis)
+                    rows, ctx = _entry_rows(self._basis, self._degree)
                     self._echelon = [[_norm(x) for x in r] for r in _la().Elimination(rows, self._degree, ctx).run().M]
                 return self._echelon
 

@@ -3541,6 +3541,9 @@ class Matrix:
         if self._poly is not None:
             import _sage_matrix_sr
             return _sage_matrix_sr.field_echelon_form(self)
+        if self._base is _sa().SR:
+            import _sage_matrix_sr
+            return _sage_matrix_sr.echelon_form(self, fractions=True)
         return self.echelon_form()
 
     # ---- symbolic matrices (over SR: _sage_matrix_sr)

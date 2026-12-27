@@ -143,5 +143,10 @@
   "class": "coverage",
   "owner": "symbolic linear algebra",
   "reason": "the doctest's expected output for _eigen's unsupported case (the review's N10 pin), not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: _ring_elimination.Units.scale :: raise NotImplementedError(\"the echelon form of a matrix over %s with a pivot that isn't a unit is not available in sagebrush yet; rref() gives the one over its field of fractions\" % (ctx.parent,)) #0": {
+  "class": "coverage",
+  "owner": "symbolic linear algebra",
+  "reason": "the echelon form over a power series ring keeps a non-unit pivot (Sage does too); rref() answers over the fractions; not a cap"
  }
 }

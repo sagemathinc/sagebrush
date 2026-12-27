@@ -112,3 +112,25 @@ print(matrix(SR, [[1, 2, 3]]).right_kernel(basis='pivot') == matrix(SR, [[1, 2, 
 R.<q> = PowerSeriesRing(QQ); print(matrix([[1 + O(q), 1], [1, q^5]]).det(), matrix([[1 + q + O(q^3), q], [2, q^2 + O(q^4)]]).det())
 # entries known to a precision only (O(q^3) == 0) are no zeros; a plain 0 is the ring's exact 0
 for M in [matrix([[1, 1], [O(q^3), q^4]]), matrix([[0, 1], [1, O(q^5)]]), matrix([[q, 0], [0, O(q^7)]]), matrix(3, 3, [1, O(q^2), q, O(q^4), 1, 0, q, 0, 1 + O(q^6)]), matrix([[O(q^2), 0, 1], [1, q, 0], [0, 1, q^3]])]: print(M.det(), M.transpose().det())
+# matrices of power series, Laurent series and intervals: inverse, rank, row reduction and solutions in the entries' own ring, as Sage
+R.<q> = PowerSeriesRing(QQ); L.<w> = LaurentSeriesRing(QQ)
+SERIES = [matrix([[1, 1 + q], [0, 1]]), matrix([[0, 1], [1, 1 + q]]), matrix([[1, q], [0, 1]]), matrix([[0, 1], [1, q]]), matrix([[1, w, w], [0, 1, w], [0, 0, 1]]), matrix([[1, RIF(1, 2)], [0, 1]]), matrix([[q, 1], [1, 0]]), matrix([[1, w], [0, 1]]), matrix([[RIF(0)]]), matrix([[1, w], [1/w, 1]]), matrix([[1, q], [q, q^2]]), matrix([[2, 0], [0, RIF(3)]]), matrix([[q, q^2, 1], [1, q, 0]]), matrix([[1, q], [q, 1]]), matrix([[1, 2], [3, 4 + q]]), matrix([[1, w], [w, w^2]])]
+ASKED = {0: "rref", 1: "rref", 2: "rref", 3: "rref", 4: "rank pivots rref echelon_form", 5: "rank pivots", 6: "rref echelon_form", 7: "rank pivots rref echelon_form", 8: "rank pivots rref echelon_form", 11: "rank pivots", 12: "echelon_form"}
+for i, M in enumerate(SERIES):
+    for f in ["is_invertible"] + (["inverse", "__invert__"] if i not in (9, 10, 15) else []) + ASKED.get(i, "").split():
+        show("%d %s" % (i, f), getattr(M, f), False)
+    if i not in (8, 9, 10, 12, 15):
+        show("%d solve_right" % i, lambda: M.solve_right(vector([1] * M.nrows())), False)
+        show("%d solve_left" % i, lambda: M.solve_left(vector([1] * M.ncols())), False)
+show("solve_right", lambda: matrix([[1, 0, 1 + q], [0, 1, q]]).solve_right(vector([1, 1])))
+show("solve_left", lambda: matrix([[q, 1], [1, 0]]).solve_left(vector([1, 2])))
+show("inverse", lambda: matrix(3, 3, lambda i, j: 1/(1 + i + j + q)).inverse()[0, 0])
+show("det", lambda: matrix(4, 4, lambda i, j: (q + i)^j).det())
+# where Sage refuses or claims more than is known (test_matrix_sr_methods.deviations.md)
+for i, fs in [(6, "rank pivots right_kernel"), (10, "rank pivots inverse right_kernel"), (12, "rank pivots rref right_kernel"), (13, "rank echelon_form"), (5, "rref"), (9, "rank solve_right")]:
+    for f in fs.split():
+        show("%d %s" % (i, f), (lambda M=SERIES[i]: M.solve_right(vector([1] * M.nrows()))) if f == "solve_right" else getattr(SERIES[i], f), False)
+show("8 solve_right", lambda: SERIES[8].solve_right(vector([1])), False)
+show("12 solve_right", lambda: SERIES[12].solve_right(vector([1, 1])), False)
+# the adjugate's entries are cofactors, each a determinant of its own: an entry known to a precision keeps it, and no coefficient is claimed that isn't known
+for M in [matrix([[O(q^2), 0], [0, q^4]]), matrix([[O(q^3), 1], [O(q), O(q^2)]]), matrix([[1 + O(q^2), 3 - q], [3 - q, 2]]), matrix([[O(q^3), 0, O(q^3)], [O(q^3), q^2, 0], [-1, 0, O(q^2)]]), matrix([[q^2, 1, -1], [1, O(q^2), q^2], [0, O(q), O(q^3)]]), matrix([[1, 2], [3, RIF(4, 5)]])]: print(M.adjugate().list())
