@@ -15,6 +15,9 @@
 #      (SB_CALLER_CWD), not this script's temporary one. Once the host answers, it prints the pairing link, for the
 #      browser you want to pair (the pairing is in the link's #fragment). This script ends as that command does: 0 only
 #      if the version installed is the one running (or with --no-start).
+# With --outside first (curl -fsSL $B/install.sh | sh -s $B --outside [connect NAME --site URL]): no host and no service, only
+#   the program with which an agent that runs here writes to the person's agents on their hosts. It's checked just the same,
+#   goes into ~/.sagebrush-outside, with the command sagebrush-outside in ~/.local/bin, and then runs what follows, if anything.
 # Run again on a computer that has the host: it restarts into the new version, keeping the options it had, once its
 # running turns end (--now stops them). An older version than the one there is refused, unless --allow-downgrade is given.
 # Signatures are checked with OpenSSL 3. Where no OpenSSL here can check Ed25519, it says so and relies on HTTPS for
@@ -120,6 +123,7 @@ host() {
   echo "$E: sha256 OK"
   chmod +x "$E"
   # 4. install, start, and the link
+  if [ "${1:-}" = --outside ]; then shift; "./$E" outside install --update-url "$B" --channel "$channel" "$@" </dev/null; return; fi
   SB_CALLER_CWD=$here "./$E" install --update-url "$B" --channel "$channel" "$@" </dev/null
 }
 

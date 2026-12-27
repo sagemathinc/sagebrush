@@ -5,16 +5,18 @@
 //   - Each host dials every other one and calls only over the connection it dialed (link/dialhost.ts). What it's asked
 //     over the other's is what verbs.ts AND_HOSTS names: records it has. So it takes records, and none are pushed on it.
 //   - One that isn't there is tried again now and then; it dials this one as it comes back, and is dialed back at once.
+import { createHmac } from "node:crypto";
 import { DEFAULTS } from "../defaults.ts";
 import { openCarry } from "../global/carry.ts";
-import { everTheirs, type HostData, linkedHosts } from "../global/hostword.ts";
+import { everTheirs, type HostData, linkedHosts, type Whose } from "../global/hostword.ts";
+import { called, type Outside, outsideAgents, placeTaken, whyNot } from "../global/outside.ts";
 import { trustedKeys } from "../global/records.ts";
 import type { Global } from "../global/store.ts";
 import { dialHost, type HostCall, type Reply } from "../link/dialhost.ts";
 import { budget, type Budget } from "../link/budget.ts";
 import type { HostKeys } from "../link/keys.ts";
 import { theirLine } from "../memory/read.ts";
-import { b64u } from "../relay/wire.ts";
+import { b64u, unb64u } from "../relay/wire.ts";
 
 export type PeersOptions = {
   keys: HostKeys;
@@ -26,6 +28,8 @@ export type PeersOptions = {
   device: (key: string) => boolean;
   /** who this host works with, or is connected to, may have changed */
   changed: () => void;
+  /** …and which agents outside are let in, or what as */
+  letsChanged?: () => void;
   /** connected to one (again), by its id */
   connected?: (id: string) => void;
   log: (s: string) => void;
@@ -34,27 +38,34 @@ export type PeersOptions = {
 };
 type Other = { key: string; host: HostData; call?: HostCall; budget: Budget; busy?: boolean; /** it called while it was being dialed */ again?: boolean; tries: number; last: number; timer?: ReturnType<typeof setTimeout>; ping?: ReturnType<typeof setInterval> };
 
+/** An agent outside that is let in; called: what the person's other agents call it, before the @. */
+export type Agent = Outside & { called: string };
+
 export function openPeers(o: PeersOptions) {
   const { global } = o, me = b64u(o.keys.noise.raw), T = { pingMs: DEFAULTS.hostPingMs, awayMs: DEFAULTS.hostAwayMs, retryMs: DEFAULTS.hostRetryMs, ...o.times };
   const outs = new Map<string, Other>();
   // (it takes only: what it has, the others take)
   // (…and nothing more of what a host gave once it isn't one of them)
   const carry = openCarry({ digest: global.digest, get: global.get, gone: global.gone, add: (l, from, ages) => global.addAll(l, from, ages, () => ![...outs.values()].some((x) => x.host.id === from)), onChange: () => () => {} }, undefined, o.log);
-  let at = "", own = false, with1 = new Map<string, HostData>(), stopped = false;
+  let at = "", own = false, with1 = new Map<string, HostData>(), lets = new Map<string, Agent>(), saidLets = "[]", stopped = false;
+  const words = (): Whose => { const roots = o.signers(); return { keys: trustedKeys(roots, global.all()), left: trustedKeys([...roots, ...o.left()], global.all()), ever: everTheirs(o.ever(), global.all()) }; };
 
   /** The hosts this one works with now, by key. */
   function others(): Map<string, HostData> {
     const roots = o.signers(), left = o.left(), ever = o.ever(), now = `${global.rev()} ${roots.join()} ${left.join()} ${ever.length} ${ever.at(-1)}`;
     if (now === at) return with1;
-    const l = linkedHosts(global.all(), { keys: trustedKeys(roots, global.all()), left: trustedKeys([...roots, ...left], global.all()), ever: everTheirs(ever, global.all()) });
+    const w = words(), l = linkedHosts(global.all(), w), was2 = JSON.stringify([...lets]);
     own = l.delete(me);
     const all = own ? [...l].sort((a, b) => (a[0] < b[0] ? -1 : 1)) : [];
     if (all.length > DEFAULTS.linkedHosts) o.log(`[hosts] this host works with ${DEFAULTS.linkedHosts} of the person's ${all.length} others, not more`);
     at = now;
+    // (agents outside: only where this host works with the person's others; whether one's day has passed is asked at each use)
+    const agents = own ? [...outsideAgents(global.all(), w, 0).values()] : [], names = called(agents);
+    lets = new Map(agents.map((x) => [x.key, { ...x, called: names.get(x.key)! }]));
     const was = [...with1.keys()].join();
     with1 = new Map(all.slice(0, DEFAULTS.linkedHosts));
     // (seen as something else was asked, as where a browser left: the connections follow)
-    if (was !== [...with1.keys()].join()) queueMicrotask(look);
+    if (was !== [...with1.keys()].join() || was2 !== JSON.stringify([...lets])) queueMicrotask(look);
     return with1;
   }
   function drop(x: Other, why: string) {
@@ -74,6 +85,8 @@ export function openPeers(o: PeersOptions) {
       else { const n: Other = { key, host, budget: budget(DEFAULTS.hostCallBurst * 0.9, DEFAULTS.hostCallsPerMinute * 0.9), tries: 0, last: -Infinity }; outs.set(key, n); soon(n, 0); }
     }
     o.changed();
+    const now1 = JSON.stringify([...lets]);
+    if (now1 !== saidLets) { saidLets = now1; o.letsChanged?.(); }
   }
   /** A call to a host, no more of them than it takes (transport.ts): with none left it waits its turn. */
   async function ask(x: Other, method: string, params: unknown, within?: number): Promise<Reply> {
@@ -125,12 +138,31 @@ export function openPeers(o: PeersOptions) {
     o.changed();
     o.connected?.(x.host.id);
   }
-  global.onChange((came) => { if (came.some((k) => k.rec.kind === "host" || k.rec.kind === "browser")) look(); });
+  /** What only that host and this one can know (both have it the same, from their channels' keys), for one use. */
+  const secrets = new Map<string, Buffer | null>();
+  function secret(id: string, use: string): Buffer | null {
+    const key = [...others()].find(([, h]) => h.id === id)?.[0];
+    if (!key) return null;
+    let s = secrets.get(`${key} ${use}`);
+    if (s === undefined) {
+      const raw = unb64u(key, 32), dh = raw && o.keys.noise.dh(raw);
+      secrets.set(`${key} ${use}`, (s = dh ? createHmac("sha256", dh).update(`sagebrush two hosts, v1\0${use}\0${[me, key].sort().join("\0")}`).digest() : null));
+    }
+    return s;
+  }
+  global.onChange((came) => { if (came.some((k) => k.rec.kind === "host" || k.rec.kind === "browser" || k.rec.kind === "outside")) look(); });
   return {
     look,
     /** Whether a key is that of a host this one works with now. */
     linked: (key: string) => others().has(key),
     host: (key: string): HostData | undefined => others().get(key),
+    secret,
+    /** The agents outside that the person lets in, and may use here now; whether a key is one's; and why it isn't. */
+    outside: (): Agent[] => (others(), [...lets.values()].map((x) => (x.until !== undefined && x.until <= Date.now() ? { ...x, ended: true as const } : x))),
+    let: (key: string): boolean => { others(); const x = lets.get(key); return !!x && !(x.until !== undefined && x.until <= Date.now()); },
+    whyNot: (key: string): "over" | "alone" | "off" | "browser" | "unknown" => { others(); const w = words(); return lets.has(key) ? "over" : outsideAgents(global.all(), w, 0).has(key) ? "alone" : whyNot(global.all(), w, key); },
+    /** The one that has taken the place of the one with this id, on another computer. */
+    instead: (id: string): Agent | undefined => (others(), placeTaken(global.all(), words(), id, lets)),
     /** A call to one of them, by its id; closed: it isn't connected. */
     call: async (id: string, method: string, params: unknown, within?: number): Promise<Reply> => { const x = [...outs.values()].find((y) => y.host.id === id && y.call); return x ? ask(x, method, params, within) : { closed: { code: 4404, reason: "not connected" } }; },
     /** One of them connected to this one: it's there, so it's dialed too. */

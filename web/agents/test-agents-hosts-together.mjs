@@ -73,6 +73,7 @@ try {
   ok(said(H1).length === 2 && said(H2).length === 2, "HT-once: the page loaded again says nothing anew", said(H1).map((k) => k.rec.data));
   await open(H1);
   ok(await seen(`${line} === "Connected to dev."`) && await P.ev(`${box}.checked && !${box}.disabled`), "HT-window: its window says so", await P.ev(line));
+  ok(await P.ev(`/share notes and the board with your other hosts, and write to agents there that have the same tag/.test(${D}.querySelector(".hp-together label").textContent)`), "HT-window-what: …and what the switch is for, agents' messages too");
   // (the box is in the middle of the first line, which starts where the next ones do and as high as "Other hosts")
   const at = await P.ev(`(() => { const dd = ${D}.querySelector(".hp-together"), words = document.createRange(), name = document.createRange(); words.selectNodeContents(dd.querySelector("span")); name.selectNodeContents(dd.previousElementSibling); const l = [...words.getClientRects()], b = dd.querySelector("input").getBoundingClientRect(), n = name.getBoundingClientRect(); return { box: Math.round(10 * (b.top + b.height / 2 - l[0].top - l[0].height / 2)) / 10, left: l.map((r) => Math.round(r.left - l[0].left)), after: Math.round(l[0].left - b.right), name: Math.round(10 * (n.top - l[0].top)) / 10 }; })()`);
   ok(Math.abs(at.box) <= 1 && at.left.length > 1 && at.left.every((x) => x === 0) && at.after === 8 && Math.abs(at.name) <= 1, "HT-tick: the box and its words line up, on every line", at);

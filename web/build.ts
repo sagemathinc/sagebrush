@@ -885,6 +885,10 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const me = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "memory", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "memory.js", target: "browser", format: "esm", minify: true });
   if (!me.success) { for (const l of me.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's memory (agents/memory.js)", me]);
+  // (their agents outside, the next UI's window: as the ones above)
+  const ou = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "outside", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "outside.js", target: "browser", format: "esm", minify: true });
+  if (!ou.success) { for (const l of ou.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's agents outside (agents/outside.js)", ou]);
   // (the memory and the board all of the person's agents share, the next UI's: this browser's copy, page/global.ts)
   const gl = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "global", "index.ts")], outdir: join(DIST, ".agents-om"), naming: "global.js", target: "browser", format: "esm", minify: true });
   if (!gl.success) { for (const l of gl.logs) console.error(l); process.exit(1); }
@@ -1133,6 +1137,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   copyFileSync(join(DIST, ".agents-om", "usage.js"), join(DIST, "agents", "usage.js"));
   copyFileSync(join(DIST, ".agents-om", "memory.js"), join(DIST, "agents", "memory.js"));
   copyFileSync(join(DIST, ".agents-om", "global.js"), join(DIST, "agents", "global.js"));
+  copyFileSync(join(DIST, ".agents-om", "outside.js"), join(DIST, "agents", "outside.js"));
   rmSync(join(DIST, ".agents-om"), { recursive: true, force: true });
   // (and "How to connect your agent to Sagebrush", a static page with no inline script: /agents/connect/, a directory's
   // index so that every host serves it without a .html: the site's assets and the preview Worker alike)
@@ -1177,7 +1182,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "md-editor.js", "timetravel.js", "host-timetravel.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "activity.js", "usage.js", "memory.js", "global.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "md-editor.js", "timetravel.js", "host-timetravel.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "activity.js", "usage.js", "memory.js", "global.js", "outside.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // The service worker, once every page it keeps is written
