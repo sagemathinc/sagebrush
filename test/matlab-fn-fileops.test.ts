@@ -194,3 +194,32 @@ test("command syntax of the file commands: a word that starts with * . / ~ + or 
   for (const w of ["*.m", "..", ".", "/tmp", "*/*.m", "**", "~/x", "+ns", "@cl", "./a", "*"]) assert.deepEqual((kind("dir " + w + "\n") as any).args, [w], w);
   for (const s of ["dir * 2", "dir .* 2", "dir + 2", "dir / 2", "x *2", "dir = 3", "dir == 3"]) assert.equal((kind(s + "\n") as any).args, undefined, s);
 });
+
+test("copyfile: two folders whose destinations are one, by a link, are refused before the first copy", () => inFolder((d, run) => {
+  for (const [f, t] of [["a", "A"], ["b", "B"]]) { mkdirSync(join(d, "src", f), { recursive: true }); writeFileSync(join(d, "src", f, "x"), t); }
+  mkdirSync(join(d, "dst"));
+  mkdirSync(join(d, "one"));
+  for (const f of ["a", "b"]) symlinkSync(join("..", "one"), join(d, "dst", f));
+  assert.equal(run(["[s, m] = copyfile('src', 'dst'); disp(s), disp(contains(m, 'are the same folder'))", "s = copyfile('src/*', 'dst'); disp(s)"]), "   0\n   1\n   0\n");
+  assert.deepEqual(readdirSync(join(d, "one")), []);
+}));
+
+test("movefile: a relative link keeps its target, or stays where it is", () => inFolder((d, run) => {
+  for (const [f, t] of [["p", "P"], ["q", "Q"]]) { mkdirSync(join(d, f)); writeFileSync(join(d, f, "data"), t); }
+  for (const [to, at] of [["data", "p/rel"], ["../p/data", "p/up"], [join(d, "p", "data"), "p/abs"], ["nothing", "p/none"]]) symlinkSync(to, join(d, at));
+  mkdirSync(join(d, "tree", "in"), { recursive: true });
+  writeFileSync(join(d, "tree", "t"), "T");
+  for (const [to, at] of [["../t", "tree/in/own"], ["../../tree/t", "tree/in/named"]]) symlinkSync(to, join(d, at));
+  assert.equal(run([
+    "[s, m] = movefile('p/rel', 'q', 'MoveLinkBehavior', 'preserve'); disp([s contains(m, 'would lead elsewhere')])",
+    "disp([movefile('p/none', 'q') movefile('p/up', 'q') movefile('p/abs', 'q') movefile('p/rel', 'p/rel2')])",
+    "disp([movefile('tree', 'tree2'), movefile('tree/in/named', 'tree/in/n2')])",
+  ]), "   0   1\n   0   1   1   1\n   0   1\n");
+  assert.deepEqual([text(d, "p/rel2"), text(d, "q/up"), text(d, "q/abs")], ["P", "P", "P"]);
+  // (without the link that names the folder itself it goes, its own links with it; and a link beside what it leads to)
+  rmSync(join(d, "tree/in/n2"));
+  assert.equal(run(["disp(movefile('tree', 'q'))", "mkdir w", "disp(movefile('p/*', 'w'))"]), "   1\n   0\n");
+  rmSync(join(d, "p/none"));
+  assert.equal(run(["disp(movefile('p/*', 'w'))"]), "   1\n");
+  assert.deepEqual([text(d, "q/tree/in/own"), text(d, "w/rel2"), readdirSync(join(d, "p")).length], ["T", "P", 0]);
+}));

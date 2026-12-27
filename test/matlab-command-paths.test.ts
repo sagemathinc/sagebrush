@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lex, matlabToPython, MatlabSyntaxError } from "../src/matlab.js";
-import { renameMatlabCell } from "../src/rename-matlab.js";
+import { matlabNamesInWorkspace, matlabReachesWorkspace, renameMatlabCell } from "../src/rename-matlab.js";
 
 /** the commands of a program, each as its name and words */
 const cmds = (code: string) => lex(code).filter((t) => t.t === "cmd").map((t) => [t.v, ...t.args!]);
@@ -123,4 +123,39 @@ test("a cell asks at run time whether an earlier cell made the name a variable; 
   // (a renamed variable may be the command's word: not renamed)
   assert.equal(renameMatlabCell("dir *x", "x", "x\u02b92"), null);
   assert.equal(renameMatlabCell("dir = 2; dir *x", "x", "x\u02b92"), "dir = 2; dir *x\u02b92");
+});
+
+test("a rename leaves a cell alone whose command, read as an expression, looks names up, and a class's name", () => {
+  // (dir=3; x=1; | x=2; | this: with x renamed, who('x*') would find two)
+  assert.equal(renameMatlabCell("dir *numel(who('x*'))", "x", "x\u02b92"), null);
+  assert.equal(renameMatlabCell("y = 1; dir *exist('x', 'var')", "x", "x\u02b92"), null);
+  assert.ok(matlabReachesWorkspace("dir *numel(who('x*'))"));
+  assert.ok(matlabReachesWorkspace("dir *evalin('base', q)"));
+  assert.ok(matlabNamesInWorkspace("dir *exist('x', 'var')", "x"));
+  assert.ok(!matlabReachesWorkspace("dir *numel(y)"));
+  assert.equal(renameMatlabCell("m = ?double; disp(m.Name); disp(double)", "double", "double\u02b92"), null);
+  assert.equal(renameMatlabCell("dir *isequal(?double, 1)", "double", "double\u02b92"), null);
+  assert.ok(matlabNamesInWorkspace("m = ?double;", "double"));
+  assert.ok(!matlabNamesInWorkspace("m = ?single;", "double"));
+  assert.equal(renameMatlabCell("m = ?single; disp(x)", "x", "x\u02b92"), "m = ?single; disp(x\u02b92)");
+});
+
+test("the functions that read a file take a path as a command's word; load -x is a sum where load is a variable", async () => {
+  assert.deepEqual(cmds("fileread ./in.txt"), [["fileread", "./in.txt"]]);
+  const d = mkdtempSync(join(tmpdir(), "mcmd-"));
+  try {
+    writeFileSync(join(d, "in.txt"), "abc");
+    const [read, late, sure, loads] = await Promise.all([
+      run(["-c", "fileread ./in.txt"], d),
+      run(["-c", "x = 3; if x, load = 10; end\nload -x\nfileread = 6; fileread ./x"], d),
+      run(["-c", "load=10; x=3; load -x"], d),
+      run(["-c", "a = [1 2;3 4]; save t.txt a -ascii\nclear a\nload -ascii t.txt\ndisp(t)\nsave -ascii u.txt t\ndisp(isfile('u.txt')), clear -all\ndisp(exist('t', 'var'))"], d),
+    ]);
+    assert.match(read, /'abc'/);
+    assert.deepEqual(late.split(/\s+/).filter(Boolean), ["ans", "=", "7", "ans", "=", "2"]);
+    assert.deepEqual(sure.split(/\s+/).filter(Boolean), ["ans", "=", "7"]);
+    assert.deepEqual(loads.split(/\s+/).filter(Boolean), ["1", "2", "3", "4", "1", "0"]);
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
 });

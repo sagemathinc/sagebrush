@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, symlinkSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, linkSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -145,4 +145,57 @@ test("fits: a file opened twice is one file, and what one pointer writes stays",
   "deleteFile for a file that another file pointer has open: close that one first (not supported in Sagebrush).\n7 8\n5\n" +
   "The file 't.fits' is open for reading only: close it before opening it for writing.\n5 6\n" +
   "The current HDU, number 3, was deleted through another file pointer: move to another one.\n9 9\n5 6");
+}));
+
+test("fits: closing writes the file that was opened, whatever its name leads to by then, and hard links are one file", () => inFolder((run, dir) => {
+  assert.equal(run([
+    "import matlab.io.*",
+    "fitswrite(1, 'a.fits'); fitswrite(3, 'new.fits'); f = fits.openFile('a.fits', 'readwrite'); fits.writeImg(f, 2);",
+    "movefile a.fits moved.fits", "movefile new.fits a.fits",
+    fails("fits.deleteFile(f)"), "disp(isfile('a.fits'))",
+    "g = fits.openFile('a.fits'); disp(fits.readImg(g)); fits.closeFile(g)",
+    "fits.closeFile(f); disp([fitsread('a.fits') fitsread('moved.fits')])",
+  ]).replace(/opened as .*a\.fits/, "opened as a.fits"), "The FITS file was opened as a.fits, and that name is no longer its own: nothing is deleted.\n1\n3\n3 2");
+  // (deleted while open: said, not lost in silence nor made again)
+  assert.match(run([
+    "import matlab.io.*", "fitswrite(1, 'd.fits'); f = fits.openFile('d.fits', 'readwrite'); fits.writeImg(f, 2); delete d.fits",
+    fails("fits.closeFile(f)"), "disp(isfile('d.fits'))",
+  ]), /was deleted while it was open: what was changed can't be written\.\n0$/);
+  run(["fitswrite(3, 'h1.fits')"]);
+  linkSync(join(dir, "h1.fits"), join(dir, "h2.fits"));
+  assert.equal(run([
+    "import matlab.io.*", "f = fits.openFile('h1.fits', 'readwrite'); g = fits.openFile('h2.fits', 'readwrite');",
+    "fits.writeImg(f, 11); disp(fits.readImg(g)); fits.closeFile(f); fits.writeKey(g, 'OBJECT', 'M31'); fits.closeFile(g)",
+    "f = fits.openFile('h1.fits'); disp(fits.readImg(f)); disp(fits.readKey(f, 'OBJECT')); fits.closeFile(f)",
+  ]), "11\n11\nM31");
+}));
+
+test("fits: the factors of setBscale and setTscale hold until another HDU is the current one", () => inFolder((run) => {
+  assert.equal(run([
+    "import matlab.io.*",
+    "f = fits.createFile('s.fits'); fits.createImg(f, 'double_img', [1 1]); fits.writeImg(f, 4); fits.createImg(f, 'double_img', [1 1]); fits.writeImg(f, 7);",
+    "fits.movAbsHDU(f, 1); fits.setBscale(f, 2, 1); a = fits.readImg(f); fits.movAbsHDU(f, 1); b = fits.readImg(f); fits.movAbsHDU(f, 2); fits.movAbsHDU(f, 1); disp([a b fits.readImg(f)])",
+    "fits.writeImg(f, 11); fits.closeFile(f); disp(fitsread('s.fits'))",
+    "f = fits.createFile('t.fits'); fits.createTbl(f, 'binary', 1, {'x'}, {'1D'}); fits.writeCol(f, 1, 1, 4); fits.setTscale(f, 1, 2, 1); a = fits.readCol(f, 1);",
+    "fits.movRelHDU(f, -1); fits.movRelHDU(f, 1); disp([a fits.readCol(f, 1)])",
+    "fits.setTscale(f, 1, 2, 1); fits.insertRows(f, 1, 1); a = fits.readCol(f, 1); fits.insertCol(f, 2, 'y', '1D'); b = fits.readCol(f, 1); fits.setTscale(f, 1, 2, 1); fits.deleteCol(f, 2); disp([a(2) b(2) fits.readCol(f, 1, 2, 1)]); fits.closeFile(f)",
+  ]), "9 9 4\n11\n9 4\n9 4 4");
+}));
+
+test("fits: an integer the column's type can't hold is an error; long text under a long keyword is whole; HIERARCH hides no layout keyword", () => inFolder((run) => {
+  assert.equal(run([
+    "import matlab.io.*",
+    "f = fits.createFile('i.fits'); fits.createTbl(f, 'ascii', 2, {'n'}, {'I12'}); fits.writeCol(f, 1, 1, [3000000000; 7]);",
+    fails("fits.readCol(f, 1)"), "disp(fits.readCol(f, 1, 2, 1)); disp(class(fits.readCol(f, 1, 2, 1)))",
+    "fits.closeFile(f); c = fitsread('i.fits', 'asciitable'); fprintf('%d %d\\n', c{1})",
+    "fitswrite([1 2], 'k.fits'); f = fits.openFile('k.fits', 'readwrite');",
+    "for n = [52 53 54 65 200], t = repmat('X', 1, n); t(end) = 'Y'; fits.writeKey(f, 'OBSERVATION_ID', t, 'who'); [v, c] = fits.readKeyLongStr(f, 'OBSERVATION_ID'); disp([isequal(v, t) n < 54 || isequal(c, 'who')]), end",
+    fails("fits.writeKey(f, repmat('K', 1, 70), 'a long text')"),
+    fails("fits.writeKey(f, 'HIERARCH NAXIS1', 1)"), fails("fits.writeKey(f, 'hierarch  bitpix', 1)"), fails("fits.deleteKey(f, 'HIERARCH NAXIS1')"),
+    "fits.writeKey(f, 'HIERARCH ABC', 1, 'c'); fits.writeKeyUnit(f, 'ABC', 'm'); disp(fits.readCard(f, 'ABC'))",
+    "fits.writeKeyUnit(f, 'HIERARCH NAXIS1', 'm'); fits.closeFile(f); disp(fitsread('k.fits'))",
+  ]), "Column 1 has a value that int32, the type of its format I12, can't hold. fitsread reads it as double.\n7\nint32\n3000000000 7\n" + "1 1\n".repeat(5) +
+    "The FITS keyword '" + "K".repeat(70) + "' is too long for a long text.\n" +
+    "Writing the keyword NAXIS1, which says how the data are stored (not supported in Sagebrush).\nWriting the keyword BITPIX, which says how the data are stored (not supported in Sagebrush).\n" +
+    "Deleting the keyword NAXIS1, which says how the data are stored (not supported in Sagebrush).\nHIERARCH ABC = 1. / [m] c\n1 2");
 }));

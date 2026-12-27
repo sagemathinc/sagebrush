@@ -3,6 +3,7 @@
 The rules are those of the functions' documentation pages.  Everything that can be known to fail is checked for every
 source before the first file is touched (_check_copies, _may_move)."""
 
+import _fs
 import errno as _errno
 import os as _os
 import shutil as _shutil
@@ -10,7 +11,7 @@ import shutil as _shutil
 import _matlab as _m
 from _matlab import Char, Struct, _err, _istext, _text
 from _matlab_fn import bi
-from _matlab_fn._files import expand, full, name_of, option, real
+from _matlab_fn._files import expand, full, identity, name_of, option, real
 
 _W = 0o222
 
@@ -87,7 +88,7 @@ def _parent(p):
 def _identity(p):
     """what tells the file at p, its links followed, from every other"""
     st = _os.stat(p)
-    return (st.st_dev, st.st_ino) if st.st_ino else real(p)
+    return identity(st) if st.st_ino else real(p)
 
 
 def _may_add(folder, force):
@@ -130,7 +131,7 @@ def _may_copy(src, dst, force):
 
 def _check_copies(pairs, force):
     """what stands in the way of the copies, files into folders below them too: checked before the first is made"""
-    problems, files = [], []
+    problems, files, folders = [], [], {}
 
     def look(a, b):
         try:
@@ -140,6 +141,11 @@ def _check_copies(pairs, force):
                 return
             if _os.path.lexists(b) and not _os.path.isdir(b):
                 raise _Failed("%s is not a folder" % b)
+            # (two folders into one, which links lead to: what they have in common would be lost)
+            d = _identity(b) if _os.path.isdir(b) else real(b)
+            if d in folders:
+                raise _Failed("%s and %s are the same folder" % (b, folders[d]))
+            folders[d] = b
             names = sorted(_os.listdir(a))
             if not _os.path.lexists(b):
                 _may_add(_parent(b), force)
@@ -369,12 +375,54 @@ def _may_move(src, dst, force):
         _may_add(src, False)
 
 
+def _links(p):
+    """p if it is a link, and the links in a folder p and below it"""
+    if _os.path.islink(p):
+        yield p
+    elif _os.path.isdir(p):
+        for n in sorted(_os.listdir(p)):
+            yield from _links(_os.path.join(p, n))
+
+
+def _entry(p):
+    """p's place: its folder with links followed, and its own name"""
+    return _os.path.join(real(_parent(p)), _os.path.basename(p.rstrip("/")))
+
+
+def _keep_targets(src, moves):
+    """an error where a link that src is, or has in it, would lead elsewhere from its new place: its target is written
+    relative to the folder it is in.  moves: {old place: new place} of all that is moved, targets among them"""
+    old = _entry(src)
+    new = moves[old]
+    if old == new:
+        return
+
+    def after(q):
+        for a, b in moves.items():
+            if q == a or q.startswith(a + "/"):
+                return b + q[len(a):]
+        return q
+    for p in _links(src):
+        t = _fs.readlink(p)
+        if t is None:
+            raise _Failed("where the link %s leads can't be read" % p)
+        if t.startswith("/"):
+            continue
+        at = old + p[len(src):]
+        was, now = (_os.path.normpath(_os.path.join(_os.path.dirname(q), t)) for q in (at, new + p[len(src):]))
+        if now != after(was) and not (after(was) == was and _os.path.exists(p) and _same(p, now)):
+            raise _Failed("the link %s leads to %s, relative to the folder it is in, and would lead elsewhere from its new "
+                          "place" % (p, t))
+
+
 def _check_moves(pairs, dest, force):
     """what stands in the way of the moves, checked before the first is made"""
     problems = []
+    moves = {_entry(a): _entry(b) for a, b in pairs}
     for a, b in pairs:
         try:
             _may_move(a, b, force)
+            _keep_targets(a, moves)
             to = _parent(b) if _os.path.isdir(_parent(b)) else _parent(dest)
             if _os.path.isdir(to) and _os.lstat(a).st_dev != _os.stat(to).st_dev:
                 # (to another file system: a copy)
