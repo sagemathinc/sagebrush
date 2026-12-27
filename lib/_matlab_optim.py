@@ -1040,7 +1040,8 @@ def _optimal(res, c, Ai, bi, Ae, be, lo, hi):
         far = np.max(np.concatenate([np.abs(x[low | high]), np.abs(g[big > 0]) / big[big > 0], [0.0]]))
         if worth > 1e-11 * np.max(np.abs(c)) * far:
             return None
-    w = np.where(np.abs(w) <= err_w, 0.0, w)
+    # (an equation's multiplier has no sign to prove: it stays as it is)
+    w[:rows.size] = np.where(np.abs(w[:rows.size]) <= err_w[:rows.size], 0.0, w[:rows.size])
     more = np.where(np.abs(more) <= err_l, 0.0, more)
     y, z = np.zeros(bi.size), np.zeros(be.size)
     y[rows], z[eqs] = w[:rows.size], w[rows.size:]

@@ -169,9 +169,11 @@ test("linprog: equations that follow from the others but for rounding", () => {
     "[x, f, g] = linprog([.2 1 .7 .4], [], [], A, b, zeros(1,4), 10*ones(1,4), o); p(x, f, g)",
     // (a repeated equation whose right side is another one: no point)
     "b(4) = 13.4113; [x, ~, g] = linprog([.2 1 .7 .4], [], [], A, b, zeros(1,4), 10*ones(1,4), o); fprintf('%d %d\\n', isempty(x), g)",
+    // (a chain of equations, each a hundred times the one before: every multiplier is -1)
+    "E = eye(10) + 100 * diag(ones(9,1), -1); [~, f, g, ~, l] = linprog(sum(E,1)', [], [], E, [zeros(7,1); 1; 1; 1], [], [], o); fprintf('%g %d %d\\n', f, g, max(abs(l.eqlin + 1)) < 1e-9)",
   ]);
   assert.deepEqual(out.map((l) => l.trim()), ["14.4712 0.0000 2.7122 50.0000 0.0000 | -104.9093 1", "1", "14.4712 0.0000 2.7122 50.0000 0.0000 | -104.9093 1",
-    "14.4712 0.0000 2.7122 50.0000 0.0000 | -104.9093 1", "0.5957 1.9377 0.0000 4.1153 | 3.7030 1", "1 -2"]);
+    "14.4712 0.0000 2.7122 50.0000 0.0000 | -104.9093 1", "0.5957 1.9377 0.0000 4.1153 | 3.7030 1", "1 -2", "3 1 1"]);
 });
 
 test("expm: a large independent block leaves the others' digits alone", () => {
